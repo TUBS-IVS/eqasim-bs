@@ -26,6 +26,7 @@ features:
 - purpose_main_fold_code_10
 - no_answer_codes_excluded
 - secondary_distance_by_purpose
+- secondary_distance_class_refinement
 - secondary_mid_weekday_universe
 - w_zwd_codeplan_sentinels
 - portal_trips
@@ -42,6 +43,7 @@ decisions:
 - ADR-0141
 - ADR-0207
 - ADR-0260
+- ADR-0268
 notes: >-
   REGION FACTORS (ADR-0260): with secondary_distance_by_purpose and secondary_distance_region_factors on, the
   layers of the scaled modes carry region_factors per RegioStaR-7 home type and the routable limit. The layers
@@ -189,3 +191,5 @@ notes: >-
   secondary_loop_zero_displacement are on. Report file (only with the key on, so the stage folder is
   unchanged otherwise): distance_distributions_report.json, with leisure_subtype_legs_left_out and
   leisure_subtype_layer_legs; its keys and the rule are in docs/codebase/notes/leisure-loops.md.
+
+  CLASS REFINEMENT (issue #818, ADR-0268, feature record secondary_distance_class_refinement): with secondary_distance_class_refinement on (production), the classes of a subtype layer are cut at the bounds of its purpose layer; the counts are in distance_distributions_report.json under class_refinement, and the survey's 99 % implied speed per mode and band under implied_speed_reference.

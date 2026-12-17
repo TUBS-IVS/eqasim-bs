@@ -1,0 +1,223 @@
+id: secondary-distance-class-refinement-2026-12-18
+date: '2026-12-17'
+repository:
+  commit: e329eb091
+  branch: feature/i818-distance-class-refinement
+  notes: >-
+    One replay, 17 December 2026, 19:28 to 19:59 CET (arm off 19:28 to 19:42, arm on 19:42 to 19:58, check 19:59), tree
+    e329eb091267cb3b901fc0c37deb08934acd0c08, tracked changes 0 (driver_log.txt). The id carries the date 2026-12-18 of the
+    artifact folder named in the plan; the replay ran on 17 December. Wrapper refinement_replay.py around the committed
+    replay.py of the run manifest secondary-chain-repair-2026-12-16, driver refinement.sh. Wrapper sha256 16e94cd43b6ac899bced2548c205186eb363ede1a22977e114fbef880c5967a6,
+    as logged by the driver and equal to the hash of the committed blob (git show of the committed file piped to sha256sum; the
+    working copy of a Windows checkout has CRLF line ends and hashes differently). The design (criteria fixed before any run)
+    and the plan are in docs/superpowers/ and are not committed; their fixed rules are restated in the rows below.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - prod100_i748_joint_20261211b/run.yml
+  notes: >-
+    As the replay of secondary-chain-repair-mixed-chains-2026-12-17 (final arm): the archived run's merged configuration with the
+    chain-repair keys of that replay (secondary_chain_repair redraw_then_longest_leg, max_draws 1000, warn_share 0.05,
+    secondary_chain_repair_mixed_chains motorised_legs). The only difference between the arms is
+    secondary_distance_class_refinement (off false, on true); the check refuses arms whose effective configuration differs in any
+    other key (arm_problems of the wrapper). Note: configs/base_bs.yml of the tree under test did not yet set the key; the
+    production switch of this record (ON) is made after the measurement, by the owner's decision.
+sampling:
+  rate: 1.0
+  scope: >-
+    First placement pass only, one seed, one plan build and one solve per arm. 321,678 bounded chains (n_chains of arm_off.json), besides
+    530,047 direct round trips, which are not repaired (n_direct_round_trips). The legs of the arms are those of the PR 823 replay. The arms share plans,
+    first draws, the plan builder's seed and the solver seed.
+pipeline:
+  targets: []
+  notes: >-
+    Offline replay with the distance layers rebuilt by the code under test, no new population, no MATSim run. The arms ran one
+    after the other on the project server, 20 workers, under nice, in a private scratch folder outside every checkout. The
+    replay's own columns first_draw_km and infeasible_first and its checks distances_equal_base and feasible_chains_unchanged
+    describe the layers of the code before the chain repair for the arm on; no criterion uses them. Plan build and solve seconds
+    (off 315.9 and 247.2, on 322.3 and 249.9) come from one run on a shared server and are not a benchmark.
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    The arm check and the null case passed. By the criteria fixed beforehand the key is NOT adopted: the gain criterion fails for
+    bicycle and for the motorised modes, and three guards fail (W12 shop, mean desired length of bicycle and of pt). The owner
+    decided on 17 December 2026 to switch the key ON in production anyway, as an explicit exception to the criteria that were
+    missed (ADR-0268). The code default stays false. One seed, one placement pass, no MATSim run; the figures say nothing about
+    simulation results.
+source: >-
+  prod100_i748_joint_20261211b cache and its reporting-day trips; committed mid2023_W12_triplength_by_purpose.csv; the committed
+  tables of secondary-chain-repair-mixed-chains-2026-12-17 (final arm motorised_legs) as the reference arm of the null case.
+environment: Linux project server, the eqasim conda environment (as the replay of PR 823).
+validation:
+- metric: "Arm check and null case"
+  reference: >-
+    The off arm against the committed final arm motorised_legs of the run manifest secondary-chain-repair-mixed-chains-2026-12-17
+    (placed legs and chain-repair block; refinement_replay.py, functions arm_problems and null_case_problems)
+  result: >-
+    PASSED (driver_log.txt: CHECK 0). The off arm reproduces the reference arm: its W12 EMD (shop 0.012846, leisure 0.021795, other
+    0.026554, escort 0.038724) and its chain-repair outcomes (118,242 feasible at the first draw, 188,787 repaired by redraw, 3,926
+    by the longest leg, 10,723 clamped, 0 left) are those of arm_motorised_legs.json of PR 823. Both arms have the plan builder's
+    seed of the base run (checks.seed_equal_base true) and the same solver seed 142949276 (the solver_seed_base of PR 823); the
+    effective configuration differs in the key only; the on arm refined 211 classes, the off arm none; tree commit and wrapper hash
+    are equal in both arms and the tree is clean.
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/driver_log.txt
+- metric: "Criteria fixed beforehand (design, section Criteria, before any run)"
+  reference: >-
+    Indicator X(mode): legs whose desired length implies a speed above the survey's 99 % speed of their mode and travel-time band,
+    minus 1 % of the rated legs, at the final desired lengths of the plan build. Gain (ASSUMPTION: the 50 % line): X falls by at
+    least 50 % for bicycle and for car, car passenger and pt together. Guards: X(walk) does not rise by more than twice the square
+    root of its off count of legs above the reference; the W12 distance of shop, leisure, other and escort does not rise by more than
+    0.0001 (the owner's W12 tolerance of 16 December 2026); the share of clamped chains does not rise by more than 0.10 percentage
+    points (ASSUMPTION); no chain infeasible; the walk legs with a desired length above 5 km do not rise by more than 2 %
+    (ASSUMPTION); the mean desired length of every mode stays within 1 % of the off arm (ASSUMPTION). Outcome rule: the key becomes
+    the default only if the gain and every guard hold; a guard missed by a cost the owner may accept goes to the owner.
+  result: Definition only (no result). The values are in the next rows.
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/criteria.csv
+- metric: "Gain criterion (every row of criteria.csv)"
+  reference: criteria.csv, rows gain_bicycle and gain_motorised; bound = 50 % of the off excess
+  result: >-
+    FAILS for both. gain_bicycle: excess off 7,864.85, on 6,046.85 (-23.1 %), bound 3,932.42, holds False. gain_motorised (car,
+    car passenger and pt together): off 29,558.54, on 25,190.54 (-14.8 %), bound 14,779.27, holds False. Legs above the 99 % speed,
+    bicycle 10,386 to 8,568 of 252,115 rated legs (4.12 % to 3.40 %, 1 % expected); car, car passenger and pt together 41,515 to
+    37,147.
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/criteria.csv
+- metric: "Guards (every row of criteria.csv)"
+  reference: criteria.csv, rows guard_*; bound = the largest value that still holds (the mean length also has the mirror lower limit, 99 % of off)
+  result: >-
+    Held (10): guard_walk_excess off 12,909.47, on 12,245.47, bound 13,180.54. guard_w12_leisure 0.021795 to 0.019880 (bound
+    0.021895). guard_w12_other 0.026554 to 0.026498 (bound 0.026654). guard_w12_escort 0.038724 to 0.038432 (bound 0.038824).
+    guard_clamped_share 3.3335 % to 3.2483 % of the chains of the repair report (bound 3.4335 %). guard_infeasible_chains 0 and 0
+    (bound 0). guard_long_walk_legs 23,648 to 23,220 (bound 24,120.96). guard_mean_length_car 6.9560 to 6.9443 km (bound upper
+    7.0255), car_passenger 7.2716 to 7.2211 (upper 7.3443), walk 1.5193 to 1.5088 (upper 1.5345; lower 1.5041). FAILED (3):
+    guard_w12_shop 0.012846 to 0.013014, +0.000168 (bound 0.012946). guard_mean_length_bicycle 3.0866 to 3.0040 km, -2.68 %
+    (bound upper 3.1175, lower 3.0557; below the lower limit). guard_mean_length_pt 8.1044 to 8.2110 km, +1.32 % (bound upper
+    8.1854; above it). Derived from criteria.csv, arm_off.json and arm_on.json by a short script, not by hand; the table wins over
+    any text.
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/criteria.csv
+- metric: "Outcome against the criteria, and the owner's decision"
+  reference: The outcome rule of the design (see the row of the criteria)
+  result: >-
+    By the rule fixed beforehand the key is NOT adopted (gain failed, three guards failed). OWNER DECISION, 17 December 2026: switch
+    the key ON in production (configs/base_bs.yml: secondary_distance_class_refinement true; the code default stays false because
+    the switch raises without secondary_distance_by_purpose, which only base_bs.yml sets), as an explicit exception to the criteria
+    that were missed, in the same way as the exception of ADR-0267. This is not a met criterion. Reasons given to the owner and
+    accepted: every measured excess falls by mode (the next row); the only guard on a distance fit that fails, W12 shop (+0.000168),
+    is 0.088 of the leisure improvement of 0.001915, and with one seed pair of the solver (all_legs rule of PR 823: shop 0.0000925,
+    leisure below 1e-13, other 0.0000068, escort 0.00017) it cannot be told apart from solver noise (about 1.8 times that shop
+    spread, equal to the escort spread; not established); the 50 % line was an ASSUMPTION set before the probe showed that class
+    width explains only part of the excess; the mean-length guard assumed the model's legs are spread over travel time within a
+    class like the survey's legs, which they are not, so a change of the mode means is expected when lengths follow travel time
+    more finely, while the level per own class is exact for the survey's own legs.
+  artifact: docs/decisions/ADR-0268-subtype-distance-layers-take-the-travel-time-classes-of-their-purpose-layer.md
+- metric: "Count of legs above the survey's 99 % speed, per mode (both arms)"
+  reference: >-
+    arm_off.json and arm_on.json, block speed_fit.by_mode. Per mode: legs, rated legs (legs without a travel time are not rated),
+    legs above the 99 % speed of their mode and band, expected (1 % of the rated legs), excess (above minus expected). No leg was
+    without a reference.
+  result: >-
+    bicycle 252,569 legs, 252,115 rated (454 without travel time); above 10,386 off and 8,568 on; expected 2,521.15; excess 7,864.85
+    and 6,046.85 (-23.1 %); share above 4.12 % and 3.40 %. car 772,122 legs, 771,179 rated (943); above 27,029 and 25,082; expected
+    7,711.79; excess 19,317.21 and 17,370.21 (-10.1 %); 3.50 % and 3.25 %. car passenger 281,009 legs, 280,754 rated (255); above
+    9,248 and 7,152; expected 2,807.54; excess 6,440.46 and 4,344.46 (-32.5 %); 3.29 % and 2.55 %. pt 143,956 legs, 143,713 rated
+    (243); above 5,238 and 4,913; expected 1,437.13; excess 3,800.87 and 3,475.87 (-8.6 %); 3.64 % and 3.42 %. walk 547,418 legs,
+    546,053 rated (1,365); above 18,370 and 17,706; expected 5,460.53; excess 12,909.47 and 12,245.47 (-5.1 %); 3.36 % and 3.24 %.
+    All five modes together: excess 50,332.86 to 43,482.86 (-13.6 %). In the on arm every mode still has 2.55 % to 3.42 % of its rated legs above the
+    survey's 99 % speed, against 1 % expected: the excess is reduced, not removed. By bicycle band the reduction is concentrated
+    in 15 to 30 minutes (excess 2,098.22 to 525.22) and 30 to 60 minutes (290.67 to 46.67).
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/arm_on.json
+- metric: "Where the excess rises (reported, no criterion)"
+  reference: arm_off.json and arm_on.json, speed_fit.by_mode_and_band and speed_fit.by_layer_label
+  result: >-
+    The excess rises in these mode-and-band cells (off to on): bicycle up to 5 min 2,543.81 to 2,591.81; walk 5 to 15 min 4,367.83
+    to 4,719.83; car over 60 min 53.87 to 140.87; car passenger over 60 min 93.95 to 136.95; pt over 60 min 402.65 to 473.65. It
+    rises in these layer-label and mode cells: leisure_activity bicycle 440.99 to 561.99, pt 214.22 to 256.22, walk 625.63 to
+    813.63; leisure_unspecified bicycle 115.57 to 202.57; leisure_visit pt 160.10 to 184.10 and walk 188.03 to 206.03; other car
+    507.51 to 511.51 and car passenger 141.88 to 146.88; other_errand_short car 357.90 to 415.90. The label sums fall for every
+    label except leisure_activity (2,199.14 to 2,334.14); the label unlabelled (shop, escort and fixed-anchor legs carry no label)
+    holds 36,120.24 of the off and 33,042.24 of the on excess of 50,332.86 and 43,482.86. Why leisure_activity rises is not
+    established: the loop-free leisure layers of issue #679 take the shape inside a refined class from the leisure purpose layer,
+    which still holds the walk and bicycle strolls they leave out, a possible cause that was not tested.
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/arm_on.json
+- metric: "W12 trip-length distance (EMD) per purpose against MiD W12 (both arms)"
+  reference: arm_off.json and arm_on.json, w12_emd; committed mid2023_W12_triplength_by_purpose.csv
+  result: >-
+    shop 0.012846 to 0.013014 (+0.000168); leisure 0.021795 to 0.019880 (-0.001915); other 0.026554 to 0.026498 (-0.000056); escort
+    0.038724 to 0.038432 (-0.000292). The shop rise exceeds the owner's tolerance of 0.0001. One seed, one pair of arms: the
+    solver-seed spread of one pair of PR 823 (all_legs rule, shop 0.0000925, escort 0.00017) is of the same size, so the
+    shop difference is not established as an effect of the key. Agreement with MiD W12 is a comparison with a committed reference,
+    not a validation of the lengths.
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/arm_on.json
+- metric: "Chain repair: clamped share and outcomes (both arms)"
+  reference: arm_off.json and arm_on.json, chain_repair (321,678 chains)
+  result: >-
+    Outcomes off and on: feasible at the first draw 118,242 and 118,742; repaired by redraw 188,787 and 188,268; by the longest leg
+    3,926 and 4,219; clamped 10,723 and 10,449; left 0 and 0. Share clamped or left 3.3335 % and 3.2483 %. Clamped by mode class
+    (off, on): walk 2,847 and 2,726 (share 6.79 % and 6.50 %), non-motorised 1,497 and 1,485 (4.08 % and 4.05 %), motorised 3,131
+    and 3,048 (1.86 % and 1.81 %), mixed 3,248 and 3,190 (4.33 % and 4.25 %). Chains repaired on their motorised legs only 51,748
+    and 51,375. No chain infeasible beyond the tolerance in either arm (n_infeasible_beyond_tolerance 0, failed_chains 0).
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/arm_on.json
+- metric: "Walk legs with a desired length beyond the plan-check limit, and mean desired length per mode (reported with the guards)"
+  reference: arm_off.json and arm_on.json, walk_legs_beyond_limit (limit 5,000 m) and mean_desired_km_by_mode
+  result: >-
+    Walk legs with a desired length above 5 km: 23,648 of 547,418 (4.32 %) off and 23,220 (4.24 %) on (-1.8 %). Mean desired length
+    in km, off to on: bicycle 3.0866 to 3.0040 (-2.68 %), car 6.9560 to 6.9443 (-0.17 %), car passenger 7.2716 to 7.2211
+    (-0.69 %), pt 8.1044 to 8.2110 (+1.32 %), walk 1.5193 to 1.5088 (-0.69 %). The bicycle and pt means are outside the 1 %
+    tolerance of the guard; no direction of the mean is favourable, so the guard detects a change of level, which for the survey's
+    own legs is zero by construction (ADR-0268, D1).
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/arm_on.json
+- metric: "Class refinement of the layers, counts of the on arm"
+  reference: "arm_on.json, class_refinement (the off arm has none; present false, refined 0)"
+  result: >-
+    Of 275 subtype classes (layer and mode), 211 were cut into 860 classes; 64 were kept because no purpose bound lay inside them
+    (kept_no_inner_bound); none was kept for an empty purpose band, for a missing factor or for a mode missing in the purpose layer.
+    Per layer (classes, refined, resulting classes): leisure_activity 47, 37, 114; leisure_excursion 8, 8, 123; leisure_local 26,
+    24, 121; leisure_unspecified 58, 35, 105; leisure_visit 22, 21, 122; other_errand_long 24, 19, 70; other_errand_short 24, 18,
+    68; shop_daily 40, 28, 66; shop_non_daily 26, 21, 71. Untouched, reason purpose_layer: education, escort, home, leisure, other,
+    shop, work. Per mode the counts are in arm_on.json (class_refinement.raw.by_layer). Region-factor counts are equal in both arms
+    (anchor_distance_shared 530,047, region_factor_applied 894,067, region_factor_pooled 9,935). The check of the level per own
+    class on the survey's own legs, worst deviation 1e-14 on the full MiD file, is a local check of the implementation (not a
+    committed table; the unit test pins the property on a hand-built fixture).
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/arm_on.json
+- metric: "Solver-dependent tests on the server before the replay"
+  reference: >-
+    scripts/run_tests.py with 13 test files on the project server (the nine files of the manifest of PR 823 and the files of
+    this branch that need the solver or the layer builder)
+  result: >-
+    390 passed. This is a server run whose output is not a committed artifact; the list of the 13 files and the tree commit of
+    that run are not recorded in the committed tables (the replay tree is e329eb091).
+- metric: "Limits of the measurement"
+  reference: Design of the replay
+  result: >-
+    One seed and one first placement pass, one plan build per arm; the second solver seed of PR 823 exists only for the all_legs
+    rule and gives the one-pair spread cited above. No MATSim run: nothing here says how the legs behave in the simulation. The
+    reference of the count is the survey's own 99 % speed per mode and travel-time band (cells of at least 500 legs, ASSUMPTION),
+    not an observed plausibility limit; the implied speed is the desired length times ROUTED_DETOUR_FACTOR over the donor's travel
+    time, a screening quantity. Top-level purpose layers are not refined (education has one class per mode), and the count per
+    label cannot separate them. The shape inside a refined class is the purpose layer's, scaled by one factor per own class
+    (ASSUMPTION). The criteria values 50 %, 0.10 percentage points, 2 % and 1 % are ASSUMPTIONS set before the run; the W12 tolerance
+    is the owner's. ADR-0207 is untouched: no cap and no rejection of a draw.
+  artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/criteria.csv
+notes: >-
+  arm_off.json and arm_on.json are the arm reports of the replay wrapper (the replay's arm report plus the blocks speed_fit,
+  mean_desired_km_by_mode, walk_legs_beyond_limit, class_refinement, tree_commit, tree_dirty and wrapper_sha256); criteria.csv is
+  written by the check of the wrapper (criterion, kind, off, on, bound, holds, reason; the clamped share is in percent and its bound in
+  percentage points); driver_log.txt is the driver output with the tree path shortened to <tree>/ and the home path to ~/.
+  Every figure of this record was derived from these tables by a script; where a figure of a chat message or a plan disagrees with
+  them, the table wins. The pooled-layer shape claim and the loop-free-leisure remark are in ADR-0268. The wrapper and the driver are the committed refinement_replay.py and refinement.sh
+  (the run used the tree's own copies, hash above).
+artifacts:
+- docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/refinement_replay.py
+- docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/refinement.sh
+- docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/arm_off.json
+- docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/arm_on.json
+- docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/criteria.csv
+- docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/driver_log.txt
+issues:
+- '#818'
+decisions:
+- ADR-0268
+- ADR-0267
+- ADR-0207
+- ADR-0260

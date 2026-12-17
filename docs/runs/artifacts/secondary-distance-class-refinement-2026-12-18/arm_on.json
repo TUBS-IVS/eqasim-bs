@@ -1,0 +1,1483 @@
+{
+ "arm": "redraw_then_longest_leg",
+ "checks": {
+  "seed_equal_base": true,
+  "distances_equal_base": false,
+  "activities_equal_base": false,
+  "feasible_chains_unchanged": false,
+  "n_infeasible_beyond_tolerance": 0
+ },
+ "config_changes": {
+  "secondary_scorer_attr_transform": [
+   "linear",
+   "log"
+  ],
+  "secondary_fixed_anchor_distances": [
+   "<absent>",
+   true
+  ],
+  "secondary_chain_repair": [
+   "<absent>",
+   "redraw_then_longest_leg"
+  ],
+  "secondary_chain_repair_max_draws": [
+   "<absent>",
+   1000
+  ],
+  "secondary_chain_repair_warn_share": [
+   "<absent>",
+   0.05
+  ],
+  "secondary_chain_repair_mixed_chains": [
+   "<absent>",
+   "motorised_legs"
+  ],
+  "secondary_distance_region_factors": [
+   "<absent>",
+   true
+  ],
+  "secondary_distance_region_factor_modes": [
+   "<absent>",
+   [
+    "car",
+    "car_passenger",
+    "pt"
+   ]
+  ],
+  "secondary_distance_region_factor_min_legs": [
+   "<absent>",
+   100
+  ],
+  "secondary_distance_region_factor_warn_share": [
+   "<absent>",
+   0.1
+  ],
+  "secondary_distance_legacy_mode_factors": [
+   "<absent>",
+   false
+  ],
+  "secondary_distance_class_refinement": [
+   "<absent>",
+   true
+  ]
+ },
+ "limits_m": {
+  "walk": 5000.0,
+  "bicycle": 30000.0
+ },
+ "scorer": {
+  "secondary_scorer_selection": "top_n",
+  "secondary_scorer_mode": "combined",
+  "secondary_scorer_pot_weight": 1.0,
+  "secondary_scorer_dist_dev_weight": 1.0,
+  "secondary_scorer_attr_transform": "log",
+  "secondary_scorer_weights_by_potential": null,
+  "secondary_shop_daily_split": true,
+  "secondary_leisure_subtype_split": true,
+  "secondary_other_subtype_split": true,
+  "escort_purpose": true,
+  "leisure_visit_building_potential": true,
+  "secondary_srv_location_types": true
+ },
+ "region_counts": {
+  "anchor_distance_shared": 530047,
+  "anchor_distance_by_purpose": 316211,
+  "anchor_distance_portal_proxy": 5467,
+  "region_factor_applied": 894067,
+  "region_factor_pooled": 9935
+ },
+ "plan_build_seconds": 322.27167109103175,
+ "solve_seconds": 249.93266405299073,
+ "failed_chains": 0,
+ "w12_emd": {
+  "shop": 0.013014370567519794,
+  "leisure": 0.019879760336867516,
+  "other": 0.026497651795916205,
+  "escort": 0.03843212835088759
+ },
+ "chain_repair": {
+  "mode": "redraw_then_longest_leg",
+  "max_draws": 1000,
+  "mixed_chains": "motorised_legs",
+  "direct_round_trips": 530047,
+  "chains": 321678,
+  "outcomes": {
+   "feasible": 118742,
+   "redraw": 188268,
+   "longest_leg": 4219,
+   "clamped": 10449,
+   "left": 0
+  },
+  "chains_repaired_on_motorised_legs": 51375,
+  "mixed_chains_without_motorised_leg": 0,
+  "chains_with_unknown_mode": 0,
+  "by_chain_type": {
+   "same_point": {
+    "feasible": 71854,
+    "redraw": 94317,
+    "longest_leg": 264,
+    "clamped": 245,
+    "left": 0
+   },
+   "different_ends": {
+    "feasible": 46888,
+    "redraw": 93951,
+    "longest_leg": 3955,
+    "clamped": 10204,
+    "left": 0
+   }
+  },
+  "by_mode_class": {
+   "walk": {
+    "feasible": 15805,
+    "redraw": 22129,
+    "longest_leg": 1296,
+    "clamped": 2726,
+    "left": 0
+   },
+   "non_motorised": {
+    "feasible": 14989,
+    "redraw": 19624,
+    "longest_leg": 592,
+    "clamped": 1485,
+    "left": 0
+   },
+   "motorised": {
+    "feasible": 64340,
+    "redraw": 99265,
+    "longest_leg": 1396,
+    "clamped": 3048,
+    "left": 0
+   },
+   "mixed": {
+    "feasible": 23608,
+    "redraw": 47250,
+    "longest_leg": 935,
+    "clamped": 3190,
+    "left": 0
+   }
+  },
+  "share_clamped_or_left": 0.03248279335235857,
+  "share_clamped_or_left_by_mode_class": {
+   "walk": 0.06497282867766231,
+   "non_motorised": 0.040474243663123466,
+   "motorised": 0.018137567019143225,
+   "mixed": 0.04254297640798581
+  },
+  "changed_legs": {
+   "bicycle": {
+    "n": 43146,
+    "n_without_travel_time": 101,
+    "n_beyond_plan_check_limit": 385,
+    "speed_kmh_p50": 11.76,
+    "speed_kmh_p90": 33.6,
+    "speed_kmh_p99": 261.66041163474824
+   },
+   "car": {
+    "n": 218567,
+    "n_without_travel_time": 559,
+    "n_beyond_plan_check_limit": 0,
+    "speed_kmh_p50": 25.62163338583786,
+    "speed_kmh_p90": 61.75057645052163,
+    "speed_kmh_p99": 293.2165293789761
+   },
+   "car_passenger": {
+    "n": 72034,
+    "n_without_travel_time": 104,
+    "n_beyond_plan_check_limit": 0,
+    "speed_kmh_p50": 24.16757900126842,
+    "speed_kmh_p90": 55.51640343101175,
+    "speed_kmh_p99": 165.46462188156525
+   },
+   "pt": {
+    "n": 45828,
+    "n_without_travel_time": 88,
+    "n_beyond_plan_check_limit": 0,
+    "speed_kmh_p50": 12.761112433873812,
+    "speed_kmh_p90": 40.75983202536775,
+    "speed_kmh_p99": 223.4088327488682
+   },
+   "walk": {
+    "n": 66979,
+    "n_without_travel_time": 347,
+    "n_beyond_plan_check_limit": 7661,
+    "speed_kmh_p50": 5.352377753532679,
+    "speed_kmh_p90": 39.528448275240784,
+    "speed_kmh_p99": 295.6660114988051
+   }
+  }
+ },
+ "n_direct_round_trips": 530047,
+ "n_chains": 321678,
+ "refinement_arm": "on",
+ "settings": {
+  "secondary_distance_class_refinement": true,
+  "secondary_chain_repair": "redraw_then_longest_leg",
+  "secondary_chain_repair_mixed_chains": "motorised_legs",
+  "effective_config": {
+   "secondary_building_potentials": true,
+   "secondary_scorer_attr_transform": "log",
+   "secondary_scorer_selection": "top_n",
+   "secondary_external_candidates": true,
+   "secondary_scorer_mode": "combined",
+   "secondary_scorer_pot_weight": 1.0,
+   "secondary_scorer_dist_dev_weight": 1.0,
+   "secondary_scorer_weights_by_potential": null,
+   "secondary_distance_by_purpose": true,
+   "secondary_shop_daily_split": true,
+   "secondary_leisure_subtype_split": true,
+   "secondary_other_subtype_split": true,
+   "secondary_loop_zero_displacement": true,
+   "secondary_leisure_estimates_without_loops": true,
+   "secondary_visit_weight": "dwellings",
+   "secondary_distance_min_obs": 30,
+   "secondary_escort_education_source": "facilities",
+   "secondary_mid_weekday_legs_only": true,
+   "secondary_srv_location_types": true,
+   "braunschweig.plan_check.enabled": true,
+   "braunschweig.plan_check.walk_max_distance_m": 5000,
+   "braunschweig.plan_check.bicycle_max_distance_m": 30000,
+   "braunschweig.plan_check.leg_max_duration_s": 10800,
+   "braunschweig.plan_check.max_frozen_defect_share": 0.005,
+   "braunschweig.plan_check.max_frozen_pt_as_walk_share": 0.02,
+   "braunschweig.plan_check.pt_as_walk_bound_min_distance_m": 5000,
+   "braunschweig.plan_check.non_monotonic_bound_min_lateness_s": 900,
+   "braunschweig.plan_check.fail_on_threshold": false,
+   "secondary_fixed_anchor_distances": true,
+   "secondary_chain_repair": "redraw_then_longest_leg",
+   "secondary_chain_repair_max_draws": 1000,
+   "secondary_chain_repair_warn_share": 0.05,
+   "secondary_chain_repair_mixed_chains": "motorised_legs",
+   "secondary_distance_region_factors": true,
+   "secondary_distance_region_factor_modes": [
+    "car",
+    "car_passenger",
+    "pt"
+   ],
+   "secondary_distance_region_factor_min_legs": 100,
+   "secondary_distance_region_factor_warn_share": 0.1,
+   "secondary_distance_legacy_mode_factors": false,
+   "secondary_distance_class_refinement": true
+  }
+ },
+ "n_plan_builds": 1,
+ "speed_fit": {
+  "by_mode_and_band": {
+   "bicycle": {
+    "15 to 30 min": {
+     "n_legs": 49278,
+     "n_rated": 49278,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 1018,
+     "expected_above_p99": 492.7800000000004,
+     "excess": 525.2199999999996
+    },
+    "30 to 60 min": {
+     "n_legs": 18933,
+     "n_rated": 18933,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 236,
+     "expected_above_p99": 189.33000000000015,
+     "excess": 46.669999999999845
+    },
+    "5 to 15 min": {
+     "n_legs": 116623,
+     "n_rated": 116623,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 3907,
+     "expected_above_p99": 1166.230000000001,
+     "excess": 2740.769999999999
+    },
+    "over 60 min": {
+     "n_legs": 15262,
+     "n_rated": 15262,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 295,
+     "expected_above_p99": 152.62000000000015,
+     "excess": 142.37999999999985
+    },
+    "up to 5 min": {
+     "n_legs": 52019,
+     "n_rated": 52019,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 3112,
+     "expected_above_p99": 520.1900000000005,
+     "excess": 2591.8099999999995
+    },
+    "without travel time": {
+     "n_legs": 454,
+     "n_rated": 0,
+     "n_without_travel_time": 454,
+     "n_without_reference": 0,
+     "n_above_p99": 0,
+     "expected_above_p99": 0.0,
+     "excess": 0.0
+    }
+   },
+   "car": {
+    "15 to 30 min": {
+     "n_legs": 194510,
+     "n_rated": 194510,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 5682,
+     "expected_above_p99": 1945.1000000000017,
+     "excess": 3736.8999999999983
+    },
+    "30 to 60 min": {
+     "n_legs": 80546,
+     "n_rated": 80546,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 1630,
+     "expected_above_p99": 805.4600000000007,
+     "excess": 824.5399999999993
+    },
+    "5 to 15 min": {
+     "n_legs": 332745,
+     "n_rated": 332745,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 10129,
+     "expected_above_p99": 3327.450000000003,
+     "excess": 6801.549999999997
+    },
+    "over 60 min": {
+     "n_legs": 30013,
+     "n_rated": 30013,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 441,
+     "expected_above_p99": 300.1300000000003,
+     "excess": 140.86999999999972
+    },
+    "up to 5 min": {
+     "n_legs": 133365,
+     "n_rated": 133365,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 7200,
+     "expected_above_p99": 1333.6500000000012,
+     "excess": 5866.3499999999985
+    },
+    "without travel time": {
+     "n_legs": 943,
+     "n_rated": 0,
+     "n_without_travel_time": 943,
+     "n_without_reference": 0,
+     "n_above_p99": 0,
+     "expected_above_p99": 0.0,
+     "excess": 0.0
+    }
+   },
+   "car_passenger": {
+    "15 to 30 min": {
+     "n_legs": 81742,
+     "n_rated": 81742,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 1528,
+     "expected_above_p99": 817.4200000000008,
+     "excess": 710.5799999999992
+    },
+    "30 to 60 min": {
+     "n_legs": 30074,
+     "n_rated": 30074,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 440,
+     "expected_above_p99": 300.7400000000003,
+     "excess": 139.2599999999997
+    },
+    "5 to 15 min": {
+     "n_legs": 117343,
+     "n_rated": 117343,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 3727,
+     "expected_above_p99": 1173.430000000001,
+     "excess": 2553.569999999999
+    },
+    "over 60 min": {
+     "n_legs": 11305,
+     "n_rated": 11305,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 250,
+     "expected_above_p99": 113.0500000000001,
+     "excess": 136.9499999999999
+    },
+    "up to 5 min": {
+     "n_legs": 40290,
+     "n_rated": 40290,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 1207,
+     "expected_above_p99": 402.9000000000004,
+     "excess": 804.0999999999997
+    },
+    "without travel time": {
+     "n_legs": 255,
+     "n_rated": 0,
+     "n_without_travel_time": 255,
+     "n_without_reference": 0,
+     "n_above_p99": 0,
+     "expected_above_p99": 0.0,
+     "excess": 0.0
+    }
+   },
+   "pt": {
+    "15 to 30 min": {
+     "n_legs": 47042,
+     "n_rated": 47042,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 1662,
+     "expected_above_p99": 470.4200000000004,
+     "excess": 1191.5799999999995
+    },
+    "30 to 60 min": {
+     "n_legs": 45010,
+     "n_rated": 45010,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 1194,
+     "expected_above_p99": 450.1000000000004,
+     "excess": 743.8999999999996
+    },
+    "5 to 15 min": {
+     "n_legs": 24936,
+     "n_rated": 24936,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 945,
+     "expected_above_p99": 249.3600000000002,
+     "excess": 695.6399999999998
+    },
+    "over 60 min": {
+     "n_legs": 22835,
+     "n_rated": 22835,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 702,
+     "expected_above_p99": 228.3500000000002,
+     "excess": 473.6499999999998
+    },
+    "up to 5 min": {
+     "n_legs": 3890,
+     "n_rated": 3890,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 410,
+     "expected_above_p99": 38.900000000000034,
+     "excess": 371.09999999999997
+    },
+    "without travel time": {
+     "n_legs": 243,
+     "n_rated": 0,
+     "n_without_travel_time": 243,
+     "n_without_reference": 0,
+     "n_above_p99": 0,
+     "expected_above_p99": 0.0,
+     "excess": 0.0
+    }
+   },
+   "walk": {
+    "15 to 30 min": {
+     "n_legs": 117624,
+     "n_rated": 117624,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 2979,
+     "expected_above_p99": 1176.2400000000011,
+     "excess": 1802.7599999999989
+    },
+    "30 to 60 min": {
+     "n_legs": 73643,
+     "n_rated": 73643,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 1323,
+     "expected_above_p99": 736.4300000000006,
+     "excess": 586.5699999999994
+    },
+    "5 to 15 min": {
+     "n_legs": 195517,
+     "n_rated": 195517,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 6675,
+     "expected_above_p99": 1955.1700000000017,
+     "excess": 4719.829999999998
+    },
+    "over 60 min": {
+     "n_legs": 40597,
+     "n_rated": 40597,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 722,
+     "expected_above_p99": 405.97000000000037,
+     "excess": 316.02999999999963
+    },
+    "up to 5 min": {
+     "n_legs": 118672,
+     "n_rated": 118672,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 6007,
+     "expected_above_p99": 1186.7200000000012,
+     "excess": 4820.279999999999
+    },
+    "without travel time": {
+     "n_legs": 1365,
+     "n_rated": 0,
+     "n_without_travel_time": 1365,
+     "n_without_reference": 0,
+     "n_above_p99": 0,
+     "expected_above_p99": 0.0,
+     "excess": 0.0
+    }
+   }
+  },
+  "by_mode": {
+   "bicycle": {
+    "n_legs": 252569,
+    "n_rated": 252115,
+    "n_without_travel_time": 454,
+    "n_without_reference": 0,
+    "n_above_p99": 8568,
+    "expected_above_p99": 2521.1500000000024,
+    "excess": 6046.849999999998
+   },
+   "car": {
+    "n_legs": 772122,
+    "n_rated": 771179,
+    "n_without_travel_time": 943,
+    "n_without_reference": 0,
+    "n_above_p99": 25082,
+    "expected_above_p99": 7711.790000000007,
+    "excess": 17370.209999999992
+   },
+   "car_passenger": {
+    "n_legs": 281009,
+    "n_rated": 280754,
+    "n_without_travel_time": 255,
+    "n_without_reference": 0,
+    "n_above_p99": 7152,
+    "expected_above_p99": 2807.5400000000027,
+    "excess": 4344.459999999997
+   },
+   "pt": {
+    "n_legs": 143956,
+    "n_rated": 143713,
+    "n_without_travel_time": 243,
+    "n_without_reference": 0,
+    "n_above_p99": 4913,
+    "expected_above_p99": 1437.1300000000012,
+    "excess": 3475.869999999999
+   },
+   "walk": {
+    "n_legs": 547418,
+    "n_rated": 546053,
+    "n_without_travel_time": 1365,
+    "n_without_reference": 0,
+    "n_above_p99": 17706,
+    "expected_above_p99": 5460.530000000005,
+    "excess": 12245.469999999994
+   }
+  },
+  "by_layer_label": {
+   "leisure_activity": {
+    "bicycle": {
+     "n_legs": 30323,
+     "n_rated": 30301,
+     "n_without_travel_time": 22,
+     "n_without_reference": 0,
+     "n_above_p99": 865,
+     "expected_above_p99": 303.0100000000003,
+     "excess": 561.9899999999998
+    },
+    "car": {
+     "n_legs": 43729,
+     "n_rated": 43708,
+     "n_without_travel_time": 21,
+     "n_without_reference": 0,
+     "n_above_p99": 1124,
+     "expected_above_p99": 437.0800000000004,
+     "excess": 686.9199999999996
+    },
+    "car_passenger": {
+     "n_legs": 14962,
+     "n_rated": 14962,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 165,
+     "expected_above_p99": 149.62000000000015,
+     "excess": 15.379999999999853
+    },
+    "pt": {
+     "n_legs": 10282,
+     "n_rated": 10278,
+     "n_without_travel_time": 4,
+     "n_without_reference": 0,
+     "n_above_p99": 359,
+     "expected_above_p99": 102.78000000000009,
+     "excess": 256.2199999999999
+    },
+    "walk": {
+     "n_legs": 31729,
+     "n_rated": 31637,
+     "n_without_travel_time": 92,
+     "n_without_reference": 0,
+     "n_above_p99": 1130,
+     "expected_above_p99": 316.3700000000003,
+     "excess": 813.6299999999997
+    }
+   },
+   "leisure_excursion": {
+    "bicycle": {
+     "n_legs": 1905,
+     "n_rated": 1905,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 48,
+     "expected_above_p99": 19.05000000000002,
+     "excess": 28.94999999999998
+    },
+    "car": {
+     "n_legs": 4282,
+     "n_rated": 4282,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 329,
+     "expected_above_p99": 42.820000000000036,
+     "excess": 286.17999999999995
+    },
+    "car_passenger": {
+     "n_legs": 3272,
+     "n_rated": 3272,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 81,
+     "expected_above_p99": 32.72000000000003,
+     "excess": 48.27999999999997
+    },
+    "pt": {
+     "n_legs": 3590,
+     "n_rated": 3590,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 276,
+     "expected_above_p99": 35.900000000000034,
+     "excess": 240.09999999999997
+    },
+    "walk": {
+     "n_legs": 3017,
+     "n_rated": 3017,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 57,
+     "expected_above_p99": 30.170000000000027,
+     "excess": 26.829999999999973
+    }
+   },
+   "leisure_local": {
+    "bicycle": {
+     "n_legs": 5205,
+     "n_rated": 5203,
+     "n_without_travel_time": 2,
+     "n_without_reference": 0,
+     "n_above_p99": 103,
+     "expected_above_p99": 52.030000000000044,
+     "excess": 50.969999999999956
+    },
+    "car": {
+     "n_legs": 14358,
+     "n_rated": 14351,
+     "n_without_travel_time": 7,
+     "n_without_reference": 0,
+     "n_above_p99": 310,
+     "expected_above_p99": 143.51000000000013,
+     "excess": 166.48999999999987
+    },
+    "car_passenger": {
+     "n_legs": 6763,
+     "n_rated": 6760,
+     "n_without_travel_time": 3,
+     "n_without_reference": 0,
+     "n_above_p99": 78,
+     "expected_above_p99": 67.60000000000007,
+     "excess": 10.399999999999935
+    },
+    "pt": {
+     "n_legs": 3859,
+     "n_rated": 3856,
+     "n_without_travel_time": 3,
+     "n_without_reference": 0,
+     "n_above_p99": 103,
+     "expected_above_p99": 38.56000000000003,
+     "excess": 64.43999999999997
+    },
+    "walk": {
+     "n_legs": 21515,
+     "n_rated": 21453,
+     "n_without_travel_time": 62,
+     "n_without_reference": 0,
+     "n_above_p99": 424,
+     "expected_above_p99": 214.5300000000002,
+     "excess": 209.4699999999998
+    }
+   },
+   "leisure_unspecified": {
+    "bicycle": {
+     "n_legs": 22638,
+     "n_rated": 22543,
+     "n_without_travel_time": 95,
+     "n_without_reference": 0,
+     "n_above_p99": 428,
+     "expected_above_p99": 225.4300000000002,
+     "excess": 202.5699999999998
+    },
+    "car": {
+     "n_legs": 65793,
+     "n_rated": 65685,
+     "n_without_travel_time": 108,
+     "n_without_reference": 0,
+     "n_above_p99": 1558,
+     "expected_above_p99": 656.8500000000006,
+     "excess": 901.1499999999994
+    },
+    "car_passenger": {
+     "n_legs": 47428,
+     "n_rated": 47411,
+     "n_without_travel_time": 17,
+     "n_without_reference": 0,
+     "n_above_p99": 744,
+     "expected_above_p99": 474.1100000000004,
+     "excess": 269.8899999999996
+    },
+    "pt": {
+     "n_legs": 20466,
+     "n_rated": 20460,
+     "n_without_travel_time": 6,
+     "n_without_reference": 0,
+     "n_above_p99": 657,
+     "expected_above_p99": 204.6000000000002,
+     "excess": 452.3999999999998
+    },
+    "walk": {
+     "n_legs": 80967,
+     "n_rated": 80508,
+     "n_without_travel_time": 459,
+     "n_without_reference": 0,
+     "n_above_p99": 1685,
+     "expected_above_p99": 805.0800000000007,
+     "excess": 879.9199999999993
+    }
+   },
+   "leisure_visit": {
+    "bicycle": {
+     "n_legs": 7731,
+     "n_rated": 7709,
+     "n_without_travel_time": 22,
+     "n_without_reference": 0,
+     "n_above_p99": 206,
+     "expected_above_p99": 77.09000000000007,
+     "excess": 128.9099999999999
+    },
+    "car": {
+     "n_legs": 15973,
+     "n_rated": 15970,
+     "n_without_travel_time": 3,
+     "n_without_reference": 0,
+     "n_above_p99": 569,
+     "expected_above_p99": 159.70000000000013,
+     "excess": 409.29999999999984
+    },
+    "car_passenger": {
+     "n_legs": 6637,
+     "n_rated": 6637,
+     "n_without_travel_time": 0,
+     "n_without_reference": 0,
+     "n_above_p99": 113,
+     "expected_above_p99": 66.37000000000006,
+     "excess": 46.62999999999994
+    },
+    "pt": {
+     "n_legs": 6291,
+     "n_rated": 6290,
+     "n_without_travel_time": 1,
+     "n_without_reference": 0,
+     "n_above_p99": 247,
+     "expected_above_p99": 62.900000000000055,
+     "excess": 184.09999999999994
+    },
+    "walk": {
+     "n_legs": 9568,
+     "n_rated": 9497,
+     "n_without_travel_time": 71,
+     "n_without_reference": 0,
+     "n_above_p99": 301,
+     "expected_above_p99": 94.97000000000008,
+     "excess": 206.02999999999992
+    }
+   },
+   "other": {
+    "bicycle": {
+     "n_legs": 12296,
+     "n_rated": 12258,
+     "n_without_travel_time": 38,
+     "n_without_reference": 0,
+     "n_above_p99": 343,
+     "expected_above_p99": 122.58000000000011,
+     "excess": 220.4199999999999
+    },
+    "car": {
+     "n_legs": 35826,
+     "n_rated": 35749,
+     "n_without_travel_time": 77,
+     "n_without_reference": 0,
+     "n_above_p99": 869,
+     "expected_above_p99": 357.4900000000003,
+     "excess": 511.5099999999997
+    },
+    "car_passenger": {
+     "n_legs": 19974,
+     "n_rated": 19912,
+     "n_without_travel_time": 62,
+     "n_without_reference": 0,
+     "n_above_p99": 346,
+     "expected_above_p99": 199.12000000000018,
+     "excess": 146.87999999999982
+    },
+    "pt": {
+     "n_legs": 9878,
+     "n_rated": 9811,
+     "n_without_travel_time": 67,
+     "n_without_reference": 0,
+     "n_above_p99": 164,
+     "expected_above_p99": 98.11000000000008,
+     "excess": 65.88999999999992
+    },
+    "walk": {
+     "n_legs": 37068,
+     "n_rated": 36948,
+     "n_without_travel_time": 120,
+     "n_without_reference": 0,
+     "n_above_p99": 779,
+     "expected_above_p99": 369.4800000000003,
+     "excess": 409.5199999999997
+    }
+   },
+   "other_errand_long": {
+    "bicycle": {
+     "n_legs": 8664,
+     "n_rated": 8627,
+     "n_without_travel_time": 37,
+     "n_without_reference": 0,
+     "n_above_p99": 256,
+     "expected_above_p99": 86.27000000000008,
+     "excess": 169.7299999999999
+    },
+    "car": {
+     "n_legs": 45472,
+     "n_rated": 45345,
+     "n_without_travel_time": 127,
+     "n_without_reference": 0,
+     "n_above_p99": 1127,
+     "expected_above_p99": 453.4500000000004,
+     "excess": 673.5499999999996
+    },
+    "car_passenger": {
+     "n_legs": 5566,
+     "n_rated": 5560,
+     "n_without_travel_time": 6,
+     "n_without_reference": 0,
+     "n_above_p99": 104,
+     "expected_above_p99": 55.60000000000005,
+     "excess": 48.39999999999995
+    },
+    "pt": {
+     "n_legs": 3428,
+     "n_rated": 3402,
+     "n_without_travel_time": 26,
+     "n_without_reference": 0,
+     "n_above_p99": 72,
+     "expected_above_p99": 34.02000000000003,
+     "excess": 37.97999999999997
+    },
+    "walk": {
+     "n_legs": 17037,
+     "n_rated": 16956,
+     "n_without_travel_time": 81,
+     "n_without_reference": 0,
+     "n_above_p99": 483,
+     "expected_above_p99": 169.56000000000014,
+     "excess": 313.4399999999998
+    }
+   },
+   "other_errand_short": {
+    "bicycle": {
+     "n_legs": 9939,
+     "n_rated": 9901,
+     "n_without_travel_time": 38,
+     "n_without_reference": 0,
+     "n_above_p99": 190,
+     "expected_above_p99": 99.01000000000009,
+     "excess": 90.98999999999991
+    },
+    "car": {
+     "n_legs": 38568,
+     "n_rated": 38510,
+     "n_without_travel_time": 58,
+     "n_without_reference": 0,
+     "n_above_p99": 801,
+     "expected_above_p99": 385.10000000000036,
+     "excess": 415.89999999999964
+    },
+    "car_passenger": {
+     "n_legs": 5244,
+     "n_rated": 5238,
+     "n_without_travel_time": 6,
+     "n_without_reference": 0,
+     "n_above_p99": 43,
+     "expected_above_p99": 52.380000000000045,
+     "excess": -9.380000000000045
+    },
+    "pt": {
+     "n_legs": 7698,
+     "n_rated": 7678,
+     "n_without_travel_time": 20,
+     "n_without_reference": 0,
+     "n_above_p99": 97,
+     "expected_above_p99": 76.78000000000007,
+     "excess": 20.219999999999928
+    },
+    "walk": {
+     "n_legs": 19104,
+     "n_rated": 19058,
+     "n_without_travel_time": 46,
+     "n_without_reference": 0,
+     "n_above_p99": 369,
+     "expected_above_p99": 190.58000000000018,
+     "excess": 178.41999999999982
+    }
+   },
+   "unlabelled": {
+    "bicycle": {
+     "n_legs": 153868,
+     "n_rated": 153668,
+     "n_without_travel_time": 200,
+     "n_without_reference": 0,
+     "n_above_p99": 6129,
+     "expected_above_p99": 1536.6800000000014,
+     "excess": 4592.319999999999
+    },
+    "car": {
+     "n_legs": 508121,
+     "n_rated": 507579,
+     "n_without_travel_time": 542,
+     "n_without_reference": 0,
+     "n_above_p99": 18395,
+     "expected_above_p99": 5075.7900000000045,
+     "excess": 13319.209999999995
+    },
+    "car_passenger": {
+     "n_legs": 171163,
+     "n_rated": 171002,
+     "n_without_travel_time": 161,
+     "n_without_reference": 0,
+     "n_above_p99": 5478,
+     "expected_above_p99": 1710.0200000000016,
+     "excess": 3767.9799999999987
+    },
+    "pt": {
+     "n_legs": 78464,
+     "n_rated": 78348,
+     "n_without_travel_time": 116,
+     "n_without_reference": 0,
+     "n_above_p99": 2938,
+     "expected_above_p99": 783.4800000000007,
+     "excess": 2154.5199999999995
+    },
+    "walk": {
+     "n_legs": 327413,
+     "n_rated": 326979,
+     "n_without_travel_time": 434,
+     "n_without_reference": 0,
+     "n_above_p99": 12478,
+     "expected_above_p99": 3269.7900000000027,
+     "excess": 9208.209999999997
+    }
+   }
+  }
+ },
+ "mean_desired_km_by_mode": {
+  "bicycle": 3.0039996841994308,
+  "car": 6.944284949663196,
+  "car_passenger": 7.221125325445415,
+  "pt": 8.210971999685935,
+  "walk": 1.5088007237953935
+ },
+ "walk_legs_beyond_limit": {
+  "limit_m": 5000.0,
+  "n_walk_legs": 547418,
+  "n_desired_beyond_limit": 23220
+ },
+ "solver_seed": 142949276,
+ "tree_commit": "e329eb091267cb3b901fc0c37deb08934acd0c08",
+ "tree_dirty": false,
+ "wrapper_sha256": "16e94cd43b6ac899bced2548c205186eb363ede1a22977e114fbef880c5967a6",
+ "class_refinement": {
+  "refined": 211,
+  "present": true,
+  "raw": {
+   "by_layer": {
+    "leisure_activity": {
+     "bicycle": {
+      "classes": 10,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 4,
+      "refined": 6,
+      "sub_classes": 18
+     },
+     "car": {
+      "classes": 11,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 2,
+      "refined": 9,
+      "sub_classes": 24
+     },
+     "car_passenger": {
+      "classes": 6,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 1,
+      "refined": 5,
+      "sub_classes": 17
+     },
+     "pt": {
+      "classes": 7,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 1,
+      "refined": 6,
+      "sub_classes": 19
+     },
+     "walk": {
+      "classes": 13,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 2,
+      "refined": 11,
+      "sub_classes": 36
+     }
+    },
+    "leisure_excursion": {
+     "bicycle": {
+      "classes": 1,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 1,
+      "sub_classes": 22
+     },
+     "car": {
+      "classes": 2,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 2,
+      "sub_classes": 26
+     },
+     "car_passenger": {
+      "classes": 1,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 1,
+      "sub_classes": 18
+     },
+     "pt": {
+      "classes": 2,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 2,
+      "sub_classes": 19
+     },
+     "walk": {
+      "classes": 2,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 2,
+      "sub_classes": 38
+     }
+    },
+    "leisure_local": {
+     "bicycle": {
+      "classes": 4,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 1,
+      "refined": 3,
+      "sub_classes": 21
+     },
+     "car": {
+      "classes": 7,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 7,
+      "sub_classes": 26
+     },
+     "car_passenger": {
+      "classes": 4,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 4,
+      "sub_classes": 18
+     },
+     "pt": {
+      "classes": 3,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 3,
+      "sub_classes": 19
+     },
+     "walk": {
+      "classes": 8,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 1,
+      "refined": 7,
+      "sub_classes": 37
+     }
+    },
+    "leisure_unspecified": {
+     "bicycle": {
+      "classes": 6,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 2,
+      "refined": 4,
+      "sub_classes": 20
+     },
+     "car": {
+      "classes": 14,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 6,
+      "refined": 8,
+      "sub_classes": 22
+     },
+     "car_passenger": {
+      "classes": 9,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 3,
+      "refined": 6,
+      "sub_classes": 15
+     },
+     "pt": {
+      "classes": 11,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 5,
+      "refined": 6,
+      "sub_classes": 16
+     },
+     "walk": {
+      "classes": 18,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 7,
+      "refined": 11,
+      "sub_classes": 32
+     }
+    },
+    "leisure_visit": {
+     "bicycle": {
+      "classes": 3,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 1,
+      "refined": 2,
+      "sub_classes": 21
+     },
+     "car": {
+      "classes": 7,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 7,
+      "sub_classes": 26
+     },
+     "car_passenger": {
+      "classes": 3,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 3,
+      "sub_classes": 18
+     },
+     "pt": {
+      "classes": 4,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 4,
+      "sub_classes": 19
+     },
+     "walk": {
+      "classes": 5,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 5,
+      "sub_classes": 38
+     }
+    },
+    "other_errand_long": {
+     "bicycle": {
+      "classes": 4,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 2,
+      "refined": 2,
+      "sub_classes": 8
+     },
+     "car": {
+      "classes": 10,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 2,
+      "refined": 8,
+      "sub_classes": 21
+     },
+     "car_passenger": {
+      "classes": 3,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 3,
+      "sub_classes": 10
+     },
+     "pt": {
+      "classes": 2,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 2,
+      "sub_classes": 13
+     },
+     "walk": {
+      "classes": 5,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 1,
+      "refined": 4,
+      "sub_classes": 18
+     }
+    },
+    "other_errand_short": {
+     "bicycle": {
+      "classes": 4,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 3,
+      "refined": 1,
+      "sub_classes": 7
+     },
+     "car": {
+      "classes": 9,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 2,
+      "refined": 7,
+      "sub_classes": 20
+     },
+     "car_passenger": {
+      "classes": 2,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 2,
+      "sub_classes": 10
+     },
+     "pt": {
+      "classes": 4,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 4,
+      "sub_classes": 13
+     },
+     "walk": {
+      "classes": 5,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 1,
+      "refined": 4,
+      "sub_classes": 18
+     }
+    },
+    "shop_daily": {
+     "bicycle": {
+      "classes": 6,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 3,
+      "refined": 3,
+      "sub_classes": 7
+     },
+     "car": {
+      "classes": 14,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 4,
+      "refined": 10,
+      "sub_classes": 23
+     },
+     "car_passenger": {
+      "classes": 6,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 1,
+      "refined": 5,
+      "sub_classes": 12
+     },
+     "pt": {
+      "classes": 3,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 3,
+      "sub_classes": 8
+     },
+     "walk": {
+      "classes": 11,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 4,
+      "refined": 7,
+      "sub_classes": 16
+     }
+    },
+    "shop_non_daily": {
+     "bicycle": {
+      "classes": 4,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 2,
+      "refined": 2,
+      "sub_classes": 8
+     },
+     "car": {
+      "classes": 9,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 2,
+      "refined": 7,
+      "sub_classes": 22
+     },
+     "car_passenger": {
+      "classes": 4,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 1,
+      "refined": 3,
+      "sub_classes": 11
+     },
+     "pt": {
+      "classes": 2,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 2,
+      "sub_classes": 8
+     },
+     "walk": {
+      "classes": 7,
+      "kept_empty_parent_band": 0,
+      "kept_mode_missing_in_purpose": 0,
+      "kept_no_factor": 0,
+      "kept_no_inner_bound": 0,
+      "refined": 7,
+      "sub_classes": 22
+     }
+    }
+   },
+   "classes": 275,
+   "kept_empty_parent_band": 0,
+   "kept_mode_missing_in_purpose": 0,
+   "kept_no_factor": 0,
+   "kept_no_inner_bound": 64,
+   "refined": 211,
+   "sub_classes": 860,
+   "untouched_layers": {
+    "education": "purpose_layer",
+    "escort": "purpose_layer",
+    "home": "purpose_layer",
+    "leisure": "purpose_layer",
+    "other": "purpose_layer",
+    "shop": "purpose_layer",
+    "work": "purpose_layer"
+   }
+  }
+ }
+}
