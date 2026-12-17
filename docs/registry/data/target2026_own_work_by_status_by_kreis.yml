@@ -1,0 +1,55 @@
+dataset: target2026_own_work_by_status_by_kreis
+title: Own-workplace participation target by employment status for residents aged 14+
+provider: derived in-repo from committed employment-status, employed-work and SrV reference tables
+vintage: MiD 2023 x SrV 2023 via committed target components, target label 2026
+geography: All eight ZGB home Kreise and Gesamt. Wolfsburg borrows the regional conditionals.
+crs: null
+roles:
+- control
+- calibration_target
+used_by:
+- data.census.filtered
+acquisition:
+  method: committed
+  source: |
+    Regenerate with `python scripts/build_participation_universe_targets.py`. The builder uses
+    the school-corrected estimates of srv2023_own_work_by_status_by_kreis and the existing
+    target2026_employment_status_by_kreis and target2026_work_by_employment_by_kreis tables.
+  script: scripts/build_participation_universe_targets.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/targets/target2026_own_work_by_status_by_kreis.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    The five shares exhaust the 14+ base. Each own-work count fits its employment margin and
+    their sum fits inside the existing employed_work total. Tests cover proportional allocation,
+    a zero broad count, unsurveyed and zero sample fallback, and rejection of missing, withheld
+    or inconsistent pooled rates.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: derived (source restrictions apply)
+  restricted: false
+  redistribution: restricted
+limitations: |
+  The builder applies the existing shift estimator's regional shrinkage once for each main
+  employment status, using that status's Kish effective sample size. An unsurveyed district or a
+  documented zero sample takes the regional rate for that status and retains its local employment
+  margins. The Gesamt row combines its own margins with the surveyed regional conditionals.
+
+  Marginal workers and apprentices share the regional other_employed.p_own estimate for
+  disclosure protection. Applying this rate to their separate local employment margins is a
+  modelling assumption. The two targets do not measure separate SrV rates. The denominator
+  retains full-time and part-time own and business-only participation plus the pooled broad
+  participation of both smaller groups, counted once. All four own counts use the same ratio
+  of the existing employed_work count to this denominator. The two new counts split the old
+  residual, preserving full-time and part-time targets. The output other covers all remaining
+  residents aged 14+, including business-only workers.
+
+  n_effective is the minimum Kish size among the regional rates and any local rates used.
+  The consumer uses prior_n = 0. Assess realised workplace visits separately by status on
+  the matching reporting-day population, subject to disclosure protection.

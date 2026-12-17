@@ -95,14 +95,14 @@ def make_cells() -> pd.DataFrame:
 
 _STUDENT_EDUCATION_ENTRIES = frozenset({kac.STUDENT_EDUCATION_18_29, kac.STUDENT_EDUCATION_30PLUS})
 #: Registry entries added after the frozen golden was captured (not student entries).
-_ENTRIES_AFTER_THE_GOLDEN = frozenset({"work_time_class"})
+_ENTRIES_AFTER_THE_GOLDEN = frozenset({"work_time_class", "own_work_by_status"})
 
 
 def kreis_entries(student_entries=()) -> list:
     """The KREIS attribute entries of the folders, in registry order.
 
-    By default every entry except the student entries (A3, ADR-0211) and the work-time class
-    (issue #709, ADR-0219): the frozen golden holds the tables before them, and the student entries'
+    By default every entry except the student entries (A3, ADR-0211), work-time class and
+    own-workplace control: the frozen golden holds the tables before them, and the student entries'
     production targets are counts from the student level table. Their
     batch split is pinned by
     tests/test_popsim_kreis_universe_apportionment.py::test_student_entries_are_split_by_their_own_age_universe.

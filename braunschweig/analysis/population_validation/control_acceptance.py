@@ -183,7 +183,13 @@ def _entry_margins(ctl, data_path, student_targets, districts_hint) -> list:
     for ars5, record in target.iterrows():
         shares = record[list(ctl.target_columns)].to_numpy(dtype=float)
         shares = shares / shares.sum()
-        for (label, predicate), share in zip(ctl.categories, shares):
+        if ctl.name == "own_work_by_status":
+            # The five input shares precede the weekday split. Both the marginal
+            # cells and the smaller remainder only exist in the actual solve.
+            by_label = dict(zip(ctl.target_columns, shares))
+            by_label.pop("other")
+            shares = [by_label.get(label, np.nan) for label, _ in ctl.categories]
+        for (label, predicate), share in zip(ctl.categories, shares, strict=True):
             rows.append(row(str(ars5).zfill(5), label, predicate, float(share)))
     return rows
 
@@ -1426,7 +1432,7 @@ def member_roster_problems(persons: pd.DataFrame, seed_persons: pd.DataFrame) ->
 
 
 def check_run_pair(solve_off: pd.DataFrame, solve_on: pd.DataFrame, *, configured_off: Sequence[str],
-                   configured_on: Sequence[str]) -> pd.DataFrame:
+                   configured_on: Sequence[str], control: str = WORK_TIME_CLASS_CONTROL) -> pd.DataFrame:
     """Point 0: whether the two runs are a real OFF/ON pair; the paired verdict of points 1 to 4 needs it.
 
     ``solve_off`` / ``solve_on``: :func:`read_solve_kreis_targets` of each run (the KREIS control fields its
@@ -1435,29 +1441,37 @@ def check_run_pair(solve_off: pd.DataFrame, solve_on: pd.DataFrame, *, configure
 
     The pair is valid when all hold:
 
-    * the run with the control solved every field of the :data:`WORK_TIME_CLASS_CONTROL` entry;
+    * the run with the control solved every field of the selected registry entry;
     * the run without it solved none of them (the same run passed twice fails here);
-    * every other KREIS control field (the hard controls of point 4 included) is solved by both or by neither;
+    * all other KREIS fields have identical district targets in both runs;
     * the configured registry entries of each run equal the entries its batches solved
       (:func:`solve_entry_names`), so the control list point 4 covers is the one really solved.
 
     Returns :data:`ACCEPTANCE_COLUMNS` rows of point 0: one passed row for a valid pair, else one failed row
     per broken condition with its reason. The caller treats a failed point-0 row as an invalid pair.
     """
-    prefix = f"{WORK_TIME_CLASS_CONTROL}_"
+    prefix = f"{control}_"
     entries = {"off": set(solve_entry_names(solve_off)), "on": set(solve_entry_names(solve_on))}
     fields_off = {c for c in solve_off.columns if not c.startswith(prefix)}
     fields_on = {c for c in solve_on.columns if not c.startswith(prefix)}
     problems = []
-    if WORK_TIME_CLASS_CONTROL not in entries["on"]:
-        problems.append(f"the run with the control did not solve the {WORK_TIME_CLASS_CONTROL} control")
-    wtc_off = sorted(c for c in solve_off.columns if c.startswith(prefix))
-    if wtc_off:
-        problems.append(f"the run without the control solved {WORK_TIME_CLASS_CONTROL} fields {wtc_off} "
+    if control not in entries["on"]:
+        problems.append(f"the run with the control did not solve the {control} control")
+    unexpected = sorted(c for c in solve_off.columns if c.startswith(prefix))
+    if unexpected:
+        problems.append(f"the run without the control solved {control} fields {unexpected} "
                         "(the same run passed twice, or the control was on in both)")
     if fields_off != fields_on:
         problems.append(f"the other KREIS controls differ between the runs: only with the control "
                         f"{sorted(fields_on - fields_off)}, only without it {sorted(fields_off - fields_on)}")
+    elif set(solve_off.index) != set(solve_on.index):
+        problems.append("the runs cover different KREIS districts")
+    else:
+        changed = [field for field in sorted(fields_off)
+                   if not np.allclose(solve_off[field], solve_on.loc[solve_off.index, field],
+                                      rtol=0, atol=1e-9)]
+        if changed:
+            problems.append(f"other KREIS targets differ between the runs: {changed}")
     for name, configured in (("off", configured_off), ("on", configured_on)):
         configured = set(configured)
         if configured != entries[name]:
@@ -1468,8 +1482,8 @@ def check_run_pair(solve_off: pd.DataFrame, solve_on: pd.DataFrame, *, configure
     if not problems:
         LOGGER.info("[control_acceptance] OFF/ON pair valid: %s only in the run with the control, %d other KREIS "
                     "control fields in both, configured and solved registry controls agree",
-                    WORK_TIME_CLASS_CONTROL, len(fields_on))
+                    control, len(fields_on))
     return point_zero_rows(
         "run pair", problems,
-        f"{WORK_TIME_CLASS_CONTROL} solved only with the control; {len(fields_on)} other KREIS control fields solved "
+        f"{control} solved only with the control; {len(fields_on)} other KREIS control fields solved "
         "in both runs; configured registry controls equal the solved ones")

@@ -17,11 +17,14 @@ import pandas as pd
 from braunschweig.analysis import spatial
 from braunschweig.analysis.synthesis.home_office_report import _counts
 from braunschweig.calibration import commute_day_state_reference as reference
+from braunschweig.popsim.attributes import APPRENTICE_TAET
 from braunschweig.popsim.mid.csv_format import detect_csv_separator
 from braunschweig.popsim.trips import rbw_leg_mask, require_own_workplace_marker
 from scripts.extract_commute_day_diagnostics import resolve_stage_hash
 
 POPSIM = "braunschweig.population.popsim."
+POPSIM_STAGE = "braunschweig.popsim.stage"
+OWN_WORK_CONTROL = POPSIM + "own_work_by_status_kreis_control"
 COMMUTE = "braunschweig.synthesis.commute_day."
 PERSON_FIELDS = ["person_id", "household_id", "age", "employed", "hts_id"]
 KEY = ["H_ID", "P_ID"]
@@ -62,6 +65,7 @@ def trip_flags(trips: pd.DataFrame, residents: pd.Series) -> pd.DataFrame:
     flags = pd.DataFrame({"person_id": residents.to_numpy()})
     for name, mask in {
         "own_arrival": physical & broad & own,
+        "education_arrival": physical & trips["following_purpose"].eq("education"),
         "business_trip": physical & broad & ~own,
         "work_in_progress": starts_at_work,
         "broad_work_arrival": broad,
@@ -123,12 +127,15 @@ def _check_sources(residents, answers, mapping):
         raise ValueError("Selected qualifications disagree with attribute donors")
 
 
-def _raw_flags(folder, answers):
+def _raw_flags(folder, answers, *, include_rbw_seed=False):
     legs = _read_mid(folder / "MiD2023_Wege.csv", KEY + ["W_ZWECK", "W_RBW"])
     direct = legs.loc[~rbw_leg_mask(legs) & legs.W_ZWECK.isin([1, 2])]
     indexed = pd.MultiIndex.from_frame(answers[KEY])
     for code, field in ((1, "raw_own"), (2, "raw_business")):
         answers[field] = indexed.isin(pd.MultiIndex.from_frame(direct.loc[direct.W_ZWECK.eq(code), KEY]))
+        if include_rbw_seed:
+            answers["seed_" + field] = indexed.isin(
+                pd.MultiIndex.from_frame(legs.loc[legs.W_ZWECK.eq(code), KEY]))
 
 
 def chain_sources(trips, residents):
@@ -250,7 +257,57 @@ def verify_shift_protection(diagnostics):
     return checks
 
 
-def read_archive(run_root: Path, *, resident_stages=False) -> dict:
+def archived_own_work_control(run_root: Path):
+    """Read the flag recorded by this archive's PopulationSim stage."""
+    meta = json.loads((run_root / "cache" / "pipeline.json").read_text(encoding="utf-8"))
+    key = resolve_stage_hash(meta, POPSIM_STAGE, None)
+    return meta[key]["config"].get(OWN_WORK_CONTROL)
+
+
+def apprentice_role(attrs, answers):
+    """Use the recipient's P_TAET, as in the 18–29 education role control."""
+    status = answers.set_index(KEY, verify_integrity=True).P_TAET
+    attribute_key = pd.MultiIndex.from_frame(attrs[["attribute_source_" + f for f in KEY]])
+    if not attribute_key.isin(status.index).all():
+        raise ValueError("Unresolved attribute donor for education role")
+    return status.reindex(attribute_key).eq(APPRENTICE_TAET).to_numpy()
+
+
+def own_work_people(attrs, residents, districts, municipalities, source, states, replacements):
+    """Keep recipients and their original, repaired and executed diary sources distinct."""
+    columns = ["person_id", "employment_status", "attribute_source_H_ID", "source_H_ID", "source_P_ID"]
+    if "apprentice_role" in attrs:
+        columns.append("apprentice_role")
+    people = residents.merge(attrs[columns], on="person_id", how="left", validate="1:1", indicator=True)
+    if len(people) != len(attrs) or not people.pop("_merge").eq("both").all():
+        raise ValueError("Own-workplace audit residents disagree with the enriched adapter")
+    diaries = source.set_index("source_person_id", verify_integrity=True)
+    for field in KEY:
+        if not people["source_" + field].eq(people.hts_id.map(diaries[field])).all():
+            raise ValueError("Own-workplace reporting days disagree with the archive diary source")
+    people["home_ags"] = people.household_id.map(municipalities)
+    people["kreis"] = people.household_id.map(districts)
+    people["original_household"] = people.source_H_ID
+    people["attribute_household"] = people.attribute_source_H_ID
+    people["chain_household"] = people.chain_source_id.map(diaries.H_ID)
+    donor = people.person_id.map(states.set_index("person_id", verify_integrity=True).donor_id)
+    substitute = donor.map(replacements.set_index("HP_ID", verify_integrity=True).H_ID)
+    if (donor.notna() & substitute.isna()).any():
+        raise ValueError("Own-workplace replacement has no source household")
+    absent = people.day_absence_state.ne("present") | people.commute_day_state.eq("absent")
+    people["effective_household"] = substitute.fillna(
+        people.chain_household.where(~absent, people.original_household))
+    for name, field in (("original_kernwo", "kernwo"), ("original_weekday", "ST_WOTAG"),
+                        ("seed_own_arrival", "raw_own"), ("seed_business_trip", "raw_business")):
+        people[name] = people.hts_id.map(diaries["seed_" + field] if "seed_" + field in diaries else diaries[field])
+    required = ["employment_status", "home_ags", "attribute_household", "chain_household",
+                "seed_own_arrival", "seed_business_trip"]
+    if people[required].isna().any().any():
+        raise ValueError("Incomplete status, household linkage or seed flags for own-workplace audit")
+    return people
+
+
+def read_archive(run_root: Path, *, resident_stages=False, own_work_by_status=False) -> dict:
     """Load one trusted 100% run, projecting each large trip stage before reading the next."""
     cache = run_root / "cache"
     checkout = run_root / "eqasim-bs"
@@ -268,7 +325,7 @@ def read_archive(run_root: Path, *, resident_stages=False) -> dict:
     def load(name):
         return _load_stage(cache, stage(name), meta)
 
-    pop = meta[stage("braunschweig.popsim.stage")]["config"]
+    pop = meta[stage(POPSIM_STAGE)]["config"]
     output = None if resident_stages else meta[stage(COMMUTE + "output_day")]["config"]
     pool_stage = COMMUTE + "home_office_donors_stage"
     raw = checkout / meta[stage(pool_stage)]["config"][POPSIM + "mid_dir"]
@@ -297,10 +354,16 @@ def read_archive(run_root: Path, *, resident_stages=False) -> dict:
     states = executed_states(residents, state_stage["states"], stats)
 
     people_path = raw / "MiD2023_Personen.csv"
-    answers = _read_mid(people_path, KEY + ANSWERS + ["bildung1", "HP_ID", "P_ARB_ENTF", "arbwo", "MODE"])
+    fields = KEY + ANSWERS + ["bildung1", "HP_ID", "P_ARB_ENTF", "arbwo", "MODE"]
+    if own_work_by_status:
+        fields.append("P_TAET")
+    answers = _read_mid(people_path, fields)
     mapping = pd.read_csv(mapping_path, usecols=["source_person_id", *KEY])
     cols = ["person_id", "hts_id", "age", "household_id", "bildung1", "attribute_source_H_ID",
             "attribute_source_P_ID", "source_H_ID", "source_P_ID"]
+    if own_work_by_status:
+        own_attrs = attrs[["person_id", "employment_status", "attribute_source_H_ID", "source_H_ID", "source_P_ID"]]
+        own_attrs = own_attrs.assign(apprentice_role=apprentice_role(attrs, answers))
     attrs = attrs.loc[attrs.employed, cols]
     _check_sources(attrs, answers, mapping)
     people = people.merge(attrs[cols[:5]], on=cols[:4], validate="1:1", how="inner")
@@ -311,7 +374,11 @@ def read_archive(run_root: Path, *, resident_stages=False) -> dict:
     districts, municipalities = _homes(homes, vg)
     people["kreis"] = people.household_id.map(districts)
     people["home_ags"] = people.household_id.map(municipalities)
-    _raw_flags(raw, answers)
+    before_name = "braunschweig.popsim.trips_stage"
+    before_key = stage(before_name) if own_work_by_status else None
+    if own_work_by_status:
+        exclude_rbw_seed = meta[before_key]["config"][POPSIM + "exclude_rbw_legs"]
+    _raw_flags(raw, answers, include_rbw_seed=own_work_by_status and not exclude_rbw_seed)
     source = mapping.merge(answers, on=KEY, how="left", validate="1:1")
     if source.HP_ID.isna().any():
         raise ValueError("Unresolved original diary in population map")
@@ -328,19 +395,28 @@ def read_archive(run_root: Path, *, resident_stages=False) -> dict:
     trips = load("braunschweig.popsim.trips_stage")
     residents["chain_source_id"] = chain_sources(trips, residents)
     people["chain_source_id"] = people.person_id.map(residents.set_index("person_id").chain_source_id)
-    before = trip_flags(trips, people.person_id)
+    ids = residents.person_id if own_work_by_status else people.person_id
+    before = trip_flags(trips, ids)
     del trips
     state_cfg = meta[stages[COMMUTE + "state_stage"]["key"]]["config"]
     shift_targets = state_cfg.get("commute_day_shift_home_targets_enabled", False)
     day_trips = load(COMMUTE + "trips_day_stage")
-    day = trip_flags(day_trips, people.person_id)
+    day = trip_flags(day_trips, ids)
     shift_checks = {}
     if shift_targets:
         diagnostics = state_stage["diagnostics"]
         shift_checks = verify_shift_protection(diagnostics)
         shift_checks.update(shift_visits(state_stage["states"], residents, source, day_trips, diagnostics))
     del day_trips
-    visits = trip_flags(load("braunschweig.synthesis.portal_trips.trips_final"), people.person_id)
+    visits = trip_flags(load("braunschweig.synthesis.portal_trips.trips_final"), ids)
+    own_work = {}
+    if own_work_by_status:
+        own_work["own_work"] = dict(
+            people=own_work_people(own_attrs, residents, districts, municipalities, source, states, replacements),
+            before=before, day=day, final=visits,
+        )
+        before, day, visits = (flags.loc[flags.person_id.isin(people.person_id)].reset_index(drop=True)
+                               for flags in (before, day, visits))
     # Apply the same source precedence as the audit for disclosure checks.
     # Absences retain the original donor for household support.
     by_source = source.set_index("source_person_id").H_ID
@@ -398,5 +474,8 @@ def read_archive(run_root: Path, *, resident_stages=False) -> dict:
         "stages": stages, "input_sha256": {file.name: sha256(file) for file in files},
         "archived_srv_weight": srv_variant(srv), "checks": checks,
     }
+    if own_work_by_status:
+        provenance["own_work_seed_excludes_rbw"] = exclude_rbw_seed
+        provenance["own_work_control"] = pop.get(OWN_WORK_CONTROL)
     return dict(people=people, states=states.loc[states.person_id.isin(people.person_id)], absence=absence, original=source,
-                replacements=replacements, visits=day, final_visits=visits, provenance=provenance)
+                replacements=replacements, visits=day, final_visits=visits, provenance=provenance, **own_work)

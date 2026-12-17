@@ -1,0 +1,61 @@
+# Source: SrV 2023 Braunschweig + RGB scientific-use persons, legs and households (local-only).
+# Extractor: scripts/extract_srv_participation_universe.py at eqasim-bs df7e648b773fc13fd87bd94e0de7b25938834427.
+# Universe: home at some point on a Tuesday-Thursday diary day, age 14+, V_ERW in 9/10/8/11.
+# Home Kreis from household AGS via HHNR. Includes non-mobile persons with eligible status.
+# Own = any V_ZWECK 1. Broad = any E_ZWECK_9 1 or 2. Business only = broad without own.
+# School-corrected GEWICHT_P_ZENSUS is the primary reference. Plain is the original-weight sensitivity.
+# n_eligible is a person count. n_effective is the Kish effective count under the selected weights.
+# Districts publish own rates for full-time and part-time only. Other rates are regional.
+# other_employed uses a single weighted person sample of marginal workers and apprentices (V_ERW 11 and 8).
+# Separate own rates would reveal restricted differences from the published broad rates.
+# Each positive base, cell, complement and broad-minus-own difference requires ten distinct
+# households with positive weight.
+# Blank fields mark unpublished rates or metadata. Source distinguishes suppressed, zero_sample and unsurveyed.
+# The surveyed districts represent the covered municipalities. Wolfsburg has no SrV coverage.
+# School-corrected estimates: multiply the base weight by the respondent's school factor (ADR-0253).
+# Factors: srv2023_school_weight_factors.csv, SHA256 (LF) 93dc2d07d069d7f7d35599fb24b73b9a657722f8bb12835eb03d6b7c0f5c3505.
+code,level,status,source,n_eligible,n_effective,p_own,p_business_only,p_broad,weight_variant
+03101,kreis,full_time,srv,1585,510.10175604353856,0.64702460934237094,,,school_corrected
+03101,kreis,part_time,srv,521,219.11145197353289,0.719123658401573,,,school_corrected
+03102,kreis,full_time,srv,452,246.17465680808417,0.77601232687457899,,,school_corrected
+03102,kreis,part_time,srv,156,90.731212018532432,0.6785387501905773,,,school_corrected
+03103,kreis,full_time,unsurveyed,0,0,,,,school_corrected
+03103,kreis,part_time,unsurveyed,0,0,,,,school_corrected
+03151,kreis,full_time,srv,1011,335.87073542899719,0.69404049708737969,,,school_corrected
+03151,kreis,part_time,srv,378,176.36620587924975,0.67734163745576237,,,school_corrected
+03153,kreis,full_time,srv,619,357.70536665611064,0.75847573053100559,,,school_corrected
+03153,kreis,part_time,srv,218,137.3847983325895,0.77168905393616571,,,school_corrected
+03154,kreis,full_time,srv,506,199.16217670319807,0.70679519055411166,,,school_corrected
+03154,kreis,part_time,srv,191,83.239569188530126,0.63951012798546281,,,school_corrected
+03157,kreis,full_time,srv,679,326.32053813998306,0.66583964662233519,,,school_corrected
+03157,kreis,part_time,srv,288,177.11972290347703,0.6829461600687694,,,school_corrected
+03158,kreis,full_time,srv,552,256.9655830329574,0.68512106894144797,,,school_corrected
+03158,kreis,part_time,srv,182,90.874973573699009,0.7530188872446395,,,school_corrected
+03ZGB,total,full_time,srv,5404,2020.9955436138544,0.6909278325999304,0.025030754596568824,0.71595858719649907,school_corrected
+03ZGB,total,part_time,srv,1934,928.92402613002616,0.70592440484495722,0.014880567454534775,0.72080497229949203,school_corrected
+03ZGB,total,apprentice,srv,223,110.6429097795731,,,0.54012924702484078,school_corrected
+03ZGB,total,marginal,srv,342,131.87487686856906,,,0.53935018978680627,school_corrected
+03ZGB,total,other_employed,srv,565,242.49278279138883,0.5222635403172935,,0.53970955616245919,school_corrected
+03ZGB,total,all_employed,srv,7903,3107.5269134301629,,,0.70304298097322337,school_corrected
+03101,kreis,full_time,srv,1585,684.32392141642811,0.64913547837082863,,,plain
+03101,kreis,part_time,srv,521,231.75413115680877,0.72514103519505535,,,plain
+03102,kreis,full_time,srv,452,267.40089171140107,0.77388401302014986,,,plain
+03102,kreis,part_time,srv,156,98.158292924777044,0.66219793556948781,,,plain
+03103,kreis,full_time,unsurveyed,0,0,,,,plain
+03103,kreis,part_time,unsurveyed,0,0,,,,plain
+03151,kreis,full_time,srv,1011,239.35677274689183,0.68141936689287341,,,plain
+03151,kreis,part_time,srv,378,129.43239099695674,0.70231246139319026,,,plain
+03153,kreis,full_time,srv,619,397.83397537490623,0.73975656386925936,,,plain
+03153,kreis,part_time,srv,218,156.90689829188568,0.7467609091571451,,,plain
+03154,kreis,full_time,srv,506,240.66466975515507,0.7117444715486364,,,plain
+03154,kreis,part_time,srv,191,95.466520215280681,0.65605951784161776,,,plain
+03157,kreis,full_time,srv,679,408.06142227473725,0.65516821092249622,,,plain
+03157,kreis,part_time,srv,288,198.20123748400974,0.67856547650819743,,,plain
+03158,kreis,full_time,srv,552,288.52215922647883,0.67376219919371583,,,plain
+03158,kreis,part_time,srv,182,128.55210765079775,0.73598294201429793,,,plain
+03ZGB,total,full_time,srv,5404,2345.1234719000217,0.6861496821798464,0.027056514799272745,0.71320619697911924,plain
+03ZGB,total,part_time,srv,1934,975.20873660041525,0.70560216354890248,0.016136567881399347,0.72173873143030187,plain
+03ZGB,total,apprentice,srv,223,137.80461586628715,,,0.54665422116173701,plain
+03ZGB,total,marginal,srv,342,150.78866885958391,,,0.55620634326147478,plain
+03ZGB,total,other_employed,srv,565,287.9219250054814,0.5320897197792438,,0.55187555465120952,plain
+03ZGB,total,all_employed,srv,7903,3551.533012452358,,,0.7031570288010448,plain

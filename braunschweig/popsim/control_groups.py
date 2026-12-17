@@ -49,7 +49,7 @@ class ControlGroup:
     exhaustive: bool
 
 
-# Owner: ``KreisAttributeControl.min_age`` (14 for the four groups below), rendered by
+# Owner: ``KreisAttributeControl.min_age`` (14 for the groups below), rendered by
 # ``control_spec`` as "(persons.HP_ALTER >= <min_age>)"; a test ties this copy to the registry.
 _AGE14 = "(persons.HP_ALTER >= 14)"
 # ASSUMPTION (no owner): the non-exhaustive schulabschluss/beruflabschluss groups are judged
@@ -76,6 +76,7 @@ CONTROL_GROUPS: tuple = (
     ControlGroup("work_by_employment", "persons", r"^work_by_employment_", _AGE14, True),
     # The work-time class (issue #709, ADR-0219): four classes over the same 14+ universe.
     ControlGroup("work_time_class", "persons", r"^work_time_class_", _AGE14, True),
+    ControlGroup("own_work_by_status", "persons", r"^own_work_by_status_", _AGE14, True),
     # Two partitions: the all-ages participation flag (yes/no) and the education-by-age family.
     # The family's controls carry their age range in their own expression, so together they cover
     # every person once (universe None): the bands 0-5 and 6-17, and for the adults either the band

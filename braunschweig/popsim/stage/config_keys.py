@@ -482,6 +482,7 @@ KEY_WORK_BY_EMPLOYMENT_CONTROL = "braunschweig.population.popsim.work_by_employm
 # is meant to run with that control on (not refused otherwise: the shares stay shares of the 14+
 # persons). MiD-only.
 KEY_WORK_TIME_CLASS_CONTROL = "braunschweig.population.popsim.work_time_class_kreis_control"
+KEY_OWN_WORK_BY_STATUS_CONTROL = "braunschweig.population.popsim.own_work_by_status_kreis_control"
 # education_by_age x Kreis controls (Plan B, issue #368, ADR-0109): ONE toggle for the
 # three age-range entries (education_0_5 / education_6_17 / education_18plus,
 # kreis_attribute_control.EDUCATION_BY_AGE_ENTRY_NAMES) -- they share a single seed column
@@ -1117,6 +1118,7 @@ _KREIS_CONTROL_TOGGLE_KEY = {
     "student_work_leg": KEY_STUDENT_WORK_LEG_CONTROL,
     "student_season_ticket": KEY_STUDENT_SEASON_TICKET_CONTROL,
     "work_time_class": KEY_WORK_TIME_CLASS_CONTROL,
+    "own_work_by_status": KEY_OWN_WORK_BY_STATUS_CONTROL,
 }
 
 # Shared default for the three education_by_age entries (Plan B, issue #368, ADR-0109):
@@ -1164,6 +1166,7 @@ _KREIS_CONTROL_DEFAULT = {
     "student_season_ticket": "on",
     # Issue #709 (shift days, ADR-0219).
     "work_time_class": "on",
+    "own_work_by_status": "off",  # #419: adverse shifts in the smaller employment groups.
 }
 
 

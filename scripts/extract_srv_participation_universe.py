@@ -1,19 +1,21 @@
-"""Extract the two committed SrV 2023 participation aggregates on the at-home-or-mobile universe.
+"""Extract the SrV 2023 participation aggregates on the at-home-or-mobile universe.
 
 Reads the LOCAL-ONLY SrV 2023 "Braunschweig und RGB" scientific-use microdata (persons, legs,
-households; cp1252, semicolon, decimal comma) and writes two small aggregate tables to
+households; cp1252, semicolon, decimal comma) and writes three aggregate tables to
 ``--out-dir`` (default ``eqasim-data/data/braunschweig/srv``):
 
     srv2023_work_by_employment_by_kreis.csv    (employed share + P(work | employed / not), 14+)
     srv2023_education_by_age_by_kreis.csv      (P(education) per age band 0-5 / 6-17 / 18+)
+    srv2023_own_work_by_status_by_kreis.csv    (own-work rates by employment status, 14+)
 
-Both are CONTROL-TARGET SOURCES for the participation-universe redesign (issue #368): a later
+The first two are CONTROL-TARGET SOURCES for the participation-universe redesign (issue #368): a later
 target builder turns them into ``target2026_work_by_employment_by_kreis.csv`` and the three
 ``target2026_education_*_by_kreis.csv`` tables. All definitions -- the at-home-or-mobile
 universe, the employed set, the purpose sets, the age bands, the invariants -- live in
 ``braunschweig.calibration.srv_participation_universe``; this script owns only the raw I/O, the
 CLI and the provenance header. Each written file carries an ``# Exclusions:`` line produced by
-the builder, so the exclusion counts live IN the committed file and not only in a run log.
+the builder for the legacy tables. The own-work table for issue #419 contains protected status-specific
+rates under the school-adjusted weights and, by default, the original weights for sensitivity.
 
 Legs are NOT filtered on E_WEG_GUELTIG, deliberately and consistently with
 scripts/build_srv_participation_aggregate.py (see its docstring for the measured effect).
@@ -35,6 +37,7 @@ import logging
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
@@ -222,7 +225,49 @@ def _education_header(table: pd.DataFrame, diagnostics: dict, source_commit: str
     return lines
 
 
-def _write(df: pd.DataFrame, path: Path, header: list) -> None:
+def _own_work_header(source_commit: str, args) -> list[str]:
+    lines = [
+        "# Source: SrV 2023 Braunschweig + RGB scientific-use persons, legs and households (local-only).",
+        f"# Extractor: scripts/extract_srv_participation_universe.py at eqasim-bs {source_commit}.",
+        "# Universe: home at some point on a Tuesday-Thursday diary day, age 14+, V_ERW in 9/10/8/11.",
+        "# Home Kreis from household AGS via HHNR. Includes non-mobile persons with eligible status.",
+        "# Own = any V_ZWECK 1. Broad = any E_ZWECK_9 1 or 2. Business only = broad without own.",
+        "# School-corrected GEWICHT_P_ZENSUS is the primary reference. Plain is the original-weight sensitivity.",
+        "# n_eligible is a person count. n_effective is the Kish effective count under the selected weights.",
+        "# Districts publish own rates for full-time and part-time only. Other rates are regional.",
+        "# other_employed uses a single weighted person sample of marginal workers and apprentices (V_ERW 11 and 8).",
+        "# Separate own rates would reveal restricted differences from the published broad rates.",
+        "# Each positive base, cell, complement and broad-minus-own difference requires ten distinct",
+        "# households with positive weight.",
+        "# Blank fields mark unpublished rates or metadata. Source distinguishes suppressed, zero_sample and unsurveyed.",
+        "# The surveyed districts represent the covered municipalities. Wolfsburg has no SrV coverage.",
+    ]
+    return lines + weights.provenance(args, "School-corrected estimates")
+
+
+def _own_work_reference(plain, adjusted, legs, households, broad_table, plain_only):
+    if not plain_only:
+        # Both published variants must protect the same respondents, including zero weights.
+        support = [frame.set_index(["HHNR", "PNR"])["GEWICHT_P_ZENSUS"].gt(0)
+                   for frame in (plain, adjusted)]
+        if not support[0].equals(support[1]):
+            raise ValueError("SrV own-work: school correction changed the positive-weight support")
+    inputs = [("plain", plain)] if plain_only else [("school_corrected", adjusted), ("plain", plain)]
+    variants = []
+    for variant, persons in inputs:
+        table = T.build_own_work_by_status_aggregate(persons, legs, households)
+        broad = broad_table
+        if variant == "plain" and not plain_only:
+            broad, _ = T.build_work_by_employment_aggregate(persons, legs, households)
+        actual = table.set_index(["code", "status"]).at[(T.REGION_CODE, "all_employed"), "p_broad"]
+        expected = broad.set_index("code").at[T.REGION_CODE, "p_work_employed"]
+        if not np.isclose(actual, expected, rtol=0, atol=1e-12):
+            raise ValueError(f"SrV own-work {variant}: unsupported or inconsistent regional broad-work rate")
+        variants.append(table.assign(weight_variant=variant))
+    return pd.concat(variants, ignore_index=True)
+
+
+def _write(df: pd.DataFrame, path: Path, header: list, *, float_format: str = "%.10g") -> None:
     """Write the provenance-headed CSV. ``lineterminator="\\n"`` keeps the data rows LF-only
     regardless of platform; ``float_format="%.10g"`` keeps floats readable while staying
     lossless at the precision the shares carry."""
@@ -230,7 +275,7 @@ def _write(df: pd.DataFrame, path: Path, header: list) -> None:
     with open(path, "w", encoding="utf-8", newline="") as fh:
         for line in header:
             fh.write(line + "\n")
-        df.to_csv(fh, index=False, lineterminator="\n", float_format="%.10g")
+        df.to_csv(fh, index=False, lineterminator="\n", float_format=float_format)
     logger.info("wrote %s (%d rows)", path, len(df))
 
 
@@ -241,7 +286,7 @@ def main(argv=None) -> int:
                         help="SrV raw directory (local-only; must contain %s, %s, %s)"
                              % (PERSONS_FILE, LEGS_FILE, HOUSEHOLDS_FILE))
     parser.add_argument("--out-dir", default=str(OUT_DEFAULT),
-                        help="Directory to write the two committed tables into")
+                        help="Directory to write the committed aggregates into")
     parser.add_argument("--source-commit", default="unknown",
                         help="git commit hash of this worktree, recorded in the provenance "
                              "header for reproducibility (CLAUDE.md scientific-reproducibility "
@@ -254,17 +299,18 @@ def main(argv=None) -> int:
         if not (raw / name).exists():
             raise FileNotFoundError("SrV raw file missing: %s" % (raw / name))
     _require_columns(raw / PERSONS_FILE, T.PERSON_COLUMNS)
-    _require_columns(raw / LEGS_FILE, T.LEG_COLUMNS)
+    leg_columns = [*T.LEG_COLUMNS, "V_ZWECK"]
+    _require_columns(raw / LEGS_FILE, leg_columns)
     _require_columns(raw / HOUSEHOLDS_FILE, T.HOUSEHOLD_COLUMNS)
 
-    persons = pd.read_csv(raw / PERSONS_FILE, usecols=T.PERSON_COLUMNS, **CSV_READ_KWARGS)
-    legs = pd.read_csv(raw / LEGS_FILE, usecols=T.LEG_COLUMNS, **CSV_READ_KWARGS)
+    plain = pd.read_csv(raw / PERSONS_FILE, usecols=T.PERSON_COLUMNS, **CSV_READ_KWARGS)
+    legs = pd.read_csv(raw / LEGS_FILE, usecols=leg_columns, **CSV_READ_KWARGS)
     households = pd.read_csv(raw / HOUSEHOLDS_FILE, usecols=T.HOUSEHOLD_COLUMNS,
                              **CSV_READ_KWARGS)
-    logger.info("read %d persons, %d legs, %d households", len(persons), len(legs),
+    logger.info("read %d persons, %d legs, %d households", len(plain), len(legs),
                 len(households))
 
-    persons = weights.reweight(persons, raw, args)
+    persons = weights.reweight(plain, raw, args)
     work_table, work_diagnostics = T.build_work_by_employment_aggregate(persons, legs, households)
     education_table, education_diagnostics = T.build_education_by_age_aggregate(
         persons, legs, households)
@@ -279,6 +325,7 @@ def main(argv=None) -> int:
                 T.WOLFSBURG_KREIS)
     logger.info("work diagnostics: %s", work_diagnostics)
     logger.info("education diagnostics: %s", education_diagnostics)
+    own_work = _own_work_reference(plain, persons, legs, households, work_table, args.plain_weight)
 
     out = Path(args.out_dir)
     _write(work_table, out / T.WORK_BY_EMPLOYMENT_TABLE,
@@ -286,6 +333,8 @@ def main(argv=None) -> int:
     _write(education_table, out / T.EDUCATION_BY_AGE_TABLE,
            _education_header(education_table, education_diagnostics, args.source_commit)
            + weights.provenance(args, "Adult education (factor 1 for minors)"))
+    _write(own_work, out / T.OWN_WORK_BY_STATUS_TABLE, _own_work_header(args.source_commit, args),
+           float_format="%.17g")
     return 0
 
 

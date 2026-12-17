@@ -195,6 +195,7 @@ def test_active_kreis_entries_excludes_employment_status_when_off():
     active = stage.active_kreis_entries(
         _FakeContext({stage.KEY_EMPLOYMENT_STATUS_KREIS_CONTROL: "off",
                       stage.KEY_WORK_BY_EMPLOYMENT_CONTROL: "off",
+                      stage.KEY_OWN_WORK_BY_STATUS_CONTROL: "off",
                       stage.KEY_STUDENT_EDUCATION_CONTROL: "off",
                       stage.KEY_STUDENT_WORK_LEG_CONTROL: "off",
                       stage.KEY_STUDENT_SEASON_TICKET_CONTROL: "off"}), "mid"

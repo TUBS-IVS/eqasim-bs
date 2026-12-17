@@ -172,11 +172,13 @@ _SETTINGS = Path(__file__).resolve().parent / "data" / "popsim_validate_token" /
 
 
 def _context(data_path=_DATA_ROOT, popsimprep_dir="environments/populationsim",
-             settings_path=_SETTINGS, school_age=True):
+             settings_path=_SETTINGS, school_age=True, own_work="on", source="mid"):
     """The keys ``validate()`` reads: the project dir, ``data_path``, the settings file and the role
     mix table of the student education role split (ADR-0228)."""
     values = {stage.KEY_POPSIMPREP: str(popsimprep_dir), "data_path": str(data_path),
               stage.KEY_SCHOOL_AGE: school_age,
+              stage.KEY_SOURCE: source,
+              stage.KEY_OWN_WORK_BY_STATUS_CONTROL: own_work,
               stage.KEY_SETTINGS: str(settings_path),
               stage.KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH}
     return SimpleNamespace(config=lambda key: values[key])
@@ -617,6 +619,20 @@ def data_copy(tmp_path):
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(_DATA_ROOT / relpath, destination)
     return tmp_path
+
+
+def test_own_work_target_digest_only_for_active_mid_control(data_copy):
+    table = "braunschweig/targets/target2026_own_work_by_status_by_kreis.csv"
+    target = data_copy / table
+    before = stage.validate(_context(data_copy))["files"]
+    assert table in before
+    target.write_bytes(target.read_bytes() + b"# changed\n")
+    assert stage.validate(_context(data_copy))["files"][table] != before[table]
+    target.unlink()
+    assert table not in stage.validate(_context(data_copy, own_work="off"))["files"]
+    assert table not in stage.validate(_context(data_copy, source="entd"))["files"]
+    with pytest.raises(RuntimeError, match="own_work_by_status"):
+        stage.validate(_context(data_copy))
 
 
 def test_school_age_table_is_required_only_by_the_enabled_control(data_copy):

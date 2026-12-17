@@ -57,6 +57,7 @@ from .csv_format import detect_csv_separator
 from .donor import load_mid_wege
 from .participation import PARTICIPATION_W_ZWECK
 from .participation import derive_education_flag_seed
+from .participation import derive_own_work_by_status_seed
 from .participation import derive_participation_seed
 from .participation import derive_trip_class_seed
 from .participation import derive_student_status_seed_columns
@@ -81,7 +82,7 @@ _WORK_BY_EMPLOYMENT_ENTRY_NAMES = frozenset({"work_by_employment", STUDENT_WORK_
 # day at the own workplace.
 _WORK_TIME_CLASS_ENTRY_NAMES = frozenset({"work_time_class"})
 _UNIVERSE_ENTRY_NAMES = (_WORK_BY_EMPLOYMENT_ENTRY_NAMES | _EDUCATION_FLAG_ENTRY_NAMES
-                         | _WORK_TIME_CLASS_ENTRY_NAMES)
+                         | _WORK_TIME_CLASS_ENTRY_NAMES | {"own_work_by_status"})
 
 
 # --------------------------------------------------------------------------- #
@@ -624,6 +625,26 @@ def _carry_work_time_class_seed_counts(source: Optional[pd.DataFrame],
     return target
 
 
+def _derive_work_universe_seed_columns(
+    persons: pd.DataFrame,
+    wege: pd.DataFrame,
+    columns: seedmod.SeedColumns,
+    *,
+    active_kreis_entry_names: set[str],
+    exclude_rbw_legs: bool,
+) -> pd.DataFrame:
+    """Derive the broad work seed before the own-workplace subset on both seed paths."""
+    if active_kreis_entry_names & _WORK_BY_EMPLOYMENT_ENTRY_NAMES:
+        persons = derive_work_by_employment_seed(
+            persons, wege, exclude_rbw_legs=exclude_rbw_legs,
+            household_id=columns.person_household_id, person_id=columns.person_id)
+    if "own_work_by_status" in active_kreis_entry_names:
+        persons = derive_own_work_by_status_seed(
+            persons, wege, exclude_rbw_legs=exclude_rbw_legs,
+            household_id=columns.person_household_id, person_id=columns.person_id)
+    return persons
+
+
 def _derive_participation_seed_columns(
     persons: pd.DataFrame,
     columns: seedmod.SeedColumns,
@@ -713,10 +734,9 @@ def _derive_participation_seed_columns(
                 persons, wege, purpose, rng=kreis_seed_rng,
                 household_id=columns.person_household_id, person_id=columns.person_id,
                 w_zweck_10_as_leisure=w_zweck_10_as_leisure)
-        if active_kreis_entry_names & _WORK_BY_EMPLOYMENT_ENTRY_NAMES:
-            persons = derive_work_by_employment_seed(
-                persons, wege, exclude_rbw_legs=exclude_rbw_legs,
-                household_id=columns.person_household_id, person_id=columns.person_id)
+        persons = _derive_work_universe_seed_columns(
+            persons, wege, columns, active_kreis_entry_names=active_kreis_entry_names,
+            exclude_rbw_legs=exclude_rbw_legs)
         # The class of the day at the own workplace (issue #709, ADR-0219), on the legs the trip
         # build keeps: education_flag_drop_leading_arrive_home_leg carries the trip build's
         # drop_leading_arrive_home_leg value (see the docstring), whatever its name says.
@@ -916,10 +936,9 @@ def _derive_projected_participation_seed_columns(
                 persons, wege, purpose, rng=kreis_seed_rng,
                 household_id=columns.person_household_id, person_id=columns.person_id,
                 w_zweck_10_as_leisure=w_zweck_10_as_leisure)
-        if active_kreis_entry_names & _WORK_BY_EMPLOYMENT_ENTRY_NAMES:
-            persons = derive_work_by_employment_seed(
-                persons, wege, exclude_rbw_legs=exclude_rbw_legs,
-                household_id=columns.person_household_id, person_id=columns.person_id)
+        persons = _derive_work_universe_seed_columns(
+            persons, wege, columns, active_kreis_entry_names=active_kreis_entry_names,
+            exclude_rbw_legs=exclude_rbw_legs)
         # The class of the day at the own workplace (issue #709, ADR-0219), on the legs the trip
         # build keeps: education_flag_drop_leading_arrive_home_leg carries the trip build's
         # drop_leading_arrive_home_leg value (see the docstring), whatever its name says.

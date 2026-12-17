@@ -639,6 +639,7 @@ def test_legacy_configuration_is_unchanged(tmp_path):
     entries (A3, ADR-0211) need the Plan B entries, so the legacy configuration has them off."""
     from braunschweig.popsim.stage.source_resolution import active_kreis_entries
     ctx = _Ctx({"braunschweig.population.popsim.work_by_employment_kreis_control": "off",
+                "braunschweig.population.popsim.own_work_by_status_kreis_control": "off",
                 "braunschweig.population.popsim.work_time_class_kreis_control": "off",
                 "braunschweig.population.popsim.student_education_kreis_control": "off",
                 "braunschweig.population.popsim.student_work_leg_kreis_control": "off",
