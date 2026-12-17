@@ -41,7 +41,7 @@ Committed tables decide, per vehicle type of the archive, what the tool gets
 |---|---|---|
 | fleet types `car_*` | own technology, size class and emission concept; three technology names translated to the contrib's ids | fleet synthesis (ADR-0019, ADR-0021) |
 | `default_car` | HBEFA passenger-car average | as written by the vehicle stage |
-| `heavy_truck` | HBEFA heavy-goods-vehicle average, no cold start | ASSUMPTION, owner decision 2026-11-26 |
+| `heavy_truck` | HBEFA heavy-goods-vehicle average, with the cold-start factors of HBEFA 5.1 | ASSUMPTION, owner decisions 2026-11-26 and 2026-12-17 |
 | `default_car_passenger` | emits nothing | ASSUMPTION, owner decision 2026-11-26 |
 | transit types (Bus, Rail, Tram, ...) | emit nothing | ASSUMPTION, owner decision 2026-11-26; public transport is not simulated on the network |
 
@@ -104,5 +104,4 @@ reports the same fallback weighted by vehicle-km.
 ## What is not covered
 
 Public transport, trips within one link, any traffic that is not in the simulation, and road
-gradient (the tool ignores the tables' `Gradient` column). Cold-start emissions of heavy trucks are excluded by assumption; how that is
-implemented depends on the real tables (ADR-0209, open points).
+gradient (the tool ignores the tables' `Gradient` column).

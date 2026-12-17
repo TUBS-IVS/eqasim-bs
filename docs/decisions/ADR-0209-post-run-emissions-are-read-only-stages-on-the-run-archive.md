@@ -131,7 +131,9 @@
 ## Open points (owner)
 
 1. DECIDED (owner, 2026-11-26): HBEFA 5.1. Licence acquired 2026-12-07 (data record `hbefa_emission_factors`). See "Amendment 2026-11-26".
-2. `heavy_truck` without cold start: the tool looks up cold factors for every non-excluded vehicle category and
+2. DECIDED (owner, 2026-12-17): `heavy_truck` gets the cold-start factors of HBEFA 5.1; this replaces "without cold
+   start" in D4, which rested on HBEFA up to 4.2 having none. The 5.1 cold export holds heavy-goods-vehicle rows for all
+   26 parking and distance classes (vehicle-category export of 2026-12-17). Before: the tool looks up cold factors for every non-excluded vehicle category and
    stops when none is found. If the real cold tables hold no heavy-goods-vehicle rows, the assumption needs a
    mechanism; the pre-check stops before the Java run and names the type. UNVERIFIED on real tables. New with
    the 5.1 decision: HBEFA has heavy-vehicle cold-start factors from 5.1 on, so "none" would discard data the

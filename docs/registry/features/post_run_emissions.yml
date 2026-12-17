@@ -9,7 +9,7 @@ description: >-
   code and no file of the archive is changed (ADR-0209). Needs licensed HBEFA tables, which are not
   available yet, so no emission value has been produced: the chain is proven to be wired, nothing more.
   Owner assumptions (Felix, 2026-11-26): public transport and car passengers emit nothing, heavy_truck is
-  the HBEFA heavy-goods-vehicle average without cold start, scaling is 1 / sampling_rate.
+  the HBEFA heavy-goods-vehicle average (with cold start since the owner decision of 2026-12-17), scaling is 1 / sampling_rate.
 stages: []
 pipelines:
   popsim_mid: supported
@@ -109,8 +109,7 @@ assessment:
     HBEFA 5.1 licence acquired 2026-12-07 (data record hbefa_emission_factors). The warm 5.1
     tables are converted by braunschweig/emissions/hbefa51.py (format proof: run manifest
     emissions-hbefa51-warm-conversion-2026-12-08); cold-start conversion and a run with real tables are pending.
-    Open owner decisions (issue #688): how "heavy_truck without cold start" is
-    implemented if the cold tables hold no heavy-goods-vehicle rows; confirmation of the road-type method;
+    Open owner decisions (issue #688): confirmation of the road-type method;
     StopAndGoFraction against AverageSpeed. No run on real tables yet.
   source: ADR-0209
 notes: |
