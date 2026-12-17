@@ -7,7 +7,8 @@ description: >-
   driven. With car_max_freespeed_kmh (default 130.0 in configs/base_bs.yml, an ASSUMPTION: the German advisory
   motorway speed, ADR-0218) the free speed of every link that cars or trucks may use is lowered to the cap;
   null switches the cap off. The cap preserves all other bytes of its input, which can be the enriched network
-  or pt2matsim's original output.
+  or pt2matsim's original output. With SUMO roads it follows the optional Berlin parameter
+  and HBS passes and the composition of the multimodal network (ADR-0258).
 stages:
 - matsim.scenario.supply.osm
 pipelines:

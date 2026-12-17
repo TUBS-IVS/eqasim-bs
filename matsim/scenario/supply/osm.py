@@ -1,11 +1,13 @@
+import importlib
 import json
 import logging
 import os
+from pathlib import Path
 
 import matsim.runtime.pt2matsim as pt2matsim
 
 from braunschweig import synpp_tokens
-from braunschweig.matsim.scenario import network_speed_cap, osm_road_attributes, osm_road_source
+from braunschweig.matsim.scenario import network_speed_cap, osm_road_attributes, osm_road_source, sumo_config
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +15,7 @@ logger = logging.getLogger(__name__)
 CAR_MAX_FREESPEED_KEY = "car_max_freespeed_kmh"
 #: Code default of the cap; the production value and its source are in ``configs/base_bs.yml`` and ADR-0218.
 DEFAULT_CAR_MAX_FREESPEED_KMH = 130.0
-OSM_ROAD_ENRICHMENT_KEY = "osm_road_enrichment"
+OSM_ROAD_ENRICHMENT_KEY = sumo_config.ENRICHMENT_KEY
 _DIRECTED_CONVERTER = os.path.join("tools", "pt2matsim", "DirectedOsmNetworkConverter.java")
 
 #: The file pt2matsim writes; the capped (or, with the cap off, renamed) network is ``network.xml.gz``.
@@ -26,7 +28,7 @@ _REPORT_FILE = "supply_osm_report.json"
 # (``pt2matsim.run``), so the DAG edge covers its output, not this code. The rest is what ``pt2matsim``
 # imports and runs (the Git, Java and Maven launchers and the JVM watchdog), hashed by name.
 # ``network_speed_cap`` rewrites pt2matsim's output (ADR-0218).
-_HELPER_MODULES = (pt2matsim, network_speed_cap, osm_road_source, osm_road_attributes)
+_HELPER_MODULES = (pt2matsim, network_speed_cap, osm_road_source, osm_road_attributes, sumo_config)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "matsim.runtime.git",
     "matsim.runtime.java",
@@ -44,6 +46,7 @@ def configure(context):
     context.config(CAR_MAX_FREESPEED_KEY, DEFAULT_CAR_MAX_FREESPEED_KMH)
     context.config(OSM_ROAD_ENRICHMENT_KEY, True)
     context.config("eqasim_source_path", "")
+    sumo_config.configure(context)
 
     # synpp scopes config per stage (issue #229): this stage's execute() calls
     # pt2matsim.run(), which reads pt2matsim_version and the java.run options from
@@ -55,6 +58,7 @@ def configure(context):
 
 def validate(context):
     """Hash the helper modules this stage runs into the stage token (ADR-0194)."""
+    sumo = sumo_config.settings(context)
     token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
@@ -63,7 +67,15 @@ def validate(context):
         if not os.path.isfile(source):
             raise RuntimeError(f"[supply.osm] Directed pt2matsim converter source not found: {source}")
         token["directed_converter"] = synpp_tokens.text_file_sha256(source)
+    if sumo is not None:
+        token["sumo_sources"] = _sumo_network().source_token()
+        token["sumo_artifacts"] = sumo_config.artifact_token(sumo)
     return token
+
+
+def _sumo_network():
+    # This optional builder declares its source closure in its own token.
+    return importlib.import_module("braunschweig.matsim.scenario.sumo_network")
 
 
 def _directed_converter(context):
@@ -73,6 +85,7 @@ def _directed_converter(context):
     return os.path.abspath(os.path.join(source_path, _DIRECTED_CONVERTER))
 
 def execute(context):
+    sumo = sumo_config.settings(context)
     osm_path = "%s/output.osm.gz" % context.path("data.osm.cleaned")
     crs = context.stage("data.spatial.iris").crs
     enrichment = context.config(OSM_ROAD_ENRICHMENT_KEY)
@@ -129,24 +142,48 @@ def execute(context):
         _directed_converter(context) if enrichment
         else "org.matsim.pt2matsim.run.Osm2MultimodalNetwork"
     )
-    pt2matsim.run(context, converter, arguments=["config.xml"])
-
     pt2matsim_path = os.path.join(context.path(), _PT2MATSIM_NETWORK_FILE)
+
+    def convert_pt():
+        pt2matsim.run(context, converter, arguments=["config.xml"])
+        if not os.path.exists(pt2matsim_path):
+            raise FileNotFoundError("[supply.osm] pt2matsim wrote no network at %s" % pt2matsim_path)
+
+    parallel_pt = sumo is not None and sumo.optimize_io
+    if not parallel_pt:
+        convert_pt()
     network_path = os.path.join(context.path(), _NETWORK_FILE)
-    if not os.path.exists(pt2matsim_path):
-        raise FileNotFoundError("[supply.osm] pt2matsim wrote no network at %s" % pt2matsim_path)
 
     cap_kmh = _car_max_freespeed_kmh(context)
-    report = {CAR_MAX_FREESPEED_KEY: cap_kmh}
+    report = {
+        CAR_MAX_FREESPEED_KEY: cap_kmh,
+        sumo_config.BUILDER_KEY: sumo_config.SUMO if sumo is not None else sumo_config.PT2MATSIM,
+    }
     cap_input = pt2matsim_path
     if enrichment:
         cap_input = os.path.join(context.path(), _STATIC_NETWORK_FILE)
         audit_path = os.path.join(context.path(), osm_road_attributes.STATIC_AUDIT_FILENAME)
-        static_report = osm_road_attributes.enrich_network(
-            osm_path, config_path, pt2matsim_path, cap_input, audit_path, cap_kmh)
-        report[OSM_ROAD_ENRICHMENT_KEY] = static_report
-        counts = static_report["counts"]
-        log_level = logging.WARNING if counts["road_links_with_unresolved_values"] else logging.INFO
+        if sumo is not None:
+            report.update(_sumo_network().build(
+                context, sumo, Path(osm_path), Path(config_path), Path(pt2matsim_path),
+                Path(cap_input), Path(audit_path), cap_kmh, crs, run_pt=convert_pt if parallel_pt else None))
+            report[sumo_config.PARAMS_KEY] = sumo.params
+            report[sumo_config.HBS_KEY] = sumo.hbs
+            report[sumo_config.DROP_BIKE_ONLY_KEY] = sumo.drop_bike_only_links
+            report[sumo_config.FAST_CLEANER_KEY] = sumo.fast_cleaner
+            report[sumo_config.OPTIMIZE_IO_KEY] = sumo.optimize_io
+            report[sumo_config.REPAIR_CURVATURE_KEY] = sumo.repair_curvature
+            positions = report["sumo"]["source"]["counts"]
+            logger.log(logging.WARNING if positions["unresolved_links"] else logging.INFO,
+                       "[supply.osm] SUMO source positions: resolved %d of %d links, %d unresolved",
+                       positions["resolved_links"], positions["links_seen"], positions["unresolved_links"])
+        else:
+            static_report = osm_road_attributes.enrich_network(
+                osm_path, config_path, pt2matsim_path, cap_input, audit_path, cap_kmh)
+            report[OSM_ROAD_ENRICHMENT_KEY] = static_report
+        counts = report[OSM_ROAD_ENRICHMENT_KEY]["counts"]
+        has_issues = counts["road_links_with_unresolved_values"] or counts["legacy_road_links"]
+        log_level = logging.WARNING if has_issues else logging.INFO
         logger.log(log_level, "[supply.osm] static OSM road attributes: derived %d of %d road links, "
                    "%d use the converter fallback, %d have unresolved values (see %s)",
                    counts["derived_road_links"], counts["road_links_seen"], counts["legacy_road_links"],

@@ -28,10 +28,14 @@ class RuntimeLink:
     modes: frozenset[str]
     start_index: str | None = None
     end_index: str | None = None
+    original_from: str | None = None
+    original_to: str | None = None
 
     @property
     def osm_endpoints(self):
-        return self.way_id, self.from_node, self.to_node, self.start_index, self.end_index
+        # Joined junctions still use from_node/to_node for lane adjacency.
+        return (self.way_id, self.original_from or self.from_node, self.original_to or self.to_node,
+                self.start_index, self.end_index)
 
 
 def read_network_links(path):
@@ -43,11 +47,12 @@ def read_network_links(path):
         for _, element in ET.iterparse(stream):
             if element.tag == "link":
                 attrs = element.attrib
+                values = {a.attrib["name"]: a.text for a in element.iterfind("attributes/attribute")}
                 links[attrs["id"]] = RuntimeLink(
-                    element.findtext("./attributes/attribute[@name='osm:way:id']"), attrs["from"], attrs["to"],
+                    values.get("osm:way:id"), attrs["from"], attrs["to"],
                     float(attrs["length"]), frozenset(attrs.get("modes", "car").split(",")),
-                    element.findtext("./attributes/attribute[@name='osm:way:startIndex']"),
-                    element.findtext("./attributes/attribute[@name='osm:way:endIndex']"),
+                    values.get("osm:way:startIndex"), values.get("osm:way:endIndex"),
+                    values.get("sumo:origFrom"), values.get("sumo:origTo"),
                 )
             if element.tag in ("link", "node"):
                 element.clear()

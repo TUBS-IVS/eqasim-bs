@@ -4,17 +4,27 @@ layer: matsim
 description: >-
   pt2matsim maps the supplied GTFS routes to the OSM network. With osm_road_enrichment enabled, it
   selects bus-permitted links for bus routing and keeps bus-only road links in the mapped network.
+  With road_network_builder set to sumo the input combines SUMO roads with supplemental transit
+  links. The mapper uses explicit bus and tram permissions.
+  pt2matsim_bus_precheck skips provably impossible directed bus searches in both
+  builders using a temporary copy of the mapper. Disable it for a JAR-only runtime.
   The existing OSM way positions on surviving road links are used in scenario preparation.
 lineage:
-  type: inherited
+  type: extended
   upstream: null
-  notes: null
+  notes: >-
+    The stock and private mapper comparison is recorded in
+    docs/runs/pt2matsim-bus-precheck-2026-12-16.yml.
 code:
 - matsim/scenario/supply/processed.py
+- matsim/scenario/supply/BusReachability.java
+- matsim/scenario/supply/ScheduleRoutersStandard.patch
 pipelines:
   popsim_mid: active
   popsim_open: active
   simple_ipf_open: active
 production: true
+decisions:
+- ADR-0258
 features:
 - osm_road_enrichment
