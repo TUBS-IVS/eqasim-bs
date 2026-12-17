@@ -5,6 +5,7 @@ random stream, counter and report each step of the plan builder touches, and wha
 A shifted stream or a counter moved twice would change every desired distance without an error.
 """
 import copy
+import dataclasses
 import json
 import math
 
@@ -13,6 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from shapely.geometry import Point
+from synpp.pipeline import ConfigurationContext
 
 from braunschweig.synthesis.locations import secondary_chainsolvers as sc
 from braunschweig.synthesis.locations.secondary_chainsolvers import chain_repair, plans as plans_module
@@ -30,6 +32,7 @@ from tests.test_secondary_fixed_anchor_distances import _state, _trips
 from tests.test_secondary_loops_stage import (  # noqa: F401  (stage_doubles: fixture)
     PERSONS, TRIPS_WITH_LOOPS, _loop_config, _LoopExecuteCtx, _trips as _loop_trips, stage_doubles,
 )
+from tests.test_secondary_stage_options_survive_flatten import _production_config
 
 REPAIR = "redraw_then_longest_leg"
 REPORT_FILENAME = "secondary_locations_report.json"
@@ -66,9 +69,12 @@ def _problems(trips, work_m=5000.0):
     return list(sc.find_assignment_problems(trips, primary))
 
 
-def _repair_state(layers, mode=REPAIR, *, stream_seed=1234, run_seed=1234, max_draws=50, **overrides):
+def _repair_state(layers, mode=REPAIR, *, stream_seed=1234, run_seed=1234, max_draws=50,
+                  mixed_chains="all_legs", **overrides):
+    """Shared state with the repair in ``mode`` and the rule ``mixed_chains`` (the settings have no default)."""
     return {**_state(), "distance_distributions": layers, "random": np.random.RandomState(stream_seed),
-            "chain_repair": ChainRepairSettings(mode=mode, max_draws=max_draws, random_seed=run_seed),
+            "chain_repair": ChainRepairSettings(mode=mode, max_draws=max_draws, random_seed=run_seed,
+                                         mixed_chains=mixed_chains),
             "chain_repair_report": None if mode == "off" else ChainRepairReport(),
             "chain_repair_limits_m": {"walk": 5000.0, "bicycle": 30000.0}, **overrides}
 
@@ -224,6 +230,28 @@ def test_longest_leg_is_drawn_from_its_own_mode_band_and_region():
     assert state["chain_repair_report"].as_dict()["by_mode_class"]["mixed"]["longest_leg"] == 1
 
 
+@pytest.mark.parametrize("travel_times,expected_m", [
+    ([600, 1200, 600], [1000.0, 3900.0, 100.0]),
+    # A donor travel time that is not finite ranks like 0 s for the clamp (``plans._repaired_distances``): the second
+    # car leg then ranks last and the first car leg is clamped instead (to 4100 m), whatever the value is.
+    ([600, math.nan, 600], [4100.0, 800.0, 100.0]),
+    ([600, math.inf, 600], [4100.0, 800.0, 100.0]),
+], ids=["finite times", "second car leg without a travel time", "second car leg with an infinite travel time"])
+def test_clamp_falls_on_the_motorised_leg_with_the_longest_travel_time_and_the_walk_stays(travel_times, expected_m):
+    """By car to a shop (1000 m, 600 s), by car to leisure (800 m, 1200 s), on foot to work 5000 m from
+    home (100 m). No car cell holds an admissible length, so phase two clamps: the second car leg, whose
+    travel time is longer, to its lower bound 3900 m; not the longer first car leg (to 4100 m). The walk
+    cell would hold an admissible 4000 m (inside the walk's interval [3200, 6800], too rare for the first
+    draw), but a held leg is never asked: the walk keeps its first draw."""
+    layers = {"shop_daily": _layer(1000, modes=("car",)), "leisure": _layer(800, modes=("car",)),
+              "work": _layer(100, 4000, cdf=[1.0 - 1e-9, 1.0], modes=("walk",))}
+    trips = _trips("home", "shop", "leisure", "work").assign(mode=["car", "car", "walk"], travel_time=travel_times)
+    state = _repair_state(layers, max_draws=3, mixed_chains="motorised_legs")
+    plans = sc._build_plans_for_pass(_problems(trips), state)[0]
+    assert plans["distance_meters"].tolist() == expected_m
+    assert state["chain_repair_report"].as_dict()["outcomes"]["clamped"] == 1
+
+
 def _random_layers(rng, *, mode_keyed):
     """Layers of every mode with two bands. Distances in whole 250 m make equally infeasible redraws
     frequent; a fifth of the cdfs falls in places, as the legacy mode factors can make it. The pt layer
@@ -267,14 +295,24 @@ def _random_problems(rng, n):
     return problems
 
 
+def _motorised_legs_of_mixed(modes):
+    """The legs the rule ``motorised_legs`` may change, hand-listed for the reference: car, car
+    passenger and pt legs of a chain that also walks or cycles; ``None`` for any other chain."""
+    motorised = [index for index, mode in enumerate(modes) if mode in ("car", "car_passenger", "pt")]
+    return motorised if motorised and len(motorised) < len(modes) else None
+
+
+@pytest.mark.parametrize("mixed_chains", ["all_legs", "motorised_legs"])
 @pytest.mark.parametrize("mode_keyed", [False, True], ids=["region factors", "legacy layers"])
 @pytest.mark.parametrize("blocks,max_draws,n_chains", [
     ((4, 8), (1, 3, 4, 5, 12, 13, 30), 60),  # within, at and between the ends of the first three blocks
     (None, (1000, 1200), 80),                # the production block sizes
 ], ids=["small blocks", "production blocks"])
-def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed, blocks, max_draws, n_chains):
+def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed, blocks, max_draws, n_chains,
+                                                         mixed_chains):
     """The plan builder redraws in blocks; ``repair_chain`` with one draw at a time is the reference:
-    the same bytes, the same outcome and the same next number of the chain's generator."""
+    the same bytes, the same outcome and the same next number of the chain's generator. Under
+    ``motorised_legs`` the reference gets the motorised legs of every mixed chain as adjustable."""
     if blocks is not None:
         monkeypatch.setattr(chain_repair, "FIRST_BLOCK_DRAWS", blocks[0])
         monkeypatch.setattr(chain_repair, "NEXT_BLOCK_DRAWS", blocks[1])
@@ -285,17 +323,22 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
         return generators[person_id]
 
     monkeypatch.setattr(plans_module, "chain_generator", recorded_generator)
-    rng, outcomes, rounded = np.random.RandomState(818), [], []
+    rng, outcomes, rounded, n_asked = np.random.RandomState(818), [], [], [0]
     for draws in max_draws:
         layers, problems = _random_layers(rng, mode_keyed=mode_keyed), _random_problems(rng, n_chains)
         for mode in ("redraw", REPAIR):
             generators.clear()
             switches = dict(shop_subtype_decider=None, fixed_anchor_distances=not mode_keyed, leisure_corr=1.7)
-            state = _repair_state(layers, mode, max_draws=draws, **switches)
+            state = _repair_state(layers, mode, max_draws=draws, mixed_chains=mixed_chains, **switches)
             plans = sc._build_plans_for_pass(problems, state)[0]
             first = sc._build_plans_for_pass(problems, _repair_state(layers, "off", **switches))[0]
             report = ChainRepairReport()
+            n_motorised_rule = 0
             for index, problem in enumerate(problems):
+                adjustable = (_motorised_legs_of_mixed(problem["modes"]) if mixed_chains == "motorised_legs"
+                              else None)
+                # The plan builder clamps by the legs' travel times; the reference gets them by hand.
+                priority = None if adjustable is None else list(problem["travel_times"])
                 gap_m = math.dist((0.0, 0.0), problem["destination"][0])
                 end = "other" if mode_keyed else problem["destination_purpose"]
                 legs = list(zip(problem["modes"], problem["travel_times"], [*problem["purposes"], end]))
@@ -306,13 +349,18 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
                                      for leg in legs])
 
                 def within(leg_index, lower_m, upper_m):
+                    # A held (walk or bicycle) leg is never asked in phase two.
+                    assert adjustable is None or leg_index in adjustable, (index, leg_index)
+                    n_asked[0] += int(adjustable is not None)
                     return _sample_leg_distance_within(layers, *legs[leg_index], 1.7, single, lower_m, upper_m,
                                                        problem["region_type"])
 
                 drawn_m, final_m = (frame.loc[frame["_problem_idx"] == index, "distance_meters"].to_numpy()
                                     for frame in (first, plans))
-                expected_m, outcome = repair_chain(drawn_m, gap_m, draw_all, within, mode=mode, max_draws=draws)
+                expected_m, outcome = repair_chain(drawn_m, gap_m, draw_all, within, mode=mode, max_draws=draws,
+                                                   adjustable_legs=adjustable, clamp_priority=priority)
                 assert final_m.tobytes() == np.asarray(expected_m).tobytes(), (draws, mode, index, outcome)
+                n_motorised_rule += int(adjustable is not None and outcome != "feasible")
                 assert (problem["person_id"] in generators) == (outcome != "feasible")
                 if outcome != "feasible":
                     assert generators[problem["person_id"]].random_sample() == single.random_sample()
@@ -321,10 +369,54 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
                 if infeasibility_m(final_m, gap_m) > 0.0:
                     rounded.append(outcome)
                 report.add_chain("same_point", "mixed", outcome)
-            assert state["chain_repair_report"].as_dict()["outcomes"] == report.as_dict()["outcomes"]
+            built = state["chain_repair_report"].as_dict()
+            assert built["outcomes"] == report.as_dict()["outcomes"]
+            assert built["chains_repaired_on_motorised_legs"] == n_motorised_rule
+            assert (n_motorised_rule > 0) == (mixed_chains == "motorised_legs")
             outcomes.append(report.as_dict()["outcomes"])
     assert all(sum(counts[outcome] for counts in outcomes) for outcome in OUTCOMES)
+    assert (n_asked[0] > 0) == (mixed_chains == "motorised_legs")  # phase two of the rule is exercised
     assert {"feasible", "redraw"} <= set(rounded)  # both kinds of draw met a rounding remainder
+
+
+def test_motorised_legs_rule_changes_only_the_motorised_legs_of_infeasible_mixed_chains():
+    """Under ``motorised_legs`` an infeasible mixed chain keeps every walk and bicycle leg at its first
+    draw and ends feasible; every other chain gets exactly what ``all_legs`` gives it. The rule draws
+    nothing from the shared stream and leaves the draw counters as they are. That ``all_legs`` is the
+    rule before the option is covered by ``test_block_redraws_equal_single_redraws_bit_for_bit`` and
+    ``test_adjustable_legs_are_the_motorised_legs_of_a_mixed_chain_only``."""
+    rng = np.random.RandomState(819)
+    layers, problems = _random_layers(rng, mode_keyed=False), _random_problems(rng, 120)
+    builds = {}
+    for rule in ("all_legs", "motorised_legs", "off"):
+        state = _repair_state(layers, "off" if rule == "off" else REPAIR, mixed_chains="all_legs" if rule == "off" else rule)
+        plans, _, _, stats, _ = sc._build_plans_for_pass(problems, state)
+        report = state["chain_repair_report"]
+        builds[rule] = (plans, stats, None if report is None else report.as_dict(), state["random"].get_state())
+    today, strict, first = builds["all_legs"], builds["motorised_legs"], builds["off"]
+
+    for build in (today, strict):  # neither rule draws from the shared stream
+        assert build[3][0] == first[3][0] and np.array_equal(build[3][1], first[3][1])
+        assert build[3][2:] == first[3][2:]
+    assert strict[1] == today[1]  # the draw counters keep their keys and values
+
+    n_strict = n_walk_moved_today = 0
+    for index, problem in enumerate(problems):
+        drawn_m, today_m, strict_m = (build[0].loc[build[0]["_problem_idx"] == index, "distance_meters"].to_numpy()
+                                      for build in (first, today, strict))
+        gap_m = math.dist((0.0, 0.0), problem["destination"][0])
+        motorised = np.isin(problem["modes"], ["car", "car_passenger", "pt"])
+        if motorised.any() and not motorised.all() and not is_feasible(infeasibility_m(drawn_m, gap_m)):
+            n_strict += 1
+            assert strict_m[~motorised].tobytes() == drawn_m[~motorised].tobytes(), index
+            assert is_feasible(infeasibility_m(strict_m, gap_m)), index
+            n_walk_moved_today += int(not np.array_equal(today_m[~motorised], drawn_m[~motorised]))
+        else:
+            assert strict_m.tobytes() == today_m.tobytes(), index
+    assert n_strict > 10 and n_walk_moved_today > 0  # the rule is exercised and changes results
+    assert strict[2]["chains_repaired_on_motorised_legs"] == n_strict
+    assert today[2]["chains_repaired_on_motorised_legs"] == 0
+    assert strict[2]["chains"] == today[2]["chains"]
 
 
 def test_chain_between_two_places_is_closed_by_its_longest_leg():
@@ -494,7 +586,7 @@ def _recorded_passes(monkeypatch):
         random = np.random.RandomState()
         random.set_state(random_state)
         report = ChainRepairReport()
-        settings = ChainRepairSettings(mode=mode, max_draws=3, random_seed=1234)
+        settings = dataclasses.replace(shared["chain_repair"], mode=mode)
         plans, meta, *_ = build(problems, dict(shared, random=random, chain_repair=settings, chain_repair_report=report))
         return plans, len(meta), report.as_dict()
 
@@ -509,9 +601,11 @@ def test_stage_report_covers_one_pass_and_both_passes_with_one_denominator(tmp_p
     written = json.loads((tmp_path / REPORT_FILENAME).read_text(encoding="utf-8"))
     assert set(written) == {"chain_repair"}
     block = written["chain_repair"]
-    assert (block["mode"], block["max_draws"]) == (REPAIR, 3)
+    assert (block["mode"], block["max_draws"], block["mixed_chains"]) == (REPAIR, 3, "motorised_legs")
 
     assert len(passes) == (2 if two_pass else 1)
+    assert {(shared["chain_repair"].max_draws, shared["chain_repair"].mixed_chains)
+            for _, shared, _ in passes} == {(3, "motorised_legs")}
     builds = [rebuild(index, REPAIR) for index in range(len(passes))]
     assert block["chains"] + block["direct_round_trips"] == sum(n_bounded for _, n_bounded, _ in builds)
     assert block["chains"] >= 4 and block["direct_round_trips"] == 2
@@ -588,9 +682,98 @@ def test_warning_above_the_share(tmp_path, capsys):
                                    ("non_motorised", "left", 99)):
         for _ in range(n):
             report.add_chain("same_point", mode_class, outcome)
-    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1), report, warn_share=0.05)
+    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1, "motorised_legs"), report, warn_share=0.05)
     (warning,) = warnings()
     assert "walk" in warning and "10 of 100" in warning
+
+
+def test_mixed_chains_without_a_motorised_leg_are_counted_and_warned_about(capsys):
+    trips = _trips("home", "shop", "work").assign(mode=["walk", "taxi"])  # taxi: outside the known mode sets
+    layers = {purpose: _layer(500, modes=("walk", "taxi")) for purpose in ("shop", "shop_daily", "work")}
+    reports = {}
+    for rule in ("all_legs", "motorised_legs"):
+        state = _repair_state(layers, mixed_chains=rule)
+        sc._build_plans_for_pass(_problems(trips), state)
+        reports[rule] = state["chain_repair_report"]
+    counts = {rule: report.as_dict() for rule, report in reports.items()}
+    assert counts["motorised_legs"]["mixed_chains_without_motorised_leg"] == 1
+    assert counts["motorised_legs"]["chains"] == 1  # the counter is apart: it adds nothing to the chains
+    assert counts["motorised_legs"]["chains_repaired_on_motorised_legs"] == 0  # fell back to all legs
+    assert counts["all_legs"]["mixed_chains_without_motorised_leg"] == 0  # the rule asks nothing of them
+
+    lines = []
+
+    def warnings():
+        lines[:] = capsys.readouterr().out.splitlines()
+        return [line for line in lines if "WARNING" in line and "no car, car passenger or pt leg" in line]
+
+    settings = ChainRepairSettings(REPAIR, 1000, 1, "motorised_legs")
+    sc._report_chain_repair(settings, reports["motorised_legs"], warn_share=1.0)
+    (warning,) = warnings()
+    assert "1 mixed chains" in warning
+    # The counter includes feasible chains: the text says that only the infeasible ones are repaired on all legs.
+    assert "the infeasible ones among them are repaired on all their legs" in warning
+    assert "were repaired on all their legs" not in warning
+    # The rate line: the one infeasible mixed chain has no motorised leg, so none was repaired on motorised legs only.
+    (rate,) = [line for line in lines if "0 of 1 infeasible mixed chains (0.0%)" in line]
+    assert "were repaired on their motorised legs only" in rate
+    sc._report_chain_repair(settings, reports["all_legs"], warn_share=1.0)
+    assert warnings() == []
+
+
+@pytest.mark.parametrize("modes,motorised_legs_chains", [(("walk", "taxi"), 0), (("car", "taxi"), 1)],
+                         ids=["walk and taxi", "car and taxi"])
+def test_chains_with_an_unknown_mode_are_counted_under_both_rules_and_warned_about(modes, motorised_legs_chains,
+                                                                                    capsys):
+    trips = _trips("home", "shop", "work").assign(mode=list(modes))  # taxi: outside the known mode sets
+    layers = {purpose: _layer(500, modes=modes) for purpose in ("shop", "shop_daily", "work")}
+    reports, stats = {}, {}
+    for rule in ("all_legs", "motorised_legs"):
+        state = _repair_state(layers, mixed_chains=rule)
+        stats[rule] = sc._build_plans_for_pass(_problems(trips), state)[3]
+        reports[rule] = state["chain_repair_report"]
+    assert stats["all_legs"] == stats["motorised_legs"]  # the counter moves no draw counter
+    for report in reports.values():
+        assert report.as_dict()["chains_with_unknown_mode"] == 1
+        assert report.as_dict()["chains"] == 1  # the counter is apart: it adds nothing to the chains
+    # car + taxi: the taxi leg is held fixed, the car leg alone is adjustable and counted as repaired when infeasible
+    assert reports["all_legs"].as_dict()["chains_repaired_on_motorised_legs"] == 0
+    assert reports["motorised_legs"].as_dict()["chains_repaired_on_motorised_legs"] == motorised_legs_chains
+    capsys.readouterr()
+
+    lines = []
+
+    def warnings():
+        lines[:] = capsys.readouterr().out.splitlines()
+        return [line for line in lines if "WARNING" in line and "outside the known modes" in line]
+
+    for rule in ("all_legs", "motorised_legs"):
+        sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1, rule), reports[rule], warn_share=1.0)
+        (warning,) = warnings()
+        assert "1 chains" in warning
+        # a leg of an unknown mode is held fixed only next to a motorised leg; a chain without one is repaired on all legs
+        assert "held fixed next to a motorised leg" in warning and "without a motorised leg is repaired on all" in warning
+    # The last report above is motorised_legs; its rate line counts the one infeasible mixed chain.
+    expected_rate = f"{motorised_legs_chains} of 1 infeasible mixed chains ({motorised_legs_chains:.1%})"
+    assert any(expected_rate in line for line in lines)
+    clean = ChainRepairReport()
+    clean.add_chain("same_point", "motorised", "feasible")
+    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1, "motorised_legs"), clean, warn_share=1.0)
+    assert warnings() == []
+
+
+@pytest.mark.parametrize("modes", [("walk", "car"), ("bike", "pt"), ("bicycle", "car_passenger")],
+                         ids=["walk and car", "bike and pt", "bicycle and car passenger"])
+def test_the_known_modes_are_never_counted_as_unknown_modes(modes):
+    """Every mode of the known vocabulary (walk, bike, bicycle, car, car passenger, pt) passes through the plan builder
+    without a ``chains_with_unknown_mode`` count, under both rules."""
+    trips = _trips("home", "shop", "work").assign(mode=list(modes))
+    layers = {purpose: _layer(500, modes=modes) for purpose in ("shop", "shop_daily", "work")}
+    for rule in ("all_legs", "motorised_legs"):
+        state = _repair_state(layers, mixed_chains=rule)
+        sc._build_plans_for_pass(_problems(trips), state)
+        out = state["chain_repair_report"].as_dict()
+        assert out["chains"] == 1 and out["chains_with_unknown_mode"] == 0
 
 
 def test_changed_legs_are_logged_per_mode(capsys):
@@ -598,7 +781,7 @@ def test_changed_legs_are_logged_per_mode(capsys):
     report.add_chain("same_point", "walk", "clamped")
     for speed, beyond in ((4.0, False), (6.0, True), (None, False)):
         report.add_changed_leg("walk", speed, beyond)
-    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1), report, warn_share=1.0)
+    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1, "motorised_legs"), report, warn_share=1.0)
     lines = [line for line in capsys.readouterr().out.splitlines() if "changed walk legs" in line]
     assert len(lines) == 1
     assert "3 (implied speed km/h p50 5.0" in lines[0] and "1 without travel time" in lines[0]
@@ -610,7 +793,18 @@ def test_changed_legs_are_logged_per_mode(capsys):
     ("secondary_chain_repair", False),  # what YAML makes of an unquoted off
     ("secondary_chain_repair_max_draws", 0),
     ("secondary_chain_repair_warn_share", 1.5),
+    ("secondary_chain_repair_mixed_chains", "walk_legs"),
 ])
 def test_unknown_mode_raises_at_configure(key, value):
     with pytest.raises(ValueError, match=key):
         sc.configure(_configure_context(**{key: value}))
+
+
+@pytest.mark.parametrize("omit", [False, True], ids=["production config", "key omitted"])
+def test_mixed_chains_are_repaired_on_their_motorised_legs_in_production_and_by_default(omit):
+    config = _production_config()
+    if omit:
+        del config["secondary_chain_repair_mixed_chains"]
+    context = ConfigurationContext(config)
+    sc.configure(context)
+    assert context.required_config["secondary_chain_repair_mixed_chains"] == "motorised_legs"

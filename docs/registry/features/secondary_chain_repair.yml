@@ -7,7 +7,12 @@ description: >-
   bounded chain that is infeasible at the first draw, except the direct round trip. Phase one redraws all legs of the chain
   (up to secondary_chain_repair_max_draws times, own generator per chain); phase two draws the longest leg once from the
   values of its own layer cell that make the chain feasible, or sets it to the nearest bound. The mode redraw stops after
-  phase one and exists for comparison. Method, rejected options and limits are in ADR-0263.
+  phase one and exists for comparison. In a mixed chain (motorised legs next to walk or bicycle legs) both phases change the
+  motorised legs only while secondary_chain_repair_mixed_chains is motorised_legs (default; all_legs is the OFF value, the
+  rule before ADR-0267): phase one redraws the motorised legs, phase two asks the motorised legs one after another by decreasing
+  kept length, each once from its own cell, the first hit wins, and with no hit it clamps the motorised leg with the longest
+  donor travel time to the nearest bound; a walk or bicycle leg is never asked and never changed. Method, rejected options and
+  limits are in ADR-0263 and ADR-0267.
 stages:
 - synthesis.population.spatial.secondary.locations
 pipelines:
@@ -19,9 +24,10 @@ production:
   enabled: true
   flags:
   - secondary_chain_repair
+  - secondary_chain_repair_mixed_chains
 introduced:
   issue: '#818'
-  pr: null
+  pr: '#821'
   adr: ADR-0263
 detail_doc: docs/features/secondary-distances.md
 code_paths:
@@ -47,7 +53,10 @@ evidence:
     note: >-
       The repair counts five outcomes per run (feasible at the first draw, repaired by redraw, by the longest leg, clamped,
       left), overall, by chain type and by mode class, in the log and in secondary_locations_report.json. Clamped plus left
-      above secondary_chain_repair_warn_share is a warning, overall and for each mode class with at least 100 chains.
+      above secondary_chain_repair_warn_share is a warning, overall and for each mode class with at least 100 chains. The report
+      also counts the chains repaired on their motorised legs only (chains_repaired_on_motorised_legs), the mixed chains without
+      a motorised leg (mixed_chains_without_motorised_leg) and the chains with a mode outside the known sets
+      (chains_with_unknown_mode); the stage warns when either of the last two is above 0.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/mid/mid2023_W12_triplength_by_purpose.csv
@@ -56,17 +65,23 @@ validation:
   state: measured_vs_reference
   runs:
   - secondary-chain-repair-2026-12-16
+  - secondary-chain-repair-mixed-chains-2026-12-17
   metric: W12 trip-length EMD per purpose and trips leaving the home municipality against SrV 2023, on a replay of the archived 100 % run.
   note: >-
     Figures and the criteria table are in the run manifest only. A replay of the first placement pass with one seed, no
-    MATSim run. Walk legs whose desired length lies beyond the plan-check limit are an open limit (manifest, ADR-0263).
+    MATSim run. Walk legs whose desired length lies beyond the plan-check limit are an open limit (manifest, ADR-0263). The
+    fast motorised legs of mixed chains that remain, and the leisure W12 trip-length regression of the rule for mixed chains,
+    are open limits too (ADR-0267 and the run manifest secondary-chain-repair-mixed-chains-2026-12-17).
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: No owner verdict on the replay yet; the criteria of the design spec were fixed before the run.
+  pending_reason: >-
+    The owner decided on 17 December 2026 on the rule for mixed chains (strict, built as motorised_legs, ADR-0267; the walk
+    fallback dropped; the final phase two kept as an explicit exception to the speed criterion). Still pending: no MATSim run
+    with the repaired lengths, one seed, a first placement pass only, and no owner verdict on the whole feature.
   source: ADR-0263
 notes: >-
-  The key secondary_chain_repair (off, redraw, redraw_then_longest_leg; default redraw_then_longest_leg) and its two
-  companions are declared in configure() of the stage, so toggling them recomputes the secondary location stage. No
-  PopulationSim stage changes.
+  The key secondary_chain_repair (off, redraw, redraw_then_longest_leg; default redraw_then_longest_leg) and its three
+  companions (max_draws, warn_share, mixed_chains with motorised_legs or all_legs, ADR-0267) are declared in configure() of the
+  stage, so toggling them recomputes the secondary location stage. No PopulationSim stage changes.
