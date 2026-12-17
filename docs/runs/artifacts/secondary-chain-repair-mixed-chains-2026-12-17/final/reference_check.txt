@@ -1,0 +1,14 @@
+all_legs chains_repaired_on_motorised_legs 0
+motorised_legs chains_repaired_on_motorised_legs 51748
+W12 EMD by arm: {"motorised_legs": {"shop": 0.012857763027637574, "leisure": 0.021787895941142034, "other": 0.02655657942191251, "escort": 0.03872249939458208}, "all_legs": {"shop": 0.014336203119167808, "leisure": 0.02033361494844694, "other": 0.027951804289733352, "escort": 0.03912333768316047}, "all_legs_seed1": {"shop": 0.01442870705464225, "leisure": 0.020333614948446946, "other": 0.027958603631194436, "escort": 0.03894974629834306}}
+purpose  band  mid_share  all_legs  all_legs_seed1  motorised_legs  rule_minus_control  seed1_minus_seed0
+leisure     0    0.06061   0.05745         0.05743         0.06057             0.00312           -0.00002
+leisure     1    0.10101   0.11294         0.11300         0.11591             0.00297            0.00006
+leisure     2    0.16162   0.15653         0.15663         0.15706             0.00053            0.00010
+leisure     3    0.27273   0.27611         0.27580         0.27236            -0.00375           -0.00031
+leisure     4    0.16162   0.17827         0.17848         0.17569            -0.00259            0.00020
+leisure     5    0.10101   0.13068         0.13062         0.12970            -0.00097           -0.00006
+leisure     6    0.09091   0.08027         0.08028         0.08057             0.00030            0.00002
+leisure     7    0.03030   0.00767         0.00768         0.00801             0.00034            0.00001
+leisure     8    0.02020   0.00009         0.00009         0.00013             0.00005            0.00000
+REFERENCE CHECK PASSED

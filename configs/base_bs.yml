@@ -112,7 +112,7 @@ config:
   # infeasible, overall and per mode class of the chain.
   secondary_chain_repair_warn_share: 0.05
   # Which legs of a mixed chain (car, car passenger or pt legs next to walk or bicycle legs) the
-  # repair may change (#818, ADR-0263): "motorised_legs" (only the motorised legs; walk and bicycle
+  # repair may change (#818, ADR-0267): "motorised_legs" (only the motorised legs; walk and bicycle
   # legs keep their first draw, phase two fits the longest motorised leg) or "all_legs" (every
   # leg, the rule before this key). Other chains are repaired on all their legs either way.
   secondary_chain_repair_mixed_chains: motorised_legs

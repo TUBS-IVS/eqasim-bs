@@ -118,11 +118,11 @@ validation:
     all_legs of the final code against the committed hybrid arm of secondary-chain-repair-2026-12-16; motorised_legs of the final
     code against the prototype's strict arm
   result: >-
-    PASSED (printed by the check command of final/mixed.sh; its log is not committed). Both comparisons are bit for bit on the
+    PASSED (closing lines of the check command's log of final/mixed.sh: final/reference_check.txt). Both comparisons are bit for bit on the
     placed legs and on the arm report (checks, W12 EMD, region counts, failed chains, chain counts, and the chain-repair block
     apart from its two new keys chains_repaired_on_motorised_legs and mixed_chains). So all_legs is the rule before the key,
     and motorised_legs is the measured strict arm.
-  artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/mixed_replay.py
+  artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/reference_check.txt
 - metric: "Final code, guards and gain of motorised_legs against all_legs"
   reference: >-
     The guards of the prototype and the gain rule on the replay of the final code; all_legs equals the committed hybrid arm
@@ -207,6 +207,7 @@ artifacts:
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/prototype/variants_summary.csv
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/prototype/phase_two_legs_all.csv
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/mixed_replay.py
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/reference_check.txt
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/mixed.sh
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/arms.csv
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/repair_outcomes.csv

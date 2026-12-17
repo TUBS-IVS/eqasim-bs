@@ -57,7 +57,7 @@ SAME_POINT_LIMIT_M = 1.0
 #: Which legs of a MIXED chain (:func:`mode_class_of`) the repair may change, see
 #: :func:`adjustable_legs_of`: ``all_legs`` (every leg, the rule before this option) or
 #: ``motorised_legs`` (only the car, car passenger and pt legs; walk and bicycle legs keep their
-#: first draw). Every other chain is repaired on all its legs under both rules.
+#: first draw; issue #818, ADR-0267). Every other chain is repaired on all its legs under both rules.
 MIXED_CHAIN_RULES = ("all_legs", "motorised_legs")
 
 _WALK_MODES = frozenset({"walk"})
@@ -337,7 +337,7 @@ def adjustable_legs_of(modes: Sequence[str], mixed_chains: str) -> Optional[Tupl
     Under ``motorised_legs`` a ``mixed`` chain (:func:`mode_class_of`) with at least one car, car
     passenger or pt leg gets its motorised leg indices, in leg order: walking and cycling keep their
     first draw, because a redraw of every leg favours long walk and bicycle legs and phase two could
-    stretch one to the admissible length (issue #818, ADR-0263). A mixed chain without a motorised
+    stretch one to the admissible length (issue #818, ADR-0267). A mixed chain without a motorised
     leg (a mode outside the known sets) and every other chain get ``None``, the rule ``all_legs``.
     """
     if mixed_chains not in MIXED_CHAIN_RULES:
