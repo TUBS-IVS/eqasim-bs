@@ -22,7 +22,7 @@ import pandas as pd
 KEY = "secondary_chain_repair_mixed_chains"
 ARM = "redraw_then_longest_leg"
 NEW_REPORT_KEYS = ("chains_repaired_on_motorised_legs", "mixed_chains", "mixed_chains_without_motorised_leg",
-                   "chains_with_unknown_mode", "phase_two_on_non_motorised_leg")
+                   "chains_with_unknown_mode")
 
 
 def load_replay(path):
@@ -178,8 +178,6 @@ def _check_phase_two_arm(arm_dir, reference_dir):
     for key in ("n_chains", "n_direct_round_trips", "region_counts"):
         if a.get(key) != b.get(key):
             problems.append("motorised_legs: arm json key %s differs" % key)
-    lines.append("motorised_legs phase_two_on_non_motorised_leg %s" % (
-        (a.get("chain_repair") or {}).get("phase_two_on_non_motorised_leg")))
     return problems, lines
 
 

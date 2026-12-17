@@ -145,22 +145,19 @@ _ASK_PT, _ASK_CAR, _ASK_WALK = (2, 8400., 9600.), (1, 8350., 9650.), (0, 50., 12
     (_KEPT_FIRST_M, _KEPT_DRAWS, {2: 8500.}, None, [9000., 600., 8500.], "longest_leg", [_ASK_PT]),
     # pt has none: the next motorised leg (car) is asked for ITS interval and fitted.
     (_KEPT_FIRST_M, _KEPT_DRAWS, {1: 9000.}, None, [9000., 9000., 650.], "longest_leg", [_ASK_PT, _ASK_CAR]),
-    # No motorised leg has one: the walk leg is drawn from its own cell, inside its own interval.
-    (_KEPT_FIRST_M, _KEPT_DRAWS, {0: 1200.}, None, [1200., 600., 650.], "longest_leg",
-     [_ASK_PT, _ASK_CAR, _ASK_WALK]),
-    # No leg has one: the motorised leg with the longest travel time (car, 1200 s) is clamped, not
-    # the longest motorised leg (pt) and never the walk, whatever its travel time.
-    (_KEPT_FIRST_M, _KEPT_DRAWS, {}, [5000., 1200., 600.], [9000., 8350., 650.], "clamped",
-     [_ASK_PT, _ASK_CAR, _ASK_WALK]),
+    # No motorised leg has one: the motorised leg with the longest travel time (car, 1200 s) is
+    # clamped, not the longest motorised leg (pt). The walk leg is never asked, although its own cell
+    # would hold an admissible value, and keeps its first draw whatever its travel time.
+    (_KEPT_FIRST_M, _KEPT_DRAWS, {0: 1200.}, [5000., 1200., 600.], [9000., 8350., 650.], "clamped",
+     [_ASK_PT, _ASK_CAR]),
     # Equal travel times: the longer kept leg (pt) is clamped.
-    (_KEPT_FIRST_M, _KEPT_DRAWS, {}, [5000., 900., 900.], [9000., 600., 8400.], "clamped",
-     [_ASK_PT, _ASK_CAR, _ASK_WALK]),
+    (_KEPT_FIRST_M, _KEPT_DRAWS, {}, [5000., 900., 900.], [9000., 600., 8400.], "clamped", [_ASK_PT, _ASK_CAR]),
     # Equally long car and pt legs, no priority: asked and clamped in leg order.
     ([9000., 700., 700.], [[1., 700., 700.]], {}, None, [9000., 8300., 700.], "clamped",
-     [(1, 8300., 9700.), (2, 8300., 9700.), (0, 0., 1400.)]),
-], ids=["longest motorised leg", "second motorised leg", "walk leg from its own cell", "longest travel time clamped",
+     [(1, 8300., 9700.), (2, 8300., 9700.)]),
+], ids=["longest motorised leg", "second motorised leg", "longest travel time clamped, walk kept",
         "equal travel times: longer leg clamped", "first of equal legs"])
-def test_phase_two_tries_the_motorised_legs_then_the_others_and_clamps_by_travel_time(
+def test_phase_two_tries_only_the_motorised_legs_and_clamps_by_travel_time(
         repair, first_m, draws, cells, priority, expected_m, outcome, asked):
     calls = []
 
@@ -277,7 +274,6 @@ def test_empty_report_has_zero_counts_and_no_quantiles():
     out = ChainRepairReport().as_dict()
     assert out["chains"] == 0 and out["share_clamped_or_left"] == 0.0 and out["changed_legs"] == {}
     assert out["mixed_chains_without_motorised_leg"] == 0 and out["chains_with_unknown_mode"] == 0
-    assert out["phase_two_on_non_motorised_leg"] == 0
 
 
 def test_report_counts_mixed_chains_without_a_motorised_leg_apart():

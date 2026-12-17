@@ -230,37 +230,19 @@ def test_longest_leg_is_drawn_from_its_own_mode_band_and_region():
     assert state["chain_repair_report"].as_dict()["by_mode_class"]["mixed"]["longest_leg"] == 1
 
 
-def test_phase_two_falls_back_to_the_walk_leg_own_cell_and_counts_it(capsys):
-    """A walk of 300 m to a shop, then by car to work, 5000 m from home, under ``motorised_legs``. The car
-    leg would need 4700 to 5300 m, its cell holds only 20 km; the walk would need 15 to 25 km with the
-    car leg at 20 km, and its own cell holds 16 km (too rare for the first draw). Phase two fits the
-    walk from its own cell and the report counts the chain; the car leg is not clamped."""
-    shop = {**_layer(300, 16000, cdf=[1.0 - 1e-9, 1.0], modes=("walk",)), **_layer(300, modes=("car",))}
-    trips = _trips("home", "shop", "work").assign(mode=["walk", "car"])
-    state = _repair_state({"shop_daily": shop, "work": _layer(20000, modes=("car",))}, max_draws=5,
-                          mixed_chains="motorised_legs")
-    plans = sc._build_plans_for_pass(_problems(trips), state)[0]
-    assert plans["distance_meters"].tolist() == [16000.0, 20000.0]
-    report = state["chain_repair_report"].as_dict()
-    assert report["by_mode_class"]["mixed"]["longest_leg"] == 1 and report["phase_two_on_non_motorised_leg"] == 1
-    capsys.readouterr()
-    sc._report_chain_repair(state["chain_repair"], state["chain_repair_report"], warn_share=1.0)
-    (line,) = [line for line in capsys.readouterr().out.splitlines() if "phase two" in line]
-    assert " 1 " in line
-
-
-def test_clamp_falls_on_the_motorised_leg_with_the_longest_travel_time():
+def test_clamp_falls_on_the_motorised_leg_with_the_longest_travel_time_and_the_walk_stays():
     """By car to a shop (1000 m, 600 s), by car to leisure (800 m, 1200 s), on foot to work 5000 m from
-    home (100 m). No cell holds an admissible length, so phase two clamps: the second car leg, whose
-    travel time is longer, to its lower bound 3900 m; not the longer first car leg (to 4100 m)."""
+    home (100 m). No car cell holds an admissible length, so phase two clamps: the second car leg, whose
+    travel time is longer, to its lower bound 3900 m; not the longer first car leg (to 4100 m). The walk
+    cell would hold an admissible 4000 m (inside the walk's interval [3200, 6800], too rare for the first
+    draw), but a held leg is never asked: the walk keeps its first draw."""
     layers = {"shop_daily": _layer(1000, modes=("car",)), "leisure": _layer(800, modes=("car",)),
-              "work": _layer(100, modes=("walk",))}
+              "work": _layer(100, 4000, cdf=[1.0 - 1e-9, 1.0], modes=("walk",))}
     trips = _trips("home", "shop", "leisure", "work").assign(mode=["car", "car", "walk"], travel_time=[600, 1200, 600])
     state = _repair_state(layers, max_draws=3, mixed_chains="motorised_legs")
     plans = sc._build_plans_for_pass(_problems(trips), state)[0]
     assert plans["distance_meters"].tolist() == [1000.0, 3900.0, 100.0]
-    report = state["chain_repair_report"].as_dict()
-    assert report["outcomes"]["clamped"] == 1 and report["phase_two_on_non_motorised_leg"] == 0
+    assert state["chain_repair_report"].as_dict()["outcomes"]["clamped"] == 1
 
 
 def _random_layers(rng, *, mode_keyed):
@@ -334,7 +316,7 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
         return generators[person_id]
 
     monkeypatch.setattr(plans_module, "chain_generator", recorded_generator)
-    rng, outcomes, rounded, n_on_non_motorised = np.random.RandomState(818), [], [], []
+    rng, outcomes, rounded, n_asked = np.random.RandomState(818), [], [], [0]
     for draws in max_draws:
         layers, problems = _random_layers(rng, mode_keyed=mode_keyed), _random_problems(rng, n_chains)
         for mode in ("redraw", REPAIR):
@@ -344,13 +326,12 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
             plans = sc._build_plans_for_pass(problems, state)[0]
             first = sc._build_plans_for_pass(problems, _repair_state(layers, "off", **switches))[0]
             report = ChainRepairReport()
-            n_motorised_rule = n_phase_two_off_rule = 0
+            n_motorised_rule = 0
             for index, problem in enumerate(problems):
                 adjustable = (_motorised_legs_of_mixed(problem["modes"]) if mixed_chains == "motorised_legs"
                               else None)
                 # The plan builder clamps by the legs' travel times; the reference gets them by hand.
                 priority = None if adjustable is None else list(problem["travel_times"])
-                hits = []
                 gap_m = math.dist((0.0, 0.0), problem["destination"][0])
                 end = "other" if mode_keyed else problem["destination_purpose"]
                 legs = list(zip(problem["modes"], problem["travel_times"], [*problem["purposes"], end]))
@@ -361,11 +342,11 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
                                      for leg in legs])
 
                 def within(leg_index, lower_m, upper_m):
-                    value_m = _sample_leg_distance_within(layers, *legs[leg_index], 1.7, single, lower_m, upper_m,
-                                                          problem["region_type"])
-                    if value_m is not None:
-                        hits.append(leg_index)
-                    return value_m
+                    # A held (walk or bicycle) leg is never asked in phase two.
+                    assert adjustable is None or leg_index in adjustable, (index, leg_index)
+                    n_asked[0] += int(adjustable is not None)
+                    return _sample_leg_distance_within(layers, *legs[leg_index], 1.7, single, lower_m, upper_m,
+                                                       problem["region_type"])
 
                 drawn_m, final_m = (frame.loc[frame["_problem_idx"] == index, "distance_meters"].to_numpy()
                                     for frame in (first, plans))
@@ -373,7 +354,6 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
                                                    adjustable_legs=adjustable, clamp_priority=priority)
                 assert final_m.tobytes() == np.asarray(expected_m).tobytes(), (draws, mode, index, outcome)
                 n_motorised_rule += int(adjustable is not None and outcome != "feasible")
-                n_phase_two_off_rule += int(adjustable is not None and bool(hits) and hits[0] not in adjustable)
                 assert (problem["person_id"] in generators) == (outcome != "feasible")
                 if outcome != "feasible":
                     assert generators[problem["person_id"]].random_sample() == single.random_sample()
@@ -386,19 +366,15 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
             assert built["outcomes"] == report.as_dict()["outcomes"]
             assert built["chains_repaired_on_motorised_legs"] == n_motorised_rule
             assert (n_motorised_rule > 0) == (mixed_chains == "motorised_legs")
-            assert built["phase_two_on_non_motorised_leg"] == n_phase_two_off_rule
-            n_on_non_motorised.append(n_phase_two_off_rule)
             outcomes.append(report.as_dict()["outcomes"])
     assert all(sum(counts[outcome] for counts in outcomes) for outcome in OUTCOMES)
-    if mixed_chains == "motorised_legs":
-        assert sum(n_on_non_motorised) > 0  # phase two reached a walk or bicycle leg at least once
+    assert (n_asked[0] > 0) == (mixed_chains == "motorised_legs")  # phase two of the rule is exercised
     assert {"feasible", "redraw"} <= set(rounded)  # both kinds of draw met a rounding remainder
 
 
 def test_motorised_legs_rule_changes_only_the_motorised_legs_of_infeasible_mixed_chains():
     """Under ``motorised_legs`` an infeasible mixed chain keeps every walk and bicycle leg at its first
-    draw, except the one leg phase two fits when no motorised leg's cell holds an admissible value, and
-    ends feasible; every other chain gets exactly what ``all_legs`` gives it. The rule draws
+    draw and ends feasible; every other chain gets exactly what ``all_legs`` gives it. The rule draws
     nothing from the shared stream and leaves the draw counters as they are. That ``all_legs`` is the
     rule before the option is covered by ``test_block_redraws_equal_single_redraws_bit_for_bit`` and
     ``test_adjustable_legs_are_the_motorised_legs_of_a_mixed_chain_only``."""
@@ -417,7 +393,7 @@ def test_motorised_legs_rule_changes_only_the_motorised_legs_of_infeasible_mixed
         assert build[3][2:] == first[3][2:]
     assert strict[1] == today[1]  # the draw counters keep their keys and values
 
-    n_strict = n_walk_moved_today = n_walk_moved_strict = 0
+    n_strict = n_walk_moved_today = 0
     for index, problem in enumerate(problems):
         drawn_m, today_m, strict_m = (build[0].loc[build[0]["_problem_idx"] == index, "distance_meters"].to_numpy()
                                       for build in (first, today, strict))
@@ -425,17 +401,12 @@ def test_motorised_legs_rule_changes_only_the_motorised_legs_of_infeasible_mixed
         motorised = np.isin(problem["modes"], ["car", "car_passenger", "pt"])
         if motorised.any() and not motorised.all() and not is_feasible(infeasibility_m(drawn_m, gap_m)):
             n_strict += 1
-            # A walk or bicycle leg moves only as the one leg phase two fits, when no motorised leg's
-            # cell holds an admissible value; such a chain is counted.
-            n_moved = int(np.count_nonzero(strict_m[~motorised] != drawn_m[~motorised]))
-            assert n_moved <= 1, index
-            n_walk_moved_strict += n_moved
+            assert strict_m[~motorised].tobytes() == drawn_m[~motorised].tobytes(), index
             assert is_feasible(infeasibility_m(strict_m, gap_m)), index
             n_walk_moved_today += int(not np.array_equal(today_m[~motorised], drawn_m[~motorised]))
         else:
             assert strict_m.tobytes() == today_m.tobytes(), index
-    assert n_strict > 10 and n_walk_moved_today > n_walk_moved_strict  # the rule is exercised and changes results
-    assert n_walk_moved_strict <= strict[2]["phase_two_on_non_motorised_leg"]
+    assert n_strict > 10 and n_walk_moved_today > 0  # the rule is exercised and changes results
     assert strict[2]["chains_repaired_on_motorised_legs"] == n_strict
     assert today[2]["chains_repaired_on_motorised_legs"] == 0
     assert strict[2]["chains"] == today[2]["chains"]

@@ -112,9 +112,9 @@ config:
   # infeasible, overall and per mode class of the chain.
   secondary_chain_repair_warn_share: 0.05
   # Which legs of a mixed chain (car, car passenger or pt legs next to walk or bicycle legs) the
-  # repair may change (#818, ADR-0267): "motorised_legs" (only the motorised legs are redrawn; phase
-  # two fits the first motorised, else walk or bicycle, leg whose own cell holds an admissible length,
-  # longest first, and else clamps the motorised leg with the longest travel time) or "all_legs"
+  # repair may change (#818, ADR-0267): "motorised_legs" (only the motorised legs; walk and bicycle
+  # legs keep their first draw; phase two fits the longest motorised leg whose own cell holds an
+  # admissible length, else clamps the motorised leg with the longest travel time) or "all_legs"
   # (every leg, the rule before this key). Other chains are repaired on all their legs either way.
   secondary_chain_repair_mixed_chains: motorised_legs
   # Scale the pooled MiD distances to the RegioStaR-7 type of the home municipality, for these
