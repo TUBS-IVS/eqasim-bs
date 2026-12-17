@@ -1472,6 +1472,12 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     for label, breakdown in (("chain type", "by_chain_type"), ("mode class", "by_mode_class")):
         print(f"{tag} chain repair by {label}: "
               + "; ".join(f"{name}: {counts_text(counts)}" for name, counts in block[breakdown].items()), flush=True)
+    for mode, legs in block["changed_legs"].items():
+        speeds = ", ".join(f"p{q} {legs[f'speed_kmh_p{q}']:.1f}" if legs[f"speed_kmh_p{q}"] is not None else f"p{q} n/a"
+                             for q in (50, 90, 99))
+        print(f"{tag} chain repair, changed {mode} legs: {legs['n']:,} (implied speed km/h {speeds}; "
+              f"{legs['n_without_travel_time']:,} without travel time), "
+              f"{legs['n_beyond_plan_check_limit']:,} beyond the plan-check limit.", flush=True)
     for mode_class, share in block["share_clamped_or_left_by_mode_class"].items():
         counts = block["by_mode_class"][mode_class]
         n_chains = sum(counts.values())

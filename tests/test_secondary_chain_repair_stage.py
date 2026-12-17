@@ -586,6 +586,18 @@ def test_warning_above_the_share(tmp_path, capsys):
     assert "walk" in warning and "10 of 100" in warning
 
 
+def test_changed_legs_are_logged_per_mode(capsys):
+    report = ChainRepairReport()
+    report.add_chain("same_point", "walk", "clamped")
+    for speed, beyond in ((4.0, False), (6.0, True), (None, False)):
+        report.add_changed_leg("walk", speed, beyond)
+    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1), report, warn_share=1.0)
+    lines = [line for line in capsys.readouterr().out.splitlines() if "changed walk legs" in line]
+    assert len(lines) == 1
+    assert "3 (implied speed km/h p50 5.0" in lines[0] and "1 without travel time" in lines[0]
+    assert "1 beyond the plan-check limit" in lines[0]
+
+
 @pytest.mark.parametrize("key,value", [
     ("secondary_chain_repair", "always"),
     ("secondary_chain_repair", False),  # what YAML makes of an unquoted off
