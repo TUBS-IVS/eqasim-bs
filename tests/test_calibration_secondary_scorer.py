@@ -625,6 +625,27 @@ def test_cached_stage_context_reads_aliases_and_configure_defaults(tmp_path):
         production.config(key)
 
 
+def test_cached_stage_context_keeps_a_default_when_configure_reads_the_key_again(tmp_path):
+    """synpp keeps a declared default on a bare re-read; the stage reads ``escort_purpose`` twice that way."""
+    tool = _tool()
+    reads = []
+
+    def configure(context):
+        context.config("escort_purpose", False)
+        reads.append(context.config("escort_purpose"))
+
+    context = tool.CachedStageContext(str(tmp_path), {"config": {}}, configure)
+    assert reads == [False]
+    assert context.config("escort_purpose") is False
+
+    def conflicting(context):
+        context.config("escort_purpose", False)
+        context.config("escort_purpose", True)
+
+    with pytest.raises(ValueError, match="multiple default values"):
+        tool.CachedStageContext(str(tmp_path), {"config": {}}, conflicting)
+
+
 def _fake_cache(directory):
     """Pickles of every stage ``prepare_inputs`` reads, with all subtype splits off (no MiD table)."""
     from braunschweig.synthesis.locations import secondary_chainsolvers as sc

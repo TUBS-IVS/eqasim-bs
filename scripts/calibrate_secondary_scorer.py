@@ -451,9 +451,17 @@ class _ConfigureRecorder:
         self.declared: Dict[str, object] = {}
 
     def config(self, name, default=_NO_DEFAULT, **_kwargs):
+        # Mirrors synpp.pipeline.ConfigurationContext.config: the run config's value wins; a default is
+        # stored, and a second different default is an error; a bare re-read keeps what is stored.
         if name in self._values:
             value = self._values[name]
+        elif default is _NO_DEFAULT:
+            value = self.declared.get(name, _NO_DEFAULT)
         else:
+            stored = self.declared.get(name, _NO_DEFAULT)
+            if stored is not _NO_DEFAULT and stored != default:
+                raise ValueError("%s multiple default values for config option %r: %r and %r"
+                                 % (_LOG_TAG, name, stored, default))
             value = default
         self.declared[name] = value
         return None if value is _NO_DEFAULT else value
