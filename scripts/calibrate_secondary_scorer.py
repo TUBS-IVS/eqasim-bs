@@ -451,9 +451,17 @@ class _ConfigureRecorder:
         self.declared: Dict[str, object] = {}
 
     def config(self, name, default=_NO_DEFAULT, **_kwargs):
+        # Mirrors synpp.pipeline.ConfigurationContext.config: the run config's value wins; a default is
+        # stored, and a second different default is an error; a bare re-read keeps what is stored.
         if name in self._values:
             value = self._values[name]
+        elif default is _NO_DEFAULT:
+            value = self.declared.get(name, _NO_DEFAULT)
         else:
+            stored = self.declared.get(name, _NO_DEFAULT)
+            if stored is not _NO_DEFAULT and stored != default:
+                raise ValueError("%s multiple default values for config option %r: %r and %r"
+                                 % (_LOG_TAG, name, stored, default))
             value = default
         self.declared[name] = value
         return None if value is _NO_DEFAULT else value
@@ -649,8 +657,10 @@ def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) 
     ``_build_plans_df`` as ``_solve_problem_set`` calls them. Nothing of that logic is repeated
     here; a change to a helper reaches the tool. Not mirrored (module docstring): the two-pass
     composition (``_compose_two_pass``), the fallback placements and the solver seed's position in
-    the stream. No test runs this against the stage on a fake cache: the stage's inputs need the MiD
-    tables behind the subtype deciders; the plumbing below the plans is covered by the smoke test.
+    the stream. The chain repair (``secondary_chain_repair``) comes with the shared state and has a
+    report of its own here (``diagnostics["chain_repair"]``). The fake-cache test runs this without
+    the subtype deciders, whose estimates need the MiD tables; the plumbing below the plans is
+    covered by the smoke test.
     The legs the stage places without the scorer (household-linked escorts, collapsed loops) become
     the fixed legs (:func:`build_fixed_legs`), their places by ``data.spatial.municipalities``.
     ``sample_share`` keeps a seeded household sample (households whole, as the bootstrap clusters)
@@ -724,6 +734,9 @@ def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) 
         "n_households_total": int(len(households)), "n_households_sampled": int(len(kept)),
         "n_problems": len(problems), "n_bounded_problems": len(problem_meta), "n_unbounded_problems": len(unbounded_idx),
         "subtype_draws": {k: int(v) for k, v in subtype_stats.items()},
+        "chain_repair": sc._report_chain_repair(
+            shared["chain_repair"], shared["chain_repair_report"],
+            warn_share=float(context.config(sc.KEY_CHAIN_REPAIR_WARN_SHARE))),
         "escort_passive_joint_location": bool(context.config("escort_passive_joint_location")),
         "loop_placement": loop_enabled,
     }
