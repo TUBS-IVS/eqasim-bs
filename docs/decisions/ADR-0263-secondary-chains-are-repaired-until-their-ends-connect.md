@@ -1,6 +1,7 @@
 # ADR-0263 · 2026-12-17 · Secondary chains are repaired until their desired distances can connect their fixed ends
 
 - **Status:** active
+- **Amended by [ADR-0267](ADR-0267-mixed-secondary-chains-are-repaired-on-their-motorised-legs-only.md)** (2026-12-17, issue #818): a mixed chain (motorised legs next to walk or bicycle legs) is repaired on its motorised legs only, behind the key `secondary_chain_repair_mixed_chains` (default `motorised_legs`, OFF value `all_legs`); every other chain keeps the two phases of this record.
 - **Who decided what:** the programme owner asked for chains that can connect their ends (goal G1 of the design spec of
   16 December 2026, issue #818). The choice of the two-phase rule and of the default was made by the session that
   wrote this ADR and its code (Claude) from the replay below. The programme plan fixes the pass criteria before the run.
