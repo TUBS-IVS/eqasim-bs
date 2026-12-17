@@ -318,7 +318,7 @@ def test_every_subtype_layer_is_matched_to_its_purpose_and_a_run_without_a_cut_w
 
 
 def test_the_switch_needs_the_purpose_layers():
-    with pytest.raises(ValueError, match="by_purpose"):
+    with pytest.raises(ValueError, match="class_refinement=True requires by_purpose"):
         dd.run(_refinement_wege(), class_refinement=True)
 
 
@@ -344,24 +344,33 @@ class _DeclaredKeysOnlyContext:
         return self.stage_path
 
 
-def test_the_switch_is_declared_in_configure_and_reaches_the_layers_through_execute(monkeypatch, tmp_path):
+def _configured_context(monkeypatch, tmp_path, *, by_purpose):
+    """configure() run on a strict context with the switch on; the context is then ready for execute()."""
     from braunschweig.popsim.mid import donor
     from braunschweig.popsim.stage import config_keys as keys
 
     monkeypatch.setattr(donor, "load_mid_wege", lambda mid_dir: _refinement_wege())
     context = _DeclaredKeysOnlyContext({
         "braunschweig.population.popsim.mid_dir": "unused", "random_seed": 0,
-        "secondary_distance_by_purpose": True, "secondary_shop_daily_split": True,
+        "secondary_distance_by_purpose": by_purpose, "secondary_shop_daily_split": by_purpose,
         keys.KEY_SECONDARY_DISTANCE_REGION_FACTOR_MODES: ["car"],
         keys.KEY_DROP_LEADING_ARRIVE_HOME_LEG: False,   # the fixture has no start-place column (W_SO1)
         keys.KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT: True}, str(tmp_path))
-
     dd.configure(context)
-    assert context.declared[keys.KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT] is False
-    assert keys.DEFAULT_SECONDARY_DISTANCE_CLASS_REFINEMENT is False
+    assert context.declared[keys.KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT] == \
+        keys.DEFAULT_SECONDARY_DISTANCE_CLASS_REFINEMENT
     context.configuring = False
-    layers = dd.execute(context)
+    return context
+
+
+def test_the_switch_is_declared_in_configure_and_reaches_the_layers_through_execute(monkeypatch, tmp_path):
+    layers = dd.execute(_configured_context(monkeypatch, tmp_path, by_purpose=True))
 
     report = json.loads((tmp_path / dd.REPORT_FILE).read_text(encoding="utf-8"))
     assert report["class_refinement"]["by_layer"]["shop_non_daily"]["car"]["refined"] == 1
     np.testing.assert_array_equal(layers["shop_non_daily"]["car"]["bounds"], layers["shop"]["car"]["bounds"])
+
+
+def test_execute_refuses_the_switch_without_the_purpose_layers_instead_of_dropping_it(monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match="class_refinement=True requires by_purpose"):
+        dd.execute(_configured_context(monkeypatch, tmp_path, by_purpose=False))

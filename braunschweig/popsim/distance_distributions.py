@@ -1721,8 +1721,10 @@ def execute(context):
     leisure_estimates_without_loops = bool(
         context.config(KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS))
     region_factors = bool(by_purpose and context.config(KEY_SECONDARY_DISTANCE_REGION_FACTORS))
-    # Declared in configure(); inert without the purpose layers (run() raises on that combination).
-    class_refinement = bool(by_purpose and context.config(KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT))
+    # Declared in configure(). Passed through as configured, not masked by by_purpose like the region
+    # factors: a requested refinement without the purpose layers makes run() raise instead of being
+    # dropped silently (CLAUDE.md "Fallback transparency").
+    class_refinement = bool(context.config(KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT))
     region_options = {}
     if region_factors:
         region_options = {
