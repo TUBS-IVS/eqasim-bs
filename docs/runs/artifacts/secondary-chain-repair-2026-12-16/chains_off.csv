@@ -1,0 +1,13 @@
+kind,mode_class,all,infeasible_first,infeasible_final,arm
+different_ends,mixed,26212,19868,19868,off
+different_ends,motorised,89426,60431,60431,off
+different_ends,non_motorised,19844,12928,12928,off
+different_ends,walk,19516,15257,15257,off
+direct_round_trip,mixed,13153,0,0,off
+direct_round_trip,motorised,286591,0,0,off
+direct_round_trip,non_motorised,75627,0,0,off
+direct_round_trip,walk,154676,0,0,off
+same_point,mixed,48771,31880,31880,off
+same_point,motorised,78623,43915,43915,off
+same_point,non_motorised,16846,8628,8628,off
+same_point,walk,22440,10529,10529,off

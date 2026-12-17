@@ -1,0 +1,200 @@
+{
+ "arm": "redraw_then_longest_leg",
+ "checks": {
+  "seed_equal_base": true,
+  "distances_equal_base": false,
+  "activities_equal_base": false,
+  "feasible_chains_unchanged": true,
+  "n_infeasible_beyond_tolerance": 0
+ },
+ "config_changes": {
+  "secondary_scorer_attr_transform": [
+   "linear",
+   "log"
+  ],
+  "secondary_fixed_anchor_distances": [
+   "<absent>",
+   true
+  ],
+  "secondary_chain_repair": [
+   "<absent>",
+   "redraw_then_longest_leg"
+  ],
+  "secondary_chain_repair_max_draws": [
+   "<absent>",
+   1000
+  ],
+  "secondary_chain_repair_warn_share": [
+   "<absent>",
+   0.05
+  ],
+  "secondary_distance_region_factors": [
+   "<absent>",
+   true
+  ],
+  "secondary_distance_region_factor_modes": [
+   "<absent>",
+   [
+    "car",
+    "car_passenger",
+    "pt"
+   ]
+  ],
+  "secondary_distance_region_factor_min_legs": [
+   "<absent>",
+   100
+  ],
+  "secondary_distance_region_factor_warn_share": [
+   "<absent>",
+   0.1
+  ],
+  "secondary_distance_legacy_mode_factors": [
+   "<absent>",
+   false
+  ]
+ },
+ "limits_m": {
+  "walk": 5000.0,
+  "bicycle": 30000.0
+ },
+ "scorer": {
+  "secondary_scorer_selection": "top_n",
+  "secondary_scorer_mode": "combined",
+  "secondary_scorer_pot_weight": 1.0,
+  "secondary_scorer_dist_dev_weight": 1.0,
+  "secondary_scorer_attr_transform": "log",
+  "secondary_scorer_weights_by_potential": null,
+  "secondary_shop_daily_split": true,
+  "secondary_leisure_subtype_split": true,
+  "secondary_other_subtype_split": true,
+  "escort_purpose": true,
+  "leisure_visit_building_potential": true,
+  "secondary_srv_location_types": true
+ },
+ "region_counts": {
+  "anchor_distance_shared": 530047,
+  "anchor_distance_by_purpose": 316211,
+  "anchor_distance_portal_proxy": 5467,
+  "region_factor_applied": 894067,
+  "region_factor_pooled": 9935
+ },
+ "plan_build_seconds": 292.0516349769896,
+ "solve_seconds": 249.7088085229916,
+ "failed_chains": 0,
+ "w12_emd": {
+  "shop": 0.014336203119167808,
+  "leisure": 0.02033361494844694,
+  "other": 0.027951804289733352,
+  "escort": 0.03912333768316047
+ },
+ "chain_repair": {
+  "mode": "redraw_then_longest_leg",
+  "max_draws": 1000,
+  "direct_round_trips": 530047,
+  "chains": 321678,
+  "outcomes": {
+   "feasible": 118242,
+   "redraw": 190523,
+   "longest_leg": 3474,
+   "clamped": 9439,
+   "left": 0
+  },
+  "by_chain_type": {
+   "same_point": {
+    "feasible": 71728,
+    "redraw": 94926,
+    "longest_leg": 17,
+    "clamped": 9,
+    "left": 0
+   },
+   "different_ends": {
+    "feasible": 46514,
+    "redraw": 95597,
+    "longest_leg": 3457,
+    "clamped": 9430,
+    "left": 0
+   }
+  },
+  "by_mode_class": {
+   "walk": {
+    "feasible": 16170,
+    "redraw": 21713,
+    "longest_leg": 1226,
+    "clamped": 2847,
+    "left": 0
+   },
+   "non_motorised": {
+    "feasible": 15134,
+    "redraw": 19475,
+    "longest_leg": 584,
+    "clamped": 1497,
+    "left": 0
+   },
+   "motorised": {
+    "feasible": 63703,
+    "redraw": 99990,
+    "longest_leg": 1225,
+    "clamped": 3131,
+    "left": 0
+   },
+   "mixed": {
+    "feasible": 23235,
+    "redraw": 49345,
+    "longest_leg": 439,
+    "clamped": 1964,
+    "left": 0
+   }
+  },
+  "share_clamped_or_left": 0.029343007603877168,
+  "share_clamped_or_left_by_mode_class": {
+   "walk": 0.06785680236438173,
+   "non_motorised": 0.04080130825838103,
+   "motorised": 0.018631470582984724,
+   "mixed": 0.02619260365682888
+  },
+  "changed_legs": {
+   "bicycle": {
+    "n": 50326,
+    "n_without_travel_time": 143,
+    "n_beyond_plan_check_limit": 515,
+    "speed_kmh_p50": 11.76,
+    "speed_kmh_p90": 32.339999999999996,
+    "speed_kmh_p99": 235.2
+   },
+   "car": {
+    "n": 218795,
+    "n_without_travel_time": 527,
+    "n_beyond_plan_check_limit": 0,
+    "speed_kmh_p50": 25.22202475276849,
+    "speed_kmh_p90": 61.60774556674503,
+    "speed_kmh_p99": 262.4229003346804
+   },
+   "car_passenger": {
+    "n": 73033,
+    "n_without_travel_time": 108,
+    "n_beyond_plan_check_limit": 0,
+    "speed_kmh_p50": 23.32277945462064,
+    "speed_kmh_p90": 55.50407838061567,
+    "speed_kmh_p99": 149.87526740503188
+   },
+   "pt": {
+    "n": 46146,
+    "n_without_travel_time": 85,
+    "n_beyond_plan_check_limit": 0,
+    "speed_kmh_p50": 12.355507734546023,
+    "speed_kmh_p90": 40.54173547312616,
+    "speed_kmh_p99": 201.1338863138801
+   },
+   "walk": {
+    "n": 122640,
+    "n_without_travel_time": 450,
+    "n_beyond_plan_check_limit": 12709,
+    "speed_kmh_p50": 5.2266666666666675,
+    "speed_kmh_p90": 23.52,
+    "speed_kmh_p99": 252.95763201208024
+   }
+  }
+ },
+ "n_direct_round_trips": 530047,
+ "n_chains": 321678
+}
