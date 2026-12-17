@@ -10,6 +10,7 @@ from braunschweig.synthesis.locations.secondary_chainsolvers.chain_repair import
     ChainRepairReport,
     ChainRepairSettings,
     adjustable_legs_of,
+    has_unknown_mode,
     chain_generator,
     chain_type_of,
     feasible_interval_m,
@@ -163,7 +164,9 @@ def test_adjustable_legs_outside_the_chain_raise(adjustable_legs):
     (["car", "pt"], "motorised_legs", None),       # not mixed: every leg moves, as today
     (["walk", "bicycle"], "motorised_legs", None),
     (["walk", "taxi"], "motorised_legs", None),    # mixed without a motorised leg: today's rule
-], ids=["walk and car", "every mode", "all legs", "motorised", "non-motorised", "mixed without motorised"])
+    (["car", "taxi"], "motorised_legs", (0,)),     # an unknown mode is held fixed like a walk leg
+], ids=["walk and car", "every mode", "all legs", "motorised", "non-motorised", "mixed without motorised",
+        "unknown mode held fixed"])
 def test_adjustable_legs_are_the_motorised_legs_of_a_mixed_chain_only(modes, rule, expected):
     assert adjustable_legs_of(modes, rule) == expected
 
@@ -234,7 +237,7 @@ def test_report_adds_passes_and_takes_speed_quantiles_from_all_legs_together():
 def test_empty_report_has_zero_counts_and_no_quantiles():
     out = ChainRepairReport().as_dict()
     assert out["chains"] == 0 and out["share_clamped_or_left"] == 0.0 and out["changed_legs"] == {}
-    assert out["mixed_chains_without_motorised_leg"] == 0
+    assert out["mixed_chains_without_motorised_leg"] == 0 and out["chains_with_unknown_mode"] == 0
 
 
 def test_report_counts_mixed_chains_without_a_motorised_leg_apart():
@@ -243,6 +246,22 @@ def test_report_counts_mixed_chains_without_a_motorised_leg_apart():
     report.add_mixed_chain_without_motorised_leg()
     out = report.as_dict()
     assert out["mixed_chains_without_motorised_leg"] == 2 and out["chains"] == 0
+
+
+def test_report_counts_chains_with_an_unknown_mode_apart():
+    report = ChainRepairReport()
+    report.add_chain_with_unknown_mode()
+    report.add_chain_with_unknown_mode()
+    out = report.as_dict()
+    assert out["chains_with_unknown_mode"] == 2 and out["chains"] == 0
+
+
+@pytest.mark.parametrize("modes,expected", [
+    (["car", "taxi"], True), (["walk", "taxi"], True), (["taxi"], True),
+    (["walk", "car", "bicycle", "bike", "pt", "car_passenger"], False), (["car", "pt"], False),
+])
+def test_unknown_modes_are_the_ones_outside_the_known_vocabulary(modes, expected):
+    assert has_unknown_mode(modes) is expected
 
 
 def test_report_rejects_unknown_labels():

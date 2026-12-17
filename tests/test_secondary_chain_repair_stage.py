@@ -684,6 +684,39 @@ def test_mixed_chains_without_a_motorised_leg_are_counted_and_warned_about(capsy
     assert warnings() == []
 
 
+@pytest.mark.parametrize("modes,motorised_legs_chains", [(("walk", "taxi"), 0), (("car", "taxi"), 1)],
+                         ids=["walk and taxi", "car and taxi"])
+def test_chains_with_an_unknown_mode_are_counted_under_both_rules_and_warned_about(modes, motorised_legs_chains,
+                                                                                    capsys):
+    trips = _trips("home", "shop", "work").assign(mode=list(modes))  # taxi: outside the known mode sets
+    layers = {purpose: _layer(500, modes=modes) for purpose in ("shop", "shop_daily", "work")}
+    reports, stats = {}, {}
+    for rule in ("all_legs", "motorised_legs"):
+        state = _repair_state(layers, mixed_chains=rule)
+        stats[rule] = sc._build_plans_for_pass(_problems(trips), state)[3]
+        reports[rule] = state["chain_repair_report"]
+    assert stats["all_legs"] == stats["motorised_legs"]  # the counter moves no draw counter
+    for report in reports.values():
+        assert report.as_dict()["chains_with_unknown_mode"] == 1
+    # car + taxi: the taxi leg is held fixed, the car leg alone is adjustable and counted as repaired when infeasible
+    assert reports["all_legs"].as_dict()["chains_repaired_on_motorised_legs"] == 0
+    assert reports["motorised_legs"].as_dict()["chains_repaired_on_motorised_legs"] == motorised_legs_chains
+    capsys.readouterr()
+
+    def warnings():
+        return [line for line in capsys.readouterr().out.splitlines()
+                if "WARNING" in line and "outside the known modes" in line]
+
+    for rule in ("all_legs", "motorised_legs"):
+        sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1, rule), reports[rule], warn_share=1.0)
+        (warning,) = warnings()
+        assert "1 chains" in warning
+    clean = ChainRepairReport()
+    clean.add_chain("same_point", "motorised", "feasible")
+    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1, "motorised_legs"), clean, warn_share=1.0)
+    assert warnings() == []
+
+
 def test_changed_legs_are_logged_per_mode(capsys):
     report = ChainRepairReport()
     report.add_chain("same_point", "walk", "clamped")

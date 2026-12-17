@@ -32,7 +32,8 @@ from .activity_types import (
     OTHER_SUBTYPE_ACTIVITIES,
 )
 from .chain_repair import (
-    ChainRepairReport, ChainRepairSettings, adjustable_legs_of, chain_generator, chain_type_of, mode_class_of,
+    ChainRepairReport, ChainRepairSettings, adjustable_legs_of, chain_generator, chain_type_of, has_unknown_mode,
+    mode_class_of,
     repair_chain_in_blocks,
 )
 from .distance_sampling import (
@@ -172,6 +173,8 @@ def _repaired_distances(problem, legs, distance_purposes, first_draw_m, gap_m, d
     adjustable_legs = adjustable_legs_of(modes, settings.mixed_chains)
     if settings.mixed_chains == "motorised_legs" and mode_class == "mixed" and adjustable_legs is None:
         report.add_mixed_chain_without_motorised_leg()  # no motorised leg: repaired on all legs, counted
+    if has_unknown_mode(modes):
+        report.add_chain_with_unknown_mode()  # under motorised_legs the unknown leg is held fixed; both rules count
 
     def start_redraws():
         return (chain_generator(settings.random_seed, problem["person_id"], problem["activity_index"]),

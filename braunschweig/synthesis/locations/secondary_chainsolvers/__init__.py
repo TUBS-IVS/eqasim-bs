@@ -1465,7 +1465,8 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     clamped or left above ``warn_share`` are a WARNING, overall and per mode class of at least
     ``CHAIN_REPAIR_MIN_CLASS_CHAINS`` chains. One line gives the chains repaired on their motorised
     legs only (``secondary_chain_repair_mixed_chains``), and a WARNING line the mixed chains without a motorised
-    leg, which fell back to all legs. Mode ``off`` has no report: the block
+    leg, which fell back to all legs, and a WARNING line the chains with a mode outside the known
+    modes (``chains_with_unknown_mode``, both rules). Mode ``off`` has no report: the block
     names the settings only and nothing is logged.
     """
     block = {"mode": settings.mode, "max_draws": settings.max_draws, "mixed_chains": settings.mixed_chains}
@@ -1490,6 +1491,11 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
         print(f"{tag} WARNING: chain repair of mixed chains ({settings.mixed_chains}): "
               f"{block['mixed_chains_without_motorised_leg']:,} mixed chains have no car, car passenger or pt leg "
               "(a mode outside the known sets) and were repaired on all their legs; check the mode vocabulary.",
+              flush=True)
+    if block["chains_with_unknown_mode"] > 0:
+        print(f"{tag} WARNING: chain repair of mixed chains ({settings.mixed_chains}): "
+              f"{block['chains_with_unknown_mode']:,} chains have a mode outside the known modes (walk, bike, bicycle, "
+              "car, car_passenger, pt); under motorised_legs such a leg is held fixed; check the mode vocabulary.",
               flush=True)
     for label, breakdown in (("chain type", "by_chain_type"), ("mode class", "by_mode_class")):
         print(f"{tag} chain repair by {label}: "

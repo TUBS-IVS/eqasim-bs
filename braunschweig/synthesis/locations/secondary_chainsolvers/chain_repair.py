@@ -64,6 +64,7 @@ _WALK_MODES = frozenset({"walk"})
 # Both spellings occur in the repository's mode vocabularies (MiD "bike", SrV and eqasim "bicycle").
 _CYCLE_MODES = frozenset({"bike", "bicycle"})
 _MOTORISED_MODES = frozenset({"car", "car_passenger", "pt"})
+_KNOWN_MODES = _WALK_MODES | _CYCLE_MODES | _MOTORISED_MODES
 _REPAIR_MODES = ("redraw", "redraw_then_longest_leg")
 
 
@@ -331,6 +332,11 @@ def mode_class_of(modes: Sequence[str]) -> str:
     return "mixed"
 
 
+def has_unknown_mode(modes: Sequence[str]) -> bool:
+    """Whether a leg has a mode outside the known vocabulary (walk, bike or bicycle, car, car passenger, pt)."""
+    return any(mode not in _KNOWN_MODES for mode in modes)
+
+
 def adjustable_legs_of(modes: Sequence[str], mixed_chains: str) -> Optional[Tuple[int, ...]]:
     """Legs the repair may change under the rule ``mixed_chains`` (:data:`MIXED_CHAIN_RULES`), or ``None`` for all.
 
@@ -341,6 +347,12 @@ def adjustable_legs_of(modes: Sequence[str], mixed_chains: str) -> Optional[Tupl
     leg (a mode outside the known sets) and every other chain get ``None``, the rule ``all_legs``;
     the caller counts the mixed chains without a motorised leg
     (``ChainRepairReport.add_mixed_chain_without_motorised_leg``).
+
+    Policy for a mode outside the known sets (:func:`has_unknown_mode`): under ``motorised_legs`` a
+    leg of an unknown mode is held fixed like a walk or bicycle leg, so ``["car", "taxi"]`` gives
+    ``(0,)`` and the taxi leg keeps its first draw. Nothing is repaired silently on such a chain:
+    the caller counts every chain with an unknown mode under both rules
+    (``ChainRepairReport.add_chain_with_unknown_mode``) and the stage logs a WARNING.
     """
     if mixed_chains not in MIXED_CHAIN_RULES:
         raise ValueError(f"mixed_chains must be one of {MIXED_CHAIN_RULES}, got {mixed_chains!r}")
@@ -362,12 +374,16 @@ class ChainRepairReport:
     ``mixed_chains_without_motorised_leg`` counts the mixed chains the repair looked at under the rule
     ``motorised_legs`` that have no car, car passenger or pt leg (a mode outside the known sets), so
     they fell back to the rule ``all_legs``; a value above 0 is worth a look at the mode vocabulary.
+    ``chains_with_unknown_mode`` counts the chains the repair looked at, under either rule, that hold a mode
+    outside the known sets (:func:`has_unknown_mode`); under ``motorised_legs`` such a leg is held fixed
+    (:func:`adjustable_legs_of`). A value above 0 is worth a look at the mode vocabulary.
     """
 
     def __init__(self):
         self._direct_round_trips = 0
         self._motorised_legs_chains = 0
         self._mixed_without_motorised_leg = 0
+        self._unknown_mode_chains = 0
         self._outcomes: Counter = Counter()
         self._by_chain_type: Dict[str, Counter] = {key: Counter() for key in CHAIN_TYPES}
         self._by_mode_class: Dict[str, Counter] = {key: Counter() for key in MODE_CLASSES}
@@ -379,6 +395,10 @@ class ChainRepairReport:
     def add_mixed_chain_without_motorised_leg(self) -> None:
         """Count one mixed chain that fell back to all legs under the rule ``motorised_legs``."""
         self._mixed_without_motorised_leg += 1
+
+    def add_chain_with_unknown_mode(self) -> None:
+        """Count one chain with a mode outside the known sets, under either rule."""
+        self._unknown_mode_chains += 1
 
     def add_chain(self, chain_type: str, mode_class: str, outcome: str, *, motorised_legs_only: bool = False) -> None:
         """Count one chain the repair looked at; an unknown label raises.
@@ -438,6 +458,7 @@ class ChainRepairReport:
             "outcomes": self._counts(self._outcomes),
             "chains_repaired_on_motorised_legs": self._motorised_legs_chains,
             "mixed_chains_without_motorised_leg": self._mixed_without_motorised_leg,
+            "chains_with_unknown_mode": self._unknown_mode_chains,
             "by_chain_type": {key: self._counts(value) for key, value in self._by_chain_type.items()},
             "by_mode_class": {key: self._counts(value) for key, value in self._by_mode_class.items()},
             "share_clamped_or_left": self._share_clamped_or_left(self._outcomes),

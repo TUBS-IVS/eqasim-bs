@@ -202,6 +202,7 @@ notes: >-
   repair mode); the off and redraw rows in the same files are copied from the 2026-12-16 replay, the all_legs arm is that
   replay's redraw_then_longest_leg row. arm_motorised_legs.json and arm_all_legs_solver_seed_plus_1.json are the arm reports;
   w12_bands.csv holds the W12 band shares of the motorised_legs arm.
+  prototype/variants.sh got exit-status propagation (its last call now ends the script with that call's status) after its run; this has no effect on its outputs.
 artifacts:
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/prototype/variant_harness.py
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/prototype/variants.sh

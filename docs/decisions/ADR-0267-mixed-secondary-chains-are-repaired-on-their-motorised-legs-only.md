@@ -33,7 +33,7 @@ carry it.
   manifest). The key is declared in `configure()` of the stage, so changing it recomputes the secondary location stage. It is not used with
   `secondary_chain_repair` set to `off`.
 - **D3. The OFF value is `all_legs`.** The `chain_repair` block of the stage report (absent with `off`) names the rule in force and counts the chains repaired on their
-  motorised legs only (`chains_repaired_on_motorised_legs`, `mixed_chains` in the `chain_repair` block). A mixed chain without a motorised leg (a mode outside the known sets) is repaired on all its legs and counted in `mixed_chains_without_motorised_leg`; the stage warns when that count is above 0.
+  motorised legs only (`chains_repaired_on_motorised_legs`, `mixed_chains` in the `chain_repair` block). A mixed chain without a motorised leg (a mode outside the known sets) is repaired on all its legs and counted in `mixed_chains_without_motorised_leg`; the stage warns when that count is above 0. A chain with a mode outside the known sets next to a motorised leg (for example car and taxi) holds that leg fixed like a walk leg under `motorised_legs`; every chain with such a mode is counted under both rules in `chains_with_unknown_mode`, and the stage warns when that count is above 0.
 
 ## Options measured
 

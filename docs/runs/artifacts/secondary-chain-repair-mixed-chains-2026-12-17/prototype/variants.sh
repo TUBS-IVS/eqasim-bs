@@ -22,5 +22,7 @@ for v in control minimal tiered strict; do
 done
 nice -n 10 $PY -u $R/variant_harness.py compare --replay $A/replay.py --base-out $R/out --variants-out $R/out_variants \
   > $R/log_variant_compare.txt 2>&1
-echo "COMPARE $? $(date -Is)"
+c=$?
+echo "COMPARE $c $(date -Is)"
 echo ALLDONE
+exit $c

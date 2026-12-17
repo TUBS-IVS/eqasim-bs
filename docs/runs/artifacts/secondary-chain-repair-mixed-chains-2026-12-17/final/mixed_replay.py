@@ -21,7 +21,8 @@ import pandas as pd
 
 KEY = "secondary_chain_repair_mixed_chains"
 ARM = "redraw_then_longest_leg"
-NEW_REPORT_KEYS = ("chains_repaired_on_motorised_legs", "mixed_chains", "mixed_chains_without_motorised_leg")
+NEW_REPORT_KEYS = ("chains_repaired_on_motorised_legs", "mixed_chains", "mixed_chains_without_motorised_leg",
+                   "chains_with_unknown_mode")
 
 
 def load_replay(path):
@@ -47,10 +48,16 @@ def run(args):
         return run_cfg, changes
 
     replay.run_config = run_config
-    if args.seed_offset:
-        original_solve = cal.solve_plans
-        cal.solve_plans = lambda inputs, spec: original_solve(
-            dataclasses.replace(inputs, base_seed=inputs.base_seed + args.seed_offset), spec)
+    # Always wrapped: the seeds are recorded at the solve call, where they are known, not derived from the offset.
+    solver_seeds = []
+    original_solve = cal.solve_plans
+
+    def solve_plans(inputs, spec):
+        shifted = dataclasses.replace(inputs, base_seed=inputs.base_seed + args.seed_offset) if args.seed_offset else inputs
+        solver_seeds.append((int(inputs.base_seed), int(shifted.base_seed)))
+        return original_solve(shifted, spec)
+
+    cal.solve_plans = solve_plans
     original_w12 = cal.w12_emd_by_purpose
 
     def w12(legs, targets):
@@ -76,11 +83,16 @@ def run(args):
     os.makedirs(args.out, exist_ok=True)
     replay.run_arm(namespace)
     # The replay's seed_equal_base compares the plan builder's seed; this arm solves with base_seed + offset.
+    if len(solver_seeds) != 1:
+        raise RuntimeError("expected one call of solve_plans, saw %d" % len(solver_seeds))
+    base_seed, effective_seed = solver_seeds[0]
     path = os.path.join(args.out, "arm_%s.json" % ARM)
     with open(path, encoding="utf-8") as stream:
         report = json.load(stream)
     report["solver_seed_offset"] = args.seed_offset
-    report["checks"]["solver_seed_equal_base"] = args.seed_offset == 0
+    report["solver_seed_base"] = base_seed
+    report["solver_seed_effective"] = effective_seed
+    report["checks"]["solver_seed_equal_base"] = effective_seed == base_seed
     with open(path, "w", encoding="utf-8") as stream:
         json.dump(report, stream, indent=1, default=str)
     with open(os.path.join(args.out, "mixed_replay.json"), "w", encoding="utf-8") as stream:
@@ -95,6 +107,36 @@ def _report(directory):
 
 def _without_new_keys(block):
     return {key: value for key, value in (block or {}).items() if key not in NEW_REPORT_KEYS}
+
+
+def _check_seed_arm(control_dir, seed_dir):
+    """Problems of the solver-seed arm ``all_legs_seed1`` against ``all_legs``, before the W12 spread is used.
+
+    The spread of the two arms measures the solver seed only if everything before the solve is equal and
+    the seeds are what they claim: the plan builder's seed is the base seed in both, the first draws and
+    desired distances of the placed legs and the repair and region counts are equal, and the solver seed of the
+    seed arm is that of the control plus one while the control solves with the base seed.
+    """
+    problems = []
+    control, shifted = _report(control_dir), _report(seed_dir)
+    for name, report in (("all_legs", control), ("all_legs_seed1", shifted)):
+        if (report.get("checks") or {}).get("seed_equal_base") is not True:
+            problems.append("%s: checks.seed_equal_base is not true" % name)
+    mine = pd.read_pickle(os.path.join(seed_dir, "placed_%s.pkl" % ARM))
+    theirs = pd.read_pickle(os.path.join(control_dir, "placed_%s.pkl" % ARM))
+    columns = ["row", "first_draw_km", "desired_km"]
+    if not mine[columns].equals(theirs[columns]):
+        problems.append("all_legs_seed1: placed legs differ from all_legs in row, first_draw_km or desired_km")
+    for key in ("chain_repair", "region_counts"):
+        if control.get(key) != shifted.get(key):
+            problems.append("all_legs_seed1: %s differs from all_legs" % key)
+    base, effective = control.get("solver_seed_base"), control.get("solver_seed_effective")
+    if base is None or effective != base:
+        problems.append("all_legs: solver_seed_effective %r is not its solver_seed_base %r" % (effective, base))
+    elif shifted.get("solver_seed_effective") != effective + 1:
+        problems.append("all_legs_seed1: solver_seed_effective %r is not that of all_legs + 1 (%r)" % (
+            shifted.get("solver_seed_effective"), effective + 1))
+    return problems
 
 
 def check(args):
@@ -119,6 +161,7 @@ def check(args):
             problems.append("%s: chain_repair block differs (new keys apart)" % name)
         lines.append("%s chains_repaired_on_motorised_legs %s" % (
             name, (a.get("chain_repair") or {}).get("chains_repaired_on_motorised_legs")))
+    problems.extend(_check_seed_arm(arms["all_legs"], arms["all_legs_seed1"]))
     for name, directory in arms.items():
         replay.tables(argparse.Namespace(command="tables", out=directory))
     w12 = {name: _report(directory)["w12_emd"] for name, directory in arms.items()}
