@@ -6,8 +6,12 @@ import pandas as pd
 import pytest
 
 
-def test_changing_only_the_non_visit_calendar_invalidates_the_comparison():
-    proof = runpy.run_path(str(Path(__file__).with_name("verify.py")))
+ARTIFACT = Path(__file__).resolve().parents[1] / "docs/runs/artifacts/own-work-weekday-100pct-2026-12-16/verify.py"
+
+
+def test_changing_only_the_non_visit_calendar_invalidates_the_comparison(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    proof = runpy.run_path(str(ARTIFACT))
     n = proof["checks"]["N_PARTS"]
     c = pd.DataFrame({"employment_status_geringfuegig_KREIS": [10.] * n,
                       "own_work_by_status_marginal_own_KREIS": 5.,

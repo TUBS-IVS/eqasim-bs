@@ -8,7 +8,8 @@ import pandas as pd
 import pytest
 
 
-spec = importlib.util.spec_from_file_location("four_status_compare", Path(__file__).with_name("compare.py"))
+ARTIFACT = Path(__file__).resolve().parents[1] / "docs/runs/artifacts/own-work-four-status-100pct-2026-12-16/compare.py"
+spec = importlib.util.spec_from_file_location("four_status_compare", ARTIFACT)
 compare = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(compare)
 

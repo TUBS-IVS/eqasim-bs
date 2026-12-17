@@ -13,7 +13,9 @@ import pandas as pd
 from braunschweig.analysis.synthesis import home_office_archive as archive
 from braunschweig.analysis.synthesis import home_office_own_work as work
 
-PRIOR = Path("docs/runs/artifacts/own-work-four-status-100pct-2026-12-16")
+# The documented stdin invocation reads scripts from the measured D checkout.
+ARTIFACTS = Path("docs/runs/artifacts") if __file__ == "<stdin>" else Path(__file__).resolve().parents[1]
+PRIOR = ARTIFACTS / "own-work-four-status-100pct-2026-12-16"
 checks = runpy.run_path(str(PRIOR / "compare.py"))
 decision = runpy.run_path(str(PRIOR / "decision.py"))
 require = checks["require"]

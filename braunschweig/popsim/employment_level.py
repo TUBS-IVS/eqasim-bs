@@ -368,7 +368,9 @@ OWN_WORK_COLUMNS = tuple(f"own_work_by_status_{label}_{folders.GEO_KREIS}"
 _UNSPLIT_OWN_COLUMNS = OWN_WORK_COLUMNS[:len(kac.OWN_WORK_TARGETS)]
 
 
-def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
+def follow_own_work_by_status(
+    before: pd.DataFrame, after: pd.DataFrame, *, stats: dict | None = None,
+) -> pd.DataFrame:
     """Keep the four own-workplace shares of employed_work in each Kreis part (#419).
 
     The registry already rounded the 14+ count at district level. Keep fractional batch
@@ -401,6 +403,8 @@ def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.D
     original = before[margins].to_numpy(dtype=float)
     reconciled = after[margins].to_numpy(dtype=float)
     result = before[list(_UNSPLIT_OWN_COLUMNS)].to_numpy(dtype=float, copy=True)
+    rescaled = 0
+    largest = 0.0
     for i, kreis in enumerate(after[geo]):
         check(kreis, original[i], result[i])
         old_work, new_work = original[i, 0], reconciled[i, 0]
@@ -408,24 +412,32 @@ def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.D
             if old_work == 0:
                 raise ValueError(f"own_work_by_status in Kreis part {kreis}: zero employed_work base")
             total = result[i].sum()
-            result[i, :-1] *= new_work / old_work
+            factor = new_work / old_work
+            result[i, :-1] *= factor
+            rescaled += 1
+            largest = max(largest, abs(factor - 1.0))
             result[i, -1] = total - result[i, :-1].sum()
         check(kreis, reconciled[i], result[i])
     out = after.copy()
     out[list(_UNSPLIT_OWN_COLUMNS)] = result
+    if stats is not None:
+        stats.update(parts_rescaled=rescaled, largest_relative_change=float(largest))
     return out
 
 
-def split_marginal_weekdays(kreis: pd.DataFrame, eligible_labels: pd.Series) -> None:
+def split_marginal_weekdays(kreis: pd.DataFrame, eligible_labels: pd.Series) -> dict:
     """Split reconciled marginal totals in place, keeping the seed calendar (#419).
 
     The regional SrV has no Monday/Friday contrast. Use the same Tue-Thu
     fraction for both outcomes so the solver cannot move just the denominator.
+    Return the calendar of the eligible seed, which may be shared by many batches.
     """
     marginal = eligible_labels[eligible_labels.str.startswith("marginal_")]
     if marginal.empty:
         raise ValueError("own_work_by_status: no eligible marginal diaries")
-    core = marginal.str.startswith("marginal_core_").mean()
+    is_core = marginal.str.startswith("marginal_core_")
+    core = is_core.mean()
+    core_count = int(is_core.sum())
     _, _, core_own, _, other, edge_own, core_other, edge_other = OWN_WORK_COLUMNS
     if not kreis[[edge_own, core_other, edge_other]].eq(0).all().all():
         raise ValueError("own_work_by_status: expected unsplit marginal totals")
@@ -439,6 +451,7 @@ def split_marginal_weekdays(kreis: pd.DataFrame, eligible_labels: pd.Series) -> 
     kreis[core_other] = core * non_visits
     kreis[edge_other] = non_visits - kreis[core_other]
     kreis[other] = kreis[other] - non_visits
+    return {"core_diaries": core_count, "edge_diaries": len(marginal) - core_count, "core_fraction": float(core)}
 
 
 def follow_work_level_with_work_time_classes(
