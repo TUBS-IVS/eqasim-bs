@@ -188,6 +188,10 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.shop_subtype",
     "braunschweig.popsim.stage.config_keys",
     "braunschweig.synthesis.portal_trips.config_keys",
+    # The implied speed reference every layer carries (issue #818): imported inside
+    # _implied_speed_reference, because a module-level import would be a cycle through the
+    # secondary location stage's package __init__ (its loops module imports this one).
+    "braunschweig.synthesis.locations.secondary_chainsolvers.speed_fit",
     # The rest of this stage's import closure: modules its helpers import, whose code this
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
     "braunschweig.data.mid.reference_tables",
@@ -529,6 +533,47 @@ def _attach_region_factors(out: dict, df: pd.DataFrame, *, modes, min_legs: int,
     return counts
 
 
+def _implied_speed_reference(df: pd.DataFrame) -> dict:
+    """Weighted 95 % / 99 % implied speed per mode and travel-time band of the prepared legs (issue #818).
+
+    ``df`` is the prepared, filtered frame every layer is built from (Step 6). The rule lives in
+    ``secondary_chainsolvers.speed_fit``, next to the count the secondary location stage takes against
+    it, so both use one band definition and one speed formula. Imported here, not at module level:
+    importing that package runs the secondary location stage's ``__init__``, whose ``loops`` imports
+    this module back (a module-level import would be a cycle). Logs, per mode, the 99 % speed of every
+    band and the bands without one (fewer rated legs than ``SPEED_FIT_MIN_REFERENCE_LEGS``).
+    """
+    from braunschweig.synthesis.locations.secondary_chainsolvers.speed_fit import (
+        SPEED_FIT_MIN_REFERENCE_LEGS, band_label, speed_reference)
+
+    reference = speed_reference(df)
+    for mode, entry in reference.items():
+        bands = "; ".join(
+            f"{band_label(band)}: {'n/a' if p99 is None else f'{p99:.1f}'} ({n:,} legs)"
+            for band, (p99, n) in enumerate(zip(entry["p99_kmh"], entry["n_legs"])))
+        missing = sum(p99 is None for p99 in entry["p99_kmh"])
+        logger.info(
+            "[popsim.distance_distributions] implied speed reference [%s], 99 %% speed km/h by travel-time band: "
+            "%s; %d of %d bands below %d rated legs have none", mode, bands, missing, len(entry["p99_kmh"]),
+            SPEED_FIT_MIN_REFERENCE_LEGS)
+    return reference
+
+
+def _attach_implied_speed_reference(layers_by_name: dict, reference: dict) -> None:
+    """Give every mode entry of every layer its mode's reference (a copy) under ``implied_speed_reference``.
+
+    ``layers_by_name`` maps a layer name to ``{mode: entry}``; the mode-keyed legacy result is passed as
+    one layer. Only a key is added: ``bounds`` and ``distributions`` are not touched.
+    """
+    import copy
+
+    from braunschweig.synthesis.locations.secondary_chainsolvers.speed_fit import SPEED_FIT_REFERENCE_KEY
+
+    for modes in layers_by_name.values():
+        for mode, entry in modes.items():
+            entry[SPEED_FIT_REFERENCE_KEY] = copy.deepcopy(reference[mode])
+
+
 def _drop_trips_beyond_distance(df: pd.DataFrame, max_distance_m: float) -> pd.DataFrame:
     """Drop trips whose ``distance`` (straight-line metres) exceeds ``max_distance_m``.
 
@@ -771,7 +816,10 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         The scaled modes and the minimum number of MiD legs (> 0) of a cell; inert unless
         ``region_factors`` is True.
     report:
-        Optional dict this call fills with ``region_factors`` (legs and factor per cell) when
+        Optional dict this call fills, always, with ``implied_speed_reference`` (issue #818: per
+        mode, the weighted 95 % and 99 % implied speed and the rated legs of each travel-time band,
+        ``secondary_chainsolvers.speed_fit.speed_reference``; the same dict every layer's mode entry
+        carries under that key), with ``region_factors`` (legs and factor per cell) when
         they are estimated, and with the counts of the loop-free layers, the content of
         the stage report ``distance_distributions_report.json`` (written by ``execute()``):
         ``leisure_subtype_legs_left_out`` (per loop mode, the leisure legs before the filter,
@@ -789,6 +837,8 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         When ``by_purpose=True``: ``{purpose: {mode: {"bounds",
         "distributions"}}}`` — one inner dict per purpose present in the
         filtered frame.
+        In both, every mode entry also carries ``implied_speed_reference`` (issue #818), which
+        the samplers do not read.
     """
     # Guard against invalid flag combination: shop_daily_split only takes
     # effect inside the by_purpose branch, so using it without by_purpose
@@ -1015,12 +1065,23 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
             "[popsim.distance_distributions] no leg survives the donor-pool filters "
             f"({n_before_pool} before); the distance distributions would be empty.")
 
+    # --- Step 5c: the implied speed reference (issue #818). --------------------
+    # From the same prepared legs every layer below is built from, once, so every layer of a mode
+    # carries the same reference. Always computed: it adds a key to each mode entry and changes
+    # nothing the sampler reads.
+    speed_reference = _implied_speed_reference(df)
+    if report is not None:
+        report["implied_speed_reference"] = speed_reference
+
     # --- Step 6: build per-mode (or per-purpose × mode) distributions. ------
     if not by_purpose:
         # Legacy path: build over the whole filtered frame.
         # _build_mode_distributions replicates the exact Step-6 logic that was
-        # inlined here before the refactor; by_purpose=False is byte-identical.
-        return _build_mode_distributions(df)
+        # inlined here before the refactor; by_purpose=False is byte-identical
+        # in bounds, values, weights and cdf (only the reference key is added).
+        legacy = _build_mode_distributions(df)
+        _attach_implied_speed_reference({"": legacy}, speed_reference)
+        return legacy
 
     # Purpose layer: split by following_purpose, then build per-mode within each.
     out = {}
@@ -1203,6 +1264,8 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         if report is not None:
             report["region_factors"] = counts
 
+    # Step 5c's reference, into every purpose and subtype layer.
+    _attach_implied_speed_reference(out, speed_reference)
     return out
 
 
@@ -1441,12 +1504,12 @@ def execute(context):
     logger.info(
         "[popsim.distance_distributions] loaded %d MiD trips", len(mid_wege)
     )
-    # Stage report (coding standards "Validation and quality control"): the legs the loop-free
-    # leisure subtype layers left out and the region factor cells. Written only while one of the
-    # two switches is on, so the OFF path leaves the stage folder exactly as before.
-    report = None
+    # Stage report (coding standards "Validation and quality control"): the implied speed reference
+    # (always, issue #818), the legs the loop-free leisure subtype layers left out and the region
+    # factor cells. The switch value is recorded while one of the two switches is on.
+    report = {}
     if leisure_estimates_without_loops or region_factors:
-        report = {KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS: leisure_estimates_without_loops}
+        report[KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS] = leisure_estimates_without_loops
     distributions = run(
         mid_wege,
         by_purpose=by_purpose,
@@ -1471,7 +1534,8 @@ def execute(context):
         report=report,
         **region_options,
     )
-    if report is not None:
+    # No content, no file (a run() stand-in that fills nothing writes none).
+    if report:
         _write_report(context.path(), report)
     return distributions
 

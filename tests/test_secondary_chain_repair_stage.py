@@ -507,7 +507,7 @@ def test_stage_report_covers_one_pass_and_both_passes_with_one_denominator(tmp_p
     passes, rebuild = _recorded_passes(monkeypatch)
     sc.execute(_RepairExecuteCtx(tmp_path, two_pass=two_pass))
     written = json.loads((tmp_path / REPORT_FILENAME).read_text(encoding="utf-8"))
-    assert set(written) == {"chain_repair"}
+    assert set(written) == {"chain_repair", "speed_fit"}
     block = written["chain_repair"]
     assert (block["mode"], block["max_draws"]) == (REPAIR, 3)
 
@@ -551,10 +551,12 @@ def test_each_mode_is_judged_by_its_own_plan_check_limit(tmp_path):
     assert changed["bicycle"]["n"] > 0 and changed["bicycle"]["n_beyond_plan_check_limit"] == 0
 
 
-def test_no_report_file_with_the_repair_and_the_loops_off(tmp_path):
+def test_only_the_speed_fit_block_with_the_repair_and_the_loops_off(tmp_path):
+    """The count of legs that do not fit their travel time runs always (issue #818); nothing else is written."""
     pytest.importorskip("chainsolvers")
     sc.execute(_RepairExecuteCtx(tmp_path, two_pass=False, **{sc.KEY_CHAIN_REPAIR: "off"}))
-    assert list(tmp_path.iterdir()) == []
+    assert [path.name for path in tmp_path.iterdir()] == [REPORT_FILENAME]
+    assert set(json.loads((tmp_path / REPORT_FILENAME).read_text(encoding="utf-8"))) == {"speed_fit"}
 
 
 def test_the_loops_block_is_unchanged_next_to_the_repair_block(tmp_path, stage_doubles):  # noqa: F811

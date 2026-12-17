@@ -39,6 +39,7 @@ module path keep working unchanged. The submodules:
     srv_candidates     SrV per-category columns, landuse + external escapes
     distance_sampling  desired-distance sampling from the MiD CDFs
     chain_repair       repair of chains whose distances cannot connect their ends, its report
+    speed_fit          count of the legs whose desired length does not fit their travel time
     deciders           per-leg subtype / escort location deciders
     srv_location_types SrV-2023 category vocabulary, loader, decider
     escort             escort household-link rewrite + distance factors
@@ -138,6 +139,7 @@ from . import (
     reporting,
     results,
     solver_defaults,
+    speed_fit,
     srv_candidates,
     srv_location_types,
 )
@@ -180,6 +182,9 @@ from .results import (  # noqa: F401  (re-exports)
     _extract_locations,
 )
 from .chain_repair import ChainRepairReport, ChainRepairSettings
+from .speed_fit import (  # noqa: F401  (re-exports)
+    SPEED_FIT_REFERENCE_KEY, implied_speed_kmh, merge_speed_fit_counts, speed_fit_counts, speed_reference,
+)
 from .fallback import (  # noqa: F401  (re-exports)
     FALLBACK_WARN_RATE,
     _build_rda_candidate_index,
@@ -355,6 +360,7 @@ _HELPER_MODULES: Tuple[Any, ...] = (
     results,
     seed,
     solver_defaults,
+    speed_fit,
     srv_candidates,
     srv_location_types,
     trips,
@@ -2123,6 +2129,10 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
         # ONE report object per stage run: both placement passes add to it. None with mode off.
         "chain_repair_report": chain_repair_report,
         "chain_repair_limits_m": chain_repair_limits_m,
+        # ONE accumulator per stage run (issue #818): every plan build adds its count of the legs
+        # that do not fit their travel time; empty until the first plan build. Mutated in place, so
+        # the per-pass copies of this dict (two-pass mode) add to the same counts.
+        "speed_fit_counts": {},
         "region_type_by_person": region_type_by_person,
         "leisure_corr": leisure_corr,
         "random": random,
@@ -2183,6 +2193,41 @@ def _build_plans_for_pass(problems, shared):
         chain_repair_report=shared.get("chain_repair_report"),
         chain_repair_limits_m=shared.get("chain_repair_limits_m"),
     )
+
+
+def _add_speed_fit_counts(shared, plans_df, problems) -> None:
+    """Add the count of one plan build to ``shared["speed_fit_counts"]`` (issue #818); reporting only.
+
+    Reads the desired distances and the problems, never the random stream. A state without the
+    accumulator (hand-built test states; ``_build_shared_solve_state`` always creates it) is skipped.
+    """
+    accumulated = shared.get("speed_fit_counts")
+    if accumulated is None:
+        return
+    part = speed_fit.speed_fit_counts(plans_df, problems, shared["distance_distributions"])
+    merged = speed_fit.merge_speed_fit_counts(accumulated, part)
+    accumulated.clear()
+    accumulated.update(merged)
+
+
+def _report_speed_fit(counts) -> dict:
+    """Log, per mode, the legs above the survey's 99 % speed of their band; return the report block.
+
+    ``counts`` holds every plan build of the run (``speed_fit.speed_fit_counts``, merged). One line
+    per mode gives the legs above the reference next to the 1 % expected among the rated legs, and
+    the legs that could not be rated with their reason. A mode with legs and none of them rated is a
+    WARNING: its count says nothing (no reference in the distance layers, or no travel times).
+    """
+    tag = "[braunschweig.secondary_chainsolvers]"
+    for mode, cell in counts["by_mode"].items():
+        n_rated = cell["n_rated"]
+        share = f"{100.0 * cell['n_above_p99'] / n_rated:.2f}" if n_rated else "n/a"
+        prefix = "WARNING: " if cell["n_legs"] and not n_rated else ""
+        print(f"{tag} {prefix}speed fit {mode}: {cell['n_above_p99']:,} of {n_rated:,} rated legs above the "
+              f"survey's 99 % speed of their travel-time band ({share} %, expected 1 %); not rated: "
+              f"{cell['n_without_travel_time']:,} without a travel time, {cell['n_without_reference']:,} "
+              "without a reference", flush=True)
+    return counts
 
 
 def _solve_problem_set(df_trips_pass, df_primary, activity_anchors, shared, *, pass_label=""):
@@ -2257,6 +2302,7 @@ def _solve_problem_set(df_trips_pass, df_primary, activity_anchors, shared, *, p
 
     plans_df, problem_meta, unbounded_idx, subtype_stats, desired_by_category = _build_plans_for_pass(
         problems, shared)
+    _add_speed_fit_counts(shared, plans_df, problems)
     if escort_location_decider is None and len(plans_df) and \
             (plans_df["to_act_type"] == "escort").any():
         raise RuntimeError(
@@ -2535,7 +2581,8 @@ def _compose_two_pass(df_trips, df_primary, escort_activity_anchors, links, shar
 
 #: Stage report in the stage directory (``context.path()``): the block ``loops`` while
 #: ``secondary_loop_zero_displacement`` is ON (issue #679), the block ``chain_repair`` while
-#: ``secondary_chain_repair`` is not ``off`` (issue #818). With both off no file is written.
+#: ``secondary_chain_repair`` is not ``off`` (issue #818), and the block ``speed_fit`` (the count of
+#: legs that do not fit their travel time, ``speed_fit.speed_fit_counts``) whenever a plan was built.
 STAGE_REPORT_FILENAME = "secondary_locations_report.json"
 
 
@@ -3023,6 +3070,9 @@ def execute(context):
         report_blocks["chain_repair"] = _report_chain_repair(
             shared["chain_repair"], shared["chain_repair_report"],
             warn_share=float(context.config(KEY_CHAIN_REPAIR_WARN_SHARE)))
+    # Always on (issue #818); empty only when no plan was built (a solve stand-in in a test).
+    if shared["speed_fit_counts"]:
+        report_blocks["speed_fit"] = _report_speed_fit(shared["speed_fit_counts"])
     # n_failed_bounded counts the bounded problems carla raised on; n_unbounded the
     # chains carla could never accept -- both go to the fallback. A high fallback
     # share is flagged with a WARNING prefix because it means carla is effectively

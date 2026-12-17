@@ -77,7 +77,8 @@ def test_subtype_layers_inherit_the_factor_of_their_purpose():
 
 def test_switch_off_leaves_the_layers_untouched():
     layers = dd.run(_mid_wege(), by_purpose=True, shop_daily_split=True)
-    assert all(set(layer) == {"bounds", "distributions"} for modes in layers.values() for layer in modes.values())
+    assert all(set(layer) == {"bounds", "distributions", "implied_speed_reference"}
+               for modes in layers.values() for layer in modes.values())
 
 
 def test_missing_region_column_and_invalid_parameters_raise():
