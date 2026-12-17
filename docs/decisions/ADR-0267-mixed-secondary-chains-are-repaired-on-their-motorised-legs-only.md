@@ -14,7 +14,7 @@ legs (car, car passenger, pt) next to walk or bicycle legs. For these chains bot
 
 - A redraw of all legs keeps the draw that comes closest to closing the chain, and a draw with a long walk leg closes a gap
   more easily than one with a short walk leg.
-- Phase two then takes the longest leg of the kept draw, which is often such a walk leg, and sets it to an admissible value or
+- Phase two then takes the longest leg of the kept draw, which is such a walk leg in about a quarter of these chains (619 of 2,403 phase-two legs of mixed chains), and sets it to an admissible value or
   to the nearest bound. The measurement shows walk legs of mixed chains stretched to tens of kilometres by this step
   ([run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml), row "Phase two today").
 
@@ -33,7 +33,7 @@ carry it.
   manifest). The key is declared in `configure()` of the stage, so changing it recomputes the secondary location stage. It is not used with
   `secondary_chain_repair` set to `off`.
 - **D3. The OFF value is `all_legs`.** The `chain_repair` block of the stage report (absent with `off`) names the rule in force and counts the chains repaired on their
-  motorised legs only (`chains_repaired_on_motorised_legs`, `mixed_chains` in the `chain_repair` block).
+  motorised legs only (`chains_repaired_on_motorised_legs`, `mixed_chains` in the `chain_repair` block). A mixed chain without a motorised leg (a mode outside the known sets) is repaired on all its legs and counted in `mixed_chains_without_motorised_leg`; the stage warns when that count is above 0.
 
 ## Options measured
 

@@ -69,12 +69,12 @@ def _problems(trips, work_m=5000.0):
     return list(sc.find_assignment_problems(trips, primary))
 
 
-def _repair_state(layers, mode=REPAIR, *, stream_seed=1234, run_seed=1234, max_draws=50, mixed_chains=None,
-                  **overrides):
-    """Shared state with the repair in ``mode``; ``mixed_chains=None`` leaves the settings' default rule."""
-    rule = {} if mixed_chains is None else {"mixed_chains": mixed_chains}
+def _repair_state(layers, mode=REPAIR, *, stream_seed=1234, run_seed=1234, max_draws=50,
+                  mixed_chains="all_legs", **overrides):
+    """Shared state with the repair in ``mode`` and the rule ``mixed_chains`` (the settings have no default)."""
     return {**_state(), "distance_distributions": layers, "random": np.random.RandomState(stream_seed),
-            "chain_repair": ChainRepairSettings(mode=mode, max_draws=max_draws, random_seed=run_seed, **rule),
+            "chain_repair": ChainRepairSettings(mode=mode, max_draws=max_draws, random_seed=run_seed,
+                                         mixed_chains=mixed_chains),
             "chain_repair_report": None if mode == "off" else ChainRepairReport(),
             "chain_repair_limits_m": {"walk": 5000.0, "bicycle": 30000.0}, **overrides}
 
@@ -352,25 +352,24 @@ def test_block_redraws_equal_single_redraws_bit_for_bit(monkeypatch, mode_keyed,
 
 
 def test_motorised_legs_rule_changes_only_the_motorised_legs_of_infeasible_mixed_chains():
-    """``all_legs`` is the build before the rule, bit for bit (frame, report, shared stream). Under
-    ``motorised_legs`` an infeasible mixed chain keeps every walk and bicycle leg at its first draw and
-    ends feasible; every other chain gets exactly what ``all_legs`` gives it."""
+    """Under ``motorised_legs`` an infeasible mixed chain keeps every walk and bicycle leg at its first
+    draw and ends feasible; every other chain gets exactly what ``all_legs`` gives it. The rule draws
+    nothing from the shared stream and leaves the draw counters as they are. That ``all_legs`` is the
+    rule before the option is covered by ``test_block_redraws_equal_single_redraws_bit_for_bit`` and
+    ``test_adjustable_legs_are_the_motorised_legs_of_a_mixed_chain_only``."""
     rng = np.random.RandomState(819)
     layers, problems = _random_layers(rng, mode_keyed=False), _random_problems(rng, 120)
     builds = {}
-    for rule in (None, "all_legs", "motorised_legs", "off"):
-        state = _repair_state(layers, "off" if rule == "off" else REPAIR, mixed_chains=None if rule == "off" else rule)
+    for rule in ("all_legs", "motorised_legs", "off"):
+        state = _repair_state(layers, "off" if rule == "off" else REPAIR, mixed_chains="all_legs" if rule == "off" else rule)
         plans, _, _, stats, _ = sc._build_plans_for_pass(problems, state)
         report = state["chain_repair_report"]
         builds[rule] = (plans, stats, None if report is None else report.as_dict(), state["random"].get_state())
-    default, today, strict, first = builds[None], builds["all_legs"], builds["motorised_legs"], builds["off"]
+    today, strict, first = builds["all_legs"], builds["motorised_legs"], builds["off"]
 
-    pd.testing.assert_frame_equal(today[0], default[0], check_exact=True)
-    assert today[0]["distance_meters"].to_numpy().tobytes() == default[0]["distance_meters"].to_numpy().tobytes()
-    assert today[1] == default[1] and today[2] == default[2]
     for build in (today, strict):  # neither rule draws from the shared stream
-        assert build[3][0] == default[3][0] and np.array_equal(build[3][1], default[3][1])
-        assert build[3][2:] == default[3][2:]
+        assert build[3][0] == first[3][0] and np.array_equal(build[3][1], first[3][1])
+        assert build[3][2:] == first[3][2:]
     assert strict[1] == today[1]  # the draw counters keep their keys and values
 
     n_strict = n_walk_moved_today = 0
@@ -655,9 +654,34 @@ def test_warning_above_the_share(tmp_path, capsys):
                                    ("non_motorised", "left", 99)):
         for _ in range(n):
             report.add_chain("same_point", mode_class, outcome)
-    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1), report, warn_share=0.05)
+    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1, "motorised_legs"), report, warn_share=0.05)
     (warning,) = warnings()
     assert "walk" in warning and "10 of 100" in warning
+
+
+def test_mixed_chains_without_a_motorised_leg_are_counted_and_warned_about(capsys):
+    trips = _trips("home", "shop", "work").assign(mode=["walk", "taxi"])  # taxi: outside the known mode sets
+    layers = {purpose: _layer(500, modes=("walk", "taxi")) for purpose in ("shop", "shop_daily", "work")}
+    reports = {}
+    for rule in ("all_legs", "motorised_legs"):
+        state = _repair_state(layers, mixed_chains=rule)
+        sc._build_plans_for_pass(_problems(trips), state)
+        reports[rule] = state["chain_repair_report"]
+    counts = {rule: report.as_dict() for rule, report in reports.items()}
+    assert counts["motorised_legs"]["mixed_chains_without_motorised_leg"] == 1
+    assert counts["motorised_legs"]["chains_repaired_on_motorised_legs"] == 0  # fell back to all legs
+    assert counts["all_legs"]["mixed_chains_without_motorised_leg"] == 0  # the rule asks nothing of them
+
+    def warnings():
+        return [line for line in capsys.readouterr().out.splitlines()
+                if "WARNING" in line and "no car, car passenger or pt leg" in line]
+
+    settings = ChainRepairSettings(REPAIR, 1000, 1, "motorised_legs")
+    sc._report_chain_repair(settings, reports["motorised_legs"], warn_share=1.0)
+    (warning,) = warnings()
+    assert "1 mixed chains" in warning
+    sc._report_chain_repair(settings, reports["all_legs"], warn_share=1.0)
+    assert warnings() == []
 
 
 def test_changed_legs_are_logged_per_mode(capsys):
@@ -665,7 +689,7 @@ def test_changed_legs_are_logged_per_mode(capsys):
     report.add_chain("same_point", "walk", "clamped")
     for speed, beyond in ((4.0, False), (6.0, True), (None, False)):
         report.add_changed_leg("walk", speed, beyond)
-    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1), report, warn_share=1.0)
+    sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1, "motorised_legs"), report, warn_share=1.0)
     lines = [line for line in capsys.readouterr().out.splitlines() if "changed walk legs" in line]
     assert len(lines) == 1
     assert "3 (implied speed km/h p50 5.0" in lines[0] and "1 without travel time" in lines[0]

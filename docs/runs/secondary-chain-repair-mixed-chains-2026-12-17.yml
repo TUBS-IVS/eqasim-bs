@@ -9,9 +9,8 @@ repository:
     changed. (2) Replay of the final code, 17 December 2026 11:05 to 11:50 CET, tree 7ca0f911c, wrapper final/mixed_replay.py
     around the committed replay.py of the run manifest secondary-chain-repair-2026-12-16, driver final/mixed.sh: arms
     motorised_legs, all_legs and all_legs with the solver seed shifted by one. The prototype is orientation; the replay of the
-    final code is the evidence for the records. The measurement plan (arms, null case, guards, gain rule, reporting list) was
-    written on 17 December 2026 about 07:15 CET, before the prototype ran, and amended once at about 07:25 CET, still before any
-    run, for the reporting only (all four arms in one table with the guard status; the legs set by phase two by mode and outcome);
+    final code is the evidence for the records. The measurement plan (arms, null case, guards, gain rule, reporting list) and its
+    one amendment were fixed before the prototype started at 07:35 CET; the amendment concerns the reporting only (all four arms in one table with the guard status; the legs set by phase two by mode and outcome);
     no arm, guard or gain rule changed. The plan file itself is not committed; its fixed rules are restated in the entries below.
 configuration:
   base: configs/base_bs.yml
@@ -154,7 +153,9 @@ validation:
     REGRESSION in leisure: W12 EMD 0.02033 (all_legs) to 0.02179 (motorised_legs), +0.00145 (rounded once from the arm reports:
     0.020334 and 0.021788). It stays below off (0.02390). Shop falls by 0.00148, other by 0.00140, escort by 0.00040. Solver-seed
     spread (all_legs seed 0 against seed 1, arm reports): shop 0.00009, leisure below 0.0000000000001 (EMD equal to 15 digits),
-    other 0.00001, escort 0.00017. The leisure rise is therefore far outside this one-pair spread, but note that the leisure
+    other 0.00001, escort 0.00017. The exact 0 for leisure is a coincidence of the cumulative band counts of the two seeds,
+    not a sign that leisure is free of seed noise. The leisure rise of 0.00145 is about 8.4 times the largest seed spread of any
+    purpose (escort 0.00017; unrounded 0.001454 against 0.000174), so it is far outside this one-pair spread, but note that the leisure
     band shares themselves differ by up to 0.0003 between the two seeds (shop up to 0.0005), so the EMD spread of one seed pair
     understates the solver noise of single bands. Direction per leisure band (rule minus control, share of the leisure legs):
     band 0 +0.0031, band 1 +0.0030, band 2 +0.0005, band 3 -0.0037, band 4 -0.0026, band 5 -0.0010, band 6 +0.0003, band 7
@@ -176,7 +177,7 @@ validation:
   result: >-
     The motorised legs take over the adjustment, so their mean desired length rises slightly (car +0.07 km, car passenger +0.07
     km, pt +0.12 km, control to strict, prototype), while the mean gap between placed and desired length of every mode is
-    smaller than in the control by 0.002 to 0.008 km. Bicycle legs placed beyond 30,000 m: 522 (all_legs 557, off 292); the bicycle legs placed
+    smaller than in the control by 0.0015 to 0.0083 km (unrounded: bicycle 0.001469, pt 0.008255; control = the hybrid rows of the manifest secondary-chain-repair-2026-12-16). Bicycle legs placed beyond 30,000 m: 522 (all_legs 557, off 292); the bicycle legs placed
     beyond the limit stay above off, as before the rule.
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/legs_by_mode.csv
 - metric: "Walk legs whose desired length exceeds the plan-check limit (open limit, reported)"

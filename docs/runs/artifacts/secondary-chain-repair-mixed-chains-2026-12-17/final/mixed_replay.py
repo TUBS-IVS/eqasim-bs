@@ -1,4 +1,5 @@
-"""Replay of the mixed-chain rule of the chain repair on the final code (issue #818). Scratch only.
+"""Replay of the mixed-chain rule of the chain repair on the final code (issue #818). Committed as the evidence of the run of the
+manifest secondary-chain-repair-mixed-chains-2026-12-17; it is not part of the pipeline.
 
 Runs the arm ``redraw_then_longest_leg`` of the committed replay script with the tree's production keys and
 ``secondary_chain_repair_mixed_chains`` set by ``--rule``; ``--seed-offset`` shifts only the solver seed (plans,

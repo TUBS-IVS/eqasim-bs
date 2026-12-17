@@ -529,7 +529,7 @@ CHAIN_REPAIR_MIN_CLASS_CHAINS = 100
 #: Which legs of a mixed chain (motorised and non-motorised legs) the repair may change, one of
 #: ``chain_repair.MIXED_CHAIN_RULES``: ``all_legs`` (every leg, the rule before this key) or
 #: ``motorised_legs`` (car, car passenger and pt legs only; walk and bicycle legs keep their first
-#: draw). Owner decision of 17 December 2026 on issue #818, ADR-0263.
+#: draw). Owner decision of 17 December 2026 on issue #818, ADR-0267.
 KEY_CHAIN_REPAIR_MIXED_CHAINS = "secondary_chain_repair_mixed_chains"
 DEFAULT_CHAIN_REPAIR_MIXED_CHAINS = "motorised_legs"
 
@@ -1464,7 +1464,8 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     One line gives the outcomes overall, one per breakdown (chain type, mode class) theirs. Chains
     clamped or left above ``warn_share`` are a WARNING, overall and per mode class of at least
     ``CHAIN_REPAIR_MIN_CLASS_CHAINS`` chains. One line gives the chains repaired on their motorised
-    legs only (``secondary_chain_repair_mixed_chains``). Mode ``off`` has no report: the block
+    legs only (``secondary_chain_repair_mixed_chains``), and a WARNING line the mixed chains without a motorised
+    leg, which fell back to all legs. Mode ``off`` has no report: the block
     names the settings only and nothing is logged.
     """
     block = {"mode": settings.mode, "max_draws": settings.max_draws, "mixed_chains": settings.mixed_chains}
@@ -1485,6 +1486,11 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     print(f"{tag} chain repair of mixed chains ({settings.mixed_chains}): "
           f"{block['chains_repaired_on_motorised_legs']:,} infeasible chains were repaired on their motorised legs "
           "only, their walk and bicycle legs kept as first drawn.", flush=True)
+    if block["mixed_chains_without_motorised_leg"] > 0:
+        print(f"{tag} WARNING: chain repair of mixed chains ({settings.mixed_chains}): "
+              f"{block['mixed_chains_without_motorised_leg']:,} mixed chains have no car, car passenger or pt leg "
+              "(a mode outside the known sets) and were repaired on all their legs; check the mode vocabulary.",
+              flush=True)
     for label, breakdown in (("chain type", "by_chain_type"), ("mode class", "by_mode_class")):
         print(f"{tag} chain repair by {label}: "
               + "; ".join(f"{name}: {counts_text(counts)}" for name, counts in block[breakdown].items()), flush=True)

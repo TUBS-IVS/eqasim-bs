@@ -186,14 +186,20 @@ def test_chain_generator_is_stable_across_id_types_and_distinct_per_chain():
 
 
 def test_settings_reject_an_unknown_mode_and_zero_draws():
-    for kwargs in (dict(mode="always", max_draws=10), dict(mode="redraw", max_draws=0),
+    for kwargs in (dict(mode="always", max_draws=10, mixed_chains="all_legs"),
+                   dict(mode="redraw", max_draws=0, mixed_chains="all_legs"),
                    dict(mode="redraw", max_draws=10, mixed_chains="walk_legs")):
         with pytest.raises(ValueError):
             ChainRepairSettings(random_seed=1, **kwargs)
     with pytest.raises(ValueError):
         adjustable_legs_of(["walk", "car"], "walk_legs")
-    # Callers that do not name the rule keep the rule of the build before it (issue #818).
-    assert ChainRepairSettings("redraw", 10, 1).mixed_chains == "all_legs"
+
+
+def test_settings_have_no_default_rule_for_mixed_chains():
+    # No caller gets a rule silently (issue #818): leaving it out is a TypeError.
+    with pytest.raises(TypeError):
+        ChainRepairSettings("redraw", 10, 1)
+    assert ChainRepairSettings("redraw", 10, 1, "motorised_legs").mixed_chains == "motorised_legs"
 
 
 def test_mode_class_and_chain_type():
@@ -228,6 +234,15 @@ def test_report_adds_passes_and_takes_speed_quantiles_from_all_legs_together():
 def test_empty_report_has_zero_counts_and_no_quantiles():
     out = ChainRepairReport().as_dict()
     assert out["chains"] == 0 and out["share_clamped_or_left"] == 0.0 and out["changed_legs"] == {}
+    assert out["mixed_chains_without_motorised_leg"] == 0
+
+
+def test_report_counts_mixed_chains_without_a_motorised_leg_apart():
+    report = ChainRepairReport()
+    report.add_mixed_chain_without_motorised_leg()
+    report.add_mixed_chain_without_motorised_leg()
+    out = report.as_dict()
+    assert out["mixed_chains_without_motorised_leg"] == 2 and out["chains"] == 0
 
 
 def test_report_rejects_unknown_labels():

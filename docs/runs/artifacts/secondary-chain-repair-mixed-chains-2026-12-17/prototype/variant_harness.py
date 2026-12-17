@@ -1,4 +1,5 @@
-"""Prototype harness: repair variants for MIXED secondary chains (issue #818). Scratch only, never committed.
+"""Prototype harness: repair variants for MIXED secondary chains (issue #818). Committed as the evidence of the run
+of the manifest secondary-chain-repair-mixed-chains-2026-12-17; it is not part of the pipeline.
 
 The measurement plan, fixed before the run, is
 ``side-session-notes/local_eb231c62-.../2026-12-17-mixed-chain-variants-measurement-plan.md``.

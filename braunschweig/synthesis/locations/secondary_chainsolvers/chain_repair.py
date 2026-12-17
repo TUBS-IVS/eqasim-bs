@@ -74,14 +74,14 @@ class ChainRepairSettings:
     ``mode`` is one of :data:`MODES`. ``max_draws`` counts the calls of ``draw_all`` AFTER the
     first draw (at least 1); the first draw is the one the stage made anyway. ``random_seed`` is the
     run's seed; the repair draws from :func:`chain_generator`, never from the shared stream.
-    ``mixed_chains`` is one of :data:`MIXED_CHAIN_RULES`; its default ``all_legs`` keeps the rule of
-    the build before the option for callers that do not name it (the stage passes its config value).
+    ``mixed_chains`` is one of :data:`MIXED_CHAIN_RULES` and has no default: every caller names the
+    rule, so none gets one silently (the stage passes its config value).
     """
 
     mode: str
     max_draws: int
     random_seed: int
-    mixed_chains: str = "all_legs"
+    mixed_chains: str
 
     def __post_init__(self):
         if self.mode not in MODES:
@@ -338,7 +338,9 @@ def adjustable_legs_of(modes: Sequence[str], mixed_chains: str) -> Optional[Tupl
     passenger or pt leg gets its motorised leg indices, in leg order: walking and cycling keep their
     first draw, because a redraw of every leg favours long walk and bicycle legs and phase two could
     stretch one to the admissible length (issue #818, ADR-0267). A mixed chain without a motorised
-    leg (a mode outside the known sets) and every other chain get ``None``, the rule ``all_legs``.
+    leg (a mode outside the known sets) and every other chain get ``None``, the rule ``all_legs``;
+    the caller counts the mixed chains without a motorised leg
+    (``ChainRepairReport.add_mixed_chain_without_motorised_leg``).
     """
     if mixed_chains not in MIXED_CHAIN_RULES:
         raise ValueError(f"mixed_chains must be one of {MIXED_CHAIN_RULES}, got {mixed_chains!r}")
@@ -357,11 +359,15 @@ class ChainRepairReport:
     :meth:`as_dict` are taken over all rated legs of all passes together.
     ``chains_repaired_on_motorised_legs`` counts the chains infeasible at their first draw that were
     repaired on their motorised legs only (:func:`adjustable_legs_of`); they are among ``chains``.
+    ``mixed_chains_without_motorised_leg`` counts the mixed chains the repair looked at under the rule
+    ``motorised_legs`` that have no car, car passenger or pt leg (a mode outside the known sets), so
+    they fell back to the rule ``all_legs``; a value above 0 is worth a look at the mode vocabulary.
     """
 
     def __init__(self):
         self._direct_round_trips = 0
         self._motorised_legs_chains = 0
+        self._mixed_without_motorised_leg = 0
         self._outcomes: Counter = Counter()
         self._by_chain_type: Dict[str, Counter] = {key: Counter() for key in CHAIN_TYPES}
         self._by_mode_class: Dict[str, Counter] = {key: Counter() for key in MODE_CLASSES}
@@ -369,6 +375,10 @@ class ChainRepairReport:
 
     def add_direct_round_trip(self) -> None:
         self._direct_round_trips += 1
+
+    def add_mixed_chain_without_motorised_leg(self) -> None:
+        """Count one mixed chain that fell back to all legs under the rule ``motorised_legs``."""
+        self._mixed_without_motorised_leg += 1
 
     def add_chain(self, chain_type: str, mode_class: str, outcome: str, *, motorised_legs_only: bool = False) -> None:
         """Count one chain the repair looked at; an unknown label raises.
@@ -427,6 +437,7 @@ class ChainRepairReport:
             "chains": int(sum(self._outcomes.values())),
             "outcomes": self._counts(self._outcomes),
             "chains_repaired_on_motorised_legs": self._motorised_legs_chains,
+            "mixed_chains_without_motorised_leg": self._mixed_without_motorised_leg,
             "by_chain_type": {key: self._counts(value) for key, value in self._by_chain_type.items()},
             "by_mode_class": {key: self._counts(value) for key, value in self._by_mode_class.items()},
             "share_clamped_or_left": self._share_clamped_or_left(self._outcomes),
