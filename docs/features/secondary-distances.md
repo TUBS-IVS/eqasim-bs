@@ -230,12 +230,17 @@ estimate-on-labelled / impute-onto-100% / log-the-rate pattern.
 | `secondary_distance_region_factor_min_legs` | `100` | Minimum MiD legs per purpose, mode and region type; smaller cells keep the pool |
 | `secondary_distance_region_factor_warn_share` | `0.10` | Share of draws on the pool above which the stage warns; it raises when no draw is scaled |
 | `secondary_distance_legacy_mode_factors` | `false` | Apply the inherited mode factors to purpose-resolved layers as before ADR-0260 |
+| `secondary_chain_repair` | `redraw_then_longest_leg` | Repair bounded chains whose desired lengths cannot connect their fixed ends: `off`, `redraw` (comparison only), or the two-phase default (ADR-0263) |
+| `secondary_chain_repair_max_draws` | `1000` | Redraws of the first phase per chain (at least 1) |
+| `secondary_chain_repair_warn_share` | `0.05` | Share of clamped or left chains above which the stage warns, overall and per mode class of at least 100 chains |
 | `secondary_shop_daily_split` | `false` | Tier 2 shop daily/non-daily split + placement |
 | `secondary_shop_daily_share` | `null` | Pin the daily share; `null` = derive from MiD W_GEW |
 | `secondary_leisure_subtype_split` | `false` | Tier 2 leisure split (distance only): the four W_ZWD leisure groups (plus the W_ZWECK-defined fifth when `leisure_unspecified_subtype` is on) |
 | `secondary_other_subtype_split` | `false` | Tier 2 other/errand 4-group split (distance only) |
 | `leisure_visit_building_potential` | `false` | Places `leisure_visit` legs on residential `pot_visit`; requires `secondary_leisure_subtype_split` |
 | `secondary_distance_min_obs` | `30` | Minimum labelled legs per mode and travel-time band for estimating subtype probabilities |
+
+**Chain repair (ADR-0263).** A bounded chain between two fixed ends needs desired leg lengths that can close it. When the first draw cannot, the stage redraws all legs of the chain on its own generator, up to `secondary_chain_repair_max_draws` times (phase one, as upstream eqasim). For a chain that stays infeasible, the longest leg is drawn once from the values of its own layer cell that make the chain feasible; a cell without such a value sets it to the nearest bound and the chain counts as clamped (phase two). Direct round trips and chains that are feasible at the first draw are not changed, and `off` reproduces the former result byte for byte. The five outcomes are logged and written to `secondary_locations_report.json`. Figures and the replay are in the [run manifest](../runs/secondary-chain-repair-2026-12-16.yml); legs that the repair makes feasible can still be longer than the plan-check limit for walking, which stays open (ADR-0263).
 
 The composed base `configs/base_bs.yml` enables all six flags for the
 1%, 25% and 100% scale overlays. The fixed-end rule takes effect only when

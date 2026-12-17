@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Secondary chain repair (#818, ADR-0263).** Bounded secondary chains whose desired leg lengths cannot connect their fixed ends are redrawn and, if needed, get their longest leg from the admissible values (`secondary_chain_repair`, default `redraw_then_longest_leg`; `off` is byte-identical to the former behaviour). Outcomes are counted in the log and in `secondary_locations_report.json`.
+
 ## v0.1.0-bs (2026-04-27) — first regional release
 
 First tagged release of the **eqasim-bs** Braunschweig fork, produced by
