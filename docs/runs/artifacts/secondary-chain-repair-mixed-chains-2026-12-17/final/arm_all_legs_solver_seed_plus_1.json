@@ -5,7 +5,8 @@
   "distances_equal_base": false,
   "activities_equal_base": false,
   "feasible_chains_unchanged": true,
-  "n_infeasible_beyond_tolerance": 0
+  "n_infeasible_beyond_tolerance": 0,
+  "solver_seed_equal_base": false
  },
  "config_changes": {
   "secondary_scorer_attr_transform": [
@@ -55,6 +56,10 @@
   "secondary_distance_legacy_mode_factors": [
    "<absent>",
    false
+  ],
+  "solver_seed_offset": [
+   0,
+   1
   ]
  },
  "limits_m": {
@@ -82,8 +87,8 @@
   "region_factor_applied": 894067,
   "region_factor_pooled": 9935
  },
- "plan_build_seconds": 294.3600962830242,
- "solve_seconds": 257.82621481100796,
+ "plan_build_seconds": 309.6231440669508,
+ "solve_seconds": 245.24588269001106,
  "failed_chains": 0,
  "w12_emd": {
   "shop": 0.01442870705464225,
@@ -105,6 +110,7 @@
    "left": 0
   },
   "chains_repaired_on_motorised_legs": 0,
+  "mixed_chains_without_motorised_leg": 0,
   "by_chain_type": {
    "same_point": {
     "feasible": 71728,
@@ -202,5 +208,6 @@
   }
  },
  "n_direct_round_trips": 530047,
- "n_chains": 321678
+ "n_chains": 321678,
+ "solver_seed_offset": 1
 }

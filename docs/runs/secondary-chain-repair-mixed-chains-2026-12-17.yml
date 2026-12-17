@@ -1,14 +1,14 @@
 id: secondary-chain-repair-mixed-chains-2026-12-17
 date: '2026-12-17'
 repository:
-  commit: 7ca0f911c
+  commit: 0527041b9
   branch: fix/i818-mixed-chain-repair
   notes: >-
     Two measurements. (1) Prototype, 17 December 2026 07:35 to 08:35 CET, tree 1ef4f71dd (the part branch of PR 821 before the
     mixed-chain key existed), harness prototype/variant_harness.py, driver prototype/variants.sh: four arms, no production code
-    changed. (2) Replay of the final code, 17 December 2026 11:05 to 11:50 CET, tree 7ca0f911c, wrapper final/mixed_replay.py
+    changed. (2) Replay of the final code, 17 December 2026 13:01 to 13:47 CET, tree 0527041b9 (the head of PR 823), wrapper final/mixed_replay.py
     around the committed replay.py of the run manifest secondary-chain-repair-2026-12-16, driver final/mixed.sh: arms
-    motorised_legs, all_legs and all_legs with the solver seed shifted by one. The prototype is orientation; the replay of the
+    motorised_legs, all_legs and all_legs with the solver seed shifted by one (the seed arm records solver_seed_offset 1 in its report and solver_seed_equal_base false; seed_equal_base compares the plan builder's seed only). A first replay on tree 7ca0f911c gave tables equal by content and was replaced because it predated the third report key mixed_chains_without_motorised_leg. The prototype is orientation; the replay of the
     final code is the evidence for the records. The measurement plan (arms, null case, guards, gain rule, reporting list) and its
     one amendment were fixed before the prototype started at 07:35 CET; the amendment concerns the reporting only (all four arms in one table with the guard status; the legs set by phase two by mode and outcome);
     no arm, guard or gain rule changed. The plan file itself is not committed; its fixed rules are restated in the entries below.
@@ -119,7 +119,7 @@ validation:
   result: >-
     PASSED (closing lines of the check command's log of final/mixed.sh: final/reference_check.txt). Both comparisons are bit for bit on the
     placed legs and on the arm report (checks, W12 EMD, region counts, failed chains, chain counts, and the chain-repair block
-    apart from its two new keys chains_repaired_on_motorised_legs and mixed_chains). So all_legs is the rule before the key,
+    apart from its three new keys chains_repaired_on_motorised_legs, mixed_chains and mixed_chains_without_motorised_leg; the last is 0 in both arm reports). So all_legs is the rule before the key,
     and motorised_legs is the measured strict arm.
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/reference_check.txt
 - metric: "Final code, guards and gain of motorised_legs against all_legs"

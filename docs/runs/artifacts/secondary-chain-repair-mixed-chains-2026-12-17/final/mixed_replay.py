@@ -21,7 +21,7 @@ import pandas as pd
 
 KEY = "secondary_chain_repair_mixed_chains"
 ARM = "redraw_then_longest_leg"
-NEW_REPORT_KEYS = ("chains_repaired_on_motorised_legs", "mixed_chains")
+NEW_REPORT_KEYS = ("chains_repaired_on_motorised_legs", "mixed_chains", "mixed_chains_without_motorised_leg")
 
 
 def load_replay(path):
@@ -41,6 +41,9 @@ def run(args):
         run_cfg, changes = original_config(cache, tree)
         run_cfg["config"][KEY] = args.rule
         changes[KEY] = ["<absent>", args.rule]
+        if args.seed_offset:
+            # Not a config key: recorded here so the arm report names the solver-seed shift of this arm.
+            changes["solver_seed_offset"] = [0, args.seed_offset]
         return run_cfg, changes
 
     replay.run_config = run_config
@@ -72,6 +75,14 @@ def run(args):
                                    workers=args.workers, out=args.out)
     os.makedirs(args.out, exist_ok=True)
     replay.run_arm(namespace)
+    # The replay's seed_equal_base compares the plan builder's seed; this arm solves with base_seed + offset.
+    path = os.path.join(args.out, "arm_%s.json" % ARM)
+    with open(path, encoding="utf-8") as stream:
+        report = json.load(stream)
+    report["solver_seed_offset"] = args.seed_offset
+    report["checks"]["solver_seed_equal_base"] = args.seed_offset == 0
+    with open(path, "w", encoding="utf-8") as stream:
+        json.dump(report, stream, indent=1, default=str)
     with open(os.path.join(args.out, "mixed_replay.json"), "w", encoding="utf-8") as stream:
         json.dump(dict(rule=args.rule, seed_offset=args.seed_offset), stream)
     return 0
@@ -98,7 +109,11 @@ def check(args):
             problems.append("%s: placed legs differ from %s" % (name, reference))
         a, b = _report(arms[name]), _report(reference)
         for key in ("checks", "w12_emd", "region_counts", "failed_chains", "n_chains", "n_direct_round_trips"):
-            if a.get(key) != b.get(key):
+            mine_value, theirs_value = a.get(key), b.get(key)
+            if key == "checks":  # solver_seed_equal_base is written by this wrapper only
+                mine_value = {k: v for k, v in (mine_value or {}).items() if k != "solver_seed_equal_base"}
+                theirs_value = {k: v for k, v in (theirs_value or {}).items() if k != "solver_seed_equal_base"}
+            if mine_value != theirs_value:
                 problems.append("%s: arm json key %s differs" % (name, key))
         if _without_new_keys(a.get("chain_repair")) != _without_new_keys(b.get("chain_repair")):
             problems.append("%s: chain_repair block differs (new keys apart)" % name)
