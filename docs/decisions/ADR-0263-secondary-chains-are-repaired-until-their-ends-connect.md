@@ -15,11 +15,11 @@ desired lengths. The replay of ADR-0260 had shown this for chains between two di
 ([run manifest](../runs/secondary-distance-layers-2026-12-16.yml)). Chains with a direct round trip are feasible by construction
 (ADR-0026) and are not touched.
 
-**What upstream does.** Upstream eqasim (eqasim-france; the design spec cites commit `8120f90`) draws the legs of an infeasible
-chain again, all of them, up to 1,000 times, and keeps the first feasible draw or else the least infeasible one. The hash is
-taken over from the spec; the commit with that prefix on GitHub is a dependency bump, so the reference needs a check before
-anyone cites it. Our solver path had no such step: the first draw went to the solver whatever its feasibility. Feasibility
-itself is upstream's own `calculate_feasibility`, which the repair imports instead of re-implementing.
+**What upstream does.** In eqasim-org/eqasim-france at commit `8120f90` (the state of 14 December 2026), `rda.py` in
+`synthesis/population/spatial/secondary/` holds the class `FeasibleDistanceSampler` (`maximum_iterations = 1000`). It redraws
+all legs of a bounded chain, keeps the draw with the smallest `calculate_feasibility` and stops at 0. Our solver path had no such
+step: the first draw went to the solver whatever its feasibility. Feasibility itself is upstream's own
+`calculate_feasibility`, which the repair imports instead of re-implementing.
 
 ## Decision
 
@@ -53,12 +53,15 @@ itself is upstream's own `calculate_feasibility`, which the repair imports inste
 
 ## Rejected options
 
-- **Close what is left proportionally** (scale all legs of the chain until it connects): no measurable gain over the upstream rule
-  in the probe of the design spec.
+An exploratory probe during the design, not committed and not part of the replay, informed the first two options; the committed
+replay ran only `off`, `redraw` and the hybrid.
+
+- **Close what is left proportionally** (scale all legs of the chain until it connects): the probe showed no measurable gain
+  over the upstream rule.
 - **The longest-leg rule alone, without phase one.** It repairs every chain, including those between two different places, but
-  it changes the longest leg of every infeasible chain, and in chains back to the same point it cuts the long excursions
-  (the leisure fit was worse in the probe). The upstream redraw repairs most chains by drawing complete sets, so the rule runs
-  only for the rest.
+  it changes the longest leg of every infeasible chain, and in chains back to the same point it cuts the long excursions (the
+  probe showed a worse leisure fit). The upstream redraw repairs most chains by drawing complete sets, so the rule runs only
+  for the rest.
 - **`redraw` alone as the default.** It leaves chains infeasible, so it breaks G1 by construction; the decision row of the design
   spec says it is never adopted by rule. It stays as a mode for comparison and diagnosis.
 - **Relative deviation in the solver score:** needs a solver change and rescales the distance weight; out of scope here.
@@ -75,9 +78,9 @@ test (`off`, `redraw`, `redraw_then_longest_leg`), without MATSim.
 - **Limit.** The repair changes the desired lengths, not the places the ends are in. The share of walk legs whose desired length
   lies beyond the plan-check limit for walking does not fall but rises; the manifest states the figures and splits them by chain
   type. Most of these legs are in chains between two different fixed ends. That count is an upper bound for what the fixed ends
-  cause, since the other two mechanisms act there too; the group mixes work ends (#359) and education ends (#279); the rest are in chains that return to their start point, where the long lengths come from the
-  distance layer's own tail and from walk legs that bridge the difference of motorised legs. That part stays with this programme
-  (#818). This ADR does not solve either.
+  cause, since the other two mechanisms act there too; the group mixes work ends (#359) and education ends (#279). The rest are
+  in chains that return to their start point, where the long lengths come from the distance layer's own tail and from walk legs
+  that bridge the difference of motorised legs. That part stays with this programme (#818). This ADR does not solve either.
 - ASSUMPTION: a feasible set of desired lengths is the better input for the solver, even where the repaired length is no draw of
   the leg's original cell (clamped chains). The replay measures the fit to MiD W12 and the share leaving the home municipality
   against SrV 2023; it does not validate the repaired lengths against observed chains.
