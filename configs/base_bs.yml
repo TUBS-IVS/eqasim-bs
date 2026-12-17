@@ -101,6 +101,16 @@ config:
   # Match the final leg to its anchor purpose. Reuse the outbound Euclidean
   # distance for a single stop between identical points (ADR-0026).
   secondary_fixed_anchor_distances: true
+  # Repair of chains whose drawn distances cannot connect their two fixed ends (#818): "off",
+  # "redraw" (full redraws only; chains stay infeasible, for comparisons) or
+  # "redraw_then_longest_leg" (then fit the longest leg). "off" must be quoted: YAML reads a bare
+  # off as false, and the stage then stops.
+  secondary_chain_repair: redraw_then_longest_leg
+  # Redraws per chain before the next step: a whole number, at least 1 (upstream eqasim's number).
+  secondary_chain_repair_max_draws: 1000
+  # ASSUMPTION: WARNING above this share, in [0, 1], of chains that were clamped or stay
+  # infeasible, overall and per mode class of the chain.
+  secondary_chain_repair_warn_share: 0.05
   # Scale the pooled MiD distances to the RegioStaR-7 type of the home municipality, for these
   # modes and for cells of at least min_legs MiD legs (a smaller cell keeps the pool; ADR-0260).
   secondary_distance_region_factors: true
@@ -1481,6 +1491,8 @@ config:
   # fail_on_threshold: true makes it raise instead. All thresholds are ASSUMPTIONS (ADR-0146, ADR-0188);
   # fail_on_threshold stays false until the A/B has calibrated them.
   braunschweig.plan_check.enabled: true
+  # Both limits in straight-line metres. The secondary destinations report their repaired legs
+  # beyond them (#818), so a new value also recomputes that expensive stage.
   braunschweig.plan_check.walk_max_distance_m: 5000
   braunschweig.plan_check.bicycle_max_distance_m: 30000
   braunschweig.plan_check.leg_max_duration_s: 10800

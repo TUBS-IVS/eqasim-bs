@@ -38,6 +38,7 @@ module path keep working unchanged. The submodules:
     candidates         candidate-set assembly, locations_df, scorer
     srv_candidates     SrV per-category columns, landuse + external escapes
     distance_sampling  desired-distance sampling from the MiD CDFs
+    chain_repair       repair of chains whose distances cannot connect their ends, its report
     deciders           per-leg subtype / escort location deciders
     srv_location_types SrV-2023 category vocabulary, loader, decider
     escort             escort household-link rewrite + distance factors
@@ -123,6 +124,7 @@ from . import (
     activity_types,
     candidate_columns,
     candidates,
+    chain_repair,
     deciders,
     distance_sampling,
     escort,
@@ -177,6 +179,7 @@ from .parallel_solving import (  # noqa: F401  (re-exports)
 from .results import (  # noqa: F401  (re-exports)
     _extract_locations,
 )
+from .chain_repair import ChainRepairReport, ChainRepairSettings
 from .fallback import (  # noqa: F401  (re-exports)
     FALLBACK_WARN_RATE,
     _build_rda_candidate_index,
@@ -333,6 +336,7 @@ _HELPER_MODULES: Tuple[Any, ...] = (
     activity_types,
     candidate_columns,
     candidates,
+    chain_repair,
     deciders,
     distance_sampling,
     escort,
@@ -414,6 +418,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.diary_facts",
     "braunschweig.popsim.distance_distributions",
     "synthesis.population.spatial.secondary.distance_distributions",
+    # The limits the chain repair's report compares with (function-level imports).
+    "braunschweig.matsim.simulation.plan_check_limits",
 )
 
 
@@ -505,6 +511,33 @@ def _chainsolvers_identity():
 PORTAL_ANCHORS_STAGE = "braunschweig.synthesis.portal_trips.anchors"
 
 logger = logging.getLogger(__name__)
+
+#: Repair of chains whose drawn distances cannot connect their ends (issue #818): the mode, one of
+#: ``chain_repair.MODES``; that module owns the method and the outcomes.
+KEY_CHAIN_REPAIR = "secondary_chain_repair"
+DEFAULT_CHAIN_REPAIR = "redraw_then_longest_leg"
+#: Full redraws of a chain after its first draw (whole number, at least 1); the default is upstream
+#: eqasim's (``synthesis.population.spatial.secondary.rda.FeasibleDistanceSampler.maximum_iterations``).
+KEY_CHAIN_REPAIR_MAX_DRAWS = "secondary_chain_repair_max_draws"
+DEFAULT_CHAIN_REPAIR_MAX_DRAWS = 1000
+#: Share in [0, 1] of the chains clamped or left infeasible above which the stage warns, overall
+#: and for every mode class of at least CHAIN_REPAIR_MIN_CLASS_CHAINS chains. ASSUMPTION: both
+#: numbers are choices, not derived from data.
+KEY_CHAIN_REPAIR_WARN_SHARE = "secondary_chain_repair_warn_share"
+DEFAULT_CHAIN_REPAIR_WARN_SHARE = 0.05
+CHAIN_REPAIR_MIN_CLASS_CHAINS = 100
+
+
+def _chain_repair_settings(mode, max_draws, random_seed) -> ChainRepairSettings:
+    """The validated settings of the chain repair; an invalid value raises and names its config key."""
+    if mode not in chain_repair.MODES:
+        hint = ' (YAML reads an unquoted off as false: write "off")' if mode is False else ""
+        raise ValueError(f"[braunschweig.secondary_chainsolvers] {KEY_CHAIN_REPAIR} must be one of "
+                         f"{chain_repair.MODES}, got {mode!r}{hint}")
+    if int(max_draws) != max_draws or max_draws < 1:
+        raise ValueError(f"[braunschweig.secondary_chainsolvers] {KEY_CHAIN_REPAIR_MAX_DRAWS} must be a whole "
+                         f"number of at least 1, got {max_draws!r}")
+    return ChainRepairSettings(mode=mode, max_draws=int(max_draws), random_seed=random_seed)
 
 
 # ---------------------------------------------------------------------------
@@ -632,6 +665,17 @@ def configure(context):
     # the same default as the MiD distance-distribution stage.
     context.config("secondary_distance_by_purpose", False)
     context.config("secondary_fixed_anchor_distances", True)
+    # Chain repair (issue #818). The two plan-check limits only classify the repaired legs in the
+    # stage report.
+    from braunschweig.matsim.simulation import plan_check_limits
+    _chain_repair_settings(context.config(KEY_CHAIN_REPAIR, DEFAULT_CHAIN_REPAIR),
+                           context.config(KEY_CHAIN_REPAIR_MAX_DRAWS, DEFAULT_CHAIN_REPAIR_MAX_DRAWS), random_seed=None)
+    chain_repair_warn_share = context.config(KEY_CHAIN_REPAIR_WARN_SHARE, DEFAULT_CHAIN_REPAIR_WARN_SHARE)
+    if not 0.0 <= float(chain_repair_warn_share) <= 1.0:
+        raise ValueError(f"[braunschweig.secondary_chainsolvers] {KEY_CHAIN_REPAIR_WARN_SHARE} must be a share in "
+                         f"[0, 1], got {chain_repair_warn_share!r}")
+    context.config(plan_check_limits.KEY_WALK_MAX_DISTANCE_M, plan_check_limits.DEFAULT_WALK_MAX_DISTANCE_M)
+    context.config(plan_check_limits.KEY_BICYCLE_MAX_DISTANCE_M, plan_check_limits.DEFAULT_BICYCLE_MAX_DISTANCE_M)
     # Distance level by home region type and the inherited mode factors (ADR-0260).
     context.config(KEY_LEGACY_MODE_FACTORS, False)
     from braunschweig.popsim.stage.config_keys import (
@@ -1401,6 +1445,48 @@ def _report_region_factor_rate(stats, warn_share: float) -> None:
         "(too few MiD legs).", flush=True)
 
 
+def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairReport, *, warn_share: float) -> dict:
+    """Log what the chain repair did and return it as the block of the stage report (issue #818).
+
+    ``report`` holds every placement pass of the run, so this runs once per stage run (or tool run).
+    One line gives the outcomes overall, one per breakdown (chain type, mode class) theirs. Chains
+    clamped or left above ``warn_share`` are a WARNING, overall and per mode class of at least
+    ``CHAIN_REPAIR_MIN_CLASS_CHAINS`` chains. Mode ``off`` has no report: the block names the
+    settings only and nothing is logged.
+    """
+    block = {"mode": settings.mode, "max_draws": settings.max_draws}
+    if report is None:
+        return block
+    block.update(report.as_dict())
+    tag = "[braunschweig.secondary_chainsolvers]"
+
+    def counts_text(counts):
+        total = sum(counts.values())
+        return f"{total:,} chains" + (" (" + ", ".join(
+            f"{outcome} {count:,} ({count / total:.1%})" for outcome, count in counts.items()) + ")" if total else "")
+
+    prefix = "WARNING: " if block["share_clamped_or_left"] > warn_share else ""
+    print(f"{tag} {prefix}chain repair ({settings.mode}, up to {settings.max_draws:,} redraws): "
+          f"{counts_text(block['outcomes'])}; clamped or left {block['share_clamped_or_left']:.2%}; "
+          f"{block['direct_round_trips']:,} direct round trips are not repaired.", flush=True)
+    for label, breakdown in (("chain type", "by_chain_type"), ("mode class", "by_mode_class")):
+        print(f"{tag} chain repair by {label}: "
+              + "; ".join(f"{name}: {counts_text(counts)}" for name, counts in block[breakdown].items()), flush=True)
+    for mode, legs in block["changed_legs"].items():
+        speeds = ", ".join(f"p{q} {legs[f'speed_kmh_p{q}']:.1f}" if legs[f"speed_kmh_p{q}"] is not None else f"p{q} n/a"
+                             for q in (50, 90, 99))
+        print(f"{tag} chain repair, changed {mode} legs: {legs['n']:,} (implied speed km/h {speeds}; "
+              f"{legs['n_without_travel_time']:,} without travel time), "
+              f"{legs['n_beyond_plan_check_limit']:,} beyond the plan-check limit.", flush=True)
+    for mode_class, share in block["share_clamped_or_left_by_mode_class"].items():
+        counts = block["by_mode_class"][mode_class]
+        n_chains = sum(counts.values())
+        if n_chains >= CHAIN_REPAIR_MIN_CLASS_CHAINS and share > warn_share:
+            print(f"{tag} WARNING: chain repair, mode class {mode_class}: {counts['clamped'] + counts['left']:,} of "
+                  f"{n_chains:,} chains ({share:.2%}) were clamped or left, above {warn_share:.0%}.", flush=True)
+    return block
+
+
 def _log_subtype_draw_rates(context, subtype_stats, desired_by_category, *,
                             shop_subtype_decider, leisure_subtype_decider,
                             other_subtype_decider, escort_location_decider,
@@ -1856,6 +1942,17 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
     random = np.random.RandomState(random_seed)
     leisure_corr = float(context.config("leisure_correction_factor"))
 
+    chain_repair_settings = _chain_repair_settings(
+        context.config(KEY_CHAIN_REPAIR), context.config(KEY_CHAIN_REPAIR_MAX_DRAWS), random_seed)
+    chain_repair_report = chain_repair_limits_m = None
+    if chain_repair_settings.mode != "off":
+        from braunschweig.matsim.simulation import plan_check_limits
+        chain_repair_report = ChainRepairReport()
+        # Straight-line metres, as the plan check measures a leg (plan_check.unfit_mode).
+        chain_repair_limits_m = {
+            plan_check_limits.WALK_MODE: float(context.config(plan_check_limits.KEY_WALK_MAX_DISTANCE_M)),
+            plan_check_limits.BICYCLE_MODE: float(context.config(plan_check_limits.KEY_BICYCLE_MAX_DISTANCE_M))}
+
     # Tier 2 / Task 4: shop / leisure / other subtype deciders (each None when
     # its flag is OFF, so the leg loop and the candidate build stay
     # byte-identical). Built before solving so their MiD load /
@@ -2022,6 +2119,10 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
         "distance_distributions": distance_distributions,
         "fixed_anchor_distances": (context.config("secondary_distance_by_purpose")
                                    and context.config("secondary_fixed_anchor_distances")),
+        "chain_repair": chain_repair_settings,
+        # ONE report object per stage run: both placement passes add to it. None with mode off.
+        "chain_repair_report": chain_repair_report,
+        "chain_repair_limits_m": chain_repair_limits_m,
         "region_type_by_person": region_type_by_person,
         "leisure_corr": leisure_corr,
         "random": random,
@@ -2078,6 +2179,9 @@ def _build_plans_for_pass(problems, shared):
         srv_location_decider=shared["srv_location_decider"],
         fixed_anchor_distances=shared["fixed_anchor_distances"],
         passive_anchor_purposes=shared.get("passive_anchor_purposes"),
+        chain_repair=shared.get("chain_repair"),
+        chain_repair_report=shared.get("chain_repair_report"),
+        chain_repair_limits_m=shared.get("chain_repair_limits_m"),
     )
 
 
@@ -2429,10 +2533,19 @@ def _compose_two_pass(df_trips, df_primary, escort_activity_anchors, links, shar
     return df_locations, df_convergence, [report_1, report_2], anchor_stats
 
 
-#: Stage report in the stage directory (``context.path()``), written only while
-#: ``secondary_loop_zero_displacement`` is ON (issue #679): with the switch off the stage directory
-#: stays byte-identical to the pre-feature stage.
+#: Stage report in the stage directory (``context.path()``): the block ``loops`` while
+#: ``secondary_loop_zero_displacement`` is ON (issue #679), the block ``chain_repair`` while
+#: ``secondary_chain_repair`` is not ``off`` (issue #818). With both off no file is written.
 STAGE_REPORT_FILENAME = "secondary_locations_report.json"
+
+
+def _write_stage_report(context, blocks: Dict[str, Any]) -> None:
+    """Write the report ``blocks`` of this run to ``STAGE_REPORT_FILENAME``; no block, no file."""
+    if not blocks:
+        return
+    path = Path(context.path()) / STAGE_REPORT_FILENAME
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(blocks, handle, indent=2, sort_keys=True)
 
 
 def _flag_loop_trips(context, df_trips, mid_wege_loader):
@@ -2706,9 +2819,9 @@ def _rate(count, total):
     return float(count) / total if total else 0.0
 
 
-def _report_loops(context, flag_stats, counts, loop_table, subtype_estimate_legs_left_out=None,
-                  diary_lengths=None):
-    """Log the loop counts with rates and write them as the ``loops`` block of the stage report.
+def _report_loops(flag_stats, counts, loop_table, subtype_estimate_legs_left_out=None,
+                  diary_lengths=None) -> dict:
+    """Log the loop counts with rates and return them as the ``loops`` block of the stage report.
 
     ``diary_lengths``: the stats of ``loops.loop_diary_distances`` (the diary lengths of the
     trips into the loops and out of them), written as the block's key of that name (logged by that
@@ -2779,10 +2892,7 @@ def _report_loops(context, flag_stats, counts, loop_table, subtype_estimate_legs
                        100.0 * FALLBACK_WARN_RATE)
     else:
         logger.info(message, *arguments)
-
-    path = Path(context.path()) / STAGE_REPORT_FILENAME
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump({"loops": block}, handle, indent=2, sort_keys=True)
+    return block
 
 
 def execute(context):
@@ -2908,6 +3018,11 @@ def execute(context):
         escort_location_decider=shared["escort_location_decider"],
         srv_location_decider=shared["srv_location_decider"],
     )
+    report_blocks: Dict[str, Any] = {}
+    if shared["chain_repair_report"] is not None:
+        report_blocks["chain_repair"] = _report_chain_repair(
+            shared["chain_repair"], shared["chain_repair_report"],
+            warn_share=float(context.config(KEY_CHAIN_REPAIR_WARN_SHARE)))
     # n_failed_bounded counts the bounded problems carla raised on; n_unbounded the
     # chains carla could never accept -- both go to the fallback. A high fallback
     # share is flagged with a WARNING prefix because it means carla is effectively
@@ -2963,10 +3078,11 @@ def execute(context):
         # (docs/codebase/notes/leisure-loops.md, section "Loop lengths for analyses").
         df_locations, diary_length_stats = _attach_loop_diary_distances(
             df_locations, df_trips_original, loop_collapse.loop_table)
-        _report_loops(context, loop_flag_stats, loop_collapse.counts, loop_collapse.loop_table,
-                      subtype_estimate_legs_left_out=getattr(
-                          shared["leisure_subtype_decider"], "loop_legs_left_out", None),
-                      diary_lengths=diary_length_stats)
+        report_blocks["loops"] = _report_loops(
+            loop_flag_stats, loop_collapse.counts, loop_collapse.loop_table,
+            subtype_estimate_legs_left_out=getattr(shared["leisure_subtype_decider"], "loop_legs_left_out", None),
+            diary_lengths=diary_length_stats)
+    _write_stage_report(context, report_blocks)
 
     if len(df_convergence):
         print(

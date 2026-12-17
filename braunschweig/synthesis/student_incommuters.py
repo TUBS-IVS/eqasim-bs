@@ -284,6 +284,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.matsim.config_modules",
     "braunschweig.matsim.simulation.mode_choice_reach",
     "braunschweig.matsim.simulation.plan_check",
+    "braunschweig.matsim.simulation.plan_check_limits",
     "braunschweig.popsim.closure_dwell",
     "braunschweig.popsim.plan_validation",
     "braunschweig.population.methods",

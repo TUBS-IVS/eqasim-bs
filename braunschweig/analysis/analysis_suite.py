@@ -132,6 +132,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.matsim.config_modules",
     "braunschweig.matsim.simulation.mode_choice_reach",
     "braunschweig.matsim.simulation.plan_check",
+    "braunschweig.matsim.simulation.plan_check_limits",
     "braunschweig.popsim.attributes",
     # popsim_validation.controls rescales the building-type targets with it (#647).
     "braunschweig.popsim.building_type_targets",

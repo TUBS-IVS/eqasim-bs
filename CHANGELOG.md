@@ -12,6 +12,7 @@
   workplace, not over the drawn gate ([ADR-0262](docs/decisions/ADR-0262-drivers-from-outside-depart-by-the-direct-way.md),
   amends ADR-0217); switch `braunschweig.incommuters.direct_home_work_time_enabled`. Result of the replay: the
   [run manifest](docs/runs/incommuter-homes-2026-12-16.yml). Unvalidated against observed data.
+- **Secondary chain repair (#818, ADR-0263).** Bounded secondary chains whose desired leg lengths cannot connect their fixed ends are redrawn and, if needed, get their longest leg from the admissible values (`secondary_chain_repair`, default `redraw_then_longest_leg`; `off` is byte-identical to the former behaviour). Outcomes are counted in the log and in `secondary_locations_report.json`.
 
 ## v0.1.0-bs (2026-04-27) — first regional release
 
