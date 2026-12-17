@@ -4,7 +4,8 @@
 - **Who decided what:** the programme owner chose the variant "strict" on 17 December 2026 ("Streng bauen") after seeing the
   table of the four measured arms. The measurement plan, with its guards and its gain rule, was fixed before the prototype
   ran. The code and this record were written by Claude (issue #818). It amends [ADR-0263](ADR-0263-secondary-chains-are-repaired-until-their-ends-connect.md)
-  for one chain class.
+  for one chain class. On the same day, after the replay of the final code, the owner decided that the phase two of D4
+  replaces the one-leg phase two of D1 in the same pull request.
 
 ## Context
 
@@ -23,17 +24,34 @@ carry it.
 
 ## Decision
 
-- **D1. In a mixed chain only the motorised legs are repaired.** Walk and bicycle legs keep their first draw. Phase one redraws
-  the motorised legs only, with the chain's own generator as in ADR-0263 D4; phase two fits the longest motorised leg of the
-  kept draw. A chain that is feasible at the first draw is not touched, and a chain of any other class (walk, non-motorised,
-  motorised) is repaired on all its legs as before. Implemented by `adjustable_legs_of` and `repair_chain_in_blocks` in
+- **D1. In a mixed chain only the motorised legs are repaired.** Walk and bicycle legs keep their first draw in phase one.
+  Phase one redraws the motorised legs only, with the chain's own generator as in ADR-0263 D4; phase two follows D4. A chain
+  that is feasible at the first draw is not touched, and a chain of any other class (walk, non-motorised, motorised) is
+  repaired on all its legs as before, phase two included. Implemented by `adjustable_legs_of` and `repair_chain_in_blocks` in
   `braunschweig/synthesis/locations/secondary_chainsolvers/chain_repair.py`; `plans.py` passes the rule from the config.
 - **D2. The key is `secondary_chain_repair_mixed_chains`, values `motorised_legs` (default) and `all_legs`.** `all_legs` is the
   rule of ADR-0263 before this record and reproduces the committed hybrid arm bit for bit (reference check of the run
   manifest). The key is declared in `configure()` of the stage, so changing it recomputes the secondary location stage. It is not used with
   `secondary_chain_repair` set to `off`.
 - **D3. The OFF value is `all_legs`.** The `chain_repair` block of the stage report (absent with `off`) names the rule in force and counts the chains repaired on their
-  motorised legs only (`chains_repaired_on_motorised_legs`, `mixed_chains` in the `chain_repair` block). A mixed chain without a motorised leg (a mode outside the known sets) is repaired on all its legs and counted in `mixed_chains_without_motorised_leg`; the stage warns when that count is above 0. A chain with a mode outside the known sets next to a motorised leg (for example car and taxi) holds that leg fixed like a walk leg under `motorised_legs`; every chain with such a mode is counted under both rules in `chains_with_unknown_mode`, and the stage warns when that count is above 0.
+  motorised legs only (`chains_repaired_on_motorised_legs`, `mixed_chains` in the `chain_repair` block). A mixed chain without a motorised leg (a mode outside the known sets) is repaired on all its legs and counted in `mixed_chains_without_motorised_leg`; the stage warns when that count is above 0. A chain with a mode outside the known sets next to a motorised leg (for example car and taxi) holds that leg fixed like a walk leg under `motorised_legs`; every chain with such a mode is counted under both rules in `chains_with_unknown_mode`, and the stage warns when that count is above 0. The chains whose phase two (D4) fitted a walk or bicycle leg are counted in `phase_two_on_non_motorised_leg` and logged.
+- **D4. Phase two of a mixed chain under `motorised_legs` searches the leg cells before it clamps.** The first rule (fit the
+  longest motorised leg, clamp it to the nearest bound when its cell holds no admissible length) put the whole remaining gap
+  on one motorised leg, often one with a donor travel time of a few minutes; the replay of the final code showed desired
+  lengths and implied speeds of those clamped legs far beyond any plausible trip
+  ([run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml)). Phase two therefore:
+  1. asks the legs one after another, each once, for a value of its own layer cell inside its admissible interval (from the
+     other kept legs and the gap): first the motorised legs by decreasing kept length, then the walk and bicycle legs in the
+     same order (leg order on equal lengths). The first value sets that leg and ends phase two (outcome `longest_leg`). A cell
+     without a value takes no random number, so the chain's generator stays deterministic;
+  2. if no cell holds a value, clamps the one motorised leg with the longest donor travel time (ties: the longer kept leg,
+     then leg order) to the nearest bound of its interval (outcome `clamped`): the same added length gives the lowest implied
+     speed on the leg with the most travel time. Walk and bicycle legs are never clamped.
+
+  A walk or bicycle leg set in step 1 takes a length its own MiD cell holds for its mode and travel time, unlike the clamp
+  of the first rule; the count of such chains is reported (D3). `all_legs` and the chains of the other classes keep the
+  one-leg phase two of ADR-0263 bit for bit. Implemented in `repair_chain` and `repair_chain_in_blocks` (`clamp_priority`,
+  the legs' travel times passed by `plans._repaired_distances`).
 
 ## Options measured
 
@@ -54,7 +72,8 @@ The figures are in the [run manifest](../runs/secondary-chain-repair-mixed-chain
 
 ## Costs
 
-Measured on the replay of the final code, against `all_legs` (run manifest, rows "Costs of the rule"):
+Measured on the replay of the final code, against `all_legs` (run manifest, rows "Costs of the rule"). These costs were
+measured with the one-leg phase two that D4 replaces; the replay with D4 is recorded in the same manifest.
 
 - **Leisure W12 trip-length fit gets worse** (shop, other and escort improve). The rise is a regression and lies outside the
   solver-seed spread of one seed pair. The rule moves leisure legs into the shortest distance bands; eight of the nine band

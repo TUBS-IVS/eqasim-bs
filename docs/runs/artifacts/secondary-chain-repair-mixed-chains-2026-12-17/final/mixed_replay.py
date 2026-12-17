@@ -22,7 +22,7 @@ import pandas as pd
 KEY = "secondary_chain_repair_mixed_chains"
 ARM = "redraw_then_longest_leg"
 NEW_REPORT_KEYS = ("chains_repaired_on_motorised_legs", "mixed_chains", "mixed_chains_without_motorised_leg",
-                   "chains_with_unknown_mode")
+                   "chains_with_unknown_mode", "phase_two_on_non_motorised_leg")
 
 
 def load_replay(path):
@@ -139,11 +139,61 @@ def _check_seed_arm(control_dir, seed_dir):
     return problems
 
 
+def _check_phase_two_arm(arm_dir, reference_dir):
+    """Problems and lines of the arm ``motorised_legs`` against the prototype's strict arm.
+
+    The final code replaces the prototype's one-leg phase two (ADR-0267 D4), so only what lies before phase two can be
+    equal bit for bit: (1) the placed legs have the same rows and first draws; (2) the desired lengths differ in at most
+    as many chains as the arm's report sends through phase two (outcomes ``longest_leg`` + ``clamped``), the number of
+    such chains is reported; (3) the outcomes ``feasible`` and ``left`` are the prototype's, and ``redraw`` +
+    ``longest_leg`` + ``clamped`` add up to the prototype's sum. The chain count, the direct round trips and the region
+    counts (first draws only) stay equal.
+    """
+    problems, lines = [], []
+    mine = pd.read_pickle(os.path.join(arm_dir, "placed_%s.pkl" % ARM))
+    theirs = pd.read_pickle(os.path.join(reference_dir, "placed_%s.pkl" % ARM))
+    columns = ["row", "first_draw_km"]
+    if not mine[columns].equals(theirs[columns]):
+        problems.append("motorised_legs: placed legs differ from %s in row or first_draw_km" % reference_dir)
+    desired_mine = mine.groupby("chain", sort=True)["desired_km"].apply(tuple)
+    desired_theirs = theirs.groupby("chain", sort=True)["desired_km"].apply(tuple)
+    chains = desired_mine.index.union(desired_theirs.index)
+    n_differ = int(sum(desired_mine.get(chain) != desired_theirs.get(chain) for chain in chains))
+    a, b = _report(arm_dir), _report(reference_dir)
+    outcomes_mine = (a.get("chain_repair") or {}).get("outcomes") or {}
+    outcomes_theirs = (b.get("chain_repair") or {}).get("outcomes") or {}
+    n_phase_two = outcomes_mine.get("longest_leg", 0) + outcomes_mine.get("clamped", 0)
+    lines.append("motorised_legs: %d chains differ in desired_km from the prototype's strict arm, at most %d allowed "
+                 "(chains through phase two)" % (n_differ, n_phase_two))
+    if n_differ > n_phase_two:
+        problems.append("motorised_legs: %d chains differ in desired_km, more than the %d through phase two" % (
+            n_differ, n_phase_two))
+    for outcome in ("feasible", "left"):
+        if outcomes_mine.get(outcome) != outcomes_theirs.get(outcome):
+            problems.append("motorised_legs: outcome %s %r is not the prototype's %r" % (
+                outcome, outcomes_mine.get(outcome), outcomes_theirs.get(outcome)))
+    repaired = ("redraw", "longest_leg", "clamped")
+    if sum(outcomes_mine.get(key, 0) for key in repaired) != sum(outcomes_theirs.get(key, 0) for key in repaired):
+        problems.append("motorised_legs: outcomes redraw + longest_leg + clamped do not add up to the prototype's sum")
+    for key in ("n_chains", "n_direct_round_trips", "region_counts"):
+        if a.get(key) != b.get(key):
+            problems.append("motorised_legs: arm json key %s differs" % key)
+    lines.append("motorised_legs phase_two_on_non_motorised_leg %s" % (
+        (a.get("chain_repair") or {}).get("phase_two_on_non_motorised_leg")))
+    return problems, lines
+
+
 def check(args):
     replay = load_replay(args.replay)
     problems, lines = [], []
     arms = {name: os.path.join(args.arms_out, name) for name in ("motorised_legs", "all_legs", "all_legs_seed1")}
-    references = {"all_legs": args.base_out, "motorised_legs": args.prototype_strict}
+    # all_legs is the rule before ADR-0267: bit for bit with the base run. motorised_legs: _check_phase_two_arm.
+    references = {"all_legs": args.base_out}
+    phase_two_problems, phase_two_lines = _check_phase_two_arm(arms["motorised_legs"], args.prototype_strict)
+    problems.extend(phase_two_problems)
+    lines.extend(phase_two_lines)
+    lines.append("motorised_legs chains_repaired_on_motorised_legs %s" % (
+        (_report(arms["motorised_legs"]).get("chain_repair") or {}).get("chains_repaired_on_motorised_legs")))
     for name, reference in references.items():
         mine = pd.read_pickle(os.path.join(arms[name], "placed_%s.pkl" % ARM))
         theirs = pd.read_pickle(os.path.join(reference, "placed_%s.pkl" % ARM))

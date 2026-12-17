@@ -1464,7 +1464,8 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     One line gives the outcomes overall, one per breakdown (chain type, mode class) theirs. Chains
     clamped or left above ``warn_share`` are a WARNING, overall and per mode class of at least
     ``CHAIN_REPAIR_MIN_CLASS_CHAINS`` chains. One line gives the chains repaired on their motorised
-    legs only (``secondary_chain_repair_mixed_chains``), and a WARNING line the mixed chains without a motorised
+    legs only (``secondary_chain_repair_mixed_chains``) and among them those whose phase two fitted a walk or
+    bicycle leg (``phase_two_on_non_motorised_leg``), and a WARNING line the mixed chains without a motorised
     leg, which fell back to all legs, and a WARNING line the chains with a mode outside the known
     modes (``chains_with_unknown_mode``, both rules). Mode ``off`` has no report: the block
     names the settings only and nothing is logged.
@@ -1486,7 +1487,9 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
           f"{block['direct_round_trips']:,} direct round trips are not repaired.", flush=True)
     print(f"{tag} chain repair of mixed chains ({settings.mixed_chains}): "
           f"{block['chains_repaired_on_motorised_legs']:,} infeasible chains were repaired on their motorised legs "
-          "only, their walk and bicycle legs kept as first drawn.", flush=True)
+          "only, their walk and bicycle legs kept as first drawn; in "
+          f"{block['phase_two_on_non_motorised_leg']:,} of them phase two fitted a walk or bicycle leg from its own "
+          "cell because no motorised leg's cell held an admissible length.", flush=True)
     if block["mixed_chains_without_motorised_leg"] > 0:
         print(f"{tag} WARNING: chain repair of mixed chains ({settings.mixed_chains}): "
               f"{block['mixed_chains_without_motorised_leg']:,} mixed chains have no car, car passenger or pt leg "

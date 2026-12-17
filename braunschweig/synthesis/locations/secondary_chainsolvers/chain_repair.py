@@ -26,9 +26,10 @@ import numpy as np
 MODES = ("off", "redraw", "redraw_then_longest_leg")
 
 #: How a chain ended up: ``feasible`` (first draw), ``redraw`` (a later full draw), ``longest_leg``
-#: (the longest leg redrawn inside its interval), ``clamped`` (that leg moved to the nearest bound
-#: because its cell holds no value inside the interval), ``left`` (mode ``redraw`` only: the least
-#: infeasible draw is kept, still infeasible).
+#: (one leg fitted from the admissible values of its own cell: the longest leg, or under
+#: ``adjustable_legs`` the first leg of the candidate search of :func:`repair_chain` whose cell holds
+#: one), ``clamped`` (one leg moved to the nearest bound because no asked cell holds a value inside
+#: the interval), ``left`` (mode ``redraw`` only: the least infeasible draw is kept, still infeasible).
 OUTCOMES = ("feasible", "redraw", "longest_leg", "clamped", "left")
 
 #: Seed component of :func:`chain_generator`, distinct from every other ``*_SEED_OFFSET`` in the
@@ -56,8 +57,9 @@ SAME_POINT_LIMIT_M = 1.0
 
 #: Which legs of a MIXED chain (:func:`mode_class_of`) the repair may change, see
 #: :func:`adjustable_legs_of`: ``all_legs`` (every leg, the rule before this option) or
-#: ``motorised_legs`` (only the car, car passenger and pt legs; walk and bicycle legs keep their
-#: first draw; issue #818, ADR-0267). Every other chain is repaired on all its legs under both rules.
+#: ``motorised_legs`` (only the car, car passenger and pt legs are redrawn; walk and bicycle legs keep
+#: their first draw unless phase two fits one from its own cell, see :func:`repair_chain`; issue #818,
+#: ADR-0267). Every other chain is repaired on all its legs under both rules.
 MIXED_CHAIN_RULES = ("all_legs", "motorised_legs")
 
 _WALK_MODES = frozenset({"walk"})
@@ -173,33 +175,85 @@ def _fixed_legs(n_legs: int, adjustable_legs: Optional[Sequence[int]]) -> Option
     return fixed
 
 
-def _fit_longest_leg(kept_m: np.ndarray, gap_m: float,
-                     draw_leg_within: Callable[[int, float, float], Optional[float]],
-                     fixed: Optional[np.ndarray] = None) -> Tuple[np.ndarray, str]:
-    """Phase two of :func:`repair_chain` on the kept draw; only a leg outside ``fixed`` is fitted."""
+def _clamp_priority(n_legs: int, fixed: Optional[np.ndarray],
+                    clamp_priority: Optional[Sequence[float]]) -> Optional[np.ndarray]:
+    """``clamp_priority`` as an array of one finite number per leg; it needs ``adjustable_legs``."""
+    if clamp_priority is None:
+        return None
     if fixed is None:
-        leg_index = int(np.argmax(kept_m))
-    else:
-        candidates = np.flatnonzero(~fixed)  # in leg order: argmax takes the first of equal maxima
-        leg_index = int(candidates[np.argmax(kept_m[candidates])])
+        raise ValueError("clamp_priority is used only together with adjustable_legs; got it without them")
+    priority = np.asarray(clamp_priority, dtype=float)
+    if priority.shape != (n_legs,) or not np.all(np.isfinite(priority)):
+        raise ValueError(f"clamp_priority must hold one finite number for each of the chain's {n_legs} legs, "
+                         f"got {list(clamp_priority)!r}")
+    return priority
+
+
+def _fit_from_cell(kept_m: np.ndarray, gap_m: float, leg_index: int,
+                   draw_leg_within: Callable[[int, float, float], Optional[float]]
+                   ) -> Tuple[Optional[np.ndarray], float, float]:
+    """Ask the cell of one leg once for a value inside its interval from the other kept legs.
+
+    Returns the repaired lengths (``None`` when the cell holds no admissible value) and the interval.
+    """
     lower_m, upper_m = feasible_interval_m(np.delete(kept_m, leg_index), gap_m)
     value_m = draw_leg_within(leg_index, lower_m, upper_m)
-    repaired = kept_m.copy()
     if value_m is None:
-        repaired[leg_index] = min(max(kept_m[leg_index], lower_m), upper_m)
-        return repaired, "clamped"
+        return None, lower_m, upper_m
     if not lower_m <= value_m <= upper_m:
         raise ValueError(f"draw_leg_within returned {value_m!r} for leg {leg_index}, "
                          f"outside its interval [{lower_m}, {upper_m}]")
+    repaired = kept_m.copy()
     repaired[leg_index] = value_m
-    return repaired, "longest_leg"
+    return repaired, lower_m, upper_m
+
+
+def _clamped(kept_m: np.ndarray, leg_index: int, lower_m: float, upper_m: float) -> np.ndarray:
+    repaired = kept_m.copy()
+    repaired[leg_index] = min(max(kept_m[leg_index], lower_m), upper_m)
+    return repaired
+
+
+def _fit_longest_leg(kept_m: np.ndarray, gap_m: float,
+                     draw_leg_within: Callable[[int, float, float], Optional[float]],
+                     fixed: Optional[np.ndarray] = None,
+                     priority: Optional[np.ndarray] = None) -> Tuple[np.ndarray, str]:
+    """Phase two of :func:`repair_chain` on the kept draw.
+
+    Without ``fixed`` (every leg adjustable): the longest leg is asked once and clamped on a miss.
+    With ``fixed``: every leg is asked once, the adjustable legs first, until one cell holds an
+    admissible value; on no hit the adjustable leg of the highest ``priority`` is clamped.
+    """
+    if fixed is None:
+        leg_index = int(np.argmax(kept_m))  # the first of equal maxima
+        repaired, lower_m, upper_m = _fit_from_cell(kept_m, gap_m, leg_index, draw_leg_within)
+        if repaired is None:
+            return _clamped(kept_m, leg_index, lower_m, upper_m), "clamped"
+        return repaired, "longest_leg"
+
+    n_legs = kept_m.shape[0]
+    # Adjustable legs before the held ones, each group by decreasing kept length, leg order on ties.
+    candidates = sorted(range(n_legs), key=lambda leg: (bool(fixed[leg]), -kept_m[leg], leg))
+    intervals = {}
+    for leg_index in candidates:
+        repaired, lower_m, upper_m = _fit_from_cell(kept_m, gap_m, leg_index, draw_leg_within)
+        if repaired is not None:
+            return repaired, "longest_leg"
+        intervals[leg_index] = (lower_m, upper_m)
+    # No cell holds an admissible value: clamp one adjustable leg. The highest priority (the longest
+    # travel time) first, as the same added length then gives the lowest implied speed; ties go to
+    # the longer kept leg, then to leg order.
+    weights = np.zeros(n_legs) if priority is None else priority
+    leg_index = min(np.flatnonzero(~fixed), key=lambda leg: (-weights[leg], -kept_m[leg], leg))
+    return _clamped(kept_m, int(leg_index), *intervals[leg_index]), "clamped"
 
 
 def repair_chain(first_draw_m: np.ndarray, gap_m: float,
                  draw_all: Callable[[], np.ndarray],
                  draw_leg_within: Optional[Callable[[int, float, float], Optional[float]]],
                  *, mode: str, max_draws: int,
-                 adjustable_legs: Optional[Sequence[int]] = None) -> Tuple[np.ndarray, str]:
+                 adjustable_legs: Optional[Sequence[int]] = None,
+                 clamp_priority: Optional[Sequence[float]] = None) -> Tuple[np.ndarray, str]:
     """Repair one drawn chain; returns ``(leg lengths in m, outcome)`` with an outcome of :data:`OUTCOMES`.
 
     Feasible means :func:`is_feasible` throughout.
@@ -207,7 +261,10 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
     ``adjustable_legs`` (leg indices, see :func:`adjustable_legs_of`) restricts the repair to these
     legs: every redraw still draws all legs (``draw_all`` is unchanged, so a chain's generator
     advances as without the restriction), then the other legs are set back to their first draw;
-    phase two fits the longest ADJUSTABLE leg. ``None`` (the default) adjusts every leg.
+    phase two then follows the candidate search below. ``None`` (the default) adjusts every leg.
+    ``clamp_priority`` (one finite number per leg, only together with ``adjustable_legs``; the
+    stage passes the legs' donor travel times in s) decides which adjustable leg phase two clamps:
+    the highest number. ``None`` treats all legs alike.
 
     Phase one: a feasible ``first_draw_m`` is returned untouched (``feasible``, no draw). Else
     ``draw_all`` is called up to ``max_draws`` times (calls after the first draw); the first
@@ -215,11 +272,21 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
     (the first on a tie, the first draw included). Mode ``redraw`` ends here (``left`` when no draw
     was feasible).
 
-    Phase two (mode ``redraw_then_longest_leg``): the longest leg of the kept draw (first on a tie)
-    is asked ONCE from ``draw_leg_within(leg_index, lower_m, upper_m)`` for a value of its own
-    layer cell inside :func:`feasible_interval_m` of the other legs. A value gives ``longest_leg``;
-    ``None`` (the cell holds none) moves the leg to the nearest interval bound (``clamped``). The
-    result is then feasible. There is no loop in phase two. ``draw_leg_within`` may be ``None`` in mode ``redraw``.
+    Phase two (mode ``redraw_then_longest_leg``) asks ``draw_leg_within(leg_index, lower_m,
+    upper_m)`` for a value of the leg's own layer cell inside :func:`feasible_interval_m` of the
+    other kept legs; ``None`` means the cell holds none (and must take no random number).
+
+    - Without ``adjustable_legs``: the longest leg of the kept draw (first on a tie) is asked ONCE.
+      A value gives ``longest_leg``; ``None`` moves the leg to the nearest interval bound (``clamped``).
+    - With ``adjustable_legs`` (ADR-0267): the legs are asked one after another, each once, the
+      adjustable legs first, each group by decreasing kept length (leg order on ties). The first
+      value sets that leg (``longest_leg``: fitted from the admissible values, possibly on a held
+      walk or bicycle leg) and ends phase two. With no value anywhere the adjustable leg of the
+      highest ``clamp_priority`` (ties: the longer kept leg, then leg order) is moved to the nearest
+      bound of its interval (``clamped``): the same added length gives the lowest implied speed on
+      the leg with the most travel time.
+
+    The result is then feasible. ``draw_leg_within`` may be ``None`` in mode ``redraw``.
 
     Mode ``off`` is not a repair mode: the stage does not call this function for it. The stage uses
     :func:`repair_chain_in_blocks`, which gives the same result faster.
@@ -227,6 +294,7 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
     _require_repair_settings(mode, max_draws)
     first = np.asarray(first_draw_m, dtype=float)
     fixed = _fixed_legs(first.shape[0], adjustable_legs)
+    priority = _clamp_priority(first.shape[0], fixed, clamp_priority)
     best = first
     best_infeasibility = infeasibility_m(first, gap_m)
     if is_feasible(best_infeasibility):
@@ -246,7 +314,7 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
 
     if mode == "redraw":
         return best, "left"
-    return _fit_longest_leg(best, gap_m, draw_leg_within, fixed)
+    return _fit_longest_leg(best, gap_m, draw_leg_within, fixed, priority)
 
 
 def _row_infeasibilities_m(distances_m: np.ndarray, gap_m: float) -> np.ndarray:
@@ -265,7 +333,8 @@ def repair_chain_in_blocks(
         start_redraws: Callable[[], Tuple[np.random.RandomState, Callable[[np.ndarray], np.ndarray]]],
         draw_leg_within: Optional[Callable[[np.random.RandomState, int, float, float], Optional[float]]],
         *, mode: str, max_draws: int,
-        adjustable_legs: Optional[Sequence[int]] = None) -> Tuple[np.ndarray, str]:
+        adjustable_legs: Optional[Sequence[int]] = None,
+        clamp_priority: Optional[Sequence[float]] = None) -> Tuple[np.ndarray, str]:
     """:func:`repair_chain` with the redraws taken in blocks: same bytes, outcome and generator state.
 
     ``start_redraws`` is called once, and only when the first draw is infeasible. It returns the
@@ -273,11 +342,13 @@ def repair_chain_in_blocks(
     column per leg) to a NEW array of leg lengths in m (with ``adjustable_legs`` its other columns
     are overwritten in place). ``RandomState.random_sample`` fills a block row by row, so a row
     holds the numbers a single redraw would take. ``draw_leg_within`` gets the generator first.
-    ``adjustable_legs`` as in :func:`repair_chain`: numbers are drawn for every leg.
+    ``adjustable_legs`` and ``clamp_priority`` as in :func:`repair_chain`: numbers are drawn for
+    every leg, and phase two is the same function on the same kept draw.
     """
     _require_repair_settings(mode, max_draws)
     first = best = np.asarray(first_draw_m, dtype=float)
     fixed = _fixed_legs(first.shape[0], adjustable_legs)
+    priority = _clamp_priority(first.shape[0], fixed, clamp_priority)
     best_infeasibility = infeasibility_m(best, gap_m)
     if is_feasible(best_infeasibility):
         return first_draw_m, "feasible"
@@ -306,7 +377,7 @@ def repair_chain_in_blocks(
 
     if mode == "redraw":
         return best, "left"
-    return _fit_longest_leg(best, gap_m, lambda *interval: draw_leg_within(generator, *interval), fixed)
+    return _fit_longest_leg(best, gap_m, lambda *interval: draw_leg_within(generator, *interval), fixed, priority)
 
 
 def chain_type_of(gap_m: float) -> str:
@@ -342,8 +413,9 @@ def adjustable_legs_of(modes: Sequence[str], mixed_chains: str) -> Optional[Tupl
 
     Under ``motorised_legs`` a ``mixed`` chain (:func:`mode_class_of`) with at least one car, car
     passenger or pt leg gets its motorised leg indices, in leg order: walking and cycling keep their
-    first draw, because a redraw of every leg favours long walk and bicycle legs and phase two could
-    stretch one to the admissible length (issue #818, ADR-0267). A mixed chain without a motorised
+    first draw in the redraws, because a redraw of every leg favours long walk and bicycle legs, and
+    are never clamped, because the old phase two could stretch one to the admissible length (issue
+    #818, ADR-0267); phase two may still fit one from its own cell (:func:`repair_chain`). A mixed chain without a motorised
     leg (a mode outside the known sets) and every other chain get ``None``, the rule ``all_legs``;
     the caller counts the mixed chains without a motorised leg
     (``ChainRepairReport.add_mixed_chain_without_motorised_leg``).
@@ -377,6 +449,9 @@ class ChainRepairReport:
     ``chains_with_unknown_mode`` counts the chains the repair looked at, under either rule, that hold a mode
     outside the known sets (:func:`has_unknown_mode`); under ``motorised_legs`` such a leg is held fixed
     (:func:`adjustable_legs_of`). A value above 0 is worth a look at the mode vocabulary.
+    ``phase_two_on_non_motorised_leg`` counts the chains repaired on their motorised legs whose phase
+    two fitted a held leg (walk, bicycle, or an unknown mode) because no motorised leg's cell held an
+    admissible value (:func:`repair_chain`); they are among ``outcomes["longest_leg"]``.
     """
 
     def __init__(self):
@@ -384,6 +459,7 @@ class ChainRepairReport:
         self._motorised_legs_chains = 0
         self._mixed_without_motorised_leg = 0
         self._unknown_mode_chains = 0
+        self._phase_two_on_non_motorised_leg = 0
         self._outcomes: Counter = Counter()
         self._by_chain_type: Dict[str, Counter] = {key: Counter() for key in CHAIN_TYPES}
         self._by_mode_class: Dict[str, Counter] = {key: Counter() for key in MODE_CLASSES}
@@ -399,6 +475,10 @@ class ChainRepairReport:
     def add_chain_with_unknown_mode(self) -> None:
         """Count one chain with a mode outside the known sets, under either rule."""
         self._unknown_mode_chains += 1
+
+    def add_phase_two_on_non_motorised_leg(self) -> None:
+        """Count one chain whose phase two fitted a held (walk, bicycle or unknown-mode) leg."""
+        self._phase_two_on_non_motorised_leg += 1
 
     def add_chain(self, chain_type: str, mode_class: str, outcome: str, *, motorised_legs_only: bool = False) -> None:
         """Count one chain the repair looked at; an unknown label raises.
@@ -459,6 +539,7 @@ class ChainRepairReport:
             "chains_repaired_on_motorised_legs": self._motorised_legs_chains,
             "mixed_chains_without_motorised_leg": self._mixed_without_motorised_leg,
             "chains_with_unknown_mode": self._unknown_mode_chains,
+            "phase_two_on_non_motorised_leg": self._phase_two_on_non_motorised_leg,
             "by_chain_type": {key: self._counts(value) for key, value in self._by_chain_type.items()},
             "by_mode_class": {key: self._counts(value) for key, value in self._by_mode_class.items()},
             "share_clamped_or_left": self._share_clamped_or_left(self._outcomes),

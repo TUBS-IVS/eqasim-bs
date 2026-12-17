@@ -104,17 +104,18 @@ def test_a_chain_one_millimetre_short_is_still_repaired(repair):
     assert is_feasible(infeasibility_m(out, 0.0)) and not is_feasible(infeasibility_m(short_m, 0.0))
 
 
-def _repair_given_draws_singly(first_m, gap_m, draws, within, adjustable_legs):
+def _repair_given_draws_singly(first_m, gap_m, draws, within, adjustable_legs, clamp_priority=None):
     remaining = iter(draws)
     return repair_chain(first_m, gap_m, lambda: np.array(next(remaining)), within, mode="redraw_then_longest_leg",
-                        max_draws=len(draws), adjustable_legs=adjustable_legs)
+                        max_draws=len(draws), adjustable_legs=adjustable_legs, clamp_priority=clamp_priority)
 
 
-def _repair_given_draws_in_blocks(first_m, gap_m, draws, within, adjustable_legs):
+def _repair_given_draws_in_blocks(first_m, gap_m, draws, within, adjustable_legs, clamp_priority=None):
     def start_redraws():
         return np.random.RandomState(0), lambda uniforms: np.array(draws[:len(uniforms)], dtype=float)
     return repair_chain_in_blocks(first_m, gap_m, start_redraws, lambda _generator, *interval: within(*interval),
-                                  mode="redraw_then_longest_leg", max_draws=len(draws), adjustable_legs=adjustable_legs)
+                                  mode="redraw_then_longest_leg", max_draws=len(draws), adjustable_legs=adjustable_legs,
+                                  clamp_priority=clamp_priority)
 
 
 @pytest.mark.parametrize("repair", [_repair_given_draws_singly, _repair_given_draws_in_blocks],
@@ -129,25 +130,63 @@ def test_redraw_of_the_adjustable_legs_keeps_the_other_legs_at_their_first_draw(
     assert outcome == "redraw" and out.tolist() == [300., 12100.]
 
 
+#: Walk, car, pt back to the same point (legs 0, 1, 2), car and pt adjustable. The redraw keeps the
+#: walk at 9000 m and is less infeasible than the first draw, so phase two starts from
+#: [9000, 600, 650]. Admissible intervals from the other kept legs: pt [8400, 9600], car [8350, 9650],
+#: walk [50, 1250].
+_KEPT_FIRST_M, _KEPT_DRAWS = [9000., 500., 700.], [[100., 600., 650.]]
+_ASK_PT, _ASK_CAR, _ASK_WALK = (2, 8400., 9600.), (1, 8350., 9650.), (0, 50., 1250.)
+
+
 @pytest.mark.parametrize("repair", [_repair_given_draws_singly, _repair_given_draws_in_blocks],
                          ids=["single", "blocks"])
-@pytest.mark.parametrize("first_m,draws,value_m,expected_m,outcome,asked", [
-    # walk, car, pt back to the same point: the redraw [9000, 600, 650] is less infeasible than the
-    # first draw and is kept; phase two fits the pt leg, the longest motorised one, not the walk.
-    ([9000., 500., 700.], [[100., 600., 650.]], 8500., [9000., 600., 8500.], "longest_leg", (2, 8400., 9600.)),
-    # Equally long car and pt legs: the first in leg order is fitted; no value inside -> clamped.
-    ([9000., 700., 700.], [[1., 700., 700.]], None, [9000., 8300., 700.], "clamped", (1, 8300., 9700.)),
-], ids=["longest motorised leg", "first of equal legs"])
-def test_phase_two_fits_the_longest_adjustable_leg(repair, first_m, draws, value_m, expected_m, outcome, asked):
+@pytest.mark.parametrize("first_m,draws,cells,priority,expected_m,outcome,asked", [
+    # The longest motorised leg (pt) has an admissible value: it is fitted, nothing else is asked.
+    (_KEPT_FIRST_M, _KEPT_DRAWS, {2: 8500.}, None, [9000., 600., 8500.], "longest_leg", [_ASK_PT]),
+    # pt has none: the next motorised leg (car) is asked for ITS interval and fitted.
+    (_KEPT_FIRST_M, _KEPT_DRAWS, {1: 9000.}, None, [9000., 9000., 650.], "longest_leg", [_ASK_PT, _ASK_CAR]),
+    # No motorised leg has one: the walk leg is drawn from its own cell, inside its own interval.
+    (_KEPT_FIRST_M, _KEPT_DRAWS, {0: 1200.}, None, [1200., 600., 650.], "longest_leg",
+     [_ASK_PT, _ASK_CAR, _ASK_WALK]),
+    # No leg has one: the motorised leg with the longest travel time (car, 1200 s) is clamped, not
+    # the longest motorised leg (pt) and never the walk, whatever its travel time.
+    (_KEPT_FIRST_M, _KEPT_DRAWS, {}, [5000., 1200., 600.], [9000., 8350., 650.], "clamped",
+     [_ASK_PT, _ASK_CAR, _ASK_WALK]),
+    # Equal travel times: the longer kept leg (pt) is clamped.
+    (_KEPT_FIRST_M, _KEPT_DRAWS, {}, [5000., 900., 900.], [9000., 600., 8400.], "clamped",
+     [_ASK_PT, _ASK_CAR, _ASK_WALK]),
+    # Equally long car and pt legs, no priority: asked and clamped in leg order.
+    ([9000., 700., 700.], [[1., 700., 700.]], {}, None, [9000., 8300., 700.], "clamped",
+     [(1, 8300., 9700.), (2, 8300., 9700.), (0, 0., 1400.)]),
+], ids=["longest motorised leg", "second motorised leg", "walk leg from its own cell", "longest travel time clamped",
+        "equal travel times: longer leg clamped", "first of equal legs"])
+def test_phase_two_tries_the_motorised_legs_then_the_others_and_clamps_by_travel_time(
+        repair, first_m, draws, cells, priority, expected_m, outcome, asked):
     calls = []
 
     def within(leg_index, lower_m, upper_m):
         calls.append((leg_index, lower_m, upper_m))
-        return value_m
+        return cells.get(leg_index)
 
-    out, got = repair(np.array(first_m), 0.0, draws, within, [1, 2])
-    assert got == outcome and out.tolist() == expected_m and calls == [asked]
+    out, got = repair(np.array(first_m), 0.0, draws, within, [1, 2], priority)
+    assert got == outcome and out.tolist() == expected_m and calls == asked
     assert is_feasible(infeasibility_m(out, 0.0))
+
+
+def test_without_adjustable_legs_phase_two_asks_the_longest_leg_once():
+    # The rule before ADR-0267's phase-two change: one leg, one question, then the clamp.
+    calls = []
+    out, outcome = repair_chain(np.array(_KEPT_FIRST_M), 0.0, lambda: np.array([9000., 600., 650.]),
+                                lambda *ask: calls.append(ask), mode="redraw_then_longest_leg", max_draws=1)
+    assert outcome == "clamped" and calls == [_ASK_WALK] and out.tolist() == [1250., 600., 650.]
+
+
+@pytest.mark.parametrize("adjustable_legs,clamp_priority", [(None, [1., 2.]), ([1], [1.]), ([1], [1., np.nan])],
+                         ids=["without adjustable legs", "one number short", "not finite"])
+def test_a_clamp_priority_that_does_not_fit_the_chain_raises(adjustable_legs, clamp_priority):
+    with pytest.raises(ValueError, match="clamp_priority"):
+        repair_chain(np.array([100., 100.]), 5000., lambda: np.array([1., 1.]), None, mode="redraw_then_longest_leg",
+                     max_draws=1, adjustable_legs=adjustable_legs, clamp_priority=clamp_priority)
 
 
 @pytest.mark.parametrize("adjustable_legs", [[], [2], [-1]], ids=["none", "beyond the last leg", "negative"])
@@ -238,6 +277,7 @@ def test_empty_report_has_zero_counts_and_no_quantiles():
     out = ChainRepairReport().as_dict()
     assert out["chains"] == 0 and out["share_clamped_or_left"] == 0.0 and out["changed_legs"] == {}
     assert out["mixed_chains_without_motorised_leg"] == 0 and out["chains_with_unknown_mode"] == 0
+    assert out["phase_two_on_non_motorised_leg"] == 0
 
 
 def test_report_counts_mixed_chains_without_a_motorised_leg_apart():

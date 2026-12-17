@@ -165,7 +165,10 @@ def _repaired_distances(problem, legs, distance_purposes, first_draw_m, gap_m, d
     generator and without counters, so neither the shared stream nor ``subtype_stats`` moves.
     ``limits_m``: straight-line metres per mode beyond which the plan check counts a leg.
     ``settings.mixed_chains`` decides which legs of a mixed chain the repair may change
-    (``chain_repair.adjustable_legs_of``).
+    (``chain_repair.adjustable_legs_of``). With adjustable legs the legs' donor travel times are the
+    clamp priority of phase two, and a phase-two value on a held leg is counted
+    (``ChainRepairReport.add_phase_two_on_non_motorised_leg``): the first value ``draw_leg_within``
+    returns ends phase two, so that leg is the one fitted.
     """
     region_type = problem.get("region_type")
     modes = [leg["mode"] for leg in legs]
@@ -181,16 +184,27 @@ def _repaired_distances(problem, legs, distance_purposes, first_draw_m, gap_m, d
                 _chain_distances_of(distributions, modes, [leg["travel_time"] for leg in legs], distance_purposes,
                                     leisure_correction_factor, region_type))
 
+    fitted_legs = []
+
     def draw_leg_within(generator, leg_index, lower_m, upper_m):
         leg = legs[leg_index]
-        return _sample_leg_distance_within(
+        value_m = _sample_leg_distance_within(
             distributions, leg["mode"], leg["travel_time"], distance_purposes[leg_index], leisure_correction_factor,
             generator, lower_m, upper_m, region_type)
+        if value_m is not None:
+            fitted_legs.append(leg_index)
+        return value_m
 
+    # A leg without a finite travel time ranks like one of 0 s, last for the clamp: the stage reports
+    # such legs apart (``n_without_travel_time``) because their implied speed cannot be rated.
+    clamp_priority = (None if adjustable_legs is None
+                      else [leg["travel_time"] if math.isfinite(leg["travel_time"]) else 0.0 for leg in legs])
     repaired_m, outcome = repair_chain_in_blocks(np.array(first_draw_m), gap_m, start_redraws, draw_leg_within,
                                                  mode=settings.mode, max_draws=settings.max_draws,
-                                                 adjustable_legs=adjustable_legs)
+                                                 adjustable_legs=adjustable_legs, clamp_priority=clamp_priority)
     report.add_chain(chain_type_of(gap_m), mode_class, outcome, motorised_legs_only=adjustable_legs is not None)
+    if adjustable_legs is not None and fitted_legs and fitted_legs[0] not in adjustable_legs:
+        report.add_phase_two_on_non_motorised_leg()
     final_m = [float(distance_m) for distance_m in repaired_m]
     for leg, first_m, distance_m in zip(legs, first_draw_m, final_m):
         if distance_m == first_m:
