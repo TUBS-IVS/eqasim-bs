@@ -32,7 +32,8 @@ from .activity_types import (
     OTHER_SUBTYPE_ACTIVITIES,
 )
 from .chain_repair import (
-    ChainRepairReport, ChainRepairSettings, chain_generator, chain_type_of, mode_class_of, repair_chain_in_blocks,
+    ChainRepairReport, ChainRepairSettings, adjustable_legs_of, chain_generator, chain_type_of, mode_class_of,
+    repair_chain_in_blocks,
 )
 from .distance_sampling import (
     _carries_region_factors, _chain_distances_of, _purpose_in_distributions, _sample_leg_distance,
@@ -162,9 +163,13 @@ def _repaired_distances(problem, legs, distance_purposes, first_draw_m, gap_m, d
     repeats that draw (same purpose, mode, travel time and region type) on the chain's own
     generator and without counters, so neither the shared stream nor ``subtype_stats`` moves.
     ``limits_m``: straight-line metres per mode beyond which the plan check counts a leg.
+    ``settings.mixed_chains`` decides which legs of a mixed chain the repair may change
+    (``chain_repair.adjustable_legs_of``).
     """
     region_type = problem.get("region_type")
     modes = [leg["mode"] for leg in legs]
+    mode_class = mode_class_of(modes)
+    adjustable_legs = adjustable_legs_of(modes, settings.mixed_chains)
 
     def start_redraws():
         return (chain_generator(settings.random_seed, problem["person_id"], problem["activity_index"]),
@@ -178,8 +183,9 @@ def _repaired_distances(problem, legs, distance_purposes, first_draw_m, gap_m, d
             generator, lower_m, upper_m, region_type)
 
     repaired_m, outcome = repair_chain_in_blocks(np.array(first_draw_m), gap_m, start_redraws, draw_leg_within,
-                                                 mode=settings.mode, max_draws=settings.max_draws)
-    report.add_chain(chain_type_of(gap_m), mode_class_of(modes), outcome)
+                                                 mode=settings.mode, max_draws=settings.max_draws,
+                                                 adjustable_legs=adjustable_legs)
+    report.add_chain(chain_type_of(gap_m), mode_class, outcome, motorised_legs_only=adjustable_legs is not None)
     final_m = [float(distance_m) for distance_m in repaired_m]
     for leg, first_m, distance_m in zip(legs, first_draw_m, final_m):
         if distance_m == first_m:

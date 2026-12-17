@@ -526,9 +526,15 @@ DEFAULT_CHAIN_REPAIR_MAX_DRAWS = 1000
 KEY_CHAIN_REPAIR_WARN_SHARE = "secondary_chain_repair_warn_share"
 DEFAULT_CHAIN_REPAIR_WARN_SHARE = 0.05
 CHAIN_REPAIR_MIN_CLASS_CHAINS = 100
+#: Which legs of a mixed chain (motorised and non-motorised legs) the repair may change, one of
+#: ``chain_repair.MIXED_CHAIN_RULES``: ``all_legs`` (every leg, the rule before this key) or
+#: ``motorised_legs`` (car, car passenger and pt legs only; walk and bicycle legs keep their first
+#: draw). Owner decision of 17 December 2026 on issue #818, ADR-0263.
+KEY_CHAIN_REPAIR_MIXED_CHAINS = "secondary_chain_repair_mixed_chains"
+DEFAULT_CHAIN_REPAIR_MIXED_CHAINS = "motorised_legs"
 
 
-def _chain_repair_settings(mode, max_draws, random_seed) -> ChainRepairSettings:
+def _chain_repair_settings(mode, max_draws, random_seed, mixed_chains) -> ChainRepairSettings:
     """The validated settings of the chain repair; an invalid value raises and names its config key."""
     if mode not in chain_repair.MODES:
         hint = ' (YAML reads an unquoted off as false: write "off")' if mode is False else ""
@@ -537,7 +543,11 @@ def _chain_repair_settings(mode, max_draws, random_seed) -> ChainRepairSettings:
     if int(max_draws) != max_draws or max_draws < 1:
         raise ValueError(f"[braunschweig.secondary_chainsolvers] {KEY_CHAIN_REPAIR_MAX_DRAWS} must be a whole "
                          f"number of at least 1, got {max_draws!r}")
-    return ChainRepairSettings(mode=mode, max_draws=int(max_draws), random_seed=random_seed)
+    if mixed_chains not in chain_repair.MIXED_CHAIN_RULES:
+        raise ValueError(f"[braunschweig.secondary_chainsolvers] {KEY_CHAIN_REPAIR_MIXED_CHAINS} must be one of "
+                         f"{chain_repair.MIXED_CHAIN_RULES}, got {mixed_chains!r}")
+    return ChainRepairSettings(mode=mode, max_draws=int(max_draws), random_seed=random_seed,
+                               mixed_chains=mixed_chains)
 
 
 # ---------------------------------------------------------------------------
@@ -669,7 +679,9 @@ def configure(context):
     # stage report.
     from braunschweig.matsim.simulation import plan_check_limits
     _chain_repair_settings(context.config(KEY_CHAIN_REPAIR, DEFAULT_CHAIN_REPAIR),
-                           context.config(KEY_CHAIN_REPAIR_MAX_DRAWS, DEFAULT_CHAIN_REPAIR_MAX_DRAWS), random_seed=None)
+                           context.config(KEY_CHAIN_REPAIR_MAX_DRAWS, DEFAULT_CHAIN_REPAIR_MAX_DRAWS), random_seed=None,
+                           mixed_chains=context.config(KEY_CHAIN_REPAIR_MIXED_CHAINS,
+                                                       DEFAULT_CHAIN_REPAIR_MIXED_CHAINS))
     chain_repair_warn_share = context.config(KEY_CHAIN_REPAIR_WARN_SHARE, DEFAULT_CHAIN_REPAIR_WARN_SHARE)
     if not 0.0 <= float(chain_repair_warn_share) <= 1.0:
         raise ValueError(f"[braunschweig.secondary_chainsolvers] {KEY_CHAIN_REPAIR_WARN_SHARE} must be a share in "
@@ -1451,10 +1463,11 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     ``report`` holds every placement pass of the run, so this runs once per stage run (or tool run).
     One line gives the outcomes overall, one per breakdown (chain type, mode class) theirs. Chains
     clamped or left above ``warn_share`` are a WARNING, overall and per mode class of at least
-    ``CHAIN_REPAIR_MIN_CLASS_CHAINS`` chains. Mode ``off`` has no report: the block names the
-    settings only and nothing is logged.
+    ``CHAIN_REPAIR_MIN_CLASS_CHAINS`` chains. One line gives the chains repaired on their motorised
+    legs only (``secondary_chain_repair_mixed_chains``). Mode ``off`` has no report: the block
+    names the settings only and nothing is logged.
     """
-    block = {"mode": settings.mode, "max_draws": settings.max_draws}
+    block = {"mode": settings.mode, "max_draws": settings.max_draws, "mixed_chains": settings.mixed_chains}
     if report is None:
         return block
     block.update(report.as_dict())
@@ -1469,6 +1482,9 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     print(f"{tag} {prefix}chain repair ({settings.mode}, up to {settings.max_draws:,} redraws): "
           f"{counts_text(block['outcomes'])}; clamped or left {block['share_clamped_or_left']:.2%}; "
           f"{block['direct_round_trips']:,} direct round trips are not repaired.", flush=True)
+    print(f"{tag} chain repair of mixed chains ({settings.mixed_chains}): "
+          f"{block['chains_repaired_on_motorised_legs']:,} infeasible chains were repaired on their motorised legs "
+          "only, their walk and bicycle legs kept as first drawn.", flush=True)
     for label, breakdown in (("chain type", "by_chain_type"), ("mode class", "by_mode_class")):
         print(f"{tag} chain repair by {label}: "
               + "; ".join(f"{name}: {counts_text(counts)}" for name, counts in block[breakdown].items()), flush=True)
@@ -1943,7 +1959,8 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
     leisure_corr = float(context.config("leisure_correction_factor"))
 
     chain_repair_settings = _chain_repair_settings(
-        context.config(KEY_CHAIN_REPAIR), context.config(KEY_CHAIN_REPAIR_MAX_DRAWS), random_seed)
+        context.config(KEY_CHAIN_REPAIR), context.config(KEY_CHAIN_REPAIR_MAX_DRAWS), random_seed,
+        context.config(KEY_CHAIN_REPAIR_MIXED_CHAINS))
     chain_repair_report = chain_repair_limits_m = None
     if chain_repair_settings.mode != "off":
         from braunschweig.matsim.simulation import plan_check_limits

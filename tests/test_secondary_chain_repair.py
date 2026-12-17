@@ -9,6 +9,7 @@ import pytest
 from braunschweig.synthesis.locations.secondary_chainsolvers.chain_repair import (
     ChainRepairReport,
     ChainRepairSettings,
+    adjustable_legs_of,
     chain_generator,
     chain_type_of,
     feasible_interval_m,
@@ -102,6 +103,71 @@ def test_a_chain_one_millimetre_short_is_still_repaired(repair):
     assert is_feasible(infeasibility_m(out, 0.0)) and not is_feasible(infeasibility_m(short_m, 0.0))
 
 
+def _repair_given_draws_singly(first_m, gap_m, draws, within, adjustable_legs):
+    remaining = iter(draws)
+    return repair_chain(first_m, gap_m, lambda: np.array(next(remaining)), within, mode="redraw_then_longest_leg",
+                        max_draws=len(draws), adjustable_legs=adjustable_legs)
+
+
+def _repair_given_draws_in_blocks(first_m, gap_m, draws, within, adjustable_legs):
+    def start_redraws():
+        return np.random.RandomState(0), lambda uniforms: np.array(draws[:len(uniforms)], dtype=float)
+    return repair_chain_in_blocks(first_m, gap_m, start_redraws, lambda _generator, *interval: within(*interval),
+                                  mode="redraw_then_longest_leg", max_draws=len(draws), adjustable_legs=adjustable_legs)
+
+
+@pytest.mark.parametrize("repair", [_repair_given_draws_singly, _repair_given_draws_in_blocks],
+                         ids=["single", "blocks"])
+def test_redraw_of_the_adjustable_legs_keeps_the_other_legs_at_their_first_draw(repair):
+    # 300 m on foot, then by car; the ends are 12 km apart. All legs: the first redraw closes the
+    # chain with an 11 km walk. Car leg only: the walk stays 300 m, the second redraw closes it.
+    first_m, draws = np.array([300., 20000.]), [[11000., 1500.], [9000., 12100.]]
+    out, outcome = repair(first_m, 12000., draws, None, None)
+    assert outcome == "redraw" and out.tolist() == [11000., 1500.]
+    out, outcome = repair(first_m, 12000., draws, None, [1])
+    assert outcome == "redraw" and out.tolist() == [300., 12100.]
+
+
+@pytest.mark.parametrize("repair", [_repair_given_draws_singly, _repair_given_draws_in_blocks],
+                         ids=["single", "blocks"])
+@pytest.mark.parametrize("first_m,draws,value_m,expected_m,outcome,asked", [
+    # walk, car, pt back to the same point: the redraw [9000, 600, 650] is less infeasible than the
+    # first draw and is kept; phase two fits the pt leg, the longest motorised one, not the walk.
+    ([9000., 500., 700.], [[100., 600., 650.]], 8500., [9000., 600., 8500.], "longest_leg", (2, 8400., 9600.)),
+    # Equally long car and pt legs: the first in leg order is fitted; no value inside -> clamped.
+    ([9000., 700., 700.], [[1., 700., 700.]], None, [9000., 8300., 700.], "clamped", (1, 8300., 9700.)),
+], ids=["longest motorised leg", "first of equal legs"])
+def test_phase_two_fits_the_longest_adjustable_leg(repair, first_m, draws, value_m, expected_m, outcome, asked):
+    calls = []
+
+    def within(leg_index, lower_m, upper_m):
+        calls.append((leg_index, lower_m, upper_m))
+        return value_m
+
+    out, got = repair(np.array(first_m), 0.0, draws, within, [1, 2])
+    assert got == outcome and out.tolist() == expected_m and calls == [asked]
+    assert is_feasible(infeasibility_m(out, 0.0))
+
+
+@pytest.mark.parametrize("adjustable_legs", [[], [2], [-1]], ids=["none", "beyond the last leg", "negative"])
+def test_adjustable_legs_outside_the_chain_raise(adjustable_legs):
+    with pytest.raises(ValueError, match="adjustable_legs"):
+        repair_chain(np.array([100., 100.]), 5000., lambda: np.array([1., 1.]), None, mode="redraw", max_draws=1,
+                     adjustable_legs=adjustable_legs)
+
+
+@pytest.mark.parametrize("modes,rule,expected", [
+    (["walk", "car"], "motorised_legs", (1,)),
+    (["walk", "car", "bicycle", "pt", "car_passenger", "bike"], "motorised_legs", (1, 3, 4)),
+    (["walk", "car"], "all_legs", None),
+    (["car", "pt"], "motorised_legs", None),       # not mixed: every leg moves, as today
+    (["walk", "bicycle"], "motorised_legs", None),
+    (["walk", "taxi"], "motorised_legs", None),    # mixed without a motorised leg: today's rule
+], ids=["walk and car", "every mode", "all legs", "motorised", "non-motorised", "mixed without motorised"])
+def test_adjustable_legs_are_the_motorised_legs_of_a_mixed_chain_only(modes, rule, expected):
+    assert adjustable_legs_of(modes, rule) == expected
+
+
 def test_interval_keeps_the_second_longest_leg_feasible():
     assert feasible_interval_m(np.array([4000., 1000.]), 0.0) == (3000., 5000.)
 
@@ -120,9 +186,14 @@ def test_chain_generator_is_stable_across_id_types_and_distinct_per_chain():
 
 
 def test_settings_reject_an_unknown_mode_and_zero_draws():
-    for kwargs in (dict(mode="always", max_draws=10), dict(mode="redraw", max_draws=0)):
+    for kwargs in (dict(mode="always", max_draws=10), dict(mode="redraw", max_draws=0),
+                   dict(mode="redraw", max_draws=10, mixed_chains="walk_legs")):
         with pytest.raises(ValueError):
             ChainRepairSettings(random_seed=1, **kwargs)
+    with pytest.raises(ValueError):
+        adjustable_legs_of(["walk", "car"], "walk_legs")
+    # Callers that do not name the rule keep the rule of the build before it (issue #818).
+    assert ChainRepairSettings("redraw", 10, 1).mixed_chains == "all_legs"
 
 
 def test_mode_class_and_chain_type():
