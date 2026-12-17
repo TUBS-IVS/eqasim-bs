@@ -1,0 +1,148 @@
+id: secondary-chain-repair-2026-12-16
+date: '2026-12-17'
+repository:
+  commit: e127fa24c6b583f40ae32ec730f588e681795045
+  branch: fix/i818-chain-repair
+  notes: >-
+    The replay of the tables below ran on e127fa24c (the part branch after the merge of the feasibility tolerance), base
+    arm on de803479e (origin/main before Part 1). A first run on d73d396c4 (16 December 2026) passed every check except
+    "chains feasible at the first draw stay unchanged", which failed for 88 chains: same-point chains of 3 to 5 legs whose
+    longest leg equals the sum of the others carried a rounding remainder of about 1e-12 m, counted as infeasible and were
+    redrawn. The code was changed (a chain is feasible up to FEASIBILITY_TOLERANCE_M = 1e-6 m, d92a853e7, merged as
+    e127fa24c); the criterion was not moved. The tables of that first run are not committed. A first start of the second
+    run on 16 December was killed by the server at logout before the arms began and produced nothing.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - prod100_i748_joint_20261211b/run.yml
+  notes: >-
+    Source run's merged configuration, seed 1234, carla_sample, log transform and pot weight 1.0. Settings of the repair arms
+    (arm_*.json): secondary_chain_repair off, redraw or redraw_then_longest_leg; secondary_chain_repair_max_draws 1000;
+    secondary_chain_repair_warn_share 0.05. The scorer of the archived run is used unchanged (arm_*.json, key scorer); it is
+    the scorer of the replay, not a production claim.
+sampling:
+  rate: 1.0
+  scope: >-
+    First placement pass only, one seed. 321,678 bounded chains with 936,980 legs, besides 530,047 direct round trips, which
+    are feasible by construction and not repaired. The three arms share plans, first draws and the solver seed.
+pipeline:
+  targets: []
+  notes: >-
+    Offline replay with the distance layers rebuilt by the code under test, no new population, no MATSim run. Script
+    docs/runs/artifacts/secondary-chain-repair-2026-12-16/replay.py; the arms ran on the project server in one session, 20
+    workers, in a private scratch folder outside every checkout. Server tests on e127fa24c: 249 passed, solver-dependent tests
+    included (the workstation's chainsolvers is older than the pin and skips them).
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    Every criterion of the design spec (section 6.1) is met, so redraw_then_longest_leg stays the default. One seed, one
+    placement pass: the figures carry no sampling error and say nothing about MATSim results. Agreement with MiD W12 and SrV
+    2023 is a comparison with committed references, not a validation of the repaired lengths.
+source: >-
+  prod100_i748_joint_20261211b cache and its reporting-day trips; committed mid2023_W12_triplength_by_purpose.csv and
+  srv2023_secondary_destination_shares.csv.
+environment: Linux project server, eqasim Python 3.10.
+validation:
+- metric: "Criterion 1: off against the state before Part 1"
+  reference: Plan distances, activities and solver seed of origin/main before Part 1 (arm base of the script)
+  result: Met. seed_equal_base, distances_equal_base and activities_equal_base are True for off (arms.csv).
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/arms.csv
+- metric: "Criterion 2: chains feasible at the first draw"
+  reference: Identical distances in all three arms
+  result: >-
+    Met. feasible_chains_unchanged is True in all three arms. 118,242 of 321,678 chains are feasible at the first draw
+    (repair_outcomes.csv); 203,436 are not.
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/arms.csv
+- metric: "Criterion 3: chains left infeasible"
+  reference: 0 with redraw_then_longest_leg
+  result: >-
+    Met. n_infeasible_beyond_tolerance is 0 for the hybrid, 12,913 for redraw (4.0% of the chains, 8.3% of those between
+    different ends) and 203,436 for off.
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/arms.csv
+- metric: "Criterion 4: W12 trip-length EMD, shop, leisure, other"
+  reference: redraw_then_longest_leg not above off (mid2023_W12_triplength_by_purpose.csv)
+  result: >-
+    Met. off to hybrid: shop 0.02613 to 0.01434, leisure 0.02390 to 0.02033, other 0.03320 to 0.02795; escort (no criterion)
+    0.04801 to 0.03912.
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/arms.csv
+- metric: "Criterion 5: walk legs of chains"
+  reference: >-
+    Mean gap between placed and desired length not above off; share of placed walk legs beyond the plan-check limit (5,000 m)
+    not above off
+  result: >-
+    Met. Mean gap of 225,401 walk legs 1.498 km (off) to 0.289 km (hybrid; redraw 0.438 km). Placed beyond the limit 13.73%
+    to 7.65% (30,950 to 17,240 legs; redraw 8.12%).
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/legs_by_mode.csv
+- metric: "Criterion 6: clamped chains"
+  reference: Share reported overall and by class; overall above 5% stops Part 1
+  result: >-
+    Met. Overall 9,439 of 321,678 chains clamped (2.93%). By class (clamped of all): walk 2,847 of 41,956 (6.79%),
+    non-motorised 1,497 of 36,690 (4.08%), motorised 3,131 of 168,049 (1.86%), mixed 1,964 of 74,983 (2.62%); same point 9
+    of 166,680 (0.005%), different ends 9,430 of 154,998 (6.08%). The walk class and the chains between different ends lie
+    above 5%; the stop rule is on the overall share only, and the stage warns for them. Hybrid outcomes overall: 190,523
+    repaired by redraw, 3,474 by the longest leg, 9,439 clamped, 0 left.
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/repair_outcomes.csv
+- metric: "Decision"
+  reference: All rows met, the hybrid stays the default; redraw is never adopted by rule
+  result: Met. secondary_chain_repair stays redraw_then_longest_leg (ADR-0263).
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/arms.csv
+- metric: Hybrid against redraw (reported, no criterion)
+  reference: arms.csv, legs_by_mode.csv
+  result: >-
+    W12 EMD hybrid against redraw: shop 0.01434 against 0.01454, leisure 0.02033 against 0.01976 (the hybrid is worse),
+    other 0.02795 against 0.02805, escort 0.03912 against 0.03947. The hybrid leaves no infeasible chain (redraw 12,913) and
+    its walk gap is smaller (0.289 against 0.438 km).
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/arms.csv
+- metric: Trips that leave the home municipality against SrV 2023 (reported, no criterion)
+  reference: srv2023_secondary_destination_shares.csv, 48 comparable cells (six activity groups, each overall and for seven districts)
+  result: >-
+    The hybrid lies closer to SrV than off in 46 of 48 cells (redraw 46, hybrid closer than redraw in 44). It moves away in
+    non-daily shopping of 03157 (difference to SrV 0.005 to 0.042, SrV standard error 0.043) and of 03158 (0.054 to 0.098, SrV
+    standard error 0.069). Absolute differences of the leave shares.
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/leave_home_vs_srv.csv
+- metric: Added plan-build time (reported, no criterion)
+  reference: arms.csv, plan_build_seconds
+  result: >-
+    126.7 s (off), 288.8 s (redraw), 292.1 s (hybrid): 165.3 s more than off for the first placement pass. The solver time
+    of the same arms was 307.4, 260.2 and 249.7 s. One run on a shared server, not a benchmark.
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/arms.csv
+- metric: Walk legs whose desired length exceeds the plan-check limit after the repair (open limit, reported, no criterion)
+  reference: legs_by_mode.csv, share_desired_beyond_plan_check_limit; changed_legs.csv
+  result: >-
+    LIMITATION, not solved. The share of walk legs of chains whose DESIRED length lies beyond 5,000 m rises from 3.55% (off)
+    to 6.96% (hybrid; redraw 6.79%). For all legs the share rises from 0.91% to 1.74%, for bicycle legs (limit 30,000 m)
+    from 0.48% to 0.56%. Of the 12,709 walk legs that the hybrid changed and whose desired length lies beyond the limit,
+    9,619 are in chains between two different fixed ends and 3,090 in chains that return to their start point (same_point);
+    for bicycle legs 474 and 41 of 515 (changed_legs.csv, column n_desired_beyond_plan_check_limit; counts cover the legs
+    the repair changed, not all legs). The two groups have different causes. In same-point chains the ends coincide, so the
+    long desired lengths come from the distance layer's own tail (before any repair, off / all_legs / chains / walk in
+    legs_by_mode.csv: 3.55%) and, in mixed chains, from the walk leg that bridges the difference of the motorised legs; that
+    part stays with this programme (secondary destinations, #818). Between different ends a feasible chain with far ends
+    needs long legs and the solver follows the anchors; the outputs do not split that group by the kind of fixed end, so it
+    mixes work ends (#359) and education ends (#279).
+    The count between different ends is an UPPER BOUND for what the fixed ends cause: only there can the distance between the
+    two ends be the cause, but the layer tail and the bridging walk leg act there too. Share of changed walk legs with a desired
+    length beyond the limit (changed_legs.csv): different ends 18.80% (walk-only chains 22.20%, mixed 13.76%, other
+    non-motorised 17.49%); same point 4.32% (walk-only 1.51%, mixed 6.54%, other non-motorised 3.95%).
+  artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/changed_legs.csv
+artifacts:
+- docs/runs/artifacts/secondary-chain-repair-2026-12-16/replay.py
+- docs/runs/artifacts/secondary-chain-repair-2026-12-16/arms.csv
+- docs/runs/artifacts/secondary-chain-repair-2026-12-16/repair_outcomes.csv
+- docs/runs/artifacts/secondary-chain-repair-2026-12-16/chains_by_type_and_mode_class.csv
+- docs/runs/artifacts/secondary-chain-repair-2026-12-16/legs_by_mode.csv
+- docs/runs/artifacts/secondary-chain-repair-2026-12-16/changed_legs.csv
+- docs/runs/artifacts/secondary-chain-repair-2026-12-16/leave_home_vs_srv.csv
+- docs/runs/artifacts/secondary-chain-repair-2026-12-16/arm_off.json
+- docs/runs/artifacts/secondary-chain-repair-2026-12-16/arm_redraw.json
+- docs/runs/artifacts/secondary-chain-repair-2026-12-16/arm_redraw_then_longest_leg.json
+issues:
+- '#818'
+- '#359'
+- '#279'
+decisions:
+- ADR-0263
+- ADR-0260
+- ADR-0026
