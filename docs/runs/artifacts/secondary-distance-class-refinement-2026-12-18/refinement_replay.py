@@ -20,9 +20,14 @@ limit, and the settings, tree commit and wrapper hash that make a stale arm dete
 Limits, stated once: the replay builds the first placement pass only; the first draws the replay compares with
 (``base.pkl``) are those of the code before the chain repair, so for the arm ``on`` the replay's own columns
 ``first_draw_km`` and ``infeasible_first`` and its checks ``feasible_chains_unchanged`` and ``distances_equal_base``
-describe the old layers; no criterion uses them. The plan builder's seed after the build depends on how many
-redraws the repair made, so the arm ``on`` solves with another solver seed than the arm ``off``: the difference of
-the two arms contains that seed noise (its size is the solver-seed spread of the manifest of PR 823).
+describe the old layers; no criterion uses them.
+
+Premise of the measurement, asserted by ``check``: both arms solve with the same solver seed. The chain repair draws
+from its own per-chain generator (ADR-0263), not from the plan builder's shared stream, and the class refinement
+changes the values of the layer cells, not the number of random numbers drawn per leg (one per leg). The shared
+stream after the build, and with it the solver seed, are therefore equal in ``off`` and ``on``. A difference would
+put solver noise into the on-off difference (the solver-seed spread of the W12 distance in the manifest of PR 823 is
+larger than the W12 guard), so ``check`` fails the arm check instead of absorbing it.
 """
 import argparse
 import hashlib
@@ -203,8 +208,13 @@ def arm_problems(off, on):
         problems.append("on: no class was refined (class_refinement.refined = %r): the key had no effect" % _refined(on))
     if _refined(off) != 0:
         problems.append("off: %r refined classes, the key is off" % _refined(off))
-    if (off.get("checks") or {}).get("seed_equal_base") is not True:
-        problems.append("off: checks.seed_equal_base is not true")
+    for name, arm in (("off", off), ("on", on)):
+        if (arm.get("checks") or {}).get("seed_equal_base") is not True:
+            problems.append("%s: checks.seed_equal_base is not true (the plan builder's seed is not that of the base "
+                            "run: a premise of the measurement is broken)" % name)
+    if off.get("solver_seed") is None or off.get("solver_seed") != on.get("solver_seed"):
+        problems.append("solver seed differs: off %r, on %r (the arms must solve with the same seed: a premise of the "
+                        "measurement is broken, investigate it)" % (off.get("solver_seed"), on.get("solver_seed")))
     return problems
 
 

@@ -34,7 +34,7 @@ def _arm(name):
     modes = {"walk": 5000, "bicycle": 4000, "car": 1500, "car_passenger": 300, "pt": 200}
     return {
         "arm": "redraw_then_longest_leg", "refinement_arm": name, "tree_commit": COMMIT, "tree_dirty": False,
-        "wrapper_sha256": "abc", "n_plan_builds": 1,
+        "wrapper_sha256": "abc", "n_plan_builds": 1, "solver_seed": 123456,
         "settings": {"secondary_distance_class_refinement": name == "on",
                      "secondary_chain_repair": "redraw_then_longest_leg",
                      "secondary_chain_repair_mixed_chains": "motorised_legs",
@@ -206,6 +206,19 @@ def test_stale_or_mislabelled_arms_are_refused(wrapper, mutate, fragment):
     mutate(off, on)
     problems = wrapper.arm_problems(off, on)
     assert any(fragment in problem for problem in problems), problems
+
+
+def test_a_different_solver_seed_or_a_seed_not_equal_to_the_base_fails_the_arm_check(wrapper, tmp_path, capsys):
+    off, on = _arm("off"), _arm("on")
+    on["solver_seed"] = 123457
+    problems = wrapper.arm_problems(off, on)
+    assert any("123456" in p and "123457" in p for p in problems), problems  # the message names both seeds
+    code = _run_check(wrapper, tmp_path, off, on, copy.deepcopy(off), _placed(), _placed(), _placed())
+    assert code != 0 and "ARM CHECK FAILED" in capsys.readouterr().out
+    unequal = _arm("on")
+    unequal["checks"]["seed_equal_base"] = False
+    assert any("on: checks.seed_equal_base" in p for p in wrapper.arm_problems(off, unequal))
+    assert wrapper.arm_problems(off, _arm("on")) == []
 
 
 def test_the_key_values_and_the_other_settings_of_the_arms_are_asserted(wrapper):
