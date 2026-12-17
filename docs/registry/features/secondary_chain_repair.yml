@@ -7,7 +7,9 @@ description: >-
   bounded chain that is infeasible at the first draw, except the direct round trip. Phase one redraws all legs of the chain
   (up to secondary_chain_repair_max_draws times, own generator per chain); phase two draws the longest leg once from the
   values of its own layer cell that make the chain feasible, or sets it to the nearest bound. The mode redraw stops after
-  phase one and exists for comparison. Method, rejected options and limits are in ADR-0263.
+  phase one and exists for comparison. In a mixed chain (motorised legs next to walk or bicycle legs) both phases change the
+  motorised legs only while secondary_chain_repair_mixed_chains is motorised_legs (default; all_legs is the OFF value, the
+  rule before ADR-0267). Method, rejected options and limits are in ADR-0263 and ADR-0267.
 stages:
 - synthesis.population.spatial.secondary.locations
 pipelines:
@@ -19,6 +21,7 @@ production:
   enabled: true
   flags:
   - secondary_chain_repair
+  - secondary_chain_repair_mixed_chains
 introduced:
   issue: '#818'
   pr: null
@@ -56,6 +59,7 @@ validation:
   state: measured_vs_reference
   runs:
   - secondary-chain-repair-2026-12-16
+  - secondary-chain-repair-mixed-chains-2026-12-17
   metric: W12 trip-length EMD per purpose and trips leaving the home municipality against SrV 2023, on a replay of the archived 100 % run.
   note: >-
     Figures and the criteria table are in the run manifest only. A replay of the first placement pass with one seed, no
@@ -67,6 +71,6 @@ assessment:
   pending_reason: No owner verdict on the replay yet; the criteria of the design spec were fixed before the run.
   source: ADR-0263
 notes: >-
-  The key secondary_chain_repair (off, redraw, redraw_then_longest_leg; default redraw_then_longest_leg) and its two
-  companions are declared in configure() of the stage, so toggling them recomputes the secondary location stage. No
-  PopulationSim stage changes.
+  The key secondary_chain_repair (off, redraw, redraw_then_longest_leg; default redraw_then_longest_leg) and its three
+  companions (max_draws, warn_share, mixed_chains with motorised_legs or all_legs, ADR-0267) are declared in configure() of the
+  stage, so toggling them recomputes the secondary location stage. No PopulationSim stage changes.

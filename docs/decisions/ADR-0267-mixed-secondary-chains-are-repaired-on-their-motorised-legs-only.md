@@ -1,0 +1,81 @@
+# ADR-0267 · 2026-12-17 · Mixed secondary chains are repaired on their motorised legs only
+
+- **Status:** active
+- **Who decided what:** the programme owner chose the variant "strict" on 17 December 2026 ("Streng bauen") after seeing the
+  table of the four measured arms. The measurement plan, with its guards and its gain rule, was fixed before the prototype
+  ran. The code and this record were written by Claude (issue #818). It amends [ADR-0263](ADR-0263-secondary-chains-are-repaired-until-their-ends-connect.md)
+  for one chain class.
+
+## Context
+
+[ADR-0263](ADR-0263-secondary-chains-are-repaired-until-their-ends-connect.md) repairs every bounded chain that is infeasible
+at its first draw: phase one redraws all legs, phase two sets the longest leg of the kept draw. A **mixed** chain has motorised
+legs (car, car passenger, pt) next to walk or bicycle legs. For these chains both phases favour long walk and bicycle legs:
+
+- A redraw of all legs keeps the draw that comes closest to closing the chain, and a draw with a long walk leg closes a gap
+  more easily than one with a short walk leg.
+- Phase two then takes the longest leg of the kept draw, which is often such a walk leg, and sets it to an admissible value or
+  to the nearest bound. The measurement shows walk legs of mixed chains stretched to tens of kilometres by this step
+  ([run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml), row "Phase two today").
+
+A person who walks that far is not what the chain's modes say; the gap between the fixed ends is carried by the legs that can
+carry it.
+
+## Decision
+
+- **D1. In a mixed chain only the motorised legs are repaired.** Walk and bicycle legs keep their first draw. Phase one redraws
+  the motorised legs only, with the chain's own generator as in ADR-0263 D4; phase two fits the longest motorised leg of the
+  kept draw. A chain that is feasible at the first draw is not touched, and a chain of any other class (walk, non-motorised,
+  motorised) is repaired on all its legs as before. Implemented by `adjustable_legs_of` and `repair_chain_in_blocks` in
+  `braunschweig/synthesis/locations/secondary_chainsolvers/chain_repair.py`; `plans.py` passes the rule from the config.
+- **D2. The key is `secondary_chain_repair_mixed_chains`, values `motorised_legs` (default) and `all_legs`.** `all_legs` is the
+  rule of ADR-0263 before this record and reproduces the committed hybrid arm bit for bit (reference check of the run
+  manifest). The key is declared in `configure()` of the stage, so changing it recomputes the secondary location stage. It is not used with
+  `secondary_chain_repair` set to `off`.
+- **D3. The OFF value is `all_legs`.** The `chain_repair` block of the stage report (absent with `off`) names the rule in force and counts the chains repaired on their
+  motorised legs only (`chains_repaired_on_motorised_legs`, `mixed_chains` in the `chain_repair` block).
+
+## Options measured
+
+Four arms on the archived 100 % run, plan and guards fixed beforehand (prototype, the tree before the key existed); every arm
+handles chains of the other classes and mixed chains that are feasible at the first draw exactly as today:
+
+- `control`: today's rule (all legs redrawn, phase two on the longest leg).
+- `minimal`: phase one as today, phase two on the longest motorised leg of the kept draw.
+- `tiered`: first only the motorised legs redrawn; if no such draw closes the chain, today's phase one, then phase two on the
+  longest motorised leg.
+- `strict`: only the motorised legs redrawn, phase two on the longest motorised leg.
+
+All three variants meet every guard of the plan (the rows of the design spec section 6.1) and show a gain on the desired
+walk lengths by the rule fixed beforehand; `minimal` meets that rule through the walk kilometres only. The gain is largest
+for `strict` on both measures, and `strict` has the most cells of the SrV 2023 comparison (share leaving the home municipality)
+that move closer than `control`. The owner chose `strict`.
+The figures are in the [run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml).
+
+## Costs
+
+Measured on the replay of the final code, against `all_legs` (run manifest, rows "Costs of the rule"):
+
+- **Leisure W12 trip-length fit gets worse** (shop, other and escort improve). The rise is a regression and lies outside the
+  solver-seed spread of one seed pair. The rule moves leisure legs into the shortest distance bands; eight of the nine band
+  shares move closer to MiD, one moves away, and the cumulative excess above MiD still grows. Why leisure is the only
+  purpose that loses is not established.
+- **More chains are clamped**, mixed chains most: only the motorised legs can close the gap, so more chains reach the bound
+  of their admissible interval. The overall share stays below the 5 % line of the plan.
+- **Motorised legs get slightly longer** on average; the gap between placed and desired length does not grow for any mode.
+
+## Rejected options
+
+- `minimal` and `tiered`: their gain on the walk legs is smaller than that of `strict`, on both measures of the gain rule (manifest).
+- **No rule (keep `all_legs`).** It stays available as the OFF value, but the measured walk legs of mixed chains are the reason
+  for this record.
+
+## Consequences
+
+- The secondary location stage recomputes (new config key, new code path). No PopulationSim stage changes.
+- **Limit.** Walk-only chains between far ends have no motorised leg; the rule cannot change them, and their long walk legs
+  stay with #359 (work ends) and #279 (education ends). The walk legs beyond the plan-check limit fall but do not vanish
+  (manifest).
+- One seed, one first placement pass, no MATSim run: the replay compares desired and placed lengths with committed references
+  and does not validate the repaired lengths against observed chains.
+- ASSUMPTION: the materiality line of 10 % for the gain rule was chosen before the run and is not a measured noise bound.

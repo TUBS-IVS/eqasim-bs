@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Mixed secondary chains repaired on their motorised legs (#818, ADR-0267).** In a chain with motorised and walk or bicycle legs, the chain repair now redraws and adjusts only the motorised legs; walk and bicycle legs keep their first draw. New key `secondary_chain_repair_mixed_chains` (`motorised_legs` default, `all_legs` restores the former rule); the secondary location stage recomputes. Measured in the [run manifest](docs/runs/secondary-chain-repair-mixed-chains-2026-12-17.yml): the walk legs beyond 5 km fall, the leisure trip-length fit gets worse, more mixed chains are clamped.
 - **Secondary chain repair (#818, ADR-0263).** Bounded secondary chains whose desired leg lengths cannot connect their fixed ends are redrawn and, if needed, get their longest leg from the admissible values (`secondary_chain_repair`, default `redraw_then_longest_leg`; `off` is byte-identical to the former behaviour). Outcomes are counted in the log and in `secondary_locations_report.json`.
 
 ## v0.1.0-bs (2026-04-27) — first regional release
