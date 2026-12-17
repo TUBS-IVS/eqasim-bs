@@ -16,7 +16,7 @@ configuration:
   overlays:
   - prod100_i748_joint_20261211b/run.yml
   notes: >-
-    The archived run's merged configuration (seed 1234, log transform and pot weight 1.0 as archived) overlaid with the
+    The archived run's merged configuration (seed 1234 and pot weight 1.0 as archived) overlaid with the
     branch's secondary_* keys of configs/base_bs.yml and its braunschweig.plan_check.* keys; the overlay is listed in
     config_changes of arm_*.json (ten secondary_* keys, among them secondary_scorer_attr_transform linear to log and the
     region factors absent to true). Settings of the repair arms: secondary_chain_repair off, redraw or
@@ -110,7 +110,8 @@ validation:
   result: >-
     Hybrid, km/h as stored: walk p50 5.23, p90 23.52, p99 252.96; bicycle p99 235.20; car p99 262.42. CAVEAT: no speed baseline
     of the first draws was measured, so these speeds cannot be read as a change; the p99 values are implausibly high because
-    they divide straight-line desired lengths by the donor's travel time.
+    each speed is the final desired straight-line length times ROUTED_DETOUR_FACTOR (1.3, braunschweig/constants.py) over the
+    donor's travel time (plans.py), and a redrawn length is paired with the donor's original travel time.
   artifact: docs/runs/artifacts/secondary-chain-repair-2026-12-16/arm_redraw_then_longest_leg.json
 - metric: Added plan-build time (reported, no criterion)
   reference: arms.csv, plan_build_seconds
