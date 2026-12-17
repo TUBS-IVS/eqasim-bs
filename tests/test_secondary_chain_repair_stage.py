@@ -359,11 +359,18 @@ def test_direct_round_trip_is_never_repaired_and_is_counted_apart():
     assert sc._build_plans_for_pass(problems, state)[0]["distance_meters"].tolist() == [1000.0, 1000.0]
     report = state["chain_repair_report"].as_dict()
     assert report["direct_round_trips"] == 1 and report["chains"] == 0 and not any(report["outcomes"].values())
-    # Without the shared distance both legs are drawn (1000 m out, 9000 m back): a chain like any other.
+    # Without the shared distance both legs are drawn (1000 m out, 9000 m back) and stay as drawn:
+    # the repair neither changes them nor draws from the shared stream, exactly as with the repair off.
+    off = _repair_state(_state()["distance_distributions"], "off", fixed_anchor_distances=False)
     state = _repair_state(_state()["distance_distributions"], fixed_anchor_distances=False)
-    assert sc._build_plans_for_pass(problems, state)[0]["distance_meters"].tolist() == [1000.0, 1000.0]
+    plans_off, plans_on = (sc._build_plans_for_pass(problems, s)[0] for s in (off, state))
+    assert plans_on["distance_meters"].tolist() == [1000.0, 9000.0]
+    assert plans_on["distance_meters"].to_numpy().tobytes() == plans_off["distance_meters"].to_numpy().tobytes()
+    state_on, state_off = state["random"].get_state(), off["random"].get_state()
+    assert state_on[0] == state_off[0] and state_on[2:] == state_off[2:]
+    assert np.array_equal(state_on[1], state_off[1])
     report = state["chain_repair_report"].as_dict()
-    assert report["direct_round_trips"] == 0 and report["by_chain_type"]["same_point"]["clamped"] == 1
+    assert report["direct_round_trips"] == 1 and report["chains"] == 0 and not any(report["outcomes"].values())
 
 
 @pytest.mark.parametrize("work_m,travel_time_s,final_m,speed_kmh,n_beyond", [
