@@ -126,7 +126,14 @@ def load_kreis_target(
         if missing_kreise:
             raise ValueError(
                 f"load_kreis_target[{ctl.name}]: target {path} missing Kreis rows {missing_kreise}.")
-    sums = out[list(ctl.target_columns)].to_numpy(dtype=float).sum(axis=1)
+    shares = out[list(ctl.target_columns)].to_numpy(dtype=float)
+    if ctl.name == "own_work_by_status":
+        # A missing own rate must not reach _shrunk_shares as a zero-mass row.
+        invalid = (~np.isfinite(shares) | (shares < 0) | (shares > 1)).any(axis=1)
+        if invalid.any():
+            raise ValueError(f"load_kreis_target[{ctl.name}]: invalid shares for "
+                             f"{out.loc[invalid, 'ars5'].tolist()} in {path}")
+    sums = shares.sum(axis=1)
     bad = np.abs(sums - 1.0) > share_tolerance
     if bad.any():
         raise ValueError(
@@ -179,6 +186,21 @@ WORK_BY_EMPLOYMENT_MIN_AGE_YEARS = 14
 # order; the seed derivation raises on any other label). Declared here, in the target's column
 # order, for the same reason as the vocabularies above.
 WORK_TIME_CLASS_CATEGORIES = ("early", "late", "evening", "other")
+
+# The four recipient employment statuses in own-workplace target column order (#419).
+OWN_WORK_LABEL_BY_STATUS = {
+    "vollzeit": "full_time_own",
+    "teilzeit": "part_time_own",
+    "geringfuegig": "marginal_own",
+    "in_ausbildung": "apprentice_own",
+}
+# Keep the five published shares and their integer rounding. Only after employment
+# reconciliation can we partition the marginal non-visitors as well as visitors.
+OWN_WORK_TARGETS = (*OWN_WORK_LABEL_BY_STATUS.values(), "other")
+OWN_WORK_BY_STATUS_CATEGORIES = (
+    "full_time_own", "part_time_own", "marginal_core_own", "apprentice_own", "other",
+    "marginal_edge_own", "marginal_core_other", "marginal_edge_other",
+)
 
 # The two labels of the education_flag seed column: whether the realised plan contains a
 # direct education leg. Used by every education-by-age-range entry below (they differ only
@@ -622,6 +644,18 @@ REGISTRY: tuple = (
         tier="hard",
         min_age=WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
     ),
+    # Own-workplace arrivals by employment status (#419). The remainder covers everyone
+    # else aged 14+, including business-only workers and people without a work trip.
+    KreisAttributeControl(
+        name="own_work_by_status",
+        seed_column="own_work_by_status",
+        level="person",
+        categories=tuple((k, f"== '{k}'") for k in OWN_WORK_BY_STATUS_CATEGORIES),
+        target_csv_relpath=f"{_TARGET_DIR}/target2026_own_work_by_status_by_kreis.csv",
+        target_columns=OWN_WORK_TARGETS,
+        tier="soft",
+        min_age=WORK_BY_EMPLOYMENT_MIN_AGE_YEARS,
+    ),
 )
 
 
@@ -737,5 +771,9 @@ def attribute_kreis_count_table(
         if key not in shares.index:
             raise ValueError(f"attribute_kreis_count_table[{ctl.name}]: Kreis {key} absent from the target frame.")
         counts = _largest_remainder(shares.loc[key, cols].to_numpy(dtype=float), round_count(hh_total))
+        if ctl.name == "own_work_by_status":
+            # Reserve the three derived fields. The core slot carries the unsplit
+            # marginal total until split_marginal_weekdays runs in each batch.
+            counts = [*counts, 0, 0, 0]
         out.append({"ARS_kreis": key, **dict(zip(out_cols, counts))})
     return pd.DataFrame(out)

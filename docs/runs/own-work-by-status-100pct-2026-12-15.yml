@@ -1,0 +1,66 @@
+id: own-work-by-status-100pct-2026-12-15
+date: '2026-12-15'
+repository:
+  commit: 82fa43f4e73fe6e89f972989ec7f3124e5acdbec
+  branch: codex/own419-solve
+  notes: >-
+    Integrated daily replays completed on 2026-12-16. Both initial draws used
+    0ef7cf6942c15ffba82143c9753200f747d577fd. See summary.md for lineage.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - pair/off/run.yml
+  - pair/on/run.yml
+  - combined/off/run.yml
+  - combined/on/run.yml
+  notes: >-
+    Seed 1234. Explicit own_work_by_status_kreis_control off and on. Both use
+    the same school controls and commute-day settings, including home habits.
+sampling:
+  rate: 1.0
+  scope: Entire resident population in the eight ZGB districts, excluding incoming workers.
+pipeline:
+  targets:
+  - braunschweig.synthesis.portal_trips.trips_final
+  notes: >-
+    Independent PopulationSim solves. Shared transport supply. Reuse each
+    corresponding initial draw, diary and home cells in the integrated replay.
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    All four runs exited successfully. Completed resident day plans before
+    portal clipping are the primary outcome. No traffic simulation. Retain OFF.
+source: >-
+  MiD 2023 diaries and regional SrV 2023 with education-adjusted controls.
+  Original survey weights are a sensitivity. No survey microdata in the artifacts.
+environment: Linux project server, locked eqasim Python 3.10, JDK 25.
+validation:
+- metric: Fit of unchanged and new district controls
+  reference: Reconciled targets, including the conditional SrV workplace partition.
+  result: >-
+    Both arms meet all 536 shared checks including all 320 hard checks.
+    All 24 new soft cells pass. All five distance targets hold in each arm.
+  artifact: docs/runs/artifacts/own-work-by-status-100pct-2026-12-15/summary.md
+- metric: Own-workplace participation before the day rules and after diary changes
+  reference: >-
+    SrV, 44 home municipalities, Tuesday to Thursday. Distinguish the pre-day
+    14+ employment-status base from employed residents with a valid home-office answer.
+  result: >-
+    Improved adjusted pre-day part-time and mean absolute gaps. Final part-time
+    62.96% to 66.76% vs 67.87%, full-time 63.47% to 63.66% vs 65.68%,
+    overall 60.79% to 61.33% vs 65.47%. Keep the baseline because of adverse
+    shifts in marginal employment and apprenticeship.
+  artifact: docs/runs/artifacts/own-work-by-status-100pct-2026-12-15/summary.md
+artifacts:
+- docs/runs/artifacts/own-work-by-status-100pct-2026-12-15/summary.md
+- docs/runs/artifacts/own-work-by-status-100pct-2026-12-15/compare_controls.py
+- docs/runs/artifacts/own-work-by-status-100pct-2026-12-15/check_outcomes.py
+issues:
+- '#419'
+decisions:
+- ADR-0109
+- ADR-0219
+- ADR-0253
+- ADR-0255

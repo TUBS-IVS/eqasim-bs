@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from braunschweig.popsim import control_spec, folders
+from braunschweig.popsim import control_spec, employment_level, folders
 from braunschweig.popsim import kreis_attribute_control as kac
 from braunschweig.popsim.mid import batch_folders
 from braunschweig.popsim.mid import kreis_controls
@@ -64,7 +64,7 @@ def _universe_cells(cells=None):
 
 
 def _kreis_inputs():
-    """Kreis census table (every target 100, education_6_17_edu 40), controls map, household names."""
+    """Kreis census table, controls map and household names."""
     controls_map = controls_builder._kreis_controls_map(control_spec.tier3_controls())
     household_names: set[str] = set()
     for ctl in kac.REGISTRY:
@@ -76,14 +76,24 @@ def _kreis_inputs():
     table = pd.DataFrame({"ARS_kreis": ["03101", "03158"],
                           **{c: [KREIS_TARGET] * 2 for c in sources}})
     table["education_6_17_edu"] = EDU_TARGET
+    # Four own-workplace cells within 100 employed workers with a work leg, 400 persons 14+.
+    table["own_work_by_status_full_time_own"] = 60.
+    table["own_work_by_status_part_time_own"] = 20.
+    table["own_work_by_status_marginal_core_own"] = 10.
+    for label in ("marginal_edge_own", "marginal_core_other", "marginal_edge_other"):
+        table[f"own_work_by_status_{label}"] = 0.
+    table["own_work_by_status_apprentice_own"] = 5.
+    table["own_work_by_status_other"] = 305.
     return table, controls_map, household_names
 
 
 def _full_target(control: str) -> float:
     """The Kreis target of a control: the row-sum of its census source columns of ``_kreis_inputs``."""
-    _table, controls_map, _household = _kreis_inputs()
-    return sum(EDU_TARGET if c == "education_6_17_edu" else KREIS_TARGET
-               for c in controls_map[control])
+    table, controls_map, _household = _kreis_inputs()
+    if control.startswith("own_work_by_status_"):
+        expected = [60., 20., 5., 5., 215., 5., 45., 45.]
+        return dict(zip(employment_level.OWN_WORK_COLUMNS, expected))[control]
+    return sum(table.loc[0, c] for c in controls_map[control])
 
 
 def _assemble(tmp_path, cells, mapping, inputs=None, **kwargs) -> dict[str, pd.DataFrame]:
@@ -101,13 +111,15 @@ def _assemble(tmp_path, cells, mapping, inputs=None, **kwargs) -> dict[str, pd.D
     by_col = {c: kreis_controls._kreis_pop_from_crosswalk(cells, full_xwalk, weight_col=c)
               for c in sorted(set(mapping.values()))}
     out = {}
+    persons = pd.DataFrame({"H_ID": 1, "P_ID": range(1, 9), "HP_ALTER": 20,
+                            "own_work_by_status": kac.OWN_WORK_BY_STATUS_CATEGORIES})
     for batch in ("A", "B"):
         parents = [p[0] for p in _PARENTS if p[2] == batch]
         subset = cells[cells["ZENSUS1km"].isin(parents)].copy()
         folder = tmp_path / batch
         batch_folders.assemble_batch_folder(
             folder, subset, ["B_agg"], pd.DataFrame({"a": [1]}),
-            pd.DataFrame({"H_ID": [1]}), pd.DataFrame({"H_ID": [1], "P_ID": [1]}),
+            pd.DataFrame({"H_ID": [1]}), persons,
             settings_yaml="x: 1\n", logging_yaml="version: 1\n",
             kreis_table=table, kreis_controls_map=controls_map,
             kreis_total_pop=pop, kreis_total_hh=hh, household_control_names=household_names,
@@ -140,6 +152,10 @@ def test_person_control_follows_its_own_universe(tmp_path):
     assert tables["B"].loc["03101", "trip_class_0_KREIS"] == pytest.approx(50.0)
     # a Tier-3 control follows the 15+ universe (aged 25 or 30: 68 persons in A, 86 in B of Kreis 03101)
     assert tables["A"].loc["03101", "employed_KREIS"] == pytest.approx(100.0 * 68 / 154)
+    own = [60., 20., 5., 5., 215., 5., 45., 45.]
+    for batch, adult_population in (("A", 68), ("B", 86)):
+        row = tables[batch].loc["03101", list(employment_level.OWN_WORK_COLUMNS)]
+        assert row.tolist() == pytest.approx([n * adult_population / 154 for n in own])
 
 
 def test_parts_sum_to_the_kreis_target(tmp_path):
@@ -476,10 +492,11 @@ def test_student_switches_off_reproduce_todays_stage_tables(tmp_path):
     test_student_seed_columns_are_absent_when_no_student_entry_is_active.)"""
     from braunschweig.popsim import stage
 
-    # The work-time class (issue #709) came after A3; switched off too, "today" is the pre-A3 set.
+    # Disable the controls added after A3 to recover the pre-A3 set.
     active, table, controls_map, household = _derive(
         tmp_path / "off",
-        {**_STUDENT_SWITCHES_OFF, "braunschweig.population.popsim.work_time_class_kreis_control": "off"})
+        {**_STUDENT_SWITCHES_OFF, stage.KEY_WORK_TIME_CLASS_CONTROL: "off",
+         stage.KEY_OWN_WORK_BY_STATUS_CONTROL: "off"})
     assert [entry.name for entry in active] == _PRE_STUDENT_ENTRIES
     assert not (tmp_path / "off" / stage.STUDENT_TARGETS_FILE).exists()
     assert not (tmp_path / "off" / stage.CENSUS_FILTERED_REPORT_FILE).exists()

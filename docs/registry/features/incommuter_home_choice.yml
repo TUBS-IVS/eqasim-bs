@@ -1,0 +1,85 @@
+feature: incommuter_home_choice
+title: Homes of external employees follow their workplace, the entry gate follows home and workplace
+area: cordon
+description: >-
+  The home Gemeinde of an external employee is drawn from the Gemeinde of the realised workplace (official
+  municipality flows where listed, else population times a fitted distance rule), and the entry gate of every
+  employee with a real home in the ring from home and workplace, with an own fitted slope. One switch (on by default),
+  a slope key and a limit key for the share of homes without table rows; own generator for the draws. Rule, evidence,
+  limits and rejected options are owned by ADR-0261; the table by the data records.
+stages:
+- braunschweig.synthesis.incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: inactive
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - braunschweig.incommuters.home_by_workplace_distance_enabled
+  - braunschweig.incommuters.home_gate_work_slope_per_km
+  - braunschweig.incommuters.home_rule_only_max_share
+introduced:
+  issue: 819
+  pr: 820
+  adr: ADR-0261
+detail_doc: null
+code_paths:
+- braunschweig/data/cordon/incommuter_home_choice.py
+- braunschweig/synthesis/incommuters.py
+- scripts/build_incommuter_origin_weights.py
+evidence:
+  tests:
+  - tests/test_incommuter_home_choice.py
+  - tests/test_incommuter_origin_weights.py
+  - tests/test_incommuter_assembly.py
+  - tests/test_incommuter_stage_wiring.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_incommuter_assembly.py::test_home_choice_off_is_byte_identical
+    note: |
+      With the switch off the frames equal those before it; test_home_choice_off_leaves_the_main_generator_where_it_was
+      checks the generator.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[incommuter_homes]'
+    note: |
+      incommuter_home_choice.draw_homes logs, among the persons with a Gemeinde in the ring, table (primary) against
+      distance rule only (fallback), warns above a share, and raises above braunschweig.incommuters.home_rule_only_max_share
+      (ADR-0261 decision 2); it logs the homes without a Gemeinde in the ring (far) separately. The stage logs "entry gate: from home and workplace"
+      (primary) against the gate from the home Kreis (fallback). The counts and detour_share_above_1_5 are in
+      incommuters_report.json under home_choice.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/pendler/pendlerrechnung2024_external_flows.csv
+    note: |
+      The official municipality flows (data record pendlerrechnung_2024_flows) are used as weights and as the fit
+      target, so they are no independent check of the result. No observed distribution of commute lengths of external
+      employees is compared.
+validation:
+  state: unvalidated
+  runs:
+  - incommuter-homes-2026-12-16
+  metric: null
+  note: |
+    The paired replay of the stage compares the arms with each other and with expectations of the design, not with
+    observed data; no comparison with observed commute lengths or traffic counts exists. The fit measures the rule
+    against the official flows only.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Default on in configs/base_bs.yml (ADR-0261); the paired replay is done (run incommuter-homes-2026-12-16); the
+    owner's merge review is open.
+  source: ADR-0261
+notes: |
+  Both fixture configs (configs/fixtures, popsim_mid and popsim_open) switch the feature off by name because their
+  ring is 30 km. The pipelines block follows the records shift_days (its switch is also off by name in both fixtures)
+  and incommuter_gate_time_network: popsim_mid active, popsim_open inactive. ASSUMPTION: that convention, not a test of the
+  fixtures, decides the two entries.
+  The departure of the drivers with a real home (direct way instead of the way over the gate): ADR-0262, feature
+  incommuter_gate_time_network.
+  Part of the external-employee work of feature einpendler_injection. Data: incommuter_origin_weights,
+  pendlerrechnung_2024_flows.

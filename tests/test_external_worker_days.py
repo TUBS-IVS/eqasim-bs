@@ -1,7 +1,9 @@
 """External employment stock, day quotas and shift protection."""
+import numpy as np
 import pandas as pd
 
 from braunschweig.synthesis import incommuters
+from tests import incommuter_home_choice_fixture as home_choice
 
 
 def test_free_days_reach_shift_workers_and_mixed_home_visits_reach_the_workplace():
@@ -32,3 +34,14 @@ def test_distance_quota_moves_to_another_origin_when_one_origin_only_has_shifts(
     assert days.day_state.isin(["home", "home_visit"]).sum() == 8
     assert days.day_state.eq("free").sum() == 12
     assert not days.loc[days.protected_shift, "day_state"].isin(["home", "home_visit"]).any()
+
+
+def test_attendance_uses_the_new_home_distance(tmp_path):
+    frames = home_choice.frames(flows=(("03241", "03101", 2000),), origin_weights=home_choice.weights(tmp_path),
+                                home_random_seed=11, day_reference=home_choice.everyone_visits(), day_seed=7)
+    days = frames["employment_days"].set_index("person_id").loc[frames["persons"]["person_id"]]
+    assert len(days) == 200
+    km = 1.3 * np.hypot(*(home_choice.points(frames, 0) - home_choice.points(frames, 1)).T) / 1000.0
+    bands = np.asarray(incommuters.worker_days.BANDS)[np.searchsorted([10, 25, 50, 100], km, side="right")]
+    assert days["distance_class"].tolist() == bands.tolist()
+    assert (days["distance_class"] == "10_25").mean() > 0.8      # by population alone 0.9 of them are in 50_100

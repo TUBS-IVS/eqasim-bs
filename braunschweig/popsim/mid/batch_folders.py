@@ -80,7 +80,8 @@ from braunschweig.popsim import merge as mergemod
 from braunschweig.popsim.input_consistency_guard import ConsistencyRecorder
 
 from braunschweig.popsim.fallback_rates import log_fallback_rate
-from braunschweig.popsim.kreis_attribute_control import WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
+from braunschweig.popsim.kreis_attribute_control import (
+    OWN_WORK_BY_STATUS_CATEGORIES, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS)
 
 from .control_cells import _ARS_COLUMN, build_control_totals
 from .kreis_controls import _batch_kreis_apportion_weights, _kreis_pop_from_crosswalk
@@ -369,6 +370,7 @@ def assemble_batch_folder(
     kreis_follow_grids: bool = False,
     employed_bridge: float | None = None,
     consistency_recorder: ConsistencyRecorder | None = None,
+    seed_stratum: str = "all",
     household_total_col: str | None = None,
     person_cols: Sequence[str] = (),
     threshold_cols: Sequence[str] | None = None,
@@ -428,7 +430,8 @@ def assemble_batch_folder(
     Input consistency (#658, Task A6): with a ``consistency_recorder`` (one per run, created by the
     stage) the batch's in-memory control tables are summarized after the folder is written, appended
     to the recorder's CSV and judged by its guard (``ValueError`` naming batch, Kreis and pair),
-    and the counts of the three steps above are added to its report. The folder name is the batch
+    and the counts of the reconciliation steps are added to its report. The own-work calendar
+    is recorded once per donor pool (seed_stratum). The folder name is the batch
     name. Needs the Tier-3 KREIS geography (there is no KREIS table to compare without it).
     Default ``None`` -> nothing is measured.
 
@@ -515,9 +518,9 @@ def assemble_batch_folder(
         if kreis_follow_grids:
             control_totals[folders.GEO_KREIS] = _follow_grids(
                 control_totals, geo_crosswalk, controls_df, consistency_recorder)
+        unreconciled = control_totals[folders.GEO_KREIS]
         if employed_bridge is not None:
             level_stats: dict = {}
-            unreconciled = control_totals[folders.GEO_KREIS]
             control_totals[folders.GEO_KREIS] = employment_level.reconcile_kreis_employment_levels(
                 unreconciled, control_totals, geo_crosswalk,
                 bridge=employed_bridge, stats=level_stats)
@@ -529,7 +532,29 @@ def assemble_batch_folder(
             if consistency_recorder is not None:
                 consistency_recorder.add("employment_level", **level_stats)
                 if follow_stats:
-                    _record_work_time_class_follow(consistency_recorder, follow_stats)
+                    _record_work_level_follow(consistency_recorder, "work_time_class_follows_work_level", follow_stats)
+        # Check the final margins and the actual (possibly stratified) donor pool for both
+        # employment sources. A positive target without an eligible donor cannot be fitted.
+        own_stats: dict = {}
+        kreis = employment_level.follow_own_work_by_status(
+            unreconciled, control_totals[folders.GEO_KREIS], stats=own_stats)
+        if employment_level.OWN_WORK_COLUMNS[0] in kreis:
+            eligible = seed_persons["HP_ALTER"] >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
+            labels = seed_persons.loc[eligible, "own_work_by_status"]
+            calendar = employment_level.split_marginal_weekdays(kreis, labels)
+            supported = set(labels)
+            for label, column in zip(OWN_WORK_BY_STATUS_CATEGORIES, employment_level.OWN_WORK_COLUMNS):
+                if label not in supported and (kreis[column] > 0).any():
+                    raise ValueError(f"{Path(folder).name}: positive {column} target without an eligible donor")
+            section = "own_work_follows_work_level"
+            if consistency_recorder is not None:
+                _record_work_level_follow(consistency_recorder, section, own_stats)
+                calendars = consistency_recorder.sections[section].setdefault("calendar_by_seed", {})
+                calendars[seed_stratum] = calendar
+            if consistency_recorder is None or consistency_recorder.first_time(f"{section}.{seed_stratum}"):
+                logger.info("[popsim.own_work] marginal seed %s: Tue-Thu %d, Mon/Fri %d, Tue-Thu share %.6f",
+                            seed_stratum, calendar["core_diaries"], calendar["edge_diaries"], calendar["core_fraction"])
+        control_totals[folders.GEO_KREIS] = kreis
     written = folders.write_popsim_folder(
         folder,
         geo_crosswalk=geo_crosswalk,
@@ -545,9 +570,8 @@ def assemble_batch_folder(
     return written
 
 
-def _record_work_time_class_follow(consistency_recorder: ConsistencyRecorder, stats: dict) -> None:
-    """Add the counts of the work-time class step to the run's report (largest change: run maximum)."""
-    section = "work_time_class_follows_work_level"
+def _record_work_level_follow(consistency_recorder: ConsistencyRecorder, section: str, stats: dict) -> None:
+    """Sum part counts over batches and keep the largest relative change of this control."""
     largest = stats.pop("largest_relative_change")
     consistency_recorder.add(section, **stats)
     if largest > consistency_recorder.sections[section].get("largest_relative_change", -1.0):
@@ -952,7 +976,7 @@ def run_popsim_mid(
             folder = work_dir / f"batch_{global_batch_index:03d}"
             batch_inputs_stratified[str(folder)] = assemble_batch_folder(
                 folder, subset, base_cols, controls_df,
-                hh_stratum, p_stratum,
+                hh_stratum, p_stratum, seed_stratum=str(stratum),
                 settings_yaml=_batch_settings_text(
                     settings_yaml, integerizer_seed_base, folder, batch_seeds_stratified),
                 logging_yaml=logging_yaml,

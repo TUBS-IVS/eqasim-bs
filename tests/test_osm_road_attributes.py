@@ -210,7 +210,8 @@ def test_supply_stage_enriches_captured_reverse_link_before_applying_the_legacy_
 
         def config(self, key):
             return {"export_detailed_network": False, "car_max_freespeed_kmh": 130.0,
-                    "osm_road_enrichment": True, "eqasim_source_path": str(tmp_path)}[key]
+                    "osm_road_enrichment": True, "eqasim_source_path": str(tmp_path),
+                    "road_network_builder": "pt2matsim"}[key]
 
         def stage(self, name):
             assert name == "data.spatial.iris"

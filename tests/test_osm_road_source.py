@@ -160,7 +160,8 @@ def test_via_ways_keep_member_order_and_missing_roles_are_incomplete(tmp_path):
 
 
 def test_directed_converter_source_invalidates_only_the_enabled_path(tmp_path):
-    settings = {osm_stage.OSM_ROAD_ENRICHMENT_KEY: False, "eqasim_source_path": tmp_path}
+    settings = {osm_stage.OSM_ROAD_ENRICHMENT_KEY: False, "eqasim_source_path": tmp_path,
+                "road_network_builder": "pt2matsim"}
     context = SimpleNamespace(config=settings.__getitem__)
     disabled = osm_stage.validate(context)
     settings[osm_stage.OSM_ROAD_ENRICHMENT_KEY] = True

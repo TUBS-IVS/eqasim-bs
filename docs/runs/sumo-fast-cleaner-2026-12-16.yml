@@ -1,0 +1,111 @@
+id: sumo-fast-cleaner-2026-12-16
+date: '2026-12-16'
+repository:
+  commit: 10f0bf3d4fd9226366532ee17ed566897cf39e1b
+  branch: codex/sumo-bs-09-cluster-turns
+  notes: >-
+    Base revision plus the local bike filter and fast cleaner. The server used the
+    equivalent stage sources at 3e7e4d744dda3a83ad4f47b3f78f50c7545680b7 with
+    the bike filter in all runs. The initial candidate patch SHA-256 was
+    4c650ff2e4ba0da841dd4fd3e6e8a13c3c059cd0836eef256e0d276367da419e
+    and the additional MultimodalNetworkCleaner.java SHA-256 was
+    4a699fa9fb422354717b251629222535a00b09c31c94d22792470cd99473e9ce.
+    The follow-up with the same Java cleaner used the combined Python and
+    configuration patch a8546dbb1597fab92bb67b6698dc258f827b63b59a6dd19bf5cfffe0220a31ac.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    SUMO with directed OSM enrichment, Berlin predictors, HBS, late bike-only
+    filtering, 130 km/h cap, detailed geometry and EPSG:25832. Compare the
+    original converter against sumo_fast_network_cleaner enabled, then add
+    sumo_optimize_io while keeping the fast cleaner enabled.
+sampling:
+  rate: 1.0
+  scope: Entire January extract around the 96 archived screening links.
+  notes: Disconnected areas and complete OSM ways limit generalisation to the full region.
+pipeline:
+  targets:
+    - matsim.scenario.supply.osm
+  notes: >-
+    Execute the OSM stage sequentially in fresh output directories
+    on the same host, reference first. Start from the cleaned OSM and include
+    Java compilation, transit infrastructure, directed audit and geometry export.
+    No timetable mapping, demand, simulation or full regional build.
+classification:
+  - wiring_proof
+status:
+  execution: completed
+  notes: Test implementation equivalence and elapsed time on one input.
+environment: >-
+  Shared Linux server, Python 3.10.10, JDK 25.0.3, 4G Java heap,
+  SUMO 1.25.0, pt2matsim 22.3, MATSim 2026.0-2026w12 and
+  eqasim-java-bs 8442b1c7a32677a2b74445841126c36e6142089e.
+source: >-
+  January OSM extract SHA-256 b2c2d42cb25ace29a7112119870e8cc3c1ab53029f0257e667423ec3963fcd29.
+  See docs/runs/sumo-road-variants-2026-12-15.yml for the original inputs.
+validation:
+  - metric: Wall time from OSM stage entry to the final exported network
+    reference: Original MATSim cleaner, 544.313 seconds.
+    result: >-
+      The candidate took 223.588 seconds (2.43 times as fast, 58.9% less time).
+      Whole process wall time including startup was 547.84 vs 226.60 seconds.
+      Peak resident memory reported by GNU time was 1,275,204 vs 1,604,584 KiB.
+      Unchanged steps also varied, so the entire saving cannot be attributed
+      to the cleaner. A single sequential pair gives no estimate of timing variance.
+    artifact: matsim/scenario/supply/osm.py
+  - metric: Time in the converter and its connectivity passes
+    reference: MATSim log timestamps for the eight stock passes and elapsed Java invocation time.
+    result: >-
+      The converter took 253.789 vs 16.335 seconds including candidate compilation.
+      The eight passes took 235.403 vs 0.992 seconds. The car pass on the
+      turn-expanded graph retained 15,122 links in 226.615 vs 0.067 seconds.
+      Both temporary cleanups removed 31,310 links and changed permissions on
+      31,995 links before native topology restoration.
+    artifact: braunschweig/matsim/scenario/MultimodalNetworkCleaner.java
+  - metric: Exact exported network records and directed turn sequences
+    reference: Original compressed network files, CSV contents, audit records and stage report.
+    result: >-
+      Both native and final compressed networks matched byte for byte.
+      The native graph contained 66,372 links. The final graph contained
+      17,388 nodes, 26,653 links and 7,630 prohibited mode-specific sequences.
+      All attributes, native and model feature tables, geometries and 66,342
+      directed audit entries matched. Only the feature file path, fast cleaner
+      setting and pass count differed in the report. Final network SHA-256
+      d014392cb8b831cdc89ec420e0dc8fb019b91f4491fb7eff5e42e7eb6c0395ac.
+    artifact: braunschweig/matsim/scenario/sumo_import.py
+  - metric: Directed component selection on small graphs
+    reference: Installed MATSim cleaner including its link order and tie handling.
+    result: >-
+      All 123 paired graphs agreed on retained nodes, links, permissions,
+      removed IDs and modified IDs. Cases included one-way bridges, loops,
+      parallel links, sparse IDs and extra connectivity modes.
+    artifact: tests/fixtures/sumo_comparison/CompareCleaners.java
+  - metric: OSM reuse and serial switch
+    reference: Both configurations of the final code on the eight-edge Windows fixture.
+    result: >-
+      Enabling sumo_optimize_io reduced Python OSM reads from three to one.
+      The native and final networks, both feature tables, both geometry CSVs
+      and the directed audit matched byte for byte. Only OSM supply was built.
+    artifact: tests/fixtures/sumo_comparison/roads.osm
+  - metric: Incremental wall time and equivalence on the January extract
+    reference: Fast cleaner alone, 223.588 seconds for the OSM stage.
+    result: >-
+      The first combined run took 273.490 seconds during high server load.
+      The unchanged Berlin JVM took 50.896 seconds compared with 8.444 seconds
+      in the reference. Repeating the same workload when load subsided took
+      204.134 seconds (19.453 seconds or 8.7% less than the reference).
+      The Berlin JVM took 8.131 seconds on that repeat. Wall time with startup
+      was 276.45 and 208.38 seconds and peak RSS was 1,502,788 and 1,606,896 KiB.
+      This is a shared-host comparison, with no guaranteed speedup. The PT
+      converter's 9.593 and 9.655 seconds overlapped the SUMO import. Each
+      run parsed the OSM source once in Python. All eight component passes
+      took 0.829 and 0.916 seconds, including 0.067 and 0.075 seconds for the
+      car pass with turn restrictions. Both retained the same 15,122 links
+      by count. All seven exported files matched byte for byte across the
+      original, cleaner-only and both combined runs. The reports matched
+      after excluding the run directory, two switches and pass count.
+    artifact: braunschweig/matsim/scenario/sumo_network.py
+artifacts:
+  - docs/codebase/notes/sumo-road-network.md
+  - tests/test_sumo_import.py
+  - tests/test_sumo_supply_config.py

@@ -459,6 +459,10 @@ config:
   # against 1.8 % (arm-3 run manifest plan-structure-fix-arm3-100pct-2026-09-07).
   braunschweig.population.popsim.work_by_employment_kreis_control: "on"
   braunschweig.population.popsim.work_participation_kreis_control: "off"
+  # Experimental MiD workplace visits by employment status inside employed_work (#419).
+  # Use a common rate for Tue-Thu and Mon/Fri among marginal workers, preserving the
+  # eligible diary mix. See the 100% weekday comparison before changing this default.
+  braunschweig.population.popsim.own_work_by_status_kreis_control: "off"
   # Work-time class per home district (issue #709, shift days, ADR-0219): early / late /
   # evening / other over the persons 14+, target = the work control's work share x the SrV class
   # share by home district (school-corrected weight), shrunk towards the region; meant to run
@@ -1270,6 +1274,15 @@ config:
   cordon_enabled: true
   # Survey weekday attendance of external employees, by residence Land and usual commute length.
   braunschweig.incommuters.reporting_days_enabled: true
+  # Home Gemeinde of external employees drawn from their workplace, entry gate from home and workplace (ADR-0261); needs
+  # cordon_incommuter_real_origin. false = the home by population alone, the gate from the home Kreis.
+  braunschweig.incommuters.home_by_workplace_distance_enabled: true
+  # Distance slope (per km, < 0) of that gate draw over the straight-line way home - gate - workplace; fitted to the
+  # fastest gate on the free-flow car network, not to observed gate counts (ADR-0261).
+  braunschweig.incommuters.home_gate_work_slope_per_km: -0.34
+  # Largest share (0..1] of homes drawn without rows of the weight table, among those with a Gemeinde in the ring, before
+  # the stage fails (keys that no longer match the table). ASSUMPTION: chosen, not sourced.
+  braunschweig.incommuters.home_rule_only_max_share: 0.25
   # Preserve raw MiD age/sex and repair chronologically inconsistent return legs (#397).
   # Set either flag to false to reproduce its legacy output; see ADR-0120.
   cordon_incommuter_donor_demographics: true
@@ -1391,6 +1404,10 @@ config:
   # the snap distance (m) from an allowed car link keeps the rule of thumb for that part, counted; a share of driving
   # in-commuters on the rule of thumb above the limit (per part) fails the stage. Parameters, not calibrated.
   braunschweig.incommuters.gate_time_model: network_free_flow
+  # A driver with a real home departs by the time of the direct way home -> workplace, as the simulation routes it, not
+  # over the drawn gate (ADR-0262); without a direct time it keeps the way over the gate, counted, with the same limit.
+  # Acts only with network_free_flow and cordon_incommuter_real_origin. false = the way over the gate.
+  braunschweig.incommuters.direct_home_work_time_enabled: true
   braunschweig.incommuters.gate_time_factor: 1.0
   # Time-of-day surcharge on the network time, one factor per hour of the work arrival (0-23), on top of the factor:
   # INRIX Germany Traffic Scorecard peak Travel Time Tax in the peak windows, which are an ASSUMPTION (source, windows
@@ -1550,7 +1567,26 @@ config:
   osm_path: osm/cordon
   # Capture ordered OSM way positions and derive static road attributes before transit mapping (ADR-0234).
   osm_road_enrichment: true
+  # Skip provably unreachable bus searches in the pt2matsim 22.3 mapper for either road builder.
+  # Set false for the unmodified mapper or a frozen runtime with no router source.
+  pt2matsim_bus_precheck: true
   osm_network_path: osm/germany-latest.zgb_ring.osm.pbf
+  # SUMO is opt-in and requires osm_road_enrichment. Use native and false for the unmodelled SUMO comparison.
+  road_network_builder: pt2matsim
+  sumo_network_params: berlin
+  sumo_hbs_capacity: true
+  # Linear-time connectivity check in the SUMO import JVM only. False uses the MATSim JAR.
+  sumo_fast_network_cleaner: true
+  # Overlap netconvert with pt2matsim, reuse the OSM data and gzip temporary files faster.
+  sumo_optimize_io: true
+  # Recompute NaN curvature only when the edge shape confirms floating-point acos overflow.
+  sumo_repair_curvature: true
+  # After modelling and PT composition, omit only bike-only links and their orphaned nodes.
+  # Set false to keep the full SUMO network. Shared streets retain all modes.
+  sumo_drop_bike_only_links: true
+  sumo_binary: netconvert  # Executable on PATH or explicit path.
+  sumo_type_files: null  # List the base and urban override SUMO typemap XML files in this order.
+  sumo_matsim_classpath: null  # JAR list or platform-separated classpath. Include the Berlin model for berlin.
   # Cap of the car free speed of the road network built by matsim.scenario.supply.osm, in km/h: road links
   # (car, car_passenger, truck) above it are lowered to it; null disables only the cap. ASSUMPTION,
   # the German advisory motorway speed (ADR-0218).

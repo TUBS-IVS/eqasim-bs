@@ -11,6 +11,7 @@ Participation-UNIVERSE seeds (Plan B, issue #368) -- the replacement family:
 - ``compute_has_direct_purpose_leg``  -- has-a-DIRECT-<purpose>-leg flag (no rbW, no codes)
 - ``map_flag_from_plan_source``       -- map a donor flag onto every person via its plan source
 - ``derive_work_by_employment_seed``  -- ``work_by_employment`` seed (4 MECE labels)
+- ``derive_own_work_by_status_seed``   -- own-workplace arrivals by employment status (#419)
 - ``map_category_from_plan_source``  -- the same mapping for a class label (no integer cast)
 - ``derive_work_time_class_seed``    -- ``work_time_class`` seed (early/late/evening/other;
   issue #709, ADR-0219)
@@ -49,7 +50,7 @@ from braunschweig.popsim import trips
 # numpy/pandas, so this import creates no cycle.
 from braunschweig.popsim.kreis_attribute_control import (
     EDUCATION_AGE_BOUNDS, EDUCATION_FLAG_CATEGORIES, EDUCATION_FLAG_EDU,
-    EDUCATION_FLAG_NOEDU, STUDENT_AGE_BOUNDS, STUDENT_EDUCATION_18_29,
+    EDUCATION_FLAG_NOEDU, OWN_WORK_LABEL_BY_STATUS, STUDENT_AGE_BOUNDS, STUDENT_EDUCATION_18_29,
     STUDENT_EDUCATION_18_29_CATEGORIES, STUDENT_EDUCATION_18_29_ROLE_CATEGORIES,
     STUDENT_EDUCATION_30PLUS, STUDENT_EDUCATION_30PLUS_CATEGORIES, STUDENT_LABEL_NOT_STUDENT,
     STUDENT_LABEL_OTHER_EDU, STUDENT_LABEL_OTHER_NOEDU, STUDENT_LABEL_STUDENT,
@@ -714,7 +715,7 @@ def _real_persons(persons: pd.DataFrame) -> pd.DataFrame:
 def _plan_source_flag(persons, wege, purpose_codes, *, exclude_rbw_legs, household_id,
                       person_id, name):
     """:func:`compute_has_direct_purpose_leg` over the real donor persons, mapped onto
-    every person via its plan source (shared core of the two derivations below)."""
+    every person via its plan source."""
     real = _real_persons(persons)
     real_flag = compute_has_direct_purpose_leg(
         real, wege, purpose_codes, exclude_rbw_legs=exclude_rbw_legs,
@@ -778,6 +779,57 @@ def derive_work_by_employment_seed(persons, wege, *, exclude_rbw_legs,
         "direct legs only" if exclude_rbw_legs else "all legs incl. rbW",
         {k: f"{int(v)} ({v / max(n, 1):.1%})" for k, v in counts.items()})
     return out
+
+
+def derive_own_work_by_status_seed(
+    persons: pd.DataFrame, wege: pd.DataFrame, *, exclude_rbw_legs: bool,
+    household_id: str = "H_ID", person_id: str = "P_ID",
+) -> pd.DataFrame:
+    """Classify own-workplace arrivals using recipient status and the realised diary.
+
+    The status and broad work seed must already be resolved. Each full-time,
+    part-time, marginally employed or apprentice recipient with a retained
+    own-workplace leg contributes their status-specific label. Marginal workers
+    also distinguish Tue-Thu from Mon/Fri, including those without a visit.
+    The returned frame preserves the input index and row order.
+    """
+    required = {"employment_status", "work_by_employment"}
+    if missing := required - set(persons.columns):
+        raise KeyError(f"own_work_by_status: missing prerequisite seed columns {sorted(missing)}.")
+
+    source_keys = {"source_H_ID", "source_P_ID"}
+    present_source_keys = source_keys & set(persons.columns)
+    if present_source_keys and present_source_keys != source_keys:
+        raise ValueError("own_work_by_status: incomplete plan source key; both source columns are required.")
+
+    own = _plan_source_flag(
+        persons, wege, {trips.OWN_WORKPLACE_W_ZWECK}, exclude_rbw_legs=exclude_rbw_legs,
+        household_id=household_id, person_id=person_id, name="own_work_by_status",
+    ).to_numpy() == 1
+    own_labels = persons["employment_status"].map(OWN_WORK_LABEL_BY_STATUS)
+    has_own_label = own & own_labels.notna().to_numpy()
+    inconsistent = has_own_label & ~persons["work_by_employment"].isin(["employed_work"]).to_numpy()
+    if inconsistent.any():
+        raise ValueError(
+            f"own_work_by_status: {int(inconsistent.sum())} own-workplace seed label(s) "
+            "lack the matching employed_work label in work_by_employment."
+        )
+
+    labels = np.where(has_own_label, own_labels, "other")
+    marginal = persons["employment_status"].eq("geringfuegig")
+    if marginal.any():
+        # A weekend or imputed recipient can use another person's weekday plan.
+        real = _real_persons(persons)[[household_id, person_id, "kernwo"]].set_index([household_id, person_id])
+        day = map_category_from_plan_source(
+            persons.loc[marginal], real["kernwo"], household_id=household_id,
+            person_id=person_id, name="own_work_by_status kernwo")
+        if not day.isin([1, 2, 3]).all():
+            raise ValueError("own_work_by_status: marginal plan source requires weekday kernwo 1-3")
+        visits = own[marginal.to_numpy()]
+        labels[marginal.to_numpy()] = np.where(
+            day.eq(2), np.where(visits, "marginal_core_own", "marginal_core_other"),
+            np.where(visits, "marginal_edge_own", "marginal_edge_other"))
+    return persons.assign(own_work_by_status=labels)
 
 
 #: Upper bound on the share of the real donors' stays at the own workplace that give no class

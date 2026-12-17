@@ -23,9 +23,106 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
+from braunschweig.calibration import srv_participation_universe as srv  # noqa: E402
 from braunschweig.popsim.kreis_attribute_control import WORK_BY_EMPLOYMENT_CATEGORIES  # noqa: E402
+from scripts import build_participation_universe_targets as targets  # noqa: E402
+
+
+def test_four_status_reserve_is_counted_once():
+    shares = targets._allocate_own_work((60, 20, 10, 5), (.7, .6, .5, .5), (.05, .05), .5, 58.95, 100)
+    assert shares == pytest.approx((37.8, 10.8, 4.5, 2.25, 44.65))
+
+
+@pytest.mark.parametrize("margins,population", [((0, 0, 0, 0), 0), ((60, 20, 10, 5), 100)])
+def test_no_broad_work_leaves_everyone_in_other(margins, population):
+    shares = targets._allocate_own_work(margins, (.7, .6, .5, .5), (0, 0), .5, 0, population)
+    assert shares == (0, 0, 0, 0, population)
+
+
+@pytest.mark.parametrize("margins,own,business,pooled,work,error", [
+    ((60, 20, 10, 15), (.7, .6, .5, .5), (.05, .05), .5, 50, "population"),
+    ((60, 20, 10, 5), (.7, .6, .5, float("nan")), (.05, .05), .5, 50, "rates"),
+    ((60, 20, 10, 5), (.7, .6, .5, .5), (.05, .5), .5, 50, "business"),
+    ((60, 20, 10, 5), (0, 0, 0, 0), (0, 0), 0, 50, "positive"),
+    ((60, 20, 10, 5), (.7, .6, .5, .5), (0, 0), .3, 50, "business"),
+    ((60, 20, 10, 5), (.5, .5, .9, .9), (0, 0), .9, 60, "status"),
+])
+def test_own_work_rejects_impossible_allocation(margins, own, business, pooled, work, error):
+    with pytest.raises(ValueError, match=error):
+        targets._allocate_own_work(margins, own, business, pooled, work, 100)
+
+
+def _own_work_inputs(tmp_path, *, sample_source="unsurveyed"):
+    margins = {"vollzeit": .6, "teilzeit": .2, "in_ausbildung": .04, "geringfuegig": .06}
+    employment = _full_emp_status({"03103": {**_DEFAULT_EMP_STATUS_ROW, **margins, "vollzeit": .5}})
+    for code in employment:
+        if code != "03103":
+            employment[code].update(margins)
+    data = _write_inputs(tmp_path, emp_status=employment)
+    pd.DataFrame({"ars5": list(employment),
+                  "employed_work": [.555 if code == "03103" else .567 for code in employment]}).to_csv(
+        data / "targets/target2026_work_by_employment_by_kreis.csv", index=False)
+    rows = []
+    for code in srv.ZGB_KREISE:
+        source = sample_source if code == "03101" and sample_source != "unsurveyed" else "srv"
+        if code == "03103":
+            source = "unsurveyed"
+        if source == "missing":
+            continue
+        for label, rate in (("full_time", .7), ("part_time", .6)):
+            size = {"unsurveyed": 0, "zero_sample": 0, "suppressed": None, "srv": 70}[source]
+            rows.append((code, "kreis", label, source, size, size, rate if size else None, None, None))
+    for label, own, business, broad in (("full_time", .7, .05, .75), ("part_time", .6, .05, .65),
+                                        ("apprentice", None, None, .5), ("marginal", None, None, .5),
+                                        ("other_employed", .4, None, .5), ("all_employed", None, None, .7)):
+        rows.append(("03ZGB", "total", label, "srv", 490, 45 if label == "other_employed" else 490,
+                     own, business, broad))
+    (data / "srv").mkdir(exist_ok=True)
+    primary = pd.DataFrame(rows, columns=srv.OWN_WORK_STATUS_COLUMNS).assign(weight_variant="school_corrected")
+    sensitivity = primary.assign(weight_variant="plain", p_own=primary["p_own"] / 2)
+    pd.concat([sensitivity, primary]).to_csv(data / "srv" / srv.OWN_WORK_BY_STATUS_TABLE, index=False)
+    return data
+
+
+@pytest.mark.parametrize("sample_source", ["unsurveyed", "zero_sample"])
+def test_own_work_uses_regional_rates_with_local_margins_for_empty_samples(tmp_path, sample_source):
+    target = targets.build_own_work_by_status_target(
+        _own_work_inputs(tmp_path, sample_source=sample_source)).set_index("ars5")
+    assert set(target.index) == {*srv.ZGB_KREISE, "Gesamt"}
+    cells = ["full_time_own", "part_time_own", "marginal_own", "apprentice_own", "other"]
+    assert target.columns.tolist() == ["source", "n_effective", *cells]
+    assert target.loc["03101", cells].tolist() == pytest.approx((.378, .108, .0216, .0144, .478))
+    assert target.loc["03103", cells].tolist() == pytest.approx((.35, .12, .024, .016, .49))
+    assert target.n_effective.eq(45).all()
+    assert target.loc["03103", "source"] == "srv_region_unsurveyed"
+    assert target.loc["03101", "source"] == ("srv_region_zero_sample" if sample_source == "zero_sample"
+                                             else "srv_district_shrunk")
+
+
+@pytest.mark.parametrize("source", ["missing", "suppressed"])
+def test_own_work_distinguishes_withheld_or_missing_rates_from_zero_sample(tmp_path, source):
+    with pytest.raises(ValueError, match=rf"{source}.*03101|03101.*{source}"):
+        targets.build_own_work_by_status_target(_own_work_inputs(tmp_path, sample_source=source))
+
+
+@pytest.mark.parametrize("status,field,value", [
+    ("other_employed", "p_own", None), ("other_employed", "source", "suppressed"),
+    ("other_employed", "p_own", .55), ("other_employed", "p_own", 0), ("other_employed", "p_own", .5),
+    ("apprentice", "source", "zero_sample"), ("marginal", "p_broad", 0),
+    ("apprentice", "n_effective", 0),
+])
+def test_missing_or_reconstructible_pooled_rate_cannot_become_a_target(tmp_path, status, field, value):
+    data = _own_work_inputs(tmp_path)
+    path = data / "srv" / srv.OWN_WORK_BY_STATUS_TABLE
+    table = pd.read_csv(path, dtype={"code": str})
+    table.loc[table.status.eq(status) & table.weight_variant.eq("school_corrected"), field] = value
+    table.to_csv(path, index=False)
+    with pytest.raises(ValueError, match="other_employed"):
+        targets.build_own_work_by_status_target(data)
+
 
 # Canonical employment_status category order (attributes.EMPLOYMENT_STATUS_CATEGORIES); used
 # only to decide which columns end up in the synthetic CSV a test writes.

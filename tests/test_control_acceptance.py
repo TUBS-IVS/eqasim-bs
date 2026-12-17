@@ -219,6 +219,22 @@ def test_point_two_judges_the_school_mix_on_the_census_share_not_on_the_solve_sh
     assert bool(two.loc["schulabschluss_low", "solve_met"])
 
 
+def test_weekday_partition_is_judged_on_all_eight_solved_cells(tmp_path):
+    entry = next(e for e in ca.kac.REGISTRY if e.name == "own_work_by_status")
+    path = tmp_path / entry.target_csv_relpath
+    path.parent.mkdir(parents=True)
+    path.write_text("ars5,full_time_own,part_time_own,marginal_own,apprentice_own,other\n"
+                    "03101,.3,.1,.04,.02,.54\nGesamt,.3,.1,.04,.02,.54\n")
+    margins = pd.DataFrame(ca._entry_margins(entry, tmp_path, None, [D1]))
+    counts = dict(full_time_own=30, part_time_own=10, marginal_core_own=3, apprentice_own=2,
+                  other=46, marginal_edge_own=1, marginal_core_other=6, marginal_edge_other=2)
+    solved = pd.DataFrame({f"{entry.name}_{k}_KREIS": [v] for k, v in counts.items()}, index=[D1])
+    fit = ca.apply_solve_targets(margins, solved).set_index("category")
+    assert fit.target_share.to_dict() == pytest.approx({k: v / 100 for k, v in counts.items()})
+    assert fit.file_share.dropna().to_dict() == pytest.approx(
+        {"full_time_own": .3, "part_time_own": .1, "apprentice_own": .02})
+
+
 def test_a_solved_student_control_is_judged_on_the_batch_targets_without_the_optional_file():
     entry = next(e for e in ca.kac.REGISTRY if e.name == "student_education_18_29")
     census = pd.DataFrame({"ARS_kreis": [D1], "SCHULABS_STP__21": [1], "SCHULABS_STP__22": [1],
@@ -1337,3 +1353,20 @@ def test_the_script_records_the_imputation_mode_and_refuses_an_unknown_one(tmp_p
         encoding="utf-8")
     with pytest.raises(ValueError, match="time_imputation_mode"):
         script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=sometimes"])
+
+
+def test_pair_isolates_the_changed_control_and_preserves_other_targets(tmp_path):
+    """Both arms keep shift controls. A different employment total invalidates the comparison."""
+    work, names = _writer_solve_dir(tmp_path, "on")
+    on = ca.read_solve_kreis_targets(work)
+    control = "student_work_leg"
+    off = on.drop(columns=[c for c in on if c.startswith(f"{control}_")])
+
+    def passed():
+        rows = ca.check_run_pair(off, on, configured_off=[n for n in names if n != control],
+                                 configured_on=names, control=control)
+        return not rows.empty and rows["passed"].all()
+
+    assert passed()
+    off["work_by_employment_employed_work_KREIS"] += 1
+    assert not passed()
