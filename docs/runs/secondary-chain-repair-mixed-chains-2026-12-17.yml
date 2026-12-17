@@ -1,17 +1,28 @@
 id: secondary-chain-repair-mixed-chains-2026-12-17
 date: '2026-12-17'
 repository:
-  commit: 0527041b9
+  commit: 2728d1f11
   branch: fix/i818-mixed-chain-repair
   notes: >-
-    Two measurements. (1) Prototype, 17 December 2026 07:35 to 08:35 CET, tree 1ef4f71dd (the part branch of PR 821 before the
+    Four measurements. (1) Prototype, 17 December 2026 07:35 to 08:35 CET, tree 1ef4f71dd (the part branch of PR 821 before the
     mixed-chain key existed), harness prototype/variant_harness.py, driver prototype/variants.sh: four arms, no production code
-    changed. (2) Replay of the final code, 17 December 2026 13:01 to 13:47 CET, tree 0527041b9 (the head of PR 823), wrapper final/mixed_replay.py
-    around the committed replay.py of the run manifest secondary-chain-repair-2026-12-16, driver final/mixed.sh: arms
-    motorised_legs, all_legs and all_legs with the solver seed shifted by one (the seed arm records solver_seed_offset 1 in its report and solver_seed_equal_base false; seed_equal_base compares the plan builder's seed only). A first replay on tree 7ca0f911c gave tables equal by content and was replaced because it predated the third report key mixed_chains_without_motorised_leg. The prototype is orientation; the replay of the
-    final code is the evidence for the records. The measurement plan (arms, null case, guards, gain rule, reporting list) and its
-    one amendment were fixed before the prototype started at 07:35 CET; the amendment concerns the reporting only (all four arms in one table with the guard status; the legs set by phase two by mode and outcome);
-    no arm, guard or gain rule changed. The plan file itself is not committed; its fixed rules are restated in the entries below.
+    changed. (2) Replay of tree 0527041b9 (the head of PR 823 when the first final tables were written; phase two fits or
+    clamps the longest motorised leg, the "simple form"), 17 December 2026 13:01 to 13:47 CET; its tables are kept in
+    comparison/simple_phase_two_0527041b9/. (3) Replay of tree fe1645d73 (the first change of phase two, with a walk and bicycle
+    fallback; dropped by the owner), 17 December 2026, ended 15:42 CET, speed diagnostic ended 16:00 CET; comparison/
+    walk_fallback_fe1645d73/. (4) Replay of the final code, tree 2728d1f11 (phase two on the motorised legs only), 17 December
+    2026, 16:11 to 17:07 CET (arms motorised_legs, all_legs, and all_legs with the solver seed shifted by one; the check PASSED
+    at 17:07), speed diagnostic 17:07 to 17:27 CET, all on tree 2728d1f11; wrapper final/mixed_replay.py around the committed
+    replay.py of the run manifest secondary-chain-repair-2026-12-16, driver final/mixed.sh. The seed arm records
+    solver_seed_offset 1, solver_seed_base and solver_seed_effective in its report and solver_seed_equal_base false;
+    seed_equal_base compares the plan builder's seed only. A first replay on tree 7ca0f911c gave tables equal by content to those
+    of tree 0527041b9 and was replaced because it predated the third report key mixed_chains_without_motorised_leg. The
+    replay of the final code (4) is the evidence for the records; the prototype is orientation. The measurement plan (arms,
+    null case, guards, gain rule, reporting list) and its one amendment were fixed before the prototype started at 07:35 CET;
+    the amendment concerns the reporting only (all four arms in one table with the guard status; the legs set by phase two by mode
+    and outcome); no arm, guard or gain rule changed. The plan file itself is not committed; its fixed rules are restated in the
+    entries below. The criteria for a changed phase two were fixed afterwards and before its replay (row "Criteria for a changed
+    phase two").
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -32,17 +43,24 @@ pipeline:
   notes: >-
     Offline replay with the distance layers rebuilt by the code under test, no new population, no MATSim run. The arms ran one
     after the other on the project server, 20 workers, in a private scratch folder outside every checkout. Scripts are the
-    artifacts prototype/variant_harness.py, prototype/variants.sh, final/mixed_replay.py and final/mixed.sh.
+    artifacts prototype/variant_harness.py, prototype/variants.sh, final/mixed_replay.py, final/mixed.sh, final/speed_tails.py
+    and final/speed.sh. final/mixed.sh and final/mixed_replay.py are committed as written for the review fixes; the run used the
+    tree's own copies. final/speed.sh is committed as run: it calls a copy of speed_tails.py next to its output folder, which is
+    byte-identical to the committed final/speed_tails.py (md5 checked for the final run; not checked for the two earlier trees).
+    The speed tables of the three trees come from the same script and have the same structure.
 classification:
 - validation
 status:
   execution: completed
   notes: >-
-    The null case and the reference check passed. All three variants meet all guards of the prototype; the owner chose strict
-    (built as motorised_legs) on 17 December 2026. Costs of the rule, measured on the final code: leisure W12 EMD rises, more
-    chains are clamped (mixed chains most), motorised legs become slightly longer. One seed, one placement pass, no MATSim run;
-    the figures say nothing about MATSim results, and agreement with MiD W12 and SrV 2023 is a comparison with committed
-    references, not a validation of the repaired lengths.
+    The null case and the reference check passed (the reference check changed its meaning with the final phase two, see its row).
+    The final rule meets the guards G1 to G5 of the prototype. The owner chose strict (built as motorised_legs) on 17 December
+    2026. A review finding on the implied-speed tail led to criteria fixed before the next replay; the final rule meets the
+    clamped criterion and does NOT meet the speed criterion, and the owner kept it on 17 December 2026 as an explicit exception
+    (row "Outcome against the criteria"). Costs of the rule, measured on the final code: leisure W12 EMD rises, more chains are
+    clamped (mixed chains most), motorised legs become slightly longer. Open: fast motorised legs remain, mostly at donor travel
+    times under 5 minutes. One seed, one placement pass, no MATSim run; the figures say nothing about MATSim results, and
+    agreement with MiD W12 and SrV 2023 is a comparison with committed references, not a validation of the repaired lengths.
 source: >-
   prod100_i748_joint_20261211b cache and its reporting-day trips; committed mid2023_W12_triplength_by_purpose.csv and
   srv2023_secondary_destination_shares.csv; the committed tables of secondary-chain-repair-2026-12-16 for the off and redraw
@@ -112,36 +130,110 @@ validation:
     before phase two (the draw of phase one with the least infeasibility). The walk legs of the walk-only chains between
     different ends that phase two sets (4,073, mean 15.2 km) have no motorised leg; no repair rule can change them (#359, #279).
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/prototype/phase_two_legs_all.csv
-- metric: "Reference check of the final code"
+- metric: "Reference check of the final code (its meaning changed with the final phase two)"
   reference: >-
     all_legs of the final code against the committed hybrid arm of secondary-chain-repair-2026-12-16; motorised_legs of the final
-    code against the prototype's strict arm
+    code against the prototype's strict arm, now with a bound instead of identity (mixed_replay.py, check, functions
+    _check_seed_arm and _check_phase_two_arm)
   result: >-
-    PASSED (closing lines of the check command's log of final/mixed.sh: final/reference_check.txt). Both comparisons are bit for bit on the
-    placed legs and on the arm report (checks, W12 EMD, region counts, failed chains, chain counts, and the chain-repair block
-    apart from its three new keys chains_repaired_on_motorised_legs, mixed_chains and mixed_chains_without_motorised_leg; the last is 0 in both arm reports). So all_legs is the rule before the key,
-    and motorised_legs is the measured strict arm.
+    PASSED (closing lines of the check log of final/mixed.sh: final/reference_check.txt). all_legs still reproduces the committed
+    hybrid arm bit for bit on the placed legs and on the arm report (checks, W12 EMD, region counts, failed chains, chain counts,
+    and the chain-repair block apart from its new keys); all_legs is the rule before the key. motorised_legs is NOT bit-identical
+    to the prototype's strict arm any more, because phase two of mixed chains changed (ADR-0267, D4). The check now requires equal
+    rows and equal first draws, desired lengths that differ in at most as many chains as reach phase two, and consistent outcome
+    sums: 143 chains differ, at most 14,649 allowed (10,723 clamped plus 3,926 repaired by a leg cell). The seed arm is validated
+    against its recorded seeds (solver_seed_base 142949276, solver_seed_effective 142949277 for the arm with the shift of one).
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/reference_check.txt
+- metric: "Independent review of PR 823 (four findings, reported)"
+  reference: Review of PR 823 by Codex, 17 December 2026 (issue #818)
+  result: >-
+    Three findings are fixed in commit 336b38094: the drivers (final/mixed.sh) propagate the exit status of the wrapper and run it
+    from the pinned tree; the wrapper (final/mixed_replay.py) records solver_seed_base and solver_seed_effective in every arm
+    report and its check validates the seed arm; the repair counts chains with a mode outside the known sets
+    (chains_with_unknown_mode, 0 in every arm report of this record) and the stage warns when the count is above 0. The fourth
+    finding is that the rule raises the implied-speed tail of the motorised legs of mixed chains. It was measured with the
+    diagnostic final/speed_tails.py (rows below) and led to the criteria of the next row.
+  artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed_tails.py
+- metric: "Criteria for a changed phase two (fixed before the next replay; the speed diagnostic)"
+  reference: >-
+    Fixed on 17 December 2026 before the replay of the first change, owner informed, recorded in the session's plan (the plan file
+    is not committed). The guards of the measurement plan against off as before; a changed phase two is adopted only if the
+    clamped count AND the cohort's p99 implied speed are both below the simple form of tree 0527041b9 (10,848 clamped chains,
+    p99 362.52 km/h). Cohort of the diagnostic: the 86,260 motorised legs of mixed chains that are infeasible at the first draw
+    (76 with a donor travel time of zero are not rated, 86,184 rated). Implied speed = desired length x ROUTED_DETOUR_FACTOR /
+    donor travel time, as the repair report computes it. No speed target is assumed: quantiles of the same cohort in the
+    first draw, in all_legs and in motorised_legs, and the count of legs above the control's own p99 (all_legs) only.
+    ASSUMPTION: taking the simple form as the bar is a choice of the session, not a reference value.
+  result: Definition only (no result).
+  artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed_tails.py
 - metric: "Final code, guards and gain of motorised_legs against all_legs"
   reference: >-
-    The guards of the prototype and the gain rule on the replay of the final code; all_legs equals the committed hybrid arm
-    (reference check), off is the off arm of the 2026-12-16 replay.
+    The guards of the prototype and the gain rule on the replay of the final code (tree 2728d1f11); all_legs equals the committed
+    hybrid arm (reference check), off is the off arm of the 2026-12-16 replay.
   result: >-
     G1 to G5 met (arms.csv, repair_outcomes.csv, legs_by_mode.csv, rows redraw_then_longest_leg, which here are the
-    motorised_legs arm). 0 chains infeasible at the end. W12 EMD, shop 0.01286 (all_legs 0.01434, off 0.02613), leisure 0.02179
-    (0.02033, off 0.02390), other 0.02656 (0.02795, off 0.03320), escort 0.03872 (0.03912, off 0.04801). Clamped chains 10,848 of
-    321,678 (3.37 %; all_legs 9,439, 2.93 %). Walk legs of chains: mean gap 0.286 km (all_legs 0.289, off 1.498), placed beyond
-    5,000 m 14,285 (6.34 %; all_legs 17,240, 7.65 %; off 30,950, 13.73 %). Gain: N5 12,830 against 15,699, E5 75,815 km against
-    111,860 km (E5 as measured for strict in the prototype, whose placed legs and report the final arm reproduces bit for bit).
-    Outcomes of motorised_legs: 118,242 feasible at the first draw, 188,787 repaired by redraw, 3,801 by the longest leg, 10,848
-    clamped, 0 left; 51,748 chains were repaired on their motorised legs only (all mixed chains infeasible at the first draw).
+    motorised_legs arm). 0 chains infeasible at the end. W12 EMD, shop 0.01285 (all_legs 0.01434, off 0.02613), leisure 0.02179
+    (0.02033, off 0.02390), other 0.02655 (0.02795, off 0.03320), escort 0.03872 (0.03912, off 0.04801). Clamped chains 10,723 of
+    321,678 (3.33 %; all_legs 9,439, 2.93 %). Walk legs of chains: mean gap 0.286 km (all_legs 0.289, off 1.498), placed beyond
+    5,000 m 14,279 (6.33 %; all_legs 17,240, 7.65 %; off 30,950, 13.73 %). Gain: N5 (walk legs of chains with a desired length
+    beyond 5 km) 12,830 against 15,699 (-18.28 %; counted as the share in legs_by_mode.csv times the 225,401 walk legs). E5 (the
+    walk kilometres beyond 5 km) is not recomputed here: the final tables do not hold it, and the prototype's 75,815 km belongs to
+    the arm before the final phase two (orientation only). Outcomes of motorised_legs: 118,242 feasible at the first draw, 188,787
+    repaired by redraw, 3,926 by a leg cell (outcome longest_leg), 10,723 clamped, 0 left; 51,748 chains were repaired on their
+    motorised legs only (all mixed chains infeasible at the first draw).
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/arms.csv
+- metric: "Three phase-two forms against all_legs, same replay inputs (reported; speed criteria fixed beforehand)"
+  reference: >-
+    comparison/simple_phase_two_0527041b9/ (tree 0527041b9: phase two fits or clamps the longest motorised leg), comparison/
+    walk_fallback_fe1645d73/ (tree fe1645d73: every motorised leg asked once by decreasing kept length, then the walk and bicycle
+    legs as a fallback, then clamp of the leg with the longest donor travel time; dropped), final/ (tree 2728d1f11: motorised
+    legs only, first hit wins, clamp of the motorised leg with the longest donor travel time). Each folder holds the tables of the
+    motorised_legs arm of its replay and the two speed tables; all_legs is the committed hybrid arm. The speed tables of the three
+    trees have the same structure and come from the same script; the byte identity of the script with the committed
+    final/speed_tails.py was checked for the final run only (md5).
+  result: >-
+    Simple form / walk fallback / final rule. Clamped chains 10,848 / 8,310 / 10,723 (all_legs 9,439); repaired by a leg cell
+    3,801 / 6,339 / 3,926. Cohort implied speed in km/h (86,184 rated legs; first draw, all_legs): p50 18.83 / 18.85 / 18.86
+    (20.86, 18.67); p90 55.45 / 55.33 / 55.76 (51.50, 49.68); p99 362.52 / 293.97 / 362.76 (100.73, 178.90); p99.9 2,981.90 /
+    2,591.93 / 2,977.52 (258.64, 2,080.37). Legs above the control's p99 (178.90 km/h; the control has 862) 1,631 / 1,393 / 1,643;
+    of these clamped 1,243 / 517 / 1,197, with a donor travel time under 5 minutes 986 / 935 / 995, first draw already above the
+    threshold 66 / 66 / 66, unchanged from the first draw 2 / 6 / 4. Walk legs of chains with a desired length beyond 5 km 12,830 /
+    13,985 / 12,830 (all_legs 15,699) and placed beyond 5 km 14,285 / 15,419 / 14,279 (all_legs 17,240). The walk fallback
+    changed the phase-two leg of 2,413 chains to a walk or bicycle leg (phase_two_on_non_motorised_leg of its arm report); the other
+    two trees have no such key. Leisure W12 EMD 0.02179 / 0.02153 / 0.02179 (all_legs 0.02033; counted from the arm reports:
+    0.021788, 0.021526, 0.021795). Cells of the SrV leave-home comparison (48) closer than all_legs / farther / equal: 42 / 6 / 0,
+    37 / 10 / 1, 42 / 6 / 0. Clamped chains of the mixed class 3,373 / 835 / 3,248 (all_legs 1,964). The simple form and the final
+    rule differ in 143 chains; the final rule has 125 fewer clamped chains (10,723 against 10,848) and a p99 higher by 0.24 km/h.
+    Counts derived from the tables with a short script, not by hand.
+  artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/walk_fallback_fe1645d73/speed_tails_mixed_motorised_cohort.csv
+- metric: "Outcome against the criteria fixed beforehand, and the owner's decision"
+  reference: The criteria row above; owner decision of 17 December 2026
+  result: >-
+    The walk fallback met both criteria (clamped 8,310 below 10,848, p99 293.97 below 362.52 km/h) but fitted 2,413 chains on a
+    walk or bicycle leg and raised the walk legs beyond 5 km again (13,985 against 12,830 desired, 15,419 against 14,279
+    placed); the owner decided on 17 December 2026 to remove the walk fallback. The final rule, which never asks or changes a
+    walk or bicycle leg, meets the clamped criterion (10,723 below 10,848) and does NOT meet the speed criterion: the cohort's p99
+    implied speed did not fall (362.76 against 362.52 km/h, the number of legs above the control's p99 rose from 1,631 to 1,643).
+    The owner decided on 17 December 2026 to keep the final rule as an explicit exception to the criterion fixed beforehand.
+    Reasons given to the owner: no measurable harm against the simple form, 125 fewer clamped chains, the rule is measured in full;
+    the price is more code (candidate search and clamp priority in place of one fit). This is an exception, not a met criterion.
+  artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed_tails_above_control_p99.csv
+- metric: "Fast motorised legs of mixed chains remain (open limit, reported)"
+  reference: final/speed_tails_above_control_p99.csv, final/speed_tails_mixed_motorised_cohort.csv
+  result: >-
+    LIMITATION, not solved. Of the 1,643 legs above the control's p99 (178.90 km/h), 1,197 belong to clamped chains and 995 have a
+    donor travel time under 5 minutes (the two groups overlap). Inside the repair these legs cannot be removed while walk and
+    bicycle legs stay fixed: both attempts are measured above (the simple form and the final rule keep them; the walk fallback
+    lowered the count to 1,393 only by fitting 2,413 chains on a walk or bicycle leg, which the owner rejected). A plausibility check of the desired
+    length against the donor travel time is an open point of issue #818 (analysis started on 17 December 2026; nothing decided).
+    It would change drawn distances, so it needs a new owner decision next to ADR-0207. The limit is not part of #359 or #279.
+  artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed_tails_above_control_p99.csv
 - metric: "Costs of the rule: clamped chains by class (reported, no criterion beyond G5)"
   reference: final/repair_outcomes.csv (motorised_legs) against the hybrid rows of secondary-chain-repair-2026-12-16
   result: >-
-    Clamped chains of the mixed class 3,373 of 74,983 (4.50 %) against 1,964 (2.62 %) with all_legs; the other three mode classes
+    Clamped chains of the mixed class 3,248 of 74,983 (4.33 %) against 1,964 (2.62 %) with all_legs; the other three mode classes
     are unchanged (walk 2,847 of 41,956, non-motorised 1,497 of 36,690, motorised 3,131 of 168,049). By chain type, different ends
-    10,506 of 154,998 (6.78 %; all_legs 9,430, 6.08 %) and same point 342 of 166,680 (0.21 %; all_legs 9). The chains between
+    10,413 of 154,998 (6.72 %; all_legs 9,430, 6.08 %) and same point 310 of 166,680 (0.19 %; all_legs 9). The chains between
     different ends lie above 5 % with both rules; the stop rule is on the overall share. Likely cause, not measured here: in a mixed chain only the
     motorised legs can close the gap now, so more chains reach the bound of their admissible interval.
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/repair_outcomes.csv
@@ -150,16 +242,16 @@ validation:
     final/arms.csv and the arm reports; final/w12_bands_by_arm.csv holds the band shares of shop, leisure and other for the three
     arms and the two differences rule minus control and seed 1 minus seed 0
   result: >-
-    REGRESSION in leisure: W12 EMD 0.02033 (all_legs) to 0.02179 (motorised_legs), +0.00145 (rounded once from the arm reports:
-    0.020334 and 0.021788). It stays below off (0.02390). Shop falls by 0.00148, other by 0.00140, escort by 0.00040. Solver-seed
+    REGRESSION in leisure: W12 EMD 0.02033 (all_legs) to 0.02179 (motorised_legs), +0.00146 (rounded once from the arm reports:
+    0.020334 and 0.021795). It stays below off (0.02390). Shop falls by 0.00149, other by 0.00140, escort by 0.00040. Solver-seed
     spread (all_legs seed 0 against seed 1, arm reports): shop 0.00009, leisure below 0.0000000000001 (EMD equal to 15 digits),
     other 0.00001, escort 0.00017. The exact 0 for leisure is a coincidence of the cumulative band counts of the two seeds,
-    not a sign that leisure is free of seed noise. The leisure rise of 0.00145 is about 8.4 times the largest seed spread of any
-    purpose (escort 0.00017; unrounded 0.001454 against 0.000174), so it is far outside this one-pair spread, but note that the leisure
+    not a sign that leisure is free of seed noise. The leisure rise of 0.00146 is about 8.4 times the largest seed spread of any
+    purpose (escort 0.00017; unrounded 0.001461 against 0.000174), so it is far outside this one-pair spread, but note that the leisure
     band shares themselves differ by up to 0.0003 between the two seeds (shop up to 0.0005), so the EMD spread of one seed pair
     understates the solver noise of single bands. Direction per leisure band (rule minus control, share of the leisure legs):
-    band 0 +0.0031, band 1 +0.0030, band 2 +0.0005, band 3 -0.0037, band 4 -0.0026, band 5 -0.0010, band 6 +0.0003, band 7
-    +0.0003, band 8 +0.00005; the rule moves leisure legs into the shortest two bands and out of the bands 3 to 5. Compared with
+    band 0 +0.00308, band 1 +0.00303, band 2 +0.00051, band 3 -0.00375, band 4 -0.00262, band 5 -0.00097, band 6 +0.00035, band 7
+    +0.00031, band 8 +0.00005; the rule moves leisure legs into the shortest two bands and out of the bands 3 to 5. Compared with
     MiD, the share of 8 of the 9 bands moves closer and band 1 (already above MiD in the control) moves away; the EMD rises
     because the cumulative share above MiD grows in the bands 1 to 3 (after band 1 from +0.0088 to +0.0149, after band 3 from
     +0.0071 to +0.0099). Why leisure and not shop or other is not established.
@@ -169,39 +261,54 @@ validation:
   result: >-
     48 comparable cells (six activity groups, each overall and for seven districts). motorised_legs lies closer to SrV than
     all_legs in 42 cells and farther in 6; against off closer in 46 and farther in 2, as all_legs. The six cells that move away
-    move by 0.0002 to 0.0047 (absolute difference of the leave shares), shop_non_daily of 03157 and visit of 03102 the most
-    (0.0047, 0.0046); the SrV standard errors of these cells are 0.015 to 0.043.
+    move by 0.0003 to 0.0059 (absolute difference of the leave shares), visit of 03102 and shop_non_daily of 03157 the most
+    (0.0059, 0.0044); the SrV standard errors of these cells are 0.015 to 0.043.
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/leave_home_vs_srv.csv
 - metric: "Costs of the rule: motorised legs and the other modes, final code (reported)"
-  reference: final/legs_by_mode.csv, prototype/variants_summary.csv
+  reference: final/legs_by_mode.csv, the hybrid rows of secondary-chain-repair-2026-12-16 (legs of chains)
   result: >-
-    The motorised legs take over the adjustment, so their mean desired length rises slightly (car +0.07 km, car passenger +0.07
-    km, pt +0.12 km, control to strict, prototype), while the mean gap between placed and desired length of every mode is
-    smaller than in the control by 0.0015 to 0.0083 km (unrounded: bicycle 0.001469, pt 0.008255; control = the hybrid rows of the manifest secondary-chain-repair-2026-12-16). Bicycle legs placed beyond 30,000 m: 522 (all_legs 557, off 292); the bicycle legs placed
+    The motorised legs take over the adjustment, so their mean desired length rises slightly (car 7.32 to 7.39 km, car passenger
+    7.23 to 7.29 km, pt 8.25 to 8.37 km, all_legs to motorised_legs), walk 2.05 to 1.77 km and bicycle 3.41 to 3.36 km, while the
+    mean gap between placed and desired length of every mode is smaller than in all_legs by 0.0015 to 0.0084 km (unrounded:
+    bicycle 0.001522, pt 0.008412). Bicycle legs placed beyond 30,000 m: 522 (all_legs 557, off 292); the bicycle legs placed
     beyond the limit stay above off, as before the rule.
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/legs_by_mode.csv
 - metric: "Walk legs whose desired length exceeds the plan-check limit (open limit, reported)"
-  reference: final/legs_by_mode.csv, final/changed_legs.csv, prototype/variants_summary.csv
+  reference: final/legs_by_mode.csv, final/changed_legs.csv
   result: >-
     LIMITATION, not solved. N5 falls from 15,699 to 12,830 walk legs (see the gain row) but stays above off (8,010 first draws,
     walk legs of chains beyond 5 km). Walk-only chains between far ends are unchanged by the rule because they have no motorised
     leg (#359 for work ends, #279 for education ends). The legs that the repair changes in walk-only chains between different
     ends still show 6,478 of 29,176 with a desired length beyond the limit (changed_legs.csv).
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/changed_legs.csv
+- metric: "Solver-dependent tests on the server at the final tree"
+  reference: scripts/run_tests.py with the nine test files of the test list of the 2026-12-16 manifest, on the project server at 2728d1f11
+  result: >-
+    297 passed in 39.92 s, exit 0, tree clean (head 2728d1f11b2117fc86fcfcad610010d6ae1a045f, scope focused; gate evidence
+    written by run_tests.py). The same selection ran locally with 322 passed (reported by the session that ran it; the local
+    log is not committed).
+  artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/reference_check.txt
 - metric: "Limits of the measurement"
-  reference: Design of both runs
+  reference: Design of all runs
   result: >-
     One seed and one first placement pass; the second solver seed exists only for the all_legs arm and gives the spread of the
-    W12 EMD of one pair. The prototype ran on the tree before the key existed; the replay of the final code reproduces the strict
-    arm bit for bit, so the prototype tables are repeated, not independent. No MATSim run: nothing here says how the changed
-    legs behave in the simulation. The prototype figures are orientation; the final tables carry the claims.
+    W12 EMD of one pair. The prototype ran on the tree before the key existed and with the first phase two; its tables are
+    orientation. The three replays share plans, first draws and the solver seed, so their differences are the effect of phase two
+    only, but each is one run. No MATSim run: nothing here says how the changed legs behave in the simulation. The implied
+    speed is desired length x ROUTED_DETOUR_FACTOR over the donor's travel time, a screening quantity without a reference value.
+    The fast motorised legs remain (row above), mostly at donor travel times under 5 minutes. The final tables carry the claims.
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/arms.csv
 notes: >-
   The rows named redraw_then_longest_leg in the final tables arms.csv, legs_by_mode.csv, changed_legs.csv, repair_outcomes.csv,
-  chains_by_type_and_mode_class.csv and leave_home_vs_srv.csv are the motorised_legs arm (the replay script's arm name is the
-  repair mode); the off and redraw rows in the same files are copied from the 2026-12-16 replay, the all_legs arm is that
-  replay's redraw_then_longest_leg row. arm_motorised_legs.json and arm_all_legs_solver_seed_plus_1.json are the arm reports;
-  w12_bands.csv holds the W12 band shares of the motorised_legs arm.
+  chains_by_type_and_mode_class.csv and leave_home_vs_srv.csv are the motorised_legs arm of tree 2728d1f11 (the replay script's
+  arm name is the repair mode); the off and redraw rows in the same files are copied from the 2026-12-16 replay, the all_legs arm
+  is that replay's redraw_then_longest_leg row. arm_motorised_legs.json and arm_all_legs_solver_seed_plus_1.json are the arm
+  reports; w12_bands.csv holds the W12 band shares of the motorised_legs arm. The two folders under comparison/ hold the same
+  tables for the motorised_legs arm of tree 0527041b9 and of tree fe1645d73 (repair_outcomes.csv, legs_by_mode.csv,
+  leave_home_vs_srv.csv, arm_motorised_legs.json and the two speed tables; the rows named redraw_then_longest_leg are the
+  motorised_legs arm of that tree). The speed tables: speed_tails_mixed_motorised_cohort.csv (quantiles of the cohort by mode,
+  outcome and donor travel time, for the arms first_draw, all_legs and motorised_legs) and speed_tails_above_control_p99.csv
+  (the count above the control's p99 and its split).
   prototype/variants.sh got exit-status propagation (its last call now ends the script with that call's status) after its run; this has no effect on its outputs.
 artifacts:
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/prototype/variant_harness.py
@@ -209,8 +316,10 @@ artifacts:
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/prototype/variants_summary.csv
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/prototype/phase_two_legs_all.csv
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/mixed_replay.py
-- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/reference_check.txt
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/mixed.sh
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed_tails.py
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed.sh
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/reference_check.txt
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/arms.csv
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/repair_outcomes.csv
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/chains_by_type_and_mode_class.csv
@@ -221,6 +330,20 @@ artifacts:
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/w12_bands_by_arm.csv
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/arm_motorised_legs.json
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/arm_all_legs_solver_seed_plus_1.json
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed_tails_mixed_motorised_cohort.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed_tails_above_control_p99.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/simple_phase_two_0527041b9/arm_motorised_legs.json
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/simple_phase_two_0527041b9/legs_by_mode.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/simple_phase_two_0527041b9/leave_home_vs_srv.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/simple_phase_two_0527041b9/repair_outcomes.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/simple_phase_two_0527041b9/speed_tails_above_control_p99.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/simple_phase_two_0527041b9/speed_tails_mixed_motorised_cohort.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/walk_fallback_fe1645d73/arm_motorised_legs.json
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/walk_fallback_fe1645d73/legs_by_mode.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/walk_fallback_fe1645d73/leave_home_vs_srv.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/walk_fallback_fe1645d73/repair_outcomes.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/walk_fallback_fe1645d73/speed_tails_above_control_p99.csv
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/comparison/walk_fallback_fe1645d73/speed_tails_mixed_motorised_cohort.csv
 issues:
 - '#818'
 - '#359'
@@ -228,3 +351,4 @@ issues:
 decisions:
 - ADR-0267
 - ADR-0263
+- ADR-0207

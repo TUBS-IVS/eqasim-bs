@@ -9,7 +9,10 @@ description: >-
   values of its own layer cell that make the chain feasible, or sets it to the nearest bound. The mode redraw stops after
   phase one and exists for comparison. In a mixed chain (motorised legs next to walk or bicycle legs) both phases change the
   motorised legs only while secondary_chain_repair_mixed_chains is motorised_legs (default; all_legs is the OFF value, the
-  rule before ADR-0267). Method, rejected options and limits are in ADR-0263 and ADR-0267.
+  rule before ADR-0267): phase one redraws the motorised legs, phase two asks the motorised legs one after another by decreasing
+  kept length, each once from its own cell, the first hit wins, and with no hit it clamps the motorised leg with the longest
+  donor travel time to the nearest bound; a walk or bicycle leg is never asked and never changed. Method, rejected options and
+  limits are in ADR-0263 and ADR-0267.
 stages:
 - synthesis.population.spatial.secondary.locations
 pipelines:
@@ -50,7 +53,10 @@ evidence:
     note: >-
       The repair counts five outcomes per run (feasible at the first draw, repaired by redraw, by the longest leg, clamped,
       left), overall, by chain type and by mode class, in the log and in secondary_locations_report.json. Clamped plus left
-      above secondary_chain_repair_warn_share is a warning, overall and for each mode class with at least 100 chains.
+      above secondary_chain_repair_warn_share is a warning, overall and for each mode class with at least 100 chains. The report
+      also counts the chains repaired on their motorised legs only (chains_repaired_on_motorised_legs), the mixed chains without
+      a motorised leg (mixed_chains_without_motorised_leg) and the chains with a mode outside the known sets
+      (chains_with_unknown_mode); the stage warns when either of the last two is above 0.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/mid/mid2023_W12_triplength_by_purpose.csv

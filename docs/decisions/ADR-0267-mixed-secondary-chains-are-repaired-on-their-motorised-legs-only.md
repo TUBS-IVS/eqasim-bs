@@ -5,7 +5,9 @@
   table of the four measured arms. The measurement plan, with its guards and its gain rule, was fixed before the prototype
   ran. The code and this record were written by Claude (issue #818). It amends [ADR-0263](ADR-0263-secondary-chains-are-repaired-until-their-ends-connect.md)
   for one chain class. On the same day, after the replay of the final code, the owner decided that the phase two of D4
-  replaces the one-leg phase two of D1 in the same pull request.
+  replaces the one-leg phase two of D1 in the same pull request. Later on 17 December 2026 the owner dropped the walk and
+  bicycle fallback of a first version of D4 and kept the final phase two as an explicit exception to the speed criterion that
+  had been fixed before its replay (see "Owner exception" below).
 
 ## Context
 
@@ -36,10 +38,9 @@ carry it.
 - **D3. The OFF value is `all_legs`.** The `chain_repair` block of the stage report (absent with `off`) names the rule in force and counts the chains repaired on their
   motorised legs only (`chains_repaired_on_motorised_legs`, `mixed_chains` in the `chain_repair` block). A mixed chain without a motorised leg (a mode outside the known sets) is repaired on all its legs and counted in `mixed_chains_without_motorised_leg`; the stage warns when that count is above 0. A chain with a mode outside the known sets next to a motorised leg (for example car and taxi) holds that leg fixed like a walk leg under `motorised_legs`; every chain with such a mode is counted under both rules in `chains_with_unknown_mode`, and the stage warns when that count is above 0.
 - **D4. Phase two of a mixed chain under `motorised_legs` searches the motorised legs' cells before it clamps.** The first rule (fit the
-  longest motorised leg, clamp it to the nearest bound when its cell holds no admissible length) put the whole remaining gap
-  on one motorised leg, often one with a donor travel time of a few minutes; the replay of the final code showed desired
-  lengths and implied speeds of those clamped legs far beyond any plausible trip
-  ([run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml)). Phase two therefore:
+  longest motorised leg, clamp it to the nearest bound when its cell holds no admissible length; the "simple form") put the
+  whole remaining gap on one motorised leg, often one with a donor travel time of a few minutes; its replay (tree 0527041b9)
+  showed desired lengths and implied speeds of those clamped legs far beyond any plausible trip ([run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml)). Phase two therefore:
   1. asks the motorised legs one after another, each once, by decreasing kept length (leg order on equal lengths), for a
      value of the leg's own layer cell inside its admissible interval (from the other kept legs and the gap). The first value
      sets that leg and ends phase two (outcome `longest_leg`). A cell without a value takes no random number, so the chain's
@@ -49,8 +50,9 @@ carry it.
      the lowest implied speed on the leg with the most travel time.
 
   Walk and bicycle legs are never asked and never changed, in phase two as in phase one (D1). `all_legs` and the chains of
-  the other classes keep the one-leg phase two of ADR-0263 bit for bit. Implemented in `repair_chain` and `repair_chain_in_blocks` (`clamp_priority`,
-  the legs' travel times passed by `plans._repaired_distances`).
+  the other classes keep the one-leg phase two of ADR-0263 bit for bit. Implemented in `repair_chain`, `_fit_longest_leg` and
+  `repair_chain_in_blocks` (`clamp_priority`, the legs' travel times passed by `plans._repaired_distances`). The stage report
+  of a run under `motorised_legs` has no key for a walk or bicycle leg set by phase two, because there is none.
 
 ## Options measured
 
@@ -71,8 +73,8 @@ The figures are in the [run manifest](../runs/secondary-chain-repair-mixed-chain
 
 ## Costs
 
-Measured on the replay of the final code, against `all_legs` (run manifest, rows "Costs of the rule"). These costs were
-measured with the one-leg phase two that D4 replaces; the replay with D4 is recorded in the same manifest.
+Measured on the replay of the final code (tree 2728d1f11, with D4), against `all_legs` (run manifest, rows "Costs of the
+rule").
 
 - **Leisure W12 trip-length fit gets worse** (shop, other and escort improve). The rise is a regression and lies outside the
   solver-seed spread of one seed pair. The rule moves leisure legs into the shortest distance bands; eight of the nine band
@@ -85,12 +87,25 @@ measured with the one-leg phase two that D4 replaces; the replay with D4 is reco
 ## Rejected options
 
 - `minimal` and `tiered`: their gain on the walk legs is smaller than that of `strict`, on both measures of the gain rule (manifest).
-- **Phase two falls back to the walk and bicycle legs.** A first version of D4 asked the walk and bicycle legs' own cells after
-  the motorised ones before it clamped. Its replay on the 100 % run brought long desired walk legs back and moved the shares
-  leaving the home municipality away from SrV 2023 ([run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml));
-  it contradicts D1, and the owner dropped it on 17 December 2026.
+- **Phase two falls back to the walk and bicycle legs (superseded first version of D4, tree fe1645d73).** It asked the
+  walk and bicycle legs' own cells after the motorised ones before it clamped. It met both speed criteria, but it fitted
+  chains on a walk or bicycle leg, brought walk legs beyond the plan-check limit back and moved more cells of the SrV 2023
+  comparison away than the final rule ([run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml)); it contradicts D1, and the owner dropped it on 17 December 2026.
+- **Phase two on the longest motorised leg (the "simple form", tree 0527041b9; superseded by D4).** It fitted or clamped one
+  motorised leg and put the remaining gap on it. D4 replaces it; the final rule differs from it in a
+  few chains only and, measured against the criterion fixed beforehand, did not lower the speed tail (see "Owner exception";
+  figures in the [run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml)).
 - **No rule (keep `all_legs`).** It stays available as the OFF value, but the measured walk legs of mixed chains are the reason
   for this record.
+
+## Owner exception (17 December 2026)
+
+The speed criterion fixed before the replay of the first change required a changed phase two to lower both the clamped count
+and the 99th percentile of the implied speed of the motorised legs of infeasible mixed chains, each below the simple form. The
+final rule lowers the clamped count and does **not** lower that percentile (manifest, row "Outcome against the criteria"). The
+owner kept the final rule as an explicit **exception to that criterion**, not as a met criterion. Reasons given to the owner: no
+measurable harm against the simple form, fewer clamped chains, the rule is measured in full; the price is more code (the
+candidate search and the clamp priority).
 
 ## Consequences
 
@@ -98,6 +113,10 @@ measured with the one-leg phase two that D4 replaces; the replay with D4 is reco
 - **Limit.** Walk-only chains between far ends have no motorised leg; the rule cannot change them, and their long walk legs
   stay with #359 (work ends) and #279 (education ends). The walk legs beyond the plan-check limit fall but do not vanish
   (manifest).
+- **Open limit: fast motorised legs remain.** Inside the repair they cannot be removed while walk and bicycle legs stay fixed;
+  both attempts are measured (manifest, row "Fast motorised legs of mixed chains remain"). A plausibility check of the desired
+  length against the donor travel time is an open point of issue #818 (analysis started 17 December 2026; nothing decided).
+  It changes drawn distances, so it needs a new owner decision next to ADR-0207. It is not part of #359 or #279.
 - One seed, one first placement pass, no MATSim run: the replay compares desired and placed lengths with committed references
   and does not validate the repaired lengths against observed chains.
 - ASSUMPTION: the materiality line of 10 % for the gain rule was chosen before the run and is not a measured noise bound.
