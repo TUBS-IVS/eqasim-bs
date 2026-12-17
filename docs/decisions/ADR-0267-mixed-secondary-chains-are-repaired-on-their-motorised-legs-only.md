@@ -1,11 +1,11 @@
 # ADR-0267 · 2026-12-17 · Mixed secondary chains are repaired on their motorised legs only
 
 - **Status:** active
-- **Who decided what:** the programme owner chose the variant "strict" on 17 December 2026 ("Streng bauen") after seeing the
+- **Who decided what:** the programme owner decided on 17 December 2026 to build the variant "strict" after seeing the
   table of the four measured arms. The measurement plan, with its guards and its gain rule, was fixed before the prototype
   ran. The code and this record were written by Claude (issue #818). It amends [ADR-0263](ADR-0263-secondary-chains-are-repaired-until-their-ends-connect.md)
-  for one chain class. On the same day, after the replay of the final code, the owner decided that the phase two of D4
-  replaces the one-leg phase two of D1 in the same pull request. Later on 17 December 2026 the owner dropped the walk and
+  for one chain class. On the same day, after the replay of the simple form (tree 0527041b9), the owner decided that the
+  phase two of D4 replaces the one-leg phase two of the first version of this rule (the simple form) in the same pull request. Later on 17 December 2026 the owner dropped the walk and
   bicycle fallback of a first version of D4 and kept the final phase two as an explicit exception to the speed criterion that
   had been fixed before its replay (see "Owner exception" below).
 
@@ -17,7 +17,7 @@ legs (car, car passenger, pt) next to walk or bicycle legs. For these chains bot
 
 - A redraw of all legs keeps the draw that comes closest to closing the chain, and a draw with a long walk leg closes a gap
   more easily than one with a short walk leg.
-- Phase two then takes the longest leg of the kept draw, which is such a walk leg in about a quarter of these chains (619 of 2,403 phase-two legs of mixed chains), and sets it to an admissible value or
+- Phase two then takes the longest leg of the kept draw, which is such a walk leg in about a quarter of these chains (619 of 2,403 phase-two legs of mixed chains, summed over all leg modes of the control arm in `prototype/phase_two_legs_all.csv`), and sets it to an admissible value or
   to the nearest bound. The measurement shows walk legs of mixed chains stretched to tens of kilometres by this step
   ([run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml), row "Phase two today").
 
@@ -48,6 +48,16 @@ carry it.
   2. if no motorised leg's cell holds a value, clamps the one motorised leg with the longest donor travel time (ties: the
      longer kept leg, then leg order) to the nearest bound of its interval (outcome `clamped`): the same added length gives
      the lowest implied speed on the leg with the most travel time.
+
+  **Limit of the clamp priority: it ignores the direction of the change.** When a motorised leg is itself longer than the
+  other legs plus the gap, the leg with the longest donor travel time is still the one clamped, so it is lengthened instead
+  of the over-long leg being shortened; "the same added length gives the lowest implied speed" holds only where length is
+  added. Example (a probe of the final reviewer, not a table of the manifest): walk 300 m held, car A 50 km with 300 s, car B
+  2 km with 1800 s, gap 0 gives `[300, 50000, 49700]` m under `motorised_legs`, against `[300, 2300, 2000]` m under
+  `all_legs`. The priority changes the clamped leg in at most 18 chains of the replay (143 chains differ between the simple
+  form and the final rule, minus the 125 that moved from clamped to fitted; an inference from the committed counts, not a
+  table). A guard needs a new replay and an owner decision; it is an open point (manifest, row "Limits of the measurement").
+  `tests/test_secondary_chain_repair.py` pins the behaviour as a known limit.
 
   Walk and bicycle legs are never asked and never changed, in phase two as in phase one (D1). `all_legs` and the chains of
   the other classes keep the one-leg phase two of ADR-0263 bit for bit. Implemented in `repair_chain`, `_fit_longest_leg` and
@@ -88,7 +98,7 @@ rule").
 
 - `minimal` and `tiered`: their gain on the walk legs is smaller than that of `strict`, on both measures of the gain rule (manifest).
 - **Phase two falls back to the walk and bicycle legs (superseded first version of D4, tree fe1645d73).** It asked the
-  walk and bicycle legs' own cells after the motorised ones before it clamped. It met both speed criteria, but it fitted
+  walk and bicycle legs' own cells after the motorised ones before it clamped. It met both criteria, but it fitted
   chains on a walk or bicycle leg, brought walk legs beyond the plan-check limit back and moved more cells of the SrV 2023
   comparison away than the final rule ([run manifest](../runs/secondary-chain-repair-mixed-chains-2026-12-17.yml)); it contradicts D1, and the owner dropped it on 17 December 2026.
 - **Phase two on the longest motorised leg (the "simple form", tree 0527041b9; superseded by D4).** It fitted or clamped one
@@ -110,9 +120,9 @@ candidate search and the clamp priority).
 ## Consequences
 
 - The secondary location stage recomputes (new config key, new code path). No PopulationSim stage changes.
-- **Limit.** Walk-only chains between far ends have no motorised leg; the rule cannot change them, and their long walk legs
-  stay with #359 (work ends) and #279 (education ends). The walk legs beyond the plan-check limit fall but do not vanish
-  (manifest).
+- **Limit.** Walk-only chains between far ends have no motorised leg; the rule cannot change them. Their distant fixed
+  ends come from the primary-location models (commute and education distances, #359 and #279); neither issue names these
+  walk legs yet. The walk legs beyond the plan-check limit fall but do not vanish (manifest).
 - **Open limit: fast motorised legs remain.** Inside the repair they cannot be removed while walk and bicycle legs stay fixed;
   both attempts are measured (manifest, row "Fast motorised legs of mixed chains remain"). A plausibility check of the desired
   length against the donor travel time is an open point of issue #818 (analysis started 17 December 2026; nothing decided).

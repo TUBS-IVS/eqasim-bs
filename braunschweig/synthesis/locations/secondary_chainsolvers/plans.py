@@ -173,9 +173,9 @@ def _repaired_distances(problem, legs, distance_purposes, first_draw_m, gap_m, d
     mode_class = mode_class_of(modes)
     adjustable_legs = adjustable_legs_of(modes, settings.mixed_chains)
     if settings.mixed_chains == "motorised_legs" and mode_class == "mixed" and adjustable_legs is None:
-        report.add_mixed_chain_without_motorised_leg()  # no motorised leg: repaired on all legs, counted
+        report.add_mixed_chain_without_motorised_leg()  # counted when feasible too; if infeasible: all legs
     if has_unknown_mode(modes):
-        report.add_chain_with_unknown_mode()  # under motorised_legs the unknown leg is held fixed; both rules count
+        report.add_chain_with_unknown_mode()  # held fixed only next to a motorised leg; both rules count
 
     def start_redraws():
         return (chain_generator(settings.random_seed, problem["person_id"], problem["activity_index"]),

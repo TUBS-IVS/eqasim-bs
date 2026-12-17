@@ -27,7 +27,7 @@ production:
   - secondary_chain_repair_mixed_chains
 introduced:
   issue: '#818'
-  pr: null
+  pr: '#821'
   adr: ADR-0263
 detail_doc: docs/features/secondary-distances.md
 code_paths:
@@ -69,12 +69,17 @@ validation:
   metric: W12 trip-length EMD per purpose and trips leaving the home municipality against SrV 2023, on a replay of the archived 100 % run.
   note: >-
     Figures and the criteria table are in the run manifest only. A replay of the first placement pass with one seed, no
-    MATSim run. Walk legs whose desired length lies beyond the plan-check limit are an open limit (manifest, ADR-0263).
+    MATSim run. Walk legs whose desired length lies beyond the plan-check limit are an open limit (manifest, ADR-0263). The
+    fast motorised legs of mixed chains that remain, and the leisure W12 trip-length regression of the rule for mixed chains,
+    are open limits too (ADR-0267 and the run manifest secondary-chain-repair-mixed-chains-2026-12-17).
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: No owner verdict on the replay yet; the criteria of the design spec were fixed before the run.
+  pending_reason: >-
+    The owner decided on 17 December 2026 on the rule for mixed chains (strict, built as motorised_legs, ADR-0267; the walk
+    fallback dropped; the final phase two kept as an explicit exception to the speed criterion). Still pending: no MATSim run
+    with the repaired lengths, one seed, a first placement pass only, and no owner verdict on the whole feature.
   source: ADR-0263
 notes: >-
   The key secondary_chain_repair (off, redraw, redraw_then_longest_leg; default redraw_then_longest_leg) and its three

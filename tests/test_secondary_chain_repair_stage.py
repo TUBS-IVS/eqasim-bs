@@ -230,7 +230,14 @@ def test_longest_leg_is_drawn_from_its_own_mode_band_and_region():
     assert state["chain_repair_report"].as_dict()["by_mode_class"]["mixed"]["longest_leg"] == 1
 
 
-def test_clamp_falls_on_the_motorised_leg_with_the_longest_travel_time_and_the_walk_stays():
+@pytest.mark.parametrize("travel_times,expected_m", [
+    ([600, 1200, 600], [1000.0, 3900.0, 100.0]),
+    # A donor travel time that is not finite ranks like 0 s for the clamp (``plans._repaired_distances``): the second
+    # car leg then ranks last and the first car leg is clamped instead (to 4100 m), whatever the value is.
+    ([600, math.nan, 600], [4100.0, 800.0, 100.0]),
+    ([600, math.inf, 600], [4100.0, 800.0, 100.0]),
+], ids=["finite times", "second car leg without a travel time", "second car leg with an infinite travel time"])
+def test_clamp_falls_on_the_motorised_leg_with_the_longest_travel_time_and_the_walk_stays(travel_times, expected_m):
     """By car to a shop (1000 m, 600 s), by car to leisure (800 m, 1200 s), on foot to work 5000 m from
     home (100 m). No car cell holds an admissible length, so phase two clamps: the second car leg, whose
     travel time is longer, to its lower bound 3900 m; not the longer first car leg (to 4100 m). The walk
@@ -238,10 +245,10 @@ def test_clamp_falls_on_the_motorised_leg_with_the_longest_travel_time_and_the_w
     draw), but a held leg is never asked: the walk keeps its first draw."""
     layers = {"shop_daily": _layer(1000, modes=("car",)), "leisure": _layer(800, modes=("car",)),
               "work": _layer(100, 4000, cdf=[1.0 - 1e-9, 1.0], modes=("walk",))}
-    trips = _trips("home", "shop", "leisure", "work").assign(mode=["car", "car", "walk"], travel_time=[600, 1200, 600])
+    trips = _trips("home", "shop", "leisure", "work").assign(mode=["car", "car", "walk"], travel_time=travel_times)
     state = _repair_state(layers, max_draws=3, mixed_chains="motorised_legs")
     plans = sc._build_plans_for_pass(_problems(trips), state)[0]
-    assert plans["distance_meters"].tolist() == [1000.0, 3900.0, 100.0]
+    assert plans["distance_meters"].tolist() == expected_m
     assert state["chain_repair_report"].as_dict()["outcomes"]["clamped"] == 1
 
 
@@ -690,17 +697,26 @@ def test_mixed_chains_without_a_motorised_leg_are_counted_and_warned_about(capsy
         reports[rule] = state["chain_repair_report"]
     counts = {rule: report.as_dict() for rule, report in reports.items()}
     assert counts["motorised_legs"]["mixed_chains_without_motorised_leg"] == 1
+    assert counts["motorised_legs"]["chains"] == 1  # the counter is apart: it adds nothing to the chains
     assert counts["motorised_legs"]["chains_repaired_on_motorised_legs"] == 0  # fell back to all legs
     assert counts["all_legs"]["mixed_chains_without_motorised_leg"] == 0  # the rule asks nothing of them
 
+    lines = []
+
     def warnings():
-        return [line for line in capsys.readouterr().out.splitlines()
-                if "WARNING" in line and "no car, car passenger or pt leg" in line]
+        lines[:] = capsys.readouterr().out.splitlines()
+        return [line for line in lines if "WARNING" in line and "no car, car passenger or pt leg" in line]
 
     settings = ChainRepairSettings(REPAIR, 1000, 1, "motorised_legs")
     sc._report_chain_repair(settings, reports["motorised_legs"], warn_share=1.0)
     (warning,) = warnings()
     assert "1 mixed chains" in warning
+    # The counter includes feasible chains: the text says that only the infeasible ones are repaired on all legs.
+    assert "the infeasible ones among them are repaired on all their legs" in warning
+    assert "were repaired on all their legs" not in warning
+    # The rate line: the one infeasible mixed chain has no motorised leg, so none was repaired on motorised legs only.
+    (rate,) = [line for line in lines if "0 of 1 infeasible mixed chains (0.0%)" in line]
+    assert "were repaired on their motorised legs only" in rate
     sc._report_chain_repair(settings, reports["all_legs"], warn_share=1.0)
     assert warnings() == []
 
@@ -719,23 +735,45 @@ def test_chains_with_an_unknown_mode_are_counted_under_both_rules_and_warned_abo
     assert stats["all_legs"] == stats["motorised_legs"]  # the counter moves no draw counter
     for report in reports.values():
         assert report.as_dict()["chains_with_unknown_mode"] == 1
+        assert report.as_dict()["chains"] == 1  # the counter is apart: it adds nothing to the chains
     # car + taxi: the taxi leg is held fixed, the car leg alone is adjustable and counted as repaired when infeasible
     assert reports["all_legs"].as_dict()["chains_repaired_on_motorised_legs"] == 0
     assert reports["motorised_legs"].as_dict()["chains_repaired_on_motorised_legs"] == motorised_legs_chains
     capsys.readouterr()
 
+    lines = []
+
     def warnings():
-        return [line for line in capsys.readouterr().out.splitlines()
-                if "WARNING" in line and "outside the known modes" in line]
+        lines[:] = capsys.readouterr().out.splitlines()
+        return [line for line in lines if "WARNING" in line and "outside the known modes" in line]
 
     for rule in ("all_legs", "motorised_legs"):
         sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1, rule), reports[rule], warn_share=1.0)
         (warning,) = warnings()
         assert "1 chains" in warning
+        # a leg of an unknown mode is held fixed only next to a motorised leg; a chain without one is repaired on all legs
+        assert "held fixed next to a motorised leg" in warning and "without a motorised leg is repaired on all" in warning
+    # The last report above is motorised_legs; its rate line counts the one infeasible mixed chain.
+    expected_rate = f"{motorised_legs_chains} of 1 infeasible mixed chains ({motorised_legs_chains:.1%})"
+    assert any(expected_rate in line for line in lines)
     clean = ChainRepairReport()
     clean.add_chain("same_point", "motorised", "feasible")
     sc._report_chain_repair(ChainRepairSettings(REPAIR, 1000, 1, "motorised_legs"), clean, warn_share=1.0)
     assert warnings() == []
+
+
+@pytest.mark.parametrize("modes", [("walk", "car"), ("bike", "pt"), ("bicycle", "car_passenger")],
+                         ids=["walk and car", "bike and pt", "bicycle and car passenger"])
+def test_the_known_modes_are_never_counted_as_unknown_modes(modes):
+    """Every mode of the known vocabulary (walk, bike, bicycle, car, car passenger, pt) passes through the plan builder
+    without a ``chains_with_unknown_mode`` count, under both rules."""
+    trips = _trips("home", "shop", "work").assign(mode=list(modes))
+    layers = {purpose: _layer(500, modes=modes) for purpose in ("shop", "shop_daily", "work")}
+    for rule in ("all_legs", "motorised_legs"):
+        state = _repair_state(layers, mixed_chains=rule)
+        sc._build_plans_for_pass(_problems(trips), state)
+        out = state["chain_repair_report"].as_dict()
+        assert out["chains"] == 1 and out["chains_with_unknown_mode"] == 0
 
 
 def test_changed_legs_are_logged_per_mode(capsys):

@@ -128,7 +128,9 @@ validation:
     different ends (mean 40.1 km): 489 clamped to the nearest bound (mean 44.0 km) and 127 drawn from the admissible values
     (mean 25.2 km); 3 lie in chains that return to their start. The 619 walk legs measured 18.5 km on average in the kept draw
     before phase two (the draw of phase one with the least infeasibility). The walk legs of the walk-only chains between
-    different ends that phase two sets (4,073, mean 15.2 km) have no motorised leg; no repair rule can change them (#359, #279).
+    different ends that phase two sets (4,073, mean 15.2 km) have no motorised leg; no repair rule can change them. Their distant
+    fixed ends come from the primary-location models (commute and education distances, #359 and #279); neither issue names
+    these walk legs yet.
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/prototype/phase_two_legs_all.csv
 - metric: "Reference check of the final code (its meaning changed with the final phase two)"
   reference: >-
@@ -144,13 +146,33 @@ validation:
     sums: 143 chains differ, at most 14,649 allowed (10,723 clamped plus 3,926 repaired by a leg cell). The seed arm is validated
     against its recorded seeds (solver_seed_base 142949276, solver_seed_effective 142949277 for the arm with the shift of one).
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/reference_check.txt
+- metric: "Evidence of the tree of the final replay (driver log, limits of the check)"
+  reference: >-
+    final/driver_log.txt (the log of the driver final/mixed.sh: the tree commit 2728d1f11, the sha256 of the wrapper, the start and
+    exit of every arm, the exit of the check; the tree path in it is shortened to <tree>/), final/mixed_replay.py,
+    final/reference_check.txt
+  result: >-
+    The driver log names tree 2728d1f11, exit 0 for the three arms (motorised_legs, all_legs, all_legs_seed1) and exit 0 for the
+    check at 17:07:25 CET. The sha256 of the wrapper in the log, 976911d53a118de4f9d55c0fc9e3680870fc793eb85c57ec9e851f8619545d8d,
+    equals the sha256 of the committed final/mixed_replay.py (checked on the committed blob with git show and sha256sum).
+    The committed motorised_legs arm is not a stale one: its report fits only the final tree. It holds 10,723 clamped and
+    3,926 fitted chains (the simple form has 10,848 and 3,801, the walk fallback 8,310 and 6,339), no key
+    phase_two_on_non_motorised_leg (the walk-fallback report has it, with 2,413), and the key chains_with_unknown_mode (the
+    simple-form report predates it); all three checked in the arm reports. LIMITS of the check, stated plainly:
+    _check_phase_two_arm is an upper bound only (it allows at most as many differing chains as reach phase two, 14,649, and
+    finds 143); check prints but does not assert the rule of each arm or chains_repaired_on_motorised_legs;
+    mixed_replay.json is written and never read back; the arm reports carry no tree commit; and the driver logs the tree commit
+    without its dirty state, so a modified tree under the same commit would not show.
+  artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/driver_log.txt
 - metric: "Independent review of PR 823 (four findings, reported)"
   reference: Review of PR 823 by Codex, 17 December 2026 (issue #818)
   result: >-
     Three findings are fixed in commit 336b38094: the drivers (final/mixed.sh) propagate the exit status of the wrapper and run it
     from the pinned tree; the wrapper (final/mixed_replay.py) records solver_seed_base and solver_seed_effective in every arm
     report and its check validates the seed arm; the repair counts chains with a mode outside the known sets
-    (chains_with_unknown_mode, 0 in every arm report of this record) and the stage warns when the count is above 0. The fourth
+    (chains_with_unknown_mode: the key is 0 in final/arm_motorised_legs.json, final/arm_all_legs_solver_seed_plus_1.json and
+    comparison/walk_fallback_fe1645d73/arm_motorised_legs.json; the report of the simple form,
+    comparison/simple_phase_two_0527041b9/arm_motorised_legs.json, predates the key) and the stage warns when the count is above 0. The fourth
     finding is that the rule raises the implied-speed tail of the motorised legs of mixed chains. It was measured with the
     diagnostic final/speed_tails.py (rows below) and led to the criteria of the next row.
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed_tails.py
@@ -278,16 +300,24 @@ validation:
   result: >-
     LIMITATION, not solved. N5 falls from 15,699 to 12,830 walk legs (see the gain row) but stays above off (8,010 first draws,
     walk legs of chains beyond 5 km). Walk-only chains between far ends are unchanged by the rule because they have no motorised
-    leg (#359 for work ends, #279 for education ends). The legs that the repair changes in walk-only chains between different
+    leg; their distant fixed ends come from the primary-location models (commute and education distances, #359 and #279), and
+    neither issue names these walk legs yet. The legs that the repair changes in walk-only chains between different
     ends still show 6,478 of 29,176 with a desired length beyond the limit (changed_legs.csv).
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/changed_legs.csv
 - metric: "Solver-dependent tests on the server at the final tree"
-  reference: scripts/run_tests.py with the nine test files of the test list of the 2026-12-16 manifest, on the project server at 2728d1f11
+  reference: >-
+    scripts/run_tests.py with nine test files on the project server at 2728d1f11: tests/test_calibration_secondary_scorer.py,
+    tests/test_secondary_scorer_activity_weights.py, tests/test_secondary_chain_repair.py,
+    tests/test_secondary_chain_repair_stage.py, tests/test_passive_joint_two_pass.py, tests/test_secondary_loops_stage.py,
+    tests/test_secondary_fixed_anchor_distances.py, tests/test_secondary_chainsolvers.py, tests/test_chainsolvers_parallel.py
   result: >-
     297 passed in 39.92 s, exit 0, tree clean (head 2728d1f11b2117fc86fcfcad610010d6ae1a045f, scope focused; gate evidence
-    written by run_tests.py). The same selection ran locally with 322 passed (reported by the session that ran it; the local
-    log is not committed).
-  artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/reference_check.txt
+    written by run_tests.py). This is a server run whose output is not a committed artifact. The workstation ran the seven files
+    without the solver-dependent ones (tests/test_secondary_chain_repair.py, tests/test_secondary_chain_repair_stage.py,
+    tests/test_passive_joint_two_pass.py, tests/test_secondary_loops_stage.py,
+    tests/test_secondary_stage_options_survive_flatten.py, tests/test_secondary_fixed_anchor_distances.py,
+    tests/test_documentation_registry.py) on the review-fix commit of 17 December 2026 (Windows, scripts/run_tests.py, scope focused): 211 passed (evidence file
+    .claude/gate/tests-windows.json of the run, not committed). The solver-dependent files were not run on the workstation.
 - metric: "Limits of the measurement"
   reference: Design of all runs
   result: >-
@@ -296,14 +326,25 @@ validation:
     orientation. The three replays share plans, first draws and the solver seed, so their differences are the effect of phase two
     only, but each is one run. No MATSim run: nothing here says how the changed legs behave in the simulation. The implied
     speed is desired length x ROUTED_DETOUR_FACTOR over the donor's travel time, a screening quantity without a reference value.
-    The fast motorised legs remain (row above), mostly at donor travel times under 5 minutes. The final tables carry the claims.
+    The fast motorised legs remain (row above), mostly at donor travel times under 5 minutes. OPEN POINT, not solved: the
+    clamp priority of phase two ignores the direction of the change (ADR-0267, D4): when a motorised leg is itself longer than
+    the other legs plus the gap, the leg with the longest donor travel time is lengthened instead of the over-long leg being
+    shortened (probe of the final reviewer, not a table: walk 300 m held, car A 50 km in 300 s, car B 2 km in 1800 s, gap 0
+    gives [300, 50000, 49700] m, against [300, 2300, 2000] m with all_legs). It changes the clamped leg in at most 18 chains of
+    the replay (143 differing chains minus the 125 that moved from clamped to fitted; an inference from the committed counts,
+    not a table). A guard needs a new replay and an owner decision; a test pins the behaviour as a known limit. The final
+    tables carry the claims.
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/arms.csv
 notes: >-
   The rows named redraw_then_longest_leg in the final tables arms.csv, legs_by_mode.csv, changed_legs.csv, repair_outcomes.csv,
   chains_by_type_and_mode_class.csv and leave_home_vs_srv.csv are the motorised_legs arm of tree 2728d1f11 (the replay script's
   arm name is the repair mode); the off and redraw rows in the same files are copied from the 2026-12-16 replay, the all_legs arm
   is that replay's redraw_then_longest_leg row. arm_motorised_legs.json and arm_all_legs_solver_seed_plus_1.json are the arm
-  reports; w12_bands.csv holds the W12 band shares of the motorised_legs arm. The two folders under comparison/ hold the same
+  reports; w12_bands.csv holds the W12 band shares of the motorised_legs arm for three purposes (shop, leisure,
+  other; nine bands each, 27 rows: model share and MiD share), and w12_bands_by_arm.csv the same 27 rows for the three arms and
+  the two differences. The docstring of final/mixed_replay.py says "the four purposes"; that is inaccurate (the script is not edited,
+  its hash is evidence). The band tables follow SECONDARY_MAIN_PURPOSES of braunschweig/calibration/secondary.py (shop, leisure,
+  other); the escort EMD (0.03872) is in the arm reports (w12_emd) without a band table. The two folders under comparison/ hold the same
   tables for the motorised_legs arm of tree 0527041b9 and of tree fe1645d73 (repair_outcomes.csv, legs_by_mode.csv,
   leave_home_vs_srv.csv, arm_motorised_legs.json and the two speed tables; the rows named redraw_then_longest_leg are the
   motorised_legs arm of that tree). The speed tables: speed_tails_mixed_motorised_cohort.csv (quantiles of the cohort by mode,
@@ -320,6 +361,7 @@ artifacts:
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed_tails.py
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/speed.sh
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/reference_check.txt
+- docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/driver_log.txt
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/arms.csv
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/repair_outcomes.csv
 - docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/chains_by_type_and_mode_class.csv

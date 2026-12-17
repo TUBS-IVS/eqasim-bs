@@ -223,6 +223,13 @@ def _fit_longest_leg(kept_m: np.ndarray, gap_m: float,
     With ``fixed``: only the adjustable legs are asked, each once, until one cell holds an admissible
     value; on no hit the adjustable leg of the highest ``priority`` is clamped. A held leg is never
     asked and never changed.
+
+    KNOWN LIMIT: the priority ignores the direction of the change. When an adjustable leg is itself
+    longer than the other legs plus the gap, the leg with the longest travel time is still the one
+    clamped, so it is lengthened instead of the over-long leg being shortened (walk 300 m held, car A
+    50 km in 300 s, car B 2 km in 1800 s, gap 0 gives ``[300, 50000, 49700]``; all legs adjustable give
+    ``[300, 2300, 2000]``). "The same added length gives the lowest implied speed" holds only where
+    length is added. A guard needs a new replay and an owner decision (ADR-0267, D4).
     """
     if fixed is None:
         leg_index = int(np.argmax(kept_m))  # the first of equal maxima
@@ -283,7 +290,10 @@ def repair_chain(first_draw_m: np.ndarray, gap_m: float,
       adjustable leg's cell the adjustable leg of the highest ``clamp_priority`` (ties: the longer
       kept leg, then leg order) is moved to the nearest bound of its interval (``clamped``): the
       same added length gives the lowest implied speed on the leg with the most travel time. A held
-      leg is never asked and never changed.
+      leg is never asked and never changed. Limit: the priority ignores the direction of the change;
+      when a motorised leg is itself longer than the other legs plus the gap, the leg with the
+      longest travel time is lengthened instead of the over-long leg being shortened, and "the same
+      added length" holds only where length is added (see :func:`_fit_longest_leg`).
 
     The result is then feasible. ``draw_leg_within`` may be ``None`` in mode ``redraw``.
 
@@ -442,10 +452,12 @@ class ChainRepairReport:
     ``chains_repaired_on_motorised_legs`` counts the chains infeasible at their first draw that were
     repaired on their motorised legs only (:func:`adjustable_legs_of`); they are among ``chains``.
     ``mixed_chains_without_motorised_leg`` counts the mixed chains the repair looked at under the rule
-    ``motorised_legs`` that have no car, car passenger or pt leg (a mode outside the known sets), so
-    they fell back to the rule ``all_legs``; a value above 0 is worth a look at the mode vocabulary.
+    ``motorised_legs`` that have no car, car passenger or pt leg (a mode outside the known sets), feasible
+    ones included, so the infeasible ones among them fall back to the rule ``all_legs``; a value above 0 is
+    worth a look at the mode vocabulary.
     ``chains_with_unknown_mode`` counts the chains the repair looked at, under either rule, that hold a mode
     outside the known sets (:func:`has_unknown_mode`); under ``motorised_legs`` such a leg is held fixed
+    next to a motorised leg, and a chain without one is repaired on all its legs
     (:func:`adjustable_legs_of`). A value above 0 is worth a look at the mode vocabulary.
     """
 

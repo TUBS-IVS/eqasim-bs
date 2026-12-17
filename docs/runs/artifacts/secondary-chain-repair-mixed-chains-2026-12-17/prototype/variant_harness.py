@@ -1,8 +1,8 @@
 """Prototype harness: repair variants for MIXED secondary chains (issue #818). Committed as the evidence of the run
 of the manifest secondary-chain-repair-mixed-chains-2026-12-17; it is not part of the pipeline.
 
-The measurement plan, fixed before the run, is
-``side-session-notes/local_eb231c62-.../2026-12-17-mixed-chain-variants-measurement-plan.md``.
+The measurement plan was fixed before the run; the plan file is not committed, and its rules (arms, null case, guards,
+gain rule, reporting list) are restated in the run manifest secondary-chain-repair-mixed-chains-2026-12-17.
 
 The harness replaces ``plans._repaired_distances`` of the secondary chainsolvers stage in this process and
 then runs the arm ``redraw_then_longest_leg`` of the committed replay script. Only a mixed chain (motorised and

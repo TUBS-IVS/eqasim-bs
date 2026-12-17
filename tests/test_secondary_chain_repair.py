@@ -10,7 +10,6 @@ from braunschweig.synthesis.locations.secondary_chainsolvers.chain_repair import
     ChainRepairReport,
     ChainRepairSettings,
     adjustable_legs_of,
-    has_unknown_mode,
     chain_generator,
     chain_type_of,
     feasible_interval_m,
@@ -170,6 +169,23 @@ def test_phase_two_tries_only_the_motorised_legs_and_clamps_by_travel_time(
     assert is_feasible(infeasibility_m(out, 0.0))
 
 
+@pytest.mark.parametrize("repair", [_repair_given_draws_singly, _repair_given_draws_in_blocks],
+                         ids=["single", "blocks"])
+def test_known_limit_the_clamp_priority_ignores_the_direction_of_the_change(repair):
+    """Documents a KNOWN LIMIT of ADR-0267 D4, not a wish: when a motorised leg is itself longer than the
+    other legs plus the gap, the clamp still falls on the leg with the longest travel time, so that leg is
+    LENGTHENED to close the chain instead of the over-long leg being shortened. Walk 300 m (held), car A
+    50 km in 300 s, car B 2 km in 1800 s, gap 0, no cell holds an admissible value. Under the rule the
+    short car leg B (the longer travel time) grows to 49,700 m; under all legs the over-long car leg A
+    shrinks to 2,300 m. A later guard would change this deliberately and must change this test with it.
+    """
+    first_m, draws = np.array([300., 50000., 2000.]), [[300., 50000., 2000.]]
+    out, outcome = repair(first_m, 0.0, draws, lambda leg_index, lower_m, upper_m: None, [1, 2], [0., 300., 1800.])
+    assert outcome == "clamped" and out.tolist() == [300., 50000., 49700.]
+    out, outcome = repair(first_m, 0.0, draws, lambda leg_index, lower_m, upper_m: None, None)
+    assert outcome == "clamped" and out.tolist() == [300., 2300., 2000.]
+
+
 def test_without_adjustable_legs_phase_two_asks_the_longest_leg_once():
     # The rule before ADR-0267's phase-two change: one leg, one question, then the clamp.
     calls = []
@@ -274,30 +290,6 @@ def test_empty_report_has_zero_counts_and_no_quantiles():
     out = ChainRepairReport().as_dict()
     assert out["chains"] == 0 and out["share_clamped_or_left"] == 0.0 and out["changed_legs"] == {}
     assert out["mixed_chains_without_motorised_leg"] == 0 and out["chains_with_unknown_mode"] == 0
-
-
-def test_report_counts_mixed_chains_without_a_motorised_leg_apart():
-    report = ChainRepairReport()
-    report.add_mixed_chain_without_motorised_leg()
-    report.add_mixed_chain_without_motorised_leg()
-    out = report.as_dict()
-    assert out["mixed_chains_without_motorised_leg"] == 2 and out["chains"] == 0
-
-
-def test_report_counts_chains_with_an_unknown_mode_apart():
-    report = ChainRepairReport()
-    report.add_chain_with_unknown_mode()
-    report.add_chain_with_unknown_mode()
-    out = report.as_dict()
-    assert out["chains_with_unknown_mode"] == 2 and out["chains"] == 0
-
-
-@pytest.mark.parametrize("modes,expected", [
-    (["car", "taxi"], True), (["walk", "taxi"], True), (["taxi"], True),
-    (["walk", "car", "bicycle", "bike", "pt", "car_passenger"], False), (["car", "pt"], False),
-])
-def test_unknown_modes_are_the_ones_outside_the_known_vocabulary(modes, expected):
-    assert has_unknown_mode(modes) is expected
 
 
 def test_report_rejects_unknown_labels():

@@ -1464,9 +1464,11 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     One line gives the outcomes overall, one per breakdown (chain type, mode class) theirs. Chains
     clamped or left above ``warn_share`` are a WARNING, overall and per mode class of at least
     ``CHAIN_REPAIR_MIN_CLASS_CHAINS`` chains. One line gives the chains repaired on their motorised
-    legs only (``secondary_chain_repair_mixed_chains``), and a WARNING line the mixed chains without a motorised
-    leg, which fell back to all legs, and a WARNING line the chains with a mode outside the known
-    modes (``chains_with_unknown_mode``, both rules). Mode ``off`` has no report: the block
+    legs only (``secondary_chain_repair_mixed_chains``) as a rate of the mixed chains that were not
+    feasible at their first draw (the mixed class's outcomes other than ``feasible``). A WARNING line
+    names the mixed chains without a motorised leg (the count includes feasible ones; the infeasible
+    ones among them are repaired on all their legs) and a WARNING line the chains with a mode outside
+    the known modes (``chains_with_unknown_mode``, both rules). Mode ``off`` has no report: the block
     names the settings only and nothing is logged.
     """
     block = {"mode": settings.mode, "max_draws": settings.max_draws, "mixed_chains": settings.mixed_chains}
@@ -1484,19 +1486,24 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     print(f"{tag} {prefix}chain repair ({settings.mode}, up to {settings.max_draws:,} redraws): "
           f"{counts_text(block['outcomes'])}; clamped or left {block['share_clamped_or_left']:.2%}; "
           f"{block['direct_round_trips']:,} direct round trips are not repaired.", flush=True)
+    mixed_outcomes = block["by_mode_class"]["mixed"]
+    n_infeasible_mixed = sum(mixed_outcomes.values()) - mixed_outcomes["feasible"]
+    motorised_rate = (f"{block['chains_repaired_on_motorised_legs'] / n_infeasible_mixed:.1%}" if n_infeasible_mixed
+                      else "no such chain")
     print(f"{tag} chain repair of mixed chains ({settings.mixed_chains}): "
-          f"{block['chains_repaired_on_motorised_legs']:,} infeasible chains were repaired on their motorised legs "
-          "only, their walk and bicycle legs kept as first drawn.", flush=True)
+          f"{block['chains_repaired_on_motorised_legs']:,} of {n_infeasible_mixed:,} infeasible mixed chains "
+          f"({motorised_rate}) were repaired on their motorised legs only, their walk and bicycle legs kept as first "
+          "drawn.", flush=True)
     if block["mixed_chains_without_motorised_leg"] > 0:
         print(f"{tag} WARNING: chain repair of mixed chains ({settings.mixed_chains}): "
               f"{block['mixed_chains_without_motorised_leg']:,} mixed chains have no car, car passenger or pt leg "
-              "(a mode outside the known sets) and were repaired on all their legs; check the mode vocabulary.",
-              flush=True)
+              "(a mode outside the known sets; feasible ones included); the infeasible ones among them are repaired on "
+              "all their legs; check the mode vocabulary.", flush=True)
     if block["chains_with_unknown_mode"] > 0:
         print(f"{tag} WARNING: chain repair of mixed chains ({settings.mixed_chains}): "
               f"{block['chains_with_unknown_mode']:,} chains have a mode outside the known modes (walk, bike, bicycle, "
-              "car, car_passenger, pt); under motorised_legs such a leg is held fixed; check the mode vocabulary.",
-              flush=True)
+              "car, car_passenger, pt); under motorised_legs such a leg is held fixed next to a motorised leg, and a "
+              "chain without a motorised leg is repaired on all its legs; check the mode vocabulary.", flush=True)
     for label, breakdown in (("chain type", "by_chain_type"), ("mode class", "by_mode_class")):
         print(f"{tag} chain repair by {label}: "
               + "; ".join(f"{name}: {counts_text(counts)}" for name, counts in block[breakdown].items()), flush=True)
