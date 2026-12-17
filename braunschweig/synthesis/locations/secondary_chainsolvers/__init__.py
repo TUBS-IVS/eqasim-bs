@@ -39,7 +39,6 @@ module path keep working unchanged. The submodules:
     srv_candidates     SrV per-category columns, landuse + external escapes
     distance_sampling  desired-distance sampling from the MiD CDFs
     chain_repair       repair of chains whose distances cannot connect their ends, its report
-    speed_fit          count of the legs whose desired length does not fit their travel time
     deciders           per-leg subtype / escort location deciders
     srv_location_types SrV-2023 category vocabulary, loader, decider
     escort             escort household-link rewrite + distance factors
@@ -108,6 +107,10 @@ from braunschweig.popsim import seed  # noqa: F401  (cache-hash only)
 # edit confined to one of them would otherwise reuse a stale cached stage output.
 from braunschweig.synthesis.locations import escort_links  # noqa: F401  (cache-hash only)
 from braunschweig.synthesis.locations import passive_joint_links  # noqa: F401  (cache-hash only)
+# The count of the legs that do not fit their travel time and its reference (issue #818). It lives in
+# braunschweig.popsim because the distance-layer stage computes the reference and must not import
+# this package; a module object here so _HELPER_MODULES can hash it.
+from braunschweig.popsim import speed_fit
 from synthesis.population.spatial.secondary import problems as _secondary_problems
 from synthesis.population.spatial.secondary.problems import (
     find_assignment_problems,
@@ -139,7 +142,6 @@ from . import (
     reporting,
     results,
     solver_defaults,
-    speed_fit,
     srv_candidates,
     srv_location_types,
 )
@@ -182,9 +184,6 @@ from .results import (  # noqa: F401  (re-exports)
     _extract_locations,
 )
 from .chain_repair import ChainRepairReport, ChainRepairSettings
-from .speed_fit import (  # noqa: F401  (re-exports)
-    SPEED_FIT_REFERENCE_KEY, implied_speed_kmh, merge_speed_fit_counts, speed_fit_counts, speed_reference,
-)
 from .fallback import (  # noqa: F401  (re-exports)
     FALLBACK_WARN_RATE,
     _build_rda_candidate_index,

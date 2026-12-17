@@ -8,6 +8,9 @@ rated, or a lost reference would move the reported excess without any error.
 import copy
 import json
 import math
+import pathlib
+import subprocess
+import sys
 
 import numpy as np
 import pandas as pd
@@ -15,12 +18,26 @@ import pytest
 
 from braunschweig.constants import ROUTED_DETOUR_FACTOR
 from braunschweig.synthesis.locations import secondary_chainsolvers as sc
-from braunschweig.synthesis.locations.secondary_chainsolvers import speed_fit
-from braunschweig.synthesis.locations.secondary_chainsolvers.speed_fit import (
+from braunschweig.popsim import speed_fit
+from braunschweig.popsim.speed_fit import (
     SPEED_FIT_REFERENCE_KEY, implied_speed_kmh, merge_speed_fit_counts, speed_fit_counts, speed_reference,
 )
 
 TAG = "[braunschweig.secondary_chainsolvers] "
+
+
+# --- where the module lives ---------------------------------------------------------------------
+
+def test_the_distance_layer_stage_does_not_import_the_chain_solver_package():
+    """The layer builder computes the reference; neither importing it nor computing the reference may load the
+    secondary location stage (a lazy import inside the reference step would pass an import-only check)."""
+    code = ("import sys; import pandas as pd; from braunschweig.popsim import distance_distributions as dd; "
+            "dd._implied_speed_reference(pd.DataFrame({'mode': ['car'], 'travel_time': [600.0], "
+            "'distance': [1000.0], 'weight': [1.0]})); "
+            "print('braunschweig.synthesis.locations.secondary_chainsolvers' in sys.modules)")
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                            cwd=str(pathlib.Path(__file__).resolve().parents[1]))
+    assert result.stdout.strip().splitlines()[-1] == "False"
 
 
 # --- the implied speed ---------------------------------------------------------------------------

@@ -104,6 +104,9 @@ from braunschweig import constants as _constants
 from braunschweig.popsim import diary_facts as _diary_facts
 from braunschweig.popsim import escort_pairing as _escort_pairing
 from braunschweig.popsim import time_imputation as _time_imputation
+# The implied speed reference every layer carries (issue #818); shared with the secondary location
+# stage's count, which reads it. A leaf module (numpy, pandas, braunschweig.constants only).
+from braunschweig.popsim import speed_fit as _speed_fit
 from braunschweig.popsim import trips as _trips
 from braunschweig.popsim.trips import (
     DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
@@ -156,6 +159,7 @@ _HELPER_MODULES = (
     _escort_pairing,
     _constants,
     _default_distance_distributions,
+    _speed_fit,
 )
 # Imported LAZILY inside run()/configure()/execute() (to avoid an unconditional import cost
 # when the shop/leisure/other subtype splits are off, and -- for config_keys -- a heavy
@@ -188,10 +192,6 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.shop_subtype",
     "braunschweig.popsim.stage.config_keys",
     "braunschweig.synthesis.portal_trips.config_keys",
-    # The implied speed reference every layer carries (issue #818): imported inside
-    # _implied_speed_reference, because a module-level import would be a cycle through the
-    # secondary location stage's package __init__ (its loops module imports this one).
-    "braunschweig.synthesis.locations.secondary_chainsolvers.speed_fit",
     # The rest of this stage's import closure: modules its helpers import, whose code this
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
     "braunschweig.data.mid.reference_tables",
@@ -537,25 +537,20 @@ def _implied_speed_reference(df: pd.DataFrame) -> dict:
     """Weighted 95 % / 99 % implied speed per mode and travel-time band of the prepared legs (issue #818).
 
     ``df`` is the prepared, filtered frame every layer is built from (Step 6). The rule lives in
-    ``secondary_chainsolvers.speed_fit``, next to the count the secondary location stage takes against
-    it, so both use one band definition and one speed formula. Imported here, not at module level:
-    importing that package runs the secondary location stage's ``__init__``, whose ``loops`` imports
-    this module back (a module-level import would be a cycle). Logs, per mode, the 99 % speed of every
+    ``braunschweig.popsim.speed_fit``, next to the count the secondary location stage takes against
+    it, so both use one band definition and one speed formula. Logs, per mode, the 99 % speed of every
     band and the bands without one (fewer rated legs than ``SPEED_FIT_MIN_REFERENCE_LEGS``).
     """
-    from braunschweig.synthesis.locations.secondary_chainsolvers.speed_fit import (
-        SPEED_FIT_MIN_REFERENCE_LEGS, band_label, speed_reference)
-
-    reference = speed_reference(df)
+    reference = _speed_fit.speed_reference(df)
     for mode, entry in reference.items():
         bands = "; ".join(
-            f"{band_label(band)}: {'n/a' if p99 is None else f'{p99:.1f}'} ({n:,} legs)"
+            f"{_speed_fit.band_label(band)}: {'n/a' if p99 is None else f'{p99:.1f}'} ({n:,} legs)"
             for band, (p99, n) in enumerate(zip(entry["p99_kmh"], entry["n_legs"])))
         missing = sum(p99 is None for p99 in entry["p99_kmh"])
         logger.info(
             "[popsim.distance_distributions] implied speed reference [%s], 99 %% speed km/h by travel-time band: "
             "%s; %d of %d bands below %d rated legs have none", mode, bands, missing, len(entry["p99_kmh"]),
-            SPEED_FIT_MIN_REFERENCE_LEGS)
+            _speed_fit.SPEED_FIT_MIN_REFERENCE_LEGS)
     return reference
 
 
@@ -567,11 +562,9 @@ def _attach_implied_speed_reference(layers_by_name: dict, reference: dict) -> No
     """
     import copy
 
-    from braunschweig.synthesis.locations.secondary_chainsolvers.speed_fit import SPEED_FIT_REFERENCE_KEY
-
     for modes in layers_by_name.values():
         for mode, entry in modes.items():
-            entry[SPEED_FIT_REFERENCE_KEY] = copy.deepcopy(reference[mode])
+            entry[_speed_fit.SPEED_FIT_REFERENCE_KEY] = copy.deepcopy(reference[mode])
 
 
 def _drop_trips_beyond_distance(df: pd.DataFrame, max_distance_m: float) -> pd.DataFrame:
@@ -818,7 +811,7 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
     report:
         Optional dict this call fills, always, with ``implied_speed_reference`` (issue #818: per
         mode, the weighted 95 % and 99 % implied speed and the rated legs of each travel-time band,
-        ``secondary_chainsolvers.speed_fit.speed_reference``; the same dict every layer's mode entry
+        ``braunschweig.popsim.speed_fit.speed_reference``; the same dict every layer's mode entry
         carries under that key), with ``region_factors`` (legs and factor per cell) when
         they are estimated, and with the counts of the loop-free layers, the content of
         the stage report ``distance_distributions_report.json`` (written by ``execute()``):

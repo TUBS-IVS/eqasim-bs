@@ -16,7 +16,8 @@ builder divides the MiD routed lengths by).
 
 This module imports only numpy, pandas and ``braunschweig.constants``: it is part of the import
 closure of both stages (the layer builder and the secondary location stage), and both hash it into
-their synpp validation token.
+their synpp validation token. It lives in ``braunschweig.popsim`` (whose ``__init__`` imports
+nothing) so that the layer builder never imports the secondary location stage's package.
 """
 
 from __future__ import annotations

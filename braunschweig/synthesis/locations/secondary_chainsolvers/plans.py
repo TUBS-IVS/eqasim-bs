@@ -24,6 +24,8 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from braunschweig.popsim.speed_fit import implied_speed_kmh
+
 from .activity_types import (
     ESCORT_LOCATION_ACTIVITIES,
     LEISURE_SUBTYPE_ACTIVITIES,
@@ -36,7 +38,6 @@ from .distance_sampling import (
     _carries_region_factors, _chain_distances_of, _purpose_in_distributions, _sample_leg_distance,
     _sample_leg_distance_within,
 )
-from .speed_fit import implied_speed_kmh
 from .srv_location_types import (
     SRV_AGGREGATE_PLACEMENT,
     SRV_LEISURE_CATEGORIES,

@@ -642,7 +642,7 @@ def _layer_digest(layers):
 @pytest.mark.parametrize("by_purpose", [False, True], ids=["mode-keyed", "purpose-layered"])
 def test_every_layer_carries_its_modes_speed_reference_and_is_otherwise_unchanged(by_purpose):
     from braunschweig.popsim.distance_distributions import run
-    from braunschweig.synthesis.locations.secondary_chainsolvers.speed_fit import SPEED_FIT_REFERENCE_KEY
+    from braunschweig.popsim.speed_fit import SPEED_FIT_REFERENCE_KEY
 
     report = {}
     layers = run(_synthetic_wege(), by_purpose=by_purpose, shop_daily_split=by_purpose, report=report)
