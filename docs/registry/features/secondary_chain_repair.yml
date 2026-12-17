@@ -37,7 +37,10 @@ evidence:
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_secondary_chain_repair_stage.py::test_off_and_none_give_the_same_frame_bytes_and_random_state
-    note: Compares the plan frame, the bytes of the distance column and the state of the shared random stream.
+    note: >-
+      Compares off with no settings on the branch's own code: the plan frame, the bytes of the distance column and the state of
+      the shared random stream. The proof against main is the base arm of the replay (run manifest secondary-chain-repair-2026-12-16,
+      criterion 1).
   fallback_rate:
     instrumented: true
     log_marker: chain repair

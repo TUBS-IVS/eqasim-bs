@@ -35,12 +35,15 @@ step: the first draw went to the solver whatever its feasibility. Feasibility it
 - **D3. The default is `redraw_then_longest_leg`.** `secondary_chain_repair` takes `off`, `redraw` or this value;
   `secondary_chain_repair_max_draws` (default 1,000, as upstream) and `secondary_chain_repair_warn_share` (default 0.05) are
   configurable, in `configs/base_bs.yml` and in the stage's `configure()`. `off` is byte-identical to the state before this
-  record (plan frame, distance bytes and the state of the shared random stream; pinned by
-  `test_off_and_none_give_the_same_frame_bytes_and_random_state` in `tests/test_secondary_chain_repair_stage.py`).
+  record (plan frame, distance bytes and the state of the shared random stream; pinned on the branch's own code by
+  `test_off_and_none_give_the_same_frame_bytes_and_random_state` in `tests/test_secondary_chain_repair_stage.py`; the proof
+  against `main` is the base arm of the replay, criterion 1 of the [run manifest](../runs/secondary-chain-repair-2026-12-16.yml)).
 - **D4. A generator per chain.** Redraws use their own `RandomState`, seeded from the run seed, a fixed offset, the person and
   the chain's first activity index (`chain_generator`). The shared random stream is consumed by the first draw exactly as
   before. So a chain that is feasible at the first draw keeps its distances, the solver seed is the same as with the repair
-  off, and the result does not depend on the order in which chains are processed.
+  off, and the result does not depend on the order in which chains are processed. In two-pass mode the fallback for chains the
+  solver failed on in pass 1 draws from the shared stream, so a repair that changes which chains fail shifts the first draws and
+  the seed of pass 2 by design; the replay covers pass 1 (0 failed chains there).
 - **D5. A chain is feasible up to `FEASIBILITY_TOLERANCE_M` (1e-6 m).** A chain whose longest leg equals the sum of the others
   (a clamp result, or a coincidence of a same-point chain) leaves a rounding remainder of about 1e-12 m. Without the tolerance
   such a chain counts as infeasible and is redrawn, and the criterion "feasible chains are unchanged" fails
@@ -75,6 +78,9 @@ test (`off`, `redraw`, `redraw_then_longest_leg`), without MATSim.
 ## Consequences
 
 - The secondary location stage recomputes (new config keys, new code path). No PopulationSim stage changes.
+- The walk and bicycle limits moved from `plan_check.py` to `plan_check_limits.py`, which changes `plan_check.py`. The stages that
+  hash it get a new cache token and rerun once: analysis_suite, simwrapper_export, cut_schedule, supply_gtfs, simulation/prepare,
+  incommuters, student_incommuters, portal_trips/stage and outside_tour_modes/stage.
 - **Limit.** The repair changes the desired lengths, not the places the ends are in. The share of walk legs whose desired length
   lies beyond the plan-check limit for walking does not fall but rises; the manifest states the figures and splits them by chain
   type. Most of these legs are in chains between two different fixed ends. That count is an upper bound for what the fixed ends
