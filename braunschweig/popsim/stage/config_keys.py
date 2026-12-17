@@ -956,6 +956,15 @@ DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS = 100
 # it raises when no draw is scaled at all.
 KEY_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE = "secondary_distance_region_factor_warn_share"
 DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE = 0.10
+# secondary_distance_class_refinement (issue #818): a subtype distance layer (shop_daily,
+# leisure_visit, other_escort, ...) takes the finer travel-time classes of its purpose layer; each
+# own class keeps its MiD distance level through one factor
+# (braunschweig.popsim.distance_distributions._refine_mode_classes). Read only by that stage;
+# effective only with secondary_distance_by_purpose. Code default False = today's layers
+# (byte-identical); the default follows the measurement of issue #818. Not a trip-build key -> not
+# in ENTD_REJECTED_KEYS.
+KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT = "secondary_distance_class_refinement"
+DEFAULT_SECONDARY_DISTANCE_CLASS_REFINEMENT = False
 # Departure-time (start-time) model of the trip build and of the commute-day plan replacement
 # (issue #123, ADR-0114): which of the three models in
 # braunschweig.popsim.departure_time_model.MODELS shapes a person's FIRST departure --
