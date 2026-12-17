@@ -188,8 +188,8 @@ notes: >-
   configure() declares the key unconditionally and, only when it is on, declares
   secondary_loop_zero_displacement and calls config_keys.require_loop_free_estimate_prerequisites (the
   same guard as the chainsolver stage), which raises ValueError unless secondary_leisure_subtype_split and
-  secondary_loop_zero_displacement are on. Report file (only with the key on, so the stage folder is
-  unchanged otherwise): distance_distributions_report.json, with leisure_subtype_legs_left_out and
-  leisure_subtype_layer_legs; its keys and the rule are in docs/codebase/notes/leisure-loops.md.
+  secondary_loop_zero_displacement are on. Report file (written on every run since issue #818, with
+  implied_speed_reference and class_refinement): distance_distributions_report.json; with the key on it also holds
+  leisure_subtype_legs_left_out and leisure_subtype_layer_legs; its keys and the rule are in docs/codebase/notes/leisure-loops.md.
 
   CLASS REFINEMENT (issue #818, ADR-0268, feature record secondary_distance_class_refinement): with secondary_distance_class_refinement on (production), the classes of a subtype layer are cut at the bounds of its purpose layer; the counts are in distance_distributions_report.json under class_refinement, and the survey's 99 % implied speed per mode and band under implied_speed_reference.

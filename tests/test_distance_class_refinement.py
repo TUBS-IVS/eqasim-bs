@@ -317,6 +317,25 @@ def test_every_subtype_layer_is_matched_to_its_purpose_and_a_run_without_a_cut_w
     assert any("secondary_distance_class_refinement" in message for message in warnings), warnings
 
 
+@pytest.mark.parametrize("reason", ["kept_empty_parent_band", "kept_no_factor", "kept_mode_missing_in_purpose"])
+def test_a_class_kept_because_its_legs_are_missing_in_the_purpose_layer_warns(caplog, reason):
+    counts = {"classes": 10, "refined": 4, "sub_classes": 12, "kept_no_inner_bound": 5, "kept_empty_parent_band": 0,
+              "kept_no_factor": 0, "kept_mode_missing_in_purpose": 0, "untouched_layers": {}}
+    counts[reason] = 1
+    counts["kept_no_inner_bound"] = 4
+    with caplog.at_level(logging.WARNING, logger=dd.logger.name):
+        dd._log_class_refinement(counts)
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and r.name == dd.logger.name]
+    assert len(warnings) == 1 and "missing in its purpose layer" in warnings[0], warnings
+
+    caplog.clear()
+    counts[reason] = 0
+    counts["kept_no_inner_bound"] = 5
+    with caplog.at_level(logging.WARNING, logger=dd.logger.name):
+        dd._log_class_refinement(counts)
+    assert not [r for r in caplog.records if r.levelno == logging.WARNING]
+
+
 def test_the_switch_needs_the_purpose_layers():
     with pytest.raises(ValueError, match="class_refinement=True requires by_purpose"):
         dd.run(_refinement_wege(), class_refinement=True)

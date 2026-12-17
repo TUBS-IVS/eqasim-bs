@@ -68,7 +68,9 @@ validation:
     Indicator X(mode): legs whose desired length implies a speed above the survey's 99 % speed of their mode and travel-time band,
     minus 1 % of the rated legs, at the final desired lengths of the plan build. Gain (ASSUMPTION: the 50 % line): X falls by at
     least 50 % for bicycle and for car, car passenger and pt together. Guards: X(walk) does not rise by more than twice the square
-    root of its off count of legs above the reference; the W12 distance of shop, leisure, other and escort does not rise by more than
+    root of its off count of legs above the reference (ASSUMPTION: the width of twice the square root; the wrapper, WALK_EXCESS_SIGMAS,
+    reads "off count" as the walk legs above the 99 % reference in the off arm, 18,370, which gives the bound 13,180.54; read as the
+    excess 12,909.47 it gives 13,136.7; the on arm, 12,245.47, holds either way); the W12 distance of shop, leisure, other and escort does not rise by more than
     0.0001 (the owner's W12 tolerance of 16 December 2026); the share of clamped chains does not rise by more than 0.10 percentage
     points (ASSUMPTION); no chain infeasible; the walk legs with a desired length above 5 km do not rise by more than 2 %
     (ASSUMPTION); the mean desired length of every mode stays within 1 % of the off arm (ASSUMPTION). Outcome rule: the key becomes
@@ -106,8 +108,7 @@ validation:
     accepted: every measured excess falls by mode (the next row); the only guard on a distance fit that fails, W12 shop (+0.000168),
     is 0.088 of the leisure improvement of 0.001915, and with one seed pair of the solver (all_legs rule of PR 823: shop 0.0000925,
     leisure below 1e-13, other 0.0000068, escort 0.00017) it cannot be told apart from solver noise (about 1.8 times that shop
-    spread, equal to the escort spread; not established); the 50 % line was an ASSUMPTION set before the probe showed that class
-    width explains only part of the excess; the mean-length guard assumed the model's legs are spread over travel time within a
+    spread, equal to the escort spread; not established); the mean-length guard assumed the model's legs are spread over travel time within a
     class like the survey's legs, which they are not, so a change of the mode means is expected when lengths follow travel time
     more finely, while the level per own class is exact for the survey's own legs.
   artifact: docs/decisions/ADR-0268-subtype-distance-layers-take-the-travel-time-classes-of-their-purpose-layer.md
@@ -196,7 +197,7 @@ validation:
     not an observed plausibility limit; the implied speed is the desired length times ROUTED_DETOUR_FACTOR over the donor's travel
     time, a screening quantity. Top-level purpose layers are not refined (education has one class per mode), and the count per
     label cannot separate them. The shape inside a refined class is the purpose layer's, scaled by one factor per own class
-    (ASSUMPTION). The criteria values 50 %, 0.10 percentage points, 2 % and 1 % are ASSUMPTIONS set before the run; the W12 tolerance
+    (ASSUMPTION). The criteria values 50 %, 0.10 percentage points, 2 % and 1 % and the walk guard width (twice the square root) are ASSUMPTIONS set before the run; the W12 tolerance
     is the owner's. ADR-0207 is untouched: no cap and no rejection of a draw.
   artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/criteria.csv
 notes: >-

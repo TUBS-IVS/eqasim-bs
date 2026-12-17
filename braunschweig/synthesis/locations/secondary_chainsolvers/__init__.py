@@ -2168,6 +2168,9 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
         # that do not fit their travel time; empty until the first plan build. Mutated in place, so
         # the per-pass copies of this dict (two-pass mode) add to the same counts.
         "speed_fit_counts": {},
+        # Scope of that count: the chains without an origin or a destination (unbounded) take their
+        # lengths in the fallback placer and are outside it; their number is summed over the passes.
+        "speed_fit_unbounded": {"n_chains": 0, "n_legs": 0},
         "region_type_by_person": region_type_by_person,
         "leisure_corr": leisure_corr,
         "random": random,
@@ -2230,25 +2233,37 @@ def _build_plans_for_pass(problems, shared):
     )
 
 
-def _add_speed_fit_counts(shared, plans_df, problems) -> None:
+def _add_speed_fit_counts(shared, plans_df, problems, unbounded_idx=()) -> None:
     """Add the count of one plan build to ``shared["speed_fit_counts"]`` (issue #818); reporting only.
 
     Reads the desired distances and the problems, never the random stream. A state without the
     accumulator (hand-built test states; ``_build_shared_solve_state`` always creates it) is skipped.
+
+    Scope: ``plans_df`` holds the bounded chains only. The chains in ``unbounded_idx`` (no origin or no
+    destination) get their lengths in the fallback placer (``fallback._fallback_place``), outside the
+    count; their number of chains and legs is added to ``shared["speed_fit_unbounded"]`` so the report
+    states what the count leaves out.
     """
     accumulated = shared.get("speed_fit_counts")
     if accumulated is None:
         return
+    left_out = shared.get("speed_fit_unbounded")
+    if left_out is not None:
+        left_out["n_chains"] += len(unbounded_idx)
+        left_out["n_legs"] += sum(len(problems[index]["modes"]) for index in unbounded_idx)
     part = speed_fit.speed_fit_counts(plans_df, problems, shared["distance_distributions"])
     merged = speed_fit.merge_speed_fit_counts(accumulated, part)
     accumulated.clear()
     accumulated.update(merged)
 
 
-def _report_speed_fit(counts) -> dict:
+def _report_speed_fit(counts, unbounded=None) -> dict:
     """Log, per mode, the legs above the survey's 99 % speed of their band; return the report block.
 
-    ``counts`` holds every plan build of the run (``speed_fit.speed_fit_counts``, merged). One line
+    ``counts`` holds every plan build of the run (``speed_fit.speed_fit_counts``, merged) and covers
+    the legs of the bounded chains only; ``unbounded`` (``{"n_chains", "n_legs"}``, summed over the
+    passes) states the chains left out, which take their lengths in the fallback placer. It is logged
+    and stored in the block under ``unbounded_chains_left_out``. One line
     per mode gives the legs above the reference next to the 1 % expected among the rated legs, and
     the legs that could not be rated with their reason. A mode with legs and none of them rated is a
     WARNING: its count says nothing (no reference in the distance layers, or no travel times).
@@ -2262,7 +2277,12 @@ def _report_speed_fit(counts) -> dict:
               f"survey's 99 % speed of their travel-time band ({share} %, expected 1 %); not rated: "
               f"{cell['n_without_travel_time']:,} without a travel time, {cell['n_without_reference']:,} "
               "without a reference", flush=True)
-    return counts
+    block = dict(counts)
+    if unbounded is not None:
+        print(f"{tag} the count covers bounded chains only; left out: {unbounded['n_chains']:,} unbounded chains "
+              f"({unbounded['n_legs']:,} legs), placed by the fallback placer", flush=True)
+        block["unbounded_chains_left_out"] = dict(unbounded)
+    return block
 
 
 def _solve_problem_set(df_trips_pass, df_primary, activity_anchors, shared, *, pass_label=""):
@@ -2337,7 +2357,7 @@ def _solve_problem_set(df_trips_pass, df_primary, activity_anchors, shared, *, p
 
     plans_df, problem_meta, unbounded_idx, subtype_stats, desired_by_category = _build_plans_for_pass(
         problems, shared)
-    _add_speed_fit_counts(shared, plans_df, problems)
+    _add_speed_fit_counts(shared, plans_df, problems, unbounded_idx)
     if escort_location_decider is None and len(plans_df) and \
             (plans_df["to_act_type"] == "escort").any():
         raise RuntimeError(
@@ -3107,7 +3127,7 @@ def execute(context):
             warn_share=float(context.config(KEY_CHAIN_REPAIR_WARN_SHARE)))
     # Always on (issue #818); empty only when no plan was built (a solve stand-in in a test).
     if shared["speed_fit_counts"]:
-        report_blocks["speed_fit"] = _report_speed_fit(shared["speed_fit_counts"])
+        report_blocks["speed_fit"] = _report_speed_fit(shared["speed_fit_counts"], shared.get("speed_fit_unbounded"))
     # n_failed_bounded counts the bounded problems carla raised on; n_unbounded the
     # chains carla could never accept -- both go to the fallback. A high fallback
     # share is flagged with a WARNING prefix because it means carla is effectively

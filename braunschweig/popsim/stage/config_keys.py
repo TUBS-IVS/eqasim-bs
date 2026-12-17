@@ -960,9 +960,10 @@ DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE = 0.10
 # leisure_visit, other_escort, ...) takes the finer travel-time classes of its purpose layer; each
 # own class keeps its MiD distance level through one factor
 # (braunschweig.popsim.distance_distributions._refine_mode_classes). Read only by that stage;
-# effective only with secondary_distance_by_purpose. Code default False = today's layers
-# (byte-identical); the default follows the measurement of issue #818. Not a trip-build key -> not
-# in ENTD_REJECTED_KEYS.
+# it needs secondary_distance_by_purpose (the layer builder raises without it). Code default False =
+# today's layers (byte-identical); production sets it true in configs/base_bs.yml (owner exception,
+# ADR-0268; only base_bs.yml sets the purpose layers, so a code default of True would break every
+# other configuration). Not a trip-build key -> not in ENTD_REJECTED_KEYS.
 KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT = "secondary_distance_class_refinement"
 DEFAULT_SECONDARY_DISTANCE_CLASS_REFINEMENT = False
 # Departure-time (start-time) model of the trip build and of the commute-day plan replacement

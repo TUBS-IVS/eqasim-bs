@@ -708,8 +708,9 @@ def _refine_subtype_layers(out: dict, layer_legs: dict, df: pd.DataFrame) -> tup
 def _log_class_refinement(counts: dict) -> None:
     """Log the refined share of the subtype classes and every reason a class kept its bounds (issue #818).
 
-    WARNING when no class was cut (the switch is then a no-op on these legs) and when a subtype layer
-    had no legs frame (a subtype built without passing its legs to the refinement).
+    WARNING when no class was cut, when a class was kept for an empty purpose band, a missing factor or a
+    mode the purpose layer lacks (each means legs of a subtype are missing in its purpose layer), and when a
+    subtype layer had no legs frame (a subtype built without passing its legs to the refinement).
     """
     classes, refined = counts["classes"], counts["refined"]
     logger.info(
@@ -721,9 +722,16 @@ def _log_class_refinement(counts: dict) -> None:
         counts["kept_mode_missing_in_purpose"])
     if not refined:
         logger.warning(
-            "[popsim.distance_distributions] %s is on, but none of the %d subtype classes holds a purpose bound "
-            "that could cut it: every subtype layer keeps its own classes.",
+            "[popsim.distance_distributions] %s is on, but none of the %d subtype classes was cut: every subtype "
+            "layer keeps its own classes (see the kept counts above for the reasons).",
             KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT, classes)
+    if (counts["kept_empty_parent_band"] or counts["kept_no_factor"]
+            or counts["kept_mode_missing_in_purpose"]):
+        logger.warning(
+            "[popsim.distance_distributions] class refinement: %d class(es) with a purpose band without legs, %d "
+            "without a finite positive factor and %d of a mode the purpose layer lacks kept their own bounds; "
+            "each means legs of a subtype are missing in its purpose layer.",
+            counts["kept_empty_parent_band"], counts["kept_no_factor"], counts["kept_mode_missing_in_purpose"])
     without_legs = sorted(name for name, reason in counts["untouched_layers"].items() if reason == "no_legs_frame")
     if without_legs:
         logger.warning(
@@ -1533,8 +1541,9 @@ def configure(context):
         KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
         context.config(KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
                        DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS))
-    # Subtype layers in the travel-time classes of their purpose layer (issue #818), inert without
-    # the purpose layers, like the region factors.
+    # Subtype layers in the travel-time classes of their purpose layer (issue #818, ADR-0268): the
+    # layer builder raises without the purpose layers. The code default stays off; production sets it
+    # on in configs/base_bs.yml.
     context.config(KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT, DEFAULT_SECONDARY_DISTANCE_CLASS_REFINEMENT)
     context.config("secondary_shop_daily_split", False)
     # Captured because the leisure_unspecified_subtype guard below is scoped to it

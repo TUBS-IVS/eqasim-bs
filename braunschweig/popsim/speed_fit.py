@@ -10,6 +10,11 @@ location stage counts, per mode and band, the legs whose implied speed is above 
 of the rated legs measures how many desired lengths do not fit their travel time. No threshold is
 invented; nothing is capped or rejected (ADR-0207).
 
+Scope: the count covers the legs of the bounded chains, the ones the plan builder draws a length for
+and the chain solver places. Legs of unbounded chains (no origin or no destination) get their lengths in
+the fallback placer (``fallback._fallback_place``) and are outside it; the stage reports their number
+next to the count (block ``speed_fit``, key ``unbounded_chains_left_out``).
+
 Units: distances in metres (straight line), travel times in seconds, speeds in km/h on the ROUTED
 length (straight line times ``braunschweig.constants.ROUTED_DETOUR_FACTOR``, the factor the layer
 builder divides the MiD routed lengths by).
@@ -176,6 +181,9 @@ def empty_speed_fit_counts() -> Dict[str, Any]:
 
 def speed_fit_counts(plans_df: pd.DataFrame, problems: list, distributions: Mapping[str, Any]) -> Dict[str, Any]:
     """Count the legs of one plan build whose implied speed is above the survey's 99 % speed.
+
+    Scope: ``plans_df`` holds the legs of the bounded chains only; the legs of unbounded chains get their
+    lengths in the fallback placer and are not counted here (the stage reports how many it left out).
 
     ``plans_df`` has one row per leg (``_problem_idx``, ``_leg_index``, ``distance_meters``, optional
     ``_distance_label``); the leg's mode and travel time are ``problems[i]["modes"][j]`` and

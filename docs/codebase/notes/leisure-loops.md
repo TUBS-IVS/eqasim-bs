@@ -195,8 +195,8 @@ from estimates that still count the loops. With the switch on, two estimates lea
   they cannot differ within a run. Off: both estimates are as before the change.
 - **Reports.** `subtype_estimate_legs_left_out` in the `loops` block of `secondary_locations_report.json` (the
   decider's counts per loop mode: legs before the filter, left out, kept; the key is absent with the switch off), and
-  `distance_distributions_report.json` in the folder of the distance distributions stage (written only with the switch
-  on), which holds `leisure_subtype_legs_left_out` (the same counts for the layers) and `leisure_subtype_layer_legs`
+  `distance_distributions_report.json` in the folder of the distance distributions stage (written on every run since
+  issue #818; the two keys below only with the switch on), which holds `leisure_subtype_legs_left_out` (the same counts for the layers) and `leisure_subtype_layer_legs`
   (per leisure group and mode, `legs_with_loops` and `legs_without_loops`).
 - **What stays untouched.** The aggregate `leisure` distance layer, the `leisure_unspecified` layer, every other
   purpose, and the estimate of the loop probability itself (it needs the labelled loops by definition). Motorised

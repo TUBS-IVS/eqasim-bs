@@ -19,7 +19,7 @@ minutes can draw its length from legs of a class several times as long.
 A probe on the archived 100 % run on 17 December 2026 (one seed; not committed, so no figure of it is recorded here) found that
 bicycle and motorised legs imply a speed above what the survey's own records of the same mode and travel-time band reach
 (the survey's 99 % speed) several times more often than the 1 % expected. The speed-check analysis of the same day found: the
-rounding of survey travel times (92 % of walk times are multiples of 5 minutes) explains most of the walk excess, the width of the
+rounding of survey travel times explains most of the walk excess, the width of the
 classes explains part of the bicycle and motorised excess, and the rest could not be separated. Downstream the harm is limited
 (MATSim re-routes, the initial mode choice re-chooses most modes), so the change had to be cheap, leave the MiD distance level
 alone and be adopted on a measured gain.
@@ -41,13 +41,17 @@ alone and be adopted on a measured gain.
 - **D3. A class that cannot be cut stays as it is, and every case is counted.** No purpose bound inside the class, a mode missing
   in the purpose layer, a purpose band without legs, or a factor that is not a finite positive number each keep the class and
   are counted with the reason in `distance_distributions_report.json` (block `class_refinement`) and in one log line
-  (`[popsim.distance_distributions] class refinement: ...`); a run with the key on and no class cut warns.
+  (`[popsim.distance_distributions] class refinement: ...`); a run with the key on warns when no class was cut and when a class was kept for an empty purpose band, a missing factor or a mode the purpose layer lacks.
 - **D4. The count of legs that do not fit their travel time is a standing diagnostic, always on.** The layer builder stores, per
   mode and travel-time band (5, 15, 30, 60 minutes), the weighted 95 % and 99 % implied speed of the MiD legs for cells of at least
   500 rated legs; after every plan build the secondary-location stage counts, per mode and band and per distance-layer label,
   the legs whose desired length implies a speed above the 99 % reference, next to 1 % of the rated legs, and reports legs without
   a travel time or without a reference separately (log lines `speed fit <mode>:` and the block `speed_fit` of
-  `secondary_locations_report.json`). It changes no draw. The code is `braunschweig/popsim/speed_fit.py`.
+  `secondary_locations_report.json`). It changes no draw. The code is `braunschweig/popsim/speed_fit.py`. **Scope:** the count
+  covers the legs of the bounded chains; legs of unbounded chains (no origin or no destination) get their lengths in the
+  fallback placer and are outside it, so the block `speed_fit` carries their number of chains and legs
+  (`unbounded_chains_left_out`, summed over the placement passes) and the log line prints it. The replay of this record ran
+  before that field existed, so its tables do not show the number.
 
 ## Options considered
 
@@ -85,8 +89,6 @@ criterion. Reasons given to the owner and accepted:
   leisure improved by 0.0019, and the one guard missed on a distance fit, W12 shop (+0.00017), is about a tenth of that
   improvement (0.088 of it). One seed pair of the replay of PR 823 gave a shop spread of 0.000093 for the `all_legs` rule, so
   the shop difference is 1.8 times that one-pair spread: with one seed it cannot be told apart from solver noise (not established).
-- The 50 % line was an ASSUMPTION set before the probe showed that class width explains only part of the excess; a larger gain
-  was never to be expected from this key alone.
 - The mean-length guard assumed that the model's legs are spread over travel time within a class as the survey's legs are. They
   are not (the model's legs follow the donors' travel times), so a change of the mode means is expected when lengths follow
   travel time more finely. The level per own class is exact for the survey's own legs (worst deviation 1e-14 in the local
@@ -122,6 +124,8 @@ excess rises"); the bicycle mean falls and the pt mean rises by more than the gu
   2.6 % to 3.4 % of the rated legs of a mode, against the 1 % expected; walk 3.2 %).
 - Open points for #818: the top-level purpose layers, and the excess that remains (the manifest tables show it per mode, band
   and layer label).
-- ASSUMPTIONS, by name: the 50 % gain line; the clamped-share tolerance of 0.10 percentage points; the long-walk-leg tolerance
+- ASSUMPTIONS, by name: the 50 % gain line; the walk guard width (twice the square root of the off count; the wrapper reads
+  "off count" as the walk legs above the 99 % reference in the off arm, 18,370, which gives the bound 13,180.54; read as the
+  excess 12,909.47 it gives 13,136.7; the on arm, 12,245.47, holds either way); the clamped-share tolerance of 0.10 percentage points; the long-walk-leg tolerance
   of 2 %; the mean-length tolerance of 1 %; the 500-leg minimum of a reference cell; the purpose layer's shape inside a refined
   class.

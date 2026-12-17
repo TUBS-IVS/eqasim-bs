@@ -151,6 +151,20 @@ def test_merging_two_builds_equals_counting_their_legs_together():
     assert merged == speed_fit_counts(plans, problems, layers)
 
 
+def test_the_report_block_states_the_unbounded_chains_the_count_leaves_out_summed_over_passes(capsys):
+    plans, problems = _hand_built()
+    problems = problems + [{"modes": ["walk"] * 4, "travel_times": [600.0] * 4}]  # an unbounded chain: not in plans
+    shared = {"speed_fit_counts": {}, "speed_fit_unbounded": {"n_chains": 0, "n_legs": 0},
+              "distance_distributions": _layers("purpose_layered")}
+    sc._add_speed_fit_counts(shared, plans, problems, [2])  # first pass: one unbounded chain of four legs
+    sc._add_speed_fit_counts(shared, plans, problems, [2, 2])  # second pass: two
+    block = sc._report_speed_fit(shared["speed_fit_counts"], shared["speed_fit_unbounded"])
+
+    assert block["unbounded_chains_left_out"] == {"n_chains": 3, "n_legs": 12}
+    assert block["by_mode"]["car"]["n_legs"] == 12 and "walk" not in block["by_mode"]
+    assert "left out: 3 unbounded chains (12 legs)" in capsys.readouterr().out
+
+
 # --- the stage -----------------------------------------------------------------------------------
 
 #: The desired distances of the chain-repair stage fixture, pinned on the code before the count existed
@@ -176,7 +190,7 @@ def test_stage_counts_every_plan_build_and_keeps_the_desired_distances(tmp_path,
 
     def recording(problems, shared):
         result = build(problems, shared)
-        built.append((result[0].copy(), copy.deepcopy(problems)))
+        built.append((result[0].copy(), copy.deepcopy(problems), list(result[2])))
         return result
 
     monkeypatch.setattr(sc, "_build_plans_for_pass", recording)
@@ -187,11 +201,11 @@ def test_stage_counts_every_plan_build_and_keeps_the_desired_distances(tmp_path,
             entry[SPEED_FIT_REFERENCE_KEY] = dict(REFERENCE_50, p99_kmh=[STAGE_P99_KMH[mode]] * 5)
     sc.execute(ctx)
 
-    assert [plans["distance_meters"].tolist() for plans, _ in built] == PINNED_DESIRED_DISTANCES_M[two_pass]
+    assert [plans["distance_meters"].tolist() for plans, _, _ in built] == PINNED_DESIRED_DISTANCES_M[two_pass]
     block = json.loads((tmp_path / REPORT_FILENAME).read_text(encoding="utf-8"))["speed_fit"]
     legs = pd.concat([pd.DataFrame({
         "mode": [problems[p]["modes"][leg] for p, leg in zip(plans["_problem_idx"], plans["_leg_index"])],
-        "speed": plans["distance_meters"] / 1000.0 * 1.3 * 6.0}) for plans, problems in built])
+        "speed": plans["distance_meters"] / 1000.0 * 1.3 * 6.0}) for plans, problems, _ in built])
     assert set(block["by_mode"]) == set(legs["mode"])
     for mode, mode_legs in legs.groupby("mode"):
         counts = block["by_mode"][mode]
@@ -199,6 +213,12 @@ def test_stage_counts_every_plan_build_and_keeps_the_desired_distances(tmp_path,
         assert counts["n_above_p99"] == int((mode_legs["speed"] > STAGE_P99_KMH[mode]).sum())
         assert block["by_mode_and_band"][mode][speed_fit.band_label(1)]["n_rated"] == len(mode_legs)
     assert sum(counts["n_above_p99"] for counts in block["by_mode"].values()) > 0
+    # The block states what the count leaves out: the unbounded chains of every pass, with their legs.
+    assert block["unbounded_chains_left_out"] == {
+        "n_chains": sum(len(unbounded) for _, _, unbounded in built),
+        "n_legs": sum(len(problems[i]["modes"]) for _, problems, unbounded in built for i in unbounded)}
 
-    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith(TAG + "speed fit ")]
+    out = capsys.readouterr().out
+    assert TAG + "the count covers bounded chains only; left out: " in out
+    lines = [line for line in out.splitlines() if line.startswith(TAG + "speed fit ")]
     assert sorted(line[len(TAG + "speed fit "):].split(":")[0] for line in lines) == sorted(block["by_mode"])
