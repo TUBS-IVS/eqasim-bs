@@ -12,8 +12,9 @@ desired Euclidean length for every leg, independently of the other legs and of t
 ADR-0260). Such a set of lengths can be impossible: a leg longer than the others plus the gap between the ends, or legs that
 together are shorter than the gap. The solver then cannot close the chain, and the placed legs follow the anchors instead of the
 desired lengths. The replay of ADR-0260 had shown this for chains between two different places, most of all-walk chains among them
-([run manifest](../runs/secondary-distance-layers-2026-12-16.yml)). Chains with a direct round trip are feasible by construction
-(ADR-0026) and are not touched.
+([run manifest](../runs/secondary-distance-layers-2026-12-16.yml)). Chains with a direct round trip are never touched: with the
+shared distance of the production configuration they are feasible by construction (ADR-0026); without it they keep their two
+independent draws as before.
 
 **What upstream does.** In eqasim-org/eqasim-france at commit `8120f90` (the state of 14 December 2026), `rda.py` in
 `synthesis/population/spatial/secondary/` holds the class `FeasibleDistanceSampler` (`maximum_iterations = 1000`). It redraws
