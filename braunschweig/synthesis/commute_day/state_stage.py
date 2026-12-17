@@ -133,6 +133,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 KEY_ENABLED = "commute_day_state_enabled"
 KEY_HOME_TARGETS = "commute_day_shift_home_targets_enabled"
 KEY_HOME_HABITS = "commute_day_home_habits_enabled"
+KEY_SINGLE_NO = "commute_day_deprioritise_single_no"
+KEY_DAY_PROFILE = "commute_day_prefer_day_profile"
 KEY_HABITS_WARN = "commute_day_home_habits_warn_share"
 KEY_OUTSIDE_HABITS_WARN = "commute_day_home_habits_outside_warn_share"
 PLACES_STAGE = "braunschweig.synthesis.shift_days.workplace_places_stage"
@@ -220,7 +222,9 @@ def configure(context):
     context.config(KEY_ENABLED, DEFAULT_ENABLED)
     fit_home = context.config(KEY_HOME_TARGETS, False)
     if fit_home and context.config(KEY_ENABLED):
+        context.config(KEY_DAY_PROFILE, True)
         if context.config(KEY_HOME_HABITS, True):
+            context.config(KEY_SINGLE_NO, True)
             # Only the warning level changes. The counts and allocation stay the same.
             limits = {
                 KEY_HABITS_WARN: context.config(KEY_HABITS_WARN, 0.5, volatile=True),
@@ -504,10 +508,20 @@ def execute(context):
         protected = _home_targets.shift_days(df_trips, shift_sites)
         shift_diaries = _home_targets.shift_days(donor_trips.rename(columns={"donor_id": "person_id"}))
         donor_restrictions = {"shift_site_workers": shift_sites, "shift_diaries": shift_diaries}
-        absence = context.stage(ABSENCE_STAGE)["absence"]
+        decisions = context.stage(ABSENCE_STAGE)
+        if "far_ids" in decisions:
+            far = states.loc[states.commute_day_state.eq("absent"), "person_id"]
+            if set(far) != set(decisions["far_ids"]):
+                raise ValueError("The far commuter set changed after workplace exchange")
+        absence = decisions["absence"]
         absent = absence.loc[absence["day_absence_state"].ne("present"), "person_id"]
+        use_habits = context.config(KEY_HOME_HABITS)
+        single_no = use_habits and context.config(KEY_SINGLE_NO)
+        profile = context.config(KEY_DAY_PROFILE)
+        raw = _home_targets.read_answers(context.config(MID_DIR), use_habits, profile)
         observed, habits = _home_targets.diary_inputs(
-            df_persons, context.config(MID_DIR), home_habits_enabled=context.config(KEY_HOME_HABITS))
+            df_persons, context.config(MID_DIR), home_habits_enabled=use_habits,
+            deprioritise_single_no=single_no, raw=raw)
         candidates = _persons_home_frame(states["person_id"], workers, df_persons,
                                          escort_persons, education_person_ids)
         on_site = candidates.person_id.isin(shift_sites)
@@ -525,7 +539,8 @@ def execute(context):
         diagnostics["comparable_employed_diaries"] = len(observed)
         diagnostics["employed_residents"] = int(df_persons.employed.sum())
         states, quota_report = _home_targets.allocate(
-            states, workers, observed, absent, protected, eligible, table, rng, habits=habits)
+            states, workers, observed, absent, protected, eligible, table, rng, habits=habits,
+            deprioritise_single_no=single_no)
         if habits is not None and not quota_report.empty:
             diagnostics["home_habit_coverage"] = _home_targets.habit_coverage(quota_report, {
                 "mid_comparable": context.config(KEY_HABITS_WARN),
@@ -533,6 +548,10 @@ def execute(context):
             })
         persons_home = candidates[candidates.person_id.isin(
             states.loc[states.commute_day_state.eq("home"), "person_id"])]
+        if profile:
+            persons_home, donor_attributes = _home_targets.day_profiles(
+                df_persons, persons_home, donor_attributes, raw)
+            donor_restrictions["prefer_day_profile"] = True
     else:
         home_person_ids = states.loc[states["commute_day_state"] == "home", "person_id"]
         persons_home = _persons_home_frame(home_person_ids, workers, df_persons, escort_persons,
