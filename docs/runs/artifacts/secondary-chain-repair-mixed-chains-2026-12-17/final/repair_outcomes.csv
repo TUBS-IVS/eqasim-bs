@@ -6,10 +6,10 @@ redraw,mode_class,walk,16170,21713,0,0,4073
 redraw,mode_class,non_motorised,15134,19475,0,0,2081
 redraw,mode_class,motorised,63703,99990,0,0,4356
 redraw,mode_class,mixed,23235,49345,0,0,2403
-redraw_then_longest_leg,overall,all,118242,188787,3801,10848,0
-redraw_then_longest_leg,chain_type,same_point,71728,94412,198,342,0
-redraw_then_longest_leg,chain_type,different_ends,46514,94375,3603,10506,0
+redraw_then_longest_leg,overall,all,118242,188787,3926,10723,0
+redraw_then_longest_leg,chain_type,same_point,71728,94412,230,310,0
+redraw_then_longest_leg,chain_type,different_ends,46514,94375,3696,10413,0
 redraw_then_longest_leg,mode_class,walk,16170,21713,1226,2847,0
 redraw_then_longest_leg,mode_class,non_motorised,15134,19475,584,1497,0
 redraw_then_longest_leg,mode_class,motorised,63703,99990,1225,3131,0
-redraw_then_longest_leg,mode_class,mixed,23235,47609,766,3373,0
+redraw_then_longest_leg,mode_class,mixed,23235,47609,891,3248,0

@@ -83,14 +83,14 @@
   "region_factor_applied": 894067,
   "region_factor_pooled": 9935
  },
- "plan_build_seconds": 313.459395450016,
- "solve_seconds": 251.06230765697546,
+ "plan_build_seconds": 308.3379913539975,
+ "solve_seconds": 249.93421066197334,
  "failed_chains": 0,
  "w12_emd": {
-  "shop": 0.012857763027637574,
-  "leisure": 0.021787895941142034,
-  "other": 0.02655657942191251,
-  "escort": 0.03872249939458208
+  "shop": 0.012845997176195691,
+  "leisure": 0.021794634723143587,
+  "other": 0.02655385968532816,
+  "escort": 0.038724077498080454
  },
  "chain_repair": {
   "mode": "redraw_then_longest_leg",
@@ -101,25 +101,26 @@
   "outcomes": {
    "feasible": 118242,
    "redraw": 188787,
-   "longest_leg": 3801,
-   "clamped": 10848,
+   "longest_leg": 3926,
+   "clamped": 10723,
    "left": 0
   },
   "chains_repaired_on_motorised_legs": 51748,
   "mixed_chains_without_motorised_leg": 0,
+  "chains_with_unknown_mode": 0,
   "by_chain_type": {
    "same_point": {
     "feasible": 71728,
     "redraw": 94412,
-    "longest_leg": 198,
-    "clamped": 342,
+    "longest_leg": 230,
+    "clamped": 310,
     "left": 0
    },
    "different_ends": {
     "feasible": 46514,
     "redraw": 94375,
-    "longest_leg": 3603,
-    "clamped": 10506,
+    "longest_leg": 3696,
+    "clamped": 10413,
     "left": 0
    }
   },
@@ -148,17 +149,17 @@
    "mixed": {
     "feasible": 23235,
     "redraw": 47609,
-    "longest_leg": 766,
-    "clamped": 3373,
+    "longest_leg": 891,
+    "clamped": 3248,
     "left": 0
    }
   },
-  "share_clamped_or_left": 0.03372316415794677,
+  "share_clamped_or_left": 0.033334576812837684,
   "share_clamped_or_left_by_mode_class": {
    "walk": 0.06785680236438173,
    "non_motorised": 0.04080130825838103,
    "motorised": 0.018631470582984724,
-   "mixed": 0.04498352960004268
+   "mixed": 0.04331648506994919
   },
   "changed_legs": {
    "bicycle": {
@@ -170,28 +171,28 @@
     "speed_kmh_p99": 235.2
    },
    "car": {
-    "n": 219233,
+    "n": 219237,
     "n_without_travel_time": 530,
     "n_beyond_plan_check_limit": 0,
-    "speed_kmh_p50": 25.41080704516362,
-    "speed_kmh_p90": 63.229524409572086,
-    "speed_kmh_p99": 304.186169960212
+    "speed_kmh_p50": 25.43731891148583,
+    "speed_kmh_p90": 63.27120178304689,
+    "speed_kmh_p99": 304.1514108516155
    },
    "car_passenger": {
-    "n": 73223,
+    "n": 73224,
     "n_without_travel_time": 109,
     "n_beyond_plan_check_limit": 0,
     "speed_kmh_p50": 23.471845594038907,
-    "speed_kmh_p90": 55.950142779962825,
-    "speed_kmh_p99": 169.9937392115818
+    "speed_kmh_p90": 55.974670691089536,
+    "speed_kmh_p99": 170.49751132240317
    },
    "pt": {
-    "n": 46334,
+    "n": 46332,
     "n_without_travel_time": 84,
     "n_beyond_plan_check_limit": 0,
-    "speed_kmh_p50": 12.366075516064654,
-    "speed_kmh_p90": 42.15941974448232,
-    "speed_kmh_p99": 241.51052667676623
+    "speed_kmh_p50": 12.381224803303308,
+    "speed_kmh_p90": 42.381507445895465,
+    "speed_kmh_p99": 240.34819921389484
    },
    "walk": {
     "n": 66136,
@@ -205,5 +206,7 @@
  },
  "n_direct_round_trips": 530047,
  "n_chains": 321678,
- "solver_seed_offset": 0
+ "solver_seed_offset": 0,
+ "solver_seed_base": 142949276,
+ "solver_seed_effective": 142949276
 }
