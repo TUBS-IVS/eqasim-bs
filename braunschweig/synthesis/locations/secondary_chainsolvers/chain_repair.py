@@ -283,8 +283,9 @@ def mode_class_of(modes: Sequence[str]) -> str:
 class ChainRepairReport:
     """Counts of what the repair did; one object collects every placement pass of a run.
 
-    Direct round trips (two legs of one shared distance, feasible by construction) are counted
-    apart and are not among ``chains``. Speeds of changed legs are kept per mode, so the quantiles in
+    Direct round trips are never repaired; they are counted apart and are not among ``chains``.
+    With the shared distance they are feasible by construction; without it they keep their two
+    independent draws as before the repair. Speeds of changed legs are kept per mode, so the quantiles in
     :meth:`as_dict` are taken over all rated legs of all passes together.
     """
 

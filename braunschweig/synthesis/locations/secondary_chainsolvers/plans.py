@@ -222,8 +222,9 @@ def _build_plans_df(problems: List[Dict[str, Any]],
     bounded chain whose first draw cannot connect its two ends. None or mode ``off``: no repair.
     Each problem runs in three steps: the first draws with the subtype draws, the repair
     (:func:`_repaired_distances`), then the SrV category draws and the output rows, which use the
-    final distances. A direct round trip with a shared distance is feasible by construction: it
-    is only counted. An active repair requires ``chain_repair_report``, which collects what it did
+    final distances. A direct round trip is never repaired, only counted: with the shared distance
+    it is feasible by construction; without it, it keeps its two independent draws as before the
+    repair. An active repair requires ``chain_repair_report``, which collects what it did
     over all calls that get the same object, and ``chain_repair_limits_m``, the plan-check limit
     (straight-line metres) per mode. ``subtype_stats`` carries nothing of the repair; only its SrV
     category counters can differ from a build without it, because they count draws for the final
@@ -426,7 +427,8 @@ def _build_plans_df(problems: List[Dict[str, Any]],
             if problem["destination"] is not None else (np.nan, np.nan)
         )
         # One point pair has one Euclidean distance, even across modes or time bands.
-        shares_distance = fixed_anchor_distances and n_legs == 2 and origin_xy == dest_xy
+        is_direct_round_trip = n_legs == 2 and origin_xy == dest_xy
+        shares_distance = fixed_anchor_distances and is_direct_round_trip
 
         # First draws, one entry per leg. The repair below may replace the distances; the
         # category draws and the output rows follow once they are final.
@@ -558,7 +560,9 @@ def _build_plans_df(problems: List[Dict[str, Any]],
             distance_purposes.append(distance_purpose)
             distances_m.append(distance_m)
 
-        if repair_active and shares_distance:
+        if repair_active and is_direct_round_trip:
+            # Never repaired: feasible by construction with the shared distance; without it the
+            # two independent draws stay exactly as drawn, as before the repair existed.
             chain_repair_report.add_direct_round_trip()
         elif repair_active:
             distances_m = _repaired_distances(

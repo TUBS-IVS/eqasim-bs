@@ -1468,7 +1468,7 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     prefix = "WARNING: " if block["share_clamped_or_left"] > warn_share else ""
     print(f"{tag} {prefix}chain repair ({settings.mode}, up to {settings.max_draws:,} redraws): "
           f"{counts_text(block['outcomes'])}; clamped or left {block['share_clamped_or_left']:.2%}; "
-          f"{block['direct_round_trips']:,} direct round trips need no repair.", flush=True)
+          f"{block['direct_round_trips']:,} direct round trips are not repaired.", flush=True)
     for label, breakdown in (("chain type", "by_chain_type"), ("mode class", "by_mode_class")):
         print(f"{tag} chain repair by {label}: "
               + "; ".join(f"{name}: {counts_text(counts)}" for name, counts in block[breakdown].items()), flush=True)
