@@ -165,6 +165,68 @@ def test_a_class_without_a_usable_purpose_band_or_factor_stays_as_it_is_and_is_c
     assert counts == _counts(classes=1, **{reason: 1})
 
 
+#: Digest (``_layer_digest``) of ``_refine_mode_classes`` on OWN_LEGS / PARENT_LEGS, pinned before the distance
+#: bound existed: without a bound the refinement keeps exactly that arithmetic.
+PINNED_UNBOUNDED_ENTRY = "4e227c63b47c29ccddf4fc82151cced59b84d70bc7358481e197a629f5ec55e4"
+
+
+def test_without_a_distance_bound_the_refinement_is_byte_identical_to_the_unbounded_one():
+    refined, counts = dd._refine_mode_classes(_entry(OWN_LEGS, OWN_BOUNDS), _entry(PARENT_LEGS, PARENT_BOUNDS),
+                                              OWN_LEGS, PARENT_LEGS, max_distance_m=None)
+    assert _layer_digest({"x": {"car": refined}}) == PINNED_UNBOUNDED_ENTRY
+    assert "distance_bound" not in counts
+
+
+def test_scaling_lengthens_a_value_at_most_up_to_the_distance_bound_and_counts_it():
+    """Factor (40 + 10) / (20 + 5) km = 2 over purpose bands with 10, 30, 40 km (weights 3, 1, 1) and 5 km; 45 km bound."""
+    own_legs = _legs((100, 40000, 1), (300, 10000, 1))
+    parent_legs = _legs((60, 10000, 3), (90, 30000, 1), (100, 40000, 1), (300, 5000, 1))
+
+    refined, counts = dd._refine_mode_classes(_entry(own_legs, [INF]), _entry(parent_legs, [120, INF]),
+                                              own_legs, parent_legs, max_distance_m=45000.0)
+
+    assert [cell["values"].tolist() for cell in refined["distributions"]] == [[20000.0, 45000.0, 45000.0], [10000.0]]
+    bound = counts["distance_bound"]
+    assert {key: bound[key] for key in ("bounded_values", "refined_values", "bounded_weight", "refined_weight")} == {
+        "bounded_values": 2, "refined_values": 4, "bounded_weight": 2.0, "refined_weight": 6.0}
+    assert bound["bounded_weight_share"] == pytest.approx(2 / 6)
+    # own legs 40 and 10 km draw 30 km ((3 x 20 + 45 + 45) / 5) and 10 km: a mean of 20 km instead of 25 km
+    assert bound["class_mean_shortfall"] == {"0": pytest.approx(0.2, rel=1e-12)}
+
+
+@pytest.mark.parametrize("factor,expected_m,bounded", [
+    (2.0, 50000.0, 1),    # above the bound already: never lengthened, never cut
+    (0.5, 25000.0, 0),    # scaled down as without a bound
+])
+def test_a_purpose_value_above_the_distance_bound_is_kept_or_scaled_down(factor, expected_m, bounded):
+    own_legs = _legs((100, factor * 50000, 1), (300, factor * 10000, 1))
+    parent_legs = _legs((60, 50000, 1), (300, 10000, 1))
+
+    refined, counts = dd._refine_mode_classes(_entry(own_legs, [INF]), _entry(parent_legs, [120, INF]),
+                                              own_legs, parent_legs, max_distance_m=45000.0)
+
+    assert refined["distributions"][0]["values"].tolist() == [expected_m]
+    assert refined["distributions"][1]["values"].tolist() == [factor * 10000]
+    assert counts["distance_bound"]["bounded_values"] == bounded
+
+
+def test_the_own_class_mean_is_kept_exactly_where_nothing_is_bounded_and_falls_by_the_reported_shortfall():
+    """A 2500 m bound bites only on the 3000 m purpose value of the first own class (factor 15/14 > 1)."""
+    refined, counts = dd._refine_mode_classes(_entry(OWN_LEGS, OWN_BOUNDS), _entry(PARENT_LEGS, PARENT_BOUNDS),
+                                              OWN_LEGS, PARENT_LEGS, max_distance_m=2500.0)
+
+    shortfall = counts["distance_bound"]["class_mean_shortfall"]
+    assert set(shortfall) == {"0"}
+    for own_class in (0, 1):
+        legs = OWN_LEGS[np.searchsorted(OWN_BOUNDS, OWN_LEGS["travel_time"].to_numpy()) == own_class]
+        refined_mean = np.average([_expected_draw(refined, t) for t in legs["travel_time"]], weights=legs["weight"])
+        own_mean = np.average(legs["distance"], weights=legs["weight"])
+        expected_shortfall = shortfall.get(str(own_class), 0.0)
+        assert 1.0 - refined_mean / own_mean == pytest.approx(expected_shortfall, rel=1e-9, abs=1e-15)
+    # by hand: 600 x 15/14 and (2000 x 15/14 + 3000) / 2 against 800 and 2600 m: 1/28 short
+    assert shortfall["0"] == pytest.approx(1 / 28, rel=1e-12)
+
+
 def test_only_subtype_layers_with_their_legs_are_refined_and_the_input_is_left_alone():
     own_walk = _legs((50, 300, 1), (400, 900, 1)).assign(mode="walk")
     out = {"shop": {"car": _entry(PARENT_LEGS, PARENT_BOUNDS)},
@@ -214,7 +276,12 @@ def _refinement_wege():
 NON_DAILY_FACTOR = 32 / 17
 #: Region factors of the shop layer: city 2160 / 3060 km, village 3960 / 3060 km (legs against the band means).
 REGION_FACTORS = {CITY: 12 / 17, VILLAGE: 22 / 17}
+#: The distance bound of the fixture: the 20 and 30 km legs of the 30-minute shop band, scaled by 32/17, exceed it.
 MAX_DISTANCE_M = 25000.0
+#: The 30-minute piece of the refined non-daily layer, by hand: 150 values of 10 km x 32/17, 170 at the bound.
+NON_DAILY_LONG_PIECE_M = [10000 / 1.3 * NON_DAILY_FACTOR] * 150 + [MAX_DISTANCE_M] * 170
+#: The non-daily legs draw 6000/1.3 m at 5 min and the mean of that piece at 30 min, against 18000/1.3 m.
+NON_DAILY_SHORTFALL = 1 - (6000 / 1.3 + np.mean(NON_DAILY_LONG_PIECE_M)) / (2 * 18000 / 1.3)
 REFINEMENT_RUN = dict(by_purpose=True, shop_daily_split=True, region_factors=True, region_factor_modes=("car",),
                       max_distance_m=MAX_DISTANCE_M)
 SUBTYPE_RUN = dict(by_purpose=True, shop_daily_split=True, leisure_subtype_split=True, other_subtype_split=True,
@@ -267,8 +334,10 @@ def test_switched_on_the_purpose_layers_stay_and_the_small_subtype_takes_the_pur
     assert _layer_digest({k: on[k] for k in unchanged}) == _layer_digest({k: off[k] for k in unchanged})
     shop, non_daily = on["shop"]["car"], on["shop_non_daily"]["car"]
     np.testing.assert_array_equal(non_daily["bounds"], [300.0, INF])
+    short_piece, long_piece = non_daily["distributions"]
+    np.testing.assert_allclose(short_piece["values"], shop["distributions"][0]["values"] * NON_DAILY_FACTOR, rtol=1e-12)
+    np.testing.assert_allclose(long_piece["values"], NON_DAILY_LONG_PIECE_M, rtol=1e-12)
     for cell, band in zip(non_daily["distributions"], shop["distributions"]):
-        np.testing.assert_allclose(cell["values"], band["values"] * NON_DAILY_FACTOR, rtol=1e-12)
         np.testing.assert_array_equal(cell["weights"], band["weights"])
         np.testing.assert_array_equal(cell["cdf"], band["cdf"])
     assert non_daily["region_factors"] == shop["region_factors"] == pytest.approx(REGION_FACTORS, rel=1e-12)
@@ -276,25 +345,61 @@ def test_switched_on_the_purpose_layers_stay_and_the_small_subtype_takes_the_pur
     assert non_daily["implied_speed_reference"] == shop["implied_speed_reference"]
     assert report_on["region_factors"] == report_off["region_factors"]
     counts = report_on["class_refinement"]
-    assert counts["by_layer"] == {
+    without_bound = {layer: {mode: {key: value for key, value in mode_counts.items() if key != "distance_bound"}
+                             for mode, mode_counts in modes.items()} for layer, modes in counts["by_layer"].items()}
+    assert without_bound == {
         "shop_daily": {"car": {**_counts(classes=2, kept_no_inner_bound=2), "kept_mode_missing_in_purpose": 0}},
         "shop_non_daily": {"car": {**_counts(classes=1, refined=1, sub_classes=2),
                                    "kept_mode_missing_in_purpose": 0}}}
     assert counts["untouched_layers"] == {"shop": "purpose_layer"}
     assert (counts["classes"], counts["refined"], counts["sub_classes"]) == (3, 1, 2)
-    json.dumps(report_on)   # the stage writes this report as JSON
+    bound = counts["by_layer"]["shop_non_daily"]["car"]["distance_bound"]
+    assert {key: bound[key] for key in ("bounded_values", "refined_values", "bounded_weight", "refined_weight")} == {
+        "bounded_values": 170, "refined_values": 640, "bounded_weight": 170.0, "refined_weight": 640.0}
+    assert bound["class_mean_shortfall"] == {"0": pytest.approx(NON_DAILY_SHORTFALL, rel=1e-12)}
+    assert counts["by_layer"]["shop_daily"]["car"]["distance_bound"]["bounded_values"] == 0
+    total = counts["distance_bound"]
+    assert (total["max_distance_m"], total["bounded_values"], total["refined_values"], total["layer_modes_bounded"]) \
+        == (MAX_DISTANCE_M, 170, 640, 1)
+    assert total["bounded_weight_share"] == pytest.approx(170 / 640)
+    assert total["max_class_mean_shortfall"] == pytest.approx(NON_DAILY_SHORTFALL, rel=1e-12)
+    json.dumps(report_on, allow_nan=False)   # the stage writes this report as JSON
 
 
-@pytest.mark.parametrize("travel_time_s,region,expected_m", [
-    (1800.0, CITY, 20000 / 1.3 * NON_DAILY_FACTOR * 12 / 17),    # scaled down
-    (300.0, VILLAGE, 4000 / 1.3 * NON_DAILY_FACTOR * 22 / 17),   # scaled up, below the bound
-    (1800.0, VILLAGE, 20000 / 1.3 * NON_DAILY_FACTOR),           # above the bound already: never lengthened
+def test_no_refined_value_exceeds_the_distance_bound_or_the_layers_own_maximum(refinement_runs):
+    off, on = refinement_runs[False][0], refinement_runs[True][0]
+    for layer, modes in on.items():
+        for mode, entry in modes.items():
+            own_maximum = max(cell["values"].max() for cell in off[layer][mode]["distributions"])
+            refined_maximum = max(cell["values"].max() for cell in entry["distributions"])
+            assert refined_maximum <= max(MAX_DISTANCE_M, own_maximum), (layer, mode)
+    assert max(cell["values"].max() for cell in on["shop_non_daily"]["car"]["distributions"]) == MAX_DISTANCE_M
+
+
+#: Digest of every layer of ``run(_refinement_wege(), class_refinement=True)`` without a distance bound, pinned
+#: before the bound existed.
+PINNED_UNBOUNDED_RUN = "1b09b40d1684270efa09bc37c6e8b1044cb52c510fd6c7bbf86bcd5b4a3da7c3"
+
+
+def test_run_without_a_distance_bound_refines_as_before_the_bound():
+    report = {}
+    unbounded = {key: value for key, value in REFINEMENT_RUN.items() if key != "max_distance_m"}
+    layers = dd.run(_refinement_wege(), class_refinement=True, report=report, **unbounded)
+    assert _layer_digest(layers) == PINNED_UNBOUNDED_RUN
+    assert "distance_bound" not in report["class_refinement"]
+
+
+@pytest.mark.parametrize("uniform,travel_time_s,region,expected_m", [
+    (0.31, 1800.0, CITY, 10000 / 1.3 * NON_DAILY_FACTOR * 12 / 17),   # the 100th leg, 10 km: scaled down
+    (0.62, 1800.0, CITY, MAX_DISTANCE_M * 12 / 17),                     # the 199th leg, 20 km: at the bound, scaled down
+    (0.62, 300.0, VILLAGE, 4000 / 1.3 * NON_DAILY_FACTOR * 22 / 17),  # the 199th leg, 4 km: scaled up, below the bound
+    (0.62, 1800.0, VILLAGE, MAX_DISTANCE_M),                            # at the bound already: never lengthened
 ])
-def test_a_draw_from_a_refined_layer_is_scaled_by_the_home_region_as_today(refinement_runs, travel_time_s, region,
-                                                                         expected_m):
+def test_a_draw_from_a_refined_layer_is_scaled_by_the_home_region_as_today(refinement_runs, uniform, travel_time_s,
+                                                                         region, expected_m):
     layers = refinement_runs[True][0]
-    # 0.62 picks the 199th of the 320 sorted legs of the shop band: 4 km at 5 min, 20 km at 30 min (routed)
-    fixed = types.SimpleNamespace(random_sample=lambda: 0.62)
+    # the number picks the leg of the 320 sorted legs of the shop band whose cumulative share first reaches it
+    fixed = types.SimpleNamespace(random_sample=lambda: uniform)
 
     drawn = _sample_leg_distance(layers, "car", travel_time_s, "shop_non_daily", 1.0, fixed, region_type=region)
 

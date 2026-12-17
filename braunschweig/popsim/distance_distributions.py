@@ -579,7 +579,14 @@ CLASS_REFINEMENT_COUNT_KEYS = ("classes", "refined", "kept_no_inner_bound", "kep
                                "kept_no_factor", "sub_classes")
 
 
-def _refine_mode_classes(own: dict, parent: dict, own_legs: pd.DataFrame, parent_legs: pd.DataFrame) -> tuple:
+def _empty_distance_bound() -> dict:
+    """The distance-bound counts of one mode before any refined piece (issue #818, see ``_refine_mode_classes``)."""
+    return {"bounded_values": 0, "refined_values": 0, "bounded_weight": 0.0, "refined_weight": 0.0,
+            "bounded_weight_share": None, "class_mean_shortfall": {}}
+
+
+def _refine_mode_classes(own: dict, parent: dict, own_legs: pd.DataFrame, parent_legs: pd.DataFrame,
+                         max_distance_m: float | None = None) -> tuple:
     """One mode of a subtype layer in the travel-time classes of its purpose layer (issue #818).
 
     ``own`` and ``parent`` are the mode entries (``bounds``, ``distributions``) of a subtype layer and
@@ -596,12 +603,26 @@ def _refine_mode_classes(own: dict, parent: dict, own_legs: pd.DataFrame, parent
     keep their mean distance (the MiD level of each own class), while the shape inside the class is
     the purpose layer's, scaled.
 
+    ``max_distance_m`` (straight-line metres) is the bound ``run()`` drops every MiD leg beyond
+    (Step 4b, eqasim-bs#442), so no layer holds a value above it. A scaled value obeys the rule the
+    sampler applies to every scaled draw (``distance_sampling._desired_distance_m``):
+    ``min(value x factor, max(value, max_distance_m))`` -- scaling lengthens a value at most up to the
+    bound and never cuts a value that lies above it already. Where the bound bites, the own legs of
+    the class draw less than their mean distance: the mean is then kept exactly only for the classes
+    without a bounded value, and the relative shortfall of every other class is reported. ``None``
+    applies no bound (the plain product).
+
     A class stays as it is (its arrays copied) when no purpose bound lies strictly inside it, when a
     purpose band one of its pieces needs has no leg with a weight, or when its factor is not a
     finite number above 0; each case is counted (``CLASS_REFINEMENT_COUNT_KEYS``).
 
     Returns ``(entry, counts)``: a new mode entry with new arrays (``own`` is not changed; every key
-    other than ``bounds`` and ``distributions`` is carried over as a copy) and the counts.
+    other than ``bounds`` and ``distributions`` is carried over as a copy) and the counts. With a
+    bound, ``counts["distance_bound"]`` adds, over the refined pieces: ``bounded_values`` and
+    ``refined_values`` (cell values), ``bounded_weight`` and ``refined_weight`` (their weights),
+    ``bounded_weight_share`` (None without a refined piece) and ``class_mean_shortfall`` (own class
+    index as text -> ``1 - mean draw of its own legs / their mean distance``, for the classes with a
+    bounded value only).
     """
     own_bounds = np.asarray(own["bounds"], dtype=float)
     parent_bounds = np.asarray(parent["bounds"], dtype=float)
@@ -609,12 +630,16 @@ def _refine_mode_classes(own: dict, parent: dict, own_legs: pd.DataFrame, parent
         raise ValueError(
             "[popsim.distance_distributions] class refinement needs travel-time classes that end at inf "
             f"(calculate_bounds), got own {own_bounds.tolist()} and purpose {parent_bounds.tolist()}.")
+    if max_distance_m is not None and not max_distance_m > 0.0:
+        raise ValueError(
+            f"[popsim.distance_distributions] class refinement: max_distance_m must be > 0 m, got {max_distance_m!r}.")
 
     def band_has_weight(band):
         cell = parent["distributions"][band]
         return len(cell["values"]) > 0 and float(np.sum(cell["weights"])) > 0.0
 
     counts = dict.fromkeys(CLASS_REFINEMENT_COUNT_KEYS, 0)
+    bound_counts = None if max_distance_m is None else _empty_distance_bound()
     own_class_of_leg = np.searchsorted(own_bounds, own_legs["travel_time"].to_numpy())
     bounds, cells = [], []
     lower = -np.inf
@@ -642,32 +667,58 @@ def _refine_mode_classes(own: dict, parent: dict, own_legs: pd.DataFrame, parent
             continue
         counts["refined"] += 1
         counts["sub_classes"] += len(ends)
+        piece_mean_m, class_bounded = {}, False
         for end, band in zip(ends, bands):
             source = parent["distributions"][band]
+            values = source["values"] * factor
+            if bound_counts is not None:
+                ceiling = np.maximum(source["values"], max_distance_m)
+                bounded = values > ceiling
+                values = np.minimum(values, ceiling)
+                weights = source["weights"]
+                bound_counts["bounded_values"] += int(np.count_nonzero(bounded))
+                bound_counts["refined_values"] += int(len(values))
+                bound_counts["bounded_weight"] += float(np.sum(weights[bounded]))
+                bound_counts["refined_weight"] += float(np.sum(weights))
+                class_bounded = class_bounded or bool(bounded.any())
+                piece_mean_m[band] = float(np.sum(values * weights) / np.sum(weights))
             bounds.append(end)
-            cells.append({"cdf": source["cdf"].copy(), "values": source["values"] * factor,
-                          "weights": source["weights"].copy()})
+            cells.append({"cdf": source["cdf"].copy(), "values": values, "weights": source["weights"].copy()})
+        if class_bounded:
+            # The own legs of the class draw the mean of the piece their purpose band ends in.
+            drawn_metres = float((rows["weight"] * rows["band"].map(piece_mean_m)).sum(skipna=False))
+            bound_counts["class_mean_shortfall"][str(k)] = 1.0 - drawn_metres / metres
 
+    if bound_counts is not None:
+        bound_counts["bounded_weight_share"] = (bound_counts["bounded_weight"] / bound_counts["refined_weight"]
+                                                if bound_counts["refined_weight"] > 0.0 else None)
+        counts["distance_bound"] = bound_counts
     entry = {key: copy.deepcopy(value) for key, value in own.items() if key not in ("bounds", "distributions")}
     entry["bounds"] = np.asarray(bounds, dtype=float)
     entry["distributions"] = cells
     return entry, counts
 
 
-def _refine_subtype_layers(out: dict, layer_legs: dict, df: pd.DataFrame) -> tuple:
+def _refine_subtype_layers(out: dict, layer_legs: dict, df: pd.DataFrame,
+                           max_distance_m: float | None = None) -> tuple:
     """Every subtype layer of ``out`` in the travel-time classes of its purpose layer (issue #818).
 
     ``out`` maps a layer name to ``{mode: entry}``; ``layer_legs`` maps a subtype layer to the legs it
     was built from; ``df`` is the prepared frame the purpose layers were built from (its
     ``following_purpose`` values name them). A layer is refined mode by mode
-    (``_refine_mode_classes``) when it has a legs frame and its purpose (``_purpose_of_layer``) is
-    another layer. A mode the purpose layer lacks keeps its classes, counted as
-    ``kept_mode_missing_in_purpose``. ``out`` is not changed.
+    (``_refine_mode_classes``, every mode under the same ``max_distance_m``, with or without region
+    factors) when it has a legs frame and its purpose (``_purpose_of_layer``) is another layer. A
+    mode the purpose layer lacks keeps its classes, counted as ``kept_mode_missing_in_purpose``.
+    ``out`` is not changed.
 
     Returns ``(layers, counts)``: a new dict, in the key order of ``out``, with the refined layers
     and every other layer as it was; ``counts`` holds the totals of ``CLASS_REFINEMENT_COUNT_KEYS``
     and ``kept_mode_missing_in_purpose`` (classes), ``by_layer`` (the same counts per layer and
-    mode) and ``untouched_layers`` (layer -> ``"purpose_layer"`` or ``"no_legs_frame"``).
+    mode) and ``untouched_layers`` (layer -> ``"purpose_layer"`` or ``"no_legs_frame"``). With a
+    bound, every mode carries its ``distance_bound`` counts and ``counts["distance_bound"]`` sums
+    them: ``max_distance_m``, ``bounded_values``, ``refined_values``, ``bounded_weight``,
+    ``refined_weight``, ``bounded_weight_share``, ``layer_modes_bounded`` and
+    ``max_class_mean_shortfall`` (None when no class is bounded).
     """
     purposes = list(df["following_purpose"].unique())
     count_keys = CLASS_REFINEMENT_COUNT_KEYS + ("kept_mode_missing_in_purpose",)
@@ -694,15 +745,31 @@ def _refine_subtype_layers(out: dict, layer_legs: dict, df: pd.DataFrame) -> tup
                 n_classes = len(entry["bounds"])
                 by_mode[mode] = {**dict.fromkeys(CLASS_REFINEMENT_COUNT_KEYS, 0), "classes": n_classes,
                                  "kept_mode_missing_in_purpose": n_classes}
+                if max_distance_m is not None:
+                    by_mode[mode]["distance_bound"] = _empty_distance_bound()
                 continue
             refined_layer[mode], mode_counts = _refine_mode_classes(
                 entry, parent_layer[mode], legs[legs["mode"] == mode],
-                df[(df["following_purpose"] == purpose) & (df["mode"] == mode)])
+                df[(df["following_purpose"] == purpose) & (df["mode"] == mode)], max_distance_m=max_distance_m)
             by_mode[mode] = {**mode_counts, "kept_mode_missing_in_purpose": 0}
         layers[layer_name] = refined_layer
         by_layer[layer_name] = by_mode
     totals = {key: sum(cell[key] for modes in by_layer.values() for cell in modes.values()) for key in count_keys}
-    return layers, {**totals, "by_layer": by_layer, "untouched_layers": untouched}
+    result = {**totals, "by_layer": by_layer, "untouched_layers": untouched}
+    if max_distance_m is not None:
+        blocks = [cell["distance_bound"] for modes in by_layer.values() for cell in modes.values()]
+        bounded_weight = sum(block["bounded_weight"] for block in blocks)
+        refined_weight = sum(block["refined_weight"] for block in blocks)
+        shortfalls = [value for block in blocks for value in block["class_mean_shortfall"].values()]
+        result["distance_bound"] = {
+            "max_distance_m": float(max_distance_m),
+            "bounded_values": sum(block["bounded_values"] for block in blocks),
+            "refined_values": sum(block["refined_values"] for block in blocks),
+            "bounded_weight": bounded_weight, "refined_weight": refined_weight,
+            "bounded_weight_share": bounded_weight / refined_weight if refined_weight > 0.0 else None,
+            "layer_modes_bounded": sum(block["bounded_values"] > 0 for block in blocks),
+            "max_class_mean_shortfall": max(shortfalls) if shortfalls else None}
+    return layers, result
 
 
 def _log_class_refinement(counts: dict) -> None:
@@ -737,6 +804,21 @@ def _log_class_refinement(counts: dict) -> None:
         logger.warning(
             "[popsim.distance_distributions] class refinement: subtype layer(s) %s have no legs frame and keep "
             "their own classes.", without_legs)
+
+
+def _log_class_refinement_distance_bound(bound: dict) -> None:
+    """Log how often the distance bound capped a scaled value of the refined pieces (issue #818), as a rate.
+
+    ``bound`` is ``counts["distance_bound"]`` of ``_refine_subtype_layers``.
+    """
+    share = bound["bounded_weight_share"]
+    shortfall = bound["max_class_mean_shortfall"]
+    logger.info(
+        "[popsim.distance_distributions] class refinement bounded at %.0f m: %d of %d refined cell values "
+        "(%s of the refined weight) in %d layer-mode(s); largest shortfall of an own class mean: %s",
+        bound["max_distance_m"], bound["bounded_values"], bound["refined_values"],
+        "n/a" if share is None else f"{100.0 * share:.2f} %", bound["layer_modes_bounded"],
+        "none" if shortfall is None else f"{100.0 * shortfall:.2f} %")
 
 
 def _implied_speed_reference(df: pd.DataFrame) -> dict:
@@ -1018,11 +1100,14 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         leisure groups, ``leisure_unspecified``, ``other_escort``, the errand groups) takes the
         finer travel-time classes of its purpose layer, class by class, and keeps the mean
         distance of every own class for its own legs through one factor per class
-        (``_refine_mode_classes``; Step 9b). The purpose layers, the legacy layer and the
-        escort layer are not refined; a class that cannot be refined keeps its bounds and is
-        counted with its reason. Runs before the region factors, so a refined layer carries
-        its purpose's factors as before. Requires ``by_purpose``. Default False keeps the
-        output byte-identical.
+        (``_refine_mode_classes``; Step 9b). A scaled value is bounded by ``max_distance_m``
+        the way the sampler bounds a scaled draw (lengthened at most up to it, never cut
+        below its own value), so a class with a bounded value keeps slightly less than its
+        mean; the counts and every class's shortfall go to the report. The purpose layers,
+        the legacy layer and the escort layer are not refined; a class that cannot be refined
+        keeps its bounds and is counted with its reason. Runs before the region factors, so a
+        refined layer carries its purpose's factors as before. Requires ``by_purpose``.
+        Default False keeps the output byte-identical.
     report:
         Optional dict this call fills, always, with ``implied_speed_reference`` (issue #818: per
         mode, the weighted 95 % and 99 % implied speed and the rated legs of each travel-time band,
@@ -1486,9 +1571,14 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
     # 10: the region factors are estimated on the purpose layers, which are never refined, and
     # then attached to every layer, so a refined subtype carries its purpose's factors and
     # max_distance_m exactly as an unrefined one does.
+    # The scaled values obey the distance bound of Step 4b, the way the sampler bounds every scaled
+    # draw, so a refined layer holds no value the bound dropped from the survey.
     if class_refinement:
-        out, refinement_counts = _refine_subtype_layers(out, layer_legs, df)
+        out, refinement_counts = _refine_subtype_layers(
+            out, layer_legs, df, max_distance_m=None if max_distance_m is None else float(max_distance_m))
         _log_class_refinement(refinement_counts)
+        if "distance_bound" in refinement_counts:
+            _log_class_refinement_distance_bound(refinement_counts["distance_bound"])
         if report is not None:
             report["class_refinement"] = refinement_counts
 
