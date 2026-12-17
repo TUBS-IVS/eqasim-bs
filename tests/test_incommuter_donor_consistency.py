@@ -311,6 +311,7 @@ def test_worker_execute_forwards_time_flag(monkeypatch, tmp_path, enabled):
         "sampling_rate": 0.001, "braunschweig.political_prefix": ["03101"],
         "cordon_incommuter_time_chronology": enabled,
         "cordon_incommuter_real_origin": False,
+        incommuters.KEY_HOME_CHOICE_ENABLED: False,      # needs the real homes
         "cordon_incommuter_mode_balance": False,
         "cordon_incommuter_mode_reference_by_bundesland": False,
         # the timetable check of the pt days (#488) needs the batch pt router; tested in

@@ -27,6 +27,7 @@ Region-neutral; the synpp stage wires the data sources.
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 import math
 import os
@@ -45,6 +46,8 @@ from braunschweig.data.cordon.demand import (
     expand_to_agents, make_incommuter_ids, select_inbound_flows)
 from braunschweig.data.cordon import gate_assignment as _gate_assignment
 from braunschweig.data.cordon.gate_assignment import sample_gate_per_agent
+# Home Gemeinde and entry gate of the employees from outside, drawn from the workplace (ADR-0261).
+from braunschweig.data.cordon import incommuter_home_choice as _home_choice
 from braunschweig.data.cordon import mode_balancer as _mode_balancer
 from braunschweig.data.cordon.mode_balancer import balance_incommuter_modes, rebalance_with_timetable
 from braunschweig.data.cordon import mode_reference as _mode_reference
@@ -180,6 +183,11 @@ KEY_GATE_TIME_MODEL = "braunschweig.incommuters.gate_time_model"
 GATE_TIME_MODEL_NETWORK = "network_free_flow"
 GATE_TIME_MODEL_STRAIGHT_LINE = "straight_line_speed"
 DEFAULT_GATE_TIME_MODEL = GATE_TIME_MODEL_NETWORK
+#: A driver with a real home departs by the free-flow time of its direct way home -> workplace instead of the way over the
+#: drawn gate, which the simulation does not route it over (ADR-0262). Acts only with ``network_free_flow`` and
+#: ``cordon_incommuter_real_origin`` and is declared only then. Off: the two parts over the gate (ADR-0217).
+KEY_DIRECT_HOME_WORK_TIME_ENABLED = "braunschweig.incommuters.direct_home_work_time_enabled"
+DEFAULT_DIRECT_HOME_WORK_TIME_ENABLED = True
 #: Multiplier on the whole free-flow network time, inside and outside part alike (> 0): both are free-flow times on
 #: the same network. ASSUMPTION 1.0: free flow, no congestion; to be measured on the travel-time part of the
 #: departure curves (ADR-0217).
@@ -204,7 +212,7 @@ DEFAULT_GATE_TIME_MAX_SNAP_DISTANCE_M = 5000.0
 KEY_GATE_TIME_MAX_HOME_SNAP_DISTANCE_M = "braunschweig.incommuters.gate_time_max_home_snap_distance_m"
 DEFAULT_GATE_TIME_MAX_HOME_SNAP_DISTANCE_M = 5000.0
 #: Largest share of driving in-commuters without a network time (on the rule of thumb) before the stage raises; applied
-#: separately to the inside and the outside part.
+#: separately to the inside and the outside part, and to the drivers with a real home without a direct time.
 KEY_GATE_TIME_MAX_FALLBACK_SHARE = "braunschweig.incommuters.gate_time_max_fallback_share"
 DEFAULT_GATE_TIME_MAX_FALLBACK_SHARE = 0.05
 #: Largest share of gates (by gates) the entry link selection may leave unresolved (they start on both ends of their
@@ -214,6 +222,31 @@ DEFAULT_GATE_TIME_MAX_UNRESOLVED_GATE_SHARE = 0.5
 #: The facilities stage's switch for pinning the gate homes to the selected entry link (ADR-0167), read with the same
 #: default as there (``braunschweig.matsim.scenario.facilities.configure``).
 KEY_GATE_FACILITY_LINKS_ENABLED = "cordon_gate_facility_links_enabled"
+
+#: Draw the home Gemeinde of an employee from outside from its workplace, and its entry gate from both
+#: (``braunschweig.data.cordon.incommuter_home_choice``, ADR-0261). Needs ``cordon_incommuter_real_origin``. Off: the
+#: home by population alone and the gate from the home Kreis, the frames as before the switch.
+KEY_HOME_CHOICE_ENABLED = "braunschweig.incommuters.home_by_workplace_distance_enabled"
+DEFAULT_HOME_CHOICE_ENABLED = True
+#: The weight table of the home choice, relative to ``data_path`` (an absolute path is kept).
+KEY_ORIGIN_WEIGHTS_PATH = "braunschweig.incommuters.origin_weights_path"
+DEFAULT_ORIGIN_WEIGHTS_PATH = "braunschweig/pendler/incommuter_origin_weights_2024.csv"
+#: Distance slope (per km, < 0) of the entry gate draw over the straight-line way home - gate - workplace. Fitted to the
+#: fastest gate on the free-flow car network, not to observed gate counts (ADR-0261). Not the slope of the Kreis gates
+#: (``cordon_gravity_beta`` of ``braunschweig.synthesis.cordon_gates``), which stays in use for agents without a home in
+#: the ring.
+KEY_HOME_GATE_WORK_SLOPE_PER_KM = "braunschweig.incommuters.home_gate_work_slope_per_km"
+DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM = -0.34
+#: Second part of the seed of the home choice's own generator, beside the stage's random seed: the main generator
+#: draws nothing for it, so switching it changes no draw made before the homes.
+HOME_CHOICE_SEED_OFFSET = 260417
+#: Share of agents without a Gemeinde in the ring (a fraction) above which the gate line of the home choice is a
+#: WARNING. ASSUMPTION: a warn bound (most homes should lie in the ring), not a reference value.
+HOME_CHOICE_FAR_WARN_SHARE = 0.5
+#: The way home - gate - workplace counts as a detour above this multiple of the direct way (report key
+#: ``detour_share_above_1_5``), the direct way raised to the floor (km) so a home next to the workplace is no detour.
+DETOUR_RATIO = 1.5
+DETOUR_DIRECT_FLOOR_KM = 1.0
 
 #: The stage's report file in ``context.path()`` (counts of the gate time fallback, CLAUDE.md fallback transparency).
 REPORT_FILE = "incommuters_report.json"
@@ -232,6 +265,36 @@ GATE_TIMES_COLUMNS = ["person_id", "gate_id", "entry_link_id", "start_rule", "en
                       "realised_district", "work_x", "work_y", "snap_link_id", "final_entry_mode", "time_s", "reason",
                       "gate_x", "gate_y", "home_x", "home_y", "home_snap_link_id", "outside_time_s", "outside_reason",
                       "hourly_factor", "home_gap_m", "work_gap_m"]
+#: More columns at the end while the direct way is on (ADR-0262): the unscaled network time home -> workplace and its
+#: reason, empty without a real home, and the two access gaps timed with it, empty without a direct time. ``time_s``,
+#: ``outside_time_s``, ``home_gap_m`` and ``work_gap_m`` stay those of the parts over the gate.
+DIRECT_TIME_COLUMNS = ["direct_time_s", "direct_reason", "direct_home_gap_m", "direct_work_gap_m"]
+#: Excess (s) of the direct network time over the two parts over the gate from which a driver counts as longer on the
+#: direct way. ASSUMPTION: 1 s, above the rounding of two sums of link times and below any difference that matters.
+DIRECT_LONGER_TOLERANCE_S = 1.0
+
+
+def validate_home_gate_work_slope_per_km(value) -> float:
+    """``KEY_HOME_GATE_WORK_SLOPE_PER_KM`` as a float: a finite number < 0 (a longer way is less likely), else
+    ValueError."""
+    try:
+        slope = float(value)
+    except (TypeError, ValueError):
+        slope = float("nan")
+    if isinstance(value, bool) or not np.isfinite(slope) or slope >= 0.0:
+        raise ValueError(f"{KEY_HOME_GATE_WORK_SLOPE_PER_KM} must be a finite number < 0 (per km), got {value!r}")
+    return slope
+
+
+def validate_home_rule_only_max_share(value) -> float:
+    """``incommuter_home_choice.KEY_RULE_ONLY_MAX_SHARE`` as a float: a share in (0, 1], else ValueError."""
+    try:
+        share = float(value)
+    except (TypeError, ValueError):
+        share = float("nan")
+    if isinstance(value, bool) or not 0.0 < share <= 1.0:
+        raise ValueError(f"{_home_choice.KEY_RULE_ONLY_MAX_SHARE} must be a share in (0, 1], got {value!r}")
+    return share
 
 
 def validate_gate_time_model(value) -> str:
@@ -271,11 +334,12 @@ def hourly_factor_at(arrive_work_s, hourly_factors) -> np.ndarray:
 
 
 def check_gate_time_fallback(final_modes, reasons, max_fallback_share, *, among=None,
-                             part="gate time") -> dict:
+                             part="gate time", methods=("network", "rule of thumb")) -> dict:
     """Count the driving in-commuters (final entry mode ``car``; only those in the boolean mask ``among`` when given)
     with and without a network time, log the rate and raise above ``max_fallback_share`` (ADR-0217). ``part`` names
-    the part in the log ("gate time" for gate -> workplace, "outside time" for real home -> gate). No driving agent:
-    no rate, no error. Returns the counts."""
+    the part in the log ("gate time" for gate -> workplace, "outside time" for real home -> gate), ``methods`` the
+    primary and the fallback method in the log and, as ``n_<name>``, in the counts. No driving agent: no rate, no
+    error. Returns the counts."""
     driving = np.asarray(final_modes) == "car"
     if among is not None:
         driving &= np.asarray(among, dtype=bool)
@@ -285,19 +349,20 @@ def check_gate_time_fallback(final_modes, reasons, max_fallback_share, *, among=
     n_too_far = int((reasons == _network_times.SNAP_TOO_FAR).sum())
     n_unreachable = int((reasons == _network_times.UNREACHABLE).sum())
     n_fallback = n - n_network
-    counts = dict(n_driving=n, n_network=n_network, n_rule_of_thumb=n_fallback, n_snap_too_far=n_too_far,
-                  n_unreachable=n_unreachable, fallback_share=(n_fallback / n if n else None),
-                  max_fallback_share=float(max_fallback_share))
+    primary, fallback = methods
+    counts = {"n_driving": n, "n_" + primary.replace(" ", "_"): n_network, "n_" + fallback.replace(" ", "_"): n_fallback,
+              "n_snap_too_far": n_too_far, "n_unreachable": n_unreachable,
+              "fallback_share": (n_fallback / n if n else None), "max_fallback_share": float(max_fallback_share)}
     if not n:
         logger.info("[incommuters] %s: no driving in-commuter, no rate", part)
         return counts
-    message = (f"[incommuters] {part}: network {n_network} of {n} ({100.0 * n_network / n:.1f} %), rule of thumb "
+    message = (f"[incommuters] {part}: {primary} {n_network} of {n} ({100.0 * n_network / n:.1f} %), {fallback} "
                f"{n_fallback} ({100.0 * n_fallback / n:.1f} %): {n_too_far} too far from a car link, "
                f"{n_unreachable} not reachable")
     if n_fallback / n > float(max_fallback_share):
         raise RuntimeError(f"{message}; above the limit {KEY_GATE_TIME_MAX_FALLBACK_SHARE} = {max_fallback_share}: "
-                           "the network search is broken (a wrong CRS, a gate link missing on the network, or "
-                           "workplaces off the car network)")
+                           "the network search is broken (a wrong CRS, a gate link missing on the network, or homes "
+                           "or workplaces off the car network)")
     (logger.warning if n_fallback else logger.info)(message)
     return counts
 
@@ -618,7 +683,11 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             site_floor_shares=None, night_days_enabled=False, morning_departure_reference=None,
                             night_min_home_stay_s=_night_return.DEFAULT_MIN_HOME_STAY_S,
                             night_max_unplaced_share=_night_return.DEFAULT_MAX_UNPLACED_SHARE,
-                            kba_bev_only=True, day_reference=None, day_seed=None):
+                            kba_bev_only=True, day_reference=None, day_seed=None,
+                            origin_weights=None, gate_beta=DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM,
+                            gate_capacity_exponent=1.0, home_random_seed=None,
+                            home_rule_only_max_share=_home_choice.DEFAULT_RULE_ONLY_MAX_SHARE,
+                            direct_home_work_time_enabled=False):
     """Assemble every in-commuter frame.
 
     Returns a dict with keys persons, trips, activities, locations, vehicles,
@@ -649,8 +718,9 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     at least one Gemeinde representative point within ``zgb_polygon.buffer(source_buffer_m)``
     (the source-network ring) receive a real population-weighted home point drawn from
     those in-ring Gemeinden instead of the road gate / rail station.  The road gate
-    drawn in step 1 is PRESERVED as the cordon-entry reference for timing and the
-    network entry point; only ``home_x/home_y`` and the validation ``entry_kind`` change.
+    drawn in step 1 is PRESERVED as the cordon-entry reference for timing (unless
+    ``direct_home_work_time_enabled``) and the network entry point; only ``home_x/home_y`` and
+    the validation ``entry_kind`` change.
     Far agents (no in-ring Gemeinde for their source Kreis) keep the existing gate-based
     or station-based placement unchanged.  When ``False`` (default) the function is
     byte-identical to the pre-4b behaviour: no additional rng draws are consumed and
@@ -744,6 +814,16 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     (required with a lookup): the region speed v_region at which the gap from a workplace to its snap link is timed,
     by the same rule; the kept pairs carry the gap as ``work_gap_m``.
 
+    ``direct_home_work_time_enabled`` (default ``False``: the departures over the gate, identical to the frames before the
+    switch; no effect without ``gate_time_lookup`` or ``real_origin``): an agent with a real in-ring home who drives
+    departs by the network time of its direct way home -> workplace (``GateTimeLookup.evaluate_direct``, ADR-0262), with
+    the same factor and hourly surcharge and both access gaps, at every call site above; a night day takes it for its
+    morning trip too, which has the travel time of the evening trip. FALLBACK: without a direct time the two parts over
+    the gate stand; the rate among the driving agents with a real home is logged, kept under ``gate_time["direct"]`` and
+    above ``gate_time_max_fallback_share`` raises. The pairs then carry :data:`DIRECT_TIME_COLUMNS`. The counts of the two
+    parts over the gate keep covering every driver, also those on the direct way. Gates, modes, the mode distance (gate ->
+    workplace) and the agents who end on public transport are unchanged; no random number is drawn for it.
+
     The persons frame carries ``work_location_id``: the id of the agent's workplace in ``zgb_work`` (the link to its
     place and site); the MATSim facility of the agent keeps its own ``ic_work_<person_id>`` id.
 
@@ -795,7 +875,22 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     moves as a whole keeps its durations; the days it moves out of the evening window or out of the SrV departure
     range are counted (``night_days``) and logged as rates over the night agents. The time imputation runs on the
     other days only. The validation frame gains ``day_kind`` (``day``/``night``) and the report ``night_days``.
+
+    ``origin_weights`` (default ``None``: the frames above, byte-identical to the frames before the switch; needs
+    ``real_origin`` and ``home_random_seed``): an ``incommuter_home_choice.OriginWeights`` (ADR-0261). Then the home
+    of an agent with a Gemeinde in the ring is drawn right after the workplace, from the Gemeinde of the realised
+    workplace (:func:`_workplace_ags8`), and its entry gate from home and workplace with ``gate_beta`` (the slope per
+    km of the way home - gate - workplace, :data:`KEY_HOME_GATE_WORK_SLOPE_PER_KM`) and ``gate_capacity_exponent``
+    (the exponent of the gate stage). Every later step sees that gate. FALLBACK: an agent without a Gemeinde in the
+    ring keeps the gate drawn from its Kreis, with the slope of the gate stage. More than ``home_rule_only_max_share``
+    of the homes without rows of the weight table raise (``incommuter_home_choice.draw_homes``). Homes and gates come from
+    their own generator; the Kreis gates and the workplaces are the same with and without. The frames carry the
+    counts of ``incommuter_home_choice.draw_homes`` and ``detour_share_above_1_5`` (:func:`_detour_share`) under
+    ``home_choice``; they cover all registered employees, also those the day rates later keep from travelling.
     """
+    if origin_weights is not None and (not real_origin or home_random_seed is None):
+        raise ValueError("build_incommuter_frames: origin_weights needs real_origin and home_random_seed (the homes are "
+                         "drawn inside the ring, from their own generator)")
     if shift_days_enabled and (resident_class_shares is None or workplace_places is None or class_random_seed is None):
         raise ValueError("build_incommuter_frames: shift_days_enabled needs resident_class_shares, workplace_places "
                          "and class_random_seed")
@@ -820,6 +915,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     if gate_time_lookup is not None and real_origin and not (home_gap_speed_kmh is not None and home_gap_speed_kmh > 0):
         raise ValueError("build_incommuter_frames: home_gap_speed_kmh (the ring speed v_ring, km/h) must be > 0 to time "
                          "the access gap of real homes with the network gate time")
+    direct_way = bool(direct_home_work_time_enabled) and gate_time_lookup is not None and bool(real_origin)
     needs_distance = donor_min_effective_pool is not None
     _require_donor_columns(hts_persons, needs_distance=needs_distance)    # fail fast, before any work
     inbound = select_inbound_flows(flows, zgb_kreise, in_ring_kreise=set(assignment["ars5"]))
@@ -841,7 +937,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         if gate_time_lookup is not None:
             # The network model is on: the header-only pairs file and zero counts (no rate), so the check against
             # the final network finds its input also for a sample without in-commuters (ADR-0217, decision 7).
-            empty = pd.DataFrame({column: pd.Series(dtype=object) for column in GATE_TIMES_COLUMNS})
+            empty = pd.DataFrame({column: pd.Series(dtype=object) for column in
+                                  GATE_TIMES_COLUMNS + (DIRECT_TIME_COLUMNS if direct_way else [])})
             no_agent = np.zeros(0, dtype=bool)
             frames["gate_time"] = _gate_time_counts(
                 empty, np.zeros(0, dtype=object), no_agent, no_agent, np.zeros(0), gate_time_factor=gate_time_factor,
@@ -858,6 +955,9 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                 night_limits=(night_min_home_stay_s, night_max_unplaced_share) if night else None)
         if night:
             frames["validation"] = frames["validation"].assign(day_kind=pd.Series(dtype=object))
+        if origin_weights is not None:
+            frames["home_choice"] = {"official": 0, "fitted": 0, "rule_only": 0, "far": 0,
+                                     "detour_share_above_1_5": None}
         if day_reference is not None:
             worker_days.apply(frames, [], [], day_reference, day_seed)
         return frames
@@ -880,8 +980,34 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     requested_district = agents["dest_ars"].astype(str).to_numpy()
     realised_district = _realised_districts(work_location_ids, zgb_work)
 
+    # 2') Home from the workplace, then the gate from both (ADR-0261), from their own generator. Before everything that
+    # reads the gate (network time, mode distance, access way), so no later step sees the gate of the Kreis.
+    home_choice = None
+    if origin_weights is not None:
+        home_rng = np.random.default_rng([int(home_random_seed), HOME_CHOICE_SEED_OFFSET])
+        origin_x, origin_y, has_origin, home_choice = _home_choice.draw_homes(
+            orig_ars, _workplace_ags8(work_location_ids, zgb_work), work_x, work_y, gemeinden, zgb_polygon,
+            source_buffer_m, _weights_for_region(origin_weights, zgb_kreise, gemeinden, zgb_polygon, source_buffer_m),
+            home_rng, max_rule_only_share=home_rule_only_max_share,
+            # The table has no rows for homes inside its own region. A run on part of the region has such homes: the
+            # Kreise it leaves out lie outside then, most of the in-commuters of a single Kreis live there.
+            kreise_without_rows=frozenset(origin_weights.table["dest_ags"].str[:5]))
+        gate_ids = np.asarray(gate_ids, dtype=object)
+        gate_ids[has_origin] = _home_choice.draw_gates(
+            origin_x[has_origin], origin_y[has_origin], work_x[has_origin], work_y[has_origin], gates, gate_beta,
+            gate_capacity_exponent, home_rng)
+        gate_x = np.array([gate_geom[g].x for g in gate_ids], dtype=float)
+        gate_y = np.array([gate_geom[g].y for g in gate_ids], dtype=float)
+        n_from_home = int(has_origin.sum())
+        logger.log(
+            logging.WARNING if (n - n_from_home) / n > HOME_CHOICE_FAR_WARN_SHARE else logging.INFO,
+            "[braunschweig.incommuters] entry gate: from home and workplace (primary) %d/%d (%.1f%%), from the home "
+            "Kreis (fallback, no Gemeinde in the ring) %d (%.1f%%)", n_from_home, n, 100.0 * n_from_home / n,
+            n - n_from_home, 100.0 * (n - n_from_home) / n)
+
     # 2a) Free-flow network time gate -> workplace (ADR-0217), one call for all agents, no rng draw. ``inside_net_s``
-    # is the in-region travel time a driving agent's home departure uses (NaN: no time, the rule of thumb stands).
+    # is the in-region travel time a driving agent's home departure uses (NaN: no time, the rule of thumb stands; 3f
+    # puts the direct way from a real home in its place).
     gate_time_details = None
     inside_net_s = None
     inside_gap_km = None
@@ -1091,24 +1217,17 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # When ON: agents whose source Kreis has at least one Gemeinde representative
     # point within the source-network ring (zgb_polygon.buffer(source_buffer_m))
     # get their home_x/home_y replaced by a real population-weighted Gemeinde
-    # point drawn from those in-ring Gemeinden.  The road GATE drawn in step 1
+    # point drawn from those in-ring Gemeinden.  The road GATE drawn in step 1 (or 2')
     # is preserved (it is the cordon-entry reference for timing and network
     # entry).  Far agents keep their existing home_x/home_y unchanged.
     # IMPORTANT: this entire block is inside the ``if real_origin:`` branch so
     # the rng stream is UNCHANGED when the flag is OFF (byte-identical guarantee).
     is_in_ring = None  # None means flag is OFF; set to bool array when ON.
     if real_origin:
-        from braunschweig.data.cordon.incommuter_origins import (  # noqa: PLC0415
-            incommuter_origin_homes)
-        # Build per-Kreis inbound flow table [ars5, flow] from the selected
-        # inbound frame (already filtered to in-ring origins above).
-        inbound_by_kreis = (
-            inbound.groupby("orig_ars", as_index=False)["flow"]
-            .sum()
-            .rename(columns={"orig_ars": "ars5"})
-        )
-        hx, hy, is_in_ring = incommuter_origin_homes(
-            orig_ars, inbound_by_kreis, gemeinden, zgb_polygon, source_buffer_m, rng)
+        if home_choice is not None:
+            hx, hy, is_in_ring = origin_x, origin_y, has_origin      # drawn in step 2'
+        else:
+            hx, hy, is_in_ring = _homes_by_population(orig_ars, inbound, gemeinden, zgb_polygon, source_buffer_m, rng)
         # Override home coordinates for in-ring agents (both car and PT).
         home_x = np.where(is_in_ring, hx, home_x)
         home_y = np.where(is_in_ring, hy, home_y)
@@ -1149,6 +1268,25 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         # The home -> link gap is timed at v_ring where the network time is used (not scaled, not surcharged).
         outside_gap_km = np.where(np.isnan(outside_net_s), np.nan,
                                   outside_details["gap_m"].to_numpy(dtype=float) / 1000.0)
+
+    # 3f) The direct way real home -> workplace (ADR-0262); no rng draw. The simulation routes these agents from their
+    # home, so where a direct time exists it replaces both parts over the gate: the inside part takes the whole way, the
+    # outside part 0 s, and each keeps its own access gap. The gaps come from the direct search, because a part over the
+    # gate without a time has none. Without a direct time both parts stay as they are (fallback, counted at the end).
+    direct_details = None
+    if direct_way:
+        direct_details = pd.DataFrame({"time_s": np.full(n, np.nan), "reason": np.full(n, None, dtype=object),
+                                       "home_gap_m": np.full(n, np.nan), "work_gap_m": np.full(n, np.nan)})
+        if len(in_ring_positions):
+            found = gate_time_lookup.evaluate_direct(home_x[in_ring_positions], home_y[in_ring_positions],
+                                                     work_x[in_ring_positions], work_y[in_ring_positions])
+            for column in direct_details.columns:
+                direct_details.loc[in_ring_positions, column] = found[column].to_numpy()
+        has_direct = (direct_details["reason"] == _network_times.OK).to_numpy()
+        inside_net_s = np.where(has_direct, gate_time_factor * direct_details["time_s"].to_numpy(dtype=float), inside_net_s)
+        outside_net_s = np.where(has_direct, 0.0, outside_net_s)
+        inside_gap_km = np.where(has_direct, direct_details["work_gap_m"].to_numpy(dtype=float) / 1000.0, inside_gap_km)
+        outside_gap_km = np.where(has_direct, direct_details["home_gap_m"].to_numpy(dtype=float) / 1000.0, outside_gap_km)
 
     # 4) timings from HTS donors. depart_home is seeded so that the outside access
     # (home->gate) plus the inside leg (gate->work) lands at the donor work arrival;
@@ -1659,12 +1797,19 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             "work_gap_m": np.where(gate_time_details["reason"].to_numpy(dtype=object) == _network_times.OK,
                                    gate_time_details["gap_m"].to_numpy(dtype=float), np.nan),
         }, columns=GATE_TIMES_COLUMNS)
+        if direct_details is not None:
+            for column, detail in zip(DIRECT_TIME_COLUMNS, ("time_s", "reason", "home_gap_m", "work_gap_m")):
+                gate_times[column] = direct_details[detail].to_numpy()
+            gate_times.loc[~has_direct, ["direct_home_gap_m", "direct_work_gap_m"]] = np.nan
         counts = _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_hourly_factor,
                                    gate_time_factor=gate_time_factor,
                                    gate_time_hourly_factors=gate_time_hourly_factors,
                                    gate_time_max_fallback_share=gate_time_max_fallback_share)
         frames["gate_times"] = gate_times
         frames["gate_time"] = counts
+    if home_choice is not None:
+        frames["home_choice"] = dict(home_choice, detour_share_above_1_5=_detour_share(
+            (mode_arr == "car") & is_in_ring, home_x, home_y, gate_x, gate_y, work_x, work_y))
     if day_reference is not None:
         worker_days.apply(frames, commute_km, agent_class if shift_days_enabled else np.full(n, "other"),
                           day_reference, day_seed)
@@ -1677,16 +1822,23 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
 def _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_hourly_factor, *, gate_time_factor,
                       gate_time_hourly_factors, gate_time_max_fallback_share) -> dict:
     """The ``gate_time`` report of the kept pairs (ADR-0217, decision 6): fallback counts of both parts (raising above
-    ``gate_time_max_fallback_share``), gaps, hourly factors and start rules. Sets ``gate_times["hourly_factor"]`` in
-    place. Works on zero rows (a sample without in-commuters: every count 0, no rate)."""
+    ``gate_time_max_fallback_share``), gaps, hourly factors and start rules; with the direct way on
+    (:data:`DIRECT_TIME_COLUMNS` in the pairs, ADR-0262) also its counts and its comparison with the way over the
+    gate (:func:`_direct_against_gate`) under ``direct``. Both parts over the gate are counted for every driver as
+    without it. Sets ``gate_times["hourly_factor"]`` in place. Works on zero rows (a sample without in-commuters: every
+    count 0, no rate)."""
     n = len(gate_times)
+    direct_way = "direct_reason" in gate_times.columns
     # The hourly factor applied: only for a driving agent whose departure was network-timed (a network time in at
-    # least one part; its departure is its own route before the work arrival, imputed or not).
+    # least one part or on the direct way; its departure is its own route before the work arrival, imputed or not).
     surcharged = ((mode_arr == "car")
-                  & ((gate_times["reason"] == _network_times.OK).to_numpy()
-                     | (gate_times["outside_reason"] == _network_times.OK).to_numpy()))
+                  & np.logical_or.reduce([(gate_times[column] == _network_times.OK).to_numpy() for column in
+                                          ["reason", "outside_reason"] + (["direct_reason"] if direct_way else [])]))
     gate_times["hourly_factor"] = np.where(surcharged, timed_hourly_factor, np.nan)
-    counts = check_gate_time_fallback(mode_arr, gate_times["reason"], gate_time_max_fallback_share)
+    # With the direct way on, a driver counted here may depart without the part over the gate: the label says so.
+    unused = ", unused by drivers on the direct way" if direct_way else ""
+    counts = check_gate_time_fallback(mode_arr, gate_times["reason"], gate_time_max_fallback_share,
+                                      part="gate time" + unused)
     # Of the network-timed drivers, those whose donor had no work arrival: their arrival is imputed (4a), their
     # departure is their own route before it (4a'), not a pooled duration.
     counts["n_network_imputed_arrival"] = int((surcharged & imputed_arrival).sum())
@@ -1702,7 +1854,12 @@ def _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_ho
     # The outside part (real home -> gate) among the driving real-origin agents: same limit, separate count.
     counts["outside"] = check_gate_time_fallback(
         mode_arr, gate_times["outside_reason"], gate_time_max_fallback_share, among=real_home,
-        part="outside time (real home -> gate)")
+        part="outside time (real home -> gate)" + unused)
+    if direct_way:
+        counts["direct"] = check_gate_time_fallback(
+            mode_arr, gate_times["direct_reason"], gate_time_max_fallback_share, among=real_home,
+            part="departure of drivers with a real home", methods=("direct way", "over the gate"))
+        counts["direct"].update(_direct_against_gate(gate_times, (mode_arr == "car") & real_home))
     # The home -> link gaps timed under the rule, among the driving agents whose home part used the network.
     gaps_m = gate_times.loc[(mode_arr == "car") & gate_times["home_gap_m"].notna().to_numpy(), "home_gap_m"]
     counts["outside"].update(n_home_gap=int(len(gaps_m)),
@@ -1734,6 +1891,42 @@ def _gate_time_counts(gate_times, mode_arr, real_home, imputed_arrival, timed_ho
         n_used_gates - n_both_gates, n_used_gates, n_both_gates, 100.0 * n_both_gates / max(n_used_gates, 1),
         n_both_agents, n, 100.0 * n_both_agents / max(n, 1))
     return counts
+
+
+def _direct_against_gate(gate_times, drivers) -> dict:
+    """The direct network time against the two parts over the gate (unscaled, without gaps) of the agents in the boolean
+    mask ``drivers`` that have a time on both ways (ADR-0262). The share of direct times alone can stay 100 % when a
+    search runs in the wrong direction or on wrong link times; this comparison can show it.
+
+    A direct way cannot be longer than the way over a gate whose entry direction is known (start rule ``entry_end``):
+    both parts meet in one node. From the first such driver the log is a WARNING. Under ``both_ends`` each part takes the
+    nearer end of the gate's link, so together they skip that link, and the direct way over the very same road comes out
+    longer by its travel time: those drivers are counted, but say nothing about the search."""
+    direct_s, inside_s, outside_s = (gate_times[column].to_numpy(dtype=float)
+                                     for column in ("direct_time_s", "time_s", "outside_time_s"))
+    over_gate_s = outside_s + inside_s
+    both = np.asarray(drivers, dtype=bool) & np.isfinite(direct_s) & np.isfinite(over_gate_s)
+    longer = both & (direct_s - over_gate_s > DIRECT_LONGER_TOLERANCE_S)
+    known = (gate_times["start_rule"] == _network_times.ENTRY_END).to_numpy()
+    n, n_longer, n_known, n_known_longer = (int(mask.sum()) for mask in (both, longer, both & known, longer & known))
+    result = {"n_timed_both_ways": n,
+              "mean_direct_minutes": float(direct_s[both].mean() / 60.0) if n else None,
+              "mean_over_gate_minutes": float(over_gate_s[both].mean() / 60.0) if n else None,
+              "n_longer_than_over_gate": n_longer, "share_longer_than_over_gate": n_longer / n if n else None,
+              "n_entry_end_timed_both_ways": n_known, "n_entry_end_longer_than_over_gate": n_known_longer}
+    if not n:
+        logger.info("[incommuters] direct way: no driver with a real home has a time on both ways, no comparison")
+        return result
+    message = (f"[incommuters] direct way of {n} drivers with a real home and a time on both ways: mean "
+               f"{result['mean_direct_minutes']:.1f} min, over the gate {result['mean_over_gate_minutes']:.1f} min "
+               f"(network time); longer than over the gate by more than {DIRECT_LONGER_TOLERANCE_S:g} s: {n_longer} "
+               f"({100.0 * n_longer / n:.1f} %), of them {n_known_longer} of the {n_known} drivers at gates with a known "
+               "entry direction")
+    if n_known_longer:
+        logger.warning("%s, where that is impossible: the direct search or the link times are broken", message)
+    else:
+        logger.info(message)
+    return result
 
 
 def _sample_workplaces(dest_ars, zgb_work, rng):
@@ -1777,6 +1970,68 @@ def _sample_workplaces(dest_ars, zgb_work, rng):
 
 
 
+def _homes_by_population(orig_ars, inbound, gemeinden, zgb_polygon, source_buffer_m, rng):
+    """``(home_x, home_y, is_in_ring)`` of ``incommuter_origins.incommuter_origin_homes`` for the selected ``inbound``
+    flows: the home Gemeinde by population alone, the workplace ignored."""
+    from braunschweig.data.cordon.incommuter_origins import incommuter_origin_homes  # noqa: PLC0415
+    # Per-Kreis inbound flow table [ars5, flow] from the selected inbound frame (already filtered to in-ring origins).
+    inbound_by_kreis = (inbound.groupby("orig_ars", as_index=False)["flow"].sum()
+                        .rename(columns={"orig_ars": "ars5"}))
+    return incommuter_origin_homes(orig_ars, inbound_by_kreis, gemeinden, zgb_polygon, source_buffer_m, rng)
+
+
+def _workplace_ags8(work_location_ids, zgb_work) -> np.ndarray:
+    """The 8-digit Gemeinde key of every drawn workplace, from its ``commune_id`` in ``zgb_work`` (12-digit ARS or
+    8-digit AGS; the ARS drops its four-digit association block). Read from the drawn row, so after the whole-region
+    fallback of :func:`_sample_workplaces` the realised Gemeinde counts, not the requested one. Raises ``ValueError``
+    for a key of any other length and for a ``location_id`` that names more than one workplace."""
+    if zgb_work["location_id"].duplicated().any():
+        raise ValueError("[incommuters] zgb_work lists a location_id more than once; the Gemeinde of a drawn workplace "
+                         "would be ambiguous")
+    commune = pd.Series(zgb_work["commune_id"].astype(str).to_numpy(), index=zgb_work["location_id"].to_numpy())
+    keys = commune.loc[list(work_location_ids)]
+    bad = sorted(set(keys[~keys.str.fullmatch(r"\d{8}|\d{12}")]))
+    if bad:
+        raise ValueError(f"[incommuters] commune_id of drawn workplaces must have 8 or 12 digits, got {bad[:5]}")
+    return np.where(keys.str.len() == 12, keys.str[:5] + keys.str[9:12], keys).astype(object)
+
+
+def _weights_for_region(weights, zgb_kreise, gemeinden, zgb_polygon, source_buffer_m):
+    """The weight table of the home choice, cut to the region of this run.
+
+    The table is built for the whole region. A run on some of its Kreise (``braunschweig.political_prefix``) has a
+    smaller ring, so the table lists homes outside it, which ``incommuter_home_choice.draw_homes`` rightly refuses for
+    the whole region (table and region would not belong together). For such a run only, the rows of workplaces outside
+    the region and of homes outside its ring are dropped (counted, logged); the weights left keep their ratios. With
+    every workplace Kreis of the table in the region the table is returned unchanged.
+    """
+    table = weights.table
+    in_region = table["dest_ags"].str[:5].isin({str(k) for k in zgb_kreise}).to_numpy()
+    if in_region.all():
+        return weights
+    outside = ~gemeinden.geometry.representative_point().within(zgb_polygon.buffer(source_buffer_m))
+    off_ring = table["origin_ags"].isin(set(gemeinden.loc[outside, "gem_ags"].astype(str))).to_numpy()
+    kept = table[in_region & ~off_ring]
+    logger.warning("[incommuters] home choice: the region covers only some workplace Kreise of the weight table; %d of "
+                   "%d rows used, %d dropped for a workplace outside the region, %d for a home outside its ring",
+                   len(kept), len(table), int((~in_region).sum()), int((in_region & off_ring).sum()))
+    return dataclasses.replace(weights, table=kept.reset_index(drop=True))
+
+
+def _detour_share(members, home_x, home_y, gate_x, gate_y, work_x, work_y):
+    """Share of the agents in the boolean mask ``members`` whose straight-line way home - gate - workplace is more than
+    :data:`DETOUR_RATIO` times the direct way (at least :data:`DETOUR_DIRECT_FLOOR_KM`); ``None`` without members."""
+    if not members.any():
+        return None
+    by_gate_km = (straight_line_distance_km(home_x, home_y, gate_x, gate_y)
+                  + straight_line_distance_km(gate_x, gate_y, work_x, work_y))[members]
+    direct_km = np.maximum(straight_line_distance_km(home_x, home_y, work_x, work_y)[members], DETOUR_DIRECT_FLOOR_KM)
+    share = float((by_gate_km > DETOUR_RATIO * direct_km).mean())
+    logger.info("[braunschweig.incommuters] way home - gate - workplace above %.1f times the direct way: %.1f%% of %d "
+                "drivers with a real home", DETOUR_RATIO, 100.0 * share, int(members.sum()))
+    return share
+
+
 def home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_factor, inside_time_s=None,
                      outside_time_s=None, hourly_factors=None, outside_gap_km=None, outside_gap_speed_kmh=None,
                      inside_gap_km=None, inside_gap_speed_kmh=None):
@@ -1803,6 +2058,9 @@ def home_departure_s(arrive_work, dist_km, home_to_gate_km, speed_kmh, detour_fa
     ``network_times.free_speed_kmh``), without the factor or the hourly surcharge. Required with a gap.
     ``inside_gap_km`` and ``inside_gap_speed_kmh`` (the region speed v_region): the same for the gap from the
     workplace's snap link to the workplace, added where the inside network time is used.
+
+    A caller that times the direct way home -> workplace (ADR-0262) passes its whole time as ``inside_time_s`` and 0 as
+    ``outside_time_s``, with both gaps.
     """
     if speed_kmh <= 0:
         raise ValueError("home_departure_s: speed_kmh must be > 0")
@@ -2673,7 +2931,7 @@ def _empty_frames(crs, bound_s=None):
 #: shared plan repairs, ``mikrozensus.reference`` maps an origin ARS to the Bundesland whose
 #: mode reference is applied, and ``constants`` carries ``ROUTED_DETOUR_FACTOR``, with which
 #: every straight-line distance here is converted.
-_HELPER_MODULES = (worker_days, _plans, _constants, _demand, _donor_draw, _gate_assignment, _mode_balancer,
+_HELPER_MODULES = (worker_days, _home_choice, _plans, _constants, _demand, _donor_draw, _gate_assignment, _mode_balancer,
                    _mode_reference, _mikrozensus_reference, _pt_connections, _day_end_margin,
                    _pt_reachability, _network_times, _gate_facility_links, _incommuter_classes, _site_floors,
                    _night_return)
@@ -2694,6 +2952,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # The rest of this stage's import closure: modules its helpers import, whose code this
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
     "braunschweig.data.cordon.external_points",
+    # The header reader of the weight table of the home choice (incommuter_home_choice, ADR-0261).
+    "braunschweig.data.csv_header",
     # The stay rules and classes of the work-time classes (classify_stay), imported by incommuter_classes (ADR-0219).
     "braunschweig.calibration.work_time_classes",
     # The cut extent of the gate entry link selection (ADR-0167) used by the network gate time (ADR-0217), and the
@@ -2787,6 +3047,16 @@ def _read_site_floor_shares(paths: dict) -> pd.DataFrame:
         _site_floors.read_site_shift_shares(paths["site_shift_shares_table"]))
 
 
+def _home_choice_on(context) -> bool:
+    """Whether the homes are drawn from the workplace (the switch is declared by :func:`configure` only with the
+    cordon on)."""
+    return bool(context.config("cordon_enabled")) and bool(context.config(KEY_HOME_CHOICE_ENABLED))
+
+
+def _origin_weights_path(context) -> str:
+    return os.path.join(str(context.config("data_path")), str(context.config(KEY_ORIGIN_WEIGHTS_PATH)))
+
+
 def validate(context):
     """Include shared plan repairs and the VG250 archive in synpp's stage cache identity.
 
@@ -2810,6 +3080,10 @@ def validate(context):
     (``braunschweig.shift_days.morning_departure_reference_path``) enters ``files`` as the text digest
     ``morning_departure_reference``; a missing table stops the DAG build. With the night days off it is neither
     read nor digested.
+
+    With the home choice on, its weight table (:data:`KEY_ORIGIN_WEIGHTS_PATH`) enters ``files`` as the text digest
+    ``incommuter_origin_weights``; a missing or invalid table, or one built for another ring, stops the DAG build.
+    With the switch off it is neither read nor digested.
     """
     reads_vg250 = bool(context.config("cordon_enabled")) and bool(
         context.config("cordon_incommuter_real_origin"))
@@ -2836,6 +3110,17 @@ def validate(context):
             os.path.join(context.config("data_path"), worker_days.REFERENCE))
         token["files"]["external_worker_days_srv"] = synpp_tokens.text_file_sha256(
             os.path.join(context.config("data_path"), worker_days.SRV_REFERENCE))
+    if _home_choice_on(context):
+        path = _origin_weights_path(context)
+        if not os.path.isfile(path):
+            raise RuntimeError(f"[incommuters] weight table of the home choice not found: {path} (set "
+                               f"{KEY_ORIGIN_WEIGHTS_PATH}, or switch it off with {KEY_HOME_CHOICE_ENABLED} false)")
+        table_buffer_m = _home_choice.load_weights(path).source_buffer_m
+        if table_buffer_m != float(context.config("cordon_network_source_buffer_m")):
+            raise ValueError(f"[incommuters] {path} was built for a ring of {table_buffer_m:.0f} m, but "
+                             f"cordon_network_source_buffer_m is {context.config('cordon_network_source_buffer_m')}; "
+                             f"rebuild the table, or set {KEY_HOME_CHOICE_ENABLED} false")
+        token["files"]["incommuter_origin_weights"] = synpp_tokens.text_file_sha256(path)
     return token
 
 
@@ -2877,6 +3162,18 @@ def configure(context):
     # the feature is active by default so it is not silently skipped; set to False to
     # reproduce the pre-4b byte-identical behaviour (no additional rng draws consumed).
     context.config("cordon_incommuter_real_origin", True)
+    # Home and entry gate from the workplace (ADR-0261). The gate draw has its own slope; the capacity exponent is that
+    # of the gate stage (same key and default, owned by braunschweig.synthesis.cordon_gates).
+    if context.config(KEY_HOME_CHOICE_ENABLED, DEFAULT_HOME_CHOICE_ENABLED):
+        if not context.config("cordon_incommuter_real_origin"):
+            raise ValueError(f"{KEY_HOME_CHOICE_ENABLED} needs cordon_incommuter_real_origin: true (it replaces the draw "
+                             "of the real homes); without real homes set it to false, it is on by default")
+        context.config(KEY_ORIGIN_WEIGHTS_PATH, DEFAULT_ORIGIN_WEIGHTS_PATH)
+        validate_home_gate_work_slope_per_km(context.config(KEY_HOME_GATE_WORK_SLOPE_PER_KM,
+                                                            DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM))
+        validate_home_rule_only_max_share(context.config(_home_choice.KEY_RULE_ONLY_MAX_SHARE,
+                                                         _home_choice.DEFAULT_RULE_ONLY_MAX_SHARE))
+        context.config("cordon_gravity_capacity_exponent", 1.0)
     # Mode balancer (Task B7).  When True, the Mikrozensus-drawn modes are passed through
     # balance_incommuter_modes before the PT station placement step so the global PT count
     # is conserved under the rail-access constraint (no net PT loss from rail-less Kreise).
@@ -2977,11 +3274,14 @@ def configure(context):
 def configure_gate_time(context):
     """Declare the gate time model (ADR-0217) and, for ``network_free_flow``, what :func:`_gate_time_lookup` reads:
     the pre-cut network of ``matsim.scenario.supply.processed`` (requested also with the pt connection check off) and
-    the inputs of the gate entry link selection with the keys and defaults of the facilities stage (ADR-0167). The
+    the inputs of the gate entry link selection with the keys and defaults of the facilities stage (ADR-0167); with real
+    homes also the switch of the direct way home -> workplace (ADR-0262), which changes nothing otherwise. The
     facilities stage itself is never requested: it requests these agents (a cycle)."""
     model = validate_gate_time_model(context.config(KEY_GATE_TIME_MODEL, DEFAULT_GATE_TIME_MODEL))
     if model != GATE_TIME_MODEL_NETWORK:
         return
+    if context.config("cordon_incommuter_real_origin"):
+        context.config(KEY_DIRECT_HOME_WORK_TIME_ENABLED, DEFAULT_DIRECT_HOME_WORK_TIME_ENABLED)
     validate_gate_time_factor(context.config(KEY_GATE_TIME_FACTOR, DEFAULT_GATE_TIME_FACTOR))
     validate_gate_time_hourly_factors(context.config(KEY_GATE_TIME_HOURLY_FACTORS,
                                                      list(DEFAULT_GATE_TIME_HOURLY_FACTORS)))
@@ -3110,7 +3410,8 @@ def check_unresolved_gates(selection, max_unresolved_share) -> dict:
 
 def _write_gate_time_outputs(context, frames, source):
     """``incommuters_report.json`` (the gate time model, its source and fallback counts; with the classes of the
-    commuters from outside also their report ``shift_classes``, ADR-0219) and, with the network model,
+    commuters from outside also their report ``shift_classes``, ADR-0219; with the homes drawn from the workplace also
+    ``home_choice``, ADR-0261) and, with the network model,
     ``incommuter_gate_times.csv`` (one row per agent) in ``context.path()`` (ADR-0217)."""
     import json  # noqa: PLC0415
 
@@ -3130,6 +3431,8 @@ def _write_gate_time_outputs(context, frames, source):
                                     "shift_and_routing_diagnostics_scope": "employment stock before day selection"}
     if "shift_classes" in frames:
         report["shift_classes"] = frames["shift_classes"]
+    if "home_choice" in frames:
+        report["home_choice"] = frames["home_choice"]
     if "gate_times" in frames:
         frames["gate_times"].to_csv(os.path.join(context.path(), GATE_TIMES_FILE), index=False)
     with open(os.path.join(context.path(), REPORT_FILE), "w", encoding="utf-8") as handle:
@@ -3221,6 +3524,14 @@ def execute(context):
                                           context.config(_night_return.KEY_MAX_UNPLACED_SHARE))
                     if night_days_enabled else (_night_return.DEFAULT_MIN_HOME_STAY_S,
                                                 _night_return.DEFAULT_MAX_UNPLACED_SHARE))
+    # The keys of the home choice are declared only with its switch on.
+    home_choice_options = ({} if not _home_choice_on(context) else dict(
+        origin_weights=_home_choice.load_weights(_origin_weights_path(context)),
+        gate_beta=validate_home_gate_work_slope_per_km(context.config(KEY_HOME_GATE_WORK_SLOPE_PER_KM)),
+        gate_capacity_exponent=float(context.config("cordon_gravity_capacity_exponent")),
+        home_random_seed=int(context.config("random_seed")),
+        home_rule_only_max_share=validate_home_rule_only_max_share(
+            context.config(_home_choice.KEY_RULE_ONLY_MAX_SHARE))))
     frames = build_incommuter_frames(
         flows=flows,
         zgb_kreise={str(p) for p in context.config("braunschweig.political_prefix")},
@@ -3270,6 +3581,9 @@ def execute(context):
         work_gap_speed_kmh=gate_time_source.get("work_gap_speed_kmh"),
         gate_time_max_fallback_share=(float(context.config(KEY_GATE_TIME_MAX_FALLBACK_SHARE))
                                       if gate_time_lookup is not None else DEFAULT_GATE_TIME_MAX_FALLBACK_SHARE),
+        # Declared only with the network times and real homes (configure_gate_time).
+        direct_home_work_time_enabled=(gate_time_lookup is not None and real_origin
+                                       and bool(context.config(KEY_DIRECT_HOME_WORK_TIME_ENABLED))),
         shift_days_enabled=shift_days_enabled,
         resident_class_shares=context.stage(RESIDENT_SHARES_STAGE) if shift_days_enabled else None,
         workplace_places=context.stage(WORKPLACE_PLACES_STAGE) if shift_days_enabled else None,
@@ -3288,6 +3602,7 @@ def execute(context):
         morning_departure_reference=(_night_return.load_reference(_morning_reference_path(context))
                                      if night_days_enabled else None),
         night_min_home_stay_s=night_limits[0], night_max_unplaced_share=night_limits[1],
+        **home_choice_options,
     )
     _write_gate_time_outputs(context, frames, gate_time_source)
     print(f"[braunschweig.synthesis.incommuters] {len(frames['persons'])} in-commuters "

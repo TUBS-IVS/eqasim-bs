@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **In-commuters:** the home Gemeinde of external employees is drawn from their workplace and the entry gate from home
+  and workplace, with an own fitted gate slope
+  ([ADR-0261](docs/decisions/ADR-0261-homes-of-external-employees-follow-their-workplace.md), feature
+  `incommuter_home_choice`, [run](docs/runs/incommuter-homes-2026-12-16.yml)); switch
+  `braunschweig.incommuters.home_by_workplace_distance_enabled`, slope
+  `braunschweig.incommuters.home_gate_work_slope_per_km`. Unvalidated against observed data.
+- **In-commuters:** a driver from outside with a real home departs by the free-flow time of the direct way home to
+  workplace, not over the drawn gate ([ADR-0262](docs/decisions/ADR-0262-drivers-from-outside-depart-by-the-direct-way.md),
+  amends ADR-0217); switch `braunschweig.incommuters.direct_home_work_time_enabled`. Result of the replay: the
+  [run manifest](docs/runs/incommuter-homes-2026-12-16.yml). Unvalidated against observed data.
 - **Secondary chain repair (#818, ADR-0263).** Bounded secondary chains whose desired leg lengths cannot connect their fixed ends are redrawn and, if needed, get their longest leg from the admissible values (`secondary_chain_repair`, default `redraw_then_longest_leg`; `off` is byte-identical to the former behaviour). Outcomes are counted in the log and in `secondary_locations_report.json`.
 
 ## v0.1.0-bs (2026-04-27) — first regional release

@@ -1265,6 +1265,15 @@ config:
   cordon_enabled: true
   # Survey weekday attendance of external employees, by residence Land and usual commute length.
   braunschweig.incommuters.reporting_days_enabled: true
+  # Home Gemeinde of external employees drawn from their workplace, entry gate from home and workplace (ADR-0261); needs
+  # cordon_incommuter_real_origin. false = the home by population alone, the gate from the home Kreis.
+  braunschweig.incommuters.home_by_workplace_distance_enabled: true
+  # Distance slope (per km, < 0) of that gate draw over the straight-line way home - gate - workplace; fitted to the
+  # fastest gate on the free-flow car network, not to observed gate counts (ADR-0261).
+  braunschweig.incommuters.home_gate_work_slope_per_km: -0.34
+  # Largest share (0..1] of homes drawn without rows of the weight table, among those with a Gemeinde in the ring, before
+  # the stage fails (keys that no longer match the table). ASSUMPTION: chosen, not sourced.
+  braunschweig.incommuters.home_rule_only_max_share: 0.25
   # Preserve raw MiD age/sex and repair chronologically inconsistent return legs (#397).
   # Set either flag to false to reproduce its legacy output; see ADR-0120.
   cordon_incommuter_donor_demographics: true
@@ -1386,6 +1395,10 @@ config:
   # the snap distance (m) from an allowed car link keeps the rule of thumb for that part, counted; a share of driving
   # in-commuters on the rule of thumb above the limit (per part) fails the stage. Parameters, not calibrated.
   braunschweig.incommuters.gate_time_model: network_free_flow
+  # A driver with a real home departs by the time of the direct way home -> workplace, as the simulation routes it, not
+  # over the drawn gate (ADR-0262); without a direct time it keeps the way over the gate, counted, with the same limit.
+  # Acts only with network_free_flow and cordon_incommuter_real_origin. false = the way over the gate.
+  braunschweig.incommuters.direct_home_work_time_enabled: true
   braunschweig.incommuters.gate_time_factor: 1.0
   # Time-of-day surcharge on the network time, one factor per hour of the work arrival (0-23), on top of the factor:
   # INRIX Germany Traffic Scorecard peak Travel Time Tax in the peak windows, which are an ASSUMPTION (source, windows

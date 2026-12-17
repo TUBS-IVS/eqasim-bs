@@ -39,10 +39,12 @@ class FakeContext:
 
 
 def _configure_stages(real_origin: bool) -> list[str]:
-    # cordon_enabled must be True, else configure() returns early before declaring
-    # any stage dependency (incommuters.configure line 962-963).
+    # cordon_enabled must be True: incommuters.configure returns before it declares any stage dependency when
+    # context.config("cordon_enabled") is false.
     ctx = FakeContext({"cordon_enabled": True,
-                       "cordon_incommuter_real_origin": real_origin})
+                       "cordon_incommuter_real_origin": real_origin,
+                       # needs the real homes; the stub does not keep the declared defaults either
+                       incommuters.KEY_HOME_CHOICE_ENABLED: False})
     incommuters.configure(ctx)
     return ctx.stages
 
