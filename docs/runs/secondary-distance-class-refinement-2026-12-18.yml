@@ -357,12 +357,15 @@ validation:
   artifact: docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/unbounded_e329eb091/arm_on.json
 - metric: "Solver-dependent tests on the server before the replays"
   reference: >-
-    scripts/run_tests.py with 13 test files on the project server (the nine files of the manifest of PR 823 and the files of
-    this branch that need the solver or the layer builder)
+    scripts/run_tests.py on the project server with the same 13 test files before both measurements (the files of the manifest of
+    PR 823 and the files of this branch that need the solver or the layer builder): tests/test_calibration_secondary_scorer.py,
+    tests/test_secondary_scorer_activity_weights.py, tests/test_secondary_chain_repair.py, tests/test_secondary_chain_repair_stage.py,
+    tests/test_passive_joint_two_pass.py, tests/test_secondary_loops_stage.py, tests/test_secondary_fixed_anchor_distances.py,
+    tests/test_secondary_chainsolvers.py, tests/test_chainsolvers_parallel.py, tests/test_distance_class_refinement.py,
+    tests/test_secondary_speed_fit.py, tests/test_refinement_replay_checks.py, tests/test_secondary_distance_region_factors.py
   result: >-
-    FIRST measurement, tree e329eb091: 390 passed. SECOND measurement, tree 3a087070f, before the run: 402 passed on 13 files (the same
-    count of files as the first row). These are server runs whose output is not a committed artifact; the list of the 13 files and
-    the tree commit of the first run are not recorded in the committed tables.
+    FIRST measurement, tree e329eb091: 390 passed. SECOND measurement, tree 3a087070f, before the run: 402 passed. These are server
+    runs whose output is not a committed artifact; the file list above was supplied by the session that ran them.
 - metric: "Independent check of the bound (commit 3a087070f)"
   reference: Independent reviewer (Opus, high effort) on the diff of the bound; not a committed artifact
   result: >-
