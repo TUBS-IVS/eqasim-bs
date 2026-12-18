@@ -354,12 +354,25 @@ def precheck_lookups(
     carries its own technology *expects* the detailed table (primary); it counts as fallback when
     any of its lookups is answered below it. A type written as ``average`` and every type under
     ``directlyTryAverageTable`` expects the average table by choice and is not a fallback.
+    Under ``AverageSpeed`` a type also aborts when its category has no free-flow speed for a road type
+    in the table the tool builds its speed table from (``speed_table`` in the report).
     """
     if computation_method not in COMPUTATION_METHODS:
         raise ValueError(f"computation method {computation_method!r} is not one of {COMPUTATION_METHODS}")
     if not length_meters_by_road_type:
         raise ValueError("no road type given: the pre-check needs the road types of the drivable links")
     situations = ("FREEFLOW", "STOPANDGO") if computation_method == "StopAndGoFraction" else ("FREEFLOW",)
+    # AverageSpeed picks the traffic situation from a speed table keyed by (category, road type). The tool
+    # builds it from the detailed warm table alone whenever it loads one (every behaviour but
+    # directlyTryAverageTable; EmissionModule.createLookupTables of emissions-2026.0-2026w12) and stops at a
+    # vehicle whose (category, road type) has no FREEFLOW speed there (WarmEmissionAnalysisModule.
+    # getTrafficSituation), whatever the factor lookup would find. StopAndGoFraction reads the speeds from
+    # the factors it found and needs no such table.
+    speed_table = None
+    free_flow_speeds: set[tuple[str, str]] = set()
+    if computation_method == "AverageSpeed":
+        speed_table = "warm_average" if lookup_behavior == "directlyTryAverageTable" else "warm_detailed"
+        free_flow_speeds = {(key[0], key[4]) for key in index[speed_table]["lookups"] if key[5] == "FREEFLOW"}
     total_length = float(sum(length_meters_by_road_type.values()))
     rank = {level: position for position, level in enumerate(LEVELS)}
     types = []
@@ -391,6 +404,8 @@ def precheck_lookups(
         cold_levels = [lookup_level(index, "cold", keys, pattern, lookup_behavior) for pattern in COLD_PATTERNS]
         cold_level = max(cold_levels, key=rank.__getitem__)
         warm_levels = {level for level, length in length_by_level.items() if length > 0}
+        speed_missing = ([road_type for road_type in sorted(length_meters_by_road_type)
+                          if (keys.category, road_type) not in free_flow_speeds] if speed_table else [])
         entry.update({
             "expects_detailed": expects_detailed,
             "warm_length_share_by_level": {
@@ -399,7 +414,8 @@ def precheck_lookups(
             "warm_abort_road_types": abort_road_types,
             "cold_level": cold_level,
             "cold_patterns_aborting": sum(level == "abort" for level in cold_levels),
-            "aborts": "abort" in warm_levels or cold_level == "abort",
+            "speed_table_missing_road_types": speed_missing,
+            "aborts": "abort" in warm_levels or cold_level == "abort" or bool(speed_missing),
             "fallback": expects_detailed and not (warm_levels | {cold_level}) <= PRIMARY_LEVELS,
         })
         types.append(entry)
@@ -410,6 +426,7 @@ def precheck_lookups(
         "lookup_behavior": lookup_behavior,
         "computation_method": computation_method,
         "traffic_situations_checked": list(situations),
+        "speed_table": speed_table,
         "road_types_checked": len(length_meters_by_road_type),
         "vehicle_types": len(types),
         "excluded_types": len(types) - len(emitting),
@@ -445,6 +462,9 @@ def check_precheck(report: Mapping, max_fallback_type_share: float) -> None:
                 f"{entry['emissions_concept']}): warm road types without a factor "
                 f"{entry['warm_abort_road_types'][:5]}, cold level {entry['cold_level']} "
                 f"({entry['cold_patterns_aborting']} of {len(COLD_PATTERNS)} cold lookups fail)"
+                + (f", no free-flow speed in {report['speed_table']} for road types "
+                   f"{entry['speed_table_missing_road_types'][:5]} (AverageSpeed reads its traffic speeds there; "
+                   "give the category rows in that table)" if entry.get("speed_table_missing_road_types") else "")
             )
         raise ValueError(
             f"{len(report['aborting_types'])} of {report['emitting_types']} emitting vehicle types have a lookup "

@@ -304,6 +304,19 @@ def test_both_detailed_tables_carry_the_technology_average_the_consistency_check
         situation_column, situations = "AmbientCondPattern", set(COLD_PATTERNS)
         nox_situation, scale = "T\u00d8,>12h,1-2km", 3
     detailed = _rows(paths[f"{family}_detailed"])
+    # Every category other than the passenger car gets one category-average row per component and
+    # situation, equal to its average-table row: under AverageSpeed the tool takes its traffic speeds
+    # from the detailed warm table alone and stopped at the first truck without one (run of 2026-12-18).
+    category_rows = [row for row in detailed if row["VehCat"] != "pass. car"]
+    assert {(row["VehCat"], row["Technology"], row["SizeClasse"], row["EmConcept"]) for row in category_rows} == {
+        ("HGV", "average", "average", "average")}
+    assert len(category_rows) == 2 * len(situations) == result.report["category_average_rows"]
+    average_table = {(row["Component"], row[situation_column]): row for row in _rows(paths[f"{family}_average"])
+                     if row["VehCat"] == "HGV"}
+    for row in category_rows:
+        twin = average_table[(row["Component"], row[situation_column])]
+        assert row["EFA"] == twin["EFA_weighted"] and (family == "cold" or row["V"] == twin["V_weighted"])
+    detailed = [row for row in detailed if row["VehCat"] == "pass. car"]
     averages = [row for row in detailed if row["SizeClasse"] == "average" or row["EmConcept"] == "average"]
     # The concept rows are untouched: 3 crosswalk keys x 2 components x situations x 3 size classes.
     assert len(detailed) - len(averages) == 3 * 2 * len(situations) * len(fleet.HBEFA_SIZE_CLASSES)
