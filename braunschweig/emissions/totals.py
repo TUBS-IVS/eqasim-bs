@@ -121,7 +121,11 @@ def vehicle_class_of(type_entry: Mapping | None) -> str | None:
     """
     if group_of(type_entry) not in _EMITTING_GROUPS:
         return None
-    return VEHICLE_CLASS_BY_HBEFA_CATEGORY.get(type_entry["category"], UNCLASSIFIED)
+    category = type_entry.get("category")
+    if not category:
+        raise ValueError(f"the pre-check entry of vehicle type {type_entry['type_id']!r} names no HBEFA category; "
+                         "braunschweig.emissions.table_keys writes one per type, so the inputs stage is older: re-run it")
+    return VEHICLE_CLASS_BY_HBEFA_CATEGORY.get(category, UNCLASSIFIED)
 
 
 def _vehicle_classes(grams_by_type_and_pollutant: Mapping[tuple[str, str], float], vehicle_km: Mapping,
