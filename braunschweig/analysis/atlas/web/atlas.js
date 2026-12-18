@@ -387,7 +387,7 @@
       var segs = {};
       modes.forEach(function (m) {
         var s = el('div', { class: 's', style: { 'flex-basis': '0%', background: modeColour(m) },
-          title: t('mode.' + m) + ' ' + pct(shares[m], 1) });
+          title: t('mode.' + m) + ' ' + pct(shares[m]) });
         segs[m] = s; stack.appendChild(s);
       });
       var row = el('div', { class: 'stack-row', onclick: function () {
@@ -406,7 +406,7 @@
           var v = shares[m] || 0;
           r.segs[m].style.flexBasis = v + '%';
           r.segs[m].textContent = v >= 7 ? num(v, 0) : '';
-          r.segs[m].title = t('mode.' + m) + ' ' + pct(v, 1);
+          r.segs[m].title = t('mode.' + m) + ' ' + pct(v);
         });
       }, 30);
     }
@@ -780,11 +780,11 @@
     var Y = function (v) { return H - padB - (v - ymin) / (ymax - ymin || 1) * (H - padB - padT); };
     chart.appendChild(sv('line', { class: 'axis', x1: padL, x2: W - padR, y1: H - padB, y2: H - padB }));
     chart.appendChild(sv('line', { class: 'axis', x1: padL, x2: padL, y1: padT, y2: H - padB }));
-    chart.appendChild(sv('text', { x: padL, y: H - padB + 16, text: num(logX ? Math.pow(10, xmin) : xmin, 0) }));
-    chart.appendChild(sv('text', { x: W - padR, y: H - padB + 16, 'text-anchor': 'end', text: num(logX ? Math.pow(10, xmax) : xmax, 0) }));
+    chart.appendChild(sv('text', { x: padL, y: H - padB + 16, text: num(logX ? Math.pow(10, xmin) : xmin, page.decimals[rel.x]) }));
+    chart.appendChild(sv('text', { x: W - padR, y: H - padB + 16, 'text-anchor': 'end', text: num(logX ? Math.pow(10, xmax) : xmax, page.decimals[rel.x]) }));
     chart.appendChild(sv('text', { x: (padL + W) / 2, y: H - 4, 'text-anchor': 'middle', text: t('unit.' + rel.x) + (logX ? ' (' + t('form.log') + ')' : '') }));
-    chart.appendChild(sv('text', { x: padL - 6, y: padT + 10, 'text-anchor': 'end', text: num(ymax, 0) }));
-    chart.appendChild(sv('text', { x: padL - 6, y: H - padB, 'text-anchor': 'end', text: num(ymin, 0) }));
+    chart.appendChild(sv('text', { x: padL - 6, y: padT + 10, 'text-anchor': 'end', text: num(ymax, page.decimals[rel.y]) }));
+    chart.appendChild(sv('text', { x: padL - 6, y: H - padB, 'text-anchor': 'end', text: num(ymin, page.decimals[rel.y]) }));
     chart.appendChild(sv('text', { x: padL + 6, y: padT + 10, text: t('unit.' + rel.y) }));
     var dots = {};
     ids.forEach(function (id) {
@@ -808,7 +808,7 @@
       if (hot && dots[hot]) { chart.appendChild(dots[hot]); }
       Object.keys(paths).forEach(function (id) { paths[id].classList.toggle('hot', id === hot); });
       if (hot && xs[hot] !== undefined) {
-        ro.set(gemName(hot), num(xs[hot], 0) + ' \u00b7 ' + num(ys[hot], 1));
+        ro.set(gemName(hot), num(xs[hot], page.decimals[rel.x]) + ' \u00b7 ' + num(ys[hot], page.decimals[rel.y]));
       } else if (hot) { ro.set(gemName(hot), '\u2013'); } else { ro.set(t('common.hover_hint'), ''); }
     }
     update();

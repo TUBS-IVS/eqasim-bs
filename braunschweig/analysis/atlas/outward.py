@@ -228,7 +228,7 @@ def network_page(stage, views, links: pd.DataFrame, projector, sample_size: floa
 
 def form_page(stage, views) -> tuple:
     relations = stage.relations.set_index("hypothesis_id")
-    shown, values, maps, rows = [], {}, {}, []
+    shown, values, maps, rows, decimals_of = [], {}, {}, [], {}
     for hypothesis_id in views["relations"]:
         if hypothesis_id not in relations.index:
             raise ValueError(f"relation {hypothesis_id} is not in indicator_relations_gemeinde.csv")
@@ -242,7 +242,9 @@ def form_page(stage, views) -> tuple:
                 series, _ = stage.gemeinde_values(indicator_id, qualifier)
                 spec = views["classes"].get(key)
                 decimals = spec["decimals"] if spec else 1
-                values[key] = {zone: round(value, decimals) for zone, value in series.items()}
+                # positions one decimal finer than the label, so the scatter does not stack on whole numbers
+                values[key] = {zone: round(value, decimals + 1) for zone, value in series.items()}
+                decimals_of[key] = decimals
                 if side == "explanatory":
                     if spec is None:
                         raise ValueError(f"views.yml has no classes for {key}, the explanatory side of {hypothesis_id}")
@@ -258,7 +260,8 @@ def form_page(stage, views) -> tuple:
                       "log_x": bool((views["classes"].get(x) or {}).get("axis") == "log")})
         rows.extend({"hypothesis_id": hypothesis_id, "zone_id": z, "explanatory": values[x][z], "outcome": values[y][z]}
                     for z in common)
-    page = {"id": "form", "register": "outward", "relations": shown, "values": values, "maps": maps}
+    page = {"id": "form", "register": "outward", "relations": shown, "values": values, "maps": maps,
+            "decimals": decimals_of}
     return page, pd.DataFrame(rows)
 
 
