@@ -141,17 +141,29 @@ def test_existing_export_is_refused_before_anything_runs(tool, tmp_path):
     assert tool.main([str(path), "--check", "--out-dir", str(tmp_path), "--overwrite"]) == 0
 
 
-def test_overwritten_export_comes_back_when_the_new_one_fails(tool, tmp_path):
-    target = tmp_path / "x.csv"
-    target.write_text("old csv", encoding="utf-8")
-    target.with_suffix(".query.json").write_text("old json", encoding="utf-8")
-    moved = tool._set_aside(target)
-    assert not target.exists()
-    target.write_text("partial", encoding="utf-8")  # a half-written new export
-    tool._restore(moved, target)
-    assert target.read_text(encoding="utf-8") == "old csv"
-    assert target.with_suffix(".query.json").read_text(encoding="utf-8") == "old json"
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["x.csv", "x.query.json"]
+@pytest.fixture
+def failing_export(tool, monkeypatch):
+    """main() with the GUI steps replaced: the form verifies, the export writes a partial CSV and fails."""
+    def run_and_export(client, recipe, target, timeout, stall_seconds):
+        target.write_text("partial", encoding="utf-8")
+        raise tool.AutoclickError("server answered: error")
+
+    monkeypatch.setattr(tool, "get_client", lambda exe, login_timeout: None)
+    monkeypatch.setattr(tool, "fill_form", lambda client, recipe, stall_seconds: {})
+    monkeypatch.setattr(tool, "run_and_export", run_and_export)
+    return str(TOOL_DIR / "recipes" / "hbefa51_2024_cold_vehcat.yml")
+
+
+@pytest.mark.parametrize("old_files", [("csv", "json"), ("json",), ()], ids=["csv+json", "json-only", "none"])
+def test_failed_export_restores_the_old_files_and_leaves_no_partial(tool, failing_export, tmp_path, old_files):
+    stem = tmp_path / "hbefa51_2024_cold_vehcat"
+    old = {"csv": stem.with_suffix(".csv"), "json": stem.with_suffix(".query.json")}
+    for kind in old_files:
+        old[kind].write_text(f"old {kind}", encoding="utf-8")
+    assert tool.main([failing_export, "--out-dir", str(tmp_path), "--overwrite"]) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(old[k].name for k in old_files)
+    for kind in old_files:
+        assert old[kind].read_text(encoding="utf-8") == f"old {kind}"
 
 
 def test_leftover_of_an_aborted_overwrite_blocks_the_next_run(tool, tmp_path):

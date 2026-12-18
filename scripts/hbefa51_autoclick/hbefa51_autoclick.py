@@ -860,8 +860,11 @@ def main(argv=None) -> int:
             break
         finally:
             disarm_watchdog()
-            if exporting and not done and not previous:
-                _discard_partial(target)  # with an old export set aside, _restore replaces it
+            if exporting and not done:
+                # Per file: what this run wrote is deleted unless an old version waits to be put back.
+                for written in (target, target.with_suffix(".query.json")):
+                    if written.with_name(written.name + ".previous") not in previous:
+                        _discard_partial(written)
             _restore(previous, target)
     LOG.info("%d of %d recipes done", len(recipes) - failures, len(recipes))
     return 1 if failures else 0
@@ -881,8 +884,8 @@ def _set_aside(target: Path) -> list[Path]:
 
 
 def _discard_partial(target: Path) -> None:
-    """Delete what a failed export of this run wrote, so no consumer takes it for a finished one
-    (the run checked beforehand that no file of that name existed)."""
+    """Delete a file a failed export of this run wrote, so no consumer takes it for a finished one
+    (any older file of that name was set aside first, so nothing else is lost)."""
     if target.exists():
         try:
             target.unlink()

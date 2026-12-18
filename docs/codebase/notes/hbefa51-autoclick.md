@@ -23,24 +23,20 @@ client is a PySide6 front end to the INFRAS server). Scripting the server direct
   paths or user names.
 - **Not guaranteed:** that the client still has the same labels and layout. A new client version
   can break it; it then stops with a message, it does not guess. Compare a new export against a
-  known one before relying on it. Checked once on 2026-12-18: the clicker reproduced two manual
-  exports value for value (cold vehcat, 3,120 rows; hot vehcat urban, 49,350 rows; only the row
-  order differs).
-- **Unverified dialogs:** "Fleet filters" and "Age class fliter" (the client's own spelling) were
-  never run. They are accepted only with `--dry-run`; confirm their read-back key there, then add
-  them to `DIALOG_READBACK`. Excel export is not supported (the converter
-  `braunschweig/emissions/hbefa51.py` reads CSV).
+  known one before relying on it.
+- **Not validated in this form.** On 2026-12-18 the local predecessor of this script (before it
+  entered the repository) reproduced two manual exports value for value: cold vehcat (3,120 rows)
+  and hot vehcat urban (49,350 rows), compared column by column, only the row order differed. No
+  run manifest records that comparison. The committed version adds recipe validation, the
+  watchdog, the ALL read-back and the `--overwrite` set-aside; none of these has run against the
+  client yet. Treat the first export of the committed version like any new one: compare it.
+- Which dialogs are unverified and what is not supported: script docstring.
 
 ## Running it
 
-Windows, HBEFA client installed and logged in (default `eqasim-data/hbefa51/client/HBEFA.exe`,
-started if not running), emission-factor query form open, screen unlocked. Usage lines are in the
-script's docstring; `--check` validates recipes without the client. Hands off mouse and keyboard
-while the log says HANDS OFF (form filling, 1-3 min per recipe); free while it says MOUSE FREE
-(server calculation, 1.5-4 min for the committed recipes).
-
-Exports go to `eqasim-data/hbefa51/exports/` (gitignored). They are licensed HBEFA content: never
-commit or pass them on (Data Registry `hbefa_emission_factors`, licensing).
+Requirements, usage lines, defaults and the HANDS OFF / MOUSE FREE phases: script docstring.
+Exports are licensed HBEFA content: never commit or pass them on (Data Registry
+`hbefa_emission_factors`, licensing).
 
 ## Traps the code handles (keep when changing it)
 
@@ -57,7 +53,7 @@ commit or pass them on (Data Registry `hbefa_emission_factors`, licensing).
 - Result windows of earlier queries float over the form and catch clicks: they are minimised
   before each step. Only the window of the query just exported is closed by the tool.
 - `--overwrite` sets the old CSV and `.query.json` aside as `*.previous` once the form is verified
-  and puts them back if the new export fails; a failed export without an old one is deleted. A run
+  and puts them back if the new export fails; any other file the failed export wrote is deleted. A run
   killed by the watchdog cannot restore: it leaves `*.previous`, and the next run refuses to start
   until a person has restored or deleted it.
 - A UIA call can block without a timeout; `--stall-seconds` ends such a run with a stack dump that
