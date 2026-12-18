@@ -36,6 +36,14 @@ content.
 The stage refuses to finish when an indicator the catalogue marks ``computed`` was not produced,
 or when it produced an id the catalogue does not hold: the catalogue and the code cannot drift.
 
+Event-based indicators (``traffic_events``; one extra streaming pass over ``output_events``), each
+behind its own switch, both on by default: ``TS06`` road vehicle-km per zone by relation to the zone
+(``indicators_ts06_enabled``) and ``TS04`` transit occupancy per mode (``indicators_ts04_enabled``;
+also needs ``output_transitVehicles``, else TS04 is skipped with a warning). On, the report gains the
+blocks ``ts06`` (trips, vehicles and trip ends per endpoint rule, kilometres after the day end, the
+conservation check against TS01) and ``ts04`` (passenger-, capacity- and vehicle-km per mode). Off, no
+pass runs and the long table has the same content as before the switches existed.
+
 Climate indicators that need emission factors are computed by ``braunschweig.indicators.climate``
 on top of this stage and ``braunschweig.emissions.summary``.
 """
@@ -63,6 +71,7 @@ from braunschweig.indicators import groups as _groups
 from braunschweig.indicators import relations as _relations
 from braunschweig.indicators import structure as _structure
 from braunschweig.indicators import traffic as _traffic
+from braunschweig.indicators import traffic_events as _traffic_events
 from braunschweig.indicators import walk_network as _walk_network
 from braunschweig.indicators import zones as _zones
 
@@ -105,6 +114,11 @@ DEFAULTS = {
         "outside": "unknown_leaves_model", "truck": "other", "other": "other",
     },
     "indicators_eu_ac1_peak_windows_seconds": [[25200, 28800], [57600, 61200]],
+    # Event-based indicators (traffic_events): one streaming pass over output_events when either is on.
+    "indicators_ts06_enabled": True,
+    "indicators_ts04_enabled": True,
+    # Bound on |TS06 - TS01| / TS01 of the study-area vehicle-km per mode (a share, not %).
+    "indicators_ts06_max_conservation_difference_share": 0.01,
     **{  # the optional settlement_type zone system; SETTLEMENT_UNIT_KEYS
         "indicators_settlement_units_path": None,
         "indicators_settlement_units_layer_name": None,
@@ -150,7 +164,7 @@ OSM_NETWORK_PATH_DEFAULT = "osm/niedersachsen-latest.osm.pbf"
 #: Own and imported helpers whose source shapes this stage's output (hashed by validate()).
 #: matsim_archive and emissions.inputs give the archive path, sample size and identity.
 _HELPER_MODULES = (_aggregate, _tables, _behaviour, _catalogue, _eu_umi, _groups, _relations, _structure, _traffic,
-                   _walk_network, _zones, _matsim_archive, _emissions_inputs)
+                   _traffic_events, _walk_network, _zones, _matsim_archive, _emissions_inputs)
 #: Import closure of the helpers (ADR-0136): zones uses the ARS->AGS key of the RegioStaR stage
 #: module; emissions.inputs imports the rest of the emission view code.
 _DEFERRED_HELPER_MODULE_NAMES = (
@@ -208,7 +222,65 @@ def read_settings(context) -> dict:
     unknown = set(settings["grid_group_dimensions"]) - set(_groups.GROUP_DIMENSIONS)
     if unknown:
         raise ValueError(f"indicators_grid_group_dimensions holds unknown dimensions {sorted(unknown)}")
+    for key in ("ts06_enabled", "ts04_enabled"):
+        if not isinstance(settings[key], bool):
+            raise ValueError(f"indicators_{key} must be true or false, got {settings[key]!r}")
+    share = settings["ts06_max_conservation_difference_share"]
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
+        raise ValueError(f"indicators_ts06_max_conservation_difference_share must lie in [0, 1], got {share!r}")
     return settings
+
+
+def event_indicators(archive, settings: dict, links: pd.DataFrame, link_zones: pd.DataFrame, zone_systems: list,
+                     persons: pd.DataFrame, schedule: dict, scale: float, ts01_rows: list, optional: set) -> tuple:
+    """TS06 and TS04 rows and report blocks from one pass over output_events (``traffic_events``).
+
+    An indicator whose switch is off, or TS04 without ``output_transitVehicles``, goes into
+    ``optional`` (the coverage check then does not expect it) and gets no row and no report block.
+    """
+    rows, blocks = [], {}
+    ts06_on = settings["ts06_enabled"]
+    ts04_on = settings["ts04_enabled"]
+    if not ts06_on:
+        logger.info("%s TS06 off (indicators_ts06_enabled=false)", _LOG_TAG)
+        optional.add("TS06")
+    if not ts04_on:
+        logger.info("%s TS04 off (indicators_ts04_enabled=false)", _LOG_TAG)
+        optional.add("TS04")
+    elif not (Path(archive) / _tables.TRANSIT_VEHICLES_FILE).exists():
+        logger.warning("%s %s is missing from the archive: TS04 is not computed", _LOG_TAG,
+                       Path(archive) / _tables.TRANSIT_VEHICLES_FILE)
+        optional.add("TS04")
+        ts04_on = False
+    if not (ts06_on or ts04_on):
+        return rows, blocks
+    started = time.monotonic()
+    scheduled = {vehicle for ids in schedule["routes"]["vehicle_ids"] for vehicle in ids}
+    codes = _traffic_events.zone_codes(link_zones, zone_systems) if ts06_on else None
+    offered, route_modes = None, None
+    if ts04_on:
+        offered = _traffic_events.offered_capacity_km(schedule, _tables.read_transit_vehicles(archive),
+                                                      links.set_index("link")["length"].astype(float))
+        routes = schedule["routes"]
+        route_modes = dict(zip(zip(routes["line_id"], routes["route_id"]), routes["transport_mode"]))
+    scan = _traffic_events.scan_events(
+        Path(archive) / "output_events.xml.gz", links["link"].tolist(), links["length"].astype(float).to_numpy(),
+        persons=set(persons["person"]), codes=codes, scheduled_vehicles=scheduled, route_modes=route_modes)
+    seconds = time.monotonic() - started
+    logger.info("%s event pass for%s%s in %.0f s", _LOG_TAG, " TS06" if ts06_on else "", " TS04" if ts04_on else "",
+                seconds)
+    if ts06_on:
+        ts06_rows = _traffic_events.relation_rows(scan, codes, scale)
+        _traffic_events.log_endpoint_rules(scan.ts06_counts)
+        conservation = _traffic_events.conservation_check(
+            ts06_rows, ts01_rows, settings["ts06_max_conservation_difference_share"])
+        blocks["ts06"] = {**scan.ts06_counts, "conservation_check_against_ts01": conservation,
+                          "event_pass_seconds": seconds}
+        rows.extend(ts06_rows)
+    if ts04_on:
+        rows.extend(_traffic_events.occupancy_rows(scan, offered, scale))
+        blocks["ts04"] = {**_traffic_events.ts04_report(scan, offered, scale), "event_pass_seconds": seconds}
+    return rows, blocks
 
 
 def read_settlement_unit_settings(context):
@@ -545,12 +617,13 @@ def execute(context):
     node_zones = assign(nodes["x"].to_numpy(), nodes["y"].to_numpy())
     lane_frame = link_zones.copy()
     lane_frame["lane_km"] = _traffic.lane_km(links)
+    ts01_rows = _traffic.road_vehicle_km(links, link_zones, scale, zone_systems)
     total_rows = [
         *_structure.zone_totals(residents_zones=home_zones, workplaces_zones=workplace_zones,
                                 facility_zones=facility_zones, node_zones=node_zones, lane_km_zones=lane_frame,
                                 areas=areas, scale=scale, mix_types=list(settings["mix_activity_types"]),
                                 zone_systems=zone_systems),
-        *_traffic.road_vehicle_km(links, link_zones, scale, zone_systems),
+        *ts01_rows,
         *_traffic.transit_vehicle_km(schedule, links),
         *_eu_umi.su1_rows(person_frame, settings["eu_su1_mode_classes"], [*settings["modes"], "other"], scale,
                           zone_systems),
@@ -568,10 +641,14 @@ def execute(context):
     else:
         logger.warning("%s %s is missing: TS03 is not computed for this archive", _LOG_TAG, congestion_file)
     counts["ts03_source_present"] = congestion_file.exists()
+    optional = {"TS03"}
+    # Last, so that with both switches off every earlier row keeps its place in the long table.
+    event_rows, event_blocks = event_indicators(archive, settings, links, link_zones, zone_systems, persons, schedule,
+                                                scale, ts01_rows, optional)
+    total_rows.extend(event_rows)
 
     long = pd.concat([person_rows, _aggregate.totals_to_long(total_rows)], ignore_index=True)
     produced = set(long["indicator_id"])
-    optional = {"TS03"}
     if fleet_counts["fleet_cars_of_residents"] == 0:
         # An archive without household-fleet cars (fleet model off: ids <person>:car, default_car)
         # has no CI13; that is a property of the archive, not a drift of the catalogue.
@@ -605,6 +682,7 @@ def execute(context):
         "low_sample_rows": int(long["low_sample"].sum()),
         "crs": {"model": _zones.MODEL_CRS, "grid": _zones.GRID_CRS},
     }
+    report.update(event_blocks)
     if settlement_report is not None:
         # Only when on: a run without the zone system keeps the report content unchanged.
         if settlement_report["points_in_several_units"]:

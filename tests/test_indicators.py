@@ -209,7 +209,9 @@ def test_c1_driver_share_uses_actual_drivers_and_all_their_cars(tmp_path):
         ("p1", "p2:car:0", 10, "2", ["1"], 20), ("p1", "p2:car:0", 30, "1", ["2"], 40),
         ("p2", "p2:car:0", 40, "2", [], 41), ("p2", "p1:car:0", 45, "2", ["1"], 50),
     ])
-    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"))
+    # These events audit C1 only: no day that reproduces the link volumes (TS06) or moves a bus (TS04).
+    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"), indicators_ts06_enabled=False,
+                  indicators_ts04_enabled=False)
     stages = {compute_stage.MUNICIPALITIES_STAGE: indicators_archive.municipalities(),
               compute_stage.REGIOSTAR_STAGE: indicators_archive.regiostar()}
     compute_stage.execute(_Context(tmp_path, values, stages))

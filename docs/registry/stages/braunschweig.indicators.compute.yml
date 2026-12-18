@@ -3,7 +3,7 @@ title: Catalogue indicators of a finished run
 layer: analysis
 description: >-
   Reads the run archive <output_path>/matsim_output (persons, activities, trips, legs, links, transit schedule,
-  facilities, vehicles, analysis/traffic) read-only, plus the municipality polygons and RegioStaR-7 types, and writes
+  facilities, vehicles, transit vehicles, events, analysis/traffic) read-only, plus the municipality polygons and RegioStaR-7 types, and writes
   into its own stage directory indicators_long.csv.gz (one row per indicator x qualifier x zone x person group with
   value, unit, numerator, denominator, sampled residents and a low_sample flag), indicator_relations_gemeinde.csv (the
   MOB-06 gradient check), indicators_report.json (archive provenance, sample size, settings, every count of records
@@ -11,7 +11,14 @@ description: >-
   system, by its first vertex; unassigned outside the municipality union) and zone_areas.csv (area_km2 per zone of the
   polygon-based systems); the last two are the spatial key of CI14 in braunschweig.indicators.climate. Raises when an id the catalogue marks computed is not produced
   or an uncatalogued id is, when the archive names no sample size, and when more resident homes than allowed lie in no
-  municipality. All values are model output; the stage compares them to nothing. Optional zone system
+  municipality. All values are model output; the stage compares them to nothing. One extra streaming pass over
+  output_events (braunschweig.indicators.traffic_events; switches indicators_ts06_enabled and
+  indicators_ts04_enabled, both default on) gives TS06 (road vehicle-km per zone by relation to the zone) and TS04
+  (transit occupancy per mode: passenger-km of the pt_transit events of eqasim's schedule-based transit over the
+  capacity-km the schedule offers) and the report blocks ts06 (trip ends, trips and vehicles per endpoint rule,
+  kilometres after 24:00, a conservation check against TS01 that raises above
+  indicators_ts06_max_conservation_difference_share on the study-area sum) and ts04; TS04 is skipped with a warning
+  when output_transitVehicles is missing. Optional zone system
   settlement_type (TOPOI settlement types), off by default: with indicators_settlement_units_path set it reads that
   polygon layer (not shipped), assigns every point to the type of the settlement unit it lies in or to the explicit
   class outside_settlement_units, adds rows with zone_system = settlement_type, a settlement_type column to
@@ -43,6 +50,7 @@ code:
 - braunschweig/indicators/behaviour.py
 - braunschweig/indicators/structure.py
 - braunschweig/indicators/traffic.py
+- braunschweig/indicators/traffic_events.py
 - braunschweig/indicators/eu_umi.py
 - braunschweig/indicators/relations.py
 - braunschweig/indicators/walk_network.py

@@ -43,6 +43,7 @@ code_paths:
 - braunschweig/indicators/behaviour.py
 - braunschweig/indicators/structure.py
 - braunschweig/indicators/traffic.py
+- braunschweig/indicators/traffic_events.py
 - braunschweig/indicators/eu_umi.py
 - braunschweig/indicators/relations.py
 - braunschweig/indicators/walk_network.py
@@ -59,6 +60,9 @@ evidence:
   - tests/test_indicators_walk_network.py::test_a_home_near_a_stop_in_a_straight_line_can_be_far_on_the_network
   - tests/test_indicators_walk_network.py::test_rail_counts_within_1_km_and_bus_within_500_m_on_the_network
   - tests/test_indicators_walk_network.py::test_the_snap_legs_are_walked_and_far_snaps_are_counted
+  - tests/test_indicators_traffic_events.py::test_ts06_classes_every_trip_by_its_relation_to_each_zone
+  - tests/test_indicators_traffic_events.py::test_ts04_divides_scaled_passenger_km_by_unscaled_capacity_km_offered
+  - tests/test_indicators_traffic_events.py::test_the_compute_stage_writes_ts06_and_ts04_and_both_switches_off_leave_the_long_table_as_before
   off_path_byte_identical:
     claimed: "false"
     note: |
@@ -72,6 +76,9 @@ evidence:
       for byte, and OFF reads nothing even with a missing extract path
       (tests/test_indicators_walk_network.py::test_the_compute_stage_adds_the_network_qualifier_and_leaves_everything_else_unchanged).
       Byte identity of the files is not claimed because the gzip files carry their write time.
+      The switches indicators_ts06_enabled and indicators_ts04_enabled (event-based TS06 and TS04, default on):
+      off, the decompressed long table equals the table with them on minus its TS06 and TS04 lines, byte for byte
+      (tests/test_indicators_traffic_events.py::test_the_compute_stage_writes_ts06_and_ts04_and_both_switches_off_leave_the_long_table_as_before).
   fallback_rate:
     instrumented: true
     log_marker: 'primary %d/%d inside a municipality'
@@ -94,6 +101,11 @@ evidence:
       component other than the largest (kept, counted); (9) OSM edges without an end node or length (dropped,
       counted; raises above 1 %). The primary path (graph, snap, Dijkstra) is asserted on hand-made graphs and in a
       stage run.
+      TS06 (report block ts06): trip ends are placed by the zone of their link (primary, geometric) unless next to
+      the cordon activity outside or trimmed at the freight extraction polygon (both outside every zone); a trip
+      whose driver starts no further activity is placed by its last link (end_activity_missing, warned). Ends,
+      trips and vehicles per rule are logged as rates and written to the report. TS04 becomes optional, with a
+      warning, when the archive lacks output_transitVehicles.
   reference:
     kind: none
     note: |
@@ -123,8 +135,8 @@ assessment:
 notes: |
   The stages are in no run list and therefore in no DAG snapshot; their records carry
   `features: [indicator_catalogue]`, like the post-run emission stages.
-  US13 (transport area, official statistics), CI16 (hourly emission profile) and TS06 (vehicle-km by relation to
-  the territory) are catalogue entries only; CI16 needs a reader of the per-vehicle emission events of
+  US13 (transport area, official statistics) and CI16 (hourly emission profile) are catalogue entries only; TS06
+  splits the vehicle-km, its CO2 split waits for issue 833; CI16 needs a reader of the per-vehicle emission events of
   braunschweig.emissions.vehicle_link_events in the indicator stages. The TOPOI zone system settlement_type is
   implemented in the compute stage, off by default; it needs a settlement unit layer that is not shipped (open
   point of D14). The US07 qualifier network (walking distance on the OSM walk network, issue 834) is implemented,
