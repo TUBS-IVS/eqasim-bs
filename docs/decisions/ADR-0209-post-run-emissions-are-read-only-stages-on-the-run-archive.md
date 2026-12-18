@@ -30,8 +30,8 @@
 - **D3. The calculation is MATSim's `AirPollutionAnalysis` from the existing pipeline jar,** called through
   `matsim.runtime.eqasim.run`. Python stages only.
 - **D4. Owner assumptions** (committed in `braunschweig/emissions/vehicle_type_rules.csv`): public transport emits
-  nothing, car passengers emit nothing, `heavy_truck` is the HBEFA heavy-goods-vehicle average without cold start,
-  scaling is `1 / sampling_rate`.
+  nothing, car passengers emit nothing, `heavy_truck` is the HBEFA heavy-goods-vehicle average without cold start
+  (superseded 2026-12-17: with the 5.1 cold start, open point 2), scaling is `1 / sampling_rate`.
 - **D5. HBEFA tables are never downloaded, committed or copied.** Four config keys without default name the files.
   The MATSim sample tables are refused by file name and content hash; a table whose rows repeat a lookup key is
   refused.
@@ -131,11 +131,11 @@
 ## Open points (owner)
 
 1. DECIDED (owner, 2026-11-26): HBEFA 5.1. Licence acquired 2026-12-07 (data record `hbefa_emission_factors`). See "Amendment 2026-11-26".
-2. `heavy_truck` without cold start: the tool looks up cold factors for every non-excluded vehicle category and
-   stops when none is found. If the real cold tables hold no heavy-goods-vehicle rows, the assumption needs a
-   mechanism; the pre-check stops before the Java run and names the type. UNVERIFIED on real tables. New with
-   the 5.1 decision: HBEFA has heavy-vehicle cold-start factors from 5.1 on, so "none" would discard data the
-   licensed tables hold; the owner has not decided yet (amendment, A3).
+2. DECIDED (owner, 2026-12-17): `heavy_truck` gets the cold-start factors of HBEFA 5.1; this replaces "without cold
+   start" in D4, which rested on HBEFA up to 4.2 having none. The 5.1 cold export holds heavy-goods-vehicle rows for all
+   26 parking and distance classes (vehicle-category export of 2026-12-17), and the converted cold average
+   table answers all 26 lookups for them (run manifest `emissions-hbefa51-cold-conversion-2026-12-17`). Known
+   limits: the cut-off beyond 2 km and false cold starts at the cordon (B5).
 3. Confirmation of the road-type method (D6). The model network's free speeds are not legal limits everywhere, so
    on many links the speed band comes from the clamp. Measured cause: amendment, A4. The owner asked on
    2026-11-27 for the OSM speed tags per way as the basis of a possible second rule (measured: A4); D6 itself
@@ -240,14 +240,35 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   warm conversion loses nothing that changes a result: the energy weighting is exact for totals, the gradient is
   0 % in 4.x tables as well (the converter refuses any other gradient), and Braunschweig is flat. Where a contrib change could matter is the cold start (A1:
   5.1 describes a continuous grid of parking time, temperature and trip distance; the contrib reads 13 parking
-  classes x 2 distances at one temperature). It is assessed once a 5.1 cold export exists. Per A6 and A7(b), any
-  Java goes upstream to matsim-libs (issue matsim-org/matsim-libs#4115 asks for HBEFA version handling) or into
-  a separate jar, never into the fork that decides the pipeline jar.
-- **Still open:** cold-start conversion (needs a 5.1 cold export and the list of ambient condition patterns);
+  classes x 2 distances at one temperature). Per A6 and A7(b), any Java goes upstream to matsim-libs (issue
+  matsim-org/matsim-libs#4115 asks for HBEFA version handling) or into a separate jar, never into the fork that
+  decides the pipeline jar.
+  ANSWERED (implementing session, 2026-12-18; run manifest `emissions-hbefa51-cold-conversion-2026-12-17`):
+  - **No contrib change is needed to read 5.1.** HBEFA 5.1 offers exactly the 26 patterns the contrib looks up
+    (`TØ,0-1h,0-1km` .. `TØ,>12h,1-2km`); the temperature part is one value (the average), which the contrib
+    ignores anyway.
+  - **What the contrib loses: the excess beyond 2 km.** It emits the 0-1km factor at the start and the 1-2km
+    factor minus it after 1 km, and nothing more. Measured on HBEFA's patterns 211-215 (average parking time,
+    trip length up to >20 km): cars keep 97-99 % of the full excess for CO and HC, 82 % for NOx, 49 % for CO2;
+    heavy goods vehicles keep 27-63 % (NOx 36 %, CO2 33 %). Against hot emissions of the same trip this is a
+    few percent for cars (NOx 1.9 %, CO2 2.4 % of a 10 km trip) and large for heavy goods vehicles (NOx 28 %
+    of a 10 km trip); HBEFA values, the hot factor a plain urban mean, the trip lengths illustrative.
+  - **Decision: no Java now; the 2 km cut-off stays and is stated.** Reason: for cars the loss is small; for
+    heavy trucks the larger error is the false cold start at the cordon (through and in-commuting trucks enter
+    the model warm but are first seen there and get the >12 h factor), and extending the cold start beyond
+    2 km would multiply exactly those starts. Order of work: count cordon starts on the first real run;
+    correct them; only then, if real heavy-truck starts carry a material share, correct beyond 2 km, preferably
+    as a post-run Python step on the cold-start events rather than in Java. HBEFA has no parking x distance grid
+    beyond 2 km at average temperature, so such a correction would scale the 1-2km factor by the
+    trip-length ratio of patterns 211-215: an assumption to be stated. The shares above are at average parking
+    time; at +10 °C after more than 12 h of parking (the class a first departure gets) the contrib keeps a
+    little less (car NOx 78 % instead of 82 %, heavy goods vehicle NOx 30 % instead of 36 %), which does not
+    change the decision. Reverse by opening that work earlier.
+- **Still open** (cold-start conversion done 2026-12-17/18, B7):
   `CO2(total)`, `NO2` and PM2.5 (missing in the first exports; the `AirPollutionAnalysis` raster needs
   `CO2_TOTAL`; done 2026-12-10, see B6); the 5.1 name pair `PM10-nx` = `PM (non-exhaust)` is unverified until the list "Pollutant
-  definitions" is read; the export header showed the user role "(public)", to be checked against the licence
-  account.
+  definitions" is read (the client's local parameter list names `PM10-nx` "PM10 (non-exhaust, total)"); the
+  export header showed the user role "(public)", to be checked against the licence account.
 - **B6. Which pollutants are converted (implementing session, 2026-12-10).** An export with every 5.1 pollutant
   (47) holds 23 the contrib has a component for; 21 of them are converted, `Pb` and `SO2` are left out (below).
   `hbefa51_pollutants.csv` lists all 47 with a status. Converted:
@@ -261,6 +282,24 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   states the unit per pollutant in its columns `unit_total` and `unit_per_vehicle_km` (`totals.COMPONENT_BASE_UNITS`;
   the outputs are described in the stage record `braunschweig.emissions.summary` and in
   `docs/features/post-run-emissions.md`, "Outputs and units").
+
+- **B7. Cold-start conversion and technology-average rows (implementing session, 2026-12-17/18).**
+  `convert_cold` converts a 5.1 start-emission export (per start, sub-segment level, weighted, the 26 patterns
+  of B5, one temperature) the same way as the warm one; an export that leaves one of the 26 lookups open, mixes
+  temperatures or holds another pattern is refused, because the tool stops at a lookup without a row.
+  Negative NOx and NO2 cold factors of some concepts are kept (HBEFA behaviour). Both detailed tables also get
+  one row per crosswalk technology with size class and concept `average`: the Weight-weighted mean over the
+  union of the sub-segments of the technology's fleet concepts, each counted once. Reason: the consistency
+  checker of the pinned jar (read from the bytecode of `HbefaConsistencyChecker`) stops the run under
+  `tryDetailedThenTechnologyAverageElseAbort` and `tryDetailedThenTechnologyAverageThenAverageTable` (our
+  default) when the `SizeClasse` or `EmConcept` column of either detailed table holds no `average`; it checks
+  presence, not coverage. Side effect: a type whose concept has no row now gets its technology average
+  before the vehicle-category average table (the pre-check still counts it as a fallback). The rows equal
+  HBEFA's own technology aggregation (relative difference at most 5.5e-08, run manifest
+  `emissions-hbefa51-cold-conversion-2026-12-17`). Not reversible on its own: without the rows the checker
+  stops every run under the lookup the average-table types `default_car` and `heavy_truck` need, the checker
+  stays on (ADR-0251), and the optional events stage fixes it to `consistent` (C4a). Drop the rows only
+  together with a new decision on lookup behaviour and checker.
 
 ## Amendment 2026-12-08: optional stage for the emission events (#692)
 

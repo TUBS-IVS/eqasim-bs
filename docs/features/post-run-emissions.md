@@ -41,7 +41,7 @@ Committed tables decide, per vehicle type of the archive, what the tool gets
 |---|---|---|
 | fleet types `car_*` | own technology, size class and emission concept; three technology names translated to the contrib's ids | fleet synthesis (ADR-0019, ADR-0021) |
 | `default_car` | HBEFA passenger-car average | as written by the vehicle stage |
-| `heavy_truck` | HBEFA heavy-goods-vehicle average, no cold start | ASSUMPTION, owner decision 2026-11-26 |
+| `heavy_truck` | HBEFA heavy-goods-vehicle average, with the cold-start factors of HBEFA 5.1 | ASSUMPTION, owner decisions 2026-11-26 and 2026-12-17 |
 | `default_car_passenger` | emits nothing | ASSUMPTION, owner decision 2026-11-26 |
 | transit types (Bus, Rail, Tram, ...) | emit nothing | ASSUMPTION, owner decision 2026-11-26; public transport is not simulated on the network |
 
@@ -104,5 +104,12 @@ reports the same fallback weighted by vehicle-km.
 ## What is not covered
 
 Public transport, trips within one link, any traffic that is not in the simulation, and road
-gradient (the tool ignores the tables' `Gradient` column). Cold-start emissions of heavy trucks are excluded by assumption; how that is
-implemented depends on the real tables (ADR-0209, open points).
+gradient (the tool ignores the tables' `Gradient` column).
+
+LIMITATION, cold start: the tool counts the cold-start excess only up to a trip length of 2 km
+(HBEFA distance classes 0-1 and 1-2 km). Against HBEFA 5.1's longer trip classes, at average
+parking time, it keeps for cars most of the excess of CO and HC, 82 % of NOx and about half of CO2;
+for heavy goods vehicles 27-63 %. After more than 12 h of parking (+10 °C) it keeps a little less
+(car NOx 78 %, heavy goods vehicle NOx 30 %). A vehicle's first departure counts as a start after more than 12 h of parking, also where
+it enters the model at the cordon already warm, which overstates heavy-truck and in-commuter cold
+starts. Both are stated, not corrected (ADR-0209 B5).
