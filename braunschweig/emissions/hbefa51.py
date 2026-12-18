@@ -25,6 +25,13 @@ Warm output (contrib layout, ``;``):
   two energies of a plug-in hybrid or bifuel car are combined by their share of the vehicle-km
   (owner decision 2026-12-08), which keeps the vehicle-km totals exact. 5.1 has no size class for
   passenger cars, so small, medium and large get the same factors.
+* ``warm_detailed`` also holds one technology-average row (size class and concept ``average``) per
+  contrib technology of the crosswalk, component and traffic situation: the Weight-weighted mean over
+  the union of the sub-segments of all its fleet concepts, each sub-segment counted once. The tool
+  looks it up for a type whose concept has no row before it falls to the vehicle-category average
+  table, and the consistency checker of the pinned jar stops the run under
+  ``tryDetailedThenTechnologyAverage*`` when a detailed table has no ``average`` in these columns
+  (ADR-0251).
 
 Departures from that primary method are refused or counted, never silent: an unknown pollutant
 or level of service, a non-constant column the contrib ignores, weights that do not sum to one,
@@ -106,6 +113,8 @@ WEIGHT_SUM_TOLERANCE = 1e-4
 DEFAULT_MAX_UNWEIGHTED_SHARE = 0.05
 
 _PASSENGER_CAR = "pass. car"
+#: Size class and concept of a technology-average row, as the contrib spells them.
+_AVERAGE = "average"
 _STATUSES = frozenset({"identity", "renamed", "merged", "ASSUMPTION_unverified", "no_hbefa51_data"})
 
 WARM_AVERAGE_HEADER = ("Case", "VehCat", "Component", "TrafficSit", "Gradient", "V_weighted", "EFA_weighted")
@@ -320,14 +329,17 @@ def _convert(family: _Family, export_path: str | Path, max_unweighted_share: flo
                       for name, unit in load_expected_units().items()}
     crosswalk = load_crosswalk()
     groups_of = defaultdict(list)
+    technologies_of: dict[str, set] = defaultdict(set)
     for entry in crosswalk:
         for subsegment in entry.hbefa51_subsegments:
             groups_of[subsegment].append(entry.key)
+            technologies_of[subsegment].add(entry.contrib_technology)
 
     constants: dict[str, str] = {}
     units: dict[str, set] = defaultdict(set)
     average = defaultdict(_Sums)
     grouped = defaultdict(_Sums)
+    technology_grouped = defaultdict(_Sums)
     group_category: dict[str, set] = defaultdict(set)
     seen_subsegments: set[str] = set()
     seen_rows: set[tuple] = set()
@@ -371,6 +383,8 @@ def _convert(family: _Family, export_path: str | Path, max_unweighted_share: flo
             for key in groups_of.get(subsegment, ()):
                 grouped[(key, component, situation)].add(weight, efa, v)
                 group_category[key].add(category)
+            for technology in technologies_of.get(subsegment, ()):
+                technology_grouped[(technology, component, situation)].add(weight, efa, v)
     if rows_read == 0:
         raise ValueError(f"{path.name}: the export has no data rows")
     if not seen_rows:
@@ -429,6 +443,17 @@ def _convert(family: _Family, export_path: str | Path, max_unweighted_share: flo
     for entry in crosswalk:
         if entry.hbefa51_subsegments:
             fleet_keys[entry.key] = {"status": entry.status, "subsegments_found": len(entry.hbefa51_subsegments)}
+    technology_unweighted = 0
+    for (technology, component, situation), sums in sorted(technology_grouped.items()):
+        v, efa, weighted = sums.mean()
+        technology_unweighted += not weighted
+        result.detailed.append(_pick(family.detailed_header, {
+            "Case": case, "VehCat": _PASSENGER_CAR, "Component": component, "TrafficSit": situation,
+            "AmbientCondPattern": situation, "Gradient": gradient, "Technology": technology,
+            "SizeClasse": _AVERAGE, "EmConcept": _AVERAGE, "V": v, "EFA": efa,
+        }))
+    logger.info("%s technology-average rows %d for %s, unweighted (plain mean) %d", _LOG_TAG, len(technology_grouped),
+                sorted({key[0] for key in technology_grouped}), technology_unweighted)
     without_data = [entry.key for entry in crosswalk if not entry.hbefa51_subsegments]
     share = unweighted / len(grouped) if grouped else 0.0
     logger.info("%s weighted groups %d/%d, unweighted (all weights 0: plain mean) %d (%.2f%%)", _LOG_TAG,
@@ -455,6 +480,8 @@ def _convert(family: _Family, export_path: str | Path, max_unweighted_share: flo
         ("traffic_situations" if family is _WARM else "ambient_patterns"): len({key[2] for key in average}),
         "average_rows": len(result.average),
         "detailed_rows": len(result.detailed),
+        "technology_average_rows": len(technology_grouped),
+        "technology_average_unweighted_rows": technology_unweighted,
         "fleet_keys": fleet_keys,
         "keys_without_hbefa51_data": without_data,
         "unweighted_groups": {"count": unweighted, "of": len(grouped), "share": share},
