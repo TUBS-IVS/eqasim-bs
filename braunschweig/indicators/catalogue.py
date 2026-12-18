@@ -38,6 +38,9 @@ _REQUIRED_FRAME = ("id", "applies_to", "asi_roles", "sdg_targets", "statement", 
 # the stage report only (not per row), or nothing.
 CONTRACT_STATUSES = ("present", "partial", "dataset_level", "missing")
 _REQUIRED_CONTRACT_COLUMN = ("column", "required", "content", "standard", "status")
+# Every indicator carries one tier of the MS2.1 selection (ADR-0221, decisions of 2026-12-18); the tiers
+# themselves are a top-level block of catalogue.yml, so their role and proposal anchor live beside the entries.
+_REQUIRED_TIER = ("id", "name", "role", "proposal_anchor")
 
 
 def load(path: Path = CATALOGUE_FILE) -> dict:
@@ -51,6 +54,8 @@ def validate_catalogue(catalogue: dict) -> None:
     """Raise ``ValueError`` naming every structural defect of the catalogue."""
     errors = []
     sources = set((catalogue.get("sources") or {}).keys())
+    errors += _tier_errors(catalogue.get("tiers") or [])
+    known_tiers = {tier.get("id") for tier in catalogue.get("tiers") or []}
     seen = set()
     for entry in catalogue.get("indicators") or []:
         label = entry.get("id", "<no id>")
@@ -65,8 +70,11 @@ def validate_catalogue(catalogue: dict) -> None:
         if model.get("status") not in STATUSES:
             errors.append(f"{label}: status {model.get('status')!r} not in {STATUSES}")
         errors += [f"{label}: unknown source {key!r}" for key in entry.get("sources") or [] if key not in sources]
-        if not isinstance(entry.get("core", False), bool):
-            errors.append(f"{label}: core must be true or false, got {entry.get('core')!r}")
+        if "core" in entry:
+            # The boolean core set of 2026-12-11 was replaced by the tiers on 2026-12-18 (ADR-0221).
+            errors.append(f"{label}: key core is retired, use tier")
+        if entry.get("tier") not in known_tiers:
+            errors.append(f"{label}: tier {entry.get('tier')!r} not in {sorted(known_tiers, key=str)}")
     indicator_ids = seen
     for hypothesis in catalogue.get("hypotheses") or []:
         for side in ("explanatory", "outcome"):
@@ -103,6 +111,21 @@ def validate_catalogue(catalogue: dict) -> None:
         raise ValueError("catalogue.yml is invalid:\n  " + "\n  ".join(errors))
 
 
+def _tier_errors(tiers: list) -> list:
+    """Defects of the ``tiers`` block: present, complete rows, unique ids."""
+    if not tiers:
+        return ["tiers: no tiers defined"]
+    errors = []
+    seen = set()
+    for tier in tiers:
+        label = f"tier {tier.get('id', '<no id>')}"
+        errors += [f"{label}: missing {key}" for key in _REQUIRED_TIER if not tier.get(key)]
+        if tier.get("id") in seen:
+            errors.append(f"{label}: duplicate id")
+        seen.add(tier.get("id"))
+    return errors
+
+
 def _frame_errors(rows: list, indicator_ids: set, sources: set) -> list:
     """Defects of the ``overarching_frame`` rows: each names a group or an indicator, known ASI roles and sources."""
     errors = []
@@ -133,9 +156,12 @@ def _contract_errors(contract, sources: set) -> list:
     return errors
 
 
-def core_ids(catalogue: dict) -> set:
-    """The core set marked for reporting (owner decision E1 of 2026-12-11, ADR-0221): entries with ``core: true``."""
-    return {entry["id"] for entry in catalogue["indicators"] if entry.get("core", False)}
+def tier_ids(catalogue: dict) -> dict:
+    """Indicator ids per tier of the MS2.1 selection (ADR-0221, decisions of 2026-12-18), in the order of ``tiers``."""
+    by_tier = {tier["id"]: set() for tier in catalogue["tiers"]}
+    for entry in catalogue["indicators"]:
+        by_tier[entry["tier"]].add(entry["id"])
+    return by_tier
 
 
 def ids_with_status(catalogue: dict, status: str) -> set:
@@ -183,7 +209,7 @@ def indicator_rows(catalogue: dict) -> list:
         model = entry["model"]
         rows.append({
             "ID": entry["id"],
-            "Kernset": "ja" if entry.get("core", False) else "nein",
+            "Ebene": entry["tier"],
             "Aufgabe": entry["plan_task"],
             "Gruppe": entry["group"],
             "Name (DE)": entry["name_de"],
@@ -231,6 +257,10 @@ def write_xlsx(catalogue: dict, path: Path) -> None:
 
     sheets = {
         "Katalog": pd.DataFrame(indicator_rows(catalogue)),
+        "Ebenen (MS2.1)": pd.DataFrame([{
+            "Ebene": tier["id"], "Name": tier["name"], "Rolle": tier["role"], "Bezug im Antrag": tier["proposal_anchor"],
+            "Indikatoren": ", ".join(sorted(ids)),
+        } for tier, ids in zip(catalogue["tiers"], tier_ids(catalogue).values())]),
         "Hypothesen (MOB-06)": pd.DataFrame([{
             "ID": h["id"], "Erklärend": h["explanatory"], "Wirkung auf": h["outcome"],
             "Erwartete Richtung": h["expected_sign"], "Wie das Modell sie erzeugt": h["mechanism"],
@@ -286,7 +316,8 @@ def main(argv=None) -> None:
     args = parser.parse_args(argv)
     catalogue = load()
     counts = {status: len(ids_with_status(catalogue, status)) for status in STATUSES}
-    print(f"catalogue valid: {len(catalogue['indicators'])} indicators {counts}; core set {sorted(core_ids(catalogue))}")
+    tiers = {tier: len(ids) for tier, ids in tier_ids(catalogue).items()}
+    print(f"catalogue valid: {len(catalogue['indicators'])} indicators {counts}; per tier {tiers}")
     if args.xlsx:
         write_xlsx(catalogue, args.xlsx)
         print(f"wrote {args.xlsx}")

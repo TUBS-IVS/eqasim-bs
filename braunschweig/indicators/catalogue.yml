@@ -9,16 +9,62 @@
 # come from one simulation seed; seed variance and sampling error are not yet reported (planned:
 # repeated runs or a bootstrap over persons for small cells).
 # Model output is model output: no indicator value is validated by being listed here.
-# core: true marks the core set for reporting (owner decision E1 of 2026-12-11, ADR-0221): the
-# catalogue keeps every entry, the core set is what the MS2.1 report leads with.
+# tier: A, B, C or D gives every entry its role in the MS2.1 selection (ADR-0221, decisions of
+# 2026-12-18, amending the core set of owner decision E1 of 2026-12-11): A climate impact (what the
+# milestone assesses), B explanation (urban structure and behaviour that drive A), C further impacts
+# (the other scenario dimensions of the proposal), D check and comparison (model diagnostics and
+# counterparts of external indicator sets; they state no result). The catalogue keeps every entry;
+# the block tiers below names each tier with its proposal anchor, and the validator refuses an entry
+# without a known tier. Proposal = UCFL proposal (Urban-Climate-Future-Lab_MWK-ZKfN_Proposal_231130.pdf).
 format: 1
+
+tiers:
+- id: A
+  name: Climate impact
+  role: >-
+    What milestone MS2.1 assesses - the amount of traffic-related climate impact, its spatial and temporal spread,
+    and the direct drivers in the Avoid-Shift-Improve frame (car driver km, modal split by person-km, road vehicle-km
+    and its split by relation to the territory). The MS2.1 report leads with this tier.
+  proposal_anchor: >-
+    MS2.1 (month 12) "Assessment of indicators traffic related climate impact" (Table 5, print p. A-13); project
+    milestone MS-1, MOB contribution "Indicators of traffic related climate impact" (PDF p. 37); method text
+    (print p. 8) - the simulation "is used to analyze the amount as well as the temporal and spatial spread of
+    emissions"; section 9.2 (print p. 14) - "For a holistic analysis of the climate impact of urban spaces, it is
+    essential to consider the transportation originating in and traveling through them."
+- id: B
+  name: Explanation
+  role: >-
+    Urban structure and travel behaviour that explain the climate impact, and the relations between them (the
+    MOB-06 hypotheses). Reported as context and as the explanatory side of the relations analysis.
+  proposal_anchor: >-
+    Subtask S2-I.1 (Table 5, print p. A-13) - "investigate relevant indicators for urban structure, mobility
+    behavior and climate impact. Additionally, the relationships between these different aspects will be studied",
+    based on "an extended literature analysis".
+- id: C
+  name: Further impacts
+  role: >-
+    Impacts beyond climate that the scenario assessment of phase II names, and outlook indicators (noise, air
+    quality, safety, cost, health). Not part of the MS2.1 climate statement.
+  proposal_anchor: >-
+    Subtask S2-II.2 (Table 5, print p. A-13), scenario dimensions "climate impact, accessibility, environmental
+    and urban compatibility, safety costs, etc."; noise appears in the proposal only as context (pp. 5, 14, 15),
+    in no MOB subtask or milestone.
+- id: D
+  name: Check and comparison
+  role: >-
+    Model diagnostics (fleet link, congestion, energy intensity) and model counterparts of external indicator sets
+    (EU urban mobility indicators, SUMI). They check the model or allow a comparison; they state no result of
+    their own.
+  proposal_anchor: >-
+    None of its own - quality assurance of the indicators of tiers A to C, and the comparability with external
+    indicator sets that the framework crosswalk records.
 
 indicators:
 
 # --- Urban structure (MOB-03): the 5D/7D built-environment dimensions ------------------------
 - id: US01
   group: urban_structure
-  core: true
+  tier: B
   plan_task: MOB-03
   name_en: Residential density
   name_de: Einwohnerdichte
@@ -37,6 +83,7 @@ indicators:
 
 - id: US02
   group: urban_structure
+  tier: B
   plan_task: MOB-03
   name_en: Workplace density
   name_de: Arbeitsplatzdichte
@@ -55,6 +102,7 @@ indicators:
 
 - id: US03
   group: urban_structure
+  tier: B
   plan_task: MOB-03
   name_en: Activity density
   name_de: Aktivitätsdichte (Einwohner + Beschäftigte)
@@ -72,6 +120,7 @@ indicators:
 
 - id: US04
   group: urban_structure
+  tier: B
   plan_task: MOB-03
   name_en: Land-use mix (entropy)
   name_de: Nutzungsmischung (Entropie)
@@ -90,6 +139,7 @@ indicators:
 
 - id: US05
   group: urban_structure
+  tier: B
   plan_task: MOB-03
   name_en: Functional diversity of the home cell
   name_de: Funktionale Vielfalt am Wohnort
@@ -108,6 +158,7 @@ indicators:
 
 - id: US06
   group: urban_structure
+  tier: B
   plan_task: MOB-03
   name_en: Road-network node density (intersection proxy)
   name_de: Knotendichte des Straßennetzes (Näherung Kreuzungsdichte)
@@ -126,7 +177,7 @@ indicators:
 
 - id: US07
   group: urban_structure
-  core: true
+  tier: B
   plan_task: MOB-03
   name_en: Residents within 500 m / 1 km straight line of a stop (SDG 11.2.1 distances, not its network method)
   name_de: Einwohner im Luftlinienradius 500 m / 1 km einer Haltestelle (Distanzen nach SDG 11.2.1)
@@ -145,6 +196,7 @@ indicators:
 
 - id: US08
   group: urban_structure
+  tier: B
   plan_task: MOB-03
   name_en: Distance to the nearest opportunity
   name_de: Entfernung zur nächsten Gelegenheit
@@ -163,6 +215,7 @@ indicators:
 
 - id: US09
   group: urban_structure
+  tier: B
   plan_task: MOB-03
   name_en: Residents with an opportunity nearby
   name_de: Anteil Einwohner mit Gelegenheit in Nähe
@@ -181,6 +234,7 @@ indicators:
 
 - id: US10
   group: urban_structure
+  tier: B
   plan_task: MOB-03
   name_en: Road space per resident
   name_de: Straßenraum je Einwohner
@@ -199,6 +253,7 @@ indicators:
 
 - id: US11
   group: urban_structure
+  tier: B
   plan_task: MOB-03
   name_en: Access to jobs by mode within 30/60 minutes
   name_de: Erreichbare Arbeitsplätze in 30/60 Minuten je Verkehrsmittel
@@ -216,7 +271,7 @@ indicators:
 
 - id: US12
   group: urban_structure
-  core: true
+  tier: B
   plan_task: MOB-03
   name_en: Jobs within 7.5 km of home (proximity)
   name_de: Arbeitsplätze im Umkreis von 7,5 km um die Wohnung
@@ -235,6 +290,7 @@ indicators:
 
 - id: US13
   group: urban_structure
+  tier: B
   plan_task: MOB-03
   name_en: Transport area per resident (official land-use statistics)
   name_de: Verkehrsfläche je Einwohner (amtliche Flächenerhebung)
@@ -254,6 +310,7 @@ indicators:
 # --- Travel behaviour (MOB-04) ----------------------------------------------------------------
 - id: MB01
   group: travel_behaviour
+  tier: B
   plan_task: MOB-04
   name_en: Trip rate
   name_de: Wege je Person und Tag
@@ -271,6 +328,7 @@ indicators:
 
 - id: MB02
   group: travel_behaviour
+  tier: B
   plan_task: MOB-04
   name_en: Share of mobile residents
   name_de: Anteil mobiler Personen
@@ -286,7 +344,7 @@ indicators:
 
 - id: MB03
   group: travel_behaviour
-  core: true
+  tier: B
   plan_task: MOB-04
   name_en: Modal split by trips
   name_de: Modal Split (Wege)
@@ -305,7 +363,7 @@ indicators:
 
 - id: MB04
   group: travel_behaviour
-  core: true
+  tier: A
   plan_task: MOB-04
   name_en: Modal split by person-km
   name_de: Modal Split (Personenkilometer)
@@ -324,7 +382,7 @@ indicators:
 
 - id: MB05
   group: travel_behaviour
-  core: true
+  tier: B
   plan_task: MOB-04
   name_en: Person-km per resident
   name_de: Personenkilometer je Person und Tag
@@ -342,6 +400,7 @@ indicators:
 
 - id: MB06
   group: travel_behaviour
+  tier: B
   plan_task: MOB-04
   name_en: Travel time budget
   name_de: Unterwegszeit je Person und Tag
@@ -357,6 +416,7 @@ indicators:
 
 - id: MB07
   group: travel_behaviour
+  tier: C
   plan_task: MOB-04
   name_en: Active mobility time
   name_de: Aktive Mobilität (Minuten zu Fuß und Rad)
@@ -373,6 +433,7 @@ indicators:
 
 - id: MB08
   group: travel_behaviour
+  tier: B
   plan_task: MOB-04
   name_en: Commuting travel time
   name_de: Pendelzeit
@@ -390,6 +451,7 @@ indicators:
 
 - id: MB09
   group: travel_behaviour
+  tier: B
   plan_task: MOB-04
   name_en: Non-motorised share of trips
   name_de: Anteil nicht motorisierter Wege
@@ -405,6 +467,7 @@ indicators:
 
 - id: MB10
   group: travel_behaviour
+  tier: B
   plan_task: MOB-04
   name_en: Residents without car availability
   name_de: Anteil Personen ohne Pkw-Verfügbarkeit
@@ -421,6 +484,7 @@ indicators:
 
 - id: MB11
   group: travel_behaviour
+  tier: B
   plan_task: MOB-04
   name_en: Public transport season ticket holders
   name_de: Anteil mit ÖPNV-Zeitkarte
@@ -436,6 +500,7 @@ indicators:
 
 - id: MB12
   group: travel_behaviour
+  tier: D
   plan_task: MOB-04
   name_en: Car person-km per driver-km
   name_de: Pkw-Besetzungsgrad (Näherung)
@@ -453,6 +518,7 @@ indicators:
 
 - id: MB13
   group: travel_behaviour
+  tier: B
   plan_task: MOB-04
   name_en: Mean trip distance by mode
   name_de: Mittlere Wegelänge je Verkehrsmittel
@@ -469,6 +535,7 @@ indicators:
 
 - id: MB14
   group: travel_behaviour
+  tier: D
   plan_task: MOB-04
   name_en: Mean travel speed by mode
   name_de: Mittlere Reisegeschwindigkeit je Verkehrsmittel
@@ -485,6 +552,7 @@ indicators:
 
 - id: MB15
   group: travel_behaviour
+  tier: C
   plan_task: MOB-04
   name_en: Public transport affordability for the lowest income quartile
   name_de: Bezahlbarkeit des ÖPNV (unterstes Einkommensquartil)
@@ -500,7 +568,7 @@ indicators:
 
 - id: MB17
   group: travel_behaviour
-  core: true
+  tier: A
   plan_task: MOB-04
   name_en: Car driver km per resident
   name_de: Pkw-Fahrerkilometer je Einwohner
@@ -519,7 +587,7 @@ indicators:
 # --- Transport system (supports MOB-04/05) ------------------------------------------------------
 - id: TS01
   group: transport_system
-  core: true
+  tier: A
   plan_task: MOB-05
   name_en: Road vehicle-km
   name_de: Fahrzeugkilometer Straße
@@ -538,6 +606,7 @@ indicators:
 
 - id: TS02
   group: transport_system
+  tier: B
   plan_task: MOB-05
   name_en: Public transport vehicle-km offered
   name_de: Angebotene Fahrzeugkilometer ÖPNV
@@ -555,6 +624,7 @@ indicators:
 
 - id: TS03
   group: transport_system
+  tier: D
   plan_task: MOB-05
   name_en: Congestion index and average speed by road type
   name_de: Stauindex und mittlere Geschwindigkeit je Straßentyp
@@ -572,6 +642,7 @@ indicators:
 
 - id: TS04
   group: transport_system
+  tier: C
   plan_task: MOB-05
   name_en: Public transport occupancy
   name_de: Auslastung ÖPNV
@@ -588,6 +659,7 @@ indicators:
 # --- Climate impact (MOB-05) ---------------------------------------------------------------------
 - id: CI01
   group: climate_impact
+  tier: A
   plan_task: MOB-05
   name_en: Road traffic CO2 emissions (tank-to-wheel)
   name_de: CO2-Emissionen Straßenverkehr (direkt, Tank-to-Wheel)
@@ -606,7 +678,7 @@ indicators:
 
 - id: CI02
   group: climate_impact
-  core: true
+  tier: A
   plan_task: MOB-05
   name_en: Greenhouse gas emissions well-to-wheel (CO2e)
   name_de: Treibhausgasemissionen inkl. Vorkette (CO2e, Well-to-Wheel)
@@ -624,6 +696,7 @@ indicators:
 
 - id: CI03
   group: climate_impact
+  tier: A
   plan_task: MOB-05
   name_en: Territorial road CO2 per resident (BISKO comparison ratio)
   name_de: Territoriales Straßenverkehrs-CO2 je Einwohner (BISKO-Vergleichsgröße)
@@ -641,6 +714,7 @@ indicators:
 
 - id: CI04
   group: climate_impact
+  tier: A
   plan_task: MOB-05
   name_en: CO2 intensity per vehicle-km
   name_de: CO2-Intensität je Fahrzeugkilometer
@@ -657,6 +731,7 @@ indicators:
 
 - id: CI05
   group: climate_impact
+  tier: C
   plan_task: MOB-05
   name_en: Air pollutant emissions
   name_de: Luftschadstoffemissionen
@@ -674,6 +749,7 @@ indicators:
 
 - id: CI06
   group: climate_impact
+  tier: D
   plan_task: MOB-05
   name_en: Energy use per vehicle-km
   name_de: Endenergie je Fahrzeugkilometer
@@ -690,7 +766,7 @@ indicators:
 
 - id: CI07
   group: climate_impact
-  core: true
+  tier: A
   plan_task: MOB-05
   name_en: Residents' transport CO2 footprint (by income group)
   name_de: CO2-Fußabdruck der Einwohner im Verkehr (nach Einkommensgruppe)
@@ -709,6 +785,7 @@ indicators:
 
 - id: CI08
   group: climate_impact
+  tier: C
   plan_task: MOB-05
   name_en: Residents exposed to road traffic noise
   name_de: Lärmbetroffene Einwohner
@@ -726,6 +803,7 @@ indicators:
 
 - id: CI09
   group: climate_impact
+  tier: C
   plan_task: MOB-05
   name_en: Air quality (concentration)
   name_de: Luftqualität (Immission)
@@ -742,6 +820,7 @@ indicators:
 
 - id: CI10
   group: climate_impact
+  tier: C
   plan_task: MOB-05
   name_en: Traffic safety
   name_de: Verkehrssicherheit
@@ -757,7 +836,7 @@ indicators:
 
 - id: CI11
   group: climate_impact
-  core: true
+  tier: B
   plan_task: MOB-05
   name_en: Car drivers using a low-emission car
   name_de: Anteil Pkw-Fahrende mit E-/Plug-in-Pkw
@@ -776,6 +855,7 @@ indicators:
 
 - id: CI12
   group: climate_impact
+  tier: D
   plan_task: MOB-05
   name_en: Car drivers without a fleet vehicle
   name_de: Pkw-Fahrende ohne Flottenfahrzeug
@@ -792,7 +872,7 @@ indicators:
 
 - id: MB16
   group: travel_behaviour
-  core: true
+  tier: D
   plan_task: MOB-04
   name_en: Trips per day by EU mode class (EU UMI SU.1)
   name_de: Wege pro Tag nach EU-Verkehrsmittelklasse (EU-Indikator SU.1)
@@ -813,6 +893,7 @@ indicators:
 
 - id: CI13
   group: climate_impact
+  tier: D
   plan_task: MOB-05
   name_en: Car fleet by energy and Euro class (model counterpart of EU UMI SU.2)
   name_de: Pkw-Bestand nach Antrieb und Euroklasse (Modellgegenstück zu EU-Indikator SU.2)
@@ -833,6 +914,7 @@ indicators:
 
 - id: CI14
   group: climate_impact
+  tier: A
   plan_task: MOB-05
   name_en: Road traffic emissions and energy by zone (territorial)
   name_de: Emissionen und Endenergie des Straßenverkehrs nach Raumeinheit (territorial)
@@ -851,6 +933,7 @@ indicators:
 
 - id: CI15
   group: climate_impact
+  tier: A
   plan_task: MOB-05
   name_en: Final energy of road traffic
   name_de: Endenergieverbrauch des Straßenverkehrs
@@ -869,6 +952,7 @@ indicators:
 
 - id: CI16
   group: climate_impact
+  tier: A
   plan_task: MOB-05
   name_en: Hourly profile of road traffic emissions
   name_de: Tagesganglinie der Straßenverkehrsemissionen
@@ -888,6 +972,7 @@ indicators:
 
 - id: TS05
   group: transport_system
+  tier: D
   plan_task: MOB-03
   name_en: Public transport access nodes and frequent nodes (EU UMI HO.3 and AC.1)
   name_de: ÖPNV-Zugangspunkte und gut bediente Zugangspunkte (EU-Indikatoren HO.3, AC.1)

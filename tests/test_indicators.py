@@ -322,14 +322,19 @@ def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
         assert settings[key]["default"] == code[key], key
 
 
-def test_the_core_set_is_the_owner_selection_and_reaches_the_excel_view(tmp_path):
-    # Owner decision E1 of 2026-12-11 (ADR-0221): all entries stay, these twelve lead the report.
+def test_every_entry_has_the_tier_of_the_ms21_selection_and_it_reaches_the_excel_view():
+    # Decisions of 2026-12-18 (ADR-0221, amending owner decision E1): four tiers replace the core set.
     catalogue = catalogue_module.load()
-    assert catalogue_module.core_ids(catalogue) == {"US01", "US07", "US12", "MB03", "MB04", "MB05", "MB16",
-                                                     "MB17", "TS01", "CI02", "CI07", "CI11"}
     assert len(catalogue["indicators"]) == 51
-    rows = {row["ID"]: row["Kernset"] for row in catalogue_module.indicator_rows(catalogue)}
-    assert rows["CI02"] == "ja" and rows["CI01"] == "nein"
+    by_tier = catalogue_module.tier_ids(catalogue)
+    assert list(by_tier) == ["A", "B", "C", "D"]
+    assert by_tier["A"] == {"CI01", "CI02", "CI03", "CI04", "CI07", "CI14", "CI15", "CI16", "TS01", "MB17", "MB04"}
+    assert by_tier["C"] == {"CI05", "CI08", "CI09", "CI10", "MB07", "MB15", "TS04"}
+    assert by_tier["D"] == {"CI06", "CI12", "CI13", "MB12", "MB14", "MB16", "TS03", "TS05"}
+    assert by_tier["B"] == {f"US{index:02d}" for index in range(1, 14)} | {
+        "MB01", "MB02", "MB03", "MB05", "MB06", "MB08", "MB09", "MB10", "MB11", "MB13", "TS02", "CI11"}
+    rows = {row["ID"]: row for row in catalogue_module.indicator_rows(catalogue)}
+    assert rows["CI02"]["Ebene"] == "A" and rows["US01"]["Ebene"] == "B" and "Kernset" not in rows["CI02"]
 
 
 class _ConfigureContext:
@@ -388,7 +393,8 @@ def test_the_gradient_check_uses_only_reliable_municipality_rows():
 @pytest.mark.parametrize("defect", ["status", "source", "hypothesis", "unsourced_hypothesis",
                                     "mechanism", "confounder", "crosswalk", "crosswalk_source",
                                     "frame_target", "frame_role", "frame_source", "contract_status",
-                                    "contract_column", "core_flag"])
+                                    "contract_column", "tier_missing", "tier_unknown", "core_leftover",
+                                    "tier_block_incomplete"])
 def test_a_defective_catalogue_is_refused(defect):
     catalogue = copy.deepcopy(catalogue_module.load())
     if defect == "status":
@@ -418,9 +424,15 @@ def test_a_defective_catalogue_is_refused(defect):
         catalogue["export_contract"]["columns"][0]["status"] = "done"
     elif defect == "contract_column":
         del catalogue["export_contract"]["columns"][0]["standard"]
-    elif defect == "core_flag":
-        # A quoted "yes" would read as true in a careless check and mark an entry by accident.
-        catalogue["indicators"][0]["core"] = "yes"
+    elif defect == "tier_missing":
+        del catalogue["indicators"][0]["tier"]
+    elif defect == "tier_unknown":
+        catalogue["indicators"][0]["tier"] = "E"
+    elif defect == "core_leftover":
+        # The core set was replaced by the tiers (ADR-0221, 2026-12-18); a leftover key would mislead a reader.
+        catalogue["indicators"][0]["core"] = True
+    elif defect == "tier_block_incomplete":
+        del catalogue["tiers"][0]["proposal_anchor"]
     else:
         catalogue["literature_crosswalk"].append({"source": "x", "name": "y"})
     with pytest.raises(ValueError, match="catalogue.yml is invalid"):
