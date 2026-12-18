@@ -1,4 +1,4 @@
-"""HBEFA 5.1 export -> emissions-contrib warm tables (#688, ADR-0209).
+"""HBEFA 5.1 export -> emissions-contrib warm and cold tables (#688, ADR-0209).
 
 The synthetic export below has the column layout of a real HBEFA 5.1 "emission factor result"
 export (measured on the export of 2026-12-08) and invented, round factors: no HBEFA value is
@@ -19,7 +19,7 @@ import pytest
 from braunschweig.emissions import hbefa51
 from braunschweig.emissions import table_keys
 from braunschweig.emissions.hbefa_tables import REQUIRED_COLUMNS
-from braunschweig.emissions.vehicle_types import resolve_vehicle_type
+from braunschweig.emissions.vehicle_types import HbefaKeys, resolve_vehicle_type
 from braunschweig.synthesis.vehicles import hbefa as fleet
 
 HEADER = (
@@ -211,6 +211,122 @@ def test_a_key_without_hbefa51_data_writes_no_row_and_is_reported(tmp_path, monk
     assert not [row for row in result.detailed if row["EmConcept"] == "PC Fuel Cell"]
     assert result.report["keys_without_hbefa51_data"] == ["FuelCell|PC Fuel Cell"]
 
+
+# Column layout of the real 5.1 cold-start export (vehicle-category export of 2026-12-17) plus the
+# sub-segment columns of the hot export; factors are invented: (1 km, 2 km) per sub-segment.
+COLD_HEADER = (
+    "index,Reference year,Country,Emission category,Pollutant,Traffic scenario,Ambient cond. pattern,"
+    "Vehicle category,Technology,Size class,Emission concept,Subsegment,IDSubsegment,Energy,Road category,"
+    "EF unit,Weight,v,v_0%,v_100%,EFA,EFA_0%,EFA_100%,Cum. mileage"
+).split(",")
+PARKING_CLASSES = [f"{hour}-{hour + 1}h" for hour in range(12)] + [">12h"]
+COLD_PATTERNS = [f"T\u00d8,{parking},{distance}" for distance in ("0-1km", "1-2km") for parking in PARKING_CLASSES]
+
+
+def _write_cold_export(path: Path, patterns=COLD_PATTERNS, pollutants=("NOx", "EC"), category="start",
+                       unit="g/start") -> Path:
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(COLD_HEADER)
+        for index, (pollutant, pattern, row) in enumerate(itertools.product(pollutants, patterns, PC_ROWS + HGV_ROWS)):
+            vehicle_category, technology, subsegment, energy, weight, _, efa = row
+            factor = efa * (10 if pollutant == "EC" else 1) * (3 if pattern.endswith("1-2km") else 1)
+            writer.writerow([
+                index, "2024", "D", category, pollutant, "REF D HB51_v3", pattern, vehicle_category, technology,
+                "not specified", subsegment, subsegment, 1000 + index, energy, "unspecified",
+                "MJ/start" if pollutant == "EC" else unit, weight, 0, "", "", factor, "", "", "",
+            ])
+    return path
+
+
+def test_a_cold_export_becomes_the_two_cold_tables_the_contrib_looks_up(tmp_path, monkeypatch):
+    _subset_crosswalk(monkeypatch, SMALL_CROSSWALK)
+    result = hbefa51.convert_cold(_write_cold_export(tmp_path / "cold.csv"))
+    paths = hbefa51.write_cold_tables(result, tmp_path / "out")
+    average, detailed = _rows(paths["cold_average"]), _rows(paths["cold_detailed"])
+    assert set(REQUIRED_COLUMNS["cold_average"]) <= set(average[0])
+    assert set(REQUIRED_COLUMNS["cold_detailed"]) <= set(detailed[0])
+    nox = {(row["VehCat"], row["AmbientCondPattern"]): float(row["EFA_weighted"])
+           for row in average if row["Component"] == "NOx"}
+    assert nox[("pass. car", "T\u00d8,0-1h,0-1km")] == pytest.approx(0.158)
+    assert nox[("pass. car", "T\u00d8,>12h,1-2km")] == pytest.approx(3 * 0.158)
+    assert nox[("HGV", "T\u00d8,>12h,0-1km")] == pytest.approx(4.0)
+    phev = [row for row in detailed if row["EmConcept"] == "PC PHEV petrol" and row["Component"] == "FC_MJ"
+            and row["AmbientCondPattern"] == "T\u00d8,3-4h,0-1km"]
+    assert {row["SizeClasse"] for row in phev} == set(fleet.HBEFA_SIZE_CLASSES)
+    assert float(phev[0]["EFA"]) == pytest.approx(10 * (0.06 * 0.0 + 0.04 * 0.2) / 0.1)
+    # The contrib's own parser (replayed) finds all 26 lookups it makes, for cars and trucks.
+    warm = hbefa51.write_warm_tables(hbefa51.convert_warm(_write_export(tmp_path / "hot.csv")), tmp_path / "out")
+    index = table_keys.read_table_keys({kind: path for kind, path in {**warm, **paths}.items() if kind != "report"})
+    table_keys.check_table_keys(index)
+    for kind, category in (("cold_average", "HEAVY_GOODS_VEHICLE"), ("cold_detailed", "PASSENGER_CAR")):
+        assert {key[4:] for key in index[kind]["lookups"] if key[0] == category} == set(table_keys.COLD_PATTERNS)
+
+
+@pytest.mark.parametrize("kwargs, message", [
+    ({"patterns": COLD_PATTERNS[:-1]}, "parking and distance classes"),
+    ({"patterns": COLD_PATTERNS[:-1] + ["T+10,>12h,1-2km"]}, "temperature"),
+    ({"patterns": COLD_PATTERNS + ["T\u00d8,t\u00d8,0-1km"]}, "t\u00d8"),
+    ({"patterns": COLD_PATTERNS + ["T\u00d8,>12h,2-3km"]}, "no parking/distance class"),
+    ({"unit": "g/vehkm"}, "g/vehkm"),
+    ({"category": "hot"}, "emission category"),
+])
+def test_a_cold_export_that_leaves_lookups_open_or_mixes_temperatures_is_refused(tmp_path, monkeypatch, kwargs,
+                                                                                message):
+    _subset_crosswalk(monkeypatch, SMALL_CROSSWALK)
+    with pytest.raises(ValueError, match=message):
+        hbefa51.convert_cold(_write_cold_export(tmp_path / "cold.csv", **kwargs))
+
+
+
+# Two concepts of one technology that share a sub-segment: the technology average must count it once.
+SHARED_CROSSWALK = (
+    ("petrol (4S)", "PC petrol Euro-6d", ["PC petrol Euro-6de"]),
+    ("Plug-in Hybrid petrol/electric", "PC PHEV a", ["PC PHEV petrol Euro-6de_(El)"]),
+    ("Plug-in Hybrid petrol/electric", "PC PHEV b", ["PC PHEV petrol Euro-6de_(El)", "PC PHEV petrol Euro-6de_(P)"]),
+)
+
+
+@pytest.mark.parametrize("family", ["warm", "cold"])
+def test_both_detailed_tables_carry_the_technology_average_the_consistency_checker_demands(tmp_path, monkeypatch,
+                                                                                          family):
+    # The 2026w12 HbefaConsistencyChecker stops the run under tryDetailedThenTechnologyAverage* when the
+    # SizeClasse or EmConcept column of either detailed table holds no "average" (ADR-0251).
+    _subset_crosswalk(monkeypatch, SHARED_CROSSWALK)
+    if family == "warm":
+        result = hbefa51.convert_warm(_write_export(tmp_path / "export.csv"))
+        paths = hbefa51.write_warm_tables(result, tmp_path / "out")
+        situation_column, situations = "TrafficSit", set(SITUATIONS)
+        nox_situation, scale = "URB/Local/50/Freeflow", 1
+    else:
+        result = hbefa51.convert_cold(_write_cold_export(tmp_path / "cold.csv"))
+        paths = hbefa51.write_cold_tables(result, tmp_path / "out")
+        situation_column, situations = "AmbientCondPattern", set(COLD_PATTERNS)
+        nox_situation, scale = "T\u00d8,>12h,1-2km", 3
+    detailed = _rows(paths[f"{family}_detailed"])
+    averages = [row for row in detailed if row["SizeClasse"] == "average" or row["EmConcept"] == "average"]
+    # The concept rows are untouched: 3 crosswalk keys x 2 components x situations x 3 size classes.
+    assert len(detailed) - len(averages) == 3 * 2 * len(situations) * len(fleet.HBEFA_SIZE_CLASSES)
+    assert {(row["SizeClasse"], row["EmConcept"]) for row in averages} == {("average", "average")}
+    by_key = {(row["Technology"], row["Component"], row[situation_column]): float(row["EFA"]) for row in averages}
+    assert set(by_key) == {(technology, component, situation)
+                           for technology in ("petrol (4S)", "Plug-in Hybrid petrol/electric")
+                           for component in ("NOx", "FC_MJ") for situation in situations}
+    assert by_key[("petrol (4S)", "NOx", nox_situation)] == pytest.approx(scale * 0.1)
+    # Union of the two PHEV concepts' sub-segments, (El) once: (0.06 * 0.0 + 0.04 * 0.2) / 0.10.
+    assert by_key[("Plug-in Hybrid petrol/electric", "NOx", nox_situation)] == pytest.approx(scale * 0.08)
+    assert result.report["technology_average_rows"] == len(averages)
+    # The contrib parser (replayed) keeps every key once, and a concept the tables lack now ends at the
+    # technology average instead of the vehicle-category average table.
+    other = (hbefa51.write_cold_tables(hbefa51.convert_cold(_write_cold_export(tmp_path / "c2.csv")), tmp_path / "o2")
+             if family == "warm" else
+             hbefa51.write_warm_tables(hbefa51.convert_warm(_write_export(tmp_path / "w2.csv")), tmp_path / "o2"))
+    index = table_keys.read_table_keys({kind: path for kind, path in {**paths, **other}.items() if kind != "report"})
+    table_keys.check_table_keys(index)
+    rest = next(key[4:] for key in index[f"{family}_detailed"]["lookups"] if key[1] == "petrol (4S)")
+    keys = HbefaKeys("PASSENGER_CAR", "petrol (4S)", "medium", "PC petrol Euro-6d-unknown")
+    assert table_keys.lookup_level(index, family, keys, rest,
+                                   "tryDetailedThenTechnologyAverageThenAverageTable") == "technology_average"
 
 def _rows_of_csv(path: Path) -> list[list[str]]:
     with path.open(newline="", encoding="utf-8") as handle:
