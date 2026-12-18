@@ -167,10 +167,11 @@ def region_page(stage, views, gemeinden, scale, video, residents_ledger=None) ->
     ]
     # "one agent per resident" is only true of a full sample; a sampled run gets the scaled wording
     headline_key = "region.headline_unit" if scale == 1.0 else "region.headline_unit_sampled"
-    excluded = residents_ledger["excluded"] if residents_ledger else 0
+    # the ledger counts persons of the sample; the page names them at full scale, like the headline
+    excluded = round(residents_ledger["excluded"] * scale) if residents_ledger else 0
     page = {"id": "region", "register": "outward", "headline": round(residents_total), "headline_key": headline_key,
-            "map": {"indicator": "US01", **block}, "facts": facts, "video": video,
-            "residents_excluded": excluded, "residents_all": residents_ledger["simulation"] if residents_ledger else None}
+            "map": {"indicator": "US01", **block}, "facts": facts, "video": video, "residents_excluded": excluded,
+            "residents_all": round(residents_ledger["simulation"] * scale) if residents_ledger else None}
     table = pd.DataFrame([{"zone_id": zone, "indicator_id": "US01", "value": value}
                           for zone, value in block["values"].items()])
     table = pd.concat([table, pd.DataFrame([{"zone_id": "study_area", "indicator_id": f["key"], "value": f["value"]}
@@ -178,7 +179,7 @@ def region_page(stage, views, gemeinden, scale, video, residents_ledger=None) ->
     return page, table
 
 
-def per_mode_figures(stage, views, teleported: dict) -> dict:
+def per_mode_figures(stage, views, teleported: dict, gemeinde_ids: list) -> dict:
     """MB13 (mean trip distance by main mode) and MB14 (mean speed by leg mode) of the shown modes, for the
     study area, every settlement type and the reliable municipality cells, rounded once.
 
@@ -186,7 +187,7 @@ def per_mode_figures(stage, views, teleported: dict) -> dict:
     denominators) is returned and logged. ``teleported`` (``{mode: km/h}`` from the run's config) marks the
     modes the simulation moves at a fixed speed: their MB14 is that speed, not a result of the traffic."""
     modes, known = list(views["modes"]), set(views["modes"]) | {"outside", "truck", "other"}
-    figures = {}
+    figures, low_all = {}, set()
     for indicator_id in PER_MODE:
         decimals = views["decimals"][indicator_id]
         rows = stage.long[(stage.long["indicator_id"] == indicator_id) & (stage.long["group_dimension"] == "all")]
@@ -201,16 +202,20 @@ def per_mode_figures(stage, views, teleported: dict) -> dict:
             low |= set(low_zones)
             for zone, value in values.items():
                 gemeinde.setdefault(zone, {})[mode] = round(value, decimals)
-        # a municipality is shown only with a value for every mode (else the row would mix reliable and missing
-        # cells); those left out are counted on the page and logged (low_sample cells, or no trip of a mode)
-        incomplete = sorted(set(gemeinde) - {z for z, row in gemeinde.items() if len(row) == len(modes)})
+        low_all |= low
         gemeinde = {zone: row for zone, row in gemeinde.items() if len(row) == len(modes)}
-        left_out = sorted(low | set(incomplete))
-        LOGGER.info("[atlas] %s per mode: %d municipalities with a value for every mode, %d left out (%d with a "
-                    "low_sample cell, %d without a value of some mode)", indicator_id, len(gemeinde), len(left_out),
-                    len(low), len(incomplete))
         figures[indicator_id] = {"study_area": {m: round(stage.value(indicator_id, m), decimals) for m in modes},
-                                 "rs7": rs7, "gemeinde": gemeinde, "decimals": decimals, "left_out": len(left_out)}
+                                 "rs7": rs7, "gemeinde": gemeinde, "decimals": decimals}
+    # a municipality is shown only with a value of every mode in BOTH tables (else its row would mix reliable and
+    # missing cells); every other municipality is counted by reason (union over the two tables) and logged
+    common = set.intersection(*(set(figures[i]["gemeinde"]) for i in PER_MODE))
+    for indicator_id in PER_MODE:
+        figures[indicator_id]["gemeinde"] = {z: r for z, r in figures[indicator_id]["gemeinde"].items() if z in common}
+    reasons = no_value_reasons(gemeinde_ids, stage, {z: 0.0 for z in common}, sorted(low_all))
+    left_out = _reason_counts(reasons)
+    LOGGER.info("[atlas] MB13/MB14 per mode: %d of %d municipalities with a value of every mode; left out: none %d, "
+                "low %d, missing %d", len(common), len(gemeinde_ids), left_out["none"], left_out["low"],
+                left_out["missing"])
     study = stage.long[(stage.long["indicator_id"] == "MB13") & (stage.long["zone_system"] == "study_area")
                        & (stage.long["zone_id"] == "study_area") & (stage.long["group_dimension"] == "all")]
     other = study[~study["qualifier"].isin(modes)]
@@ -221,7 +226,7 @@ def per_mode_figures(stage, views, teleported: dict) -> dict:
     speed_decimals = views["decimals"]["MB14"]
     fixed = {mode: round(speed, speed_decimals) for mode, speed in sorted(teleported.items()) if mode in modes}
     return {"modes": modes, **figures, "other_trips": other_trips, "shown_trips": shown_trips, "fixed_speed": fixed,
-            "left_out": max(figures[i]["left_out"] for i in PER_MODE)}
+            "left_out": left_out}
 
 
 def eu_su1(stage, views) -> list:
@@ -263,7 +268,7 @@ def travel_page(stage, views, gemeinden, teleported: dict | None = None) -> tupl
             "decimals": decimals,
         }
     present_rs7 = sorted(shares["MB03"]["rs7"])
-    per_mode = per_mode_figures(stage, views, teleported or {})
+    per_mode = per_mode_figures(stage, views, teleported or {}, ids)
     page = {"id": "travel", "register": "outward", "headline": stats["MB01"]["study_area"],
             "modes": modes, "rs7": present_rs7, "shares": shares, "stats": stats, "per_mode": per_mode,
             "eu_su1": eu_su1(stage, views),

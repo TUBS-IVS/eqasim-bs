@@ -258,7 +258,10 @@ def test_a_map_logs_how_many_municipalities_have_no_value(run, caplog):
 
 def test_region_page_scales_the_trip_count_and_sums_every_transit_mode(run):
     stage, views_, gemeinden = run["stage"], run["views"], run["gemeinden"]
-    page, _ = outward.region_page(stage, views_, gemeinden, 2.0, None)
+    page, _ = outward.region_page(stage, views_, gemeinden, 2.0, None,
+                                  {"simulation": 50025, "indicators": 50020, "excluded": 5})
+    # the ledger counts sample persons; the outward note names them at full scale (sample 0.5 here)
+    assert (page["residents_excluded"], page["residents_all"]) == (10, 100050)
     facts = {f["key"]: f["value"] for f in page["facts"]}
     assert facts["region.fact_trips"] == 200000 and facts["region.fact_pt_vkm"] == 1500
     assert facts["region.fact_municipalities"] == 3 and facts["region.fact_districts"] == 3
@@ -417,8 +420,17 @@ def test_the_definitions_ledger_recomputes_every_count_it_explains(run, tmp_path
     # each row says whether the build recomputed its definition or it was read in the code
     assert [(r["key"], r["value"], r["state"], r["checked"]) for r in ledger["car"]] == [
         ("pro.ledger.mb03", 52.5, "defect_scope", "code"), ("pro.ledger.modestats", 52.5, "ok", "code"),
-        ("pro.ledger.simwrapper", None, "missing", "build"), ("pro.ledger.termination", 63.0, "ok", "events"),
+        ("pro.ledger.simwrapper", None, "missing", "build"), ("pro.ledger.termination", 63.0, "ok", "code"),
         ("pro.ledger.mid_rerun", None, "missing", "code")]
+    # hand checks (event recount, bytecode) are named only for the run they were made on
+    assert pages["run"]["evidence"] is None and ledger["sample_size"] == 1.0
+    with_evidence = copy.deepcopy(run["views"])
+    with_evidence["ledger_evidence"] = [{"run_id": fx.RUN_ID, "manifest": "m", "checks": ["termination_events"]}]
+    record = inputs.read_run_record(run["arguments"]["run_record"])
+    manifest = inputs.read_run_manifest(fx.INDICATOR_MANIFEST, run["arguments"]["runs_dir"])
+    page, _ = pro.run_page(run["arguments"]["archive_dir"], run["stage"], record, manifest, with_evidence)
+    assert page["evidence"] == {"manifest": "m", "checks": ["termination_events"]}
+    assert next(r for r in page["ledger"]["car"] if r["key"] == "pro.ledger.termination")["checked"] == "events"
     archive = run["arguments"]["archive_dir"]
     with pytest.raises(ValueError, match="no longer holds"):
         pro.residents_ledger(archive / "matsim_output", run["stage"], {"by_subpopulation": {"residents": {"n_persons": 50020}}})
@@ -467,7 +479,8 @@ def test_travel_page_per_mode_figures_mark_fixed_speeds_and_count_other_modes(ru
     assert per_mode["fixed_speed"] == {"walk": 4.5}
     assert (per_mode["other_trips"], per_mode["shown_trips"]) == (fx.OUTSIDE_TRIPS, 500)
     assert set(per_mode["MB13"]["gemeinde"]) == {fx.A} and set(per_mode["MB13"]["rs7"]) == {"72", "77"}
-    assert per_mode["left_out"] == 1  # B: low_sample cells, counted on the page
+    # every municipality not shown is counted by reason: B low_sample, C without residents
+    assert per_mode["left_out"] == {"none": 1, "low": 1, "missing": 0}
     assert [r["class"] for r in travel["eu_su1"]] == run["views"]["eu_su1_classes"]
     assert next(r for r in travel["eu_su1"] if r["class"] == "individual_motorised")["trips"] == 1980227
     assert (travel["stats"]["MB07"]["study_area"], travel["stats"]["MB09"]["study_area"]) == (17, 30)
@@ -535,6 +548,10 @@ def test_climate_page_is_pending_without_a_stage_and_rounds_the_stage_values_wit
     # the stage reported NOx only: the other CI05 components are named as not yet reported, never shown as zero
     assert emissions["not_reported"] == ["PM2_5", "PM2_5_non_exhaust", "PM_non_exhaust"]
     assert emissions["map"]["map"]["classes"] == {fx.A: 2, fx.B: 0, fx.C: 4}
+    # a summary report without excluded_types is shown as unknown, never as "no type excluded"
+    unknown, _ = climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables,
+                                      {k: v for k, v in report.items() if k != "excluded_types"}, 1.0, "climate-fixture")
+    assert unknown["emissions"]["method"]["excluded_types"] is None
     tables.report["residents_scaled"] = 1.0
     with pytest.raises(ValueError, match="another compute stage"):
         climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables, report, 1.0, "climate-fixture")
@@ -566,22 +583,29 @@ def test_cordon_scales_agents_to_the_full_population_before_comparing_with_the_b
                                                     "1001,ein,5,12,10,-2,-16.7\n", encoding="utf-8")
     result = pro.cordon(tmp_path, _projector(), 5, 0.5)
     assert (result["agents_scaled"], result["target"], result["max_abs_dev"]) == (10, 12, 2)
-    assert result["gates"] == [{"gate": "g1", "entries": 12, "expected": 30, "x": result["gates"][0]["x"],
-                                "y": result["gates"][0]["y"]}] and result["entries_total"] == 12
+    assert [(g["gate"], g["entries"]) for g in result["gates"]] == [("g1", 12)] and result["entries_total"] == 12
     with pytest.raises(ValueError, match="another run"):
         pro.cordon(tmp_path, _projector(), 5, 1.0)
+    # reporting days on: n is the registered stock of external workers, the visitors are that day's agents
+    (folder / "commuter_validation.csv").write_text("ars5,direction,n,n_target,n_scaled,abs_dev,pct_dev,workplace_visitors\n"
+                                                    "1001,ein,5,12,10,-2,-16.7,3\n", encoding="utf-8")
+    stock = pro.cordon(tmp_path, _projector(), 5, 0.5)
+    assert (stock["stock"], stock["agents_scaled"], stock["visitors_scaled"]) == (True, 10, 6)
 
 
 def test_counts_page_shows_bast_cordon_and_the_health_board(run):
     counts = run["pages"]["counts"]
     assert (counts["passes"], counts["n"], counts["without_count"]) == (1, 1, ["Sued (2)"])
     cordon = counts["cordon"]
-    # realized entries of the agents per gate, next to the BA gravity expectation (not agents) of gate_volumes.csv
-    assert [(g["gate"], g["entries"], g["expected"]) for g in cordon["gates"]] == [("gate_0000", 75, 3757),
-                                                                                  ("gate_0004", 25, 5830)]
-    assert (cordon["entries_total"], cordon["mode_pct"], cordon["entry_kinds"]) == (100, {"car": 85.0, "pt": 15.0},
-                                                                                    {"real_origin": 75, "road_gate": 25})
-    assert (cordon["agents_scaled"], cordon["target"], cordon["max_abs_dev"], cordon["origins"]) == (50, 51, 1, 2)
+    # only road-gate points sum per gate (gates.csv keeps the first agent's gate per entry point): rail stations,
+    # real origins and a row without gate_id are counted apart, by kind
+    assert [(g["gate"], g["entries"]) for g in cordon["gates"]] == [("gate_0004", 25)]
+    assert (cordon["entries_total"], cordon["road_gate_entries"], cordon["without_gate_id"]) == (113, 25, 3)
+    assert cordon["not_on_gate"] == {"rail_station": 10, "real_origin": 75, "road_gate": 3}
+    assert cordon["mode_pct"] == {"car": 77.9, "pt": 22.1}
+    assert cordon["entry_kinds"] == {"rail_station": 10, "real_origin": 75, "road_gate": 28}
+    assert (cordon["agents_scaled"], cordon["target"], cordon["max_abs_dev"], cordon["origins"], cordon["stock"]) == \
+        (50, 51, 1, 2, False)
     health = counts["health"]
     assert health["stuck_by_hour"] == {"13": 1, "30": 4} and health["stuck_by_mode"] == {"walk": 3, "pt": 1, "none": 1}
     assert health["stuck_by_link"][0] == {"link": "10", "stuck": 2} and health["stuck_links_total"] == 4

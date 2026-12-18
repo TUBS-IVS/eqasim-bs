@@ -304,7 +304,8 @@ def _write_compare_outputs(output_path: Path) -> None:
     _write_csv(cordon / "gate_volumes.csv", "gate_id,inbound,outbound,n_kreise,gate_x,gate_y\n"
                "gate_0000,3757,4804,165,601000,5791000\ngate_0004,5830,2021,99,604000,5791500\n")
     _write_csv(cordon / "gates.csv", "entry_x,entry_y,entry_kind,direction,mode,n,gate_id\n"
-               "1,1,real_origin,ein,car,60,gate_0000\n1,1,road_gate,ein,car,25,gate_0004\n1,1,real_origin,ein,pt,15,gate_0000\n")
+               "1,1,real_origin,ein,car,60,gate_0000\n604000,5791500,road_gate,ein,car,25,gate_0004\n"
+               "1,1,real_origin,ein,pt,15,gate_0000\n2,2,rail_station,ein,pt,10,gate_0000\n3,3,road_gate,ein,car,3,\n")
     _write_csv(cordon / "commuter_validation.csv", "ars5,direction,n,n_target,n_scaled,abs_dev,pct_dev\n"
                "1001,ein,10,10,10,0,0.0\n1002,ein,40,41,40,-1,-2.4\n")
 

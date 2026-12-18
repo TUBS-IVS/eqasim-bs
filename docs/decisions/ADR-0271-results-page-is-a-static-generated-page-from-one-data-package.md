@@ -121,8 +121,12 @@
   is ADR-0209 B5.
 - **D11 (added 2026-12-18). The definitions ledger says how each definition is known.** One word, several numbers,
   each with what it counts and a mark: "recomputed by the build" (the build stops when the statement no longer
-  holds) or "read in the code on 2026-12-18" (and, for the termination indicator, recounted from the events; recorded
-  in the run manifest of the page build, not re-checked by the builder). Recomputed: residents (persons without a subpopulation in `output_persons`, as `stuck_summary.json`
+  holds) or "read in the code on 2026-12-18". Checks made by hand for one run (the termination indicator recounted from
+  the events, the PopulationCutter and StuckAgentAnalysis bytecode of the run jar) are listed per run in `views.yml
+  ledger_evidence` with the run manifest that records them, and the page names them only when the build is of that
+  run (prod100_cold_20261205: run manifest results-page-prod100-cold-20261205-2026-12-18); for any other run the
+  ledger says only what the build checks (second review round, 2026-12-18). Person counts of the ledger are those
+  of the files (sample); the outward note scales them to the full population. Recomputed: residents (persons without a subpopulation in `output_persons`, as `stuck_summary.json`
   counts them, against the indicator stage's residents with `isOutside` false as well); stuck agents (the
   stuckAndAbort events against the MATSim application's "Stuck Agents" row, which counts distinct links: checked in
   the StuckAgentAnalysis bytecode of the run jar); car shares (MB03, modestats, the SimWrapper export recomputed as
@@ -135,7 +139,8 @@
   `org/eqasim/core/scenario/cutter/population/PopulationCutter$Worker.class` in the run's jar
   `braunschweig_100pct_allfeat_popsim_run.jar`: the activity type is compared with "outside", then `isOutside` is
   put), so the residents with a trip across the area border (86,117 of 1,129,483 on prod100_cold_20261205) are left
-  out of US01, US03, US05, US07 to US10, US12, MB01 to MB18, CI11 to CI13 and the per-resident CI03 and CI05 (all of
+  out of US01, US03, US05, US07 to US10, US12, MB01 to MB18 (MB16, the EU indicator SU.1, included: `eu_umi.su1_rows`
+  reads the residents' person frame), CI11 to CI13 and the per-resident CI03 and CI05 (all of
   them use the resident set of `indicators/compute`; checked in the code). Every outward page that shows such a
   quantity carries a note, the about page and the run page the full list, until the indicator stage is corrected. The
   MATSim "Stuck Agents" label is an upstream defect (StuckAgentAnalysis writes `allStuckLinks.keySet().size()`).
@@ -148,12 +153,15 @@
   block (rows keep the role the validation writes); mode by distance class "nur Modell"; the commute main mode
   against MiD P12_1 "unabhängige Validierung" (no stage reads P12_1, only the analysis; the caption names that a trip
   is compared with a person's usual mode). VerBindungen takes its role from the `reference_role` row of its summary
-  (an unknown value stops the build). The cordon block shows the realized entries of the in-commuter agents per gate
-  (`gates.csv`, scaled by 1 / sample size) beside the BA gravity expectation per gate (`gate_volumes.csv` inbound,
-  input-derived, Kreis-based; gates drawn from real homes, ADR-0261, may differ by design; its outbound column, out-
-  commuters who are not simulated, is not shown) and the agents per origin against the BA target, both at full
-  scale; labelled "Kalibrierziel" because the agents are generated from it (end review 2026-12-18 found the v2 draft
-  had shown the expectation as agents). The about page counts the comparisons per role from the data of the
+  (an unknown value stops the build). The cordon block shows the entries of the in-commuter agents per ROAD gate only
+  (`gates.csv`, kind `road_gate`, one point per gate, scaled by 1 / sample size): the file groups agents by entry point
+  and keeps the first agent's gate per point (`cordon/validation.gate_flows`), so entries at rail stations, at real
+  origins outside and rows without a gate id cannot be put on a gate and are counted apart, by kind. The BA gravity
+  expectation per gate (`gate_volumes.csv`) distributes all in-commuters and is therefore not set against the road-
+  gate entries (honest reduction after two review rounds on the cordon). The agents per origin are set against the
+  BA target at full scale, labelled "Kalibrierziel" because the agents are generated from it; when the file carries
+  `workplace_visitors` (reporting days on), `n` is the registered stock and is labelled so, with the day's visitors
+  beside it (prod100_cold_20261205 has no such column: n are the agents). The about page counts the comparisons per role from the data of the
   modeller pages; model-only figures are listed beside them, not counted, and the cordon counts only with origins.
 - **D13 (added 2026-12-18). Tested in v2** (`tests/test_atlas.py`, the fixture extended): the ledger's three
   recomputations and their refusals, runtime, termination labels and the synthesis metadata, the per-mode figures

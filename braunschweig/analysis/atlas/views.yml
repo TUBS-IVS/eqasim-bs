@@ -119,6 +119,14 @@ climate:
   expected_air: [NOx, PM2_5, PM2_5_non_exhaust, PM_non_exhaust]
   decimals: {CI01: 0, CI03: 1, CI04: 0, CI05: 0, CI05_per_resident: 2, CI06: 2, CI14: 0, CI15: 0, share: 1}
 
+# Checks of the definitions ledger made by hand for ONE run (code read in bytecode, a recount from the events),
+# recorded in a run manifest. The page names them only when the run of the build is that run; for any other run the
+# ledger says only what the build itself checks. Known checks: termination_events, cutter_bytecode, stuck_bytecode.
+ledger_evidence:
+  - run_id: prod100_cold_20261205
+    manifest: results-page-prod100-cold-20261205-2026-12-18
+    checks: [termination_events, cutter_bytecode, stuck_bytecode]
+
 # Modeller pages: rows shown before "and n more" (the full lists are in the page CSVs).
 pro:
   stuck_top_links: 10

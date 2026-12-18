@@ -14,6 +14,8 @@ from braunschweig.analysis.atlas import classes as _classes
 
 VIEWS_FILE = Path(__file__).with_name("views.yml")
 MAX_CLASSES = 5  # the field ramp has five steps (design/tokens.json fieldRamp)
+#: Hand checks a ledger_evidence entry may name (pro.run_page shows them only for the run they were made on).
+LEDGER_CHECKS = {"termination_events", "cutter_bytecode", "stuck_bytecode"}
 
 
 def load(path: Path = VIEWS_FILE) -> dict:
@@ -80,6 +82,10 @@ def validate(views: dict) -> None:
         errors.append("climate: need energy_classes, euro_classes, decimals and expected_air")
     if not (views.get("about") or {}).get("data_sources"):
         errors.append("about: list the data sources (Data Registry ids)")
+    for entry in views.get("ledger_evidence") or []:
+        unknown = set(entry.get("checks") or []) - LEDGER_CHECKS
+        if not entry.get("run_id") or not entry.get("manifest") or not entry.get("checks") or unknown:
+            errors.append(f"ledger_evidence {entry}: need run_id, manifest and checks out of {sorted(LEDGER_CHECKS)}")
     for key in ("stuck_top_links", "cordon_top_gates"):
         value = (views.get("pro") or {}).get(key)
         if not isinstance(value, int) or value < 1:

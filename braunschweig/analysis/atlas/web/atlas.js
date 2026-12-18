@@ -423,7 +423,8 @@
     paper.appendChild(modeBox);
     var fixed = Object.keys(pm.fixed_speed).map(function (m) {
       return t('mode.' + m) + ' ' + num(pm.fixed_speed[m], pm.MB14.decimals) + '\u00a0km/h'; });
-    paper.appendChild(el('div', { class: 'caption', text: tf('travel.per_mode_caption', { other: pm.other_trips, left: pm.left_out }) +
+    paper.appendChild(el('div', { class: 'caption', text: tf('travel.per_mode_caption', { other: pm.other_trips,
+      low: pm.left_out.low, none: pm.left_out.none, missing: pm.left_out.missing }) +
       (fixed.length ? ' ' + tf('travel.fixed_speed', { list: fixed.join(', ') }) : '') }));
     paper.appendChild(el('div', { class: 'caption', text: t('travel.caption') }));
     append(paper, residentsNote());
@@ -806,7 +807,8 @@
       rows[g] = row; bars.appendChild(row);
       later(function () { fill.style.width = (100 * groups[g] / maxV) + '%'; }, 30);
     });
-    paper.appendChild(el('div', { class: 'caption', text: tf(page.ts03.road_types.length === 1 ? 'network.ts03' : 'network.ts03_many',
+    var ts03Key = page.ts03.road_types.length === 0 ? 'network.ts03_none' : page.ts03.road_types.length === 1 ? 'network.ts03' : 'network.ts03_many';
+    paper.appendChild(el('div', { class: 'caption', text: tf(ts03Key,
       { index: num(page.ts03.congestion_index,
       page.ts03.decimals.index), speed: num(page.ts03.speed_kmh, page.ts03.decimals.speed), types: page.ts03.road_types.join(', ') }) }));
     paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('network.missing_title') }),
@@ -1146,7 +1148,8 @@
       paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('climate.caveat_title') }), el('ul', {},
         ['climate.caveat_reference', 'climate.caveat_method', 'climate.caveat_fleet', 'climate.caveat_excluded',
           'climate.caveat_coldstart', 'climate.caveat_coverage'].map(function (k) { return el('li', { text: t(k) }); })
-          .concat([el('li', { text: tf('climate.excluded_types', { types: em.method.excluded_types.join(', ') || '\u2013' }) })]))]));
+          .concat([el('li', { text: em.method.excluded_types === null ? t('climate.excluded_unknown') :
+            tf('climate.excluded_types', { types: em.method.excluded_types.join(', ') || '\u2013' }) })]))]));
     }
     paper.appendChild(el('hr', { class: 'rule' }));
     paper.appendChild(blockHead(t('climate.fleet_label'), 'model'));
@@ -1302,16 +1305,22 @@
       { cells: [t('pro.ledger.residents_sim'), num(r.simulation, 0)] },
       { cells: [t('pro.ledger.residents_ind'), num(r.indicators, 0)] },
       { cls: 'defect', cells: [t('pro.ledger.residents_diff'), num(r.excluded, 0)] }], { numeric: [false, true] }));
-    ledger.appendChild(el('div', { class: 'caption defect-note', text: tf('pro.ledger.residents_defect', { n: r.excluded }) }));
+    var ev = page.evidence;
+    function evidenceText(check) {
+      return ev && ev.checks.indexOf(check) >= 0 ? ' ' + tf('pro.ledger.evidence_' + check, { manifest: ev.manifest }) : '';
+    }
+    ledger.appendChild(el('div', { class: 'caption defect-note', text: tf('pro.ledger.residents_defect', { n: r.excluded }) +
+      evidenceText('cutter_bytecode') + ' ' + tf('pro.ledger.sample_note', { sample: num(led.sample_size, 2) }) }));
     ledger.appendChild(table([t('pro.common.definition'), t('pro.common.value')], [
       { cells: [t('pro.ledger.stuck_events'), num(s.events, 0)] },
       { cells: [t('pro.ledger.stuck_analysis'), num(s.stuck_analysis_last, 0)] },
       { cls: 'defect', cells: [tf('pro.ledger.stuck_matsim', { mobile: s.matsim_mobile_agents }), num(s.matsim_stuck_row, 0)] }],
       { numeric: [false, true] }));
-    ledger.appendChild(el('div', { class: 'caption defect-note', text: tf('pro.ledger.stuck_defect', { links: s.links, persons: s.persons }) }));
+    ledger.appendChild(el('div', { class: 'caption defect-note', text: tf('pro.ledger.stuck_defect', { links: s.links, persons: s.persons }) +
+      evidenceText('stuck_bytecode') }));
     ledger.appendChild(table([t('pro.common.definition'), t('pro.common.car_share')], led.car.map(function (row) {
       return { cls: row.state === 'defect_scope' ? 'defect' : null,
-        cells: [t(row.key) + ' \u00b7 ' + t('pro.ledger.checked_' + row.checked),
+        cells: [t(row.key) + ' \u00b7 ' + tf('pro.ledger.checked_' + row.checked, { manifest: ev ? ev.manifest : '' }),
           row.value === null ? t('pro.ledger.missing') : pct(row.value, 1)] }; }), { numeric: [false, true] }));
     ledger.appendChild(el('div', { class: 'caption', text: t('pro.ledger.car_caption') }));
     grid.appendChild(ledger);
@@ -1621,14 +1630,17 @@
     // cordon: in-commuters per gate, generated to the BA commuter counts (input-derived, a fit)
     var cb = el('div', { class: 'wide' });
     cb.appendChild(blockHead(t('pro.counts.cordon_label'), 'fit'));
-    cb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.cordon_summary', { agents: cordon.entries_total, gates: cordon.n_gates,
+    cb.appendChild(el('div', { class: 'caption', text: tf(cordon.stock ? 'pro.counts.cordon_summary_stock' : 'pro.counts.cordon_summary',
+      { agents: cordon.entries_total, gates: cordon.n_gates, road: cordon.road_gate_entries,
       origins: cordon.origins, model: cordon.agents_scaled, target: cordon.target, dev: cordon.max_abs_dev,
-      sample: num(cordon.sample_size, 2),
+      visitors: cordon.visitors_scaled, sample: num(cordon.sample_size, 2),
       modes: Object.keys(cordon.mode_pct).map(function (m) { return t('mode.' + m) + ' ' + pct(cordon.mode_pct[m], 1); }).join(', '),
       kinds: Object.keys(cordon.entry_kinds).map(function (k) { return t('pro.entry.' + k) + ' ' + num(cordon.entry_kinds[k], 0); }).join(', ') }) }));
-    cb.appendChild(table([t('pro.counts.gate'), t('pro.counts.entries'), t('pro.counts.expected')], cordon.gates.slice(0, cordon.top).map(function (g) {
-      return { cls: g.gate === st.sel ? 'hot' : null, cells: [g.gate, num(g.entries, 0), g.expected === null ? '\u2013' : num(g.expected, 0)] }; }),
-      { numeric: [false, true, true] }));
+    cb.appendChild(table([t('pro.counts.gate'), t('pro.counts.entries')], cordon.gates.slice(0, cordon.top).map(function (g) {
+      return { cls: g.gate === st.sel ? 'hot' : null, cells: [g.gate, num(g.entries, 0)] }; }), { numeric: [false, true] }));
+    cb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.not_on_gate', {
+      kinds: Object.keys(cordon.not_on_gate).map(function (k) { return t('pro.entry.' + k) + ' ' + num(cordon.not_on_gate[k], 0); }).join(', ') || '\u2013',
+      without: cordon.without_gate_id }) }));
     if (cordon.n_gates > cordon.top) { cb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.more_gates', { n: cordon.n_gates - cordon.top }) })); }
     cb.appendChild(el('div', { class: 'caption', text: t('pro.counts.cordon_caption') }));
     grid.appendChild(cb);
@@ -1689,7 +1701,6 @@
     } else {
       var maxIn = Math.max.apply(null, cordon.gates.map(function (g) { return g.entries; }).concat([1]));
       cordon.gates.forEach(function (g) {
-        if (g.x === null) { return; }  // no position without an expectation row (counted in the caption)
         var side = 4 + 22 * Math.sqrt(g.entries / maxIn);
         var q = sv('rect', { class: 'gate' + (g.gate === st.sel ? ' hot' : ''), x: (g.x - side / 2).toFixed(1), y: (g.y - side / 2).toFixed(1),
           width: side.toFixed(1), height: side.toFixed(1) });

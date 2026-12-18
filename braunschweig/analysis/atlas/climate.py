@@ -117,9 +117,12 @@ def emissions_block(climate, stage, views, gemeinde_ids: list, emissions_report:
     }
     summary = emissions_report.get("settings", {})
     tables = emissions_report.get("hbefa_tables", {})
+    if "excluded_types" not in emissions_report:
+        LOGGER.warning("[atlas] climate: the emission summary report names no excluded_types; the page says unknown")
     method = {"computation_method": summary.get("computation_method"),
               "hbefa_case": sorted({str(t.get("case")) for t in tables.values() if t.get("case")}),
-              "excluded_types": list(emissions_report.get("excluded_types", []))}
+              "excluded_types": list(emissions_report["excluded_types"]) if "excluded_types" in emissions_report
+              else None}
     if not method["computation_method"]:
         raise ValueError("the emission summary report names no computation_method; the page must name the method")
     rows += [{"series": f"{t['id']}:{t['qualifier']}", "zone_system": "study_area", "zone_id": "study_area",

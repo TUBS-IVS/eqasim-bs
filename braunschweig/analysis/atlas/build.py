@@ -220,7 +220,7 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         # stage settings some texts name (e.g. the proximity radius of US09), from the indicator report
         "settings": {"proximity_km": round(float(stage.report["settings"]["proximity_threshold_meters"]) / 1000.0, 1),
                      # residents the indicator stage leaves out (ADR-0271 D11), named under every affected figure
-                     "residents_excluded": residents["excluded"]},
+                     "residents_excluded": round(residents["excluded"] * scale)},
         "geo": {"view": {"w": projector.width, "h": projector.height, "metres_per_unit": round(projector.metres_per_unit, 3)},
                 "gemeinden": layer, "kreise": districts, "cities": cities, "basemap": basemap},
         "pages": pages,
@@ -325,6 +325,7 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
         "pro.entry.": sorted(pages["counts"]["cordon"]["entry_kinds"]),
         "pro.status.": sorted(k for k, v in pages["counts"]["health"]["coverage_by_status"].items() if v),
         "pro.ledger.checked_": sorted({r["checked"] for r in pages["run"]["ledger"]["car"]}),
+        "pro.ledger.evidence_": sorted(_views.LEDGER_CHECKS),
         "tech.": sorted({r["technology"] for r in emissions.get("by_technology", [])}),
         "common.flag_": ["none", "low", "missing"],
         "common.no_value_": ["none", "low", "missing"],
