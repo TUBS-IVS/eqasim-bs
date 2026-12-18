@@ -1,0 +1,53 @@
+id: i419-verbindungen-external-destinations-rank-100pct-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: unknown
+  branch: feature/i419-verbindungen-external-destinations
+  notes: 'PRE-REGISTRATION, written before the run. Second ON arm of the VerBindungen external-destination
+    switch: the same Gemeinde draw as the first ON arm (run manifest
+    i419-verbindungen-external-destinations-100pct-2026-12-18), now handed to the workers of each
+    (home cell, Kreis) group by donor commute distance rank
+    (braunschweig.locations.synthesis.external_destinations.rank_by_donor_distance). The rank was added
+    because the first ON arm failed the pre-registered distance-matching follow-up. The commit is filled in
+    when the run has executed.'
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - 'felix: the overlay of the first ON arm (same keys, braunschweig.verbindungen.external_workplaces_by_home
+    true, run list narrowed to braunschweig.locations.synthesis.replacement_education_gravity)'
+  notes: 'random_seed 1234; every other value as in the first ON arm''s manifest.'
+sampling:
+  rate: 1.0
+  scope: ZGB-8 (03101, 03102, 03103, 03151, 03153, 03154, 03157, 03158)
+  notes: Same persons, homes and BA Kreis assignment as the first ON arm (copy of the same state-E cache).
+pipeline:
+  targets:
+  - braunschweig.locations.synthesis.replacement_education_gravity
+  notes: 'No MATSim, no population output. OFF arm = the same state-E output as for the first ON arm.'
+classification:
+- ab_test
+status:
+  execution: unknown
+  notes: Not yet executed (pre-registration).
+source: unknown
+
+validation:
+- metric: 'PRIMARY and GUARDS 1-4: exactly the definitions, reference (BA 2025 Gemeinde table, sha256 in
+    the first ON arm''s manifest) and script (compare.py in that manifest''s artifact folder) of run
+    manifest i419-verbindungen-external-destinations-100pct-2026-12-18.'
+  reference: 'BA Beschäftigungsstatistik, Auspendler Gemeinden, Juni 2025 (see the first ON arm''s manifest).'
+  result: 'PRE-REGISTERED: the bounds of the first ON arm''s manifest, unchanged.'
+  artifact: unknown
+  notes: The draw is unchanged, so the Gemeinde shares should match the first ON arm up to sampling; a
+    marked loss against it would point to a defect.
+- metric: 'DISTANCE MATCHING: the follow-up of the first ON arm''s manifest (Spearman of donor vs assigned
+    distance, median |assigned - donor|, script distance_check.py), same OFF arm.'
+  reference: none (internal consistency with the survey donors).
+  result: 'PRE-REGISTERED: the same ASSUMPTION-grade bounds as there (Spearman drop at most 0.05, median
+    deviation ratio at most 1.10).'
+  artifact: unknown
+  notes: The rank works inside a (home cell, Kreis) group only; it cannot reorder workers across Kreise,
+    which the BA Kreis assignment fixes in both arms.
+
+issues:
+- '#419'
