@@ -800,10 +800,18 @@ def main(argv=None) -> int:
         LOG.error("--stall-seconds must exceed %d s (a selection dialog may take that long to load).",
                   DIALOG_LOAD_SECONDS)
         invalid += 1
-    if not args.dry_run and not args.overwrite:
-        for _, recipe in recipes:
-            if isinstance(recipe, dict) and (args.out_dir / f"{recipe.get('name')}.csv").exists():
-                LOG.error("%s.csv exists in the output folder (use --overwrite).", recipe["name"])
+    for _, recipe in recipes:
+        if args.dry_run or not isinstance(recipe, dict):
+            continue
+        csv = args.out_dir / f"{recipe.get('name')}.csv"
+        if csv.exists() and not args.overwrite:
+            LOG.error("%s exists in the output folder (use --overwrite).", csv.name)
+            invalid += 1
+        # Left by a run that was killed (watchdog, Ctrl+C) after setting the old export aside:
+        # a new set-aside would overwrite it, so a person decides first.
+        for leftover in (csv.with_name(csv.name + ".previous"), csv.with_name(csv.stem + ".query.json.previous")):
+            if leftover.exists():
+                LOG.error("%s is left from an aborted run: restore it or delete it, then rerun.", leftover.name)
                 invalid += 1
     if invalid:
         LOG.error("%d problems in %d recipes; nothing was run.", invalid, len(recipes))
@@ -822,7 +830,7 @@ def main(argv=None) -> int:
     for path, recipe in recipes:
         target = (args.out_dir / f"{recipe['name']}.csv").resolve()
         LOG.info("%s -> %s", path.name, target.name)
-        previous = []
+        previous, exporting, done = [], False, False
         try:
             inputs = fill_form(client, recipe, args.stall_seconds)
             LOG.info("  query inputs verified (%d pollutants, years %s, emcat %s)",
@@ -833,12 +841,13 @@ def main(argv=None) -> int:
             # --overwrite: set the old export aside only now (a failed form leaves it untouched),
             # and restore it below if the new one does not arrive.
             previous = _set_aside(target)
+            exporting = True
             info = run_and_export(client, recipe, target, args.timeout, args.stall_seconds)
             meta = export_metadata(path, recipe, inputs, info, target)
             target.with_suffix(".query.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
-            for aside in previous:
-                aside.unlink()
-            previous = []
+            done = True
+            while previous:
+                previous.pop().unlink(missing_ok=True)
             LOG.info("  wrote %s (%d bytes)", target.name, info["bytes"])
         except AutoclickError as exc:
             failures += 1
@@ -851,6 +860,8 @@ def main(argv=None) -> int:
             break
         finally:
             disarm_watchdog()
+            if exporting and not done and not previous:
+                _discard_partial(target)  # with an old export set aside, _restore replaces it
             _restore(previous, target)
     LOG.info("%d of %d recipes done", len(recipes) - failures, len(recipes))
     return 1 if failures else 0
@@ -869,13 +880,27 @@ def _set_aside(target: Path) -> list[Path]:
     return moved
 
 
+def _discard_partial(target: Path) -> None:
+    """Delete what a failed export of this run wrote, so no consumer takes it for a finished one
+    (the run checked beforehand that no file of that name existed)."""
+    if target.exists():
+        try:
+            target.unlink()
+            LOG.warning("  incomplete export %s deleted", target.name)
+        except OSError as exc:  # e.g. the client still holds the file open
+            LOG.error("  incomplete export %s could not be deleted (%s): delete it by hand", target.name, exc)
+
+
 def _restore(moved: list[Path], target: Path) -> None:
-    """Put a set-aside export back after a failed run, replacing any partial new file."""
+    """Put a set-aside export back after a failed run; a file that cannot be moved is reported
+    and left as *.previous (the next run refuses to start until a person has decided)."""
     for aside in moved:
         original = aside.with_name(aside.name.removesuffix(".previous"))
-        aside.replace(original)
-    if moved:
-        LOG.warning("  old export restored: %s", target.name)
+        try:
+            aside.replace(original)
+            LOG.warning("  old export restored: %s", original.name)
+        except OSError as exc:
+            LOG.error("  could not restore %s (%s): it is still %s", original.name, exc, aside.name)
 
 
 if __name__ == "__main__":

@@ -152,3 +152,15 @@ def test_overwritten_export_comes_back_when_the_new_one_fails(tool, tmp_path):
     assert target.read_text(encoding="utf-8") == "old csv"
     assert target.with_suffix(".query.json").read_text(encoding="utf-8") == "old json"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["x.csv", "x.query.json"]
+
+
+def test_leftover_of_an_aborted_overwrite_blocks_the_next_run(tool, tmp_path):
+    # A watchdog exit skips the restore; a new set-aside would then overwrite the real old export.
+    path = TOOL_DIR / "recipes" / "hbefa51_2024_cold_vehcat.yml"
+    (tmp_path / "hbefa51_2024_cold_vehcat.csv.previous").write_text("old", encoding="utf-8")
+    assert tool.main([str(path), "--check", "--out-dir", str(tmp_path), "--overwrite"]) == 2
+
+
+def test_failed_restore_is_reported_not_raised(tool, tmp_path):
+    missing = tmp_path / "gone.csv.previous"  # e.g. the file is locked or already removed
+    tool._restore([missing], tmp_path / "gone.csv")  # must not raise out of main's finally

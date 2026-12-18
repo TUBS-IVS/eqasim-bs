@@ -57,6 +57,8 @@ commit or pass them on (Data Registry `hbefa_emission_factors`, licensing).
 - Result windows of earlier queries float over the form and catch clicks: they are minimised
   before each step. Only the window of the query just exported is closed by the tool.
 - `--overwrite` sets the old CSV and `.query.json` aside as `*.previous` once the form is verified
-  and puts them back if the new export fails.
+  and puts them back if the new export fails; a failed export without an old one is deleted. A run
+  killed by the watchdog cannot restore: it leaves `*.previous`, and the next run refuses to start
+  until a person has restored or deleted it.
 - A UIA call can block without a timeout; `--stall-seconds` ends such a run with a stack dump that
   names the step (a first batch run hung after one recipe with no clue where).
