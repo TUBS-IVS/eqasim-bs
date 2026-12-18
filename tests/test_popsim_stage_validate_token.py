@@ -172,13 +172,14 @@ _SETTINGS = Path(__file__).resolve().parent / "data" / "popsim_validate_token" /
 
 
 def _context(data_path=_DATA_ROOT, popsimprep_dir="environments/populationsim",
-             settings_path=_SETTINGS, school_age=True, own_work="on", source="mid"):
+             settings_path=_SETTINGS, school_age=True, own_work="on", source="mid", own_work_split=False):
     """The keys ``validate()`` reads: the project dir, ``data_path``, the settings file and the role
     mix table of the student education role split (ADR-0228)."""
     values = {stage.KEY_POPSIMPREP: str(popsimprep_dir), "data_path": str(data_path),
               stage.KEY_SCHOOL_AGE: school_age,
               stage.KEY_SOURCE: source,
               stage.KEY_OWN_WORK_BY_STATUS_CONTROL: own_work,
+              stage.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT: own_work_split,
               stage.KEY_SETTINGS: str(settings_path),
               stage.KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH}
     return SimpleNamespace(config=lambda key: values[key])
@@ -614,7 +615,8 @@ def data_copy(tmp_path):
     """
     for relpath in [*_registry_target_relpaths(), *stage._COMMITTED_DATA_FILES,
                     stage.school_age.RELATIVE_PATH,
-                    stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH]:
+                    stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH,
+                    stage.OWN_WORK_WEEKDAY_FACTORS_RELPATH]:
         destination = tmp_path / relpath
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(_DATA_ROOT / relpath, destination)
@@ -633,6 +635,23 @@ def test_own_work_target_digest_only_for_active_mid_control(data_copy):
     assert table not in stage.validate(_context(data_copy, source="entd"))["files"]
     with pytest.raises(RuntimeError, match="own_work_by_status"):
         stage.validate(_context(data_copy))
+
+
+def test_own_work_weekday_factor_digest_only_while_the_split_is_used(data_copy):
+    """#419 rule b: the factor table enters the token only with the own-work control on AND the
+    split on; with the split off the token is the one of the unsplit entry."""
+    table = stage.OWN_WORK_WEEKDAY_FACTORS_RELPATH
+    target = data_copy / table
+    plain = stage.validate(_context(data_copy))["files"]
+    split = stage.validate(_context(data_copy, own_work_split=True))["files"]
+    assert table not in plain and split == {**plain, table: split[table]}
+    assert table not in stage.validate(_context(data_copy, own_work="off", own_work_split=True))["files"]
+    target.write_bytes(target.read_bytes() + b"# changed\n")
+    assert stage.validate(_context(data_copy, own_work_split=True))["files"][table] != split[table]
+    target.unlink()
+    assert stage.validate(_context(data_copy))["files"] == plain
+    with pytest.raises(RuntimeError, match="own_work_weekday_loss_split"):
+        stage.validate(_context(data_copy, own_work_split=True))
 
 
 def test_school_age_table_is_required_only_by_the_enabled_control(data_copy):

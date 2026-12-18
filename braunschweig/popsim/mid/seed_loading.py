@@ -51,7 +51,8 @@ from braunschweig.popsim.kreis_attribute_control import REGISTRY as KREIS_CONTRO
 # Whether the active entries carry the role variant of the 18-to-29 student education entry
 # (ADR-0228): the seed labels its non-students by role exactly when the controls do.
 from braunschweig.popsim.kreis_attribute_control import (
-    student_education_role_split as _role_split_of_entries)
+    student_education_role_split as _role_split_of_entries,
+    own_work_main_weekday_split as _own_work_weekday_split_of_entries)
 
 from .csv_format import detect_csv_separator
 from .donor import load_mid_wege
@@ -632,6 +633,7 @@ def _derive_work_universe_seed_columns(
     *,
     active_kreis_entry_names: set[str],
     exclude_rbw_legs: bool,
+    own_work_weekday_split: bool = False,
 ) -> pd.DataFrame:
     """Derive the broad work seed before the own-workplace subset on both seed paths."""
     if active_kreis_entry_names & _WORK_BY_EMPLOYMENT_ENTRY_NAMES:
@@ -641,7 +643,8 @@ def _derive_work_universe_seed_columns(
     if "own_work_by_status" in active_kreis_entry_names:
         persons = derive_own_work_by_status_seed(
             persons, wege, exclude_rbw_legs=exclude_rbw_legs,
-            household_id=columns.person_household_id, person_id=columns.person_id)
+            household_id=columns.person_household_id, person_id=columns.person_id,
+            main_weekday_split=own_work_weekday_split)
     return persons
 
 
@@ -662,6 +665,7 @@ def _derive_participation_seed_columns(
     time_imputation_mode: str | None = None,
     mid_day_placement: str | None = None,
     student_education_role_split: bool = False,
+    own_work_weekday_split: bool = False,
 ) -> pd.DataFrame:
     """Derive the participation seed columns for ``load_mid_seed``.
 
@@ -736,7 +740,7 @@ def _derive_participation_seed_columns(
                 w_zweck_10_as_leisure=w_zweck_10_as_leisure)
         persons = _derive_work_universe_seed_columns(
             persons, wege, columns, active_kreis_entry_names=active_kreis_entry_names,
-            exclude_rbw_legs=exclude_rbw_legs)
+            exclude_rbw_legs=exclude_rbw_legs, own_work_weekday_split=own_work_weekday_split)
         # The class of the day at the own workplace (issue #709, ADR-0219), on the legs the trip
         # build keeps: education_flag_drop_leading_arrive_home_leg carries the trip build's
         # drop_leading_arrive_home_leg value (see the docstring), whatever its name says.
@@ -861,6 +865,7 @@ def _derive_projected_participation_seed_columns(
     time_imputation_mode: str | None = None,
     mid_day_placement: str | None = None,
     student_education_role_split: bool = False,
+    own_work_weekday_split: bool = False,
 ) -> pd.DataFrame:
     """Derive the participation seed columns for ``project_completed_seed``.
 
@@ -938,7 +943,7 @@ def _derive_projected_participation_seed_columns(
                 w_zweck_10_as_leisure=w_zweck_10_as_leisure)
         persons = _derive_work_universe_seed_columns(
             persons, wege, columns, active_kreis_entry_names=active_kreis_entry_names,
-            exclude_rbw_legs=exclude_rbw_legs)
+            exclude_rbw_legs=exclude_rbw_legs, own_work_weekday_split=own_work_weekday_split)
         # The class of the day at the own workplace (issue #709, ADR-0219), on the legs the trip
         # build keeps: education_flag_drop_leading_arrive_home_leg carries the trip build's
         # drop_leading_arrive_home_leg value (see the docstring), whatever its name says.
@@ -1176,6 +1181,7 @@ def load_mid_seed(
         time_imputation_mode=time_imputation_mode,
         mid_day_placement=mid_day_placement,
         student_education_role_split=_role_split_of_entries(effective_kreis_entries),
+        own_work_weekday_split=_own_work_weekday_split_of_entries(effective_kreis_entries),
     )
     households = _join_hh_type5_column(households, persons, columns)
     _hh_extra, _person_extra = _split_kreis_entries_by_level(effective_kreis_entries)
@@ -1371,6 +1377,7 @@ def project_completed_seed(
         time_imputation_mode=time_imputation_mode,
         mid_day_placement=mid_day_placement,
         student_education_role_split=_role_split_of_entries(effective_kreis_entries),
+        own_work_weekday_split=_own_work_weekday_split_of_entries(effective_kreis_entries),
     )
 
     households = _join_hh_type5_column(households, persons, columns)

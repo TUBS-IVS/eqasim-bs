@@ -672,6 +672,34 @@ STUDENT_EDUCATION_18_29_ROLE_ENTRY = replace(
 )
 
 
+# The weekday variant of the own-workplace entry (#419, rule b): full-time and part-time
+# visitors and non-visitors are split into Tue-Thu ("core") and Mon/Fri ("edge") diaries, as
+# marginal workers already are. The first two slots carry the unsplit full-time and part-time
+# totals of the target CSV (same five share columns) until split_main_weekdays runs per batch,
+# exactly like marginal_core_own carries the unsplit marginal total. Not in REGISTRY:
+# source_resolution.active_kreis_entries substitutes it while
+# braunschweig.population.popsim.own_work_weekday_loss_split is on.
+OWN_WORK_MAIN_WEEKDAY_CATEGORIES = (
+    "full_time_core_own", "part_time_core_own", "marginal_core_own", "apprentice_own", "other",
+    "marginal_edge_own", "marginal_core_other", "marginal_edge_other",
+    "full_time_edge_own", "full_time_core_other", "full_time_edge_other",
+    "part_time_edge_own", "part_time_core_other", "part_time_edge_other",
+)
+#: Recipient employment status -> label stem of the two split main statuses, in slot order.
+OWN_WORK_MAIN_WEEKDAY_STEMS = {"vollzeit": "full_time", "teilzeit": "part_time"}
+OWN_WORK_MAIN_WEEKDAY_ENTRY = replace(
+    next(entry for entry in REGISTRY if entry.name == "own_work_by_status"),
+    categories=tuple((k, f"== '{k}'") for k in OWN_WORK_MAIN_WEEKDAY_CATEGORIES),
+)
+
+
+def own_work_main_weekday_split(entries: Sequence[KreisAttributeControl]) -> bool:
+    """True when the active ``entries`` carry the weekday variant of the own-workplace entry."""
+    return any(entry.name == "own_work_by_status"
+               and tuple(label for label, _ in entry.categories) == OWN_WORK_MAIN_WEEKDAY_CATEGORIES
+               for entry in entries)
+
+
 def is_student_education_role_entry(entry: KreisAttributeControl) -> bool:
     """True when ``entry`` is the 18-to-29 student education entry with the role categories."""
     return (entry.name == STUDENT_EDUCATION_18_29
@@ -772,8 +800,9 @@ def attribute_kreis_count_table(
             raise ValueError(f"attribute_kreis_count_table[{ctl.name}]: Kreis {key} absent from the target frame.")
         counts = _largest_remainder(shares.loc[key, cols].to_numpy(dtype=float), round_count(hh_total))
         if ctl.name == "own_work_by_status":
-            # Reserve the three derived fields. The core slot carries the unsplit
-            # marginal total until split_marginal_weekdays runs in each batch.
-            counts = [*counts, 0, 0, 0]
+            # Reserve the derived fields. The core slots carry the unsplit totals until
+            # split_marginal_weekdays (and split_main_weekdays for the weekday variant) runs
+            # in each batch.
+            counts = [*counts, *[0] * (len(out_cols) - len(counts))]
         out.append({"ARS_kreis": key, **dict(zip(out_cols, counts))})
     return pd.DataFrame(out)

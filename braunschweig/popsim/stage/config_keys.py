@@ -638,6 +638,20 @@ KEY_STUDENT_SEASON_TICKET_CONTROL = "braunschweig.population.popsim.student_seas
 # is on; false is byte-identical to the entries of ADR-0211.
 KEY_STUDENT_EDUCATION_ROLE_SPLIT = "braunschweig.population.popsim.student_education_role_split"
 DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT = True
+# Own-workplace targets split by diary weekday (#419, rule b; Feature Registry
+# participation_universe_controls). The own-visit targets are SrV rates of the finished Tue-Thu
+# day; PopulationSim applies them to Mon-Fri diaries before the home-office replacement days. With
+# the split on, full-time and part-time visitors and non-visitors get Tue-Thu and Mon/Fri cells
+# (as marginal workers do): Tue-Thu visits are raised by the measured replacement loss, Mon/Fri
+# visits keep the measured level of the comparison run, and employed_work moves with the change.
+# The two factors per status come from OWN_WORK_WEEKDAY_FACTORS_RELPATH (header: measurement
+# script, archive, universe). Read only while own_work_by_status_kreis_control is "on"; false is
+# byte-identical to the unsplit entry. Default true (project rule: new features default on);
+# configs/base_bs.yml sets it false explicitly, so production is unchanged.
+KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT = "braunschweig.population.popsim.own_work_weekday_loss_split"
+DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT = True
+#: The factor table of KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT, relative to data_path.
+OWN_WORK_WEEKDAY_FACTORS_RELPATH = "braunschweig/targets/own_work_weekday_loss_factors.csv"
 # The role mix of the non-students aged 18 to 29 per Kreis (columns ars5, apprentice_share, pupil_share),
 # relative to data_path. ASSUMPTION: the counts of apprentices and pupils are held at the level of the run
 # recorded in the table's header (data record docs/registry/data/education_role_mix.yml). Read while the role

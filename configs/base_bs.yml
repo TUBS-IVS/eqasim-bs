@@ -441,6 +441,12 @@ config:
   # Research only. The 100% comparison improved part-time arrivals but reduced arrivals
   # for apprentices and marginally employed residents. See own-work-by-status-100pct-2026-12-15.
   braunschweig.population.popsim.own_work_by_status_kreis_control: "off"
+  # Weekday split of the own-workplace targets (#419 rule b): Tue-Thu diaries get the SrV rate
+  # grossed up by the measured home-office replacement loss, Mon/Fri diaries keep their measured
+  # level, employed_work moves with them. Read only while the control above is "on". Default on
+  # in the stage (new-feature rule); explicitly off here so production is unchanged. Factors and
+  # their provenance: eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors.csv.
+  braunschweig.population.popsim.own_work_weekday_loss_split: false
   # Work-time class per home district (issue #709, shift days, ADR-0219): early / late /
   # evening / other over the persons 14+, target = the work control's work share x the SrV class
   # share by home district (school-corrected weight), shrunk towards the region; meant to run

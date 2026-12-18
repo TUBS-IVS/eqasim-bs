@@ -366,6 +366,18 @@ _FOLLOW_TOLERANCE_PERSONS = 1e-6
 OWN_WORK_COLUMNS = tuple(f"own_work_by_status_{label}_{folders.GEO_KREIS}"
                          for label in kac.OWN_WORK_BY_STATUS_CATEGORIES)
 _UNSPLIT_OWN_COLUMNS = OWN_WORK_COLUMNS[:len(kac.OWN_WORK_TARGETS)]
+#: KREIS columns of the weekday variant (#419 rule b); same slot order as OWN_WORK_COLUMNS for
+#: the first eight fields, six more for the split full-time and part-time cells.
+OWN_WORK_MAIN_WEEKDAY_COLUMNS = tuple(f"own_work_by_status_{label}_{folders.GEO_KREIS}"
+                                      for label in kac.OWN_WORK_MAIN_WEEKDAY_CATEGORIES)
+#: Fixed admissible range of a weekday factor, set before the factors were measured. A factor
+#: outside it means the measurement or the table is broken, not a plausible correction.
+OWN_WORK_WEEKDAY_FACTOR_RANGE = (0.9, 1.1)
+
+
+def own_work_columns(frame: pd.DataFrame) -> tuple[str, ...]:
+    """The own-workplace KREIS columns of ``frame``: the weekday variant if present, else the base."""
+    return OWN_WORK_MAIN_WEEKDAY_COLUMNS if OWN_WORK_MAIN_WEEKDAY_COLUMNS[0] in frame else OWN_WORK_COLUMNS
 
 
 def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
@@ -376,10 +388,11 @@ def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.D
     """
     geo = folders.GEO_KREIS
     work = f"work_by_employment_employed_work_{geo}"
-    if not any(c in before or c in after for c in _UNSPLIT_OWN_COLUMNS):
+    unsplit = own_work_columns(before)[:len(kac.OWN_WORK_TARGETS)]
+    if not any(c in before or c in after for c in unsplit):
         return after
     margins = [work, *(f"employment_status_{status}_{geo}" for status in kac.OWN_WORK_LABEL_BY_STATUS)]
-    required = [geo, *margins, *_UNSPLIT_OWN_COLUMNS]
+    required = [geo, *margins, *unsplit]
     missing = [c for c in required if c not in before or c not in after]
     if missing:
         raise ValueError(f"own_work_by_status needs the KREIS columns {missing}")
@@ -400,7 +413,7 @@ def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.D
 
     original = before[margins].to_numpy(dtype=float)
     reconciled = after[margins].to_numpy(dtype=float)
-    result = before[list(_UNSPLIT_OWN_COLUMNS)].to_numpy(dtype=float, copy=True)
+    result = before[list(unsplit)].to_numpy(dtype=float, copy=True)
     for i, kreis in enumerate(after[geo]):
         check(kreis, original[i], result[i])
         old_work, new_work = original[i, 0], reconciled[i, 0]
@@ -412,7 +425,7 @@ def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.D
             result[i, -1] = total - result[i, :-1].sum()
         check(kreis, reconciled[i], result[i])
     out = after.copy()
-    out[list(_UNSPLIT_OWN_COLUMNS)] = result
+    out[list(unsplit)] = result
     return out
 
 
@@ -426,7 +439,7 @@ def split_marginal_weekdays(kreis: pd.DataFrame, eligible_labels: pd.Series) -> 
     if marginal.empty:
         raise ValueError("own_work_by_status: no eligible marginal diaries")
     core = marginal.str.startswith("marginal_core_").mean()
-    _, _, core_own, _, other, edge_own, core_other, edge_other = OWN_WORK_COLUMNS
+    _, _, core_own, _, other, edge_own, core_other, edge_other = own_work_columns(kreis)[:8]
     if not kreis[[edge_own, core_other, edge_other]].eq(0).all().all():
         raise ValueError("own_work_by_status: expected unsplit marginal totals")
     visits = kreis[core_own].copy()
@@ -439,6 +452,102 @@ def split_marginal_weekdays(kreis: pd.DataFrame, eligible_labels: pd.Series) -> 
     kreis[core_other] = core * non_visits
     kreis[edge_other] = non_visits - kreis[core_other]
     kreis[other] = kreis[other] - non_visits
+
+
+def validate_own_work_weekday_factors(factors: dict) -> dict[str, tuple[float, float]]:
+    """``{employment status: (tue_thu factor, mon_fri factor)}`` for both split main statuses.
+
+    A missing status, a missing or non-finite value, or a value outside
+    :data:`OWN_WORK_WEEKDAY_FACTOR_RANGE` raises: no default factor exists.
+    """
+    low, high = OWN_WORK_WEEKDAY_FACTOR_RANGE
+    out = {}
+    for status in kac.OWN_WORK_MAIN_WEEKDAY_STEMS:
+        if status not in factors:
+            raise ValueError(f"own-work weekday factors: no factors for employment status {status!r}")
+        pair = tuple(float(x) for x in factors[status])
+        if len(pair) != 2 or not all(math.isfinite(x) and low <= x <= high for x in pair):
+            raise ValueError(f"own-work weekday factors for {status!r} must be two finite values in "
+                             f"[{low}, {high}], got {factors[status]!r}")
+        out[status] = pair
+    if set(factors) - set(out):
+        raise ValueError(f"own-work weekday factors: unexpected statuses {sorted(set(factors) - set(out))}")
+    return out
+
+
+def read_own_work_weekday_factors(path) -> dict[str, tuple[float, float]]:
+    """Read the committed weekday factor table (columns ``employment_status``, ``factor_tue_thu``,
+    ``factor_mon_fri``; ``#`` header lines name the measurement) and check it."""
+    from pathlib import Path
+
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"own-work weekday factor table not found: {path}")
+    table = pd.read_csv(path, comment="#")
+    required = ["employment_status", "factor_tue_thu", "factor_mon_fri"]
+    if missing := [c for c in required if c not in table]:
+        raise ValueError(f"own-work weekday factor table {path}: missing columns {missing}")
+    if table.employment_status.duplicated().any():
+        raise ValueError(f"own-work weekday factor table {path}: duplicate employment status")
+    factors = {row.employment_status: (row.factor_tue_thu, row.factor_mon_fri) for row in table.itertuples()}
+    return validate_own_work_weekday_factors(factors)
+
+
+def split_main_weekdays(kreis: pd.DataFrame, eligible_labels: pd.Series,
+                        factors: dict[str, tuple[float, float]]) -> dict:
+    """Split reconciled full-time and part-time own totals by diary weekday, in place (#419 rule b).
+
+    PopulationSim's own-workplace targets are SrV rates of the FINISHED Tue-Thu day, but they
+    act on assigned Mon-Fri diaries before the home-office replacement days. Per status, with
+    ``c`` the Tue-Thu share of the eligible seed diaries (the seed calendar, as for marginal
+    workers), ``own`` the reconciled own-visit count and ``N`` the status margin of a Kreis part:
+
+    - Tue-Thu visitors = ``c * own * f_tue_thu``, Mon/Fri visitors = ``(1 - c) * own * f_mon_fri``;
+    - the non-visitors of each weekday group fill its calendar share ``c * N`` / ``(1 - c) * N``,
+      so the solver cannot meet a cell by moving its denominator;
+    - the remainder ``other`` gives up the status's non-visitors (they now have their own cells);
+    - ``employed_work`` changes by the change of the own-visit count and ``employed_nowork`` by
+      the opposite, so the common reconciliation of the four own targets with the broad work
+      target cannot undo the correction. Business-only work days keep their count.
+
+    Returns the change of the own-visit count per status (summed over Kreis parts) for the
+    run report. Raises on an infeasible partition, never clips a material deficit.
+    """
+    geo = folders.GEO_KREIS
+    if OWN_WORK_MAIN_WEEKDAY_COLUMNS[0] not in kreis:
+        raise ValueError("own_work_by_status: weekday split needs the weekday variant columns")
+    other = OWN_WORK_MAIN_WEEKDAY_COLUMNS[4]
+    work = f"work_by_employment_employed_work_{geo}"
+    nowork = f"work_by_employment_employed_nowork_{geo}"
+    tol = _FOLLOW_TOLERANCE_PERSONS
+    changes = {}
+    for status, stem in kac.OWN_WORK_MAIN_WEEKDAY_STEMS.items():
+        labels = eligible_labels[eligible_labels.str.startswith(f"{stem}_")]
+        if labels.empty:
+            raise ValueError(f"own_work_by_status: no eligible {stem} diaries for the weekday split")
+        core = labels.str.startswith(f"{stem}_core_").mean()
+        col = {k: f"own_work_by_status_{stem}_{k}_{geo}" for k in ("core_own", "edge_own", "core_other", "edge_other")}
+        if not kreis[[col["edge_own"], col["core_other"], col["edge_other"]]].eq(0).all().all():
+            raise ValueError(f"own_work_by_status: expected unsplit {stem} totals")
+        f_core, f_edge = factors[status]
+        own = kreis[col["core_own"]].astype(float)
+        margin = kreis[f"employment_status_{status}_{geo}"].astype(float)
+        new_core, new_edge = core * own * f_core, (1 - core) * own * f_edge
+        core_other, edge_other = core * margin - new_core, (1 - core) * margin - new_edge
+        remainder = kreis[other] - (margin - own)
+        delta = new_core + new_edge - own
+        no_work = kreis[nowork] - delta
+        if ((core_other < -tol) | (edge_other < -tol) | (remainder < -tol) | (no_work < -tol)).any():
+            raise ValueError(f"own_work_by_status: infeasible {stem} weekday partition with factors "
+                             f"{(f_core, f_edge)} and Tue-Thu share {core:.4f}")
+        kreis[col["core_own"]], kreis[col["edge_own"]] = new_core, new_edge
+        kreis[col["core_other"]], kreis[col["edge_other"]] = core_other.clip(lower=0), edge_other.clip(lower=0)
+        kreis[other] = remainder.clip(lower=0)
+        kreis[work] = kreis[work] + delta
+        kreis[nowork] = no_work.clip(lower=0)
+        changes[f"{stem}_own_change_persons"] = float(delta.sum())
+        changes[f"{stem}_own_before_persons"] = float(own.sum())
+    return changes
 
 
 def follow_work_level_with_work_time_classes(

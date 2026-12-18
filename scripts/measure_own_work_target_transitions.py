@@ -346,6 +346,55 @@ def rules(srv: dict, model: dict, variant: str = "school_corrected") -> pd.DataF
     return pd.DataFrame(out)
 
 
+FACTOR_STATUSES = {"vollzeit": "full_time", "teilzeit": "part_time"}
+
+
+def weekday_factors(srv: dict, model: dict, variant: str = "school_corrected") -> pd.DataFrame:
+    """The two factors of rule b per split main status, with every input they are built from.
+
+    factor_tue_thu = (s / (1 - rho_tt)) / t   Tue-Thu diaries: SrV share grossed up by the
+                                               measured replacement loss of their own visits
+    factor_mon_fri = e / t                    Mon/Fri diaries keep their measured level
+                                               (ASSUMPTION: no regional Mon/Fri reference)
+
+    s: SrV own share among the present, Tue-Thu (``variant`` weighting); rho_tt: own visits of
+    present persons lost to an executed replacement, 44 SrV municipalities, Tue-Thu diaries;
+    t: assigned-diary own share, all eight districts, Mon-Fri, all persons (PopulationSim
+    universe of the unsplit target); e: the same for Mon/Fri diaries only. Raises when an input
+    is not released.
+    """
+    frame = rules(srv, model, variant).set_index("group")
+    rows = {(r["universe"], r["group"]): r for r in model["rows"]}
+    out = []
+    for status, group in FACTOR_STATUSES.items():
+        r = frame.loc[group]
+        edge = _share(rows[("kreise8_mon_fri_without_tue_thu", group)], "shares_all", "pre_own", "n")
+        inputs = dict(srv_own_present_tue_thu=r.srv_present, replacement_loss_tue_thu=r.rho_tt,
+                      diary_own_mon_fri=r.t, diary_own_mon_fri_only=edge)
+        if any(v is None or not np.isfinite(v) for v in inputs.values()):
+            raise ValueError(f"weekday factors: unreleased or missing input for {group}: {inputs}")
+        out.append(dict(employment_status=status,
+                        factor_tue_thu=inputs["srv_own_present_tue_thu"]
+                        / (1 - inputs["replacement_loss_tue_thu"]) / inputs["diary_own_mon_fri"],
+                        factor_mon_fri=edge / inputs["diary_own_mon_fri"], **inputs))
+    return pd.DataFrame(out)
+
+
+FACTOR_HEADER = """\
+# Weekday factors of the own-workplace targets, #419 rule b (Feature Registry
+# participation_universe_controls; switch braunschweig.population.popsim.own_work_weekday_loss_split).
+# Built with scripts/measure_own_work_target_transitions.py factors from:
+#   SrV 2023 delivery (srv sub-command), school-corrected weighting, Tue-Thu, present employed 14+;
+#   model archive {run} (eqasim-bs {revision}, random_seed {seed}, own-work control {control}),
+#   residents 14+ in the four employment groups, assigned diary (PopulationSim trips) to the
+#   finished day before portal clipping; Tue-Thu = original MiD kernwo 2.
+# factor_tue_thu = srv_own_present_tue_thu / (1 - replacement_loss_tue_thu) / diary_own_mon_fri
+# factor_mon_fri = diary_own_mon_fri_only / diary_own_mon_fri (ASSUMPTION: Mon/Fri diaries keep
+#   the measured level; there is no regional Mon/Fri reference).
+# A calibrated, not a validated, correction: the SrV value carries its sampling error.
+"""
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -356,6 +405,10 @@ def main(argv=None):
     b.add_argument("--run-root", type=Path, required=True)
     b.add_argument("--srv-reference", type=Path, required=True, help="Package with the 44 municipalities")
     b.add_argument("--output", type=Path, required=True)
+    d = sub.add_parser("factors")
+    d.add_argument("--srv", type=Path, required=True)
+    d.add_argument("--model", type=Path, required=True)
+    d.add_argument("--output", type=Path, required=True)
     c = sub.add_parser("rules")
     c.add_argument("--srv", type=Path, required=True)
     c.add_argument("--model", type=Path, required=True)
@@ -366,6 +419,16 @@ def main(argv=None):
     elif args.command == "model":
         people, provenance = model_people(args.run_root.resolve(), args.srv_reference)
         result = {"provenance": provenance, **model_measure(people)}
+    elif args.command == "factors":
+        srv, model = (json.loads(path.read_text(encoding="utf-8")) for path in (args.srv, args.model))
+        prov = model["provenance"]
+        header = FACTOR_HEADER.format(run=prov["run"], revision=prov["revision"], seed=prov["seed"],
+                                      control=prov["own_work_control"])
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with args.output.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(header)
+            weekday_factors(srv, model).to_csv(handle, index=False, lineterminator="\n", float_format="%.10f")
+        return
     else:
         srv, model = (json.loads(path.read_text(encoding="utf-8")) for path in (args.srv, args.model))
         frames = {v: rules(srv, model, v) for v in WEIGHT_COLUMNS}
