@@ -57,7 +57,7 @@
    false
   ],
   "secondary_distance_class_refinement": [
-   "<absent>",
+   true,
    true
   ]
  },
@@ -86,14 +86,14 @@
   "region_factor_applied": 894067,
   "region_factor_pooled": 9935
  },
- "plan_build_seconds": 322.27167109103175,
- "solve_seconds": 249.93266405299073,
+ "plan_build_seconds": 319.9705854089698,
+ "solve_seconds": 246.82340109196957,
  "failed_chains": 0,
  "w12_emd": {
-  "shop": 0.013014370567519794,
-  "leisure": 0.019879760336867516,
-  "other": 0.026497651795916205,
-  "escort": 0.03843212835088759
+  "shop": 0.012996924649864535,
+  "leisure": 0.019848399082168518,
+  "other": 0.026489039296732134,
+  "escort": 0.038484205766332755
  },
  "chain_repair": {
   "mode": "redraw_then_longest_leg",
@@ -102,28 +102,28 @@
   "direct_round_trips": 530047,
   "chains": 321678,
   "outcomes": {
-   "feasible": 118742,
-   "redraw": 188268,
-   "longest_leg": 4219,
-   "clamped": 10449,
+   "feasible": 118790,
+   "redraw": 188192,
+   "longest_leg": 4207,
+   "clamped": 10489,
    "left": 0
   },
-  "chains_repaired_on_motorised_legs": 51375,
+  "chains_repaired_on_motorised_legs": 51368,
   "mixed_chains_without_motorised_leg": 0,
   "chains_with_unknown_mode": 0,
   "by_chain_type": {
    "same_point": {
-    "feasible": 71854,
-    "redraw": 94317,
+    "feasible": 71890,
+    "redraw": 94282,
     "longest_leg": 264,
-    "clamped": 245,
+    "clamped": 244,
     "left": 0
    },
    "different_ends": {
-    "feasible": 46888,
-    "redraw": 93951,
-    "longest_leg": 3955,
-    "clamped": 10204,
+    "feasible": 46900,
+    "redraw": 93910,
+    "longest_leg": 3943,
+    "clamped": 10245,
     "left": 0
    }
   },
@@ -143,26 +143,26 @@
     "left": 0
    },
    "motorised": {
-    "feasible": 64340,
-    "redraw": 99265,
-    "longest_leg": 1396,
-    "clamped": 3048,
+    "feasible": 64381,
+    "redraw": 99205,
+    "longest_leg": 1386,
+    "clamped": 3077,
     "left": 0
    },
    "mixed": {
-    "feasible": 23608,
-    "redraw": 47250,
-    "longest_leg": 935,
-    "clamped": 3190,
+    "feasible": 23615,
+    "redraw": 47234,
+    "longest_leg": 933,
+    "clamped": 3201,
     "left": 0
    }
   },
-  "share_clamped_or_left": 0.03248279335235857,
+  "share_clamped_or_left": 0.03260714130279348,
   "share_clamped_or_left_by_mode_class": {
    "walk": 0.06497282867766231,
    "non_motorised": 0.040474243663123466,
-   "motorised": 0.018137567019143225,
-   "mixed": 0.04254297640798581
+   "motorised": 0.018310135734220377,
+   "mixed": 0.042689676326634035
   },
   "changed_legs": {
    "bicycle": {
@@ -174,33 +174,33 @@
     "speed_kmh_p99": 261.66041163474824
    },
    "car": {
-    "n": 218567,
+    "n": 218445,
     "n_without_travel_time": 559,
     "n_beyond_plan_check_limit": 0,
-    "speed_kmh_p50": 25.62163338583786,
-    "speed_kmh_p90": 61.75057645052163,
+    "speed_kmh_p50": 25.630815505155248,
+    "speed_kmh_p90": 61.83058629290236,
     "speed_kmh_p99": 293.2165293789761
    },
    "car_passenger": {
-    "n": 72034,
+    "n": 71982,
     "n_without_travel_time": 104,
     "n_beyond_plan_check_limit": 0,
-    "speed_kmh_p50": 24.16757900126842,
-    "speed_kmh_p90": 55.51640343101175,
-    "speed_kmh_p99": 165.46462188156525
+    "speed_kmh_p50": 24.18387769027987,
+    "speed_kmh_p90": 55.54176557585361,
+    "speed_kmh_p99": 165.50848356624806
    },
    "pt": {
-    "n": 45828,
+    "n": 45800,
     "n_without_travel_time": 88,
     "n_beyond_plan_check_limit": 0,
-    "speed_kmh_p50": 12.761112433873812,
-    "speed_kmh_p90": 40.75983202536775,
-    "speed_kmh_p99": 223.4088327488682
+    "speed_kmh_p50": 12.778426099760905,
+    "speed_kmh_p90": 40.79220091667438,
+    "speed_kmh_p99": 223.66789779462715
    },
    "walk": {
     "n": 66979,
     "n_without_travel_time": 347,
-    "n_beyond_plan_check_limit": 7661,
+    "n_beyond_plan_check_limit": 7660,
     "speed_kmh_p50": 5.352377753532679,
     "speed_kmh_p90": 39.528448275240784,
     "speed_kmh_p99": 295.6660114988051
@@ -325,45 +325,45 @@
      "n_rated": 194510,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 5682,
+     "n_above_p99": 5684,
      "expected_above_p99": 1945.1000000000017,
-     "excess": 3736.8999999999983
+     "excess": 3738.8999999999983
     },
     "30 to 60 min": {
      "n_legs": 80546,
      "n_rated": 80546,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 1630,
+     "n_above_p99": 1495,
      "expected_above_p99": 805.4600000000007,
-     "excess": 824.5399999999993
+     "excess": 689.5399999999993
     },
     "5 to 15 min": {
      "n_legs": 332745,
      "n_rated": 332745,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 10129,
+     "n_above_p99": 10130,
      "expected_above_p99": 3327.450000000003,
-     "excess": 6801.549999999997
+     "excess": 6802.549999999997
     },
     "over 60 min": {
      "n_legs": 30013,
      "n_rated": 30013,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 441,
+     "n_above_p99": 412,
      "expected_above_p99": 300.1300000000003,
-     "excess": 140.86999999999972
+     "excess": 111.86999999999972
     },
     "up to 5 min": {
      "n_legs": 133365,
      "n_rated": 133365,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 7200,
+     "n_above_p99": 7203,
      "expected_above_p99": 1333.6500000000012,
-     "excess": 5866.3499999999985
+     "excess": 5869.3499999999985
     },
     "without travel time": {
      "n_legs": 943,
@@ -381,45 +381,45 @@
      "n_rated": 81742,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 1528,
+     "n_above_p99": 1529,
      "expected_above_p99": 817.4200000000008,
-     "excess": 710.5799999999992
+     "excess": 711.5799999999992
     },
     "30 to 60 min": {
      "n_legs": 30074,
      "n_rated": 30074,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 440,
+     "n_above_p99": 402,
      "expected_above_p99": 300.7400000000003,
-     "excess": 139.2599999999997
+     "excess": 101.2599999999997
     },
     "5 to 15 min": {
      "n_legs": 117343,
      "n_rated": 117343,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 3727,
+     "n_above_p99": 3728,
      "expected_above_p99": 1173.430000000001,
-     "excess": 2553.569999999999
+     "excess": 2554.569999999999
     },
     "over 60 min": {
      "n_legs": 11305,
      "n_rated": 11305,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 250,
+     "n_above_p99": 238,
      "expected_above_p99": 113.0500000000001,
-     "excess": 136.9499999999999
+     "excess": 124.9499999999999
     },
     "up to 5 min": {
      "n_legs": 40290,
      "n_rated": 40290,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 1207,
+     "n_above_p99": 1208,
      "expected_above_p99": 402.9000000000004,
-     "excess": 804.0999999999997
+     "excess": 805.0999999999997
     },
     "without travel time": {
      "n_legs": 255,
@@ -437,36 +437,36 @@
      "n_rated": 47042,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 1662,
+     "n_above_p99": 1661,
      "expected_above_p99": 470.4200000000004,
-     "excess": 1191.5799999999995
+     "excess": 1190.5799999999995
     },
     "30 to 60 min": {
      "n_legs": 45010,
      "n_rated": 45010,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 1194,
+     "n_above_p99": 1179,
      "expected_above_p99": 450.1000000000004,
-     "excess": 743.8999999999996
+     "excess": 728.8999999999996
     },
     "5 to 15 min": {
      "n_legs": 24936,
      "n_rated": 24936,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 945,
+     "n_above_p99": 946,
      "expected_above_p99": 249.3600000000002,
-     "excess": 695.6399999999998
+     "excess": 696.6399999999998
     },
     "over 60 min": {
      "n_legs": 22835,
      "n_rated": 22835,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 702,
+     "n_above_p99": 692,
      "expected_above_p99": 228.3500000000002,
-     "excess": 473.6499999999998
+     "excess": 463.6499999999998
     },
     "up to 5 min": {
      "n_legs": 3890,
@@ -559,27 +559,27 @@
     "n_rated": 771179,
     "n_without_travel_time": 943,
     "n_without_reference": 0,
-    "n_above_p99": 25082,
+    "n_above_p99": 24924,
     "expected_above_p99": 7711.790000000007,
-    "excess": 17370.209999999992
+    "excess": 17212.209999999992
    },
    "car_passenger": {
     "n_legs": 281009,
     "n_rated": 280754,
     "n_without_travel_time": 255,
     "n_without_reference": 0,
-    "n_above_p99": 7152,
+    "n_above_p99": 7105,
     "expected_above_p99": 2807.5400000000027,
-    "excess": 4344.459999999997
+    "excess": 4297.459999999997
    },
    "pt": {
     "n_legs": 143956,
     "n_rated": 143713,
     "n_without_travel_time": 243,
     "n_without_reference": 0,
-    "n_above_p99": 4913,
+    "n_above_p99": 4888,
     "expected_above_p99": 1437.1300000000012,
-    "excess": 3475.869999999999
+    "excess": 3450.869999999999
    },
    "walk": {
     "n_legs": 547418,
@@ -607,9 +607,9 @@
      "n_rated": 43708,
      "n_without_travel_time": 21,
      "n_without_reference": 0,
-     "n_above_p99": 1124,
+     "n_above_p99": 1116,
      "expected_above_p99": 437.0800000000004,
-     "excess": 686.9199999999996
+     "excess": 678.9199999999996
     },
     "car_passenger": {
      "n_legs": 14962,
@@ -625,9 +625,9 @@
      "n_rated": 10278,
      "n_without_travel_time": 4,
      "n_without_reference": 0,
-     "n_above_p99": 359,
+     "n_above_p99": 354,
      "expected_above_p99": 102.78000000000009,
-     "excess": 256.2199999999999
+     "excess": 251.2199999999999
     },
     "walk": {
      "n_legs": 31729,
@@ -654,27 +654,27 @@
      "n_rated": 4282,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 329,
+     "n_above_p99": 296,
      "expected_above_p99": 42.820000000000036,
-     "excess": 286.17999999999995
+     "excess": 253.17999999999995
     },
     "car_passenger": {
      "n_legs": 3272,
      "n_rated": 3272,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 81,
+     "n_above_p99": 78,
      "expected_above_p99": 32.72000000000003,
-     "excess": 48.27999999999997
+     "excess": 45.27999999999997
     },
     "pt": {
      "n_legs": 3590,
      "n_rated": 3590,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 276,
+     "n_above_p99": 273,
      "expected_above_p99": 35.900000000000034,
-     "excess": 240.09999999999997
+     "excess": 237.09999999999997
     },
     "walk": {
      "n_legs": 3017,
@@ -748,27 +748,27 @@
      "n_rated": 65685,
      "n_without_travel_time": 108,
      "n_without_reference": 0,
-     "n_above_p99": 1558,
+     "n_above_p99": 1545,
      "expected_above_p99": 656.8500000000006,
-     "excess": 901.1499999999994
+     "excess": 888.1499999999994
     },
     "car_passenger": {
      "n_legs": 47428,
      "n_rated": 47411,
      "n_without_travel_time": 17,
      "n_without_reference": 0,
-     "n_above_p99": 744,
+     "n_above_p99": 728,
      "expected_above_p99": 474.1100000000004,
-     "excess": 269.8899999999996
+     "excess": 253.8899999999996
     },
     "pt": {
      "n_legs": 20466,
      "n_rated": 20460,
      "n_without_travel_time": 6,
      "n_without_reference": 0,
-     "n_above_p99": 657,
+     "n_above_p99": 656,
      "expected_above_p99": 204.6000000000002,
-     "excess": 452.3999999999998
+     "excess": 451.3999999999998
     },
     "walk": {
      "n_legs": 80967,
@@ -795,27 +795,27 @@
      "n_rated": 15970,
      "n_without_travel_time": 3,
      "n_without_reference": 0,
-     "n_above_p99": 569,
+     "n_above_p99": 548,
      "expected_above_p99": 159.70000000000013,
-     "excess": 409.29999999999984
+     "excess": 388.29999999999984
     },
     "car_passenger": {
      "n_legs": 6637,
      "n_rated": 6637,
      "n_without_travel_time": 0,
      "n_without_reference": 0,
-     "n_above_p99": 113,
+     "n_above_p99": 111,
      "expected_above_p99": 66.37000000000006,
-     "excess": 46.62999999999994
+     "excess": 44.62999999999994
     },
     "pt": {
      "n_legs": 6291,
      "n_rated": 6290,
      "n_without_travel_time": 1,
      "n_without_reference": 0,
-     "n_above_p99": 247,
+     "n_above_p99": 248,
      "expected_above_p99": 62.900000000000055,
-     "excess": 184.09999999999994
+     "excess": 185.09999999999994
     },
     "walk": {
      "n_legs": 9568,
@@ -851,9 +851,9 @@
      "n_rated": 19912,
      "n_without_travel_time": 62,
      "n_without_reference": 0,
-     "n_above_p99": 346,
+     "n_above_p99": 347,
      "expected_above_p99": 199.12000000000018,
-     "excess": 146.87999999999982
+     "excess": 147.87999999999982
     },
     "pt": {
      "n_legs": 9878,
@@ -889,9 +889,9 @@
      "n_rated": 45345,
      "n_without_travel_time": 127,
      "n_without_reference": 0,
-     "n_above_p99": 1127,
+     "n_above_p99": 1128,
      "expected_above_p99": 453.4500000000004,
-     "excess": 673.5499999999996
+     "excess": 674.5499999999996
     },
     "car_passenger": {
      "n_legs": 5566,
@@ -907,9 +907,9 @@
      "n_rated": 3402,
      "n_without_travel_time": 26,
      "n_without_reference": 0,
-     "n_above_p99": 72,
+     "n_above_p99": 71,
      "expected_above_p99": 34.02000000000003,
-     "excess": 37.97999999999997
+     "excess": 36.97999999999997
     },
     "walk": {
      "n_legs": 17037,
@@ -936,9 +936,9 @@
      "n_rated": 38510,
      "n_without_travel_time": 58,
      "n_without_reference": 0,
-     "n_above_p99": 801,
+     "n_above_p99": 794,
      "expected_above_p99": 385.10000000000036,
-     "excess": 415.89999999999964
+     "excess": 408.89999999999964
     },
     "car_passenger": {
      "n_legs": 5244,
@@ -983,27 +983,27 @@
      "n_rated": 507579,
      "n_without_travel_time": 542,
      "n_without_reference": 0,
-     "n_above_p99": 18395,
+     "n_above_p99": 18318,
      "expected_above_p99": 5075.7900000000045,
-     "excess": 13319.209999999995
+     "excess": 13242.209999999995
     },
     "car_passenger": {
      "n_legs": 171163,
      "n_rated": 171002,
      "n_without_travel_time": 161,
      "n_without_reference": 0,
-     "n_above_p99": 5478,
+     "n_above_p99": 5451,
      "expected_above_p99": 1710.0200000000016,
-     "excess": 3767.9799999999987
+     "excess": 3740.9799999999987
     },
     "pt": {
      "n_legs": 78464,
      "n_rated": 78348,
      "n_without_travel_time": 116,
      "n_without_reference": 0,
-     "n_above_p99": 2938,
+     "n_above_p99": 2922,
      "expected_above_p99": 783.4800000000007,
-     "excess": 2154.5199999999995
+     "excess": 2138.5199999999995
     },
     "walk": {
      "n_legs": 327413,
@@ -1018,19 +1018,19 @@
   }
  },
  "mean_desired_km_by_mode": {
-  "bicycle": 3.0039996841994308,
-  "car": 6.944284949663196,
-  "car_passenger": 7.221125325445415,
-  "pt": 8.210971999685935,
-  "walk": 1.5088007237953935
+  "bicycle": 3.003490392407768,
+  "car": 6.941853780967424,
+  "car_passenger": 7.218413107194822,
+  "pt": 8.210464871664165,
+  "walk": 1.5085802997434938
  },
  "walk_legs_beyond_limit": {
   "limit_m": 5000.0,
   "n_walk_legs": 547418,
-  "n_desired_beyond_limit": 23220
+  "n_desired_beyond_limit": 23219
  },
  "solver_seed": 142949276,
- "tree_commit": "e329eb091267cb3b901fc0c37deb08934acd0c08",
+ "tree_commit": "3a087070faa9d83d45099e77521829b0c569ded8",
  "tree_dirty": false,
  "wrapper_sha256": "16e94cd43b6ac899bced2548c205186eb363ede1a22977e114fbef880c5967a6",
  "class_refinement": {
@@ -1041,6 +1041,18 @@
     "leisure_activity": {
      "bicycle": {
       "classes": 10,
+      "distance_bound": {
+       "bounded_values": 51,
+       "bounded_weight": 25.646537234992863,
+       "bounded_weight_share": 0.002501306702805228,
+       "class_mean_shortfall": {
+        "6": 4.219300007546334e-05,
+        "8": 0.0018727967575209448,
+        "9": 0.0018608859971294134
+       },
+       "refined_values": 12039,
+       "refined_weight": 10253.255710797137
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1050,6 +1062,17 @@
      },
      "car": {
       "classes": 11,
+      "distance_bound": {
+       "bounded_values": 112,
+       "bounded_weight": 77.89090180340125,
+       "bounded_weight_share": 0.0031093114206632907,
+       "class_mean_shortfall": {
+        "7": 0.0005846956111640322,
+        "8": 0.0011618984081971373
+       },
+       "refined_values": 30173,
+       "refined_weight": 25050.852508940792
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1059,6 +1082,14 @@
      },
      "car_passenger": {
       "classes": 6,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 16971,
+       "refined_weight": 16320.02631450823
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1068,6 +1099,17 @@
      },
      "pt": {
       "classes": 7,
+      "distance_bound": {
+       "bounded_values": 67,
+       "bounded_weight": 52.74602453598009,
+       "bounded_weight_share": 0.004913800359445223,
+       "class_mean_shortfall": {
+        "5": 0.005373379952745783,
+        "6": 0.0003562580138648519
+       },
+       "refined_values": 10954,
+       "refined_weight": 10734.262826651593
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1077,6 +1119,17 @@
      },
      "walk": {
       "classes": 13,
+      "distance_bound": {
+       "bounded_values": 2,
+       "bounded_weight": 1.6620354205729335,
+       "bounded_weight_share": 3.953000378252754e-05,
+       "class_mean_shortfall": {
+        "4": 3.19795988623639e-06,
+        "9": 0.0003962569371346314
+       },
+       "refined_values": 47335,
+       "refined_weight": 42044.909221778566
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1088,6 +1141,16 @@
     "leisure_excursion": {
      "bicycle": {
       "classes": 1,
+      "distance_bound": {
+       "bounded_values": 68,
+       "bounded_weight": 39.43055179497986,
+       "bounded_weight_share": 0.0024132173193680308,
+       "class_mean_shortfall": {
+        "0": 0.005091754834366413
+       },
+       "refined_values": 19559,
+       "refined_weight": 16339.411903982966
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1097,6 +1160,17 @@
      },
      "car": {
       "classes": 2,
+      "distance_bound": {
+       "bounded_values": 1095,
+       "bounded_weight": 928.9401451075131,
+       "bounded_weight_share": 0.030625109087453646,
+       "class_mean_shortfall": {
+        "0": 0.004233575347321494,
+        "1": 0.0661580766201827
+       },
+       "refined_values": 36441,
+       "refined_weight": 30332.63138605691
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1106,6 +1180,16 @@
      },
      "car_passenger": {
       "classes": 1,
+      "distance_bound": {
+       "bounded_values": 304,
+       "bounded_weight": 276.6611461902167,
+       "bounded_weight_share": 0.014854701516800265,
+       "class_mean_shortfall": {
+        "0": 0.01712381667532603
+       },
+       "refined_values": 19438,
+       "refined_weight": 18624.48369476293
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1115,6 +1199,17 @@
      },
      "pt": {
       "classes": 2,
+      "distance_bound": {
+       "bounded_values": 355,
+       "bounded_weight": 271.76012080586617,
+       "bounded_weight_share": 0.023446982446705823,
+       "class_mean_shortfall": {
+        "0": 0.00504766423729841,
+        "1": 0.027522376472897236
+       },
+       "refined_values": 11857,
+       "refined_weight": 11590.40918905311
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1124,6 +1219,16 @@
      },
      "walk": {
       "classes": 2,
+      "distance_bound": {
+       "bounded_values": 3,
+       "bounded_weight": 1.0773918737515746,
+       "bounded_weight_share": 2.149073074840262e-05,
+       "class_mean_shortfall": {
+        "1": 4.015846289229241e-05
+       },
+       "refined_values": 56549,
+       "refined_weight": 50132.86362222261
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1135,6 +1240,14 @@
     "leisure_local": {
      "bicycle": {
       "classes": 4,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 15929,
+       "refined_weight": 13337.437653414
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1144,6 +1257,17 @@
      },
      "car": {
       "classes": 7,
+      "distance_bound": {
+       "bounded_values": 11,
+       "bounded_weight": 3.7232516657730095,
+       "bounded_weight_share": 0.00012274740092231126,
+       "class_mean_shortfall": {
+        "4": 4.968806560223804e-05,
+        "5": 6.223631892399162e-06
+       },
+       "refined_values": 36441,
+       "refined_weight": 30332.63138605691
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1153,6 +1277,14 @@
      },
      "car_passenger": {
       "classes": 4,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 19438,
+       "refined_weight": 18624.48369476293
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1162,6 +1294,14 @@
      },
      "pt": {
       "classes": 3,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 11857,
+       "refined_weight": 11590.40918905311
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1171,6 +1311,14 @@
      },
      "walk": {
       "classes": 8,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 53030,
+       "refined_weight": 46820.06378498194
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1182,6 +1330,14 @@
     "leisure_unspecified": {
      "bicycle": {
       "classes": 6,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 14252,
+       "refined_weight": 11978.351314537445
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1191,6 +1347,17 @@
      },
      "car": {
       "classes": 14,
+      "distance_bound": {
+       "bounded_values": 213,
+       "bounded_weight": 159.04201825390396,
+       "bounded_weight_share": 0.007909132134352643,
+       "class_mean_shortfall": {
+        "12": 0.0025298656359491467,
+        "13": 0.013549552405654253
+       },
+       "refined_values": 24397,
+       "refined_weight": 20108.656114508252
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1200,6 +1367,17 @@
      },
      "car_passenger": {
       "classes": 9,
+      "distance_bound": {
+       "bounded_values": 205,
+       "bounded_weight": 187.05670933816623,
+       "bounded_weight_share": 0.01438281683886827,
+       "class_mean_shortfall": {
+        "7": 0.0033684548008278137,
+        "8": 0.01856998873006066
+       },
+       "refined_values": 13570,
+       "refined_weight": 13005.5684803454
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1209,6 +1387,18 @@
      },
      "pt": {
       "classes": 11,
+      "distance_bound": {
+       "bounded_values": 47,
+       "bounded_weight": 24.268744582869164,
+       "bounded_weight_share": 0.003747016911414962,
+       "class_mean_shortfall": {
+        "10": 0.0008657848586578476,
+        "7": 0.0002411613782060673,
+        "9": 0.00019762709591042427
+       },
+       "refined_values": 6526,
+       "refined_weight": 6476.81746749969
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1218,6 +1408,14 @@
      },
      "walk": {
       "classes": 18,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 37570,
+       "refined_weight": 33357.734255074814
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1229,6 +1427,14 @@
     "leisure_visit": {
      "bicycle": {
       "classes": 3,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 15929,
+       "refined_weight": 13337.437653414
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1238,6 +1444,18 @@
      },
      "car": {
       "classes": 7,
+      "distance_bound": {
+       "bounded_values": 312,
+       "bounded_weight": 280.9430403126717,
+       "bounded_weight_share": 0.009262072806575351,
+       "class_mean_shortfall": {
+        "4": 0.0009585305568400315,
+        "5": 0.010147479896882139,
+        "6": 0.004089076876718445
+       },
+       "refined_values": 36441,
+       "refined_weight": 30332.63138605691
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1247,6 +1465,16 @@
      },
      "car_passenger": {
       "classes": 3,
+      "distance_bound": {
+       "bounded_values": 192,
+       "bounded_weight": 185.84225591230302,
+       "bounded_weight_share": 0.009978384311644597,
+       "class_mean_shortfall": {
+        "2": 0.0030738224640036726
+       },
+       "refined_values": 19438,
+       "refined_weight": 18624.48369476293
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1256,6 +1484,16 @@
      },
      "pt": {
       "classes": 4,
+      "distance_bound": {
+       "bounded_values": 51,
+       "bounded_weight": 28.286101558355995,
+       "bounded_weight_share": 0.0024404748009303765,
+       "class_mean_shortfall": {
+        "3": 0.0009445077117500311
+       },
+       "refined_values": 11857,
+       "refined_weight": 11590.40918905311
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1265,6 +1503,14 @@
      },
      "walk": {
       "classes": 5,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 56549,
+       "refined_weight": 50132.86362222261
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1276,6 +1522,16 @@
     "other_errand_long": {
      "bicycle": {
       "classes": 4,
+      "distance_bound": {
+       "bounded_values": 2,
+       "bounded_weight": 1.9876499381241233,
+       "bounded_weight_share": 0.0005857165877043345,
+       "class_mean_shortfall": {
+        "3": 5.3082815788529913e-05
+       },
+       "refined_values": 4182,
+       "refined_weight": 3393.535337482152
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1285,6 +1541,16 @@
      },
      "car": {
       "classes": 10,
+      "distance_bound": {
+       "bounded_values": 38,
+       "bounded_weight": 32.359948261767805,
+       "bounded_weight_share": 0.0015219572979982897,
+       "class_mean_shortfall": {
+        "8": 0.0023854832432095296
+       },
+       "refined_values": 24946,
+       "refined_weight": 21262.06057445126
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1294,6 +1560,14 @@
      },
      "car_passenger": {
       "classes": 3,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 7748,
+       "refined_weight": 6874.7461401173405
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1303,6 +1577,16 @@
      },
      "pt": {
       "classes": 2,
+      "distance_bound": {
+       "bounded_values": 47,
+       "bounded_weight": 25.93215411269908,
+       "bounded_weight_share": 0.004912743322168318,
+       "class_mean_shortfall": {
+        "1": 0.0073724874783184235
+       },
+       "refined_values": 4819,
+       "refined_weight": 5278.54854449296
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1312,6 +1596,14 @@
      },
      "walk": {
       "classes": 5,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 13715,
+       "refined_weight": 13371.738738691214
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1323,6 +1615,14 @@
     "other_errand_short": {
      "bicycle": {
       "classes": 4,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 2646,
+       "refined_weight": 2219.6458141736816
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1332,6 +1632,17 @@
      },
      "car": {
       "classes": 9,
+      "distance_bound": {
+       "bounded_values": 79,
+       "bounded_weight": 85.87979837268969,
+       "bounded_weight_share": 0.004100092758781907,
+       "class_mean_shortfall": {
+        "6": 0.0014564936114851434,
+        "8": 0.011630214242140169
+       },
+       "refined_values": 24618,
+       "refined_weight": 20945.8184058752
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1341,6 +1652,14 @@
      },
      "car_passenger": {
       "classes": 2,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 7748,
+       "refined_weight": 6874.7461401173405
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1350,6 +1669,14 @@
      },
      "pt": {
       "classes": 4,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 4819,
+       "refined_weight": 5278.54854449296
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1359,6 +1686,14 @@
      },
      "walk": {
       "classes": 5,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 13715,
+       "refined_weight": 13371.738738691214
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1370,6 +1705,14 @@
     "shop_daily": {
      "bicycle": {
       "classes": 6,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 4351,
+       "refined_weight": 3331.0856605474646
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1379,6 +1722,14 @@
      },
      "car": {
       "classes": 14,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 30985,
+       "refined_weight": 25955.909481144845
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1388,6 +1739,14 @@
      },
      "car_passenger": {
       "classes": 6,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 7769,
+       "refined_weight": 7378.728971708372
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1397,6 +1756,14 @@
      },
      "pt": {
       "classes": 3,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 2838,
+       "refined_weight": 3402.3945924715654
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1406,6 +1773,14 @@
      },
      "walk": {
       "classes": 11,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 13989,
+       "refined_weight": 13930.612964105412
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1417,6 +1792,14 @@
     "shop_non_daily": {
      "bicycle": {
       "classes": 4,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 5012,
+       "refined_weight": 3943.5021632333255
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1426,6 +1809,18 @@
      },
      "car": {
       "classes": 9,
+      "distance_bound": {
+       "bounded_values": 178,
+       "bounded_weight": 152.67675579188077,
+       "bounded_weight_share": 0.00589539583172955,
+       "class_mean_shortfall": {
+        "6": 0.001164696514107555,
+        "7": 0.06043962832937477,
+        "8": 0.006747022814718284
+       },
+       "refined_values": 30941,
+       "refined_weight": 25897.62590158251
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1435,6 +1830,16 @@
      },
      "car_passenger": {
       "classes": 4,
+      "distance_bound": {
+       "bounded_values": 54,
+       "bounded_weight": 58.66299361467819,
+       "bounded_weight_share": 0.008193214981554958,
+       "class_mean_shortfall": {
+        "3": 0.004556860452853084
+       },
+       "refined_values": 7526,
+       "refined_weight": 7159.948048079263
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1444,6 +1849,16 @@
      },
      "pt": {
       "classes": 2,
+      "distance_bound": {
+       "bounded_values": 25,
+       "bounded_weight": 17.25268934004525,
+       "bounded_weight_share": 0.005070749106591004,
+       "class_mean_shortfall": {
+        "1": 0.00713469530795785
+       },
+       "refined_values": 2838,
+       "refined_weight": 3402.3945924715654
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1453,6 +1868,14 @@
      },
      "walk": {
       "classes": 7,
+      "distance_bound": {
+       "bounded_values": 0,
+       "bounded_weight": 0.0,
+       "bounded_weight_share": 0.0,
+       "class_mean_shortfall": {},
+       "refined_values": 22402,
+       "refined_weight": 22300.60001127101
+      },
       "kept_empty_parent_band": 0,
       "kept_mode_missing_in_purpose": 0,
       "kept_no_factor": 0,
@@ -1463,6 +1886,16 @@
     }
    },
    "classes": 275,
+   "distance_bound": {
+    "bounded_values": 3511,
+    "bounded_weight": 2919.728965823202,
+    "bounded_weight_share": 0.0037594028056816926,
+    "layer_modes_bounded": 23,
+    "max_class_mean_shortfall": 0.0661580766201827,
+    "max_distance_m": 45000.0,
+    "refined_values": 872147,
+    "refined_weight": 776647.0146296993
+   },
    "kept_empty_parent_band": 0,
    "kept_mode_missing_in_purpose": 0,
    "kept_no_factor": 0,

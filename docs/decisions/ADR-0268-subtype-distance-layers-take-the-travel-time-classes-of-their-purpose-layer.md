@@ -3,11 +3,12 @@
 - **Status:** active
 - **Who decided what:** the programme owner approved the approach (factor per own class, reuse of the existing code) in chat on
   17 December 2026 and approved the replay on the archived 100 % run. The criteria for adopting the key were fixed in the design
-  before any run. After the replay the owner decided on 17 December 2026 to **switch the key ON in production although the gain
-  criterion and three guards were missed**: an explicit exception to criteria that were not met, in the same way as the owner
-  exception of [ADR-0267](ADR-0267-mixed-secondary-chains-are-repaired-on-their-motorised-legs-only.md). It is not a met criterion
-  (see "Owner exception"). The code and this record were written by Claude (issue #818). [ADR-0207](ADR-0207-strolls-and-dog-walks-stay-where-they-start.md)
-  is untouched.
+  before any run. The owner decided twice on the key: on 17 December 2026, on the unbounded measurement, to switch it on although
+  the gain criterion and three guards were missed; and on **18 December 2026, on the bounded measurement, to switch it ON WITH THE
+  BOUND, again as an explicit exception to criteria that were not met**, in the same way as the owner exception of
+  [ADR-0267](ADR-0267-mixed-secondary-chains-are-repaired-on-their-motorised-legs-only.md). The second decision replaces the first
+  (see "Owner exception" for the history). It is not a met criterion. The code and this record were written by Claude (issue #818).
+  [ADR-0207](ADR-0207-strolls-and-dog-walks-stay-where-they-start.md) is untouched in its own matter.
 
 ## Context
 
@@ -32,8 +33,9 @@ alone and be adopted on a measured gain.
   sub-classes ending at those inner bounds and at `hi`; a sub-class ending at `b` takes the purpose layer's band of `b`
   (values times one factor per own class, weights and cumulative distribution copied). The factor of an own class is the weighted
   metres of the subtype's own legs in the class over the metres the purpose layer gives the same legs in its own bands, so
-  **for the subtype's own legs the expected length of every own class equals today's** (pinned by a test). The MiD distance level
-  of every own class stays; only the resolution in travel time, and with it the shape inside a class, changes.
+  **for the subtype's own legs the expected length of an own class equals today's wherever no value of the class is bounded by D5**
+  (pinned by a test on a fixture without a bound). The MiD distance level of such a class stays; only the resolution in travel
+  time, and with it the shape inside a class, changes. For a class with a bounded value the level is slightly lower (D5).
 - **D2. The key is `secondary_distance_class_refinement`, code default `False`, production `true` in `configs/base_bs.yml`.** It
   requires `secondary_distance_by_purpose`: the layer builder raises without it, and `execute` passes the configured value on
   unchanged, so nothing is dropped silently. The code default stays `False` because only `base_bs.yml` sets the purpose layers; a default of `True` would break
@@ -52,79 +54,125 @@ alone and be adopted on a measured gain.
   fallback placer and are outside it, so the block `speed_fit` carries their number of chains and legs
   (`unbounded_chains_left_out`, summed over the placement passes) and the log line prints it. The replay of this record ran
   before that field existed, so its tables do not show the number.
+- **D5. A refined value is bounded at the layers' distance limit, by the rule of the sampler.** The layer builder drops every MiD
+  leg beyond `max_distance_m` (production 45,000 m straight line, issue #442), so no unrefined layer holds a value above it, and the
+  sampler's region-factor scaling respects it (`_desired_distance_m` of the distance sampling). The first version of the refinement wrote
+  purpose values times the class factor with no bound and could exceed the limit (found by the final review of the branch,
+  17 December 2026). A refined value is now `min(value x factor, max(value, max_distance_m))`: scaling lengthens a value at most up
+  to the limit and never cuts a value that lies above it already. This is the same rule as the sampler's, not a new cap. Where the
+  bound bites, a class's own legs draw less than their mean distance, so **the level of an own class is kept exactly only for classes
+  without a bounded value**; the report block `class_refinement.distance_bound` counts, per layer and mode and in total, the bounded
+  values and their weight and, per class, the relative shortfall of the class mean (the totals carry the largest), and the builder
+  logs it as a rate (`class refinement bounded at ...`). Without a limit (`max_distance_m` unset) no bound applies and the layers are
+  byte-identical to the unbounded version; so they are with the key off. `bounded_weight_share` is the raw survey weight of the
+  purpose-band values that were bounded over the raw weight of all refined pieces; it is not the share of the subtype's draws
+  (a purpose band that two pieces copy counts twice).
 
 ## Options considered
 
 | Approach | Mechanism | Verdict |
 |---|---|---|
-| A. Factor per own class | Where the purpose layer has bounds inside a subtype class, the lengths come from the purpose layer's finer classes, scaled by one factor per own class | **chosen**: no threshold, keeps the MiD level of every own class exactly for the survey's own legs, changes large layers little and small layers most, and its factor is the calculation the region factors already perform |
+| A. Factor per own class | Where the purpose layer has bounds inside a subtype class, the lengths come from the purpose layer's finer classes, scaled by one factor per own class and bounded at the layers' distance limit (D5) | **chosen**: no threshold, keeps the MiD level of an own class for the survey's own legs exactly where no value is bounded (slightly lower where the bound bites, D5), changes large layers little and small layers most, and its factor is the calculation the region factors already perform |
+| A'. Factor per own class without the bound | The first version of A: purpose values times the factor, no bound | rejected after the final review: it wrote values above the layers' limit, which `run()` and the sampler never allow |
 | B. Threshold | Own classes above a minimum number of legs, otherwise the purpose layer times one factor per layer | rejected: an arbitrary threshold and a jump at it; one factor per layer loses the level per class |
 | C. Smaller minimum class size | `BIN_SIZE` below 200 for small layers | rejected: does not resolve times under 5 minutes (survey times are rounded) and makes thin classes |
 
 ## Measurement
 
-Replay of the archived 100 % run, arms `off` and `on` of the key, one solve each, first placement pass, one seed, no MATSim run;
-tree `e329eb091`, 17 December 2026, 19:28 to 19:59 CET. All figures, with their tables, are in the
-[run manifest](../runs/secondary-distance-class-refinement-2026-12-18.yml); the criteria below were fixed in the design before any run.
+Two replays of the archived 100 % run, arms `off` and `on` of the key, one solve each, first placement pass, one seed, no MATSim
+run, both on 17 December 2026: the **first (unbounded, tree `e329eb091`)** and the **second (bounded at the layers' limit, tree
+`3a087070f`)**. All figures, with their tables, are in the [run manifest](../runs/secondary-distance-class-refinement-2026-12-18.yml)
+(the tables of the first are in the subfolder `unbounded_e329eb091/` of its artifact folder); the criteria were fixed in the design
+before any run.
 
-- **Null case and arm check: passed.** The `off` arm reproduces the committed final arm of PR 823 in placed legs and in the
-  chain-repair block; both arms have the same plan-builder seed and the same solver seed.
-- **Gain (ASSUMPTION: the 50 % line): not met.** The excess of legs above the survey's 99 % speed fell for bicycle from
-  7,864.85 to 6,046.85 (-23.1 %) and for car, car passenger and pt together from 29,558.54 to 25,190.54 (-14.8 %); the line was
-  -50 %.
-- **Guards missed (three):** W12 trip-length distance of shop (0.012846 to 0.013014, +0.000168; the owner's tolerance of
-  16 December 2026 is +0.0001), mean desired length of bicycle (3.087 to 3.004 km, -2.7 %) and of pt (8.104 to 8.211 km,
-  +1.3 %), against a tolerance of 1 % (ASSUMPTION).
-- **Guards held:** walk excess (12,909.47 to 12,245.47), W12 leisure (0.021795 to 0.019880), other and escort, clamped share of
-  chains (3.33 % to 3.25 %), no chain infeasible, walk legs with a desired length beyond 5 km (23,648 to 23,220), mean desired
-  length of car, car passenger and walk.
-- **By the rule fixed beforehand the key is not adopted** (design: adopted only if the gain and every guard hold).
+- **Null case and arm check: passed in both.** The `off` arm reproduces the committed final arm of PR 823 in placed legs and in the
+  chain-repair block, and the `off` arm of the second replay equals that of the first; both arms have the same plan-builder seed and
+  the same solver seed.
+- **Gain (ASSUMPTION: the 50 % line): not met in either.** The excess of legs above the survey's 99 % speed falls for every mode
+  (bicycle, car, car passenger, pt, walk), but for bicycle and for the three motorised modes together by far less than the line.
+- **Guards missed (three, the same in both):** W12 trip-length distance of shop (a rise above the owner's tolerance of 16 December
+  2026, 0.0001), mean desired length of bicycle (falls) and of pt (rises) beyond the tolerance of 1 % (ASSUMPTION). All other guards
+  hold: walk excess, W12 leisure, other and escort, clamped share of chains, no chain infeasible, walk legs beyond 5 km, mean
+  desired length of car, car passenger and walk.
+- **By the rule of the design the key is not adopted** (adopted only if the gain and every guard hold), in either measurement.
+- **Effect of the bound (second against first):** the excess of the car, car-passenger and pt legs is a little lower with the bound,
+  that of bicycle and walk is equal, no W12 value moves by more than 0.00005, and the leisure W12 gain is slightly larger with the
+  bound. The worry that the leisure gain came from lengths beyond the limit is therefore not confirmed (one seed; a difference of
+  0.00003 is not distinguishable from solver noise).
+- **Size of the bound:** a small share of the refined cell values and of their weight is bounded (totals, weight share and the 23
+  layer-modes concerned are in the manifest), concentrated in the car, car-passenger and pt layers of `leisure_excursion`,
+  `leisure_visit`, `leisure_unspecified` and `shop_non_daily`; the largest shortfall of an own class mean is in the manifest
+  (row "distance bound per layer and mode").
 
-## Owner exception (17 December 2026)
+## Owner exception (decision of 18 December 2026, replacing that of 17 December)
 
-The owner switched the key on in production, as an explicit **exception to the criteria that were missed**, not as a met
-criterion. Reasons given to the owner and accepted:
+**History.** (1) 17 December 2026: the owner switched the key on, on the unbounded measurement, as an exception to the missed
+criteria; the owner did not know that refined cell values could exceed the layers' distance limit. (2) The final review of the
+branch (17 December) found this: `run()` drops every MiD leg beyond `max_distance_m` and the sampler respects it, but the refinement
+wrote values times the class factor with no bound. A false reason for the owner's exception and seven minor findings of that review
+were fixed in an earlier commit. (3) Commit `3a087070f` bounds a refined value by the sampler's rule (D5); an independent check
+(Opus, high effort) found no defect (byte-identical to the unbounded code without a limit and with the key off; each value either
+unchanged or at the limit). (4) Before the second run the planning session fixed a rule that binds its recommendation (every number
+an ASSUMPTION): recommend ON only if the leisure W12 distance is at least 0.001 below off, no purpose's W12 distance rises by more
+than max(0.0001, twice its seed spread of PR 823), and the excess does not rise for bicycle nor for the motorised modes together.
+(5) The second measurement satisfies all three conditions; the design's criteria are still missed. (6) **18 December 2026: the owner
+decided ON WITH THE BOUND**, on the table of the second measurement (off, on without the bound, on with the bound), as an explicit
+**exception to the design's criteria that were missed**, not as a met criterion. The rule of (4) binds the recommendation, not the
+owner; it is no criterion of the design and does not replace it.
 
-- The measured excess fell for every mode (bicycle -23.1 %, car -10.1 %, car passenger -32.5 %, pt -8.6 %, walk -5.1 %), W12
-  leisure improved by 0.0019, and the one guard missed on a distance fit, W12 shop (+0.00017), is about a tenth of that
-  improvement (0.088 of it). One seed pair of the replay of PR 823 gave a shop spread of 0.000093 for the `all_legs` rule, so
-  the shop difference is 1.8 times that one-pair spread: with one seed it cannot be told apart from solver noise (not established).
+Reasons given to the owner and accepted:
+
+- The measured excess falls for every mode, W12 leisure improves by about 0.0019, and the one guard missed on a distance fit, W12
+  shop, rises by under a tenth of that improvement. One seed pair of the replay of PR 823 gave a shop spread of 0.0000925 for the
+  `all_legs` rule, and the shop rise stays below twice that spread: with one seed it cannot be told apart from solver noise (not
+  established).
 - The mean-length guard assumed that the model's legs are spread over travel time within a class as the survey's legs are. They
   are not (the model's legs follow the donors' travel times), so a change of the mode means is expected when lengths follow
-  travel time more finely. The level per own class is exact for the survey's own legs (worst deviation 1e-14 in the local
-  check of the implementation on the full MiD file, 211 of 275 subtype classes refined into 860; a local check, not a committed
-  table).
+  travel time more finely. The level per own class is kept for the survey's own legs wherever no value is bounded (worst deviation
+  1e-14 in the local check of the unbounded implementation on the full MiD file; a local check, not a committed table; the unit test
+  pins it on a fixture without a bound).
 
-Not every indicator moves in the favourable direction: the excess of the walk band 5 to 15 minutes, of the bicycle band up to 5 minutes, of the car, car-passenger
-and pt bands over 60 minutes, and of the layer label `leisure_activity` (bicycle, pt and walk) rises (manifest, row "Where the
-excess rises"); the bicycle mean falls and the pt mean rises by more than the guard.
+Not every indicator moves in the favourable direction: the excess of the walk band 5 to 15 minutes, of the bicycle band up to 5
+minutes, of the car, car-passenger and pt bands over 60 minutes, and of the layer label `leisure_activity` (bicycle, pt and walk)
+rises (manifest, row "where the excess rises"); the bicycle mean falls and the pt mean rises by more than the guard.
 
 ## Limits
 
 - Top-level purpose layers (`education`, `work`, `escort`, `home`, `shop`, `leisure`, `other`) have no parent layer and are not
   refined; their coarse cells (education has one class per mode) stay. The count per distance-layer label cannot separate them:
-  shop, escort and fixed-anchor legs carry no label, and 33,042 of the 43,483 excess legs of the `on` arm (sum over the five
-  modes, manifest) are in that label `unlabelled`.
+  shop, escort and fixed-anchor legs carry no label, and most of the remaining excess of the `on` arm is in that label `unlabelled`
+  (manifest).
+- **The bound costs level in the bounded classes.** An own class with a bounded value draws less than its mean distance; the
+  shortfall per class is reported (`class_refinement.distance_bound.class_mean_shortfall` per layer and mode). Only the maximum is in the totals; the per-class table is in the manifest.
+  The level argument of D1 holds
+  exactly only for the other classes.
+- **Possible pile-up at the limit.** A bounded value sits exactly at `max_distance_m`; the bounded values carry a small share of the
+  refined weight, but whether the drawn legs pile up at the limit was not counted (ASSUMPTION: the pile-up is of the size of that
+  share).
 - The shape inside a refined class is the purpose layer's, scaled by the class factor (ASSUMPTION: the purpose layer's shape
   within a band is that of the subtype). The loop-free leisure layers of issue #679 (ADR-0207) take that shape from the `leisure`
-  purpose layer, which still holds the walk and bicycle strolls those layers leave out; the mean of every own class is kept, only
-  the shape inside the class changes. This is a plausible reason for the rise of the `leisure_activity` excess; it was not tested.
+  purpose layer, which still holds the walk and bicycle strolls those layers leave out; the mean of every unbounded own class is
+  kept, only the shape inside the class changes. This is a plausible reason for the rise of the `leisure_activity` excess; it was
+  not tested.
 - One seed, one first placement pass, one plan build per arm, no MATSim run: the figures say nothing about simulation results.
   The reference of the count is the survey's own 99 % speed (cells of at least 500 legs, ASSUMPTION), not an observed plausibility
-  limit; agreement with it is not validation of the lengths.
-- **ADR-0207 is untouched:** no cap, no band and no rejection of a drawn distance, no correction after the draw. The chain repair,
-  the sampler and the solver are unchanged.
+  limit; agreement with it is not validation of the lengths. The numbers of the rule of (4) are ASSUMPTIONS from one seed pair.
+- **ADR-0207 is untouched in its own matter:** strolls stay where they start, no draw is rejected or capped after it is made. The
+  bound limits table values at the limit `run()` and the sampler already apply; the chain repair, the sampler and the solver are
+  unchanged.
 
 ## Consequences
 
 - The distance-distribution stage and everything downstream recompute (new key, new layers, new report blocks); no PopulationSim
-  stage changes. The stage report of the layers gains `class_refinement` and `implied_speed_reference`, the secondary-location
-  report gains `speed_fit` (always, once a plan was built).
-- Every later run reports how many legs do not fit their travel time (D4); the replay shows the remaining excess (in the `on` arm
-  2.6 % to 3.4 % of the rated legs of a mode, against the 1 % expected; walk 3.2 %).
+  stage changes. The stage report of the layers gains `class_refinement` (with the block `distance_bound` when the layers have a
+  distance limit) and `implied_speed_reference`, the secondary-location report gains `speed_fit` (always, once a plan was built).
+- Every later run reports how many legs do not fit their travel time (D4); the replays show the remaining excess (every mode is
+  still above the 1 % expected; manifest).
 - Open points for #818: the top-level purpose layers, and the excess that remains (the manifest tables show it per mode, band
   and layer label).
-- ASSUMPTIONS, by name: the 50 % gain line; the walk guard width (twice the square root of the off count; the wrapper reads
+- Open point of the bound: the per-class shortfalls and a possible pile-up of values at the limit (Limits).
+- ASSUMPTIONS, by name: the numbers of the rule fixed before the second run (leisure gain of 0.001, the W12 limits from twice the
+  seed spread); the 50 % gain line; the walk guard width (twice the square root of the off count; the wrapper reads
   "off count" as the walk legs above the 99 % reference in the off arm, 18,370, which gives the bound 13,180.54; read as the
   excess 12,909.47 it gives 13,136.7; the on arm, 12,245.47, holds either way); the clamped-share tolerance of 0.10 percentage points; the long-walk-leg tolerance
   of 2 %; the mean-length tolerance of 1 %; the 500-leg minimum of a reference cell; the purpose layer's shape inside a refined

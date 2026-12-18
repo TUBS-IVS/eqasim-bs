@@ -57,7 +57,7 @@
    false
   ],
   "secondary_distance_class_refinement": [
-   "<absent>",
+   true,
    false
   ]
  },
@@ -86,8 +86,8 @@
   "region_factor_applied": 894067,
   "region_factor_pooled": 9935
  },
- "plan_build_seconds": 315.9401578140096,
- "solve_seconds": 247.2420117969741,
+ "plan_build_seconds": 316.0997267070343,
+ "solve_seconds": 242.06531723198714,
  "failed_chains": 0,
  "w12_emd": {
   "shop": 0.012845997176195691,
@@ -1030,7 +1030,7 @@
   "n_desired_beyond_limit": 23648
  },
  "solver_seed": 142949276,
- "tree_commit": "e329eb091267cb3b901fc0c37deb08934acd0c08",
+ "tree_commit": "3a087070faa9d83d45099e77521829b0c569ded8",
  "tree_dirty": false,
  "wrapper_sha256": "16e94cd43b6ac899bced2548c205186eb363ede1a22977e114fbef880c5967a6",
  "class_refinement": {
