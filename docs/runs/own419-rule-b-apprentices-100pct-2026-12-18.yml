@@ -102,6 +102,7 @@ issues:
 - '#419'
 decisions:
 - ADR-0219
+- ADR-0272
 - ADR-0228
 - ADR-0253
 - ADR-0255

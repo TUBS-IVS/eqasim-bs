@@ -343,7 +343,7 @@ notes: >-
   then stops before PopulationSim) serves the one-batch smoke of ADR-0211. Refusals, defaults and the
   home areas: popsim/stage/config_keys.py.
 
-  OWN-WORK WEEKDAY SPLIT (#419 rule b; runs own419-rule-b-100pct-2026-12-18 and
+  OWN-WORK WEEKDAY SPLIT (#419 rule b, ADR-0272; runs own419-rule-b-100pct-2026-12-18 and
   own419-rule-b-apprentices-100pct-2026-12-18): the own-visit targets are SrV rates of the
   finished Tue-Thu day among present persons, but PopulationSim applies them to assigned Mon-Fri
   diaries before the day rules; the home-office replacement days (ADR-0255) then remove part of the

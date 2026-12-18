@@ -452,6 +452,10 @@ APPRENTICE_FACTOR_HEADER = """\
 # factor_mon_fri = diary_own_mon_fri_only / diary_own_mon_fri (ASSUMPTION: Mon/Fri diaries keep the
 #   measured level; derived from the all-day and Tue-Thu cells, eight districts, all persons).
 # A calibrated, not a validated, correction.
+# CAVEAT (ADR-0272): measured on test state F, before main moved part of the out-commuters to nearer
+#   workplaces (PR 841); the replacement loss grows with commute distance (ADR-0255), so it is probably
+#   slightly too large for production. Keeping these factors requires re-measuring them with this
+#   script on the first production run with all switches on.
 """
 
 
@@ -467,6 +471,10 @@ FACTOR_HEADER = """\
 # factor_mon_fri = diary_own_mon_fri_only / diary_own_mon_fri (ASSUMPTION: Mon/Fri diaries keep
 #   the measured level; there is no regional Mon/Fri reference).
 # A calibrated, not a validated, correction: the SrV value carries its sampling error.
+# CAVEAT (ADR-0272): measured on test state F, before main moved part of the out-commuters to nearer
+#   workplaces (PR 841); the replacement loss grows with commute distance (ADR-0255), so it is probably
+#   slightly too large for production. Keeping these factors requires re-measuring them with this
+#   script on the first production run with all switches on.
 """
 
 

@@ -9,5 +9,9 @@
 # factor_mon_fri = diary_own_mon_fri_only / diary_own_mon_fri (ASSUMPTION: Mon/Fri diaries keep the
 #   measured level; derived from the all-day and Tue-Thu cells, eight districts, all persons).
 # A calibrated, not a validated, correction.
+# CAVEAT (ADR-0272): measured on test state F, before main moved part of the out-commuters to nearer
+#   workplaces (PR 841); the replacement loss grows with commute distance (ADR-0255), so it is probably
+#   slightly too large for production. Keeping these factors requires re-measuring them with this
+#   script on the first production run with all switches on.
 employment_status,factor_tue_thu,factor_mon_fri,srv_own_present_tue_thu_pooled,replacement_loss_tue_thu,diary_own_mon_fri,diary_own_mon_fri_only
 in_ausbildung,1.0217536751,1.1619059907,0.5222635403,0.0108108108,0.5167305501,0.6003923217
