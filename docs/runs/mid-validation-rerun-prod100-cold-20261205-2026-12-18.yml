@@ -1,35 +1,61 @@
 id: mid-validation-rerun-prod100-cold-20261205-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: unknown
+  commit: 1c345487
   branch: feature/i842-results-page
-  notes: 'DRAFT, completed at the final build.'
+  notes: 'braunschweig/analysis/run_mid_validation.py as of commit 1c345487 (this branch does not change it), checked
+    out cleanly in a clone on the run server (felix:~/felix_emissions/i842-results-page/repo, git status clean). The
+    clone holds the gitignored inputs the tool reads by repository path as symbolic links to the shared data folder:
+    eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip (sha256
+    51a31279653edc1488c98484ddbc346dcd9f77cf0b1d6a75cd2179da57ed962f) and
+    eqasim-data/data/regiostar/regiostar_referenzdateien_2024.xlsx (sha256
+    a55b217b3b5b8723bf970e4d89b7df6ea80b9c75846fc626de97320326b4990d); the MiD tables are the committed
+    eqasim-data/data/braunschweig/mid/*.csv of that commit. The archive was only read.'
 configuration:
-  notes: 'DRAFT'
+  notes: 'Tool defaults; --sim-cache points at the archive''s matsim_output (eqasim_trips.csv.gz of the final
+    iteration), so the all-trip modal split and the work-trip comparison with MiD P12_1 are computed; the archive''s
+    own analysis-suite run had no --sim-cache and left both empty (report.json mode_share_commute_vs_p12_1: []).
+    Freight agents dropped by drop_freight_agents; legs with the cordon pseudo-mode outside dropped (161,868).'
 sampling:
   rate: 1.0
-  scope: 'DRAFT'
+  scope: 'Archive felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim (sample 1.0):
+    3,672,982 simulated trips of residents, in-commuters and student in-commuters after the two filters; the
+    synthesis tables (persons, households, pre-portal trips and commutes) as in the suite''s own run.'
   notes: 'One simulation seed.'
 pipeline:
   targets:
   - matsim.output
-  notes: 'DRAFT'
+  notes: 'Rerun of an existing analysis tool on an existing archive, written to its own folder
+    felix:~/felix_emissions/i842-results-page/mid_rerun (not into the archive); no stage was executed.'
 classification:
 - smoke
 status:
   execution: completed
-  notes: 'DRAFT'
+  notes: 'One run on 2026-12-18, exit 0, no warning in its log (a first try in the same clone before the RegioStaR
+    link warned that the RS7 breakdowns were skipped and was discarded). report.json sha256
+    b1cb7cbd823a8ecd7143ead6c1d0dc4abc5a8a33451cd192a03b5c41dc07d009, mode_share_commute_vs_p12_1.csv sha256
+    b5c7e262fc2dc43a711334b610306a9d7055e2a2fbc2794a2b284ca664e94c8d.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
 validation:
-- metric: climate indicators (model output, compared to nothing)
-  reference: none
-  result: 'DRAFT'
+- metric: work-trip main mode, whole region, model against MiD 2023 P12_1 (Grossraum Braunschweig, row 03ZGB)
+  reference: eqasim-data/data/braunschweig/mid/mid2023_P12_1.csv
+  result: 'Simulated trips with following purpose work (all agents but freight) against the usual mode to work in
+    MiD (car = driver and passenger): car 74.9 % against 73.0 % (+1.9 pp), public transport 7.0 % against 11.0 %
+    (-4.0 pp), bicycle 4.9 % against 26.0 % (-21.1 pp), walk 13.2 % against 14.0 % (-0.8 pp). No stage reads P12_1;
+    mode choice is not calibrated to an observed split (#23). A trip is compared with a person''s usual mode, so the
+    comparison is coarse; no pass/fail rule is pre-registered, none is applied.'
+  notes: 'Shown on the comparisons page of the results page as independent. The all-trip modal split of this rerun
+    (car driver 53.35 %, walk 18.98 %, car passenger 10.93 %, bicycle 9.72 %, pt 7.01 %; all agents but freight,
+    without outside) has no committed reference and is shown only in the definitions ledger.'
 features:
 - results_page
 issues:
 - '#842'
 decisions:
-- ADR-0221
 - ADR-0271
-notes: 'DRAFT'
-source: 'DRAFT'
+notes: 'Input of the results page (issue 842), comparisons page.'
+source: 'python -m braunschweig.analysis.run_mid_validation --output-dir
+  ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim --prefix
+  braunschweig_100pct_allfeat_popsim_ --analysis-out ~/felix_emissions/i842-results-page/mid_rerun --sim-cache
+  ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output --label
+  prod100_cold_20261205_mid_rerun'

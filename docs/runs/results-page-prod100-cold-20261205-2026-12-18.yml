@@ -1,29 +1,33 @@
 id: results-page-prod100-cold-20261205-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: 0a1a92d8
+  commit: 95c9d792
   branch: feature/i842-results-page
-  notes: 'Builder = commit 0a1a92d8 (the results page package after the end review and its fix round, on a merge
-    of origin/main e5916dcd), fetched from a git bundle and checked out cleanly in a clone on the run server
-    (felix:~/felix_emissions/i842-results-page/repo; git status clean, tree
-    d889c648c54122f39351d157f6e8d1b3e2888b6a); PROVENANCE.txt of the output names this commit without a -dirty mark.
-    The commit after it (6f167e31) changes registry records only, not the builder. The archive and the stage
-    directory were only read; the output was written to
-    felix:~/felix_emissions/i842-results-page/results_page_final and copied to the owner''s machine. An earlier
-    build from 0083c0ab (before the review fixes) is superseded.'
+  notes: 'Builder = commit 95c9d792 (results page v2: twelve pages, ADR-0271 D9 to D13), fetched from a git bundle and
+    checked out cleanly in a clone on the run server (felix:~/felix_emissions/i842-results-page/repo; git status
+    clean); PROVENANCE.txt of the output names this commit without a -dirty mark. The commit after it changes run
+    manifests only, not the builder. The archive, the stage directory and the MiD rerun were only read; the output
+    was written to felix:~/felix_emissions/i842-results-page/results_page_v2 and copied to the owner''s machine. The
+    v1 builds (0083c0ab, 0a1a92d8) are superseded.'
 configuration:
   notes: 'All display settings at the committed braunschweig/analysis/atlas/views.yml and design/tokens.json of that
     commit. Inputs: indicator stage directory felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
     indicators-mb18-prod100-cold-20261205-2026-12-18); archive
     felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim (archive_info sha256
-    24b12219..., the one the stage read, checked by the builder); run.json of the run folder; VG250 and land use
-    of the shared data folder (sha256 in PROVENANCE.txt); count manifest bast-count-comparison-prod100-2026-12-08;
-    video of run renderer-morning-prod100-cold-20261205-2026-12-18 with its 07:30 still as poster.'
+    24b12219..., the one the stage read, checked by the builder); run.json of the run folder; VG250 and land use of
+    the shared data folder (sha256 in PROVENANCE.txt); count manifest bast-count-comparison-prod100-2026-12-08; video
+    of run renderer-morning-prod100-cold-20261205-2026-12-18 with its 07:30 still as poster; the MiD rerun of run
+    mid-validation-rerun-prod100-cold-20261205-2026-12-18 (commute mode against MiD P12_1). No climate stage: the
+    second emission run of the emissions lane (v2) was not finished at build time, so the climate page shows the
+    residents'' fleet and the emission block as pending; the climate stage itself was run and checked on the first
+    emission output (run climate-stopandgo-prod100-cold-20261205-2026-12-18) and the page was built with it on a
+    working tree before this build (the climate block rendered without error in German and English).'
 sampling:
   rate: 1.0
   scope: 'The whole archive as the indicator stage and the analysis suite summarised it; 116 of 123 municipalities
-    carry values (5 without residents, 2 below the stage''s 30 sampled persons); 25,059 of 225,507 links drawn for
-    cars (at least 2,000 cars a day).'
+    carry person-based values (5 without residents, 2 below the stage''s 30 sampled persons); 25,059 of 225,507 links
+    drawn for cars (at least 2,000 cars a day); 24 group cells, none low_sample; 3,120,581 residents'' trips in the
+    per-mode table, none of another main mode.'
   notes: 'One simulation seed.'
 pipeline:
   targets: []
@@ -32,32 +36,49 @@ classification:
 - smoke
 status:
   execution: completed
-  notes: 'Build on 2026-12-18 (PROVENANCE.txt built 2026-12-18T19:45:31+00:00): 2.9 MB page and data plus
-    29.7 MB video, 8 pages. Opened locally from the folder with headless Chrome (file://): every page renders in
-    German and English without a script error (screenshots of all 8 pages in both languages). The build log
-    states the exclusions per map (e.g. MB03 mode shares 116/123 municipalities, 5 without residents, 2 low
-    sample; car links 25,059 of 225,507 drawn). Test gate on 6f167e31 on the server: scripts/run_tests.py with
-    tests/test_atlas.py, test_indicators.py, test_analysis_spatial.py and the four test_documentation_* files,
-    133 passed, clean tree.'
+  notes: 'Build on 2026-12-18 (PROVENANCE.txt built 2026-12-18T22:11:02+00:00): 3.2 MB page and data plus 29.7 MB
+    video, 12 pages. Opened locally from the folder with headless Chrome (file://): every page renders in German and
+    English without a script error (screenshots of all 12 pages in both languages; the long modeller pages also at
+    full height). The build log states the exclusions per map and the ledger''s recomputations ([atlas] lines).
+    Test gate on 95c9d792 on the server: scripts/run_tests.py with tests/test_atlas.py, test_indicators.py,
+    test_analysis_spatial.py and the four test_documentation_* files, 143 passed, clean tree.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); page checked in Chrome on Windows.'
 validation:
 - metric: what the page shows against its sources (consistency, not validation)
   reference: none
   result: 'Headline and study-area values equal the long table of the indicator run (e.g. MB03 car 52 %, MB01 3.0,
-    TS01 car 24.8 million vehicle-km, MB18 3,120,581 resident trips); the count page shows 9 of 38 stations meeting
-    the pre-registered rule, as in its manifest; the health board lists 8 header-only tables of the archive (the
-    known defects of issues 772 and 773). Model output of a run not accepted as the status quo; no value on the
-    page is a validation of the model.'
-  artifact: 'felix:~/felix_emissions/i842-results-page/results_page_final/data/package.js (sha256
-    bd0eaa6348f140d3f642a0322671323378582f575d9e92f606b93bc58c428b4d), PROVENANCE.txt (sha256
-    1a4b12b6a4e12b1b80a660673ba61be4f8886566e92ceef916b081ba054b99fc)'
+    TS01 car 24.8 million vehicle-km, MB18 3,120,581 resident trips, TS05 7,250 access nodes, CI11 5.9 %); the count
+    page shows 9 of 38 stations meeting the pre-registered rule, as in its manifest; the comparisons page shows 18
+    comparisons (2 independent, 1 partly independent, 14 calibration targets, 1 model only). Model output of a run
+    not accepted as the status quo; no value on the page is a validation of the model.'
+  artifact: 'felix:~/felix_emissions/i842-results-page/results_page_v2/data/package.js (sha256
+    cec53e75a963c9892137285516ff751fb04a30c0a60d6fc4fbf1e371c4470f3f), PROVENANCE.txt (sha256
+    cbf90e918c03d8d2b9f96e7d1b249c9317081c988bb4c040b4bf19092a46b70c)'
+- metric: definitions ledger (each stated definition recomputed by the builder)
+  reference: none
+  result: 'Residents: 1,129,483 persons without a subpopulation in output_persons (= stuck_summary.json) against
+    1,043,366 with isOutside false as well (= the indicator stage); the 86,117 others are residents whose plan holds
+    an outside activity (eqasim PopulationCutter sets isOutside for them; 86,114 of them have a trip touching an
+    outside activity, 86,115 have a home district in the synthesis table, 67 % employed against 47 % of all residents): a defect of the
+    indicator stage''s resident definition, shown on the page. Stuck: 255 stuckAndAbort events (= 255 persons, =
+    stuck_analysis.csv last row) against "Stuck Agents" 139 in matsim_output/analysis/population/stuck_agents.csv,
+    which is the number of distinct links of those events (138 links and one "unknown"; StuckAgentAnalysis writes
+    allStuckLinks.keySet().size(), read in the bytecode of the run jar): an upstream labelling defect. Car share:
+    MB03 52.3 % (indicator residents), modestats 50.4 % (all agents with trucks and outside), SimWrapper 52.5 %
+    (modestats without outside, recomputed), termination indicator 63.0 % (departures including access and egress
+    legs by routing mode, all agents, five modes: eqasim ModeShareTracker; recounted from the final events:
+    5,878,334 car-routed of 9,333,089 departures of the five modes = 63.0 %), MiD rerun 53.35 % (all agents but
+    freight, without outside).'
+  artifact: 'build log felix:~/felix_emissions/i842-results-page/build_v2.log; trace scripts ledger_trace.py and
+    count_departures.sh with their outputs in felix:~/felix_emissions/i842-results-page (read-only on the archive)'
 features:
 - results_page
 issues:
 - '#842'
 decisions:
 - ADR-0271
-notes: 'The page folder is not committed (run output). Rebuild with the command under source.'
+notes: 'The page folder is not committed (run output). Rebuild with the command under source; add --climate-dir,
+  --climate-manifest and --emissions-report once a climate stage on the final emission output exists.'
 source: 'python -m braunschweig.analysis.atlas build --run-id prod100_cold_20261205 --indicator-manifest
   indicators-mb18-prod100-cold-20261205-2026-12-18 --count-manifest bast-count-comparison-prod100-2026-12-08
   --indicators-dir ~/felix_emissions/i842-results-page/indicators_mb18/stage --archive-dir
@@ -65,4 +86,5 @@ source: 'python -m braunschweig.analysis.atlas build --run-id prod100_cold_20261
   ~/prod100_cold_20261205/run.json --vg250 ~/eqasim-bs/eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip
   --landuse ~/eqasim-bs/eqasim-data/data/braunschweig/preprocessed/landuse.parquet --video
   ../media/bs_morning_blue.mp4 --video-poster ../media/bs_morning_blue_0730.png --video-manifest
-  renderer-morning-prod100-cold-20261205-2026-12-18 --out ../results_page_final'
+  renderer-morning-prod100-cold-20261205-2026-12-18 --mid-rerun-dir ~/felix_emissions/i842-results-page/mid_rerun
+  --mid-rerun-manifest mid-validation-rerun-prod100-cold-20261205-2026-12-18 --out ../results_page_v2'
