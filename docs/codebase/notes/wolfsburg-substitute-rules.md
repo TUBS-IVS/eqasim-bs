@@ -29,19 +29,9 @@ an ASSUMPTION under its own ADR.
 
 - Only `has_ebike` is moved by a MiD odds ratio. Every other SrV-anchored quantity is the plain region value, Wolfsburg's
   own data, or a recorded stand-in.
-- A quantity with no backtest takes rule (c) or (d): a transfer needs evidence, a copy does not (ADR-0269 decision 1).
+- A quantity with no backtest takes rule (c), unless it has a recorded stand-in area, which is rule (d) and stands ahead of (b) and (c): a transfer needs evidence, a copy does not (ADR-0269 decision 1).
   A new backtest for the commute distance or the parking stand-ins is not part of ADR-0269.
 - A row of rule (d) changes only by its own ADR.
-
-## Possible cleanup, not done
-
-The Wolfsburg Kreis code is defined more than once, among others: `WOLFSBURG_ARS5` in the three target builders,
-`WOLFSBURG` in `scripts/build_work_time_class_target.py` and `scripts/backtest_wolfsburg_kreis_transfer.py`,
-`WOLFSBURG_KREIS` in `braunschweig.calibration.srv_distance_targets` and in
-`braunschweig.data.education.student_flows_inputs`, `WOLFSBURG_CODE` in `braunschweig.popsim.student_targets`,
-`WOLFSBURG_AGS` in `braunschweig.calibration.srv_secondary_destinations`, `AREA_WOLFSBURG` in
-`braunschweig.calibration.srv_student_reference`.
-Merging them into one constant is an optional hygiene task; it changes no value and is outside ADR-0269.
 
 ## Maintenance
 
