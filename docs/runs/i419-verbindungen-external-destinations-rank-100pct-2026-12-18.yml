@@ -1,15 +1,17 @@
 id: i419-verbindungen-external-destinations-rank-100pct-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: unknown
-  branch: feature/i419-verbindungen-external-destinations
-  notes: 'PRE-REGISTRATION, written before the run. Second ON arm of the VerBindungen external-destination
+  commit: 55eb09ad30fd460dcb61d9ce54ec3ae1a91e19b5
+  branch: run/i419-vb-rank (local measurement ref, shipped to the server as a git bundle)
+  notes: 'Pre-registered in commit 519c9dfc8 before the run. The run ref is the state-F revision 00ec83c75
+    plus the three stage files of feature commit aa28639c7 (external_destinations.py, initial_primary.py,
+    replacement_education_gravity.py; blobs identical, checked with git rev-parse), so the state-E cache
+    keeps PopulationSim (main has changed files under braunschweig/popsim since 00ec83c75). Second ON arm of the VerBindungen external-destination
     switch: the same Gemeinde draw as the first ON arm (run manifest
     i419-verbindungen-external-destinations-100pct-2026-12-18), now handed to the workers of each
     (home cell, Kreis) group by donor commute distance rank
     (braunschweig.locations.synthesis.external_destinations.rank_by_donor_distance). The rank was added
-    because the first ON arm failed the pre-registered distance-matching follow-up. The commit is filled in
-    when the run has executed.'
+    because the first ON arm failed the pre-registered distance-matching follow-up. '
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -27,27 +29,38 @@ pipeline:
 classification:
 - ab_test
 status:
-  execution: unknown
-  notes: Not yet executed (pre-registration).
-source: unknown
+  execution: completed
+  notes: 'scripts/isolated_run.py on the run server, launched 2026-12-18 16:01:23, end marker exit=0 at
+    16:14:41. PopulationSim HIT (gate); 4 stages stale for own reasons, as in the first ON arm. Comparisons
+    run after the end marker.'
+source: 'Run server run directory of this run (run log logs/run_20261218T160123.log, the stage''s
+  initial_primary_report.json); committed docs/runs/artifacts/i419-verbindungen-external-destinations-rank-100pct-2026-12-18/summary.json (compare.py) and distance.json (distance_check.py),
+  both scripts from the first ON arm''s artifact folder, unchanged.'
 
 validation:
 - metric: 'PRIMARY and GUARDS 1-4: exactly the definitions, reference (BA 2025 Gemeinde table, sha256 in
     the first ON arm''s manifest) and script (compare.py in that manifest''s artifact folder) of run
     manifest i419-verbindungen-external-destinations-100pct-2026-12-18.'
   reference: 'BA Beschäftigungsstatistik, Auspendler Gemeinden, Juni 2025 (see the first ON arm''s manifest).'
-  result: 'PRE-REGISTERED: the bounds of the first ON arm''s manifest, unchanged.'
-  artifact: unknown
+  result: 'PRE-REGISTERED: the bounds of the first ON arm''s manifest, unchanged. RESULT: FITS
+    (summary.json `fits` true; all 8 home Kreise improve; every guard passes).'
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-rank-100pct-2026-12-18/summary.json
   notes: The draw is unchanged, so the Gemeinde shares should match the first ON arm up to sampling; a
     marked loss against it would point to a defect.
 - metric: 'DISTANCE MATCHING: the follow-up of the first ON arm''s manifest (Spearman of donor vs assigned
     distance, median |assigned - donor|, script distance_check.py), same OFF arm.'
   reference: none (internal consistency with the survey donors).
   result: 'PRE-REGISTERED: the same ASSUMPTION-grade bounds as there (Spearman drop at most 0.05, median
-    deviation ratio at most 1.10).'
-  artifact: unknown
+    deviation ratio at most 1.10). RESULT: PASS (distance.json `keeps_distance_matching` true).'
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-rank-100pct-2026-12-18/distance.json
   notes: The rank works inside a (home cell, Kreis) group only; it cannot reorder workers across Kreise,
     which the BA Kreis assignment fixes in both arms.
+
+artifacts:
+- docs/runs/artifacts/i419-verbindungen-external-destinations-rank-100pct-2026-12-18/summary.json
+- docs/runs/artifacts/i419-verbindungen-external-destinations-rank-100pct-2026-12-18/distance.json
+- docs/runs/artifacts/i419-verbindungen-external-destinations-rank-100pct-2026-12-18/initial_primary_report.json
+- 'felix:/home/felix/i419_vb_rank_20261218 (run directory with its 18 GiB synpp cache, compare.log, distance.log)'
 
 issues:
 - '#419'
