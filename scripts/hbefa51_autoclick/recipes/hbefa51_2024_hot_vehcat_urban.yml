@@ -24,6 +24,7 @@ dialogs:
   Ambient condition patterns: ["Øgermany, 2019-2023"]
   Fleet aggregation levels: [vehcat]
 expect_counts:
+  pollutant: 47       # all HBEFA 5.1 pollutants (read back by every export of 2026-12-18)
   idts: 175            # urban individual traffic situations in HBEFA 5.1 (manual export has 175)
 expect:
   country: D

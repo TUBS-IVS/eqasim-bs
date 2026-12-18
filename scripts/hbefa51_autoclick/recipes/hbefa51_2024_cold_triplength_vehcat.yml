@@ -22,6 +22,8 @@ dialogs:
     - "TØ,tØ,3-4km"
     - "TØ,tØ,>20km"
   Fleet aggregation levels: [vehcat]
+expect_counts:
+  pollutant: 47       # all HBEFA 5.1 pollutants (read back by every export of 2026-12-18)
 expect:
   country: D
   emcat: start

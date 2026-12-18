@@ -58,7 +58,8 @@ Recipe format (YAML), keys are the labels shown in the client:
         button: Select all filtered TS
       Fleet aggregation levels: [vehcat]
     expect_counts:                           # number of ids in a read-back field; required for a
-      idts: 175                              #   dialog set through filters (no row list to count)
+      pollutant: 47                          #   dialog set with ALL or through filters (no row
+      idts: 175                              #   list in the recipe to count)
     expect:                                  # optional: exact values of the read-back query inputs
       emcat: start
 
@@ -111,6 +112,7 @@ DIALOG_READBACK = {
 }
 # Dialogs present in the client but never run by this tool (labels as the client spells them).
 UNVERIFIED_DIALOGS = ("Fleet filters", "Age class fliter")
+DIALOG_LOAD_SECONDS = 600  # longest wait for a selection dialog to open (select_in_dialog)
 RECIPE_KEYS = {"name", "country", "checkboxes", "combos", "dialogs", "expect_counts", "expect"}
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -355,7 +357,7 @@ def select_in_dialog(client: Client, button: str, spec) -> None:
     clear_the_view(client)
     client.click_form(client.form_button(button))
     # Large dialogs (individual traffic situations) take more than a minute to load.
-    dlg = client.wait_new_top_window(before, timeout=600, classes=("Dialog", "QDialog"))
+    dlg = client.wait_new_top_window(before, timeout=DIALOG_LOAD_SECONDS, classes=("Dialog", "QDialog"))
     if dlg is None:
         raise AutoclickError(f"Dialog behind {button!r} did not open.")
     if not _dialog_matches(button, dlg.window_text()):
@@ -509,6 +511,11 @@ def validate_recipe(recipe, dry_run: bool = False) -> list[str]:
     for label, wanted in (recipe.get("checkboxes") or {}).items():
         if not isinstance(wanted, list) or not wanted:
             problems.append(f"check boxes {label!r} must be a non-empty list")
+    if "country" in recipe and not isinstance(recipe["country"], str):
+        problems.append(f"country must be a text, got {recipe['country']!r}")
+    for label, value in (recipe.get("combos") or {}).items():
+        if not isinstance(value, (str, int, float)) or isinstance(value, bool):
+            problems.append(f"drop-down {label!r} must be a quoted text, got {value!r}")
     checked_keys = set(recipe.get("expect_counts") or {}) | set(recipe.get("expect") or {})
     for button, spec in (recipe.get("dialogs") or {}).items():
         if button in UNVERIFIED_DIALOGS:
@@ -519,11 +526,14 @@ def validate_recipe(recipe, dry_run: bool = False) -> list[str]:
         if button not in DIALOG_READBACK:
             problems.append(f"unknown dialog {button!r} (known: {sorted(DIALOG_READBACK)})")
             continue
-        if spec == "ALL" or isinstance(spec, list):
+        if isinstance(spec, list):
+            if not spec:
+                problems.append(f"dialog {button!r}: empty list (a zero read-back would pass unnoticed)")
             continue
-        if isinstance(spec, dict) and not set(spec) - {"filters", "rows", "button"}:
+        if spec == "ALL" or (isinstance(spec, dict) and not set(spec) - {"filters", "rows", "button"}):
+            # No row list to count: the recipe states what the selection must read back.
             if DIALOG_READBACK[button] not in checked_keys:
-                problems.append(f"dialog {button!r} is set through filters: state the result in "
+                problems.append(f"dialog {button!r} is set through ALL or filters: state the result in "
                                 f"expect_counts or expect under {DIALOG_READBACK[button]!r}")
             continue
         problems.append(f"dialog {button!r}: value must be ALL, a list or a mapping with "
@@ -592,12 +602,12 @@ def check_inputs(recipe: dict, inputs: dict) -> list[str]:
     dialogs = recipe.get("dialogs", {})
     if isinstance(dialogs.get("Years"), list):
         want = {str(y) for y in dialogs["Years"]}
-        got = set(str(inputs.get("yearref", "")).split(","))
+        got = set(_as_set(inputs.get("yearref", "")))
         if want != got:
             problems.append(f"yearref {sorted(got)} != recipe {sorted(want)}")
     if isinstance(dialogs.get("Select pollutants"), list):
         want = {str(p) for p in dialogs["Select pollutants"]}
-        got = set(str(inputs.get("pollutant", "")).split(","))
+        got = set(_as_set(inputs.get("pollutant", "")))
         if want != got:
             problems.append(f"pollutant {sorted(got)} != recipe {sorted(want)}")
     # Dialogs whose read-back is a list of ids: at least the count must match the recipe.
@@ -613,9 +623,14 @@ def check_inputs(recipe: dict, inputs: dict) -> list[str]:
         if len(got) != int(count):
             problems.append(f"{key} has {len(got)} entries, recipe expects {count}")
     for key, value in (recipe.get("expect") or {}).items():
-        if str(inputs.get(key)) != str(value):
+        if _as_set(inputs.get(key)) != _as_set(value):
             problems.append(f"{key} = {inputs.get(key)!r}, recipe expects {value!r}")
     return problems
+
+
+def _as_set(value) -> frozenset:
+    """A read-back value as a set of its comma-separated items: id lists may come in any order."""
+    return frozenset(v.strip() for v in str(value).split(","))
 
 
 def clear_the_view(client: Client) -> None:
@@ -781,42 +796,86 @@ def main(argv=None) -> int:
     if len(names) != len(set(names)):
         LOG.error("Two recipes share an output name: %s", sorted(n for n in set(names) if names.count(n) > 1))
         invalid += 1
+    if args.stall_seconds <= DIALOG_LOAD_SECONDS:
+        LOG.error("--stall-seconds must exceed %d s (a selection dialog may take that long to load).",
+                  DIALOG_LOAD_SECONDS)
+        invalid += 1
+    if not args.dry_run and not args.overwrite:
+        for _, recipe in recipes:
+            if isinstance(recipe, dict) and (args.out_dir / f"{recipe.get('name')}.csv").exists():
+                LOG.error("%s.csv exists in the output folder (use --overwrite).", recipe["name"])
+                invalid += 1
     if invalid:
-        LOG.error("%d of %d recipes invalid; nothing was run.", invalid, len(recipes))
+        LOG.error("%d problems in %d recipes; nothing was run.", invalid, len(recipes))
         return 2
     if args.check:
         LOG.info("%d recipes valid.", len(recipes))
         return 0
 
-    client = get_client(args.client, login_timeout=180)
+    arm_watchdog(args.stall_seconds + 180, "start the client and open the query form")
+    try:
+        client = get_client(args.client, login_timeout=180)
+    finally:
+        disarm_watchdog()
     args.out_dir.mkdir(parents=True, exist_ok=True)
     failures = 0
     for path, recipe in recipes:
         target = (args.out_dir / f"{recipe['name']}.csv").resolve()
         LOG.info("%s -> %s", path.name, target.name)
+        previous = []
         try:
-            if target.exists() and not args.dry_run and not args.overwrite:
-                raise AutoclickError(f"{target.name} exists in the output folder (use --overwrite).")
             inputs = fill_form(client, recipe, args.stall_seconds)
             LOG.info("  query inputs verified (%d pollutants, years %s, emcat %s)",
                      len(str(inputs.get("pollutant", "")).split(",")), inputs.get("yearref"), inputs.get("emcat"))
             if args.dry_run:
-                disarm_watchdog()
                 print(json.dumps(inputs, indent=1, ensure_ascii=False))
                 continue
-            if target.exists():  # --overwrite: only now, so a failed form leaves the old export intact
-                target.unlink()
+            # --overwrite: set the old export aside only now (a failed form leaves it untouched),
+            # and restore it below if the new one does not arrive.
+            previous = _set_aside(target)
             info = run_and_export(client, recipe, target, args.timeout, args.stall_seconds)
-            disarm_watchdog()
             meta = export_metadata(path, recipe, inputs, info, target)
             target.with_suffix(".query.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+            for aside in previous:
+                aside.unlink()
+            previous = []
             LOG.info("  wrote %s (%d bytes)", target.name, info["bytes"])
         except AutoclickError as exc:
-            disarm_watchdog()
             failures += 1
             LOG.error("  FAILED: %s", exc)
+        except Exception:
+            # An unexpected error (UI Automation, file system) leaves the client in an unknown
+            # state: stop the batch instead of clicking on into it.
+            failures += 1
+            LOG.exception("  FAILED with an unexpected error; batch stopped")
+            break
+        finally:
+            disarm_watchdog()
+            _restore(previous, target)
     LOG.info("%d of %d recipes done", len(recipes) - failures, len(recipes))
     return 1 if failures else 0
+
+
+def _set_aside(target: Path) -> list[Path]:
+    """Rename an existing <name>.csv and <name>.query.json to *.previous; returns the renamed files."""
+    moved = []
+    for path in (target, target.with_suffix(".query.json")):
+        if path.exists():
+            aside = path.with_name(path.name + ".previous")
+            path.replace(aside)
+            moved.append(aside)
+    if moved:
+        LOG.info("  old export set aside as %s", ", ".join(m.name for m in moved))
+    return moved
+
+
+def _restore(moved: list[Path], target: Path) -> None:
+    """Put a set-aside export back after a failed run, replacing any partial new file."""
+    for aside in moved:
+        original = aside.with_name(aside.name.removesuffix(".previous"))
+        aside.replace(original)
+    if moved:
+        LOG.warning("  old export restored: %s", target.name)
 
 
 if __name__ == "__main__":

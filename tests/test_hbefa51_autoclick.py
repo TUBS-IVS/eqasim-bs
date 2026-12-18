@@ -31,6 +31,7 @@ def _recipe(**overrides):
         "country": "Germany",
         "checkboxes": {"Select emission categories to calculate:": ["start em. (excess emissions)"]},
         "dialogs": {"Select pollutants": "ALL", "Years": ["2024"], "Fleet aggregation levels": ["vehcat"]},
+        "expect_counts": {"pollutant": 47},
     }
     recipe.update(overrides)
     return recipe
@@ -52,9 +53,19 @@ def test_unknown_key_is_refused(tool):
     assert any("unknown keys" in p for p in tool.validate_recipe(_recipe(combo={"a": "b"})))
 
 
+def test_select_all_needs_a_stated_count(tool):
+    problems = tool.validate_recipe(_recipe(expect_counts={}))
+    assert any("'pollutant'" in p for p in problems)
+
+
+@pytest.mark.parametrize("override", [{"dialogs": {"Years": []}}, {"combos": {"Row:": ["True"]}}, {"country": 1}])
+def test_empty_or_mistyped_values_are_refused(tool, override):
+    assert tool.validate_recipe(_recipe(**override)) != []
+
+
 def test_filtered_dialog_needs_a_stated_result(tool):
     dialogs = {"Individual traffic situations": {"filters": {"area": ["Urban"]}, "button": "Select all filtered TS"}}
-    problems = tool.validate_recipe(_recipe(dialogs=dialogs))
+    problems = tool.validate_recipe(_recipe(dialogs=dialogs, expect_counts={}))
     assert any("idts" in p for p in problems)
     assert tool.validate_recipe(_recipe(dialogs=dialogs, expect_counts={"idts": 175})) == []
 
@@ -76,8 +87,9 @@ def test_bad_expect_count_is_refused(tool):
 
 def test_read_back_matching_the_recipe_passes(tool):
     recipe = _recipe(dialogs={"Years": ["2024"], "Ambient condition patterns": ["a", "b"]},
-                     expect={"emcat": "start"}, expect_counts={"idts": 2})
-    inputs = {"yearref": "2024", "idpatternambientcond": "211,212", "emcat": "start", "idts": "5,6"}
+                     expect={"emcat": "start", "idpatternambientcond": "211,212"}, expect_counts={"idts": 2})
+    # Id lists may come back in another order.
+    inputs = {"yearref": "2024", "idpatternambientcond": "212,211", "emcat": "start", "idts": "5,6"}
     assert tool.check_inputs(recipe, inputs) == []
 
 
@@ -112,11 +124,31 @@ def test_export_metadata_holds_no_local_paths(tool, tmp_path):
     assert str(Path.home()) not in text
 
 
-def test_check_mode_validates_without_touching_the_client(tool):
+def test_check_mode_validates_without_touching_the_client(tool, tmp_path):
     recipes = [str(p) for p in sorted(TOOL_DIR.glob("recipes/*.yml"))]
-    assert tool.main([*recipes, "--check"]) == 0
+    assert tool.main([*recipes, "--check", "--out-dir", str(tmp_path)]) == 0
 
 
-def test_check_mode_refuses_duplicate_output_names(tool):
+def test_check_mode_refuses_duplicate_output_names(tool, tmp_path):
     path = str(TOOL_DIR / "recipes" / "hbefa51_2024_cold_vehcat.yml")
-    assert tool.main([path, path, "--check"]) == 2
+    assert tool.main([path, path, "--check", "--out-dir", str(tmp_path)]) == 2
+
+
+def test_existing_export_is_refused_before_anything_runs(tool, tmp_path):
+    path = TOOL_DIR / "recipes" / "hbefa51_2024_cold_vehcat.yml"
+    (tmp_path / "hbefa51_2024_cold_vehcat.csv").write_text("old", encoding="utf-8")
+    assert tool.main([str(path), "--check", "--out-dir", str(tmp_path)]) == 2
+    assert tool.main([str(path), "--check", "--out-dir", str(tmp_path), "--overwrite"]) == 0
+
+
+def test_overwritten_export_comes_back_when_the_new_one_fails(tool, tmp_path):
+    target = tmp_path / "x.csv"
+    target.write_text("old csv", encoding="utf-8")
+    target.with_suffix(".query.json").write_text("old json", encoding="utf-8")
+    moved = tool._set_aside(target)
+    assert not target.exists()
+    target.write_text("partial", encoding="utf-8")  # a half-written new export
+    tool._restore(moved, target)
+    assert target.read_text(encoding="utf-8") == "old csv"
+    assert target.with_suffix(".query.json").read_text(encoding="utf-8") == "old json"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["x.csv", "x.query.json"]

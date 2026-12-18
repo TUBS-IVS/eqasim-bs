@@ -12,7 +12,9 @@ client is a PySide6 front end to the INFRAS server). Scripting the server direct
 ## What it guarantees and what not
 
 - **Checked:** before the client is touched, every recipe of a batch is validated
-  (`validate_recipe`: known keys, plain output name, a check for every selection dialog). After
+  (`validate_recipe`: known keys, plain output name, a check for every selection dialog; a
+  dialog set with ALL or through filters needs its read-back stated in `expect_counts` or
+  `expect`), and no existing export is in the way unless `--overwrite`. After
   filling, the form's own read-back ("Show EFA query inputs") must match the recipe
   (`check_inputs`): years and pollutants as sets, id counts of the selection dialogs, every
   `expect` / `expect_counts` entry. Nothing starts on a mismatch.
@@ -21,8 +23,9 @@ client is a PySide6 front end to the INFRAS server). Scripting the server direct
   paths or user names.
 - **Not guaranteed:** that the client still has the same labels and layout. A new client version
   can break it; it then stops with a message, it does not guess. Compare a new export against a
-  known one before relying on it (two reproductions are in the emissions session records of
-  2026-12-18: cold vehcat and hot vehcat urban, identical values, row order differs).
+  known one before relying on it. Checked once on 2026-12-18: the clicker reproduced two manual
+  exports value for value (cold vehcat, 3,120 rows; hot vehcat urban, 49,350 rows; only the row
+  order differs).
 - **Unverified dialogs:** "Fleet filters" and "Age class fliter" (the client's own spelling) were
   never run. They are accepted only with `--dry-run`; confirm their read-back key there, then add
   them to `DIALOG_READBACK`. Excel export is not supported (the converter
@@ -51,6 +54,9 @@ commit or pass them on (Data Registry `hbefa_emission_factors`, licensing).
   title must match the button that opened it.
 - A filter goes to the table with the fewest columns: the main table repeats the filter columns.
 - The form keeps its state between recipes: a recipe pins every option it depends on.
-- Result windows float over the form and catch clicks: they are minimised, never closed by hand.
+- Result windows of earlier queries float over the form and catch clicks: they are minimised
+  before each step. Only the window of the query just exported is closed by the tool.
+- `--overwrite` sets the old CSV and `.query.json` aside as `*.previous` once the form is verified
+  and puts them back if the new export fails.
 - A UIA call can block without a timeout; `--stall-seconds` ends such a run with a stack dump that
   names the step (a first batch run hung after one recipe with no clue where).
