@@ -113,7 +113,12 @@ validation:
     4.725 -> 6.208 %; business only withheld. Apprentices (8,837): own 46.939 / 43.963 / 43.488 % -> 46.939 /
     43.657 / 43.182 %; absent 5.805 -> 6.473 %; business only withheld. Among the present on the finished day:
     marginal own 51.59 % in both, apprentices own 46.17 % in both, full-time business only 2.593 -> 2.583 %,
-    part-time 1.700 -> 1.709 %. Workplace visits among the present are unchanged where released: the losses come from absence.
+    part-time 1.700 -> 1.709 %. Workplace visits among the present, all four groups (booleans only, script
+    present_visits_check.py, because counts of full-time and part-time fail the support rules): the share with an
+    own-workplace visit among the present changes by less than 0.1 points (also among the persons present in both
+    runs); full-time, part-time and apprentices not lower, marginal employment marginally lower (within 0.1); every
+    changed finished day is explained by a changed absence or a changed replacement day. So the absence rule moves
+    the workplace-visit share only through the number of present persons.
   notes: |
     For F and for F plus the rule, per employment group (full-time, part-time, marginal employment,
     apprentices) of the comparison group: persons, share with a visit to the own workplace and share with
@@ -125,11 +130,12 @@ features:
 artifacts:
 - docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/compare_absence_by_employment.py
 - docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/part_time_direction.py
+- docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/present_visits_check.py
 - docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/overlay_source.yml
 issues:
 - '#419'
 decisions: []
 source: |
   Bounds: this manifest at commit 5e56d87d5, before the launch. Results: the released aggregates of the two
-  evaluation scripts on the project server (comparison.json, part_time_direction.json in the run's private
-  folder), 2026-12-18. F's numbers are recomputed by the same script from F's archived run.
+  evaluation scripts on the project server (comparison.json, part_time_direction.json, present_visits_check.json
+  in the run's private folder, kept after the run directory was removed), 2026-12-18. F's numbers are recomputed by the same script from F's archived run.
