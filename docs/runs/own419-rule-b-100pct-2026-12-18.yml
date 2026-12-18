@@ -1,13 +1,14 @@
 id: own419-rule-b-100pct-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: null
+  commit: 1f61f35302170ba819e8e2da59746d9e4a762746
   branch: claude/elegant-austin-d5a09a
   notes: >-
     Test state F (eqasim-bs 00ec83c75f9bf516b2e8dcb74c9bd728794b426d, archived 100 % resident run
     variant-e-absence, seed 1234; that run has no manifest in this repository) plus the weekday
     split of the own-workplace targets (#419 rule b, Feature Registry participation_universe_controls).
-    The commit is filled in at launch.
+    Launched from a git bundle of this branch (isolated run rule-b-20261218, cache copied from the
+    F run), eqasim-java-bs c158eb0cfcfe78aa7c567f9f7210c30e89a4acee as in F.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -28,9 +29,11 @@ pipeline:
 classification:
 - calibration
 status:
-  execution: unknown
+  execution: completed
   notes: >-
-    Not launched yet (draft). Acceptance criteria written before the run (validation notes). Measurement with
+    Launched 2026-12-18 13:51, finished 16:19 with exit 0; 20 stages recomputed, PopulationSim
+    included. The evaluation reads a view of the run cache that keeps the newest entry per stage
+    (the copied cache also holds the F entries). Acceptance criteria written before the run (validation notes). Measurement with
     scripts/measure_own_work_target_transitions.py (model sub-command) on this run and on the F
     archive with the same script; the historical #809 comparison with scripts/audit_home_office.py.
     A result inside the bounds is calibrated against the SrV value, not validated.
@@ -48,7 +51,15 @@ validation:
     target. Reason: the split halves the donor support per cell; F stayed within 0.28 points for
     the unsplit full-time and part-time cells; 1.0 point is below the SrV standard error of the
     visit share. Null case (switch off = F): the unsplit check of F applies and passes.
-  result: pending
+  result: >-
+    Full-time and part-time Tue-Thu and Mon/Fri cells: largest within-group deviation per
+    district 0.31 points (passes). Marginal cells: 0.94 (Tue-Thu) and 1.52 points (Mon/Fri) in
+    one district (fails the 1.0 bound); the same cells of F's solve: 1.04 and 0.74, so the note
+    "null case passes" was wrong for the marginal weekday cells. Region totals of every own cell
+    within 0.3 % of target. The existing share checks were not re-run with the tool F used; the
+    batch diagnostics give a district-level WAPE of 0.269 % (F's solve 0.262 %) and 12.21 %
+    (12.20 %) at 100 m cells; single cell and district controls move by up to 1.35 points WAPE,
+    re-solve noise not judged against a bound.
 - metric: Finished-day own-workplace share, full-time and part-time, among present residents
   reference: >-
     SrV 2023, 44 surveyed home municipalities, Tue-Thu, present employed 14+, household-clustered
@@ -60,18 +71,28 @@ validation:
     Reason: the rule sets this share by construction (calibration), so the only admissible
     tolerance is the sampling error of the reference. Null case F: full-time fails the
     school-corrected bound and passes the plain one; part-time passes both.
-  result: pending
+  result: >-
+    Full-time 68.75 % (F 67.89 %) against SrV 69.09 +/- 1.07 (school-corrected) and 68.61 +/- 0.98
+    (plain): inside both bounds, closer than F. Part-time 70.49 % (F 70.42 %) against 70.59 +/- 1.43
+    and 70.56 +/- 1.35: inside. Passes. The full-time share stays 0.34 points below the
+    school-corrected SrV because the replacement loss of Tue-Thu own visits rose from 4.24 % to
+    4.47 % of the present own diaries. Tue-Thu full-time diaries hold 72.13 % own visits (target
+    72.15 %), Mon/Fri 66.75 % (66.76 %), eight districts, all persons.
 - metric: The same share including all-day absences
   reference: SrV 2023, same universe including the absent, both weightings.
   notes: >-
     Full-time and part-time absolute gaps are smaller than in F under both weightings. Reason: the
     rule acts on the present; the excess absence of F is the lever of a parallel branch, so no
     level bound is set here. Null case F: equal gaps, fails "smaller".
-  result: pending
+  result: >-
+    Full-time 64.87 % (F 64.06 %) against 65.76 % / 65.25 %: gaps 0.89 / 0.38 points (F 1.70 /
+    1.19), passes. Part-time 67.20 % (F 67.29 %) against 68.01 % / 67.71 %: gaps 0.81 / 0.51
+    (F 0.72 / 0.42), fails "smaller than F" by 0.09 points; the present share rose, the absent
+    share of the draw rose from 4.45 % to 4.66 %.
 - metric: Historical #809 comparison
   reference: SrV 2023 as in the earlier #809 runs.
   notes: Reported separately (F 62.48 %); no bound.
-  result: pending
+  result: 62.97 % own visits among the #809 employed (F 62.48 %; SrV 65.47 %).
 - metric: Guards
   reference: F, measured with the same script on its archive.
   notes: >-
@@ -84,8 +105,13 @@ validation:
     rule, no home diary introducing a shift at a shift site) and no child with an absent escorter,
     as in F. (5) Production config unchanged (switch off in configs/base_bs.yml). Null case F:
     passes (1) to (5) by definition.
-  result: pending
-artifacts: []
+  result: >-
+    All pass. (1) 6.73 % without any trip (F 6.90 %). (2) 24,989 distinct donor households
+    (F 24,841), effective number 2,819.8 (F 2,855.0, 98.8 %). (3) 11 of 11 distance classes met, no
+    unmatched home day. (4) No protected shift home day, no home diary introducing a shift at a
+    shift site, no child with an absent escorter. (5) configs/base_bs.yml keeps the switch off.
+artifacts:
+- scripts/measure_own_work_target_transitions.py
 issues:
 - '#419'
 decisions:
