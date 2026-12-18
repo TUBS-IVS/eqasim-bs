@@ -17,6 +17,20 @@ description: >-
   per-lane route numbers. The audit records signs, storage evidence and unresolved cases.
   For automatic GTFS dates, preparation uses the service day selected by pt2matsim.
   Both road settings share the same GTFS conversion and service-day metadata.
+  The optional SUMO builder (ADR-0258) requires enrichment and binds directed OSM positions to
+  the native road graph. It retains separate evidence for joined junctions and bus permissions.
+  The SUMO import defaults to sumo_fast_network_cleaner for linear-time component selection
+  on MATSim's graph including turn restrictions. Disable it for a stock MATSim comparison.
+  The independent sumo_optimize_io option defaults to overlapping the two OSM converters,
+  sharing the parsed OSM snapshot in Python and reducing compression on temporary files.
+  By default sumo_repair_curvature recovers NaN model features only for a verified
+  cosine roundoff error in the original SUMO geometry.
+  General via-node restrictions apply to matched directed movements on each permitted motor
+  mode. Java filters the corresponding restricted routing graph before retaining road access.
+  Its optional Berlin models and HBS reductions precede the common speed cap. After transit
+  composition, sumo_drop_bike_only_links defaults to true and omits only bike-only links
+  and newly orphaned nodes from the exported SUMO graph. The default builder remains
+  pt2matsim with enrichment. See docs/codebase/notes/sumo-road-network.md for the four variants.
 stages:
 - matsim.scenario.supply.gtfs
 - matsim.scenario.supply.osm
@@ -43,13 +57,36 @@ code_paths:
 - braunschweig/matsim/scenario/osm_road_source.py
 - braunschweig/matsim/scenario/osm_road_attributes.py
 - matsim/scenario/supply/osm.py
+- matsim/scenario/supply/BusReachability.java
+- matsim/scenario/supply/ScheduleRoutersStandard.patch
 - braunschweig/matsim/scenario/osm_lane_movements.py
 - braunschweig/matsim/scenario/osm_road_conditions.py
 - braunschweig/matsim/scenario/osm_road_runtime.py
 - braunschweig/matsim/simulation/prepare.py
 - matsim/output.py
+- braunschweig/matsim/scenario/sumo_config.py
+- braunschweig/matsim/scenario/sumo_network.py
+- braunschweig/matsim/scenario/sumo_import.py
+- braunschweig/matsim/scenario/ConvertSumoNetwork.java
+- braunschweig/matsim/scenario/MultimodalNetworkCleaner.java
+- braunschweig/matsim/scenario/sumo_source.py
+- braunschweig/matsim/scenario/sumo_roads.py
+- braunschweig/matsim/scenario/sumo_features.py
+- braunschweig/matsim/scenario/sumo_turns.py
+- braunschweig/matsim/scenario/sumo_restrictions.py
+- braunschweig/matsim/scenario/sumo_params.py
+- braunschweig/matsim/scenario/sumo_transit.py
+- scripts/build_berlin_network_model.py
 evidence:
   tests:
+  - tests/test_sumo_supply_config.py
+  - tests/test_sumo_network.py
+  - tests/test_sumo_import.py
+  - tests/test_sumo_source.py
+  - tests/test_sumo_params.py
+  - tests/test_sumo_roads.py
+  - tests/test_sumo_transit.py
+  - tests/test_sumo_comparison.py
   - tests/test_supply_gtfs_stage.py
   - tests/test_osm_road_source.py
   - tests/test_osm_road_attributes.py
@@ -61,7 +98,7 @@ evidence:
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_network_speed_cap.py::test_stage_legacy_cap_preserves_network_bytes
-    note: Disabling enrichment keeps the existing converter and cap output for the same upstream artifact.
+    note: On the pt2matsim path, disabling enrichment keeps the existing converter and cap output for the same upstream artifact.
   fallback_rate:
     instrumented: true
     log_marker: '[supply.osm] static OSM road attributes'

@@ -1,0 +1,47 @@
+dataset: srv2023_absence_by_employment
+title: SrV 2023 whole-day absence share of adults by employment status (committed aggregate, employment
+  cells of the day-absence draw)
+provider: derived in-repo from SrV 2023 Braunschweig + RGB scientific-use microdata
+vintage: 2023 survey year
+geography: Braunschweig + Regionalverband Grossraum Braunschweig (ZGB); no per-Kreis breakdown
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.synthesis.day_absence.absence_stage
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/extract_srv_absence_employment.py --raw <srv2023_raw dir>
+    --out-dir <dir> --source-commit <sha>. Reads SrV2023_Personen.csv (the person columns of
+    braunschweig.calibration.srv_absence.PERSON_COLUMNS). The raw microdata is local-only and never committed.
+  script: scripts/extract_srv_absence_employment.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_absence_by_employment.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Ships committed with every clone, like its sibling srv2023_absence_by_age_band. Cells, support floor
+    and pooling rule: braunschweig/calibration/srv_absence_employment.py; tests on synthetic frames:
+    tests/test_srv_absence_employment.py.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: aggregate values (data-protection reviewed); raw SciUse file restricted
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Same universe, absence definition and raw GEWICHT_P_ZENSUS weight as srv2023_absence_by_age_band, restricted
+  to adults (18+) with a readable V_ERW that is not the student code. No school-degree correction (design A24
+  of ADR-0212); the school-corrected rates of full-time and part-time workers are a sensitivity owned by
+  docs/runs/artifacts/commute-day-habits-2026-12-15/srv_employment.csv. The cells, codes, counts and rates
+  are in the committed file and its header. The not-employed group (V_ERW 1-6, 12, 70) includes persons on
+  leave (12) and in voluntary service (4); the model side takes the label nicht_erwerbstaetig, so the two
+  definitions match only approximately (ASSUMPTION).
+notes: |
+  Read only with day_absence_employment_cells_enabled on (feature record day_absence_employment_cells),
+  by braunschweig.synthesis.day_absence.employment_cells.load_employment_table.

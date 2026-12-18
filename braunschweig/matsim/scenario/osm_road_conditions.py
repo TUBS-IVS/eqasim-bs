@@ -128,7 +128,7 @@ def _period_record(clause, start, end, status):
             "end_s": end, "status": status}
 
 
-def _reservation_records(segment, clauses, end_time_s, defaults, converter_modes):
+def _reservation_records(segment, clauses, end_time_s, defaults, converter_modes, *, sumo=False):
     """Keep unconditional lane access; native change events cannot switch a bus lane.
 
     Identical unconditional/conditional counts need no change. Conflicting
@@ -141,7 +141,7 @@ def _reservation_records(segment, clauses, end_time_s, defaults, converter_modes
             continue
         matching = {c.key: c for c in active}
         effective = {**tags, **{c.key.removesuffix(":conditional"): c.value for c in matching.values()}}
-        requested = attributes.derive_attributes(effective, direction, defaults, converter_modes)
+        requested = attributes.derive_attributes(effective, direction, defaults, converter_modes, sumo=sumo)
         counts = set()
         for key in _RESERVATION_KEYS:
             count = effective.get(f"{key}:{direction}", effective.get(key))
@@ -279,7 +279,7 @@ def derive_road_conditions(source, audit_rows, class_defaults, *, service_date, 
         if not tags:
             continue
         conditional_links += 1
-        if provenance["status"] != "resolved" or "after" not in row or row["removed"]:
+        if provenance["status"] != "resolved" or "after" not in row or row["removed"] or "class_profile" not in row:
             status = "removed_static_link" if row.get("removed") else "unresolved_static_link"
             unresolved_links += int(status == "unresolved_static_link")
             for key, raw in sorted(tags.items()):
@@ -293,10 +293,20 @@ def derive_road_conditions(source, audit_rows, class_defaults, *, service_date, 
         # Include the instant QSim ends without inventing a restoration at a clipped boundary.
         horizon = end_time_s + 1
         speeds, reservations, records = _segment_clauses(segment, service_date, horizon)
-        defaults = (attributes._TRANSIT_DEFAULTS if row["class_profile"] == "pt2matsim_transit"
-                    else class_defaults[row["highway"]])
-        records.extend(_reservation_records(segment, reservations, horizon, defaults,
-                                             set(row["before"]["modes"].split(","))))
+        sumo = row["class_profile"] == "sumo_native"
+        if sumo:
+            # Timed limits are absolute. No pt2matsim speed scaling or class
+            # substitution, including for service ways without a class profile.
+            native = row["before"]
+            lanes = float(native["permlanes"])
+            defaults = attributes.RoadClassDefaults(
+                float(native["freespeed"]), lanes, float(native["capacity"]) / lanes, row["default_oneway"])
+            modes = set(row["converter_modes"])
+        else:
+            defaults = (attributes._TRANSIT_DEFAULTS if row["class_profile"] == "pt2matsim_transit"
+                        else class_defaults[row["highway"]])
+            modes = set(row["before"]["modes"].split(","))
+        records.extend(_reservation_records(segment, reservations, horizon, defaults, modes, sumo=sumo))
         if speeds:
             ambiguous = any(r["key"].startswith("maxspeed:") and r["status"] in
                             {"unresolved_condition", "unsupported_tag"} for r in records)

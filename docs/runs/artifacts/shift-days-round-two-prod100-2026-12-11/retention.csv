@@ -1,0 +1,13 @@
+work_time_class,step,column_before,column_after,n_counted,n_counted_base,n_kept_from_start,share_kept_from_start,n_in_class_before,n_in_class_before_base,n_kept_through_step,share_kept_through_step,n_lost_no_trips,n_gained,n_day_removed_commute_day_absence,n_day_removed_general_absence,n_day_removed_home_office_day
+evening,trip_build,class_popsim,class_trips_before_time_model,6715,6715,6706,0.9986597170513775,6715,6715,6706,0.9986597170513775,0,31,0,0,0
+evening,first_departure_model,class_trips_before_time_model,class_trips_built,6715,6715,6706,0.9986597170513775,6737,6737,6737,1.0,0,0,0,0,0
+evening,reporting_day,class_trips_built,class_reporting_day,6715,6067,6060,0.9988462172408109,6737,6088,6088,1.0,0,0,50,314,285
+late,trip_build,class_popsim,class_trips_before_time_model,13177,13177,13176,0.9999241101920012,13177,13177,13176,0.9999241101920012,0,49,0,0,0
+late,first_departure_model,class_trips_before_time_model,class_trips_built,13177,13177,13176,0.9999241101920012,13225,13225,13225,1.0,0,0,0,0,0
+late,reporting_day,class_trips_built,class_reporting_day,13177,12167,12166,0.999917810470946,13225,12214,12214,1.0,0,0,25,682,304
+early,trip_build,class_popsim,class_trips_before_time_model,38235,38235,38234,0.9999738459526611,38235,38235,38234,0.9999738459526611,0,126,0,0,0
+early,first_departure_model,class_trips_before_time_model,class_trips_built,38235,38235,38234,0.9999738459526611,38360,38360,38360,1.0,0,0,0,0,0
+early,reporting_day,class_trips_built,class_reporting_day,38235,35062,35061,0.999971479094176,38360,35174,35174,1.0,0,0,166,2026,994
+other,trip_build,class_popsim,class_trips_before_time_model,926563,926563,926359,0.9997798314847453,926563,926563,926359,0.9997798314847453,122665,9,0,0,0
+other,first_departure_model,class_trips_before_time_model,class_trips_built,926563,926563,926359,0.9997798314847453,803703,803703,803703,1.0,0,0,0,0,0
+other,reporting_day,class_trips_built,class_reporting_day,926563,867410,867223,0.9997844156742486,803703,751690,751690,1.0,0,0,2466,42070,7477

@@ -1,0 +1,63 @@
+id: own-work-weekday-100pct-2026-12-16
+date: '2026-12-16'
+repository:
+  commit: a62f61d1233f50840f5f083c32492d6c3143f691
+  branch: codex/own419-solve
+  notes: >-
+    Variant D uses one new resident draw. A, B and C are the retained arms of
+    own-work-four-status-100pct-2026-12-16. Analysis at 7bfc2aa84 includes
+    the reporting correction for the weekday cells.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - weekday/run.yml
+  notes: >-
+    Same explicit workplace switch as C. Keep education and home-day rules.
+    Seed 1234. Two changed secondary location settings are absent from this run's stages.
+sampling:
+  rate: 1.0
+  scope: Entire resident population of the eight ZGB districts, excluding incoming workers.
+pipeline:
+  targets:
+  - braunschweig.synthesis.portal_trips.trips_final
+  notes: >-
+    All 44 upstream outputs match C including the two rebuilt donor stages.
+    Repeat PopulationSim and dependent stages through the resident portal stage.
+classification:
+- validation
+status:
+  execution: completed
+  notes: >-
+    One successful launch. Evaluate the resident plan before portal clipping.
+    No MATSim traffic simulation.
+source: >-
+  MiD 2023 donor plans and regional SrV 2023. Survey comparison by recipient
+  status with school-adjusted weights and original weights. Protected aggregates only.
+environment: Linux project server, locked eqasim Python 3.10, JDK 25.
+validation:
+- metric: Fit against the realised solve targets
+  reference: The same 536 controls as A plus eight workplace cells in each district.
+  result: >-
+    All 600 checks pass including 320 hard checks. The original totals are
+    retained in all 173 district parts. The largest absolute deviation in the
+    workplace control is under 0.071 percentage points.
+  artifact: docs/runs/artifacts/own-work-weekday-100pct-2026-12-16/summary.md
+- metric: Completed-day workplace participation by recipient employment status
+  reference: >-
+    Regional SrV 2023, 44 municipalities, Tuesday to Thursday, aged 14+
+    including all-day absentees and non-travellers.
+  result: >-
+    Marginal employment reaches 48.93% versus 47.73% in C and 50.67% in A.
+    Absolute error against 49.83% exceeds A by 0.070 percentage points.
+    Apprentices reach 43.32% and part-time workers 66.92%. Retain OFF.
+  artifact: docs/runs/artifacts/own-work-weekday-100pct-2026-12-16/summary.md
+artifacts:
+- docs/runs/artifacts/own-work-weekday-100pct-2026-12-16/summary.md
+- docs/runs/artifacts/own-work-weekday-100pct-2026-12-16/verify.py
+issues:
+- '#419'
+decisions:
+- ADR-0109
+- ADR-0219
+- ADR-0253
+- ADR-0255

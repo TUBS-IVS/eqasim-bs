@@ -53,7 +53,10 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: braunschweig.analysis.synthesis.work_time_classes_vs_srv, #709).
 #: 2026-12-11 on branch feature/i746-adult-education: 88 (+1 braunschweig.data.schools.adult_learning_venues, ADR-0227).
 #: 2026-12-11 on branch feature/i748-per-activity-scoring: 89 (+1 braunschweig.synthesis.locations.dwelling_slots, #748).
-EXPECTED_SOURCE_HASHING_STAGES = 89
+#: 2026-12-17 on test state F of #419 (commit 00ec83c75): 90 (+1 braunschweig.locations.synthesis.initial_primary,
+#:   the joint far-commuter accounting; its token also holds the workday location table and, with VerBindungen
+#:   workplaces on, their input digests).
+EXPECTED_SOURCE_HASHING_STAGES = 90
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {

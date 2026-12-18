@@ -21,10 +21,12 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 )
 
 
+#: Either switch routes the work assignment through ``initial_primary`` (see there).
+_INITIAL_PRIMARY_FLAGS = ("day_absence_joint_far_enabled", "braunschweig.verbindungen.external_workplaces_by_home")
+
+
 def configure(context):
-    joint = context.config("day_absence_joint_far_enabled", False)
-    external = context.config("braunschweig.verbindungen.external_workplaces_by_home", False)
-    if joint or external:
+    if any([context.config(name, False) for name in _INITIAL_PRIMARY_FLAGS]):
         context.stage("braunschweig.locations.synthesis.initial_primary")
     else:
         base.configure(context)
@@ -45,8 +47,7 @@ def validate(context):
 
 
 def execute(context):
-    if (context.config("day_absence_joint_far_enabled")
-            or context.config("braunschweig.verbindungen.external_workplaces_by_home")):
+    if any(context.config(name) for name in _INITIAL_PRIMARY_FLAGS):
         df_work, df_original = context.stage("braunschweig.locations.synthesis.initial_primary")["locations"]
     else:
         df_work, df_original = base.execute(context)

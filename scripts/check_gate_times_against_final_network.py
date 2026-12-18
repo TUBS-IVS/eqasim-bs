@@ -15,7 +15,8 @@ time upstream; the rows per gate and realised district show where it fails local
 Tolerance, set before any comparison is read (parameters, not literature values): of the driving agents with a time
 upstream at most ``MAX_SHARE_LOST`` have none on the final network, and at least ``MIN_SHARE_WITHIN`` differ by at
 most ``WITHIN_MINUTES``. The check covers the part from the gate to the site only; for ``entry_kind`` ``real_origin``
-the simulation is not bound to the sampled gate, so the summary shows the two kinds apart. Both sides are network
+the simulation is not bound to the sampled gate, so the summary shows the two kinds apart; a driver with a
+``direct_time_s`` (ADR-0262) does not depart by the checked part at all. Both sides are network
 times to the workplace's snap link (``time_s`` of the pairs file and of the final search): the gap from the workplace
 to that link (``work_gap_m``), which the stage adds to the departure, is excluded on both sides, so like is compared
 with like.
@@ -281,7 +282,8 @@ def summary_markdown(verdict: dict, table: pd.DataFrame, *, pairs_file: str = ""
             lines.append(f"Gates failing locally: {', '.join(map(str, verdict['failing_gates']))}.")
     lines += ["", "## By entry kind", "",
               "For `real_origin` the simulation is not bound to the sampled gate: agreement of the two searches says "
-              "nothing about that agent's whole way. The outside part (real home -> gate) is not checked.", "",
+              "nothing about that agent's whole way. The outside part (real home -> gate) is not checked, nor is the "
+              "direct way home -> workplace, by which a driver with a `direct_time_s` departs (ADR-0262).", "",
               "Both sides are network times to the workplace's car link; the gap from the workplace to that link "
               "(`work_gap_m`) is excluded on both sides.", "", "| entry_kind | n | lost share | share within | passed |",
               "|---|---|---|---|---|"]

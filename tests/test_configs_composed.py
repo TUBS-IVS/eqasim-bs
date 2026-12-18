@@ -24,6 +24,7 @@ SCALE_OVERLAYS = ["test_1pct.yml", "test_25pct.yml", "test_100pct.yml"]
 FEATURE_FLAGS_ON = [
     "freight_enabled", "work_building_potentials", "secondary_building_potentials",
     "secondary_distance_by_purpose",
+    "secondary_distance_class_refinement",  # code default False: ON only through base_bs.yml (ADR-0268)
     "secondary_shop_daily_split", "secondary_leisure_subtype_split",
     "secondary_other_subtype_split", "leisure_visit_building_potential",
     "education_building_distribution", "kita_service_areas", "kita_capacity_limits", "kita_estimated_limits",

@@ -1,0 +1,85 @@
+id: pt2matsim-bus-precheck-2026-12-16
+date: '2026-12-16'
+repository:
+  commit: 3e7e4d744dda3a83ad4f47b3f78f50c7545680b7
+  branch: codex/sumo-bs-09-cluster-turns
+  notes: >-
+    Base of the isolated server snapshot used to create the default mapped supply.
+    The private mapper was built outside the checkout for the replay. The packaged
+    stage at 08c6dc59ab0309defbe3c495c1055115aeb37675 reproduced the contents of
+    every entry in that mapper JAR on Linux. The ZIP timestamps can differ.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+    - configs/overlays/test_100pct.yml
+  notes: >-
+    Use the enriched pt2matsim road network and the cleaned 2026-06-12 GTFS day.
+    Hold the mapper XML, 28 threads and both inputs fixed. Run the stock mapper
+    and the directed bus precheck with the same PublicTransitMapper entry point
+    in separate working directories, each with a single shaded JAR on the classpath.
+    The packaged switch is pt2matsim_bus_precheck, false then true.
+sampling:
+  rate: 1.0
+  scope: Entire production cordon network and schedule on the selected day.
+pipeline:
+  targets:
+    - matsim.scenario.supply.processed
+  notes: >-
+    Original default arm and replay-single. Compare the mapper outputs before
+    downstream preparation. No SUMO conversion, population or simulation in this replay.
+classification:
+  - wiring_proof
+status:
+  execution: completed
+  notes: One regional replay with fixed inputs. Agreement is specific to the tested runtime.
+environment: Linux, JDK 25.0.3, 34 GiB maximum heap, pt2matsim 22.3.
+source: |
+  SHA-256 of input files as stored, including gzip headers for compressed XML.
+  network.xml.gz 3d96f225d166b2c258a63bd66ae82e2fbbc2dd5348a2d08d4ce8ce5d51258a6b
+  transit_schedule.xml.gz f6087260205a6a18711e80ea7cfa6bc6f4e07d904a3450d9020bbbd0e141d135
+  config.xml 9008fcd6457eea0fe1a6023be734e26fa1af824554a45ff1df38b5e154ab27bd
+  The config includes local file paths. Its hash was identical across all replay arms.
+  Stock JAR 64d9f655a89c644fa43ec5112a08e752fa1f85c70ccff11a1fa556c5cc6a771a
+  Private JAR 326e49a3dec9ee83b921441e423086ee2dcaa7d8dde96c0967e9744d457376c1
+validation:
+  - metric: Ordered paths, stops and departures by line and route ID
+    reference: Original pt2matsim outputs for 13,849 routes with 52,466 departures.
+    result: >-
+      The precheck skipped 8,325 impossible candidate searches. Zero added, removed
+      or changed routes by ordered link IDs, ordered stop attributes, modes and
+      departure attributes. A separate multiset comparison of whole route blocks
+      including their line tags, stop facilities and transfer relations found no
+      difference across 13,849 routes, 30,997 stops and 27,442 transfers. The rest
+      of the schedule outside those records and the line tags matched too.
+    artifact: matsim/scenario/supply/ScheduleRoutersStandard.patch
+  - metric: Node and link records by element type and ID
+    reference: 955,183 combined records in network.xml.gz and 922,292 in road_network.xml.gz.
+    result: >-
+      No missing, extra or changed records in either output when sorting allowed
+      mode names and retaining the nested XML content of each node and link.
+      The compressed files differ. Equality here is at the record level.
+    artifact: matsim/scenario/supply/processed.py
+  - metric: SHA-256 of schedule.xml.gz
+    reference: 3d95f418db7b2563830f98f44245fd35b4d21ab609ef355833f879d8e57623b7
+    result: 8b4d1628bffff77d2797df80ed16926a4c271782d86e0b7f4538124b7c1f74be
+    artifact: matsim/scenario/supply/processed.py
+  - metric: SHA-256 of network.xml.gz
+    reference: c23756400523c75bfb67bc2cb8cba95b6085fc7e52a924181a970c3bb27cd74a
+    result: 3b953f6b7e7b237ed7d8aed46d24dd0f62f0f7174744a19d877c34f3a1639d04
+    artifact: matsim/scenario/supply/processed.py
+  - metric: SHA-256 of road_network.xml.gz
+    reference: 43e6cb78031813c6349efd7d313b267cce4b2bb5c5bd139373bcd7be4fd0062b
+    result: 5c5c5f0e246516d44963ea7c1fe1678b0626ba8e0667a22d9d23831aa994e370
+    artifact: matsim/scenario/supply/processed.py
+  - metric: Rejected launcher variants
+    reference: Ordered route link IDs in the stock arm.
+    result: >-
+      The separate launcher changed 684 bus routes in each of two runs. Those
+      two runs agreed with each other. Using the original main class with an
+      additional classpath directory changed 820 bus routes. Neither variant
+      was adopted. Repeat the stock versus single-JAR comparison after runtime changes.
+    artifact: docs/decisions/ADR-0258-select-sumo-roads-with-mapped-transit.md
+artifacts:
+  - matsim/scenario/supply/BusReachability.java
+  - tests/fixtures/sumo_comparison/TestBusReachability.java
+  - tests/test_sumo_transit.py

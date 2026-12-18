@@ -1,0 +1,48 @@
+dataset: incommuter_origin_weights
+title: Weights of the home Gemeinden of external employees per workplace Gemeinde and home Kreis
+provider: derived by scripts/build_incommuter_origin_weights.py from the Statistische Aemter der Laender, the Bundesagentur fuer Arbeit and the BKG
+vintage: |
+  Pendlerrechnung 2024 (published 2025-10-23), BA commuter table June 2025, VG250-EW; built 2026-12-16.
+geography: |
+  Workplace Gemeinde of the eight Kreise of the region, home Gemeinde inside the 45 km ring around it
+  (the ring width is a header field of the file).
+crs: EPSG:25832
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.incommuters
+acquisition:
+  method: derived
+  script: scripts/build_incommuter_origin_weights.py
+  source: |
+    Run python scripts/build_incommuter_origin_weights.py with the three Pendlerrechnung source files of
+    pendlerrechnung_2024_flows, the BA table of ba_pendleratlas and the VG250-EW archive. The header of the output lists
+    the sha256 of every input, the fitted parameters and the ring width. The fit is logged by the script.
+storage:
+  expected_path: eqasim-data/data/braunschweig/pendler/incommuter_origin_weights_2024.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B30
+  notes: |
+    Pinned by test_committed_table_is_complete_and_normalised of tests/test_incommuter_origin_weights.py and by
+    incommuter_home_choice.load_weights (columns, finite weights, sources). The stage raises if the file is missing
+    or was built for another ring width than cordon_network_source_buffer_m.
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: Datenlizenz Deutschland Namensnennung 2.0 (dl-de/by-2-0) for the Pendlerrechnung part
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Attribution: "Statistische Aemter der Laender, Pendlerrechnung 2024, dl-de/by-2-0", data changed. The table also
+    uses BA Kreis totals (only as the level of the fitted estimates) and VG250-EW (Gemeinde areas, population and
+    points); it contains shares only, no BA counts. The terms of the BA commuter workbook allow storing, passing on,
+    reproducing and distributing with the source, and own calculations if labelled as such; original contents must not
+    be altered. The table is our own calculation (shares), not an altered BA content. ADR-0261 settles this.
+limitations: |
+  Shares within a pair of home Kreis and workplace Gemeinde, official where the Pendlerrechnung lists a flow, fitted
+  elsewhere (column source). The fit, the censoring and the limits are owned by ADR-0261.
+notes: Rule, evidence and limits are owned by ADR-0261.

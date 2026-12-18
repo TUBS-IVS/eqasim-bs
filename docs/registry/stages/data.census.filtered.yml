@@ -182,9 +182,17 @@ notes: >-
   partitions residents aged 14+ by recipient status and a retained own-workplace arrival
   on the realised plan source. The four counts for full-time, part-time, marginal employment
   and apprenticeship follow the change in employed_work once per reconciled district part.
-  The fifth cell keeps the total population aged 14+ unchanged.
-  Business-only travel remains in the complement. Disabling the switch omits its seed column,
-  target digest and control fields. The later absence and home-office rules are unchanged.
+  The five file totals are rounded once. At batch preparation, marginal visits and
+  non-visits each follow the eligible seed calendar (kernwo 2 vs 1 and 3). The eight
+  disjoint solve cells retain the 14+ total. Business-only trips count as non-visits.
+  When enabled, census_filtered_report.json records own_work_follows_work_level under
+  kreis_input_consistency. Across batches, parts_rescaled counts district parts whose
+  employed_work changed and largest_relative_change gives the maximum absolute deviation
+  of the scaling factor from one. For each donor pool, calendar_by_seed records core_diaries
+  (Tue-Thu), edge_diaries (Mon/Fri) and core_fraction (the Tue-Thu share). The run logs
+  these values once per pool under [popsim.own_work].
+  Disabling the switch omits its seed column, target digest, control fields and report section.
+  The later absence and home-office rules are unchanged.
   WORK-TIME CLASS (#709, ADR-0219, feature shift_days): braunschweig.population.popsim.work_time_class_kreis_control
   (default "on") adds the seed column work_time_class (mid.participation.derive_work_time_class_seed, on the legs the
   trip build keeps) and its four hard Kreis controls over the persons 14+. census_filtered_report.json carries

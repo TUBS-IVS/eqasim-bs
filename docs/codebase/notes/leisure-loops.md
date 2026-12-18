@@ -49,7 +49,8 @@ estimates below,
 Config key `secondary_loop_zero_displacement` (constant `config_keys.KEY_SECONDARY_LOOP_ZERO_DISPLACEMENT` in
 `braunschweig/popsim/stage/config_keys.py`, re-exported as `loops.KEY_ENABLED`); its default and production value are
 owned by the key and its comment in [`configs/base_bs.yml`](../../../configs/base_bs.yml). Off: no loop function runs,
-no MiD table is read for it, the result has no `loop_origin` column and the stage writes no report file. The key is
+no MiD table is read for it, the result has no `loop_origin` column and the stage report has no `loops` block
+(the `speed_fit` block of issue #818 is written on every run). The key is
 declared by the secondary location stage and, as a read-only mirror, by the facilities stage; both read the same key of
 one resolved config, so they cannot differ within a run.
 
@@ -195,8 +196,8 @@ from estimates that still count the loops. With the switch on, two estimates lea
   they cannot differ within a run. Off: both estimates are as before the change.
 - **Reports.** `subtype_estimate_legs_left_out` in the `loops` block of `secondary_locations_report.json` (the
   decider's counts per loop mode: legs before the filter, left out, kept; the key is absent with the switch off), and
-  `distance_distributions_report.json` in the folder of the distance distributions stage (written only with the switch
-  on), which holds `leisure_subtype_legs_left_out` (the same counts for the layers) and `leisure_subtype_layer_legs`
+  `distance_distributions_report.json` in the folder of the distance distributions stage (written on every run since
+  issue #818; the two keys below only with the switch on), which holds `leisure_subtype_legs_left_out` (the same counts for the layers) and `leisure_subtype_layer_legs`
   (per leisure group and mode, `legs_with_loops` and `legs_without_loops`).
 - **What stays untouched.** The aggregate `leisure` distance layer, the `leisure_unspecified` layer, every other
   purpose, and the estimate of the loop probability itself (it needs the labelled loops by definition). Motorised
@@ -269,11 +270,14 @@ foot or by bicycle that keep 0 m. Its users:
   `dashboard/run_metrics.metrics_matsim` corrects the km of the eqasim trip table (`routed_distance`, a path length)
   before every km metric. The run record has the block `loop_trips` with a `status`: `applied`, `no_loop_table`
   (`available: False`) or `misaligned`. A misaligned table is the one case the dashboard does not raise on (decided
-  in PR #764 on run `prod100_cold_20261205`, where 1,727 of 69,947 loop keys pointed at trips with a non-zero distance;
-  cause open in issue #774): it corrects NO trip, keeps every km metric and the MiD distance comparison built on them
-  uncorrected, and records the counts (`loop_table_trips`, `matched`, `misaligned`, `uncorrected`: the true
-  zero-length loop trips with a diary length left at 0 m, `uncorrected_diary_km`: their summed diary length) and a
-  `caveat` sentence. The WARNING log line carries that sentence, the HTML dashboard shows it above its KPI grid and its
+  in PR #764 on the first production read; the observed counts are in the run manifest
+  [`loop-key-alignment-prod100-cold-20261205-2026-12-10`](../../runs/loop-key-alignment-prod100-cold-20261205-2026-12-10.yml),
+  the open cause in issue #774): it corrects NO
+  trip, keeps every km metric and the MiD distance comparison built on them uncorrected, and records the counts
+  (`loop_table_trips`, `matched`, `misaligned`, `uncorrected`: the true zero-length loop trips with a diary length
+  left at 0 m, `uncorrected_diary_km`: their summed diary length, `misaligned_diary_km`: the diary length of the
+  misaligned rows) and a `caveat` sentence. `uncorrected` and `uncorrected_diary_km` are lower bounds of what the km
+  metrics lack: the loop trips behind the misaligned rows keep 0 m too, but cannot be located. The WARNING log line carries that sentence, the HTML dashboard shows it above its KPI grid and its
   distance, per-Kreis and quality sections, and the SimWrapper export opens the description of every tab that shows
   these km metrics with it (`simwrapper/export.TABS_WITH_TRIP_TABLE_KM`);
 - the 10 % validation package: `scripts/validate_bs_10pct/io.py::trips_full` corrects the crow-fly length of

@@ -13,6 +13,8 @@ class _Rec:
         # the timetable check's router declarations pass (incommuters.configure_pt_check, #528).
         if k == "cordon_enabled":
             return True
+        if k == incommuters.KEY_HOME_CHOICE_ENABLED:
+            return False      # this stub forgets the declared real homes the switch needs
         return d if d is not None else 0
 
     def stage(self, descriptor, **kw):

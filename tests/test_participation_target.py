@@ -37,8 +37,7 @@ def test_work_target_rows_and_partition():
 
 def test_wolfsburg_row_equals_srv_region_total_directly():
     """03103 is not covered by SrV; its share must be exactly the 03ZGB total
-    row's work share (no MiD pattern transfer -- that is specific to trip_class
-    immobility, not participation, per the documented DECISION)."""
+    row's work share (no MiD pattern transfer, per the documented ASSUMPTION)."""
     srv = pd.read_csv(_SRV_SOURCE, comment="#", dtype={"code": str})
     total_row = srv[srv["level"] == "total"].iloc[0]
 

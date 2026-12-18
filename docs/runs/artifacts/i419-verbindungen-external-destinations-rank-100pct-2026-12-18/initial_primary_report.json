@@ -1,0 +1,17 @@
+{
+  "external_workplaces_by_home": {
+    "external": 48712,
+    "covered": 37228,
+    "changed": 19960,
+    "fallback": 11484,
+    "missing_home_cell": 0,
+    "missing_donor_distance": 119,
+    "fallback_share": 0.23575299720808016,
+    "under_50": 3838,
+    "over_50": 363,
+    "under_100": 1007,
+    "over_100": 113,
+    "under_200": 4,
+    "over_200": 20
+  }
+}

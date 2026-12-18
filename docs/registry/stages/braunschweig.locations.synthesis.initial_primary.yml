@@ -1,0 +1,33 @@
+stage: braunschweig.locations.synthesis.initial_primary
+title: Primary locations with the #419 switches (joint far-commuter set, VerBindungen external Gemeinde)
+layer: work
+description: 'Runs the upstream primary-location step and, with day_absence_joint_far_enabled, draws the far
+  commuters (workplace beyond commute_day_far_threshold_km, the commute-day state draw of
+  braunschweig.synthesis.commute_day.state) before the general day absence, returning {"locations", "far_ids"}.
+  braunschweig.synthesis.day_absence.absence_stage reserves their absence slots and
+  braunschweig.synthesis.commute_day.state_stage checks that it draws the same set. With
+  braunschweig.verbindungen.external_workplaces_by_home it first redraws the external workers'' destination
+  Gemeinde inside their BA Kreis from the VerBindungen home-cell flows (module external_destinations; reads
+  braunschweig.data.verbindungen.zones, synthesis.locations.work and the VerBindungen files under
+  braunschweig.verbindungen_path) and writes the primary/fallback counts to initial_primary_report.json.
+  Requested by braunschweig.locations.synthesis.replacement_education_gravity only with one of the two switches
+  on; both are on in configs/base_bs.yml (2026-12-18, ADR-0270 for the joint set), so the stage is in the
+  production DAG.'
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: Wraps synthesis/population/spatial/primary/locations.py like replacement_education_gravity does.
+code:
+- braunschweig/locations/synthesis/initial_primary.py
+- braunschweig/locations/synthesis/external_destinations.py
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: true
+features:
+- commute_day_day_preferences
+- verbindungen_external_destinations
+notes: 'Runs in production for both switches; the external Gemeinde is redrawn before the far set is drawn, so
+  the far set sees the final workplaces. Feature records commute_day_day_preferences and
+  verbindungen_external_destinations.'

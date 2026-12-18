@@ -76,10 +76,16 @@ evidence:
     claimed: 'true'
     test: tests/test_secondary_loops_stage.py::test_the_key_off_gives_todays_result_without_the_loop_origin_column
     note: 'The test fails if any loop function or the MiD loader runs with the key off, compares the stage result
-      with the solver output on the uncollapsed trips (no loop_origin column) and asserts that no report file is
-      written. It is a frame-level check on hand-made fixtures, not a comparison of two runs. It covers
-      secondary_loop_zero_displacement only; for secondary_leisure_estimates_without_loops the tests pin that both
-      stages default it to off and that the distance distributions report is written only while it is on.'
+      with the solver output on the uncollapsed trips (no loop_origin column) and asserts that the report file
+      has no loops block (with its hand-made solver double the stage writes no report at all). It is a
+      frame-level check on hand-made fixtures, not a comparison of two runs. With the real solver the stage
+      writes a speed_fit block on every run (issue #818); test_only_the_speed_fit_block_with_the_repair_and_the_loops_off
+      in tests/test_secondary_chain_repair_stage.py pins that, with the loops and the repair off, it is the only block.
+      The test covers secondary_loop_zero_displacement only; for secondary_leisure_estimates_without_loops the tests
+      pin that both stages default it to off and that the switch off adds none of its loop keys to the distance
+      distributions report (tests/test_distance_distributions_subtypes.py, the report then holds only
+      implied_speed_reference). When that file is written: stage record
+      synthesis.population.spatial.secondary.distance_distributions.'
   fallback_rate:
     instrumented: true
     log_marker: '[secondary_loops]'

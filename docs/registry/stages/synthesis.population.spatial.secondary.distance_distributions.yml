@@ -26,6 +26,7 @@ features:
 - purpose_main_fold_code_10
 - no_answer_codes_excluded
 - secondary_distance_by_purpose
+- secondary_distance_class_refinement
 - secondary_mid_weekday_universe
 - w_zwd_codeplan_sentinels
 - portal_trips
@@ -41,7 +42,14 @@ decisions:
 - ADR-0117
 - ADR-0141
 - ADR-0207
+- ADR-0260
+- ADR-0268
 notes: >-
+  REGION FACTORS (ADR-0260): with secondary_distance_by_purpose and secondary_distance_region_factors on, the
+  layers of the scaled modes carry region_factors per RegioStaR-7 home type and the routable limit. The layers
+  themselves are unchanged. The cells are in distance_distributions_report.json under region_factors.
+
+
   PURPOSE CORRECTNESS (issues #373 / #372 / #242; ADR-0111 / ADR-0112 / ADR-0113 / ADR-0115): the
   production implementation braunschweig.popsim.distance_distributions declares and reads six keys
   of the purpose package (the sixth, leisure_unspecified_subtype, has its own paragraph at the end
@@ -180,6 +188,8 @@ notes: >-
   configure() declares the key unconditionally and, only when it is on, declares
   secondary_loop_zero_displacement and calls config_keys.require_loop_free_estimate_prerequisites (the
   same guard as the chainsolver stage), which raises ValueError unless secondary_leisure_subtype_split and
-  secondary_loop_zero_displacement are on. Report file (only with the key on, so the stage folder is
-  unchanged otherwise): distance_distributions_report.json, with leisure_subtype_legs_left_out and
-  leisure_subtype_layer_legs; its keys and the rule are in docs/codebase/notes/leisure-loops.md.
+  secondary_loop_zero_displacement are on. Report file (written on every run since issue #818, with
+  implied_speed_reference and class_refinement): distance_distributions_report.json; with the key on it also holds
+  leisure_subtype_legs_left_out and leisure_subtype_layer_legs; its keys and the rule are in docs/codebase/notes/leisure-loops.md.
+
+  CLASS REFINEMENT (issue #818, ADR-0268, feature record secondary_distance_class_refinement): with secondary_distance_class_refinement on (production), the classes of a subtype layer are cut at the bounds of its purpose layer; the counts are in distance_distributions_report.json under class_refinement, and the survey's 99 % implied speed per mode and band under implied_speed_reference. A refined value is bounded at the layers' distance limit max_distance_m by the rule of the sampler, min(value x factor, max(value, max_distance_m)); the bounded values, their weight and the class-mean shortfall of the bounded classes are in the report block class_refinement.distance_bound (log line "class refinement bounded at ..."), so the mean of an own class is kept exactly only where no value is bounded. Measurement and the owner's decision of 18 December 2026: run manifest secondary-distance-class-refinement-2026-12-18, ADR-0268.

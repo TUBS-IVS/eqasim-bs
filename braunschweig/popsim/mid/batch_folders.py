@@ -372,6 +372,7 @@ def assemble_batch_folder(
     employed_bridge: float | None = None,
     own_work_weekday_factors: Mapping[str, tuple[float, float]] | None = None,
     consistency_recorder: ConsistencyRecorder | None = None,
+    seed_stratum: str = "all",
     household_total_col: str | None = None,
     person_cols: Sequence[str] = (),
     threshold_cols: Sequence[str] | None = None,
@@ -431,7 +432,8 @@ def assemble_batch_folder(
     Input consistency (#658, Task A6): with a ``consistency_recorder`` (one per run, created by the
     stage) the batch's in-memory control tables are summarized after the folder is written, appended
     to the recorder's CSV and judged by its guard (``ValueError`` naming batch, Kreis and pair),
-    and the counts of the three steps above are added to its report. The folder name is the batch
+    and the counts of the reconciliation steps are added to its report. The own-work calendar
+    is recorded once per donor pool (seed_stratum). The folder name is the batch
     name. Needs the Tier-3 KREIS geography (there is no KREIS table to compare without it).
     Default ``None`` -> nothing is measured.
 
@@ -532,14 +534,16 @@ def assemble_batch_folder(
             if consistency_recorder is not None:
                 consistency_recorder.add("employment_level", **level_stats)
                 if follow_stats:
-                    _record_work_time_class_follow(consistency_recorder, follow_stats)
+                    _record_work_level_follow(consistency_recorder, "work_time_class_follows_work_level", follow_stats)
         # Check the final margins and the actual (possibly stratified) donor pool for both
         # employment sources. A positive target without an eligible donor cannot be fitted.
-        kreis = employment_level.follow_own_work_by_status(unreconciled, control_totals[folders.GEO_KREIS])
+        own_stats: dict = {}
+        kreis = employment_level.follow_own_work_by_status(
+            unreconciled, control_totals[folders.GEO_KREIS], stats=own_stats)
         if employment_level.own_work_columns(kreis)[0] in kreis:
             eligible = seed_persons["HP_ALTER"] >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
             labels = seed_persons.loc[eligible, "own_work_by_status"]
-            employment_level.split_marginal_weekdays(kreis, labels)
+            calendar = employment_level.split_marginal_weekdays(kreis, labels)
             columns = employment_level.own_work_columns(kreis)
             categories = {employment_level.OWN_WORK_COLUMNS: OWN_WORK_BY_STATUS_CATEGORIES,
                           employment_level.OWN_WORK_MAIN_WEEKDAY_COLUMNS: OWN_WORK_MAIN_WEEKDAY_CATEGORIES,
@@ -551,22 +555,27 @@ def assemble_batch_folder(
                 # follow it (ADR-0219).
                 unsplit = kreis.copy()
                 changes = employment_level.split_main_weekdays(kreis, labels, own_work_weekday_factors)
-                follow_stats: dict = {}
-                kreis = employment_level.follow_work_level_with_work_time_classes(unsplit, kreis, stats=follow_stats)
+                split_follow: dict = {}
+                kreis = employment_level.follow_work_level_with_work_time_classes(unsplit, kreis, stats=split_follow)
                 if consistency_recorder is not None:
                     consistency_recorder.add("own_work_main_weekday_split", **changes)
-                    largest = follow_stats.pop("largest_relative_change", None)
-                    section = "own_work_main_weekday_split_work_time_class_follow"
-                    consistency_recorder.add(section, **follow_stats)
-                    if largest is not None and largest > consistency_recorder.sections[section].get(
-                            "largest_relative_change", -1.0):
-                        consistency_recorder.set(section, largest_relative_change=largest)
+                    if split_follow:
+                        _record_work_level_follow(consistency_recorder,
+                                                  "own_work_main_weekday_split_work_time_class_follow", split_follow)
             elif columns is not employment_level.OWN_WORK_COLUMNS:
                 raise ValueError(f"{Path(folder).name}: weekday own-work columns without weekday factors")
             supported = set(labels)
             for label, column in zip(categories, employment_level.own_work_columns(kreis)):
                 if label not in supported and (kreis[column] > 0).any():
                     raise ValueError(f"{Path(folder).name}: positive {column} target without an eligible donor")
+            section = "own_work_follows_work_level"
+            if consistency_recorder is not None:
+                _record_work_level_follow(consistency_recorder, section, own_stats)
+                calendars = consistency_recorder.sections[section].setdefault("calendar_by_seed", {})
+                calendars[seed_stratum] = calendar
+            if consistency_recorder is None or consistency_recorder.first_time(f"{section}.{seed_stratum}"):
+                logger.info("[popsim.own_work] marginal seed %s: Tue-Thu %d, Mon/Fri %d, Tue-Thu share %.6f",
+                            seed_stratum, calendar["core_diaries"], calendar["edge_diaries"], calendar["core_fraction"])
         control_totals[folders.GEO_KREIS] = kreis
     written = folders.write_popsim_folder(
         folder,
@@ -583,9 +592,8 @@ def assemble_batch_folder(
     return written
 
 
-def _record_work_time_class_follow(consistency_recorder: ConsistencyRecorder, stats: dict) -> None:
-    """Add the counts of the work-time class step to the run's report (largest change: run maximum)."""
-    section = "work_time_class_follows_work_level"
+def _record_work_level_follow(consistency_recorder: ConsistencyRecorder, section: str, stats: dict) -> None:
+    """Sum part counts over batches and keep the largest relative change of this control."""
     largest = stats.pop("largest_relative_change")
     consistency_recorder.add(section, **stats)
     if largest > consistency_recorder.sections[section].get("largest_relative_change", -1.0):
@@ -992,7 +1000,7 @@ def run_popsim_mid(
             folder = work_dir / f"batch_{global_batch_index:03d}"
             batch_inputs_stratified[str(folder)] = assemble_batch_folder(
                 folder, subset, base_cols, controls_df,
-                hh_stratum, p_stratum,
+                hh_stratum, p_stratum, seed_stratum=str(stratum),
                 settings_yaml=_batch_settings_text(
                     settings_yaml, integerizer_seed_base, folder, batch_seeds_stratified),
                 logging_yaml=logging_yaml,

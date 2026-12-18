@@ -8,7 +8,7 @@ Covers:
 - every row's four trips_* shares sum to 1 within the same rounding tolerance
   the other target2026_* tables use (1e-3, see test_kreis_control_stage_wiring's
   economic_status pin test);
-- the Wolfsburg (03103) row is the region moved by the MiD P36.1 odds ratio (ADR-0205);
+- the Wolfsburg (03103) row is the plain SrV region total (ADR-0269);
 - 03101 pins are recomputed INDEPENDENTLY from the committed SrV source table
   (renormalise trips_* over their own row sum) -- NEVER pinned to the script's
   own output (double-implementation numeric gate).
@@ -47,24 +47,23 @@ def test_every_row_sums_to_one_within_rounding_tolerance():
     assert ((sums - 1.0).abs() < 1e-3).all()
 
 
-_MID_P36 = _DATA / "mid" / "mid2023_P36_1.csv"
-
-
 @pytest.mark.skipif(not _COMMITTED_CSV.exists(), reason="committed target CSV not present")
 @pytest.mark.skipif(not _SRV_SOURCE.exists(), reason="committed SrV source table not present")
-@pytest.mark.skipif(not _MID_P36.exists(), reason="committed MiD P36.1 table not present")
-def test_wolfsburg_row_is_the_region_moved_by_the_mid_p36_1_odds_ratio():
-    """Wolfsburg follows the rule of has_ebike (ADR-0205), hand-computed from the committed
-    sources: the SrV region trips_0 (0.1121 / 0.9999) moved by the MiD P36.1 odds ratio of
-    Wolfsburg's immobile share among persons of known mobility (21 / 97) to that of the MiD
-    region without Wolfsburg ((19/99 x 5739 - 21/97 x 314) / 5425 = 0.190497) -> 0.129118;
-    the mobile classes keep the SrV region's pattern (row sums to 1)."""
+def test_wolfsburg_row_is_the_plain_srv_region_total():
+    """Wolfsburg (not surveyed) takes the SrV region total for all four classes, with no MiD
+    transfer (ADR-0269 amends ADR-0205). Recomputed from the committed SrV source: the
+    region-total row renormalised over its four classes (never from the script's own output)."""
+    srv = pd.read_csv(_SRV_SOURCE, comment="#", dtype={"code": str})
+    row = srv[srv["level"] == "total"].iloc[0]
+    raw = {c: float(row[c]) for c in TRIP_CLASS_COLUMNS}
+    total = sum(raw.values())
+    expected = {c: v / total for c, v in raw.items()}
+
     df = pd.read_csv(_COMMITTED_CSV, comment="#", dtype={"ars5": str}).set_index("ars5")
-    expected = {"trips_0": 0.1291, "trips_1_2": 0.3304, "trips_3_4": 0.3162, "trips_5plus": 0.2243}
     for c in TRIP_CLASS_COLUMNS:
         assert float(df.loc["03103", c]) == pytest.approx(expected[c], abs=1e-4), c
-    assert df.loc["03103", "source"] == "srv_region_total_mid_p36_1_odds"
-    assert int(df.loc["03103", "n_effective"]) == 930  # Wolfsburg's MiD P36.1 persons
+    assert df.loc["03103", "source"] == "srv_region_total"
+    assert int(df.loc["03103", "n_effective"]) == int(row["n_unweighted"])
     assert df.loc["Gesamt", "source"] == "srv"
 
 
@@ -93,6 +92,7 @@ def test_header_contains_the_three_documented_decisions():
     assert "ASSUMPTION (universe)" in text
     assert "0.63pp" in text
     assert "DECISION (level anchoring)" in text
-    assert "ASSUMPTION (Wolfsburg, MiD P36.1 odds transfer)" in text
+    assert "ASSUMPTION (Wolfsburg, plain SrV region value)" in text
     assert "03103 is not covered by" in text
+    assert "odds transfer" not in text
     assert "prior_n = 0" in text

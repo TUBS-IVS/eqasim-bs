@@ -1,0 +1,38 @@
+dataset: ba_pendler_gemeinden_zgb_2025
+title: BA out-commuters by Gemeinde from the 113 ZGB Gemeinden (Gemeinde -> Gemeinde OD, June 2025)
+inventory_id: null
+provider: Bundesagentur fuer Arbeit
+vintage: Gebietsstand and Berichtsmonat 06/2025, Datenstand 01/2026, exported 2026-12-18
+geography: Gemeinde -> Gemeinde OD (Wohnort = all Gemeinden of the ZGB-8, Arbeitsort = all Gemeinden)
+crs: null
+roles:
+- validation_reference
+used_by: []
+acquisition:
+  method: manual_download
+  source: 'https://statistik.arbeitsagentur.de, interactive statistic "Pendler", topic Auspendler,
+    Gemeindependler, Land Niedersachsen, the 8 ZGB Kreise, all Gemeinden, regional level Gemeinden, year 2025,
+    "Download als CSV"'
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/statistik_pendler_20261218152443.csv
+  committed: true
+  local_only: false
+  notes: 'Committed unchanged (sha256 c39aca696f2c202d47264aef6fcedf9f9abccec3cdb3cfd8c9e1f2b26a23f7ae, UTF-8 with
+    BOM, semicolon-separated, 11 header lines). Read only by the comparison script of run manifest
+    i419-verbindungen-external-destinations-100pct-2026-12-18; no pipeline stage reads it.'
+verification:
+  verifier_entry: null
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: 'BA terms printed in the export: data and tables may be used without restriction, stored and passed on
+    with attribution ("Statistik der Bundesagentur fuer Arbeit"), not altered; own calculations must be marked'
+  restricted: false
+  redistribution: allowed
+limitations: Sozialversicherungspflichtig Beschaeftigte only; values rounded to multiples of 10; flows below 10
+  pooled per destination Kreis as "Uebrige Gemeinden (Kreis)" or above Kreis level; register-based place of work.
+notes: Reference of the VerBindungen external-destination measurement (#419); feature record
+  verbindungen_external_destinations.

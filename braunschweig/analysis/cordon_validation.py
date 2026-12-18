@@ -14,7 +14,9 @@ Writes, into ``<output_path>/analysis/cordon/`` on every cordon run:
     join -- as strict JSON (NaN becomes null), so the evidence for check 3 survives the run log
 
 So "how many in-commuters enter where" AND "how many out-commuters leave where"
-(gravity expectation, not realized agents) are visible + mappable on every run.
+(gravity expectation, not realized agents) are visible + mappable on every run. The per-gate
+expectation is Kreis-based; gates drawn from the homes of in-commuters (ADR-0261) may differ from
+it, see :func:`braunschweig.data.cordon.validation_output.write_gate_volumes`.
 Flag-gated on ``cordon_enabled`` (no-op otherwise). Uses the tested
 ``braunschweig.data.cordon.validation_output`` writers.
 
@@ -253,7 +255,7 @@ def execute(context):
     total_inbound = int(gate_volume["assignment"]["inbound"].sum())
     total_outbound = int(gate_volume["assignment"]["outbound"].sum())
     print(f"{_LOG_TAG} {len(agents)} in-commuter records -> {out_dir}")
-    print(f"{_LOG_TAG} gate volumes (BA SvB gravity expectation): "
+    print(f"{_LOG_TAG} gate volumes (BA SvB gravity expectation, Kreis-based): "
           f"inbound (ein) {total_inbound:,} | outbound (aus) {total_outbound:,}")
 
     if bool(context.config(KEY_COMMUTE_DAY_STATE_ENABLED)):

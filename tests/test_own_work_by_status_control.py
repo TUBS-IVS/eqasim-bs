@@ -8,6 +8,7 @@ import pytest
 
 from braunschweig.popsim import control_groups, control_spec, employment_level, stage
 from braunschweig.popsim import kreis_attribute_control as kac
+from braunschweig.popsim.input_consistency_guard import ConsistencyRecorder
 from braunschweig.popsim.mid import batch_folders
 from braunschweig.popsim.stage import controls_builder
 from tests.stage_context import KreisToggleContext
@@ -27,13 +28,17 @@ STATUS_COLUMNS = [f"employment_status_{status}_KREIS" for status in
                   ("vollzeit", "teilzeit", "geringfuegig", "in_ausbildung")]
 
 
-def test_unresolved_spillover_keeps_the_production_control_set():
+def test_production_runs_the_control_since_test_state_f_was_adopted():
+    """ADR-0270: the owner adopted #419 test state F, this control included, despite the known adverse shifts of
+    marginal employment and apprenticeship (own-work-by-status-100pct-2026-12-15). The code default stays off."""
     from pathlib import Path
 
     import yaml
 
     base = yaml.safe_load((Path(__file__).parents[1] / "configs/base_bs.yml").read_text(encoding="utf-8"))
-    assert base["config"][KEY] == "off"
+    assert base["config"][KEY] == "on"
+    production = {e.name for e in stage.active_kreis_entries(KreisToggleContext({KEY: "on"}), "mid")}
+    assert NAME in production
     assert stage.active_kreis_entries(KreisToggleContext(), "mid") == stage.active_kreis_entries(
         KreisToggleContext({KEY: "off"}), "mid")
 
@@ -173,8 +178,8 @@ def test_stale_three_cell_batch_is_rejected():
         employment_level.follow_own_work_by_status(stale, stale)
 
 
-def _batch(root, toggle, *, ineligible_label=None, bridge=0.8, labels=LABELS, split=False, factors=None,
-           apprentices=False):
+def _batch(root, toggle, *, ineligible_label=None, bridge=0.8, labels=LABELS, recorder=None, stratum="all",
+           split=False, factors=None, apprentices=False):
     # Unsplit by default: the weekday split (#419 rule b, default on) has its own tests.
     context = KreisToggleContext({KEY: toggle, SPLIT_KEY: split, APPRENTICE_KEY: apprentices})
     active = stage.active_kreis_entries(context, "mid")
@@ -199,7 +204,8 @@ def _batch(root, toggle, *, ineligible_label=None, bridge=0.8, labels=LABELS, sp
     batch_folders.assemble_batch_folder(
         root, _cells(), EMPLOYED, spec, pd.DataFrame({"H_ID": [1]}), seed,
         settings_yaml="x: 1\n", logging_yaml="version: 1\n", kreis_table=table,
-        kreis_controls_map=mapping, employed_bridge=bridge, own_work_weekday_factors=factors)
+        kreis_controls_map=mapping, employed_bridge=bridge, consistency_recorder=recorder, seed_stratum=stratum,
+        own_work_weekday_factors=factors)
     return pd.read_csv(root / "data/control_totals_KREIS.csv")
 
 
@@ -348,3 +354,25 @@ def test_factors_must_match_the_split_statuses(tmp_path):
     with pytest.raises(ValueError, match="weekday factors for"):
         _batch(tmp_path, "on", labels=kac.OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES, split=True,
                factors=FACTORS, apprentices=True)
+
+
+def test_own_work_report_counts_shared_seed_once_and_keeps_largest_change(tmp_path):
+    recorder = ConsistencyRecorder(tmp_path / "consistency.csv", check_grid_pairs=False,
+                                   check_age_pairs=False, age_tolerance=0.05, min_persons=1000)
+    section = "own_work_follows_work_level"
+    _batch(tmp_path / "off", "off", recorder=recorder)
+    assert section not in recorder.report()
+
+    # Each batch has two parts. Their employed levels change from 100 to
+    # 24 and 40, then to 30 and 50. A second seed pool skips reconciliation.
+    for i, bridge in enumerate((.8, 1.)):
+        _batch(tmp_path / str(i), "on", bridge=bridge, labels=(*LABELS, "marginal_core_other"),
+               recorder=recorder, stratum="71")
+    _batch(tmp_path / "other", "on", bridge=None, recorder=recorder, stratum="72")
+    stats = recorder.report()[section]
+    assert stats["parts_rescaled"] == 4
+    assert stats["largest_relative_change"] == pytest.approx(.76)
+    assert stats["calendar_by_seed"] == {
+        "71": {"core_diaries": 3, "edge_diaries": 2, "core_fraction": .6},
+        "72": {"core_diaries": 2, "edge_diaries": 2, "core_fraction": .5},
+    }

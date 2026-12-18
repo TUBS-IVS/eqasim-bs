@@ -277,6 +277,9 @@ config:
   # The early and late days of the in-commuters (issue #709, ADR-0219 decision 14) need the places of the
   # workplaces, which need the building potentials (switched off above): off here, by name.
   braunschweig.incommuters.shift_days_enabled: false
+  # The homes drawn from the workplace (ADR-0261) need the weight table, which is built for the 45 km ring of
+  # configs/base_bs.yml, not for the ring above: off here, by name.
+  braunschweig.incommuters.home_by_workplace_distance_enabled: false
 
   # cordon_student_incommuters_enabled: default ON (unset) when education_gravity_enabled is on;
   # set to false to disable, do NOT set true unless education_gravity is on (else RuntimeError).

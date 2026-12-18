@@ -1,0 +1,183 @@
+id: sumo-full-network-2026-12-16
+date: '2026-12-16'
+repository:
+  commit: 10f0bf3d4fd9226366532ee17ed566897cf39e1b
+  branch: codex/sumo-bs-09-cluster-turns
+  notes: >-
+    Local base plus the working tree changes. The isolated server snapshots
+    used equivalent stage sources at 3e7e4d744dda3a83ad4f47b3f78f50c7545680b7.
+    The initial import and pt2matsim patch SHA-256 was
+    a8546dbb1597fab92bb67b6698dc258f827b63b59a6dd19bf5cfffe0220a31ac.
+    The SUMO snapshot with the curvature fix used patch
+    d92e32accd88e95f058f97f93026b8c6b12fc5c06dbe260c3954bb92fadfc8f3.
+    The final snapshot added a transit ID patch, SHA-256
+    86df507676233ac57cd058a8385479c8bcefce443c4fdb995535e3eeec72d333.
+    All included MultimodalNetworkCleaner.java SHA-256
+    4a699fa9fb422354717b251629222535a00b09c31c94d22792470cd99473e9ce.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+    - configs/overlays/test_100pct.yml
+  notes: >-
+    Directed OSM enrichment, EPSG:25832, 130 km/h cap and seed 1234.
+    Compare pt2matsim with SUMO using sumo_network_params=berlin,
+    sumo_hbs_capacity, sumo_fast_network_cleaner, sumo_optimize_io,
+    sumo_repair_curvature and sumo_drop_bike_only_links enabled.
+    An isolated launcher selected the same accelerated PublicTransitMapper
+    in both arms. This server-only JAR used a directed reachability precheck
+    for bus searches. Its SHA-256 was
+    326e49a3dec9ee83b921441e423086ee2dcaa7d8dde96c0967e9744d457376c1.
+    All other pt2matsim invocations used the original JAR.
+sampling:
+  rate: 1.0
+  scope: Entire production cordon OSM and cleaned GTFS for the selected service day.
+pipeline:
+  targets:
+    - matsim.scenario.supply.processed
+  notes: >-
+    Fresh road, timetable and mapped network outputs with frozen upstream
+    stages. Elapsed times include loading the fixed inputs and exclude
+    external diagnostics. No demand, scenario preparation or simulation.
+classification:
+  - wiring_proof
+status:
+  execution: completed
+  notes: Technical comparison of two network builds on a shared server.
+environment: >-
+  Linux, Python 3.10.10, JDK 25.0.3, 39G memory budget with JVM heap reduced
+  for driver RSS, 28 mapping threads, SUMO 1.25.0, pt2matsim 22.3,
+  MATSim 2026.0-2026w12 and eqasim-java-bs 8442b1c7a32677a2b74445841126c36e6142089e.
+  Berlin predictor JAR SHA-256
+  d71fe74c909865fd6644ac7931ca1c7d18de55afa7b2d9547c2e8c75556bd1aa.
+source: >-
+  The two arms matched on cleaned output.osm.gz SHA-256
+  3c29dfec05f716edcc2d71b7575497682a274969efaaf0adb4f4ddebf0bf51f6
+  and all cleaned GTFS text files, service date 2026-06-12.
+  SHA-256 of sorted sha256sum lines with basenames and LF terminators
+  63030bfb2f3a771c674cd3a78dafdac97893b96b10c22dd79f1fbd0133e9385d.
+validation:
+  - metric: Wall time from frozen inputs through mapped network and timetable
+    reference: Enriched pt2matsim, 1,174.848 seconds including startup.
+    result: >-
+      Reconstructed SUMO time was 9,302.176 seconds (7.92 times the reference).
+      The first attempt failed on curvature after 6,455 seconds. The next
+      attempt reused the checked native import and failed on transit mode
+      integrity after 6,386 seconds. The final synpp run took 2,424.061 seconds
+      from a verified checkpoint after parameter prediction. Replace its 3.012
+      seconds of checkpoint handling with the measured successful import
+      (2,889.937 s), OSM read (307.496 s), source annotation (524.444 s),
+      directed road preparation (1,638.634 s), transit enrichment (224.967 s)
+      and Berlin plus HBS pass (1,295.649 s). These timings include nested
+      and concurrent work only once. The reconstructed time excludes failed
+      attempts, debugging and the other arm. Actual elapsed time from the first
+      start to the successful finish was 12:52:19 to 17:40:49 CET, including
+      the reference build. The shared host and restart limit repeatability.
+    artifact: braunschweig/matsim/scenario/sumo_network.py
+  - metric: Stage breakdown
+    reference: >-
+      pt2matsim took 896.112 s for roads, 17.254 s for GTFS and 254.631 s
+      for mapped supply including 252.981 s in the Java mapper.
+    result: >-
+      SUMO took an estimated 8,462.995 s for roads, 22.595 s for GTFS and
+      806.189 s for mapped supply including 444.655 s in the Java mapper.
+      The two pipelines used byte-identical GTFS schedule inputs. The SUMO
+      path also checked original and mapped permissions, checked continuity
+      and restored the typed prohibited sequences on 485,006 approach links.
+    artifact: matsim/scenario/supply/processed.py
+  - metric: Import and parameter fidelity
+    reference: Native SUMO shapes and features with unchanged Berlin and HBS predictors.
+    result: >-
+      The first full run stopped on a NaN curvature. Floating point roundoff
+      made the normalized dot product slightly greater than one. The fix
+      changed only 258 curvature fields across 2,482,071 exported model rows.
+      37 were on unsignalized HBS road classes. The original feature file was
+      preserved. Berlin changed free speed on 986,496 of 986,545 motorized links.
+      The other 49 had unsupported junction types (46 dead ends and three rail
+      signals). Berlin reported bounds on 129,652 links. HBS reduced capacity
+      on 604,253 of 606,023 eligible links, with 218,579 lower-bound warnings.
+      The subsequent export excluded 1,488,779 bicycle-only links.
+    artifact: braunschweig/matsim/scenario/sumo_features.py
+  - metric: Directed component cleaning during import
+    reference: Paired equivalence tests in docs/runs/sumo-fast-cleaner-2026-12-16.yml.
+    result: >-
+      The eight component passes took 54.516 seconds in total on the full
+      network. The final car pass including turn restrictions took 9.664
+      seconds on 3,932,875 states. The original full-region cleaner was
+      interrupted so no full-region paired speedup is available.
+    artifact: braunschweig/matsim/scenario/MultimodalNetworkCleaner.java
+  - metric: Mapped transit service and use of artificial links
+    reference: >-
+      pt2matsim assigned 13,849 routes and 52,466 departures. Of the 12,724
+      bus routes, 1,373 included artificial links and one was entirely
+      artificial. Such links carried 1.2850% of scheduled bus kilometres,
+      all tram and subway kilometres and 3.6077% of rail kilometres.
+    result: >-
+      The first mapped SUMO attempt exposed collisions with pt2matsim's
+      artificial stop IDs. The permission check rejected 41 subway, 29 tram
+      and 261 bus link conflicts affecting 76, 13 and 29 routes respectively.
+      Physical supplements now have a separate ID prefix. The final networks
+      had identical line, route, mode and departure time records. In SUMO,
+      1,002 bus routes used artificial links and none depended entirely on them.
+      Artificial shares weighted by scheduled departures were 1.0776% for bus,
+      3.0238% for tram, 76.9112% for subway and 3.6102% for rail. Ferry and
+      funicular remained entirely artificial in both. The SUMO mapper profile
+      explicitly assigns tram and subway, unlike the reference. These counts
+      measure infrastructure use, not agreement with observed vehicle paths.
+    artifact: tests/test_sumo_transit.py
+  - metric: Road size and parameter differences
+    reference: >-
+      Mapped pt2matsim had 657,457 links, 297,726 nodes, 634,527 car links
+      and 80,407.324 directed car km. Harmonic length-weighted free speed was
+      32.0204 km/h. Length-weighted link capacity averaged 852.2101 veh/h.
+    result: >-
+      SUMO had 1,056,335 links, 504,124 nodes, 984,938 car links and
+      82,114.512 directed car km. The corresponding aggregates were
+      29.9024 km/h and 1,564.3467 veh/h. Road composition differs between
+      arms. Of 96 archived screening sections, 95 had exact directed matches
+      with pt2matsim and 81 with both. Access for car, truck and bus and the
+      minimum lane count agreed on all 81. Free speeds differed on all 81 and
+      minimum capacity differed on 78. No local parameter calibration or
+      comparison to measured traffic was undertaken.
+    artifact: braunschweig/matsim/scenario/sumo_params.py
+  - metric: Mapping integrity and legal reachability
+    reference: >-
+      The reference stored no explicit prohibited sequences. Its largest
+      strongly connected components included 634,211 of 634,527 car links and
+      630,459 of 631,774 truck links.
+    result: >-
+      Mapping preserved all car, passenger and truck links, endpoints,
+      permissions, lane counts, capacities, speeds, lengths and prohibited
+      sequences in each arm. No disconnected routes, missing references
+      or invalid car parameters were found. SUMO retained 487,981 explicit
+      car sequences, 8,353 passenger sequences and 8,336 truck sequences.
+      Including these sequences, the largest strongly connected components
+      covered 979,208 of 984,938 car links, 980,543 of 984,938 passenger
+      links and 974,876 of 981,002 truck links. Without the prohibitions the
+      car component contained 980,618 links. These are pre-cut network checks.
+    artifact: matsim/scenario/supply/processed.py
+  - metric: Remaining infrastructure and routing limitations
+    reference: >-
+      OSM restriction audit and public transport connector records before
+      timetable mapping, compared with actual assigned routes in both arms.
+    result: >-
+      Of 7,947 OSM relations, 7,039 matched fully or partially, 820 did not
+      match and 88 were unsupported. Of 4,488 bus connector candidates,
+      55 were unresolved, including 52 with incomplete bus permissions, two
+      unproven partial overlaps and one ambiguous source or endpoint. Four
+      more lacked a connection. Nine of these 59 were used by 35 reference
+      routes with 90 departures. All 35 were mapped in SUMO. There were also
+      27 unresolved shared track intervals. The A* preprocessor warned about
+      lengths below endpoint distance. In EPSG:25832, 9,252 car links fell
+      short by more than one metre, 2,787 by more than ten metres. This
+      limits shortest-path guarantees. No nominal link lengths were changed.
+    artifact: braunschweig/matsim/scenario/sumo_transit.py
+  - metric: SHA-256 of private compressed mapped network files
+    reference: cc2fb8f0ec73d9ff5584b528fa066832a963f9de7e087e0b261d41a7cd80e0de
+    result: c4296d878e5e6ae677021c2db96770da3276f85b6171eab087160554b8dc06c8
+    artifact: docs/codebase/notes/sumo-road-network.md
+artifacts:
+  - tests/test_sumo_features.py
+  - tests/test_sumo_roads.py
+  - tests/test_sumo_network.py
+  - tests/test_sumo_transit.py
+  - docs/runs/sumo-fast-cleaner-2026-12-16.yml

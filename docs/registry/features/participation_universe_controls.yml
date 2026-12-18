@@ -29,15 +29,24 @@ description: >-
   The optional soft own_work_by_status control (#419) separates full-time, part-time,
   marginal employment and apprenticeship. It uses the same employment and broad work
   margins. One regional SrV estimate for marginal employment and apprenticeship feeds
-  two district targets using the size of each group. The fifth cell contains everyone
-  else aged 14+ including people with business trips only.
+  two district targets using the size of each group. The five input totals retain
+  their original rounding. After employment reconciliation, marginal workers split
+  into four cells by own visit and source diary day (Tue-Thu or Mon/Fri). Both visit
+  outcomes use the same unweighted share of eligible marginal diaries per seed pool.
+  This preserves the calendar in the pool and assumes no weekday contrast in the
+  absence of a comparable regional estimate. The eight solve cells cover everyone
+  aged 14+ once. Their fit uses the submitted counts for each district.
   The control targets the diary before the day rules. The resident audit compares
   each status with the corresponding SrV day including all-day absences, without
   filtering on a home-office answer. The historical #809 comparison has a different
-  population. The optional braunschweig.population.popsim.own_work_by_status_kreis_control
-  stays off by default. In the 100% comparison the apprenticeship gap fell from
+  population. braunschweig.population.popsim.own_work_by_status_kreis_control is on in
+  configs/base_bs.yml since the owner adopted #419 test state F on 2026-12-18 (ADR-0270). In the earlier four-status comparison the apprenticeship gap fell from
   13.44 to 5.33 percentage points. The marginal employment gap grew from 0.83 to
-  2.10 points against the baseline. This failed the adoption criteria.
+  2.10 points against the baseline. The 100% weekday split trial
+  (own-work-weekday-100pct-2026-12-16) reduces the marginal employment gap
+  to 0.90 points and improves part-time and apprenticeship fit. Full-time fit
+  weakens relative to the four-status trial. The marginal employment comparison
+  still misses the original adoption criterion against the production default.
 stages:
 - data.census.filtered
 - braunschweig.popsim.completed_donor
@@ -69,6 +78,7 @@ code_paths:
 - braunschweig/popsim/employment_level.py
 - braunschweig/popsim/mid/batch_folders.py
 - braunschweig/analysis/synthesis/home_office_own_work.py
+- braunschweig/analysis/population_validation/control_acceptance.py
 - braunschweig/popsim/input_consistency.py
 - braunschweig/popsim/input_consistency_guard.py
 - braunschweig/popsim/diary_plan_match.py
@@ -87,6 +97,7 @@ evidence:
   - tests/test_own_work_by_status_control.py
   - tests/test_measure_own_work_target_transitions.py
   - tests/test_home_office_own_work.py
+  - tests/test_control_acceptance.py
   - tests/test_student_targets.py
   - tests/test_education_role_mix.py
   - tests/test_student_targets.py::test_role_cells_partition_the_non_students_of_every_kreis
@@ -196,6 +207,7 @@ evidence:
 validation:
   state: measured_vs_reference
   runs:
+  - own-work-weekday-100pct-2026-12-16
   - own-work-four-status-100pct-2026-12-16
   - own-work-by-status-100pct-2026-12-15
   - srv-reference-weight-2026-12-15

@@ -67,6 +67,7 @@ description: Prepares the MATSim run (config, freight injection, subpopulations)
   false) (ADR-0169). With osm_road_enrichment enabled, dated speed changes are available to population routing
   and the cutter. After freight injection, the stage binds lane candidates and speed changes to the final directed
   links and exports native MATSim inputs (ADR-0235). Freight uses the prepared truck network for both endpoints.
+  With SUMO roads, population routing uses the network CRS (EPSG:25832).
 lineage:
   type: overridden
   upstream: matsim.simulation.prepare
@@ -110,6 +111,7 @@ features:
 - transit_next_day
 - gate_facility_links
 decisions:
+- ADR-0258
 - ADR-0241
 - ADR-0121
 - ADR-0186

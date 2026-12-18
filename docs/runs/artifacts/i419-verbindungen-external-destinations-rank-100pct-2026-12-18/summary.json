@@ -1,0 +1,118 @@
+{
+  "pre_registered": {
+    "min_pair": 50,
+    "draws": 200,
+    "seed": 20261218
+  },
+  "guard4": {
+    "non_external_workers": 333617,
+    "non_external_identical": 333617,
+    "education_identical": true,
+    "external_flag_identical": true
+  },
+  "guard1": {
+    "external_workers": 48712,
+    "kreis_identical": 48712,
+    "gemeinde_changed": 19960
+  },
+  "reference": {
+    "rows": 1149,
+    "unreadable_values": 0,
+    "flow_outside_zgb": 49640.0
+  },
+  "key_match": {
+    "model_destinations": 1488,
+    "model_destinations_never_named_by_ba": 1297,
+    "model_homes": 116,
+    "model_homes_missing_in_ba": 44
+  },
+  "primary": {
+    "pairs": 188,
+    "reference_in_pairs": 41770.0,
+    "model_in_pairs": 31717.0,
+    "model_external_total": 48712,
+    "wape_off": 0.6317200410288643,
+    "wape_on": 0.27078030893598926,
+    "delta_pp": 36.0939732092875,
+    "delta_sd_pp": 0.8179842139829547,
+    "floor_mean": 0.08035975672483295,
+    "floor_p95": 0.08635248357835026,
+    "kreise_improved": 8,
+    "per_home_kreis": {
+      "03101": {
+        "pairs": 37,
+        "reference": 9440.0,
+        "wape_off": 0.45978021304803746,
+        "wape_on": 0.18962181349549723
+      },
+      "03102": {
+        "pairs": 12,
+        "reference": 3000.0,
+        "wape_off": 0.6168525727025213,
+        "wape_on": 0.26554956934755186
+      },
+      "03103": {
+        "pairs": 19,
+        "reference": 3000.0,
+        "wape_off": 0.5622970038416351,
+        "wape_on": 0.22254986632854148
+      },
+      "03151": {
+        "pairs": 33,
+        "reference": 3970.0,
+        "wape_off": 0.6288347015715784,
+        "wape_on": 0.4976658620735805
+      },
+      "03153": {
+        "pairs": 35,
+        "reference": 7010.0,
+        "wape_off": 0.8338116795021887,
+        "wape_on": 0.32249494271813267
+      },
+      "03154": {
+        "pairs": 9,
+        "reference": 1310.0,
+        "wape_off": 0.5984722645364398,
+        "wape_on": 0.4689123942125618
+      },
+      "03157": {
+        "pairs": 26,
+        "reference": 12050.0,
+        "wape_off": 0.6655969515154792,
+        "wape_on": 0.20594624339487608
+      },
+      "03158": {
+        "pairs": 17,
+        "reference": 1990.0,
+        "wape_off": 0.6850435186512314,
+        "wape_on": 0.36372602392842174
+      }
+    }
+  },
+  "info": {
+    "external": 48712,
+    "covered": 37228,
+    "changed": 19960,
+    "fallback": 11484,
+    "missing_home_cell": 0,
+    "missing_donor_distance": 119,
+    "fallback_share": 0.23575299720808016,
+    "under_50": 3838,
+    "over_50": 363,
+    "under_100": 1007,
+    "over_100": 113,
+    "under_200": 4,
+    "over_200": 20
+  },
+  "checks": {
+    "delta_ge_2pp": true,
+    "delta_ge_2sd": true,
+    "kreise_ge_6": true,
+    "guard1": true,
+    "guard4": true,
+    "guard2_fallback": true,
+    "guard2_home_cell": true,
+    "guard3_far": true
+  },
+  "fits": true
+}

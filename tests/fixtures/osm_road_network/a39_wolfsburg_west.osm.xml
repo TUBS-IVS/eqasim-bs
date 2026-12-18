@@ -1,0 +1,80 @@
+<?xml version='1.0' encoding='utf-8'?>
+<osm version="0.6">
+  <!-- © OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright -->
+  <!-- January Lower Saxony extract used in osm-signed-motorway-exits-2026-12-12. Four ways at Wolfsburg-West, unrelated metadata omitted. -->
+  <node id="26561626" lat="52.4187692" lon="10.7370943" version="4" timestamp="2013-10-26T22:51:30Z" />
+  <node id="26561627" lat="52.4176258" lon="10.736877" version="3" timestamp="2013-10-26T22:51:30Z" />
+  <node id="261861687" lat="52.4215645" lon="10.7389509" version="7" timestamp="2012-05-29T08:24:41Z" />
+  <node id="261861763" lat="52.421976" lon="10.7377049" version="6" timestamp="2012-03-17T08:31:22Z" />
+  <node id="262390719" lat="52.4223446" lon="10.7377738" version="7" timestamp="2014-02-03T18:31:58Z" />
+  <node id="272913705" lat="52.4202984" lon="10.7373872" version="12" timestamp="2023-01-29T00:00:25Z" />
+  <node id="272913708" lat="52.4214738" lon="10.7386571" version="3" timestamp="2012-05-29T08:24:41Z" />
+  <node id="1769262060" lat="52.4207097" lon="10.7375522" version="1" timestamp="2012-05-29T08:24:38Z" />
+  <node id="1769262061" lat="52.4209627" lon="10.7376631" version="1" timestamp="2012-05-29T08:24:38Z" />
+  <node id="1769262062" lat="52.4211197" lon="10.7377846" version="1" timestamp="2012-05-29T08:24:38Z" />
+  <node id="1769262063" lat="52.4212122" lon="10.7378968" version="1" timestamp="2012-05-29T08:24:38Z" />
+  <node id="1769262064" lat="52.4212995" lon="10.7380413" version="1" timestamp="2012-05-29T08:24:38Z" />
+  <node id="1769262065" lat="52.4213613" lon="10.7381892" version="1" timestamp="2012-05-29T08:24:38Z" />
+  <node id="1769262066" lat="52.421416" lon="10.7383855" version="1" timestamp="2012-05-29T08:24:38Z" />
+  <node id="3396748195" lat="52.4159436" lon="10.7365589" version="1" timestamp="2015-03-13T12:50:32Z" />
+  <node id="3396748196" lat="52.419503" lon="10.7372367" version="1" timestamp="2015-03-13T12:50:32Z" />
+  <way id="165503265" version="5" timestamp="2025-07-25T11:11:51Z">
+    <nd ref="272913705" />
+    <nd ref="1769262060" />
+    <nd ref="1769262061" />
+    <nd ref="1769262062" />
+    <nd ref="1769262063" />
+    <nd ref="1769262064" />
+    <nd ref="1769262065" />
+    <nd ref="1769262066" />
+    <nd ref="272913708" />
+    <nd ref="261861687" />
+    <tag k="destination" v="Wolfsburg;Autostadt;VW-Werk" />
+    <tag k="highway" v="motorway_link" />
+    <tag k="lanes" v="1" />
+    <tag k="oneway" v="yes" />
+    <tag k="surface" v="asphalt" />
+  </way>
+  <way id="263175995" version="5" timestamp="2023-05-07T16:37:15Z">
+    <nd ref="272913705" />
+    <nd ref="261861763" />
+    <nd ref="262390719" />
+    <tag k="bdouble" v="yes" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="2" />
+    <tag k="maxspeed" v="100" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="A 39" />
+    <tag k="surface" v="asphalt" />
+  </way>
+  <way id="332527823" version="4" timestamp="2023-05-07T16:37:15Z">
+    <nd ref="3396748196" />
+    <nd ref="272913705" />
+    <tag k="bdouble" v="yes" />
+    <tag k="destination:lanes" v="WOB-Sandkamp|WOB-Sandkamp;WOB-Fallersleben-Nord|Wolfsburg;Autostadt" />
+    <tag k="destination:ref:lanes" v="A 39|A 39|" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="100" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="A 39" />
+    <tag k="surface" v="asphalt" />
+    <tag k="turn:lanes" v="none|none|slight_right" />
+  </way>
+  <way id="332527832" version="3" timestamp="2023-05-07T16:37:15Z">
+    <nd ref="3396748195" />
+    <nd ref="26561627" />
+    <nd ref="26561626" />
+    <nd ref="3396748196" />
+    <tag k="bdouble" v="yes" />
+    <tag k="destination:lanes" v="WOB-Sandkamp|WOB-Sandkamp;WOB-Fallersleben-Nord|Wolfsburg;Autostadt" />
+    <tag k="destination:ref:lanes" v="A 39|A 39|" />
+    <tag k="highway" v="motorway" />
+    <tag k="lanes" v="3" />
+    <tag k="maxspeed" v="100" />
+    <tag k="oneway" v="yes" />
+    <tag k="ref" v="A 39" />
+    <tag k="surface" v="asphalt" />
+    <tag k="turn:lanes" v="none|none|slight_right" />
+  </way>
+</osm>
