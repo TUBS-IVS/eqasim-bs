@@ -1,0 +1,149 @@
+id: own419-absence-by-employment-100pct-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: a7529cad9e35e41ef0c8943ba462097abdd1582a
+  branch: feat/i419-absence-by-employment
+  notes: |
+    Test state F (commit 00ec83c75, a local #419 test state built on main a62f61d12) plus three commits: a repair
+    of F's stage test double, the SrV table of whole-day absence by employment status and the switch
+    day_absence_employment_cells_enabled.
+    Not merged; built on F on purpose so that F's archived PopulationSim result and upstream stages are reused.
+configuration:
+  base: configs/base_bs.yml
+  overlays: []
+  config:
+    source: the overlay of F's archived run (scripts/isolated_run.py overlay of F, 100 %, seed 1234, VerBindungen
+      workplaces off, the two E day preferences and the joint far-commuter accounting on), plus
+      day_absence_employment_cells_enabled true.
+  notes: The only configuration difference from F is day_absence_employment_cells_enabled (false in base_bs.yml).
+sampling:
+  rate: 100 % residents (1,129,451 persons in F)
+  scope: ZGB-8
+  notes: seed 1234; no MATSim.
+pipeline:
+  targets:
+  - braunschweig.synthesis.portal_trips.trips_final
+  notes: |
+    Isolated server run with F's cache copied physically; only the day-absence stage and its descendants may
+    recompute (PopulationSim must be reused, checked by the gate before launch).
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: |
+    The acceptance bounds were fixed in this manifest (commit 5e56d87d5) before the launch. Launched 2026-12-18
+    13:17, completion marker exit=0 at 13:35:56; the gate reused PopulationSim (HIT) and 54 stages, and exactly
+    the 8 stale stages (the day absence and its descendants) executed. Evaluation after the marker with the two
+    scripts in docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/ (F and the new run read
+    read-only; only counts that pass the household support rules of home_office_report._counts left the server).
+    All numbers below are MODEL OUTPUT unless labelled SrV.
+environment: project server, eqasim conda environment
+validation:
+- metric: 'Acceptance 1, mechanics: realised absence per draw cell against its SrV rate'
+  reference: eqasim-data/data/braunschweig/srv/srv2023_absence_by_employment.csv and srv2023_absence_by_age_band.csv
+  result: |
+    PASS. 0 guard hits and 0 unreachable cells (F: 0 and 0); 1 overshoot cell in both (the band cell 45-64 of the
+    586 adults without a readable P_TAET). Employment cells, realised incl. far commuters vs SrV: full-time 4.921 %
+    vs 4.897 % (n 347,209), part-time 3.977 % vs 4.036 % (120,101), other employed 6.509 % vs 6.493 % (47,643);
+    not employed 18-44 5.608 vs 5.762, 45-64 5.632 vs 5.590, 65-74 5.720 vs 5.693, 75+ 5.775 vs 5.764. Absent
+    persons incl. far commuters 55,829 (F 55,998); general draw 52,920 (F 53,089). Fallback: 10,847 of 912,786
+    non-student adults (1.19 %), all of status sonstiges (sonstiger Erwerbsumfang), stay in their band cell.
+  notes: |
+    PASS if the stage reports 0 guard hits and 0 unreachable cells: every cell with at least 1,000 persons
+    within day_absence_max_band_deviation_pp (1.0 pp) of its SrV rate, far commuters included (the existing
+    stage guard). Reason: the rule must draw each employment cell at its SrV rate. Null case F: 0 guard hits,
+    0 unreachable, 1 overshoot cell (passes; the bound tests the mechanics, not the effect). Overshoot cells
+    and the regional total of absent persons are reported against F's 55,998 (no bound).
+- metric: 'Acceptance 2, comparison group: absent share of full-time and part-time residents'
+  reference: docs/runs/artifacts/commute-day-habits-2026-12-15/srv_employment.csv (SrV 2023, comparison group)
+  result: |
+    PASS both. Full-time 7,602 / 147,849 = 5.142 % (F 8,339 = 5.640 %), inside 4.26-5.56 %, 0.23 points above
+    SrV 4.91 %; part-time 2,074 / 51,586 = 4.020 % (F 2,294 = 4.447 %), below F and inside 3.06-5.06 %. No person
+    became absent; 737 full-time and 220 part-time persons returned. The full-time cell meets its rate
+    region-wide (4.921 %) but not in this group; the cause is not examined.
+  notes: |
+    Group: the employed residents of the 44 surveyed municipalities with an original diary day Tuesday to
+    Thursday, Wolfsburg excluded, before portal clipping (225,409 persons in F). Weighting: raw SrV weights,
+    as the draw. Expected: full-time about 4.9 %, part-time about 4.0 % (the cell rates; SrV comparison group
+    4.91 % and 4.06 %). Full-time PASS if within 4.26 % to 5.56 %; part-time PASS if below F's 4.447 % and
+    within 3.06 % to 5.06 %. Tolerance = 1.96 x SrV standard error, sqrt(p(1-p)/n) with n = 5,667 and 1,988
+    respondents, times an ASSUMED design effect of 1.3 (full-time) and 1.1 (part-time) for household
+    clustering (4,444 and 1,883 households). Null case F: full-time 5.64 % fails, part-time 4.447 % fails the
+    direction condition, so both bounds separate F from the rule. School-corrected SrV (4.81 %, 3.68 %) is
+    reported as a sensitivity, not a bound.
+- metric: 'Acceptance 3, finished day: physical visit to the own workplace'
+  reference: SrV 2023, docs/runs/artifacts/own-work-four-status-100pct-2026-12-16/summary.md (four groups, both
+    weightings); old comparison SrV 65.47 %
+  result: |
+    PASS. Full-time 95,335 / 147,849 = 64.481 % (F 94,790 = 64.113 %, +0.369 points; 580 gained, 35 lost).
+    Part-time: higher than F (direction only; the counts fail the support rules in every form). Old comparison
+    141,418 / 225,409 = 62.738 % (F 62.480 %, +0.259; 757 gained, 174 lost; SrV 65.47 %). Four groups, 14+ status
+    definition, against SrV school-corrected (raw): all four 140,197 / 221,132 = 63.400 % (F 63.135 %; SrV 64.92 %
+    (64.63 %)); full-time 95,339 / 147,981 = 64.427 % (F 64.058 %; SrV 65.76 % (65.26 %)); part-time withheld
+    (SrV 68.01 % (67.71 %)); marginal 6,134 / 12,677 = 48.387 % (F 49.152 %; SrV 49.83 % (51.08 %)); apprentices
+    3,816 / 8,837 = 43.182 % (F 43.488 %; SrV 48.57 % (48.36 %)). Marginal and apprentices move away from SrV:
+    their pooled SrV cell (6.49 %) is above the band rates they had in F.
+  notes: |
+    PASS if the full-time and the part-time share of the comparison group of acceptance 2 do not fall against
+    F (same persons; gains and losses per person reported). Expected (ASSUMPTION, rescaling of the planning
+    session, not a target): full-time about +0.5 points. Reported without a bound: the four employment groups
+    of the 14+ status definition against SrV with both weightings, and the old comparison (F 140,835 / 225,409
+    = 62.48 %). Null case F against F: no change, passes (a non-regression bound, not a proof of an effect).
+- metric: 'Acceptance 4, guards as in F'
+  reference: F's protected quality check (same checks, same thresholds)
+  result: |
+    PASS, F / new run: 11 of 11 ledger rows met in both; 0 / 0 unmatched home days; replacements 12,705 / 12,660,
+    equal to the trips' count in both; 0 / 0 present children with an absent escort; both shift counters 0 / 0;
+    share of absent persons in fully absent households 0.5605 / 0.5619; all 382,329 workplace assignments
+    identical.
+  notes: |
+    PASS if all hold: home-office ledger targets met in all 11 distance rows (target = matched + inherited) and
+    no unmatched home day; the replacement days counted by the ledger equal those assigned in the trips;
+    protected shift persons stay at the shift site (both shift counters 0); no present child with an absent
+    escort; share of absent persons in fully absent households within 0.45 to 0.65; all workplace assignments
+    identical to F. The not-employed adults per age band are judged by acceptance 1. Null case F: all pass.
+- metric: 'Report (no bound): survival of workplace visits per employment group'
+  reference: none (input of the next #419 step, the target of the workplace-visit control on the finished day)
+  result: |
+    Comparison group of the four groups (14+ status definition). F -> new run, shares of all persons of the group.
+    Full-time (147,981): business only 2.669 / 2.478 / 2.447 % -> 2.669 / 2.485 / 2.450 % (assigned diary / after
+    both absence rules / finished day); absent 5.643 -> 5.145 %; own visits withheld at every stage (support).
+    Part-time (51,637): business only 1.743 / 1.634 / 1.625 % -> 1.743 / 1.646 / 1.640 %; absent 4.450 -> 4.024 %;
+    own visits withheld. Marginal (12,677): own 52.528 / 49.807 / 49.152 % -> 52.528 / 49.042 / 48.387 %; absent
+    4.725 -> 6.208 %; business only withheld. Apprentices (8,837): own 46.939 / 43.963 / 43.488 % -> 46.939 /
+    43.657 / 43.182 %; absent 5.805 -> 6.473 %; business only withheld. Among the present on the finished day:
+    marginal own 51.59 % in both, apprentices own 46.17 % in both, full-time business only 2.593 -> 2.583 %,
+    part-time 1.700 -> 1.709 %. Workplace visits among the present, all four groups (booleans only, script
+    present_visits_check.py, because counts of full-time and part-time fail the support rules): the share with an
+    own-workplace visit among the present changes by less than 0.1 points (also among the persons present in both
+    runs); full-time, part-time and apprentices not lower, marginal employment marginally lower (within 0.1); every
+    changed finished day is explained by a changed absence or a changed replacement day. So the absence rule moves
+    the workplace-visit share only through the number of present persons.
+  notes: |
+    For F and for F plus the rule, per employment group (full-time, part-time, marginal employment,
+    apprentices) of the comparison group: persons, share with a visit to the own workplace and share with
+    business trips only, at three stages (assigned diary, after both absence rules, finished day after the
+    home-office replacement days), among the present and among all persons. Only cells that pass the
+    existing support rules leave the server.
+features:
+  note: day_absence_employment_cells (on) on top of test state F; everything else as in F.
+notes: |
+  Known limit (owner decision 2026-12-18): marginal employment and apprentices move away from SrV with the rule
+  (finished-day own visits -0.765 and -0.306 points, about 100 and 30 persons; about -0.06 points for all four
+  groups together), because their pooled SrV absence cell (6.49 %, 34 absent of 577 respondents, roughly +/-2
+  points at 95 %) is above their former band rates. The rule stays as it is; no group-specific rate is chosen to
+  fit the comparison. The workplace-visit target step does not close this gap either: SrV releases no own value
+  among the present for these two groups. Most of the apprentice gap to SrV (5.1 of 5.4 points) already exists
+  in the assigned diary, before any absence.
+artifacts:
+- docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/compare_absence_by_employment.py
+- docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/part_time_direction.py
+- docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/present_visits_check.py
+- docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/overlay_source.yml
+issues:
+- '#419'
+decisions: []
+source: |
+  Bounds: this manifest at commit 5e56d87d5, before the launch. Results: the released aggregates of the two
+  evaluation scripts on the project server (comparison.json, part_time_direction.json, present_visits_check.json
+  in the run's private folder, kept after the run directory was removed), 2026-12-18. F's numbers are recomputed by the same script from F's archived run.
