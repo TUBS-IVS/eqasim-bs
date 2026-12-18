@@ -1102,7 +1102,8 @@
       paper.appendChild(el('div', { class: 'box warn' }, [el('div', { class: 'label', text: t('climate.warn_title') }),
         el('p', { text: t('climate.warn_cordon') })]));
     }
-    seriesView(paper, { keys: keys, series: series, formats: formats, st: st, captionKey: 'climate.map_caption',
+    seriesView(paper, { keys: keys, series: series, formats: formats, st: st,
+      captionKey: computed ? 'climate.map_caption' : 'climate.map_caption_fleet',
       aria: t('climate.map_label'), headline: false });
     paper.appendChild(el('hr', { class: 'rule' }));
     paper.appendChild(blockHead(t('climate.emissions_label'), 'model'));
