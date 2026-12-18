@@ -369,6 +369,7 @@ def scan_events(events_path, link_ids: list, lengths: np.ndarray, *, persons: se
             c["intervals_unfinished"] += 1
             c["intervals"][interval.mode] += 1
             c["metres"][interval.mode] += interval.metres
+            c["intervals_without_links"][interval.mode] += not interval.links
             interval.end_link = interval.links[-1] if interval.links else interval.start_link
             finish(interval, "end_activity_missing")
         sums.flush()
@@ -456,6 +457,9 @@ def conservation_check(ts06_rows: list, ts01_rows: list, limit: float) -> dict:
                     100.0 * (entry["min_relative_difference"] or 0.0), 100.0 * (entry["max_relative_difference"] or 0.0))
         if system == "study_area" and total01 and abs(entry["relative_difference_of_sum"]) > limit:
             failures.append(f"{mode} {100.0 * entry['relative_difference_of_sum']:+.3f}%")
+        elif system == "study_area" and not total01 and total06 > 0:
+            # No relative difference exists; kilometres from the events against none in TS01 is a failure, not +0 %.
+            failures.append(f"{mode} {total06:.1f} vehicle-km against 0 in TS01")
     if failures:
         raise ValueError(f"TS06 conservation check: the study-area vehicle-km from the events differ from TS01 by "
                          f"{', '.join(failures)} (bound indicators_ts06_max_conservation_difference_share={limit}); "

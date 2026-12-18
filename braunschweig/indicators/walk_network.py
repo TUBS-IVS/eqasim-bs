@@ -184,8 +184,13 @@ def network_access(graph: WalkGraph, home_x, home_y, stops: pd.DataFrame, *, bus
         network = distances_from_stops(graph, stop_node, stop_snap, distance)
         within = home_snap + network[home_node] <= distance
         access |= within.astype(int)
+        far_stops = int((stop_snap > max_snap_meters).sum())
+        if far_stops:
+            # Kept (the snap leg is walked), but said, like the far-snapped homes.
+            logger.warning("%s %d %s stops lie farther than %.0f m from every walk-network node; their snap leg is "
+                           "walked", _LOG_TAG, far_stops, label, max_snap_meters)
         block.update({"stop_snap_meters": distribution(stop_snap),
-                      "stops_snapped_farther_than_max": int((stop_snap > max_snap_meters).sum()),
+                      "stops_snapped_farther_than_max": far_stops,
                       "residents_within": int(within.sum())})
         stats["stop_classes"][label] = block
     stats["residents_with_access"] = int(access.sum())

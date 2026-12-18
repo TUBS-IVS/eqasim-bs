@@ -214,6 +214,9 @@ def test_the_conservation_check_reports_every_zone_and_raises_on_the_study_area_
     assert report["gemeinde/car"]["max_relative_difference"] == pytest.approx(2.5 / 60.0)
     with pytest.raises(ValueError, match="conservation check"):
         traffic_events.conservation_check(ts06, ts01, 0.001)
+    # Event kilometres against none in TS01 have no relative difference; they must fail, not pass as +0 %.
+    with pytest.raises(ValueError, match="against 0 in TS01"):
+        traffic_events.conservation_check(ts06, ts01[2:], 0.01)
 
 
 def _run(tmp_path, **settings):
