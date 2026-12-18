@@ -30,12 +30,25 @@
   (network tiles, WebGL look). Reverse: the data package is plain JSON; another renderer can draw it.
 - **D2. Python makes every number decision; the page computes nothing.** Class breaks, rounding, the "other" sum
   of modes and its bound, exclusions and their counts, the circle scale of the day page and the archive identity
-  check are made and tested in Python; the script selects, draws and formats. Every value is a catalogue value of
-  the indicator stage, a run output of the archive (per-link volumes with scaling and time window stated; the
-  convergence tables; the analysis suite's outputs) or a validation artifact with a run manifest (BASt). The
+  check are made in Python; every shown value is rounded once there, to the precision the page shows, so one
+  quantity shows the same number on every page. The script selects, draws and formats. Every value is a catalogue
+  value of the indicator stage, a run output of the archive (per-link volumes with scaling and time window stated;
+  the convergence tables; the analysis suite's outputs) or a validation artifact with a run manifest (BASt). The
   builder fails instead of showing a wrong or missing number: unknown mode qualifier, modes outside the shown five
-  above `other_mode_bound_pp` (1 pp), an archive the indicator stage did not read, a relation whose municipalities
-  differ from the stored n, a missing text key.
+  above `other_mode_bound_pp` (1 pp), a settlement type without a value, a missing plan metric or EMD row, a district
+  outside the study area, a link without a volume, a departure outside the drawn hours, a road-class sum that differs
+  from TS01, an archive the indicator stage did not read, a relation whose municipalities differ from the stored n, a
+  missing text key or unenumerated text prefix. What is left out is counted on the page, per indicator:
+  municipalities without a value (no residents, low sample, no row), links below the first class, stations without a
+  count, road classes summed into "other", header-only tables apart from missing folders.
+  **Tested** (`tests/test_atlas.py`, synthetic run of `tests/atlas_fixture.py` plus one end-to-end `build()`): class
+  breaks and the histogram (integer bins, bins never straddling a break), the "other" bound and the uncounted-zone
+  rule, the archive identity check, one display rounding across pages, the per-indicator no-value hatch, the region
+  trip scaling and transit sum, the day profile, circle scale and hour window, the network classes, counts and TS01
+  sum check, the relation n check, the travel and car values, the comparison roles, deviations and district check,
+  the count page and health board, the text-key and prefix checks, the overwrite and poster guards, the token gates
+  and the page policy (no fetch, no modules, no literals). Not tested: the drawing itself (checked by eye and a
+  scripted click-through in a browser, run manifest `results-page-prod100-cold-20261205-2026-12-18`).
 - **D3. Fixed round class breaks with a histogram legend** (outside review of the pattern sheet, applied by
   owner decision): breaks per indicator in `views.yml`, at most five classes (the field ramp has five steps); a value
   is classed after rounding to its display precision, so label and colour agree. Rejected: quantiles (the
@@ -50,11 +63,13 @@
   script, `key` field of the package, or an enumerated prefix) without its texts stops the build; no fallback to the
   other language.
 - **D6. Comparison roles from the outputs themselves, conservative where unclear.** Each modeller chart is
-  labelled "nur Modell", "Kalibrierziel" or "unabhängige Validierung". MiD P13 is registered as both calibration
+  labelled "nur Modell", "Kalibrierziel", "teils unabhängig" or "unabhängige Validierung". MiD P13 is registered as both calibration
   target and validation reference and the 15-minute departure comparison mixes a calibrated first departure with
   holdout departures: both are labelled "Kalibrierziel". So is the SrV plan-structure comparison: no stage reads
   its table, but the synthesis' day-absence draw targets SrV absence rates, which shape the mobility rate, trips
-  per person and participation it reports (found by the branch review). No OK/FAIL mark from uncommitted thresholds (the
+  per person and participation it reports (found by the branch review). Employment against MiD P9 is
+  "teils unabhängig": the synthesis steers employment per district to a blended MiD P9 x SrV target
+  (`braunschweig/popsim` district attribute control), and the population validation records it so. No OK/FAIL mark from uncommitted thresholds (the
   population validation's "grade" and the dashboard's 0.08 are not shown); the BASt rule (SQV >= 0.85) is shown
   because its run manifest pre-registered it.
 - **D7. MB18 enters through the catalogue.** The day page needs departures per hour by mode; it became catalogue

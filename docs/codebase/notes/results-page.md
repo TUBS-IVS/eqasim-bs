@@ -37,12 +37,17 @@ the committed `eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv`
 - **Text keys in the script are single-quoted literals** (`'travel.lead'`); a key built at run time uses a prefix
   literal ending in `.` or `_` (`'mode.' + m`), and the builder must enumerate that prefix (`build._check_texts`),
   else the build fails.
-- **Every exclusion is counted on the page**: municipalities without value (no residents or `low_sample`), links
-  below the first volume class, stations without a count, road classes summed into "other"; a departure outside the drawn hours stops the build.
-- **Roles of comparisons** come from the output or the Data Registry; when unclear, label "Kalibrierziel".
+- **Every exclusion is counted on the page, per indicator**: municipalities without a value of the indicator on
+  show (no residents, low sample, no row; only those are hatched), links below the first volume class, stations
+  without a count, road classes summed into "other", header-only tables apart from missing folders. A settlement
+  type without a value, a link without a volume or a departure outside the drawn hours stops the build.
+- **Round once, in Python, to what is shown**; the script only formats, so one quantity shows one number everywhere.
+- **Roles of comparisons** come from the output or the Data Registry ("nur Modell", "Kalibrierziel", "teils
+  unabhängig", "unabhängige Validierung"); when unclear, the more conservative one.
 - **Status stamp** on every page and on the field picture while no run is accepted as the status quo; outward
   pages name no reference value.
 - **Animation only for a change of state** (class colours cross-fade, bars grow, first view builds basemap, data,
   labels in order, the day profile draws along the clock); `prefers-reduced-motion` shows end states at once.
-- Tests: `tests/test_atlas.py` (number decisions, fail-fast checks, page policy). The end-to-end build runs on the
-  server against the archive and is recorded in a run manifest.
+- Tests: `tests/test_atlas.py` on the synthetic run of `tests/atlas_fixture.py` (page data, fail-fast checks, one
+  end-to-end build, page policy); what is tested is listed in ADR-0271 D2. The build on a real archive runs on the
+  server and is recorded in a run manifest.

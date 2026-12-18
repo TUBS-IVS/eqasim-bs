@@ -24,20 +24,35 @@ introduced:
   pr: null
   adr: ADR-0271
 code_paths:
+- braunschweig/analysis/atlas/__main__.py
 - braunschweig/analysis/atlas/build.py
 - braunschweig/analysis/atlas/inputs.py
 - braunschweig/analysis/atlas/geometry.py
 - braunschweig/analysis/atlas/classes.py
 - braunschweig/analysis/atlas/outward.py
 - braunschweig/analysis/atlas/pro.py
+- braunschweig/analysis/atlas/text.py
+- braunschweig/analysis/atlas/tokens.py
+- braunschweig/analysis/atlas/views.py
 - braunschweig/analysis/atlas/views.yml
 - braunschweig/analysis/atlas/design/tokens.json
 - braunschweig/analysis/atlas/text/strings.yml
 - braunschweig/analysis/atlas/web/atlas.js
 evidence:
   tests:
+  - tests/test_atlas.py::test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance
+  - tests/test_atlas.py::test_the_same_quantity_shows_the_same_number_on_every_page
+  - tests/test_atlas.py::test_only_municipalities_without_a_value_of_the_shown_indicator_are_hatched
+  - tests/test_atlas.py::test_region_page_scales_the_trip_count_and_sums_every_transit_mode
+  - tests/test_atlas.py::test_day_page_profiles_circle_scale_and_the_hour_window
+  - tests/test_atlas.py::test_network_page_classes_links_counts_the_rest_and_checks_its_sums
+  - tests/test_atlas.py::test_form_page_shows_exactly_the_municipalities_the_correlation_used
+  - tests/test_atlas.py::test_travel_and_car_pages_take_every_value_from_the_long_table
+  - tests/test_atlas.py::test_modeller_pages_keep_the_roles_and_deviations_of_their_sources
+  - tests/test_atlas.py::test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write
   - tests/test_atlas.py::test_the_committed_tokens_pass_the_colour_gates_and_weak_colours_are_refused
   - tests/test_atlas.py::test_values_are_classed_as_displayed_and_the_histogram_holds_every_municipality
+  - tests/test_atlas.py::test_fractional_bins_hold_the_largest_value_and_every_bin_has_the_class_of_its_values
   - tests/test_atlas.py::test_modes_outside_the_shown_list_are_summed_and_bounded_never_dropped
   - tests/test_atlas.py::test_the_page_refuses_an_archive_the_indicator_stage_did_not_read
   - tests/test_atlas.py::test_every_text_key_the_page_script_names_exists_in_both_languages
