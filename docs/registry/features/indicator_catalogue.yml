@@ -98,13 +98,16 @@ assessment:
   date: null
   pending_reason: |
     The owner decisions of 2026-12-11 (core set, CO2 quantity, BISKO 2024 factor table, the export contract as
-    delivery format) are carried out (ADR-0221). Still open: no run on the real HBEFA 5.1 tables exists (issue 688),
+    delivery format) are carried out (ADR-0221); on 2026-12-18 four tiers replaced the core set and TS06 was
+    added (ADR-0221, decisions of 2026-12-18). Still open: no run on the real HBEFA 5.1 tables exists (issue 688),
     so no climate value exists and the tests of CI14 and CI15 use hand-made emission files only; CI02 is not
     computed; the GWP set of the CO2e; whether noise is computed; the TOPOI layer and its version.
   source: ADR-0221
 notes: |
   The stages are in no run list and therefore in no DAG snapshot; their records carry
   `features: [indicator_catalogue]`, like the post-run emission stages.
-  US13 (transport area, official statistics) and CI16 (hourly emission profile, needs issue 692) are catalogue
-  entries only. The TOPOI zone system settlement_type is implemented in the compute stage, off by default; it needs
-  a settlement unit layer that is not shipped (open point of D14).
+  US13 (transport area, official statistics), CI16 (hourly emission profile) and TS06 (vehicle-km by relation to
+  the territory) are catalogue entries only; CI16 needs a reader of the per-vehicle emission events of
+  braunschweig.emissions.vehicle_link_events in the indicator stages. The TOPOI zone system settlement_type is
+  implemented in the compute stage, off by default; it needs a settlement unit layer that is not shipped (open
+  point of D14).

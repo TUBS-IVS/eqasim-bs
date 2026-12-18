@@ -18,10 +18,15 @@ and the confounders that bound them (ADR-0221 D13), and two stages that compute 
 | `braunschweig.indicators.compute` | run archive, `data.spatial.municipalities`, `braunschweig.data.bbsr.regiostar` | `indicators_long.csv.gz`, `indicator_relations_gemeinde.csv`, `indicators_report.json`, `link_zones.csv.gz` (zone of every link per zone system), `zone_areas.csv` |
 | `braunschweig.indicators.climate` | `braunschweig.indicators.compute` (incl. `indicators_long.csv.gz`, `link_zones.csv.gz`, `zone_areas.csv`), `braunschweig.emissions.summary`, `emissions_per_link.csv` and `emissions_per_vehicle_type.csv` of `braunschweig.emissions.events`, the vehicle-type lookups of `braunschweig.emissions.inputs` | `climate_indicators_long.csv`, `climate_indicator_relations_gemeinde.csv` (gradient check of the hypotheses with a climate indicator), `climate_indicators_report.json` |
 
-**Core set** (owner decision E1 of 2026-12-11, ADR-0221): the catalogue keeps all entries and marks
-twelve with `core: true` (US01, US07, US12, MB03, MB04, MB05, MB16, MB17, TS01, CI02, CI07, CI11);
-the MS2.1 report leads with them and the Excel view has a column `Kernset`. Two of them, the climate
-headlines CI02 and CI07, have no value yet.
+**Tiers of the MS2.1 selection** (ADR-0221, decisions of 2026-12-18, amending the core set of owner
+decision E1): the catalogue keeps all entries and gives each one `tier`: **A** climate impact (what
+milestone MS2.1 assesses; the report leads with it), **B** explanation (urban structure and behaviour,
+the MOB-06 relations), **C** further impacts (noise, air, safety, cost, health), **D** check and
+external reporting counterparts. The block `tiers` of `catalogue.yml` holds each tier's role and
+proposal anchor, the Excel view has the column `Ebene` and the sheet `Ebenen`, and
+`python -m braunschweig.indicators.catalogue` prints the count per tier. Several tier-A entries have no
+value yet (CI02, CI07, CI16 and TS06 are not computed; the others of the emission chain wait for the
+HBEFA 5.1 tables).
 
 Model status per indicator: `computed`, `pending_emission_factors` (implemented, needs the HBEFA
 5.1 tables of issue 688), `offline_possible` (post-run computable, not implemented), `needs_external_data`,
@@ -71,7 +76,11 @@ and in `climate_indicators_report.json`:
   union, up to 24:00) over the residents of the same municipalities. The report (block `ci03`) writes the
   whole-network total of CI01 beside it. CI01, CI05 and CI15 cover the whole network; their zone id
   `study_area` names the model network there.
-- **CI16** (hourly profile) is not computed: it needs time-stamped emission events (issue 692).
+- **CI16** (hourly profile), **CI07** (residents' footprint) and the territorial energy by carrier of
+  **CI02** are not computed: the time-stamped per-vehicle emission events exist (optional stage
+  `braunschweig.emissions.vehicle_link_events`, off by default), but no indicator stage reads them yet
+  and no run on real HBEFA 5.1 tables exists. **TS06** (vehicle-km split into internal, originating or
+  terminating and through traffic) is a planned entry; its rule for freight and cordon agents is open.
 
 ## Where the MOB-06 gradient check runs
 

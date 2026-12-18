@@ -197,7 +197,9 @@ Taken by the owner on the recommendations of the implementing session. Each was 
 out; each bullet says what is carried out (from 2026-12-11 the climate stage default CO2_rep depends on E2), and
 the owner changes them.
 
-- **Selection (E1).** The catalogue keeps all 51 entries. A core set is marked for reporting: US01, US07, US12,
+- **Selection (E1).** (Amended 2026-12-18: the four tiers of "Decisions of 2026-12-18" replace the core set; the
+  bullet keeps its wording as the record of the decision of 2026-12-11.) The catalogue keeps all 51 entries. A
+  core set is marked for reporting: US01, US07, US12,
   MB03, MB04, MB05, MB16, MB17, TS01, CI02, CI07, CI11. Carried out 2026-12-11: entry key `core: true`
   (`catalogue.core_ids`; the validator refuses a non-boolean), Excel column `Kernset`.
 - **CO2 quantity (E2).** CO2_rep (fossil CO2) for the CO2 rows, CO2e for the greenhouse-gas row. Carried
@@ -228,7 +230,86 @@ the owner changes them.
   `braunschweig.indicators.air_quality` will then split CI09 into concentration and exposure entries. Reverse:
   restore the former CI09 text.
 
+## Decisions of 2026-12-18
+
+Set by the implementing session (Claude) on the owner's go-ahead of 2026-12-18 ("everything we can do on our side:
+do it"), following the recommendation discussed with him and checked by an outside review (Gemini). The owner can
+change each of them; each bullet says how to reverse it. Proposal = UCFL proposal
+(`Urban-Climate-Future-Lab_MWK-ZKfN_Proposal_231130.pdf`); the page numbers are those printed on the page unless
+"PDF p." is written.
+
+- **Four tiers replace the core set (amends E1).** Milestone MS2.1 (month 12) is the "Assessment of indicators
+  traffic related climate impact" (Table 5, print p. A-13), and the MOB contribution to project milestone MS-1 is
+  "Indicators of traffic related climate impact" (PDF p. 37). The core set of E1 mixed climate, structure and
+  behaviour and left out the spatial and temporal spread of emissions that the method text names: the simulation
+  "is used to analyze the amount as well as the temporal and spatial spread of emissions" (print p. 8). Every
+  entry now carries one `tier`:
+  - **A climate impact** (12): CI01, CI02, CI04, CI07, CI11, CI14, CI15, CI16, TS01, TS06, MB17, MB04 - amount,
+    spatial and temporal spread, and the direct drivers in the Avoid-Shift-Improve frame. The MS2.1 report leads
+    with it.
+  - **B explanation** (24): US01-US13, MB01, MB02, MB03, MB05, MB06, MB08, MB09, MB10, MB11, MB13, TS02 - subtask
+    S2-I.1, "investigate relevant indicators for urban structure, mobility behavior and climate impact.
+    Additionally, the relationships between these different aspects will be studied", based on "an extended
+    literature analysis" (Table 5, print p. A-13); the MOB-06 hypotheses.
+  - **C further impacts** (7): CI05, CI08, CI09, CI10, MB07, MB15, TS04 - the scenario dimensions of subtask
+    S2-II.2, "climate impact, accessibility, environmental and urban compatibility, safety costs, etc."; noise
+    appears in the proposal only as context (pp. 5, 14, 15), in no MOB subtask or milestone.
+  - **D check and external reporting counterparts** (9): CI03, CI06, CI12, CI13, MB12, MB14, MB16, TS03, TS05 -
+    model diagnostics, the comparison ratio CI03 (it overlaps CI14 and CI02), and the model counterparts of
+    statutory or external sets (EU urban mobility indicators SU.1, HO.3, AC.1); not part of the climate statement.
+  Carried out 2026-12-18: top-level block `tiers` (id, name, role, proposal anchor) in `catalogue.yml`, key `tier`
+  on every entry, `catalogue.tier_ids` instead of `core_ids`; the validator refuses a missing or unknown tier, an
+  incomplete `tiers` block and a leftover `core` key; Excel column `Ebene` instead of `Kernset` and a sheet
+  `Ebenen`; the command line prints the count per tier. Reverse: restore `core` from the E1 bullet and drop the
+  block and the key.
+- **Headline boundary is territorial, and the territory is split by relation (TS06 added).** Section 9.2
+  (print p. 14): "For a holistic analysis of the climate impact of urban spaces, it is essential to consider the
+  transportation originating in and traveling through them." The headline values stay territorial (BISKO), and
+  the new entry TS06 splits the territorial vehicle-km into internal, originating or terminating and through
+  traffic (tier A, `offline_possible`, method stated, not built; the rule for freight and cordon agents is open and
+  must be logged with counts). Reverse: delete TS06 and its crosswalk row.
+- **CI02 territorial via the per-vehicle emission events.** The territorial final energy by carrier comes from the
+  events of `braunschweig.emissions.vehicle_link_events` on the links of the territory, each with the carrier of
+  its vehicle's type, so no uniform fleet mix is assumed; not the whole-network technology shares of CI15 applied
+  to CI14. Status stays `needs_external_data` until the step is built. Reverse: restore the former CI02 method.
+- **CI07 in tier A, home zone first.** CI07 is the resident-based climate outcome of the relations analysis (H09),
+  because territorial zone values are shaped by through traffic. Home zone is its main breakdown; income is an
+  additional breakdown that the proposal does not ask for (it names income only as model content, subtask
+  S2-I.2). Reverse: restore the former CI07 name, definition and rationale and frame row F06.
+- **Tier D instead of a cut.** Diagnostics and reporting counterparts stay in the catalogue, labelled so that no
+  reader takes them for a climate result. Reverse: move them to another tier.
+- **CI12 next to every tier-A emission value.** While drivers of the technology-less `default_car` exist, every
+  emission value of tier A is printed next to the share of such drivers (CI12), because their emissions come from
+  an average car. Recorded in the tier-A role of the `tiers` block. Reverse: drop the sentence there.
+- **Emission species named for S2-I.3** ("Extend the agent-based traffic simulation to include a simulation of
+  climate relevant emissions, identified in WP_I-1. Then, simulate the status quo", Table 5, print p. A-13):
+  fossil CO2 (`CO2_rep`, E2), CO2e from CO2, CH4 and N2O, and final energy (`FC_MJ`). Air pollutants belong to
+  tier C; black carbon belongs there too, as an air pollutant with a climate effect (short-lived climate forcer),
+  not as part of the CO2e - to be added to `indicators_air_pollutants` of a run once its HBEFA 5.1 column is
+  checked (not checked yet). Nothing is computed differently: the CO2 quantity and the energy column already default
+  to these values, and `indicators_air_pollutants` keeps no default. Reverse: strike this bullet.
+- **GWP set: a proposal, not a decision.** Report the CO2e with AR5 (comparability with SDG 13.2.2 and the German
+  inventory) and AR6 GWP100 (UBA valuation guidance) side by side. Awaits the owner; the GWP set behind the BISKO
+  factors stays unknown (see E2).
+- **Tank-to-wheel stated where it matters.** CI14 and CI16 are tank-to-wheel, so electric vehicles show no
+  emission on a link, in a zone or in an hour; their upstream electricity is only in CI02, at study-area level.
+  Written into both entries.
+- **Stale texts corrected.** TS01 cites the BASt count comparison (run manifest
+  `bast-count-comparison-prod100-2026-12-08`) per archive and says the territorial volumes are not validated;
+  CI02, CI07, CI09, CI16, output gap G02 and two crosswalk rows name the existing stage
+  `braunschweig.emissions.vehicle_link_events` and what is missing (a reader in the indicator stages, a run on real
+  HBEFA 5.1 tables). Every model value keeps the caveat that the model status quo is not accepted (run manifest
+  `indicators-prod100-cold-20261205-2026-12-10`).
+- **Effect on outputs.** No indicator value and no long table changes. The stage reports change (the coverage by
+  status lists TS06 as `offline_possible`; `indicators_report.json` records the new catalogue sha256), and the
+  synpp validation token of `braunschweig.indicators.compute` hashes the catalogue file, so that stage and the
+  climate stage downstream of it re-run on the next pipeline call.
+
 ## Open points (owner)
+
+- (2026-12-18.) The selection is now the four tiers of "Decisions of 2026-12-18" (it amends E1). Open for the
+  owner: the GWP set (proposal: AR5 and AR6 side by side), the rule for freight and cordon agents in TS06, and
+  whether the tier assignment fits the milestone report.
 
 - (2026-12-11.) The selection, the CO2 quantity, the upstream factor table and the stance towards the partner work
   packages are decided, see "Owner decisions of 2026-12-11"; the bullets below keep their wording as the record of
@@ -240,6 +321,7 @@ the owner changes them.
   0.339 t CO2e/MWh for 2024 including the biofuel blend (Table 10, p. 26; gas vehicles are counted with petrol or
   diesel), federal grid mix 0.420 t CO2e/MWh (Table 6, p. 18). Committing them is still the owner's decision.
 - Whether the catalogue's selection (47 entries, 34 computed now) is the MS2.1 selection or needs cutting.
+  (Answered 2026-12-18: no cut; four tiers, see "Decisions of 2026-12-18"; 52 entries, 34 computed.)
   (2026-12-10, D14: now 51 entries, still 34 computed; CI14 and CI15 `pending_emission_factors`, US13
   `needs_external_data`, CI16 `offline_possible`; and which crosswalk rows of other sets join the selection.)
 - (Added 2026-12-10, D14.) The TOPOI layer for the optional zone systems and its version (dataset DOI and version,
