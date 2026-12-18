@@ -308,7 +308,7 @@
     var st = state.region || (state.region = { sel: null });
     paperHead(paper, page);
     lead(paper, 'region.lead');
-    headline(paper, num(page.headline, 0), 'region.headline_unit');
+    headline(paper, num(page.headline, 0), page.headline_key);
     var facts = el('div', { class: 'facts reveal-p' });
     page.facts.forEach(function (f) {
       facts.appendChild(el('div', { class: 'fact' }, [
@@ -727,7 +727,8 @@
     paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('network.missing_title') }),
       el('ul', {}, [el('li', { text: t('network.missing_lgv') }), el('li', { text: t('network.missing_bus') }),
         el('li', { text: t('network.missing_hgv') }), el('li', { text: t('network.defect_a2') })])]));
-    paper.appendChild(el('div', { class: 'caption', text: tf('network.caption', { sample: num(page.sample_size, 2) }) }));
+    paper.appendChild(el('div', { class: 'caption', text: tf('network.caption', { sample: num(page.sample_size, 2), end: page.day_end,
+      other: page.other_classes.join(', ') || '\u2013' }) }));
     var map = newMap({ aria: t('network.map_label'), onEmpty: function () { st.group = null; update(); } });
     drawGemeinden(map.data, function () { return TOK.palette.field; }, { hover: function () {}, click: function () {} });
     var linkPaths = [];
@@ -773,7 +774,7 @@
     var ids = Object.keys(xs).filter(function (id) { return ys[id] !== undefined; });
     var xv = ids.map(function (id) { return xs[id]; }), yv = ids.map(function (id) { return ys[id]; });
     var logX = rel.log_x;
-    var fx = function (v) { return logX ? Math.log10(Math.max(v, 1)) : v; };
+    var fx = function (v) { return logX ? Math.log10(Math.max(v, 0.01)) : v; };
     var xmin = Math.min.apply(null, xv.map(fx)), xmax = Math.max.apply(null, xv.map(fx));
     var ymin = Math.min.apply(null, yv), ymax = Math.max.apply(null, yv);
     var X = function (v) { return padL + (fx(v) - xmin) / (xmax - xmin || 1) * (W - padL - padR); };
@@ -851,7 +852,7 @@
       svg.appendChild(sv('line', { class: 'axis', x1: X(r.reference), x2: X(r.model), y1: y, y2: y }));
       svg.appendChild(sv('circle', { class: 'obs', cx: X(r.reference), cy: y, r: 4.5 }));
       svg.appendChild(sv('circle', { class: 'mod', cx: X(r.model), cy: y, r: 4.5 }));
-      svg.appendChild(sv('text', { x: W - 46, y: y + 4, text: signed(r.model - r.reference, decimals) }));
+      svg.appendChild(sv('text', { x: W - 46, y: y + 4, text: signed(r.delta, decimals) }));
     });
     svg.appendChild(sv('text', { x: padL, y: H - 2, text: num(lo, decimals) + ' ' + unit }));
     svg.appendChild(sv('text', { x: W - 50, y: H - 2, 'text-anchor': 'end', text: num(hi, decimals) + ' ' + unit }));
@@ -1031,7 +1032,7 @@
     var hb = el('div');
     hb.appendChild(blockHead(t('pro.counts.health_label')));
     hb.appendChild(table([t('pro.common.item'), t('pro.common.count'), t('pro.common.share')], health.stage_counts.map(function (r) {
-      return { cells: [t(r.key), num(r.value, 0), r.of ? pct(100 * r.value / r.of, 2) : ''] }; }), { numeric: [false, true, true] }));
+      return { cells: [t(r.key), num(r.value, 0), pct(r.share_pct, 2)] }; }), { numeric: [false, true, true] }));
     hb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.coverage', { n: health.coverage }) }));
     grid.appendChild(hb);
     var stuck = el('div');

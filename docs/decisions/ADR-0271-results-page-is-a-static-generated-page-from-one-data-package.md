@@ -52,7 +52,9 @@
 - **D6. Comparison roles from the outputs themselves, conservative where unclear.** Each modeller chart is
   labelled "nur Modell", "Kalibrierziel" or "unabhängige Validierung". MiD P13 is registered as both calibration
   target and validation reference and the 15-minute departure comparison mixes a calibrated first departure with
-  holdout departures: both are labelled "Kalibrierziel". No OK/FAIL mark from uncommitted thresholds (the
+  holdout departures: both are labelled "Kalibrierziel". So is the SrV plan-structure comparison: no stage reads
+  its table, but the synthesis' day-absence draw targets SrV absence rates, which shape the mobility rate, trips
+  per person and participation it reports (found by the branch review). No OK/FAIL mark from uncommitted thresholds (the
   population validation's "grade" and the dashboard's 0.08 are not shown); the BASt rule (SQV >= 0.85) is shown
   because its run manifest pre-registered it.
 - **D7. MB18 enters through the catalogue.** The day page needs departures per hour by mode; it became catalogue

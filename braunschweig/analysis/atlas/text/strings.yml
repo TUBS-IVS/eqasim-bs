@@ -113,8 +113,9 @@
 "unit.MB04:walk": {de: "% der Personen-km", en: "% of person-km"}
 
 # --- page: region -------------------------------------------------------------------------------
-"region.lead": {de: "Das Verkehrsmodell bildet jeden Einwohner des Verbundgebiets als eigene Person mit einem Tagesplan ab, dazu Einpendler und Fernverkehr mit schweren Lkw. Die Karte zeigt, wo die Menschen im Modell wohnen.", en: "The transport model represents every resident of the association area as a person of their own with a daily plan, plus in-commuters and long-haul heavy trucks. The map shows where people live in the model."}
+"region.lead": {de: "Das Verkehrsmodell bildet die Einwohner des Verbundgebiets als Personen mit Tagesplänen ab, dazu Einpendler und Fernverkehr mit schweren Lkw. Die Karte zeigt, wo die Menschen im Modell wohnen.", en: "The transport model represents the residents of the association area as persons with daily plans, plus in-commuters and long-haul heavy trucks. The map shows where people live in the model."}
 "region.headline_unit": {de: "Einwohner im Modell, jeder als eigener Agent", en: "residents in the model, each one an agent"}
+"region.headline_unit_sampled": {de: "Einwohner im Modell, hochgerechnet aus einer Stichprobe", en: "residents in the model, scaled up from a sample"}
 "region.fact_municipalities": {de: "Gemeinden und gemeindefreie Gebiete", en: "municipalities and unincorporated areas"}
 "region.fact_districts": {de: "Kreise und kreisfreie Städte", en: "districts and cities"}
 "region.fact_trips": {de: "Wege der Einwohner an einem Werktag", en: "trips of the residents on a working day"}
@@ -185,7 +186,7 @@
 "network.missing_bus": {de: "Keine Busse auf der Straße: Bus und Bahn fahren nach Fahrplan, ihre Fahrzeuge sind nicht im Straßenverkehr.", en: "No buses on the road: public transport runs by timetable, its vehicles are not in road traffic."}
 "network.missing_hgv": {de: "Kein regionaler und städtischer Lkw-Verkehr; nur der Fernverkehr mit schweren Lkw ist im Modell.", en: "No regional and urban truck traffic; only long-haul heavy trucks are in the model."}
 "network.defect_a2": {de: "Bekannter Fehler: Auf der A2 zwischen Peine-Ost und Peine fährt im Modell ein großer Teil der Pkw von der Autobahn ab und kurz danach wieder auf; dort ist die Belastung zu niedrig. Die Ursache wird untersucht.", en: "Known defect: on the A2 between Peine-Ost and Peine, many cars in the model leave the motorway and rejoin shortly after; the volume there is too low. The cause is under investigation."}
-"network.caption": {de: "Letzte Iteration, ganzer simulierter Tag (bis 30 Uhr), hochgerechnet mit Stichprobe {sample}. Fahrzeug-km auf den Abschnitten innerhalb des Verbundgebiets.", en: "Final iteration, whole simulated day (to 30:00), scaled with sample size {sample}. Vehicle-km on the sections inside the association area."}
+"network.caption": {de: "Letzte Iteration, ganzer simulierter Tag (bis {end}), hochgerechnet mit Stichprobe {sample}. Fahrzeug-km auf den Abschnitten innerhalb des Verbundgebiets. Unter Sonstige: {other}.", en: "Final iteration, whole simulated day (to {end}), scaled with sample size {sample}. Vehicle-km on the sections inside the association area. Under other: {other}."}
 "network.map_label": {de: "Straßennetz mit Belastung als Linienbreite", en: "Road network with volume as line width"}
 "group.motorway": {de: "Autobahn", en: "Motorway"}
 "group.trunk": {de: "Schnellstraße", en: "Trunk road"}
@@ -274,7 +275,7 @@
 "pro.cmp.commute_km": {de: "Mittlere Pendeldistanz je Kreis gegen MiD 2023 (P13)"}
 "pro.cmp.licence_pct": {de: "Führerscheinbesitz je Kreis gegen MiD 2023 (P17.1)"}
 "pro.cmp.employment_pct": {de: "Erwerbstätigenquote je Kreis gegen MiD 2023 (P9)"}
-"pro.run.plan_caption": {de: "Gemessen an den Tagesplänen der Synthese vor der Simulation, nicht an den ausgeführten MATSim-Wegen; Kreise der SrV-Erhebung. Kein Synthese-Schritt liest die SrV-Tabelle. Abweichung bei Anteilen in Prozentpunkten."}
+"pro.run.plan_caption": {de: "Gemessen an den Tagesplänen der Synthese vor der Simulation, nicht an den ausgeführten MATSim-Wegen; Kreise der SrV-Erhebung. Keine Stufe liest diese SrV-Tabelle, aber die Abwesenheitsziehung der Synthese zielt auf SrV-Abwesenheitsraten und prägt Mobilitätsrate, Wege je Person und Teilnahmen; deshalb als Kalibrierziel gekennzeichnet. Abweichung bei Anteilen in Prozentpunkten."}
 "pro.run.departures_caption": {de: "Anteil der Abfahrten je 15 Minuten, Synthese-Pläne gegen SrV (entrundet). Die erste Abfahrt des Tages ist Kalibrierziel, die übrigen sind Holdout; deshalb als Kalibrierziel gekennzeichnet. Earth Mover's Distance {emd}."}
 "pro.run.departures_legend": {de: "durchgezogen: Modell · gestrichelt: SrV 2023"}
 "pro.caption.commute_km": {de: "Synthese-Pendeldistanzen gegen MiD 2023 P13. P13 ist im Datenregister zugleich Kalibrierziel und Validierungsreferenz, deshalb hier als Kalibrierziel gekennzeichnet."}

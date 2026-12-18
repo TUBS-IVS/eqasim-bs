@@ -61,8 +61,8 @@ decimals:
   US01: 0
   ratio: 2
 
-# "A day in the region" (MB18): the hours drawn (the simulated day runs past midnight; later
-# hours are counted in a caption, not dropped) and the radius of the largest circle on the field.
+# "A day in the region" (MB18): the hours drawn (the simulated day runs past midnight; a departure
+# outside these hours stops the build, never dropped) and the radius of the largest circle on the field.
 day:
   first_hour: 0
   last_hour: 29

@@ -38,7 +38,7 @@ the committed `eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv`
   literal ending in `.` or `_` (`'mode.' + m`), and the builder must enumerate that prefix (`build._check_texts`),
   else the build fails.
 - **Every exclusion is counted on the page**: municipalities without value (no residents or `low_sample`), links
-  below the first volume class, stations without a count, departures after the drawn hours.
+  below the first volume class, stations without a count, road classes summed into "other"; a departure outside the drawn hours stops the build.
 - **Roles of comparisons** come from the output or the Data Registry; when unclear, label "Kalibrierziel".
 - **Status stamp** on every page and on the field picture while no run is accepted as the status quo; outward
   pages name no reference value.

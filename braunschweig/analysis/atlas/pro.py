@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from braunschweig.analysis import spatial as _spatial
 from braunschweig.analysis.atlas import inputs as _inputs
 
 LOGGER = logging.getLogger(__name__)
@@ -114,6 +115,9 @@ def comparisons(archive: Path, views) -> dict:
     analysis = archive / "analysis"
     headline = _csv(analysis / "plan_structure_vs_srv" / "headline.csv")
     headline = headline[(headline["segment"] == "all") & headline["metric"].isin(PLAN_METRICS)]
+    missing = sorted(set(PLAN_METRICS) - set(headline["metric"]))
+    if missing or headline["metric"].duplicated().any():
+        raise ValueError(f"plan_structure_vs_srv/headline.csv: metrics missing {missing} or duplicated in segment all")
     plan = [{"metric": r.metric, "model": round(float(r.model), 3), "reference": round(float(r.srv), 3),
              "delta": round(float(r.delta_pp), 2)} for r in headline.itertuples()]
     order = {metric: index for index, metric in enumerate(PLAN_METRICS)}
@@ -123,23 +127,33 @@ def comparisons(archive: Path, views) -> dict:
                             & (departures["position"] == "all")].sort_values("bin_15min")
     emd = _csv(analysis / "departure_time_vs_srv" / "emd.csv")
     emd_all = emd[(emd["segment"] == "all") & (emd["purpose"] == "all") & (emd["position"] == "all")]
+    if len(emd_all) != 1 or departures.empty:
+        raise ValueError("departure_time_vs_srv: expected one EMD row and a profile for segment/purpose/position all")
     by_kreis = {}
-    for name, file, model_column, reference_column in (
-            ("commute_km", "commute_mean_vs_p13.csv", "mean_synthetic_km", "mean_mid_km"),
-            ("licence_pct", "license_vs_p17_1.csv", "synthetic_pct", "mid_pct"),
-            ("employment_pct", "employment_vs_p9.csv", "synthetic_pct", "mid_pct")):
+    for name, file, model_column, reference_column, delta_column in (
+            ("commute_km", "commute_mean_vs_p13.csv", "mean_synthetic_km", "mean_mid_km", "delta_km"),
+            ("licence_pct", "license_vs_p17_1.csv", "synthetic_pct", "mid_pct", "delta_pp"),
+            ("employment_pct", "employment_vs_p9.csv", "synthetic_pct", "mid_pct", "delta_pp")):
         frame = _csv(analysis / "mid_validation" / file, ",")
         frame["ars5"] = frame["ars5"].astype(str).str.zfill(5)
+        unknown = sorted(set(frame["ars5"]) - set(_spatial.ZGB8))
+        if unknown:
+            raise ValueError(f"mid_validation/{file}: rows {unknown} are not districts of the study area")
+        # the deviation as the validation output wrote it, not recomputed on the page
         by_kreis[name] = [{"kreis": r.ars5, "model": float(getattr(r, model_column)),
-                           "reference": float(getattr(r, reference_column))} for r in frame.itertuples()]
+                           "reference": float(getattr(r, reference_column)), "delta": float(getattr(r, delta_column))}
+                          for r in frame.itertuples()]
     report = json.loads((analysis / "mid_validation" / "report.json").read_text(encoding="utf-8"))
     return {
-        "plan": {"rows": plan, "role": "independent", "reference": "SrV 2023 (srv2023_plan_structure_reference.csv)",
+        # No stage reads the SrV plan-structure table, but the day-absence draw of the synthesis targets SrV
+        # absence rates, and mobility rate, trips per person and participation depend on it: conservatively
+        # a calibration target (ADR-0271 D6).
+        "plan": {"rows": plan, "role": "fit", "reference": "SrV 2023 (srv2023_plan_structure_reference.csv)",
                  "model_side": "synthesis_plans"},
         "departures": {"bins": departures["bin_15min"].astype(int).tolist(),
                        "model": [round(v * 100, 3) for v in departures["share_model"]],
                        "reference": [round(v * 100, 3) for v in departures["share_srv_derounded"]],
-                       "emd": round(float(emd_all["emd_vs_derounded"].iloc[0]), 4) if len(emd_all) else None,
+                       "emd": round(float(emd_all["emd_vs_derounded"].iloc[0]), 4),
                        "role": "fit", "model_side": "synthesis_plans"},
         "commute_km": {"rows": by_kreis["commute_km"], "role": "fit", "reference": "MiD 2023 P13",
                        "model_side": "synthesis_plans"},
@@ -220,6 +234,8 @@ def health(stage, archive: Path) -> dict:
          "of": counts["mb18_resident_trips"]},
         {"key": "pro.health.low_sample", "value": stage.report["low_sample_rows"], "of": stage.report["rows"]},
     ]
+    for row in stage_counts:
+        row["share_pct"] = round(100.0 * row["value"] / row["of"], 2) if row["of"] else 0.0
     return {"checked_tables": checked, "empty": empty, "stuck": stuck,
             "suite": {"ran": suite.get("ran", []), "skipped": suite.get("skipped", []), "failed": suite.get("failed", [])},
             "stage_counts": stage_counts, "coverage": len(stage.report["coverage"].get("produced", []))}

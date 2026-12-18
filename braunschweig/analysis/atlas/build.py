@@ -107,6 +107,7 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     cities = [row["id"] for row in layer if row["residents"] >= views["city_label_min_residents"]]
 
     links = _tables.read_links(matsim)
+    day_end = _pro.read_config(matsim / "output_config.xml")["modules"]["qsim"]["endTime"]
     basemap, basemap_counts = _basemap(views, landuse, links, union, projector)
 
     media, video_manifest = None, None
@@ -131,7 +132,7 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         ("travel", _outward.travel_page(stage, views, layer)),
         ("car", _outward.car_page(stage, views)),
         ("day", _outward.day_page(stage, views)),
-        ("network", _outward.network_page(stage, views, links, projector, sample_size)),
+        ("network", _outward.network_page(stage, views, links, projector, sample_size, day_end)),
         ("form", _outward.form_page(stage, views)),
         ("run", _pro.run_page(archive_dir, stage, record, indicator_manifest, views)),
         ("counts", _pro.counts_page(count_manifest, run_id, projector, repo_root, stage, archive_dir)),
@@ -170,7 +171,8 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     package["text"] = _text.resolve(strings)
     _write(out, package, pages_and_tables, tokens, [p for p in (video, video_poster) if p is not None], provenance)
     # The budget bounds the page and its data; the optional video is an asset of its own size (logged).
-    size = sum(path.stat().st_size for path in out.rglob("*") if path.is_file() and "media" not in path.parts)
+    size = sum(path.stat().st_size for path in out.rglob("*")
+               if path.is_file() and path.relative_to(out).parts[0] != "media")
     media_size = sum(path.stat().st_size for path in (out / "media").rglob("*")) if (out / "media").is_dir() else 0
     limit = views["max_output_megabytes"] * 1e6
     if size > limit:

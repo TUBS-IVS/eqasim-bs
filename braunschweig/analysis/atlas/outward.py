@@ -49,6 +49,15 @@ def mode_shares(stage, indicator_id: str, zone_system: str, modes: list, bound_p
     return result
 
 
+def _study_area_rows(stage, indicator_id: str) -> pd.DataFrame:
+    long = stage.long
+    rows = long[(long["indicator_id"] == indicator_id) & (long["zone_system"] == "study_area")
+                & (long["zone_id"] == "study_area") & (long["group_dimension"] == "all")]
+    if rows.empty or rows["value"].isna().any():
+        raise ValueError(f"{indicator_id}: no complete study-area rows in the long table")
+    return rows
+
+
 def _flags(gemeinden: list, stage) -> dict:
     """``none`` = no resident in the model (no MB01 row), ``low`` = fewer sampled persons than the bound."""
     rows = stage.rows("MB01", "", "gemeinde")
@@ -67,12 +76,15 @@ def region_page(stage, views, gemeinden, scale, video) -> tuple:
         {"key": "region.fact_districts", "value": len({g["kreis"] for g in gemeinden}), "kind": "count"},
         {"key": "region.fact_trips", "value": round(trips_total), "kind": "count"},
         {"key": "region.fact_car_vkm", "value": round(stage.value("TS01", "car")), "kind": "count"},
-        {"key": "region.fact_pt_vkm", "value": round(sum(stage.value("TS02", q) for q in ("bus", "rail", "tram"))),
+        # every TS02 qualifier (the schedule's transport modes), so no mode drops out of the sum
+        {"key": "region.fact_pt_vkm", "value": round(float(_study_area_rows(stage, "TS02")["value"].sum())),
          "kind": "count"},
         {"key": "region.fact_stop_access", "value": round(stage.value("US07")), "kind": "percent"},
         {"key": "region.fact_links", "value": int(stage.report["counts"]["links_total"]), "kind": "count"},
     ]
-    page = {"id": "region", "register": "outward", "headline": round(residents_total),
+    # "one agent per resident" is only true of a full sample; a sampled run gets the scaled wording
+    headline_key = "region.headline_unit" if scale == 1.0 else "region.headline_unit_sampled"
+    page = {"id": "region", "register": "outward", "headline": round(residents_total), "headline_key": headline_key,
             "map": {"indicator": "US01", **_classes.choropleth(density, views["classes"]["US01"])},
             "facts": facts, "video": video}
     table = pd.DataFrame([{"zone_id": zone, "indicator_id": "US01", "value": value} for zone, value in density.items()])
@@ -166,12 +178,15 @@ def day_page(stage, views) -> tuple:
     study = mb18[mb18["zone_system"] == "study_area"]
     total = float(study["value"].sum())
     shown = float(study[study["hour"].between(first, last)]["value"].sum())
+    if total - shown > 0:
+        raise ValueError(f"MB18: {total - shown:.0f} departures lie outside the drawn hours {first}-{last} "
+                         "(views.yml day.first_hour/last_hour); widen the window instead of dropping them")
     gemeinde = {zone: profile(frame) for zone, frame in mb18[mb18["zone_system"] == "gemeinde"].groupby("zone_id")}
     peak = max(sum(series[mode][i] for mode in modes) for series in gemeinde.values() for i in range(len(hours)))
     radius_per_sqrt = day["max_circle_radius"] / math.sqrt(peak) if peak > 0 else 0.0
     page = {"id": "day", "register": "outward", "hours": hours, "modes": modes, "study": profile(study),
             "gemeinde": gemeinde, "radius_per_sqrt_trip": radius_per_sqrt,
-            "outside_window": round(total - shown), "after_24h": int(stage.report["counts"].get("mb18_departures_after_24h", 0)),
+            "after_24h": int(stage.report["counts"].get("mb18_departures_after_24h", 0)),
             "headline": round(total)}
     rows = [{"zone_system": "study_area", "zone_id": "study_area", "mode": m, "hour": h, "trips": v}
             for m in modes for h, v in zip(hours, page["study"][m])]
@@ -180,8 +195,13 @@ def day_page(stage, views) -> tuple:
     return page, pd.DataFrame(rows)
 
 
-def network_page(stage, views, links: pd.DataFrame, projector, sample_size: float) -> tuple:
-    """Daily volume classes of the links (final iteration, scaled by 1/sample size, whole simulated day)."""
+def network_page(stage, views, links: pd.DataFrame, projector, sample_size: float, day_end: str) -> tuple:
+    """Daily volume classes of the links (final iteration, scaled by 1/sample size, whole simulated day,
+    which ends at ``day_end``, the qsim endTime of the run's config)."""
+    for column in ("vol_car", "vol_truck"):
+        missing = int(links[column].isna().sum())
+        if missing:
+            raise ValueError(f"output_links.csv.gz: {missing} links have no {column}; the classes would not add up")
     net = views["network"]
     group_of = {road_class: group for group, classes in net["road_groups"].items() for road_class in classes}
     highway = links["osm:way:highway"].fillna("").astype(str)
@@ -220,7 +240,7 @@ def network_page(stage, views, links: pd.DataFrame, projector, sample_size: floa
     other_classes = sorted(set(highway[group == "other"]))
     page = {"id": "network", "register": "outward", "headline": ts01["car"]["total"], "layers": layers,
             "counts": counts, "ts01": ts01, "groups": [*net["road_groups"], "other"], "other_classes": other_classes,
-            "sample_size": sample_size}
+            "sample_size": sample_size, "day_end": day_end}
     table = pd.DataFrame([{"vehicle": v, "road_group": g, "vehicle_km": km} for v, block in ts01.items()
                           for g, km in block["groups"].items()])
     return page, table
