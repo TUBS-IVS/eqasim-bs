@@ -54,9 +54,10 @@ evidence:
     path: eqasim-data/data/braunschweig/srv/srv2023_absence_by_employment.csv
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - own419-absence-by-employment-100pct-2026-12-18
   metric: null
-  note: The comparison run of test state F with and without this rule is recorded in its own run manifest.
+  note: An A/B test against test state F (one seed, 100 % residents); a measurement against SrV, not a validation.
 assessment:
   status: pending
   by: null
