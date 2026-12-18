@@ -36,8 +36,9 @@ STREAM = 419
 #: Config key and default of the fallback share above which the stage warns (primary method mostly unused).
 WARN_FALLBACK_SHARE_KEY = "braunschweig.verbindungen.external_fallback_warn_share"
 WARN_FALLBACK_SHARE = 0.5
-#: Routed-distance thresholds (km) whose crossings are counted, the last one the #419 far threshold.
-CROSSING_THRESHOLDS_KM = (50, 100, 200)
+#: Fixed routed-distance thresholds (km) whose crossings are counted; the far threshold of the day absence
+#: (``commute_day_far_threshold_km``) is passed in and counted as ``under_far``/``over_far``.
+CROSSING_THRESHOLDS_KM = (50, 100)
 logger = logging.getLogger(__name__)
 
 
@@ -130,7 +131,7 @@ def rank_by_donor_distance(drawn_distance_m, donor_distance_m):
 
 
 def assign(work, persons, homes, cells, cell_commune, places, probabilities, donor_distance, seed, detour,
-           warn_fallback_share=WARN_FALLBACK_SHARE):
+           far_threshold_km, warn_fallback_share=WARN_FALLBACK_SHARE):
     """Redraw the external workers' Gemeinde inside their assigned Kreis; return (work, counts).
 
     ``work``: workplaces (``person_id``, ``commune_id``, ``location_id``, ``geometry``), external rows with
@@ -139,6 +140,7 @@ def assign(work, persons, homes, cells, cell_commune, places, probabilities, don
     commune mapping; ``places``: the workplace pool; ``probabilities``: output of ``weights``;
     ``donor_distance``: Series of donor work commute distances (m, straight line) by ``person_id``;
     ``seed``: the pipeline seed; ``detour``: routed/straight factor for the crossing counts;
+    ``far_threshold_km``: the far threshold of the day absence (routed km, strictly beyond counts as far);
     ``warn_fallback_share``: fallback share above which a warning is logged.
     All geometries in EPSG:25832. Every worker keeps the Kreis; workers outside a covered
     (home cell, Kreis) group keep their workplace.
@@ -206,10 +208,12 @@ def assign(work, persons, homes, cells, cell_commune, places, probabilities, don
     before = points.distance(gpd.GeoSeries(subset.geometry.array, index=subset.index, crs=25832)) * detour / 1000
     after = points.distance(by_town.geometry.loc[chosen].set_axis(chosen.index)) * detour / 1000
     for threshold in CROSSING_THRESHOLDS_KM:
-        old = before.gt(threshold) if threshold == CROSSING_THRESHOLDS_KM[-1] else before.ge(threshold)
-        new = after.gt(threshold) if threshold == CROSSING_THRESHOLDS_KM[-1] else after.ge(threshold)
+        old, new = before.ge(threshold), after.ge(threshold)
         counts[f"under_{threshold}"] = int((old & ~new).sum())
         counts[f"over_{threshold}"] = int((~old & new).sum())
+    old, new = before.gt(far_threshold_km), after.gt(far_threshold_km)
+    counts.update(far_threshold_km=float(far_threshold_km), under_far=int((old & ~new).sum()),
+                  over_far=int((~old & new).sum()))
     return result, counts
 
 

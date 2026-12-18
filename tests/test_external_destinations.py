@@ -75,7 +75,7 @@ def test_rank_puts_a_missing_donor_distance_at_the_group_median():
 def test_assign_draws_covered_workers_from_verbindungen_and_ranks_them_by_donor_distance():
     work, persons, homes, cells, cell_commune, probabilities, donor, ids = _fixture()
     result, counts = ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor,
-                               seed=1234, detour=1.0)
+                               seed=1234, detour=1.0, far_threshold_km=120.0)
     result = result.set_index("person_id")
     for name, far_share in (("A", 0.75), ("B", 0.4)):
         rows = result.loc[sorted(ids[name])]
@@ -94,6 +94,7 @@ def test_assign_draws_covered_workers_from_verbindungen_and_ranks_them_by_donor_
     assert counts["missing_home_cell"] == 5 and counts["missing_donor_distance_ranked_at_median"] == 1
     assert counts["fallback_share"] == pytest.approx(45 / 545)
     assert counts["changed"] == moved and counts["over_100"] == moved and counts["under_100"] == 0
+    assert counts["far_threshold_km"] == 120.0 and counts["over_far"] == moved and counts["under_far"] == 0
 
 
 def test_assign_is_reproducible_for_a_seed_and_leaves_internal_workers_alone():
@@ -102,8 +103,8 @@ def test_assign_is_reproducible_for_a_seed_and_leaves_internal_workers_alone():
                                 geometry=[Point(10, 10)], crs=CRS)
     work = pd.concat([work, internal], ignore_index=True)
     persons = pd.concat([persons, pd.DataFrame({"person_id": [1], "household_id": [0]})], ignore_index=True)
-    first, _ = ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor, 7, 1.0)
-    second, _ = ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor, 7, 1.0)
+    first, _ = ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor, 7, 1.0, 200.0)
+    second, _ = ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor, 7, 1.0, 200.0)
     pd.testing.assert_frame_equal(first, second)
     pd.testing.assert_frame_equal(first.iloc[[-1]], work.iloc[[-1]])
 
@@ -112,7 +113,7 @@ def test_assign_rejects_probabilities_that_leave_the_kreis():
     work, persons, homes, cells, cell_commune, probabilities, donor, _ = _fixture()
     probabilities.loc[1, "district"] = "03252"
     with pytest.raises(ValueError, match="outside its Kreis"):
-        ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor, 1, 1.0)
+        ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor, 1, 1.0, 200.0)
 
 
 def test_weights_split_a_cell_by_employees_and_skip_gemeinden_without_employees():

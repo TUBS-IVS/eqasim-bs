@@ -165,4 +165,4 @@ issues:
 notes: 'Data handling: per-pair and per-person tables stay on the run server. Only the aggregates
   above (WAPE per arm, Delta, its redraw standard deviation, per-home-Kreis WAPE, the guard counts)
   leave it. The BA reference is public (free use with attribution, "Statistik der Bundesagentur für
-  Arbeit"); the CSV stays in the gitignored data tree and is not committed.'
+  Arbeit"); the committed copy and its terms are in the data record ba_pendler_gemeinden_zgb_2025.'

@@ -43,17 +43,20 @@ def configure(context):
     context.config("random_seed")
     context.config("data_path")
     context.config("cds_detour_factor", constants.ROUTED_DETOUR_FACTOR)
-    if context.config(EXTERNAL, False):
+    external, joint = context.config(EXTERNAL, False), context.config(JOINT, False)
+    if external or joint:
+        # The far set (joint) and the far-crossing counts (external) use the state stage's threshold.
+        context.config("commute_day_far_threshold_km", 200.0)
+    if external:
         if context.config("taz_work_location_choice"):
             raise ValueError(f"{EXTERNAL} needs Gemeinde destinations: set taz_work_location_choice false")
         context.config(VB_PATH, "verbindungen")
         context.config(external_destinations.WARN_FALLBACK_SHARE_KEY, external_destinations.WARN_FALLBACK_SHARE)
         context.stage("braunschweig.data.verbindungen.zones")
         context.stage("synthesis.locations.work")
-    if not context.config(JOINT, False):
+    if not joint:
         return
     context.stage("synthesis.population.trips")
-    context.config("commute_day_far_threshold_km", 200.0)
     context.config("commute_day_absent_share_far", 1.0)
     if not (context.config("commute_day_state_enabled", True)
             and context.config("commute_day_shift_home_targets_enabled", False)):
@@ -103,6 +106,7 @@ def external_workplaces(context, work):
         work, context.stage("synthesis.population.enriched"),
         context.stage("synthesis.population.spatial.home.locations"), cells, cell_commune, places, probabilities,
         donor, int(context.config("random_seed")), float(context.config("cds_detour_factor")),
+        float(context.config("commute_day_far_threshold_km")),
         float(context.config(external_destinations.WARN_FALLBACK_SHARE_KEY)))
     return work, {**mass, **counts}
 
