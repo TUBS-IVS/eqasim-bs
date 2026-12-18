@@ -81,7 +81,8 @@ from braunschweig.popsim.input_consistency_guard import ConsistencyRecorder
 
 from braunschweig.popsim.fallback_rates import log_fallback_rate
 from braunschweig.popsim.kreis_attribute_control import (
-    OWN_WORK_BY_STATUS_CATEGORIES, OWN_WORK_MAIN_WEEKDAY_CATEGORIES, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS)
+    OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES, OWN_WORK_BY_STATUS_CATEGORIES, OWN_WORK_MAIN_WEEKDAY_CATEGORIES,
+    WORK_BY_EMPLOYMENT_MIN_AGE_YEARS)
 
 from .control_cells import _ARS_COLUMN, build_control_totals
 from .kreis_controls import _batch_kreis_apportion_weights, _kreis_pop_from_crosswalk
@@ -539,11 +540,15 @@ def assemble_batch_folder(
             eligible = seed_persons["HP_ALTER"] >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
             labels = seed_persons.loc[eligible, "own_work_by_status"]
             employment_level.split_marginal_weekdays(kreis, labels)
-            categories = OWN_WORK_BY_STATUS_CATEGORIES
+            columns = employment_level.own_work_columns(kreis)
+            categories = {employment_level.OWN_WORK_COLUMNS: OWN_WORK_BY_STATUS_CATEGORIES,
+                          employment_level.OWN_WORK_MAIN_WEEKDAY_COLUMNS: OWN_WORK_MAIN_WEEKDAY_CATEGORIES,
+                          employment_level.OWN_WORK_APPRENTICE_WEEKDAY_COLUMNS:
+                              OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES}[columns]
             if own_work_weekday_factors is not None:
-                # #419 rule b: split the main statuses by diary weekday; the broad work level
-                # moves with the own visits, so the shift classes follow it (ADR-0219).
-                categories = OWN_WORK_MAIN_WEEKDAY_CATEGORIES
+                # #419 rule b: split the main statuses (and apprentices in the extension) by diary
+                # weekday; the broad work level moves with the own visits, so the shift classes
+                # follow it (ADR-0219).
                 unsplit = kreis.copy()
                 changes = employment_level.split_main_weekdays(kreis, labels, own_work_weekday_factors)
                 follow_stats: dict = {}
@@ -556,7 +561,7 @@ def assemble_batch_folder(
                     if largest is not None and largest > consistency_recorder.sections[section].get(
                             "largest_relative_change", -1.0):
                         consistency_recorder.set(section, largest_relative_change=largest)
-            elif employment_level.OWN_WORK_MAIN_WEEKDAY_COLUMNS[0] in kreis:
+            elif columns is not employment_level.OWN_WORK_COLUMNS:
                 raise ValueError(f"{Path(folder).name}: weekday own-work columns without weekday factors")
             supported = set(labels)
             for label, column in zip(categories, employment_level.own_work_columns(kreis)):

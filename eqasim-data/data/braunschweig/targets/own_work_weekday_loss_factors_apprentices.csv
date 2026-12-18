@@ -1,0 +1,13 @@
+# Weekday factors of the apprentice own-workplace targets, #419 rule b apprentice extension
+# (switch braunschweig.population.popsim.own_work_weekday_loss_split_apprentices).
+# Built with scripts/measure_own_work_target_transitions.py factors --apprentices from the model
+#   archive variant-e-absence (eqasim-bs 00ec83c75f9bf516b2e8dcb74c9bd728794b426d, random_seed 1234, own-work control on) and the
+#   committed SrV table srv2023_own_work_by_status_by_kreis.csv (region other_employed, school-corrected).
+# factor_tue_thu = srv_own_present_tue_thu_pooled / (1 - replacement_loss_tue_thu) / diary_own_mon_fri
+#   (ASSUMPTION: apprentices visit like the pooled marginal and apprentice respondents; the loss is
+#   the net drop of the present apprentices' own share, 44 municipalities, Tue-Thu)
+# factor_mon_fri = diary_own_mon_fri_only / diary_own_mon_fri (ASSUMPTION: Mon/Fri diaries keep the
+#   measured level; derived from the all-day and Tue-Thu cells, eight districts, all persons).
+# A calibrated, not a validated, correction.
+employment_status,factor_tue_thu,factor_mon_fri,srv_own_present_tue_thu_pooled,replacement_loss_tue_thu,diary_own_mon_fri,diary_own_mon_fri_only
+in_ausbildung,1.0217536751,1.1619059907,0.5222635403,0.0108108108,0.5167305501,0.6003923217

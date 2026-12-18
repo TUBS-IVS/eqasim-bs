@@ -179,3 +179,7 @@ def test_weekday_split_labels_full_and_part_time_like_marginal_workers():
                               "part_time_core_own", "marginal_core_other", "apprentice_own"]
     assert plain.tolist() == ["full_time_own", "other", "other", "part_time_own",
                               "marginal_core_other", "apprentice_own"]
+    from braunschweig.popsim.kreis_attribute_control import OWN_WORK_APPRENTICE_WEEKDAY_STEMS
+    with_apprentices = classify(persons, trips, exclude_rbw_legs=False,
+                                main_weekday_split=OWN_WORK_APPRENTICE_WEEKDAY_STEMS).own_work_by_status
+    assert with_apprentices.tolist() == [*split.tolist()[:5], "apprentice_core_own"]

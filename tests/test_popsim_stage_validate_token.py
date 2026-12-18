@@ -172,7 +172,8 @@ _SETTINGS = Path(__file__).resolve().parent / "data" / "popsim_validate_token" /
 
 
 def _context(data_path=_DATA_ROOT, popsimprep_dir="environments/populationsim",
-             settings_path=_SETTINGS, school_age=True, own_work="on", source="mid", own_work_split=False):
+             settings_path=_SETTINGS, school_age=True, own_work="on", source="mid", own_work_split=False,
+             own_work_split_apprentices=False):
     """The keys ``validate()`` reads: the project dir, ``data_path``, the settings file and the role
     mix table of the student education role split (ADR-0228)."""
     values = {stage.KEY_POPSIMPREP: str(popsimprep_dir), "data_path": str(data_path),
@@ -180,6 +181,7 @@ def _context(data_path=_DATA_ROOT, popsimprep_dir="environments/populationsim",
               stage.KEY_SOURCE: source,
               stage.KEY_OWN_WORK_BY_STATUS_CONTROL: own_work,
               stage.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT: own_work_split,
+              stage.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES: own_work_split_apprentices,
               stage.KEY_SETTINGS: str(settings_path),
               stage.KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH}
     return SimpleNamespace(config=lambda key: values[key])
@@ -616,7 +618,8 @@ def data_copy(tmp_path):
     for relpath in [*_registry_target_relpaths(), *stage._COMMITTED_DATA_FILES,
                     stage.school_age.RELATIVE_PATH,
                     stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH,
-                    stage.OWN_WORK_WEEKDAY_FACTORS_RELPATH]:
+                    stage.OWN_WORK_WEEKDAY_FACTORS_RELPATH,
+                    stage.OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH]:
         destination = tmp_path / relpath
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(_DATA_ROOT / relpath, destination)
@@ -652,6 +655,14 @@ def test_own_work_weekday_factor_digest_only_while_the_split_is_used(data_copy):
     assert stage.validate(_context(data_copy))["files"] == plain
     with pytest.raises(RuntimeError, match="own_work_weekday_loss_split"):
         stage.validate(_context(data_copy, own_work_split=True))
+
+
+def test_apprentice_factor_digest_only_with_both_splits(data_copy):
+    table = stage.OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH
+    main = stage.validate(_context(data_copy, own_work_split=True))["files"]
+    both = stage.validate(_context(data_copy, own_work_split=True, own_work_split_apprentices=True))["files"]
+    assert table not in main and both == {**main, table: both[table]}
+    assert table not in stage.validate(_context(data_copy, own_work_split_apprentices=True))["files"]
 
 
 def test_school_age_table_is_required_only_by_the_enabled_control(data_copy):

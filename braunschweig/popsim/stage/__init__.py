@@ -327,6 +327,9 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT,
     DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT,
     OWN_WORK_WEEKDAY_FACTORS_RELPATH,
+    KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES,
+    DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES,
+    OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH,
     KEY_STUDENT_EDUCATION_ROLE_MIX_PATH,
     DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH,
     KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE,
@@ -424,6 +427,7 @@ from .source_resolution import (  # noqa: F401  (re-exports)
     _resolve_source,
     active_kreis_entries,
     own_work_weekday_split_on,
+    own_work_apprentice_weekday_split_on,
 )
 from . import tilt_columns
 from .tilt_columns import (  # noqa: F401  (re-exports)
@@ -937,6 +941,8 @@ def validate(context):
                 and str(context.config(KEY_OWN_WORK_BY_STATUS_CONTROL)).strip().lower() == "on")
     if own_work and own_work_weekday_split_on(context):
         configured_files[KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT] = OWN_WORK_WEEKDAY_FACTORS_RELPATH
+        if own_work_apprentice_weekday_split_on(context):
+            configured_files[KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES] = OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH
     token["files"] = _committed_data_file_digests(
         context.config("data_path"), configured_files, own_work_by_status=own_work)
     # The PopulationSim settings file lives outside the repository (KEY_SETTINGS); its path is a
@@ -1202,6 +1208,7 @@ def configure(context):
     # The weekday split of the own-workplace targets (#419 rule b); read only while the
     # own-workplace entry is on, its factor table hashed by validate() only then.
     context.config(KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT, DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT)
+    context.config(KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES, DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES)
     # Default "H_ANZPED": the server-verified MiD household e-bike column (see
     # KEY_EBIKE_SEED_COLUMN above); configurable in case a future MiD delivery renames it.
     context.config(KEY_EBIKE_SEED_COLUMN, "H_ANZPED")
@@ -4308,6 +4315,10 @@ def execute(context) -> pd.DataFrame:
         from braunschweig.popsim import employment_level as _own_work_level  # deferred like the other helpers
         own_work_weekday_factors = _own_work_level.read_own_work_weekday_factors(
             Path(context.config("data_path")) / OWN_WORK_WEEKDAY_FACTORS_RELPATH)
+        if own_work_apprentice_weekday_split_on(context):
+            own_work_weekday_factors.update(_own_work_level.read_own_work_weekday_factors(
+                Path(context.config("data_path")) / OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH,
+                statuses=("in_ausbildung",)))
         logger.info("[popsim.stage] Own-workplace weekday split on (#419 rule b): factors %s",
                     own_work_weekday_factors)
     school_age_on = context.config(KEY_SCHOOL_AGE)

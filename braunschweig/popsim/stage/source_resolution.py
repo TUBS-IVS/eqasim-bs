@@ -28,6 +28,7 @@ from .config_keys import (
     KEY_EMPLOYMENT_STATUS_KREIS_CONTROL,
     KEY_OWN_WORK_BY_STATUS_CONTROL,
     KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT,
+    KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES,
     KEY_PT_TICKET_NEVER_GROUP,
     KEY_STUDENT_EDUCATION_CONTROL,
     KEY_STUDENT_EDUCATION_ROLE_SPLIT,
@@ -203,14 +204,23 @@ def own_work_weekday_split_on(context) -> bool:
     return _switch_on(context.config(KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT), KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT)
 
 
+def own_work_apprentice_weekday_split_on(context) -> bool:
+    """True when the weekday split is in force and ``KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES`` is
+    true; the apprentice key is read only in that case."""
+    return own_work_weekday_split_on(context) and _switch_on(
+        context.config(KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES), KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES)
+
+
 def _apply_own_work_weekday_split(context, active, kac):
-    """``active`` with ``own_work_by_status`` replaced by its weekday variant while the switch is on."""
+    """``active`` with ``own_work_by_status`` replaced by its weekday variant while the switch is on
+    (by the apprentice extension while its switch is on too)."""
     if not any(entry.name == "own_work_by_status" for entry in active):
         return active
     if not own_work_weekday_split_on(context):
         return active
-    return [kac.OWN_WORK_MAIN_WEEKDAY_ENTRY if entry.name == "own_work_by_status" else entry
-            for entry in active]
+    variant = (kac.OWN_WORK_APPRENTICE_WEEKDAY_ENTRY if own_work_apprentice_weekday_split_on(context)
+               else kac.OWN_WORK_MAIN_WEEKDAY_ENTRY)
+    return [variant if entry.name == "own_work_by_status" else entry for entry in active]
 
 
 def _apply_student_education_role_split(context, active, kac):

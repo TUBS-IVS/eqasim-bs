@@ -27,3 +27,5 @@ config:
   day_absence_joint_far_enabled: true
   braunschweig.verbindungen.external_workplaces_by_home: false
   braunschweig.population.popsim.own_work_weekday_loss_split: true
+  # Rule b for full-time and part-time only; the apprentice extension has its own profile.
+  braunschweig.population.popsim.own_work_weekday_loss_split_apprentices: false

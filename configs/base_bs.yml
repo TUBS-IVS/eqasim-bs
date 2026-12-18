@@ -447,6 +447,9 @@ config:
   # in the stage (new-feature rule); explicitly off here so production is unchanged. Factors and
   # their provenance: eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors.csv.
   braunschweig.population.popsim.own_work_weekday_loss_split: false
+  # Apprentice extension of the split (#419): Tue-Thu apprentice diaries take the pooled SrV rate
+  # of marginal workers and apprentices. Read only while the split above is on; off here.
+  braunschweig.population.popsim.own_work_weekday_loss_split_apprentices: false
   # Work-time class per home district (issue #709, shift days, ADR-0219): early / late /
   # evening / other over the persons 14+, target = the work control's work share x the SrV class
   # share by home district (school-corrected weight), shrunk towards the region; meant to run

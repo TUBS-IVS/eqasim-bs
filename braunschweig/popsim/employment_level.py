@@ -370,14 +370,24 @@ _UNSPLIT_OWN_COLUMNS = OWN_WORK_COLUMNS[:len(kac.OWN_WORK_TARGETS)]
 #: the first eight fields, six more for the split full-time and part-time cells.
 OWN_WORK_MAIN_WEEKDAY_COLUMNS = tuple(f"own_work_by_status_{label}_{folders.GEO_KREIS}"
                                       for label in kac.OWN_WORK_MAIN_WEEKDAY_CATEGORIES)
+#: KREIS columns of the apprentice extension of the weekday variant.
+OWN_WORK_APPRENTICE_WEEKDAY_COLUMNS = tuple(f"own_work_by_status_{label}_{folders.GEO_KREIS}"
+                                            for label in kac.OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES)
 #: Fixed admissible range of a weekday factor, set before the factors were measured. A factor
 #: outside it means the measurement or the table is broken, not a plausible correction.
 OWN_WORK_WEEKDAY_FACTOR_RANGE = (0.9, 1.1)
+#: The same for apprentices, set before their factors were computed: their diaries carry a strong
+#: weekday contrast (vocational-school days fall more often on Tue-Thu), so the admissible range
+#: is wider; outside it the table is still treated as broken.
+OWN_WORK_APPRENTICE_WEEKDAY_FACTOR_RANGE = (0.8, 1.25)
 
 
 def own_work_columns(frame: pd.DataFrame) -> tuple[str, ...]:
-    """The own-workplace KREIS columns of ``frame``: the weekday variant if present, else the base."""
-    return OWN_WORK_MAIN_WEEKDAY_COLUMNS if OWN_WORK_MAIN_WEEKDAY_COLUMNS[0] in frame else OWN_WORK_COLUMNS
+    """The own-workplace KREIS columns of ``frame``: the weekday variant present, else the base."""
+    for columns in (OWN_WORK_APPRENTICE_WEEKDAY_COLUMNS, OWN_WORK_MAIN_WEEKDAY_COLUMNS):
+        if columns[0] in frame and columns[-1] in frame:
+            return columns
+    return OWN_WORK_COLUMNS
 
 
 def follow_own_work_by_status(before: pd.DataFrame, after: pd.DataFrame) -> pd.DataFrame:
@@ -454,15 +464,17 @@ def split_marginal_weekdays(kreis: pd.DataFrame, eligible_labels: pd.Series) -> 
     kreis[other] = kreis[other] - non_visits
 
 
-def validate_own_work_weekday_factors(factors: dict) -> dict[str, tuple[float, float]]:
-    """``{employment status: (tue_thu factor, mon_fri factor)}`` for both split main statuses.
+def validate_own_work_weekday_factors(factors: dict, statuses=None) -> dict[str, tuple[float, float]]:
+    """``{employment status: (tue_thu factor, mon_fri factor)}`` for the split statuses.
 
-    A missing status, a missing or non-finite value, or a value outside
-    :data:`OWN_WORK_WEEKDAY_FACTOR_RANGE` raises: no default factor exists.
+    ``statuses`` defaults to the two main statuses. A missing status, a missing or non-finite
+    value, or a value outside :data:`OWN_WORK_WEEKDAY_FACTOR_RANGE` (apprentices:
+    :data:`OWN_WORK_APPRENTICE_WEEKDAY_FACTOR_RANGE`) raises: no default factor exists.
     """
-    low, high = OWN_WORK_WEEKDAY_FACTOR_RANGE
     out = {}
-    for status in kac.OWN_WORK_MAIN_WEEKDAY_STEMS:
+    for status in (statuses or kac.OWN_WORK_MAIN_WEEKDAY_STEMS):
+        low, high = (OWN_WORK_APPRENTICE_WEEKDAY_FACTOR_RANGE if status == "in_ausbildung"
+                     else OWN_WORK_WEEKDAY_FACTOR_RANGE)
         if status not in factors:
             raise ValueError(f"own-work weekday factors: no factors for employment status {status!r}")
         pair = tuple(float(x) for x in factors[status])
@@ -475,7 +487,7 @@ def validate_own_work_weekday_factors(factors: dict) -> dict[str, tuple[float, f
     return out
 
 
-def read_own_work_weekday_factors(path) -> dict[str, tuple[float, float]]:
+def read_own_work_weekday_factors(path, statuses=None) -> dict[str, tuple[float, float]]:
     """Read the committed weekday factor table (columns ``employment_status``, ``factor_tue_thu``,
     ``factor_mon_fri``; ``#`` header lines name the measurement) and check it."""
     from pathlib import Path
@@ -490,7 +502,7 @@ def read_own_work_weekday_factors(path) -> dict[str, tuple[float, float]]:
     if table.employment_status.duplicated().any():
         raise ValueError(f"own-work weekday factor table {path}: duplicate employment status")
     factors = {row.employment_status: (row.factor_tue_thu, row.factor_mon_fri) for row in table.itertuples()}
-    return validate_own_work_weekday_factors(factors)
+    return validate_own_work_weekday_factors(factors, statuses)
 
 
 def split_main_weekdays(kreis: pd.DataFrame, eligible_labels: pd.Series,
@@ -514,14 +526,20 @@ def split_main_weekdays(kreis: pd.DataFrame, eligible_labels: pd.Series,
     run report. Raises on an infeasible partition, never clips a material deficit.
     """
     geo = folders.GEO_KREIS
-    if OWN_WORK_MAIN_WEEKDAY_COLUMNS[0] not in kreis:
+    columns = own_work_columns(kreis)
+    if columns is OWN_WORK_COLUMNS:
         raise ValueError("own_work_by_status: weekday split needs the weekday variant columns")
-    other = OWN_WORK_MAIN_WEEKDAY_COLUMNS[4]
+    stems = (kac.OWN_WORK_APPRENTICE_WEEKDAY_STEMS if columns is OWN_WORK_APPRENTICE_WEEKDAY_COLUMNS
+             else kac.OWN_WORK_MAIN_WEEKDAY_STEMS)
+    if set(factors) != set(stems):
+        raise ValueError(f"own_work_by_status: weekday factors for {sorted(factors)}, "
+                         f"the active variant splits {sorted(stems)}")
+    other = columns[4]
     work = f"work_by_employment_employed_work_{geo}"
     nowork = f"work_by_employment_employed_nowork_{geo}"
     tol = _FOLLOW_TOLERANCE_PERSONS
     changes = {}
-    for status, stem in kac.OWN_WORK_MAIN_WEEKDAY_STEMS.items():
+    for status, stem in stems.items():
         labels = eligible_labels[eligible_labels.str.startswith(f"{stem}_")]
         if labels.empty:
             raise ValueError(f"own_work_by_status: no eligible {stem} diaries for the weekday split")

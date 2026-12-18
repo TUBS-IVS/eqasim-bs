@@ -404,6 +404,57 @@ def weekday_factors(srv: dict, model: dict, variant: str = "school_corrected") -
     return pd.DataFrame(out)
 
 
+POOLED_SRV_TABLE = Path("eqasim-data/data/braunschweig/srv/srv2023_own_work_by_status_by_kreis.csv")
+
+
+def apprentice_weekday_factors(model: dict, pooled_table: Path = POOLED_SRV_TABLE) -> pd.DataFrame:
+    """Rule b factors for apprentices, with every input.
+
+    SrV releases no own-visit rate among the present for apprentices alone, so the Tue-Thu target
+    takes the pooled rate of marginal workers and apprentices (region row ``other_employed``,
+    school-corrected, of the committed SrV table) -- the rate the unsplit target already applies
+    to apprentices (ASSUMPTION: apprentices visit like the pool). The replacement loss is the net
+    drop of the present apprentices' own share from the assigned diary to the finished day (44
+    municipalities, Tue-Thu); the transition cells themselves are not released for this group.
+    The Mon/Fri-only diary share is derived from the released all-day and Tue-Thu cells.
+    """
+    table = pd.read_csv(pooled_table, comment="#", dtype={"code": str})
+    pooled = table.loc[table.code.eq("03ZGB") & table.level.eq("total") & table.status.eq("other_employed")
+                       & table.weight_variant.eq("school_corrected"), "p_own"]
+    if len(pooled) != 1 or not np.isfinite(pooled.iloc[0]):
+        raise ValueError(f"apprentice factors: no pooled regional own rate in {pooled_table}")
+    rows = {(r["universe"], r["group"]): r for r in model["rows"]}
+    tt, every, tt8 = (rows[(u, "apprentice")] for u in ("area44_tue_thu", "kreise8_mon_fri", "kreise8_tue_thu"))
+    pre_p = _share(tt, "shares_present", "pre_own", "n_present")
+    day_p = _share(tt, "shares_present", "day_own", "n_present")
+    t = _share(every, "shares_all", "pre_own", "n")
+    if None in (pre_p, day_p, t) or tt8.get("shares_all") is None:
+        raise ValueError("apprentice factors: unreleased input")
+    n_edge = every["n"] - tt8["n"]
+    edge = (every["shares_all"]["pre_own"] - tt8["shares_all"]["pre_own"]) / n_edge
+    loss = 1 - day_p / pre_p
+    s = float(pooled.iloc[0])
+    return pd.DataFrame([dict(employment_status="in_ausbildung", factor_tue_thu=s / (1 - loss) / t,
+                              factor_mon_fri=edge / t, srv_own_present_tue_thu_pooled=s,
+                              replacement_loss_tue_thu=loss, diary_own_mon_fri=t,
+                              diary_own_mon_fri_only=edge)])
+
+
+APPRENTICE_FACTOR_HEADER = """\
+# Weekday factors of the apprentice own-workplace targets, #419 rule b apprentice extension
+# (switch braunschweig.population.popsim.own_work_weekday_loss_split_apprentices).
+# Built with scripts/measure_own_work_target_transitions.py factors --apprentices from the model
+#   archive {run} (eqasim-bs {revision}, random_seed {seed}, own-work control {control}) and the
+#   committed SrV table srv2023_own_work_by_status_by_kreis.csv (region other_employed, school-corrected).
+# factor_tue_thu = srv_own_present_tue_thu_pooled / (1 - replacement_loss_tue_thu) / diary_own_mon_fri
+#   (ASSUMPTION: apprentices visit like the pooled marginal and apprentice respondents; the loss is
+#   the net drop of the present apprentices' own share, 44 municipalities, Tue-Thu)
+# factor_mon_fri = diary_own_mon_fri_only / diary_own_mon_fri (ASSUMPTION: Mon/Fri diaries keep the
+#   measured level; derived from the all-day and Tue-Thu cells, eight districts, all persons).
+# A calibrated, not a validated, correction.
+"""
+
+
 FACTOR_HEADER = """\
 # Weekday factors of the own-workplace targets, #419 rule b (Feature Registry
 # participation_universe_controls; switch braunschweig.population.popsim.own_work_weekday_loss_split).
@@ -433,6 +484,7 @@ def main(argv=None):
     d.add_argument("--srv", type=Path, required=True)
     d.add_argument("--model", type=Path, required=True)
     d.add_argument("--output", type=Path, required=True)
+    d.add_argument("--apprentices", action="store_true", help="Write the apprentice extension table instead")
     c = sub.add_parser("rules")
     c.add_argument("--srv", type=Path, required=True)
     c.add_argument("--model", type=Path, required=True)
@@ -446,12 +498,13 @@ def main(argv=None):
     elif args.command == "factors":
         srv, model = (json.loads(path.read_text(encoding="utf-8")) for path in (args.srv, args.model))
         prov = model["provenance"]
-        header = FACTOR_HEADER.format(run=prov["run"], revision=prov["revision"], seed=prov["seed"],
-                                      control=prov["own_work_control"])
+        header = (APPRENTICE_FACTOR_HEADER if args.apprentices else FACTOR_HEADER).format(
+            run=prov["run"], revision=prov["revision"], seed=prov["seed"], control=prov["own_work_control"])
+        table = apprentice_weekday_factors(model) if args.apprentices else weekday_factors(srv, model)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("w", encoding="utf-8", newline="\n") as handle:
             handle.write(header)
-            weekday_factors(srv, model).to_csv(handle, index=False, lineterminator="\n", float_format="%.10f")
+            table.to_csv(handle, index=False, lineterminator="\n", float_format="%.10f")
         return
     else:
         srv, model = (json.loads(path.read_text(encoding="utf-8")) for path in (args.srv, args.model))

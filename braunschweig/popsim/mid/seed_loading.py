@@ -52,7 +52,7 @@ from braunschweig.popsim.kreis_attribute_control import REGISTRY as KREIS_CONTRO
 # (ADR-0228): the seed labels its non-students by role exactly when the controls do.
 from braunschweig.popsim.kreis_attribute_control import (
     student_education_role_split as _role_split_of_entries,
-    own_work_main_weekday_split as _own_work_weekday_split_of_entries)
+    own_work_weekday_split_stems as _own_work_weekday_split_of_entries)
 
 from .csv_format import detect_csv_separator
 from .donor import load_mid_wege
@@ -633,7 +633,7 @@ def _derive_work_universe_seed_columns(
     *,
     active_kreis_entry_names: set[str],
     exclude_rbw_legs: bool,
-    own_work_weekday_split: bool = False,
+    own_work_weekday_split: dict | bool = False,
 ) -> pd.DataFrame:
     """Derive the broad work seed before the own-workplace subset on both seed paths."""
     if active_kreis_entry_names & _WORK_BY_EMPLOYMENT_ENTRY_NAMES:
@@ -665,7 +665,7 @@ def _derive_participation_seed_columns(
     time_imputation_mode: str | None = None,
     mid_day_placement: str | None = None,
     student_education_role_split: bool = False,
-    own_work_weekday_split: bool = False,
+    own_work_weekday_split: dict | bool = False,
 ) -> pd.DataFrame:
     """Derive the participation seed columns for ``load_mid_seed``.
 
@@ -865,7 +865,7 @@ def _derive_projected_participation_seed_columns(
     time_imputation_mode: str | None = None,
     mid_day_placement: str | None = None,
     student_education_role_split: bool = False,
-    own_work_weekday_split: bool = False,
+    own_work_weekday_split: dict | bool = False,
 ) -> pd.DataFrame:
     """Derive the participation seed columns for ``project_completed_seed``.
 

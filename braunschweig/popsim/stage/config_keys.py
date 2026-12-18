@@ -652,6 +652,16 @@ KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT = "braunschweig.population.popsim.own_work_weekd
 DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT = True
 #: The factor table of KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT, relative to data_path.
 OWN_WORK_WEEKDAY_FACTORS_RELPATH = "braunschweig/targets/own_work_weekday_loss_factors.csv"
+# Apprentice extension of KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT (#419): apprentices get the same Tue-Thu /
+# Mon/Fri cells. Their Tue-Thu own-visit target is the pooled SrV rate of marginal workers and
+# apprentices among the present (the rate the unsplit target already uses; SrV releases no rate for
+# apprentices alone, ASSUMPTION) grossed up by their measured replacement loss; Mon/Fri keep the
+# measured level. Factors: OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH. Read only while
+# KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT is in force; false is byte-identical to the main-status split.
+# Default true (new-feature rule); configs/base_bs.yml sets it false.
+KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES = "braunschweig.population.popsim.own_work_weekday_loss_split_apprentices"
+DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES = True
+OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH = "braunschweig/targets/own_work_weekday_loss_factors_apprentices.csv"
 # The role mix of the non-students aged 18 to 29 per Kreis (columns ars5, apprentice_share, pupil_share),
 # relative to data_path. ASSUMPTION: the counts of apprentices and pupils are held at the level of the run
 # recorded in the table's header (data record docs/registry/data/education_role_mix.yml). Read while the role

@@ -45,7 +45,9 @@ class KreisToggleContext:
         declared = {stage.KEY_STUDENT_EDUCATION_ROLE_SPLIT: stage.DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT,
                     stage.KEY_SCHOOL_AGE: False,
                     stage.KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH,
-                    stage.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT: stage.DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT}
+                    stage.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT: stage.DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT,
+                    stage.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES:
+                        stage.DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES}
         if key in declared:
             return declared[key]
         raise KeyError(f"_FakeContext: no value or declared default for config key {key!r}")

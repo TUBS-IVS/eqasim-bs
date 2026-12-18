@@ -16,6 +16,7 @@ from tests.test_popsim_employment_level import EMPLOYED, _cells, _controls_df, _
 NAME = "own_work_by_status"
 KEY = "braunschweig.population.popsim.own_work_by_status_kreis_control"
 SPLIT_KEY = "braunschweig.population.popsim.own_work_weekday_loss_split"
+APPRENTICE_KEY = "braunschweig.population.popsim.own_work_weekday_loss_split_apprentices"
 SOURCE = ("full_time_own", "part_time_own", "marginal_own", "apprentice_own", "other")
 BASE = ("full_time_own", "part_time_own", "marginal_core_own", "apprentice_own", "other")
 LABELS = (*BASE, "marginal_edge_own", "marginal_core_other", "marginal_edge_other")
@@ -172,9 +173,11 @@ def test_stale_three_cell_batch_is_rejected():
         employment_level.follow_own_work_by_status(stale, stale)
 
 
-def _batch(root, toggle, *, ineligible_label=None, bridge=0.8, labels=LABELS, split=False, factors=None):
+def _batch(root, toggle, *, ineligible_label=None, bridge=0.8, labels=LABELS, split=False, factors=None,
+           apprentices=False):
     # Unsplit by default: the weekday split (#419 rule b, default on) has its own tests.
-    active = stage.active_kreis_entries(KreisToggleContext({KEY: toggle, SPLIT_KEY: split}), "mid")
+    context = KreisToggleContext({KEY: toggle, SPLIT_KEY: split, APPRENTICE_KEY: apprentices})
+    active = stage.active_kreis_entries(context, "mid")
     families = ("employment_status", "work_by_employment", "work_time_class", NAME)
     entries = [e for e in active if e.name in families]
     spec = _controls_df(families=[e.name for e in entries])
@@ -187,8 +190,9 @@ def _batch(root, toggle, *, ineligible_label=None, bridge=0.8, labels=LABELS, sp
     seed = pd.DataFrame({"H_ID": 1, "P_ID": range(1, len(labels) + 1),
                          "HP_ALTER": [13 if label == ineligible_label else 25 for label in labels]})
     if NAME in {e.name for e in entries}:
-        cells = kac.OWN_WORK_MAIN_WEEKDAY_CATEGORIES if split else LABELS
-        values.update({f"{NAME}_{label}": n for label, n in zip(cells, [40., 10., 4., 3., 143.] + [0.] * 9)})
+        cells = (kac.OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES if apprentices
+                 else kac.OWN_WORK_MAIN_WEEKDAY_CATEGORIES if split else LABELS)
+        values.update({f"{NAME}_{label}": n for label, n in zip(cells, [40., 10., 4., 3., 143.] + [0.] * 12)})
         seed[NAME] = labels
     table = pd.DataFrame({"ARS_kreis": ["03101", "03158"],
                           **{c: values.get(c, 100.) for cols in mapping.values() for c in cols}})
@@ -298,12 +302,16 @@ def test_infeasible_weekday_partition_raises_instead_of_clipping():
 
 
 def test_committed_weekday_factors_load_and_broken_tables_raise(tmp_path):
-    from braunschweig.popsim.stage.config_keys import OWN_WORK_WEEKDAY_FACTORS_RELPATH
+    from braunschweig.popsim.stage.config_keys import (
+        OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH, OWN_WORK_WEEKDAY_FACTORS_RELPATH)
     from tests.test_popsim_stage_validate_token import _DATA_ROOT
 
     factors = employment_level.read_own_work_weekday_factors(_DATA_ROOT / OWN_WORK_WEEKDAY_FACTORS_RELPATH)
     assert set(factors) == {"vollzeit", "teilzeit"}
     assert all(core > 1 > edge for core, edge in factors.values())
+    apprentices = employment_level.read_own_work_weekday_factors(
+        _DATA_ROOT / OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH, statuses=("in_ausbildung",))
+    assert set(apprentices) == {"in_ausbildung"}
     for body in ("vollzeit,1.04,0.96\n",                               # a status missing
                  "vollzeit,1.04,0.96\nteilzeit,1.2,0.96\n",          # outside the fixed range
                  "vollzeit,1.04,0.96\nteilzeit,,0.96\n"):            # a missing value
@@ -311,3 +319,32 @@ def test_committed_weekday_factors_load_and_broken_tables_raise(tmp_path):
         path.write_text("# header\nemployment_status,factor_tue_thu,factor_mon_fri\n" + body)
         with pytest.raises(ValueError, match="own-work weekday factors"):
             employment_level.read_own_work_weekday_factors(path)
+
+
+def test_apprentice_extension_splits_apprentices_like_the_main_statuses(tmp_path):
+    """#419 rule b, apprentice extension: the apprentice cells follow the same rule with their own
+    factors; the full-time, part-time and marginal cells equal those of the main-status split."""
+    factors = {**FACTORS, "in_ausbildung": (1.02, 1.16)}
+    labels = kac.OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES
+    main = _batch(tmp_path / "main", "on", labels=SPLIT_LABELS, split=True, factors=FACTORS)
+    both = _batch(tmp_path / "both", "on", labels=labels, split=True, factors=factors, apprentices=True)
+    plain = _batch(tmp_path / "plain", "on")
+    fields = [f"{NAME}_{label}_KREIS" for label in labels]
+    shared = [f for f in fields if not f.split(f"{NAME}_")[1].startswith(("apprentice_", "other"))]
+    for i in range(2):
+        p, s = plain.iloc[i], both.iloc[i]
+        own, margin = p[FIELDS[3]], p[STATUS_COLUMNS[3]]
+        cell = {k: s[f"{NAME}_apprentice_{k}_KREIS"] for k in ("core_own", "edge_own", "core_other", "edge_other")}
+        for week, factor in zip(("core", "edge"), factors["in_ausbildung"]):
+            assert cell[f"{week}_own"] + cell[f"{week}_other"] == pytest.approx(margin / 2)
+            assert cell[f"{week}_own"] / (margin / 2) == pytest.approx(own / margin * factor)
+        assert s[fields].sum() == pytest.approx(p[FIELDS].sum())
+        assert s[shared].tolist() == pytest.approx(main.iloc[i][shared].tolist())
+        delta = cell["core_own"] + cell["edge_own"] - own
+        assert s[WORK] - main.iloc[i][WORK] == pytest.approx(delta)
+
+
+def test_factors_must_match_the_split_statuses(tmp_path):
+    with pytest.raises(ValueError, match="weekday factors for"):
+        _batch(tmp_path, "on", labels=kac.OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES, split=True,
+               factors=FACTORS, apprentices=True)

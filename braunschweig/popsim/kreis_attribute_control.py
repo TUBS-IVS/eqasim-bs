@@ -693,11 +693,42 @@ OWN_WORK_MAIN_WEEKDAY_ENTRY = replace(
 )
 
 
+# The apprentice extension of the weekday variant (#419 rule b for apprentices): the apprentice
+# slot carries the unsplit apprentice total as apprentice_core_own until the batch split; three
+# more cells hold the Mon/Fri visits and both non-visit groups. Substituted while
+# braunschweig.population.popsim.own_work_weekday_loss_split_apprentices is also on.
+OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES = (
+    *(("apprentice_core_own" if label == "apprentice_own" else label) for label in OWN_WORK_MAIN_WEEKDAY_CATEGORIES),
+    "apprentice_edge_own", "apprentice_core_other", "apprentice_edge_other",
+)
+OWN_WORK_APPRENTICE_WEEKDAY_STEMS = {**OWN_WORK_MAIN_WEEKDAY_STEMS, "in_ausbildung": "apprentice"}
+OWN_WORK_APPRENTICE_WEEKDAY_ENTRY = replace(
+    OWN_WORK_MAIN_WEEKDAY_ENTRY,
+    categories=tuple((k, f"== '{k}'") for k in OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES),
+)
+
+
+def own_work_weekday_split_stems(entries: Sequence[KreisAttributeControl]) -> dict[str, str]:
+    """``{employment status: label stem}`` split by diary weekday in the active own-work entry.
+
+    Empty for the unsplit entry; the main statuses for the weekday variant; the main statuses and
+    apprentices for its apprentice extension. Marginal workers are split in every variant and are
+    not listed here.
+    """
+    for entry in entries:
+        if entry.name != "own_work_by_status":
+            continue
+        labels = tuple(label for label, _ in entry.categories)
+        if labels == OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES:
+            return dict(OWN_WORK_APPRENTICE_WEEKDAY_STEMS)
+        if labels == OWN_WORK_MAIN_WEEKDAY_CATEGORIES:
+            return dict(OWN_WORK_MAIN_WEEKDAY_STEMS)
+    return {}
+
+
 def own_work_main_weekday_split(entries: Sequence[KreisAttributeControl]) -> bool:
-    """True when the active ``entries`` carry the weekday variant of the own-workplace entry."""
-    return any(entry.name == "own_work_by_status"
-               and tuple(label for label, _ in entry.categories) == OWN_WORK_MAIN_WEEKDAY_CATEGORIES
-               for entry in entries)
+    """True when the active ``entries`` carry a weekday variant of the own-workplace entry."""
+    return bool(own_work_weekday_split_stems(entries))
 
 
 def is_student_education_role_entry(entry: KreisAttributeControl) -> bool:

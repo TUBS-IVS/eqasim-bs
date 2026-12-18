@@ -783,7 +783,7 @@ def derive_work_by_employment_seed(persons, wege, *, exclude_rbw_legs,
 
 def derive_own_work_by_status_seed(
     persons: pd.DataFrame, wege: pd.DataFrame, *, exclude_rbw_legs: bool,
-    household_id: str = "H_ID", person_id: str = "P_ID", main_weekday_split: bool = False,
+    household_id: str = "H_ID", person_id: str = "P_ID", main_weekday_split: dict | bool = False,
 ) -> pd.DataFrame:
     """Classify own-workplace arrivals using recipient status and the realised diary.
 
@@ -792,7 +792,9 @@ def derive_own_work_by_status_seed(
     own-workplace leg contributes their status-specific label. Marginal workers
     also distinguish Tue-Thu from Mon/Fri, including those without a visit.
     With ``main_weekday_split`` (#419 rule b, the weekday variant of the entry) full-time
-    and part-time recipients do the same (``full_time_core_own`` ... ``part_time_edge_other``).
+    and part-time recipients do the same (``full_time_core_own`` ... ``part_time_edge_other``);
+    given as a ``{status: stem}`` mapping (``own_work_weekday_split_stems``) it splits exactly those
+    statuses, apprentices included in the apprentice extension.
     The returned frame preserves the input index and row order.
     """
     required = {"employment_status", "work_by_employment"}
@@ -820,7 +822,8 @@ def derive_own_work_by_status_seed(
     labels = np.where(has_own_label, own_labels, "other").astype(object)
     stems = {"geringfuegig": "marginal"}
     if main_weekday_split:
-        stems.update(OWN_WORK_MAIN_WEEKDAY_STEMS)
+        # True: the two main statuses; a mapping: exactly its statuses (the apprentice extension).
+        stems.update(OWN_WORK_MAIN_WEEKDAY_STEMS if main_weekday_split is True else main_weekday_split)
     split = persons["employment_status"].isin(list(stems))
     if split.any():
         # A weekend or imputed recipient can use another person's weekday plan.
