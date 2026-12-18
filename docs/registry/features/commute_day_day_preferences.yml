@@ -14,8 +14,7 @@ description: |-
   band or cell reaches its absence rate with them included instead of on top of them. The same switch makes the
   university assignment treat the far commuters as absent (education_gravity relabels them absent_far), so the
   university flows of far-commuting working students change too. The far set is drawn by
-  braunschweig.locations.synthesis.initial_primary, which also carries a fourth switch,
-  braunschweig.verbindungen.external_workplaces_by_home (not covered by this record).
+  braunschweig.locations.synthesis.initial_primary.
 stages:
 - braunschweig.synthesis.commute_day.state_stage
 - braunschweig.synthesis.day_absence.absence_stage

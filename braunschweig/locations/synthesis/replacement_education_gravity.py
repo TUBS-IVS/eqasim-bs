@@ -22,9 +22,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 
 
 def configure(context):
-    joint = context.config("day_absence_joint_far_enabled", False)
-    external = context.config("braunschweig.verbindungen.external_workplaces_by_home", False)
-    if joint or external:
+    if context.config("day_absence_joint_far_enabled", False):
         context.stage("braunschweig.locations.synthesis.initial_primary")
     else:
         base.configure(context)
@@ -45,8 +43,7 @@ def validate(context):
 
 
 def execute(context):
-    if (context.config("day_absence_joint_far_enabled")
-            or context.config("braunschweig.verbindungen.external_workplaces_by_home")):
+    if context.config("day_absence_joint_far_enabled"):
         df_work, df_original = context.stage("braunschweig.locations.synthesis.initial_primary")["locations"]
     else:
         df_work, df_original = base.execute(context)

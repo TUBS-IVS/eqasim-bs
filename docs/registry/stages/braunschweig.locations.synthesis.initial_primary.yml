@@ -5,18 +5,15 @@ description: 'Runs the upstream primary-location step and, with day_absence_join
   commuters (workplace beyond commute_day_far_threshold_km, the commute-day state draw of
   braunschweig.synthesis.commute_day.state) before the general day absence, returning {"locations", "far_ids"}.
   braunschweig.synthesis.day_absence.absence_stage reserves their absence slots and
-  braunschweig.synthesis.commute_day.state_stage checks that it draws the same set. With
-  braunschweig.verbindungen.external_workplaces_by_home it also redraws external destination communes
-  (braunschweig/locations/synthesis/external_day.py). Requested by
-  braunschweig.locations.synthesis.replacement_education_gravity only when one of the two switches is on; both are
-  off in configs/base_bs.yml, so the stage is in no production DAG.'
+  braunschweig.synthesis.commute_day.state_stage checks that it draws the same set. Requested by
+  braunschweig.locations.synthesis.replacement_education_gravity only with that switch on; it is off in
+  configs/base_bs.yml, so the stage is in no production DAG.'
 lineage:
   type: braunschweig_new
   upstream: null
   notes: Wraps synthesis/population/spatial/primary/locations.py like replacement_education_gravity does.
 code:
 - braunschweig/locations/synthesis/initial_primary.py
-- braunschweig/locations/synthesis/external_day.py
 pipelines:
   popsim_mid: not_used
   popsim_open: not_used
