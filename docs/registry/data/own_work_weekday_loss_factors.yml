@@ -1,7 +1,7 @@
 dataset: own_work_weekday_loss_factors
 title: Weekday factors of the full-time and part-time own-workplace targets (#419 rule b)
-provider: measured in-repo with scripts/measure_own_work_target_transitions.py (factors sub-command) on the archived 100 % resident run of test state F (model output) and the SrV 2023 delivery (observation)
-vintage: archive variant-e-absence, eqasim-bs 00ec83c75f9bf516b2e8dcb74c9bd728794b426d, random_seed 1234 (named in the CSV header); measured 2026-12-18
+provider: measured in-repo with scripts/measure_own_work_target_transitions.py (factors sub-command) on the archived 100 % resident run prod-split-off: production state of eqasim-bs 9889a283 with both weekday-split switches off (model output) and the SrV 2023 delivery (observation)
+vintage: archive prod-split-off, eqasim-bs 9889a283aa375c05d899e2bf1704c64e29460db8, random_seed 1234 (named in the CSV header); measured 2026-12-19
 geography: One row per split employment status; region-wide factors applied to every Kreis.
 crs: null
 roles:
@@ -12,7 +12,7 @@ acquisition:
   method: committed
   source: |
     Written by `scripts/measure_own_work_target_transitions.py factors` from the srv output (SrV 2023,
-    Tue-Thu, present employed 14+, school-corrected) and the model output of the F archive (residents
+    Tue-Thu, present employed 14+, school-corrected) and the model output of the prod-split-off archive (residents
     14+ by employment group, assigned diary to finished day before portal clipping). Columns: the
     two factors and every input (SrV share, replacement loss of Tue-Thu own visits, diary own share
     Mon-Fri and Mon/Fri only).
@@ -43,11 +43,10 @@ licensing:
     Only aggregates that passed the household support rule of the archive audit left the server.
 limitations: |
   Calibrated, not validated: the factors set the finished-day share against the SrV value it is
-  compared with. Measured on test state F, before main moved part of the out-commuters to nearer
-  workplaces (PR 841); the replacement loss grows with commute distance, so it is probably slightly
-  too large for production. ADR-0272 makes re-measuring the factors on the first production-state run
-  with both weekday-split switches off the condition for keeping them (the measurement script refuses
-  a run solved with the split).
+  compared with. Measured on a production-state run with both weekday-split switches off (run
+  manifest own419-remeasure-prod-split-off-100pct-2026-12-18); the first values, from test state F, were replaced on 2026-12-19 (ADR-0272).
+  Re-measure on such a run after a change to commute distances, the home-office rule or the own-work
+  targets; the measurement script refuses a run solved with the split.
   ASSUMPTION: Mon/Fri diaries keep the measured level (no regional Mon/Fri reference).
 notes: |
   Read by the PopulationSim stage while braunschweig.population.popsim.own_work_weekday_loss_split is on
