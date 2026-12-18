@@ -1,0 +1,48 @@
+id: loop-key-alignment-prod100-cold-20261205-2026-12-10
+date: '2026-12-10'
+repository:
+  commit: unknown
+  branch: fix/eqasim-trips-gz-readers
+  notes: 'A reader check, not a simulation: the post-simulation trip readers of the branch behind PR 764 were run
+    on the archive of run prod100_cold_20261205 by the scratch script verify_trip_readers.py (sha256
+    a412aa9bc8e1173dd9f5cc6ea9a86321a3eb1a76617e8d66dfeae0d0836ea534) from the server copy
+    felix:~/felix_emissions/fix-eqasim-trips-gz-readers. The exact commit of that copy at 12:33 on 2026-12-10
+    was not recorded; the PR 764 head pushed on 2026-12-11 is a288d093. The archive was only read; every
+    product went to a scratch folder (verify_out).'
+configuration:
+  notes: 'No pipeline configuration is read. Inputs: the synthesis trips file
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/braunschweig_100pct_allfeat_popsim_trips.csv
+    (205,008,500 bytes, written 2026-12-06) for the loop table, and eqasim_trips.csv.gz of matsim_output in the
+    same folder for the simulated trips. Guard: ZERO_LENGTH_TOLERANCE_METERS = 1.0 on column euclidean_distance.'
+sampling:
+  rate: 1.0
+  scope: 'Whole archive of prod100_cold_20261205: 3,834,850 simulated trips; 70,659 loop-table rows.'
+  notes: 'One simulation seed of the archived run; no variance.'
+pipeline:
+  targets:
+  - braunschweig.analysis.analysis_suite
+  notes: 'Not run through synpp: the script calls run_mid_validation.main and simwrapper.export.export_all
+    directly; the dashboard metrics (run_metrics.metrics_matsim) run inside the export.'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'One read on 2026-12-10, 12:33 to about 12:40 server time.'
+source: 'felix:~/felix_emissions/fix-eqasim-trips-gz-readers/verify.log (sha256
+  6d67d2798b99f32fabdd3adae96f62db373cff13890f5690690e3775bacd744e), lines 24 and 26.'
+environment: 'server (felix, Linux), conda eqasim.'
+validation:
+- metric: alignment of the loop table with the simulated trips (loop-table rows whose key points at a simulated
+    trip, and of them those whose model crow-fly distance is above 1.0 m)
+  reference: 'none: an internal consistency check; every matched key should point at a zero-length trip.'
+  result: 'FAIL: 1,727 of 69,947 matched loop-table trips (2.47 %) have a crow-fly distance above 1.0 m; 70,659
+    loop-table rows in total (69,923 into a loop, 70,659 with a diary length). First keys (person_id,
+    person_trip_id): (119, 4), (129, 2), (155, 5), (245, 4), (545, 2). Consequence: the dashboard refuses the
+    loop-trip correction (decided in PR 764: report uncorrected instead of raising).'
+  artifact: 'felix:~/felix_emissions/fix-eqasim-trips-gz-readers/verify.log (not committed).'
+  notes: 'A measurement of model output, not a validation. Cause open in issue 774; the PR that resolves it
+    measures again.'
+issues:
+- '#774'
+notes: 'Recorded on 2026-12-18 at the request of the reviews of PR 806 and PR 825, so that the count behind the
+  misaligned state of the dashboard (docs/codebase/notes/leisure-loops.md) lives in the repository.'

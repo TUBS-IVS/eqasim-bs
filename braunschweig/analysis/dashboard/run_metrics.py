@@ -265,8 +265,8 @@ def metrics_matsim(sim_output: Path, stuck_summary_path: Path | None = None,
         # Loop trips are 0 m in the model; use their survey diary length for every km metric below.
         # When the loop table's trip indices do not line up with the simulated trips (the guard refuses to
         # overwrite real distances), the km metrics are reported WITHOUT the correction instead of losing the whole
-        # run record (decided in PR #764 on the first production read; the observed counts and the open cause are in
-        # issue #774). That state is recorded with its counts and a caveat that both dashboards show next to the km
+        # run record (decided in PR #764 on the first production read; observed counts: run manifest
+        # docs/runs/loop-key-alignment-prod100-cold-20261205-2026-12-10.yml; open cause: issue #774). That state is recorded with its counts and a caveat that both dashboards show next to the km
         # metrics and the MiD distance comparison built on them.
         try:
             et, out["loop_trips"] = apply_loop_trip_distances(
