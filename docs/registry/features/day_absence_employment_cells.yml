@@ -10,16 +10,16 @@ description: |-
   status (sonstiges, erwerbstaetig_unspec, missing) stay in their age-band cell; students and persons under
   18 keep their cell and their draw. Purpose: in test state F the general absence was drawn per age band,
   so the employed were away all day more often than SrV shows (issue #419). A test, no ADR yet: the method
-  is described here and in the module docstring of employment_cells.py.
+  is described here and in the module docstring of employment_cells.py; adopted in production by ADR-0270.
 stages:
 - braunschweig.synthesis.day_absence.absence_stage
 pipelines:
   popsim_mid: active
   popsim_open: not_used
   simple_ipf_open: not_used
-lifecycle: experimental
+lifecycle: active
 production:
-  enabled: false
+  enabled: true
   flags:
   - day_absence_employment_cells_enabled
 introduced:
@@ -42,7 +42,7 @@ evidence:
       test_employment_cells_off_is_byte_identical_to_f_with_unchanged_counters_and_no_warning compares the
       output and diagnostics with the switch passed as False against stored digests of test state F
       (commit 00ec83c75), with and without the joint far-commuter accounting, and asserts that no warning
-      names the feature. Code default ON (house rule); configs/base_bs.yml sets it off.
+      names the feature. Code default ON (house rule); on in configs/base_bs.yml since ADR-0270.
   fallback_rate:
     instrumented: true
     log_marker: 'employment status of the adults who are not students: primary'
@@ -59,9 +59,8 @@ validation:
   metric: null
   note: An A/B test against test state F (one seed, 100 % residents); a measurement against SrV, not a validation. Known limit (marginal employment and apprentices move away from SrV) in the run manifest's notes.
 assessment:
-  status: pending
-  by: null
-  date: null
-  pending_reason: |
-    Test of issue #419; the owner decides on adoption after the comparison run.
-  source: null
+  status: assessed
+  by: owner
+  date: '2026-12-18'
+  pending_reason: null
+  source: ADR-0270

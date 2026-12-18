@@ -268,13 +268,12 @@ config:
   # Cap replacements outside the MiD comparison at each band's first present draw.
   # false restores the original ranking and uncapped transfer.
   commute_day_home_habits_enabled: true
-  # Issue #419 test state F: two day preferences of the home-office replacement (code default on). OFF here
-  # until the owner adopts them: prefer donors with the recipient's weekday group and employment extent, and
-  # rank a denial confirmed by only one of the two MiD sources last (feature record commute_day_day_preferences).
-  commute_day_prefer_day_profile: false
-  commute_day_deprioritise_single_no: false
-  # Issue #419 test state F: far commuters reserve their absence slots in the general day absence. OFF.
-  day_absence_joint_far_enabled: false
+  # Issue #419 test state F, adopted by the owner 2026-12-18 (ADR-0270): prefer donors with the recipient's
+  # weekday group and employment extent, rank a denial confirmed by only one of the two MiD sources last, and let
+  # far commuters reserve their slots in the general day absence (feature record commute_day_day_preferences).
+  commute_day_prefer_day_profile: true
+  commute_day_deprioritise_single_no: true
+  day_absence_joint_far_enabled: true
   # Diagnostic assumptions only. Warn when missing or inconsistent responses exceed
   # half the comparable pool. Outside it, incomplete responses predominate (see #419).
   commute_day_home_habits_warn_share: 0.5
@@ -470,10 +469,10 @@ config:
   # against 1.8 % (arm-3 run manifest plan-structure-fix-arm3-100pct-2026-09-07).
   braunschweig.population.popsim.work_by_employment_kreis_control: "on"
   braunschweig.population.popsim.work_participation_kreis_control: "off"
-  # Experimental MiD workplace visits by employment status inside employed_work (#419).
-  # Use a common rate for Tue-Thu and Mon/Fri among marginal workers, preserving the
-  # eligible diary mix. See the 100% weekday comparison before changing this default.
-  braunschweig.population.popsim.own_work_by_status_kreis_control: "off"
+  # MiD workplace visits by employment status inside employed_work (#419). Uses a common rate for Tue-Thu and
+  # Mon/Fri among marginal workers, preserving the eligible diary mix. ON since the owner adopted test state F
+  # on 2026-12-18 (ADR-0270), against the earlier "keep the control off" verdict of the four-group comparison.
+  braunschweig.population.popsim.own_work_by_status_kreis_control: "on"
   # Work-time class per home district (issue #709, shift days, ADR-0219): early / late /
   # evening / other over the persons 14+, target = the work control's work share x the SrV class
   # share by home district (school-corrected weight), shrunk towards the region; meant to run
@@ -1502,10 +1501,10 @@ config:
   # ASSUMPTION (a guard, not a target): an adult share above this without a readable activity code (P_TAET)
   # signals a broken column; such adults are drawn at the band's rate of all persons.
   day_absence_cells_max_unreadable_p_taet_share: 0.05
-  # Issue #419 test: adults who are not students drawn by employment status (full-time, part-time, other
-  # employed, not employed per age band; table srv2023_absence_by_employment.csv). Code default ON; OFF here
-  # keeps today's draw until the owner adopts the rule (feature record day_absence_employment_cells).
-  day_absence_employment_cells_enabled: false
+  # Issue #419: adults who are not students drawn by employment status (full-time, part-time, other employed,
+  # not employed per age band; table srv2023_absence_by_employment.csv). Adopted by the owner 2026-12-18
+  # (ADR-0270; feature record day_absence_employment_cells).
+  day_absence_employment_cells_enabled: true
   # Plan feasibility check on the written population (ADR-0146, #443): the last step of the prepare
   # stage counts plans with an activity end time after the simulated day (MAX_PLAN_TIME_SECONDS = qsim.endTime = 30 h),
   # non-monotonic plans and implausible walk/bicycle/long legs per subpopulation, split into frozen
