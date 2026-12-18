@@ -114,7 +114,8 @@ def person_metrics(home: pd.DataFrame, stops: pd.DataFrame, facilities: pd.DataF
         rail_distance_meters=settings["pt_rail_access_meters"],
         min_departures_per_day=settings["pt_min_departures_per_day"])
     # Sensitivity: the straight-line radius shrunk by a detour factor approximates walking distance
-    # along streets; straight line and detour bracket the network-based SDG 11.2.1 value.
+    # along streets without the OSM extract. It is no bound of the network value (catalogue US07); the
+    # walking distance itself is the optional qualifier network (walk_network).
     detour = settings["pt_detour_factor"]
     frame["transit_access_detour"] = transit_access(
         x, y, stops, bus_distance_meters=settings["pt_bus_access_meters"] / detour,

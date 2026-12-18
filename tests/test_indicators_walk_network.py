@@ -72,8 +72,13 @@ def test_rail_counts_within_1_km_and_bus_within_500_m_on_the_network():
     assert list(bus) == [0] and list(rail) == [1]
     assert bus_stats["stop_classes"]["rail"]["stops"] == 0
     assert rail_stats["stop_classes"]["rail"] == {
-        "access_distance_meters": 1000.0, "stops": 1, "residents_within": 1, "stops_snapped_farther_than_max": 0,
+        "access_distance_meters": 1000.0, "stops": 1, "stops_out_of_reach_of_every_home": 0, "residents_within": 1,
+        "stops_snapped_farther_than_max": 0,
         "stop_snap_meters": {"count": 1, "mean": 0.0, "p50": 0.0, "p95": 0.0, "p99": 0.0, "max": 0.0}}
+    # A rail stop 5 km off (outside any walk of 1 km) is out of reach: counted, not searched, no snap statistic.
+    _, far_stats = _access(graph, [(0.0, 0.0)], _stops([(300.0, 100.0, 10, True), (5000.0, 0.0, 10, True)]))
+    assert far_stats["stop_classes"]["rail"]["stops_out_of_reach_of_every_home"] == 1
+    assert far_stats["stop_classes"]["rail"]["stop_snap_meters"]["count"] == 1
     # Rail stop at node 5 (network 900 m) counts; at 1.1 km (home 200 m west of node 0, snap leg walked) not.
     assert list(_access(graph, [(0.0, 0.0)], _stops([(0.0, 100.0, 10, True)]))[0]) == [1]
     assert list(_access(graph, [(-200.0, 0.0)], _stops([(0.0, 100.0, 10, True)]), max_snap_meters=500.0)[0]) == [0]
@@ -230,6 +235,8 @@ def test_the_compute_stage_adds_the_network_qualifier_and_leaves_everything_else
     assert access["residents_with_straight_line_but_not_network_access"] == 2
     assert access["residents_snapped_farther_than_max"] == 0 and access["resident_snap_meters"]["max"] == 0.0
     assert access["stop_classes"]["bus_tram_other"]["stops"] == 2
+    # S2 lies 700 m from p1/p2 and 949 m from p3: beyond 500 m of every home, so out of reach.
+    assert access["stop_classes"]["bus_tram_other"]["stops_out_of_reach_of_every_home"] == 1
     study = block["us07_comparison"]["study_area"]["zones"]["study_area"]
     assert study["straight_line"] == pytest.approx(200 / 3) and study["network"] == pytest.approx(0.0)
     assert study["detour"] == pytest.approx(200 / 3)

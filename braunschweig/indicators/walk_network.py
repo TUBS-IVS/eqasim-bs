@@ -140,13 +140,17 @@ def network_access(graph: WalkGraph, home_x, home_y, stops: pd.DataFrame, *, bus
     """1 where a stop lies within the access distance on the walk network, else 0; and the counts.
 
     ``stops`` has the columns of ``structure.stop_service`` (``x``, ``y``, ``departures_per_day``,
-    ``rail``). ``straight_line_access`` (optional, same order as the homes) is checked: a home with
+    ``rail``). A stop farther than its access distance in a straight line from every home cannot
+    count (a walk is never shorter than the straight line): it is counted as out of reach and left
+    out of the search and of the stop snap statistics, which would otherwise mix in the schedule's
+    stops far outside the clipped walk network. ``straight_line_access`` (optional, same order as the homes) is checked: a home with
     network access but no straight-line access means a broken graph or CRS and raises.
     """
     started = time.monotonic()
     points = np.column_stack([np.asarray(home_x, dtype=float), np.asarray(home_y, dtype=float)])
     tree = cKDTree(graph.node_xy)
     home_snap, home_node = tree.query(points, k=1)
+    home_tree = cKDTree(points)
     access = np.zeros(len(points), dtype=int)
     eligible = stops[stops["departures_per_day"] >= min_departures_per_day]
     _, labels = connected_components(graph.matrix(), directed=False)
@@ -168,6 +172,10 @@ def network_access(graph: WalkGraph, home_x, home_y, stops: pd.DataFrame, *, bus
         distance = bus_distance_meters if not is_rail else rail_distance_meters
         subset = eligible[eligible["rail"].astype(bool) == is_rail]
         block = {"access_distance_meters": float(distance), "stops": int(len(subset))}
+        if not subset.empty:
+            nearest_home, _ = home_tree.query(subset[["x", "y"]].to_numpy(dtype=float), k=1)
+            block["stops_out_of_reach_of_every_home"] = int((nearest_home > distance).sum())
+            subset = subset[nearest_home <= distance]
         if subset.empty:
             block["residents_within"] = 0
             stats["stop_classes"][label] = block
