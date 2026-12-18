@@ -647,7 +647,7 @@ DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT = True
 # The two factors per status come from OWN_WORK_WEEKDAY_FACTORS_RELPATH (header: measurement
 # script, archive, universe). Read only while own_work_by_status_kreis_control is "on"; false is
 # byte-identical to the unsplit entry. Default true (project rule: new features default on);
-# configs/base_bs.yml sets it false explicitly, so production is unchanged.
+# production (configs/base_bs.yml) has it on since the owner's decision of 2026-12-18.
 KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT = "braunschweig.population.popsim.own_work_weekday_loss_split"
 DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT = True
 #: The factor table of KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT, relative to data_path.
@@ -658,7 +658,7 @@ OWN_WORK_WEEKDAY_FACTORS_RELPATH = "braunschweig/targets/own_work_weekday_loss_f
 # apprentices alone, ASSUMPTION) grossed up by their measured replacement loss; Mon/Fri keep the
 # measured level. Factors: OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH. Read only while
 # KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT is in force; false is byte-identical to the main-status split.
-# Default true (new-feature rule); configs/base_bs.yml sets it false.
+# Default true (new-feature rule); on in production since 2026-12-18.
 KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES = "braunschweig.population.popsim.own_work_weekday_loss_split_apprentices"
 DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES = True
 OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH = "braunschweig/targets/own_work_weekday_loss_factors_apprentices.csv"
