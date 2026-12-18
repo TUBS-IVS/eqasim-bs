@@ -1,11 +1,12 @@
 id: own419-rule-b-apprentices-100pct-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: null
+  commit: 5f9c4a0fd5574e1551bcf21d5a0d4766e6ed416f
   branch: claude/elegant-austin-d5a09a
   notes: >-
     Test state F plus rule b (run own419-rule-b-100pct-2026-12-18) plus its apprentice extension
-    (Feature Registry participation_universe_controls). Commit filled in at launch.
+    (Feature Registry participation_universe_controls). Isolated run rule-b-appr-20261218, cache
+    copied from the rule-b run, eqasim-java-bs c158eb0cfcfe78aa7c567f9f7210c30e89a4acee.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -24,9 +25,11 @@ pipeline:
 classification:
 - calibration
 status:
-  execution: unknown
+  execution: completed
   notes: >-
-    Not launched yet (draft); acceptance written before the run (validation notes). Comparison run
+    Launched 2026-12-18 17:39, finished 19:59 with exit 0, PopulationSim recomputed. Acceptance
+    written before the run (validation notes); evaluated on a view of the run cache that keeps the
+    newest entry per stage. Comparison run
     (null case): own419-rule-b-100pct-2026-12-18. Measurement with
     scripts/measure_own_work_target_transitions.py (model sub-command) and the two artifact
     scripts (apprentice diaries by weekday on the assigned plan, PopulationSim fit of the own cells
@@ -45,7 +48,10 @@ validation:
     19,300 persons, effectively about 250 donor diaries), and the unsplit apprentice cell of F
     already deviated by 2.08 points in one district. Null case (rule-b run): the apprentice cell is
     unsplit and passes its unsplit check.
-  result: pending
+  result: >-
+    Full-time and part-time cells within 0.17 points per district (passes). Apprentice cells:
+    largest district deviation 2.95 points (Tue-Thu) and 2.50 points (Mon/Fri): fails the 2.5
+    bound in one district. Region totals of every own cell within 0.75 % of target.
 - metric: Finished-day own-workplace share of apprentices including all-day absences
   reference: >-
     SrV 2023, apprentices 14+, 44 surveyed municipalities, Tue-Thu, including the absent:
@@ -55,14 +61,19 @@ validation:
     Within one SrV standard error under both weightings and closer than the rule-b run. Reason:
     the extension sets the Tue-Thu share by construction (calibration), the tolerance is the
     sampling error of the reference. Null case (rule-b run, 43.08 %): fails both bounds.
-  result: pending
+  result: >-
+    Apprentices 49.33 % (rule-b run 43.08 %) against 48.57 +/- 4.65 and 48.36 +/- 4.22: inside both
+    bounds and closer. Passes. Tue-Thu apprentice diaries now hold 53.47 % own visits (rule-b run
+    46.63 %), all diary days 56.09 % (51.74 %), eight districts.
 - metric: Full-time and part-time shares stay where rule b put them
   reference: The rule-b run and its SrV bounds.
   notes: >-
     Full-time and part-time finished-day shares among the present (44 municipalities, Tue-Thu)
     stay inside the SrV bounds of the rule-b run and move by at most 0.3 points from it. Reason:
     the extension touches only apprentice cells and the work level; 0.3 points covers re-solve noise.
-  result: pending
+  result: >-
+    Full-time 68.87 % (rule-b run 68.75 %), part-time 70.53 % (70.49 %): moves of 0.12 and 0.04
+    points, both inside the SrV bounds. Passes.
 - metric: Guards
   reference: The rule-b run, measured with the same scripts.
   notes: >-
@@ -74,7 +85,15 @@ validation:
     points above the rule-b run. (4) The five guards of the rule-b run (days without trips, donor
     households behind full-time workplace days, home-office classes, shift protection and child
     escort, production config). Null case (rule-b run): passes by definition.
-  result: pending
+  result: >-
+    All pass. (1) Effective donor diaries behind Tue-Thu apprentice diaries 124.1 (rule-b run
+    125.3, 99.0 %). (2) Vocational-school days on Tue-Thu apprentice diaries 37.42 % (rule-b run
+    39.51 %; SrV 32.2 %), assigned diary before absence. (3) District-level WAPE 0.273 % (0.269 %);
+    apprentice and pupil education cells of the 18-to-29 entry 0.57 and 0.75 points WAPE higher.
+    (4) Full-time days without trips 6.77 % (6.73 %); donor households behind full-time workplace
+    days 25,112 (24,989), effective 2,850.3 (2,819.8); 11 of 11 home-office classes met; no
+    protected shift home day, no shift introduced at a shift site, no child with an absent
+    escorter; production config keeps both switches off.
 artifacts:
 - scripts/measure_own_work_target_transitions.py
 - docs/runs/artifacts/own419-rule-b-apprentices-100pct-2026-12-18/apprentice_check.py

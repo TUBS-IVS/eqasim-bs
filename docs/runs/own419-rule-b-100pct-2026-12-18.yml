@@ -16,7 +16,8 @@ configuration:
   notes: >-
     The settings of F (its isolated-run source overlay) plus
     braunschweig.population.popsim.own_work_weekday_loss_split true. Production keeps the switch
-    off (configs/base_bs.yml); the own-workplace control itself is off in production too.
+    off (configs/base_bs.yml). The own-workplace control was off in production when this run was
+    set up; main switched it on on 2026-12-18 (ADR-0270), with this switch still off.
 sampling:
   rate: 1.0
   scope: Entire resident population of the eight ZGB districts, excluding incoming workers.
