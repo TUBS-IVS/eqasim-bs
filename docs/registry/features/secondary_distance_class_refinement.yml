@@ -53,8 +53,8 @@ evidence:
       purpose band, no finite positive factor, mode missing in the purpose layer) in the log line "class refinement:" and in
       distance_distributions_report.json (class_refinement); it warns when the key is on and no class was cut and when a subtype layer
       had no legs frame. It also counts the values bounded at the distance limit and the class-mean shortfall of the bounded classes
-      (class_refinement.distance_bound, log line "class refinement bounded at ..."). The replays of the archived 100 % run cut 211 of
-      275 classes and kept 64 for no purpose bound inside (run manifest secondary-distance-class-refinement-2026-12-18).
+      (class_refinement.distance_bound, log line "class refinement bounded at ..."). The classes cut and kept in the replays of the archived 100 % run
+      are in the run manifest secondary-distance-class-refinement-2026-12-18.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/mid/mid2023_W12_triplength_by_purpose.csv
@@ -70,9 +70,9 @@ validation:
     the archived 100 % run (first unbounded, second bounded at the layers' limit; the second is the measurement of the shipped code),
     arms off and on.
   note: >-
-    Second measurement (bounded, tree 3a087070f), against criteria fixed beforehand: the gain criterion (50 % lower excess) and three
-    guards were missed (W12 shop, mean desired length of bicycle and pt); the excess falls for every mode (bicycle -23.1 %, motorised
-    -15.6 %). A rule fixed before that run (leisure W12 gain, W12 limits from the seed spread, no rise of the excess per mode) holds.
+    Second measurement (bounded, tree 3a087070f), against criteria fixed beforehand: the gain criterion and three
+    guards were missed (W12 shop, mean desired length of bicycle and pt); the excess falls for every mode (figures in the run manifest
+    secondary-distance-class-refinement-2026-12-18). A rule fixed before that run (leisure W12 gain, W12 limits from the seed spread, no rise of the excess per mode) holds.
     The owner decided on 18 December 2026 to switch the key on with the bound, as an explicit exception to the missed criteria
     (ADR-0268; the decision of 17 December on the unbounded measurement is replaced). One seed, one first placement pass, no MATSim run.
 assessment:
@@ -81,8 +81,8 @@ assessment:
   date: null
   pending_reason: >-
     The owner decided on 18 December 2026 to switch the key on with the bound despite the missed gain criterion and three missed
-    guards (ADR-0268, an exception, not a met criterion). Still pending: the excess that remains (2.53 % to 3.40 % of the rated legs
-    per mode against 1 % expected), the top-level purpose layers, the class-mean shortfall of the bounded classes and a possible
+    guards (ADR-0268, an exception, not a met criterion). Still pending: the excess that remains (still above the 1 % expected
+    for every mode; figures in the run manifest), the top-level purpose layers, the class-mean shortfall of the bounded classes and a possible
     pile-up at the limit, no MATSim run, one seed, and no owner verdict on the whole feature.
   source: ADR-0268
 notes: >-

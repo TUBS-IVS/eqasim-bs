@@ -52,8 +52,10 @@ alone and be adopted on a measured gain.
   `secondary_locations_report.json`). It changes no draw. The code is `braunschweig/popsim/speed_fit.py`. **Scope:** the count
   covers the legs of the bounded chains; legs of unbounded chains (no origin or no destination) get their lengths in the
   fallback placer and are outside it, so the block `speed_fit` carries their number of chains and legs
-  (`unbounded_chains_left_out`, summed over the placement passes) and the log line prints it. The replay of this record ran
-  before that field existed, so its tables do not show the number.
+  (`unbounded_chains_left_out`, summed over the placement passes) and the log line prints it. The tables of neither replay show
+  the number: the replay wrapper `refinement_replay.py` computes its own count with `speed_fit.speed_fit_counts` on the first plan
+  build and does not read the `speed_fit` block of the stage, although the second measurement (tree `3a087070f`) already wrote the
+  field.
 - **D5. A refined value is bounded at the layers' distance limit, by the rule of the sampler.** The layer builder drops every MiD
   leg beyond `max_distance_m` (production 45,000 m straight line, issue #442), so no unrefined layer holds a value above it, and the
   sampler's region-factor scaling respects it (`_desired_distance_m` of the distance sampling). The first version of the refinement wrote
@@ -96,9 +98,9 @@ before any run.
   desired length of car, car passenger and walk.
 - **By the rule of the design the key is not adopted** (adopted only if the gain and every guard hold), in either measurement.
 - **Effect of the bound (second against first):** the excess of the car, car-passenger and pt legs is a little lower with the bound,
-  that of bicycle and walk is equal, no W12 value moves by more than 0.00005, and the leisure W12 gain is slightly larger with the
-  bound. The worry that the leisure gain came from lengths beyond the limit is therefore not confirmed (one seed; a difference of
-  0.00003 is not distinguishable from solver noise).
+  that of bicycle and walk is equal, no W12 value moves noticeably, and the leisure W12 gain is slightly larger with the
+  bound. The worry that the leisure gain came from lengths beyond the limit is therefore not confirmed (one seed; so small a
+  difference is not distinguishable from solver noise; figures in the manifest).
 - **Size of the bound:** a small share of the refined cell values and of their weight is bounded (totals, weight share and the 23
   layer-modes concerned are in the manifest), concentrated in the car, car-passenger and pt layers of `leisure_excursion`,
   `leisure_visit`, `leisure_unspecified` and `shop_non_daily`; the largest shortfall of an own class mean is in the manifest
@@ -122,15 +124,14 @@ owner; it is no criterion of the design and does not replace it.
 
 Reasons given to the owner and accepted:
 
-- The measured excess falls for every mode, W12 leisure improves by about 0.0019, and the one guard missed on a distance fit, W12
-  shop, rises by under a tenth of that improvement. One seed pair of the replay of PR 823 gave a shop spread of 0.0000925 for the
-  `all_legs` rule, and the shop rise stays below twice that spread: with one seed it cannot be told apart from solver noise (not
+- The measured excess falls for every mode, W12 leisure improves, and the one guard missed on a distance fit, W12
+  shop, rises by far less than that improvement. One seed pair of the replay of PR 823 gives a shop spread for the
+  `all_legs` rule, and the shop rise stays below twice that spread (figures in the [run manifest](../runs/secondary-distance-class-refinement-2026-12-18.yml)): with one seed it cannot be told apart from solver noise (not
   established).
 - The mean-length guard assumed that the model's legs are spread over travel time within a class as the survey's legs are. They
   are not (the model's legs follow the donors' travel times), so a change of the mode means is expected when lengths follow
-  travel time more finely. The level per own class is kept for the survey's own legs wherever no value is bounded (worst deviation
-  1e-14 in the local check of the unbounded implementation on the full MiD file; a local check, not a committed table; the unit test
-  pins it on a fixture without a bound).
+  travel time more finely. The level per own class is kept for the survey's own legs wherever no value is bounded (a local check of the unbounded implementation on the full MiD file found only rounding-level
+  deviations; a local check, not a committed table; the unit test pins it on a fixture without a bound).
 
 Not every indicator moves in the favourable direction: the excess of the walk band 5 to 15 minutes, of the bicycle band up to 5
 minutes, of the car, car-passenger and pt bands over 60 minutes, and of the layer label `leisure_activity` (bicycle, pt and walk)
@@ -173,7 +174,7 @@ rises (manifest, row "where the excess rises"); the bicycle mean falls and the p
 - Open point of the bound: the per-class shortfalls and a possible pile-up of values at the limit (Limits).
 - ASSUMPTIONS, by name: the numbers of the rule fixed before the second run (leisure gain of 0.001, the W12 limits from twice the
   seed spread); the 50 % gain line; the walk guard width (twice the square root of the off count; the wrapper reads
-  "off count" as the walk legs above the 99 % reference in the off arm, 18,370, which gives the bound 13,180.54; read as the
-  excess 12,909.47 it gives 13,136.7; the on arm, 12,245.47, holds either way); the clamped-share tolerance of 0.10 percentage points; the long-walk-leg tolerance
+  "off count" as the walk legs above the 99 % reference in the off arm, and read as the excess it gives a slightly lower bound;
+  the on arm holds either way; counts and bounds are in the manifest); the clamped-share tolerance of 0.10 percentage points; the long-walk-leg tolerance
   of 2 %; the mean-length tolerance of 1 %; the 500-leg minimum of a reference cell; the purpose layer's shape inside a refined
   class.
