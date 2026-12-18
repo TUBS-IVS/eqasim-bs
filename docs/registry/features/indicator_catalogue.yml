@@ -54,7 +54,7 @@ evidence:
   - tests/test_indicators.py::test_the_climate_stage_checks_the_hypotheses_the_compute_stage_cannot
   - tests/test_indicators.py::test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas
   - tests/test_indicators_traffic_events.py::test_ts06_classes_every_trip_by_its_relation_to_each_zone
-  - tests/test_indicators_traffic_events.py::test_ts04_divides_scaled_passenger_km_by_unscaled_capacity_km
+  - tests/test_indicators_traffic_events.py::test_ts04_divides_scaled_passenger_km_by_unscaled_capacity_km_offered
   - tests/test_indicators_traffic_events.py::test_the_compute_stage_writes_ts06_and_ts04_and_both_switches_off_leave_the_long_table_as_before
   off_path_byte_identical:
     claimed: "false"

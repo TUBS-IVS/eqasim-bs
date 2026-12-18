@@ -262,7 +262,7 @@ def scan_events(events_path, link_ids: list, lengths: np.ndarray, *, persons: se
                 return
             interval = active.get(vehicle)
             if interval is None:
-                if vehicle in other_modes or vehicle in scheduled_vehicles:
+                if vehicle in other_modes:
                     return
                 raise ValueError(f"event {order}: vehicle {vehicle} entered link {attrs['link']} outside a traffic "
                                  "interval and is no transit vehicle")
