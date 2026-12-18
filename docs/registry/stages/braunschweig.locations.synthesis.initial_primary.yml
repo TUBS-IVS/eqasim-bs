@@ -1,19 +1,24 @@
 stage: braunschweig.locations.synthesis.initial_primary
-title: Primary locations with the far-commuter set of the joint day absence (#419 test state F)
+title: Primary locations with the #419 switches (joint far-commuter set, VerBindungen external Gemeinde)
 layer: work
 description: 'Runs the upstream primary-location step and, with day_absence_joint_far_enabled, draws the far
   commuters (workplace beyond commute_day_far_threshold_km, the commute-day state draw of
   braunschweig.synthesis.commute_day.state) before the general day absence, returning {"locations", "far_ids"}.
   braunschweig.synthesis.day_absence.absence_stage reserves their absence slots and
-  braunschweig.synthesis.commute_day.state_stage checks that it draws the same set. Requested by
-  braunschweig.locations.synthesis.replacement_education_gravity only with that switch on; it is off in
-  configs/base_bs.yml, so the stage is in no production DAG.'
+  braunschweig.synthesis.commute_day.state_stage checks that it draws the same set. With
+  braunschweig.verbindungen.external_workplaces_by_home it first redraws the external workers'' destination
+  Gemeinde inside their BA Kreis from the VerBindungen home-cell flows (module external_destinations; reads
+  braunschweig.data.verbindungen.zones, synthesis.locations.work and the VerBindungen files under
+  braunschweig.verbindungen_path) and writes the primary/fallback counts to initial_primary_report.json.
+  Requested by braunschweig.locations.synthesis.replacement_education_gravity only with one of the two switches
+  on; both are off in configs/base_bs.yml, so the stage is in no production DAG.'
 lineage:
   type: braunschweig_new
   upstream: null
   notes: Wraps synthesis/population/spatial/primary/locations.py like replacement_education_gravity does.
 code:
 - braunschweig/locations/synthesis/initial_primary.py
+- braunschweig/locations/synthesis/external_destinations.py
 pipelines:
   popsim_mid: not_used
   popsim_open: not_used
@@ -21,4 +26,6 @@ pipelines:
 production: false
 features:
 - commute_day_day_preferences
-notes: Parked behind experimental switches of #419; feature record commute_day_day_preferences.
+- verbindungen_external_destinations
+notes: 'Parked behind experimental switches of #419; feature records commute_day_day_preferences and
+  verbindungen_external_destinations.'
