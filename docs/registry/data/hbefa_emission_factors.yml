@@ -21,7 +21,14 @@ acquisition:
     HBEFA 4.1 exports in the MATSim layout (reference years 2019 and 2030). No invoice or licence document
     was found; file dates are not purchase dates. HBEFA 5.1 licence acquired via hbefa.net on 2026-12-07
     (owner statement); licence type (upgrade or standard) and invoice number not recorded here. First
-    exports by the owner on 2026-12-07 and 2026-12-08 (kept locally, never committed).
+    exports by the owner on 2026-12-07 and 2026-12-08 (kept locally, never committed). Since 2026-12-18 the
+    owner also exports with a local GUI auto-clicker that fills the client's query form from recipe files
+    and saves the query inputs the client reports next to each CSV (<name>.query.json); PR #827 adds it as
+    scripts/hbefa51_autoclick/ (docs/codebase/notes/hbefa51-autoclick.md). Exports in use (reference year 2024, country D, REF D HB51_v3, weighted): hot sub-segment and
+    vehcat, 175 urban situations, gradient 0 % (2026-12-10); cold sub-segment and vehcat, 26 patterns
+    (2026-12-17); cold and hot at fleet aggregation technology, cold vehcat by trip length (patterns 211-215)
+    (2026-12-18). Sizes: run manifest emissions-hbefa51-all-pollutants-2026-12-10 (hot); sizes and sha256:
+    run manifest emissions-hbefa51-cold-conversion-2026-12-17 (cold, technology, trip length).
   script: null
 storage:
   expected_path: |
@@ -30,6 +37,14 @@ storage:
     (stage braunschweig.data.hbefa). Keep the files outside the repository or under the gitignored
     eqasim-data/; never commit them. Convention since 2026-12-10: the HBEFA 5.1 client in
     eqasim-data/hbefa51/client/, raw exports in eqasim-data/hbefa51/exports/ (gitignored by eqasim-data/*).
+    Since 2026-12-17: the four converted tables and the two conversion reports in
+    eqasim-data/hbefa51/matsim_tables/ (EFA_HOT_vehcat_hbefa51_2024_average.csv,
+    EFA_HOT_subsegm_hbefa51_2024_detailed.csv, EFA_ColdStart_vehcat_hbefa51_2024_average.csv,
+    EFA_ColdStart_subsegm_hbefa51_2024_detailed.csv); the institute copy of the same files in
+    X:\projekte\02_laufend\ZKfN - Urban Climate Future Lab (UCFL)\04_Bearbeitung\Emissionen_HBEFA51\matsim_tabellen\
+    and of the raw exports in X:\ivs\14_Daten\HBEFA\HBEFA_5.1\exports_roh\ (X: = \\ad.tu-bs.de\share\ivs\data).
+    Both copies are compared by sha256 after every copy. Never copy them onto the run server outside a run, and
+    never to project partners (licensing).
   committed: false
   local_only: true
 verification:
@@ -42,17 +57,26 @@ requirements:
   matsim: not_needed
   production: optional
 licensing:
-  license: HBEFA licence agreement (INFRAS); HBEFA 5.1 licensed since 2026-12-07; older 3.3/4.1 licence proof not found (see acquisition)
+  license: >-
+    HBEFA licence agreement (INFRAS, version of 20 Oct 2025); HBEFA 5.1 licensed since 2026-12-07; older 3.3/4.1
+    licence proof not found (see acquisition). Terms as read on 2026-12-17: a simple right of use, unlimited
+    within the same institution at one location; passing on the contents (also converted tables) is
+    forbidden; results computed with them may be published. Hence no copy to project partners such as the
+    UCFL partners. The licence type bought is not recorded; the export header showed the user role
+    "(public)", still to be checked against the licence account.
   restricted: true
   redistribution: forbidden
 limitations: |
   HBEFA 5.1 exports do not have the layout the contrib reads (comma-separated, "speaking" column titles,
   renamed pollutants and concepts; measured on two exports of 2026-12-07/08, ADR-0209 amendment 2026-12-08).
   They are converted by braunschweig/emissions/hbefa51.py; the converted warm tables pass the key check of
-  braunschweig.data.hbefa. Cold-start tables are not converted yet (no 5.1 cold export seen). The export of
-  2026-12-10 holds all 47 5.1 pollutants; 21 are converted (ADR-0209 B6). 5.1 has no size class for passenger cars. Whether the cold-start
-  tables hold heavy-goods-vehicle rows is unverified and decides how the owner assumption "heavy_truck
-  without cold start" can be implemented (ADR-0209).
+  braunschweig.data.hbefa. Cold-start tables are converted since 2026-12-17 (ADR-0209 B7); the contrib counts
+  the cold-start excess only up to 2 km, and the part it loses beyond is small for cars and large for heavy
+  goods vehicles (ADR-0209 B5). Both detailed tables carry technology-average rows (size class and concept "average"),
+  which the consistency checker of the pinned jar requires. The export of
+  2026-12-10 holds all 47 5.1 pollutants; 21 are converted (ADR-0209 B6). 5.1 has no size class for passenger cars. The cold-start
+  export holds heavy-goods-vehicle rows (vehicle-category export of 2026-12-17), none for motorcycles and
+  none for non-exhaust pollutants.
 notes: |
   Needed only for the post-run emissions chain (feature post_run_emissions), which is not in the production
   run list. The MATSim sample tables that ship inside the run jar are NOT this dataset: the stage refuses

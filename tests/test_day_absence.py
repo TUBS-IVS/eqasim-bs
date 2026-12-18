@@ -426,3 +426,38 @@ def test_escort_protection_combines_with_the_household_size_gate():
     assert abs(absent[thirty_six].mean() - 0.25) < 0.02
     assert abs(absent[out["household_size_class"] == 1].mean() - 0.05) < 0.01
     assert abs(diag["by_band"]["30-44"]["realised_rate"] - 0.10) < 0.01
+
+
+def test_far_commuters_reserve_absence_slots_before_the_individual_draw():
+    """#419 test state F, joint accounting: far commuters count against their band's target before the
+    individual stage, are never drawn individually, and the band reaches its target with them included."""
+    persons = _persons(n_households=2000)          # 1,000 singles (40), 1,000 couples (35, 36), one band 30-44
+    couples = persons[persons.age.lt(40)]
+    far = couples.person_id.iloc[::20].tolist()    # 100 far commuters
+    reference = _reference(p_band=0.10, p_size={k: 0.0 for k in range(1, 6)})   # no household stage
+    absence, diagnostics = D.draw_absence(persons, reference, np.random.RandomState(7), far_person_ids=far)
+    band = diagnostics["by_band"]["30-44"]
+    n = band["n"]
+    fixed = int(absence.day_absence_state.eq(D.STATE_ABSENT_HOUSEHOLD).sum()) + len(far)
+    assert band["additional_far"] == len(far)
+    assert band["residual_p"] == pytest.approx((0.10 * n - fixed) / band["n_eligible_present"], abs=1e-12)
+    far_rows = absence.set_index("person_id").loc[far]
+    assert not far_rows.day_absence_state.eq(D.STATE_ABSENT_INDIVIDUAL).any()
+    assert abs(band["combined_rate"] - 0.10) < 0.02            # 3,000 persons: about 1 point of sampling noise
+    assert diagnostics["joint"] == {"far": len(far), "additional": len(far),
+                                    "combined": int((absence.day_absence_state.ne(D.STATE_PRESENT)
+                                                     | absence.person_id.isin(far)).sum())}
+    # Without far commuters the draw is the plain one: the joint path must not change it.
+    plain, _ = D.draw_absence(persons, reference, np.random.RandomState(7))
+    legacy, _ = D.draw_absence(persons, reference, np.random.RandomState(7), far_person_ids=None)
+    assert plain.equals(legacy)
+
+
+@pytest.mark.parametrize("far", [[10**9], "escort"], ids=["unknown_person", "escort_protected"])
+def test_far_commuters_must_exist_and_never_be_escort_protected(far):
+    persons = _persons(n_households=40)
+    escort = {persons.person_id.iloc[1]}
+    ids = [persons.person_id.iloc[1]] if far == "escort" else far
+    with pytest.raises(ValueError, match="far commuter"):
+        D.draw_absence(persons, _reference(), np.random.RandomState(1), escort_protected_person_ids=escort,
+                       individual_stage_min_household_size=2, far_person_ids=ids)
