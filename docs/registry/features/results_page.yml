@@ -62,7 +62,8 @@ evidence:
       BASt run manifest hold, each with the role its output states. The page itself adds no reference value.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - results-page-prod100-cold-20261205-2026-12-18
   metric: null
   note: |
     The listed run shows that the builder produces the page for prod100_cold_20261205; a build, not a validation.

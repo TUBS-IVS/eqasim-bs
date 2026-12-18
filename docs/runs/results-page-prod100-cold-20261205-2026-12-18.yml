@@ -1,0 +1,63 @@
+id: results-page-prod100-cold-20261205-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: 0083c0ab
+  branch: feature/i842-results-page
+  notes: 'Builder = commit 0083c0ab (the results page package, the records and a merge of origin/main e5916dcd),
+    checked out cleanly in a clone on the run server (felix:~/felix_emissions/i842-results-page/repo; git status
+    clean, tree a9560210d98a2a9612d3ccb137790f4086ef486b, the same as the local commit); PROVENANCE.txt of the output
+    names this commit without a -dirty mark. The archive and the stage directory were only read; the output was
+    written to felix:~/felix_emissions/i842-results-page/results_page_prod100_cold and copied to the owner''s
+    machine. The commit after it (9cc9088d, fixes of the branch review) was not built here: the server was not
+    reachable after it was made.'
+configuration:
+  notes: 'All display settings at the committed braunschweig/analysis/atlas/views.yml and design/tokens.json of that
+    commit. Inputs: indicator stage directory felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
+    indicators-mb18-prod100-cold-20261205-2026-12-18); archive
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim (archive_info sha256
+    24b12219..., the one the stage read, checked by the builder); run.json of the run folder; VG250 and land use
+    of the shared data folder (sha256 in PROVENANCE.txt); count manifest bast-count-comparison-prod100-2026-12-08;
+    video of run renderer-morning-prod100-cold-20261205-2026-12-18 with its 07:30 still as poster.'
+sampling:
+  rate: 1.0
+  scope: 'The whole archive as the indicator stage and the analysis suite summarised it; 116 of 123 municipalities
+    carry values (5 without residents, 2 below the stage''s 30 sampled persons); 25,059 of 225,507 links drawn for
+    cars (at least 2,000 cars a day).'
+  notes: 'One simulation seed.'
+pipeline:
+  targets: []
+  notes: 'python -m braunschweig.analysis.atlas build (no pipeline stage).'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'Build on 2026-12-18 (PROVENANCE.txt built 2026-12-18T16:35:37+00:00), about 90 s: 2.9 MB page and data
+    plus 29.7 MB video, 8 pages. Opened locally from the folder with headless Chrome (file://): every page renders,
+    and a scripted click through all pages and their selections raised no script error.'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); page checked in Chrome on Windows.'
+validation:
+- metric: what the page shows against its sources (consistency, not validation)
+  reference: none
+  result: 'Headline and study-area values equal the long table of the indicator run (e.g. MB03 car 52 %, MB01 3.0,
+    TS01 car 24.8 million vehicle-km, MB18 3,120,581 resident trips); the count page shows 9 of 38 stations meeting
+    the pre-registered rule, as in its manifest; the health board lists 8 header-only tables of the archive (the
+    known defects of issues 772 and 773). Model output of a run not accepted as the status quo; no value on the
+    page is a validation of the model.'
+  artifact: 'felix:~/felix_emissions/i842-results-page/results_page_prod100_cold/data/package.js (sha256
+    95f3e8928b9031bbb89abd74ac8d5b17da04a826668a2b3835d0a78f002255a7), PROVENANCE.txt (sha256
+    bb580631c63205ac7ab380a0e964ecedf88848bba3079191f6820d8fc736579f)'
+features:
+- results_page
+issues:
+- '#842'
+decisions:
+- ADR-0271
+notes: 'The page folder is not committed (run output). Rebuild with the command under source.'
+source: 'python -m braunschweig.analysis.atlas build --run-id prod100_cold_20261205 --indicator-manifest
+  indicators-mb18-prod100-cold-20261205-2026-12-18 --count-manifest bast-count-comparison-prod100-2026-12-08
+  --indicators-dir ~/felix_emissions/i842-results-page/indicators_mb18/stage --archive-dir
+  ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim --run-record
+  ~/prod100_cold_20261205/run.json --vg250 ~/eqasim-bs/eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip
+  --landuse ~/eqasim-bs/eqasim-data/data/braunschweig/preprocessed/landuse.parquet --video
+  ../media/bs_morning_blue.mp4 --video-poster ../media/bs_morning_blue_0730.png --video-manifest
+  renderer-morning-prod100-cold-20261205-2026-12-18 --out ../results_page_prod100_cold'
