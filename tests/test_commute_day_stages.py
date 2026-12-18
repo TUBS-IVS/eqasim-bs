@@ -821,7 +821,10 @@ def test_habit_warnings_do_not_invalidate_cached_workdays():
 @pytest.mark.parametrize("habits_enabled", [False, True])
 def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_path, habits_enabled, caplog):
     ids = [1, 2, 4, 6]
-    people = _persons().query("person_id in @ids").assign(H_ID=lambda p: p.person_id, P_ID=1)
+    # source_H_ID / source_P_ID and employment_status give the recipients' day profile (#419 test state F).
+    people = _persons().query("person_id in @ids").assign(H_ID=lambda p: p.person_id, P_ID=1,
+                                                          source_H_ID=lambda p: p.person_id, source_P_ID=1,
+                                                          employment_status="vollzeit")
     work = _work_points().query("person_id in @ids").copy()
     work["geometry"] = [Point(46_154, 0)] * len(work)  # 60 km with the configured detour
     trips = _trips().query("person_id in @ids").assign(wegkm_imp=60., is_synthetic_closure=False)
@@ -829,6 +832,7 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
     trips.loc[trips.person_id.eq(1), ["arrival_time", "departure_time"]] -= 2 * 3600
     attributes = _donor_attributes().query("donor_id in ['d2', 'd4']").copy()
     attributes.loc[attributes.donor_id.eq("d2"), "has_work_leg"] = True
+    attributes = attributes.assign(H_ID=[2, 4], P_ID=1)   # the donors' own MiD rows (day profile)
     early = trips.loc[trips.person_id.eq(1)].drop(columns="person_id").assign(donor_id="d2")
     ordinary = _donor_trips().query("donor_id == 'd4'")
     stages = _state_stage_stages(attributes, pd.concat([early, ordinary], ignore_index=True))
@@ -839,11 +843,15 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
         STATE.ABSENCE_STAGE: {"absence": pd.DataFrame({
             "person_id": ids, "day_absence_state": ["present", "present", "absent", "absent"]})},
     })
-    raw = people[["H_ID", "P_ID"]].assign(arbwo=1, M_HOFF=1, P_STARB1=1, starb2=2, P_ARB_ENTF=60)
+    # ST_WOTAG (diary weekday, 3 = Wednesday) and P_BKAT (1 = full-time) feed the day-profile preference.
+    raw = people[["H_ID", "P_ID"]].assign(arbwo=1, M_HOFF=1, P_STARB1=1, starb2=2, P_ARB_ENTF=60, ST_WOTAG=3,
+                                           P_BKAT=1)
     raw.to_csv(tmp_path / DONORS.PERSONS_FILE, index=False)
     config = _state_stage_config()
     switch = "commute_day_home_habits_enabled"
     config.update({STATE.KEY_HOME_TARGETS: True, STATE.MID_DIR: str(tmp_path), switch: habits_enabled})
+    # The two day preferences of #419 test state F, at their code default (on).
+    config.update({STATE.KEY_DAY_PROFILE: True, STATE.KEY_SINGLE_NO: True})
     recorder = _ConfigureRecorder(config)
     STATE.configure(recorder)
     if habits_enabled:
@@ -880,7 +888,9 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
         caplog.set_level(logging.WARNING)
         missing = STATE.execute(context)
         coverage = missing["diagnostics"]["home_habit_coverage"]["mid_comparable"]
-        assert coverage["missing"] == 1 and coverage["fallback_share"] == 1
+        # With commute_day_deprioritise_single_no (default on, #419 test state F) a diary denial whose attribute
+        # peer is unknown counts as single_no, a fallback of its own, not as missing.
+        assert coverage["missing"] == 0 and coverage["single_no"] == 1 and coverage["fallback_share"] == 1
         assert any("attribute_source_H_ID" in message for message in caplog.messages)
         assert any("mid_comparable" in message for message in caplog.messages)
     else:
