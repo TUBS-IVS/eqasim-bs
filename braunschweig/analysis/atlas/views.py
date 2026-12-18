@@ -10,6 +10,8 @@ from pathlib import Path
 
 import yaml
 
+from braunschweig.analysis.atlas import classes as _classes
+
 VIEWS_FILE = Path(__file__).with_name("views.yml")
 MAX_CLASSES = 5  # the field ramp has five steps (design/tokens.json fieldRamp)
 
@@ -37,6 +39,11 @@ def validate(views: dict) -> None:
         bin_width = spec.get("histogram_bin")
         if bin_width is not None and (not isinstance(bin_width, (int, float)) or bin_width <= 0):
             errors.append(f"classes {key}: histogram_bin must be positive or null")
+        elif bin_width is not None and breaks and not _classes.breaks_aligned(breaks, bin_width):
+            # a bin straddling a break would be drawn in one class while it holds values of two
+            errors.append(f"classes {key}: breaks {breaks} are not whole multiples of histogram_bin {bin_width}")
+        if spec.get("axis") not in (None, "log"):
+            errors.append(f"classes {key}: axis must be log or absent")
     network = views.get("network") or {}
     widths = network.get("line_width_px") or []
     for vehicle, breaks in (network.get("volume_breaks") or {}).items():

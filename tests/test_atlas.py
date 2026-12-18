@@ -55,9 +55,32 @@ def test_values_are_classed_as_displayed_and_the_histogram_holds_every_municipal
     assert [b["n"] for b in skewed["histogram"]] == [1, 0, 0, 0, 1]
 
 
+def test_fractional_bins_hold_the_largest_value_and_every_bin_has_the_class_of_its_values():
+    # Regression: float edges built by repeated addition dropped the maximum (0.6 / 0.05 is 11.999...), and a
+    # bin of width 2 between the breaks 95 and 99 was coloured by its lower edge while holding values of two classes.
+    spec = {"breaks": [0.2, 0.3, 0.4, 0.5], "decimals": 2, "histogram_bin": 0.05}
+    values = dict(zip("abcdef", [0.15, 0.30, 0.35, 0.60, 0.70, 0.95]))
+    result = classes.choropleth(values, spec)
+    assert result["classes"] == {"a": 0, "b": 2, "c": 2, "d": 4, "e": 4, "f": 4}
+    occupied = [(b["lo"], b["n"], b["cls"]) for b in result["histogram"] if b["n"]]
+    assert occupied == [(0.15, 1, 0), (0.3, 1, 2), (0.35, 1, 2), (0.6, 1, 4), (0.7, 1, 4), (0.95, 1, 4)]
+    assert classes.choropleth({"a": 0.41, "b": 0.6}, spec)["histogram"][-1]["n"] == 1
+    for key, spec in views.load()["classes"].items():
+        if spec["histogram_bin"] is None:
+            continue
+        lowest, highest = spec["breaks"][0] - 3 * spec["histogram_bin"], spec["breaks"][-1] + 3 * spec["histogram_bin"]
+        steps = int(round((highest - lowest) / spec["histogram_bin"] * 2))
+        probe = {str(i): lowest + i * spec["histogram_bin"] / 2 for i in range(steps + 1)}
+        result = classes.choropleth(probe, spec)
+        for item in result["histogram"]:
+            inside = [z for z, v in result["values"].items() if item["lo"] <= v < item["hi"] - 1e-9]
+            assert all(result["classes"][z] == item["cls"] for z in inside), (key, item)
+
+
 @pytest.mark.parametrize("change,message", [
     (lambda v: v["classes"]["MB17"].update(breaks=[15, 15, 25, 30]), "strictly increasing"),
     (lambda v: v["classes"]["MB17"].update(breaks=[1, 2, 3, 4, 5]), "classes"),
+    (lambda v: v["classes"]["US07"].update(histogram_bin=2), "not whole multiples"),
     (lambda v: v["network"]["road_groups"]["local"].append("motorway"), "road class motorway"),
     (lambda v: v.update(other_mode_bound_pp=-1), "other_mode_bound_pp"),
 ])

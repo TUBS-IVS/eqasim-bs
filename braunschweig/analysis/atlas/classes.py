@@ -3,13 +3,19 @@
 A value is classed after rounding to its display decimals, so the number a reader sees and the
 class it is drawn in always agree. Classes are half-open ``[b_i, b_i+1)``; the first and last are
 open ended (``< b_0`` and ``>= b_n``). The legend is a small histogram of all classed
-municipalities, each bin coloured by the class its lower edge falls into (bins are aligned to the
-breaks when the bin width divides them, so no bin straddles a break; ``histogram_bin = null``
-makes one bin per class for skewed indicators).
+municipalities. Its bins are whole multiples of the bin width and every break must be such a
+multiple (``breaks_aligned``; ``views.validate`` refuses a setting that is not), so no bin straddles a
+break and a bin's colour is the class of every value in it. Bins are counted in integer steps
+(``bin index = floor(value / width)`` with a small tolerance), never by accumulating float edges, so
+the largest value always lands in a bin. ``histogram_bin = null`` makes one bin per class for skewed
+indicators.
 """
 from __future__ import annotations
 
 import math
+
+#: Tolerance (in bin widths) for float noise when a value or break sits exactly on a bin edge.
+_EDGE_TOLERANCE = 1e-9
 
 
 def classify(values: dict, breaks: list, decimals: int) -> dict:
@@ -27,6 +33,15 @@ def class_labels(breaks: list, decimals: int) -> list:
     return [[edges[i], edges[i + 1]] for i in range(len(breaks) + 1)]
 
 
+def _bin_index(value: float, bin_width: float) -> int:
+    return math.floor(value / bin_width + _EDGE_TOLERANCE)
+
+
+def breaks_aligned(breaks: list, bin_width: float) -> bool:
+    """True when every break is a whole multiple of the bin width (so bins never straddle a break)."""
+    return all(abs(b / bin_width - round(b / bin_width)) < 1e-6 for b in breaks)
+
+
 def histogram(values: dict, breaks: list, decimals: int, bin_width: float | None) -> list:
     """Bins ``{lo, hi, n, cls}`` covering every classed value (lo inclusive, hi exclusive)."""
     rounded = [round(float(v), decimals) for v in values.values()]
@@ -39,15 +54,18 @@ def histogram(values: dict, breaks: list, decimals: int, bin_width: float | None
             n = sum(1 for v in rounded if (low is None or v >= low) and (high is None or v < high))
             bins.append({"lo": low, "hi": high, "n": n, "cls": index})
         return bins
-    start = math.floor(min(rounded) / bin_width) * bin_width
-    stop = math.floor(max(rounded) / bin_width) * bin_width + bin_width
-    count = int(round((stop - start) / bin_width))
-    bins = []
-    for index in range(count):
-        low = round(start + index * bin_width, 6)
-        high = round(low + bin_width, 6)
-        n = sum(1 for v in rounded if low <= v < high)
-        bins.append({"lo": low, "hi": high, "n": n, "cls": sum(1 for b in breaks if low >= b)})
+    if not breaks_aligned(breaks, bin_width):
+        raise ValueError(f"breaks {breaks} are not whole multiples of the histogram bin {bin_width}")
+    first, last = _bin_index(min(rounded), bin_width), _bin_index(max(rounded), bin_width)
+    break_steps = [round(b / bin_width) for b in breaks]
+    counts = {}
+    for value in rounded:
+        index = _bin_index(value, bin_width)
+        counts[index] = counts.get(index, 0) + 1
+    edge_decimals = max(decimals, 6)
+    bins = [{"lo": round(k * bin_width, edge_decimals), "hi": round((k + 1) * bin_width, edge_decimals),
+             "n": counts.get(k, 0), "cls": sum(1 for step in break_steps if k >= step)}
+            for k in range(first, last + 1)]
     if sum(item["n"] for item in bins) != len(rounded):
         raise AssertionError("histogram bins do not hold every value")
     return bins

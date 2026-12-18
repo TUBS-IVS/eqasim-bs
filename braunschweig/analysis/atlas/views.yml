@@ -33,8 +33,8 @@ classes:
   "US01":          {breaks: [50, 100, 200, 500], decimals: 0, histogram_bin: null, axis: log}
   "US04":          {breaks: [0.2, 0.3, 0.4, 0.5], decimals: 2, histogram_bin: 0.05}
   "US06":          {breaks: [2, 4, 6, 10], decimals: 1, histogram_bin: 1}
-  "US07":          {breaks: [85, 90, 95, 99], decimals: 0, histogram_bin: 2}
-  "US09:shop":     {breaks: [50, 75, 90, 99], decimals: 0, histogram_bin: 5}
+  "US07":          {breaks: [85, 90, 95, 99], decimals: 0, histogram_bin: 1}
+  "US09:shop":     {breaks: [50, 75, 90, 99], decimals: 0, histogram_bin: 1}
   "US12":          {breaks: [1000, 5000, 10000, 30000], decimals: 0, histogram_bin: null, axis: log}
   "MB03:car":      {breaks: [50, 55, 60, 65], decimals: 0, histogram_bin: 1}
   "MB03:car_passenger": {breaks: [10, 12, 14, 16], decimals: 0, histogram_bin: 1}
