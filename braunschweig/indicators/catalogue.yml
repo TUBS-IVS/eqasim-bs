@@ -186,20 +186,21 @@ indicators:
   group: urban_structure
   tier: B
   plan_task: MOB-03
-  name_en: Residents within 500 m / 1 km straight line of a stop (SDG 11.2.1 distances, not its network method)
-  name_de: Einwohner im Luftlinienradius 500 m / 1 km einer Haltestelle (Distanzen nach SDG 11.2.1)
-  definition: Share of residents living within the access distance of a public transport stop (bus/tram 500 m, rail 1000 m, straight line), optionally only stops with a minimum number of departures per day. Qualifier detour = the same with both radii divided by the detour factor (sensitivity towards walking distance).
+  name_en: Residents within 500 m / 1 km of a stop, straight line and optionally walking distance (SDG 11.2.1 distances)
+  name_de: Einwohner im Umkreis von 500 m / 1 km einer Haltestelle, Luftlinie und optional Fußweg (Distanzen nach SDG 11.2.1)
+  definition: Share of residents living within the access distance of a public transport stop (bus/tram 500 m, rail 1000 m, straight line), optionally only stops with a minimum number of departures per day. Qualifier detour = the same with both radii divided by the detour factor (sensitivity towards walking distance). Qualifier network (optional, indicators_pt_walk_network_enabled) = the same with the walking distance on an OSM walk network.
   unit: "%"
+  qualifiers: "'' (straight line), detour, network (only with indicators_pt_walk_network_enabled)"
   spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
   person_groups: true
   sources: [UN_SDG_11_2_1, EC_SUMI_2020, SUM4ALL_2017, WBCSD_2015]
   rationale: SDG indicator 11.2.1 and SUMI 'access to mobility services'; per resident, so it can be broken down by income and age.
   model:
     status: computed
-    method: Straight-line distance from home to the nearest access node (GTFS stop id, per-link copies of the schedule merged) of the archived schedule (rail = served by a route with transportMode rail); departures per node summed over the routes serving it. Variant detour with radii / indicators_pt_detour_factor.
-    inputs: [output_transitSchedule, output_activities]
-  assumptions: [Straight-line instead of network walking distance (overstates access); straight line and detour variant bracket the network value. Detour factor 1.3 is an ASSUMPTION.]
-  limitations: "The schedule is that of the model's GTFS date; no barrier-free access information. Relation to SDG 11.2.1 (UN SDG metadata 11.2.1, last updated 2025-04-23) - a counterpart, not the SDG value. The metadata counts access as convenient when a stop is within a walking distance ALONG THE STREET NETWORK of 500 m to a low-capacity system (e.g. bus, Bus Rapid Transit) and/or 1 km to a high-capacity system (e.g. rail, metro, ferry); US07 measures the straight line, which overstates access. US07 would be the same indicator only with network walking distance and the low/high-capacity split. The additional criterion b of the metadata (frequent service during peak travel times) is covered by TS05, not by US07. Counting trams as low-capacity is this catalogue's reading; the metadata examples do not name trams."
+    method: "Straight-line distance from home to the nearest access node (GTFS stop id, per-link copies of the schedule merged) of the archived schedule (rail = served by a route with transportMode rail); departures per node summed over the routes serving it. Variant detour with radii / indicators_pt_detour_factor. Variant network (braunschweig.indicators.walk_network, off by default) - walk network of pyrosm 0.6.2 (network_type walking) from the pipeline's OSM extract (<data_path>/<osm_network_path> or indicators_pt_walk_network_osm_path), clipped to the box of the resident homes widened by the largest access distance (exact - a walk of that length cannot leave the box); edge length = geometry length in EPSG:25832; edges undirected. Homes and stops are snapped to the nearest walk-network node in a straight line (EPSG:25832), and both snap legs count as walked. One multi-source Dijkstra per stop class (scipy.sparse.csgraph) - a home counts when home snap + network distance <= 500 m to an eligible non-rail stop or <= 1000 m to an eligible rail stop. The stage checks that no home has network access without straight-line access (a network distance is never shorter than the straight line)."
+    inputs: [output_transitSchedule, output_activities, OSM extract (osm_cordon_ring; network qualifier only)]
+  assumptions: ["Straight-line instead of network walking distance (overstates access). The detour variant (factor 1.3, an ASSUMPTION) was meant to bracket the network value together with the straight line; it is not a bound - on the 100 % status-quo archive of 2026-12-05 (model output) the network value lay below the detour value in every district, partly because the network variant also walks both snap legs.", "Network variant - pyrosm's walking filter decides which OSM ways are walkable (it keeps tracks, service roads and footways and drops ways tagged foot=no and motorways); sidewalks mapped as separate ways and the street centre line are both in it, crossings are not checked. Snapping to the nearest node (not the nearest point of an edge) and a straight snap leg are ASSUMPTIONS; OSM ways are split at every OSM node, so the nearest node is close to the nearest edge point where ways are mapped."]
+  limitations: "The schedule is that of the model's GTFS date; no barrier-free access information. Relation to SDG 11.2.1 (UN SDG metadata 11.2.1, last updated 2025-04-23) - a counterpart, not the SDG value. The metadata counts access as convenient when a stop is within a walking distance ALONG THE STREET NETWORK of 500 m to a low-capacity system (e.g. bus, Bus Rapid Transit) and/or 1 km to a high-capacity system (e.g. rail, metro, ferry); the straight-line value overstates access. The qualifier network measures the walking distance on the street network with the low/high-capacity split and is the nearest of the three to the metadata; it remains a counterpart because (1) no barrier-free access information exists (the metadata asks for a breakdown by persons with disabilities), (2) counting trams as low-capacity is this catalogue's reading (the metadata examples do not name trams), (3) the frequency criterion b of the metadata (frequent service during peak travel times) is TS05, not part of US07, (4) the population is the model's synthetic residents at their home coordinates, not a census population grid, (5) the walk network is the OSM extract of one date as pyrosm's walking filter reads it, and stops are the schedule's stop points, not platform entrances. The network qualifier is off by default (it reads the OSM extract, minutes and about 20 GB of memory on the 100 % archive)."
 
 - id: US08
   group: urban_structure
@@ -1220,7 +1221,19 @@ settings:
     reason: SDG 11.2.1 counts every stop; a frequency criterion is a variant the owner may set.
   indicators_pt_detour_factor:
     default: 1.3
-    reason: ASSUMPTION - network walking distance over straight line; US07 detour variant brackets the SDG 11.2.1 network value with the straight-line value.
+    reason: ASSUMPTION - network walking distance over straight line; the US07 detour variant is a quick sensitivity without the OSM extract. It does not bound the network value (on the 100 % status-quo archive of 2026-12-05 the network qualifier lay below it in every district); use the qualifier network where the walking distance matters.
+  indicators_pt_walk_network_enabled:
+    default: false
+    reason: "US07 qualifier network (walking distance on an OSM walk network, issue 834). Off by default - it reads the OSM extract with pyrosm (on the 100 % archive several minutes and about 20 GB of memory). Off, nothing new is read and every output keeps its content; the four indicators_pt_walk_network_* keys appear in the report (block walk_network) only when on."
+  indicators_pt_walk_network_osm_path:
+    default: null
+    reason: "OSM PBF of the walk network. Unset - <data_path>/<osm_network_path>, the extract the pipeline builds its road network from (Data Registry osm_cordon_ring in production). The report records path, size, sha256 and the extract's data date (osmosis_replication_timestamp of the PBF header); the sha256 enters the stage's validate() token."
+  indicators_pt_walk_network_max_snap_meters:
+    default: 100
+    reason: "ASSUMPTION - a home or stop farther than this from every walk-network node is counted as a far snap (report, warning). The snap leg is still walked, so such a home is never dropped and rarely reaches a stop. 100 m is a judgement - the walk network holds residential and service roads, tracks and footways, so a home far beyond 100 m from all of them points to a gap of the extract or a wrong position."
+  indicators_pt_walk_network_max_far_snap_share:
+    default: 0.05
+    reason: "ASSUMPTION - above this share of homes snapped farther than indicators_pt_walk_network_max_snap_meters the stage raises, because it means a wrong extract, region or CRS rather than single remote buildings. 5 % is a judgement, set before any run."
   indicators_jobs_radius_meters:
     default: 7500
     reason: DG REGIO (Poelman et al. 2020) proximity - 30 minutes at 15 km/h for public transport and bicycle.
@@ -1355,7 +1368,7 @@ literature_crosswalk:
 - {source: Kraus & Proff 2021, name: Ratio of benefit to risk, reason: Project appraisal indicator.}
 - {source: Kraus & Proff 2021, name: Ratio of output to input (paid labor hours), reason: Operator accounts.}
 - {source: Kraus & Proff 2021, name: Opportunity cost for potential customers not served, reason: Operator economics.}
-- {source: SuM4All 2017 / UN, name: Proportion of population with convenient access to public transport (SDG 11.2.1), maps_to: US07}
+- {source: SuM4All 2017 / UN, name: Proportion of population with convenient access to public transport (SDG 11.2.1), maps_to: US07, reason: "Nearest with the qualifier network (walking distance on the OSM walk network); differences listed in the US07 limitations."}
 - {source: SuM4All 2017 / UN, name: Percentage of the population within 500 m of a frequent public transport stop, maps_to: US07, reason: Variant with indicators_pt_min_departures_per_day.}
 - {source: SuM4All 2017 / UN, name: Rural access indicators (2 km all-season road, daily service, budget), reason: Designed for low-income rural contexts; not informative for the region.}
 - {source: SuM4All 2017 / UN, name: Percentage of household monthly expenditure spent on transport, maps_to: MB15}
@@ -2024,7 +2037,7 @@ framework_crosswalk:
 - {framework: UN SDG, code: "9.1.1", name: "Proportion of the rural population who live within 2 km of an all-season road", source_key: UN_SDG_METADATA, reason: "Rural Access Index; not meaningful for a German city region."}
 - {framework: UN SDG, code: "9.1.2", name: "Passenger and freight volumes by mode of transport", maps_to: MB04, source_key: UN_SDG_METADATA, reason: "counterpart for the passenger part - MB04/MB05 give person-km by mode of the residents, not of the national territory; freight tonne-km are not in the catalogue."}
 - {framework: UN SDG, code: "9.4.1", name: "CO2 emission per unit of value added", maps_to: CI04, source_key: UN_SDG_METADATA, reason: "related - CO2 intensity theme; the denominator is value added, not vehicle-km."}
-- {framework: UN SDG, code: "11.2.1", name: "Proportion of population that has convenient access to public transport", maps_to: US07, source_key: UN_SDG_METADATA, reason: "counterpart - same only with street-network walking distance and the low/high-capacity split (see US07); TS05 covers the frequency criterion, MB15 and CI10 other parts of target 11.2."}
+- {framework: UN SDG, code: "11.2.1", name: "Proportion of population that has convenient access to public transport", maps_to: US07, source_key: UN_SDG_METADATA, reason: "counterpart - the US07 qualifier network (optional, off by default) measures the street-network walking distance with the low/high-capacity split; it still differs by - no barrier-free access data (no breakdown by disability), trams counted as low-capacity (catalogue reading), the frequency criterion in TS05 instead of US07, synthetic residents at home coordinates instead of a census grid, one OSM date under pyrosm's walking filter, schedule stop points instead of entrances (see US07). The straight-line and detour qualifiers remain for comparison. MB15 and CI10 cover other parts of target 11.2."}
 - {framework: UN SDG, code: "11.3.1", name: "Ratio of land consumption rate to population growth rate", maps_to: US01, source_key: UN_SDG_METADATA, reason: "related - needs built-up area and population at two dates; the catalogue is a one-date snapshot."}
 - {framework: UN SDG, code: "11.6.2", name: "Annual mean levels of fine particulate matter in cities (population weighted)", maps_to: CI09, source_key: UN_SDG_METADATA, reason: "counterpart only if CI09 reports a population-weighted annual mean PM2.5, and then the traffic contribution, not the total ambient level; CI05 is related."}
 - {framework: UN SDG, code: "11.7.1", name: "Average share of the built-up area of cities that is open space for public use for all", maps_to: US10, source_key: UN_SDG_METADATA, reason: "related - whether streets count as open space for public use was not verified."}

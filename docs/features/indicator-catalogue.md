@@ -172,10 +172,23 @@ hold no road space, so the report gives the inside share of links by count and b
 stage warns below `indicators_settlement_units_min_link_inside_share`. The system applies to every indicator with the municipality level; the climate stage's
 CI14 follows it through `link_zones.csv.gz`. Which layer and version to use is open (ADR-0221 D14).
 
+The optional US07 qualifier `network` measures the walk to the nearest stop along an OSM walk network
+instead of the straight line (`braunschweig/indicators/walk_network.py`, issue 834). It is off by default
+(`indicators_pt_walk_network_enabled`): it reads the OSM extract with pyrosm, which on the 100 % archive
+takes minutes and about 20 GB of memory. The extract is `indicators_pt_walk_network_osm_path` or, unset,
+`<data_path>/<osm_network_path>`, the pipeline's road-network source (Data Registry `osm_cordon_ring` in
+production). Homes and stops are snapped to the nearest walk-network node and the snap legs are walked; a
+home counts within 500 m of a non-rail stop or 1 km of a rail stop. No home is dropped: homes farther than
+`indicators_pt_walk_network_max_snap_meters` from every node are counted (the stage stops above
+`indicators_pt_walk_network_max_far_snap_share`), and the report block `walk_network` holds the extract's
+identity and data date, the snap distances and the three US07 qualifiers side by side per zone system.
+The straight line and the detour variant stay for comparison; what still separates the network value from
+SDG 11.2.1 is listed in the US07 limitations of the catalogue.
+
 Excel view for the project partners: `python -m braunschweig.indicators.catalogue --xlsx <path>`.
 
 ## Limitations that bound every reading
 
-Straight-line access distances; facilities counted without size; the car network is not the street
+Straight-line access distances (US07 network qualifier optional); facilities counted without size; the car network is not the street
 network; synthetic car fleet (not the register); trips truncated at the model border; one working
 day; one seed. Each indicator names its own limits in the catalogue.

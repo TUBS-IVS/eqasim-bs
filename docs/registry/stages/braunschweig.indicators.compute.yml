@@ -20,6 +20,14 @@ description: >-
   inside share of links by count and by car vehicle-km, warned below indicators_settlement_units_min_link_inside_share);
   it raises
   when more resident homes than indicators_settlement_units_max_home_outside_share lie outside every unit.
+  Optional US07 qualifier network (issue 834), off by default: with indicators_pt_walk_network_enabled it reads the
+  OSM extract (indicators_pt_walk_network_osm_path, else <data_path>/<osm_network_path>), builds the pyrosm walking
+  network inside the box of the resident homes widened by the largest access distance, snaps homes and stops to the
+  nearest walk node (snap legs walked) and adds the rows US07/network (walking distance <= 500 m to a non-rail or
+  <= 1000 m to a rail stop) and the report block walk_network (extract path, size, sha256, data date; walk graph and
+  snap counts; homes snapped farther than indicators_pt_walk_network_max_snap_meters, raised above
+  indicators_pt_walk_network_max_far_snap_share; homes on another network component; US07 straight line, detour and
+  network per zone system). It raises when a home has network but no straight-line access.
 lineage:
   type: braunschweig_new
   upstream: null
@@ -37,12 +45,14 @@ code:
 - braunschweig/indicators/traffic.py
 - braunschweig/indicators/eu_umi.py
 - braunschweig/indicators/relations.py
+- braunschweig/indicators/walk_network.py
 pipelines:
   popsim_mid: not_used
   popsim_open: not_used
   simple_ipf_open: not_used
 production: false
-inputs: []
+inputs:
+- osm_cordon_ring
 features:
 - indicator_catalogue
 decisions:
@@ -56,4 +66,7 @@ notes: >-
   and reasons in the catalogue settings). It has no Data
   Registry record because the layer and its version are not chosen yet (ADR-0221 D14); the layer's sha256 enters
   the stage's validate() token. Without a path every output has the same content as a run without the option (the gzip files carry their write
-  time).
+  time). Second optional input, off by default: the OSM extract of the US07 network qualifier (osm_cordon_ring in
+  production, through data_path and osm_network_path, which the stage declares only when the qualifier is on and
+  indicators_pt_walk_network_osm_path is unset); its sha256 enters the validate() token when on. Off, nothing new is
+  read and every output keeps its content.
