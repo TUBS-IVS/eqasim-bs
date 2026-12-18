@@ -132,6 +132,11 @@ def _tier_errors(tiers) -> tuple:
         errors += [f"{label}: missing {key}" for key in _REQUIRED_TIER if not tier.get(key)]
         if not identifier:
             continue
+        if not isinstance(identifier, str):
+            # Ids are sorted in messages and joined in the views: a number beside letters would
+            # raise a TypeError there instead of a readable defect.
+            errors.append(f"{label}: id must be a string, got {type(identifier).__name__}")
+            continue
         if identifier in known:
             errors.append(f"{label}: duplicate id")
         known.add(identifier)

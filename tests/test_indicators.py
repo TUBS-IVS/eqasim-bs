@@ -422,6 +422,7 @@ _CATALOGUE_DEFECTS = {
     "tier_duplicate": "tier A: duplicate id",
     "tier_unused": "tier E: no indicator uses it",
     "tier_without_id": "tier <no id>: missing id",
+    "tier_id_not_string": "tier 1: id must be a string",
     "tier_block_not_mappings": "tiers: must be a list of mappings",
 }
 
@@ -471,6 +472,9 @@ def test_a_defective_catalogue_is_refused(defect):
         catalogue["tiers"].append({**catalogue["tiers"][0], "id": "E"})
     elif defect == "tier_without_id":
         catalogue["tiers"][0]["id"] = None
+    elif defect == "tier_id_not_string":
+        # A numeric id beside the letter ids made sorted() raise a TypeError instead of naming the defect.
+        catalogue["tiers"].append({**catalogue["tiers"][0], "id": 1})
     elif defect == "tier_block_not_mappings":
         catalogue["tiers"] = ["A", "B"]
     else:
