@@ -1,6 +1,6 @@
 dataset: own_work_weekday_loss_factors_apprentices
 title: Weekday factors of the apprentice own-workplace targets (#419 rule b, apprentice extension)
-provider: measured in-repo with scripts/measure_own_work_target_transitions.py (factors --apprentices) on the archived 100 % resident run prod-split-off: production state of eqasim-bs 9889a283 with both weekday-split switches off (model output) and the SrV 2023 delivery (observation)
+provider: measured in-repo with scripts/measure_own_work_target_transitions.py (factors --apprentices) on the archived 100 % resident run prod-split-off (production state of eqasim-bs 9889a283 with both weekday-split switches off; model output) and the SrV 2023 delivery (observation)
 vintage: archive prod-split-off, eqasim-bs 9889a283aa375c05d899e2bf1704c64e29460db8, random_seed 1234 (named in the CSV header); measured 2026-12-19
 geography: One row per split employment status; region-wide factors applied to every Kreis.
 crs: null
