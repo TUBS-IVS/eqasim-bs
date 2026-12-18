@@ -1,15 +1,16 @@
 id: results-page-prod100-cold-20261205-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: 0083c0ab
+  commit: 0a1a92d8
   branch: feature/i842-results-page
-  notes: 'Builder = commit 0083c0ab (the results page package, the records and a merge of origin/main e5916dcd),
-    checked out cleanly in a clone on the run server (felix:~/felix_emissions/i842-results-page/repo; git status
-    clean, tree a9560210d98a2a9612d3ccb137790f4086ef486b, the same as the local commit); PROVENANCE.txt of the output
-    names this commit without a -dirty mark. The archive and the stage directory were only read; the output was
-    written to felix:~/felix_emissions/i842-results-page/results_page_prod100_cold and copied to the owner''s
-    machine. The commit after it (9cc9088d, fixes of the branch review) was not built here: the server was not
-    reachable after it was made.'
+  notes: 'Builder = commit 0a1a92d8 (the results page package after the end review and its fix round, on a merge
+    of origin/main e5916dcd), fetched from a git bundle and checked out cleanly in a clone on the run server
+    (felix:~/felix_emissions/i842-results-page/repo; git status clean, tree
+    d889c648c54122f39351d157f6e8d1b3e2888b6a); PROVENANCE.txt of the output names this commit without a -dirty mark.
+    The commit after it (6f167e31) changes registry records only, not the builder. The archive and the stage
+    directory were only read; the output was written to
+    felix:~/felix_emissions/i842-results-page/results_page_final and copied to the owner''s machine. An earlier
+    build from 0083c0ab (before the review fixes) is superseded.'
 configuration:
   notes: 'All display settings at the committed braunschweig/analysis/atlas/views.yml and design/tokens.json of that
     commit. Inputs: indicator stage directory felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
@@ -31,9 +32,13 @@ classification:
 - smoke
 status:
   execution: completed
-  notes: 'Build on 2026-12-18 (PROVENANCE.txt built 2026-12-18T16:35:37+00:00), about 90 s: 2.9 MB page and data
-    plus 29.7 MB video, 8 pages. Opened locally from the folder with headless Chrome (file://): every page renders,
-    and a scripted click through all pages and their selections raised no script error.'
+  notes: 'Build on 2026-12-18 (PROVENANCE.txt built 2026-12-18T19:45:31+00:00): 2.9 MB page and data plus
+    29.7 MB video, 8 pages. Opened locally from the folder with headless Chrome (file://): every page renders in
+    German and English without a script error (screenshots of all 8 pages in both languages). The build log
+    states the exclusions per map (e.g. MB03 mode shares 116/123 municipalities, 5 without residents, 2 low
+    sample; car links 25,059 of 225,507 drawn). Test gate on 6f167e31 on the server: scripts/run_tests.py with
+    tests/test_atlas.py, test_indicators.py, test_analysis_spatial.py and the four test_documentation_* files,
+    133 passed, clean tree.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); page checked in Chrome on Windows.'
 validation:
 - metric: what the page shows against its sources (consistency, not validation)
@@ -43,9 +48,9 @@ validation:
     the pre-registered rule, as in its manifest; the health board lists 8 header-only tables of the archive (the
     known defects of issues 772 and 773). Model output of a run not accepted as the status quo; no value on the
     page is a validation of the model.'
-  artifact: 'felix:~/felix_emissions/i842-results-page/results_page_prod100_cold/data/package.js (sha256
-    95f3e8928b9031bbb89abd74ac8d5b17da04a826668a2b3835d0a78f002255a7), PROVENANCE.txt (sha256
-    bb580631c63205ac7ab380a0e964ecedf88848bba3079191f6820d8fc736579f)'
+  artifact: 'felix:~/felix_emissions/i842-results-page/results_page_final/data/package.js (sha256
+    bd0eaa6348f140d3f642a0322671323378582f575d9e92f606b93bc58c428b4d), PROVENANCE.txt (sha256
+    1a4b12b6a4e12b1b80a660673ba61be4f8886566e92ceef916b081ba054b99fc)'
 features:
 - results_page
 issues:
@@ -60,4 +65,4 @@ source: 'python -m braunschweig.analysis.atlas build --run-id prod100_cold_20261
   ~/prod100_cold_20261205/run.json --vg250 ~/eqasim-bs/eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip
   --landuse ~/eqasim-bs/eqasim-data/data/braunschweig/preprocessed/landuse.parquet --video
   ../media/bs_morning_blue.mp4 --video-poster ../media/bs_morning_blue_0730.png --video-manifest
-  renderer-morning-prod100-cold-20261205-2026-12-18 --out ../results_page_prod100_cold'
+  renderer-morning-prod100-cold-20261205-2026-12-18 --out ../results_page_final'
