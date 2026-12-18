@@ -26,6 +26,9 @@ import geopandas as gpd
 import pandas as pd
 
 from braunschweig.analysis import spatial as _spatial
+from braunschweig.analysis.atlas import about as _about
+from braunschweig.analysis.atlas import climate as _climate
+from braunschweig.analysis.atlas import compare as _compare
 from braunschweig.analysis.atlas import geometry as _geometry
 from braunschweig.analysis.atlas import inputs as _inputs
 from braunschweig.analysis.atlas import outward as _outward
@@ -38,7 +41,7 @@ from braunschweig.indicators import archive_tables as _tables
 
 LOGGER = logging.getLogger(__name__)
 _TAG = "[atlas.build]"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 WEB_DIR = Path(__file__).parent / "web"
 FONT_FACES = (("display", 300, "normal", "barlow-latin-300-normal.woff2"),
               ("display", 400, "normal", "barlow-latin-400-normal.woff2"),
@@ -48,6 +51,9 @@ FONT_FACES = (("display", 300, "normal", "barlow-latin-300-normal.woff2"),
               ("text", 400, "normal", "newsreader-latin-400-normal.woff2"))
 LANDUSE_COLUMNS = ["layer", "geometry"]
 PROVENANCE_MARKER = "Results page: provenance"
+#: Pages in navigation order: outward pages (German and English), then the modeller pages (German).
+PAGE_ORDER = ("region", "travel", "groups", "car", "day", "network", "form", "climate", "about",
+              "run", "compare", "counts")
 
 
 def is_previous_output(folder: Path) -> bool:
@@ -59,11 +65,19 @@ def is_previous_output(folder: Path) -> bool:
 def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, indicators_dir: Path,
           archive_dir: Path, run_record: Path, vg250_zip: Path, landuse: Path, out: Path,
           video: Path | None = None, video_poster: Path | None = None, video_manifest_id: str | None = None,
+          climate_dir: Path | None = None, climate_manifest_id: str | None = None, emissions_report: Path | None = None,
+          mid_rerun_dir: Path | None = None, mid_rerun_manifest_id: str | None = None,
           overwrite: bool = False, views_path: Path = _views.VIEWS_FILE,
           runs_dir: Path = _inputs.RUNS_DIR, repo_root: Path = _inputs.REPO_ROOT) -> dict:
     started = _datetime.datetime.now(_datetime.timezone.utc)
     if video_poster is not None and video is None:
         raise ValueError("--video-poster needs --video")
+    if climate_dir is not None and (not climate_manifest_id or emissions_report is None):
+        raise ValueError("--climate-dir needs --climate-manifest and --emissions-report")
+    if (climate_manifest_id or emissions_report is not None) and climate_dir is None:
+        raise ValueError("--climate-manifest and --emissions-report belong to --climate-dir")
+    if (mid_rerun_dir is None) != (not mid_rerun_manifest_id):
+        raise ValueError("--mid-rerun-dir and --mid-rerun-manifest go together")
     out = Path(out)
     if out.exists() and any(out.iterdir()):
         if not overwrite:
@@ -118,7 +132,24 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     cities = [row["id"] for row in layer if row["residents"] >= views["city_label_min_residents"]]
 
     links = _tables.read_links(matsim)
-    day_end = _pro.read_config(matsim / "output_config.xml")["modules"]["qsim"]["endTime"]
+    run_config = _pro.read_config(matsim / "output_config.xml")
+    day_end = run_config["modules"]["qsim"]["endTime"]
+    stuck_summary = json.loads((archive_dir / "analysis" / "stuck" / "stuck_summary.json").read_text(encoding="utf-8"))
+    residents = _pro.residents_ledger(matsim, stage, stuck_summary)
+
+    climate, climate_manifest, emissions = None, None, None
+    if climate_dir is not None:
+        climate = _inputs.ClimateTables(climate_dir)
+        climate_manifest = _inputs.read_run_manifest(climate_manifest_id, runs_dir)
+        emissions = json.loads(Path(emissions_report).read_text(encoding="utf-8"))
+    else:
+        LOGGER.info("%s no --climate-dir given: the climate page shows the emission block as pending", _TAG)
+    mid_rerun, mid_rerun_manifest = None, None
+    if mid_rerun_dir is not None:
+        mid_rerun = _inputs.read_mid_rerun(mid_rerun_dir, archive_dir)
+        mid_rerun_manifest = _inputs.read_run_manifest(mid_rerun_manifest_id, runs_dir)
+    else:
+        LOGGER.info("%s no --mid-rerun-dir given: commute mode vs MiD P12_1 is shown as a gap", _TAG)
     basemap, basemap_counts = _basemap(views, landuse, links, union, projector)
 
     media, video_manifest = None, None
@@ -138,21 +169,29 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     else:
         LOGGER.info("%s no --video given: the overview page leaves the video slot out", _TAG)
 
-    pages_and_tables = [
-        ("region", _outward.region_page(stage, views, layer, scale, media)),
-        ("travel", _outward.travel_page(stage, views, layer)),
-        ("car", _outward.car_page(stage, views, layer)),
-        ("day", _outward.day_page(stage, views)),
-        ("network", _outward.network_page(stage, views, links, projector, sample_size, day_end)),
-        ("form", _outward.form_page(stage, views, layer)),
-        ("run", _pro.run_page(archive_dir, stage, record, indicator_manifest, views)),
-        ("counts", _pro.counts_page(count_manifest, run_id, projector, repo_root, stage, archive_dir)),
-    ]
-    pages = [page for _, (page, _table) in pages_and_tables]
+    built = {
+        "region": _outward.region_page(stage, views, layer, scale, media, residents),
+        "travel": _outward.travel_page(stage, views, layer, run_config["teleported_kmh"]),
+        "groups": _outward.groups_page(stage, views),
+        "car": _outward.car_page(stage, views, layer),
+        "day": _outward.day_page(stage, views),
+        "network": _outward.network_page(stage, views, links, projector, sample_size, day_end),
+        "form": _outward.form_page(stage, views, layer),
+        "climate": _climate.climate_page(stage, views, layer, climate, emissions, sample_size, climate_manifest_id),
+        "run": _pro.run_page(archive_dir, stage, record, indicator_manifest, views, mid_rerun, residents),
+        "compare": _compare.compare_page(archive_dir, views, mid_rerun, mid_rerun_manifest_id),
+        "counts": _pro.counts_page(count_manifest, run_id, projector, repo_root, stage, archive_dir, views),
+    }
 
     files = {**stage.files(), "VG250 archive": _inputs.sha256(vg250_zip), "land use": _inputs.sha256(landuse),
              "run.json": _inputs.sha256(run_record),
-             "output_links.csv.gz": _inputs.sha256(matsim / _tables.LINKS_FILE)}
+             "output_links.csv.gz": _inputs.sha256(matsim / _tables.LINKS_FILE),
+             "output_persons.csv.gz": _inputs.sha256(matsim / _tables.PERSONS_FILE)}
+    if climate is not None:
+        files.update(climate.files())
+        files["emissions_summary_report.json"] = _inputs.sha256(emissions_report)
+    if mid_rerun is not None:
+        files["MiD rerun report.json"] = mid_rerun["report_sha256"]
     if video is not None:
         files["video " + video.name] = _inputs.sha256(video)
         if video_poster is not None:
@@ -167,10 +206,15 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         "simplify_meters": projection["simplify_meters"], "crs": projection["crs"],
         "accepted_status_quo": False,
         "video_manifest": video_manifest_id if video is not None else None,
+        "climate_manifest": climate_manifest_id, "mid_rerun_manifest": mid_rerun_manifest_id,
         # how the video was made (renderer commit and patches, time window, extent), from its run manifest
         "video_notes": " ".join(str((video_manifest or {}).get(block, {}).get("notes") or "")
                                 for block in ("repository", "configuration")).strip() or None,
     }
+    built["about"] = _about.about_page(views, repo_root, built["compare"][0], built["counts"][0], built["region"][0],
+                                       provenance)
+    pages_and_tables = [(page_id, built[page_id]) for page_id in PAGE_ORDER]
+    pages = [page for _, (page, _table) in pages_and_tables]
     package = {
         "schema_version": SCHEMA_VERSION, "provenance": provenance, "tokens": tokens,
         # stage settings some texts name (e.g. the proximity radius of US09), from the indicator report
@@ -219,13 +263,28 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
     used = _text.keys_in_script(script) | _text.keys_in_package(package)
     prefixes = {key for key in used if _text.is_prefix(key)}
     pages = {page["id"]: page for page in package["pages"]}
+    climate, items = pages["climate"], pages["compare"]["items"]
+    emissions = climate["emissions"]
     series = {key for page in pages.values() for key in (page.get("series") or [])} \
-        | {key for r in pages["form"]["relations"] for key in (r["x"], r["y"])} | {"US01"}
+        | {key for r in pages["form"]["relations"] for key in (r["x"], r["y"])} | {"US01"} \
+        | set(pages["form"]["indicator_keys"]) | set(climate["fleet"]["keys"]) | set(pages["groups"]["figures"]) \
+        | ({emissions["map_series"]} if emissions["state"] == "computed" else set())
     shown_modes = ["car", "car_passenger", "pt", "bicycle", "walk"]
+    dimensions = pages["groups"]["dimensions"]
+    pollutants = ([emissions["co2"], emissions["energy"], *[p["pollutant"] for p in emissions["pollutants"]],
+                   *emissions["not_reported"]]
+                  if emissions["state"] == "computed" else [])
+    levels = sorted({r["level"] for r in items["education_t43"]["rows"]} | {r["level"] for r in items["education_srv"]["rows"]})
+    classifications = sorted({r["classification"] for r in items["srv_commute"]["rows"]}
+                             | {r["classification"] for r in items["education_srv"]["rows"]}
+                             | ({items["srv_commute"]["region"]["classification"]} if items["srv_commute"]["region"] else set()))
+    terms = pages["run"]["termination"]["modes"]
     enumerations = {
-        "mode.": [*views["modes"], "other"],
+        "mode.": sorted({*views["modes"], "other", *[m["mode"] for m in terms], *pages["counts"]["cordon"]["mode_pct"],
+                         *[m for m in pages["counts"]["health"]["stuck_by_mode"] if m != "none"]}),
         "mode_long.": shown_modes,
-        "rs7.": sorted({row["rs7"] for row in package["geo"]["gemeinden"] if row["rs7"]}),
+        "rs7.": sorted({row["rs7"] for row in package["geo"]["gemeinden"] if row["rs7"]}
+                       | {r["rs7"] for r in items["education_t43"]["rows"]}),
         "group.": pages["network"]["groups"],
         "ind.": sorted(series | set(_outward.TRAVEL_STATS)),
         "unit.": sorted(series),
@@ -234,15 +293,34 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
         "title.": list(pages),
         "kind.": ["model", "fit", "independent", "partial"],
         "kreis.": [row["id"] for row in package["geo"]["kreise"]],
-        "plan.": [row["metric"] for row in pages["run"]["comparisons"]["plan"]["rows"]],
-        "car.lead_": ["MB03", "MB04", "MB17", "MB10"],
+        "plan.": [row["metric"] for row in items["plan"]["rows"]],
+        "car.lead_": ["MB03", "MB04", "MB17", "MB10", "MB12", "MB11"],
         "network.headline_unit_": ["car", "truck"],
         "form.expected_": ["minus", "plus"],
+        "eu.": list(views["eu_su1_classes"]),
+        "grp_dim.": [d["id"] for d in dimensions],
+        "grp.": [f"{d['id']}.{c['value']}" for d in dimensions for c in d["values"]],
+        "groups.caption_": [d["id"] for d in dimensions],
+        "climate.fact_": [r["id"] for r in emissions.get("totals", [])],
+        "climate.coverage_": sorted({r["coverage"] for r in emissions.get("totals", [])}),
+        "pollutant.": pollutants,
+        "euro.": list(views["climate"]["euro_classes"]),
+        "energy.": list(views["climate"]["energy_classes"]),
+        "about.role_": ["model", "fit", "independent", "partial"],
         "pro.strategy.": sorted({s["strategy"] for s in pages["run"]["strategies"]}),
         "pro.subpop.": sorted({s["subpopulation"] for s in pages["run"]["strategies"]} | set(pages["run"]["agents"])),
-        "pro.cmp.": ["plan", "departures", "commute_km", "licence_pct", "employment_pct"],
-        "pro.caption.": ["commute_km", "licence_pct", "employment_pct"],
-        "pro.independence.": sorted({row["independence"] for row in pages["counts"]["population"]}),
+        "pro.cmp.": sorted(items),
+        "pro.caption.": sorted(items),
+        "pro.group.": [g["id"] for g in pages["compare"]["groups"]],
+        "pro.level.": levels,
+        "pro.cls.": classifications,
+        "pro.source.": sorted({r["source"] for r in items["srv_commute"]["rows"]}),
+        "pro.vb.": [m["metric"] for m in items["verbindungen"]["metrics"]],
+        "pro.p12.": sorted({r["mode"] for r in items["commute_mode"]["rows"]}),
+        "pro.band.": list(items["commute_bands"]["bands"]),
+        "pro.independence.": sorted({row["independence"] for row in items["population"]["rows"]}),
+        "pro.entry.": sorted(pages["counts"]["cordon"]["entry_kinds"]),
+        "pro.status.": sorted(k for k, v in pages["counts"]["health"]["coverage_by_status"].items() if v),
         "common.flag_": ["none", "low", "missing"],
         "common.no_value_": ["none", "low", "missing"],
     }
@@ -298,6 +376,8 @@ def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list
         f"{json.dumps(provenance['simplify_meters'])}",
         f"basemap: {json.dumps(provenance['basemap'])}",
         f"video: {('render run manifest ' + provenance['video_manifest']) if provenance['video_manifest'] else 'none'}",
+        f"climate stage: {('run manifest ' + provenance['climate_manifest']) if provenance['climate_manifest'] else 'none (emission block pending)'}",
+        f"MiD rerun: {('run manifest ' + provenance['mid_rerun_manifest']) if provenance['mid_rerun_manifest'] else 'none (commute mode gap)'}",
         *([f"  {provenance['video_notes']}"] if provenance["video_notes"] else []),
         "inputs (sha256):",
         *[f"  {name}: {digest}" for name, digest in sorted(provenance["files"].items())],

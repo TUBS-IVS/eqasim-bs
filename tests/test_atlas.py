@@ -14,7 +14,7 @@ import re
 import pandas as pd
 import pytest
 
-from braunschweig.analysis.atlas import classes, inputs, outward, text, tokens, views
+from braunschweig.analysis.atlas import classes, compare, inputs, outward, text, tokens, views
 from braunschweig.analysis.atlas import build as build_module
 
 WEB = build_module.WEB_DIR
@@ -199,7 +199,8 @@ def run(tmp_path_factory):
 
 def test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance(run):
     out = run["arguments"]["out"]
-    assert run["result"]["pages"] == ["region", "travel", "car", "day", "network", "form", "run", "counts"]
+    assert run["result"]["pages"] == ["region", "travel", "groups", "car", "day", "network", "form", "climate", "about",
+                                      "run", "compare", "counts"]
     for name in ("index.html", "assets/atlas.js", "assets/atlas.css", "assets/fonts/OFL-Barlow.txt", "data/package.js",
                  "data/region.csv", "data/counts_empty_tables.csv", "PROVENANCE.txt"):
         assert (out / name).is_file(), name
@@ -320,32 +321,248 @@ def test_travel_and_car_pages_take_every_value_from_the_long_table(run):
     assert travel["headline"] == 3.0 and travel["stats"]["MB02"]["rs7"] == {"72": 82, "77": 82}
     assert travel["shares"]["MB04"]["study_area"]["other"] == 0  # outside 0.2 pp, below the bound, shown as 0
     assert car["rs7"]["MB17"] == {"72": 17, "77": 17} and car["maps"]["MB17"]["values"] == {fx.A: 17}
-    assert len(car["series"]) == 12
+    assert len(car["series"]) == 14
+    # occupancy is a ratio with two decimals, the season-ticket share a percentage (formats made in Python)
+    assert car["formats"]["MB12"] == {"kind": "number", "decimals": 2} and car["study"]["MB12"] == 1.2
+    assert car["formats"]["MB11"] == {"kind": "percent", "decimals": 0} and car["study"]["MB11"] == 17
 
 
-def test_modeller_pages_keep_the_roles_and_deviations_of_their_sources(run):
-    page = run["pages"]["run"]
-    comparisons = page["comparisons"]
-    assert {k: comparisons[k]["role"] for k in ("plan", "departures", "commute_km", "licence_pct", "employment_pct")} \
-        == {"plan": "fit", "departures": "fit", "commute_km": "fit", "licence_pct": "fit", "employment_pct": "partial"}
-    assert comparisons["commute_km"]["rows"] == [{"kreis": "03101", "model": 27.9, "reference": 19.1, "delta": 8.8}]
-    rate = next(r for r in comparisons["plan"]["rows"] if r["metric"] == "mobility_rate")
+def test_comparisons_keep_the_role_of_each_source_and_the_values_the_analysis_wrote(run):
+    page = run["pages"]["compare"]
+    items = page["items"]
+    assert {k: v["role"] for k, v in items.items()} == {
+        "plan": "fit", "departures": "fit", "work_participation": "fit", "commute_km": "fit", "commute_bands": "fit",
+        "srv_commute": "fit", "education_t43": "fit", "education_srv": "fit", "verbindungen": "fit",
+        "mode_by_distance": "model", "licence_pct": "fit", "employment_pct": "partial", "population": "fit",
+        "integerizer": "fit", "students": "fit", "commute_mode": "independent"}
+    # the commute-mode gap (no rerun) is not counted as a comparison
+    assert page["roles"] == {"fit": 13, "partial": 1, "model": 1} and items["commute_mode"]["rows"] == []
+    assert items["commute_km"]["rows"] == [{"kreis": "03101", "model": 27.9, "reference": 19.1, "delta": 8.8}]
+    rate = next(r for r in items["plan"]["rows"] if r["metric"] == "mobility_rate")
     assert rate == {"metric": "mobility_rate", "share": True, "model": 84.6, "reference": 84.4, "delta": 0.2}
-    assert comparisons["departures"]["emd"] == 0.0066 and comparisons["commute_mode_empty"] is True
-    counts = run["pages"]["counts"]
-    assert (counts["passes"], counts["n"], counts["without_count"]) == (1, 1, ["Sued (2)"])
-    assert counts["health"]["missing_folders"] == ["simwrapper"] and counts["health"]["checked_tables"] >= 1
-    homes = next(r for r in counts["health"]["stage_counts"] if r["key"] == "pro.health.homes_plan")
-    assert homes["share_pct"] == 0.04
+    assert items["departures"]["emd"] == 0.0066
+    work = items["work_participation"]
+    assert work["rows"] == [{"kreis": "03101", "model": 62.8, "reference": 62.8, "delta": 0.1}]
+    assert work["without_reference"] == ["03103"] and work["region"] == {"model": 63.5, "reference": 65.1, "delta": -1.7}
+    srv = items["srv_commute"]
+    assert [(r["kreis"], r["emd"], r["classification"]) for r in srv["rows"]] == [("03101", 0.035, "ok"),
+                                                                                 ("03157", 0.08, "gap")]
+    assert (srv["region"]["emd"], srv["gap_codes"], srv["emd_threshold"], srv["min_persons"]) == (0.038, ["03157"], 0.08, 200)
+    assert items["education_srv"]["rows"] == [{"level": "kindergarten", "emd": 0.019, "noise_floor": 0.02,
+                                               "classification": "ok", "n_reference": 647, "district_gaps": 1,
+                                               "districts": 2}]
+    assert next(m for m in items["verbindungen"]["metrics"] if m["metric"] == "weighted_tvd")["value"] == 0.117
+    assert next(m for m in items["verbindungen"]["metrics"] if m["metric"] == "n_origins_compared")["decimals"] == 0
+    distance = items["mode_by_distance"]
+    # residents only (the freight row is left out), the cordon pseudo-mode counted apart, classes ordered by distance
+    assert distance["rows"][0]["trips"] == 100 and distance["rows"][0]["shares"] == {
+        "car": 20.0, "car_passenger": 0.0, "pt": 0.0, "bicycle": 10.0, "walk": 70.0, "other": 0.0}
+    assert (distance["rows"][1]["group"], distance["rows"][1]["high_m"], distance["rows"][1]["shares"]["car"]) == \
+        ("20000+", None, 75.0)
+    assert distance["outside_trips"] == 5
+    assert items["integerizer"]["rows"] == [{"kreis": "03101", "mean_abs_error": 16.4, "cells": 4726}]
+    assert items["students"]["rows"] == [{"kreis": "03101", "model": 5.5, "reference": 7.8, "delta": -2.2,
+                                          "difference_in_se": -3.2}]
+    assert items["students"]["without_reference"] == ["03103"]
     bad = run["arguments"]["archive_dir"] / "analysis" / "mid_validation" / "employment_vs_p9.csv"
     original = bad.read_text(encoding="utf-8")
     try:
         bad.write_text(original + "99999,Elsewhere,1.0,1.0,0.0\n", encoding="utf-8")
-        from braunschweig.analysis.atlas import pro
         with pytest.raises(ValueError, match="not districts of the study area"):
-            pro.comparisons(run["arguments"]["archive_dir"], run["views"])
+            compare.compare_page(run["arguments"]["archive_dir"], run["views"])
     finally:
         bad.write_text(original, encoding="utf-8")
+
+
+def test_the_mid_rerun_fills_the_commute_mode_comparison_only_for_this_archive(run, tmp_path):
+    archive = run["arguments"]["archive_dir"]
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()
+    arguments = fx.write_mid_rerun(tmp_path, runs_dir, archive)
+    rerun = inputs.read_mid_rerun(arguments["mid_rerun_dir"], archive)
+    page, _ = compare.compare_page(archive, run["views"], rerun, "mid-rerun-fixture")
+    assert page["items"]["commute_mode"]["rows"][0] == {"mode": "Car", "model": 78.0, "reference": 70.0, "delta": 8.0}
+    assert page["roles"]["independent"] == 1
+    report = arguments["mid_rerun_dir"] / "report.json"
+    data = json.loads(report.read_text(encoding="utf-8"))
+    report.write_text(json.dumps(dict(data, output_dir=str(tmp_path))), encoding="utf-8")
+    with pytest.raises(ValueError, match="not the archive"):
+        inputs.read_mid_rerun(arguments["mid_rerun_dir"], archive)
+    report.write_text(json.dumps(dict(data, eqasim_trips_path=None)), encoding="utf-8")
+    with pytest.raises(ValueError, match="without --sim-cache"):
+        inputs.read_mid_rerun(arguments["mid_rerun_dir"], archive)
+
+
+def test_the_definitions_ledger_recomputes_every_count_it_explains(run, tmp_path):
+    from braunschweig.analysis.atlas import pro
+    pages = run["pages"]
+    ledger = pages["run"]["ledger"]
+    # 50,025 persons without a subpopulation, 5 of them with a trip across the border (isOutside true)
+    assert ledger["residents"] == {"simulation": 50025, "indicators": 50020, "excluded": 5}
+    assert pages["region"]["residents_excluded"] == 5 and pages["about"]["residents_excluded"] == 5
+    # MATSim's "Stuck Agents" is the number of distinct links (three links and one event without a link)
+    assert ledger["stuck"] == {"events": 5, "persons": 5, "links": 4, "matsim_stuck_row": 4,
+                               "matsim_mobile_agents": 49000, "stuck_analysis_last": 5}
+    assert [(r["key"], r["value"], r["state"]) for r in ledger["car"]] == [
+        ("pro.ledger.mb03", 52.5, "defect_scope"), ("pro.ledger.modestats", 52.5, "ok"),
+        ("pro.ledger.simwrapper", None, "missing"), ("pro.ledger.termination", 63.0, "ok"),
+        ("pro.ledger.mid_rerun", None, "missing")]
+    archive = run["arguments"]["archive_dir"]
+    with pytest.raises(ValueError, match="no longer holds"):
+        pro.residents_ledger(archive / "matsim_output", run["stage"], {"by_subpopulation": {"residents": {"n_persons": 50020}}})
+    copy_root = tmp_path / "archive"
+    (copy_root / "analysis" / "stuck").mkdir(parents=True)
+    (copy_root / "matsim_output" / "analysis" / "population").mkdir(parents=True)
+    (copy_root / "analysis" / "stuck" / "stuck_agents.csv").write_bytes(
+        (archive / "analysis" / "stuck" / "stuck_agents.csv").read_bytes())
+    (copy_root / "matsim_output" / "analysis" / "population" / "stuck_agents.csv").write_text(
+        "Total mobile Agents,49000,user-group\nStuck Agents,5,person-circle-xmark\n", encoding="utf-8")
+    stuck_analysis = pd.DataFrame({"iteration": [0], "count": [5]})
+    with pytest.raises(ValueError, match="distinct links"):
+        pro.stuck_ledger(copy_root, {"n_stuck": 5}, stuck_analysis)
+    modestats = pd.DataFrame({"car": [0.5246]})
+    termination = pd.DataFrame({"indicator:mode_share:car": [0.63]})
+    (copy_root / "simwrapper").mkdir()
+    final = copy_root / "simwrapper" / "mode_share_final.csv"
+    final.write_text("mode,share_pct\ncar,52.46\n", encoding="utf-8")  # modestats without outside: as defined
+    rows = pro.car_share_ledger(copy_root, run["stage"], modestats, termination, {"mode_share_pct": {"car": 52.54}})
+    assert {r["key"]: r["value"] for r in rows}["pro.ledger.simwrapper"] == 52.5
+    assert {r["key"]: r["value"] for r in rows}["pro.ledger.mid_rerun"] == 52.5
+    final.write_text("mode,share_pct\ncar,50.0\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="no longer holds"):
+        pro.car_share_ledger(copy_root, run["stage"], modestats, termination, None)
+
+
+def test_run_page_reads_runtime_termination_distance_and_synthesis_as_written(run):
+    page = run["pages"]["run"]
+    assert page["runtime"] == {"iterations": [0, 1], "total_min": [30.0, 40.0], "mobsim_min": [20.0, 25.0],
+                               "missing": 0, "median_min": 35.0, "sum_hours": 1.2}
+    termination = page["termination"]
+    assert termination["modes"] == [{"mode": "car", "indicator_pct": 63.0, "criterion": 0.0005, "below_threshold": True}]
+    # the last row is labelled 0 instead of 1 (#772)
+    assert (termination["mismatched_labels"], termination["last_label"], termination["last_iteration"]) == (1, 0, 1)
+    assert page["convergence"]["trip_km"] == [10.95, 11.2]
+    assert page["synthesis"]["file"] == "fixture_meta.json"
+    assert {"name": "hts", "value": "entd"} in page["synthesis"]["fields"]
+
+
+def test_travel_page_per_mode_figures_mark_fixed_speeds_and_count_other_modes(run):
+    travel = run["pages"]["travel"]
+    per_mode = travel["per_mode"]
+    assert per_mode["MB13"]["study_area"]["car"] == 11.1 and per_mode["MB13"]["study_area"]["walk"] == 0.6
+    assert per_mode["MB14"]["study_area"]["walk"] == 4.5 and per_mode["MB14"]["study_area"]["bicycle"] == 15.0
+    # walk is teleported at 1.25 m/s in the run's config: its speed is fixed, not a result
+    assert per_mode["fixed_speed"] == {"walk": 4.5}
+    assert (per_mode["other_trips"], per_mode["shown_trips"]) == (fx.OUTSIDE_TRIPS, 500)
+    assert set(per_mode["MB13"]["gemeinde"]) == {fx.A} and set(per_mode["MB13"]["rs7"]) == {"72", "77"}
+    assert [r["class"] for r in travel["eu_su1"]] == run["views"]["eu_su1_classes"]
+    assert next(r for r in travel["eu_su1"] if r["class"] == "individual_motorised")["trips"] == 1980227
+    assert (travel["stats"]["MB07"]["study_area"], travel["stats"]["MB09"]["study_area"]) == (17, 30)
+    stage = copy.copy(run["stage"])
+    stage.long = run["stage"].long.copy()
+    stage.long.loc[(stage.long["indicator_id"] == "MB16") & (stage.long["qualifier"] == "other"), "qualifier"] = "ferry"
+    with pytest.raises(ValueError, match="MB16"):
+        outward.travel_page(stage, run["views"], run["gemeinden"], {})
+
+
+def test_groups_page_rounds_once_counts_low_cells_and_refuses_unlisted_values(run):
+    page = run["pages"]["groups"]
+    income = next(d for d in page["dimensions"] if d["id"] == "income_quintile")
+    assert [c["figures"]["MB01"] for c in income["values"]] == [2.6, 3.0, 3.0, 3.0, 3.2]
+    assert income["values"][0]["shares"]["car"] == 52 and page["whole"]["figures"]["MB01"] == 3.0
+    ticket = next(d for d in page["dimensions"] if d["id"] == "pt_subscription")
+    low = next(c for c in ticket["values"] if c["value"] == "other_ticket")
+    assert low["low"] is True and low["shares"] is None and low["figures"] == {} and page["low_cells"] == 1
+    narrow = copy.deepcopy(run["views"])
+    narrow["groups"]["dimensions"]["income_quintile"] = ["q1", "q2", "q3", "q4"]
+    with pytest.raises(ValueError, match="group income_quintile"):
+        outward.groups_page(run["stage"], narrow)
+
+
+def test_region_network_and_form_pages_show_the_new_catalogue_values(run):
+    pages = run["pages"]
+    facts = {f["key"]: f["value"] for f in pages["region"]["facts"]}
+    assert (facts["region.fact_access_nodes"], facts["region.fact_frequent_nodes"]) == (7250, 1175)
+    assert pages["network"]["ts03"]["congestion_index"] == 0.85 and pages["network"]["ts03"]["speed_kmh"] == 44
+    assert pages["network"]["ts03"]["road_types"] == ["unclassified"]
+    form = pages["form"]
+    assert form["indicator_keys"] == run["views"]["form_indicators"]
+    # road space per resident: the municipality without residents has no value and is hatched as such
+    assert form["indicators"]["US10"]["map"]["no_value"] == {fx.C: "none"}
+    assert form["indicators"]["US02"]["rs7"] == {"72": 120, "77": 1} and form["indicators"]["US08:shop"]["study"] == 367
+
+
+def test_climate_page_is_pending_without_a_stage_and_rounds_the_stage_values_with_one(run, tmp_path):
+    from braunschweig.analysis.atlas import climate
+    page = run["pages"]["climate"]
+    assert page["emissions"] == {"state": "pending", "reason_key": "climate.pending_reason"}
+    fleet = page["fleet"]
+    assert fleet["ci11_split"] == {"bev": 4.3, "phev": 1.6} and page["headline"] == 5.9
+    assert fleet["ci13"]["total"] == 15 and fleet["ci13"]["matrix"]["zev"]["none"] == 2
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir()
+    arguments = fx.write_climate(tmp_path, runs_dir)
+    tables = inputs.ClimateTables(arguments["climate_dir"])
+    report = json.loads(arguments["emissions_report"].read_text(encoding="utf-8"))
+    computed, _ = climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables, report, 1.0, "climate-fixture")
+    emissions = computed["emissions"]
+    assert {t["id"]: t["value"] for t in emissions["totals"]} == {"CI01": 7122, "CI14": 5000, "CI03": 0.1, "CI04": 222,
+                                                                  "CI15": 29438, "CI06": 3.3}
+    assert emissions["pollutants"][0] == {"pollutant": "NOx", "kg_day": 13138, "g_resident_day": 12.59,
+                                          "territory_kg_day": 9000, "decimals": {"kg": 0, "g": 2}}
+    assert [r["technology"] for r in emissions["by_technology"]] == ["petrol", "electricity"]
+    assert (emissions["coverage"]["territory_share_pct"], emissions["coverage"]["after_24h_share_pct"]) == (83.3, 1.0)
+    assert emissions["method"]["computation_method"] == "StopAndGoFraction"
+    # the stage reported NOx only: the other CI05 components are named as not yet reported, never shown as zero
+    assert emissions["not_reported"] == ["PM2_5", "PM2_5_non_exhaust", "PM_non_exhaust"]
+    assert emissions["map"]["map"]["classes"] == {fx.A: 2, fx.B: 0, fx.C: 4}
+    tables.report["residents_scaled"] = 1.0
+    with pytest.raises(ValueError, match="another compute stage"):
+        climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables, report, 1.0, "climate-fixture")
+
+
+def test_about_page_lists_registry_sources_and_counts_the_comparisons_by_role(run, tmp_path):
+    from braunschweig.analysis.atlas import about
+    page = run["pages"]["about"]
+    assert len(page["sources"]) == len(run["views"]["about"]["data_sources"])
+    assert page["sources"][0] == {"id": "vg250_ew", "title": "Title of vg250_ew", "provider": "Provider",
+                                  "vintage": "2023 edition", "licence": "CC BY 4.0"}
+    # 13 fits of the comparisons page and the cordon, BASt independent
+    assert page["validation"] == {"by_role": {"model": 1, "fit": 14, "partial": 1, "independent": 1}, "total": 17}
+    with pytest.raises(FileNotFoundError, match="Data Registry record"):
+        about.data_sources(tmp_path, ["missing_dataset"])
+
+
+def test_counts_page_shows_bast_cordon_and_the_health_board(run):
+    counts = run["pages"]["counts"]
+    assert (counts["passes"], counts["n"], counts["without_count"]) == (1, 1, ["Sued (2)"])
+    cordon = counts["cordon"]
+    assert [g["gate"] for g in cordon["gates"]] == ["gate_0004", "gate_0000"]
+    assert (cordon["agents_in"], cordon["mode_pct"], cordon["entry_kinds"]) == (100, {"car": 85.0, "pt": 15.0},
+                                                                                 {"real_origin": 75, "road_gate": 25})
+    assert (cordon["agents"], cordon["target"], cordon["max_abs_dev"], cordon["origins"]) == (50, 51, 1, 2)
+    health = counts["health"]
+    assert health["stuck_by_hour"] == {"13": 1, "30": 4} and health["stuck_by_mode"] == {"walk": 3, "pt": 1, "none": 1}
+    assert health["stuck_by_link"][0] == {"link": "10", "stuck": 2} and health["stuck_links_total"] == 4
+    assert health["blank_kpis"] is None and health["missing_folders"] == ["simwrapper"]
+    assert health["coverage_by_status"]["pending_emission_factors"] == ["CI01"]
+    homes = next(r for r in health["stage_counts"] if r["key"] == "pro.health.homes_plan")
+    assert homes["share_pct"] == 0.04
+
+
+def test_a_build_with_every_optional_input_names_them_and_has_every_text(run, tmp_path):
+    arguments = dict(run["arguments"], out=tmp_path / "page")
+    arguments.update(fx.write_climate(tmp_path, arguments["runs_dir"]))
+    arguments.update(fx.write_mid_rerun(tmp_path, arguments["runs_dir"], arguments["archive_dir"]))
+    build_module.build(**arguments)  # the text check covers the climate and rerun branches of the script
+    text_js = (arguments["out"] / "data" / "package.js").read_text(encoding="utf-8")
+    package = json.loads(text_js[len("window.ATLAS = "):].rstrip().rstrip(";"))
+    pages = {p["id"]: p for p in package["pages"]}
+    assert pages["climate"]["emissions"]["state"] == "computed" and pages["compare"]["items"]["commute_mode"]["rows"]
+    provenance = (arguments["out"] / "PROVENANCE.txt").read_text(encoding="utf-8")
+    assert "climate stage: run manifest climate-fixture" in provenance and "MiD rerun: run manifest mid-rerun-fixture" in provenance
+    with pytest.raises(ValueError, match="--climate-dir needs"):
+        build_module.build(**dict(arguments, out=tmp_path / "x", climate_manifest_id=None))
 
 
 def test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write(run, tmp_path):

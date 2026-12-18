@@ -21,7 +21,9 @@ LOGGER = logging.getLogger(__name__)
 
 RS7_CODES = ("71", "72", "73", "74", "75", "76", "77")
 SHARE_INDICATORS = ("MB03", "MB04")
-TRAVEL_STATS = ("MB01", "MB02", "MB05", "MB06", "MB08")
+TRAVEL_STATS = ("MB01", "MB02", "MB05", "MB06", "MB07", "MB08", "MB09")
+#: Per-mode figures of the travel page: mean trip distance (MB13, by main mode) and mean speed (MB14, by leg mode).
+PER_MODE = ("MB13", "MB14")
 
 
 def mode_shares(stage, indicator_id: str, zone_system: str, modes: list, bound_pp: float, decimals: int) -> tuple:
@@ -94,12 +96,34 @@ def _log_no_value(label: str, n_municipalities: int, reasons: dict) -> None:
                 counts["none"], counts["low"], counts["missing"])
 
 
-def map_block(stage, gemeinde_ids: list, indicator_id: str, qualifier: str, spec: dict) -> dict:
-    """One choropleth of the reliable municipality values plus the municipalities without a value and why."""
+def map_block(stage, gemeinde_ids: list, indicator_id: str, qualifier: str, spec: dict, residents_stage=None) -> dict:
+    """One choropleth of the reliable municipality values plus the municipalities without a value and why.
+
+    ``residents_stage`` names the table that knows which municipalities have residents (the compute stage);
+    it defaults to ``stage`` and differs only for indicators of another stage (the climate stage)."""
     values, low = stage.gemeinde_values(indicator_id, qualifier)
-    reasons = no_value_reasons(gemeinde_ids, stage, values, low)
+    reasons = no_value_reasons(gemeinde_ids, residents_stage or stage, values, low)
     _log_no_value(f"{indicator_id}:{qualifier}" if qualifier else indicator_id, len(gemeinde_ids), reasons)
     return {**_classes.choropleth(values, spec), "no_value": reasons, "no_value_counts": _reason_counts(reasons)}
+
+
+def indicator_series(stage, gemeinde_ids: list, key: str, spec: dict, residents_stage=None) -> dict:
+    """Map, settlement-type values and the study-area value of one ``indicator[:qualifier]`` key, each rounded
+    once to the display decimals of its class spec (the block every map page with a series selector draws)."""
+    indicator_id, _, qualifier = key.partition(":")
+    decimals = spec["decimals"]
+    return {"map": map_block(stage, gemeinde_ids, indicator_id, qualifier, spec, residents_stage),
+            "rs7": _rs7_values(stage, indicator_id, qualifier, decimals),
+            "study": round(stage.value(indicator_id, qualifier), decimals), "decimals": decimals}
+
+
+def series_rows(key: str, series: dict) -> list:
+    """The CSV rows of one series of :func:`indicator_series`."""
+    rows = [{"series": key, "zone_system": "gemeinde", "zone_id": z, "value": v}
+            for z, v in series["map"]["values"].items()]
+    rows += [{"series": key, "zone_system": "regiostar7", "zone_id": z, "value": v} for z, v in series["rs7"].items()]
+    rows.append({"series": key, "zone_system": "study_area", "zone_id": "study_area", "value": series["study"]})
+    return rows
 
 
 def _rs7_values(stage, indicator_id: str, qualifier: str, decimals: int) -> dict:
@@ -110,7 +134,13 @@ def _rs7_values(stage, indicator_id: str, qualifier: str, decimals: int) -> dict
     return {z: round(float(v), decimals) for z, v in zip(rows["zone_id"], rows["value"])}
 
 
-def region_page(stage, views, gemeinden, scale, video) -> tuple:
+#: Qualifiers of TS05 (EU UMI HO.3 / AC.1) shown as facts of the region page, in order.
+TS05_FACTS = (("HO.3_access_nodes", "region.fact_access_nodes"), ("AC.1_any_peak_window", "region.fact_frequent_nodes"))
+
+
+def region_page(stage, views, gemeinden, scale, video, residents_ledger=None) -> tuple:
+    """``residents_ledger`` (from :func:`pro.residents_ledger`) carries the residents the indicator stage leaves
+    out of every per-resident figure; the page names their number under the headline (a known defect)."""
     ids = [g["id"] for g in gemeinden]
     block = map_block(stage, ids, "US01", "", views["classes"]["US01"])
     residents = stage.rows("US01", "", "study_area")
@@ -126,12 +156,15 @@ def region_page(stage, views, gemeinden, scale, video) -> tuple:
         {"key": "region.fact_pt_vkm", "value": round(float(_study_area_rows(stage, "TS02")["value"].sum())),
          "kind": "count"},
         {"key": "region.fact_stop_access", "value": round(stage.value("US07"), percent), "kind": "percent"},
+        *[{"key": key, "value": round(stage.value("TS05", qualifier)), "kind": "count"} for qualifier, key in TS05_FACTS],
         {"key": "region.fact_links", "value": int(stage.report["counts"]["links_total"]), "kind": "count"},
     ]
     # "one agent per resident" is only true of a full sample; a sampled run gets the scaled wording
     headline_key = "region.headline_unit" if scale == 1.0 else "region.headline_unit_sampled"
+    excluded = residents_ledger["excluded"] if residents_ledger else 0
     page = {"id": "region", "register": "outward", "headline": round(residents_total), "headline_key": headline_key,
-            "map": {"indicator": "US01", **block}, "facts": facts, "video": video}
+            "map": {"indicator": "US01", **block}, "facts": facts, "video": video,
+            "residents_excluded": excluded, "residents_all": residents_ledger["simulation"] if residents_ledger else None}
     table = pd.DataFrame([{"zone_id": zone, "indicator_id": "US01", "value": value}
                           for zone, value in block["values"].items()])
     table = pd.concat([table, pd.DataFrame([{"zone_id": "study_area", "indicator_id": f["key"], "value": f["value"]}
@@ -139,7 +172,57 @@ def region_page(stage, views, gemeinden, scale, video) -> tuple:
     return page, table
 
 
-def travel_page(stage, views, gemeinden) -> tuple:
+def per_mode_figures(stage, views, teleported: dict) -> dict:
+    """MB13 (mean trip distance by main mode) and MB14 (mean speed by leg mode) of the shown modes, for the
+    study area, every settlement type and the reliable municipality cells, rounded once.
+
+    Trips of another main mode (outside, truck, other) are not in the table: their number (the MB13
+    denominators) is returned and logged. ``teleported`` (``{mode: km/h}`` from the run's config) marks the
+    modes the simulation moves at a fixed speed: their MB14 is that speed, not a result of the traffic."""
+    modes, known = list(views["modes"]), set(views["modes"]) | {"outside", "truck", "other"}
+    figures = {}
+    for indicator_id in PER_MODE:
+        decimals = views["decimals"][indicator_id]
+        rows = stage.long[(stage.long["indicator_id"] == indicator_id) & (stage.long["group_dimension"] == "all")]
+        unknown = sorted(set(rows["qualifier"]) - known)
+        if unknown:
+            raise ValueError(f"{indicator_id}: qualifiers {unknown} are neither shown modes nor known context modes")
+        rs7, gemeinde = {}, {}
+        for mode in modes:
+            for code, value in _rs7_values(stage, indicator_id, mode, decimals).items():
+                rs7.setdefault(code, {})[mode] = value
+            values, _low = stage.gemeinde_values(indicator_id, mode)
+            for zone, value in values.items():
+                gemeinde.setdefault(zone, {})[mode] = round(value, decimals)
+        # a municipality is shown only with a value for every mode (else the row would mix reliable and missing cells)
+        gemeinde = {zone: row for zone, row in gemeinde.items() if len(row) == len(modes)}
+        figures[indicator_id] = {"study_area": {m: round(stage.value(indicator_id, m), decimals) for m in modes},
+                                 "rs7": rs7, "gemeinde": gemeinde, "decimals": decimals}
+    study = stage.long[(stage.long["indicator_id"] == "MB13") & (stage.long["zone_system"] == "study_area")
+                       & (stage.long["zone_id"] == "study_area") & (stage.long["group_dimension"] == "all")]
+    other = study[~study["qualifier"].isin(modes)]
+    other_trips = int(other["denominator"].fillna(0).sum())
+    shown_trips = int(study[study["qualifier"].isin(modes)]["denominator"].fillna(0).sum())
+    LOGGER.info("[atlas] MB13/MB14 per mode: %d trips of the shown modes, %d trips of other main modes (%s) not in "
+                "the table", shown_trips, other_trips, ", ".join(sorted(other["qualifier"])))
+    speed_decimals = views["decimals"]["MB14"]
+    fixed = {mode: round(speed, speed_decimals) for mode, speed in sorted(teleported.items()) if mode in modes}
+    return {"modes": modes, **figures, "other_trips": other_trips, "shown_trips": shown_trips, "fixed_speed": fixed}
+
+
+def eu_su1(stage, views) -> list:
+    """MB16 (EU UMI SU.1 trips by mode class) for the study area, in the order of views.yml, rounded to trips."""
+    rows = stage.long[(stage.long["indicator_id"] == "MB16") & (stage.long["zone_system"] == "study_area")
+                      & (stage.long["zone_id"] == "study_area") & (stage.long["group_dimension"] == "all")]
+    unknown = sorted(set(rows["qualifier"]) - set(views["eu_su1_classes"]))
+    if unknown or rows.empty:
+        raise ValueError(f"MB16: classes {unknown} are not in views.yml eu_su1_classes (or no study-area rows)")
+    values = dict(zip(rows["qualifier"], rows["value"].astype(float)))
+    return [{"class": name, "trips": round(values[name]) if name in values else None}
+            for name in views["eu_su1_classes"]]
+
+
+def travel_page(stage, views, gemeinden, teleported: dict | None = None) -> tuple:
     modes, bound, percent = views["modes"], views["other_mode_bound_pp"], views["decimals"]["percent"]
     ids = [g["id"] for g in gemeinden]
     shares, no_value = {}, {}
@@ -163,10 +246,13 @@ def travel_page(stage, views, gemeinden) -> tuple:
             "study_area": round(stage.value(indicator_id), decimals),
             "rs7": _rs7_values(stage, indicator_id, "", decimals),
             "gemeinde": {z: round(v, decimals) for z, v in gemeinde.items()},
+            "decimals": decimals,
         }
     present_rs7 = sorted(shares["MB03"]["rs7"])
+    per_mode = per_mode_figures(stage, views, teleported or {})
     page = {"id": "travel", "register": "outward", "headline": stats["MB01"]["study_area"],
-            "modes": modes, "rs7": present_rs7, "shares": shares, "stats": stats,
+            "modes": modes, "rs7": present_rs7, "shares": shares, "stats": stats, "per_mode": per_mode,
+            "eu_su1": eu_su1(stage, views),
             "no_value": no_value, "no_value_counts": {k: _reason_counts(v) for k, v in no_value.items()}}
     rows = []
     for indicator_id, by_level in shares.items():
@@ -176,29 +262,117 @@ def travel_page(stage, views, gemeinden) -> tuple:
                              "qualifier": mode, "value": value} for mode, value in values.items())
         rows.extend({"indicator_id": indicator_id, "zone_system": "study_area", "zone_id": "study_area",
                      "qualifier": mode, "value": value} for mode, value in by_level["study_area"].items())
+    for indicator_id, block in stats.items():
+        rows.append({"indicator_id": indicator_id, "zone_system": "study_area", "zone_id": "study_area",
+                     "qualifier": "", "value": block["study_area"]})
+        rows.extend({"indicator_id": indicator_id, "zone_system": "regiostar7", "zone_id": z, "qualifier": "",
+                     "value": v} for z, v in block["rs7"].items())
+    for indicator_id in PER_MODE:
+        block = per_mode[indicator_id]
+        rows.extend({"indicator_id": indicator_id, "zone_system": "study_area", "zone_id": "study_area",
+                     "qualifier": m, "value": v} for m, v in block["study_area"].items())
+        rows.extend({"indicator_id": indicator_id, "zone_system": "regiostar7", "zone_id": z, "qualifier": m,
+                     "value": v} for z, row in block["rs7"].items() for m, v in row.items())
+    rows.extend({"indicator_id": "MB16", "zone_system": "study_area", "zone_id": "study_area",
+                 "qualifier": r["class"], "value": r["trips"]} for r in page["eu_su1"])
     return page, pd.DataFrame(rows)
+
+
+def _group_rows(stage, indicator_id: str, qualifier: str, dimension: str) -> pd.DataFrame:
+    long = stage.long
+    return long[(long["indicator_id"] == indicator_id) & (long["qualifier"] == qualifier)
+                & (long["zone_system"] == "study_area") & (long["zone_id"] == "study_area")
+                & (long["group_dimension"] == dimension)]
+
+
+def groups_page(stage, views) -> tuple:
+    """Study-area cells of the long table by person group: MB03 mode shares and the per-resident figures of
+    ``views.yml groups.figures`` per group value, rounded once. A group value the stage holds but views.yml does
+    not list, or a listed value without a row, stops the build; a ``low_sample`` cell is shown without a value
+    and counted (and logged)."""
+    modes, bound, percent = views["modes"], views["other_mode_bound_pp"], views["decimals"]["percent"]
+    figures = list(views["groups"]["figures"])
+    decimals = {f: views["decimals"].get(f, percent) for f in figures}
+    known = set(modes) | {"outside", "truck", "other"}
+    dimensions, rows, low_cells = [], [], 0
+    whole = {"shares": mode_shares(stage, "MB03", "study_area", modes, bound, percent)[0]["study_area"],
+             "figures": {f: round(stage.value(f), decimals[f]) for f in figures}}
+    for dimension, listed in views["groups"]["dimensions"].items():
+        listed = [str(v) for v in listed]
+        car = _group_rows(stage, "MB03", modes[0], dimension)
+        present = set(car["group_value"])
+        if present - set(listed) or set(listed) - present:
+            raise ValueError(f"group {dimension}: the stage holds {sorted(present)}, views.yml lists {listed}; "
+                             "list every value the stage writes (none may be dropped or invented)")
+        values = []
+        for value in listed:
+            cell = {"value": value, "shares": None, "figures": {}, "low": False}
+            share_rows = stage.long[(stage.long["indicator_id"] == "MB03") & (stage.long["zone_system"] == "study_area")
+                                    & (stage.long["zone_id"] == "study_area")
+                                    & (stage.long["group_dimension"] == dimension)
+                                    & (stage.long["group_value"] == value)]
+            unknown = sorted(set(share_rows["qualifier"]) - known)
+            if unknown:
+                raise ValueError(f"MB03 group {dimension}={value}: unknown qualifiers {unknown}")
+            low = bool(share_rows["low_sample"].any())
+            persons = share_rows["n_persons_sample"].max()
+            cell["persons"] = None if pd.isna(persons) else int(persons)
+            if low:
+                cell["low"] = True
+                low_cells += 1
+            else:
+                shares = dict(zip(share_rows["qualifier"], share_rows["value"].astype(float)))
+                other = sum(v for q, v in shares.items() if q not in modes and not math.isnan(v))
+                if other > bound:
+                    raise ValueError(f"MB03 group {dimension}={value}: other modes hold {other:.2f} pp (bound {bound})")
+                if any(math.isnan(shares.get(m, math.nan)) for m in modes):
+                    raise ValueError(f"MB03 group {dimension}={value}: a shown mode has no share")
+                cell["shares"] = {**{m: round(shares[m], percent) for m in modes}, "other": round(other, percent)}
+                for figure in figures:
+                    frame = _group_rows(stage, figure, "", dimension)
+                    frame = frame[frame["group_value"] == value]
+                    if len(frame) != 1 or pd.isna(frame["value"].iloc[0]):
+                        raise ValueError(f"{figure} group {dimension}={value}: expected one value, got {len(frame)}")
+                    cell["figures"][figure] = round(float(frame["value"].iloc[0]), decimals[figure])
+                rows.extend({"group_dimension": dimension, "group_value": value, "indicator_id": "MB03",
+                             "qualifier": m, "value": v} for m, v in cell["shares"].items())
+                rows.extend({"group_dimension": dimension, "group_value": value, "indicator_id": f, "qualifier": "",
+                             "value": v} for f, v in cell["figures"].items())
+            values.append(cell)
+        dimensions.append({"id": dimension, "values": values})
+    LOGGER.info("[atlas] groups: %d dimensions, %d cells, %d low_sample cells shown without a value",
+                len(dimensions), sum(len(d["values"]) for d in dimensions), low_cells)
+    page = {"id": "groups", "register": "outward", "modes": modes, "figures": figures, "decimals": decimals,
+            "dimensions": dimensions, "whole": whole, "low_cells": low_cells,
+            "headline": whole["figures"][figures[0]]}
+    return page, pd.DataFrame(rows, columns=["group_dimension", "group_value", "indicator_id", "qualifier", "value"])
 
 
 CAR_PAGE_SERIES = [("MB03", mode) for mode in ("car", "car_passenger", "pt", "bicycle", "walk")] + \
                   [("MB04", mode) for mode in ("car", "car_passenger", "pt", "bicycle", "walk")] + \
-                  [("MB17", ""), ("MB10", "")]
+                  [("MB17", ""), ("MB10", ""), ("MB12", ""), ("MB11", "")]
+#: Series shown as a percentage (every other series is a plain number in the decimals of its class spec).
+PERCENT_SERIES_PREFIXES = ("MB03", "MB04", "MB10", "MB11", "US05", "CI11", "CI12")
+
+
+def series_format(key: str, spec: dict) -> dict:
+    """How the script formats a series: percent or number, in the display decimals of its class spec."""
+    return {"kind": "percent" if key.split(":")[0] in PERCENT_SERIES_PREFIXES else "number",
+            "decimals": spec["decimals"]}
 
 
 def car_page(stage, views, gemeinden) -> tuple:
     ids = [g["id"] for g in gemeinden]
-    maps, rs7, study, rows = {}, {}, {}, []
+    maps, rs7, study, formats, rows = {}, {}, {}, {}, []
     for indicator_id, qualifier in CAR_PAGE_SERIES:
         key = f"{indicator_id}:{qualifier}" if qualifier else indicator_id
         spec = views["classes"][key]
-        maps[key] = map_block(stage, ids, indicator_id, qualifier, spec)
-        rs7[key] = _rs7_values(stage, indicator_id, qualifier, spec["decimals"])
-        study[key] = round(stage.value(indicator_id, qualifier), spec["decimals"])
-        rows.extend({"series": key, "zone_system": "gemeinde", "zone_id": z, "value": v}
-                    for z, v in maps[key]["values"].items())
-        rows.extend({"series": key, "zone_system": "regiostar7", "zone_id": z, "value": v} for z, v in rs7[key].items())
-        rows.append({"series": key, "zone_system": "study_area", "zone_id": "study_area", "value": study[key]})
+        series = indicator_series(stage, ids, key, spec)
+        maps[key], rs7[key], study[key] = series["map"], series["rs7"], series["study"]
+        formats[key] = series_format(key, spec)
+        rows.extend(series_rows(key, series))
     page = {"id": "car", "register": "outward", "headline": study["MB03:car"], "maps": maps, "rs7": rs7,
-            "study": study, "series": [k for k in maps]}
+            "study": study, "formats": formats, "series": [k for k in maps]}
     return page, pd.DataFrame(rows)
 
 
@@ -285,9 +459,17 @@ def network_page(stage, views, links: pd.DataFrame, projector, sample_size: floa
             raise ValueError(f"TS01 {vehicle}: road classes sum to {sum(grouped.values())}, total is {total}")
         ts01[vehicle] = {"total": round(total), "groups": {g: round(grouped.get(g, 0.0)) for g in [*net["road_groups"], "other"]}}
     other_classes = sorted(set(highway[group == "other"]))
+    # TS03 passes MATSim's TrafficAnalysis through; its road-type column holds the classes it knows (catalogue G04),
+    # which the page names, so a single class is never read as a breakdown.
+    ts03_classes = sorted({q.split("/", 1)[1] for q in stage.long.loc[stage.long["indicator_id"] == "TS03", "qualifier"]
+                           if "/" in q and q.split("/", 1)[1] != "all"})
+    ts03 = {"congestion_index": round(stage.value("TS03", "congestion_index/all"), views["decimals"]["TS03_index"]),
+            "speed_kmh": round(stage.value("TS03", "avg_speed_kmh/all"), views["decimals"]["TS03_speed"]),
+            "road_types": ts03_classes,
+            "decimals": {"index": views["decimals"]["TS03_index"], "speed": views["decimals"]["TS03_speed"]}}
     page = {"id": "network", "register": "outward", "headline": ts01["car"]["total"], "layers": layers,
             "counts": counts, "ts01": ts01, "groups": [*net["road_groups"], "other"], "other_classes": other_classes,
-            "sample_size": sample_size, "day_end": day_end}
+            "sample_size": sample_size, "day_end": day_end, "ts03": ts03}
     table = pd.DataFrame([{"vehicle": v, "road_group": g, "vehicle_km": km} for v, block in ts01.items()
                           for g, km in block["groups"].items()])
     return page, table
@@ -330,8 +512,16 @@ def form_page(stage, views, gemeinden) -> tuple:
                       "log_x": bool((views["classes"].get(x) or {}).get("axis") == "log")})
         rows.extend({"hypothesis_id": hypothesis_id, "zone_id": z, "explanatory": values[x][z], "outcome": values[y][z]}
                     for z in common)
+    # urban-form indicators of their own (no relation names them): map, settlement types and whole area
+    indicators, formats = {}, {}
+    for key in views["form_indicators"]:
+        spec = views["classes"][key]
+        indicators[key] = indicator_series(stage, ids, key, spec)
+        formats[key] = series_format(key, spec)
+        rows.extend({"hypothesis_id": "", **row} for row in series_rows(key, indicators[key]))
     page = {"id": "form", "register": "outward", "relations": shown, "values": values, "labels": labels,
-            "maps": maps, "decimals": decimals_of}
+            "maps": maps, "decimals": decimals_of, "indicators": indicators, "indicator_keys": list(indicators),
+            "formats": formats}
     return page, pd.DataFrame(rows)
 
 

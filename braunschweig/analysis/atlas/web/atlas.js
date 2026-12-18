@@ -8,8 +8,8 @@
   var TOK = A.tokens;
   var SVGNS = 'http://www.w3.org/2000/svg';
   var REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var OUTWARD = ['region', 'travel', 'car', 'day', 'network', 'form'];
-  var PRO = ['run', 'counts'];
+  var OUTWARD = ['region', 'travel', 'groups', 'car', 'day', 'network', 'form', 'climate', 'about'];
+  var PRO = ['run', 'compare', 'counts'];
   var PAGES = {};
   A.pages.forEach(function (p) { PAGES[p.id] = p; });
   var GEM = {};
@@ -67,6 +67,8 @@
     return num(v, 0);
   }
   function signed(v, d) { return (v > 0 ? '+' : v < 0 ? '\u2212' : '\u00b1') + num(Math.abs(v), d); }
+  /* A series value as Python decided it: percent or plain number, in the decimals of its format. */
+  function fmtSeries(f, v) { return f.kind === 'percent' ? pct(v, f.decimals) : num(v, f.decimals); }
 
   // ---------- DOM helpers ----------
   function el(tag, attrs, children) {
@@ -343,6 +345,11 @@
     paperHead(paper, page);
     lead(paper, 'region.lead');
     headline(paper, num(page.headline, 0), page.headline_key);
+    if (page.residents_excluded) {
+      // a known defect of the evaluation: residents with a trip across the border are missing from the count
+      paper.appendChild(el('div', { class: 'caption note', text: tf('region.residents_excluded',
+        { n: page.residents_excluded, all: page.residents_all }) }));
+    }
     var facts = el('div', { class: 'facts reveal-p' });
     page.facts.forEach(function (f) {
       facts.appendChild(el('div', { class: 'fact' }, [
@@ -366,8 +373,8 @@
       paper.appendChild(el('div', { class: 'caption', text: t('region.video_caption') }));
     }
     paper.appendChild(el('div', { class: 'about' }, [
-      el('div', { class: 'label', text: t('region.about_title') }),
-      el('p', { text: t('region.about_1') }), el('p', { text: t('region.about_2') }), el('p', { text: t('region.about_3') })]));
+      el('div', { class: 'label', text: t('region.about_title') }), el('p', { text: t('region.about_2') }),
+      el('button', { type: 'button', class: 'more', onclick: function () { go('about'); }, text: t('region.about_link') })]));
     var map = newMap({ aria: t('region.map_label'), onEmpty: function () { st.sel = null; update(); } });
     var n = choro.labels.length;
     var paths = drawGemeinden(map.data, function (g) {
@@ -409,7 +416,24 @@
     var statsHead = el('div', { class: 'label' });
     paper.appendChild(statsHead);
     paper.appendChild(stats);
+    var pm = page.per_mode;
+    var modeHead = el('div', { class: 'label' });
+    paper.appendChild(modeHead);
+    var modeBox = el('div');
+    paper.appendChild(modeBox);
+    var fixed = Object.keys(pm.fixed_speed).map(function (m) {
+      return t('mode.' + m) + ' ' + num(pm.fixed_speed[m], pm.MB14.decimals) + '\u00a0km/h'; });
+    paper.appendChild(el('div', { class: 'caption', text: tf('travel.per_mode_caption', { other: pm.other_trips }) +
+      (fixed.length ? ' ' + tf('travel.fixed_speed', { list: fixed.join(', ') }) : '') }));
     paper.appendChild(el('div', { class: 'caption', text: t('travel.caption') }));
+    paper.appendChild(blockHead(t('travel.eu_label'), 'model'));
+    var eu = el('div', { class: 'facts three' });
+    page.eu_su1.forEach(function (r) {
+      eu.appendChild(el('div', { class: 'fact' }, [el('div', { class: 'v', text: r.trips === null ? '\u2013' : big(r.trips) }),
+        el('div', { class: 'k', text: t('eu.' + r['class']) })]));
+    });
+    paper.appendChild(eu);
+    paper.appendChild(el('div', { class: 'caption', text: t('travel.eu_caption') }));
     var map = newMap({ aria: t('travel.map_label'), onEmpty: function () { st.type = null; st.gem = null; update(); } });
     var paths = drawGemeinden(map.data, function () { return rampColour(2); }, {
       hover: function () {}, click: function (id) {
@@ -475,12 +499,27 @@
       var zid = st.gem || sel;
       statsHead.textContent = tf('travel.stats_for', { name: st.gem ? GEM[st.gem].name : sel ? t('rs7.' + sel) : t('common.whole_area') });
       clear(stats);
-      ['MB02', 'MB05', 'MB06', 'MB08'].forEach(function (k) {
+      ['MB02', 'MB05', 'MB06', 'MB07', 'MB08', 'MB09'].forEach(function (k) {
         var block = page.stats[k];
         var v = zone === 'study_area' ? block.study_area : block[zone][zid];
-        stats.appendChild(el('div', { class: 'stat' }, [el('div', { class: 'v', text: k === 'MB02' ? pct(v) : num(v, 0) }),
+        stats.appendChild(el('div', { class: 'stat' }, [el('div', { class: 'v',
+          text: k === 'MB02' || k === 'MB09' ? pct(v, block.decimals) : num(v, block.decimals) }),
           el('div', { class: 'k', text: indLabel(k) })]));
       });
+      var zoneName = st.gem ? GEM[st.gem].name : sel ? t('rs7.' + sel) : t('common.whole_area');
+      modeHead.textContent = tf('travel.per_mode_for', { name: zoneName });
+      function perMode(ind) { var b = pm[ind]; return zone === 'study_area' ? b.study_area : b[zone === 'rs7' ? 'rs7' : 'gemeinde'][zid]; }
+      var d13 = perMode('MB13'), d14 = perMode('MB14');
+      clear(modeBox);
+      if (!d13 || !d14) {
+        modeBox.appendChild(el('div', { class: 'caption', text: t('travel.per_mode_none') }));
+      } else {
+        modeBox.appendChild(table([t('travel.col_mode'), t('travel.col_distance'), t('travel.col_speed')], pm.modes.map(function (m) {
+          return { cells: [el('span', {}, [el('span', { class: 'chip', style: { background: modeColour(m) } }), t('mode.' + m)]),
+            num(d13[m], pm.MB13.decimals) + '\u00a0km',
+            num(d14[m], pm.MB14.decimals) + '\u00a0km/h' + (pm.fixed_speed[m] !== undefined ? ' *' : '')] };
+        }), { numeric: [false, true, true] }));
+      }
     }
     update();
   }
@@ -495,7 +534,8 @@
     var head = el('div', { class: 'headline reveal-p' });
     paper.appendChild(head);
     paper.appendChild(segmented([{ id: 'MB03', label: t('car.ind_MB03') }, { id: 'MB04', label: t('car.ind_MB04') },
-      { id: 'MB17', label: t('car.ind_MB17') }, { id: 'MB10', label: t('car.ind_MB10') }], st.ind,
+      { id: 'MB17', label: t('car.ind_MB17') }, { id: 'MB10', label: t('car.ind_MB10') },
+      { id: 'MB12', label: t('car.ind_MB12') }, { id: 'MB11', label: t('car.ind_MB11') }], st.ind,
       function (id) { st.ind = id; render(); }));
     if (st.ind === 'MB03' || st.ind === 'MB04') {
       paper.appendChild(segmented(['car', 'car_passenger', 'pt', 'bicycle', 'walk'].map(function (m) {
@@ -537,12 +577,12 @@
       rsBars.appendChild(row);
     });
     function update(animateLead) {
-      var k = key(), choro = page.maps[k], n = choro.labels.length;
+      var k = key(), choro = page.maps[k], n = choro.labels.length, f = page.formats[k];
       var isShare = st.ind === 'MB03' || st.ind === 'MB04';
       var unit = t('unit.' + k);
       leadBox.textContent = isShare ? tf('car.lead_' + st.ind, { mode: t('mode_long.' + st.mode) }) : t('car.lead_' + st.ind);
       clear(head);
-      append(head, [el('span', { class: 'num', text: isShare || st.ind === 'MB10' ? pct(page.study[k]) : num(page.study[k], 0) }),
+      append(head, [el('span', { class: 'num', text: fmtSeries(f, page.study[k]) }),
         el('span', { class: 'unit', text: tf('car.headline_unit', { unit: unit }) })]);
       legendLabel.textContent = '';
       append(legendLabel, blockHead(tf('car.legend_label', { unit: unit }), 'model'));
@@ -560,7 +600,7 @@
       clear(noDataBox);
       noDataBox.appendChild(noDataLegend(choro.no_value_counts));
       if (hot) {
-        ro.set(gemName(hot, choro.no_value), v === undefined || v === null ? '\u2013' : (isShare || st.ind === 'MB10' ? pct(v, choro.decimals) : num(v, choro.decimals)));
+        ro.set(gemName(hot, choro.no_value), v === undefined || v === null ? '\u2013' : fmtSeries(f, v));
       } else { ro.set(t('common.hover_hint'), ''); }
       clear(rsHead);
       rsHead.appendChild(blockHead(t('car.rs7_label'), 'model'));
@@ -572,8 +612,8 @@
         r.fill.style.background = colour;
         later(function () { r.fill.style.width = (100 * value / maxV) + '%'; }, 20);
         r.mean.style.left = (100 * study / maxV) + '%';
-        r.mean.title = tf('car.mean_title', { value: isShare || st.ind === 'MB10' ? pct(study) : num(study, 0) });
-        r.val.textContent = isShare || st.ind === 'MB10' ? pct(value) : num(value, 0);
+        r.mean.title = tf('car.mean_title', { value: fmtSeries(f, study) });
+        r.val.textContent = fmtSeries(f, value);
         var g = hot ? GEM[hot] : null;
         r.row.classList.toggle('hot', (g && g.rs7 === code) || st.type === code);
         r.row.classList.toggle('dim', !!st.type && st.type !== code);
@@ -763,6 +803,8 @@
       rows[g] = row; bars.appendChild(row);
       later(function () { fill.style.width = (100 * groups[g] / maxV) + '%'; }, 30);
     });
+    paper.appendChild(el('div', { class: 'caption', text: tf('network.ts03', { index: num(page.ts03.congestion_index,
+      page.ts03.decimals.index), speed: num(page.ts03.speed_kmh, page.ts03.decimals.speed), types: page.ts03.road_types.join(', ') }) }));
     paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('network.missing_title') }),
       el('ul', {}, [el('li', { text: t('network.missing_lgv') }), el('li', { text: t('network.missing_bus') }),
         el('li', { text: t('network.missing_hgv') }), el('li', { text: t('network.defect_a2') })])]));
@@ -791,9 +833,18 @@
 
   function pageForm(paper) {
     var page = PAGES.form;
-    var st = state.form || (state.form = { rel: page.relations[0].id, hover: null, sel: null });
+    var st = state.form || (state.form = { view: 'rel', rel: page.relations[0].id, hover: null, sel: null,
+      ind: { key: page.indicator_keys[0], hover: null, sel: null, type: null } });
     var rel = page.relations.filter(function (r) { return r.id === st.rel; })[0];
     paperHead(paper, page);
+    paper.appendChild(segmented([{ id: 'rel', label: t('form.view_rel') }, { id: 'ind', label: t('form.view_ind') }], st.view,
+      function (v) { st.view = v; render(); }));
+    if (st.view === 'ind') {
+      lead(paper, 'form.lead_ind');
+      seriesView(paper, { keys: page.indicator_keys, series: page.indicators, formats: page.formats, st: st.ind,
+        captionKey: 'form.caption_ind', aria: t('form.map_label_ind') });
+      return;
+    }
     lead(paper, 'form.lead');
     paper.appendChild(segmented(page.relations.map(function (r) { return { id: r.id, label: t('rel.' + r.id) }; }), st.rel,
       function (id) { st.rel = id; render(); }));
@@ -860,6 +911,279 @@
     update();
   }
 
+  /* One series selector with its map: headline, histogram legend, no-value legend, readout and the bars by
+     settlement type (the car page pattern for any set of series of the package). cfg: keys, series
+     ({key: {map, rs7, study}}), formats, st (state: key, hover, sel, type), captionKey, aria, headline (default true). */
+  function seriesView(paper, cfg) {
+    var st = cfg.st;
+    if (cfg.keys.indexOf(st.key) < 0) { st.key = cfg.keys[0]; }
+    if (cfg.keys.length > 1) {
+      paper.appendChild(segmented(cfg.keys.map(function (k) { return { id: k, label: indLabel(k) }; }), st.key,
+        function (k) { st.key = k; render(true); }));
+    }
+    var s = cfg.series[st.key], f = cfg.formats[st.key], choro = s.map, n = choro.labels.length;
+    var unit = t('unit.' + st.key);
+    if (cfg.headline !== false) {
+      paper.appendChild(el('div', { class: 'headline reveal-p' }, [el('span', { class: 'num', text: fmtSeries(f, s.study) }),
+        el('span', { class: 'unit', text: tf('common.series_headline', { name: indLabel(st.key), unit: unit }) })]));
+    }
+    paper.appendChild(blockHead(tf('common.legend_label', { unit: unit }), 'model'));
+    var legendBox = el('div');
+    paper.appendChild(legendBox);
+    paper.appendChild(noDataLegend(choro.no_value_counts));
+    var ro = readout();
+    paper.appendChild(ro.node);
+    paper.appendChild(blockHead(t('car.rs7_label'), 'model'));
+    var rsBars = el('div', { class: 'bars' });
+    paper.appendChild(rsBars);
+    if (cfg.captionKey) { paper.appendChild(el('div', { class: 'caption', text: t(cfg.captionKey) })); }
+    var map = newMap({ aria: cfg.aria || '', onEmpty: function () { st.sel = null; st.type = null; update(); } });
+    var paths = drawGemeinden(map.data, function (g) {
+      var c = choro.classes[g.id]; return c === undefined ? TOK.palette.field : classColour(c, n);
+    }, { hover: function (id) { st.hover = id; update(); },
+      click: function (id) { st.sel = st.sel === id ? null : id; st.type = null; update(); } }, choro.no_value);
+    var rows = {};
+    var maxV = Math.max.apply(null, Object.keys(s.rs7).map(function (c) { return s.rs7[c]; }).concat([s.study])) * 1.12;
+    Object.keys(s.rs7).sort().forEach(function (code) {
+      var fill = el('div', { class: 'bar-fill', style: { width: '0%', background: TOK.palette.ink } });
+      var mean = el('div', { class: 'bar-mean', style: { left: (100 * s.study / maxV) + '%' },
+        title: tf('car.mean_title', { value: fmtSeries(f, s.study) }) });
+      var row = operable(el('div', { class: 'bar-row', onclick: function () { st.type = st.type === code ? null : code; st.sel = null; update(); } },
+        [el('span', { class: 'bar-name', text: t('rs7.' + code) }), el('div', { class: 'bar-track' }, [fill, mean]),
+          el('span', { class: 'bar-val', text: fmtSeries(f, s.rs7[code]) })]), t('rs7.' + code));
+      rows[code] = row;
+      rsBars.appendChild(row);
+      later(function () { fill.style.width = (100 * s.rs7[code] / maxV) + '%'; }, 20);
+    });
+    function update() {
+      var hot = st.hover || st.sel;
+      Object.keys(paths).forEach(function (id) {
+        paths[id].classList.toggle('hot', id === hot);
+        paths[id].classList.toggle('dim', !!st.type && GEM[id].rs7 !== st.type);
+      });
+      var v = hot ? choro.values[hot] : null;
+      clear(legendBox);
+      legendBox.appendChild(histogramLegend(choro, unit, v));
+      if (hot) { ro.set(gemName(hot, choro.no_value), v === undefined || v === null ? '\u2013' : fmtSeries(f, v)); }
+      else { ro.set(t('common.hover_hint'), ''); }
+      Object.keys(rows).forEach(function (code) {
+        var g = hot ? GEM[hot] : null;
+        rows[code].classList.toggle('hot', (g && g.rs7 === code) || st.type === code);
+        rows[code].classList.toggle('dim', !!st.type && st.type !== code);
+      });
+    }
+    update();
+  }
+
+  /* A stacked bar of mode shares (percent values made in Python), each segment labelled when wide enough. */
+  function shareStack(shares, modes) {
+    var stack = el('div', { class: 'stack' });
+    modes.forEach(function (m) {
+      var v = shares[m] || 0;
+      var seg = el('div', { class: 's', style: { 'flex-basis': '0%', background: modeColour(m) }, title: t('mode.' + m) + ' ' + pct(v) });
+      stack.appendChild(seg);
+      later(function () { seg.style.flexBasis = v + '%'; seg.textContent = v >= 7 ? num(v, 0) : ''; }, 30);
+    });
+    return stack;
+  }
+
+  function modeLegend(modes) {
+    var legend = el('div', { class: 'legend-modes' });
+    modes.forEach(function (m) {
+      legend.appendChild(el('span', {}, [el('span', { class: 'chip', style: { background: modeColour(m) } }), t('mode.' + m)]));
+    });
+    return legend;
+  }
+
+  function pageGroups(paper) {
+    var page = PAGES.groups;
+    var st = state.groups || (state.groups = { dim: page.dimensions[0].id, fig: page.figures[0], sel: null });
+    paperHead(paper, page);
+    lead(paper, 'groups.lead');
+    headline(paper, num(page.whole.figures[page.figures[0]], page.decimals[page.figures[0]]), 'groups.headline_unit');
+    paper.appendChild(segmented(page.dimensions.map(function (d) { return { id: d.id, label: t('grp_dim.' + d.id) }; }), st.dim,
+      function (id) { st.dim = id; st.sel = null; render(); }));
+    var dim = page.dimensions.filter(function (d) { return d.id === st.dim; })[0];
+    var modes = page.modes.concat(['other']);
+    paper.appendChild(blockHead(t('groups.bars_label'), 'model', modeLegend(page.modes)));
+    var bars = el('div', { class: 'bars reveal-p' });
+    paper.appendChild(bars);
+    var rowNodes = {};
+    function addRow(id, name, shares, low) {
+      var body = low ? el('div', { class: 'stack low', text: t('common.flag_low') }) : shareStack(shares, modes);
+      var row = operable(el('div', { class: 'stack-row', onclick: function () {
+        if (id === '__all') { return; }
+        st.sel = st.sel === id ? null : id; update(); } }, [el('span', { class: 'bar-name', text: name }), body]), name);
+      rowNodes[id] = row;
+      bars.appendChild(row);
+    }
+    addRow('__all', t('common.whole_area'), page.whole.shares, false);
+    dim.values.forEach(function (c) { addRow(c.value, t('grp.' + dim.id + '.' + c.value), c.shares, c.low); });
+    paper.appendChild(el('hr', { class: 'rule' }));
+    paper.appendChild(segmented(page.figures.map(function (k) { return { id: k, label: indLabel(k) }; }), st.fig,
+      function (k) { st.fig = k; render(true); }));
+    var head = [t('groups.col_group')].concat(page.figures.map(function (k) { return indLabel(k); })).concat([t('groups.col_persons')]);
+    var tableRows = [{ cells: [t('common.whole_area')].concat(page.figures.map(function (k) {
+      return num(page.whole.figures[k], page.decimals[k]); })).concat(['']) }];
+    dim.values.forEach(function (c) {
+      tableRows.push({ cls: c.value === st.sel ? 'hot' : null, cells: [t('grp.' + dim.id + '.' + c.value)].concat(page.figures.map(function (k) {
+        return c.low ? '\u2013' : num(c.figures[k], page.decimals[k]); })).concat([c.persons === null ? '\u2013' : num(c.persons, 0)]) });
+    });
+    var numeric = [false].concat(page.figures.map(function () { return true; })).concat([true]);
+    paper.appendChild(table(head, tableRows, { numeric: numeric }));
+    paper.appendChild(el('div', { class: 'caption', text: t('groups.caption_' + dim.id) + ' ' + t('groups.caption') +
+      (page.low_cells ? ' ' + tf('groups.low', { n: page.low_cells }) : '') }));
+    // field: the chosen figure per group value as white bars, the whole area as a dashed line
+    var wrap = document.getElementById('map-wrap');
+    clear(wrap);
+    var W = 600, H = 900, left = 210, right = W - 70, top = 120;
+    var svg = sv('svg', { class: 'field-chart', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet', role: 'img',
+      'aria-label': indLabel(st.fig) });
+    wrap.appendChild(svg);
+    svg.appendChild(sv('text', { x: 40, y: 40, class: 'field-title', text: indLabel(st.fig).toUpperCase() }));
+    svg.appendChild(sv('text', { x: 40, y: 64, text: t('grp_dim.' + dim.id) + ' \u00b7 ' + t('unit.' + st.fig) }));
+    var values = dim.values.filter(function (c) { return !c.low; }).map(function (c) { return c.figures[st.fig]; });
+    var whole = page.whole.figures[st.fig];
+    var maxV = Math.max.apply(null, values.concat([whole])) * 1.08 || 1;
+    var rowH = Math.min(70, (H - top - 60) / dim.values.length);
+    var X = function (v) { return left + v / maxV * (right - left); };
+    var marks = {};
+    dim.values.forEach(function (c, i) {
+      var y = top + i * rowH;
+      var g = sv('g', { class: 'grp' + (c.value === st.sel ? ' hot' : '') });
+      g.appendChild(sv('text', { x: left - 12, y: y + rowH * 0.45 + 5, 'text-anchor': 'end', text: t('grp.' + dim.id + '.' + c.value) }));
+      if (c.low) {
+        g.appendChild(sv('text', { x: left, y: y + rowH * 0.45 + 5, text: t('common.flag_low') }));
+      } else {
+        var bar = sv('rect', { class: 'bar', x: left, y: y + rowH * 0.15, height: rowH * 0.6, width: 0 });
+        g.appendChild(bar);
+        g.appendChild(sv('text', { x: X(c.figures[st.fig]) + 8, y: y + rowH * 0.45 + 5, text: num(c.figures[st.fig], page.decimals[st.fig]) }));
+        later(function () { bar.setAttribute('width', Math.max(0, X(c.figures[st.fig]) - left)); }, 30);
+      }
+      g.addEventListener('click', function () { st.sel = st.sel === c.value ? null : c.value; update(); });
+      operable(g, t('grp.' + dim.id + '.' + c.value));
+      svg.appendChild(g);
+      marks[c.value] = g;
+    });
+    var yEnd = top + dim.values.length * rowH;
+    svg.appendChild(sv('line', { x1: X(whole), x2: X(whole), y1: top - 10, y2: yEnd, 'stroke-dasharray': '5 4' }));
+    svg.appendChild(sv('text', { x: X(whole), y: yEnd + 22, 'text-anchor': 'middle',
+      text: tf('groups.whole_mark', { value: num(whole, page.decimals[st.fig]) }) }));
+    function update() {
+      Object.keys(rowNodes).forEach(function (id) {
+        rowNodes[id].classList.toggle('hot', id === st.sel);
+        rowNodes[id].classList.toggle('dim', !!st.sel && id !== st.sel && id !== '__all');
+      });
+      Object.keys(marks).forEach(function (id) {
+        marks[id].classList.toggle('hot', id === st.sel);
+        marks[id].classList.toggle('dim', !!st.sel && id !== st.sel);
+      });
+    }
+    update();
+  }
+
+  function pageClimate(paper) {
+    var page = PAGES.climate, fl = page.fleet, em = page.emissions;
+    var computed = em.state === 'computed';
+    var st = state.climate || (state.climate = { key: computed ? em.map_series : fl.keys[0], hover: null, sel: null, type: null });
+    paperHead(paper, page);
+    lead(paper, 'climate.lead');
+    if (computed) {
+      var co2 = em.totals.filter(function (r) { return r.id === 'CI01'; })[0];
+      headline(paper, num(co2.value, co2.decimals), 'climate.headline_unit_co2');
+    } else {
+      headline(paper, fmtSeries(fl.formats.CI11, fl.series.CI11.study), 'climate.headline_unit_fleet');
+    }
+    var keys = (computed ? [em.map_series] : []).concat(fl.keys);
+    var series = {}, formats = {};
+    fl.keys.forEach(function (k) { series[k] = fl.series[k]; formats[k] = fl.formats[k]; });
+    if (computed) { series[em.map_series] = em.map; formats[em.map_series] = em.format; }
+    if (computed) {
+      paper.appendChild(el('div', { class: 'box warn' }, [el('div', { class: 'label', text: t('climate.warn_title') }),
+        el('p', { text: t('climate.warn_cordon') })]));
+    }
+    seriesView(paper, { keys: keys, series: series, formats: formats, st: st, captionKey: 'climate.map_caption',
+      aria: t('climate.map_label'), headline: false });
+    paper.appendChild(el('hr', { class: 'rule' }));
+    paper.appendChild(blockHead(t('climate.emissions_label'), 'model'));
+    if (!computed) {
+      paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('climate.pending_title') }),
+        el('p', { text: t(em.reason_key) })]));
+    } else {
+      var facts = el('div', { class: 'facts three' });
+      em.totals.forEach(function (r) {
+        facts.appendChild(el('div', { class: 'fact' }, [el('div', { class: 'v', text: num(r.value, r.decimals) }),
+          el('div', { class: 'k', text: t('climate.fact_' + r.id) + ' \u00b7 ' + t(r.unit_key) }),
+          el('div', { class: 'k soft', text: t('climate.coverage_' + r.coverage) })]));
+      });
+      paper.appendChild(facts);
+      paper.appendChild(table([t('climate.col_pollutant'), t('climate.col_kg_day'), t('climate.col_g_resident'), t('climate.col_territory')],
+        em.pollutants.map(function (p) {
+          return { cells: [t('pollutant.' + p.pollutant), num(p.kg_day, p.decimals.kg), num(p.g_resident_day, p.decimals.g),
+            num(p.territory_kg_day, p.decimals.kg)] };
+        }), { numeric: [false, true, true, true] }));
+      paper.appendChild(el('div', { class: 'caption', text: t('climate.pollutant_caption') + (em.not_reported.length ?
+        ' ' + tf('climate.not_reported', { names: em.not_reported.map(function (p) { return t('pollutant.' + p); }).join(', ') }) : '') }));
+      paper.appendChild(table([t('climate.col_technology'), t('climate.col_mwh_day')], em.by_technology.map(function (r) {
+        return { cells: [r.technology, num(r.mwh_day, r.decimals)] }; }), { numeric: [false, true] }));
+      paper.appendChild(el('div', { class: 'caption', text: tf('climate.method', { method: em.method.computation_method,
+        tables: em.method.hbefa_case.join('; '), territory: num(em.coverage.territory_share_pct, em.coverage.decimals),
+        after: em.coverage.after_24h_share_pct === null ? '\u2013' : num(em.coverage.after_24h_share_pct, em.coverage.decimals) }) }));
+      paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('climate.caveat_title') }), el('ul', {},
+        ['climate.caveat_reference', 'climate.caveat_method', 'climate.caveat_fleet', 'climate.caveat_excluded',
+          'climate.caveat_coldstart', 'climate.caveat_coverage'].map(function (k) { return el('li', { text: t(k) }); }))]));
+    }
+    paper.appendChild(el('hr', { class: 'rule' }));
+    paper.appendChild(blockHead(t('climate.fleet_label'), 'model'));
+    paper.appendChild(el('div', { class: 'caption', text: tf('climate.ci11_split', { bev: pct(fl.ci11_split.bev, fl.formats.CI11.decimals),
+      phev: pct(fl.ci11_split.phev, fl.formats.CI11.decimals) }) }));
+    var m = fl.ci13;
+    var euros = m.euros.filter(function (e) { return m.energies.some(function (x) { return m.matrix[x][e]; }); });
+    paper.appendChild(table([t('climate.col_energy')].concat(euros.map(function (e) { return t('euro.' + e); })).concat([t('climate.col_sum')]),
+      m.energies.map(function (x) {
+        var sum = euros.reduce(function (a, e) { return a + m.matrix[x][e]; }, 0);
+        return { cells: [t('energy.' + x)].concat(euros.map(function (e) { return m.matrix[x][e] ? num(m.matrix[x][e], 0) : '\u2013'; }))
+          .concat([num(sum, 0)]) };
+      }), { numeric: [false].concat(euros.map(function () { return true; })).concat([true]) }));
+    paper.appendChild(el('div', { class: 'caption', text: tf('climate.fleet_caption', { total: m.total }) }));
+  }
+
+  function pageAbout(paper) {
+    var page = PAGES.about, v = page.validation;
+    paperHead(paper, page);
+    lead(paper, 'about.lead');
+    paper.appendChild(el('div', { class: 'about' }, [el('div', { class: 'label', text: t('about.method_label') })].concat(
+      ['about.method_1', 'about.method_2', 'about.method_3', 'about.method_4', 'about.method_5'].map(function (k) {
+        return el('p', { text: t(k) }); }))));
+    var grid = el('div', { class: 'two' });
+    grid.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('about.has_title') }), el('ul', {},
+      ['about.has_1', 'about.has_2', 'about.has_3', 'about.has_4'].map(function (k) { return el('li', { text: t(k) }); }))]));
+    grid.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('about.lacks_title') }), el('ul', {},
+      ['about.lacks_lgv', 'about.lacks_bus', 'about.lacks_hgv', 'about.lacks_pt', 'about.lacks_seed', 'about.lacks_status']
+        .map(function (k) { return el('li', { text: t(k) }); }))]));
+    paper.appendChild(grid);
+    if (page.residents_excluded) {
+      paper.appendChild(el('div', { class: 'caption note', text: tf('about.known_defect', { n: page.residents_excluded }) }));
+    }
+    paper.appendChild(blockHead(t('about.validation_label')));
+    paper.appendChild(el('p', { class: 'lead small-lead', text: tf('about.validation', { total: v.total }) }));
+    paper.appendChild(el('ul', { class: 'roles' }, ['independent', 'partial', 'fit', 'model'].map(function (r) {
+      return el('li', {}, [el('b', { text: num(v.by_role[r], 0) }), ' ' + t('kind.' + r) + ' \u00b7 ' + t('about.role_' + r)]); })));
+    paper.appendChild(el('div', { class: 'caption', text: t('about.validation_note') }));
+    paper.appendChild(blockHead(t('about.sources_label')));
+    paper.appendChild(table([t('about.col_source'), t('about.col_provider'), t('about.col_vintage'), t('about.col_licence')],
+      page.sources.map(function (r) { return { cells: [r.title || r.id, r.provider || '\u2013', r.vintage || '\u2013', r.licence || '\u2013'] }; })));
+    paper.appendChild(el('div', { class: 'caption', text: t('about.sources_caption') }));
+    var pv = page.provenance;
+    paper.appendChild(blockHead(t('about.provenance_label')));
+    paper.appendChild(el('div', { class: 'caption' }, [tf('about.provenance', { run: pv.run_id,
+      bs: (pv.simulation_commits['eqasim-bs'] || '').slice(0, 8), java: (pv.simulation_commits['eqasim-java-bs'] || '').slice(0, 8),
+      indicators: pv.indicator_manifest, builder: pv.builder_commit.slice(0, 12), built: pv.built })]));
+    var map = newMap({ aria: t('about.map_label') });
+    drawGemeinden(map.data, function (g) { return g.residents > 0 ? rampColour(1) : TOK.palette.field; },
+      { hover: function () {}, click: function () {} });
+  }
+
   // ======================================================================================
   // Modeller pages (German only)
   // ======================================================================================
@@ -915,7 +1239,7 @@
   }
 
   function pageRun(paper) {
-    var page = PAGES.run, cmp = page.comparisons, conv = page.convergence;
+    var page = PAGES.run, conv = page.convergence, led = page.ledger, rt = page.runtime, term = page.termination;
     paperHead(paper, page);
     lead(paper, 'pro.run.lead');
     var grid = el('div', { class: 'pro-grid' });
@@ -925,54 +1249,59 @@
     card.appendChild(blockHead(t('pro.run.card_label')));
     card.appendChild(table([t('pro.common.item'), t('pro.common.value')], page.card.map(function (r) {
       return { cells: [t(r.label_key), tf(r.key, r.params)] }; })));
+    card.appendChild(blockHead(t('pro.run.synthesis_label')));
+    card.appendChild(table([t('pro.common.field'), t('pro.common.value')], page.synthesis.fields.map(function (f) {
+      return { cells: [f.name, f.value] }; })));
+    card.appendChild(el('div', { class: 'caption', text: tf('pro.run.synthesis_caption', { file: page.synthesis.file }) }));
     grid.appendChild(card);
     var agents = el('div');
     agents.appendChild(blockHead(t('pro.run.agents_label')));
     agents.appendChild(table([t('pro.common.subpop'), t('pro.common.persons')], Object.keys(page.agents).map(function (k) {
       return { cells: [t('pro.subpop.' + k), num(page.agents[k], 0)] }; }), { numeric: [false, true] }));
-    agents.appendChild(el('div', { class: 'caption', text: tf('pro.run.residents_definitions', {
-      sim: page.agents.residents, indicators: page.residents_indicators }) }));
     agents.appendChild(blockHead(t('pro.run.strategies_label')));
     agents.appendChild(table([t('pro.common.subpop'), t('pro.common.strategy'), t('pro.common.weight')], page.strategies.map(function (s) {
       return { cells: [t('pro.subpop.' + s.subpopulation), t('pro.strategy.' + s.strategy), num(s.weight, 2)] }; }),
       { numeric: [false, false, true] }));
+    agents.appendChild(blockHead(t('pro.run.runtime_label')));
+    var its = rt.iterations;
+    var total = rt.total_min.map(function (v) { return v === null ? 0 : v; });
+    var mobsim = rt.mobsim_min.map(function (v) { return v === null ? 0 : v; });
+    agents.appendChild(lineChart(its, [{ values: mobsim, cls: 'ref' }, { values: total, cls: 'model' }],
+      { ticks: [its[0], Math.round(its[its.length - 1] / 2), its[its.length - 1]], decimals: 0 }));
+    agents.appendChild(el('div', { class: 'caption', text: tf('pro.run.runtime_caption', { median: num(rt.median_min, 1),
+      sum: num(rt.sum_hours, 1), missing: rt.missing }) }));
     grid.appendChild(agents);
-    // ledger
+    // termination indicator per mode against its threshold (stability, not validation)
+    var termBox = el('div', { class: 'wide' });
+    termBox.appendChild(blockHead(t('pro.run.termination_label'), 'model'));
+    termBox.appendChild(table([t('pro.common.mode'), t('pro.run.term_indicator'), t('pro.run.term_criterion'), t('pro.run.term_stable')],
+      term.modes.map(function (r) {
+        return { cells: [t('mode.' + r.mode), pct(r.indicator_pct, 1), r.criterion === null ? '\u2013' : num(r.criterion, 6),
+          r.below_threshold ? t('pro.run.term_yes') : t('pro.run.term_no')] };
+      }), { numeric: [false, true, true, false] }));
+    termBox.appendChild(el('div', { class: 'caption', text: tf('pro.run.termination_caption', { threshold: num(term.threshold, 3),
+      rows: term.rows, mismatched: term.mismatched_labels, label: term.last_label, iteration: term.last_iteration }) }));
+    grid.appendChild(termBox);
+    // definitions ledger: one word, several numbers; each with what it counts
     var ledger = el('div', { class: 'wide' });
     ledger.appendChild(blockHead(t('pro.run.ledger_label'), 'model'));
-    ledger.appendChild(table([t('pro.common.definition'), t('pro.common.car_share')], page.ledger.map(function (r) {
-      return { cells: [t(r.key), pct(r.value, 1)] }; }), { numeric: [false, true] }));
+    var r = led.residents, s = led.stuck;
+    ledger.appendChild(table([t('pro.common.definition'), t('pro.common.value')], [
+      { cells: [t('pro.ledger.residents_sim'), num(r.simulation, 0)] },
+      { cells: [t('pro.ledger.residents_ind'), num(r.indicators, 0)] },
+      { cls: 'defect', cells: [t('pro.ledger.residents_diff'), num(r.excluded, 0)] }], { numeric: [false, true] }));
+    ledger.appendChild(el('div', { class: 'caption defect-note', text: tf('pro.ledger.residents_defect', { n: r.excluded }) }));
+    ledger.appendChild(table([t('pro.common.definition'), t('pro.common.value')], [
+      { cells: [t('pro.ledger.stuck_events'), num(s.events, 0)] },
+      { cells: [t('pro.ledger.stuck_analysis'), num(s.stuck_analysis_last, 0)] },
+      { cls: 'defect', cells: [tf('pro.ledger.stuck_matsim', { mobile: s.matsim_mobile_agents }), num(s.matsim_stuck_row, 0)] }],
+      { numeric: [false, true] }));
+    ledger.appendChild(el('div', { class: 'caption defect-note', text: tf('pro.ledger.stuck_defect', { links: s.links, persons: s.persons }) }));
+    ledger.appendChild(table([t('pro.common.definition'), t('pro.common.car_share')], led.car.map(function (row) {
+      return { cls: row.state === 'defect_scope' ? 'defect' : null,
+        cells: [t(row.key), row.value === null ? t('pro.ledger.missing') : pct(row.value, 1)] }; }), { numeric: [false, true] }));
+    ledger.appendChild(el('div', { class: 'caption', text: t('pro.ledger.car_caption') }));
     grid.appendChild(ledger);
-    // comparisons
-    var plan = el('div');
-    plan.appendChild(blockHead(t('pro.cmp.plan'), cmp.plan.role));
-    plan.appendChild(el('div', { class: 'caption', text: t('pro.run.plan_caption') }));
-    plan.appendChild(table([t('pro.common.metric'), t('pro.common.model'), t('pro.common.reference_srv'), t('pro.common.delta')],
-      cmp.plan.rows.map(function (r) {
-        return { cells: [t('plan.' + r.metric), r.share ? pct(r.model, 1) : num(r.model, 2),
-          r.share ? pct(r.reference, 1) : num(r.reference, 2), devCell(r.delta, r.share ? 1 : 2, r.share ? ' pp' : '')] };
-      }), { numeric: [false, true, true, true] }));
-    grid.appendChild(plan);
-    var dep = el('div');
-    dep.appendChild(blockHead(t('pro.cmp.departures'), cmp.departures.role));
-    dep.appendChild(el('div', { class: 'caption', text: tf('pro.run.departures_caption', { emd: num(cmp.departures.emd, 4) }) }));
-    dep.appendChild(lineChart(cmp.departures.bins.map(function (b) { return b / 4; }), [
-      { values: cmp.departures.reference, cls: 'ref' }, { values: cmp.departures.model, cls: 'model' }], { unit: '%', xlabel: t('pro.common.hour') }));
-    dep.appendChild(el('div', { class: 'small', text: t('pro.run.departures_legend') }));
-    grid.appendChild(dep);
-    [['commute_km', 1, 'km'], ['licence_pct', 1, '%'], ['employment_pct', 1, '%']].forEach(function (spec) {
-      var c = cmp[spec[0]], box = el('div');
-      box.appendChild(blockHead(t('pro.cmp.' + spec[0]), c.role));
-      box.appendChild(el('div', { class: 'caption', text: t('pro.caption.' + spec[0]) }));
-      box.appendChild(obsModelLegend());
-      box.appendChild(kreisDots(c.rows, spec[1], spec[2]));
-      grid.appendChild(box);
-    });
-    var gaps = el('div', { class: 'box' }, [el('div', { class: 'label', text: t('pro.run.gaps_title') }), el('ul', {}, [
-      el('li', { text: t('pro.run.gap_modal_split') }),
-      cmp.commute_mode_empty ? el('li', { text: t('pro.run.gap_commute_mode') }) : null,
-      el('li', { text: t('pro.run.gap_executed') }), el('li', { text: t('pro.run.gap_seeds') })])]);
-    grid.appendChild(gaps);
     // field: convergence in white
     var map = document.getElementById('map-wrap');
     clear(map);
@@ -980,17 +1309,211 @@
     var svg = sv('svg', { class: 'field-chart', viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'xMidYMid meet', role: 'img',
       'aria-label': t('pro.run.convergence_label') });
     map.appendChild(svg);
-    svg.appendChild(sv('text', { x: 40, y: 34, style: { 'font-size': '15px', 'letter-spacing': '.12em' }, text: t('pro.run.convergence_label').toUpperCase() }));
+    svg.appendChild(sv('text', { x: 40, y: 34, class: 'field-title', text: t('pro.run.convergence_label').toUpperCase() }));
     svg.appendChild(sv('text', { x: 40, y: 56, text: t('pro.run.convergence_note') }));
-    var its = conv.iterations;
-    var panels = [{ label: t('pro.run.conv_score'), series: [conv.score], top: 90 },
-      { label: t('pro.run.conv_modes'), series: Object.keys(conv.modes).map(function (m) { return conv.modes[m]; }), names: Object.keys(conv.modes), top: 350 },
-      { label: t('pro.run.conv_stuck'), series: [conv.stuck], top: 640, log: true }];
-    panels.forEach(function (p) { fieldPanel(svg, p, its, W); });
+    var iters = conv.iterations;
+    var panels = [{ label: t('pro.run.conv_score'), series: [conv.score], top: 76, h: 130 },
+      { label: t('pro.run.conv_modes'), series: Object.keys(conv.modes).map(function (m) { return conv.modes[m]; }),
+        names: Object.keys(conv.modes), top: 276, h: 190 },
+      { label: t('pro.run.conv_distance'), series: [conv.trip_km], top: 536, h: 110, decimals: 2 },
+      { label: t('pro.run.conv_stuck'), series: [conv.stuck], top: 716, h: 120, log: true }];
+    panels.forEach(function (p) { fieldPanel(svg, p, iters, W); });
+  }
+
+  function compareGap(item) {
+    return el('div', { class: 'box' }, [el('div', { class: 'label', text: t('pro.compare.gap_title') }),
+      el('p', { text: t('pro.compare.gap_commute_mode') })]);
+  }
+
+  function kreisBlock(item, id, decimals, unit) {
+    var box = el('div');
+    box.appendChild(blockHead(t('pro.cmp.' + id), item.role));
+    box.appendChild(el('div', { class: 'caption', text: t('pro.caption.' + id) }));
+    box.appendChild(obsModelLegend());
+    box.appendChild(kreisDots(item.rows, decimals, unit));
+    if (item.without_reference && item.without_reference.length) {
+      box.appendChild(el('div', { class: 'caption', text: tf('pro.compare.without_reference', {
+        names: item.without_reference.map(function (k) { return t('kreis.' + k); }).join(', ') }) }));
+    }
+    return box;
+  }
+
+  var COMPARE = {
+    plan: function (item) {
+      var box = el('div');
+      box.appendChild(blockHead(t('pro.cmp.plan'), item.role));
+      box.appendChild(el('div', { class: 'caption', text: t('pro.caption.plan') }));
+      box.appendChild(table([t('pro.common.metric'), t('pro.common.model'), t('pro.common.reference_srv'), t('pro.common.delta')],
+        item.rows.map(function (r) {
+          return { cells: [t('plan.' + r.metric), r.share ? pct(r.model, 1) : num(r.model, 2),
+            r.share ? pct(r.reference, 1) : num(r.reference, 2), devCell(r.delta, r.share ? 1 : 2, r.share ? ' pp' : '')] };
+        }), { numeric: [false, true, true, true] }));
+      return box;
+    },
+    departures: function (item) {
+      var box = el('div');
+      box.appendChild(blockHead(t('pro.cmp.departures'), item.role));
+      box.appendChild(el('div', { class: 'caption', text: tf('pro.caption.departures', { emd: num(item.emd, 4) }) }));
+      box.appendChild(lineChart(item.bins.map(function (b) { return b / 4; }), [
+        { values: item.reference, cls: 'ref' }, { values: item.model, cls: 'model' }], { xlabel: t('pro.common.hour') }));
+      box.appendChild(el('div', { class: 'small', text: t('pro.run.departures_legend') }));
+      return box;
+    },
+    work_participation: function (item) {
+      var box = kreisBlock(item, 'work_participation', 1, '%');
+      if (item.region) {
+        box.appendChild(el('div', { class: 'caption', text: tf('pro.compare.region_row', { model: pct(item.region.model, 1),
+          reference: pct(item.region.reference, 1), delta: signed(item.region.delta, 1) + ' pp' }) }));
+      }
+      return box;
+    },
+    commute_km: function (item) { return kreisBlock(item, 'commute_km', 1, 'km'); },
+    licence_pct: function (item) { return kreisBlock(item, 'licence_pct', 1, '%'); },
+    employment_pct: function (item) { return kreisBlock(item, 'employment_pct', 1, '%'); },
+    students: function (item) { return kreisBlock(item, 'students', 1, '%'); },
+    commute_bands: function (item) {
+      var st = state.compare;
+      var box = el('div');
+      box.appendChild(blockHead(t('pro.cmp.commute_bands'), item.role));
+      box.appendChild(segmented(Object.keys(item.kreise).map(function (k) { return { id: k, label: t('kreis.' + k) }; }), st.kreis,
+        function (k) { st.kreis = k; render(true); }));
+      var d = item.kreise[st.kreis] || item.kreise[Object.keys(item.kreise)[0]];
+      var W = 520, rowH = 22, padL = 90, H = item.bands.length * rowH + 10;
+      var maxV = Math.max.apply(null, d.model.concat(d.reference).concat([1]));
+      var svg = sv('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, width: '100%' });
+      item.bands.forEach(function (b, i) {
+        var y = 4 + i * rowH, X = function (v) { return padL + v / maxV * (W - padL - 60); };
+        svg.appendChild(sv('text', { x: 0, y: y + 13, class: 'ink', text: t('pro.band.' + b) }));
+        svg.appendChild(sv('rect', { class: 'mod-bar', x: padL, y: y + 2, height: 8, width: X(d.model[i]) - padL }));
+        svg.appendChild(sv('rect', { class: 'obs-bar', x: padL, y: y + 11, height: 8, width: Math.max(0, X(d.reference[i]) - padL) }));
+        svg.appendChild(sv('text', { x: W - 56, y: y + 13, text: num(d.model[i], 1) + ' / ' + num(d.reference[i], 1) }));
+      });
+      box.appendChild(svg);
+      box.appendChild(el('div', { class: 'caption', text: t('pro.caption.commute_bands') }));
+      return box;
+    },
+    srv_commute: function (item) {
+      var box = el('div');
+      box.appendChild(blockHead(t('pro.cmp.srv_commute'), item.role));
+      var rows = item.rows.map(function (r) {
+        return { cells: [t('kreis.' + r.kreis), num(r.emd, 3), num(r.noise_floor, 3), t('pro.cls.' + r.classification),
+          num(r.n_reference, 0), t('pro.source.' + r.source)] }; });
+      if (item.region) {
+        rows.push({ cells: [t('common.whole_area'), num(item.region.emd, 3), num(item.region.noise_floor, 3),
+          t('pro.cls.' + item.region.classification), num(item.region.n_reference, 0), ''] });
+      }
+      box.appendChild(table([t('pro.counts.district'), 'EMD', t('pro.compare.noise_floor'), t('pro.compare.classification'),
+        t('pro.compare.n_reference'), t('pro.compare.source')], rows, { numeric: [false, true, true, false, true, false] }));
+      box.appendChild(el('div', { class: 'caption', text: tf('pro.caption.srv_commute', { threshold: num(item.emd_threshold, 2),
+        min: item.min_persons, gaps: item.gap_codes.map(function (k) { return t('kreis.' + k); }).join(', ') || '\u2013' }) }));
+      return box;
+    },
+    education_t43: function (item) {
+      var box = el('div', { class: 'wide' });
+      box.appendChild(blockHead(t('pro.cmp.education_t43'), item.role));
+      box.appendChild(table([t('pro.compare.rs7'), t('pro.compare.level'), t('pro.compare.pupils'), t('pro.common.model'),
+        t('pro.common.observed'), t('pro.common.delta')], item.rows.map(function (r) {
+          return { cells: [t('rs7.' + r.rs7), t('pro.level.' + r.level), num(r.pupils, 0), num(r.model, 2),
+            num(r.reference, 2), devCell(r.delta, 2, '')] };
+        }), { numeric: [false, false, true, true, true, true] }));
+      box.appendChild(el('div', { class: 'caption', text: t('pro.caption.education_t43') }));
+      return box;
+    },
+    education_srv: function (item) {
+      var box = el('div');
+      box.appendChild(blockHead(t('pro.cmp.education_srv'), item.role));
+      box.appendChild(table([t('pro.compare.level'), 'EMD', t('pro.compare.noise_floor'), t('pro.compare.classification'),
+        t('pro.compare.n_reference'), t('pro.compare.district_gaps')], item.rows.map(function (r) {
+          return { cells: [t('pro.level.' + r.level), num(r.emd, 3), num(r.noise_floor, 3), t('pro.cls.' + r.classification),
+            num(r.n_reference, 0), r.district_gaps + ' / ' + r.districts] };
+        }), { numeric: [false, true, true, false, true, true] }));
+      box.appendChild(el('div', { class: 'caption', text: t('pro.caption.education_srv') }));
+      return box;
+    },
+    verbindungen: function (item) {
+      var box = el('div');
+      box.appendChild(blockHead(t('pro.cmp.verbindungen'), item.role));
+      box.appendChild(table([t('pro.common.metric'), t('pro.common.value')], item.metrics.map(function (m) {
+        return { cells: [t('pro.vb.' + m.metric), num(m.value, m.decimals)] }; }), { numeric: [false, true] }));
+      box.appendChild(el('div', { class: 'caption', text: t('pro.caption.verbindungen') }));
+      return box;
+    },
+    mode_by_distance: function (item) {
+      var box = el('div');
+      var modes = item.modes.concat(['other']);
+      box.appendChild(blockHead(t('pro.cmp.mode_by_distance'), item.role, modeLegend(item.modes)));
+      var bars = el('div', { class: 'bars' });
+      item.rows.forEach(function (r) {
+        var name = r.high_m === null ? tf('pro.compare.band_open', { lo: num(r.low_m / 1000, 0) }) :
+          tf('pro.compare.band', { lo: num(r.low_m / 1000, 0), hi: num(r.high_m / 1000, 0) });
+        bars.appendChild(el('div', { class: 'stack-row' }, [el('span', { class: 'bar-name', text: name + ' (' + big(r.trips) + ')' }),
+          shareStack(r.shares, modes)]));
+      });
+      box.appendChild(bars);
+      box.appendChild(el('div', { class: 'caption', text: tf('pro.caption.mode_by_distance', { outside: item.outside_trips }) }));
+      return box;
+    },
+    commute_mode: function (item) {
+      if (!item.rows.length) { return compareGap(item); }
+      var box = el('div');
+      box.appendChild(blockHead(t('pro.cmp.commute_mode'), item.role));
+      box.appendChild(table([t('pro.common.mode'), t('pro.common.model'), t('pro.common.observed'), t('pro.common.delta')],
+        item.rows.map(function (r) {
+          return { cells: [t('pro.p12.' + r.mode), pct(r.model, 1), pct(r.reference, 1), devCell(r.delta, 1, ' pp')] }; }),
+        { numeric: [false, true, true, true] }));
+      box.appendChild(el('div', { class: 'caption', text: tf('pro.caption.commute_mode', { manifest: item.manifest }) }));
+      return box;
+    },
+    population: function (item) {
+      var box = el('div', { class: 'wide' });
+      box.appendChild(blockHead(t('pro.cmp.population'), item.role));
+      box.appendChild(table([t('pro.counts.source'), t('pro.counts.control'), t('pro.counts.role'), t('pro.counts.cells'), 'SRMSE',
+        t('pro.counts.mean_abs')], item.rows.map(function (r) {
+          return { cells: [r.source, r.control, t('pro.independence.' + r.independence), num(r.cells, 0), num(r.srmse, 4),
+            num(r.mean_abs_delta_pp, 2) + ' pp'] };
+        }), { numeric: [false, false, false, true, true, true] }));
+      box.appendChild(el('div', { class: 'caption', text: t('pro.counts.population_caption') }));
+      return box;
+    },
+    integerizer: function (item) {
+      var box = el('div');
+      box.appendChild(blockHead(t('pro.cmp.integerizer'), item.role));
+      box.appendChild(table([t('pro.counts.district'), t('pro.compare.mean_abs_error'), t('pro.counts.cells')], item.rows.map(function (r) {
+        return { cells: [t('kreis.' + r.kreis), num(r.mean_abs_error, 1), num(r.cells, 0)] }; }), { numeric: [false, true, true] }));
+      box.appendChild(el('div', { class: 'caption', text: t('pro.caption.integerizer') }));
+      return box;
+    }
+  };
+
+  function pageCompare(paper) {
+    var page = PAGES.compare;
+    var st = state.compare || (state.compare = { kreis: Object.keys(page.items.commute_bands.kreise)[0] });
+    paperHead(paper, page);
+    lead(paper, 'pro.compare.lead');
+    paper.appendChild(el('div', { class: 'caption', text: tf('pro.compare.roles', { fit: page.roles.fit || 0,
+      partial: page.roles.partial || 0, independent: page.roles.independent || 0, model: page.roles.model || 0 }) }));
+    page.groups.forEach(function (g) {
+      paper.appendChild(el('h2', { class: 'group-head', text: t('pro.group.' + g.id) }));
+      var grid = el('div', { class: 'pro-grid' });
+      g.items.forEach(function (id) { grid.appendChild(COMPARE[id](page.items[id])); });
+      paper.appendChild(grid);
+    });
+    paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('pro.run.gaps_title') }), el('ul', {}, [
+      el('li', { text: t('pro.run.gap_modal_split') }), el('li', { text: t('pro.run.gap_executed') }),
+      el('li', { text: t('pro.run.gap_seeds') })])]));
+    // field: the districts; a click picks the district of the commute-band chart
+    var map = newMap({ aria: t('pro.compare.map_label') });
+    A.geo.kreise.forEach(function (k) {
+      var p = sv('path', { class: 'kreis-pick' + (k.id === st.kreis ? ' hot' : ''), d: k.d, 'fill-rule': 'evenodd' });
+      p.appendChild(sv('title', { text: t('kreis.' + k.id) }));
+      p.addEventListener('click', function (e) { e.stopPropagation(); if (page.items.commute_bands.kreise[k.id]) { st.kreis = k.id; render(true); } });
+      operable(p, t('kreis.' + k.id));
+      map.data.appendChild(p);
+    });
   }
 
   function fieldPanel(svg, p, its, W) {
-    var h = 200, left = 60, right = W - 90, top = p.top + 30;
+    var h = p.h || 200, left = 60, right = W - 140, top = p.top + 30;
     var all = [];
     p.series.forEach(function (s) { all = all.concat(s); });
     var f = function (v) { return p.log ? Math.log10(Math.max(v, 1)) : v; };
@@ -1001,8 +1524,9 @@
     svg.appendChild(sv('line', { x1: left, x2: right, y1: top + h, y2: top + h, 'stroke-opacity': 0.5 }));
     svg.appendChild(sv('text', { x: left, y: top + h + 18, text: '0' }));
     svg.appendChild(sv('text', { x: right, y: top + h + 18, 'text-anchor': 'end', text: String(its[its.length - 1]) }));
-    svg.appendChild(sv('text', { x: left - 6, y: top + 8, 'text-anchor': 'end', text: num(p.log ? Math.pow(10, hi) : hi, p.log ? 0 : 1) }));
-    svg.appendChild(sv('text', { x: left - 6, y: top + h, 'text-anchor': 'end', text: num(p.log ? Math.pow(10, lo) : lo, p.log ? 0 : 1) }));
+    var axisDecimals = p.log ? 0 : (p.decimals === undefined ? 1 : p.decimals);
+    svg.appendChild(sv('text', { x: left - 6, y: top + 8, 'text-anchor': 'end', text: num(p.log ? Math.pow(10, hi) : hi, axisDecimals) }));
+    svg.appendChild(sv('text', { x: left - 6, y: top + h, 'text-anchor': 'end', text: num(p.log ? Math.pow(10, lo) : lo, axisDecimals) }));
     var ends = [];
     p.series.forEach(function (s, k) {
       var d = 'M' + s.map(function (v, i) { return X(i).toFixed(1) + ' ' + Y(v).toFixed(1); }).join('L');
@@ -1016,7 +1540,8 @@
         requestAnimationFrame(function () { requestAnimationFrame(function () { path.style.strokeDashoffset = 0; }); });
       }
       var last = s[s.length - 1];
-      ends.push({ y: Y(last) + 4, text: p.names ? t('mode.' + p.names[k]) + ' ' + num(last, 1) : num(last, p.log ? 0 : 2) });
+      ends.push({ y: Y(last) + 4, text: p.names ? t('mode.' + p.names[k]) + ' ' + num(last, 1) :
+        num(last, p.log ? 0 : (p.decimals === undefined ? 2 : p.decimals)) });
     });
     // end labels never overlap: sorted by height and pushed apart by one line
     ends.sort(function (a, b) { return a.y - b.y; });
@@ -1033,11 +1558,11 @@
     var Y = function (v) { return H - padB - v / hi * (H - padB - padT); };
     var svg = sv('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, width: '100%' });
     svg.appendChild(sv('line', { class: 'axis', x1: padL, x2: W - 6, y1: H - padB, y2: H - padB }));
-    [0, 6, 12, 18, 24].forEach(function (h) {
+    (opts.ticks || [0, 6, 12, 18, 24]).forEach(function (h) {
       if (h < x0 || h > x1 + 0.25) { return; }
       svg.appendChild(sv('text', { x: X(h), y: H - 4, 'text-anchor': 'middle', text: String(h) }));
     });
-    svg.appendChild(sv('text', { x: padL - 4, y: padT + 8, 'text-anchor': 'end', text: num(hi, 1) }));
+    svg.appendChild(sv('text', { x: padL - 4, y: padT + 8, 'text-anchor': 'end', text: num(hi, opts.decimals === undefined ? 1 : opts.decimals) }));
     svg.appendChild(sv('text', { x: padL - 4, y: H - padB, 'text-anchor': 'end', text: '0' }));
     series.forEach(function (s) {
       svg.appendChild(sv('path', { class: s.cls, d: 'M' + s.values.map(function (v, i) { return X(xs[i]).toFixed(1) + ' ' + Y(v).toFixed(1); }).join('L') }));
@@ -1046,12 +1571,14 @@
   }
 
   function pageCounts(paper) {
-    var page = PAGES.counts, health = page.health;
-    var st = state.counts || (state.counts = { sel: null });
+    var page = PAGES.counts, health = page.health, cordon = page.cordon;
+    var st = state.counts || (state.counts = { sel: null, layer: 'stations' });
     paperHead(paper, page);
     lead(paper, 'pro.counts.lead', { manifest: page.manifest });
     headline(paper, tf('pro.counts.headline', { pass: page.passes, n: page.n }), 'pro.counts.headline_unit');
-    paper.appendChild(el('div', { class: 'caption', text: t('pro.counts.map_legend') }));
+    paper.appendChild(segmented([{ id: 'stations', label: t('pro.counts.layer_stations') }, { id: 'gates', label: t('pro.counts.layer_gates') }],
+      st.layer, function (id) { st.layer = id; st.sel = null; render(true); }));
+    paper.appendChild(el('div', { class: 'caption', text: t(st.layer === 'stations' ? 'pro.counts.map_legend' : 'pro.counts.gates_legend') }));
     var grid = el('div', { class: 'pro-grid' });
     paper.appendChild(grid);
     var list = el('div', { class: 'wide' });
@@ -1061,10 +1588,9 @@
         devCell(s.relative_pct, 1, ' %'), num(s.sqv, 3), s.passes ? t('pro.counts.rule_met') : '',
         pct(s.count_sv_share, 1) + ' / ' + pct(s.model_sv_share, 1)] };
     });
-    var tbl = table([t('pro.counts.road'), t('pro.counts.station'), t('pro.counts.count'), t('pro.common.model'),
+    list.appendChild(table([t('pro.counts.road'), t('pro.counts.station'), t('pro.counts.count'), t('pro.common.model'),
       t('pro.common.delta'), 'SQV', t('pro.counts.rule'), t('pro.counts.hgv_share')], rows,
-      { numeric: [false, false, true, true, true, true, false, true] });
-    list.appendChild(tbl);
+      { numeric: [false, false, true, true, true, true, false, true] }));
     list.appendChild(el('div', { class: 'caption', text: t('pro.counts.caption') + ' ' +
       tf('pro.counts.without_count', { n: page.without_count.length, names: page.without_count.join(', ') }) }));
     grid.appendChild(list);
@@ -1072,12 +1598,34 @@
       el('li', { text: t('pro.counts.missing_lgv') }), el('li', { text: t('pro.counts.missing_bus') }),
       el('li', { text: t('pro.counts.missing_hgv') }), el('li', { text: t('pro.counts.defect_a2') })])]);
     grid.appendChild(gaps);
+    // cordon: in-commuters per gate, generated to the BA commuter counts (input-derived, a fit)
+    var cb = el('div', { class: 'wide' });
+    cb.appendChild(blockHead(t('pro.counts.cordon_label'), 'fit'));
+    cb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.cordon_summary', { agents: cordon.agents_in, gates: cordon.n_gates,
+      origins: cordon.origins, model: cordon.agents, target: cordon.target, dev: cordon.max_abs_dev,
+      modes: Object.keys(cordon.mode_pct).map(function (m) { return t('mode.' + m) + ' ' + pct(cordon.mode_pct[m], 1); }).join(', '),
+      kinds: Object.keys(cordon.entry_kinds).map(function (k) { return t('pro.entry.' + k) + ' ' + num(cordon.entry_kinds[k], 0); }).join(', ') }) }));
+    cb.appendChild(table([t('pro.counts.gate'), t('pro.counts.inbound'), t('pro.counts.outbound')], cordon.gates.slice(0, cordon.top).map(function (g) {
+      return { cls: g.gate === st.sel ? 'hot' : null, cells: [g.gate, num(g.inbound, 0), num(g.outbound, 0)] }; }), { numeric: [false, true, true] }));
+    if (cordon.n_gates > cordon.top) { cb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.more_gates', { n: cordon.n_gates - cordon.top }) })); }
+    cb.appendChild(el('div', { class: 'caption', text: t('pro.counts.cordon_caption') }));
+    grid.appendChild(cb);
     // health board
     var hb = el('div');
     hb.appendChild(blockHead(t('pro.counts.health_label')));
     hb.appendChild(table([t('pro.common.item'), t('pro.common.count'), t('pro.common.share')], health.stage_counts.map(function (r) {
       return { cells: [t(r.key), num(r.value, 0), pct(r.share_pct, 2)] }; }), { numeric: [false, true, true] }));
     hb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.coverage', { n: health.coverage }) }));
+    var statuses = Object.keys(health.coverage_by_status).filter(function (k) { return health.coverage_by_status[k].length; });
+    hb.appendChild(table([t('pro.counts.status'), t('pro.counts.indicators')], statuses.map(function (k) {
+      return { cells: [t('pro.status.' + k), health.coverage_by_status[k].join(', ')] }; })));
+    if (health.blank_kpis !== null) {
+      hb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.blank_kpis', { n: health.blank_kpis.length,
+        names: health.blank_kpis.join(', ') || '\u2013' }) }));
+    }
+    var skipped = health.suite.skipped.map(function (s) { return s.analysis + ': ' + s.reason; });
+    hb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.suite', { ran: health.suite.ran.length,
+      failed: health.suite.failed.length, skipped: skipped.join('; ') || '\u2013' }) }));
     grid.appendChild(hb);
     var stuck = el('div');
     stuck.appendChild(blockHead(t('pro.counts.stuck_label')));
@@ -1085,6 +1633,14 @@
       health.stuck.map(function (s) {
         return { cells: [t('pro.subpop.' + s.subpopulation), num(s.persons, 0), num(s.stuck, 0), pct(s.share_pct, 3)] }; }),
       { numeric: [false, true, true, true] }));
+    stuck.appendChild(el('div', { class: 'caption', text: tf('pro.counts.stuck_by_mode', { modes: Object.keys(health.stuck_by_mode).map(function (m) {
+      return (m === 'none' ? t('pro.counts.no_mode') : t('mode.' + m)) + ' ' + health.stuck_by_mode[m]; }).join(', ') }) }));
+    stuck.appendChild(el('div', { class: 'caption', text: tf('pro.counts.stuck_by_hour', { hours: Object.keys(health.stuck_by_hour).map(function (h) {
+      return h + ' h: ' + health.stuck_by_hour[h]; }).join(', ') }) }));
+    stuck.appendChild(table([t('pro.counts.link'), t('pro.counts.stuck')], health.stuck_by_link.map(function (l) {
+      return { cells: [l.link === 'unknown' ? t('pro.counts.unknown_link') : l.link, num(l.stuck, 0)] }; }), { numeric: [false, true] }));
+    stuck.appendChild(el('div', { class: 'caption', text: tf('pro.counts.stuck_links', { shown: health.stuck_by_link.length,
+      total: health.stuck_links_total }) }));
     var empties = health.empty;
     stuck.appendChild(blockHead(tf('pro.counts.empty_label', { n: empties.length, checked: health.checked_tables })));
     if (health.missing_folders.length) {
@@ -1093,37 +1649,38 @@
     stuck.appendChild(el('ul', { class: 'small' }, empties.slice(0, 14).map(function (e) {
       return el('li', { text: e.path }); })));
     if (empties.length > 14) { stuck.appendChild(el('div', { class: 'caption', text: tf('pro.counts.more', { n: empties.length - 14 }) })); }
-    var skipped = health.suite.skipped.map(function (s) { return s.analysis + ': ' + s.reason; });
-    stuck.appendChild(el('div', { class: 'caption', text: tf('pro.counts.suite', { ran: health.suite.ran.length,
-      failed: health.suite.failed.length, skipped: skipped.join('; ') || '\u2013' }) }));
     grid.appendChild(stuck);
-    var pop = el('div', { class: 'wide' });
-    pop.appendChild(blockHead(t('pro.counts.population_label')));
-    pop.appendChild(table([t('pro.counts.source'), t('pro.counts.control'), t('pro.counts.role'), t('pro.counts.cells'), 'SRMSE',
-      t('pro.counts.mean_abs')], page.population.map(function (r) {
-        return { cells: [r.source, r.control, t('pro.independence.' + r.independence), num(r.cells, 0), num(r.srmse, 4),
-          num(r.mean_abs_delta_pp, 2) + ' pp'] };
-      }), { numeric: [false, false, false, true, true, true] }));
-    pop.appendChild(el('div', { class: 'caption', text: t('pro.counts.population_caption') }));
-    grid.appendChild(pop);
-    // field: stations
-    var map = newMap({ aria: t('pro.counts.map_label'), cities: true, onEmpty: function () { st.sel = null; render(); } });
+    // field: count stations or cordon gates
+    var map = newMap({ aria: t('pro.counts.map_label'), cities: true, onEmpty: function () { st.sel = null; render(true); } });
     drawGemeinden(map.data, function () { return TOK.palette.field; }, { hover: function () {}, click: function () {} });
-    var maxRel = Math.max.apply(null, page.stations.map(function (s) { return Math.abs(s.relative_pct); }));
-    page.stations.forEach(function (s) {
-      var r = 3 + 13 * Math.sqrt(Math.abs(s.relative_pct) / maxRel);
-      var c = sv('circle', { class: 'station ' + (s.relative_pct >= 0 ? 'above' : 'below') + (s.id === st.sel ? ' hot' : ''),
-        cx: s.x, cy: s.y, r: r.toFixed(1) });
-      c.appendChild(sv('title', { text: s.name + ' (' + s.road + '): ' + signed(s.relative_pct, 1) + ' %' }));
-      c.addEventListener('click', function (e) { e.stopPropagation(); st.sel = st.sel === s.id ? null : s.id; render(); });
-      operable(c, s.name + ' (' + s.road + ')');
-      map.marks.appendChild(c);
-    });
+    if (st.layer === 'stations') {
+      var maxRel = Math.max.apply(null, page.stations.map(function (s) { return Math.abs(s.relative_pct); }).concat([1]));
+      page.stations.forEach(function (s) {
+        var r = 3 + 13 * Math.sqrt(Math.abs(s.relative_pct) / maxRel);
+        var c = sv('circle', { class: 'station ' + (s.relative_pct >= 0 ? 'above' : 'below') + (s.id === st.sel ? ' hot' : ''),
+          cx: s.x, cy: s.y, r: r.toFixed(1) });
+        c.appendChild(sv('title', { text: s.name + ' (' + s.road + '): ' + signed(s.relative_pct, 1) + ' %' }));
+        c.addEventListener('click', function (e) { e.stopPropagation(); st.sel = st.sel === s.id ? null : s.id; render(true); });
+        operable(c, s.name + ' (' + s.road + ')');
+        map.marks.appendChild(c);
+      });
+    } else {
+      var maxIn = Math.max.apply(null, cordon.gates.map(function (g) { return g.inbound; }).concat([1]));
+      cordon.gates.forEach(function (g) {
+        var side = 4 + 22 * Math.sqrt(g.inbound / maxIn);
+        var q = sv('rect', { class: 'gate' + (g.gate === st.sel ? ' hot' : ''), x: (g.x - side / 2).toFixed(1), y: (g.y - side / 2).toFixed(1),
+          width: side.toFixed(1), height: side.toFixed(1) });
+        q.appendChild(sv('title', { text: g.gate + ': ' + num(g.inbound, 0) + ' / ' + num(g.outbound, 0) }));
+        q.addEventListener('click', function (e) { e.stopPropagation(); st.sel = st.sel === g.gate ? null : g.gate; render(true); });
+        operable(q, g.gate);
+        map.marks.appendChild(q);
+      });
+    }
   }
 
   // ---------- routing ----------
-  var RENDER = { region: pageRegion, travel: pageTravel, car: pageCar, day: pageDay, network: pageNetwork, form: pageForm,
-    run: pageRun, counts: pageCounts };
+  var RENDER = { region: pageRegion, travel: pageTravel, groups: pageGroups, car: pageCar, day: pageDay, network: pageNetwork,
+    form: pageForm, climate: pageClimate, about: pageAbout, run: pageRun, compare: pageCompare, counts: pageCounts };
 
   function render(keepScroll) {
     clearTimers();
@@ -1163,8 +1720,9 @@
     if (parts[1] === 'en' || /[?&]lang=en/.test(location.search)) { state.lang = 'en'; }
     state.page = PAGES[parts[0]] ? parts[0] : 'region';
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { ['region', 'travel', 'car', 'day', 'network', 'form', 'counts'].forEach(function (k) {
-        if (state[k]) { state[k].sel = null; state[k].gem = null; state[k].type = null; state[k].group = null; } }); render(true); }
+      if (e.key === 'Escape') { ['region', 'travel', 'groups', 'car', 'day', 'network', 'form', 'climate', 'counts'].forEach(function (k) {
+        if (state[k]) { state[k].sel = null; state[k].gem = null; state[k].type = null; state[k].group = null; }
+        if (state[k] && state[k].ind) { state[k].ind.sel = null; state[k].ind.type = null; } }); render(true); }
     });
     render();
   }

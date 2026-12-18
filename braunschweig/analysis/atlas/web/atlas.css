@@ -56,6 +56,17 @@ button { font: inherit; color: inherit; }
 .station.hot { stroke-width: 3; }
 .field-chart line, .field-chart path { fill: none; stroke: var(--onField); }
 .field-chart text { fill: var(--onField); font-size: 12px; }
+.field-chart text.field-title { font-size: 15px; letter-spacing: .12em; }
+.field-chart rect.bar { fill: var(--onField); opacity: .82; transition: width var(--change) var(--ease), opacity var(--change) var(--ease); }
+.field-chart .grp { cursor: pointer; transition: opacity var(--change) var(--ease); }
+.field-chart .grp.hot rect.bar { opacity: 1; }
+.field-chart .grp.dim { opacity: var(--mark-dim-opacity); }
+.kreis-pick { fill: var(--onField); fill-opacity: .08; stroke: var(--onField); stroke-width: 1.2; cursor: pointer;
+  transition: fill-opacity var(--change) var(--ease); }
+.kreis-pick:hover, .kreis-pick:focus-visible { fill-opacity: .22; }
+.kreis-pick.hot { fill-opacity: .45; stroke-width: 2.4; }
+.gate { fill: none; stroke: var(--onField); stroke-width: 1.6; cursor: pointer; }
+.gate.hot { fill: var(--onField); }
 
 /* Reveal on first view: basemap, then data, then labels. */
 .reveal-1, .reveal-2, .reveal-3, .reveal-p { animation: reveal var(--change) var(--ease) both; }
@@ -132,9 +143,21 @@ h1 { margin: 2px 0 0; font-weight: 300; font-size: 42px; line-height: 1; text-tr
 .legend-modes { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
 
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; }
+.facts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fact .k.soft { opacity: .8; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.note { border-left: 2px solid var(--div-above); padding-left: 8px; color: var(--ink); }
+.box.warn { border-color: var(--div-above); }
+.box p { margin: 4px 0 0; }
+.roles { margin: 0; padding-left: 18px; font-size: 13px; }
+.roles li { margin: 2px 0; }
+.small-lead { font-size: 15px; }
+button.more { align-self: flex-start; background: none; border: 1px solid var(--ink); padding: 6px 10px; min-height: 34px;
+  cursor: pointer; font-weight: 500; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; margin-top: 4px; }
+.stack.low { align-items: center; font-size: 12px; color: var(--inkSecondary); border: 1px dashed var(--rule); padding-left: 6px; }
 .fact .v { font-family: var(--font-text); font-weight: 300; font-size: 24px; line-height: 1.1; }
 .fact .k { font-size: 12px; color: var(--inkSecondary); }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .stat .v { font-family: var(--font-text); font-weight: 300; font-size: 22px; transition: opacity var(--change) var(--ease); }
 .stat .k { font-size: 12px; color: var(--inkSecondary); }
 .hourvals { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
@@ -164,6 +187,8 @@ svg.chart .dot.dim { opacity: .15; }
 svg.chart .obs { fill: var(--paper); stroke: var(--inkSecondary); stroke-width: 1.5; }
 svg.chart .mod { fill: var(--ink); }
 svg.chart .late { fill: var(--rule); opacity: .5; }
+svg.chart .mod-bar { fill: var(--ink); }
+svg.chart .obs-bar { fill: var(--paper); stroke: var(--inkSecondary); stroke-width: 1.2; }
 
 /* Modeller pages: denser grid. */
 .pro-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 26px; }
@@ -175,6 +200,10 @@ table.t td { border-bottom: 1px solid var(--rule); padding: 3px 6px 3px 0; verti
 table.t td.n, table.t th.n { text-align: right; }
 table.t tr.hot td { background: var(--rule); }
 table.t tr { cursor: default; }
+table.t tr.defect td { color: var(--div-above); font-weight: 500; }
+.defect-note { border-left: 2px solid var(--div-above); padding-left: 8px; }
+h2.group-head { margin: 10px 0 0; font-weight: 400; font-size: 20px; text-transform: uppercase; letter-spacing: .04em; color: var(--field);
+  border-top: 1px solid var(--ink); padding-top: 8px; }
 .dev-below { color: var(--div-below); font-weight: 500; }
 .dev-above { color: var(--div-above); font-weight: 500; }
 .small { font-size: 12px; }

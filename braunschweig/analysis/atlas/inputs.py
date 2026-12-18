@@ -34,26 +34,23 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-class StageTables:
-    """The outputs of ``braunschweig.indicators.compute`` the page reads (read-only)."""
+CLIMATE_FILES = ("climate_indicators_long.csv", "climate_indicators_report.json")
 
-    def __init__(self, stage_dir: Path):
-        self.stage_dir = Path(stage_dir)
-        missing = [name for name in STAGE_FILES if not (self.stage_dir / name).is_file()]
-        if missing:
-            raise FileNotFoundError(f"indicator stage directory {self.stage_dir} lacks {missing}; run "
-                                    "braunschweig.indicators.compute (a version that writes link_zones.csv.gz)")
-        self.long = pd.read_csv(self.stage_dir / "indicators_long.csv.gz", keep_default_na=False, low_memory=False,
-                                dtype={"zone_id": str, "qualifier": str, "group_value": str, "zone_system": str})
-        for column in ("value", "numerator", "denominator", "n_persons_sample"):
-            self.long[column] = pd.to_numeric(self.long[column], errors="coerce")
-        self.long["low_sample"] = self.long["low_sample"].astype(str).str.lower() == "true"
-        self.report = json.loads((self.stage_dir / "indicators_report.json").read_text(encoding="utf-8"))
-        self.relations = pd.read_csv(self.stage_dir / "indicator_relations_gemeinde.csv", keep_default_na=False)
-        self.link_zones = pd.read_csv(self.stage_dir / "link_zones.csv.gz", dtype=str, keep_default_na=False)
 
-    def files(self) -> dict:
-        return {f"indicator stage/{name}": sha256(self.stage_dir / name) for name in STAGE_FILES}
+def read_long(path: Path) -> pd.DataFrame:
+    """A long table of the indicator stages (same columns), numbers parsed and ``low_sample`` as bool."""
+    long = pd.read_csv(path, keep_default_na=False, low_memory=False,
+                       dtype={"zone_id": str, "qualifier": str, "group_value": str, "zone_system": str})
+    for column in ("value", "numerator", "denominator", "n_persons_sample"):
+        long[column] = pd.to_numeric(long[column], errors="coerce")
+    long["low_sample"] = long["low_sample"].astype(str).str.lower() == "true"
+    return long
+
+
+class LongTable:
+    """Row access to one long table (``self.long``); the readers below fill it."""
+
+    long: pd.DataFrame
 
     def rows(self, indicator_id: str, qualifier: str = "", zone_system: str = "study_area") -> pd.DataFrame:
         """Group-``all`` rows of one indicator and qualifier in one zone system, ``unassigned`` left out."""
@@ -80,6 +77,61 @@ class StageTables:
         low = sorted(rows.loc[rows["low_sample"], "zone_id"])
         reliable = rows[~rows["low_sample"] & rows["value"].notna()]
         return dict(zip(reliable["zone_id"], reliable["value"].astype(float))), low
+
+
+class StageTables(LongTable):
+    """The outputs of ``braunschweig.indicators.compute`` the page reads (read-only)."""
+
+    def __init__(self, stage_dir: Path):
+        self.stage_dir = Path(stage_dir)
+        missing = [name for name in STAGE_FILES if not (self.stage_dir / name).is_file()]
+        if missing:
+            raise FileNotFoundError(f"indicator stage directory {self.stage_dir} lacks {missing}; run "
+                                    "braunschweig.indicators.compute (a version that writes link_zones.csv.gz)")
+        self.long = read_long(self.stage_dir / "indicators_long.csv.gz")
+        self.report = json.loads((self.stage_dir / "indicators_report.json").read_text(encoding="utf-8"))
+        self.relations = pd.read_csv(self.stage_dir / "indicator_relations_gemeinde.csv", keep_default_na=False)
+        self.link_zones = pd.read_csv(self.stage_dir / "link_zones.csv.gz", dtype=str, keep_default_na=False)
+
+    def files(self) -> dict:
+        return {f"indicator stage/{name}": sha256(self.stage_dir / name) for name in STAGE_FILES}
+
+
+class ClimateTables(LongTable):
+    """The outputs of ``braunschweig.indicators.climate`` (climate long table and report; read-only)."""
+
+    def __init__(self, stage_dir: Path):
+        self.stage_dir = Path(stage_dir)
+        missing = [name for name in CLIMATE_FILES if not (self.stage_dir / name).is_file()]
+        if missing:
+            raise FileNotFoundError(f"climate stage directory {self.stage_dir} lacks {missing}; run "
+                                    "braunschweig.indicators.climate on the emission outputs of this run")
+        self.long = read_long(self.stage_dir / "climate_indicators_long.csv")
+        self.report = json.loads((self.stage_dir / "climate_indicators_report.json").read_text(encoding="utf-8"))
+
+    def files(self) -> dict:
+        return {f"climate stage/{name}": sha256(self.stage_dir / name) for name in CLIMATE_FILES}
+
+
+def read_mid_rerun(folder: Path, archive_dir: Path) -> dict:
+    """The rerun of ``run_mid_validation`` with the simulated trips: its all-trip mode shares and the work-trip
+    comparison with MiD P12_1. It must have read THIS archive (``output_dir`` of its report) and a simulated trip
+    table (``eqasim_trips_path``); otherwise it is refused."""
+    folder = Path(folder)
+    report_path = folder / "report.json"
+    if not report_path.is_file():
+        raise FileNotFoundError(f"{report_path} not found: --mid-rerun-dir must be the --analysis-out of the rerun")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if Path(report.get("output_dir", "")).resolve() != Path(archive_dir).resolve():
+        raise ValueError(f"the MiD rerun read {report.get('output_dir')}, not the archive {archive_dir}")
+    if not report.get("eqasim_trips_path"):
+        raise ValueError(f"{report_path} names no eqasim_trips_path: the rerun ran without --sim-cache")
+    commute = []
+    for row in report.get("mode_share_commute_vs_p12_1") or []:
+        commute.append({"mode": str(row["mode"]), "model": round(float(row["synthetic_pct"]), 1),
+                        "reference": round(float(row["mid_pct"]), 1), "delta": round(float(row["delta_pp"]), 1)})
+    return {"mode_share_pct": report.get("mode_share_pct") or {}, "commute_vs_p12_1": commute,
+            "eqasim_trips_path": report["eqasim_trips_path"], "report_sha256": sha256(report_path)}
 
 
 def check_archive_identity(report: dict, output_path: Path) -> dict:

@@ -1,41 +1,47 @@
-"""Data of the two modeller pages (German only): "run and demand" and "network and defects".
+"""Data of the modeller pages "run" and "network and data quality" (German only).
 
-Sources are run outputs of the archive (convergence tables, the analysis suite's validation outputs,
-the stuck-agent summary), the indicator stage report and committed validation artifacts with a run
-manifest (the BASt count comparison). Every comparison carries its ROLE as its own output states it:
-``model`` (no reference), ``fit`` (the model was built or calibrated on the reference, agreement
-is expected), ``partial`` (a stage reads the reference only in part, e.g. blended with another source)
-or ``independent`` (no stage reads the reference). Deviations are shown as numbers; no
-pass/fail mark is drawn unless the rule is committed (the BASt rule of #693 is pre-registered in its
-run manifest). Convergence is labelled stability, never validation.
+Sources are run outputs of the archive (config, convergence and runtime tables, the stuck-agent outputs, the
+SimWrapper export, the cordon analysis), the indicator stage report and committed validation artifacts with a
+run manifest (the BASt count comparison). The comparisons with surveys are on the page "comparisons"
+(``compare.py``). Convergence is labelled stability, never validation.
+
+The definitions ledger (:func:`ledger`) sets the numbers one run reports for the same word next to each
+other, each with its definition, and checks every definition it states against the files: a statement that
+no longer holds stops the build instead of being printed.
 """
 from __future__ import annotations
 
+import csv
 import json
 import logging
+import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pandas as pd
 
-from braunschweig.analysis import spatial as _spatial
 from braunschweig.analysis.atlas import inputs as _inputs
+from braunschweig.indicators import archive_tables as _tables
 
 LOGGER = logging.getLogger(__name__)
 
-#: Plan-structure metrics of the SrV comparison shown on the page (segment ``all``).
-PLAN_METRICS = ("trips_per_person", "mobility_rate", "trips_per_mobile_person", "tours_per_mobile",
-                "participation_work", "participation_education", "participation_shop", "participation_leisure",
-                "purpose_share_work", "purpose_share_education", "purpose_share_shop", "purpose_share_leisure",
-                "purpose_share_other", "purpose_share_escort")
 #: Archive folders scanned for empty (header-only) tables by the health board.
 SCAN_FOLDERS = ("matsim_output/analysis", "analysis", "simwrapper")
+#: Routing modules of a MATSim config (the name changed between MATSim versions).
+_ROUTING_MODULES = ("routing", "planscalcroute")
+_SECONDS_PER_HOUR = 3600.0
+_KMH_PER_MS = 3.6
+#: The MATSim application's stuck table labels its counts with these row names (first column).
+MATSIM_STUCK_ROWS = ("Total mobile Agents", "Stuck Agents")
+#: Tolerance (percentage points) when a ledger row's definition is recomputed from another file.
+_LEDGER_TOLERANCE_PP = 0.01
 
 
 def read_config(path: Path) -> dict:
-    """``{module: {param: value}}`` of a MATSim ``output_config.xml`` plus the replanning strategies."""
+    """``{module: {param: value}}`` of a MATSim ``output_config.xml``, the replanning strategies and the
+    teleported modes with their speed in km/h (``teleportedModeSpeed`` of the routing module)."""
     root = ET.parse(path).getroot()
-    modules, strategies = {}, []
+    modules, strategies, teleported = {}, [], {}
     for module in root.findall("module"):
         name = module.get("name")
         modules[name] = {param.get("name"): param.get("value") for param in module.findall("param")}
@@ -45,7 +51,14 @@ def read_config(path: Path) -> dict:
                     values = {p.get("name"): p.get("value") for p in parameterset.findall("param")}
                     strategies.append({"strategy": values.get("strategyName"), "weight": float(values.get("weight", 0)),
                                        "subpopulation": values.get("subpopulation")})
-    return {"modules": modules, "strategies": strategies}
+        if name in _ROUTING_MODULES:
+            for parameterset in module.findall("parameterset"):
+                if parameterset.get("type") == "teleportedModeParameters":
+                    values = {p.get("name"): p.get("value") for p in parameterset.findall("param")}
+                    speed = values.get("teleportedModeSpeed")
+                    if values.get("mode") and speed not in (None, "null"):
+                        teleported[values["mode"]] = float(speed) * _KMH_PER_MS
+    return {"modules": modules, "strategies": strategies, "teleported_kmh": teleported}
 
 
 def _csv(path: Path, sep: str = ",") -> pd.DataFrame:
@@ -54,7 +67,148 @@ def _csv(path: Path, sep: str = ",") -> pd.DataFrame:
     return pd.read_csv(path, sep=sep)
 
 
-def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, views) -> tuple:
+def _json(path: Path) -> dict:
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} is missing from the run archive")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def synthesis_meta(archive: Path) -> dict:
+    """The fields of the synthesis' ``*_meta.json`` in the archive root, as written (exactly one file)."""
+    files = sorted(Path(archive).glob("*_meta.json"))
+    if len(files) != 1:
+        raise ValueError(f"expected one *_meta.json in {archive}, found {[f.name for f in files]}")
+    meta = json.loads(files[0].read_text(encoding="utf-8"))
+    return {"file": files[0].name, "fields": [{"name": k, "value": str(v)} for k, v in meta.items()]}
+
+
+def runtime_per_iteration(stopwatch: pd.DataFrame) -> dict:
+    """Minutes per iteration (whole iteration and mobsim) from ``stopwatch.csv``.
+
+    The file repeats the column name ``iteration``: pandas reads the first as the iteration number and the
+    last (``iteration.1``) as the duration of the whole iteration (HH:MM:SS); ``mobsim`` is the mobsim
+    duration. An iteration without a duration is counted, not dropped silently."""
+    total = pd.to_timedelta(stopwatch.iloc[:, -1], errors="coerce").dt.total_seconds() / 60.0
+    mobsim = (pd.to_timedelta(stopwatch["mobsim"], errors="coerce").dt.total_seconds() / 60.0
+              if "mobsim" in stopwatch.columns else pd.Series([math.nan] * len(stopwatch)))
+    missing = int(total.isna().sum())
+    if missing:
+        LOGGER.warning("[atlas] stopwatch.csv: %d of %d iterations have no duration", missing, len(total))
+    return {"iterations": stopwatch.iloc[:, 0].astype(int).tolist(),
+            "total_min": [None if math.isnan(v) else round(v, 1) for v in total],
+            "mobsim_min": [None if math.isnan(v) else round(v, 1) for v in mobsim],
+            "missing": missing, "median_min": round(float(total.median()), 1), "sum_hours": round(float(total.sum()) / 60.0, 1)}
+
+
+def termination_by_mode(termination: pd.DataFrame, scores: pd.DataFrame, threshold: float) -> dict:
+    """Last indicator and criterion value per tracked mode, the criterion against the threshold (stability), and
+    the rows whose iteration label differs from the iteration of the same row in ``scorestats.csv`` (#772)."""
+    modes = [c.split(":", 2)[2] for c in termination.columns if c.startswith("indicator:mode_share:")]
+    last = termination.iloc[-1]
+    per_mode = []
+    for mode in modes:
+        criterion = last.get(f"criterion:mode_share:{mode}")
+        criterion = None if criterion is None or pd.isna(criterion) else float(criterion)
+        per_mode.append({"mode": mode, "indicator_pct": round(float(last[f"indicator:mode_share:{mode}"]) * 100, 1),
+                         "criterion": None if criterion is None else round(criterion, 6),
+                         "below_threshold": criterion is not None and criterion < threshold})
+    labels, iterations = termination["iteration"].astype(int).tolist(), scores["iteration"].astype(int).tolist()
+    mismatched = sum(1 for a, b in zip(labels, iterations) if a != b) + abs(len(labels) - len(iterations))
+    if mismatched:
+        LOGGER.warning("[atlas] eqasim_termination.csv: %d rows carry another iteration label than scorestats.csv",
+                       mismatched)
+    return {"modes": per_mode, "threshold": threshold, "rows": len(labels), "mismatched_labels": mismatched,
+            "last_label": labels[-1], "last_iteration": iterations[-1]}
+
+
+def residents_ledger(matsim: Path, stage, stuck_summary: dict) -> dict:
+    """The two resident counts of one run, recomputed from ``output_persons``.
+
+    ``simulation``: persons without a subpopulation (the synthetic residents; ``stuck_summary.json`` counts
+    them so). ``indicators``: those with ``isOutside`` false as well (``braunschweig.indicators.groups.
+    resident_mask``). eqasim's PopulationCutter sets ``isOutside`` true for every person whose cut plan holds an
+    ``outside`` activity, i.e. residents with a trip across the area border; the indicator stage leaves them
+    out of every per-resident figure (a defect of its resident definition, reported on the run page)."""
+    persons = pd.read_csv(matsim / _tables.PERSONS_FILE, sep=";", usecols=["person", "subpopulation", "isOutside"],
+                          dtype=str, keep_default_na=False)
+    no_subpopulation = persons["subpopulation"].str.strip() == ""
+    inside = persons["isOutside"].str.lower() == "false"
+    simulation, indicators = int(no_subpopulation.sum()), int((no_subpopulation & inside).sum())
+    stated = int(stuck_summary["by_subpopulation"]["residents"]["n_persons"])
+    if stated != simulation:
+        raise ValueError(f"stuck_summary.json counts {stated} residents, output_persons holds {simulation} persons "
+                         "without a subpopulation: the residents definition of the ledger no longer holds")
+    if int(stage.report["counts"]["residents"]) != indicators:
+        raise ValueError(f"the indicator stage counts {stage.report['counts']['residents']} residents, output_persons "
+                         f"holds {indicators} without a subpopulation and with isOutside false")
+    LOGGER.info("[atlas] residents: %d without a subpopulation, %d of them with isOutside false (indicator stage); "
+                "%d residents with a trip across the area border are left out of the per-resident indicators",
+                simulation, indicators, simulation - indicators)
+    return {"simulation": simulation, "indicators": indicators, "excluded": simulation - indicators}
+
+
+def _matsim_stuck_table(path: Path) -> dict:
+    """The rows of the MATSim application's ``stuck_agents.csv`` (label, value, icon; no header)."""
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} is missing from the run archive")
+    with open(path, encoding="utf-8") as handle:
+        rows = {row[0]: row[1] for row in csv.reader(handle) if len(row) >= 2}
+    missing = [name for name in MATSIM_STUCK_ROWS if name not in rows]
+    if missing:
+        raise ValueError(f"{path} lacks the rows {missing}")
+    return {name: int(float(rows[name])) for name in MATSIM_STUCK_ROWS}
+
+
+def stuck_ledger(archive: Path, stuck_summary: dict, stuck_analysis: pd.DataFrame) -> dict:
+    """The stuck counts of one run with what each counts, recomputed from the analysis suite's event table.
+
+    ``events``: stuckAndAbort events of the final iteration (one per agent; ``stuck_summary.json`` and the last
+    row of ``stuck_analysis.csv``). ``matsim``: the "Stuck Agents" row of the MATSim application's
+    ``stuck_agents.csv``, which StuckAgentAnalysis fills with the number of DISTINCT LINKS of those events
+    (``allStuckLinks.keySet().size()``; events without a link count as one link ``unknown``), not agents."""
+    events = pd.read_csv(archive / "analysis" / "stuck" / "stuck_agents.csv", sep=";", dtype={"link": str})
+    n_events, n_persons = len(events), int(events["person"].nunique())
+    links = int(events["link"].fillna("unknown").astype(str).nunique())
+    matsim = _matsim_stuck_table(archive / "matsim_output" / "analysis" / "population" / "stuck_agents.csv")
+    if int(stuck_summary["n_stuck"]) != n_events:
+        raise ValueError(f"stuck_summary.json counts {stuck_summary['n_stuck']} stuck events, its table {n_events}")
+    if matsim["Stuck Agents"] != links:
+        raise ValueError(f"MATSim's stuck_agents.csv reports {matsim['Stuck Agents']}, the stuck events lie on {links} "
+                         "distinct links: the ledger's reading of that number no longer holds")
+    last = int(stuck_analysis["count"].iloc[-1])
+    return {"events": n_events, "persons": n_persons, "links": links, "matsim_stuck_row": matsim["Stuck Agents"],
+            "matsim_mobile_agents": matsim["Total mobile Agents"], "stuck_analysis_last": last}
+
+
+def car_share_ledger(archive: Path, stage, modestats: pd.DataFrame, termination: pd.DataFrame,
+                     mid_rerun: dict | None) -> list:
+    """The car-driver shares the same run reports, each with its scope (rounded once to one decimal)."""
+    last = modestats.iloc[-1]
+    rows = [{"key": "pro.ledger.mb03", "value": round(stage.value("MB03", "car"), 1), "state": "defect_scope"},
+            {"key": "pro.ledger.modestats", "value": round(float(last["car"]) * 100, 1), "state": "ok"}]
+    final = archive / "simwrapper" / "mode_share_final.csv"
+    if final.is_file():
+        table = pd.read_csv(final)
+        value = float(table.loc[table["mode"] == "car", "share_pct"].iloc[0])
+        expected = 100.0 * float(last["car"]) / (1.0 - float(last.get("outside", 0.0)))
+        if abs(value - expected) > _LEDGER_TOLERANCE_PP + 0.005:
+            raise ValueError(f"simwrapper/mode_share_final.csv car {value} is not modestats without outside "
+                             f"({expected:.3f}): the ledger's definition no longer holds")
+        rows.append({"key": "pro.ledger.simwrapper", "value": round(value, 1), "state": "ok"})
+    else:
+        rows.append({"key": "pro.ledger.simwrapper", "value": None, "state": "missing"})
+    rows.append({"key": "pro.ledger.termination",
+                 "value": round(float(termination["indicator:mode_share:car"].iloc[-1]) * 100, 1), "state": "ok"})
+    if mid_rerun and mid_rerun.get("mode_share_pct"):
+        rows.append({"key": "pro.ledger.mid_rerun", "value": round(float(mid_rerun["mode_share_pct"]["car"]), 1),
+                     "state": "ok"})
+    else:
+        rows.append({"key": "pro.ledger.mid_rerun", "value": None, "state": "missing"})
+    return rows
+
+
+def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, views, mid_rerun: dict | None = None,
+             residents: dict | None = None) -> tuple:
     matsim = archive / "matsim_output"
     config = read_config(matsim / "output_config.xml")
     modules = config["modules"]
@@ -63,10 +217,9 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
     stuck = _csv(matsim / "stuck_analysis.csv", ";")
     stopwatch = _csv(matsim / "stopwatch.csv", ";")
     termination = _csv(matsim / "eqasim_termination.csv", ";")
-    stuck_summary = json.loads((archive / "analysis" / "stuck" / "stuck_summary.json").read_text(encoding="utf-8"))
-    # stopwatch.csv repeats the column name "iteration": the first is the iteration number, the last the
-    # duration of the whole iteration (HH:MM:SS).
-    iteration_seconds = pd.to_timedelta(stopwatch.iloc[:, -1].dropna()).dt.total_seconds()
+    distances = _csv(matsim / "traveldistancestats.csv", ";")
+    stuck_summary = _json(archive / "analysis" / "stuck" / "stuck_summary.json")
+    runtime = runtime_per_iteration(stopwatch)
     last_iteration = int(scores["iteration"].max())
     agents = {name: int(block["n_persons"]) for name, block in stuck_summary["by_subpopulation"].items()}
     termination_module = modules["eqasim:termination"]
@@ -85,8 +238,6 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
                                                    "smoothing": termination_module.get("smoothing")}},
         {"key": "pro.card.pt_engine", "params": {"flag": modules["eqasim"].get("useScheduleBasedTransport")}},
         {"key": "pro.card.day_end", "params": {"value": modules["qsim"].get("endTime", "")}},
-        {"key": "pro.card.runtime", "params": {"median": round(iteration_seconds.median() / 60),
-                                               "last": round(iteration_seconds.iloc[-1] / 60)}},
         {"key": "pro.card.crs", "params": {"value": modules["global"].get("coordinateSystem", "")}},
     ]
     for row in card:
@@ -96,106 +247,36 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
     missing_modes = [m for m in views["modes"] if m not in modestats.columns]
     if missing_modes:
         raise ValueError(f"modestats.csv has no column for the shown modes {missing_modes}")
+    distance_column = next((c for c in distances.columns if "Trip distance" in c), None)
+    if distance_column is None:
+        raise ValueError(f"traveldistancestats.csv has no trip-distance column: {list(distances.columns)}")
     shown_modes = list(views["modes"])
     convergence = {
         "iterations": scores["iteration"].astype(int).tolist(),
         "score": [round(v, 2) for v in scores["avg_executed"].astype(float)],  # shown with 2 decimals
         "modes": {m: [round(v * 100, 1) for v in modestats[m].astype(float)] for m in shown_modes},  # % with 1 decimal
         "stuck": stuck["count"].astype(int).tolist(),
-        "termination_rows": int(len(termination)),
-        "termination_last_label": int(termination["iteration"].iloc[-1]),
+        "trip_km": [round(v / 1000.0, 2) for v in distances[distance_column].astype(float)],
     }
+    threshold = float(termination_module.get("threshold"))
     page = {"id": "run", "register": "pro", "card": card, "agents": agents, "strategies": strategies,
             "residents_indicators": int(stage.report["counts"]["residents"]),
-            "convergence": convergence, "comparisons": comparisons(archive, views),
-            "ledger": ledger(stage, modestats, termination)}
+            "synthesis": synthesis_meta(archive), "runtime": runtime, "convergence": convergence,
+            "termination": termination_by_mode(termination, scores, threshold),
+            "ledger": {"residents": residents or residents_ledger(matsim, stage, stuck_summary),
+                       "stuck": stuck_ledger(archive, stuck_summary, stuck),
+                       "car": car_share_ledger(archive, stage, modestats, termination, mid_rerun)}}
     table = pd.DataFrame({"iteration": convergence["iterations"], "avg_executed_score": convergence["score"],
-                          "stuck": convergence["stuck"], **{f"share_{m}_pct": v for m, v in convergence["modes"].items()}})
+                          "stuck": convergence["stuck"], "mean_trip_km": convergence["trip_km"],
+                          **{f"share_{m}_pct": v for m, v in convergence["modes"].items()}})
+    runtime_table = pd.DataFrame({"iteration": runtime["iterations"], "iteration_minutes": runtime["total_min"],
+                                  "mobsim_minutes": runtime["mobsim_min"]})
+    table = table.merge(runtime_table, on="iteration", how="left")
     return page, table
 
 
-def comparisons(archive: Path, views) -> dict:
-    """The validation outputs of the analysis suite in the archive, each with its role."""
-    analysis = archive / "analysis"
-    headline = _csv(analysis / "plan_structure_vs_srv" / "headline.csv")
-    headline = headline[(headline["segment"] == "all") & headline["metric"].isin(PLAN_METRICS)]
-    missing = sorted(set(PLAN_METRICS) - set(headline["metric"]))
-    if missing or headline["metric"].duplicated().any():
-        raise ValueError(f"plan_structure_vs_srv/headline.csv: metrics missing {missing} or duplicated in segment all")
-    plan = [_plan_row(r.metric, float(r.model), float(r.srv), float(r.delta_pp)) for r in headline.itertuples()]
-    order = {metric: index for index, metric in enumerate(PLAN_METRICS)}
-    plan.sort(key=lambda row: order[row["metric"]])
-    departures = _csv(analysis / "departure_time_vs_srv" / "comparison.csv")
-    departures = departures[(departures["segment"] == "all") & (departures["purpose"] == "all")
-                            & (departures["position"] == "all")].sort_values("bin_15min")
-    emd = _csv(analysis / "departure_time_vs_srv" / "emd.csv")
-    emd_all = emd[(emd["segment"] == "all") & (emd["purpose"] == "all") & (emd["position"] == "all")]
-    if len(emd_all) != 1 or departures.empty:
-        raise ValueError("departure_time_vs_srv: expected one EMD row and a profile for segment/purpose/position all")
-    by_kreis = {}
-    for name, file, model_column, reference_column, delta_column in (
-            ("commute_km", "commute_mean_vs_p13.csv", "mean_synthetic_km", "mean_mid_km", "delta_km"),
-            ("licence_pct", "license_vs_p17_1.csv", "synthetic_pct", "mid_pct", "delta_pp"),
-            ("employment_pct", "employment_vs_p9.csv", "synthetic_pct", "mid_pct", "delta_pp")):
-        frame = _csv(analysis / "mid_validation" / file, ",")
-        frame["ars5"] = frame["ars5"].astype(str).str.zfill(5)
-        unknown = sorted(set(frame["ars5"]) - set(_spatial.ZGB8))
-        if unknown:
-            raise ValueError(f"mid_validation/{file}: rows {unknown} are not districts of the study area")
-        # the deviation as the validation output wrote it, not recomputed on the page
-        by_kreis[name] = [{"kreis": r.ars5, "model": round(float(getattr(r, model_column)), 1),
-                           "reference": round(float(getattr(r, reference_column)), 1),
-                           "delta": round(float(getattr(r, delta_column)), 1)}
-                          for r in frame.itertuples()]
-    report = json.loads((analysis / "mid_validation" / "report.json").read_text(encoding="utf-8"))
-    return {
-        # No stage reads the SrV plan-structure table, but the day-absence draw of the synthesis targets SrV
-        # absence rates, and mobility rate, trips per person and participation depend on it: conservatively
-        # a calibration target (ADR-0271 D6).
-        "plan": {"rows": plan, "role": "fit", "reference": "SrV 2023 (srv2023_plan_structure_reference.csv)",
-                 "model_side": "synthesis_plans"},
-        "departures": {"bins": departures["bin_15min"].astype(int).tolist(),
-                       "model": [round(v * 100, 3) for v in departures["share_model"]],
-                       "reference": [round(v * 100, 3) for v in departures["share_srv_derounded"]],
-                       "emd": round(float(emd_all["emd_vs_derounded"].iloc[0]), 4),
-                       "role": "fit", "model_side": "synthesis_plans"},
-        "commute_km": {"rows": by_kreis["commute_km"], "role": "fit", "reference": "MiD 2023 P13",
-                       "model_side": "synthesis_plans"},
-        "licence_pct": {"rows": by_kreis["licence_pct"], "role": "fit", "reference": "MiD 2023 P17.1",
-                        "model_side": "synthetic_population"},
-        # popsim steers employment per district with a blended MiD P9 x SrV target (kreis_attribute_control);
-        # the population validation records it as partially independent: so is the label here
-        "employment_pct": {"rows": by_kreis["employment_pct"], "role": "partial", "reference": "MiD 2023 P9",
-                           "model_side": "synthetic_population"},
-        "commute_mode_empty": not report.get("mode_share_commute_vs_p12_1"),
-    }
-
-
-#: Plan metrics that are shares (shown in percent with one decimal, deviation in percentage points).
-def _is_share(metric: str) -> bool:
-    return metric == "mobility_rate" or metric.startswith(("participation_", "purpose_share_", "share_"))
-
-
-def _plan_row(metric: str, model: float, reference: float, delta: float) -> dict:
-    """One plan-structure row rounded once, to exactly what the page shows."""
-    if _is_share(metric):
-        return {"metric": metric, "share": True, "model": round(model * 100, 1), "reference": round(reference * 100, 1),
-                "delta": round(delta, 1)}
-    return {"metric": metric, "share": False, "model": round(model, 2), "reference": round(reference, 2),
-            "delta": round(delta, 2)}
-
-
-def ledger(stage, modestats: pd.DataFrame, termination: pd.DataFrame) -> list:
-    """One quantity, several definitions: the car shares the same run reports, each with its scope."""
-    return [
-        {"key": "pro.ledger.mb03", "value": round(stage.value("MB03", "car"), 1)},
-        {"key": "pro.ledger.modestats", "value": round(float(modestats["car"].iloc[-1]) * 100, 1)},
-        {"key": "pro.ledger.termination", "value": round(float(termination["indicator:mode_share:car"].iloc[-1]) * 100, 1)},
-    ]
-
-
-def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, stage, archive: Path) -> tuple:
-    """BASt comparison of the committed count manifest, the health board and the population fit."""
+def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, stage, archive: Path, views) -> tuple:
+    """BASt comparison of the committed count manifest, the cordon gates and the health board."""
     artifact = next((a for a in count_manifest.get("artifacts", []) if a.endswith(f"verdict_{run_id}.csv")), None)
     if artifact is None:
         raise ValueError(f"run manifest {count_manifest['id']} has no verdict artifact for {run_id}")
@@ -218,12 +299,35 @@ def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, s
     page = {"id": "counts", "register": "pro", "manifest": count_manifest["id"], "stations": rows,
             "passes": sum(1 for row in rows if row["passes"]), "n": len(rows),
             "without_count": [f"{r.DZ_Name} ({int(r.DZ_Nr)})" for r in without_count.itertuples()],
-            "health": health(stage, archive), "population": population_fit(archive)}
+            "cordon": cordon(archive, projector, views["pro"]["cordon_top_gates"]),
+            "health": health(stage, archive, views["pro"]["stuck_top_links"])}
     return page, pd.DataFrame(rows)
 
 
-def health(stage, archive: Path) -> dict:
-    """Defect finder: empty tables, stuck agents, departures after midnight, fallbacks the stage reports."""
+def cordon(archive: Path, projector, top: int) -> dict:
+    """In-commuter cordon: agents entering per gate, entry kinds and modes, and the agents per origin against
+    the target drawn from the BA commuter counts (input-derived: the agents are generated to these counts)."""
+    folder = archive / "analysis" / "cordon"
+    gates = _csv(folder / "gate_volumes.csv")
+    entries = _csv(folder / "gates.csv")
+    validation = _csv(folder / "commuter_validation.csv")
+    gates = gates.sort_values("inbound", ascending=False)
+    shown = []
+    for r in gates.itertuples():
+        x, y = projector.xy(float(r.gate_x), float(r.gate_y))
+        shown.append({"gate": r.gate_id, "inbound": int(r.inbound), "outbound": int(r.outbound), "x": x, "y": y})
+    inbound = entries[entries["direction"] == "ein"]
+    total = int(inbound["n"].sum())
+    by_mode = {m: round(100.0 * float(n) / total, 1) for m, n in inbound.groupby("mode")["n"].sum().items()} if total else {}
+    by_kind = {k: int(n) for k, n in inbound.groupby("entry_kind")["n"].sum().items()}
+    return {"gates": shown, "top": top, "n_gates": len(shown), "agents_in": total, "mode_pct": by_mode,
+            "entry_kinds": by_kind, "origins": int(len(validation)),
+            "agents": int(validation["n"].sum()), "target": int(validation["n_target"].sum()),
+            "max_abs_dev": int(validation["abs_dev"].abs().max()) if len(validation) else 0}
+
+
+def health(stage, archive: Path, top_links: int) -> dict:
+    """Defect finder: empty tables, blank KPI cells, stuck agents (by mode, hour, link), stage counts, coverage."""
     # Header-only tables and missing folders are two findings, kept and counted apart.
     empty, missing_folders, checked = [], [], 0
     for folder in SCAN_FOLDERS:
@@ -235,11 +339,22 @@ def health(stage, archive: Path) -> dict:
             checked += 1
             if len(_inputs.head_lines(path)) < 2:
                 empty.append({"path": path.relative_to(archive).as_posix(), "state": "header_only"})
-    stuck_summary = json.loads((archive / "analysis" / "stuck" / "stuck_summary.json").read_text(encoding="utf-8"))
+    stuck_summary = _json(archive / "analysis" / "stuck" / "stuck_summary.json")
     stuck = [{"subpopulation": name, "persons": block["n_persons"], "stuck": block["n_stuck"],
               "share_pct": round(block["share_stuck"] * 100, 3), "by_mode": block["by_mode"]}
              for name, block in stuck_summary["by_subpopulation"].items()]
-    suite = json.loads((archive / "analysis" / "analysis_suite_summary.json").read_text(encoding="utf-8"))
+    events = pd.read_csv(archive / "analysis" / "stuck" / "stuck_agents.csv", sep=";", dtype={"link": str})
+    hours = (events["time"].astype(float) // _SECONDS_PER_HOUR).astype(int)
+    by_hour = {int(h): int(n) for h, n in hours.value_counts().sort_index().items()}
+    links = events["link"].fillna("unknown").value_counts()
+    by_link = [{"link": str(link), "stuck": int(n)} for link, n in links.head(top_links).items()]
+    by_mode = {str(m): int(n) for m, n in events["leg_mode"].fillna("none").value_counts().items()}
+    suite = _json(archive / "analysis" / "analysis_suite_summary.json")
+    kpis = archive / "simwrapper" / "overview_kpis.csv"
+    blank_kpis = None
+    if kpis.is_file():
+        table = pd.read_csv(kpis)
+        blank_kpis = [str(m) for m, v in zip(table["metric"], table["value"]) if pd.isna(v)]
     counts = stage.report["counts"]
     stage_counts = [
         {"key": "pro.health.homes_activities", "value": counts["homes_from_activities"],
@@ -257,18 +372,10 @@ def health(stage, archive: Path) -> dict:
     ]
     for row in stage_counts:
         row["share_pct"] = round(100.0 * row["value"] / row["of"], 2) if row["of"] else 0.0
+    coverage = stage.report["coverage"]
+    by_status = {status: list(ids) for status, ids in (coverage.get("by_status") or {}).items()}
     return {"checked_tables": checked, "empty": empty, "missing_folders": missing_folders, "stuck": stuck,
+            "stuck_by_hour": by_hour, "stuck_by_link": by_link, "stuck_links_total": int(len(links)),
+            "stuck_by_mode": by_mode, "blank_kpis": blank_kpis,
             "suite": {"ran": suite.get("ran", []), "skipped": suite.get("skipped", []), "failed": suite.get("failed", [])},
-            "stage_counts": stage_counts, "coverage": len(stage.report["coverage"].get("produced", []))}
-
-
-def population_fit(archive: Path) -> list:
-    """Control fit of PopulationSim and of the population validation (SRMSE, mean absolute deviation)."""
-    rows = []
-    for source, folder in (("PopulationSim", "popsim_validation"), ("Population", "population_validation")):
-        frame = _csv(archive / "analysis" / folder / "quality_summary.csv")
-        for r in frame.itertuples():
-            rows.append({"source": source, "control": r.control, "family": r.family, "independence": r.independence,
-                         "cells": int(r.n_cells), "srmse": round(float(r.srmse), 4),
-                         "mean_abs_delta_pp": round(float(r.mean_abs_delta_pp), 2)})
-    return rows
+            "stage_counts": stage_counts, "coverage": len(coverage.get("produced", [])), "coverage_by_status": by_status}

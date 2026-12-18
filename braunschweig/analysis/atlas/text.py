@@ -56,7 +56,8 @@ def keys_in_package(node) -> set:
     found = set()
     if isinstance(node, dict):
         for name, value in node.items():
-            if (name == "key" or name.endswith("_key")) and isinstance(value, str):
+            # data dicts may be keyed by numbers (e.g. hours); only string field names can be text-key fields
+            if isinstance(name, str) and (name == "key" or name.endswith("_key")) and isinstance(value, str):
                 found.add(value)
             else:
                 found |= keys_in_package(value)

@@ -63,5 +63,26 @@ def validate(views: dict) -> None:
     day = views.get("day") or {}
     if not 0 <= day.get("first_hour", -1) < day.get("last_hour", -1):
         errors.append("day: need 0 <= first_hour < last_hour")
+    groups = views.get("groups") or {}
+    if not groups.get("figures") or not groups.get("dimensions"):
+        errors.append("groups: need figures and dimensions")
+    for dimension, values in (groups.get("dimensions") or {}).items():
+        if not values or len(set(map(str, values))) != len(values):
+            errors.append(f"groups {dimension}: values must be a non-empty list without repeats")
+    if not views.get("eu_su1_classes"):
+        errors.append("eu_su1_classes: list the MB16 classes in display order")
+    classes = views.get("classes") or {}
+    for key in views.get("form_indicators") or []:
+        if key not in classes:
+            errors.append(f"form_indicators {key}: no class breaks under classes")
+    climate = views.get("climate") or {}
+    if not all(climate.get(k) for k in ("energy_classes", "euro_classes", "decimals", "expected_air")):
+        errors.append("climate: need energy_classes, euro_classes, decimals and expected_air")
+    if not (views.get("about") or {}).get("data_sources"):
+        errors.append("about: list the data sources (Data Registry ids)")
+    for key in ("stuck_top_links", "cordon_top_gates"):
+        value = (views.get("pro") or {}).get(key)
+        if not isinstance(value, int) or value < 1:
+            errors.append(f"pro {key} must be a positive integer")
     if errors:
         raise ValueError("views.yml is invalid:\n  " + "\n  ".join(errors))

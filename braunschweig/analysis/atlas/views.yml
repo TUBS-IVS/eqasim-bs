@@ -48,6 +48,18 @@ classes:
   "MB04:walk":     {breaks: [2, 3, 4, 5], decimals: 0, histogram_bin: 0.5}
   "MB17":          {breaks: [15, 20, 25, 30], decimals: 0, histogram_bin: 1}
   "MB10":          {breaks: [3, 6, 10, 15], decimals: 0, histogram_bin: 1}
+  "MB11":          {breaks: [10, 13, 16, 19], decimals: 0, histogram_bin: 1}
+  "MB12":          {breaks: [1.15, 1.18, 1.21, 1.24], decimals: 2, histogram_bin: 0.01}
+  "US02":          {breaks: [10, 30, 100, 300], decimals: 0, histogram_bin: null, axis: log}
+  "US03":          {breaks: [30, 100, 300, 1000], decimals: 0, histogram_bin: null, axis: log}
+  "US05":          {breaks: [40, 55, 70, 85], decimals: 0, histogram_bin: 5}
+  "US08:shop":     {breaks: [300, 500, 1000, 2000], decimals: 0, histogram_bin: null}
+  "US08:education": {breaks: [500, 750, 1000, 2000], decimals: 0, histogram_bin: null}
+  "US10":          {breaks: [15, 25, 40, 80], decimals: 0, histogram_bin: null}
+  "CI11":          {breaks: [3, 4, 5, 6], decimals: 1, histogram_bin: 0.5}
+  "CI12":          {breaks: [16, 18, 20, 22], decimals: 0, histogram_bin: 1}
+  # territorial CO2 (HBEFA CO2_rep) per km2 and working day by municipality (0.005 to 7.8 t on prod100_cold_20261205)
+  "CI14:CO2_rep/per_km2": {breaks: [0.2, 0.5, 1, 2], decimals: 2, histogram_bin: null}
 
 # Display decimals of single values (headline numbers and chart labels). Outward percentages are
 # whole percent.
@@ -56,10 +68,61 @@ decimals:
   MB01: 1
   MB05: 0
   MB06: 0
+  MB07: 0
   MB08: 0
+  MB09: 0
+  MB13: 1
+  MB14: 1
   MB17: 0
   US01: 0
   ratio: 2
+  TS03_index: 2
+  TS03_speed: 0
+
+# "How the region travels": the per-mode table (MB13 mean trip distance, MB14 mean speed) shows these modes; a
+# trip of any other main mode (outside, truck, other) is counted under the table, never dropped silently. The
+# EU UMI SU.1 classes of MB16 in display order; a class of the stage not listed here stops the build.
+eu_su1_classes: [walking, cycling, individual_motorised, public_transport, other, unknown_leaves_model]
+
+# "Who travels how" (study-area cells of the long table by person group): the mode shares of MB03 and these
+# per-resident figures per group value. Values in display order; a group value of the stage not listed here, or
+# a listed value without a row, stops the build (no silent drop). low_sample cells are shown without a value
+# and counted.
+groups:
+  figures: [MB01, MB05, MB17]
+  dimensions:
+    income_quintile: [q1, q2, q3, q4, q5]
+    age_band: ["0-17", "18-29", "30-64", "65+"]
+    sex: [f, m]
+    employed: ["true", "false"]
+    car_availability: [none, some, all]
+    pt_subscription: [never_pt, single_ticket, multi_ride_ticket, weekly_monthly_no_subscription,
+                      monthly_or_annual_subscription, deutschlandticket, job_or_semester_ticket, other_ticket]
+
+# "Urban form and travel": urban-form indicators shown as maps of their own (beside the relations below).
+form_indicators: ["US02", "US03", "US05", "US08:shop", "US08:education", "US10"]
+
+# "About the model": the data sources listed, by Data Registry id (docs/registry/data/<id>.yml; title,
+# provider, vintage and licence are read from the record, a missing record stops the build).
+about:
+  data_sources: [vg250_ew, zensus2022_grid_cells, zensus2022_age_sex_size, mid2023_reference_tables,
+                 srv2023_reference_tables, ba_pendleratlas, verbindungen, kba_fleet_derived, osm_niedersachsen,
+                 gtfs_feed, regiostar, atkis_landuse, bast_permanent_counts_2024, hbefa_emission_factors]
+
+# "Climate and air": the fleet matrix of CI13 (energy class x Euro class, in this order; a class of the stage not
+# listed here stops the build) and the display decimals of the emission figures of the climate stage.
+climate:
+  energy_classes: [petrol_incl_hev, diesel_incl_hev, phev, zev, other]
+  euro_classes: [pre_euro, euro_1_4, euro_5_6c, euro_6d_temp, euro_6d, euro_7, none]
+  # the CI05 components of the catalogue (NOx, PM2.5, PM10) as HBEFA columns; one the climate stage did not report
+  # is named on the page as not yet reported (the reason is in the climate run manifest)
+  expected_air: [NOx, PM2_5, PM2_5_non_exhaust, PM_non_exhaust]
+  decimals: {CI01: 0, CI03: 1, CI04: 0, CI05: 0, CI05_per_resident: 2, CI06: 2, CI14: 0, CI15: 0, share: 1}
+
+# Modeller pages: rows shown before "and n more" (the full lists are in the page CSVs).
+pro:
+  stuck_top_links: 10
+  cordon_top_gates: 12
 
 # "A day in the region" (MB18): the hours drawn (the simulated day runs past midnight; a departure
 # outside these hours stops the build, never dropped) and the radius of the largest circle on the field.
