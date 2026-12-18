@@ -24,9 +24,9 @@ milestone MS2.1 assesses; the report leads with it), **B** explanation (urban st
 the MOB-06 relations), **C** further impacts (noise, air, safety, cost, health), **D** check and
 external reporting counterparts. The block `tiers` of `catalogue.yml` holds each tier's role and
 proposal anchor, the Excel view has the column `Ebene` and the sheet `Ebenen`, and
-`python -m braunschweig.indicators.catalogue` prints the count per tier. 8 of the 12 tier-A entries
+`python -m braunschweig.indicators.catalogue` prints the count per tier. 7 of the 12 tier-A entries
 have no value yet, every emission and energy entry among them (CI01, CI04, CI14, CI15 wait for the HBEFA
-5.1 tables; CI02, CI07, CI16 and TS06 are not built).
+5.1 tables; CI02, CI07 and CI16 are not built).
 
 Model status per indicator: `computed`, `pending_emission_factors` (implemented, needs the HBEFA
 5.1 tables of issue 688), `offline_possible` (post-run computable, not implemented), `needs_external_data`,
@@ -79,9 +79,33 @@ and in `climate_indicators_report.json`:
 - **CI16** (hourly profile), **CI07** (residents' footprint) and the territorial energy by carrier of
   **CI02** are not computed: the time-stamped per-vehicle emission events exist (optional stage
   `braunschweig.emissions.vehicle_link_events`, off by default), but no indicator stage reads them yet
-  and no run on real HBEFA 5.1 tables exists. **TS06** (vehicle-km split into internal, originating or
-  terminating and through traffic, per zone) is a planned entry; its rule for cordon agents is open and
-  its freight reading awaits a check of the extraction polygon.
+  and no run on real HBEFA 5.1 tables exists. **TS06** splits the road vehicle-km, not yet the CO2
+  (issue 833).
+
+## Event-based indicators (TS06, TS04)
+
+`braunschweig.indicators.traffic_events` reads `output_events` once more (the C1 car audit of
+`vehicle_events` keeps its own pass) when `indicators_ts06_enabled` or `indicators_ts04_enabled` is on
+(both default on; off, the long table keeps the content it had without them).
+
+- **TS06** classes every road vehicle trip (one traffic interval of a car or truck, transit vehicles
+  left out) per zone as `internal`, `start_end` or `through`, by where its two ends lie. A trip end
+  next to the cordon activity `outside`, and a freight end the extraction tool trimmed, lies outside
+  every zone; every other end lies in the zone of its link. The report block `ts06` counts trip ends,
+  trips and vehicles per rule, so it shows how much of the split rests on each rule.
+- **Conservation check, not a classification check.** Per zone the three relations add up to the
+  vehicle-km from the events, which the report sets against TS01 (from `output_links`); above
+  `indicators_ts06_max_conservation_difference_share` on the study-area sum the stage raises. A
+  misclassified trip keeps its kilometres, so the check cannot catch it; the classification is tested
+  on a hand-computed toy network (`tests/test_indicators_traffic_events.py`).
+- **TS04** divides passenger-km by the capacity-km offered, per transit mode. Public transport runs in
+  eqasim's schedule-based engine, not as vehicles in the QSim, so the passengers come from its
+  `pt_transit` events (one per ride, with its in-vehicle distance; scaled by 1 / sample size) and the
+  capacity-km from the schedule (route length x seats plus standing room of each departure's vehicle
+  type in `output_transitVehicles`; not scaled: the schedule is complete). The engine has no capacity
+  limit, so a value above 100 % is demand above the places offered. Transit vehicles moving in the
+  QSim stop the stage (that source is not read); without `output_transitVehicles` TS04 is skipped with
+  a warning.
 
 ## Where the MOB-06 gradient check runs
 
