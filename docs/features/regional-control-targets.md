@@ -75,7 +75,7 @@ KREIS controls (household AND, since 2026-07-08, person level). The registry liv
 | `number_of_cars` | household | hard | `number_of_cars` (resolved from `H_ANZAUTO`) | `target2026_number_of_cars_by_kreis.csv` | `braunschweig.population.popsim.number_of_cars_kreis_control` | on |
 | `number_of_bicycles` | household | soft | `number_of_bicycles` (resolved from `anzpedrad`, bicycles INCL. pedelecs) | `target2026_number_of_bicycles_by_kreis.csv` | `braunschweig.population.popsim.number_of_bicycles_kreis_control` | on |
 | `has_ebike` | household | soft | `has_ebike` (0/1, resolved from `H_ANZPED`) | `target2026_has_ebike_by_kreis.csv` | `braunschweig.population.popsim.has_ebike_kreis_control` | on |
-| `trip_class` | person | soft | `trip_class` (int 0..3, resolved from `anzwege1` via `map_trip_class`) | `target2026_trip_class_by_kreis.csv` | `braunschweig.population.popsim.trip_class_kreis_control` | on |
+| `trip_class` | person | hard | `trip_class` (int 0..3, resolved from `anzwege1` via `map_trip_class`) | `target2026_trip_class_by_kreis.csv` | `braunschweig.population.popsim.trip_class_kreis_control` | on |
 
 `economic_status` was switched from the raw MiD H4 CSV (the old
 `mid2023_H4_status_by_kreis.csv` loader) to the blended
@@ -169,14 +169,12 @@ of the 18 age-x-sex 100m band census columns for that Kreis).
    SrV level, per project decision (regional survey = regional behaviour authority), rather
    than correcting to the MiD level. Consumers of MiD-anchored trip statistics (e.g. tour or
    activity-chain analyses seeded from MiD) must be aware totals shift accordingly.
-3. **ASSUMPTION (Wolfsburg, MiD P36.1 odds transfer).** ARS 03103 is not covered by the
-   SrV Braunschweig+RGB survey. Its `trips_0` share is the SrV region total moved by the odds
-   ratio of Wolfsburg's immobile share to that of the MiD region without Wolfsburg (committed
-   `mid2023_P36_1.csv`, persons of known mobility), the rule `has_ebike` uses too (ADR-0205);
-   the three mobile classes keep the SrV region pattern so the row sums to 1. This keeps the
-   SrV LEVEL anchoring while injecting Wolfsburg's MiD-measured relative deviation.
-   ASSUMPTION: the WOB-vs-region immobility odds ratio transfers across survey methods and day
-   universes (MiD P36.1 = all reporting days; SrV = Di-Do).
+3. **ASSUMPTION (Wolfsburg, plain SrV region value).** ARS 03103 is not covered by the
+   SrV Braunschweig+RGB survey. Its row is the SrV region total for all four classes, with no
+   MiD transfer; the evidence and its limit are in
+   [ADR-0269](../decisions/ADR-0269-wolfsburg-substitute-rules-follow-one-decision-order.md)
+   (which amends ADR-0205). ASSUMPTION: Wolfsburg's share of persons without a trip equals
+   the region's.
 
 *Evidence for adding this control.* The 2026-07-08 S2-A proxy gate measured that the four
 STRUCTURAL controls (`economic_status`, `number_of_cars`, `number_of_bicycles`, `has_ebike`)

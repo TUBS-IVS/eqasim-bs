@@ -13,9 +13,10 @@
 #
 # ASSUMPTION (Wolfsburg, SrV region-total convention): 03103 is not covered by
 # SrV. Its work_yes share is the SrV region total (03ZGB) directly -- the
-# convention target2026_has_ebike used until ADR-0205. Unlike the trip_class
-# target, NO MiD-P36 immobility pattern transfer is applied here: that transfer
-# is specific to immobility, not to purpose-participation.
+# convention target2026_has_ebike used until ADR-0205. No MiD transfer is
+# applied here: the MiD regional report prints purpose shares, not participation;
+# for leisure and escort the backtest shows that bridging them does not help,
+# work and education were not tested (ADR-0205, ADR-0269).
 #
 # CONSUMER NOTE: FINAL target - use with kreis_attribute_control prior_n = 0.
 ars5,source,n_effective,work_yes,work_no

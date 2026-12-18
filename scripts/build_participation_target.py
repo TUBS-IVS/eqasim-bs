@@ -22,9 +22,10 @@ Documented decisions (verbatim; also recorded in the written target CSV header):
    DELIBERATE SrV-level anchoring, not a claim that SrV and MiD agree.
 2. ASSUMPTION (Wolfsburg, SrV region-total convention): 03103 is not covered by
    SrV; its <purpose>_yes share is the SrV region total (03ZGB) directly --
-   (target2026_has_ebike used this convention until ADR-0205). Unlike the
-   trip_class target, NO MiD-P36 immobility pattern transfer is applied here:
-   that transfer is specific to immobility, not to purpose-participation.
+   (target2026_has_ebike used this convention until ADR-0205). No MiD transfer
+   is applied: the MiD regional report prints purpose shares, not participation;
+   for leisure and escort the backtest shows that bridging them does not help,
+   work and education were not tested (ADR-0205, ADR-0269).
 
 Output (committed): eqasim-data/data/braunschweig/targets/
 target2026_<purpose>_participation_by_kreis.csv with columns
@@ -62,8 +63,8 @@ PURPOSES = ("work", "leisure", "education", "escort")
 
 # Wolfsburg (kreisfreie Stadt) is not covered by the SrV 2023 Braunschweig+RGB
 # survey; per the documented ASSUMPTION above, its row uses the SrV region total
-# directly (target2026_has_ebike used this convention until ADR-0205; unlike
-# the trip_class target, no MiD pattern transfer is applied for participation).
+# directly (target2026_has_ebike used this convention until ADR-0205; no MiD
+# transfer is applied for participation, ADR-0269).
 # The code is still named because the header text and the Gesamt row refer to it, but the
 # builder no longer USES it to decide which Kreis needs the substitution -- that is read from
 # the source's zero rows (issue #405).
@@ -93,9 +94,10 @@ HEADER_TEMPLATE = """\
 #
 # ASSUMPTION (Wolfsburg, SrV region-total convention): 03103 is not covered by
 # SrV. Its {purpose}_yes share is the SrV region total (03ZGB) directly -- the
-# convention target2026_has_ebike used until ADR-0205. Unlike the trip_class
-# target, NO MiD-P36 immobility pattern transfer is applied here: that transfer
-# is specific to immobility, not to purpose-participation.
+# convention target2026_has_ebike used until ADR-0205. No MiD transfer is
+# applied here: the MiD regional report prints purpose shares, not participation;
+# for leisure and escort the backtest shows that bridging them does not help,
+# work and education were not tested (ADR-0205, ADR-0269).
 #
 # CONSUMER NOTE: FINAL target - use with kreis_attribute_control prior_n = 0.
 """
@@ -188,7 +190,7 @@ def build_participation_target(data: Path, purpose: str) -> pd.DataFrame:
         })
 
     # A Kreis without an own share (today: Wolfsburg) takes the SrV region total directly -- no
-    # MiD pattern transfer; that transfer is specific to trip_class immobility, not participation.
+    # MiD pattern transfer (ADR-0269).
     total_yes = float(total_row[purpose])
     total_n = int(total_row["n_unweighted"])
     for ars5 in empty_codes:
