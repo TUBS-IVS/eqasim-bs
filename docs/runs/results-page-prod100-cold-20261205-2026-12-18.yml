@@ -1,14 +1,15 @@
 id: results-page-prod100-cold-20261205-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: 95c9d792
+  commit: aa1121ab
   branch: feature/i842-results-page
-  notes: 'Builder = commit 95c9d792 (results page v2: twelve pages, ADR-0271 D9 to D13), fetched from a git bundle and
+  notes: 'Builder = commit aa1121ab (results page v2 after the end review and its fix round: twelve pages, ADR-0271 D9 to
+    D13), fetched from a git bundle and
     checked out cleanly in a clone on the run server (felix:~/felix_emissions/i842-results-page/repo; git status
     clean); PROVENANCE.txt of the output names this commit without a -dirty mark. The commit after it changes run
     manifests only, not the builder. The archive, the stage directory and the MiD rerun were only read; the output
     was written to felix:~/felix_emissions/i842-results-page/results_page_v2 and copied to the owner''s machine. The
-    v1 builds (0083c0ab, 0a1a92d8) are superseded.'
+    v1 builds (0083c0ab, 0a1a92d8) and the v2 build from 95c9d792 (before the review fixes) are superseded.'
 configuration:
   notes: 'All display settings at the committed braunschweig/analysis/atlas/views.yml and design/tokens.json of that
     commit. Inputs: indicator stage directory felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
@@ -36,29 +37,35 @@ classification:
 - smoke
 status:
   execution: completed
-  notes: 'Build on 2026-12-18 (PROVENANCE.txt built 2026-12-18T22:11:02+00:00): 3.2 MB page and data plus 29.7 MB
+  notes: 'Build on 2026-12-18 (PROVENANCE.txt built 2026-12-18T22:34:51+00:00): 3.2 MB page and data plus 29.7 MB
     video, 12 pages. Opened locally from the folder with headless Chrome (file://): every page renders in German and
     English without a script error (screenshots of all 12 pages in both languages; the long modeller pages also at
     full height). The build log states the exclusions per map and the ledger''s recomputations ([atlas] lines).
-    Test gate on 95c9d792 on the server: scripts/run_tests.py with tests/test_atlas.py, test_indicators.py,
-    test_analysis_spatial.py and the four test_documentation_* files, 143 passed, clean tree.'
+    Test gate on aa1121ab on the server: scripts/run_tests.py with tests/test_atlas.py, test_indicators.py,
+    test_analysis_spatial.py and the four test_documentation_* files, 144 passed, clean tree.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); page checked in Chrome on Windows.'
 validation:
 - metric: what the page shows against its sources (consistency, not validation)
   reference: none
   result: 'Headline and study-area values equal the long table of the indicator run (e.g. MB03 car 52 %, MB01 3.0,
     TS01 car 24.8 million vehicle-km, MB18 3,120,581 resident trips, TS05 7,250 access nodes, CI11 5.9 %); the count
-    page shows 9 of 38 stations meeting the pre-registered rule, as in its manifest; the comparisons page shows 18
-    comparisons (2 independent, 1 partly independent, 14 calibration targets, 1 model only). Model output of a run
-    not accepted as the status quo; no value on the page is a validation of the model.'
+    page shows 9 of 38 stations meeting the pre-registered rule, as in its manifest; the comparisons page shows 16
+    items (13 calibration targets, 1 partly independent, 1 independent: MiD P12_1, 1 model only); the about page
+    counts 17 comparisons with reference data (those 15 plus BASt, independent, and the cordon, calibration target)
+    and lists the model-only item beside them; the cordon block shows 68,630 realized in-commuter entries at 47 gates
+    next to the BA gravity expectation per gate. Model output of a run not accepted as the status quo; no value on
+    the page is a validation of the model.'
   artifact: 'felix:~/felix_emissions/i842-results-page/results_page_v2/data/package.js (sha256
-    cec53e75a963c9892137285516ff751fb04a30c0a60d6fc4fbf1e371c4470f3f), PROVENANCE.txt (sha256
-    cbf90e918c03d8d2b9f96e7d1b249c9317081c988bb4c040b4bf19092a46b70c)'
-- metric: definitions ledger (each stated definition recomputed by the builder)
+    082c4b592240644283ffece82216add44ff5b2d74f3f3c85b7508c33b821103a), PROVENANCE.txt (sha256
+    627625a0845bd6288b64fbd47d7921b4a78cc93d82504a765786156d01b741b6)'
+- metric: definitions ledger (residents, stuck and the SimWrapper car share recomputed by the builder; the other car
+    shares read in the code, the termination indicator also recounted from the events)
   reference: none
   result: 'Residents: 1,129,483 persons without a subpopulation in output_persons (= stuck_summary.json) against
     1,043,366 with isOutside false as well (= the indicator stage); the 86,117 others are residents whose plan holds
-    an outside activity (eqasim PopulationCutter sets isOutside for them; 86,114 of them have a trip touching an
+    an outside activity (eqasim PopulationCutter sets isOutside for them: bytecode of
+    org/eqasim/core/scenario/cutter/population/PopulationCutter$Worker.class in the run jar
+    braunschweig_100pct_allfeat_popsim_run.jar compares the activity type with outside and puts isOutside; 86,114 of them have a trip touching an
     outside activity, 86,115 have a home district in the synthesis table, 67 % employed against 47 % of all residents): a defect of the
     indicator stage''s resident definition, shown on the page. Stuck: 255 stuckAndAbort events (= 255 persons, =
     stuck_analysis.csv last row) against "Stuck Agents" 139 in matsim_output/analysis/population/stuck_agents.csv,
