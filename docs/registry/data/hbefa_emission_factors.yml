@@ -27,8 +27,8 @@ acquisition:
     repository. Exports in use (reference year 2024, country D, REF D HB51_v3, weighted): hot sub-segment and
     vehcat, 175 urban situations, gradient 0 % (2026-12-10); cold sub-segment and vehcat, 26 patterns
     (2026-12-17); cold and hot at fleet aggregation technology, cold vehcat by trip length (patterns 211-215)
-    (2026-12-18). Sizes and sha256: run manifests emissions-hbefa51-all-pollutants-2026-12-10 and
-    emissions-hbefa51-cold-conversion-2026-12-17.
+    (2026-12-18). Sizes: run manifest emissions-hbefa51-all-pollutants-2026-12-10 (hot); sizes and sha256:
+    run manifest emissions-hbefa51-cold-conversion-2026-12-17 (cold, technology, trip length).
   script: null
 storage:
   expected_path: |
@@ -70,9 +70,9 @@ limitations: |
   HBEFA 5.1 exports do not have the layout the contrib reads (comma-separated, "speaking" column titles,
   renamed pollutants and concepts; measured on two exports of 2026-12-07/08, ADR-0209 amendment 2026-12-08).
   They are converted by braunschweig/emissions/hbefa51.py; the converted warm tables pass the key check of
-  braunschweig.data.hbefa. Cold-start tables are converted since 2026-12-17 (ADR-0209 B7); the contrib keeps
-  only the cold-start excess up to 2 km, which is small for cars and large for heavy goods vehicles
-  (ADR-0209 B5). Both detailed tables carry technology-average rows (size class and concept "average"),
+  braunschweig.data.hbefa. Cold-start tables are converted since 2026-12-17 (ADR-0209 B7); the contrib counts
+  the cold-start excess only up to 2 km, and the part it loses beyond is small for cars and large for heavy
+  goods vehicles (ADR-0209 B5). Both detailed tables carry technology-average rows (size class and concept "average"),
   which the consistency checker of the pinned jar requires. The export of
   2026-12-10 holds all 47 5.1 pollutants; 21 are converted (ADR-0209 B6). 5.1 has no size class for passenger cars. The cold-start
   export holds heavy-goods-vehicle rows (vehicle-category export of 2026-12-17), none for motorcycles and

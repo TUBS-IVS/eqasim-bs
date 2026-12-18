@@ -267,6 +267,7 @@ def test_a_cold_export_becomes_the_two_cold_tables_the_contrib_looks_up(tmp_path
     ({"patterns": COLD_PATTERNS[:-1]}, "parking and distance classes"),
     ({"patterns": COLD_PATTERNS[:-1] + ["T+10,>12h,1-2km"]}, "temperature"),
     ({"patterns": COLD_PATTERNS + ["T\u00d8,t\u00d8,0-1km"]}, "t\u00d8"),
+    ({"patterns": COLD_PATTERNS + ["T\u00d8,>12h,2-3km"]}, "no parking/distance class"),
     ({"unit": "g/vehkm"}, "g/vehkm"),
     ({"category": "hot"}, "emission category"),
 ])
@@ -304,6 +305,8 @@ def test_both_detailed_tables_carry_the_technology_average_the_consistency_check
         nox_situation, scale = "T\u00d8,>12h,1-2km", 3
     detailed = _rows(paths[f"{family}_detailed"])
     averages = [row for row in detailed if row["SizeClasse"] == "average" or row["EmConcept"] == "average"]
+    # The concept rows are untouched: 3 crosswalk keys x 2 components x situations x 3 size classes.
+    assert len(detailed) - len(averages) == 3 * 2 * len(situations) * len(fleet.HBEFA_SIZE_CLASSES)
     assert {(row["SizeClasse"], row["EmConcept"]) for row in averages} == {("average", "average")}
     by_key = {(row["Technology"], row["Component"], row[situation_column]): float(row["EFA"]) for row in averages}
     assert set(by_key) == {(technology, component, situation)

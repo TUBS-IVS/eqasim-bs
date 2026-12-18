@@ -5,8 +5,8 @@ HBEFA 3.x/4.1 table layout (``;``-separated, ``VehCat``/``Component``/``TrafficS
 4.1 pollutant names); HBEFA 5.1 exports a comma-separated table with
 "speaking" titles, new pollutant names and new emission concepts (ADR-0209, amendment
 2026-12-08). This module rewrites a licensed 5.1 hot export into the warm average and warm detailed
-tables and a cold-start export into the cold average and cold detailed tables. The tables stay licensed: the converter writes them where the user says, never into the
-repository.
+tables and a cold-start export into the cold average and cold detailed tables. The tables stay
+licensed: the converter writes them where the user says, never into the repository.
 
 Warm input: an HBEFA 5.1 "emission factor result" export, hot emissions, weighted ("Weight" is the
 share of the sub-segment in the vehicle-km of its vehicle category in that traffic situation),
@@ -31,7 +31,9 @@ Warm output (contrib layout, ``;``):
   looks it up for a type whose concept has no row before it falls to the vehicle-category average
   table, and the consistency checker of the pinned jar stops the run under
   ``tryDetailedThenTechnologyAverage*`` when a detailed table has no ``average`` in these columns
-  (ADR-0251).
+  (ADR-0251). A technology-average row whose sub-segments all have weight 0 takes the plain mean and is
+  counted in the report; it has no own bound, because its sub-segments include those of every concept
+  group of the technology, which ``max_unweighted_share`` already bounds.
 
 Departures from that primary method are refused or counted, never silent: an unknown pollutant
 or level of service, a non-constant column the contrib ignores, weights that do not sum to one,

@@ -30,8 +30,8 @@
 - **D3. The calculation is MATSim's `AirPollutionAnalysis` from the existing pipeline jar,** called through
   `matsim.runtime.eqasim.run`. Python stages only.
 - **D4. Owner assumptions** (committed in `braunschweig/emissions/vehicle_type_rules.csv`): public transport emits
-  nothing, car passengers emit nothing, `heavy_truck` is the HBEFA heavy-goods-vehicle average without cold start,
-  scaling is `1 / sampling_rate`.
+  nothing, car passengers emit nothing, `heavy_truck` is the HBEFA heavy-goods-vehicle average without cold start
+  (superseded 2026-12-17: with the 5.1 cold start, open point 2), scaling is `1 / sampling_rate`.
 - **D5. HBEFA tables are never downloaded, committed or copied.** Four config keys without default name the files.
   The MATSim sample tables are refused by file name and content hash; a table whose rows repeat a lookup key is
   refused.
@@ -260,8 +260,11 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
     correct them; only then, if real heavy-truck starts carry a material share, correct beyond 2 km, preferably
     as a post-run Python step on the cold-start events rather than in Java. HBEFA has no parking x distance grid
     beyond 2 km at average temperature, so such a correction would scale the 1-2km factor by the
-    trip-length ratio of patterns 211-215: an assumption to be stated. Reverse by opening that work earlier.
-- **Still open:** cold-start conversion (done 2026-12-17/18, see B7);
+    trip-length ratio of patterns 211-215: an assumption to be stated. The shares above are at average parking
+    time; at +10 °C after more than 12 h of parking (the class a first departure gets) the contrib keeps a
+    little less (car NOx 78 % instead of 82 %, heavy goods vehicle NOx 30 % instead of 36 %), which does not
+    change the decision. Reverse by opening that work earlier.
+- **Still open** (cold-start conversion done 2026-12-17/18, B7):
   `CO2(total)`, `NO2` and PM2.5 (missing in the first exports; the `AirPollutionAnalysis` raster needs
   `CO2_TOTAL`; done 2026-12-10, see B6); the 5.1 name pair `PM10-nx` = `PM (non-exhaust)` is unverified until the list "Pollutant
   definitions" is read (the client's local parameter list names `PM10-nx` "PM10 (non-exhaust, total)"); the
@@ -293,8 +296,10 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   presence, not coverage. Side effect: a type whose concept has no row now gets its technology average
   before the vehicle-category average table (the pre-check still counts it as a fallback). The rows equal
   HBEFA's own technology aggregation (relative difference at most 5.5e-08, run manifest
-  `emissions-hbefa51-cold-conversion-2026-12-17`). Reverse by dropping the rows and switching the lookup to
-  `onlyTryDetailedElseAbort` or the check to `none`.
+  `emissions-hbefa51-cold-conversion-2026-12-17`). Not reversible on its own: without the rows the checker
+  stops every run under the lookup the average-table types `default_car` and `heavy_truck` need, the checker
+  stays on (ADR-0251), and the optional events stage fixes it to `consistent` (C4a). Drop the rows only
+  together with a new decision on lookup behaviour and checker.
 
 ## Amendment 2026-12-08: optional stage for the emission events (#692)
 

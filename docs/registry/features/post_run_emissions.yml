@@ -6,8 +6,9 @@ description: >-
   requested explicitly: braunschweig.data.hbefa -> braunschweig.emissions.inputs ->
   braunschweig.emissions.events -> braunschweig.emissions.summary. Python only; the calculation itself is
   MATSim's AirPollutionAnalysis from the pipeline jar. A read-only consumer: no upstream stage, no Java
-  code and no file of the archive is changed (ADR-0209). Needs licensed HBEFA tables, which are not
-  available yet, so no emission value has been produced: the chain is proven to be wired, nothing more.
+  code and no file of the archive is changed (ADR-0209). Needs licensed HBEFA tables (HBEFA 5.1 licensed
+  2026-12-07, warm and cold tables converted); no run on them yet, so no emission value has been produced:
+  the chain is proven to be wired, nothing more.
   Owner assumptions (Felix, 2026-11-26): public transport and car passengers emit nothing, heavy_truck is
   the HBEFA heavy-goods-vehicle average (with cold start since the owner decision of 2026-12-17), scaling is 1 / sampling_rate.
 stages: []

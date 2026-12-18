@@ -23,7 +23,7 @@ from collections import defaultdict
 from pathlib import Path
 
 cold_path, hot_path = Path(sys.argv[1]), Path(sys.argv[2])
-POLLUTANTS = ("NOx", "NO2", "CO", "HC", "PM2.5-ex", "PN23-ex", "CO2(rep)")
+POLLUTANTS = ("NOx", "NO2", "CO", "HC", "Benzene", "CH4", "PM2.5-ex", "PN23-ex", "CO2(rep)")
 LENGTHS_KM = (5, 10, 20)
 
 cold = {}

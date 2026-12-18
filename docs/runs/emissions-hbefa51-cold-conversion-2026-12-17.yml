@@ -1,12 +1,13 @@
 id: emissions-hbefa51-cold-conversion-2026-12-17
 date: '2026-12-17'
 repository:
-  commit: unknown
+  commit: 30cb1bf4
   branch: feature/i688-hbefa51-cold-start
   notes: 'python -m braunschweig.emissions.hbefa51 run on the laptop of the owner from the working copy of the
     branch. First conversion 2026-12-17 with commit b86dca61 (cold tables without technology-average rows);
-    final conversion 2026-12-18 with the commit that adds technology-average rows to both detailed tables
-    (parent 15c4e402), warm export converted again with it. The converted tables are licensed
+    final conversion 2026-12-18 with commit 30cb1bf4 (technology-average rows in both detailed tables; the
+    conversion was started from the working copy minutes before that commit, with the same code), warm export
+    converted again with it. The converted tables are licensed
     (redistribution forbidden): kept in the gitignored eqasim-data/hbefa51/matsim_tables/ and on the
     institute share (data record hbefa_emission_factors), never in the repository or on the run server.'
 configuration:
@@ -24,7 +25,9 @@ configuration:
     aggregation technology (auto-clicker of the owner, 2026-12-18, query inputs read back from the client);
     (4) hbefa51_2024_cold_triplength_vehcat.csv, 75,981 bytes, sha256 e2bafd308e8584d521978a856c4724a2db070fb1b4555f511d6b94949848f773:
     the vehcat cold query with the patterns 211-215 (average temperature, average parking time, trip length
-    0-1, 1-2, 2-3, 3-4 and >20 km; HBEFA offers no parking x distance grid beyond 2 km at average temperature).
+    0-1, 1-2, 2-3, 3-4 and >20 km; HBEFA offers no parking x distance grid beyond 2 km at average temperature);
+    (5) hbefa51_2024_cold_triplength_parking_t10_vehcat.csv, 189,960 bytes, sha256 2b540778541997722eacaef3cc6275943a7ce16b02c0c7295a4428cf818b6597:
+    the same at +10 °C for parking 0-1 h and >12 h, trip length 0-1 .. 4-5 and >20 km.
     The warm input is the export of run manifest emissions-hbefa51-all-pollutants-2026-12-10. Crosswalk and
     pollutant table as committed on the branch. max_unweighted_share 0.05 (default).'
 sampling:
@@ -62,9 +65,9 @@ validation:
     byte-identical on 2026-12-17 with commit b86dca61)'
   result: 'Warm average byte-identical (sha256 0cebc9491c780dcdeeeeb585f0c3fb1b7be1c1e58414a24409e5da38da4ce1e9).
     Warm detailed 382,200 rows = the earlier 363,825 rows, byte-identical once the new rows are removed (sha256
-    380d39ef...), + 18,375 technology-average rows (5 x 21 components x 175 situations); none without weight.
+    380d39efe31b86b88d20ab93e9f524529d204adb94af1e950f2e229f7565065e), + 18,375 technology-average rows (5 x 21 components x 175 situations); none without weight.
     The cold detailed table without its new rows is likewise identical to the conversion of 2026-12-17 (sha256
-    d24dc7ec...): the change only adds rows.'
+    d24dc7ec1deac96dc5205231b4ad1ed4a63ef25c6bf580a7249397ffdc3a2cde): the change only adds rows.'
   artifact: none
   notes: 'Final warm detailed sha256 2c681515c8d9514df3efc811eaf742d3e72dd3e8bc50fa668db38c0b65761fdf.'
 - metric: own cold vehicle-category averages against HBEFA own vehicle-category export
@@ -108,4 +111,8 @@ validation:
     for heavy goods vehicles NOx 39 / 28 / 18 %, HC 43 / 31 / 19 %, CO2 9.5 / 5.1 / 2.7 %.'
   artifact: docs/runs/artifacts/emissions-hbefa51-cold-conversion-2026-12-17/cold_beyond_2km.py
   notes: 'Model values of HBEFA, not observations; the >20 km value is taken as the full excess, so the missing
-    part is an upper bound for trips below 20 km. Decision taken from it: ADR-0209 B5.'
+    part is an upper bound for trips below 20 km. The shares are at average parking time. Input (5), the same
+    ratio at +10 °C: after 0-1 h of parking cars keep NOx 93 %, CO2 55 %, heavy goods vehicles NOx 55 %; after
+    more than 12 h (the class of a first departure) cars keep NOx 79 %, NO2 70 %, CO 98 %, CO2 47 %, heavy goods
+    vehicles NOx 30 %, HC 22 %, CO 53 %, CO2 32 %: slightly less than at average parking time. Decision taken
+    from it: ADR-0209 B5.'
