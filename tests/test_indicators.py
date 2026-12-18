@@ -322,19 +322,28 @@ def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
         assert settings[key]["default"] == code[key], key
 
 
-def test_every_entry_has_the_tier_of_the_ms21_selection_and_it_reaches_the_excel_view():
+def test_every_entry_has_the_tier_of_the_ms21_selection_and_it_reaches_the_excel_view(tmp_path):
     # Decisions of 2026-12-18 (ADR-0221, amending owner decision E1): four tiers replace the core set.
     catalogue = catalogue_module.load()
-    assert len(catalogue["indicators"]) == 51
+    assert len(catalogue["indicators"]) == 52
     by_tier = catalogue_module.tier_ids(catalogue)
     assert list(by_tier) == ["A", "B", "C", "D"]
-    assert by_tier["A"] == {"CI01", "CI02", "CI03", "CI04", "CI07", "CI14", "CI15", "CI16", "TS01", "MB17", "MB04"}
-    assert by_tier["C"] == {"CI05", "CI08", "CI09", "CI10", "MB07", "MB15", "TS04"}
-    assert by_tier["D"] == {"CI06", "CI12", "CI13", "MB12", "MB14", "MB16", "TS03", "TS05"}
+    assert by_tier["A"] == {"CI01", "CI02", "CI04", "CI07", "CI11", "CI14", "CI15", "CI16", "TS01", "TS06",
+                            "MB17", "MB04"}
     assert by_tier["B"] == {f"US{index:02d}" for index in range(1, 14)} | {
-        "MB01", "MB02", "MB03", "MB05", "MB06", "MB08", "MB09", "MB10", "MB11", "MB13", "TS02", "CI11"}
+        "MB01", "MB02", "MB03", "MB05", "MB06", "MB08", "MB09", "MB10", "MB11", "MB13", "TS02"}
+    assert by_tier["C"] == {"CI05", "CI08", "CI09", "CI10", "MB07", "MB15", "TS04"}
+    assert by_tier["D"] == {"CI03", "CI06", "CI12", "CI13", "MB12", "MB14", "MB16", "TS03", "TS05"}
     rows = {row["ID"]: row for row in catalogue_module.indicator_rows(catalogue)}
     assert rows["CI02"]["Ebene"] == "A" and rows["US01"]["Ebene"] == "B" and "Kernset" not in rows["CI02"]
+    # The partners read the Excel view; the tier column and the tier sheet must reach the file. Skipped only
+    # where openpyxl is missing (it is in environment.yml, so the gate environment runs it).
+    pytest.importorskip("openpyxl")
+    path = tmp_path / "catalogue.xlsx"
+    catalogue_module.write_xlsx(catalogue, path)
+    sheets = pd.read_excel(path, sheet_name=["Katalog", "Ebenen"])
+    assert sheets["Katalog"].set_index("ID").loc["TS06", "Ebene"] == "A"
+    assert list(sheets["Ebenen"]["Ebene"]) == ["A", "B", "C", "D"]
 
 
 class _ConfigureContext:

@@ -257,7 +257,7 @@ def write_xlsx(catalogue: dict, path: Path) -> None:
 
     sheets = {
         "Katalog": pd.DataFrame(indicator_rows(catalogue)),
-        "Ebenen (MS2.1)": pd.DataFrame([{
+        "Ebenen": pd.DataFrame([{
             "Ebene": tier["id"], "Name": tier["name"], "Rolle": tier["role"], "Bezug im Antrag": tier["proposal_anchor"],
             "Indikatoren": ", ".join(sorted(ids)),
         } for tier, ids in zip(catalogue["tiers"], tier_ids(catalogue).values())]),

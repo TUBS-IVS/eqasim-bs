@@ -51,8 +51,8 @@ Two coverages meet in this stage and are kept apart by name:
 The gradient check of MOB-06 (``relations``) runs in the compute stage on its own table, which
 holds no climate indicator. This stage evaluates again, with the same function and rules, every
 hypothesis that names an indicator the compute stage did not produce, on the municipality rows of
-both tables. A hypothesis whose indicator exists in neither (CI07 until the per-vehicle records of
-issue 692) stays ``indicator_missing``.
+both tables. A hypothesis whose indicator exists in neither (CI07 until a reader of the optional
+per-vehicle emission events is built) stays ``indicator_missing``.
 """
 from __future__ import annotations
 
