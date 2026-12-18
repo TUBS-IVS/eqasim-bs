@@ -362,7 +362,8 @@ notes: >-
   home day the diary already held is not corrected. The factors, their inputs and their provenance
   are the table eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors.csv, written by
   scripts/measure_own_work_target_transitions.py (factors sub-command) from one archived 100 % run;
-  a missing value or a factor outside [0.9, 1.1] raises. A finished-day share set this way is
+  a missing value or a factor outside the fixed range raises (employment_level.OWN_WORK_WEEKDAY_FACTOR_RANGE;
+  apprentices employment_level.OWN_WORK_APPRENTICE_WEEKDAY_FACTOR_RANGE). A finished-day share set this way is
   calibrated against the SrV value, not validated. Off, entry, seed labels, KREIS tables and the
   validate() files are those of the unsplit entry. The apprentice extension
   (braunschweig.population.popsim.own_work_weekday_loss_split_apprentices, on in production since

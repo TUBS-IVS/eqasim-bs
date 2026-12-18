@@ -15,9 +15,9 @@ configuration:
   - configs/overlays/own419_rule_b.yml
   notes: >-
     The settings of F (its isolated-run source overlay) plus
-    braunschweig.population.popsim.own_work_weekday_loss_split true. Production keeps the switch
-    off (configs/base_bs.yml). The own-workplace control was off in production when this run was
-    set up; main switched it on on 2026-12-18 (ADR-0270), with this switch still off.
+    braunschweig.population.popsim.own_work_weekday_loss_split true. At run time production had the
+    switch off. After this run and the apprentice run the owner switched it on in production on
+    2026-12-18 (ADR-0272; the Feature Registry participation_universe_controls owns the production state).
 sampling:
   rate: 1.0
   scope: Entire resident population of the eight ZGB districts, excluding incoming workers.
@@ -104,15 +104,17 @@ validation:
     Tue-Thu target does not concentrate on few donors. (3) Home-office targets of all distance
     classes met, no unmatched home day. (4) Shift protection (no protected shift home day after the
     rule, no home diary introducing a shift at a shift site) and no child with an absent escorter,
-    as in F. (5) Production config unchanged (switch off in configs/base_bs.yml). Null case F:
+    as in F. (5) Production config unchanged by the test (switch off in configs/base_bs.yml at run time). Null case F:
     passes (1) to (5) by definition.
   result: >-
     All pass. (1) 6.73 % without any trip (F 6.90 %). (2) 24,989 distinct donor households
     (F 24,841), effective number 2,819.8 (F 2,855.0, 98.8 %). (3) 11 of 11 distance classes met, no
     unmatched home day. (4) No protected shift home day, no home diary introducing a shift at a
-    shift site, no child with an absent escorter. (5) configs/base_bs.yml keeps the switch off.
+    shift site, no child with an absent escorter. (5) configs/base_bs.yml kept the switch off during
+    the test (switched on afterwards, ADR-0272).
 artifacts:
 - scripts/measure_own_work_target_transitions.py
+- docs/runs/artifacts/own419-rule-b-100pct-2026-12-18/rules.json
 issues:
 - '#419'
 decisions:

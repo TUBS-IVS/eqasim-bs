@@ -29,6 +29,7 @@ The factors live in two committed tables, `eqasim-data/data/braunschweig/targets
 - [`docs/runs/own419-rule-b-100pct-2026-12-18.yml`](../runs/own419-rule-b-100pct-2026-12-18.yml): F plus rule b, against pre-registered bounds and F.
 - [`docs/runs/own419-rule-b-apprentices-100pct-2026-12-18.yml`](../runs/own419-rule-b-apprentices-100pct-2026-12-18.yml): F plus rule b plus the apprentice extension, against the rule-b run.
 - Measurement script `scripts/measure_own_work_target_transitions.py` (sub-commands `srv`, `model`, `rules`, `factors`).
+- [`docs/runs/artifacts/own419-rule-b-100pct-2026-12-18/rules.json`](../runs/artifacts/own419-rule-b-100pct-2026-12-18/rules.json): output of the `rules` sub-command on F, per employment group and both SrV weightings. It holds the decomposition of the gap and, for rules a, b and c, the new target and the predicted finished-day share on Tuesday to Thursday (`d_tt_a`, `d_tt_b`, `d_tt_c`) and on all weekdays (`d_mf44_a`, `d_mf44_b`, `d_mf44_c`).
 
 ## Consequences and limits
 
@@ -43,7 +44,7 @@ The factors live in two committed tables, `eqasim-data/data/braunschweig/targets
 
 ## Rejected options
 
-- **(a) Gross up for the replacement loss only, unsplit:** rejected. It ignores the weekday head start and overshoots SrV on Tuesday to Thursday (rules output of the measurement script).
-- **(c) One empirical calibration factor per group, unsplit:** rejected. It closes the Tuesday-to-Thursday gap equally well, but it also moves the Monday/Friday diaries, for which no reference exists, and it hides the two mechanisms behind one number.
+- **(a) Gross up for the replacement loss only, unsplit:** rejected. It ignores the weekday head start and overshoots SrV on Tuesday to Thursday (`d_tt_a` above the SrV share in `rules.json`).
+- **(c) One empirical calibration factor per group, unsplit:** rejected. It closes the Tuesday-to-Thursday gap by construction like b (`d_tt_c` equals the SrV share), but it also raises the Monday/Friday diaries (`d_mf44_c` above `d_mf44_b`), for which no reference exists, and it hides the two mechanisms behind one number.
 - **Leave the targets as they are:** defensible, because the full-time gap lay within the SrV sampling error. Rejected by the owner in favour of rule b.
 - **Apprentices: split both the work and the vocational-school targets by weekday:** not built. The apprentice work split alone met its main bound and moved the vocational-school days towards SrV.

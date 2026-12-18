@@ -13,8 +13,9 @@ configuration:
   - configs/overlays/own419_rule_b_apprentices.yml
   notes: >-
     The settings of the rule-b run plus
-    braunschweig.population.popsim.own_work_weekday_loss_split_apprentices true. Production keeps
-    both switches off.
+    braunschweig.population.popsim.own_work_weekday_loss_split_apprentices true. At run time production
+    had both switches off; the owner switched both on on 2026-12-18 after this run (ADR-0272; the
+    Feature Registry participation_universe_controls owns the production state).
 sampling:
   rate: 1.0
   scope: Entire resident population of the eight ZGB districts, excluding incoming workers.
@@ -93,7 +94,8 @@ validation:
     (4) Full-time days without trips 6.77 % (6.73 %); donor households behind full-time workplace
     days 25,112 (24,989), effective 2,850.3 (2,819.8); 11 of 11 home-office classes met; no
     protected shift home day, no shift introduced at a shift site, no child with an absent
-    escorter; production config keeps both switches off.
+    escorter; production config had both switches off during the test (switched on afterwards,
+    ADR-0272).
 artifacts:
 - scripts/measure_own_work_target_transitions.py
 - docs/runs/artifacts/own419-rule-b-apprentices-100pct-2026-12-18/apprentice_check.py
