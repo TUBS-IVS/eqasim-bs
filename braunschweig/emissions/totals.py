@@ -285,8 +285,8 @@ def summarize(
     if unclassified_types:
         logger.warning(
             "[emissions.summary] %d emitting vehicle types have an HBEFA category without a vehicle class (%s) and "
-            "are reported as %r: %.1f sample vehicle-km, %s kg by pollutant; the class rows do not add up to the "
-            "total", len(unclassified_types), unclassified_types[:10], UNCLASSIFIED, unclassified["vehicle_km_sample"],
+            "are reported as %r: %.1f sample vehicle-km, %s kg by pollutant; the car and heavy_truck rows alone do "
+            "not add up to the total", len(unclassified_types), unclassified_types[:10], UNCLASSIFIED, unclassified["vehicle_km_sample"],
             {pollutant: kg for pollutant, kg in unclassified["kilograms"].items() if kg})
 
     fleet_km = groups["primary"]["vehicle_km_sample"] + groups["fallback"]["vehicle_km_sample"]

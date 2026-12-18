@@ -1207,7 +1207,7 @@ output_gaps:
 - id: G07
   missing: Public transport passengers per vehicle
   indicators: [TS04]
-  route: Post-run from output_events (enter/leave events of transit vehicles); done by braunschweig.indicators.traffic_events for TS04.
+  route: Post-run from output_events - the pt_transit events of eqasim's schedule-based transit engine (one per passenger ride, with its travelDistance; transit vehicles do not move in the QSim, so there are no enter/leave events) over the capacity of the schedule's vehicles; done by braunschweig.indicators.traffic_events for TS04.
   needs_simulation_change: "no"
   effort: hours
 
