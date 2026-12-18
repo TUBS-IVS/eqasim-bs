@@ -596,6 +596,9 @@ def test_employment_cells_move_only_non_student_adults_and_draw_them_at_the_srv_
     by_cell = on["diagnostics"]["by_cell"]
     for row in table.itertuples():
         assert by_cell[row.cell]["reference_rate"] == pytest.approx(row.p_absent)
+    # The P_TAET fallback counters are those of the cells before the employment refinement (#840 review).
+    for key in ("n_adults", "n_adults_unreadable_p_taet", "share_adults_unreadable_p_taet"):
+        assert on["diagnostics"][key] == off["diagnostics"][key], key
     counts = on["diagnostics"]["employment_cells"]
     unknown = cell_off.str.startswith(C.ADULT_CELL_PREFIX) & ~moved
     assert counts["n_adults_unknown_employment"] == int(unknown.sum()) > 0

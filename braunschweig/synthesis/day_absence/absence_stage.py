@@ -353,6 +353,9 @@ def execute(context):
     employment_counts = None
     if student_cells:
         area_of_kreis, cell_rates, person_cells = _student_cells(context, persons)
+    # The P_TAET fallback counters below are read on the cells of assign_cells, before the employment cells
+    # refine them: count_adults recognises only band, adult: and student: cells (#840 review).
+    base_person_cells = person_cells
     if _employment_on(context):
         table = employment_cells.load_employment_table(
             os.path.join(str(context.config("data_path")), *SRV_SUBDIR))
@@ -430,7 +433,7 @@ def execute(context):
     diagnostics["enabled"] = True
     diagnostics["escort_protection"] = escort_protection
     if student_cells:
-        n_adults, n_unknown_status = cells.count_adults(person_cells)
+        n_adults, n_unknown_status = cells.count_adults(base_person_cells)
         diagnostics["student_cells"] = True
         diagnostics["area_of_kreis"] = dict(area_of_kreis)
         diagnostics["n_cell_guard_hits"] = n_guard_hits
