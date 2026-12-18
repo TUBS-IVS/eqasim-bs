@@ -818,8 +818,11 @@ def test_habit_warnings_do_not_invalidate_cached_workdays():
     assert STATE.KEY_HOME_HABITS not in context.volatile_config
 
 
+@pytest.mark.parametrize("preferences", [False, True], ids=["day_preferences_off", "day_preferences_on"])
 @pytest.mark.parametrize("habits_enabled", [False, True])
-def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_path, habits_enabled, caplog):
+def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_path, habits_enabled, preferences,
+                                                                           caplog):
+    """Production runs the day preferences off (configs/base_bs.yml); the #419 comparison profiles run them on."""
     ids = [1, 2, 4, 6]
     # source_H_ID / source_P_ID and employment_status give the recipients' day profile (#419 test state F).
     people = _persons().query("person_id in @ids").assign(H_ID=lambda p: p.person_id, P_ID=1,
@@ -850,8 +853,8 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
     config = _state_stage_config()
     switch = "commute_day_home_habits_enabled"
     config.update({STATE.KEY_HOME_TARGETS: True, STATE.MID_DIR: str(tmp_path), switch: habits_enabled})
-    # The two day preferences of #419 test state F, at their code default (on).
-    config.update({STATE.KEY_DAY_PROFILE: True, STATE.KEY_SINGLE_NO: True})
+    # The two day preferences of #419 test state F: off as in production, on as in the comparison profiles.
+    config.update({STATE.KEY_DAY_PROFILE: preferences, STATE.KEY_SINGLE_NO: preferences})
     recorder = _ConfigureRecorder(config)
     STATE.configure(recorder)
     if habits_enabled:
@@ -874,6 +877,13 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
     states = result["states"].set_index("person_id")
     assert states.index[states.commute_day_state.eq("home")].tolist() == [2]
     assert states.at[2, "donor_id"] == "d4"
+    if preferences:
+        # The day-profile preference must take its primary path: worker 2 and donor d4 share core/vollzeit.
+        profile = result["diagnostics"]["matching"]["day_profile"]
+        assert (profile["preferred"], profile["fallback"], profile["missing_person"], profile["missing_donors"]) == (
+            1, 0, 0, 0)
+    else:
+        assert "day_profile" not in result["diagnostics"]["matching"]
     report = pd.read_csv(tmp_path / "home_office_by_distance.csv").set_index("distance_class")
     assert report.loc["50_100", ["persons", "eligible_workers", "target", "final_home"]].tolist() == [4, 1, 1, 1]
     if habits_enabled:
@@ -888,9 +898,12 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
         caplog.set_level(logging.WARNING)
         missing = STATE.execute(context)
         coverage = missing["diagnostics"]["home_habit_coverage"]["mid_comparable"]
-        # With commute_day_deprioritise_single_no (default on, #419 test state F) a diary denial whose attribute
-        # peer is unknown counts as single_no, a fallback of its own, not as missing.
-        assert coverage["missing"] == 0 and coverage["single_no"] == 1 and coverage["fallback_share"] == 1
+        if preferences:
+            # With commute_day_deprioritise_single_no a diary denial whose attribute peer is unknown counts as
+            # single_no, a fallback of its own, not as missing.
+            assert coverage["missing"] == 0 and coverage["single_no"] == 1 and coverage["fallback_share"] == 1
+        else:
+            assert coverage["missing"] == 1 and coverage["fallback_share"] == 1 and "single_no" not in coverage
         assert any("attribute_source_H_ID" in message for message in caplog.messages)
         assert any("mid_comparable" in message for message in caplog.messages)
     else:
@@ -902,6 +915,11 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
             "mid_comparable,50_100,4,weighted_survey_share,1,0.2342352012,1,0,1,0,1,1,0.25,1.5764798800000008",
             ""])
         assert (tmp_path / "home_office_by_distance.csv").read_bytes() == expected.encode()
+    # Joint far accounting (#419): the far commuters the day absence reserved must be the workers this stage
+    # draws absent; a different set stops the run.
+    stages[STATE.ABSENCE_STAGE]["far_ids"] = [10**9]
+    with pytest.raises(ValueError, match="far commuter set changed"):
+        STATE.execute(context)
 
 
 def test_state_stage_is_reproducible_under_the_same_seed():
@@ -1501,3 +1519,39 @@ def test_donor_stage_keeps_an_overnight_day_open_only_when_the_flag_is_on(tmp_pa
     assert "n_donors_kept_open" not in closures.diagnostics
     assert closures(True) == [False, False]
     assert closures.diagnostics["n_donors_kept_open"] == 1
+
+
+def test_far_commuters_of_initial_primary_are_the_workers_the_state_stage_draws_absent():
+    """#419 joint accounting: braunschweig.locations.synthesis.initial_primary.far_commuters redraws the far
+    commuters before the day absence; on the same inputs it must give exactly the workers the state stage later
+    draws absent (the state stage's guard stops the run otherwise)."""
+    from braunschweig.locations.synthesis import initial_primary
+    stages, config = _state_stage_stages(), _state_stage_config()
+    states = STATE.execute(_context(STATE, stages=stages, config=config))["states"]
+    absent = sorted(states.loc[states.commute_day_state.eq("absent"), "person_id"])
+    assert absent == [4]                       # the far worker without escort duty (fixture table above)
+
+    class _Context:
+        def stage(self, name):
+            return stages[name]
+
+        def config(self, name):
+            return {"cds_detour_factor": STATE.DEFAULT_DETOUR_FACTOR, "commute_day_far_threshold_km":
+                    STATE.DEFAULT_FAR_THRESHOLD_KM, "commute_day_absent_share_far": STATE.DEFAULT_ABSENT_SHARE_FAR,
+                    "data_path": DATA_PATH, "random_seed": STATE_DRAW_SEED}[name]
+
+    work, _ = stages["synthesis.population.spatial.primary.locations"]
+    assert sorted(initial_primary.far_commuters(_Context(), work)) == absent
+
+
+def test_far_commuter_stage_declares_the_state_stage_defaults_for_the_far_draw():
+    """#419 joint accounting: braunschweig.locations.synthesis.initial_primary redraws the far commuters with its
+    own declarations of the far threshold and share; they must equal the state stage's, or the state stage's
+    guard stops the joint profile at the end of a run."""
+    from braunschweig.locations.synthesis import initial_primary
+    config = {initial_primary.JOINT: True, STATE.KEY_ENABLED: True, STATE.KEY_HOME_TARGETS: True}
+    recorder = _ConfigureRecorder(config)
+    initial_primary.configure(recorder)
+    assert recorder.config_keys[STATE.KEY_FAR_THRESHOLD_KM] == STATE.DEFAULT_FAR_THRESHOLD_KM
+    assert recorder.config_keys[STATE.KEY_ABSENT_SHARE_FAR] == STATE.DEFAULT_ABSENT_SHARE_FAR
+    assert "synthesis.population.trips" in recorder.stages

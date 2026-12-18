@@ -619,3 +619,21 @@ def test_employment_labels_are_those_of_the_synthetic_persons():
     from braunschweig.synthesis.day_absence import employment_cells
     assert set(employment_cells.SRV_CODE_BY_STATUS) == set(popsim_attributes.EMPLOYED_EMPLOYMENT_STATUS_CLASSES)
     assert employment_cells.NOT_EMPLOYED_STATUS in popsim_attributes.EMPLOYMENT_STATUS_CATEGORIES
+
+
+def test_joint_far_accounting_reads_the_far_set_of_initial_primary_and_forwards_it():
+    """#419 test state F, day_absence_joint_far_enabled: the stage declares the far commuters' stage, reserves
+    their slots in the draw, never draws them individually and forwards the set to the commute-day state."""
+    persons, home_zones, _ = _cells_population()
+    far = [2, 3]                                   # two adults of the surrounding home area
+    stages = {**_cells_stages(persons, home_zones), S.INITIAL_PRIMARY: {"far_ids": far}}
+    context = _context(stages, _cells_config(**{S.KEY_JOINT: True}))
+    out = S.execute(context)
+    assert out["far_ids"] == far
+    assert out["diagnostics"]["joint"]["far"] == len(far)
+    states = out["absence"].set_index("person_id").day_absence_state
+    assert not states.loc[far].eq(D.STATE_ABSENT_INDIVIDUAL).any()
+    recorder = _ConfigureRecorder(config=_cells_config(**{S.KEY_JOINT: True})); S.configure(recorder)
+    assert S.INITIAL_PRIMARY in recorder.stages
+    with pytest.raises(ValueError, match="requires general day absence"):
+        S.configure(_ConfigureRecorder(config=_config(**{S.KEY_JOINT: True, S.KEY_ENABLED: False})))

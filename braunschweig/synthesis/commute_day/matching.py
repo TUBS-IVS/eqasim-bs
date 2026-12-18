@@ -485,6 +485,12 @@ def match_home_office_donors(persons_home: pd.DataFrame, donors: pd.DataFrame,
         profile_counts["distinct_donors"] = int(result.donor_id.nunique())
         profile_counts["maximum_reuse"] = int(result.donor_id.value_counts().max()) if len(result) else 0
         diagnostics["day_profile"] = profile_counts
+        n_profiled = profile_counts["preferred"] + profile_counts["fallback"]
+        logger.info("%s day profile: preferred %d/%d (%.1f%%), fallback %d (%.1f%%); recipients without a profile %d, "
+                    "donors without a profile %d", _LOG_TAG, profile_counts["preferred"], n_profiled,
+                    100.0 * profile_counts["preferred"] / max(n_profiled, 1), profile_counts["fallback"],
+                    100.0 * profile_counts["fallback"] / max(n_profiled, 1), profile_counts["missing_person"],
+                    profile_counts["missing_donors"])
         if profile_counts["fallback"] > profile_counts["preferred"]:
             logger.warning("%s most replacements lack a compatible weekday and employment profile", _LOG_TAG)
 

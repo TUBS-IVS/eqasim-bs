@@ -543,7 +543,7 @@ def test_donor_pool_size_by_hard_cell_accounts_for_every_eligible_donor():
     assert "unknown" in {record["distance_class"] for record in census}
 
 
-def test_day_profile_prefers_donors_of_the_same_known_profile_and_counts_the_fallback():
+def test_day_profile_prefers_donors_of_the_same_known_profile_and_counts_the_fallback(caplog):
     """#419 test state F, commute_day_prefer_day_profile: within the first admissible cell a person with a
     known weekday/employment profile gets a donor of that profile; a person without one keeps the plain
     draw and is counted as a fallback."""
@@ -565,3 +565,7 @@ def test_day_profile_prefers_donors_of_the_same_known_profile_and_counts_the_fal
     counts = diagnostics["day_profile"]
     assert (counts["preferred"], counts["fallback"], counts["missing_person"], counts["single"]) == (1, 1, 1, 1)
     assert counts["fallback_share"] == pytest.approx(0.5) and counts["missing_donors"] == 0
+    caplog.clear()
+    with caplog.at_level("INFO", logger=matching.__name__):
+        _match(persons, donors, np.random.RandomState(0), prefer_day_profile=True)
+    assert any("day profile: preferred 1/2" in message for message in caplog.messages)   # the rate is logged

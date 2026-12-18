@@ -447,10 +447,15 @@ def test_far_commuters_reserve_absence_slots_before_the_individual_draw():
     assert diagnostics["joint"] == {"far": len(far), "additional": len(far),
                                     "combined": int((absence.day_absence_state.ne(D.STATE_PRESENT)
                                                      | absence.person_id.isin(far)).sum())}
-    # Without far commuters the draw is the plain one: the joint path must not change it.
-    plain, _ = D.draw_absence(persons, reference, np.random.RandomState(7))
-    legacy, _ = D.draw_absence(persons, reference, np.random.RandomState(7), far_person_ids=None)
-    assert plain.equals(legacy)
+    # With an empty far set the joint path runs (validation, fixed counts, combined rates) and must give the
+    # plain draw: same states and the same residual per band.
+    plain, plain_diagnostics = D.draw_absence(persons, reference, np.random.RandomState(7))
+    joint, joint_diagnostics = D.draw_absence(persons, reference, np.random.RandomState(7), far_person_ids=[])
+    assert plain.equals(joint)
+    assert joint_diagnostics["joint"] == {"far": 0, "additional": 0,
+                                          "combined": int(plain.day_absence_state.ne(D.STATE_PRESENT).sum())}
+    for name, entry in plain_diagnostics["by_band"].items():
+        assert joint_diagnostics["by_band"][name]["residual_p"] == entry["residual_p"], name
 
 
 @pytest.mark.parametrize("far", [[10**9], "escort"], ids=["unknown_person", "escort_protected"])

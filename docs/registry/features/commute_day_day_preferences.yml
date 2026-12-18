@@ -11,10 +11,15 @@ description: |-
   different) becomes its own habit category single_no, ranked after unknown habits and before agreed denials;
   the home-day targets per distance class are unchanged. day_absence_joint_far_enabled: the far commuters of the
   commute-day state reserve their absence slots in the general day absence before the individual draw, so a
-  band or cell reaches its absence rate with them included instead of on top of them.
+  band or cell reaches its absence rate with them included instead of on top of them. The same switch makes the
+  university assignment treat the far commuters as absent (education_gravity relabels them absent_far), so the
+  university flows of far-commuting working students change too. The far set is drawn by
+  braunschweig.locations.synthesis.initial_primary.
 stages:
 - braunschweig.synthesis.commute_day.state_stage
 - braunschweig.synthesis.day_absence.absence_stage
+- braunschweig.locations.synthesis.replacement_education_gravity
+- braunschweig.synthesis.locations.education_gravity
 pipelines:
   popsim_mid: active
   popsim_open: not_used
@@ -38,6 +43,8 @@ code_paths:
 - braunschweig/synthesis/day_absence/absence.py
 - braunschweig/synthesis/day_absence/absence_stage.py
 - braunschweig/locations/synthesis/initial_primary.py
+- braunschweig/locations/synthesis/replacement_education_gravity.py
+- braunschweig/synthesis/locations/education_gravity.py
 evidence:
   tests:
   - tests/test_commute_day_matching.py
@@ -48,8 +55,8 @@ evidence:
     claimed: 'false'
     test: null
     note: |
-      Not pinned by a digest. The joint accounting without far commuters gives the plain draw
-      (tests/test_day_absence.py). The two day preferences are code default on, so the explicit off in
+      Not pinned by a digest. The joint accounting with an empty far set gives the plain draw, states and
+      residuals (tests/test_day_absence.py). The two day preferences are code default on, so the explicit off in
       configs/base_bs.yml keeps production as before.
   fallback_rate:
     instrumented: true
