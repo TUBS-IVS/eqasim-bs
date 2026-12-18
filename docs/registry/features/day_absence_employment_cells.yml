@@ -57,7 +57,7 @@ validation:
   runs:
   - own419-absence-by-employment-100pct-2026-12-18
   metric: null
-  note: An A/B test against test state F (one seed, 100 % residents); a measurement against SrV, not a validation.
+  note: An A/B test against test state F (one seed, 100 % residents); a measurement against SrV, not a validation. Known limit (marginal employment and apprentices move away from SrV) in the run manifest's notes.
 assessment:
   status: pending
   by: null

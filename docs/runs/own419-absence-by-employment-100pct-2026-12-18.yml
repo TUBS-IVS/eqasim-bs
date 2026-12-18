@@ -127,6 +127,14 @@ validation:
     existing support rules leave the server.
 features:
   note: day_absence_employment_cells (on) on top of test state F; everything else as in F.
+notes: |
+  Known limit (owner decision 2026-12-18): marginal employment and apprentices move away from SrV with the rule
+  (finished-day own visits -0.765 and -0.306 points, about 100 and 30 persons; about -0.06 points for all four
+  groups together), because their pooled SrV absence cell (6.49 %, 34 absent of 577 respondents, roughly +/-2
+  points at 95 %) is above their former band rates. The rule stays as it is; no group-specific rate is chosen to
+  fit the comparison. The workplace-visit target step does not close this gap either: SrV releases no own value
+  among the present for these two groups. Most of the apprentice gap to SrV (5.1 of 5.4 points) already exists
+  in the assigned diary, before any absence.
 artifacts:
 - docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/compare_absence_by_employment.py
 - docs/runs/artifacts/own419-absence-by-employment-100pct-2026-12-18/part_time_direction.py
