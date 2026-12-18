@@ -297,6 +297,10 @@
    "braunschweig.locations.synthesis.replacement_education_gravity"
   ],
   [
+   "braunschweig.locations.synthesis.initial_primary",
+   "braunschweig.synthesis.day_absence.absence_stage"
+  ],
+  [
    "braunschweig.locations.synthesis.replacement_education_gravity",
    "synthesis.population.spatial.primary.locations"
   ],
@@ -1471,6 +1475,10 @@
   [
    "synthesis.population.trips",
    "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
+  ],
+  [
+   "synthesis.population.trips",
+   "braunschweig.locations.synthesis.initial_primary"
   ],
   [
    "synthesis.population.trips",
