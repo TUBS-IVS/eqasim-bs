@@ -17,6 +17,7 @@ import pandas as pd
 import pytest
 from shapely.geometry import box
 
+from braunschweig.emissions import totals as emission_totals
 from braunschweig.indicators import aggregate as aggregate_module
 from braunschweig.indicators import catalogue as catalogue_module
 from braunschweig.indicators import climate as climate_stage
@@ -519,7 +520,21 @@ _SUMMARY = {"pollutants": {
     "CO2_rep": {"total_kg": 2000.0, "before_24h_kg": 2000.0, "gram_per_vehicle_km": 150.0, "unit_total": "kg"},
     "FC_MJ": {"total_kg": 30.0, "before_24h_kg": 28.8, "gram_per_vehicle_km": 2.5, "unit_total": "GJ"},
     "NOx": {"total_kg": 10.0, "before_24h_kg": 10.0, "gram_per_vehicle_km": 0.3, "unit_total": "kg"},
-}}
+},
+    # As braunschweig.emissions.totals writes it (#837): cars 1500 kg CO2 / 20 GJ over 10000 km, trucks
+    # 500 kg / 10 GJ over 1000 km; nothing unclassified. The class rows are taken from here unchanged.
+    "vehicle_classes": {
+        "car": {"vehicle_types": ["car_petrol"], "vehicle_km_scaled": 10000.0, "share_of_emitting_vehicle_km": 10 / 11,
+                "kilograms": {"CO2_rep": 1500.0, "FC_MJ": 20.0, "NOx": 6.0},
+                "per_vehicle_km": {"CO2_rep": 150.0, "FC_MJ": 2.0, "NOx": 0.6}},
+        "heavy_truck": {"vehicle_types": ["heavy_truck"], "vehicle_km_scaled": 1000.0,
+                        "share_of_emitting_vehicle_km": 1 / 11, "kilograms": {"CO2_rep": 500.0, "FC_MJ": 10.0, "NOx": 4.0},
+                        "per_vehicle_km": {"CO2_rep": 500.0, "FC_MJ": 10.0, "NOx": 4.0}},
+        "unclassified": {"vehicle_types": [], "vehicle_km_scaled": 0.0, "share_of_emitting_vehicle_km": 0.0,
+                         "kilograms": {"CO2_rep": 0.0, "FC_MJ": 0.0, "NOx": 0.0},
+                         "per_vehicle_km": {"CO2_rep": None, "FC_MJ": None, "NOx": None}}},
+    "unclassified_vehicle_types": [],
+}
 
 
 # FC_MJ in MJ per vehicle type; 18000 + 7200 + 3600 + 1200 = 30000 MJ, the summary's 30 "kg".
@@ -551,7 +566,8 @@ def _gemeinde_long(rows):
 def _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long):
     """A climate-stage context over hand-made emission and compute-stage outputs."""
     values = {climate_stage.KEY_CO2: "CO2_rep", climate_stage.KEY_ENERGY: "FC_MJ", climate_stage.KEY_AIR: ["NOx"],
-              climate_stage.KEY_MAX_RELATIVE_DIFFERENCE: climate_stage.DEFAULT_MAX_RELATIVE_DIFFERENCE}
+              climate_stage.KEY_MAX_RELATIVE_DIFFERENCE: climate_stage.DEFAULT_MAX_RELATIVE_DIFFERENCE,
+              climate_stage.KEY_MAX_UNCLASSIFIED_SHARE: climate_stage.DEFAULT_MAX_UNCLASSIFIED_SHARE}
     stages = {climate_stage.COMPUTE_STAGE: {"residents": 500, "residents_scaled": 1000.0,
                                             "long_path": "indicators_long.csv.gz",
                                             "link_zones_path": "link_zones.csv.gz", "zone_areas_path": "zone_areas.csv"},
@@ -614,6 +630,14 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     assert _value(long, "CI15", "FC_MJ/diesel") == pytest.approx(2.0)
     assert _value(long, "CI15", "FC_MJ/electricity") == pytest.approx(1200 / 3600)
     assert not long["qualifier"].str.endswith("/unknown").any()
+    # By vehicle class (#837), next to the unchanged totals above: CI01 in t, CI15 in MWh, CI04 per the
+    # class's own vehicle-km (500 g for trucks, not the 150 g of the whole fleet).
+    assert _value(long, "CI01", "CO2_rep/car") == pytest.approx(1.5)
+    assert _value(long, "CI01", "CO2_rep/heavy_truck") == pytest.approx(0.5)
+    assert _value(long, "CI04", "CO2_rep/heavy_truck") == pytest.approx(500.0)
+    assert _value(long, "CI15", "FC_MJ/car") == pytest.approx(20000 / 3600)
+    assert not long["qualifier"].str.endswith("/unclassified").any()
+    assert report["vehicle_classes"]["sum_over_classes"]["CO2_rep"] == pytest.approx(2000.0)
     by_technology = report["energy_by_technology"]
     assert by_technology["unknown_vehicle_types_without_energy"] == ["mystery_type"]
     assert by_technology["sum_over_technologies_mwh"] == pytest.approx(by_technology["summary_total_mwh"])
@@ -654,12 +678,74 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
     with pytest.raises(ValueError, match="no lookup pre-check"):
         climate_stage.execute(context)
     context.stages[climate_stage.INPUTS_STAGE]["lookups"] = lookups
+    classes = context.stages[climate_stage.EMISSIONS_STAGE]["summary"].pop("vehicle_classes")
+    with pytest.raises(ValueError, match="vehicle_classes"):
+        climate_stage.execute(context)
+    context.stages[climate_stage.EMISSIONS_STAGE]["summary"]["vehicle_classes"] = classes
     per_link_file.write_text(_PER_LINK + "zz,1,1,1,1\n", encoding="utf-8")
     with pytest.raises(ValueError, match="zz"):
         climate_stage.execute(context)
     values[climate_stage.KEY_AIR] = ["PM2_5"]
     with pytest.raises(ValueError, match="PM2_5"):
         climate_stage.execute(context)
+
+
+# Hand-made output of the emission tool (CO2_rep in g, FC_MJ in MJ, already scaled) and driving per type
+# (sample metres, sample size 0.1). "van" is an emitting type whose HBEFA category has no vehicle class.
+_CLASS_EMISSIONS = """vehicleType,pollutant,value
+car_petrol,CO2_rep,600000
+car_petrol,FC_MJ,9000
+default_car,CO2_rep,300000
+default_car,FC_MJ,4500
+heavy_truck,CO2_rep,900000
+heavy_truck,FC_MJ,10800
+Bus,CO2_rep,0
+Bus,FC_MJ,0
+"""
+_CLASS_METERS = {"car_petrol": 40000.0, "default_car": 20000.0, "heavy_truck": 15000.0, "Bus": 5000.0}
+_CLASS_TYPES = [
+    {"type_id": "car_petrol", "category": "PASSENGER_CAR", "excluded": False, "expects_detailed": True, "fallback": False},
+    {"type_id": "default_car", "category": "PASSENGER_CAR", "excluded": False, "expects_detailed": False},
+    {"type_id": "heavy_truck", "category": "HEAVY_GOODS_VEHICLE", "excluded": False, "expects_detailed": False},
+    {"type_id": "Bus", "category": "NON_HBEFA_VEHICLE", "excluded": True},
+    {"type_id": "van", "category": "LIGHT_COMMERCIAL_VEHICLE", "excluded": False, "expects_detailed": False},
+]
+
+
+@pytest.mark.parametrize("with_van", [False, True])
+def test_climate_rows_by_vehicle_class_add_up_and_use_their_own_vehicle_km(tmp_path, with_van):
+    path = tmp_path / "emissions_per_vehicle_type.csv"
+    path.write_text(_CLASS_EMISSIONS + ("van,CO2_rep,200000\nvan,FC_MJ,3600\n" if with_van else ""), encoding="utf-8")
+    meters = {**_CLASS_METERS, **({"van": 10000.0} if with_van else {})}
+    driven = {"by_type": {type_id: {"meters": value, "meters_after_day_end": 0.0} for type_id, value in meters.items()},
+              "event_lines": 0, "unknown_vehicle_link_entries": 0, "unknown_vehicle_meters": 0.0}
+    summary = emission_totals.summarize(emission_totals.read_per_vehicle_type(path), {"CO2_rep": 1.0, "FC_MJ": 1.0},
+                                        driven, _CLASS_TYPES, 0.1)
+    classes = summary["vehicle_classes"]
+    # The classes plus "unclassified" add up to the totals (CO2 and energy); nothing is dropped.
+    for pollutant in ("CO2_rep", "FC_MJ"):
+        assert sum(entry["kilograms"][pollutant] for entry in classes.values()) == pytest.approx(
+            summary["pollutants"][pollutant]["total_kg"])
+    assert classes["unclassified"]["kilograms"]["CO2_rep"] == pytest.approx(200.0 if with_van else 0.0)
+    assert summary["unclassified_vehicle_types"] == (["van"] if with_van else [])
+    settings = {"co2": "CO2_rep", "energy": "FC_MJ", "max_unclassified_share": 0.0}
+    if with_van:
+        # 10 of 85 emitting sample km, 200 of 2000 kg CO2, 3600 of 27900 MJ: above the default bound of 0.
+        with pytest.raises(ValueError, match="van"):
+            climate_stage.vehicle_class_rows(summary, settings)
+        settings["max_unclassified_share"] = 0.2
+    rows, report = climate_stage.vehicle_class_rows(summary, settings)
+    values = {(row["indicator_id"], row["qualifier"]): row["value"] for row in rows}
+    # Cars: 900 kg over (40 + 20) / 0.1 = 600 km -> 1500 g/km; trucks 900 kg over 150 km -> 6000 g/km. Over all
+    # emitting vehicle-km (750 or 850 km) the car value would be 1200 or about 1059 g/km.
+    assert values == {
+        ("CI01", "CO2_rep/car"): pytest.approx(0.9), ("CI01", "CO2_rep/heavy_truck"): pytest.approx(0.9),
+        ("CI04", "CO2_rep/car"): pytest.approx(1500.0), ("CI04", "CO2_rep/heavy_truck"): pytest.approx(6000.0),
+        ("CI15", "FC_MJ/car"): pytest.approx(13500 / 3600), ("CI15", "FC_MJ/heavy_truck"): pytest.approx(3.0),
+    }
+    assert report["sum_over_classes"]["CO2_rep"] == pytest.approx(1800.0)
+    assert report["summary_total_kg"]["CO2_rep"] == pytest.approx(2000.0 if with_van else 1800.0)
+    assert report["unclassified_shares"]["CO2_rep"] == pytest.approx(0.1 if with_van else 0.0)
 
 
 def test_the_climate_stage_follows_the_settlement_type_column_of_the_link_zones(tmp_path):

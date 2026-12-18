@@ -87,7 +87,9 @@ reports the same fallback weighted by vehicle-km.
 |---|---|
 | `emissions_by_pollutant.csv` | `total_kg` over the whole simulated time, `before_24h_kg`, `after_24h_share`, `gram_per_vehicle_km`, `unit_total`, `unit_per_vehicle_km` |
 | `emissions_by_vehicle_group.csv` | `total_kg` per pollutant and vehicle group, `unit_total`, with the group's scaled vehicle-km |
-| `emissions_summary_report.json` | both tables, archive, sha256 and `Case` of each HBEFA table, settings, sample size, fallback share, excluded types |
+| `emissions_by_vehicle_class.csv` | `total_kg` per pollutant and vehicle class (`car`, `heavy_truck`, `unclassified`), `unit_total`, the class's own scaled vehicle-km, `gram_per_vehicle_km` over them, `unit_per_vehicle_km` (issue 837) |
+| `emissions_vehicle_km_by_type.csv` | whole-network vehicle-km per vehicle type (sample and scaled), with its group, HBEFA category and class (issue 837) |
+| `emissions_summary_report.json` | the tables, archive, sha256 and `Case` of each HBEFA table, settings, sample size, fallback share, excluded types |
 
 - **Units per pollutant:** `total_kg`, `before_24h_kg` and `gram_per_vehicle_km` are kg and g
   per vehicle-km only for mass pollutants. `FC_MJ` is in GJ and MJ per vehicle-km, `PN` in
@@ -100,6 +102,13 @@ reports the same fallback weighted by vehicle-km.
   difference is reported as the after-24:00 share.
 - **Vehicle-km:** full link length per `entered link` event, per vehicle type; sample values,
   scaled only for grams per vehicle-km.
+- **Vehicle classes:** a class is the HBEFA vehicle category the chain gives the type
+  (`PASSENGER_CAR` -> `car`, `HEAVY_GOODS_VEHICLE` -> `heavy_truck`; the rules table for named
+  types, the archive's engine attributes for `car_*`). The quality groups above mix both classes
+  (`average_table_by_choice` holds `default_car` and `heavy_truck`), so the classes are a second,
+  independent split. An emitting type of another category is `unclassified`: counted, warned about,
+  never dropped, so the classes add up to the total. The value per vehicle-km of a class divides
+  by that class's own vehicle-km.
 
 ## What is not covered
 

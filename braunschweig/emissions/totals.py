@@ -28,6 +28,16 @@ vehicle-km); ``unit_total`` and ``unit_per_vehicle_km`` state per component what
 A positive emission of an ``excluded`` or ``unknown`` type raises: it contradicts the view the
 tool ran on, and the fallback share would be computed without it. Pollutants that only one of
 the two files names are listed in the summary and warned about.
+
+Vehicle classes (issue 837). Beside the quality groups, every type of an emitting group belongs to
+one reporting class (``VEHICLE_CLASSES``: ``car``, ``heavy_truck``), taken from the HBEFA vehicle
+category the emission chain itself gives the type (``vehicle_type_rules.csv`` for named types such
+as ``heavy_truck``, the archive's engine attributes for the fleet types ``car_*``; the pre-check
+entry's ``category``), so no type id is listed here. An emitting type whose category has no class
+is counted as ``unclassified``, never dropped: its vehicle-km and emissions are kept in their own
+entry and warned about, so the classes plus ``unclassified`` add up to the total. Excluded and
+unknown types belong to no class (they emit nothing; their driving stays in their groups). Each
+class carries its OWN whole-network vehicle-km, so its value per vehicle-km is never a mixed one.
 """
 from __future__ import annotations
 
@@ -40,6 +50,11 @@ logger = logging.getLogger("braunschweig.emissions.totals")
 
 GROUPS = ("primary", "fallback", "average_table_by_choice", "excluded", "unknown")
 _EMITTING_GROUPS = ("primary", "fallback", "average_table_by_choice")
+#: Reporting class of an HBEFA vehicle category (enum names of the contrib, as the pre-check writes them).
+VEHICLE_CLASS_BY_HBEFA_CATEGORY = {"PASSENGER_CAR": "car", "HEAVY_GOODS_VEHICLE": "heavy_truck"}
+VEHICLE_CLASSES = ("car", "heavy_truck")
+#: Entry for emitting types whose HBEFA category has no reporting class (counted, never dropped).
+UNCLASSIFIED = "unclassified"
 _GRAMS_PER_KILOGRAM = 1000.0
 #: Base unit of the tool's value per component when it is not grams (HBEFA 5.1 EF units MJ/vehkm and
 #: #/vehkm, braunschweig/emissions/hbefa51_pollutants.csv). Every other component is in grams.
@@ -97,6 +112,70 @@ def group_of(type_entry: Mapping | None) -> str:
     if not type_entry["expects_detailed"]:
         return "average_table_by_choice"
     return "fallback" if type_entry["fallback"] else "primary"
+
+
+def vehicle_class_of(type_entry: Mapping | None) -> str | None:
+    """The reporting class of one pre-check type entry; ``None`` for an excluded or unknown type.
+
+    An emitting type whose HBEFA category has no class is ``UNCLASSIFIED``.
+    """
+    if group_of(type_entry) not in _EMITTING_GROUPS:
+        return None
+    return VEHICLE_CLASS_BY_HBEFA_CATEGORY.get(type_entry["category"], UNCLASSIFIED)
+
+
+def _vehicle_classes(grams_by_type_and_pollutant: Mapping[tuple[str, str], float], vehicle_km: Mapping,
+                     entries: Mapping[str, Mapping], pollutants: Iterable[str], sample_size: float,
+                     emitting_km_sample: float) -> tuple[dict, dict, list]:
+    """Whole-network vehicle-km per type, and per class the vehicle-km, totals and values per vehicle-km.
+
+    Returns ``(vehicle_km_by_type, classes, unclassified_types)``. ``classes`` holds every name of
+    ``VEHICLE_CLASSES`` and ``UNCLASSIFIED``, each with every pollutant (0 when no type emits it).
+    """
+    by_type = {}
+    for type_id, driven in sorted(vehicle_km["by_type"].items()):
+        entry = entries.get(type_id)
+        km_sample = driven["meters"] / _METERS_PER_KILOMETER
+        by_type[type_id] = {
+            "vehicle_group": group_of(entry),
+            "hbefa_category": entry["category"] if entry is not None else None,
+            "vehicle_class": vehicle_class_of(entry),
+            "vehicle_km_sample": km_sample,
+            "vehicle_km_scaled": km_sample / sample_size,
+        }
+    pollutants = sorted(pollutants)
+    classes = {
+        name: {"vehicle_types": [], "vehicle_km_sample": 0.0, "kilograms": dict.fromkeys(pollutants, 0.0)}
+        for name in (*VEHICLE_CLASSES, UNCLASSIFIED)
+    }
+    for type_id, entry in sorted(entries.items()):
+        name = vehicle_class_of(entry)
+        if name is not None:
+            classes[name]["vehicle_types"].append(type_id)
+    for type_id, driven in by_type.items():
+        if driven["vehicle_class"] is not None:
+            classes[driven["vehicle_class"]]["vehicle_km_sample"] += driven["vehicle_km_sample"]
+    unclassified_types = set()
+    for (type_id, pollutant), grams in grams_by_type_and_pollutant.items():
+        name = vehicle_class_of(entries.get(type_id))
+        if name is None:
+            continue  # excluded or unknown: zero by the check in summarize(), positive values raised there
+        classes[name]["kilograms"][pollutant] += grams / _GRAMS_PER_KILOGRAM
+        if name == UNCLASSIFIED and grams > 0:
+            unclassified_types.add(type_id)
+    unclassified_types |= {type_id for type_id, driven in by_type.items()
+                           if driven["vehicle_class"] == UNCLASSIFIED and driven["vehicle_km_sample"] > 0}
+    for entry in classes.values():
+        entry["vehicle_km_scaled"] = entry["vehicle_km_sample"] / sample_size
+        entry["share_of_emitting_vehicle_km"] = (
+            entry["vehicle_km_sample"] / emitting_km_sample if emitting_km_sample > 0 else None)
+        # The class's own vehicle-km: a value per vehicle-km over cars and trucks together is not a class value.
+        entry["per_vehicle_km"] = {
+            pollutant: (kilograms * _GRAMS_PER_KILOGRAM / entry["vehicle_km_scaled"]
+                        if entry["vehicle_km_scaled"] > 0 else None)
+            for pollutant, kilograms in entry["kilograms"].items()
+        }
+    return by_type, classes, sorted(unclassified_types)
 
 
 def summarize(
@@ -192,6 +271,20 @@ def summarize(
             "[emissions.summary] %d pollutants have more emissions before 24:00 than over the whole time; "
             "the tool's two files disagree: %s", len(above_total), above_total)
 
+    vehicle_km_by_type, classes, unclassified_types = _vehicle_classes(
+        grams_by_type_and_pollutant, vehicle_km, entries, kilograms_total, sample_size, emitting_km_sample)
+    class_km = ", ".join(
+        f"{name} {entry['vehicle_km_sample']:.1f} ({100.0 * (entry['share_of_emitting_vehicle_km'] or 0.0):.1f}%)"
+        for name, entry in classes.items())
+    logger.info("[emissions.summary] emitting sample vehicle-km by vehicle class: %s", class_km)
+    unclassified = classes[UNCLASSIFIED]
+    if unclassified_types:
+        logger.warning(
+            "[emissions.summary] %d emitting vehicle types have an HBEFA category without a vehicle class (%s) and "
+            "are reported as %r: %.1f sample vehicle-km, %s kg by pollutant; the class rows do not add up to the "
+            "total", len(unclassified_types), unclassified_types[:10], UNCLASSIFIED, unclassified["vehicle_km_sample"],
+            {pollutant: kg for pollutant, kg in unclassified["kilograms"].items() if kg})
+
     fleet_km = groups["primary"]["vehicle_km_sample"] + groups["fallback"]["vehicle_km_sample"]
     summary = {
         "sample_size": sample_size,
@@ -216,6 +309,9 @@ def summarize(
             if group_of(entries.get(type_id)) in _EMITTING_GROUPS
         ),
         "event_lines": vehicle_km["event_lines"],
+        "vehicle_km_by_type": vehicle_km_by_type,
+        "vehicle_classes": classes,
+        "unclassified_vehicle_types": unclassified_types,
     }
     primary_km = groups["primary"]["vehicle_km_sample"]
     logger.info(
