@@ -877,6 +877,13 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
     states = result["states"].set_index("person_id")
     assert states.index[states.commute_day_state.eq("home")].tolist() == [2]
     assert states.at[2, "donor_id"] == "d4"
+    if preferences:
+        # The day-profile preference must take its primary path: worker 2 and donor d4 share core/vollzeit.
+        profile = result["diagnostics"]["matching"]["day_profile"]
+        assert (profile["preferred"], profile["fallback"], profile["missing_person"], profile["missing_donors"]) == (
+            1, 0, 0, 0)
+    else:
+        assert "day_profile" not in result["diagnostics"]["matching"]
     report = pd.read_csv(tmp_path / "home_office_by_distance.csv").set_index("distance_class")
     assert report.loc["50_100", ["persons", "eligible_workers", "target", "final_home"]].tolist() == [4, 1, 1, 1]
     if habits_enabled:
@@ -1512,6 +1519,29 @@ def test_donor_stage_keeps_an_overnight_day_open_only_when_the_flag_is_on(tmp_pa
     assert "n_donors_kept_open" not in closures.diagnostics
     assert closures(True) == [False, False]
     assert closures.diagnostics["n_donors_kept_open"] == 1
+
+
+def test_far_commuters_of_initial_primary_are_the_workers_the_state_stage_draws_absent():
+    """#419 joint accounting: braunschweig.locations.synthesis.initial_primary.far_commuters redraws the far
+    commuters before the day absence; on the same inputs it must give exactly the workers the state stage later
+    draws absent (the state stage's guard stops the run otherwise)."""
+    from braunschweig.locations.synthesis import initial_primary
+    stages, config = _state_stage_stages(), _state_stage_config()
+    states = STATE.execute(_context(STATE, stages=stages, config=config))["states"]
+    absent = sorted(states.loc[states.commute_day_state.eq("absent"), "person_id"])
+    assert absent == [4]                       # the far worker without escort duty (fixture table above)
+
+    class _Context:
+        def stage(self, name):
+            return stages[name]
+
+        def config(self, name):
+            return {"cds_detour_factor": STATE.DEFAULT_DETOUR_FACTOR, "commute_day_far_threshold_km":
+                    STATE.DEFAULT_FAR_THRESHOLD_KM, "commute_day_absent_share_far": STATE.DEFAULT_ABSENT_SHARE_FAR,
+                    "data_path": DATA_PATH, "random_seed": STATE_DRAW_SEED}[name]
+
+    work, _ = stages["synthesis.population.spatial.primary.locations"]
+    assert sorted(initial_primary.far_commuters(_Context(), work)) == absent
 
 
 def test_far_commuter_stage_declares_the_state_stage_defaults_for_the_far_draw():
