@@ -54,8 +54,9 @@ def validate_catalogue(catalogue: dict) -> None:
     """Raise ``ValueError`` naming every structural defect of the catalogue."""
     errors = []
     sources = set((catalogue.get("sources") or {}).keys())
-    errors += _tier_errors(catalogue.get("tiers") or [])
-    known_tiers = {tier.get("id") for tier in catalogue.get("tiers") or []}
+    tier_errors, known_tiers = _tier_errors(catalogue.get("tiers"))
+    errors += tier_errors
+    used_tiers = set()
     seen = set()
     for entry in catalogue.get("indicators") or []:
         label = entry.get("id", "<no id>")
@@ -74,7 +75,9 @@ def validate_catalogue(catalogue: dict) -> None:
             # The boolean core set of 2026-12-11 was replaced by the tiers on 2026-12-18 (ADR-0221).
             errors.append(f"{label}: key core is retired, use tier")
         if entry.get("tier") not in known_tiers:
-            errors.append(f"{label}: tier {entry.get('tier')!r} not in {sorted(known_tiers, key=str)}")
+            errors.append(f"{label}: tier {entry.get('tier')!r} not in {sorted(known_tiers)}")
+        used_tiers.add(entry.get("tier"))
+    errors += [f"tier {tier}: no indicator uses it" for tier in sorted(known_tiers - used_tiers)]
     indicator_ids = seen
     for hypothesis in catalogue.get("hypotheses") or []:
         for side in ("explanatory", "outcome"):
@@ -111,19 +114,28 @@ def validate_catalogue(catalogue: dict) -> None:
         raise ValueError("catalogue.yml is invalid:\n  " + "\n  ".join(errors))
 
 
-def _tier_errors(tiers: list) -> list:
-    """Defects of the ``tiers`` block: present, complete rows, unique ids."""
+def _tier_errors(tiers) -> tuple:
+    """Defects of the ``tiers`` block and the set of valid tier ids.
+
+    The block must be a non-empty list of mappings, each with every key of ``_REQUIRED_TIER`` and a
+    unique, non-empty id. A row without an id is refused and never becomes a valid tier.
+    """
     if not tiers:
-        return ["tiers: no tiers defined"]
+        return ["tiers: no tiers defined"], set()
+    if not isinstance(tiers, list) or not all(isinstance(tier, dict) for tier in tiers):
+        return ["tiers: must be a list of mappings (id, name, role, proposal_anchor)"], set()
     errors = []
-    seen = set()
+    known = set()
     for tier in tiers:
-        label = f"tier {tier.get('id', '<no id>')}"
+        identifier = tier.get("id")
+        label = f"tier {identifier if identifier else '<no id>'}"
         errors += [f"{label}: missing {key}" for key in _REQUIRED_TIER if not tier.get(key)]
-        if tier.get("id") in seen:
+        if not identifier:
+            continue
+        if identifier in known:
             errors.append(f"{label}: duplicate id")
-        seen.add(tier.get("id"))
-    return errors
+        known.add(identifier)
+    return errors, known
 
 
 def _frame_errors(rows: list, indicator_ids: set, sources: set) -> list:

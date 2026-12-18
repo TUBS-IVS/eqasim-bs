@@ -256,18 +256,23 @@ change each of them; each bullet says how to reverse it. Proposal = UCFL proposa
     appears in the proposal only as context (pp. 5, 14, 15), in no MOB subtask or milestone.
   - **D check and external reporting counterparts** (9): CI03, CI06, CI12, CI13, MB12, MB14, MB16, TS03, TS05 -
     model diagnostics, the comparison ratio CI03 (it overlaps CI14 and CI02), and the model counterparts of
-    statutory or external sets (EU urban mobility indicators SU.1, HO.3, AC.1); not part of the climate statement.
+    statutory or external sets (EU urban mobility indicators SU.1, SU.2, HO.3, AC.1); not part of the climate
+    statement.
   Carried out 2026-12-18: top-level block `tiers` (id, name, role, proposal anchor) in `catalogue.yml`, key `tier`
-  on every entry, `catalogue.tier_ids` instead of `core_ids`; the validator refuses a missing or unknown tier, an
-  incomplete `tiers` block and a leftover `core` key; Excel column `Ebene` instead of `Kernset` and a sheet
+  on every entry, `catalogue.tier_ids` instead of `core_ids`; the validator refuses a missing or unknown tier, a
+  `tiers` block that is not a list of mappings, a tier row without an id or with a duplicate id or a missing key,
+  a tier no indicator uses, and a leftover `core` key; Excel column `Ebene` instead of `Kernset` and a sheet
   `Ebenen`; the command line prints the count per tier. Reverse: restore `core` from the E1 bullet and drop the
   block and the key.
 - **Headline boundary is territorial, and the territory is split by relation (TS06 added).** Section 9.2
   (print p. 14): "For a holistic analysis of the climate impact of urban spaces, it is essential to consider the
   transportation originating in and traveling through them." The headline values stay territorial (BISKO), and
-  the new entry TS06 splits the territorial vehicle-km into internal, originating or terminating and through
-  traffic (tier A, `offline_possible`, method stated, not built; the rule for freight and cordon agents is open and
-  must be logged with counts). Reverse: delete TS06 and its crosswalk row.
+  the new entry TS06 splits the vehicle-km of a zone into internal, originating or terminating and through
+  traffic relative to that zone (tier A, `offline_possible`, method stated, not built). The urban space of the
+  sentence is the city, so the municipality Braunschweig is the zone it is about; at study-area level the split
+  measures regional through traffic. Freight uses the category in its agent id only to know which ends were
+  trimmed; that reading awaits a check of the extraction polygon of an archive. The rule for cordon agents is open.
+  Every rule must be logged with counts. Reverse: delete TS06 and its crosswalk row.
 - **CI02 territorial via the per-vehicle emission events.** The territorial final energy by carrier comes from the
   events of `braunschweig.emissions.vehicle_link_events` on the links of the territory, each with the carrier of
   its vehicle's type, so no uniform fleet mix is assumed; not the whole-network technology shares of CI15 applied
@@ -280,7 +285,11 @@ change each of them; each bullet says how to reverse it. Proposal = UCFL proposa
   reader takes them for a climate result. Reverse: move them to another tier.
 - **CI12 next to every tier-A emission value.** While drivers of the technology-less `default_car` exist, every
   emission value of tier A is printed next to the share of such drivers (CI12), because their emissions come from
-  an average car. Recorded in the tier-A role of the `tiers` block. Reverse: drop the sentence there.
+  an average car. CI12 is a headcount share of resident drivers, so it is printed together with the vehicle-km
+  share on average-table types from the emission summary (`summary.average_table_by_choice_vehicle_km_share` in
+  `emissions_summary_report.json` of `braunschweig.emissions.summary`; that group holds `default_car` and
+  `heavy_truck`, so it is not the car share alone). Recorded in the tier-A role of the `tiers` block. Reverse: drop
+  the sentence there.
 - **Emission species named for S2-I.3** ("Extend the agent-based traffic simulation to include a simulation of
   climate relevant emissions, identified in WP_I-1. Then, simulate the status quo", Table 5, print p. A-13):
   fossil CO2 (`CO2_rep`, E2), CO2e from CO2, CH4 and N2O, and final energy (`FC_MJ`). Air pollutants belong to
@@ -291,14 +300,29 @@ change each of them; each bullet says how to reverse it. Proposal = UCFL proposa
 - **GWP set: a proposal, not a decision.** Report the CO2e with AR5 (comparability with SDG 13.2.2 and the German
   inventory) and AR6 GWP100 (UBA valuation guidance) side by side. Awaits the owner; the GWP set behind the BISKO
   factors stays unknown (see E2).
-- **Tank-to-wheel stated where it matters.** CI14 and CI16 are tank-to-wheel, so electric vehicles show no
-  emission on a link, in a zone or in an hour; their upstream electricity is only in CI02, at study-area level.
-  Written into both entries.
+- **Tank-to-wheel stated where it matters.** CI14 and CI16 are tank-to-wheel: electric vehicles show no tailpipe
+  CO2 and no exhaust pollutants on a link, in a zone or in an hour; their final energy is in the energy column of
+  CI14; the upstream CO2e of their electricity is only in CI02, at study-area level (non-exhaust particles of
+  electric vehicles are still emissions where the tables deliver them). Written into both entries. CI07 mixes the
+  two accountings (car part tank-to-wheel CO2, public transport part well-to-wheel CO2e); its entry says so and
+  names the consistent variant (car part from final energy x the BISKO factors) as planned.
+- **Boundaries of tier A.** Headline numbers from different boundaries are not to be compared directly:
+
+  | Boundary | Indicators |
+  |---|---|
+  | whole model network, whole simulated time | CI01, CI04, CI15 |
+  | territory (links inside the municipality union), up to 24:00 | CI14 |
+  | territory, after 24:00 included, road types of the per-vehicle events stage (planned) | CI02 |
+  | whole model network, per hour (planned) | CI16 |
+  | territory, link volumes of the archive | TS01, TS06 (TS06 also per district and municipality) |
+  | residents (by home zone) | MB04, MB17, CI07, CI11 |
+
 - **Stale texts corrected.** TS01 cites the BASt count comparison (run manifest
   `bast-count-comparison-prod100-2026-12-08`) per archive and says the territorial volumes are not validated;
-  CI02, CI07, CI09, CI16, output gap G02 and two crosswalk rows name the existing stage
+  CI02, CI07, CI09, CI16, output gap G02 and the crosswalk row UCFL proposal 1b name the existing stage
   `braunschweig.emissions.vehicle_link_events` and what is missing (a reader in the indicator stages, a run on real
-  HBEFA 5.1 tables). Every model value keeps the caveat that the model status quo is not accepted (run manifest
+  HBEFA 5.1 tables); the crosswalk row BMV 6 cites the count comparison. The texts that quote or plan model values
+  (TS01, TS06, CI07) carry the caveat that the model status quo is not accepted (run manifest
   `indicators-prod100-cold-20261205-2026-12-10`).
 - **Effect on outputs.** No indicator value and no long table changes. The stage reports change (the coverage by
   status lists TS06 as `offline_possible`; `indicators_report.json` records the new catalogue sha256), and the
@@ -308,8 +332,9 @@ change each of them; each bullet says how to reverse it. Proposal = UCFL proposa
 ## Open points (owner)
 
 - (2026-12-18.) The selection is now the four tiers of "Decisions of 2026-12-18" (it amends E1). Open for the
-  owner: the GWP set (proposal: AR5 and AR6 side by side), the rule for freight and cordon agents in TS06, and
-  whether the tier assignment fits the milestone report.
+  owner: the GWP set (proposal: AR5 and AR6 side by side); in TS06 the rule for cordon agents (open) and the
+  freight reading (awaits the check of the extraction polygon); and whether the tier assignment fits the milestone
+  report.
 
 - (2026-12-11.) The selection, the CO2 quantity, the upstream factor table and the stance towards the partner work
   packages are decided, see "Owner decisions of 2026-12-11"; the bullets below keep their wording as the record of

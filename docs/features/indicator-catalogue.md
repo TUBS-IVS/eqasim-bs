@@ -24,9 +24,9 @@ milestone MS2.1 assesses; the report leads with it), **B** explanation (urban st
 the MOB-06 relations), **C** further impacts (noise, air, safety, cost, health), **D** check and
 external reporting counterparts. The block `tiers` of `catalogue.yml` holds each tier's role and
 proposal anchor, the Excel view has the column `Ebene` and the sheet `Ebenen`, and
-`python -m braunschweig.indicators.catalogue` prints the count per tier. Several tier-A entries have no
-value yet (CI02, CI07, CI16 and TS06 are not computed; the others of the emission chain wait for the
-HBEFA 5.1 tables).
+`python -m braunschweig.indicators.catalogue` prints the count per tier. 8 of the 12 tier-A entries
+have no value yet, every emission and energy entry among them (CI01, CI04, CI14, CI15 wait for the HBEFA
+5.1 tables; CI02, CI07, CI16 and TS06 are not built).
 
 Model status per indicator: `computed`, `pending_emission_factors` (implemented, needs the HBEFA
 5.1 tables of issue 688), `offline_possible` (post-run computable, not implemented), `needs_external_data`,
@@ -80,7 +80,8 @@ and in `climate_indicators_report.json`:
   **CI02** are not computed: the time-stamped per-vehicle emission events exist (optional stage
   `braunschweig.emissions.vehicle_link_events`, off by default), but no indicator stage reads them yet
   and no run on real HBEFA 5.1 tables exists. **TS06** (vehicle-km split into internal, originating or
-  terminating and through traffic) is a planned entry; its rule for freight and cordon agents is open.
+  terminating and through traffic, per zone) is a planned entry; its rule for cordon agents is open and
+  its freight reading awaits a check of the extraction polygon.
 
 ## Where the MOB-06 gradient check runs
 

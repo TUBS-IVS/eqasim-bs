@@ -399,11 +399,34 @@ def test_the_gradient_check_uses_only_reliable_municipality_rows():
     assert result.loc["C", "status"] == "indicator_missing"
 
 
-@pytest.mark.parametrize("defect", ["status", "source", "hypothesis", "unsourced_hypothesis",
-                                    "mechanism", "confounder", "crosswalk", "crosswalk_source",
-                                    "frame_target", "frame_role", "frame_source", "contract_status",
-                                    "contract_column", "tier_missing", "tier_unknown", "core_leftover",
-                                    "tier_block_incomplete"])
+# Each defect with the message that must name it: a refusal for an unrelated reason would hide a check that
+# no longer fires.
+_CATALOGUE_DEFECTS = {
+    "status": "status 'done' not in",
+    "source": "unknown source 'NO_SUCH_SOURCE'",
+    "hypothesis": "outcome 'XX99' is no catalogue id",
+    "unsourced_hypothesis": ": no source",
+    "mechanism": "mechanism 'causal' not in",
+    "confounder": "unknown hypothesis 'H99'",
+    "crosswalk": "neither maps_to nor reason",
+    "crosswalk_source": "crosswalk .*: unknown source 'NO_SUCH_SOURCE'",
+    "frame_target": "applies_to 'land_use' is neither",
+    "frame_role": "role 'reduce' not in",
+    "frame_source": "frame .*: unknown source 'NO_SUCH_SOURCE'",
+    "contract_status": "export column .*: status 'done' not in",
+    "contract_column": "export column .*: missing standard",
+    "tier_missing": "tier None not in",
+    "tier_unknown": "tier 'E' not in",
+    "core_leftover": "key core is retired",
+    "tier_block_incomplete": "tier A: missing proposal_anchor",
+    "tier_duplicate": "tier A: duplicate id",
+    "tier_unused": "tier E: no indicator uses it",
+    "tier_without_id": "tier <no id>: missing id",
+    "tier_block_not_mappings": "tiers: must be a list of mappings",
+}
+
+
+@pytest.mark.parametrize("defect", list(_CATALOGUE_DEFECTS))
 def test_a_defective_catalogue_is_refused(defect):
     catalogue = copy.deepcopy(catalogue_module.load())
     if defect == "status":
@@ -442,9 +465,17 @@ def test_a_defective_catalogue_is_refused(defect):
         catalogue["indicators"][0]["core"] = True
     elif defect == "tier_block_incomplete":
         del catalogue["tiers"][0]["proposal_anchor"]
+    elif defect == "tier_duplicate":
+        catalogue["tiers"].append(dict(catalogue["tiers"][0]))
+    elif defect == "tier_unused":
+        catalogue["tiers"].append({**catalogue["tiers"][0], "id": "E"})
+    elif defect == "tier_without_id":
+        catalogue["tiers"][0]["id"] = None
+    elif defect == "tier_block_not_mappings":
+        catalogue["tiers"] = ["A", "B"]
     else:
         catalogue["literature_crosswalk"].append({"source": "x", "name": "y"})
-    with pytest.raises(ValueError, match="catalogue.yml is invalid"):
+    with pytest.raises(ValueError, match="catalogue.yml is invalid(.|\\n)*" + _CATALOGUE_DEFECTS[defect]):
         catalogue_module.validate_catalogue(catalogue)
 
 
