@@ -268,6 +268,13 @@ config:
   # Cap replacements outside the MiD comparison at each band's first present draw.
   # false restores the original ranking and uncapped transfer.
   commute_day_home_habits_enabled: true
+  # Issue #419 test state F: two day preferences of the home-office replacement (code default on). OFF here
+  # until the owner adopts them: prefer donors with the recipient's weekday group and employment extent, and
+  # rank a denial confirmed by only one of the two MiD sources last (feature record commute_day_day_preferences).
+  commute_day_prefer_day_profile: false
+  commute_day_deprioritise_single_no: false
+  # Issue #419 test state F: far commuters reserve their absence slots in the general day absence. OFF.
+  day_absence_joint_far_enabled: false
   # Diagnostic assumptions only. Warn when missing or inconsistent responses exceed
   # half the comparable pool. Outside it, incomplete responses predominate (see #419).
   commute_day_home_habits_warn_share: 0.5

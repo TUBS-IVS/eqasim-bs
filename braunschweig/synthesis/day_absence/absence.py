@@ -249,8 +249,12 @@ def _person_cells(person_ids: pd.Series, cells: pd.Series, cell_rates: dict) -> 
 def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.random.RandomState, *,
                  household_stage: bool = True, individual_stage_min_household_size: int = 1,
                  escort_protected_person_ids=None, cell_rates: dict | None = None,
-                 cells: pd.Series | None = None) -> tuple[pd.DataFrame, dict]:
+                 cells: pd.Series | None = None, far_person_ids=None) -> tuple[pd.DataFrame, dict]:
     """Two-stage seeded draw over ``persons`` (``person_id``, ``household_id``, ``age``).
+
+    Optional ``far_person_ids`` reserve absence slots before the individual
+    stage. The exported state remains general absence only. Combined rates
+    include each far commuter exactly once, including household overlaps.
 
     Row order of ``persons`` does not matter (sorted internally); the draw sequence is
     households (sorted by household_id) then persons (sorted by household_id, person_id).
@@ -349,6 +353,13 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
                        "population in which nobody escorts; the gate is INERT for this draw.",
                        _LOG_TAG, len(protected_ids))
     is_eligible = is_present & size_ok & ~is_escort_protected
+    # Reserve far commuters once, even in a household already away. Keep the
+    # general state separate: commute_day_state is the source of far absences.
+    far = p.person_id.isin([] if far_person_ids is None else far_person_ids).to_numpy()
+    if far_person_ids is not None:
+        if far.sum() != len(far_person_ids) or (far & is_escort_protected).any():
+            raise ValueError("Invalid, duplicate or escort-protected far commuter")
+        is_eligible &= ~far
     # Present persons the escort gate ALONE removes (the size gate had not already removed them).
     is_escort_removed = is_present & size_ok & is_escort_protected
 
@@ -369,6 +380,7 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
         n_unit = int(in_unit.sum())
         absent_hh_n = int(is_hh_absent[in_unit].sum())
         realised_hh = float(absent_hh_n / n_unit) if n_unit else 0.0
+        fixed_n = absent_hh_n + int((in_unit & far & is_present).sum())
         n_eligible = int(is_eligible[in_unit].sum())
         n_escort_removed = int(is_escort_removed[in_unit].sum())
         target_n = target * n_unit
@@ -376,8 +388,8 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
         # residual: at realised_hh == 1.0 (a band fully absorbed by the household stage) the
         # residual formula below is bypassed by the division-by-zero guard, so a residual-only
         # check would silently miss that case and never emit the mandatory WARNING.
-        overshoot = realised_hh > target
-        if individual_stage_min_household_size == 1 and not protected_ids:
+        overshoot = (fixed_n / n_unit if n_unit else 0.0) > target
+        if individual_stage_min_household_size == 1 and not protected_ids and fixed_n == absent_hh_n:
             # Byte-identical to PR #387: every present person is eligible when the threshold is 1
             # (household_size >= 1 always holds), so the legacy expression is kept verbatim
             # rather than routed through the general (algebraically equivalent, but not
@@ -385,11 +397,11 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
             residual = _residual_probability_legacy(target, realised_hh) if realised_hh < 1.0 else 0.0
             residual = float(min(max(residual, 0.0), 1.0))
         else:
-            residual = _residual_probability_eligible(target_n, absent_hh_n, n_eligible)
+            residual = _residual_probability_eligible(target_n, fixed_n, n_eligible)
         if overshoot:
             n_overshoot += 1
-            logger.warning("%s %s %s: household stage realised %.2f%% > reference %.2f%% (overshoot); "
-                           "residual set to 0", _LOG_TAG, unit_noun, label, 100 * realised_hh, 100 * target)
+            logger.warning("%s %s %s: fixed absences %.2f%% > reference %.2f%% (overshoot); "
+                           "residual set to 0", _LOG_TAG, unit_noun, label, 100 * fixed_n / n_unit, 100 * target)
         # Generalised unreachable-target check (final-review fix wave, Important finding 1): the
         # original condition only fired at n_eligible == 0, but a PARTIALLY filled eligible pool
         # under-shoots exactly the same way -- e.g. 1,000 singles + 10 couples at a 10% band rate
@@ -403,12 +415,12 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
         # n_band * (target - 1) <= 0. With escort protection (issue #425) that equality no longer
         # holds and this warning IS reachable at threshold 1 -- it is the guard ADR-0110
         # Amendment 2's band-tolerance row relies on.
-        shortfall = target_n - absent_hh_n - n_eligible
+        shortfall = target_n - fixed_n - n_eligible
         if shortfall > 0:
             n_unreachable += 1
-            logger.warning("%s %s %s cannot reach its target: target_n=%.2f, absent_hh_n=%d, "
+            logger.warning("%s %s %s cannot reach its target: target_n=%.2f, fixed_n=%d, "
                            "n_eligible=%d (shortfall %.2f persons)", _LOG_TAG, unit_noun, label, target_n,
-                           absent_hh_n, n_eligible, shortfall)
+                           fixed_n, n_eligible, shortfall)
         residual_by_unit[label] = residual
         by_unit[label] = {"n": n_unit, "reference_rate": target, "realised_household_rate": realised_hh,
                           "residual_p": residual, "n_eligible_present": n_eligible,
@@ -431,6 +443,9 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
     for label in by_unit:
         in_unit = out[unit_column] == label
         by_unit[label]["realised_rate"] = float(absent[in_unit].mean()) if in_unit.any() else float("nan")
+        if far_person_ids is not None:
+            by_unit[label]["combined_rate"] = float((absent | far)[in_unit].mean()) if in_unit.any() else 0.0
+            by_unit[label]["additional_far"] = int((in_unit & far & is_present).sum())
     by_band = by_unit if cells is None else _band_report(out, reference, absent, is_hh_absent, is_eligible,
                                                          is_escort_removed, residual_by_unit)
     n_abs = int(absent.sum())
@@ -479,6 +494,9 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
                    "n_persons_ineligible_household_size": n_persons_ineligible_household_size,
                    "n_persons_escort_protected": n_persons_escort_protected,
                    "by_band": by_band, "by_size_class": by_size_class}
+    if far_person_ids is not None:
+        diagnostics["joint"] = {"far": int(far.sum()), "additional": int((far & is_present).sum()),
+                                "combined": int((absent | far).sum())}
     logger.info("%s %d/%d persons absent (%.2f%%): %d by the household stage, %d by the individual stage; "
                 "%.1f%% of absent persons live in a fully absent household; per band %s; per household size "
                 "class (REPORTED, not targeted -- see ADR-0110 Assumptions) %s", _LOG_TAG, n_abs,

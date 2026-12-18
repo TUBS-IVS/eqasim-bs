@@ -1010,10 +1010,13 @@ def _university_flow_inputs(context, df_persons):
                          f"{df_persons.loc[kreis.isna(), 'household_id'].unique()[:5].tolist()}")
     day_state = None
     if context.config(KEY_DAY_ABSENCE_ENABLED):
-        absence = context.stage(ABSENCE_STAGE)[ABSENCE_OUTPUT_KEY]
+        decisions = context.stage(ABSENCE_STAGE)
+        absence = decisions[ABSENCE_OUTPUT_KEY]
         if absence["person_id"].duplicated().any():
             raise ValueError(f"{_UNIVERSITY_TAG} {ABSENCE_STAGE} holds a person more than once")
         day_state = absence.set_index("person_id")[DAY_ABSENCE_STATE_COLUMN]
+        if "far_ids" in decisions:
+            day_state = day_state.mask(day_state.index.isin(decisions["far_ids"]), "absent_far")
     else:
         logger.info("%s %s is false: every person counts as present", _UNIVERSITY_TAG, KEY_DAY_ABSENCE_ENABLED)
     random_seed = int(context.config("random_seed"))

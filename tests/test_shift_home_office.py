@@ -159,3 +159,37 @@ def test_observed_days_follow_executed_diary_and_survey_response(tmp_path):
     days = home_targets.diary_days(people, tmp_path)
     assert days.diary_state.to_dict() == {1: "at_home", 2: "did_not_work"}
     assert days.distance_class.tolist() == ["25_50", "25_50"]
+
+
+def test_single_denials_rank_after_unknown_habits_only_when_deprioritised(tmp_path):
+    """#419 test state F, commute_day_deprioritise_single_no: a denial confirmed by only one of the two MiD
+    sources (the other unknown or different) becomes single_no and ranks after unknown habits; the plain
+    habit ranking keeps it among the unknowns. Same inputs as the habit test above."""
+    raw = pd.DataFrame({
+        "H_ID": 10, "P_ID": range(1, 9), "M_HOFF": [1] * 7 + [0], "arbwo": 1,
+        "P_STARB1": 1, "starb2": 2, "P_ARB_ENTF": 5,
+        "hoff1_diff": [5, 1, 3, 2, 4, 99, np.nan, 5]})
+    raw.to_csv(tmp_path / home_targets.MID_PERSONS_FILE, sep=";", index=False)
+    people = pd.DataFrame({
+        "person_id": range(1, 11), "employed": True, "H_ID": 10, "P_ID": 1,
+        "attribute_source_H_ID": 10, "attribute_source_P_ID": [1, 2, 3, 4, 5, 6, 1, 1, 8, 1],
+        "source_H_ID": 10, "source_P_ID": [1, 3, 3, 4, 5, 1, 7, 2, 8, 1]})
+    observed, plain = home_targets.diary_inputs(people, tmp_path, home_habits_enabled=True)
+    _, ranked = home_targets.diary_inputs(people, tmp_path, home_habits_enabled=True, deprioritise_single_no=True)
+    # 6: attribute unknown, diary "never"; 7: attribute "never", diary unknown; 8: attribute "never", diary
+    # "parts of days". Agreed denials (1, 10) stay "no".
+    assert (plain[6], plain[7], plain[8]) == ("missing", "missing", "inconsistent")
+    assert (ranked[6], ranked[7], ranked[8]) == ("single_no",) * 3
+    assert ranked.drop([6, 7, 8]).equals(plain.drop([6, 7, 8]))
+    workers = people[["person_id"]].assign(assigned_distance_class="lt10")
+    states = workers[["person_id"]].assign(commute_day_state="at_workplace", reason="old")
+    states.loc[states.person_id.isin([1, 4]), "commute_day_state"] = "home"
+    table = pd.DataFrame({"distance_class": ["lt10"], "share_at_home": [4 / 9]})
+    args = (states, workers, observed, [], [], workers.person_id, table)
+    before, _ = home_targets.allocate(*args, np.random.RandomState(1234), habits=plain)
+    after, rows = home_targets.allocate(*args, np.random.RandomState(1234), habits=ranked,
+                                        deprioritise_single_no=True)
+    home_before = set(before.loc[before.commute_day_state.eq("home"), "person_id"])
+    home_after = set(after.loc[after.commute_day_state.eq("home"), "person_id"])
+    assert 6 in home_before and not home_after & {1, 6, 7, 8, 10}
+    assert len(home_after) == len(home_before) == 4          # the target still holds

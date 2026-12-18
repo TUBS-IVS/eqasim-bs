@@ -133,6 +133,8 @@ _CELLS_TABLES = (
 )
 #: Subdirectory of ``data_path`` holding the committed SrV reference tables.
 SRV_SUBDIR = ("braunschweig", "srv")
+KEY_JOINT = "day_absence_joint_far_enabled"
+INITIAL_PRIMARY = "braunschweig.locations.synthesis.initial_primary"
 
 
 def validate(context):
@@ -180,6 +182,10 @@ def configure(context):
     context.config("random_seed")
     context.config("data_path")
     context.config(KEY_ENABLED, DEFAULT_ENABLED)
+    if context.config(KEY_JOINT, False):
+        if not context.config(KEY_ENABLED):
+            raise ValueError("Joint far accounting requires general day absence")
+        context.stage(INITIAL_PRIMARY)
     context.config(KEY_HOUSEHOLD_STAGE, DEFAULT_HOUSEHOLD_STAGE)
     context.config(KEY_MAX_BAND_DEVIATION_PP, DEFAULT_MAX_BAND_DEVIATION_PP)
     context.config(KEY_INDIVIDUAL_STAGE_MIN_HOUSEHOLD_SIZE, DEFAULT_INDIVIDUAL_STAGE_MIN_HOUSEHOLD_SIZE)
@@ -317,10 +323,11 @@ def execute(context):
     if student_cells:
         area_of_kreis, cell_rates, person_cells = _student_cells(context, persons)
     rng = np.random.RandomState(random_seed + DAY_ABSENCE_SEED_OFFSET)
+    far_ids = context.stage(INITIAL_PRIMARY)["far_ids"] if context.config(KEY_JOINT) else None
     absence, diagnostics = draw_absence(persons, reference, rng, household_stage=household_stage,
                                         individual_stage_min_household_size=individual_stage_min_household_size,
                                         escort_protected_person_ids=escort_protected_person_ids,
-                                        cell_rates=cell_rates, cells=person_cells)
+                                        cell_rates=cell_rates, cells=person_cells, far_person_ids=far_ids)
     assert len(absence) == len(persons) and not absence["person_id"].duplicated().any(), (
         f"{_LOG_TAG} the absence frame must carry exactly one row per person")
     # The deviation guard runs over the units the draw targets: the cells, or the age bands.
@@ -336,11 +343,12 @@ def execute(context):
                     unit_noun, band, 100.0 * cell["realised_rate"], 100.0 * cell["reference_rate"], cell["n"],
                     cell["n_eligible_present"], cell["residual_p"])
         if cell["n"] >= MIN_PERSONS_FOR_BAND_GUARD:
-            deviation_pp = 100.0 * (cell["realised_rate"] - cell["reference_rate"])
+            realised = cell.get("combined_rate", cell["realised_rate"])
+            deviation_pp = 100.0 * (realised - cell["reference_rate"])
             if abs(deviation_pp) > max_dev_pp:
                 n_guard_hits += 1
                 logger.warning("%s %s %s realised %.2f%% vs reference %.2f%% (%.2f pp, n=%d) exceeds %s=%.2f pp",
-                               _LOG_TAG, unit_noun, band, 100 * cell["realised_rate"], 100 * cell["reference_rate"],
+                               _LOG_TAG, unit_noun, band, 100 * realised, 100 * cell["reference_rate"],
                                deviation_pp, cell["n"], KEY_MAX_BAND_DEVIATION_PP, max_dev_pp)
     # Fallback-transparency logging for the individual-stage eligibility gate (issue #388, CLAUDE.md
     # "no silent fallbacks"): a per-size-class realised-vs-SrV comparison and the ineligible share.
@@ -388,7 +396,10 @@ def execute(context):
         diagnostics["share_adults_unreadable_p_taet"] = n_unknown_status / n_adults if n_adults else float("nan")
     else:
         diagnostics["n_band_guard_hits"] = n_guard_hits
-    return {"absence": absence, "diagnostics": diagnostics}
+    result = {"absence": absence, "diagnostics": diagnostics}
+    if far_ids is not None:
+        result["far_ids"] = far_ids
+    return result
 
 
 def _student_cells(context, persons):
