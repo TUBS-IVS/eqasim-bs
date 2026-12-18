@@ -11,7 +11,7 @@ description: 'Runs the upstream primary-location step and, with day_absence_join
   braunschweig.data.verbindungen.zones, synthesis.locations.work and the VerBindungen files under
   braunschweig.verbindungen_path) and writes the primary/fallback counts to initial_primary_report.json.
   Requested by braunschweig.locations.synthesis.replacement_education_gravity only with one of the two switches
-  on; both are off in configs/base_bs.yml, so the stage is in no production DAG.'
+  on; the VerBindungen switch is on in configs/base_bs.yml (2026-12-18), so the stage is in the production DAG.'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -20,12 +20,12 @@ code:
 - braunschweig/locations/synthesis/initial_primary.py
 - braunschweig/locations/synthesis/external_destinations.py
 pipelines:
-  popsim_mid: not_used
+  popsim_mid: active
   popsim_open: not_used
   simple_ipf_open: not_used
-production: false
+production: true
 features:
 - commute_day_day_preferences
 - verbindungen_external_destinations
-notes: 'Parked behind experimental switches of #419; feature records commute_day_day_preferences and
-  verbindungen_external_destinations.'
+notes: 'Runs in production for the VerBindungen external destinations; the joint far-commuter set stays behind
+  its experimental switch. Feature records commute_day_day_preferences and verbindungen_external_destinations.'

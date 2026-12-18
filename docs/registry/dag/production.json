@@ -270,6 +270,10 @@
   ],
   [
    "braunschweig.data.verbindungen.zones",
+   "braunschweig.locations.synthesis.initial_primary"
+  ],
+  [
+   "braunschweig.data.verbindungen.zones",
    "data.od.weighted"
   ],
   [
@@ -289,6 +293,10 @@
    "matsim.simulation.prepare"
   ],
   [
+   "braunschweig.locations.synthesis.initial_primary",
+   "braunschweig.locations.synthesis.replacement_education_gravity"
+  ],
+  [
    "braunschweig.locations.synthesis.replacement_education_gravity",
    "synthesis.population.spatial.primary.locations"
   ],
@@ -302,7 +310,7 @@
   ],
   [
    "braunschweig.locations.work",
-   "braunschweig.locations.synthesis.replacement_education_gravity"
+   "braunschweig.locations.synthesis.initial_primary"
   ],
   [
    "braunschweig.locations.work",
@@ -1062,7 +1070,7 @@
   ],
   [
    "synthesis.locations.education",
-   "braunschweig.locations.synthesis.replacement_education_gravity"
+   "braunschweig.locations.synthesis.initial_primary"
   ],
   [
    "synthesis.locations.education",
@@ -1139,6 +1147,10 @@
   [
    "synthesis.population.enriched",
    "braunschweig.analysis.synthesis.work_time_classes_vs_srv"
+  ],
+  [
+   "synthesis.population.enriched",
+   "braunschweig.locations.synthesis.initial_primary"
   ],
   [
    "synthesis.population.enriched",
@@ -1246,7 +1258,7 @@
   ],
   [
    "synthesis.population.spatial.commute_distance",
-   "braunschweig.locations.synthesis.replacement_education_gravity"
+   "braunschweig.locations.synthesis.initial_primary"
   ],
   [
    "synthesis.population.spatial.commute_distance",
@@ -1282,7 +1294,7 @@
   ],
   [
    "synthesis.population.spatial.home.locations",
-   "braunschweig.locations.synthesis.replacement_education_gravity"
+   "braunschweig.locations.synthesis.initial_primary"
   ],
   [
    "synthesis.population.spatial.home.locations",
@@ -1374,7 +1386,7 @@
   ],
   [
    "synthesis.population.spatial.primary.candidates",
-   "braunschweig.locations.synthesis.replacement_education_gravity"
+   "braunschweig.locations.synthesis.initial_primary"
   ],
   [
    "synthesis.population.spatial.primary.candidates",
@@ -1590,6 +1602,7 @@
   "braunschweig.freight.extraction",
   "braunschweig.freight.extraction_tool",
   "braunschweig.freight.trips",
+  "braunschweig.locations.synthesis.initial_primary",
   "braunschweig.locations.synthesis.replacement_education_gravity",
   "braunschweig.locations.work",
   "braunschweig.parking.zones_stage",
