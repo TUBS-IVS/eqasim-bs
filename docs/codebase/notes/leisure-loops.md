@@ -49,7 +49,8 @@ estimates below,
 Config key `secondary_loop_zero_displacement` (constant `config_keys.KEY_SECONDARY_LOOP_ZERO_DISPLACEMENT` in
 `braunschweig/popsim/stage/config_keys.py`, re-exported as `loops.KEY_ENABLED`); its default and production value are
 owned by the key and its comment in [`configs/base_bs.yml`](../../../configs/base_bs.yml). Off: no loop function runs,
-no MiD table is read for it, the result has no `loop_origin` column and the stage writes no report file. The key is
+no MiD table is read for it, the result has no `loop_origin` column and the stage report has no `loops` block
+(the `speed_fit` block of issue #818 is written on every run). The key is
 declared by the secondary location stage and, as a read-only mirror, by the facilities stage; both read the same key of
 one resolved config, so they cannot differ within a run.
 
