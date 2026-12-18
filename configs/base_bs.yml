@@ -1456,6 +1456,10 @@ config:
   # ASSUMPTION (a guard, not a target): an adult share above this without a readable activity code (P_TAET)
   # signals a broken column; such adults are drawn at the band's rate of all persons.
   day_absence_cells_max_unreadable_p_taet_share: 0.05
+  # Issue #419 test: adults who are not students drawn by employment status (full-time, part-time, other
+  # employed, not employed per age band; table srv2023_absence_by_employment.csv). Code default ON; OFF here
+  # keeps today's draw until the owner adopts the rule (feature record day_absence_employment_cells).
+  day_absence_employment_cells_enabled: false
   # Plan feasibility check on the written population (ADR-0146, #443): the last step of the prepare
   # stage counts plans with an activity end time after the simulated day (MAX_PLAN_TIME_SECONDS = qsim.endTime = 30 h),
   # non-monotonic plans and implausible walk/bicycle/long legs per subpopulation, split into frozen

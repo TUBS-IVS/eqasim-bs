@@ -34,10 +34,12 @@ import pandas as pd
 
 from braunschweig import synpp_tokens
 from braunschweig.calibration import srv_absence
+from braunschweig.calibration import srv_absence_employment
 from braunschweig.data.education import student_flows_inputs as flows_inputs
 from braunschweig.synthesis import escort_duty
 from braunschweig.synthesis.day_absence import absence as _absence
 from braunschweig.synthesis.day_absence import cells
+from braunschweig.synthesis.day_absence import employment_cells
 from braunschweig.synthesis.day_absence.absence import (ABSENCE_COLUMNS, DAY_ABSENCE_SEED_OFFSET,
                                                           REASON_DISABLED, STATE_PRESENT, draw_absence,
                                                           load_absence_reference)
@@ -63,10 +65,18 @@ _HELPER_MODULES = (
     escort_duty,
     cells,
     flows_inputs,
+    employment_cells,
+    srv_absence_employment,
 )
 _CELLS_ONLY_HELPER_MODULES = (
     cells,
     flows_inputs,
+)
+#: Issue #419 employment cells: their modules enter the token only with that switch on (and the cells
+#: on), so a run with the switch off keeps the token of the code before it.
+_EMPLOYMENT_ONLY_HELPER_MODULES = (
+    employment_cells,
+    srv_absence_employment,
 )
 
 #: Hashed by dotted NAME: the rest of this stage's import closure, i.e. the modules its helpers
@@ -134,6 +144,15 @@ _CELLS_TABLES = (
 #: Subdirectory of ``data_path`` holding the committed SrV reference tables.
 SRV_SUBDIR = ("braunschweig", "srv")
 KEY_JOINT = "day_absence_joint_far_enabled"
+#: Issue #419 test: adults who are not students drawn by employment status
+#: (:mod:`braunschweig.synthesis.day_absence.employment_cells`). Applies only on the cells path. Default
+#: ON (house rule for new features); configs/base_bs.yml switches it off until the owner adopts it.
+KEY_EMPLOYMENT_CELLS = "day_absence_employment_cells_enabled"
+DEFAULT_EMPLOYMENT_CELLS = True
+#: Share of those adults of unknown employment status above which the employment cells WARN; ASSUMPTION,
+#: see :data:`braunschweig.synthesis.day_absence.employment_cells.DEFAULT_MAX_UNKNOWN_SHARE`.
+KEY_MAX_UNKNOWN_EMPLOYMENT_SHARE = "day_absence_employment_cells_max_unknown_share"
+_EMPLOYMENT_TABLES = (srv_absence_employment.ABSENCE_BY_EMPLOYMENT_TABLE,)
 INITIAL_PRIMARY = "braunschweig.locations.synthesis.initial_primary"
 
 
@@ -155,8 +174,10 @@ def validate(context):
     module token alone.
     """
     cells_on = _cells_on(context)
-    helper_modules = _HELPER_MODULES if cells_on else tuple(
-        module for module in _HELPER_MODULES if module not in _CELLS_ONLY_HELPER_MODULES)
+    employment_on = _employment_on(context)
+    excluded = (() if cells_on else _CELLS_ONLY_HELPER_MODULES) + (
+        () if employment_on else _EMPLOYMENT_ONLY_HELPER_MODULES)
+    helper_modules = tuple(module for module in _HELPER_MODULES if module not in excluded)
     deferred_names = _DEFERRED_HELPER_MODULE_NAMES if cells_on else tuple(
         name for name in _DEFERRED_HELPER_MODULE_NAMES if name not in _CELLS_ONLY_DEFERRED_HELPER_MODULE_NAMES)
     helpers = synpp_tokens.source_token(helper_modules, deferred_names, stage_label=__name__ + ".validate()")
@@ -164,7 +185,8 @@ def validate(context):
         return helpers
     srv_dir = os.path.join(str(context.config("data_path")), *SRV_SUBDIR)
     files = {}
-    for name in dict.fromkeys((*_BAND_TABLES, *(_CELLS_TABLES if cells_on else ()))):
+    for name in dict.fromkeys((*_BAND_TABLES, *(_CELLS_TABLES if cells_on else ()),
+                               *(_EMPLOYMENT_TABLES if employment_on else ()))):
         path = os.path.join(srv_dir, name)
         if not os.path.isfile(path):
             raise RuntimeError(f"{_LOG_TAG} {KEY_ENABLED} is true but the SrV table {name} is missing: {path}")
@@ -175,6 +197,11 @@ def validate(context):
 def _cells_on(context) -> bool:
     """The cells path runs only when the stage itself and the cells switch are both on."""
     return bool(context.config(KEY_ENABLED)) and bool(context.config(KEY_STUDENT_CELLS))
+
+
+def _employment_on(context) -> bool:
+    """The employment cells refine the cells, so they run only on the cells path with their switch on."""
+    return _cells_on(context) and bool(context.config(KEY_EMPLOYMENT_CELLS))
 
 
 def configure(context):
@@ -203,6 +230,9 @@ def configure(context):
         context.stage(HOME_ZONES_STAGE)
         context.config(flows_inputs.KEY_HOME_AREA_KREISE, flows_inputs.default_home_area_kreise())
         context.config(KEY_MAX_UNREADABLE_P_TAET_SHARE, DEFAULT_MAX_UNREADABLE_P_TAET_SHARE)
+    context.config(KEY_EMPLOYMENT_CELLS, DEFAULT_EMPLOYMENT_CELLS)
+    if _employment_on(context):
+        context.config(KEY_MAX_UNKNOWN_EMPLOYMENT_SHARE, employment_cells.DEFAULT_MAX_UNKNOWN_SHARE)
 
 
 def _disabled_frame(persons):
@@ -320,8 +350,22 @@ def execute(context):
                            "trips, not that nobody escorts; the gate is inert in this run.", _LOG_TAG,
                            KEY_ESCORT_PROTECTION, escort_duty.ESCORT_PURPOSE, len(trips))
     cell_rates = person_cells = area_of_kreis = None
+    employment_counts = None
     if student_cells:
         area_of_kreis, cell_rates, person_cells = _student_cells(context, persons)
+    if _employment_on(context):
+        table = employment_cells.load_employment_table(
+            os.path.join(str(context.config("data_path")), *SRV_SUBDIR))
+        person_cells, employment_rates, employment_counts = employment_cells.refine_cells(
+            person_cells, persons, table,
+            max_unknown_share=float(context.config(KEY_MAX_UNKNOWN_EMPLOYMENT_SHARE)))
+        cell_rates = {**cell_rates, **employment_rates}
+        logger.info("%s employment cells ON (%s): rates (SrV) %s", _LOG_TAG, KEY_EMPLOYMENT_CELLS,
+                    {cell: round(rate, 4) for cell, rate in employment_rates.items()})
+    else:
+        logger.info("%s employment cells: DISABLED (%s=%s, student cells %s); adults who are not students "
+                    "are drawn per age band (ADR-0212 behaviour)", _LOG_TAG, KEY_EMPLOYMENT_CELLS,
+                    bool(context.config(KEY_EMPLOYMENT_CELLS)), student_cells)
     rng = np.random.RandomState(random_seed + DAY_ABSENCE_SEED_OFFSET)
     far_ids = context.stage(INITIAL_PRIMARY)["far_ids"] if context.config(KEY_JOINT) else None
     absence, diagnostics = draw_absence(persons, reference, rng, household_stage=household_stage,
@@ -394,6 +438,8 @@ def execute(context):
         diagnostics["n_adults"] = n_adults
         diagnostics["n_adults_unreadable_p_taet"] = n_unknown_status
         diagnostics["share_adults_unreadable_p_taet"] = n_unknown_status / n_adults if n_adults else float("nan")
+        if employment_counts is not None:
+            diagnostics["employment_cells"] = employment_counts
     else:
         diagnostics["n_band_guard_hits"] = n_guard_hits
     result = {"absence": absence, "diagnostics": diagnostics}

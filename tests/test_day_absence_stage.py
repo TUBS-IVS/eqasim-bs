@@ -20,7 +20,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from braunschweig.calibration import srv_absence_employment as E
 from braunschweig.data.education import student_flows_inputs as SFI
+from braunschweig.popsim import attributes as popsim_attributes
 from braunschweig.synthesis.day_absence import absence as D
 from braunschweig.synthesis.day_absence import absence_stage as S
 from braunschweig.synthesis.day_absence import cells as C
@@ -86,6 +88,8 @@ def _config(**overrides):
             # The tests above the "student cells" section pin the band draw and its two gates; the
             # cells path shares the gates and is tested in that section and in test_day_absence_cells.py.
             S.KEY_STUDENT_CELLS: False,
+            # Issue #419: the employment cells are passed OFF explicitly; their own tests switch them on.
+            S.KEY_EMPLOYMENT_CELLS: False,
             # The joint far-commuter accounting of test state F is declared on every path; off here.
             S.KEY_JOINT: False}
     base.update(overrides); return base
@@ -118,10 +122,13 @@ _BAND_PATH_KEYS = {"random_seed", "data_path", S.KEY_ENABLED, S.KEY_HOUSEHOLD_ST
 
 @pytest.mark.parametrize("config, stages, extra_keys", [
     ({}, ["synthesis.population.enriched", "synthesis.population.spatial.home.zones"],
-     {S.KEY_STUDENT_CELLS, SFI.KEY_HOME_AREA_KREISE, S.KEY_MAX_UNREADABLE_P_TAET_SHARE}),
-    ({S.KEY_STUDENT_CELLS: False}, ["synthesis.population.enriched"], {S.KEY_STUDENT_CELLS}),
-    ({S.KEY_ENABLED: False}, ["synthesis.population.enriched"], {S.KEY_STUDENT_CELLS}),
-], ids=["cells_default_on", "cells_off", "day_absence_off"])
+     {S.KEY_STUDENT_CELLS, SFI.KEY_HOME_AREA_KREISE, S.KEY_MAX_UNREADABLE_P_TAET_SHARE, S.KEY_EMPLOYMENT_CELLS,
+      S.KEY_MAX_UNKNOWN_EMPLOYMENT_SHARE}),
+    ({S.KEY_EMPLOYMENT_CELLS: False}, ["synthesis.population.enriched", "synthesis.population.spatial.home.zones"],
+     {S.KEY_STUDENT_CELLS, SFI.KEY_HOME_AREA_KREISE, S.KEY_MAX_UNREADABLE_P_TAET_SHARE, S.KEY_EMPLOYMENT_CELLS}),
+    ({S.KEY_STUDENT_CELLS: False}, ["synthesis.population.enriched"], {S.KEY_STUDENT_CELLS, S.KEY_EMPLOYMENT_CELLS}),
+    ({S.KEY_ENABLED: False}, ["synthesis.population.enriched"], {S.KEY_STUDENT_CELLS, S.KEY_EMPLOYMENT_CELLS}),
+], ids=["cells_default_on", "employment_cells_off", "cells_off", "day_absence_off"])
 def test_configure_declares_exactly_the_documented_inputs(config, stages, extra_keys):
     """The home zones and the home-area key are inputs of the cells path only (one new DAG edge);
     the OFF path keeps the inputs it had before plus the switch itself."""
@@ -129,6 +136,7 @@ def test_configure_declares_exactly_the_documented_inputs(config, stages, extra_
     assert recorder.stages == stages
     assert set(recorder.config_keys) == _BAND_PATH_KEYS | extra_keys
     assert recorder.config_keys[S.KEY_STUDENT_CELLS] is True
+    assert recorder.config_keys[S.KEY_EMPLOYMENT_CELLS] is True   # house rule: new features default ON
 
 
 def test_configure_declares_the_individual_stage_min_household_size_default():
@@ -226,6 +234,11 @@ def test_validate_token_covers_every_srv_table_read_and_the_cells_helpers_only_w
         (srv / name).write_bytes(open(os.path.join(DATA_PATH, *S.SRV_SUBDIR, name), "rb").read())
     with pytest.raises(RuntimeError, match=SFI.PARAMETERS_BY_AREA_TABLE):
         S.validate(_ValidateContext(_cells_config(data_path=str(tmp_path))))
+    # Issue #419: the employment cells add their two modules and their table only when switched on.
+    employment = S.validate(_ValidateContext(_cells_config(**{S.KEY_EMPLOYMENT_CELLS: True})))
+    assert set(employment["helpers"]["modules"]) == set(token["helpers"]["modules"]) | {
+        "braunschweig.synthesis.day_absence.employment_cells", "braunschweig.calibration.srv_absence_employment"}
+    assert set(employment["srv_files"]) == set(token["srv_files"]) | {E.ABSENCE_BY_EMPLOYMENT_TABLE}
 
 
 def test_validate_token_changes_when_srv_absence_module_changes(monkeypatch):
@@ -504,3 +517,102 @@ def test_the_readers_of_the_absence_frame_accept_the_cells_output(monkeypatch):
         assert merged.set_index("person_id")["day_absence_state"].sort_index().equals(expected)
         assert len(absence_composition.persons_to_absence_frame(merged)) == len(persons)
     assert D.absent_person_ids(absence) == set(expected.index[expected != D.STATE_PRESENT])
+
+
+# --- Issue #419: employment cells ------------------------------------------------------------------
+
+_EMPLOYMENT_LABELS = ("vollzeit", "teilzeit", "geringfuegig", "in_ausbildung", "nicht_erwerbstaetig", "sonstiges",
+                      "nan")
+
+
+def _employment_population():
+    """The production fixture with student cells: 3,000 households in every ZGB Kreis, 15 % adult students,
+    and every employment label of the synthetic persons, including the unknown ones (sonstiges, 'nan')."""
+    persons, trips = _household_population()
+    rng = np.random.RandomState(919)
+    persons = persons.assign(employment_status=rng.choice(_EMPLOYMENT_LABELS, size=len(persons)))
+    kreise = sorted(SFI.ZGB_KREISE)
+    households = persons["household_id"].unique()
+    home_zones = pd.DataFrame({"household_id": households,
+                               "departement_id": [kreise[i % len(kreise)] for i in range(len(households))]})
+    # Far commuters of the joint accounting (on in test state F): every 15th adult without an escort leg.
+    adults = persons[(persons["age"] >= 18) & ~persons["person_id"].isin(trips["person_id"])]
+    stages = {"synthesis.population.enriched": persons, "synthesis.population.trips": trips,
+              "synthesis.population.spatial.home.zones": home_zones,
+              S.INITIAL_PRIMARY: {"far_ids": adults["person_id"].iloc[::15].tolist()}}
+    return persons, stages
+
+
+def _employment_config(on, joint=True):
+    return _cells_config(**{S.KEY_ESCORT_PROTECTION: True, S.KEY_EMPLOYMENT_CELLS: on,
+                            S.KEY_MAX_UNKNOWN_EMPLOYMENT_SHARE: 0.5, S.KEY_JOINT: joint})
+
+
+#: Digests of the cells-path output of test state F (commit 00ec83c75, the code before this switch) on
+#: _employment_population() with _employment_config(False, joint), computed offline by running that
+#: commit's stage with _digest().
+_GOLDEN_F_CELLS_DIGESTS = {False: "0ed5ee0b071d4559b3babc11b5dc94a8462f17894fbe584c33d1433684b0d516",
+                           True: "4765f482148c4f7da9fba84a8ef441dfccf93fa1233d30cfe1b67778c88002dc"}
+
+
+@pytest.mark.parametrize("joint", [False, True], ids=["joint_off", "joint_on_as_in_f"])
+def test_employment_cells_off_is_byte_identical_to_f_with_unchanged_counters_and_no_warning(caplog, joint):
+    """Switch passed as False: output, diagnostics (every fallback counter) identical to F, no warning
+    names the feature."""
+    _, stages = _employment_population()
+    with caplog.at_level("INFO"):
+        out = S.execute(_context(stages, _employment_config(False, joint)))
+    assert _digest(out) == _GOLDEN_F_CELLS_DIGESTS[joint]
+    assert "employment_cells" not in out["diagnostics"]
+    assert not [r for r in caplog.records if r.levelname == "WARNING" and "employment" in r.getMessage()]
+    assert any("employment cells: DISABLED" in m for m in caplog.messages)
+
+
+def test_employment_cells_move_only_non_student_adults_and_draw_them_at_the_srv_rate_of_their_status():
+    persons, stages = _employment_population()
+    off = S.execute(_context(stages, _employment_config(False)))
+    on = S.execute(_context(stages, _employment_config(True)))
+    cell_off = off["absence"].set_index("person_id")[D.CELL_COLUMN]
+    cell_on = on["absence"].set_index("person_id")[D.CELL_COLUMN]
+    status = persons.set_index("person_id")["employment_status"]
+    moved = cell_off.str.startswith(C.ADULT_CELL_PREFIX) & status.isin(
+        ["vollzeit", "teilzeit", "geringfuegig", "in_ausbildung", "nicht_erwerbstaetig"])
+    # Students, minors and adults of unknown status keep their cell; students and minors also keep their
+    # residual and their draw (an unknown-status adult's residual follows the smaller adult:<band> cell).
+    assert cell_on[~moved].equals(cell_off[~moved])
+    kept = ~cell_off.str.startswith(C.ADULT_CELL_PREFIX)
+    assert kept.sum() > 1000
+    state_on = on["absence"].set_index("person_id")
+    state_off = off["absence"].set_index("person_id")
+    assert state_on.loc[kept, "p_individual"].equals(state_off.loc[kept, "p_individual"])
+    assert state_on.loc[kept, "day_absence_state"].equals(state_off.loc[kept, "day_absence_state"])
+    expected = {"vollzeit": E.FULL_TIME_CELL, "teilzeit": E.PART_TIME_CELL}
+    for label, cell in expected.items():
+        assert (cell_on[moved & status.eq(label)] == cell).all()
+    old = persons.set_index("person_id")["age"]
+    retired = moved & status.eq("nicht_erwerbstaetig") & old.between(65, 74)
+    assert (cell_on[retired] == "not_employed:65-74").all()
+    table = pd.read_csv(os.path.join(DATA_PATH, *S.SRV_SUBDIR, E.ABSENCE_BY_EMPLOYMENT_TABLE), comment="#")
+    by_cell = on["diagnostics"]["by_cell"]
+    for row in table.itertuples():
+        assert by_cell[row.cell]["reference_rate"] == pytest.approx(row.p_absent)
+    counts = on["diagnostics"]["employment_cells"]
+    unknown = cell_off.str.startswith(C.ADULT_CELL_PREFIX) & ~moved
+    assert counts["n_adults_unknown_employment"] == int(unknown.sum()) > 0
+    assert counts["n_adults_in_scope"] == int(cell_off.str.startswith(C.ADULT_CELL_PREFIX).sum())
+
+
+def test_employment_cells_refuse_a_population_without_a_known_status():
+    persons, stages = _employment_population()
+    stages["synthesis.population.enriched"] = persons.assign(employment_status="nan")
+    with pytest.raises(ValueError, match="known employment status"):
+        S.execute(_context(stages, _employment_config(True)))
+    stages["synthesis.population.enriched"] = persons.drop(columns="employment_status")
+    with pytest.raises(ValueError, match="employment_status"):
+        S.execute(_context(stages, _employment_config(True)))
+
+
+def test_employment_labels_are_those_of_the_synthetic_persons():
+    from braunschweig.synthesis.day_absence import employment_cells
+    assert set(employment_cells.SRV_CODE_BY_STATUS) == set(popsim_attributes.EMPLOYED_EMPLOYMENT_STATUS_CLASSES)
+    assert employment_cells.NOT_EMPLOYED_STATUS in popsim_attributes.EMPLOYMENT_STATUS_CATEGORIES

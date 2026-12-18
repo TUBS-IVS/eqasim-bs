@@ -1,0 +1,66 @@
+feature: day_absence_employment_cells
+title: Day absence of adults by employment status (#419 test)
+area: behavior
+description: |-
+  Refines the cells of day_absence_student_cells: an adult who is not a student is drawn by employment
+  status instead of by age band. Full-time, part-time and the pooled other employed (apprentices,
+  marginal employment) get one cell each, the not-employed adults keep an age-band cell at the SrV rate of
+  the not-employed; the rates are SrV shares with raw weights (table srv2023_absence_by_employment). Far
+  commuters of the joint accounting count inside the cell of their status. Adults of unknown employment
+  status (sonstiges, erwerbstaetig_unspec, missing) stay in their age-band cell; students and persons under
+  18 keep their cell and their draw. Purpose: in test state F the general absence was drawn per age band,
+  so the employed were away all day more often than SrV shows (issue #419). A test, no ADR yet: the method
+  is described here and in the module docstring of employment_cells.py.
+stages:
+- braunschweig.synthesis.day_absence.absence_stage
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: experimental
+production:
+  enabled: false
+  flags:
+  - day_absence_employment_cells_enabled
+introduced:
+  issue: '#419'
+  pr: null
+  adr: null
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/day_absence/employment_cells.py
+- braunschweig/synthesis/day_absence/absence_stage.py
+- braunschweig/calibration/srv_absence_employment.py
+evidence:
+  tests:
+  - tests/test_day_absence_stage.py
+  - tests/test_srv_absence_employment.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_day_absence_stage.py
+    note: |
+      test_employment_cells_off_is_byte_identical_to_f_with_unchanged_counters_and_no_warning compares the
+      output and diagnostics with the switch passed as False against stored digests of test state F
+      (commit 00ec83c75), with and without the joint far-commuter accounting, and asserts that no warning
+      names the feature. Code default ON (house rule); configs/base_bs.yml sets it off.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'employment status of the adults who are not students: primary'
+    note: |
+      Adults of unknown employment status stay in their age-band cell, counted and logged as a rate under
+      the [day absence employment cells] tag; a configurable share warns, no known status at all raises.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/srv/srv2023_absence_by_employment.csv
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: The comparison run of test state F with and without this rule is recorded in its own run manifest.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Test of issue #419; the owner decides on adoption after the comparison run.
+  source: null
