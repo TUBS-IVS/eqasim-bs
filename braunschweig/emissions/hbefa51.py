@@ -1,19 +1,19 @@
-"""Convert an HBEFA 5.1 warm export into the two warm tables of the emissions contrib (#688).
+"""Convert HBEFA 5.1 exports into the warm and cold tables of the emissions contrib (#688).
 
 Why: the emissions contrib of the pinned run jar (``emissions-2026.0-2026w12``) reads only the
 HBEFA 3.x/4.1 table layout (``;``-separated, ``VehCat``/``Component``/``TrafficSit`` ...,
 4.1 pollutant names); HBEFA 5.1 exports a comma-separated table with
 "speaking" titles, new pollutant names and new emission concepts (ADR-0209, amendment
-2026-12-08). This module rewrites ONE licensed 5.1 export into the warm average and warm detailed
-tables. The tables stay licensed: the converter writes them where the user says, never into the
-repository.
+2026-12-08). This module rewrites a licensed 5.1 hot export into the warm average and warm detailed
+tables and a cold-start export into the cold average and cold detailed tables. The tables stay
+licensed: the converter writes them where the user says, never into the repository.
 
-Input: an HBEFA 5.1 "emission factor result" export, hot emissions, weighted ("Weight" is the
+Warm input: an HBEFA 5.1 "emission factor result" export, hot emissions, weighted ("Weight" is the
 share of the sub-segment in the vehicle-km of its vehicle category in that traffic situation),
 fleet aggregation level sub-segment, every traffic situation, one reference year, one country,
 one traffic scenario, one ambient pattern, gradient 0 %.
 
-Output (contrib layout, ``;``):
+Warm output (contrib layout, ``;``):
 
 * ``warm_average``: per vehicle category, component and traffic situation, ``EFA_weighted`` =
   sum(Weight * EFA) / sum(Weight) and ``V_weighted`` likewise over the sub-segments. Checked against
@@ -25,6 +25,15 @@ Output (contrib layout, ``;``):
   two energies of a plug-in hybrid or bifuel car are combined by their share of the vehicle-km
   (owner decision 2026-12-08), which keeps the vehicle-km totals exact. 5.1 has no size class for
   passenger cars, so small, medium and large get the same factors.
+* ``warm_detailed`` also holds one technology-average row (size class and concept ``average``) per
+  contrib technology of the crosswalk, component and traffic situation: the Weight-weighted mean over
+  the union of the sub-segments of all its fleet concepts, each sub-segment counted once. The tool
+  looks it up for a type whose concept has no row before it falls to the vehicle-category average
+  table, and the consistency checker of the pinned jar stops the run under
+  ``tryDetailedThenTechnologyAverage*`` when a detailed table has no ``average`` in these columns
+  (ADR-0251). A technology-average row whose sub-segments all have weight 0 takes the plain mean and is
+  counted in the report; it has no own bound, because its sub-segments include those of every concept
+  group of the technology, which ``max_unweighted_share`` already bounds.
 
 Departures from that primary method are refused or counted, never silent: an unknown pollutant
 or level of service, a non-constant column the contrib ignores, weights that do not sum to one,
@@ -38,11 +47,20 @@ reported. Such a type falls to the average table, which the pre-check of ``braun
 counts as a fallback and refuses under the default ``emissions_max_detailed_fallback_type_share`` of 0: an
 archive with such a type runs only after that share is raised deliberately.
 
-Cold-start tables are not converted yet (no 5.1 cold export has been seen).
+Cold start: the same conversion with the ambient condition pattern in the place of the traffic
+situation. Input is an export of the emission category "start em. (excess emissions)" in the
+default unit per start, sub-segment level, weighted, with the 26 patterns
+``<temperature>,<parking class>,<distance class>``: parking 0-1h .. 11-12h and >12h, distance 0-1km and
+1-2km, ONE temperature (the contrib ignores the temperature part, so a second one would silently
+overwrite the first). The contrib emits the 0-1km factor at the start and, after 1 km, the 1-2km factor
+minus the 0-1km factor; it stops at a lookup without a row, so a vehicle category, sub-segment or
+pollutant without all 26 patterns is refused. 5.1 writes no cold-start row for motorcycles and for the
+non-exhaust pollutants.
 
 Usage::
 
-    python -m braunschweig.emissions.hbefa51 --hot-export <5.1 export.csv> --out-dir <folder>
+    python -m braunschweig.emissions.hbefa51 --hot-export <5.1 hot export.csv> --out-dir <folder>
+    python -m braunschweig.emissions.hbefa51 --cold-export <5.1 cold export.csv> --out-dir <folder>
 """
 from __future__ import annotations
 
@@ -56,7 +74,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
+from braunschweig.emissions import table_keys
 from braunschweig.synthesis.vehicles.hbefa import HBEFA_SIZE_CLASSES
 
 logger = logging.getLogger("braunschweig.emissions.hbefa51")
@@ -81,13 +101,9 @@ LEVEL_OF_SERVICE = {
 
 #: Columns the contrib ignores; more than one value in a file would let one row silently
 #: overwrite another (last row wins in HbefaTables.load).
-CONSTANT_COLUMNS = (
-    "Reference year", "Country", "Emission category", "Traffic scenario", "Ambient cond. pattern", "Gradient",
-)
-_REQUIRED_COLUMNS = CONSTANT_COLUMNS + (
-    "Pollutant", "Vehicle category", "Subsegment", "Traffic situation", "Level of service", "Weight",
-    "v", "EFA", "EF unit",
-)
+_COMMON_CONSTANT_COLUMNS = ("Reference year", "Country", "Emission category", "Traffic scenario")
+CONSTANT_COLUMNS = _COMMON_CONSTANT_COLUMNS + ("Ambient cond. pattern", "Gradient")
+_COMMON_REQUIRED_COLUMNS = ("Pollutant", "Vehicle category", "Subsegment", "Weight", "v", "EFA", "EF unit")
 
 #: The only gradient accepted: the contrib keys warm factors without a gradient, so a table of another
 #: gradient would price every link with uphill or downhill factors (ADR-0209 amendment 2026-12-08, B5).
@@ -99,12 +115,24 @@ WEIGHT_SUM_TOLERANCE = 1e-4
 DEFAULT_MAX_UNWEIGHTED_SHARE = 0.05
 
 _PASSENGER_CAR = "pass. car"
+#: Size class and concept of a technology-average row, as the contrib spells them.
+_AVERAGE = "average"
 _STATUSES = frozenset({"identity", "renamed", "merged", "ASSUMPTION_unverified", "no_hbefa51_data"})
 
 WARM_AVERAGE_HEADER = ("Case", "VehCat", "Component", "TrafficSit", "Gradient", "V_weighted", "EFA_weighted")
 WARM_DETAILED_HEADER = (
     "Case", "VehCat", "Component", "TrafficSit", "Gradient", "Technology", "SizeClasse", "EmConcept", "V", "EFA",
 )
+
+
+COLD_AVERAGE_HEADER = ("Case", "VehCat", "Component", "AmbientCondPattern", "EFA_weighted")
+COLD_DETAILED_HEADER = (
+    "Case", "VehCat", "Component", "AmbientCondPattern", "Technology", "SizeClasse", "EmConcept", "EFA",
+)
+
+#: ``hbefa51_pollutants.csv`` names the hot unit; a cold export has the same unit per start.
+_HOT_UNIT_SUFFIX = "/vehkm"
+_COLD_UNIT_SUFFIX = "/start"
 
 
 @dataclass(frozen=True)
@@ -122,8 +150,8 @@ class CrosswalkEntry:
 
 
 @dataclass
-class WarmConversion:
-    """Rows of the two warm tables and the report of the conversion."""
+class Conversion:
+    """Rows of the average and the detailed table of one family and the report of the conversion."""
 
     average: list[dict] = field(default_factory=list)
     detailed: list[dict] = field(default_factory=list)
@@ -191,6 +219,42 @@ def _traffic_situation(value: str, level_of_service: str) -> str:
     return value
 
 
+def _hot_situation(row: dict) -> str:
+    return _traffic_situation(row["Traffic situation"], row["Level of service"])
+
+
+def _cold_pattern(row: dict) -> str:
+    value = row["Ambient cond. pattern"]
+    if table_keys._parking_and_distance(value) not in table_keys.COLD_PATTERNS:
+        raise ValueError(f"ambient pattern {value!r} is no parking/distance class the contrib looks up")
+    return value
+
+
+@dataclass(frozen=True)
+class _Family:
+    """What differs between the conversion of a hot and of a cold-start export."""
+
+    name: str
+    emission_category: str
+    constant_columns: tuple[str, ...]
+    situation_columns: tuple[str, ...]
+    situation: Callable[[dict], str]
+    unit_suffix: str
+    average_header: tuple[str, ...]
+    detailed_header: tuple[str, ...]
+    file_prefix: str
+
+    @property
+    def required_columns(self) -> tuple[str, ...]:
+        return self.constant_columns + self.situation_columns + _COMMON_REQUIRED_COLUMNS
+
+
+_WARM = _Family("warm", "hot", CONSTANT_COLUMNS, ("Traffic situation", "Level of service"), _hot_situation,
+                _HOT_UNIT_SUFFIX, WARM_AVERAGE_HEADER, WARM_DETAILED_HEADER, "EFA_HOT")
+_COLD = _Family("cold", "start", _COMMON_CONSTANT_COLUMNS, ("Ambient cond. pattern",), _cold_pattern,
+                _COLD_UNIT_SUFFIX, COLD_AVERAGE_HEADER, COLD_DETAILED_HEADER, "EFA_ColdStart")
+
+
 def _number(row: dict, column: str, line: int) -> float:
     try:
         value = float(row[column])
@@ -227,8 +291,34 @@ class _Sums:
 
 
 def convert_warm(export_path: str | Path, *,
-                 max_unweighted_share: float = DEFAULT_MAX_UNWEIGHTED_SHARE) -> WarmConversion:
+                 max_unweighted_share: float = DEFAULT_MAX_UNWEIGHTED_SHARE) -> Conversion:
     """Read one 5.1 hot export and build the rows of the two warm tables (see module docstring)."""
+    return _convert(_WARM, export_path, max_unweighted_share)
+
+
+def convert_cold(export_path: str | Path, *,
+                 max_unweighted_share: float = DEFAULT_MAX_UNWEIGHTED_SHARE) -> Conversion:
+    """Read one 5.1 cold-start export and build the rows of the two cold tables (see module docstring)."""
+    return _convert(_COLD, export_path, max_unweighted_share)
+
+
+def _check_cold_patterns(name: str, seen_rows: set[tuple]) -> None:
+    """One temperature, and every (category, sub-segment, pollutant) with all 26 patterns."""
+    temperatures = sorted({situation.split(",")[0] for _, situation, _, _ in seen_rows})
+    if len(temperatures) != 1:
+        raise ValueError(f"{name}: patterns of more than one temperature {temperatures}; the contrib ignores the "
+                         "temperature, so the last row would silently win")
+    found = defaultdict(set)
+    for component, situation, category, subsegment in seen_rows:
+        found[(category, subsegment, component)].add(table_keys._parking_and_distance(situation))
+    complete = set(table_keys.COLD_PATTERNS)
+    gaps = {key: sorted(complete - patterns) for key, patterns in found.items() if patterns != complete}
+    if gaps:
+        raise ValueError(f"{name}: {len(gaps)} of {len(found)} (category, sub-segment, component) cells lack parking "
+                         f"and distance classes, e.g. {next(iter(gaps.items()))}; the contrib stops at such a lookup")
+
+
+def _convert(family: _Family, export_path: str | Path, max_unweighted_share: float) -> Conversion:
     if not 0.0 <= max_unweighted_share <= 1.0:
         raise ValueError(f"max_unweighted_share must be in [0, 1], got {max_unweighted_share}")
     path = Path(export_path)
@@ -237,29 +327,33 @@ def convert_warm(export_path: str | Path, *,
     pollutants = load_pollutants()
     dropped = load_dropped_pollutants()
     dropped_rows: dict[str, int] = defaultdict(int)
-    expected_units = load_expected_units()
+    expected_units = {name: unit.replace(_HOT_UNIT_SUFFIX, family.unit_suffix)
+                      for name, unit in load_expected_units().items()}
     crosswalk = load_crosswalk()
     groups_of = defaultdict(list)
+    technologies_of: dict[str, set] = defaultdict(set)
     for entry in crosswalk:
         for subsegment in entry.hbefa51_subsegments:
             groups_of[subsegment].append(entry.key)
+            technologies_of[subsegment].add(entry.contrib_technology)
 
     constants: dict[str, str] = {}
     units: dict[str, set] = defaultdict(set)
     average = defaultdict(_Sums)
     grouped = defaultdict(_Sums)
+    technology_grouped = defaultdict(_Sums)
     group_category: dict[str, set] = defaultdict(set)
     seen_subsegments: set[str] = set()
     seen_rows: set[tuple] = set()
     rows_read = 0
     with path.open(newline="", encoding="utf-8", errors="replace") as handle:
         reader = csv.DictReader(handle)
-        missing = [column for column in _REQUIRED_COLUMNS if column not in (reader.fieldnames or ())]
+        missing = [column for column in family.required_columns if column not in (reader.fieldnames or ())]
         if missing:
             raise ValueError(f"{path.name}: not an HBEFA 5.1 emission-factor export, columns {missing} missing")
         for line, row in enumerate(reader, start=2):
             rows_read += 1
-            for column in CONSTANT_COLUMNS:
+            for column in family.constant_columns:
                 known = constants.setdefault(column, row[column])
                 if row[column] != known:
                     raise ValueError(f"{path.name} line {line}: {column} {row[column]!r} differs from {known!r}; "
@@ -274,7 +368,7 @@ def convert_warm(export_path: str | Path, *,
                 dropped_rows[row["Pollutant"]] += 1
                 continue
             component = pollutants[row["Pollutant"]]
-            situation = _traffic_situation(row["Traffic situation"], row["Level of service"])
+            situation = family.situation(row)
             category = row["Vehicle category"]
             subsegment = row["Subsegment"]
             identity = (component, situation, category, subsegment)
@@ -291,6 +385,8 @@ def convert_warm(export_path: str | Path, *,
             for key in groups_of.get(subsegment, ()):
                 grouped[(key, component, situation)].add(weight, efa, v)
                 group_category[key].add(category)
+            for technology in technologies_of.get(subsegment, ()):
+                technology_grouped[(technology, component, situation)].add(weight, efa, v)
     if rows_read == 0:
         raise ValueError(f"{path.name}: the export has no data rows")
     if not seen_rows:
@@ -299,9 +395,12 @@ def convert_warm(export_path: str | Path, *,
     logger.info("%s rows converted %d/%d (%.1f%%), left out on purpose %d: %s", _LOG_TAG, converted_rows, rows_read,
                 100 * converted_rows / rows_read, rows_read - converted_rows,
                 {name: dropped[name] for name in sorted(dropped_rows)})
-    if constants["Emission category"] != "hot":
-        raise ValueError(f"{path.name}: emission category {constants['Emission category']!r}, expected 'hot'")
-    if constants["Gradient"] != REQUIRED_GRADIENT:
+    if constants["Emission category"] != family.emission_category:
+        raise ValueError(f"{path.name}: emission category {constants['Emission category']!r}, expected "
+                         f"{family.emission_category!r}")
+    if family is _COLD:
+        _check_cold_patterns(path.name, seen_rows)
+    elif constants["Gradient"] != REQUIRED_GRADIENT:
         raise ValueError(f"{path.name}: gradient {constants['Gradient']!r}, expected {REQUIRED_GRADIENT!r}; the contrib "
                          "ignores the gradient, so every link would get the factors of this slope")
 
@@ -322,12 +421,13 @@ def convert_warm(export_path: str | Path, *,
 
     case = (f"HBEFA 5.1 {constants['Traffic scenario']} {constants['Reference year']} {constants['Country']} "
             f"via braunschweig.emissions.hbefa51")
-    gradient = constants["Gradient"]
-    result = WarmConversion()
+    gradient = constants.get("Gradient")
+    result = Conversion()
     for (category, component, situation), sums in sorted(average.items()):
         v, efa, _ = sums.mean()
-        result.average.append({"Case": case, "VehCat": category, "Component": component, "TrafficSit": situation,
-                               "Gradient": gradient, "V_weighted": v, "EFA_weighted": efa})
+        result.average.append(_pick(family.average_header, {
+            "Case": case, "VehCat": category, "Component": component, "TrafficSit": situation,
+            "AmbientCondPattern": situation, "Gradient": gradient, "V_weighted": v, "EFA_weighted": efa}))
 
     entries = {entry.key: entry for entry in crosswalk}
     unweighted = 0
@@ -337,14 +437,25 @@ def convert_warm(export_path: str | Path, *,
         v, efa, weighted = sums.mean()
         unweighted += not weighted
         for size_class in HBEFA_SIZE_CLASSES:
-            result.detailed.append({
+            result.detailed.append(_pick(family.detailed_header, {
                 "Case": case, "VehCat": _PASSENGER_CAR, "Component": component, "TrafficSit": situation,
-                "Gradient": gradient, "Technology": entry.contrib_technology, "SizeClasse": size_class,
-                "EmConcept": entry.fleet_concept, "V": v, "EFA": efa,
-            })
+                "AmbientCondPattern": situation, "Gradient": gradient, "Technology": entry.contrib_technology,
+                "SizeClasse": size_class, "EmConcept": entry.fleet_concept, "V": v, "EFA": efa,
+            }))
     for entry in crosswalk:
         if entry.hbefa51_subsegments:
             fleet_keys[entry.key] = {"status": entry.status, "subsegments_found": len(entry.hbefa51_subsegments)}
+    technology_unweighted = 0
+    for (technology, component, situation), sums in sorted(technology_grouped.items()):
+        v, efa, weighted = sums.mean()
+        technology_unweighted += not weighted
+        result.detailed.append(_pick(family.detailed_header, {
+            "Case": case, "VehCat": _PASSENGER_CAR, "Component": component, "TrafficSit": situation,
+            "AmbientCondPattern": situation, "Gradient": gradient, "Technology": technology,
+            "SizeClasse": _AVERAGE, "EmConcept": _AVERAGE, "V": v, "EFA": efa,
+        }))
+    logger.info("%s technology-average rows %d for %s, unweighted (plain mean) %d", _LOG_TAG, len(technology_grouped),
+                sorted({key[0] for key in technology_grouped}), technology_unweighted)
     without_data = [entry.key for entry in crosswalk if not entry.hbefa51_subsegments]
     share = unweighted / len(grouped) if grouped else 0.0
     logger.info("%s weighted groups %d/%d, unweighted (all weights 0: plain mean) %d (%.2f%%)", _LOG_TAG,
@@ -368,9 +479,11 @@ def convert_warm(export_path: str | Path, *,
         "pollutants_left_out": {name: {"status": dropped[name], "rows": count}
                                 for name, count in sorted(dropped_rows.items())},
         "vehicle_categories": sorted({key[0] for key in average}),
-        "traffic_situations": len({key[2] for key in average}),
+        ("traffic_situations" if family is _WARM else "ambient_patterns"): len({key[2] for key in average}),
         "average_rows": len(result.average),
         "detailed_rows": len(result.detailed),
+        "technology_average_rows": len(technology_grouped),
+        "technology_average_unweighted_rows": technology_unweighted,
         "fleet_keys": fleet_keys,
         "keys_without_hbefa51_data": without_data,
         "unweighted_groups": {"count": unweighted, "of": len(grouped), "share": share},
@@ -381,9 +494,23 @@ def convert_warm(export_path: str | Path, *,
     return result
 
 
-def write_warm_tables(result: WarmConversion, out_dir: str | Path) -> dict[str, Path]:
-    """Write ``EFA_HOT_vehcat_hbefa51_<year>_average.csv``, ``EFA_HOT_subsegm_hbefa51_<year>_detailed.csv``
-    and ``hbefa51_warm_conversion_<year>_report.json`` into ``out_dir``; returns their paths by kind.
+def _pick(header: tuple[str, ...], values: dict) -> dict:
+    return {column: values[column] for column in header}
+
+
+def write_warm_tables(result: Conversion, out_dir: str | Path) -> dict[str, Path]:
+    """Write the two warm tables ``EFA_HOT_...`` and their report; see :func:`_write_tables`."""
+    return _write_tables(_WARM, result, out_dir)
+
+
+def write_cold_tables(result: Conversion, out_dir: str | Path) -> dict[str, Path]:
+    """Write the two cold tables ``EFA_ColdStart_...`` and their report; see :func:`_write_tables`."""
+    return _write_tables(_COLD, result, out_dir)
+
+
+def _write_tables(family: _Family, result: Conversion, out_dir: str | Path) -> dict[str, Path]:
+    """Write ``<prefix>_vehcat_hbefa51_<year>_average.csv``, ``<prefix>_subsegm_hbefa51_<year>_detailed.csv``
+    and ``hbefa51_<family>_conversion_<year>_report.json`` into ``out_dir``; returns their paths by kind.
 
     Refuses to overwrite an existing table: a converted table is an input of a run and must not
     change under its name.
@@ -392,19 +519,19 @@ def write_warm_tables(result: WarmConversion, out_dir: str | Path) -> dict[str, 
     folder.mkdir(parents=True, exist_ok=True)
     year = result.report.get("constants", {}).get("Reference year", "unknown")
     paths = {
-        "warm_average": folder / f"EFA_HOT_vehcat_hbefa51_{year}_average.csv",
-        "warm_detailed": folder / f"EFA_HOT_subsegm_hbefa51_{year}_detailed.csv",
+        f"{family.name}_average": folder / f"{family.file_prefix}_vehcat_hbefa51_{year}_average.csv",
+        f"{family.name}_detailed": folder / f"{family.file_prefix}_subsegm_hbefa51_{year}_detailed.csv",
     }
     for path in paths.values():
         if path.exists():
             raise FileExistsError(f"{path} exists; remove it explicitly to convert again")
-    for kind, header, rows in (("warm_average", WARM_AVERAGE_HEADER, result.average),
-                               ("warm_detailed", WARM_DETAILED_HEADER, result.detailed)):
+    for kind, header, rows in ((f"{family.name}_average", family.average_header, result.average),
+                               (f"{family.name}_detailed", family.detailed_header, result.detailed)):
         with paths[kind].open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=header, delimiter=";", lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
-    report_path = folder / f"hbefa51_warm_conversion_{year}_report.json"
+    report_path = folder / f"hbefa51_{family.name}_conversion_{year}_report.json"
     report = dict(result.report, tables={kind: str(path.resolve()) for kind, path in paths.items()})
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
     logger.info("%s wrote %d average and %d detailed rows to %s", _LOG_TAG, len(result.average),
@@ -422,14 +549,18 @@ def _sha256(path: Path) -> str:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--hot-export", required=True, help="HBEFA 5.1 emission-factor export, hot, sub-segment level")
+    export = parser.add_mutually_exclusive_group(required=True)
+    export.add_argument("--hot-export", help="HBEFA 5.1 emission-factor export, hot, sub-segment level")
+    export.add_argument("--cold-export", help="HBEFA 5.1 emission-factor export, cold start, sub-segment level")
     parser.add_argument("--out-dir", required=True, help="folder for the converted tables (outside the repository)")
     parser.add_argument("--max-unweighted-share", type=float, default=DEFAULT_MAX_UNWEIGHTED_SHARE,
                         help="largest accepted share of groups without weight (default %(default)s)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    result = convert_warm(args.hot_export, max_unweighted_share=args.max_unweighted_share)
-    write_warm_tables(result, args.out_dir)
+    if args.hot_export:
+        write_warm_tables(convert_warm(args.hot_export, max_unweighted_share=args.max_unweighted_share), args.out_dir)
+    else:
+        write_cold_tables(convert_cold(args.cold_export, max_unweighted_share=args.max_unweighted_share), args.out_dir)
     return 0
 
 

@@ -1,0 +1,118 @@
+id: emissions-hbefa51-cold-conversion-2026-12-17
+date: '2026-12-17'
+repository:
+  commit: 30cb1bf4
+  branch: feature/i688-hbefa51-cold-start
+  notes: 'python -m braunschweig.emissions.hbefa51 run on the laptop of the owner from the working copy of the
+    branch. First conversion 2026-12-17 with commit b86dca61 (cold tables without technology-average rows);
+    final conversion 2026-12-18 with commit 30cb1bf4 (technology-average rows in both detailed tables; the
+    conversion was started from the working copy minutes before that commit, with the same code), warm export
+    converted again with it. The converted tables are licensed
+    (redistribution forbidden): kept in the gitignored eqasim-data/hbefa51/matsim_tables/ and on the
+    institute share (data record hbefa_emission_factors), never in the repository or on the run server.'
+configuration:
+  notes: 'No pipeline config. Inputs, all exported by the owner from the HBEFA 5.1 client, reference year 2024,
+    country D, traffic scenario REF D HB51_v3, weighted, all pollutants (kept in eqasim-data/hbefa51/exports/,
+    gitignored, and on the share):
+    (1) hbefa51_2024_cold_subsegment.csv, 43,116,133 bytes, sha256 ae418664f13d0fb6b546f117d009651d08944d5cc998e6df68882d464ecb2c78:
+    start emissions per start, fleet aggregation sub-segment, the 26 patterns TØ,0-1h,0-1km .. TØ,>12h,1-2km
+    (average temperature; 13 parking classes x 2 distance classes);
+    (2) hbefa51_2024_cold_vehcat.csv, 401,893 bytes, sha256 5d78710e2d91a3c8b5b657a7e287f68629150631ce9f9abeec80fd71d21d8c9d:
+    the same query at fleet aggregation vehcat;
+    (3) hbefa51_2024_cold_technology.csv, 1,925,745 bytes, sha256 f164ccf17641407c5d0d517d348aa40b4e8bab13b07b55bf43306ef8acea7243,
+    and hbefa51_2024_hot_technology_urban.csv, 48,692,522 bytes, sha256 d989cb592c8b6dfda2cf5dcb3b2d6f3e34610c1a62bbe68f6b7571d1be9ae7eb:
+    the cold query and the hot query of run manifest emissions-hbefa51-all-pollutants-2026-12-10 at fleet
+    aggregation technology (auto-clicker of the owner, 2026-12-18, query inputs read back from the client);
+    (4) hbefa51_2024_cold_triplength_vehcat.csv, 75,981 bytes, sha256 e2bafd308e8584d521978a856c4724a2db070fb1b4555f511d6b94949848f773:
+    the vehcat cold query with the patterns 211-215 (average temperature, average parking time, trip length
+    0-1, 1-2, 2-3, 3-4 and >20 km; HBEFA offers no parking x distance grid beyond 2 km at average temperature);
+    (5) hbefa51_2024_cold_triplength_parking_t10_vehcat.csv, 189,960 bytes, sha256 2b540778541997722eacaef3cc6275943a7ce16b02c0c7295a4428cf818b6597:
+    the same at +10 °C for parking 0-1 h and >12 h, trip length 0-1 .. 4-5 and >20 km.
+    The warm input is the export of run manifest emissions-hbefa51-all-pollutants-2026-12-10. Crosswalk and
+    pollutant table as committed on the branch. max_unweighted_share 0.05 (default).'
+sampling:
+  rate: not applicable (an emission-factor table, no demand)
+  scope: 'The whole cold export: 240,344 data rows (394 sub-segments x 26 patterns x pollutants); the whole warm
+    export: 3,406,415 rows.'
+  notes: 'No simulation output and no emission of any run is involved.'
+pipeline:
+  targets: []
+  notes: 'No stage was executed. The converted tables were read afterwards by braunschweig.emissions.table_keys
+    (the replay of the contrib parser used by stage braunschweig.data.hbefa).'
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: 'A format and consistency proof of the conversion on real exports, not a validation: no emission factor
+    is compared with an observed value and no emission was computed.'
+source: 'python -m braunschweig.emissions.hbefa51 --cold-export <cold sub-segment export> --out-dir <folder>;
+  the same with --hot-export <hot sub-segment export>'
+environment: 'laptop (Windows 11), CPython 3.10, standard library only; minutes of wall time (not measured)'
+validation:
+- metric: rows, components and fallbacks of the cold conversion
+  reference: 'none -- counts of the converter report hbefa51_cold_conversion_2024_report.json (local)'
+  result: '184,392 of 240,344 rows converted (18 components); the rest are pollutants left out on purpose as in
+    ADR-0209 B6. Cold average 2,340 rows (5 vehicle categories x 18 components x 26 patterns; HBEFA writes no
+    cold row for motorcycles). Cold detailed 48,672 rows = 46,332 rows of the crosswalk fleet keys (3 size
+    classes each) + 2,340 technology-average rows (5 technologies x 18 x 26). Groups without weight
+    (plain-mean fallback): 0 of 15,444; technology-average rows without weight: 0. Heavy-goods-vehicle rows
+    present for all 26 patterns (ADR-0209 open point 2).'
+  artifact: none (the report names licensed table files; kept locally)
+  notes: 'Final tables: cold detailed sha256 d67095cba8e0cbe3fe9c54f09fb720816f7b6c1009a9bdfe471b233be2a23947,
+    cold average 60bda7707af5362be9b2e3096b4f73d2b9fee4589a27b87cfc1583a5e4781aaa.'
+- metric: warm tables converted again with technology-average rows
+  reference: 'the warm tables of run manifest emissions-hbefa51-all-pollutants-2026-12-10 (converted again
+    byte-identical on 2026-12-17 with commit b86dca61)'
+  result: 'Warm average byte-identical (sha256 0cebc9491c780dcdeeeeb585f0c3fb1b7be1c1e58414a24409e5da38da4ce1e9).
+    Warm detailed 382,200 rows = the earlier 363,825 rows, byte-identical once the new rows are removed (sha256
+    380d39efe31b86b88d20ab93e9f524529d204adb94af1e950f2e229f7565065e), + 18,375 technology-average rows (5 x 21 components x 175 situations); none without weight.
+    The cold detailed table without its new rows is likewise identical to the conversion of 2026-12-17 (sha256
+    d24dc7ec1deac96dc5205231b4ad1ed4a63ef25c6bf580a7249397ffdc3a2cde): the change only adds rows.'
+  artifact: none
+  notes: 'Final warm detailed sha256 2c681515c8d9514df3efc811eaf742d3e72dd3e8bc50fa668db38c0b65761fdf.'
+- metric: own cold vehicle-category averages against HBEFA own vehicle-category export
+  reference: 'input (2), 3,120 rows'
+  result: 'All 2,340 cold average rows joined, none only on one side; largest relative EFA difference 1.0e-08
+    (rounding of the exported weights).'
+  artifact: docs/runs/artifacts/emissions-hbefa51-cold-conversion-2026-12-17/check_cold_tables.py
+  notes: 'The same script also checks steps 2 and 3 below.'
+- metric: the four converted tables read as the contrib reads them
+  reference: 'braunschweig.emissions.table_keys (replay of the contrib parser)'
+  result: 'Duplicate keys 0 in all four tables (cold average 2,340 rows, warm average 22,050, cold detailed
+    48,672, warm detailed 382,200). The cold tables answer all 26 parking/distance lookups for cars (detailed)
+    and heavy goods vehicles (average).'
+  artifact: docs/runs/artifacts/emissions-hbefa51-cold-conversion-2026-12-17/check_cold_tables.py
+  notes: ''
+- metric: sign of the cold factors and of the second event the contrib derives
+  reference: 'none -- property of the tables'
+  result: 'Average table: no negative factor, no negative (1-2km) - (0-1km) in 1,170 pairs. Detailed table: NOx
+    and NO2 only, 243 of 24,336 pairs with a negative factor and 321 with a negative second event, in eight fleet
+    concepts; the technology-average rows add none. Negative cold-start factors are HBEFA behaviour (help file
+    of the client, "Negative cold start EF can occur"); they are kept.'
+  artifact: docs/runs/artifacts/emissions-hbefa51-cold-conversion-2026-12-17/check_cold_tables.py
+  notes: ''
+- metric: technology-average rows against HBEFA own technology aggregation
+  reference: 'inputs (3)'
+  result: 'Passenger cars, five technologies of the crosswalk (petrol, diesel, plug-in hybrid petrol/electric,
+    bifuel CNG/petrol, electricity): cold 468 values each, warm 3,675 each, none without an HBEFA row. Largest
+    relative EFA difference 5.5e-08, largest speed difference 1.8e-07 (relative). The weighted mean over the
+    union of the crosswalk sub-segments of a technology is what HBEFA computes for it. HBEFA also lists plug-in
+    hybrid diesel/electric and bifuel LPG/petrol, which no fleet type uses.'
+  artifact: docs/runs/artifacts/emissions-hbefa51-cold-conversion-2026-12-17/compare_technology.py
+  notes: 'Why the rows exist: the consistency checker of emissions-2026.0-2026w12 (bytecode of
+    HbefaConsistencyChecker) stops the run under tryDetailedThenTechnologyAverage* when the SizeClasse or
+    EmConcept column of either detailed table holds no average (ADR-0251, ADR-0209 B7).'
+- metric: cold-start excess the contrib cuts off beyond 2 km
+  reference: 'input (4) and the hot vehicle-category export of run manifest emissions-hbefa51-all-pollutants-2026-12-10'
+  result: 'Share of the >20 km excess kept by the 1-2km factor: car CO, HC, benzene, CH4 97-99 %, NOx 82 %, NO2
+    75 %, PM2.5 exhaust and PN 90 %, CO2 49 %; heavy goods vehicle NOx 36 %, HC 27 %, CO 63 %, PM2.5 exhaust
+    57 %, CO2 33 %. Against the plain mean of the urban hot factors (not vehicle-km weighted) the missing part of
+    a trip of 5 / 10 / 20 km (illustrative lengths) is for cars NOx 3.4 / 1.9 / 1.0 %, CO2 4.6 / 2.4 / 1.2 %;
+    for heavy goods vehicles NOx 39 / 28 / 18 %, HC 43 / 31 / 19 %, CO2 9.5 / 5.1 / 2.7 %.'
+  artifact: docs/runs/artifacts/emissions-hbefa51-cold-conversion-2026-12-17/cold_beyond_2km.py
+  notes: 'Model values of HBEFA, not observations; the >20 km value is taken as the full excess, so the missing
+    part is an upper bound for trips below 20 km. The shares are at average parking time. Input (5), the same
+    ratio at +10 °C: after 0-1 h of parking cars keep NOx 93 %, CO2 55 %, heavy goods vehicles NOx 55 %; after
+    more than 12 h (the class of a first departure) cars keep NOx 79 %, NO2 70 %, CO 98 %, CO2 47 %, heavy goods
+    vehicles NOx 30 %, HC 22 %, CO 53 %, CO2 32 %: slightly less than at average parking time. Decision taken
+    from it: ADR-0209 B5.'
