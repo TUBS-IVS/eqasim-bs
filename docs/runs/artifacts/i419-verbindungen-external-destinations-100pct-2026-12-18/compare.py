@@ -37,14 +37,21 @@ def load(path):
 
 
 def ags8(value):
-    """Normalise a commune id to an 8-digit AGS (model ids carry an EXT prefix or IRIS suffix)."""
+    """Normalise a commune id to an 8-digit AGS.
+
+    External workplaces carry ``EXT`` + AGS8. Home communes carry the 12-digit ARS
+    (Land 2, Bezirk 1, Kreis 2, Gemeindeverband 4, Gemeinde 3), whose AGS is the first five plus
+    the last three digits; the first eight digits would name the Gemeindeverband instead.
+    """
     text = str(value)
     if text.startswith("EXT"):
         text = text[3:]
     digits = "".join(ch for ch in text if ch.isdigit())
-    if len(digits) < 8:
-        raise ValueError(f"Commune id without an 8-digit AGS: {value!r}")
-    return digits[:8]
+    if len(digits) == 12:
+        return digits[:5] + digits[9:]
+    if len(digits) != 8:
+        raise ValueError(f"Commune id is neither an 8-digit AGS nor a 12-digit ARS: {value!r}")
+    return digits
 
 
 def read_ba(path):

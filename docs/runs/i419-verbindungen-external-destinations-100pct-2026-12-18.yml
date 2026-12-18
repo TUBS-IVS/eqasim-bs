@@ -3,8 +3,9 @@ date: '2026-12-18'
 repository:
   commit: 00ec83c75f9bf516b2e8dcb74c9bd728794b426d
   branch: codex/own419-i
-  notes: 'PRE-REGISTRATION (written before the run; the acceptance bounds in `validation` were fixed
-    on 2026-12-18 before any output of the ON variant existed). The run executes #419 test state F
+  notes: 'The acceptance bounds in `validation` were pre-registered in commit ad13af956 of branch
+    measure/i419-verbindungen-external-destinations (2026-12-18), before any output of the ON variant
+    existed; the comparison script followed in dff7d3186, also before the run. The run executes #419 test state F
     (00ec83c75) with ONLY the experimental switch braunschweig.verbindungen.external_workplaces_by_home
     turned on; the two other F switches (day_absence_joint_far_enabled and the E day preferences)
     stay off. The switch was removed from PR #839 on the owner''s decision of 2026-12-18 and is
@@ -43,10 +44,16 @@ pipeline:
 classification:
 - ab_test
 status:
-  execution: unknown
-  notes: 'Not yet executed (pre-registration).'
-source: 'felix run directory (named after the run), stage info external_workplaces_by_home and the
-  comparison script output; to be filled after the run'
+  execution: completed
+  notes: 'scripts/isolated_run.py on the run server, launched 2026-12-18 15:36:22, end marker exit=0
+    at 15:48:02. PopulationSim HIT (gate), 39 stages: 35 hits, 4 stale for own reasons
+    (initial_primary, replacement_education_gravity, education_gravity, day_absence.absence_stage);
+    initial_primary ran 15:37:20-15:45:58. Comparison run after the end marker.'
+source: 'Run server: run log logs/run_20261218T153622.log, stage info external_workplaces_by_home in
+  the cache pipeline.json (initial_primary__d583cf75...), and the committed
+  docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json written by
+  compare.py in the same folder (OFF = replacement_education_gravity__ed5b774b..., ON =
+  replacement_education_gravity__3c52bdfb...).'
 
 validation:
 - metric: 'PRIMARY. Distribution of external out-commuters over destination Gemeinden INSIDE their
@@ -70,8 +77,15 @@ validation:
     (3) all guards below pass. NULL CASE: the switch off must reproduce production exactly
     (OFF arm identity checks); a perfect model''s WAPE floor (reference shares redrawn with the
     model''s pair sizes, 200 redraws) is reported alongside so the remaining gap can be read.'
-  artifact: 'to be filled after the run'
-  notes: 'NOT a behavioural validation of commute destinations: the reference counts
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json
+  notes: 'RESULT: FITS (summary.json `fits` true). See summary.json `primary` for WAPE per arm, Delta,
+    its redraw standard deviation, the perfect-model floor and the per-home-Kreis values; all 8 home
+    Kreise improve. Coverage: the 188 pairs at or above the pair minimum hold 31,717 of 48,712
+    external workers and 41,770 of 49,640 BA out-commuters outside the ZGB-8. A first pass of the
+    script (summary_v1_ars_bug.json, kept) cut the 12-digit ARS of the home commune to its first
+    eight digits, which names the Gemeindeverband, so only the three kreisfreie Staedte formed pairs
+    and the Kreis criterion failed mechanically; the fix maps ARS to AGS (first five plus last three
+    digits), the metric definition and bounds are unchanged. NOT a behavioural validation of commute destinations: the reference counts
     sozialversicherungspflichtig Beschäftigte only (the model places all employed), it is 2025 while
     VerBindungen is 2019, and VerBindungen itself is very probably derived from BA employment
     records, so the two are not fully independent. A pass reads "matches the BA 2025 Gemeinde flows
@@ -79,15 +93,15 @@ validation:
 - metric: 'GUARD 1. Destination Kreis per external worker, ON vs OFF.'
   reference: none (identity check; the switch must not move a worker to another Kreis).
   result: 'PRE-REGISTERED: identical for 100 % of external workers, else FAIL.'
-  artifact: to be filled after the run
-  notes: Also the stage itself raises on a changed Kreis.
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json (guard1)
+  notes: 'PASS. The stage itself also raises on a changed Kreis.'
 - metric: 'GUARD 2. Share of external workers left on their production Gemeinde because their
     (home cell, destination Kreis) pair has no VerBindungen flow (stage info fallback_share), and the
     share without a home cell (missing_home_cell / external).'
   reference: none (fallback transparency, CLAUDE.md).
   result: 'PRE-REGISTERED: fallback_share <= 0.50 and missing_home_cell share <= 0.01, else FAIL.'
-  artifact: to be filled after the run
-  notes: The 0.50 line is the warning threshold already in external_day.assign; 0.01 is an ASSUMPTION
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json (info, checks)
+  notes: PASS. The 0.50 line is the warning threshold already in external_day.assign; 0.01 is an ASSUMPTION
     (a home cell must exist for essentially every ZGB home).
 - metric: 'GUARD 3. External workers whose routed home-to-work distance crosses 200 km (the #419 far
     threshold, distance x cds_detour_factor), ON vs OFF: under_200 + over_200 from the stage info,
@@ -95,15 +109,26 @@ validation:
   reference: 'none (side-effect bound on the day-absence mechanism of #419).'
   result: 'PRE-REGISTERED: |over_200 - under_200| <= 1 % of external workers, else FAIL. The 50 and
     100 km crossings are reported, not bounded.'
-  artifact: to be filled after the run
-  notes: 'ASSUMPTION-grade bound; 1 % keeps the far-commuter set that the #419 absence rules use
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json (info)
+  notes: 'PASS. Not bounded but material: the 50 km crossings are strongly one-sided (info under_50
+    against over_50), so the switch shortens many external commutes; it also overrides the distance
+    rank that matches far locations to the persons with the longest donor commute distances
+    (primary_location_far_class_rank, ADR-0164) for every changed worker. Neither effect was part of
+    the pre-registered bounds. ASSUMPTION-grade bound; 1 % keeps the far-commuter set that the #419 absence rules use
     essentially unchanged.'
 - metric: 'GUARD 4. Non-external workers'' workplaces and all education locations, ON vs OFF.'
   reference: none (identity check).
   result: 'PRE-REGISTERED: identical (location_id and geometry) for 100 %, else the OFF arm is not
     valid and the comparison is void.'
-  artifact: to be filled after the run
-  notes: Proves that the reused state-E output is the OFF arm of 00ec83c75.
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json (guard4)
+  notes: PASS. Proves that the reused state-E output is the OFF arm of 00ec83c75.
+
+artifacts:
+- docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/compare.py
+- docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json
+- docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary_v1_ars_bug.json
+- 'felix:/home/felix/i419_vb_external_20261218 (run directory with its 18 GiB synpp cache, the BA CSV
+  under inputs/, info.json and compare.log)'
 
 issues:
 - '#419'
