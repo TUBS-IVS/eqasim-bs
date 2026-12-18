@@ -1,0 +1,102 @@
+# Display configuration of the results page (braunschweig.analysis.atlas). Every number decision
+# the page shows is made in Python from these settings; the page only selects and draws.
+# Values here are DISPLAY choices (class breaks, rounding, thresholds of what is drawn), never
+# reference values. Read and validated by braunschweig/analysis/atlas/views.py.
+format: 1
+
+projection:
+  crs: EPSG:25832            # model CRS; every input geometry is reprojected to it
+  view_width: 1000.0         # width of the map viewBox in drawing units
+  padding_meters: 2500.0     # margin around the union of the municipalities
+  simplify_meters:           # Douglas-Peucker tolerance per layer, recorded in the provenance
+    gemeinde: 120.0
+    kreis: 150.0
+    basemap: 90.0
+  coordinate_decimals: 1
+
+# Modes shown by colour, in the fixed token order. Shares of every other qualifier of MB03/MB04
+# are summed into "other"; above this bound (percentage points, in any zone) the build fails,
+# so a mode never drops out of a chart silently.
+modes: [car, car_passenger, pt, bicycle, walk]
+other_mode_bound_pp: 1.0
+
+# Population (US01 numerator) above which a municipality gets its name on the field picture.
+city_label_min_residents: 40000
+
+# Fixed round class breaks per indicator (and qualifier). Classes are [b_i, b_i+1); values below
+# the first break and at or above the last fall into the open end classes, so there are
+# len(breaks) + 1 classes (at most five: the field ramp has five steps). A value is classed after
+# rounding to its display decimals, so the label and the class agree. histogram_bin: width of the
+# bins of the small histogram of all municipalities shown as the legend (null = one bin per class,
+# for skewed indicators). axis: log draws the scatter axis of the indicator on a log scale.
+classes:
+  "US01":          {breaks: [50, 100, 200, 500], decimals: 0, histogram_bin: null, axis: log}
+  "US04":          {breaks: [0.2, 0.3, 0.4, 0.5], decimals: 2, histogram_bin: 0.05}
+  "US06":          {breaks: [2, 4, 6, 10], decimals: 1, histogram_bin: 1}
+  "US07":          {breaks: [85, 90, 95, 99], decimals: 0, histogram_bin: 2}
+  "US09:shop":     {breaks: [50, 75, 90, 99], decimals: 0, histogram_bin: 5}
+  "US12":          {breaks: [1000, 5000, 10000, 30000], decimals: 0, histogram_bin: null, axis: log}
+  "MB03:car":      {breaks: [50, 55, 60, 65], decimals: 0, histogram_bin: 1}
+  "MB03:car_passenger": {breaks: [10, 12, 14, 16], decimals: 0, histogram_bin: 1}
+  "MB03:pt":       {breaks: [4, 6, 8, 10], decimals: 0, histogram_bin: 1}
+  "MB03:bicycle":  {breaks: [6, 8, 10, 12], decimals: 0, histogram_bin: 1}
+  "MB03:walk":     {breaks: [14, 18, 22, 26], decimals: 0, histogram_bin: 1}
+  "MB04:car":      {breaks: [65, 70, 75, 80], decimals: 0, histogram_bin: 1}
+  "MB04:car_passenger": {breaks: [10, 12, 14, 16], decimals: 0, histogram_bin: 1}
+  "MB04:pt":       {breaks: [5, 8, 11, 14], decimals: 0, histogram_bin: 1}
+  "MB04:bicycle":  {breaks: [2, 3, 4, 5], decimals: 0, histogram_bin: 0.5}
+  "MB04:walk":     {breaks: [2, 3, 4, 5], decimals: 0, histogram_bin: 0.5}
+  "MB17":          {breaks: [15, 20, 25, 30], decimals: 0, histogram_bin: 1}
+  "MB10":          {breaks: [3, 6, 10, 15], decimals: 0, histogram_bin: 1}
+
+# Display decimals of single values (headline numbers and chart labels). Outward percentages are
+# whole percent.
+decimals:
+  percent: 0
+  MB01: 1
+  MB05: 0
+  MB06: 0
+  MB08: 0
+  MB17: 0
+  US01: 0
+  ratio: 2
+
+# "A day in the region" (MB18): the hours drawn (the simulated day runs past midnight; later
+# hours are counted in a caption, not dropped) and the radius of the largest circle on the field.
+day:
+  first_hour: 0
+  last_hour: 29
+  max_circle_radius: 28.0
+
+# "Traffic on the network": links of the final iteration drawn by daily volume class (vehicles
+# per day, whole simulated day). Links below the first break are not drawn and counted in the
+# caption. Road groups gather OSM highway classes (TS01 qualifiers car/<class>) for the bar chart
+# and the highlight on the map; a class not listed falls into "other" and is counted.
+network:
+  volume_breaks:
+    car: [2000, 5000, 10000, 20000, 40000]
+    truck: [250, 1000, 2500, 5000, 10000]
+  line_width_px: [0.6, 1.1, 1.9, 3.2, 5.0]
+  road_groups:
+    motorway: [motorway, motorway_link]
+    trunk: [trunk, trunk_link]
+    primary: [primary, primary_link]
+    secondary: [secondary, secondary_link]
+    tertiary: [tertiary, tertiary_link]
+    local: [residential, unclassified, living_street, service, road]
+
+# "Urban form and travel": the relations of indicator_relations_gemeinde.csv shown, in order.
+relations: [H01, H02, H03, H04, H05, H06, H07, H08]
+
+# Basemap from local data (land use: ATKIS Basis-DLM via landuse.parquet). layer_keywords match the
+# lower-cased "layer" column; parts below min_area_m2 are dropped (stated in the provenance).
+basemap:
+  forest: {layer_keywords: [forstwirtschaft], min_area_m2: 2000000.0}
+  water: {layer_keywords: [wasserwirtschaft, schiffsverkehr], min_area_m2: 200000.0}
+  motorway_classes: [motorway]
+  # Orientation names placed at fixed points (EPSG:25832); a geographic name, not a data value.
+  labels:
+    harz: [596000.0, 5738000.0]
+
+# Size budget of the output folder; above it the build fails instead of thinning data silently.
+max_output_megabytes: 15.0

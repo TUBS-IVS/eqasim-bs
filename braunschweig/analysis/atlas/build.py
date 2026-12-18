@@ -1,0 +1,300 @@
+"""Build the results page of one run: one data package and one static page in an output folder.
+
+Output folder::
+
+    index.html            the page (template copied unchanged)
+    assets/atlas.js       the page script (copied unchanged)
+    assets/atlas.css      generated :root block and font faces from the tokens + the hand-written style
+    assets/fonts/         Barlow and Newsreader (woff2) with their OFL licence texts
+    data/package.js       window.ATLAS = {...}: the data package, loaded by <script>, not fetch
+    data/<page>.csv       the rows each page shows (the machine-readable copy)
+    media/                the optional video of the overview page
+    PROVENANCE.txt        run, commits, manifests, every input with its sha256
+
+The page opens by double-click (file://): no server, no network, no fetch, no modules.
+"""
+from __future__ import annotations
+
+import datetime as _datetime
+import json
+import logging
+import shutil
+import subprocess
+from pathlib import Path
+
+import geopandas as gpd
+import pandas as pd
+
+from braunschweig.analysis import spatial as _spatial
+from braunschweig.analysis.atlas import geometry as _geometry
+from braunschweig.analysis.atlas import inputs as _inputs
+from braunschweig.analysis.atlas import outward as _outward
+from braunschweig.analysis.atlas import pro as _pro
+from braunschweig.analysis.atlas import text as _text
+from braunschweig.analysis.atlas import tokens as _tokens
+from braunschweig.analysis.atlas import views as _views
+from braunschweig.emissions import inputs as _emissions_inputs
+from braunschweig.indicators import archive_tables as _tables
+
+LOGGER = logging.getLogger(__name__)
+_TAG = "[atlas.build]"
+SCHEMA_VERSION = 1
+WEB_DIR = Path(__file__).parent / "web"
+FONT_FACES = (("display", 300, "normal", "barlow-latin-300-normal.woff2"),
+              ("display", 400, "normal", "barlow-latin-400-normal.woff2"),
+              ("display", 500, "normal", "barlow-latin-500-normal.woff2"),
+              ("text", 300, "normal", "newsreader-latin-300-normal.woff2"),
+              ("text", 300, "italic", "newsreader-latin-300-italic.woff2"),
+              ("text", 400, "normal", "newsreader-latin-400-normal.woff2"))
+LANDUSE_COLUMNS = ["layer", "geometry"]
+
+
+def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, indicators_dir: Path,
+          archive_dir: Path, run_record: Path, vg250_zip: Path, landuse: Path, out: Path,
+          video: Path | None = None, video_poster: Path | None = None, video_manifest_id: str | None = None,
+          overwrite: bool = False, views_path: Path = _views.VIEWS_FILE,
+          runs_dir: Path = _inputs.RUNS_DIR, repo_root: Path = _inputs.REPO_ROOT) -> dict:
+    started = _datetime.datetime.now(_datetime.timezone.utc)
+    out = Path(out)
+    if out.exists() and any(out.iterdir()):
+        if not overwrite:
+            raise FileExistsError(f"{out} exists and is not empty; pass --overwrite to replace it")
+        LOGGER.warning("%s replacing the existing output folder %s", _TAG, out)
+        shutil.rmtree(out)
+    views = _views.load(views_path)
+    tokens = _tokens.load()
+    strings = _text.load()
+
+    stage = _inputs.StageTables(indicators_dir)
+    archive_dir = Path(archive_dir)
+    identity = _inputs.check_archive_identity(stage.report, archive_dir)
+    catalogue = _inputs.check_catalogue(stage.report)
+    if catalogue["mismatch"]:
+        LOGGER.warning("%s the catalogue changed since the indicator run (run %s, labels %s): the page says so",
+                       _TAG, catalogue["run"], catalogue["labels"])
+    indicator_manifest = _inputs.read_run_manifest(indicator_manifest_id, runs_dir)
+    count_manifest = _inputs.read_run_manifest(count_manifest_id, runs_dir)
+    record = _inputs.read_run_record(run_record)
+    if record["run_name"] != run_id:
+        raise ValueError(f"{run_record} names run {record['run_name']!r}, not {run_id!r}")
+    matsim = archive_dir / "matsim_output"
+    sample_size = _emissions_inputs.archive_sample_size(matsim)
+    if sample_size is None or abs(sample_size - float(stage.report["sample_size"])) > 1e-12:
+        raise ValueError(f"sample size of the archive ({sample_size}) differs from the indicator run's "
+                         f"({stage.report['sample_size']})")
+    scale = 1.0 / sample_size
+
+    projection = views["projection"]
+    gemeinden = _spatial.load_gemeinden(projection["crs"], vg250_zip, with_names=True)
+    union = gemeinden.unary_union
+    projector = _geometry.Projector(union.bounds, projection["view_width"], projection["padding_meters"],
+                                    projection["coordinate_decimals"])
+    layer = _geometry.municipality_layer(gemeinden, projector, projection["simplify_meters"]["gemeinde"])
+    rs7 = _outward.rs7_by_gemeinde(stage.link_zones)
+    residents = _outward.residents_by_gemeinde(stage)
+    flags = _outward.flags_of(layer, stage)
+    for row in layer:
+        row["rs7"] = rs7.get(row["id"], "")
+        row["residents"] = round(residents.get(row["id"], 0.0))
+        row["flag"] = flags[row["id"]]
+    unknown_rows = sorted(set(stage.rows("US01", "", "gemeinde")["zone_id"]) - {row["id"] for row in layer})
+    if unknown_rows:
+        raise ValueError(f"the long table holds municipalities that VG250 does not: {unknown_rows[:10]}")
+    without_type = [row["id"] for row in layer if row["residents"] > 0 and not row["rs7"]]
+    if without_type:
+        raise ValueError(f"municipalities with residents but no RegioStaR-7 type in link_zones: {without_type}")
+    districts = _geometry.district_layer(gemeinden, projector, projection["simplify_meters"]["kreis"], _spatial.ZGB8)
+    cities = [row["id"] for row in layer if row["residents"] >= views["city_label_min_residents"]]
+
+    links = _tables.read_links(matsim)
+    basemap, basemap_counts = _basemap(views, landuse, links, union, projector)
+
+    media, video_manifest = None, None
+    if video is not None:
+        video = Path(video)
+        if not video.is_file():
+            raise FileNotFoundError(f"video {video} does not exist")
+        if not video_manifest_id:
+            raise ValueError("a video needs --video-manifest: the run manifest that records how it was rendered")
+        video_manifest = _inputs.read_run_manifest(video_manifest_id, runs_dir)
+        media = {"src": f"media/{video.name}"}
+        if video_poster is not None:
+            video_poster = Path(video_poster)
+            if not video_poster.is_file():
+                raise FileNotFoundError(f"video poster {video_poster} does not exist")
+            media["poster"] = f"media/{video_poster.name}"
+    else:
+        LOGGER.info("%s no --video given: the overview page leaves the video slot out", _TAG)
+
+    pages_and_tables = [
+        ("region", _outward.region_page(stage, views, layer, scale, media)),
+        ("travel", _outward.travel_page(stage, views, layer)),
+        ("car", _outward.car_page(stage, views)),
+        ("day", _outward.day_page(stage, views)),
+        ("network", _outward.network_page(stage, views, links, projector, sample_size)),
+        ("form", _outward.form_page(stage, views)),
+        ("run", _pro.run_page(archive_dir, stage, record, indicator_manifest, views)),
+        ("counts", _pro.counts_page(count_manifest, run_id, projector, repo_root, stage, archive_dir)),
+    ]
+    pages = [page for _, (page, _table) in pages_and_tables]
+
+    files = {**stage.files(), "VG250 archive": _inputs.sha256(vg250_zip), "land use": _inputs.sha256(landuse),
+             "run.json": _inputs.sha256(run_record),
+             "output_links.csv.gz": _inputs.sha256(matsim / _tables.LINKS_FILE)}
+    if video is not None:
+        files["video " + video.name] = _inputs.sha256(video)
+        if video_poster is not None:
+            files["video poster " + video_poster.name] = _inputs.sha256(video_poster)
+    builder_commit = _git_commit(repo_root)
+    provenance = {
+        "run_id": run_id, "simulation_commits": record["commits"],
+        "indicator_manifest": indicator_manifest_id, "indicator_commit": indicator_manifest["repository"]["commit"],
+        "count_manifest": count_manifest_id, "archive": str(archive_dir), "archive_identity": identity,
+        "catalogue": catalogue, "builder_commit": builder_commit, "built": started.isoformat(timespec="seconds"),
+        "sample_size": sample_size, "files": files, "basemap": basemap_counts,
+        "simplify_meters": projection["simplify_meters"], "crs": projection["crs"],
+        "accepted_status_quo": False,
+        "video_manifest": video_manifest_id if video is not None else None,
+        # how the video was made (renderer commit and patches, time window, extent), from its run manifest
+        "video_notes": " ".join(str((video_manifest or {}).get(block, {}).get("notes") or "")
+                                for block in ("repository", "configuration")).strip() or None,
+    }
+    package = {
+        "schema_version": SCHEMA_VERSION, "provenance": provenance, "tokens": tokens,
+        "geo": {"view": {"w": projector.width, "h": projector.height, "metres_per_unit": round(projector.metres_per_unit, 3)},
+                "gemeinden": layer, "kreise": districts, "cities": cities, "basemap": basemap},
+        "pages": pages,
+    }
+    script = (WEB_DIR / "atlas.js").read_text(encoding="utf-8")
+    _check_texts(strings, script, package, views)
+    package["text"] = _text.resolve(strings)
+    _write(out, package, pages_and_tables, tokens, [p for p in (video, video_poster) if p is not None], provenance)
+    # The budget bounds the page and its data; the optional video is an asset of its own size (logged).
+    size = sum(path.stat().st_size for path in out.rglob("*") if path.is_file() and "media" not in path.parts)
+    media_size = sum(path.stat().st_size for path in (out / "media").rglob("*")) if (out / "media").is_dir() else 0
+    limit = views["max_output_megabytes"] * 1e6
+    if size > limit:
+        raise ValueError(f"the page and its data hold {size / 1e6:.1f} MB, above max_output_megabytes "
+                         f"{views['max_output_megabytes']}; raise the volume thresholds or the limit knowingly")
+    LOGGER.info("%s wrote %s (%.1f MB page and data, %.1f MB media, %d pages)", _TAG, out, size / 1e6,
+                media_size / 1e6, len(pages))
+    return {"out": str(out), "megabytes": round(size / 1e6, 2), "media_megabytes": round(media_size / 1e6, 2),
+            "pages": [page["id"] for page in pages]}
+
+
+def _basemap(views, landuse_path: Path, links: pd.DataFrame, union, projector) -> tuple:
+    spec = views["basemap"]
+    tolerance = views["projection"]["simplify_meters"]["basemap"]
+    landuse = gpd.read_parquet(landuse_path, columns=LANDUSE_COLUMNS).to_crs(views["projection"]["crs"])
+    minx, miny, maxx, maxy = union.bounds
+    landuse = landuse.cx[minx:maxx, miny:maxy]
+    forest, forest_counts = _geometry.landuse_layer(landuse, union, spec["forest"]["layer_keywords"],
+                                                    spec["forest"]["min_area_m2"], projector, tolerance)
+    water, water_counts = _geometry.landuse_layer(landuse, union, spec["water"]["layer_keywords"],
+                                                  spec["water"]["min_area_m2"], projector, tolerance)
+    motorway = links[links["osm:way:highway"].isin(spec["motorway_classes"])]
+    motorway_path = _geometry.segments_path(_geometry.link_segments(motorway), projector)
+    labels = [{"key": f"basemap.{name}", "x": projector.xy(*xy)[0], "y": projector.xy(*xy)[1]}
+              for name, xy in spec["labels"].items()]
+    return ({"forest": forest, "water": water, "motorway": motorway_path, "labels": labels},
+            {"forest": forest_counts, "water": water_counts, "motorway_links": int(len(motorway))})
+
+
+def _check_texts(strings: dict, script: str, package: dict, views) -> None:
+    used = _text.keys_in_script(script) | _text.keys_in_package(package)
+    prefixes = {key for key in used if _text.is_prefix(key)}
+    pages = {page["id"]: page for page in package["pages"]}
+    series = {key for page in pages.values() for key in (page.get("series") or [])} \
+        | {key for r in pages["form"]["relations"] for key in (r["x"], r["y"])} | {"US01"}
+    shown_modes = ["car", "car_passenger", "pt", "bicycle", "walk"]
+    enumerations = {
+        "mode.": [*views["modes"], "other"],
+        "mode_long.": shown_modes,
+        "rs7.": sorted({row["rs7"] for row in package["geo"]["gemeinden"] if row["rs7"]}),
+        "group.": pages["network"]["groups"],
+        "ind.": sorted(series | set(_outward.TRAVEL_STATS)),
+        "unit.": sorted(series),
+        "rel.": [r["id"] for r in pages["form"]["relations"]],
+        "page.": list(pages),
+        "title.": list(pages),
+        "kind.": ["model", "fit", "independent"],
+        "kreis.": [row["id"] for row in package["geo"]["kreise"]],
+        "plan.": [row["metric"] for row in pages["run"]["comparisons"]["plan"]["rows"]],
+        "car.lead_": ["MB03", "MB04", "MB17", "MB10"],
+        "network.headline_unit_": ["car", "truck"],
+        "form.expected_": ["minus", "plus"],
+        "pro.strategy.": sorted({s["strategy"] for s in pages["run"]["strategies"]}),
+        "pro.subpop.": sorted({s["subpopulation"] for s in pages["run"]["strategies"]} | set(pages["run"]["agents"])),
+        "pro.cmp.": ["plan", "departures", "commute_km", "licence_pct", "employment_pct"],
+        "pro.caption.": ["commute_km", "licence_pct", "employment_pct"],
+        "pro.independence.": sorted({row["independence"] for row in pages["counts"]["population"]}),
+    }
+    unknown_prefixes = sorted(prefixes - set(enumerations))
+    if unknown_prefixes:
+        raise ValueError(f"atlas.js builds keys from prefixes the builder does not enumerate: {unknown_prefixes}")
+    for prefix, ids in enumerations.items():
+        if prefix in prefixes:
+            used |= {prefix + str(item) for item in ids}
+    _text.check_used(strings, used - prefixes)
+
+
+def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list, provenance: dict) -> None:
+    (out / "assets" / "fonts").mkdir(parents=True, exist_ok=True)
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(WEB_DIR / "index.html", out / "index.html")
+    shutil.copyfile(WEB_DIR / "atlas.js", out / "assets" / "atlas.js")
+    for font in sorted((WEB_DIR / "fonts").iterdir()):
+        shutil.copyfile(font, out / "assets" / "fonts" / font.name)
+    faces = "".join(
+        f"@font-face {{ font-family: '{tokens['font'][role]}'; font-weight: {weight}; font-style: {style}; "
+        f"src: url('fonts/{file}') format('woff2'); font-display: block; }}\n" for role, weight, style, file in FONT_FACES)
+    css = ("/* generated from design/tokens.json by braunschweig.analysis.atlas: do not edit */\n"
+           + _tokens.css_variables(tokens) + faces + (WEB_DIR / "atlas.css").read_text(encoding="utf-8"))
+    (out / "assets" / "atlas.css").write_text(css, encoding="utf-8")
+    payload = json.dumps(package, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    (out / "data" / "package.js").write_text("window.ATLAS = " + payload + ";\n", encoding="utf-8")
+    for page_id, (page, table) in pages_and_tables:
+        table.insert(0, "run_id", provenance["run_id"])
+        table.to_csv(out / "data" / f"{page_id}.csv", index=False)
+        if page_id == "counts":
+            empty = pd.DataFrame(page["health"]["empty"], columns=["path", "state"])
+            empty.insert(0, "run_id", provenance["run_id"])
+            empty.to_csv(out / "data" / "counts_empty_tables.csv", index=False)
+    if media:
+        (out / "media").mkdir()
+        for path in media:
+            shutil.copyfile(path, out / "media" / Path(path).name)
+    lines = [
+        "Results page: provenance",
+        f"run: {provenance['run_id']} (model output; NOT accepted as the status quo)",
+        f"simulation commits: {json.dumps(provenance['simulation_commits'])}",
+        f"indicator run manifest: {provenance['indicator_manifest']} (indicator stage commit {provenance['indicator_commit']})",
+        f"count comparison manifest: {provenance['count_manifest']}",
+        f"archive: {provenance['archive']} identity {json.dumps(provenance['archive_identity'])}",
+        f"catalogue sha256: run {provenance['catalogue']['run']}, labels {provenance['catalogue']['labels']}"
+        + (" (DIFFERENT: definitions changed since the run)" if provenance["catalogue"]["mismatch"] else ""),
+        f"builder commit: {provenance['builder_commit']}",
+        f"built: {provenance['built']}",
+        f"sample size: {provenance['sample_size']}; CRS {provenance['crs']}; simplification (m): "
+        f"{json.dumps(provenance['simplify_meters'])}",
+        f"basemap: {json.dumps(provenance['basemap'])}",
+        f"video: {('render run manifest ' + provenance['video_manifest']) if provenance['video_manifest'] else 'none'}",
+        *([f"  {provenance['video_notes']}"] if provenance["video_notes"] else []),
+        "inputs (sha256):",
+        *[f"  {name}: {digest}" for name, digest in sorted(provenance["files"].items())],
+        "pages and their rows: data/<page>.csv",
+    ]
+    (out / "PROVENANCE.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _git_commit(repo_root: Path) -> str:
+    """The builder's code commit, with '-dirty' when the working tree differs (never silently clean)."""
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo_root, capture_output=True, text=True,
+                                check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=repo_root,
+                               capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as error:
+        LOGGER.warning("%s no git commit of the builder (%s): provenance says unknown", _TAG, error)
+        return "unknown"
+    return commit + ("-dirty" if dirty else "")
