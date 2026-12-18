@@ -24,8 +24,8 @@ scripts/extract_mid_tables.py):
                         "participation is proportional to the purpose trip rate".
   trip_class            trip classes 0 / 1-2 / 3-4 / 5+. "P39.1": class-wise transfer with the
                         MiD trip-count classes. "P36.1": trips_0 moved by the MiD immobile odds
-                        ratio, the mobile classes keep the anchor's pattern (the Wolfsburg rule
-                        of scripts/build_trip_class_target.py).
+                        ratio, the mobile classes keep the anchor's pattern (the former Wolfsburg
+                        rule of ADR-0205 decision 2, replaced by ADR-0269).
 
 Outputs (--out-dir): backtest_errors.csv (one row per attribute x quantity x anchor x Kreis),
 backtest_summary.csv (mean absolute errors, all Kreise and the two kreisfreie Staedte) and
@@ -247,7 +247,7 @@ def run_backtest(data: Path, persons: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
         mid_classes[c] = [x / sum(counts) for x in counts]
     p361 = mid_table(data, "mid2023_P36_1.csv")
     # Immobile share among persons of known mobility ("unbekannt" renormalized out), as the
-    # Wolfsburg rule of scripts/build_trip_class_target.py reads it.
+    # former Wolfsburg rule of ADR-0205 decision 2 (replaced by ADR-0269) read it.
     mid_immobile = (p361["nicht_mobil"] / (p361["nicht_mobil"] + p361["mobil"])).to_dict()
     p361_weights = p361["n_weighted"].to_dict()
     for anchor, k in pairs():

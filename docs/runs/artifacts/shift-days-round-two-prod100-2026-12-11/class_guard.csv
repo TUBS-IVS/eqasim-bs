@@ -1,0 +1,5 @@
+work_time_class,persons,changed_by_unguarded_offset,unguarded_evening,unguarded_late,unguarded_early,unguarded_other,step_mapped,step_derounded,step_mirrored,step_unshifted
+evening,6737,3152,3585,0,0,3152,0,6667,70,0
+late,13225,4577,0,8648,0,4577,0,12637,588,0
+early,38360,4553,0,0,33807,4553,0,34164,4196,0
+other,941622,1380,140,563,677,940242,940242,1243,137,0

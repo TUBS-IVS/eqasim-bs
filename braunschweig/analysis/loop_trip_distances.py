@@ -81,17 +81,22 @@ class LoopTripAlignmentError(ValueError):
     * ``loop_table_trips``: rows of the loop table; ``matched``: of them, the trips found in the analysed table;
     * ``misaligned``: matched trips whose model crow-fly distance is above ``ZERO_LENGTH_TOLERANCE_METERS``;
     * ``uncorrected``: matched zero-length trips with a diary length, which keep the model's 0 m because nothing is
-      corrected; ``uncorrected_diary_km``: the sum of their diary lengths (km, path length).
+      corrected; ``uncorrected_diary_km``: the sum of their diary lengths (km, path length). Both are LOWER BOUNDS
+      of what the metrics lack: the loop trips the misaligned rows stand for also keep 0 m, wherever they sit in
+      the analysed table;
+    * ``misaligned_diary_km``: the summed diary length (km) of the misaligned rows that have one, i.e. the diary
+      length that cannot be assigned to a trip.
     """
 
     def __init__(self, message: str, *, loop_table_trips: int, matched: int, misaligned: int, uncorrected: int,
-                 uncorrected_diary_km: float) -> None:
+                 uncorrected_diary_km: float, misaligned_diary_km: float) -> None:
         super().__init__(message)
         self.loop_table_trips = loop_table_trips
         self.matched = matched
         self.misaligned = misaligned
         self.uncorrected = uncorrected
         self.uncorrected_diary_km = uncorrected_diary_km
+        self.misaligned_diary_km = misaligned_diary_km
 
 
 def read_loop_trips(trips_csv_path: str | Path) -> pd.DataFrame | None:
@@ -228,7 +233,8 @@ def apply_loop_trip_distances(
             f"The trip indices of the synthesis trips file and the analysed trips do not line up; the loop "
             f"correction would overwrite real distances.",
             loop_table_trips=len(loop_trips), matched=len(matched), misaligned=int(not_zero_length.sum()),
-            uncorrected=int(left_at_zero.sum()), uncorrected_diary_km=float(diary_km[left_at_zero].sum()))
+            uncorrected=int(left_at_zero.sum()), uncorrected_diary_km=float(diary_km[left_at_zero].sum()),
+            misaligned_diary_km=float(diary_km[not_zero_length & has_diary].sum()))
 
     divisor = ROUTED_DETOUR_FACTOR if metric_kind == METRIC_KIND_CROW_FLY else 1.0
     new_value = diary_km / divisor / _UNIT_TO_KILOMETERS[distance_unit]

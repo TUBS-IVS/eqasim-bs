@@ -9,8 +9,11 @@ import pandas as pd
 import pytest
 
 
+ARTIFACT = Path(__file__).resolve().parents[1] / "docs/runs/artifacts/own-work-four-status-100pct-2026-12-16/decision.py"
+
+
 def test_retain_part_time_gain_without_displacing_error():
-    check = runpy.run_path(str(Path(__file__).with_name("decision.py")))
+    check = runpy.run_path(str(ARTIFACT))
     gaps = pd.DataFrame({"A": [4., 2., 4., 1., 3.],
                          "B": [3., 1., 1., 4., 4.],
                          "C": [4., 2., 1., 1., 2.]}, index=check["GROUPS"])
@@ -24,7 +27,7 @@ def test_retain_part_time_gain_without_displacing_error():
 
 
 def test_day_change_outside_legacy_employment_requires_executed_substitution(tmp_path):
-    check = runpy.run_path(str(Path(__file__).with_name("decision.py")))
+    check = runpy.run_path(str(ARTIFACT))
     archive = check["archive"]
     cache = tmp_path / "cache"
     cache.mkdir()

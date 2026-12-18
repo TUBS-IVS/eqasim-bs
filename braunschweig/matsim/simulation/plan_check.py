@@ -32,6 +32,10 @@ from typing import Iterator
 
 from braunschweig.matsim.simulation import mode_choice_reach
 from braunschweig.matsim.simulation.mode_choice_reach import ReachSettings
+from braunschweig.matsim.simulation.plan_check_limits import (  # noqa: F401  (re-exports)
+    BICYCLE_MODE, DEFAULT_BICYCLE_MAX_DISTANCE_M, DEFAULT_WALK_MAX_DISTANCE_M, KEY_BICYCLE_MAX_DISTANCE_M,
+    KEY_WALK_MAX_DISTANCE_M, WALK_MODE,
+)
 from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
 
 logger = logging.getLogger(__name__)
@@ -45,16 +49,6 @@ FROZEN, IN_REGION = "frozen", "in_region"
 
 KEY_ENABLED = "braunschweig.plan_check.enabled"
 DEFAULT_ENABLED = True
-#: ASSUMPTION (ADR-0146): count walks beyond 5 km. The corrected SrV walk shares in the work
-#: and education bands beyond this distance remain below 1 %. The other-purpose group contains
-#: rare long walks above that threshold (see ADR-0253). This limit only counts legs.
-KEY_WALK_MAX_DISTANCE_M = "braunschweig.plan_check.walk_max_distance_m"
-DEFAULT_WALK_MAX_DISTANCE_M = 5000.0
-#: ASSUMPTION (ADR-0146): rests on thin SrV evidence. The work bicycle share at 30-45 km is 0.042 %, which is
-#: ONE unweighted trip (n_cell = 1 of 666); ``other`` at 20-30 km is 0.53 % (7 of 603 trips). 30 km is a choice
-#: that counts legs, not a measured limit.
-KEY_BICYCLE_MAX_DISTANCE_M = "braunschweig.plan_check.bicycle_max_distance_m"
-DEFAULT_BICYCLE_MAX_DISTANCE_M = 30000.0
 KEY_LEG_MAX_DURATION_S = "braunschweig.plan_check.leg_max_duration_s"
 DEFAULT_LEG_MAX_DURATION_S = 10800.0
 #: ASSUMPTION (ADR-0146, ADR-0188): the share of frozen resident plans that may be late or have a planned lateness
@@ -110,8 +104,6 @@ KEY_SHARE_LIFTED_FROZEN_PT_WALK = "share_lifted_frozen_pt_walk"
 #: Name in ``threshold.exceeded`` when the lift report says the lifted walk and bicycle trips are above their bound.
 KEY_SHARE_LIFTED_OTHER_MODES = "share_lifted_other_modes"
 DEFAULT_FAIL_ON_THRESHOLD = False
-WALK_MODE = "walk"
-BICYCLE_MODE = "bicycle"
 
 
 @dataclass

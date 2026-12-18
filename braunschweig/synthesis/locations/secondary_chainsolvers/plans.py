@@ -17,18 +17,29 @@ docstring for the stage-level context.
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 import pandas as pd
+
+from braunschweig.popsim.speed_fit import implied_speed_kmh
 
 from .activity_types import (
     ESCORT_LOCATION_ACTIVITIES,
     LEISURE_SUBTYPE_ACTIVITIES,
     OTHER_SUBTYPE_ACTIVITIES,
 )
-from .distance_sampling import _purpose_in_distributions, _sample_leg_distance
+from .chain_repair import (
+    ChainRepairReport, ChainRepairSettings, adjustable_legs_of, chain_generator, chain_type_of, has_unknown_mode,
+    mode_class_of,
+    repair_chain_in_blocks,
+)
+from .distance_sampling import (
+    _carries_region_factors, _chain_distances_of, _purpose_in_distributions, _sample_leg_distance,
+    _sample_leg_distance_within,
+)
 from .srv_location_types import (
     SRV_AGGREGATE_PLACEMENT,
     SRV_LEISURE_CATEGORIES,
@@ -48,7 +59,7 @@ from .srv_location_types import (
 # ``synthesis.population.spatial.secondary.problems.FIXED_PURPOSES``, the list
 # the problem splitter actually branches on (it carries the three boundary
 # purposes "escort_linked" (#201), "passive_linked" (#385) and "outside" (the portal
-# gate, #442) handled in _fixed_leg_distance). "escort" (issue #201) is only realised
+# gate, #442) handled in _fixed_leg_purpose). "escort" (issue #201) is only realised
 # when escort_purpose is ON; membership here is inert while no escort legs exist,
 # keeping the OFF path byte-identical.
 SECONDARY_PURPOSES = {"shop", "leisure", "other", "escort"}
@@ -121,16 +132,8 @@ def _problem_legs(problem) -> List[Dict[str, Any]]:
     ]
 
 
-def _fixed_leg_distance(problem, leg, origin_xy, dest_xy, outbound_m, distributions,
-                        leisure_correction_factor, random, passive_anchor_purposes, stats):
-    """Return a desired straight-line distance without making the anchor a variable activity."""
-    if leg["n_legs"] == 2 and origin_xy == dest_xy:
-        # One point pair has one Euclidean distance, even across modes or time bands.
-        # Reserve the second draw so all later legs and the solver seed stay aligned.
-        random.random_sample()
-        stats["anchor_distance_shared"] += 1
-        return outbound_m
-
+def _fixed_leg_purpose(problem, leg, distributions, passive_anchor_purposes, stats):
+    """Distance purpose of the leg to a fixed end, without making the anchor a variable activity."""
     purpose = problem["destination_purpose"]
     if purpose == "outside":
         # A portal is a network boundary, with no corresponding MiD activity.
@@ -149,8 +152,59 @@ def _fixed_leg_distance(problem, leg, origin_xy, dest_xy, outbound_m, distributi
     mode = leg["mode"]
     if mode not in distributions.get(purpose, {}):
         raise ValueError(f"Missing fixed-anchor distance distribution for {purpose!r}, mode {mode!r}")
-    return _sample_leg_distance(distributions, mode, leg["travel_time"], purpose,
-                                leisure_correction_factor, random)
+    return purpose
+
+
+def _repaired_distances(problem, legs, distance_purposes, first_draw_m, gap_m, distributions,
+                        leisure_correction_factor, settings: ChainRepairSettings, report: ChainRepairReport,
+                        limits_m: Mapping[str, float]) -> List[float]:
+    """Final distances (m) of one chain after ``chain_repair.repair_chain_in_blocks``, added to ``report``.
+
+    ``first_draw_m`` and ``distance_purposes`` are what the first draw gave each leg. A redraw
+    repeats that draw (same purpose, mode, travel time and region type) on the chain's own
+    generator and without counters, so neither the shared stream nor ``subtype_stats`` moves.
+    ``limits_m``: straight-line metres per mode beyond which the plan check counts a leg.
+    ``settings.mixed_chains`` decides which legs of a mixed chain the repair may change
+    (``chain_repair.adjustable_legs_of``). With adjustable legs the legs' donor travel times are the
+    clamp priority of phase two.
+    """
+    region_type = problem.get("region_type")
+    modes = [leg["mode"] for leg in legs]
+    mode_class = mode_class_of(modes)
+    adjustable_legs = adjustable_legs_of(modes, settings.mixed_chains)
+    if settings.mixed_chains == "motorised_legs" and mode_class == "mixed" and adjustable_legs is None:
+        report.add_mixed_chain_without_motorised_leg()  # counted when feasible too; if infeasible: all legs
+    if has_unknown_mode(modes):
+        report.add_chain_with_unknown_mode()  # held fixed only next to a motorised leg; both rules count
+
+    def start_redraws():
+        return (chain_generator(settings.random_seed, problem["person_id"], problem["activity_index"]),
+                _chain_distances_of(distributions, modes, [leg["travel_time"] for leg in legs], distance_purposes,
+                                    leisure_correction_factor, region_type))
+
+    def draw_leg_within(generator, leg_index, lower_m, upper_m):
+        leg = legs[leg_index]
+        return _sample_leg_distance_within(
+            distributions, leg["mode"], leg["travel_time"], distance_purposes[leg_index], leisure_correction_factor,
+            generator, lower_m, upper_m, region_type)
+
+    # A leg without a finite travel time ranks like one of 0 s, last for the clamp: the stage reports
+    # such legs apart (``n_without_travel_time``) because their implied speed cannot be rated.
+    clamp_priority = (None if adjustable_legs is None
+                      else [leg["travel_time"] if math.isfinite(leg["travel_time"]) else 0.0 for leg in legs])
+    repaired_m, outcome = repair_chain_in_blocks(np.array(first_draw_m), gap_m, start_redraws, draw_leg_within,
+                                                 mode=settings.mode, max_draws=settings.max_draws,
+                                                 adjustable_legs=adjustable_legs, clamp_priority=clamp_priority)
+    report.add_chain(chain_type_of(gap_m), mode_class, outcome, motorised_legs_only=adjustable_legs is not None)
+    final_m = [float(distance_m) for distance_m in repaired_m]
+    for leg, first_m, distance_m in zip(legs, first_draw_m, final_m):
+        if distance_m == first_m:
+            continue
+        # Routed metres over seconds, in km/h: the formula the count of legs that do not fit their
+        # travel time uses too (issue #818).
+        report.add_changed_leg(leg["mode"], implied_speed_kmh(distance_m, leg["travel_time"]),
+                               distance_m > limits_m.get(leg["mode"], math.inf))
+    return final_m
 
 
 def _build_plans_df(problems: List[Dict[str, Any]],
@@ -163,8 +217,10 @@ def _build_plans_df(problems: List[Dict[str, Any]],
                     escort_location_decider=None,
                     escort_distance_by_type: bool = False,
                     srv_location_decider=None, *, fixed_anchor_distances: bool = False,
-                    passive_anchor_purposes=None) -> Tuple[pd.DataFrame, List[Dict[str, Any]], List[int],
-                                                           Dict[str, int], Dict[str, List[float]]]:
+                    passive_anchor_purposes=None, chain_repair: Optional[ChainRepairSettings] = None,
+                    chain_repair_report: Optional[ChainRepairReport] = None,
+                    chain_repair_limits_m: Optional[Mapping[str, float]] = None,
+                    ) -> Tuple[pd.DataFrame, List[Dict[str, Any]], List[int], Dict[str, int], Dict[str, List[float]]]:
     """Assemble the chainsolvers plans_df from BOUNDED problems only.
 
     Returns ``(plans_df, problem_meta, unbounded_indices, subtype_stats,
@@ -177,6 +233,18 @@ def _build_plans_df(problems: List[Dict[str, Any]],
     uses one of three rules counted in ``subtype_stats``: shared round-trip
     distance, destination-purpose draw or portal proxy. The low-level default
     retains the historical behaviour for callers with no endpoint metadata.
+
+    ``chain_repair`` (issue #818; modes and outcomes: module ``chain_repair``) repairs every
+    bounded chain whose first draw cannot connect its two ends. None or mode ``off``: no repair.
+    Each problem runs in three steps: the first draws with the subtype draws, the repair
+    (:func:`_repaired_distances`), then the SrV category draws and the output rows, which use the
+    final distances. A direct round trip is never repaired, only counted: with the shared distance
+    it is feasible by construction; without it, it keeps its two independent draws as before the
+    repair. An active repair requires ``chain_repair_report``, which collects what it did
+    over all calls that get the same object, and ``chain_repair_limits_m``, the plan-check limit
+    (straight-line metres) per mode. ``subtype_stats`` carries nothing of the repair; only its SrV
+    category counters can differ from a build without it, because they count draws for the final
+    distances.
 
     ``shop_subtype_decider`` (Tier 2: secondary_shop_daily_split). When None
     (default / OFF) the leg loop is byte-identical to the pre-feature path: a
@@ -227,8 +295,8 @@ def _build_plans_df(problems: List[Dict[str, Any]],
     MiD distance label for the two SrV-covered purposes
     (``SRV_LOCATION_PURPOSES``: leisure, other). It is the callable built by
     ``_build_srv_location_decider`` -- ``(purpose, mode, distance_m) ->
-    (category, used_marginal)`` -- and is called AFTER ``_sample_leg_distance``,
-    so the category is drawn conditioned on the leg's ALREADY SAMPLED desired
+    (category, used_marginal)`` -- and is called after the chain's distances are
+    final, so the category is drawn conditioned on the leg's FINAL desired
     distance and the SrV type<->distance correlation carries over. The drawn
     category (resolved through ``SRV_AGGREGATE_PLACEMENT``, which maps the two
     ``*_misc`` categories back onto the plain aggregate purpose) becomes the
@@ -259,16 +327,23 @@ def _build_plans_df(problems: List[Dict[str, Any]],
     the OFF path, so that frame keeps exactly its legacy columns.
 
     ``desired_by_category`` (issue #262, Task 9) collects, for every leg the
-    ``srv_location_decider`` actually drew a category for, that leg's already
-    -sampled desired distance in KILOMETRES, keyed by the BARE (unprefixed)
+    ``srv_location_decider`` actually drew a category for, that leg's final
+    desired distance in KILOMETRES, keyed by the BARE (unprefixed)
     category name -- ``{category: [desired_km, ...]}``. This is a draw-
     coherence input only: it lets ``srv_location_draw_summary`` compare the
     DRAWN desired-distance median against the SrV euclidean-equivalent median
-    for the same category. It reuses ``distance_m`` already sampled by
-    ``_sample_leg_distance`` for the leg (no extra RNG draw) and appends in the
+    for the same category. It needs no extra RNG draw and appends in the
     same deterministic leg-loop order as ``subtype_stats``. Stays an empty
     dict on the OFF path (``srv_location_decider is None``).
     """
+    repair_active = chain_repair is not None and chain_repair.mode != "off"
+    if repair_active:
+        for name, value in (("chain_repair_report", chain_repair_report),
+                            ("chain_repair_limits_m", chain_repair_limits_m)):
+            if value is None:
+                raise ValueError(f"an active chain repair (mode {chain_repair.mode!r}) needs {name}: "
+                                 "no chain is repaired without being reported")
+
     # Columnar accumulators: one typed list per output column instead of one
     # dict per leg row. At 100% (~3-4M leg rows) the list-of-dicts build held
     # hundreds of MB of dict overhead alive before from_records copied it all
@@ -301,6 +376,8 @@ def _build_plans_df(problems: List[Dict[str, Any]],
     if fixed_anchor_distances:
         subtype_stats.update(anchor_distance_shared=0, anchor_distance_by_purpose=0,
                              anchor_distance_portal_proxy=0)
+    if _carries_region_factors(distributions):
+        subtype_stats.update(region_factor_applied=0, region_factor_pooled=0)
     if shop_subtype_decider is not None:
         subtype_stats.update({"shop_daily": 0, "shop_non_daily": 0, "distance_layer_fallback": 0})
     if leisure_subtype_decider is not None:
@@ -365,9 +442,17 @@ def _build_plans_df(problems: List[Dict[str, Any]],
              float(problem["destination"][0, 1]))
             if problem["destination"] is not None else (np.nan, np.nan)
         )
+        # One point pair has one Euclidean distance, even across modes or time bands.
+        is_direct_round_trip = n_legs == 2 and origin_xy == dest_xy
+        shares_distance = fixed_anchor_distances and is_direct_round_trip
 
+        # First draws, one entry per leg. The repair below may replace the distances; the
+        # category draws and the output rows follow once they are final.
+        placement_acts: List[str] = []
+        distance_labels: List[Any] = []
+        distance_purposes: List[str] = []
+        distances_m: List[float] = []
         for leg in legs:
-            li = leg["leg_index"]
             to_act_type = leg["to_act_type"]
 
             # The eqasim purpose used for placement (the chainsolver activity)
@@ -415,7 +500,7 @@ def _build_plans_df(problems: List[Dict[str, Any]],
             # distance layer is absent) the distance purpose.
             #
             # Issue #262: when the SrV location decider is active it OWNS the
-            # placement activity (drawn further below, from the sampled desired
+            # placement activity (drawn further below, from the final desired
             # distance), so the MiD group here stays a pure DISTANCE label.
             if leisure_subtype_decider is not None and to_act_type == "leisure":
                 group = leisure_subtype_decider(leg["mode"], leg["travel_time"])
@@ -472,16 +557,38 @@ def _build_plans_df(problems: List[Dict[str, Any]],
                     distance_purpose = "other"
                     subtype_stats["escort_distance_layer_fallback"] += 1
 
-            if fixed_anchor_distances and to_act_type == "__fixed__":
-                distance_m = _fixed_leg_distance(
-                    problem, leg, origin_xy, dest_xy, col_dist[-1], distributions,
-                    leisure_correction_factor, random, passive_anchor_purposes, subtype_stats)
+            if shares_distance and to_act_type == "__fixed__":
+                # Reserve the second draw so all later legs and the solver seed stay aligned.
+                random.random_sample()
+                subtype_stats["anchor_distance_shared"] += 1
+                distance_m = distances_m[-1]
             else:
+                if fixed_anchor_distances and to_act_type == "__fixed__":
+                    distance_purpose = _fixed_leg_purpose(
+                        problem, leg, distributions, passive_anchor_purposes, subtype_stats)
                 distance_m = _sample_leg_distance(
                     distributions, leg["mode"], leg["travel_time"],
                     distance_purpose,
-                    leisure_correction_factor, random,
+                    leisure_correction_factor, random, problem.get("region_type"), subtype_stats,
                 )
+            placement_acts.append(placement_act)
+            distance_labels.append(distance_label)
+            distance_purposes.append(distance_purpose)
+            distances_m.append(distance_m)
+
+        if repair_active and is_direct_round_trip:
+            # Never repaired: feasible by construction with the shared distance; without it the
+            # two independent draws stay exactly as drawn, as before the repair existed.
+            chain_repair_report.add_direct_round_trip()
+        elif repair_active:
+            distances_m = _repaired_distances(
+                problem, legs, distance_purposes, distances_m, math.dist(origin_xy, dest_xy), distributions,
+                leisure_correction_factor, chain_repair, chain_repair_report, chain_repair_limits_m)
+
+        for leg, placement_act, distance_label, distance_m in zip(
+                legs, placement_acts, distance_labels, distances_m):
+            li = leg["leg_index"]
+            to_act_type = leg["to_act_type"]
 
             # Issue #262 (design A2): draw the SrV-2023 location CATEGORY AFTER
             # the desired distance, so the type<->distance correlation observed in
@@ -497,9 +604,8 @@ def _build_plans_df(problems: List[Dict[str, Any]],
                 subtype_stats[SRV_LOCATION_STAT_PREFIX + category] += 1
                 if used_marginal:
                     subtype_stats[srv_location_marginal_fallback_stat(to_act_type)] += 1
-                # Draw-coherence input (issue #262, Task 9): the leg's already
-                # -sampled desired distance, in km, keyed by the BARE category
-                # name. No extra RNG draw -- distance_m was sampled above.
+                # Draw-coherence input (issue #262, Task 9): the leg's final
+                # desired distance, in km, keyed by the BARE category name.
                 desired_by_category[category].append(distance_m / 1000.0)
 
             # from_x/from_y: known iff first leg AND origin is fixed

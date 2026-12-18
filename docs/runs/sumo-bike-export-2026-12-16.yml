@@ -1,0 +1,53 @@
+id: sumo-bike-export-2026-12-16
+date: '2026-12-16'
+repository:
+  commit: 10f0bf3d4fd9226366532ee17ed566897cf39e1b
+  branch: codex/sumo-bs-09-cluster-turns
+  notes: Base revision plus the local sumo_drop_bike_only_links implementation accompanying this record.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    SUMO with native parameters or Berlin and HBS, EPSG:25832, 130 km/h cap.
+    Compare the existing modelled networks before and after the late bike-only export filter.
+sampling:
+  rate: 1.0
+  scope: Entire January extract around the 96 archived screening links.
+  notes: Disconnected areas and complete OSM ways make this unsuitable for regional extrapolation.
+pipeline:
+  targets:
+    - matsim.scenario.supply.osm
+  notes: >-
+    Reuse the native and Berlin plus HBS parameter outputs and the directed pt2matsim
+    supplement. Run transit composition, link audit, speed cap and detailed geometry export.
+    No regional GTFS mapping or simulation is part of this comparison.
+classification:
+  - wiring_proof
+status:
+  execution: completed
+  notes: Technical comparison of exported network contents with the full graph.
+environment: Windows, Python 3.10, frozen inputs from sumo-road-variants-2026-12-15.
+source: >-
+  January OSM extract SHA-256 b2c2d42cb25ace29a7112119870e8cc3c1ab53029f0257e667423ec3963fcd29.
+  See docs/runs/sumo-road-variants-2026-12-15.yml for the original conversion and model inputs.
+validation:
+  - metric: Exported directed links and nodes
+    reference: Unfiltered network from the same model input, before timetable mapping.
+    result: >-
+      Both SUMO variants went from 61,583 links and 32,223 nodes to 26,653 links and
+      17,388 nodes. The 34,930 omitted links had only bike permission. The 2,841
+      previously isolated nodes remained. The enriched pt2matsim reference had 12,329
+      links and 6,940 nodes in the same extract.
+    artifact: braunschweig/matsim/scenario/sumo_transit.py
+  - metric: Export integrity and reversibility
+    reference: Compare retained XML records, turn references, link audit rows and detailed geometry IDs.
+    result: >-
+      All retained link and node records matched, including 24,278 bus links, 659 tram links
+      and 7,630 prohibited sequences across modes. Only filtered audit rows changed.
+      Disabling the filter reproduced the Berlin combined network, capped network, link
+      audit and geometry CSV byte for byte. The filtered Berlin network SHA-256 was
+      6be075512662fa6e3e9b84221e70712a27b514a55eee9be9a390d6cd8327a81e.
+    artifact: tests/test_sumo_transit.py
+artifacts:
+  - docs/decisions/ADR-0258-select-sumo-roads-with-mapped-transit.md
+  - tests/test_sumo_supply_config.py
+  - tests/test_sumo_roads.py

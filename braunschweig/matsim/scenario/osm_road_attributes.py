@@ -116,6 +116,15 @@ def _problem(unresolved, tags, key, reason):
     unresolved[key] = {"value": tags.get(key), "reason": reason}
 
 
+def lane_access_keys(tags, *, sumo):
+    """Keep general vehicle/access keys even when bicycle access inherited them."""
+    for key in tags:
+        # SUMO retains bike on the network, but QSim does not route it on road lanes.
+        if sumo and key.partition(":")[0] == "bicycle":
+            continue
+        yield key
+
+
 def _speed_ms(value):
     value = value.strip().lower()
     if value in _SYMBOLIC_KMH:
@@ -165,7 +174,7 @@ def _count(tags, key, minimum, unresolved):
     return None
 
 
-def _directional_count(tags, key, direction, oneway, unresolved):
+def _directional_count(tags, key, direction, oneway, unresolved, *, whole_lanes=False):
     opposite = "backward" if direction == "forward" else "forward"
     directed_key = f"{key}:{direction}"
     opposite_key = f"{key}:{opposite}"
@@ -194,6 +203,8 @@ def _directional_count(tags, key, direction, oneway, unresolved):
         rule = "symmetric_split"
         if available % 2:
             _problem(unresolved, tags, key, "unknown_directional_split")
+            if whole_lanes:
+                return None, None
         return available / 2, _record("inferred", rule, tags=[key])
     _problem(unresolved, tags, key, "inconsistent_directional_counts")
     return None, None
@@ -226,11 +237,12 @@ def _lane_access(tags, keys, direction, total, oneway, unresolved):
     return result
 
 
-def _reserved_lanes(tags, direction, oneway, unresolved):
+def _reserved_lanes(tags, direction, oneway, unresolved, *, whole_lanes=False):
     counts = {}
     sources = {}
     for mode in ("bus", "psv", "taxi"):
-        counts[mode], sources[mode] = _directional_count(tags, f"lanes:{mode}", direction, oneway, unresolved)
+        counts[mode], sources[mode] = _directional_count(
+            tags, f"lanes:{mode}", direction, oneway, unresolved, whole_lanes=whole_lanes)
     positive = {mode: count for mode, count in counts.items() if count}
     if len(set(positive.values())) > 1 or ("taxi" in positive and len(positive) > 1):
         _problem(unresolved, tags, "reserved_lane_overlap", "unknown_overlap_of_reservation_counts")
@@ -258,17 +270,18 @@ def _way_access(tags, keys, direction, unresolved):
     return None, pending or _record("defaulted", "converter_modes")
 
 
-def derive_attributes(tags, direction, defaults, converter_modes):
-    """Resolve unrestricted and reserved capacity plus static road modes for the given OSM direction."""
+def derive_attributes(tags, direction, defaults, converter_modes, *, sumo=False, sumo_denied_lanes=None):
+    """Resolve road supply in travel direction, using zero-based lane positions from the left."""
     if direction not in {"forward", "backward"}:
         raise ValueError(f"Unknown OSM direction {direction!r}")
     unresolved = {}
     speed, speed_evidence = _speed(tags, direction, defaults, unresolved)
     oneway = _is_oneway(tags, defaults, unresolved)
-    total, lane_evidence = _directional_count(tags, "lanes", direction, oneway, unresolved)
+    total, lane_evidence = _directional_count(tags, "lanes", direction, oneway, unresolved, whole_lanes=sumo)
     if total is None:
-        total, lane_evidence = defaults.lanes, _record("defaulted", "pt2matsim_class")
-    reserved, bus_reserved, reservation_sources = _reserved_lanes(tags, direction, oneway, unresolved)
+        total, lane_evidence = defaults.lanes, _record("defaulted", "sumo_native" if sumo else "pt2matsim_class")
+    reserved, bus_reserved, reservation_sources = _reserved_lanes(
+        tags, direction, oneway, unresolved, whole_lanes=sumo)
     if reserved > total:
         _problem(unresolved, tags, "reserved_lanes", "reservation_exceeds_directional_total")
         reserved, bus_reserved = 0, 0
@@ -279,8 +292,15 @@ def derive_attributes(tags, direction, defaults, converter_modes):
     busway = tags.get("highway") in _BUSWAY_CLASSES
     for mode, keys in _MODE_ACCESS.items():
         allowed, evidence = _way_access(tags, keys, direction, unresolved)
-        lane_access = _lane_access(tags, keys, direction, total, oneway, unresolved)
-        if mode == "car":
+        lane_keys = keys
+        if sumo and allowed is False:
+            # A general motor_vehicle:lanes=yes cannot reopen hgv=no or bus=no.
+            restriction = evidence.get("fallback_rule", evidence["rule"]).split(":")[0]
+            lane_keys = keys[:keys.index(restriction) + 1]
+        lane_access = _lane_access(tags, lane_keys, direction, total, oneway, unresolved)
+        if sumo:
+            candidate = mode in converter_modes
+        elif mode == "car":
             candidate = bool(modes & {"car", "car_passenger"})
         elif mode == "truck":
             candidate = "truck" in modes or "car" in converter_modes
@@ -295,13 +315,35 @@ def derive_attributes(tags, direction, defaults, converter_modes):
         if busway and mode in {"car", "truck"} and not explicit_mode_access:
             allowed = False
             evidence = _record("inferred", "highway_busway")
-        denied_positions = sum(not allowed for allowed, _ in lane_access.values())
+            if sumo:
+                lane_access = {i: item for i, item in lane_access.items() if item[1].split(":")[0] == keys[0]}
+        if sumo:
+            evidence["sumo_allowed"] = candidate
+        denied = {index for index, (permit, _) in lane_access.items() if not permit}
+        excluded = (sumo_denied_lanes or {}).get(mode, ())
+        if excluded:
+            evidence["sumo_denied_positions"] = [index + 1 for index in excluded]
+            if total == defaults.lanes:
+                denied.update(excluded)
+            else:
+                # The two lane orders cannot be overlaid. Bound supply by
+                # each source separately without guessing which lanes overlap.
+                _problem(unresolved, tags, "lanes", "sumo_osm_lane_count_mismatch")
         if allowed is False:
-            usable = sum(allowed for allowed, _ in lane_access.values())
+            usable = sum(permit and index not in denied for index, (permit, _) in lane_access.items())
         elif mode == "bus":
-            usable = total - max(denied_positions, reserved - bus_reserved)
+            usable = total - max(len(denied), reserved - bus_reserved)
         else:
-            usable = total - max(reserved, denied_positions)
+            usable = total - max(reserved, len(denied))
+        if excluded and total != defaults.lanes:
+            usable = min(usable, defaults.lanes - len(excluded))
+        # SUMO can apply the class default or access=no despite a more specific
+        # OSM exception. A general access=yes or vehicle=yes is insufficient.
+        if (sumo and not candidate and usable > 0 and mode in {"car", "truck"} and allowed is True
+                and evidence["value"].strip().lower() == "yes"
+                and evidence["rule"].split(":")[0] in {keys[0], "motor_vehicle"}):
+            candidate = True
+            evidence["override"] = "explicit_osm_motor_access"
         if lane_access:
             evidence["lane_access"] = {index + 1: {"allowed": allowed, "tag": source}
                                        for index, (allowed, source) in lane_access.items()}
@@ -311,8 +353,16 @@ def derive_attributes(tags, direction, defaults, converter_modes):
             modes.discard(mode)
             if mode == "car":
                 modes.discard("car_passenger")
+        elif mode == "car" and sumo:
+            modes.update(("car", "car_passenger"))
         elif mode != "car":
             modes.add(mode)
+
+    if sumo and "bike" in modes:
+        # A bus exception to access=no does not automatically permit bicycles.
+        allowed, _ = _way_access(tags, ("bicycle", "vehicle", "access"), direction, unresolved)
+        if allowed is False:
+            modes.remove("bike")
 
     general = max(available["car"], available["truck"])
     network_lanes = general or available["bus"] or total
@@ -322,7 +372,8 @@ def derive_attributes(tags, direction, defaults, converter_modes):
         "general_lanes": _record("inferred", "static_access_and_reservations",
                                  reserved_count=reserved, reservations=reservation_sources),
         "access": access_evidence,
-        "capacity": _record("inferred", "usable_lanes_times_pt2matsim_class_capacity",
+        "capacity": _record("inferred", "usable_lanes_times_sumo_lane_capacity" if sumo
+                            else "usable_lanes_times_pt2matsim_class_capacity",
                             lane_capacity_veh_per_h=defaults.lane_capacity_veh_per_h),
     }
     conditional = {key: value for key, value in tags.items() if "conditional" in key.split(":")}
@@ -339,9 +390,10 @@ def _output_values(result):
     }
 
 
-def _gzip_writer(stack, path):
+def _gzip_writer(stack, path, compresslevel=9):
     raw = stack.enter_context(open(path, "wb"))
-    compressed = stack.enter_context(gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0))
+    compressed = stack.enter_context(gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0,
+                                                  compresslevel=compresslevel))
     return stack.enter_context(io.TextIOWrapper(compressed, encoding="utf-8", newline="\n"))
 
 
@@ -354,10 +406,27 @@ def _count_evidence(counts, evidence):
                 counts[f"{quantity}_{mode}"][access["kind"]] += 1
 
 
-def enrich_network(osm_path, config_path, network_path, output_path, audit_path, cap_kmh):
+def directed_source(binding):
+    """Use the same routing endpoints and directed OSM identity in both static audits."""
+    provenance = {
+        "status": binding.status,
+        "osm_way_id": binding.osm_way_id,
+        "from_node": binding.from_node,
+        "to_node": binding.to_node,
+    }
+    if binding.segment is None:
+        return provenance, None
+    segment = binding.segment
+    provenance.update(segment.identity._asdict(), match_method=binding.match_method,
+                      start_index=segment.start_index, end_index=segment.end_index)
+    return provenance, segment.way.tags
+
+
+def enrich_network(osm_path, config_path, network_path, output_path, audit_path, cap_kmh, *,
+                   osm_source=None, compresslevel=9):
     """Bind the unmodified converter links to their recorded source positions and enrich them."""
     defaults = read_class_defaults(config_path)
-    source = osm_road_source.read_osm_source(osm_path)
+    source = osm_source if osm_source is not None else osm_road_source.read_osm_source(osm_path)
     with closing(osm_road_source.iter_link_sources(source, network_path)) as bindings:
         def resolve(link):
             binding = next(bindings, None)
@@ -365,20 +434,10 @@ def enrich_network(osm_path, config_path, network_path, output_path, audit_path,
                 raise ValueError(f"Directed source reader is out of sync at link {link.get('id')!r}")
             if binding.status == "not_road":
                 return None
-            provenance = {
-                "status": binding.status,
-                "osm_way_id": binding.osm_way_id,
-                "from_node": binding.from_node,
-                "to_node": binding.to_node,
-            }
-            if binding.segment is None:
-                return provenance, None
-            segment = binding.segment
-            provenance.update(segment.identity._asdict(), match_method=binding.match_method,
-                              start_index=segment.start_index, end_index=segment.end_index)
-            return provenance, segment.way.tags
+            return directed_source(binding)
 
-        report = rewrite_network(network_path, output_path, audit_path, resolve, defaults, cap_kmh)
+        report = rewrite_network(network_path, output_path, audit_path, resolve, defaults, cap_kmh,
+                                 compresslevel=compresslevel)
         if next(bindings, None) is not None:
             raise ValueError("Directed source reader returned more links than the converter network contains")
         return report
@@ -413,7 +472,7 @@ def _rewrite_links(source, target, transform):
             ancestors[-1].remove(element)
 
 
-def rewrite_network(network_path, output_path, audit_path, resolve, class_defaults, cap_kmh):
+def rewrite_network(network_path, output_path, audit_path, resolve, class_defaults, cap_kmh, *, compresslevel=9):
     """Apply static values and write the provenance of each resolved or unmatched road link.
 
     The directed source resolver receives the converter link XML element and returns
@@ -481,8 +540,8 @@ def rewrite_network(network_path, output_path, audit_path, resolve, class_defaul
 
     with ExitStack() as stack:
         source = stack.enter_context(gzip.open(network_path, "rb"))
-        network = _gzip_writer(stack, output_path)
-        audit = _gzip_writer(stack, audit_path)
+        network = _gzip_writer(stack, output_path, compresslevel)
+        audit = _gzip_writer(stack, audit_path, compresslevel)
         _rewrite_links(source, network, transform)
 
     total = counts["road_links_seen"]

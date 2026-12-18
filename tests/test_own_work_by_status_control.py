@@ -8,6 +8,7 @@ import pytest
 
 from braunschweig.popsim import control_groups, control_spec, employment_level, stage
 from braunschweig.popsim import kreis_attribute_control as kac
+from braunschweig.popsim.input_consistency_guard import ConsistencyRecorder
 from braunschweig.popsim.mid import batch_folders
 from braunschweig.popsim.stage import controls_builder
 from tests.stage_context import KreisToggleContext
@@ -171,7 +172,7 @@ def test_stale_three_cell_batch_is_rejected():
         employment_level.follow_own_work_by_status(stale, stale)
 
 
-def _batch(root, toggle, *, ineligible_label=None, bridge=0.8, labels=LABELS):
+def _batch(root, toggle, *, ineligible_label=None, bridge=0.8, labels=LABELS, recorder=None, stratum="all"):
     active = stage.active_kreis_entries(KreisToggleContext({KEY: toggle}), "mid")
     families = ("employment_status", "work_by_employment", "work_time_class", NAME)
     entries = [e for e in active if e.name in families]
@@ -192,7 +193,7 @@ def _batch(root, toggle, *, ineligible_label=None, bridge=0.8, labels=LABELS):
     batch_folders.assemble_batch_folder(
         root, _cells(), EMPLOYED, spec, pd.DataFrame({"H_ID": [1]}), seed,
         settings_yaml="x: 1\n", logging_yaml="version: 1\n", kreis_table=table,
-        kreis_controls_map=mapping, employed_bridge=bridge)
+        kreis_controls_map=mapping, employed_bridge=bridge, consistency_recorder=recorder, seed_stratum=stratum)
     return pd.read_csv(root / "data/control_totals_KREIS.csv")
 
 
@@ -241,3 +242,25 @@ def test_calendar_share_uses_all_marginal_diaries_and_preserves_the_original_tot
     assert core + core_other == pytest.approx(.60 * row[STATUS_COLUMNS[2]])
     assert core / (core + core_other) == pytest.approx(edge / (edge + edge_other))
     assert row[FIELDS].sum() == pytest.approx(200.)
+
+
+def test_own_work_report_counts_shared_seed_once_and_keeps_largest_change(tmp_path):
+    recorder = ConsistencyRecorder(tmp_path / "consistency.csv", check_grid_pairs=False,
+                                   check_age_pairs=False, age_tolerance=0.05, min_persons=1000)
+    section = "own_work_follows_work_level"
+    _batch(tmp_path / "off", "off", recorder=recorder)
+    assert section not in recorder.report()
+
+    # Each batch has two parts. Their employed levels change from 100 to
+    # 24 and 40, then to 30 and 50. A second seed pool skips reconciliation.
+    for i, bridge in enumerate((.8, 1.)):
+        _batch(tmp_path / str(i), "on", bridge=bridge, labels=(*LABELS, "marginal_core_other"),
+               recorder=recorder, stratum="71")
+    _batch(tmp_path / "other", "on", bridge=None, recorder=recorder, stratum="72")
+    stats = recorder.report()[section]
+    assert stats["parts_rescaled"] == 4
+    assert stats["largest_relative_change"] == pytest.approx(.76)
+    assert stats["calendar_by_seed"] == {
+        "71": {"core_diaries": 3, "edge_diaries": 2, "core_fraction": .6},
+        "72": {"core_diaries": 2, "edge_diaries": 2, "core_fraction": .5},
+    }

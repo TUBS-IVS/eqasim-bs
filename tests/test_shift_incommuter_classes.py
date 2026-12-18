@@ -1172,6 +1172,7 @@ def _incommuter_context(tmp_path, enabled, floors=False, site_id="", night=False
         "data_path": str(REPO / "eqasim-data" / "data") if floors or night else "unused",
         ic.KEY_SITE_FLOOR_SHARES_ENABLED: floors, ic.KEY_NIGHT_DAYS_ENABLED: night,
         "braunschweig.political_prefix": ["03101"], "cordon_incommuter_real_origin": False,
+        incommuters.KEY_HOME_CHOICE_ENABLED: False,      # needs the real homes
         "cordon_incommuter_mode_balance": False, "cordon_incommuter_mode_reference_by_bundesland": False,
         incommuters._pt_connections.KEY_ENABLED: False,
         incommuters.KEY_GATE_TIME_MODEL: incommuters.GATE_TIME_MODEL_STRAIGHT_LINE,

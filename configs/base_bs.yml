@@ -101,6 +101,33 @@ config:
   # Match the final leg to its anchor purpose. Reuse the outbound Euclidean
   # distance for a single stop between identical points (ADR-0026).
   secondary_fixed_anchor_distances: true
+  # Repair of chains whose drawn distances cannot connect their two fixed ends (#818): "off",
+  # "redraw" (full redraws only; chains stay infeasible, for comparisons) or
+  # "redraw_then_longest_leg" (then fit the longest leg). "off" must be quoted: YAML reads a bare
+  # off as false, and the stage then stops.
+  secondary_chain_repair: redraw_then_longest_leg
+  # Redraws per chain before the next step: a whole number, at least 1 (upstream eqasim's number).
+  secondary_chain_repair_max_draws: 1000
+  # ASSUMPTION: WARNING above this share, in [0, 1], of chains that were clamped or stay
+  # infeasible, overall and per mode class of the chain.
+  secondary_chain_repair_warn_share: 0.05
+  # Which legs of a mixed chain (car, car passenger or pt legs next to walk or bicycle legs) the
+  # repair may change (#818, ADR-0267): "motorised_legs" (only the motorised legs; walk and bicycle
+  # legs keep their first draw; phase two fits the longest motorised leg whose own cell holds an
+  # admissible length, else clamps the motorised leg with the longest travel time) or "all_legs"
+  # (every leg, the rule before this key). Other chains are repaired on all their legs either way.
+  secondary_chain_repair_mixed_chains: motorised_legs
+  # Scale the pooled MiD distances to the RegioStaR-7 type of the home municipality, for these
+  # modes and for cells of at least min_legs MiD legs (a smaller cell keeps the pool; ADR-0260).
+  secondary_distance_region_factors: true
+  secondary_distance_region_factor_modes: [car, car_passenger, pt]
+  secondary_distance_region_factor_min_legs: 100
+  secondary_distance_region_factor_warn_share: 0.10
+  # true restores the Ile-de-France mode factors on the MiD distance layers (ADR-0260).
+  secondary_distance_legacy_mode_factors: false
+  # Finer travel-time classes for the subtype distance layers, taken from their purpose layer, with the mean of
+  # every own class kept (#818, ADR-0268). Needs secondary_distance_by_purpose; the code default is false.
+  secondary_distance_class_refinement: true
   secondary_shop_daily_split: true
   # Tier 2 leisure (4-group: local/visit/activity/excursion) + other/errand
   # subtype split (issue #127). Defaults False elsewhere -> byte-identical.
@@ -436,10 +463,9 @@ config:
   # against 1.8 % (arm-3 run manifest plan-structure-fix-arm3-100pct-2026-09-07).
   braunschweig.population.popsim.work_by_employment_kreis_control: "on"
   braunschweig.population.popsim.work_participation_kreis_control: "off"
-  # Soft MiD control for full-time and part-time own-workplace arrivals within employed_work
-  # (issue #419, education-adjusted SrV weights). The third cell covers all remaining persons 14+.
-  # Research only. The 100% comparison improved part-time arrivals but reduced arrivals
-  # for apprentices and marginally employed residents. See own-work-by-status-100pct-2026-12-15.
+  # Experimental MiD workplace visits by employment status inside employed_work (#419).
+  # Use a common rate for Tue-Thu and Mon/Fri among marginal workers, preserving the
+  # eligible diary mix. See the 100% weekday comparison before changing this default.
   braunschweig.population.popsim.own_work_by_status_kreis_control: "off"
   # Work-time class per home district (issue #709, shift days, ADR-0219): early / late /
   # evening / other over the persons 14+, target = the work control's work share x the SrV class
@@ -1252,6 +1278,15 @@ config:
   cordon_enabled: true
   # Survey weekday attendance of external employees, by residence Land and usual commute length.
   braunschweig.incommuters.reporting_days_enabled: true
+  # Home Gemeinde of external employees drawn from their workplace, entry gate from home and workplace (ADR-0261); needs
+  # cordon_incommuter_real_origin. false = the home by population alone, the gate from the home Kreis.
+  braunschweig.incommuters.home_by_workplace_distance_enabled: true
+  # Distance slope (per km, < 0) of that gate draw over the straight-line way home - gate - workplace; fitted to the
+  # fastest gate on the free-flow car network, not to observed gate counts (ADR-0261).
+  braunschweig.incommuters.home_gate_work_slope_per_km: -0.34
+  # Largest share (0..1] of homes drawn without rows of the weight table, among those with a Gemeinde in the ring, before
+  # the stage fails (keys that no longer match the table). ASSUMPTION: chosen, not sourced.
+  braunschweig.incommuters.home_rule_only_max_share: 0.25
   # Preserve raw MiD age/sex and repair chronologically inconsistent return legs (#397).
   # Set either flag to false to reproduce its legacy output; see ADR-0120.
   cordon_incommuter_donor_demographics: true
@@ -1373,6 +1408,10 @@ config:
   # the snap distance (m) from an allowed car link keeps the rule of thumb for that part, counted; a share of driving
   # in-commuters on the rule of thumb above the limit (per part) fails the stage. Parameters, not calibrated.
   braunschweig.incommuters.gate_time_model: network_free_flow
+  # A driver with a real home departs by the time of the direct way home -> workplace, as the simulation routes it, not
+  # over the drawn gate (ADR-0262); without a direct time it keeps the way over the gate, counted, with the same limit.
+  # Acts only with network_free_flow and cordon_incommuter_real_origin. false = the way over the gate.
+  braunschweig.incommuters.direct_home_work_time_enabled: true
   braunschweig.incommuters.gate_time_factor: 1.0
   # Time-of-day surcharge on the network time, one factor per hour of the work arrival (0-23), on top of the factor:
   # INRIX Germany Traffic Scorecard peak Travel Time Tax in the peak windows, which are an ASSUMPTION (source, windows
@@ -1469,6 +1508,8 @@ config:
   # fail_on_threshold: true makes it raise instead. All thresholds are ASSUMPTIONS (ADR-0146, ADR-0188);
   # fail_on_threshold stays false until the A/B has calibrated them.
   braunschweig.plan_check.enabled: true
+  # Both limits in straight-line metres. The secondary destinations report their repaired legs
+  # beyond them (#818), so a new value also recomputes that expensive stage.
   braunschweig.plan_check.walk_max_distance_m: 5000
   braunschweig.plan_check.bicycle_max_distance_m: 30000
   braunschweig.plan_check.leg_max_duration_s: 10800
@@ -1534,7 +1575,26 @@ config:
   osm_path: osm/cordon
   # Capture ordered OSM way positions and derive static road attributes before transit mapping (ADR-0234).
   osm_road_enrichment: true
+  # Skip provably unreachable bus searches in the pt2matsim 22.3 mapper for either road builder.
+  # Set false for the unmodified mapper or a frozen runtime with no router source.
+  pt2matsim_bus_precheck: true
   osm_network_path: osm/germany-latest.zgb_ring.osm.pbf
+  # SUMO is opt-in and requires osm_road_enrichment. Use native and false for the unmodelled SUMO comparison.
+  road_network_builder: pt2matsim
+  sumo_network_params: berlin
+  sumo_hbs_capacity: true
+  # Linear-time connectivity check in the SUMO import JVM only. False uses the MATSim JAR.
+  sumo_fast_network_cleaner: true
+  # Overlap netconvert with pt2matsim, reuse the OSM data and gzip temporary files faster.
+  sumo_optimize_io: true
+  # Recompute NaN curvature only when the edge shape confirms floating-point acos overflow.
+  sumo_repair_curvature: true
+  # After modelling and PT composition, omit only bike-only links and their orphaned nodes.
+  # Set false to keep the full SUMO network. Shared streets retain all modes.
+  sumo_drop_bike_only_links: true
+  sumo_binary: netconvert  # Executable on PATH or explicit path.
+  sumo_type_files: null  # List the base and urban override SUMO typemap XML files in this order.
+  sumo_matsim_classpath: null  # JAR list or platform-separated classpath. Include the Berlin model for berlin.
   # Cap of the car free speed of the road network built by matsim.scenario.supply.osm, in km/h: road links
   # (car, car_passenger, truck) above it are lowered to it; null disables only the cap. ASSUMPTION,
   # the German advisory motorway speed (ADR-0218).

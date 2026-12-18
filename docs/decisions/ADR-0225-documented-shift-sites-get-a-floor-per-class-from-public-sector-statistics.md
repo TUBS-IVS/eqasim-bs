@@ -4,7 +4,7 @@
 - **Numbering:** ADR-0225 is the id reserved for this part by the round-two plan of issue #709 (0222 is on main, 0223 and 0224 are reserved by sibling branches; checked free across all branches on 2026-12-10).
 - **Issue:** #709 (umbrella: workplaces 2025 and shift days).
 - **Amends:** [ADR-0219](ADR-0219-shift-days-come-from-a-work-time-class-control-and-a-workplace-exchange.md) decisions 9 and 10: the exchange draws the reserved slots of the floors before its weighted draw; the place weights stay as decided.
-- **Numbers:** none from a probe. Values named here are committed table values or parameters set by this decision. The evidence is the run manifest of the full run of round two (pending, see "Evidence").
+- **Numbers:** none from a probe. Values named here are committed table values or parameters set by this decision. The evidence is the run manifest of the full run of round two (see "Evidence").
 
 ## Context
 
@@ -47,4 +47,4 @@ The workplace exchange of ADR-0219 moves persons with a shift day onto shift pla
 
 ## Evidence
 
-The run manifest of the full run of round two (Task 11 of the plan) is pending; no figures are stated here. Tests: `tests/test_shift_site_floors.py`, `tests/test_shift_site_floor_tables.py`, `tests/test_shift_workplace_exchange.py`.
+The [run manifest](../runs/shift-days-round-two-prod100-2026-12-11.yml) of the full run of round two compares the floors with the result of the exchange; its figures live there. Tests: `tests/test_shift_site_floors.py`, `tests/test_shift_site_floor_tables.py`, `tests/test_shift_workplace_exchange.py`.

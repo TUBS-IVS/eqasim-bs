@@ -1,0 +1,12 @@
+# Usage and configuration: README.md#running-the-model
+# SUMO setup: docs/codebase/notes/sumo-road-network.md
+working_directory: eqasim-data/cache_bs_network
+run:
+  - matsim.scenario.supply.processed
+config:
+  sampling_rate: 1.0
+  output_path: eqasim-data/output_bs_network
+  analysis_working_directory: eqasim-data/cache_bs_network
+  output_prefix: braunschweig_network_
+  cache_share_enabled: false
+  cache_share_export: false

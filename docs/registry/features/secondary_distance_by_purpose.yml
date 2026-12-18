@@ -17,6 +17,7 @@ production:
   flags:
   - secondary_distance_by_purpose
   - secondary_fixed_anchor_distances
+  - secondary_distance_region_factors
   - secondary_shop_daily_split
   - secondary_leisure_subtype_split
   - secondary_other_subtype_split
@@ -35,6 +36,7 @@ evidence:
   tests:
   - tests/test_secondary_distance_dispatch.py
   - tests/test_secondary_fixed_anchor_distances.py
+  - tests/test_secondary_distance_region_factors.py
   - tests/test_secondary_chainsolvers.py
   - tests/test_secondary_chainsolvers_subtypes.py
   - tests/test_secondary_subtype_validation.py
@@ -49,7 +51,8 @@ evidence:
       across purposes. Draws from sparse cells are uncounted. Missing required
       purposes or modes at fixed ends raise an error.
       The 'fixed anchor distances' log reports the share of bounded ends that use
-      the portal proxy across both passes. Subtype fallback counts are separate.
+      the portal proxy across both passes. The 'home region factors' log reports the
+      draws that kept the pooled layer. Subtype fallback counts are separate.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv
@@ -59,11 +62,13 @@ validation:
   runs:
   - secondary-shopping-returns-2026-12-15
   - secondary-fixed-anchors-2026-12-16
-  metric: Daily shopping outside the home municipality, compared with SrV 2023 for residents of the 44 sample municipalities.
+  - secondary-distance-layers-2026-12-16
+  metric: Trips outside the home municipality per activity group (SrV 2023, 44 sample municipalities) and trip-length EMD (MiD W12).
   note: >-
     The 15 December comparison covered direct shopping returns under the previous baseline.
-    The 16 December replay checks solver inputs for the new rule. Neither measures the full
-    correction's realised destination shares or MiD trip-length fit.
+    The fixed-anchors replay checks solver inputs for the new rule. The distance-layers replay measures
+    destination shares and trip lengths of the fixed-end rule, the region factors and the removed mode
+    factors (ADR-0260). No MATSim run includes them yet.
 assessment:
   status: pending
   by: null

@@ -1,4 +1,5 @@
-"""Free-flow car travel times of the in-commuters on the car network: gate to workplace, real home to gate (ADR-0217).
+"""Free-flow car travel times of the in-commuters on the car network: gate to workplace, real home to gate (ADR-0217),
+and real home to workplace without a gate (ADR-0262).
 
 The in-commuters of ``braunschweig.synthesis.incommuters`` enter the simulated region at a road gate and drive to a
 workplace inside it; most of them start at a real home in the ring around the region. Their home departure is the
@@ -7,6 +8,10 @@ car network at free speed (link length over link free speed, no congestion), ins
 times a detour factor at a fixed speed: the part inside the region (gate -> workplace, a forward search from the gate)
 and the part outside it (real home -> gate, a reverse search to the gate). The eqasim scenario cutter times the
 outside part of a cut car trip the same way: departure plus the routed time to the crossing link (ADR-0145).
+
+A driver with a real home is routed from that home to the workplace, whatever gate was drawn for it. The third time
+(real home -> workplace) is therefore the one its departure uses; the two parts over the gate stay for the in-commuters
+without a real home and as the fallback (ADR-0262).
 
 The network is the enlarged, pre-cut network of ``matsim.scenario.supply.processed`` (EPSG:25832, metres): the
 network the simulation finally drives on is cut with the finished population, which holds these very agents, so it
@@ -32,16 +37,19 @@ Rules (all distances in metres, all times in seconds):
   it (ties: the smaller time). A real home snaps within its own distance (``max_home_snap_distance_m``), because the
   ring of real origins reaches beyond the enlarged network and the simulation attaches such a home to its nearest
   link anyway; the gap from the home to its link (``gap_m``) is not part of the network time.
+* **Direct: real home -> workplace** (:meth:`GateTimeLookup.evaluate_direct`): forward search from the home's node to
+  the workplace's node, each chosen and limited as in the two parts above; no gate and no start rule is involved.
 * **Snapping.** A workplace or home snaps to the nearest snap-candidate car link (the straight segment between its two
   nodes; ties by ``link_id``) within ``max_snap_distance_m``. Snap candidates mirror eqasim's facility placement, where
   the simulation attaches the activity: ``OSMFacilityPlacementVoter`` rejects every link whose ``osm:way:highway``
   contains one of :data:`EXCLUDED_SNAP_HIGHWAY_PARTS` (ADR-0167); a link without that attribute stays a candidate.
   The excluded links stay in the graph.
-* **Reason.** ``snap_too_far`` when no snap candidate lies within ``max_snap_distance_m``, ``unreachable`` when no
-  path joins the node and the gate, else ``ok``; the time is NaN unless ``ok``.
+* **Reason.** ``snap_too_far`` when no snap candidate lies within the distance of the point (direct: of either point),
+  ``unreachable`` when no path joins the node and the gate (direct: the two nodes), else ``ok``; the time is NaN unless
+  ``ok``.
 
-Pure: no random number is drawn. One Dijkstra search per gate that occurs in a call, evaluated gate by gate and
-dropped after use (one full-network time array in memory at a time).
+Pure: no random number is drawn. One Dijkstra search per gate (direct: per distinct home node) that occurs in a call,
+evaluated one by one and dropped after use (one full-network time array in memory at a time).
 """
 from __future__ import annotations
 
@@ -213,7 +221,8 @@ def gate_start_rules(gates, selection=None) -> tuple[dict, dict]:
 
 
 class GateTimeLookup:
-    """Free-flow car times between a gate and a point on one network (module docstring for the rules).
+    """Free-flow car times between a gate and a point, or between two points, on one network (module docstring for the
+    rules).
 
     ``gate_links`` maps a gate id to its start link id, ``start_rule`` a gate id to ``ENTRY_END`` or ``BOTH_ENDS``
     (``None``: ``BOTH_ENDS`` for every gate). ``gate_points`` (optional, gate id -> ``(x, y)``) lets a gate whose
@@ -320,6 +329,18 @@ class GateTimeLookup:
             out_distance_m[best["point"].to_numpy()] = best["distance_m"].to_numpy()
         return out, out_distance_m
 
+    def _link_ends(self, snap_link_ids, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Both end nodes of each point's snap link and the point's distance (m) to them, two ``k x 2`` arrays."""
+        rows = self.links.iloc[[self._row_by_link[link] for link in snap_link_ids]]
+        ends = np.column_stack([rows["from_pos"].to_numpy(), rows["to_pos"].to_numpy()])
+        return ends, np.hypot(self.node_xy[ends, 0] - x[:, None], self.node_xy[ends, 1] - y[:, None])
+
+    @staticmethod
+    def _time_at_nearer_end(node_times: np.ndarray, distance: np.ndarray) -> np.ndarray:
+        """Of the times at both end nodes the one at the node nearer to the point; on a tie the smaller time."""
+        return np.where(distance[:, 0] < distance[:, 1], node_times[:, 0],
+                        np.where(distance[:, 1] < distance[:, 0], node_times[:, 1], node_times.min(axis=1)))
+
     def _times_at_points(self, gate_ids, x, y, *, reverse: bool, max_distance_m: float) -> pd.DataFrame:
         gate_ids = np.asarray(gate_ids, dtype=object)
         x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
@@ -329,16 +350,11 @@ class GateTimeLookup:
         reason = np.full(n, SNAP_TOO_FAR, dtype=object)
         snapped = np.flatnonzero(snap != None)  # noqa: E711 (element-wise on an object array)
         if len(snapped):
-            rows = self.links.iloc[[self._row_by_link[link] for link in snap[snapped]]]
-            ends = np.column_stack([rows["from_pos"].to_numpy(), rows["to_pos"].to_numpy()])
-            end_distance = np.hypot(self.node_xy[ends, 0] - x[snapped, None], self.node_xy[ends, 1] - y[snapped, None])
+            ends, end_distance = self._link_ends(snap[snapped], x[snapped], y[snapped])
             for gate_id in pd.unique(gate_ids[snapped]):
                 at_gate = gate_ids[snapped] == gate_id
                 node_times = self._gate_times(gate_id, reverse=reverse)[ends[at_gate]]
-                distance = end_distance[at_gate]
-                nearer = np.where(distance[:, 0] < distance[:, 1], node_times[:, 0],
-                                  np.where(distance[:, 1] < distance[:, 0], node_times[:, 1], node_times.min(axis=1)))
-                time_s[snapped[at_gate]] = nearer
+                time_s[snapped[at_gate]] = self._time_at_nearer_end(node_times, end_distance[at_gate])
             reached = np.isfinite(time_s[snapped])
             reason[snapped] = np.where(reached, OK, UNREACHABLE)
             time_s[snapped[~reached]] = np.nan
@@ -360,6 +376,35 @@ class GateTimeLookup:
         does not cover). Homes snap within ``max_home_snap_distance_m``."""
         return self._times_at_points(gate_ids, home_x, home_y, reverse=True,
                                      max_distance_m=self.max_home_snap_distance_m)
+
+    def evaluate_direct(self, home_x: np.ndarray, home_y: np.ndarray, work_x: np.ndarray,
+                        work_y: np.ndarray) -> pd.DataFrame:
+        """The way home -> workplace without a gate, per person: ``time_s`` (the network time from the home's snap link
+        to the workplace's), ``reason``, ``home_gap_m`` and ``work_gap_m`` (the distances to these links, which the
+        network time does not cover; NaN where that point is too far). Homes snap within ``max_home_snap_distance_m``,
+        workplaces within ``max_snap_distance_m``; ``snap_too_far`` when either does not. Index = person position."""
+        home_x, home_y, work_x, work_y = (np.asarray(v, dtype=float) for v in (home_x, home_y, work_x, work_y))
+        home_snap, home_gap_m = self._nearest_links(home_x, home_y, self.max_home_snap_distance_m, snap=True)
+        work_snap, work_gap_m = self._nearest_links(work_x, work_y, self.max_snap_distance_m, snap=True)
+        n = len(home_x)
+        time_s = np.full(n, np.nan)
+        reason = np.full(n, SNAP_TOO_FAR, dtype=object)
+        snapped = np.flatnonzero((home_snap != None) & (work_snap != None))  # noqa: E711 (element-wise on object arrays)
+        if len(snapped):
+            start, start_distance = self._link_ends(home_snap[snapped], home_x[snapped], home_y[snapped])
+            ends, end_distance = self._link_ends(work_snap[snapped], work_x[snapped], work_y[snapped])
+            # A home equally near to both ends of its link starts at both and keeps the smaller time.
+            is_start = start_distance <= start_distance[:, ::-1]
+            best_s = np.full(len(snapped), np.inf)
+            for node in np.unique(start[is_start]):
+                at_node = ((start == node) & is_start).any(axis=1)
+                node_times = times_from(self.graph, [node])[ends[at_node]]
+                best_s[at_node] = np.minimum(best_s[at_node],
+                                             self._time_at_nearer_end(node_times, end_distance[at_node]))
+            reached = np.isfinite(best_s)
+            reason[snapped] = np.where(reached, OK, UNREACHABLE)
+            time_s[snapped[reached]] = best_s[reached]
+        return pd.DataFrame({"time_s": time_s, "reason": reason, "home_gap_m": home_gap_m, "work_gap_m": work_gap_m})
 
     def times_s(self, gate_ids: np.ndarray, work_x: np.ndarray, work_y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """``(time_s, reason)`` of the inside part per agent (module docstring); draws no random number."""

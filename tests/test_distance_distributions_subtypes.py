@@ -669,7 +669,7 @@ def test_execute_reports_the_legs_left_out_only_while_the_switch_is_on(monkeypat
                                                                         switch):
     """The stage report holds, per loop mode, the leisure legs the filter saw and left out, and
     per leisure group and mode the layer's legs with and without the loops; with the switch off
-    the stage folder stays empty (today's state)."""
+    the report holds only the implied speed reference every run writes (issue #818)."""
     from braunschweig.popsim import distance_distributions as dd
     from braunschweig.popsim.mid import donor
     from braunschweig.popsim.stage import config_keys as keys
@@ -689,10 +689,10 @@ def test_execute_reports_the_legs_left_out_only_while_the_switch_is_on(monkeypat
             return str(tmp_path)
 
     dd.execute(_Context())
-    if not switch:
-        assert list(tmp_path.iterdir()) == []
-        return
     report = json.loads((tmp_path / dd.REPORT_FILE).read_text(encoding="utf-8"))
+    if not switch:
+        assert set(report) == {"implied_speed_reference"}
+        return
     # walk: 710, 711, 701, 706 (5 legs each); bicycle: 713, 711; car legs are no loop mode.
     assert report["leisure_subtype_legs_left_out"] == {
         "bicycle": {"legs": 10, "left_out": 5, "kept": 5, "out_and_back_kept": 0},

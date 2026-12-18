@@ -1,0 +1,5 @@
+stop_id,stop_name,stop_lat,stop_lon
+west,West,52.2500,10.5003
+east,East,52.2500,10.5078
+w2,TramWest,52.2520,10.5003
+e2,TramEast,52.2520,10.5078
