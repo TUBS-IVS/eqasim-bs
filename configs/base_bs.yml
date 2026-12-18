@@ -274,6 +274,11 @@ config:
   commute_day_prefer_day_profile: true
   commute_day_deprioritise_single_no: true
   day_absence_joint_far_enabled: true
+  # Issue #419: redraw an out-commuter's destination Gemeinde inside the BA Kreis from the VerBindungen 2019
+  # home-cell flows, handed out by donor commute distance rank. ON by the owner's decision of 2026-12-18 after the
+  # measurement against the BA 2025 Gemeinde table (feature record verbindungen_external_destinations; run
+  # manifests i419-verbindungen-external-destinations-*). false = production Gemeinde choice as before.
+  braunschweig.verbindungen.external_workplaces_by_home: true
   # Diagnostic assumptions only. Warn when missing or inconsistent responses exceed
   # half the comparable pool. Outside it, incomplete responses predominate (see #419).
   commute_day_home_habits_warn_share: 0.5

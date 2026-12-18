@@ -1,0 +1,87 @@
+{
+  "pre_registered": {
+    "min_pair": 50,
+    "draws": 200,
+    "seed": 20261218
+  },
+  "guard4": {
+    "non_external_workers": 333617,
+    "non_external_identical": 333617,
+    "education_identical": true,
+    "external_flag_identical": true
+  },
+  "guard1": {
+    "external_workers": 48712,
+    "kreis_identical": 48712,
+    "gemeinde_changed": 21555
+  },
+  "reference": {
+    "rows": 1149,
+    "unreadable_values": 0,
+    "flow_outside_zgb": 49640.0
+  },
+  "key_match": {
+    "model_destinations": 1488,
+    "model_destinations_never_named_by_ba": 1297,
+    "model_homes": 18,
+    "model_homes_missing_in_ba": 14
+  },
+  "primary": {
+    "pairs": 68,
+    "reference_in_pairs": 15440.0,
+    "model_in_pairs": 12381.0,
+    "model_external_total": 48712,
+    "wape_off": 0.5102185194822502,
+    "wape_on": 0.21077255352498536,
+    "delta_pp": 29.94459659572648,
+    "delta_sd_pp": 0.8641455466371181,
+    "floor_mean": 0.04070288326541624,
+    "floor_p95": 0.046204847519424316,
+    "kreise_improved": 3,
+    "per_home_kreis": {
+      "03101": {
+        "pairs": 37,
+        "reference": 9440.0,
+        "wape_off": 0.45978021304803746,
+        "wape_on": 0.18962181349549723
+      },
+      "03102": {
+        "pairs": 12,
+        "reference": 3000.0,
+        "wape_off": 0.6168525727025213,
+        "wape_on": 0.26554956934755186
+      },
+      "03103": {
+        "pairs": 19,
+        "reference": 3000.0,
+        "wape_off": 0.5622970038416351,
+        "wape_on": 0.22254986632854148
+      }
+    }
+  },
+  "info": {
+    "external": 48712,
+    "covered": 37228,
+    "changed": 21555,
+    "fallback": 11484,
+    "missing_home_cell": 0,
+    "fallback_share": 0.23575299720808016,
+    "under_50": 4886,
+    "over_50": 1355,
+    "under_100": 1135,
+    "over_100": 245,
+    "under_200": 6,
+    "over_200": 19
+  },
+  "checks": {
+    "delta_ge_2pp": true,
+    "delta_ge_2sd": true,
+    "kreise_ge_6": false,
+    "guard1": true,
+    "guard4": true,
+    "guard2_fallback": true,
+    "guard2_home_cell": true,
+    "guard3_far": true
+  },
+  "fits": false
+}

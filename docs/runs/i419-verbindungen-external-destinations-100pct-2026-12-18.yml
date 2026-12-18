@@ -1,0 +1,168 @@
+id: i419-verbindungen-external-destinations-100pct-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: 00ec83c75f9bf516b2e8dcb74c9bd728794b426d
+  branch: codex/own419-i
+  notes: 'The acceptance bounds in `validation` were pre-registered in commit 19b8947d2 of branch
+    feature/i419-verbindungen-external-destinations (2026-12-18), before any output of the ON variant
+    existed; the comparison script followed in ff6cdcaa6, also before the run. Both commits were first
+    made on a local measurement branch and carried over unchanged. The run executes #419 test state F
+    (00ec83c75) with ONLY the experimental switch braunschweig.verbindungen.external_workplaces_by_home
+    turned on; the two other F switches (day_absence_joint_far_enabled and the E day preferences)
+    stay off. The switch was removed from PR #839 on the owner''s decision of 2026-12-18 and is
+    measured here before it is completed or dropped. 00ec83c75 is a direct descendant of the state-E
+    revision e1ceb1ef6 whose cache is reused; the code diff between them is F''s own commit only
+    (external_day.py, initial_primary.py, replacement_education_gravity.py, day_absence/*,
+    education_gravity.py).'
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - 'felix: the run.yml of the state-E run (~/own419_e_20261217/variant-e/run.yml) with
+    braunschweig.verbindungen.external_workplaces_by_home: true and the run list narrowed to the
+    primary location stage'
+  notes: 'random_seed 1234, sampling_rate 1.0, education_gravity_enabled true,
+    taz_work_location_choice false, day_absence_joint_far_enabled false,
+    braunschweig.verbindungen_path verbindungen (VerBindungen 2019 QZM work OD and cell shapes).
+    The switch keeps every worker''s assigned destination KREIS (BA Pendleratlas, production) and
+    redraws only the destination GEMEINDE inside that Kreis from the VerBindungen flows out of the
+    worker''s home cell, split inside a cell by the external Gemeinden''s employee weights
+    (braunschweig.data.external_workplaces). Production chooses that Gemeinde in the ordinary
+    primary-location assignment among the external Gemeinde workplaces, whose employee counts split
+    the BA Kreis flow by population (braunschweig.data.external_workplaces); the comparison measures
+    the outcome of that choice, not its mechanism.'
+sampling:
+  rate: 1.0
+  scope: ZGB-8 (03101, 03102, 03103, 03151, 03153, 03154, 03157, 03158)
+  notes: 'Persons, households, homes and the BA Kreis assignment are those of the reused state-E
+    cache; only workers with an external (EXT) workplace can change.'
+pipeline:
+  targets:
+  - braunschweig.locations.synthesis.replacement_education_gravity
+  notes: 'No MATSim, no population output. OFF arm = the replacement_education_gravity output already
+    in the state-E cache (e1ceb1ef6, both switches off). It counts as the OFF arm of 00ec83c75 only if
+    the identity checks below hold (every non-external worker and every education assignment
+    identical; every external worker''s destination Kreis identical).'
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: 'scripts/isolated_run.py on the run server, launched 2026-12-18 15:36:22, end marker exit=0
+    at 15:48:02. PopulationSim HIT (gate), 39 stages: 35 hits, 4 stale for own reasons
+    (initial_primary, replacement_education_gravity, education_gravity, day_absence.absence_stage);
+    initial_primary ran 15:37:20-15:45:58. Comparison run after the end marker.'
+source: 'Run server: run log logs/run_20261218T153622.log, stage info external_workplaces_by_home in
+  the cache pipeline.json (initial_primary__d583cf75...), and the committed
+  docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json written by
+  compare.py in the same folder (OFF = replacement_education_gravity__ed5b774b..., ON =
+  replacement_education_gravity__3c52bdfb...).'
+
+validation:
+- metric: 'PRIMARY. Distribution of external out-commuters over destination Gemeinden INSIDE their
+    destination Kreis. Universe: workers with a ZGB home and a workplace in a Kreis outside the
+    ZGB-8. Unit: pair (home Gemeinde o, destination Kreis d) with reference total R(o,d) >= 50
+    (pairs below are dropped from both arms). Categories inside a pair: the destination Gemeinden
+    the BA names for o, plus one "Übrige Gemeinden (Kreis d)" bucket that also receives every model
+    worker sent to a Gemeinde the BA does not name for o. WAPE = sum over (o,d,c) of
+    |m(o,d,c) * R(o,d) - R(o,d,c)| / sum R(o,d,c), with m the model share of category c in the pair,
+    computed for OFF and ON. Improvement Delta = WAPE_off - WAPE_on (percentage points).'
+  reference: 'BA Beschäftigungsstatistik, Auspendler Gemeinden, Wohnort = all 113 Gemeinden of the
+    ZGB-8, Arbeitsort = Gemeinden, Gebietsstand and Berichtsmonat Juni 2025, Datenstand Januar 2026,
+    interactive statistic "Pendler" (statistik.arbeitsagentur.de), exported 2026-12-18 15:24:43,
+    committed unchanged as eqasim-data/data/braunschweig/statistik_pendler_20261218152443.csv (record
+    docs/registry/data/ba_pendler_gemeinden_zgb_2025.yml), sha256
+    c39aca696f2c202d47264aef6fcedf9f9abccec3cdb3cfd8c9e1f2b26a23f7ae. Values rounded to multiples of
+    10 by the BA; flows below 10 pooled per destination Kreis as "Übrige Gemeinden".'
+  result: 'PRE-REGISTERED BOUNDS. The switch FITS only if all of: (1) Delta >= 2.0 pp AND
+    Delta >= 2 x the standard deviation of Delta under 200 parametric redraws (each arm''s counts
+    redrawn multinomially from its own realised shares in every pair, with the arm''s own pair size);
+    (2) Delta > 0 in at least 6 of the 8 home Kreise (WAPE computed per home Kreis on the same pairs);
+    (3) all guards below pass. NULL CASE: the switch off must reproduce production exactly
+    (OFF arm identity checks); a perfect model''s WAPE floor (reference shares redrawn with the
+    model''s pair sizes, 200 redraws) is reported alongside so the remaining gap can be read.'
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json
+  notes: 'RESULT: FITS (summary.json `fits` true). See summary.json `primary` for WAPE per arm, Delta,
+    its redraw standard deviation, the perfect-model floor and the per-home-Kreis values; all 8 home
+    Kreise improve. Coverage: the 188 pairs at or above the pair minimum hold 31,717 of 48,712
+    external workers and 41,770 of 49,640 BA out-commuters outside the ZGB-8. A first pass of the
+    script (summary_v1_ars_bug.json, kept) cut the 12-digit ARS of the home commune to its first
+    eight digits, which names the Gemeindeverband, so only the three kreisfreie Staedte formed pairs
+    and the Kreis criterion failed mechanically; the fix maps ARS to AGS (first five plus last three
+    digits), the metric definition and bounds are unchanged. Outside the pairs: a pair also needs at least
+    one model worker (compare.py pairs_table), and 44 of the 116 model home Gemeinden of external workers
+    have no Gemeinde-level destination row outside the ZGB-8 in the BA table (summary.json key_match), so
+    none of their pairs reaches the minimum; this was not analysed further. NOT a behavioural validation of commute destinations: the reference counts
+    sozialversicherungspflichtig Beschäftigte only (the model places all employed), it is 2025 while
+    VerBindungen is 2019, and VerBindungen itself is very probably derived from BA employment
+    records, so the two are not fully independent. A pass reads "matches the BA 2025 Gemeinde flows
+    better than production", nothing more.'
+- metric: 'GUARD 1. Destination Kreis per external worker, ON vs OFF.'
+  reference: none (identity check; the switch must not move a worker to another Kreis).
+  result: 'PRE-REGISTERED: identical for 100 % of external workers, else FAIL.'
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json (guard1)
+  notes: 'PASS. The stage itself also raises on a changed Kreis.'
+- metric: 'GUARD 2. Share of external workers left on their production Gemeinde because their
+    (home cell, destination Kreis) pair has no VerBindungen flow (stage info fallback_share), and the
+    share without a home cell (missing_home_cell / external).'
+  reference: none (fallback transparency, CLAUDE.md).
+  result: 'PRE-REGISTERED: fallback_share <= 0.50 and missing_home_cell share <= 0.01, else FAIL.'
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json (info, checks)
+  notes: PASS. The 0.50 line is the warning threshold already in external_day.assign (the module is named
+    external_destinations on the feature branch); 0.01 is an ASSUMPTION
+    (a home cell must exist for essentially every ZGB home).
+- metric: 'GUARD 3. External workers whose routed home-to-work distance crosses 200 km (the #419 far
+    threshold, distance x cds_detour_factor), ON vs OFF: under_200 + over_200 from the stage info,
+    and the net change over_200 - under_200.'
+  reference: 'none (side-effect bound on the day-absence mechanism of #419).'
+  result: 'PRE-REGISTERED: |over_200 - under_200| <= 1 % of external workers, else FAIL. The 50 and
+    100 km crossings are reported, not bounded.'
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json (info)
+  notes: 'PASS. Not bounded but material: the 50 km crossings are strongly one-sided (info under_50
+    against over_50), so the switch shortens many external commutes; it also overrides the distance
+    rank that matches far locations to the persons with the longest donor commute distances
+    (primary_location_far_class_rank, ADR-0164) for every changed worker. Neither effect was part of
+    the pre-registered bounds. ASSUMPTION-grade bound; 1 % keeps the far-commuter set that the #419 absence rules use
+    essentially unchanged.'
+- metric: 'GUARD 4. Non-external workers'' workplaces and all education locations, ON vs OFF.'
+  reference: none (identity check).
+  result: 'PRE-REGISTERED: identical (location_id and geometry) for 100 %, else the OFF arm is not
+    valid and the comparison is void.'
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json (guard4)
+  notes: PASS. Proves that the reused state-E output is the OFF arm of 00ec83c75.
+
+- metric: 'FOLLOW-UP (owner request 2026-12-18, bounds fixed after the primary result but before this
+    check was computed). Consistency of the external workers'' assigned distance with their donor commute
+    distance, the quantity the far-class rank of ADR-0164 matches. Universe: external workers with a
+    finite donor work distance (synthesis.population.spatial.commute_distance, straight line). Per arm:
+    Spearman rank correlation of donor vs assigned straight-line home-work distance, median and p90 of
+    |assigned - donor| in km (the measures of locations.log_assignment_quality).'
+  reference: none (internal consistency with the survey donors, not an observed reference).
+  result: 'PRE-REGISTERED (ASSUMPTION-grade): the ON arm keeps the distance matching if the Spearman
+    correlation drops by at most 0.05 and the median |assigned - donor| rises by at most 10 % (ratio
+    ON / OFF <= 1.10). Otherwise the switch must re-apply the distance rank inside its Gemeinde choice
+    before it is completed.'
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/distance.json
+    (script distance_check.py in the same folder)
+  notes: 'RESULT: FAILS narrowly. The Spearman correlation drops by slightly more than the 0.05 bound
+    (distance.json), while the median |assigned - donor| improves rather than worsens, because the
+    ON arm moves destinations closer and the donor distances are shorter than the assigned ones in
+    both arms. Reading: the switch weakens WHICH person gets the far and which the near Gemeinde,
+    not the overall distance level. Consequence per the pre-registration: before completion the switch
+    must re-apply the distance rank inside its Gemeinde choice. The bounds are assumptions chosen to
+    flag a material loss of the ADR-0164 matching, not derived from a reference.'
+
+artifacts:
+- docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/compare.py
+- docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json
+- docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary_v1_ars_bug.json
+- docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/distance_check.py
+- docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/distance.json
+- 'felix:/home/felix/i419_vb_external_20261218 (run directory with its 18 GiB synpp cache, the BA CSV
+  under inputs/, info.json and compare.log)'
+
+issues:
+- '#419'
+
+notes: 'Data handling: per-pair and per-person tables stay on the run server. Only the aggregates
+  above (WAPE per arm, Delta, its redraw standard deviation, per-home-Kreis WAPE, the guard counts)
+  leave it. The BA reference is public (free use with attribution, "Statistik der Bundesagentur für
+  Arbeit"); the committed copy and its terms are in the data record ba_pendler_gemeinden_zgb_2025.'

@@ -1,0 +1,74 @@
+feature: verbindungen_external_destinations
+title: External workplace Gemeinde from the VerBindungen home-cell flows (#419)
+area: work
+description: |-
+  Switch braunschweig.verbindungen.external_workplaces_by_home, ON in configs/base_bs.yml (owner, 2026-12-18).
+  Production gives each out-commuter a destination Kreis from the BA Pendleratlas and a destination Gemeinde
+  inside it from the primary-location assignment over braunschweig.data.external_workplaces, whose employees
+  split the Kreis flow by population. With the switch the Kreis stays; the Gemeinde is redrawn from the
+  VerBindungen 2019 QZM commuter flows out of the worker's home cell into that Kreis (a destination cell's flow
+  split over its Gemeinden by employees), and the drawn Gemeinden of one (home cell, Kreis) group go to its
+  workers by donor commute distance rank, as the far-class rank of ADR-0164 does for production. Workers whose
+  (home cell, Kreis) pair has no VerBindungen flow, or whose home cell is unknown, keep the production Gemeinde.
+  Runs in braunschweig.locations.synthesis.initial_primary (module external_destinations), before the far set
+  of the joint day absence is drawn.
+stages:
+- braunschweig.locations.synthesis.initial_primary
+- braunschweig.locations.synthesis.replacement_education_gravity
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - braunschweig.verbindungen.external_workplaces_by_home
+introduced:
+  issue: '#419'
+  pr: null
+  adr: null
+detail_doc: null
+code_paths:
+- braunschweig/locations/synthesis/external_destinations.py
+- braunschweig/locations/synthesis/initial_primary.py
+- braunschweig/locations/synthesis/replacement_education_gravity.py
+evidence:
+  tests:
+  - tests/test_external_destinations.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_external_destinations.py
+    note: |
+      With both initial_primary switches off, replacement_education_gravity runs the upstream assignment as before
+      (test_replacement_stage_routes_through_initial_primary_only_with_a_switch); with the external switch off,
+      initial_primary returns the base assignment unchanged and reports nothing
+      (test_initial_primary_off_path_returns_the_base_assignment_and_reports_nothing). Not pinned by a digest.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'most external workers kept the production Gemeinde'
+    note: |
+      The info line gives primary (VerBindungen draw) and fallback (production Gemeinde kept) counts and rates;
+      the counts also go to initial_primary_report.json and the synpp stage info. Measured fallback share in the
+      run manifests below.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/statistik_pendler_20261218152443.csv
+    note: BA Beschäftigungsstatistik, Auspendler Gemeinden, Juni 2025 (record ba_pendler_gemeinden_zgb_2025);
+      comparison and results in the two run manifests listed under validation.
+validation:
+  state: measured_vs_reference
+  runs:
+  - i419-verbindungen-external-destinations-100pct-2026-12-18
+  - i419-verbindungen-external-destinations-rank-100pct-2026-12-18
+  metric: WAPE of the external workers' destination-Gemeinde distribution inside their Kreis against the BA 2025
+    Gemeinde table; donor-distance matching (Spearman, median deviation).
+  note: Results and their limits (SvB-only reference, VerBindungen probably derived from BA records) are in the
+    two manifests.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: 'The owner switched it on on 2026-12-18 after the two measurement runs; no full run with the
+    switch on (day plans, MATSim) exists yet.'
+  source: null
