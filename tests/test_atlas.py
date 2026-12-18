@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import re
 
 import pandas as pd
@@ -232,6 +233,23 @@ def test_only_municipalities_without_a_value_of_the_shown_indicator_are_hatched(
     assert pages["form"]["maps"]["US04"]["no_value"] == {}
     assert pages["travel"]["no_value"]["MB03"] == {fx.B: "low", fx.C: "none"}
     assert set(pages["travel"]["shares"]["MB03"]["gemeinde"]) == {fx.A}
+
+
+def test_the_form_page_labels_round_the_stage_value_once(run):
+    """Dots sit on values one decimal finer; the shown numbers are rounded once from the stage (no 18.46 -> 18.5 -> 19)."""
+    page = run["pages"]["form"]
+    # MB04:car 52.46 (0 decimals): the dot sits at 52.5, the label must read 52 like the headline, not 53
+    assert page["values"]["MB04:car"][fx.A] == 52.5 and page["labels"]["MB04:car"][fx.A] == 52
+    assert all(set(page["labels"][key]) == set(page["values"][key]) for key in page["values"])
+
+
+def test_a_map_logs_how_many_municipalities_have_no_value(run, caplog):
+    stage, views_, gemeinden = run["stage"], run["views"], run["gemeinden"]
+    ids = [g["id"] for g in gemeinden]
+    with caplog.at_level(logging.INFO, logger=outward.LOGGER.name):
+        outward.map_block(stage, ids, "MB03", "car", views_["classes"]["MB03:car"])
+    # the exclusion counts must reach the log, not only the page (CLAUDE.md "Fallback transparency")
+    assert re.search(r"MB03:car\b.*\b1/3\b.*none 1, low 1, missing 0", caplog.text)
 
 
 def test_region_page_scales_the_trip_count_and_sums_every_transit_mode(run):

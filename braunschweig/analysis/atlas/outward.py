@@ -86,10 +86,19 @@ def _reason_counts(reasons: dict) -> dict:
     return {reason: sum(1 for r in reasons.values() if r == reason) for reason in ("none", "low", "missing")}
 
 
+def _log_no_value(label: str, n_municipalities: int, reasons: dict) -> None:
+    """Log how many municipalities a map leaves without a value, by reason (the page shows the same counts)."""
+    counts = _reason_counts(reasons)
+    LOGGER.info("[atlas] %s: %d/%d municipalities with a value; no value: none %d, low %d, missing %d",
+                label, n_municipalities - len(reasons), n_municipalities,
+                counts["none"], counts["low"], counts["missing"])
+
+
 def map_block(stage, gemeinde_ids: list, indicator_id: str, qualifier: str, spec: dict) -> dict:
     """One choropleth of the reliable municipality values plus the municipalities without a value and why."""
     values, low = stage.gemeinde_values(indicator_id, qualifier)
     reasons = no_value_reasons(gemeinde_ids, stage, values, low)
+    _log_no_value(f"{indicator_id}:{qualifier}" if qualifier else indicator_id, len(gemeinde_ids), reasons)
     return {**_classes.choropleth(values, spec), "no_value": reasons, "no_value_counts": _reason_counts(reasons)}
 
 
@@ -140,6 +149,7 @@ def travel_page(stage, views, gemeinden) -> tuple:
         _values, low = stage.gemeinde_values(indicator_id, modes[0])
         gemeinde = {zone: value for zone, value in gemeinde.items() if zone not in set(low)}
         no_value[indicator_id] = no_value_reasons(ids, stage, gemeinde, low)
+        _log_no_value(f"{indicator_id} mode shares", len(ids), no_value[indicator_id])
         shares[indicator_id] = {
             "study_area": mode_shares(stage, indicator_id, "study_area", modes, bound, percent)[0]["study_area"],
             "rs7": mode_shares(stage, indicator_id, "regiostar7", modes, bound, percent)[0],
@@ -257,6 +267,8 @@ def network_page(stage, views, links: pd.DataFrame, projector, sample_size: floa
         layers[vehicle] = classes
         counts[vehicle] = {"drawn": int((volume >= breaks[0]).sum()), "below": int((volume < breaks[0]).sum()),
                            "total": int(len(volume))}
+        LOGGER.info("[atlas] network %s: %d/%d links drawn, %d below the first class (%s vehicles)",
+                    vehicle, counts[vehicle]["drawn"], counts[vehicle]["total"], counts[vehicle]["below"], breaks[0])
     ts01 = {}
     long = stage.long
     rows = long[(long["indicator_id"] == "TS01") & (long["zone_system"] == "study_area")
@@ -284,7 +296,7 @@ def network_page(stage, views, links: pd.DataFrame, projector, sample_size: floa
 def form_page(stage, views, gemeinden) -> tuple:
     ids = [g["id"] for g in gemeinden]
     relations = stage.relations.set_index("hypothesis_id")
-    shown, values, maps, rows, decimals_of = [], {}, {}, [], {}
+    shown, values, labels, maps, rows, decimals_of = [], {}, {}, {}, [], {}
     for hypothesis_id in views["relations"]:
         if hypothesis_id not in relations.index:
             raise ValueError(f"relation {hypothesis_id} is not in indicator_relations_gemeinde.csv")
@@ -300,6 +312,8 @@ def form_page(stage, views, gemeinden) -> tuple:
                 decimals = spec["decimals"] if spec else 1
                 # positions one decimal finer than the label, so the scatter does not stack on whole numbers
                 values[key] = {zone: round(value, decimals + 1) for zone, value in series.items()}
+                # the shown number is rounded once, from the stage value, like on every other page
+                labels[key] = {zone: round(value, decimals) for zone, value in series.items()}
                 decimals_of[key] = decimals
                 if side == "explanatory":
                     if spec is None:
@@ -316,8 +330,8 @@ def form_page(stage, views, gemeinden) -> tuple:
                       "log_x": bool((views["classes"].get(x) or {}).get("axis") == "log")})
         rows.extend({"hypothesis_id": hypothesis_id, "zone_id": z, "explanatory": values[x][z], "outcome": values[y][z]}
                     for z in common)
-    page = {"id": "form", "register": "outward", "relations": shown, "values": values, "maps": maps,
-            "decimals": decimals_of}
+    page = {"id": "form", "register": "outward", "relations": shown, "values": values, "labels": labels,
+            "maps": maps, "decimals": decimals_of}
     return page, pd.DataFrame(rows)
 
 

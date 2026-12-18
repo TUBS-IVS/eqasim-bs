@@ -35,7 +35,15 @@
   }
   function locale() { return lang() === 'de' ? 'de-DE' : 'en-GB'; }
   /* Indicator labels may name a stage setting (e.g. the proximity radius), filled from the package. */
-  function indLabel(key) { return tf('ind.' + key, A.settings); }
+  function indLabel(key) {
+    var shown = {};
+    Object.keys(A.settings).forEach(function (name) {
+      var v = A.settings[name];
+      shown[name] = typeof v === 'number'
+        ? new Intl.NumberFormat(locale(), { maximumFractionDigits: 3 }).format(v) : v;
+    });
+    return tf('ind.' + key, shown);
+  }
   /* Make a non-button element operable by keyboard: focusable, announced as a button, Enter/Space click. */
   function operable(node, label) {
     node.setAttribute('tabindex', '0');
@@ -805,6 +813,9 @@
     var ids = Object.keys(xs).filter(function (id) { return ys[id] !== undefined; });
     var xv = ids.map(function (id) { return xs[id]; }), yv = ids.map(function (id) { return ys[id]; });
     var logX = rel.log_x;
+    /* labels show the once-rounded values of the package; xs/ys (one decimal finer) only place the dots */
+    var xl = page.labels[rel.x], yl = page.labels[rel.y];
+    var ends = function (m, f) { return f.apply(null, ids.map(function (id) { return m[id]; })); };
     var fx = function (v) { return logX ? Math.log10(Math.max(v, 0.01)) : v; };
     var xmin = Math.min.apply(null, xv.map(fx)), xmax = Math.max.apply(null, xv.map(fx));
     var ymin = Math.min.apply(null, yv), ymax = Math.max.apply(null, yv);
@@ -812,11 +823,11 @@
     var Y = function (v) { return H - padB - (v - ymin) / (ymax - ymin || 1) * (H - padB - padT); };
     chart.appendChild(sv('line', { class: 'axis', x1: padL, x2: W - padR, y1: H - padB, y2: H - padB }));
     chart.appendChild(sv('line', { class: 'axis', x1: padL, x2: padL, y1: padT, y2: H - padB }));
-    chart.appendChild(sv('text', { x: padL, y: H - padB + 16, text: num(logX ? Math.pow(10, xmin) : xmin, page.decimals[rel.x]) }));
-    chart.appendChild(sv('text', { x: W - padR, y: H - padB + 16, 'text-anchor': 'end', text: num(logX ? Math.pow(10, xmax) : xmax, page.decimals[rel.x]) }));
+    chart.appendChild(sv('text', { x: padL, y: H - padB + 16, text: num(ends(xl, Math.min), page.decimals[rel.x]) }));
+    chart.appendChild(sv('text', { x: W - padR, y: H - padB + 16, 'text-anchor': 'end', text: num(ends(xl, Math.max), page.decimals[rel.x]) }));
     chart.appendChild(sv('text', { x: (padL + W) / 2, y: H - 4, 'text-anchor': 'middle', text: t('unit.' + rel.x) + (logX ? ' (' + t('form.log') + ')' : '') }));
-    chart.appendChild(sv('text', { x: padL - 6, y: padT + 10, 'text-anchor': 'end', text: num(ymax, page.decimals[rel.y]) }));
-    chart.appendChild(sv('text', { x: padL - 6, y: H - padB, 'text-anchor': 'end', text: num(ymin, page.decimals[rel.y]) }));
+    chart.appendChild(sv('text', { x: padL - 6, y: padT + 10, 'text-anchor': 'end', text: num(ends(yl, Math.max), page.decimals[rel.y]) }));
+    chart.appendChild(sv('text', { x: padL - 6, y: H - padB, 'text-anchor': 'end', text: num(ends(yl, Math.min), page.decimals[rel.y]) }));
     chart.appendChild(sv('text', { x: padL + 6, y: padT + 10, text: t('unit.' + rel.y) }));
     var dots = {};
     ids.forEach(function (id) {
@@ -843,7 +854,7 @@
       if (hot && dots[hot]) { chart.appendChild(dots[hot]); }
       Object.keys(paths).forEach(function (id) { paths[id].classList.toggle('hot', id === hot); });
       if (hot && xs[hot] !== undefined) {
-        ro.set(gemName(hot, choro.no_value), num(xs[hot], page.decimals[rel.x]) + ' \u00b7 ' + num(ys[hot], page.decimals[rel.y]));
+        ro.set(gemName(hot, choro.no_value), num(xl[hot], page.decimals[rel.x]) + ' \u00b7 ' + num(yl[hot], page.decimals[rel.y]));
       } else if (hot) { ro.set(gemName(hot, choro.no_value), '\u2013'); } else { ro.set(t('common.hover_hint'), ''); }
     }
     update();
@@ -938,7 +949,6 @@
     plan.appendChild(el('div', { class: 'caption', text: t('pro.run.plan_caption') }));
     plan.appendChild(table([t('pro.common.metric'), t('pro.common.model'), t('pro.common.reference_srv'), t('pro.common.delta')],
       cmp.plan.rows.map(function (r) {
-        var share = r.metric.indexOf('share') >= 0 || r.metric.indexOf('participation') >= 0 || r.metric === 'mobility_rate';
         return { cells: [t('plan.' + r.metric), r.share ? pct(r.model, 1) : num(r.model, 2),
           r.share ? pct(r.reference, 1) : num(r.reference, 2), devCell(r.delta, r.share ? 1 : 2, r.share ? ' pp' : '')] };
       }), { numeric: [false, true, true, true] }));

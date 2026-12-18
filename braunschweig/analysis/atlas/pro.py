@@ -3,8 +3,9 @@
 Sources are run outputs of the archive (convergence tables, the analysis suite's validation outputs,
 the stuck-agent summary), the indicator stage report and committed validation artifacts with a run
 manifest (the BASt count comparison). Every comparison carries its ROLE as its own output states it:
-``model_only`` (no reference), ``fit`` (the model was built or calibrated on the reference, agreement
-is expected) or ``independent`` (no stage reads the reference). Deviations are shown as numbers; no
+``model`` (no reference), ``fit`` (the model was built or calibrated on the reference, agreement
+is expected), ``partial`` (a stage reads the reference only in part, e.g. blended with another source)
+or ``independent`` (no stage reads the reference). Deviations are shown as numbers; no
 pass/fail mark is drawn unless the rule is committed (the BASt rule of #693 is pre-registered in its
 run manifest). Convergence is labelled stability, never validation.
 """

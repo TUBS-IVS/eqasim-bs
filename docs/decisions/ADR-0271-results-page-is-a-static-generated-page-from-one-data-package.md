@@ -31,7 +31,9 @@
 - **D2. Python makes every number decision; the page computes nothing.** Class breaks, rounding, the "other" sum
   of modes and its bound, exclusions and their counts, the circle scale of the day page and the archive identity
   check are made in Python; every shown value is rounded once there, to the precision the page shows, so one
-  quantity shows the same number on every page. The script selects, draws and formats. Every value is a catalogue
+  quantity shows the same number on every page (the scatter alone places its dots one decimal finer, its labels
+  use the once-rounded values). The per-page CSVs hold the shown, rounded values; full precision stays in the
+  indicator stage tables they come from. The script selects, draws and formats. Every value is a catalogue
   value of the indicator stage, a run output of the archive (per-link volumes with scaling and time window stated;
   the convergence tables; the analysis suite's outputs) or a validation artifact with a run manifest (BASt). The
   builder fails instead of showing a wrong or missing number: unknown mode qualifier, modes outside the shown five
@@ -40,15 +42,18 @@
   from TS01, an archive the indicator stage did not read, a relation whose municipalities differ from the stored n, a
   missing text key or unenumerated text prefix. What is left out is counted on the page, per indicator:
   municipalities without a value (no residents, low sample, no row), links below the first class, stations without a
-  count, road classes summed into "other", header-only tables apart from missing folders.
+  count, road classes summed into "other", header-only tables apart from missing folders. The municipality and
+  link counts are logged too (`[atlas] ...` lines of the build), not only drawn.
   **Tested** (`tests/test_atlas.py`, synthetic run of `tests/atlas_fixture.py` plus one end-to-end `build()`): class
   breaks and the histogram (integer bins, bins never straddling a break), the "other" bound and the uncounted-zone
-  rule, the archive identity check, one display rounding across pages, the per-indicator no-value hatch, the region
+  rule, the archive identity check, one display rounding across pages and in the scatter labels, the per-indicator
+  no-value hatch and its log line, the region
   trip scaling and transit sum, the day profile, circle scale and hour window, the network classes, counts and TS01
   sum check, the relation n check, the travel and car values, the comparison roles, deviations and district check,
   the count page and health board, the text-key and prefix checks, the overwrite and poster guards, the token gates
-  and the page policy (no fetch, no modules, no literals). Not tested: the drawing itself (checked by eye and a
-  scripted click-through in a browser, run manifest `results-page-prod100-cold-20261205-2026-12-18`).
+  and the page policy (no fetch, no modules, no literals). Not tested: the drawing itself, checked by eye and a
+  scripted click-through in a browser of the build recorded in run manifest
+  `results-page-prod100-cold-20261205-2026-12-18` (that manifest names the builder commit of the checked build).
 - **D3. Fixed round class breaks with a histogram legend** (outside review of the pattern sheet, applied by
   owner decision): breaks per indicator in `views.yml`, at most five classes (the field ramp has five steps); a value
   is classed after rounding to its display precision, so label and colour agree. Rejected: quantiles (the
