@@ -134,14 +134,22 @@ validation:
     correlation drops by at most 0.05 and the median |assigned - donor| rises by at most 10 % (ratio
     ON / OFF <= 1.10). Otherwise the switch must re-apply the distance rank inside its Gemeinde choice
     before it is completed.'
-  artifact: to be filled
-  notes: The bounds are assumptions chosen to flag a material loss of the ADR-0164 matching, not
-    derived from a reference.
+  artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/distance.json
+    (script distance_check.py in the same folder)
+  notes: 'RESULT: FAILS narrowly. The Spearman correlation drops by slightly more than the 0.05 bound
+    (distance.json), while the median |assigned - donor| improves rather than worsens, because the
+    ON arm moves destinations closer and the donor distances are shorter than the assigned ones in
+    both arms. Reading: the switch weakens WHICH person gets the far and which the near Gemeinde,
+    not the overall distance level. Consequence per the pre-registration: before completion the switch
+    must re-apply the distance rank inside its Gemeinde choice. The bounds are assumptions chosen to
+    flag a material loss of the ADR-0164 matching, not derived from a reference.'
 
 artifacts:
 - docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/compare.py
 - docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json
 - docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary_v1_ars_bug.json
+- docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/distance_check.py
+- docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/distance.json
 - 'felix:/home/felix/i419_vb_external_20261218 (run directory with its 18 GiB synpp cache, the BA CSV
   under inputs/, info.json and compare.log)'
 

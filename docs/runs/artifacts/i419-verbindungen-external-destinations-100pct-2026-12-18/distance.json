@@ -1,0 +1,25 @@
+{
+  "off": {
+    "external_workers": 48712,
+    "with_donor_distance": 48593,
+    "spearman": 0.9523020034755897,
+    "median_abs_deviation_km": 30.934577796041644,
+    "p90_abs_deviation_km": 207.89092971349163,
+    "median_assigned_km": 64.02804598988676,
+    "median_donor_km": 33.61538461538462
+  },
+  "on": {
+    "external_workers": 48712,
+    "with_donor_distance": 48593,
+    "spearman": 0.899365512101753,
+    "median_abs_deviation_km": 28.308479988507397,
+    "p90_abs_deviation_km": 208.02647065069993,
+    "median_assigned_km": 58.71772452467218,
+    "median_donor_km": 33.61538461538462
+  },
+  "checks": {
+    "spearman_drop_le_0_05": false,
+    "median_deviation_ratio_le_1_10": true
+  },
+  "keeps_distance_matching": false
+}
