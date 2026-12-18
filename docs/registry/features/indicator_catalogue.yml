@@ -44,6 +44,7 @@ code_paths:
 - braunschweig/indicators/traffic.py
 - braunschweig/indicators/eu_umi.py
 - braunschweig/indicators/relations.py
+- braunschweig/indicators/walk_network.py
 evidence:
   tests:
   - tests/test_indicators.py::test_the_compute_stage_reproduces_the_hand_computed_indicators
@@ -52,15 +53,23 @@ evidence:
   - tests/test_indicators.py::test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants
   - tests/test_indicators.py::test_the_climate_stage_checks_the_hypotheses_the_compute_stage_cannot
   - tests/test_indicators.py::test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas
+  - tests/test_indicators_walk_network.py::test_the_compute_stage_adds_the_network_qualifier_and_leaves_everything_else_unchanged
+  - tests/test_indicators_walk_network.py::test_a_home_near_a_stop_in_a_straight_line_can_be_far_on_the_network
+  - tests/test_indicators_walk_network.py::test_rail_counts_within_1_km_and_bus_within_500_m_on_the_network
+  - tests/test_indicators_walk_network.py::test_the_snap_legs_are_walked_and_far_snaps_are_counted
   off_path_byte_identical:
     claimed: "false"
     note: |
-      The two stages are additional, run only when requested and change no existing stage. Their one flag is
-      indicators_settlement_units_path (zone system settlement_type, off by default). Its OFF path is tested as
+      The two stages are additional, run only when requested and change no existing stage. Their flags are
+      indicators_settlement_units_path (zone system settlement_type, off by default) and
+      indicators_pt_walk_network_enabled (US07 qualifier network, off by default). The OFF paths are tested as
       CONTENT-identical, not byte-identical: with the flag on, the long table minus the settlement_type rows equals
       the table of a run without it
-      (tests/test_indicators.py::test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas).
-      Byte identity is not claimed because the gzip files carry their write time.
+      (tests/test_indicators.py::test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas);
+      with the walk network on, the decompressed long table minus the US07/network lines equals the OFF table byte
+      for byte, and OFF reads nothing even with a missing extract path
+      (tests/test_indicators_walk_network.py::test_the_compute_stage_adds_the_network_qualifier_and_leaves_everything_else_unchanged).
+      Byte identity of the files is not claimed because the gzip files carry their write time.
   fallback_rate:
     instrumented: true
     log_marker: 'primary %d/%d inside a municipality'
@@ -76,7 +85,13 @@ evidence:
       territory but in no settlement unit, never moved to the nearest unit (resident homes bounded by
       indicators_settlement_units_max_home_outside_share; the stage raises above it); (5) a point in several
       overlapping units takes the first unit of the layer (points_in_several_units); (6) invalid unit geometries
-      are repaired with make_valid (invalid_geometries_repaired).
+      are repaired with make_valid (invalid_geometries_repaired). With the US07 qualifier network, counted in the
+      report block walk_network: (7) homes and stops snapped farther than indicators_pt_walk_network_max_snap_meters
+      from every walk node (kept, the snap leg is walked; the stage raises above
+      indicators_pt_walk_network_max_far_snap_share of the homes; log marker 'farther than'); (8) homes on a network
+      component other than the largest (kept, counted); (9) OSM edges without an end node or length (dropped,
+      counted; raises above 1 %). The primary path (graph, snap, Dijkstra) is asserted on hand-made graphs and in a
+      stage run.
   reference:
     kind: none
     note: |
@@ -110,4 +125,5 @@ notes: |
   the territory) are catalogue entries only; CI16 needs a reader of the per-vehicle emission events of
   braunschweig.emissions.vehicle_link_events in the indicator stages. The TOPOI zone system settlement_type is
   implemented in the compute stage, off by default; it needs a settlement unit layer that is not shipped (open
-  point of D14).
+  point of D14). The US07 qualifier network (walking distance on the OSM walk network, issue 834) is implemented,
+  off by default.

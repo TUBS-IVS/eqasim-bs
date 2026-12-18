@@ -27,6 +27,12 @@ for resident homes and links the counts inside a unit, outside every unit and un
 also the share of car vehicle-km on links starting inside a unit). Off, every output has the same
 content as a run without the option (the gzip files carry their write time, so bytes differ).
 
+Optional US07 qualifier ``network`` (walking distance on an OSM walk network, ``walk_network``): off
+by default. With ``indicators_pt_walk_network_enabled`` the stage reads the OSM extract, adds the rows
+``US07`` / ``network`` and the report block ``walk_network`` (extract identity and data date, snap
+counts, the three US07 qualifiers side by side). Off, nothing new is read and every output keeps its
+content.
+
 The stage refuses to finish when an indicator the catalogue marks ``computed`` was not produced,
 or when it produced an id the catalogue does not hold: the catalogue and the code cannot drift.
 
