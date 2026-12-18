@@ -24,9 +24,11 @@ SHARE_INDICATORS = ("MB03", "MB04")
 TRAVEL_STATS = ("MB01", "MB02", "MB05", "MB06", "MB08")
 
 
-def mode_shares(stage, indicator_id: str, zone_system: str, modes: list, bound_pp: float) -> dict:
-    """``{zone_id: {mode: share, other: share}}`` of MB03/MB04; every qualifier outside ``modes`` is
-    summed into ``other``, and the build fails when that sum exceeds ``bound_pp`` in any zone."""
+def mode_shares(stage, indicator_id: str, zone_system: str, modes: list, bound_pp: float, decimals: int) -> tuple:
+    """``({zone_id: {mode: share, other: share}}, [zones without a share])`` of MB03/MB04, rounded once to
+    the display ``decimals``. Every qualifier outside ``modes`` is summed into ``other``, and the build fails
+    when that sum exceeds ``bound_pp`` in any zone. A zone without a share of a shown mode (no trips) is
+    returned in the second list so that the page counts it; outside the municipality level it raises."""
     long = stage.long
     rows = long[(long["indicator_id"] == indicator_id) & (long["zone_system"] == zone_system)
                 & (long["group_dimension"] == "all") & (long["zone_id"] != "unassigned")]
@@ -36,17 +38,21 @@ def mode_shares(stage, indicator_id: str, zone_system: str, modes: list, bound_p
     unknown = sorted(set(rows["qualifier"]) - known)
     if unknown:
         raise ValueError(f"{indicator_id}: qualifiers {unknown} are neither shown modes nor known context modes")
-    result = {}
+    result, without_share = {}, []
     for zone_id, zone_rows in rows.groupby("zone_id"):
         values = dict(zip(zone_rows["qualifier"], zone_rows["value"].astype(float)))
         if any(math.isnan(values.get(mode, math.nan)) for mode in modes):
+            without_share.append(str(zone_id))
             continue
         other = sum(value for qualifier, value in values.items() if qualifier not in modes and not math.isnan(value))
         if other > bound_pp:
             raise ValueError(f"{indicator_id} {zone_system}/{zone_id}: modes outside {modes} hold {other:.2f} pp "
                              f"(bound other_mode_bound_pp = {bound_pp}); show them or raise the bound knowingly")
-        result[str(zone_id)] = {**{mode: round(values[mode], 1) for mode in modes}, "other": round(other, 1)}
-    return result
+        result[str(zone_id)] = {**{mode: round(values[mode], decimals) for mode in modes},
+                                "other": round(other, decimals)}
+    if without_share and zone_system != "gemeinde":
+        raise ValueError(f"{indicator_id} {zone_system}: zones {without_share} have no share of a shown mode")
+    return result, sorted(without_share)
 
 
 def _study_area_rows(stage, indicator_id: str) -> pd.DataFrame:
@@ -58,19 +64,50 @@ def _study_area_rows(stage, indicator_id: str) -> pd.DataFrame:
     return rows
 
 
-def _flags(gemeinden: list, stage) -> dict:
-    """``none`` = no resident in the model (no MB01 row), ``low`` = fewer sampled persons than the bound."""
-    rows = stage.rows("MB01", "", "gemeinde")
-    low = set(rows.loc[rows["low_sample"], "zone_id"])
-    present = set(rows["zone_id"])
-    return {g["id"]: ("low" if g["id"] in low else "none" if g["id"] not in present else "") for g in gemeinden}
+def _residents_present(stage) -> set:
+    """Municipalities with residents in the model (an MB01 row)."""
+    return set(stage.rows("MB01", "", "gemeinde")["zone_id"])
+
+
+def no_value_reasons(gemeinde_ids: list, stage, values: dict, low: list) -> dict:
+    """Why a municipality has no value of ONE indicator: ``low`` (its cell is low_sample), ``none`` (no
+    residents in the model) or ``missing`` (no row of the indicator). Only municipalities without a value
+    get an entry, so the page hatches exactly those (never one that has a value)."""
+    present, low = _residents_present(stage), set(low)
+    reasons = {}
+    for gid in gemeinde_ids:
+        if gid in values:
+            continue
+        reasons[gid] = "low" if gid in low else "none" if gid not in present else "missing"
+    return reasons
+
+
+def _reason_counts(reasons: dict) -> dict:
+    return {reason: sum(1 for r in reasons.values() if r == reason) for reason in ("none", "low", "missing")}
+
+
+def map_block(stage, gemeinde_ids: list, indicator_id: str, qualifier: str, spec: dict) -> dict:
+    """One choropleth of the reliable municipality values plus the municipalities without a value and why."""
+    values, low = stage.gemeinde_values(indicator_id, qualifier)
+    reasons = no_value_reasons(gemeinde_ids, stage, values, low)
+    return {**_classes.choropleth(values, spec), "no_value": reasons, "no_value_counts": _reason_counts(reasons)}
+
+
+def _rs7_values(stage, indicator_id: str, qualifier: str, decimals: int) -> dict:
+    rows = stage.rows(indicator_id, qualifier, "regiostar7")
+    missing = sorted(rows.loc[rows["value"].isna(), "zone_id"])
+    if missing:
+        raise ValueError(f"{indicator_id} {qualifier!r}: settlement types {missing} have no value")
+    return {z: round(float(v), decimals) for z, v in zip(rows["zone_id"], rows["value"])}
 
 
 def region_page(stage, views, gemeinden, scale, video) -> tuple:
-    density, _ = stage.gemeinde_values("US01")
+    ids = [g["id"] for g in gemeinden]
+    block = map_block(stage, ids, "US01", "", views["classes"]["US01"])
     residents = stage.rows("US01", "", "study_area")
     residents_total = float(residents["numerator"].iloc[0])
     trips_total = float(stage.rows("MB01", "", "study_area")["numerator"].iloc[0]) * scale
+    percent = views["decimals"]["percent"]
     facts = [
         {"key": "region.fact_municipalities", "value": len(gemeinden), "kind": "count"},
         {"key": "region.fact_districts", "value": len({g["kreis"] for g in gemeinden}), "kind": "count"},
@@ -79,42 +116,48 @@ def region_page(stage, views, gemeinden, scale, video) -> tuple:
         # every TS02 qualifier (the schedule's transport modes), so no mode drops out of the sum
         {"key": "region.fact_pt_vkm", "value": round(float(_study_area_rows(stage, "TS02")["value"].sum())),
          "kind": "count"},
-        {"key": "region.fact_stop_access", "value": round(stage.value("US07")), "kind": "percent"},
+        {"key": "region.fact_stop_access", "value": round(stage.value("US07"), percent), "kind": "percent"},
         {"key": "region.fact_links", "value": int(stage.report["counts"]["links_total"]), "kind": "count"},
     ]
     # "one agent per resident" is only true of a full sample; a sampled run gets the scaled wording
     headline_key = "region.headline_unit" if scale == 1.0 else "region.headline_unit_sampled"
     page = {"id": "region", "register": "outward", "headline": round(residents_total), "headline_key": headline_key,
-            "map": {"indicator": "US01", **_classes.choropleth(density, views["classes"]["US01"])},
-            "facts": facts, "video": video}
-    table = pd.DataFrame([{"zone_id": zone, "indicator_id": "US01", "value": value} for zone, value in density.items()])
+            "map": {"indicator": "US01", **block}, "facts": facts, "video": video}
+    table = pd.DataFrame([{"zone_id": zone, "indicator_id": "US01", "value": value}
+                          for zone, value in block["values"].items()])
     table = pd.concat([table, pd.DataFrame([{"zone_id": "study_area", "indicator_id": f["key"], "value": f["value"]}
                                             for f in facts])], ignore_index=True)
     return page, table
 
 
 def travel_page(stage, views, gemeinden) -> tuple:
-    modes, bound = views["modes"], views["other_mode_bound_pp"]
-    shares = {}
+    modes, bound, percent = views["modes"], views["other_mode_bound_pp"], views["decimals"]["percent"]
+    ids = [g["id"] for g in gemeinden]
+    shares, no_value = {}, {}
     for indicator_id in SHARE_INDICATORS:
+        gemeinde, _without = mode_shares(stage, indicator_id, "gemeinde", modes, bound, percent)
+        # the municipality bars show reliable cells only, like every map (low_sample of the car share row)
+        _values, low = stage.gemeinde_values(indicator_id, modes[0])
+        gemeinde = {zone: value for zone, value in gemeinde.items() if zone not in set(low)}
+        no_value[indicator_id] = no_value_reasons(ids, stage, gemeinde, low)
         shares[indicator_id] = {
-            "study_area": mode_shares(stage, indicator_id, "study_area", modes, bound)["study_area"],
-            "rs7": mode_shares(stage, indicator_id, "regiostar7", modes, bound),
-            "gemeinde": _reliable_only(mode_shares(stage, indicator_id, "gemeinde", modes, bound), stage),
+            "study_area": mode_shares(stage, indicator_id, "study_area", modes, bound, percent)[0]["study_area"],
+            "rs7": mode_shares(stage, indicator_id, "regiostar7", modes, bound, percent)[0],
+            "gemeinde": gemeinde,
         }
     stats = {}
     for indicator_id in TRAVEL_STATS:
-        decimals = views["decimals"].get(indicator_id, views["decimals"]["percent"])
-        rs7 = stage.rows(indicator_id, "", "regiostar7")
+        decimals = views["decimals"].get(indicator_id, percent)
         gemeinde, _ = stage.gemeinde_values(indicator_id)
         stats[indicator_id] = {
             "study_area": round(stage.value(indicator_id), decimals),
-            "rs7": {z: round(float(v), decimals) for z, v in zip(rs7["zone_id"], rs7["value"]) if not pd.isna(v)},
+            "rs7": _rs7_values(stage, indicator_id, "", decimals),
             "gemeinde": {z: round(v, decimals) for z, v in gemeinde.items()},
         }
     present_rs7 = sorted(shares["MB03"]["rs7"])
     page = {"id": "travel", "register": "outward", "headline": stats["MB01"]["study_area"],
-            "modes": modes, "rs7": present_rs7, "shares": shares, "stats": stats}
+            "modes": modes, "rs7": present_rs7, "shares": shares, "stats": stats,
+            "no_value": no_value, "no_value_counts": {k: _reason_counts(v) for k, v in no_value.items()}}
     rows = []
     for indicator_id, by_level in shares.items():
         for level in ("rs7", "gemeinde"):
@@ -126,27 +169,19 @@ def travel_page(stage, views, gemeinden) -> tuple:
     return page, pd.DataFrame(rows)
 
 
-def _reliable_only(values: dict, stage) -> dict:
-    rows = stage.rows("MB01", "", "gemeinde")
-    low = set(rows.loc[rows["low_sample"], "zone_id"])
-    return {zone: shares for zone, shares in values.items() if zone not in low}
-
-
 CAR_PAGE_SERIES = [("MB03", mode) for mode in ("car", "car_passenger", "pt", "bicycle", "walk")] + \
                   [("MB04", mode) for mode in ("car", "car_passenger", "pt", "bicycle", "walk")] + \
                   [("MB17", ""), ("MB10", "")]
 
 
-def car_page(stage, views) -> tuple:
+def car_page(stage, views, gemeinden) -> tuple:
+    ids = [g["id"] for g in gemeinden]
     maps, rs7, study, rows = {}, {}, {}, []
     for indicator_id, qualifier in CAR_PAGE_SERIES:
         key = f"{indicator_id}:{qualifier}" if qualifier else indicator_id
         spec = views["classes"][key]
-        values, _ = stage.gemeinde_values(indicator_id, qualifier)
-        maps[key] = _classes.choropleth(values, spec)
-        rs7_rows = stage.rows(indicator_id, qualifier, "regiostar7")
-        rs7[key] = {z: round(float(v), spec["decimals"]) for z, v in zip(rs7_rows["zone_id"], rs7_rows["value"])
-                    if not pd.isna(v)}
+        maps[key] = map_block(stage, ids, indicator_id, qualifier, spec)
+        rs7[key] = _rs7_values(stage, indicator_id, qualifier, spec["decimals"])
         study[key] = round(stage.value(indicator_id, qualifier), spec["decimals"])
         rows.extend({"series": key, "zone_system": "gemeinde", "zone_id": z, "value": v}
                     for z, v in maps[key]["values"].items())
@@ -246,7 +281,8 @@ def network_page(stage, views, links: pd.DataFrame, projector, sample_size: floa
     return page, table
 
 
-def form_page(stage, views) -> tuple:
+def form_page(stage, views, gemeinden) -> tuple:
+    ids = [g["id"] for g in gemeinden]
     relations = stage.relations.set_index("hypothesis_id")
     shown, values, maps, rows, decimals_of = [], {}, {}, [], {}
     for hypothesis_id in views["relations"]:
@@ -268,7 +304,7 @@ def form_page(stage, views) -> tuple:
                 if side == "explanatory":
                     if spec is None:
                         raise ValueError(f"views.yml has no classes for {key}, the explanatory side of {hypothesis_id}")
-                    maps[key] = _classes.choropleth(series, spec)
+                    maps[key] = map_block(stage, ids, indicator_id, qualifier, spec)
         x, y = str(relation["explanatory"]), str(relation["outcome"])
         common = sorted(set(values[x]) & set(values[y]))
         if len(common) != int(relation["n_municipalities"]):
@@ -283,10 +319,6 @@ def form_page(stage, views) -> tuple:
     page = {"id": "form", "register": "outward", "relations": shown, "values": values, "maps": maps,
             "decimals": decimals_of}
     return page, pd.DataFrame(rows)
-
-
-def flags_of(gemeinden: list, stage) -> dict:
-    return _flags(gemeinden, stage)
 
 
 def residents_by_gemeinde(stage) -> dict:

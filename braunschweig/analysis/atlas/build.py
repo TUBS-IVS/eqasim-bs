@@ -47,6 +47,13 @@ FONT_FACES = (("display", 300, "normal", "barlow-latin-300-normal.woff2"),
               ("text", 300, "italic", "newsreader-latin-300-italic.woff2"),
               ("text", 400, "normal", "newsreader-latin-400-normal.woff2"))
 LANDUSE_COLUMNS = ["layer", "geometry"]
+PROVENANCE_MARKER = "Results page: provenance"
+
+
+def is_previous_output(folder: Path) -> bool:
+    """True when ``folder`` holds a PROVENANCE.txt written by this builder."""
+    marker = Path(folder) / "PROVENANCE.txt"
+    return marker.is_file() and marker.read_text(encoding="utf-8").startswith(PROVENANCE_MARKER)
 
 
 def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, indicators_dir: Path,
@@ -55,10 +62,16 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
           overwrite: bool = False, views_path: Path = _views.VIEWS_FILE,
           runs_dir: Path = _inputs.RUNS_DIR, repo_root: Path = _inputs.REPO_ROOT) -> dict:
     started = _datetime.datetime.now(_datetime.timezone.utc)
+    if video_poster is not None and video is None:
+        raise ValueError("--video-poster needs --video")
     out = Path(out)
     if out.exists() and any(out.iterdir()):
         if not overwrite:
             raise FileExistsError(f"{out} exists and is not empty; pass --overwrite to replace it")
+        if not is_previous_output(out):
+            # --overwrite deletes the folder: only ever one this builder wrote (its PROVENANCE.txt marker)
+            raise FileExistsError(f"{out} is not a results page folder (no {PROVENANCE_MARKER!r} in PROVENANCE.txt); "
+                                  "refusing to delete it")
         LOGGER.warning("%s replacing the existing output folder %s", _TAG, out)
         shutil.rmtree(out)
     views = _views.load(views_path)
@@ -92,11 +105,9 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     layer = _geometry.municipality_layer(gemeinden, projector, projection["simplify_meters"]["gemeinde"])
     rs7 = _outward.rs7_by_gemeinde(stage.link_zones)
     residents = _outward.residents_by_gemeinde(stage)
-    flags = _outward.flags_of(layer, stage)
     for row in layer:
         row["rs7"] = rs7.get(row["id"], "")
         row["residents"] = round(residents.get(row["id"], 0.0))
-        row["flag"] = flags[row["id"]]
     unknown_rows = sorted(set(stage.rows("US01", "", "gemeinde")["zone_id"]) - {row["id"] for row in layer})
     if unknown_rows:
         raise ValueError(f"the long table holds municipalities that VG250 does not: {unknown_rows[:10]}")
@@ -130,10 +141,10 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     pages_and_tables = [
         ("region", _outward.region_page(stage, views, layer, scale, media)),
         ("travel", _outward.travel_page(stage, views, layer)),
-        ("car", _outward.car_page(stage, views)),
+        ("car", _outward.car_page(stage, views, layer)),
         ("day", _outward.day_page(stage, views)),
         ("network", _outward.network_page(stage, views, links, projector, sample_size, day_end)),
-        ("form", _outward.form_page(stage, views)),
+        ("form", _outward.form_page(stage, views, layer)),
         ("run", _pro.run_page(archive_dir, stage, record, indicator_manifest, views)),
         ("counts", _pro.counts_page(count_manifest, run_id, projector, repo_root, stage, archive_dir)),
     ]
@@ -162,6 +173,8 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     }
     package = {
         "schema_version": SCHEMA_VERSION, "provenance": provenance, "tokens": tokens,
+        # stage settings some texts name (e.g. the proximity radius of US09), from the indicator report
+        "settings": {"proximity_km": round(float(stage.report["settings"]["proximity_threshold_meters"]) / 1000.0, 1)},
         "geo": {"view": {"w": projector.width, "h": projector.height, "metres_per_unit": round(projector.metres_per_unit, 3)},
                 "gemeinden": layer, "kreise": districts, "cities": cities, "basemap": basemap},
         "pages": pages,
@@ -219,7 +232,7 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
         "rel.": [r["id"] for r in pages["form"]["relations"]],
         "page.": list(pages),
         "title.": list(pages),
-        "kind.": ["model", "fit", "independent"],
+        "kind.": ["model", "fit", "independent", "partial"],
         "kreis.": [row["id"] for row in package["geo"]["kreise"]],
         "plan.": [row["metric"] for row in pages["run"]["comparisons"]["plan"]["rows"]],
         "car.lead_": ["MB03", "MB04", "MB17", "MB10"],
@@ -230,6 +243,8 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
         "pro.cmp.": ["plan", "departures", "commute_km", "licence_pct", "employment_pct"],
         "pro.caption.": ["commute_km", "licence_pct", "employment_pct"],
         "pro.independence.": sorted({row["independence"] for row in pages["counts"]["population"]}),
+        "common.flag_": ["none", "low", "missing"],
+        "common.no_value_": ["none", "low", "missing"],
     }
     unknown_prefixes = sorted(prefixes - set(enumerations))
     if unknown_prefixes:
@@ -259,7 +274,9 @@ def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list
         table.insert(0, "run_id", provenance["run_id"])
         table.to_csv(out / "data" / f"{page_id}.csv", index=False)
         if page_id == "counts":
-            empty = pd.DataFrame(page["health"]["empty"], columns=["path", "state"])
+            empty = pd.DataFrame(page["health"]["empty"]
+                                 + [{"path": folder, "state": "missing_folder"} for folder in page["health"]["missing_folders"]],
+                                 columns=["path", "state"])
             empty.insert(0, "run_id", provenance["run_id"])
             empty.to_csv(out / "data" / "counts_empty_tables.csv", index=False)
     if media:
@@ -267,7 +284,7 @@ def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list
         for path in media:
             shutil.copyfile(path, out / "media" / Path(path).name)
     lines = [
-        "Results page: provenance",
+        PROVENANCE_MARKER,
         f"run: {provenance['run_id']} (model output; NOT accepted as the status quo)",
         f"simulation commits: {json.dumps(provenance['simulation_commits'])}",
         f"indicator run manifest: {provenance['indicator_manifest']} (indicator stage commit {provenance['indicator_commit']})",

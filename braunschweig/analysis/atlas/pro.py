@@ -92,11 +92,14 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
         row["label_key"] = row["key"] + "_label"
     strategies = [{**s, "subpopulation": "residents" if s["subpopulation"] in (None, "null") else s["subpopulation"]}
                   for s in config["strategies"]]
-    shown_modes = [m for m in views["modes"] if m in modestats.columns]
+    missing_modes = [m for m in views["modes"] if m not in modestats.columns]
+    if missing_modes:
+        raise ValueError(f"modestats.csv has no column for the shown modes {missing_modes}")
+    shown_modes = list(views["modes"])
     convergence = {
         "iterations": scores["iteration"].astype(int).tolist(),
-        "score": [round(v, 3) for v in scores["avg_executed"].astype(float)],
-        "modes": {m: [round(v * 100, 2) for v in modestats[m].astype(float)] for m in shown_modes},
+        "score": [round(v, 2) for v in scores["avg_executed"].astype(float)],  # shown with 2 decimals
+        "modes": {m: [round(v * 100, 1) for v in modestats[m].astype(float)] for m in shown_modes},  # % with 1 decimal
         "stuck": stuck["count"].astype(int).tolist(),
         "termination_rows": int(len(termination)),
         "termination_last_label": int(termination["iteration"].iloc[-1]),
@@ -118,8 +121,7 @@ def comparisons(archive: Path, views) -> dict:
     missing = sorted(set(PLAN_METRICS) - set(headline["metric"]))
     if missing or headline["metric"].duplicated().any():
         raise ValueError(f"plan_structure_vs_srv/headline.csv: metrics missing {missing} or duplicated in segment all")
-    plan = [{"metric": r.metric, "model": round(float(r.model), 3), "reference": round(float(r.srv), 3),
-             "delta": round(float(r.delta_pp), 2)} for r in headline.itertuples()]
+    plan = [_plan_row(r.metric, float(r.model), float(r.srv), float(r.delta_pp)) for r in headline.itertuples()]
     order = {metric: index for index, metric in enumerate(PLAN_METRICS)}
     plan.sort(key=lambda row: order[row["metric"]])
     departures = _csv(analysis / "departure_time_vs_srv" / "comparison.csv")
@@ -140,8 +142,9 @@ def comparisons(archive: Path, views) -> dict:
         if unknown:
             raise ValueError(f"mid_validation/{file}: rows {unknown} are not districts of the study area")
         # the deviation as the validation output wrote it, not recomputed on the page
-        by_kreis[name] = [{"kreis": r.ars5, "model": float(getattr(r, model_column)),
-                           "reference": float(getattr(r, reference_column)), "delta": float(getattr(r, delta_column))}
+        by_kreis[name] = [{"kreis": r.ars5, "model": round(float(getattr(r, model_column)), 1),
+                           "reference": round(float(getattr(r, reference_column)), 1),
+                           "delta": round(float(getattr(r, delta_column)), 1)}
                           for r in frame.itertuples()]
     report = json.loads((analysis / "mid_validation" / "report.json").read_text(encoding="utf-8"))
     return {
@@ -159,10 +162,26 @@ def comparisons(archive: Path, views) -> dict:
                        "model_side": "synthesis_plans"},
         "licence_pct": {"rows": by_kreis["licence_pct"], "role": "fit", "reference": "MiD 2023 P17.1",
                         "model_side": "synthetic_population"},
-        "employment_pct": {"rows": by_kreis["employment_pct"], "role": "independent", "reference": "MiD 2023 P9",
+        # popsim steers employment per district with a blended MiD P9 x SrV target (kreis_attribute_control);
+        # the population validation records it as partially independent: so is the label here
+        "employment_pct": {"rows": by_kreis["employment_pct"], "role": "partial", "reference": "MiD 2023 P9",
                            "model_side": "synthetic_population"},
         "commute_mode_empty": not report.get("mode_share_commute_vs_p12_1"),
     }
+
+
+#: Plan metrics that are shares (shown in percent with one decimal, deviation in percentage points).
+def _is_share(metric: str) -> bool:
+    return metric == "mobility_rate" or metric.startswith(("participation_", "purpose_share_", "share_"))
+
+
+def _plan_row(metric: str, model: float, reference: float, delta: float) -> dict:
+    """One plan-structure row rounded once, to exactly what the page shows."""
+    if _is_share(metric):
+        return {"metric": metric, "share": True, "model": round(model * 100, 1), "reference": round(reference * 100, 1),
+                "delta": round(delta, 1)}
+    return {"metric": metric, "share": False, "model": round(model, 2), "reference": round(reference, 2),
+            "delta": round(delta, 2)}
 
 
 def ledger(stage, modestats: pd.DataFrame, termination: pd.DataFrame) -> list:
@@ -204,16 +223,17 @@ def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, s
 
 def health(stage, archive: Path) -> dict:
     """Defect finder: empty tables, stuck agents, departures after midnight, fallbacks the stage reports."""
-    empty, checked = [], 0
+    # Header-only tables and missing folders are two findings, kept and counted apart.
+    empty, missing_folders, checked = [], [], 0
     for folder in SCAN_FOLDERS:
-        root = archive / folder if folder != "matsim_output/analysis" else archive / "matsim_output" / "analysis"
+        root = archive / folder
         if not root.is_dir():
-            empty.append({"path": folder, "state": "missing"})
+            missing_folders.append(folder)
             continue
         for path in sorted(root.rglob("*.csv")) + sorted(root.rglob("*.csv.gz")):
             checked += 1
             if len(_inputs.head_lines(path)) < 2:
-                empty.append({"path": str(path.relative_to(archive)), "state": "header_only"})
+                empty.append({"path": path.relative_to(archive).as_posix(), "state": "header_only"})
     stuck_summary = json.loads((archive / "analysis" / "stuck" / "stuck_summary.json").read_text(encoding="utf-8"))
     stuck = [{"subpopulation": name, "persons": block["n_persons"], "stuck": block["n_stuck"],
               "share_pct": round(block["share_stuck"] * 100, 3), "by_mode": block["by_mode"]}
@@ -236,7 +256,7 @@ def health(stage, archive: Path) -> dict:
     ]
     for row in stage_counts:
         row["share_pct"] = round(100.0 * row["value"] / row["of"], 2) if row["of"] else 0.0
-    return {"checked_tables": checked, "empty": empty, "stuck": stuck,
+    return {"checked_tables": checked, "empty": empty, "missing_folders": missing_folders, "stuck": stuck,
             "suite": {"ran": suite.get("ran", []), "skipped": suite.get("skipped", []), "failed": suite.get("failed", [])},
             "stage_counts": stage_counts, "coverage": len(stage.report["coverage"].get("produced", []))}
 

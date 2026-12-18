@@ -18,8 +18,10 @@
   var state = { lang: 'de', page: 'region', seen: {}, timers: [] };
 
   // ---------- text and numbers ----------
+  /* The language of the page on screen: modeller pages are German only, whatever was chosen. */
+  function lang() { return PAGES[state.page] && PAGES[state.page].register === 'pro' ? 'de' : state.lang; }
   function t(key) {
-    var table = A.text[state.lang] || {};
+    var table = A.text[lang()] || {};
     if (table[key] !== undefined) { return table[key]; }
     var de = A.text.de[key];
     if (de !== undefined && /^pro\./.test(key)) { return de; }  // modeller texts are German only
@@ -31,7 +33,22 @@
       return (v === undefined || v === null) ? '' : (typeof v === 'number' ? num(v, 0) : String(v));
     });
   }
-  function locale() { return state.lang === 'de' ? 'de-DE' : 'en-GB'; }
+  function locale() { return lang() === 'de' ? 'de-DE' : 'en-GB'; }
+  /* Indicator labels may name a stage setting (e.g. the proximity radius), filled from the package. */
+  function indLabel(key) { return tf('ind.' + key, A.settings); }
+  /* Make a non-button element operable by keyboard: focusable, announced as a button, Enter/Space click. */
+  function operable(node, label) {
+    node.setAttribute('tabindex', '0');
+    node.setAttribute('role', 'button');
+    if (label) { node.setAttribute('aria-label', label); }
+    node.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        node.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      }
+    });
+    return node;
+  }
   function num(v, d) {
     if (v === null || v === undefined || isNaN(v)) { return '\u2013'; }
     return new Intl.NumberFormat(locale(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
@@ -124,7 +141,7 @@
     if (!isPro) {
       ['de', 'en'].forEach(function (l) {
         lang.appendChild(el('button', { type: 'button', 'aria-pressed': String(state.lang === l), text: l.toUpperCase(),
-          onclick: function () { state.lang = l; render(true); } }));
+          onclick: function () { state.lang = l; remember(); render(true); } }));
       });
     } else {
       lang.appendChild(el('span', { class: 'kicker', text: t('pro.common.german_only') }));
@@ -180,8 +197,8 @@
     svg.appendChild(data);
     var base = sv('g', { class: 'base' + (first ? ' reveal-1' : '') });
     if (opts.basemap !== false) {
-      base.appendChild(sv('path', { class: 'base-forest', d: A.geo.basemap.forest }));
-      base.appendChild(sv('path', { class: 'base-water', d: A.geo.basemap.water }));
+      base.appendChild(sv('path', { class: 'base-forest', d: A.geo.basemap.forest, 'fill-rule': 'evenodd' }));
+      base.appendChild(sv('path', { class: 'base-water', d: A.geo.basemap.water, 'fill-rule': 'evenodd' }));
       base.appendChild(sv('path', { class: 'base-motorway', d: A.geo.basemap.motorway }));
     }
     svg.appendChild(base);
@@ -215,19 +232,29 @@
     return { svg: svg, data: data, marks: marks };
   }
 
-  /* Municipality polygons; fill(g) gives the fill, flagged ones get the no-value hatch. */
-  function drawGemeinden(group, fill, handlers) {
+  /* Municipality polygons; fill(g) gives the fill. noValue ({id: reason}) lists the municipalities
+     without a value of the indicator on show: only those get the no-value hatch. */
+  function drawGemeinden(group, fill, handlers, noValue) {
     var paths = {};
+    noValue = noValue || {};
     A.geo.gemeinden.forEach(function (g) {
-      var p = sv('path', { class: 'gem' + (g.flag ? ' flag' : ''), d: g.d,
-        fill: g.flag ? 'url(#nodata-hatch)' : fill(g), 'data-id': g.id });
+      var p = sv('path', { class: 'gem', d: g.d, 'fill-rule': 'evenodd', 'data-id': g.id });
+      paintGemeinde(p, g, fill, noValue);
       p.addEventListener('mouseenter', function () { handlers.hover(g.id); });
       p.addEventListener('mouseleave', function () { handlers.hover(null); });
+      p.addEventListener('focus', function () { handlers.hover(g.id); });
+      p.addEventListener('blur', function () { handlers.hover(null); });
       p.addEventListener('click', function (e) { e.stopPropagation(); handlers.click(g.id); });
+      operable(p, g.name);
       group.appendChild(p);
       paths[g.id] = p;
     });
     return paths;
+  }
+  function paintGemeinde(p, g, fill, noValue) {
+    var none = noValue && noValue[g.id];
+    p.classList.toggle('flag', !!none);
+    p.setAttribute('fill', none ? 'url(#nodata-hatch)' : fill(g));
   }
 
   function fieldStamp() {
@@ -262,31 +289,30 @@
     return el('div', {}, [bars, axis, classes]);
   }
 
-  function noDataLegend(count) {
+  function noDataLegend(counts) {
     var s = sv('svg', { width: 34, height: 12, 'aria-hidden': 'true' }, [
       sv('defs', {}, sv('pattern', { id: 'nd-leg', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(-35)' }, [
         sv('rect', { width: 6, height: 6, fill: TOK.palette.field }),
         sv('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: TOK.palette.onField, 'stroke-width': 1.2 })])),
       sv('rect', { width: 34, height: 12, fill: 'url(#nd-leg)' })]);
-    return el('div', { class: 'nodata' }, [s, el('span', { text: tf('common.no_value', { n: count }) })]);
-  }
-
-  function flaggedCount() {
-    return A.geo.gemeinden.filter(function (g) { return g.flag; }).length;
+    var parts = ['none', 'low', 'missing'].filter(function (r) { return counts[r]; }).map(function (r) {
+      return tf('common.no_value_' + r, { n: counts[r] }); });
+    // every municipality has a value of this indicator: nothing is hatched, so no legend line
+    if (!parts.length) { return el('div', { class: 'nodata' }); }
+    return el('div', { class: 'nodata' }, [s, el('span', { text: t('common.no_value') + ' ' + parts.join(' \u00b7 ') })]);
   }
 
   function readout() {
     var name = el('span', { class: 'name' }), val = el('span', { class: 'val' });
-    var box = el('div', { class: 'readout' }, [name, val]);
+    var box = el('div', { class: 'readout', 'aria-live': 'polite' }, [name, val]);
     return { node: box, set: function (n, v) { name.textContent = n; val.textContent = v; } };
   }
 
-  function gemName(id) {
+  function gemName(id, noValue) {
     var g = GEM[id];
     if (!g) { return ''; }
-    if (g.flag === 'none') { return g.name + ' \u00b7 ' + t('common.flag_none'); }
-    if (g.flag === 'low') { return g.name + ' \u00b7 ' + t('common.flag_low'); }
-    return g.name;
+    var reason = noValue && noValue[id];
+    return reason ? g.name + ' \u00b7 ' + t('common.flag_' + reason) : g.name;
   }
 
   function segmented(items, current, onPick) {
@@ -321,7 +347,7 @@
     var ro = readout();
     paper.appendChild(blockHead(t('region.map_label'), 'model'));
     paper.appendChild(legendBox);
-    paper.appendChild(noDataLegend(flaggedCount()));
+    paper.appendChild(noDataLegend(choro.no_value_counts));
     paper.appendChild(ro.node);
     if (page.video && page.video.src) {
       paper.appendChild(blockHead(t('region.video_label'), 'model'));
@@ -339,7 +365,8 @@
     var paths = drawGemeinden(map.data, function (g) {
       var c = choro.classes[g.id];
       return c === undefined ? TOK.palette.field : classColour(c, n);
-    }, { hover: function (id) { st.hover = id; update(); }, click: function (id) { st.sel = st.sel === id ? null : id; update(); } });
+    }, { hover: function (id) { st.hover = id; update(); }, click: function (id) { st.sel = st.sel === id ? null : id; update(); } },
+    choro.no_value);
     function update() {
       var id = st.hover || st.sel;
       Object.keys(paths).forEach(function (k) { paths[k].classList.toggle('hot', k === id); });
@@ -347,7 +374,7 @@
       clear(legendBox);
       legendBox.appendChild(histogramLegend(choro, t('unit.US01'), v));
       if (id) {
-        ro.set(gemName(id), v === undefined || v === null ? '\u2013' : num(v, choro.decimals) + ' ' + t('unit.US01_short'));
+        ro.set(gemName(id, choro.no_value), v === undefined || v === null ? '\u2013' : num(v, choro.decimals) + ' ' + t('unit.US01_short'));
       } else { ro.set(t('common.hover_hint'), ''); }
     }
     update();
@@ -378,9 +405,10 @@
     var map = newMap({ aria: t('travel.map_label'), onEmpty: function () { st.type = null; st.gem = null; update(); } });
     var paths = drawGemeinden(map.data, function () { return rampColour(2); }, {
       hover: function () {}, click: function (id) {
-        if (GEM[id].flag) { return; }
+        if (!page.shares[st.ind].gemeinde[id]) { return; }
         st.gem = st.gem === id ? null : id; st.type = st.gem ? GEM[id].rs7 : st.type; update();
-      } });
+      } }, page.no_value[st.ind]);
+    paper.insertBefore(noDataLegend(page.no_value_counts[st.ind]), statsHead);
     var rows = {};
     function stackRow(key, name, shares) {
       var stack = el('div', { class: 'stack' });
@@ -390,11 +418,11 @@
           title: t('mode.' + m) + ' ' + pct(shares[m]) });
         segs[m] = s; stack.appendChild(s);
       });
-      var row = el('div', { class: 'stack-row', onclick: function () {
+      var row = operable(el('div', { class: 'stack-row', onclick: function () {
         if (key === 'gem') { st.gem = null; } else if (key === 'study_area') { st.type = null; st.gem = null; }
         else { st.type = st.type === key ? null : key; st.gem = null; }
         update();
-      } }, [el('span', { class: 'bar-name', text: name }), stack]);
+      } }, [el('span', { class: 'bar-name', text: name }), stack]), name);
       rows[key] = { row: row, segs: segs };
       bars.appendChild(row);
       return row;
@@ -419,7 +447,7 @@
       var sel = st.type;
       Object.keys(paths).forEach(function (id) {
         var g = GEM[id];
-        if (g.flag) { return; }
+        if (page.no_value[st.ind][id]) { return; }
         var lit = st.gem ? id === st.gem : (sel ? g.rs7 === sel : true);
         paths[id].setAttribute('fill', lit ? rampColour(st.gem || sel ? 4 : 2) : rampColour(0));
         paths[id].classList.toggle('hot', id === st.gem);
@@ -443,7 +471,7 @@
         var block = page.stats[k];
         var v = zone === 'study_area' ? block.study_area : block[zone][zid];
         stats.appendChild(el('div', { class: 'stat' }, [el('div', { class: 'v', text: k === 'MB02' ? pct(v) : num(v, 0) }),
-          el('div', { class: 'k', text: t('ind.' + k) })]));
+          el('div', { class: 'k', text: indLabel(k) })]));
       });
     }
     update();
@@ -476,7 +504,8 @@
     paper.appendChild(legendLabel);
     var legendBox = el('div');
     paper.appendChild(legendBox);
-    paper.appendChild(noDataLegend(flaggedCount()));
+    var noDataBox = el('div');
+    paper.appendChild(noDataBox);
     var ro = readout();
     paper.appendChild(ro.node);
     var rsHead = el('div');
@@ -494,8 +523,8 @@
       var fill = el('div', { class: 'bar-fill', style: { width: '0%' } });
       var mean = el('div', { class: 'bar-mean' });
       var val = el('span', { class: 'bar-val' });
-      var row = el('div', { class: 'bar-row', onclick: function () { st.type = st.type === code ? null : code; st.sel = null; update(); } },
-        [el('span', { class: 'bar-name', text: t('rs7.' + code) }), el('div', { class: 'bar-track' }, [fill, mean]), val]);
+      var row = operable(el('div', { class: 'bar-row', onclick: function () { st.type = st.type === code ? null : code; st.sel = null; update(); } },
+        [el('span', { class: 'bar-name', text: t('rs7.' + code) }), el('div', { class: 'bar-track' }, [fill, mean]), val]), t('rs7.' + code));
       rsRows[code] = { row: row, fill: fill, mean: mean, val: val };
       rsBars.appendChild(row);
     });
@@ -512,17 +541,18 @@
       var hot = st.hover || st.sel;
       Object.keys(paths).forEach(function (id) {
         var g = GEM[id];
-        if (g.flag) { return; }
-        var c = choro.classes[id];
-        paths[id].setAttribute('fill', c === undefined ? TOK.palette.field : classColour(c, n));
+        paintGemeinde(paths[id], g, function () {
+          var c = choro.classes[id]; return c === undefined ? TOK.palette.field : classColour(c, n); }, choro.no_value);
         paths[id].classList.toggle('hot', id === hot);
         paths[id].classList.toggle('dim', !!st.type && g.rs7 !== st.type);
       });
       var v = hot ? choro.values[hot] : null;
       clear(legendBox);
       legendBox.appendChild(histogramLegend(choro, unit, v));
+      clear(noDataBox);
+      noDataBox.appendChild(noDataLegend(choro.no_value_counts));
       if (hot) {
-        ro.set(gemName(hot), v === undefined || v === null ? '\u2013' : (isShare || st.ind === 'MB10' ? pct(v, choro.decimals) : num(v, choro.decimals)));
+        ro.set(gemName(hot, choro.no_value), v === undefined || v === null ? '\u2013' : (isShare || st.ind === 'MB10' ? pct(v, choro.decimals) : num(v, choro.decimals)));
       } else { ro.set(t('common.hover_hint'), ''); }
       clear(rsHead);
       rsHead.appendChild(blockHead(t('car.rs7_label'), 'model'));
@@ -555,8 +585,8 @@
     var legend = el('div', { class: 'legend-modes' });
     var chips = {};
     modes.forEach(function (m) {
-      var chip = el('span', { style: { cursor: 'pointer' }, onclick: function () { st.mode = st.mode === m ? null : m; update(); } },
-        [el('span', { class: 'chip', style: { background: modeColour(m) } }), t('mode.' + m)]);
+      var chip = operable(el('span', { style: { cursor: 'pointer' }, onclick: function () { st.mode = st.mode === m ? null : m; update(); } },
+        [el('span', { class: 'chip', style: { background: modeColour(m) } }), t('mode.' + m)]), t('mode.' + m));
       chips[m] = chip; legend.appendChild(chip);
     });
     var chartHead = el('div');
@@ -584,6 +614,7 @@
       var c = sv('circle', { class: 'circle-mark', cx: g.cx, cy: g.cy, r: 0 });
       c.addEventListener('click', function (e) { e.stopPropagation(); st.gem = st.gem === id ? null : id; update(); });
       c.appendChild(sv('title', { text: g.name }));
+      operable(c, g.name);
       map.marks.appendChild(c);
       circles[id] = c;
     });
@@ -718,9 +749,9 @@
     var rows = {};
     page.groups.forEach(function (g) {
       var fill = el('div', { class: 'bar-fill', style: { width: '0%', background: TOK.palette.ink } });
-      var row = el('div', { class: 'bar-row', onclick: function () { st.group = st.group === g ? null : g; update(); } }, [
+      var row = operable(el('div', { class: 'bar-row', onclick: function () { st.group = st.group === g ? null : g; update(); } }, [
         el('span', { class: 'bar-name', text: t('group.' + g) }), el('div', { class: 'bar-track' }, fill),
-        el('span', { class: 'bar-val', text: big(groups[g]) })]);
+        el('span', { class: 'bar-val', text: big(groups[g]) })]), t('group.' + g));
       rows[g] = row; bars.appendChild(row);
       later(function () { fill.style.width = (100 * groups[g] / maxV) + '%'; }, 30);
     });
@@ -762,10 +793,10 @@
       el('span', { class: 'num', text: '\u03c1 = ' + signed(rel.rho, 2) }),
       el('span', { class: 'unit', text: tf('form.rho_unit', { n: rel.n, expected: t('form.expected_' + (rel.expected_sign === '-' ? 'minus' : 'plus')) }) })]);
     paper.appendChild(head);
-    paper.appendChild(blockHead(tf('form.scatter_label', { x: t('ind.' + rel.x), y: t('ind.' + rel.y) }), 'model'));
+    paper.appendChild(blockHead(tf('form.scatter_label', { x: indLabel(rel.x), y: indLabel(rel.y) }), 'model'));
     var W = 560, H = 300, padL = 48, padB = 34, padT = 10, padR = 12;
     var chart = sv('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img',
-      'aria-label': tf('form.scatter_label', { x: t('ind.' + rel.x), y: t('ind.' + rel.y) }) });
+      'aria-label': tf('form.scatter_label', { x: indLabel(rel.x), y: indLabel(rel.y) }) });
     paper.appendChild(chart);
     var ro = readout();
     paper.appendChild(ro.node);
@@ -793,13 +824,16 @@
       c.addEventListener('mouseenter', function () { st.hover = id; update(); });
       c.addEventListener('mouseleave', function () { st.hover = null; update(); });
       c.addEventListener('click', function () { st.sel = st.sel === id ? null : id; update(); });
+      operable(c, GEM[id] ? GEM[id].name : id);
       chart.appendChild(c); dots[id] = c;
     });
     var choro = page.maps[rel.x], n = choro.labels.length;
     var map = newMap({ aria: t('form.map_label'), onEmpty: function () { st.sel = null; update(); } });
     var paths = drawGemeinden(map.data, function (g) {
       var c = choro.classes[g.id]; return c === undefined ? TOK.palette.field : classColour(c, n);
-    }, { hover: function (id) { st.hover = id; update(); }, click: function (id) { st.sel = st.sel === id ? null : id; update(); } });
+    }, { hover: function (id) { st.hover = id; update(); }, click: function (id) { st.sel = st.sel === id ? null : id; update(); } },
+    choro.no_value);
+    paper.insertBefore(noDataLegend(choro.no_value_counts), ro.node);
     function update() {
       var hot = st.hover || st.sel;
       ids.forEach(function (id) {
@@ -809,8 +843,8 @@
       if (hot && dots[hot]) { chart.appendChild(dots[hot]); }
       Object.keys(paths).forEach(function (id) { paths[id].classList.toggle('hot', id === hot); });
       if (hot && xs[hot] !== undefined) {
-        ro.set(gemName(hot), num(xs[hot], page.decimals[rel.x]) + ' \u00b7 ' + num(ys[hot], page.decimals[rel.y]));
-      } else if (hot) { ro.set(gemName(hot), '\u2013'); } else { ro.set(t('common.hover_hint'), ''); }
+        ro.set(gemName(hot, choro.no_value), num(xs[hot], page.decimals[rel.x]) + ' \u00b7 ' + num(ys[hot], page.decimals[rel.y]));
+      } else if (hot) { ro.set(gemName(hot, choro.no_value), '\u2013'); } else { ro.set(t('common.hover_hint'), ''); }
     }
     update();
   }
@@ -905,8 +939,8 @@
     plan.appendChild(table([t('pro.common.metric'), t('pro.common.model'), t('pro.common.reference_srv'), t('pro.common.delta')],
       cmp.plan.rows.map(function (r) {
         var share = r.metric.indexOf('share') >= 0 || r.metric.indexOf('participation') >= 0 || r.metric === 'mobility_rate';
-        return { cells: [t('plan.' + r.metric), share ? pct(r.model * 100, 1) : num(r.model, 2),
-          share ? pct(r.reference * 100, 1) : num(r.reference, 2), devCell(r.delta, share ? 1 : 2, share ? ' pp' : '')] };
+        return { cells: [t('plan.' + r.metric), r.share ? pct(r.model, 1) : num(r.model, 2),
+          r.share ? pct(r.reference, 1) : num(r.reference, 2), devCell(r.delta, r.share ? 1 : 2, r.share ? ' pp' : '')] };
       }), { numeric: [false, true, true, true] }));
     grid.appendChild(plan);
     var dep = el('div');
@@ -1043,8 +1077,11 @@
       { numeric: [false, true, true, true] }));
     var empties = health.empty;
     stuck.appendChild(blockHead(tf('pro.counts.empty_label', { n: empties.length, checked: health.checked_tables })));
+    if (health.missing_folders.length) {
+      stuck.appendChild(el('div', { class: 'caption', text: tf('pro.counts.missing_folders', { names: health.missing_folders.join(', ') }) }));
+    }
     stuck.appendChild(el('ul', { class: 'small' }, empties.slice(0, 14).map(function (e) {
-      return el('li', { text: e.path + (e.state === 'missing' ? ' (' + t('pro.counts.missing_folder') + ')' : '') }); })));
+      return el('li', { text: e.path }); })));
     if (empties.length > 14) { stuck.appendChild(el('div', { class: 'caption', text: tf('pro.counts.more', { n: empties.length - 14 }) })); }
     var skipped = health.suite.skipped.map(function (s) { return s.analysis + ': ' + s.reason; });
     stuck.appendChild(el('div', { class: 'caption', text: tf('pro.counts.suite', { ran: health.suite.ran.length,
@@ -1069,6 +1106,7 @@
         cx: s.x, cy: s.y, r: r.toFixed(1) });
       c.appendChild(sv('title', { text: s.name + ' (' + s.road + '): ' + signed(s.relative_pct, 1) + ' %' }));
       c.addEventListener('click', function (e) { e.stopPropagation(); st.sel = st.sel === s.id ? null : s.id; render(); });
+      operable(c, s.name + ' (' + s.road + ')');
       map.marks.appendChild(c);
     });
   }
@@ -1082,7 +1120,7 @@
     var page = PAGES[state.page];
     var sheet = document.getElementById('sheet');
     sheet.classList.toggle('pro', page.register === 'pro');
-    document.documentElement.lang = page.register === 'pro' ? 'de' : state.lang;
+    document.documentElement.lang = lang();
     var paper = document.getElementById('paper');
     var scroll = keepScroll ? paper.scrollTop : 0;
     clear(paper);
@@ -1097,10 +1135,15 @@
     later(function () { state.seen[state.page] = true; }, TOK.motion.revealStepMs * 4);
   }
 
+  /* The page and the chosen language live in the address, so a reload or a shared link keeps both. */
+  function remember() {
+    history.replaceState(null, '', '#' + state.page + (state.lang === 'en' ? '?en' : ''));
+  }
+
   function go(id) {
     if (!PAGES[id]) { return; }
     state.page = id;
-    if (location.hash !== '#' + id) { history.replaceState(null, '', '#' + id + (state.lang === 'en' ? '?en' : '')); }
+    remember();
     render();
   }
 

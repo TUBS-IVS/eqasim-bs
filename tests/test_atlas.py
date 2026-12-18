@@ -109,13 +109,20 @@ def _shares(other_value, extra_qualifier="other"):
 
 def test_modes_outside_the_shown_list_are_summed_and_bounded_never_dropped():
     modes = ["car", "car_passenger", "pt", "bicycle", "walk"]
-    shares = outward.mode_shares(_shares(0.4, "outside"), "MB03", "gemeinde", modes, 1.0)
+    shares, without = outward.mode_shares(_shares(0.4, "outside"), "MB03", "gemeinde", modes, 1.0, 1)
     assert shares == {"g1": {"car": 60.0, "car_passenger": 10.0, "pt": 9.0, "bicycle": 10.0, "walk": 11.0,
-                             "other": 0.4}}
+                             "other": 0.4}} and without == []
     with pytest.raises(ValueError, match="other_mode_bound_pp"):
-        outward.mode_shares(_shares(1.5, "outside"), "MB03", "gemeinde", modes, 1.0)
+        outward.mode_shares(_shares(1.5, "outside"), "MB03", "gemeinde", modes, 1.0, 1)
     with pytest.raises(ValueError, match="neither shown modes"):
-        outward.mode_shares(_shares(0.0, "ride_pooling"), "MB03", "gemeinde", modes, 1.0)
+        outward.mode_shares(_shares(0.0, "ride_pooling"), "MB03", "gemeinde", modes, 1.0, 1)
+    # A zone without a share (no trips) is returned to be counted on the page; above the municipality level it raises.
+    gap = _shares(0.0, "outside")
+    gap.long.loc[gap.long["qualifier"] == "pt", "value"] = float("nan")
+    assert outward.mode_shares(gap, "MB03", "gemeinde", modes, 1.0, 1)[1] == ["g1"]
+    gap.long["zone_system"] = "regiostar7"
+    with pytest.raises(ValueError, match="no share of a shown mode"):
+        outward.mode_shares(gap, "MB03", "regiostar7", modes, 1.0, 1)
 
 
 def test_the_page_refuses_an_archive_the_indicator_stage_did_not_read(tmp_path):
@@ -165,3 +172,173 @@ def test_the_page_opens_from_a_folder_and_keeps_every_colour_in_the_tokens():
     fonts = sorted(path.name for path in (WEB / "fonts").iterdir())
     assert "OFL-Barlow.txt" in fonts and "OFL-Newsreader.txt" in fonts
     assert {face[3] for face in build_module.FONT_FACES} <= set(fonts)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Page data on the synthetic run of tests/atlas_fixture.py (three municipalities: A reliable, B low_sample, C no
+# residents) and one end-to-end build. Values are hand-chosen in the fixture.
+# ---------------------------------------------------------------------------------------------------------------
+
+from tests import atlas_fixture as fx  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def run(tmp_path_factory):
+    """Writes the synthetic run once and builds the page once (about two seconds: VG250, land use, archive)."""
+    root = tmp_path_factory.mktemp("atlas")
+    arguments = fx.write_run(root)
+    result = build_module.build(**arguments)
+    text_js = (arguments["out"] / "data" / "package.js").read_text(encoding="utf-8")
+    package = json.loads(text_js[len("window.ATLAS = "):].rstrip().rstrip(";"))
+    stage = inputs.StageTables(arguments["indicators_dir"])
+    gemeinden = [{"id": g, "kreis": g[:5]} for g in (fx.A, fx.B, fx.C)]
+    return {"root": root, "arguments": arguments, "result": result, "package": package, "stage": stage,
+            "gemeinden": gemeinden, "views": views.load(), "pages": {p["id"]: p for p in package["pages"]}}
+
+
+def test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance(run):
+    out = run["arguments"]["out"]
+    assert run["result"]["pages"] == ["region", "travel", "car", "day", "network", "form", "run", "counts"]
+    for name in ("index.html", "assets/atlas.js", "assets/atlas.css", "assets/fonts/OFL-Barlow.txt", "data/package.js",
+                 "data/region.csv", "data/counts_empty_tables.csv", "PROVENANCE.txt"):
+        assert (out / name).is_file(), name
+    provenance = (out / "PROVENANCE.txt").read_text(encoding="utf-8")
+    assert provenance.startswith(build_module.PROVENANCE_MARKER) and "NOT accepted as the status quo" in provenance
+    assert run["package"]["provenance"]["builder_commit"] == "unknown"  # no git repository around the fixture
+    assert "--font-display: 'Barlow'" in (out / "assets" / "atlas.css").read_text(encoding="utf-8")
+    assert run["package"]["settings"] == {"proximity_km": 1.0}
+    empty = pd.read_csv(out / "data" / "counts_empty_tables.csv")
+    assert set(zip(empty["path"], empty["state"])) == {("matsim_output/analysis/general/run_info.csv", "header_only"),
+                                                       ("simwrapper", "missing_folder")}
+
+
+def test_the_same_quantity_shows_the_same_number_on_every_page(run):
+    # Regression: MB03 car 52.46 % was rounded to 52.5 on the travel page and again to "53 %" by the script, while
+    # the car page showed 52. Python now rounds once, to what is shown.
+    pages = run["pages"]
+    assert pages["travel"]["shares"]["MB03"]["study_area"]["car"] == 52
+    assert pages["car"]["study"]["MB03:car"] == 52 and pages["car"]["headline"] == 52
+    assert pages["travel"]["shares"]["MB03"]["rs7"]["72"]["walk"] == 18
+    assert pages["run"]["convergence"]["modes"]["car"][-1] == 52.5  # modestats share, shown with one decimal
+    assert pages["run"]["convergence"]["score"][-1] == -1.23
+
+
+def test_only_municipalities_without_a_value_of_the_shown_indicator_are_hatched(run):
+    pages = run["pages"]
+    # US01 is a zone total: every municipality has it, so the density map hatches none (it hatched C and B before).
+    assert pages["region"]["map"]["no_value"] == {}
+    assert pages["car"]["maps"]["MB03:car"]["no_value"] == {fx.B: "low", fx.C: "none"}
+    assert pages["car"]["maps"]["MB03:car"]["no_value_counts"] == {"none": 1, "low": 1, "missing": 0}
+    assert pages["form"]["maps"]["US04"]["no_value"] == {}
+    assert pages["travel"]["no_value"]["MB03"] == {fx.B: "low", fx.C: "none"}
+    assert set(pages["travel"]["shares"]["MB03"]["gemeinde"]) == {fx.A}
+
+
+def test_region_page_scales_the_trip_count_and_sums_every_transit_mode(run):
+    stage, views_, gemeinden = run["stage"], run["views"], run["gemeinden"]
+    page, _ = outward.region_page(stage, views_, gemeinden, 2.0, None)
+    facts = {f["key"]: f["value"] for f in page["facts"]}
+    assert facts["region.fact_trips"] == 200000 and facts["region.fact_pt_vkm"] == 1500
+    assert facts["region.fact_municipalities"] == 3 and facts["region.fact_districts"] == 3
+    assert page["headline"] == 50020 and page["headline_key"] == "region.headline_unit_sampled"
+    assert run["pages"]["region"]["headline_key"] == "region.headline_unit"
+
+
+def test_day_page_profiles_circle_scale_and_the_hour_window(run):
+    page = run["pages"]["day"]
+    assert page["hours"] == list(range(0, 30)) and page["headline"] == 16
+    assert page["study"]["car"][7] == 12 and page["study"]["walk"][8] == 4 and page["study"]["other"][7] == 0
+    assert page["gemeinde"][fx.A]["car"][7] == 10 and page["gemeinde"][fx.B]["car"][7] == 2
+    assert page["radius_per_sqrt_trip"] == pytest.approx(run["views"]["day"]["max_circle_radius"] / 10 ** 0.5)
+    narrow = copy.deepcopy(run["views"])
+    narrow["day"]["last_hour"] = 7  # the 08:00 walk trips would fall off the chart
+    with pytest.raises(ValueError, match="outside the drawn hours"):
+        outward.day_page(run["stage"], narrow)
+
+
+def test_network_page_classes_links_counts_the_rest_and_checks_its_sums(run):
+    page = run["pages"]["network"]
+    car = {c["lo"]: c["n"] for c in page["layers"]["car"]}
+    assert car[2000] == 1 and car[40000] == 1 and sum(car.values()) == 2
+    assert page["counts"]["car"] == {"drawn": 2, "below": 1, "total": 3}
+    assert page["counts"]["truck"] == {"drawn": 1, "below": 2, "total": 3}
+    assert page["ts01"]["car"]["groups"]["motorway"] == 600 and page["ts01"]["car"]["groups"]["local"] == 400
+    assert page["day_end"] == "30:00:00" and page["other_classes"] == []
+    stage, links = run["stage"], _links(run)
+    projector = _projector()
+    broken = copy.copy(stage)
+    broken.long = stage.long.copy()
+    broken.long.loc[broken.long["qualifier"] == "car/residential", "value"] = 300.0
+    with pytest.raises(ValueError, match="road classes sum"):
+        outward.network_page(broken, run["views"], links, projector, 1.0, "30:00:00")
+    links.loc[0, "vol_truck"] = float("nan")
+    with pytest.raises(ValueError, match="have no vol_truck"):
+        outward.network_page(stage, run["views"], links, projector, 1.0, "30:00:00")
+
+
+def _links(run):
+    from braunschweig.indicators import archive_tables
+    return archive_tables.read_links(run["arguments"]["archive_dir"] / "matsim_output")
+
+
+def _projector():
+    from braunschweig.analysis.atlas import geometry
+    return geometry.Projector((600000, 5790000, 609000, 5793000), 1000.0, 2500.0, 1)
+
+
+def test_form_page_shows_exactly_the_municipalities_the_correlation_used(run):
+    page = run["pages"]["form"]
+    assert [r["id"] for r in page["relations"]] == run["views"]["relations"]
+    assert page["relations"][0]["n"] == 1 and page["relations"][0]["log_x"] is True
+    stage = copy.copy(run["stage"])
+    stage.relations = run["stage"].relations.copy()
+    stage.relations.loc[stage.relations["hypothesis_id"] == "H01", "n_municipalities"] = 2
+    with pytest.raises(ValueError, match="H01: 1 municipalities with both values"):
+        outward.form_page(stage, run["views"], run["gemeinden"])
+
+
+def test_travel_and_car_pages_take_every_value_from_the_long_table(run):
+    travel, car = run["pages"]["travel"], run["pages"]["car"]
+    assert travel["headline"] == 3.0 and travel["stats"]["MB02"]["rs7"] == {"72": 82, "77": 82}
+    assert travel["shares"]["MB04"]["study_area"]["other"] == 0  # outside 0.2 pp, below the bound, shown as 0
+    assert car["rs7"]["MB17"] == {"72": 17, "77": 17} and car["maps"]["MB17"]["values"] == {fx.A: 17}
+    assert len(car["series"]) == 12
+
+
+def test_modeller_pages_keep_the_roles_and_deviations_of_their_sources(run):
+    page = run["pages"]["run"]
+    comparisons = page["comparisons"]
+    assert {k: comparisons[k]["role"] for k in ("plan", "departures", "commute_km", "licence_pct", "employment_pct")} \
+        == {"plan": "fit", "departures": "fit", "commute_km": "fit", "licence_pct": "fit", "employment_pct": "partial"}
+    assert comparisons["commute_km"]["rows"] == [{"kreis": "03101", "model": 27.9, "reference": 19.1, "delta": 8.8}]
+    rate = next(r for r in comparisons["plan"]["rows"] if r["metric"] == "mobility_rate")
+    assert rate == {"metric": "mobility_rate", "share": True, "model": 84.6, "reference": 84.4, "delta": 0.2}
+    assert comparisons["departures"]["emd"] == 0.0066 and comparisons["commute_mode_empty"] is True
+    counts = run["pages"]["counts"]
+    assert (counts["passes"], counts["n"], counts["without_count"]) == (1, 1, ["Sued (2)"])
+    assert counts["health"]["missing_folders"] == ["simwrapper"] and counts["health"]["checked_tables"] >= 1
+    homes = next(r for r in counts["health"]["stage_counts"] if r["key"] == "pro.health.homes_plan")
+    assert homes["share_pct"] == 0.04
+    bad = run["arguments"]["archive_dir"] / "analysis" / "mid_validation" / "employment_vs_p9.csv"
+    original = bad.read_text(encoding="utf-8")
+    try:
+        bad.write_text(original + "99999,Elsewhere,1.0,1.0,0.0\n", encoding="utf-8")
+        from braunschweig.analysis.atlas import pro
+        with pytest.raises(ValueError, match="not districts of the study area"):
+            pro.comparisons(run["arguments"]["archive_dir"], run["views"])
+    finally:
+        bad.write_text(original, encoding="utf-8")
+
+
+def test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write(run, tmp_path):
+    strings = text.load()
+    with pytest.raises(ValueError, match="does not enumerate"):
+        build_module._check_texts(strings, "t('surprise.' + x)", run["package"], run["views"])
+    foreign = tmp_path / "foreign"
+    foreign.mkdir()
+    (foreign / "notes.txt").write_text("keep me", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="not a results page folder"):
+        build_module.build(**dict(run["arguments"], out=foreign, overwrite=True))
+    assert (foreign / "notes.txt").is_file()
+    with pytest.raises(ValueError, match="--video-poster needs --video"):
+        build_module.build(**dict(run["arguments"], out=tmp_path / "x", video_poster=tmp_path / "poster.png"))

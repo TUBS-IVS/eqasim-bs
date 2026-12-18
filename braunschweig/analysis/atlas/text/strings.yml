@@ -13,15 +13,20 @@
 "common.million": {de: "Mio.", en: "million"}
 "common.whole_area": {de: "Gebiet gesamt", en: "Whole area"}
 "common.hover_hint": {de: "Gemeinde auf der Karte zeigen oder anklicken", en: "Point at or click a municipality on the map"}
-"common.no_value": {de: "kein Wert ({n} Gemeinden: keine Einwohner im Modell oder zu kleine Stichprobe)", en: "no value ({n} municipalities: no residents in the model or too few sampled persons)"}
+"common.no_value": {de: "kein Wert:", en: "no value:"}
+"common.no_value_none": {de: "{n} ohne Einwohner im Modell", en: "{n} without residents in the model"}
+"common.no_value_low": {de: "{n} mit zu kleiner Stichprobe", en: "{n} with too few sampled persons"}
+"common.no_value_missing": {de: "{n} ohne Wert dieser Kennzahl", en: "{n} without a value of this figure"}
 "common.flag_none": {de: "keine Einwohner im Modell", en: "no residents in the model"}
 "common.flag_low": {de: "zu kleine Stichprobe", en: "too few sampled persons"}
+"common.flag_missing": {de: "kein Wert dieser Kennzahl", en: "no value of this figure"}
 "common.histogram_aria": {de: "Histogramm aller Gemeinden als Legende", en: "Histogram of all municipalities as the legend"}
 "basemap.harz": {de: "HARZ", en: "HARZ"}
 
 "kind.model": {de: "nur Modell", en: "model only"}
 "kind.fit": {de: "Kalibrierziel", en: "calibration target"}
 "kind.independent": {de: "unabhängige Validierung", en: "independent validation"}
+"kind.partial": {de: "teils unabhängig", en: "partly independent"}
 
 "page.region": {de: "Region", en: "Region"}
 "page.travel": {de: "Unterwegs", en: "Travel"}
@@ -73,7 +78,7 @@
 "ind.US04": {de: "Nutzungsmischung", en: "Land-use mix"}
 "ind.US06": {de: "Knotendichte des Straßennetzes", en: "Street node density"}
 "ind.US07": {de: "Einwohner nahe einer Haltestelle", en: "Residents near a stop"}
-"ind.US09:shop": {de: "Einwohner mit Laden im Umkreis von 1 km", en: "Residents with a shop within 1 km"}
+"ind.US09:shop": {de: "Einwohner mit Laden im Umkreis von {proximity_km} km", en: "Residents with a shop within {proximity_km} km"}
 "ind.US12": {de: "Arbeitsplätze in der Nähe", en: "Jobs nearby"}
 "ind.MB01": {de: "Wege je Person und Tag", en: "Trips per person and day"}
 "ind.MB02": {de: "unterwegs (Anteil der Einwohner)", en: "on the move (share of residents)"}
@@ -280,7 +285,7 @@
 "pro.run.departures_legend": {de: "durchgezogen: Modell · gestrichelt: SrV 2023"}
 "pro.caption.commute_km": {de: "Synthese-Pendeldistanzen gegen MiD 2023 P13. P13 ist im Datenregister zugleich Kalibrierziel und Validierungsreferenz, deshalb hier als Kalibrierziel gekennzeichnet."}
 "pro.caption.licence_pct": {de: "Die Synthese gleicht den Führerscheinbesitz an genau diese Tabelle an: Übereinstimmung ist Konvergenz, keine Validierung."}
-"pro.caption.employment_pct": {de: "Die Erwerbstätigkeit ist an den Zensus 2022 gebunden; MiD P9 ist eine unabhängige Gegenprobe mit Stichprobenrauschen und abweichender Definition."}
+"pro.caption.employment_pct": {de: "Die Synthese steuert die Erwerbstätigkeit je Kreis auf ein gemischtes Ziel aus MiD P9 und SrV (kreis_attribute_control); die Populationsvalidierung führt den Vergleich deshalb als teils unabhängig, so auch hier. Dazu kommen Stichprobenrauschen und eine abweichende Definition."}
 "pro.run.gaps_title": {de: "Lücken (kein festgeschriebener Vergleich)"}
 "pro.run.gap_modal_split": {de: "Gesamt-Verkehrsmittelwahl: keine festgeschriebene Referenz (SrV oder MiD); bis dahin nur Modellwerte. Die Verkehrsmittelwahl ist nicht an eine beobachtete Aufteilung kalibriert (#23)."}
 "pro.run.gap_commute_mode": {de: "Pendelverkehrsmittel gegen MiD P12_1: auf diesem Archiv leer (Analyse ohne --sim-cache gelaufen); Neulauf von run_mid_validation steht aus."}
@@ -314,7 +319,7 @@
 "pro.counts.stuck_label": {de: "Steckengebliebene Agenten (Analyse des Archivs)"}
 "pro.counts.stuck": {de: "stecken"}
 "pro.counts.empty_label": {de: "{n} leere Tabellen (nur Kopfzeile) von {checked} geprüften"}
-"pro.counts.missing_folder": {de: "Ordner fehlt"}
+"pro.counts.missing_folders": {de: "Fehlende Ordner (nicht geprüft): {names}"}
 "pro.counts.more": {de: "und {n} weitere (vollständige Liste in data/counts_empty_tables.csv)"}
 "pro.counts.suite": {de: "Analysesuite: {ran} gelaufen, {failed} fehlgeschlagen; übersprungen: {skipped}"}
 "pro.counts.population_label": {de: "Bevölkerungsanpassung an die Steuergrößen"}
