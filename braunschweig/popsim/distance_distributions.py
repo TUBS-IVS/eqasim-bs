@@ -75,6 +75,7 @@ Activity purposes:
 
 from __future__ import annotations
 
+import copy
 import logging
 
 import numpy as np
@@ -104,6 +105,9 @@ from braunschweig import constants as _constants
 from braunschweig.popsim import diary_facts as _diary_facts
 from braunschweig.popsim import escort_pairing as _escort_pairing
 from braunschweig.popsim import time_imputation as _time_imputation
+# The implied speed reference every layer carries (issue #818); shared with the secondary location
+# stage's count, which reads it. A leaf module (numpy, pandas, braunschweig.constants only).
+from braunschweig.popsim import speed_fit as _speed_fit
 from braunschweig.popsim import trips as _trips
 from braunschweig.popsim.trips import (
     DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
@@ -116,6 +120,7 @@ from braunschweig.popsim.stage.config_keys import (
     DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
     DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MODES,
     KEY_ESCORT_PASSIVE_EDUCATION,
+    KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT,
 )
 
 logger = logging.getLogger(__name__)
@@ -156,6 +161,7 @@ _HELPER_MODULES = (
     _escort_pairing,
     _constants,
     _default_distance_distributions,
+    _speed_fit,
 )
 # Imported LAZILY inside run()/configure()/execute() (to avoid an unconditional import cost
 # when the shop/leisure/other subtype splits are off, and -- for config_keys -- a heavy
@@ -356,7 +362,7 @@ def _build_mode_distributions(df: pd.DataFrame) -> dict:
     return distributions
 
 
-def _build_leisure_unspecified_layer(df: pd.DataFrame) -> dict | None:
+def _build_leisure_unspecified_layer(df: pd.DataFrame, layer_legs: dict | None = None) -> dict | None:
     """Per-mode distributions of the W_ZWECK-10 leisure legs, or None when empty.
 
     The fifth leisure subtype (issue #373, ADR-0115). Unlike the four W_ZWD
@@ -371,6 +377,10 @@ def _build_leisure_unspecified_layer(df: pd.DataFrame) -> dict | None:
         The already-prepared, primary-only-filtered frame of Step 5 (columns
         ``mode``, ``travel_time``, ``distance``, ``weight``,
         ``following_purpose``, plus the raw ``W_ZWECK``).
+    layer_legs:
+        Optional dict of ``run()``: when the layer is built, the legs it is built
+        from are stored in it under the layer name (the class refinement of
+        issue #818 needs them). Not changed when the layer is not built.
 
     Returns
     -------
@@ -420,6 +430,8 @@ def _build_leisure_unspecified_layer(df: pd.DataFrame) -> dict | None:
             "[popsim.distance_distributions] leisure subtype %s: 0 legs -- is "
             "w_zweck_10_as_leisure on? The layer is not built.", LEISURE_UNSPECIFIED_GROUP)
         return None
+    if layer_legs is not None:
+        layer_legs[LEISURE_UNSPECIFIED_GROUP] = unspecified_df
     return _build_mode_distributions(unspecified_df)
 
 
@@ -454,15 +466,56 @@ def _require_loop_modes_kept(group_name: str, mode_counts: dict) -> None:
             "and mode columns of the MiD table.")
 
 
+def _metres_against_pooled(legs: pd.DataFrame, pooled_legs: pd.DataFrame, bounds: np.ndarray) -> pd.DataFrame:
+    """Each leg of ``legs`` with its weighted metres and the metres the pooled layer gives it in its band.
+
+    ``bounds`` are the pooled layer's travel-time classes (upper bounds in s, the last inf); a leg's
+    band is ``np.searchsorted(bounds, travel_time)``, the class the sampler picks for it
+    (``distance_sampling._leg_layer`` counts the bounds below the travel time). ``pooled_legs`` are
+    the legs the pooled layer was built from. Returns one row per leg of ``legs``, in their order:
+    ``band``, ``weight``, ``metres`` (weight x distance) and ``pooled_metres`` (weight x the
+    W_GEW-weighted mean distance of ``pooled_legs`` in that band; NaN where it has no leg there).
+
+    The ratio of the two sums over a group of legs is their distance level relative to the pooled
+    layer with the travel times held fixed: the region factors (ADR-0260) and the class factors of
+    the class refinement (issue #818) are both that ratio.
+    """
+    def weighted_by_band(frame):
+        band = np.searchsorted(bounds, frame["travel_time"].to_numpy())
+        return pd.DataFrame({"band": band, "weight": frame["weight"].to_numpy(),
+                             "metres": (frame["weight"] * frame["distance"]).to_numpy()})
+
+    pooled = weighted_by_band(pooled_legs).groupby("band").sum()
+    rows = weighted_by_band(legs)
+    rows["pooled_metres"] = rows["weight"] * rows["band"].map(pooled["metres"] / pooled["weight"])
+    return rows
+
+
+def _purpose_of_layer(layer_name: str, purposes) -> str:
+    """The purpose a distance layer belongs to: the purpose of that name, or the one it starts with plus ``_``.
+
+    ``shop_daily`` belongs to ``shop``, ``other_escort`` to ``other``, ``leisure`` to itself.
+    ``purposes`` are the ``following_purpose`` values of the prepared legs, tried in their order.
+    Raises ``ValueError`` for a layer that belongs to none of them.
+    """
+    for purpose in purposes:
+        if layer_name == purpose or layer_name.startswith(purpose + "_"):
+            return purpose
+    raise ValueError(
+        f"[popsim.distance_distributions] the distance layer {layer_name!r} belongs to none of the purposes "
+        f"{sorted(purposes)} (its name is no purpose and starts with no purpose plus '_').")
+
+
 def _region_factors_by_layer(df: pd.DataFrame, layers: dict, *, modes, min_legs: int) -> tuple:
     """Distance level of each home region type relative to the pooled layer (ADR-0260).
 
     The factor of a (purpose, mode, RegioStaR-7) cell is the W_GEW-weighted distance of its legs
-    divided by the distance the pooled layer gives the same legs in their own travel-time bands,
-    so a region whose legs merely last longer gets no factor. ``layers`` holds the purpose layers
-    built from ``df``. Returns ``(factors, counts)``: ``factors[purpose][mode]`` maps the region
-    type to its factor, for ``modes`` and cells of at least ``min_legs`` legs only;
-    ``counts[purpose][mode]`` gives every cell's legs and factor (None = pooled layer kept).
+    divided by the distance the pooled layer gives the same legs in their own travel-time bands
+    (``_metres_against_pooled``), so a region whose legs merely last longer gets no factor.
+    ``layers`` holds the purpose layers built from ``df``. Returns ``(factors, counts)``:
+    ``factors[purpose][mode]`` maps the region type to its factor, for ``modes`` and cells of at
+    least ``min_legs`` legs only; ``counts[purpose][mode]`` gives every cell's legs and factor
+    (None = pooled layer kept).
     """
     factors, counts = {}, {}
     absent_modes = sorted(set(modes) - set(df["mode"].unique()))
@@ -475,17 +528,8 @@ def _region_factors_by_layer(df: pd.DataFrame, layers: dict, *, modes, min_legs:
     logger.info("[popsim.distance_distributions] MiD legs without a home region type: %d/%d (%.2f%%)",
                 len(scaled) - len(known), len(scaled), 100.0 * (1.0 - len(known) / len(scaled)))
     for (purpose, mode), legs in known.groupby(["following_purpose", "mode"]):
-        bounds = layers[purpose][mode]["bounds"]
         everyone = df[(df["following_purpose"] == purpose) & (df["mode"] == mode)]
-
-        def weighted_by_band(frame):
-            band = np.searchsorted(bounds, frame["travel_time"].to_numpy())
-            return pd.DataFrame({"band": band, "weight": frame["weight"].to_numpy(),
-                                 "metres": (frame["weight"] * frame["distance"]).to_numpy()})
-
-        pooled = weighted_by_band(everyone).groupby("band").sum()
-        cell = weighted_by_band(legs)
-        cell["pooled_metres"] = cell["weight"] * cell["band"].map(pooled["metres"] / pooled["weight"])
+        cell = _metres_against_pooled(legs, everyone, layers[purpose][mode]["bounds"])
         cell["region_type"] = legs[REGION_TYPE_COLUMN].to_numpy().astype(int)
         sums = cell.groupby("region_type").agg(
             legs=("weight", "size"), metres=("metres", "sum"), pooled_metres=("pooled_metres", "sum"))
@@ -509,7 +553,7 @@ def _attach_region_factors(out: dict, df: pd.DataFrame, *, modes, min_legs: int,
     purposes = list(df["following_purpose"].unique())
     factors, counts = _region_factors_by_layer(df, out, modes=modes, min_legs=min_legs)
     for layer_name, layer in out.items():
-        purpose = next(p for p in purposes if layer_name == p or layer_name.startswith(p + "_"))
+        purpose = _purpose_of_layer(layer_name, purposes)
         for mode, by_region in factors.get(purpose, {}).items():
             if mode in layer:
                 layer[mode]["region_factors"] = dict(by_region)
@@ -527,6 +571,286 @@ def _attach_region_factors(out: dict, df: pd.DataFrame, *, modes, min_legs: int,
         "%d below %d legs keep the pooled layer", sorted(modes), estimated, len(cells),
         100.0 * estimated / len(cells), len(cells) - estimated, min_legs)
     return counts
+
+
+#: Counts of one mode's own classes in the class refinement (issue #818): every class is either
+#: ``refined`` (cut into ``sub_classes`` pieces) or kept for exactly one reason.
+CLASS_REFINEMENT_COUNT_KEYS = ("classes", "refined", "kept_no_inner_bound", "kept_empty_parent_band",
+                               "kept_no_factor", "sub_classes")
+
+
+def _empty_distance_bound() -> dict:
+    """The distance-bound counts of one mode before any refined piece (issue #818, see ``_refine_mode_classes``)."""
+    return {"bounded_values": 0, "refined_values": 0, "bounded_weight": 0.0, "refined_weight": 0.0,
+            "bounded_weight_share": None, "class_mean_shortfall": {}}
+
+
+def _refine_mode_classes(own: dict, parent: dict, own_legs: pd.DataFrame, parent_legs: pd.DataFrame,
+                         max_distance_m: float | None = None) -> tuple:
+    """One mode of a subtype layer in the travel-time classes of its purpose layer (issue #818).
+
+    ``own`` and ``parent`` are the mode entries (``bounds``, ``distributions``) of a subtype layer and
+    of its purpose layer; ``own_legs`` and ``parent_legs`` are the legs of this mode each was built
+    from (``travel_time`` s, ``distance`` m, ``weight``). A leg belongs to the class
+    ``np.searchsorted(bounds, travel_time)``, the class the sampler picks.
+
+    An own class ``(lo, hi]`` that holds a purpose bound strictly inside is cut at those bounds and
+    at ``hi``. The piece ending at ``b`` draws from the purpose band that holds ``b``
+    (``np.searchsorted(parent bounds, b)``): that band's ``values`` times the class factor, its
+    ``weights`` and ``cdf`` copied. The class factor is the ratio of ``_metres_against_pooled`` over
+    the own legs of the class: their weighted metres over the metres the purpose bands give them.
+    A leg of the class falls in the piece whose purpose band holds it, so the own legs of every class
+    keep their mean distance (the MiD level of each own class), while the shape inside the class is
+    the purpose layer's, scaled.
+
+    ``max_distance_m`` (straight-line metres) is the bound ``run()`` drops every MiD leg beyond
+    (Step 4b, eqasim-bs#442), so no layer holds a value above it. A scaled value obeys the rule the
+    sampler applies to every scaled draw (``distance_sampling._desired_distance_m``):
+    ``min(value x factor, max(value, max_distance_m))`` -- scaling lengthens a value at most up to the
+    bound and never cuts a value that lies above it already. Where the bound bites, the own legs of
+    the class draw less than their mean distance: the mean is then kept exactly only for the classes
+    without a bounded value, and the relative shortfall of every other class is reported. ``None``
+    applies no bound (the plain product).
+
+    A class stays as it is (its arrays copied) when no purpose bound lies strictly inside it, when a
+    purpose band one of its pieces needs has no leg with a weight, or when its factor is not a
+    finite number above 0; each case is counted (``CLASS_REFINEMENT_COUNT_KEYS``).
+
+    Returns ``(entry, counts)``: a new mode entry with new arrays (``own`` is not changed; every key
+    other than ``bounds`` and ``distributions`` is carried over as a copy) and the counts. With a
+    bound, ``counts["distance_bound"]`` adds, over the refined pieces: ``bounded_values`` and
+    ``refined_values`` (cell values), ``bounded_weight`` and ``refined_weight`` (their weights),
+    ``bounded_weight_share`` (None without a refined piece) and ``class_mean_shortfall`` (own class
+    index as text -> ``1 - mean draw of its own legs / their mean distance``, for the classes with a
+    bounded value only).
+    """
+    own_bounds = np.asarray(own["bounds"], dtype=float)
+    parent_bounds = np.asarray(parent["bounds"], dtype=float)
+    if not (own_bounds[-1] == np.inf and parent_bounds[-1] == np.inf):
+        raise ValueError(
+            "[popsim.distance_distributions] class refinement needs travel-time classes that end at inf "
+            f"(calculate_bounds), got own {own_bounds.tolist()} and purpose {parent_bounds.tolist()}.")
+    if max_distance_m is not None and not max_distance_m > 0.0:
+        raise ValueError(
+            f"[popsim.distance_distributions] class refinement: max_distance_m must be > 0 m, got {max_distance_m!r}.")
+
+    def band_has_weight(band):
+        cell = parent["distributions"][band]
+        return len(cell["values"]) > 0 and float(np.sum(cell["weights"])) > 0.0
+
+    counts = dict.fromkeys(CLASS_REFINEMENT_COUNT_KEYS, 0)
+    bound_counts = None if max_distance_m is None else _empty_distance_bound()
+    own_class_of_leg = np.searchsorted(own_bounds, own_legs["travel_time"].to_numpy())
+    bounds, cells = [], []
+    lower = -np.inf
+    for k, (upper, cell) in enumerate(zip(own_bounds, own["distributions"])):
+        counts["classes"] += 1
+        ends = [*parent_bounds[(parent_bounds > lower) & (parent_bounds < upper)], upper]
+        bands = [int(np.searchsorted(parent_bounds, end)) for end in ends]
+        factor = None
+        if len(ends) == 1:
+            reason = "kept_no_inner_bound"
+        elif not all(band_has_weight(band) for band in bands):
+            reason = "kept_empty_parent_band"
+        else:
+            rows = _metres_against_pooled(own_legs[own_class_of_leg == k], parent_legs, parent_bounds)
+            # skipna=False: a leg in a band without pooled legs must void the factor, not drop out of it.
+            metres = float(rows["metres"].sum(skipna=False))
+            pooled_metres = float(rows["pooled_metres"].sum(skipna=False))
+            factor = metres / pooled_metres if pooled_metres > 0.0 else np.nan
+            reason = None if np.isfinite(factor) and factor > 0.0 else "kept_no_factor"
+        lower = upper
+        if reason is not None:
+            counts[reason] += 1
+            bounds.append(upper)
+            cells.append({key: np.array(value, copy=True) for key, value in cell.items()})
+            continue
+        counts["refined"] += 1
+        counts["sub_classes"] += len(ends)
+        piece_mean_m, class_bounded = {}, False
+        for end, band in zip(ends, bands):
+            source = parent["distributions"][band]
+            values = source["values"] * factor
+            if bound_counts is not None:
+                ceiling = np.maximum(source["values"], max_distance_m)
+                bounded = values > ceiling
+                values = np.minimum(values, ceiling)
+                weights = source["weights"]
+                bound_counts["bounded_values"] += int(np.count_nonzero(bounded))
+                bound_counts["refined_values"] += int(len(values))
+                bound_counts["bounded_weight"] += float(np.sum(weights[bounded]))
+                bound_counts["refined_weight"] += float(np.sum(weights))
+                class_bounded = class_bounded or bool(bounded.any())
+                piece_mean_m[band] = float(np.sum(values * weights) / np.sum(weights))
+            bounds.append(end)
+            cells.append({"cdf": source["cdf"].copy(), "values": values, "weights": source["weights"].copy()})
+        if class_bounded:
+            # The own legs of the class draw the mean of the piece their purpose band ends in.
+            drawn_metres = float((rows["weight"] * rows["band"].map(piece_mean_m)).sum(skipna=False))
+            bound_counts["class_mean_shortfall"][str(k)] = 1.0 - drawn_metres / metres
+
+    if bound_counts is not None:
+        bound_counts["bounded_weight_share"] = (bound_counts["bounded_weight"] / bound_counts["refined_weight"]
+                                                if bound_counts["refined_weight"] > 0.0 else None)
+        counts["distance_bound"] = bound_counts
+    entry = {key: copy.deepcopy(value) for key, value in own.items() if key not in ("bounds", "distributions")}
+    entry["bounds"] = np.asarray(bounds, dtype=float)
+    entry["distributions"] = cells
+    return entry, counts
+
+
+def _refine_subtype_layers(out: dict, layer_legs: dict, df: pd.DataFrame,
+                           max_distance_m: float | None = None) -> tuple:
+    """Every subtype layer of ``out`` in the travel-time classes of its purpose layer (issue #818).
+
+    ``out`` maps a layer name to ``{mode: entry}``; ``layer_legs`` maps a subtype layer to the legs it
+    was built from; ``df`` is the prepared frame the purpose layers were built from (its
+    ``following_purpose`` values name them). A layer is refined mode by mode
+    (``_refine_mode_classes``, every mode under the same ``max_distance_m``, with or without region
+    factors) when it has a legs frame and its purpose (``_purpose_of_layer``) is another layer. A
+    mode the purpose layer lacks keeps its classes, counted as ``kept_mode_missing_in_purpose``.
+    ``out`` is not changed.
+
+    Returns ``(layers, counts)``: a new dict, in the key order of ``out``, with the refined layers
+    and every other layer as it was; ``counts`` holds the totals of ``CLASS_REFINEMENT_COUNT_KEYS``
+    and ``kept_mode_missing_in_purpose`` (classes), ``by_layer`` (the same counts per layer and
+    mode) and ``untouched_layers`` (layer -> ``"purpose_layer"`` or ``"no_legs_frame"``). With a
+    bound, every mode carries its ``distance_bound`` counts and ``counts["distance_bound"]`` sums
+    them: ``max_distance_m``, ``bounded_values``, ``refined_values``, ``bounded_weight``,
+    ``refined_weight``, ``bounded_weight_share``, ``layer_modes_bounded`` and
+    ``max_class_mean_shortfall`` (None when no class is bounded).
+    """
+    purposes = list(df["following_purpose"].unique())
+    count_keys = CLASS_REFINEMENT_COUNT_KEYS + ("kept_mode_missing_in_purpose",)
+    layers = dict(out)
+    by_layer, untouched = {}, {}
+    for layer_name in sorted(out):
+        purpose = _purpose_of_layer(layer_name, purposes)
+        if purpose == layer_name:
+            untouched[layer_name] = "purpose_layer"
+            continue
+        if layer_name not in layer_legs:
+            untouched[layer_name] = "no_legs_frame"
+            continue
+        if purpose not in out:
+            raise ValueError(
+                f"[popsim.distance_distributions] class refinement: the subtype layer {layer_name!r} has no "
+                f"purpose layer {purpose!r} (layers: {sorted(out)}).")
+        legs = layer_legs[layer_name]
+        parent_layer = out[purpose]
+        refined_layer, by_mode = {}, {}
+        for mode, entry in out[layer_name].items():
+            if mode not in parent_layer:
+                refined_layer[mode] = entry
+                n_classes = len(entry["bounds"])
+                by_mode[mode] = {**dict.fromkeys(CLASS_REFINEMENT_COUNT_KEYS, 0), "classes": n_classes,
+                                 "kept_mode_missing_in_purpose": n_classes}
+                if max_distance_m is not None:
+                    by_mode[mode]["distance_bound"] = _empty_distance_bound()
+                continue
+            refined_layer[mode], mode_counts = _refine_mode_classes(
+                entry, parent_layer[mode], legs[legs["mode"] == mode],
+                df[(df["following_purpose"] == purpose) & (df["mode"] == mode)], max_distance_m=max_distance_m)
+            by_mode[mode] = {**mode_counts, "kept_mode_missing_in_purpose": 0}
+        layers[layer_name] = refined_layer
+        by_layer[layer_name] = by_mode
+    totals = {key: sum(cell[key] for modes in by_layer.values() for cell in modes.values()) for key in count_keys}
+    result = {**totals, "by_layer": by_layer, "untouched_layers": untouched}
+    if max_distance_m is not None:
+        blocks = [cell["distance_bound"] for modes in by_layer.values() for cell in modes.values()]
+        bounded_weight = sum(block["bounded_weight"] for block in blocks)
+        refined_weight = sum(block["refined_weight"] for block in blocks)
+        shortfalls = [value for block in blocks for value in block["class_mean_shortfall"].values()]
+        result["distance_bound"] = {
+            "max_distance_m": float(max_distance_m),
+            "bounded_values": sum(block["bounded_values"] for block in blocks),
+            "refined_values": sum(block["refined_values"] for block in blocks),
+            "bounded_weight": bounded_weight, "refined_weight": refined_weight,
+            "bounded_weight_share": bounded_weight / refined_weight if refined_weight > 0.0 else None,
+            "layer_modes_bounded": sum(block["bounded_values"] > 0 for block in blocks),
+            "max_class_mean_shortfall": max(shortfalls) if shortfalls else None}
+    return layers, result
+
+
+def _log_class_refinement(counts: dict) -> None:
+    """Log the refined share of the subtype classes and every reason a class kept its bounds (issue #818).
+
+    WARNING when no class was cut, when a class was kept for an empty purpose band, a missing factor or a
+    mode the purpose layer lacks (each means legs of a subtype are missing in its purpose layer), and when a
+    subtype layer had no legs frame (a subtype built without passing its legs to the refinement).
+    """
+    classes, refined = counts["classes"], counts["refined"]
+    logger.info(
+        "[popsim.distance_distributions] class refinement: %d/%d subtype classes (%.1f%%) cut at the bounds of "
+        "their purpose layer into %d classes; kept: %d without a purpose bound inside, %d with a purpose band "
+        "without legs, %d without a finite positive factor, %d of a mode the purpose layer lacks",
+        refined, classes, 100.0 * refined / classes if classes else 0.0, counts["sub_classes"],
+        counts["kept_no_inner_bound"], counts["kept_empty_parent_band"], counts["kept_no_factor"],
+        counts["kept_mode_missing_in_purpose"])
+    if not refined:
+        logger.warning(
+            "[popsim.distance_distributions] %s is on, but none of the %d subtype classes was cut: every subtype "
+            "layer keeps its own classes (see the kept counts above for the reasons).",
+            KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT, classes)
+    if (counts["kept_empty_parent_band"] or counts["kept_no_factor"]
+            or counts["kept_mode_missing_in_purpose"]):
+        logger.warning(
+            "[popsim.distance_distributions] class refinement: %d class(es) with a purpose band without legs, %d "
+            "without a finite positive factor and %d of a mode the purpose layer lacks kept their own bounds; "
+            "each means legs of a subtype are missing in its purpose layer.",
+            counts["kept_empty_parent_band"], counts["kept_no_factor"], counts["kept_mode_missing_in_purpose"])
+    without_legs = sorted(name for name, reason in counts["untouched_layers"].items() if reason == "no_legs_frame")
+    if without_legs:
+        logger.warning(
+            "[popsim.distance_distributions] class refinement: subtype layer(s) %s have no legs frame and keep "
+            "their own classes.", without_legs)
+
+
+def _log_class_refinement_distance_bound(bound: dict) -> None:
+    """Log how often the distance bound capped a scaled value of the refined pieces (issue #818), as a rate.
+
+    ``bound`` is ``counts["distance_bound"]`` of ``_refine_subtype_layers``.
+    """
+    share = bound["bounded_weight_share"]
+    shortfall = bound["max_class_mean_shortfall"]
+    logger.info(
+        "[popsim.distance_distributions] class refinement bounded at %.0f m: %d of %d refined cell values "
+        "(%s of the refined weight) in %d layer-mode(s); largest shortfall of an own class mean: %s",
+        bound["max_distance_m"], bound["bounded_values"], bound["refined_values"],
+        "n/a" if share is None else f"{100.0 * share:.2f} %", bound["layer_modes_bounded"],
+        "none" if shortfall is None else f"{100.0 * shortfall:.2f} %")
+
+
+def _implied_speed_reference(df: pd.DataFrame) -> dict:
+    """Weighted 95 % / 99 % implied speed per mode and travel-time band of the prepared legs (issue #818).
+
+    ``df`` is the prepared, filtered frame every layer is built from (Step 6). The rule lives in
+    ``braunschweig.popsim.speed_fit``, next to the count the secondary location stage takes against
+    it, so both use one band definition and one speed formula. Logs, per mode, the 99 % speed of every
+    band and the bands without one (fewer rated legs than ``SPEED_FIT_MIN_REFERENCE_LEGS``).
+    """
+    reference = _speed_fit.speed_reference(df)
+    for mode, entry in reference.items():
+        bands = "; ".join(
+            f"{_speed_fit.band_label(band)}: {'n/a' if p99 is None else f'{p99:.1f}'} ({n:,} legs)"
+            for band, (p99, n) in enumerate(zip(entry["p99_kmh"], entry["n_legs"])))
+        missing = sum(p99 is None for p99 in entry["p99_kmh"])
+        logger.info(
+            "[popsim.distance_distributions] implied speed reference [%s], 99 %% speed km/h by travel-time band: "
+            "%s; %d of %d bands below %d rated legs have none", mode, bands, missing, len(entry["p99_kmh"]),
+            _speed_fit.SPEED_FIT_MIN_REFERENCE_LEGS)
+    return reference
+
+
+def _attach_implied_speed_reference(layers_by_name: dict, reference: dict) -> None:
+    """Give every mode entry of every layer its mode's reference (a copy) under ``implied_speed_reference``.
+
+    ``layers_by_name`` maps a layer name to ``{mode: entry}``; the mode-keyed legacy result is passed as
+    one layer. Only a key is added: ``bounds`` and ``distributions`` are not touched.
+    """
+    for modes in layers_by_name.values():
+        for mode, entry in modes.items():
+            entry[_speed_fit.SPEED_FIT_REFERENCE_KEY] = copy.deepcopy(reference[mode])
 
 
 def _drop_trips_beyond_distance(df: pd.DataFrame, max_distance_m: float) -> pd.DataFrame:
@@ -583,6 +907,7 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         region_factors: bool = False,
         region_factor_modes=DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MODES,
         region_factor_min_legs: int = DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
+        class_refinement: bool = False,
         report: dict | None = None) -> dict:
     """Build secondary distance distributions from the MiD 2023 Wege survey.
 
@@ -770,9 +1095,27 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
     region_factor_modes, region_factor_min_legs:
         The scaled modes and the minimum number of MiD legs (> 0) of a cell; inert unless
         ``region_factors`` is True.
+    class_refinement:
+        When True (issue #818), every subtype layer (``shop_daily``, ``shop_non_daily``, the
+        leisure groups, ``leisure_unspecified``, ``other_escort``, the errand groups) takes the
+        finer travel-time classes of its purpose layer, class by class, and keeps the mean
+        distance of every own class for its own legs through one factor per class
+        (``_refine_mode_classes``; Step 9b). A scaled value is bounded by ``max_distance_m``
+        the way the sampler bounds a scaled draw (lengthened at most up to it, never cut
+        below its own value), so a class with a bounded value keeps slightly less than its
+        mean; the counts and every class's shortfall go to the report. The purpose layers,
+        the legacy layer and the escort layer are not refined; a class that cannot be refined
+        keeps its bounds and is counted with its reason. Runs before the region factors, so a
+        refined layer carries its purpose's factors as before. Requires ``by_purpose``.
+        Default False keeps the output byte-identical.
     report:
-        Optional dict this call fills with ``region_factors`` (legs and factor per cell) when
-        they are estimated, and with the counts of the loop-free layers, the content of
+        Optional dict this call fills, always, with ``implied_speed_reference`` (issue #818: per
+        mode, the weighted 95 % and 99 % implied speed and the rated legs of each travel-time band,
+        ``braunschweig.popsim.speed_fit.speed_reference``; the same dict every layer's mode entry
+        carries under that key), with ``class_refinement`` (the counts of
+        ``_refine_subtype_layers``) when the classes are refined, with ``region_factors`` (legs
+        and factor per cell) when they are estimated, and with the counts of the loop-free
+        layers, the content of
         the stage report ``distance_distributions_report.json`` (written by ``execute()``):
         ``leisure_subtype_legs_left_out`` (per loop mode, the leisure legs before the filter,
         left out and kept; ``purpose_subtype.drop_loop_legs``) and
@@ -789,6 +1132,8 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         When ``by_purpose=True``: ``{purpose: {mode: {"bounds",
         "distributions"}}}`` — one inner dict per purpose present in the
         filtered frame.
+        In both, every mode entry also carries ``implied_speed_reference`` (issue #818), which
+        the samplers do not read.
     """
     # Guard against invalid flag combination: shop_daily_split only takes
     # effect inside the by_purpose branch, so using it without by_purpose
@@ -820,6 +1165,10 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         if REGION_TYPE_COLUMN not in mid_wege.columns:
             raise ValueError(
                 f"[popsim.distance_distributions] region_factors=True needs the MiD column {REGION_TYPE_COLUMN}.")
+    if class_refinement and not by_purpose:
+        raise ValueError(
+            "[popsim.distance_distributions] class_refinement=True requires by_purpose=True "
+            "(the subtype layers and the purpose layers whose classes they take exist only there).")
 
     missing = [c for c in REQUIRED_COLUMNS if c not in mid_wege.columns]
     if missing:
@@ -1015,15 +1364,29 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
             "[popsim.distance_distributions] no leg survives the donor-pool filters "
             f"({n_before_pool} before); the distance distributions would be empty.")
 
+    # --- Step 5c: the implied speed reference (issue #818). --------------------
+    # From the same prepared legs every layer below is built from, once, so every layer of a mode
+    # carries the same reference. Always computed: it adds a key to each mode entry and changes
+    # nothing the sampler reads.
+    speed_reference = _implied_speed_reference(df)
+    if report is not None:
+        report["implied_speed_reference"] = speed_reference
+
     # --- Step 6: build per-mode (or per-purpose × mode) distributions. ------
     if not by_purpose:
         # Legacy path: build over the whole filtered frame.
         # _build_mode_distributions replicates the exact Step-6 logic that was
-        # inlined here before the refactor; by_purpose=False is byte-identical.
-        return _build_mode_distributions(df)
+        # inlined here before the refactor; by_purpose=False is byte-identical
+        # in bounds, values, weights and cdf (only the reference key is added).
+        legacy = _build_mode_distributions(df)
+        _attach_implied_speed_reference({"": legacy}, speed_reference)
+        return legacy
 
     # Purpose layer: split by following_purpose, then build per-mode within each.
     out = {}
+    # The legs each subtype layer below is built from, by layer name: the class refinement
+    # (Step 9b) weighs a subtype's own legs against its purpose layer. References only.
+    layer_legs = {}
     for purpose in df["following_purpose"].unique():
         pdf = df[df["following_purpose"] == purpose]
         if len(pdf) == 0:
@@ -1057,8 +1420,10 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
             nondaily_df = shop_df[shop_df["W_ZWD"].isin(SHOP_NONDAILY_W_ZWD)]
             if len(daily_df):
                 out["shop_daily"] = _build_mode_distributions(daily_df)
+                layer_legs["shop_daily"] = daily_df
             if len(nondaily_df):
                 out["shop_non_daily"] = _build_mode_distributions(nondaily_df)
+                layer_legs["shop_non_daily"] = nondaily_df
             logger.info(
                 "[popsim.distance_distributions] shop split: "
                 "daily=%d legs, non_daily=%d legs",
@@ -1117,6 +1482,7 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
                         _require_loop_modes_kept(group_name, layer_counts[group_name])
                 if len(group_df):
                     out[group_name] = _build_mode_distributions(group_df)
+                    layer_legs[group_name] = group_df
             if leisure_estimates_without_loops and report is not None:
                 report["leisure_subtype_legs_left_out"] = left_out
                 report["leisure_subtype_layer_legs"] = layer_counts
@@ -1134,7 +1500,7 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         if leisure_unspecified_subtype:
             from braunschweig.popsim.purpose_subtype import LEISURE_UNSPECIFIED_GROUP
 
-            unspecified_distributions = _build_leisure_unspecified_layer(df)
+            unspecified_distributions = _build_leisure_unspecified_layer(df, layer_legs=layer_legs)
             if unspecified_distributions is not None:
                 out[LEISURE_UNSPECIFIED_GROUP] = unspecified_distributions
 
@@ -1172,6 +1538,7 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
             )
             if len(escort_df):
                 out["other_escort"] = _build_mode_distributions(escort_df)
+                layer_legs["other_escort"] = escort_df
 
             if "W_ZWD" not in df.columns:
                 logger.warning(
@@ -1195,6 +1562,25 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
                     )
                     if len(group_df):
                         out[group_name] = _build_mode_distributions(group_df)
+                        layer_legs[group_name] = group_df
+
+    # --- Step 9b: subtype layers in the classes of their purpose layer (issue #818). ---
+    # A small subtype layer has few, wide travel-time classes (200 legs each); its purpose layer,
+    # built from the same legs and more, is finer. Each own class is cut at the purpose bounds
+    # inside it and keeps its MiD level through one factor (_refine_mode_classes). BEFORE Step
+    # 10: the region factors are estimated on the purpose layers, which are never refined, and
+    # then attached to every layer, so a refined subtype carries its purpose's factors and
+    # max_distance_m exactly as an unrefined one does.
+    # The scaled values obey the distance bound of Step 4b, the way the sampler bounds every scaled
+    # draw, so a refined layer holds no value the bound dropped from the survey.
+    if class_refinement:
+        out, refinement_counts = _refine_subtype_layers(
+            out, layer_legs, df, max_distance_m=None if max_distance_m is None else float(max_distance_m))
+        _log_class_refinement(refinement_counts)
+        if "distance_bound" in refinement_counts:
+            _log_class_refinement_distance_bound(refinement_counts["distance_bound"])
+        if report is not None:
+            report["class_refinement"] = refinement_counts
 
     # --- Step 10: distance level by home region type (ADR-0260). ---------------
     if region_factors:
@@ -1203,6 +1589,8 @@ def run(mid_wege: pd.DataFrame, *, by_purpose: bool = False,
         if report is not None:
             report["region_factors"] = counts
 
+    # Step 5c's reference, into every purpose and subtype layer.
+    _attach_implied_speed_reference(out, speed_reference)
     return out
 
 
@@ -1227,6 +1615,7 @@ def configure(context):
         KEY_SECONDARY_MID_WEEKDAY_LEGS_ONLY, KEY_W_ZWECK_10_AS_LEISURE,
         DEFAULT_SECONDARY_DISTANCE_REGION_FACTORS, KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
         KEY_SECONDARY_DISTANCE_REGION_FACTOR_MODES, KEY_SECONDARY_DISTANCE_REGION_FACTORS,
+        DEFAULT_SECONDARY_DISTANCE_CLASS_REFINEMENT,
         require_loop_free_estimate_prerequisites, require_positive,
     )
     context.config("braunschweig.population.popsim.mid_dir")
@@ -1242,6 +1631,10 @@ def configure(context):
         KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
         context.config(KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
                        DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS))
+    # Subtype layers in the travel-time classes of their purpose layer (issue #818, ADR-0268): the
+    # layer builder raises without the purpose layers. The code default stays off; production sets it
+    # on in configs/base_bs.yml.
+    context.config(KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT, DEFAULT_SECONDARY_DISTANCE_CLASS_REFINEMENT)
     context.config("secondary_shop_daily_split", False)
     # Captured because the leisure_unspecified_subtype guard below is scoped to it
     # (the fifth subtype only exists inside the leisure subtype layers).
@@ -1427,6 +1820,10 @@ def execute(context):
     leisure_estimates_without_loops = bool(
         context.config(KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS))
     region_factors = bool(by_purpose and context.config(KEY_SECONDARY_DISTANCE_REGION_FACTORS))
+    # Declared in configure(). Passed through as configured, not masked by by_purpose like the region
+    # factors: a requested refinement without the purpose layers makes run() raise instead of being
+    # dropped silently (CLAUDE.md "Fallback transparency").
+    class_refinement = bool(context.config(KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT))
     region_options = {}
     if region_factors:
         region_options = {
@@ -1441,12 +1838,12 @@ def execute(context):
     logger.info(
         "[popsim.distance_distributions] loaded %d MiD trips", len(mid_wege)
     )
-    # Stage report (coding standards "Validation and quality control"): the legs the loop-free
-    # leisure subtype layers left out and the region factor cells. Written only while one of the
-    # two switches is on, so the OFF path leaves the stage folder exactly as before.
-    report = None
+    # Stage report (coding standards "Validation and quality control"): the implied speed reference
+    # (always, issue #818), the legs the loop-free leisure subtype layers left out and the region
+    # factor cells. The switch value is recorded while one of the two switches is on.
+    report = {}
     if leisure_estimates_without_loops or region_factors:
-        report = {KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS: leisure_estimates_without_loops}
+        report[KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS] = leisure_estimates_without_loops
     distributions = run(
         mid_wege,
         by_purpose=by_purpose,
@@ -1468,10 +1865,12 @@ def execute(context):
         exclude_no_answer_purpose=exclude_no_answer_purpose,
         max_distance_m=max_distance_m,
         leisure_estimates_without_loops=leisure_estimates_without_loops,
+        class_refinement=class_refinement,
         report=report,
         **region_options,
     )
-    if report is not None:
+    # No content, no file (a run() stand-in that fills nothing writes none).
+    if report:
         _write_report(context.path(), report)
     return distributions
 

@@ -549,6 +549,17 @@ class _ExecuteCtx:
             raise KeyError(f"_ExecuteCtx: no value for stage {name!r}.")
         return self._stages[name]
 
+    def path(self):
+        """The stage folder, like synpp's: a temporary directory removed with this context.
+
+        The stage writes its report there whenever a plan was built (the speed fit count, #818).
+        """
+        import tempfile
+
+        if not hasattr(self, "_stage_directory"):
+            self._stage_directory = tempfile.TemporaryDirectory(prefix="secondary_stage_")
+        return self._stage_directory.name
+
 
 def _persons_without_plan_source():
     """A persons frame from a producer that carries no plan-source ids (the case the ON

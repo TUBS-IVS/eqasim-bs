@@ -1,0 +1,16 @@
+criterion,kind,off,on,bound,holds,reason
+gain_bicycle,gain,7864.849999999998,6046.849999999998,3932.424999999999,False,
+gain_motorised,gain,29558.53999999999,25190.53999999999,14779.269999999995,False,
+guard_walk_excess,guard,12909.469999999994,12245.469999999994,13180.541946169273,True,
+guard_w12_shop,guard,0.012845997176195691,0.013014370567519794,0.01294599717619569,False,
+guard_w12_leisure,guard,0.021794634723143587,0.019879760336867516,0.021894634723143586,True,
+guard_w12_other,guard,0.02655385968532816,0.026497651795916205,0.02665385968532816,True,
+guard_w12_escort,guard,0.038724077498080454,0.03843212835088759,0.03882407749808046,True,
+guard_clamped_share,guard,3.333457681283768,3.248279335235857,3.4334576812837683,True,percent of the chains of the repair report; the bound is in percentage points
+guard_infeasible_chains,guard,0.0,0.0,0.0,True,
+guard_long_walk_legs,guard,23648.0,23220.0,24120.96,True,
+guard_mean_length_bicycle,guard,3.0866138697726044,3.0039996841994308,3.1174800084703307,False,within the tolerance either way
+guard_mean_length_car,guard,6.955984874287704,6.944284949663196,7.025544723030581,True,within the tolerance either way
+guard_mean_length_car_passenger,guard,7.271572033183113,7.221125325445415,7.344287753514944,True,within the tolerance either way
+guard_mean_length_pt,guard,8.104353128117157,8.210971999685935,8.185396659398329,False,within the tolerance either way
+guard_mean_length_walk,guard,1.519290023732181,1.5088007237953935,1.5344829239695028,True,within the tolerance either way

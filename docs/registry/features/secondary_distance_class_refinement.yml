@@ -1,0 +1,91 @@
+feature: secondary_distance_class_refinement
+title: 'Class refinement: subtype distance layers take the travel-time classes of their purpose layer (#818)'
+area: secondary
+description: >-
+  A subtype distance layer (shop_daily, shop_non_daily, the leisure groups, the other-errand groups) has few, wide travel-time
+  classes when its MiD legs are few. With secondary_distance_class_refinement on, an own class that holds a bound of its purpose
+  layer is cut at those bounds, each piece draws from the purpose layer's band of its end scaled by one factor per own class, so
+  the subtype's own legs keep the mean distance of an own class wherever no value of the class is bounded. A refined value is bounded
+  at the layers' distance limit max_distance_m by the rule of the sampler (min(value x factor, max(value, max_distance_m)), issue
+  #442); the class means of the classes with a bounded value fall slightly short, counted in the report block
+  class_refinement.distance_bound. A class that cannot be cut stays and is counted with its reason. Top-level purpose layers are not refined. The key needs secondary_distance_by_purpose. Always on and independent of the
+  key: the secondary location stage counts, per mode and travel-time band, the legs whose desired length implies a speed above the
+  survey's 99 % speed (block speed_fit of secondary_locations_report.json). Method, options, measurement, the owner's exception
+  and limits are in ADR-0268.
+stages:
+- synthesis.population.spatial.secondary.distance_distributions
+- synthesis.population.spatial.secondary.locations
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - secondary_distance_class_refinement
+introduced:
+  issue: '#818'
+  pr: null
+  adr: ADR-0268
+detail_doc: docs/features/secondary-distances.md
+code_paths:
+- braunschweig/popsim/distance_distributions.py
+- braunschweig/popsim/speed_fit.py
+- braunschweig/popsim/stage/config_keys.py
+- braunschweig/synthesis/locations/secondary_chainsolvers/__init__.py
+evidence:
+  tests:
+  - tests/test_distance_class_refinement.py
+  - tests/test_secondary_speed_fit.py
+  - tests/test_refinement_replay_checks.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_distance_class_refinement.py::test_switched_off_every_layer_and_region_factor_is_byte_identical_to_the_builder_before
+    note: >-
+      Compares every layer (bounds, values, weights, cdf) and the region-factor report with digests pinned before the change, on the
+      fixtures of the layer-builder tests. The code default of the key is false; production sets it true in configs/base_bs.yml.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'class refinement:'
+    note: >-
+      The builder counts, per layer and mode, the classes cut and every class kept with its reason (no purpose bound inside, empty
+      purpose band, no finite positive factor, mode missing in the purpose layer) in the log line "class refinement:" and in
+      distance_distributions_report.json (class_refinement); it warns when the key is on and no class was cut and when a subtype layer
+      had no legs frame. It also counts the values bounded at the distance limit and the class-mean shortfall of the bounded classes
+      (class_refinement.distance_bound, log line "class refinement bounded at ..."). The classes cut and kept in the replays of the archived 100 % run
+      are in the run manifest secondary-distance-class-refinement-2026-12-18.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/mid/mid2023_W12_triplength_by_purpose.csv
+    note: >-
+      Trip-length reference only (W12 EMD of the replay). The survey's 99 % speed of the count is computed from the MiD legs of the
+      run itself, not from a committed table; there is no observed plausibility limit for the desired lengths.
+validation:
+  state: measured_vs_reference
+  runs:
+  - secondary-distance-class-refinement-2026-12-18
+  metric: >-
+    Legs above the survey's 99 % speed per mode (excess over the 1 % expected) and W12 trip-length EMD per purpose, on two replays of
+    the archived 100 % run (first unbounded, second bounded at the layers' limit; the second is the measurement of the shipped code),
+    arms off and on.
+  note: >-
+    Second measurement (bounded, tree 3a087070f), against criteria fixed beforehand: the gain criterion and three
+    guards were missed (W12 shop, mean desired length of bicycle and pt); the excess falls for every mode (figures in the run manifest
+    secondary-distance-class-refinement-2026-12-18). A rule fixed before that run (leisure W12 gain, W12 limits from the seed spread, no rise of the excess per mode) holds.
+    The owner decided on 18 December 2026 to switch the key on with the bound, as an explicit exception to the missed criteria
+    (ADR-0268; the decision of 17 December on the unbounded measurement is replaced). One seed, one first placement pass, no MATSim run.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: >-
+    The owner decided on 18 December 2026 to switch the key on with the bound despite the missed gain criterion and three missed
+    guards (ADR-0268, an exception, not a met criterion). Still pending: the excess that remains (still above the 1 % expected
+    for every mode; figures in the run manifest), the top-level purpose layers, the class-mean shortfall of the bounded classes and a possible
+    pile-up at the limit, no MATSim run, one seed, and no owner verdict on the whole feature.
+  source: ADR-0268
+notes: >-
+  The key is declared in configure() of the distance-distribution stage and forwarded to the layer builder, so toggling it
+  recomputes that stage and everything downstream. The count of legs that do not fit their travel time (braunschweig.popsim.speed_fit)
+  has no switch.

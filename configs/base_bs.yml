@@ -125,6 +125,9 @@ config:
   secondary_distance_region_factor_warn_share: 0.10
   # true restores the Ile-de-France mode factors on the MiD distance layers (ADR-0260).
   secondary_distance_legacy_mode_factors: false
+  # Finer travel-time classes for the subtype distance layers, taken from their purpose layer, with the mean of
+  # every own class kept (#818, ADR-0268). Needs secondary_distance_by_purpose; the code default is false.
+  secondary_distance_class_refinement: true
   secondary_shop_daily_split: true
   # Tier 2 leisure (4-group: local/visit/activity/excursion) + other/errand
   # subtype split (issue #127). Defaults False elsewhere -> byte-identical.

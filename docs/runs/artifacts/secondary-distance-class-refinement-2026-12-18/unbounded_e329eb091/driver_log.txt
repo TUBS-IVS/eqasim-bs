@@ -1,0 +1,9 @@
+TREE e329eb091267cb3b901fc0c37deb08934acd0c08 tracked changes: 0
+WRAPPER 16e94cd43b6ac899bced2548c205186eb363ede1a22977e114fbef880c5967a6  <tree>/docs/runs/artifacts/secondary-distance-class-refinement-2026-12-18/refinement_replay.py
+REFERENCE ARM ~/runs/i818_chain_repair_20261216/out_mixed/motorised_legs
+START off 2026-12-17T19:28:12+01:00
+EXIT off 0 2026-12-17T19:42:45+01:00
+START on 2026-12-17T19:42:45+01:00
+EXIT on 0 2026-12-17T19:58:56+01:00
+CHECK 0 2026-12-17T19:59:00+01:00
+ALLDONE

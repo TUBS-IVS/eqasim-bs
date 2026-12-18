@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from braunschweig.constants import ROUTED_DETOUR_FACTOR
+from braunschweig.popsim.speed_fit import implied_speed_kmh
 
 from .activity_types import (
     ESCORT_LOCATION_ACTIVITIES,
@@ -200,10 +200,10 @@ def _repaired_distances(problem, legs, distance_purposes, first_draw_m, gap_m, d
     for leg, first_m, distance_m in zip(legs, first_draw_m, final_m):
         if distance_m == first_m:
             continue
-        # Routed metres over seconds, in km/h.
-        speed_kmh = (distance_m * ROUTED_DETOUR_FACTOR / leg["travel_time"] * 3.6 if leg["travel_time"] > 0.0
-                     else None)
-        report.add_changed_leg(leg["mode"], speed_kmh, distance_m > limits_m.get(leg["mode"], math.inf))
+        # Routed metres over seconds, in km/h: the formula the count of legs that do not fit their
+        # travel time uses too (issue #818).
+        report.add_changed_leg(leg["mode"], implied_speed_kmh(distance_m, leg["travel_time"]),
+                               distance_m > limits_m.get(leg["mode"], math.inf))
     return final_m
 
 
