@@ -175,7 +175,8 @@ CI14 follows it through `link_zones.csv.gz`. Which layer and version to use is o
 The optional US07 qualifier `network` measures the walk to the nearest stop along an OSM walk network
 instead of the straight line (`braunschweig/indicators/walk_network.py`, issue 834). It is off by default
 (`indicators_pt_walk_network_enabled`): it reads the OSM extract with pyrosm, which on the 100 % archive
-takes minutes and about 20 GB of memory. The extract is `indicators_pt_walk_network_osm_path` or, unset,
+takes about 13 minutes and 26 GB peak memory (run manifest
+`indicators-us07-network-prod100-cold-20261205-2026-12-18`). The extract is `indicators_pt_walk_network_osm_path` or, unset,
 `<data_path>/<osm_network_path>`, the pipeline's road-network source (Data Registry `osm_cordon_ring` in
 production). Homes and stops are snapped to the nearest walk-network node and the snap legs are walked; a
 home counts within 500 m of a non-rail stop or 1 km of a rail stop. No home is dropped: homes farther than
