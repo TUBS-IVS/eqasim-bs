@@ -196,6 +196,9 @@ def model_people(run_root: Path, reference: Path) -> tuple[pd.DataFrame, dict]:
     p["distance_bin"] = resident.distance_bin.reindex(p.index)
     p["mechanism_eligible"] = resident.mechanism_eligible.reindex(p.index)
     provenance = {k: data["provenance"][k] for k in ("run", "revision", "seed", "stages", "own_work_control")}
+    popsim_config = meta[keys[archive.POPSIM_STAGE]["key"]]["config"]
+    provenance["own_work_weekday_split"] = {
+        name: popsim_config.get(archive.POPSIM + name, "absent") for name in SPLIT_SWITCHES}
     ledger = pd.DataFrame(state["diagnostics"]["home_office_by_distance"])
     provenance["day_rule_checks"] = {
         "children_with_absent_escorter": int(stats["n_children_with_absent_escorter"]),
@@ -309,7 +312,8 @@ def rules(srv: dict, model: dict, variant: str = "school_corrected") -> pd.DataF
     """Decompose the gap per group and compute three candidate target rules.
 
     t      share of assigned diaries with an own visit, all eight districts, Mon-Fri, all
-           persons (PopulationSim universe; equals the target up to the control tolerance)
+           persons (PopulationSim universe; equals the unsplit target up to the control
+           tolerance, which holds only on a run solved without the weekday split)
     p_tt   same share among the present, comparison universe (44 municipalities, Tue-Thu)
     d_tt   finished-day share among the present, comparison universe
     rho    share of own-visit diaries of present persons lost to an executed replacement
@@ -371,6 +375,32 @@ def rules(srv: dict, model: dict, variant: str = "school_corrected") -> pd.DataF
 
 
 FACTOR_STATUSES = {"vollzeit": "full_time", "teilzeit": "part_time"}
+#: The PopulationSim switches that split the own-work targets by weekday. The factors are defined
+#: against the UNSPLIT target, so a run solved with a split cannot give them: its Mon-Fri diary share
+#: is the mean of the split targets, and factors measured on it would drift (ADR-0272).
+SPLIT_SWITCHES = ("own_work_weekday_loss_split", "own_work_weekday_loss_split_apprentices")
+#: Archive of test state F, on which the committed factors were measured.
+F_ARCHIVE_RUN = "variant-e-absence"
+F_CAVEAT = """\
+# CAVEAT (ADR-0272): measured on test state F, before main moved part of the out-commuters to nearer
+#   workplaces (PR 841); the replacement loss grows with commute distance (ADR-0255), so it is probably
+#   slightly too large for production. Keeping these factors requires re-measuring them with this
+#   script on the first production-state run with both weekday-split switches off.
+"""
+
+
+def check_unsplit_run(provenance: dict) -> None:
+    """Refuse a model measurement whose PopulationSim solve used a weekday split.
+
+    Older archives predate the switches; they record ``"absent"`` and count as unsplit.
+    """
+    switches = provenance.get("own_work_weekday_split")
+    if switches is None:
+        raise ValueError("model output lacks the weekday-split switches; re-run the model sub-command")
+    on = [name for name, value in switches.items() if value not in ("absent", False, "false", "off")]
+    if on:
+        raise ValueError(f"the measured run solved with {on} on; the factors need a run with both weekday-split "
+                         "switches off (ADR-0272)")
 
 
 def weekday_factors(srv: dict, model: dict, variant: str = "school_corrected") -> pd.DataFrame:
@@ -452,11 +482,7 @@ APPRENTICE_FACTOR_HEADER = """\
 # factor_mon_fri = diary_own_mon_fri_only / diary_own_mon_fri (ASSUMPTION: Mon/Fri diaries keep the
 #   measured level; derived from the all-day and Tue-Thu cells, eight districts, all persons).
 # A calibrated, not a validated, correction.
-# CAVEAT (ADR-0272): measured on test state F, before main moved part of the out-commuters to nearer
-#   workplaces (PR 841); the replacement loss grows with commute distance (ADR-0255), so it is probably
-#   slightly too large for production. Keeping these factors requires re-measuring them with this
-#   script on the first production run with all switches on.
-"""
+{caveat}"""
 
 
 FACTOR_HEADER = """\
@@ -471,11 +497,7 @@ FACTOR_HEADER = """\
 # factor_mon_fri = diary_own_mon_fri_only / diary_own_mon_fri (ASSUMPTION: Mon/Fri diaries keep
 #   the measured level; there is no regional Mon/Fri reference).
 # A calibrated, not a validated, correction: the SrV value carries its sampling error.
-# CAVEAT (ADR-0272): measured on test state F, before main moved part of the out-commuters to nearer
-#   workplaces (PR 841); the replacement loss grows with commute distance (ADR-0255), so it is probably
-#   slightly too large for production. Keeping these factors requires re-measuring them with this
-#   script on the first production run with all switches on.
-"""
+{caveat}"""
 
 
 def main(argv=None):
@@ -506,8 +528,10 @@ def main(argv=None):
     elif args.command == "factors":
         srv, model = (json.loads(path.read_text(encoding="utf-8")) for path in (args.srv, args.model))
         prov = model["provenance"]
+        check_unsplit_run(prov)
         header = (APPRENTICE_FACTOR_HEADER if args.apprentices else FACTOR_HEADER).format(
-            run=prov["run"], revision=prov["revision"], seed=prov["seed"], control=prov["own_work_control"])
+            run=prov["run"], revision=prov["revision"], seed=prov["seed"], control=prov["own_work_control"],
+            caveat=F_CAVEAT if prov["run"] == F_ARCHIVE_RUN else "")
         table = apprentice_weekday_factors(model) if args.apprentices else weekday_factors(srv, model)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("w", encoding="utf-8", newline="\n") as handle:

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scripts.measure_own_work_target_transitions import GROUPS, _clustered_share, rules
+from scripts.measure_own_work_target_transitions import GROUPS, _clustered_share, check_unsplit_run, rules
 
 
 def _row(universe, group, n, n_present, pre_own, day_own, transitions=None):
@@ -59,3 +59,16 @@ def test_clustered_share_ignores_zero_weights_and_clusters_households():
     rate, se = _clustered_share(flag, weight, households)
     assert rate == pytest.approx(3 / 4)
     assert se > 0
+
+
+@pytest.mark.parametrize("switches", [{"own_work_weekday_loss_split": True},
+                                      {"own_work_weekday_loss_split_apprentices": "true"}])
+def test_factors_refuse_a_run_solved_with_the_weekday_split(switches):
+    """The factors are defined against the unsplit target; a split run would make them drift."""
+    base = {"own_work_weekday_loss_split": "absent", "own_work_weekday_loss_split_apprentices": "absent"}
+    check_unsplit_run({"own_work_weekday_split": base})
+    check_unsplit_run({"own_work_weekday_split": dict.fromkeys(base, False)})
+    with pytest.raises(ValueError, match="switches off"):
+        check_unsplit_run({"own_work_weekday_split": {**base, **switches}})
+    with pytest.raises(ValueError, match="lacks the weekday-split switches"):
+        check_unsplit_run({})

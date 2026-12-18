@@ -12,7 +12,7 @@
 # CAVEAT (ADR-0272): measured on test state F, before main moved part of the out-commuters to nearer
 #   workplaces (PR 841); the replacement loss grows with commute distance (ADR-0255), so it is probably
 #   slightly too large for production. Keeping these factors requires re-measuring them with this
-#   script on the first production run with all switches on.
+#   script on the first production-state run with both weekday-split switches off.
 employment_status,factor_tue_thu,factor_mon_fri,srv_own_present_tue_thu,replacement_loss_tue_thu,diary_own_mon_fri,diary_own_mon_fri_only
 vollzeit,1.0408461754,0.9631014166,0.6909278326,0.0423595256,0.6931762015,0.6675989816
 teilzeit,1.0284095650,0.9635455798,0.7059244048,0.0293912217,0.7072091553,0.6814282556

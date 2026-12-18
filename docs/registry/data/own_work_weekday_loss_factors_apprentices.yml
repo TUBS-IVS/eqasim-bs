@@ -44,8 +44,9 @@ limitations: |
   Calibrated, not validated: the factors set the finished-day share against the SrV value it is
   compared with. Measured on test state F, before main moved part of the out-commuters to nearer
   workplaces (PR 841); the replacement loss grows with commute distance, so it is probably slightly
-  too large for production. ADR-0272 makes re-measuring the factors on the first production run with
-  all switches on the condition for keeping them.
+  too large for production. ADR-0272 makes re-measuring the factors on the first production-state run
+  with both weekday-split switches off the condition for keeping them (the measurement script refuses
+  a run solved with the split).
   ASSUMPTION: apprentices visit like the pooled marginal and apprentice respondents (SrV releases no
   rate among the present for apprentices alone); Mon/Fri diaries keep the measured level.
 notes: |

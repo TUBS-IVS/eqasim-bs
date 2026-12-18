@@ -325,6 +325,19 @@ def test_committed_weekday_factors_load_and_broken_tables_raise(tmp_path):
         path.write_text("# header\nemployment_status,factor_tue_thu,factor_mon_fri\n" + body)
         with pytest.raises(ValueError, match="own-work weekday factors"):
             employment_level.read_own_work_weekday_factors(path)
+    # Apprentices have their own, wider range: inside it passes, outside it or missing raises, and a
+    # main status may not borrow it.
+    path = tmp_path / "apprentices.csv"
+    header = "# header\nemployment_status,factor_tue_thu,factor_mon_fri\n"
+    path.write_text(header + "in_ausbildung,1.2,1.16\n")
+    assert employment_level.read_own_work_weekday_factors(path, statuses=("in_ausbildung",)) == {
+        "in_ausbildung": (1.2, 1.16)}
+    for body, statuses in (("in_ausbildung,1.3,1.16\n", ("in_ausbildung",)),
+                           ("in_ausbildung,,1.16\n", ("in_ausbildung",)),
+                           ("vollzeit,1.2,0.96\nteilzeit,1.04,0.96\n", None)):
+        path.write_text(header + body)
+        with pytest.raises(ValueError, match="own-work weekday factors"):
+            employment_level.read_own_work_weekday_factors(path, statuses=statuses)
 
 
 def test_apprentice_extension_splits_apprentices_like_the_main_statuses(tmp_path):

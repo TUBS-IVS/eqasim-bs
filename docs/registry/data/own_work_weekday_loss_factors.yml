@@ -45,8 +45,9 @@ limitations: |
   Calibrated, not validated: the factors set the finished-day share against the SrV value it is
   compared with. Measured on test state F, before main moved part of the out-commuters to nearer
   workplaces (PR 841); the replacement loss grows with commute distance, so it is probably slightly
-  too large for production. ADR-0272 makes re-measuring the factors on the first production run with
-  all switches on the condition for keeping them.
+  too large for production. ADR-0272 makes re-measuring the factors on the first production-state run
+  with both weekday-split switches off the condition for keeping them (the measurement script refuses
+  a run solved with the split).
   ASSUMPTION: Mon/Fri diaries keep the measured level (no regional Mon/Fri reference).
 notes: |
   Read by the PopulationSim stage while braunschweig.population.popsim.own_work_weekday_loss_split is on
