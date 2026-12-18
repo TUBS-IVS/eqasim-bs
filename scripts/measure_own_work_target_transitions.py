@@ -196,6 +196,16 @@ def model_people(run_root: Path, reference: Path) -> tuple[pd.DataFrame, dict]:
     p["distance_bin"] = resident.distance_bin.reindex(p.index)
     p["mechanism_eligible"] = resident.mechanism_eligible.reindex(p.index)
     provenance = {k: data["provenance"][k] for k in ("run", "revision", "seed", "stages", "own_work_control")}
+    ledger = pd.DataFrame(state["diagnostics"]["home_office_by_distance"])
+    provenance["day_rule_checks"] = {
+        "children_with_absent_escorter": int(stats["n_children_with_absent_escorter"]),
+        "home_unmatched": int(stats["n_home_unmatched"]),
+        "home_office_classes": int(len(ledger)),
+        "home_office_classes_met": int(ledger.target.eq(ledger.matched_home + ledger.inherited_home).sum()),
+        "protected_shift_home_after": int(state["diagnostics"]["protected_shift_home_after"]),
+        "home_diaries_introducing_shift_at_shift_site":
+            int(state["diagnostics"]["home_diaries_introducing_shift_at_shift_site"]),
+    }
     return p, provenance
 
 
@@ -253,7 +263,21 @@ def model_measure(p: pd.DataFrame) -> dict:
             row["n"] = n if row["shares_all"] is not None else None
             row["n_present"] = int(present.sum()) if row["shares_present"] is not None else None
             rows.append(row)
-    return {"rows": rows, "distance_guard": distance_guard(p)}
+    return {"rows": rows, "distance_guard": distance_guard(p), "donor_guard": donor_guard(p)}
+
+
+def donor_guard(p: pd.DataFrame) -> dict:
+    """Distinct and effective number of donor households behind full-time workplace days.
+
+    Present full-time residents of the eight districts with an own visit on the finished day,
+    keyed by the household of the diary they finally carry (``effective_household``). The
+    effective number is 1 / sum(share^2) over those households: it falls when the workplace
+    days concentrate on fewer donors, even at an unchanged distinct count.
+    """
+    days = p.loc[p.group.eq("full_time") & ~p.absent & p.diary_change_own, "effective_household"]
+    shares = days.value_counts(normalize=True)
+    return {"persons": int(len(days)), "distinct_households": int(len(shares)),
+            "effective_households": float(1 / shares.pow(2).sum())}
 
 
 def distance_guard(p: pd.DataFrame) -> list[dict]:
