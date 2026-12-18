@@ -183,6 +183,10 @@ def test_ts04_divides_scaled_passenger_km_by_unscaled_capacity_km_offered(tmp_pa
     assert report["pt_transit_rides"] == 3 and report["per_mode"]["bus"]["vehicle_km_offered"] == pytest.approx(6.0)
     assert report["capacity_km_scale"] == 1.0 and report["passenger_km_scale"] == SCALE
     assert scan.ts06_counts is None
+    # A mode with passengers but no capacity offered must stop the stage, not vanish from TS04.
+    without_rail = offered[offered["transit_mode"] != "rail"]
+    with pytest.raises(ValueError, match="'rail' carries .* but offers no capacity-km"):
+        traffic_events.occupancy_rows(scan, without_rail, SCALE)
 
 
 @pytest.mark.parametrize("rows,match", [

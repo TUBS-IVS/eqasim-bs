@@ -498,6 +498,10 @@ def occupancy_rows(scan: EventScan, offered: pd.DataFrame, scale: float) -> list
     for row in scan.transit.itertuples(index=False):
         capacity_km = float(capacity.get(row.transit_mode, 0.0))
         if capacity_km <= 0:
+            if row.passenger_metres > 0:
+                # Passengers on a mode that offers no capacity: dropping the mode would hide them.
+                raise ValueError(f"TS04: transit mode {row.transit_mode!r} carries {row.passenger_metres:.0f} passenger "
+                                 "metres (sample) but offers no capacity-km in the schedule")
             continue
         passenger_km = row.passenger_metres / 1000.0 * scale
         rows.append({"indicator_id": "TS04", "qualifier": str(row.transit_mode), "zone_system": "study_area",

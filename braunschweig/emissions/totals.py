@@ -142,7 +142,7 @@ def _vehicle_classes(grams_by_type_and_pollutant: Mapping[tuple[str, str], float
         km_sample = driven["meters"] / _METERS_PER_KILOMETER
         by_type[type_id] = {
             "vehicle_group": group_of(entry),
-            "hbefa_category": entry["category"] if entry is not None else None,
+            "hbefa_category": entry.get("category") if entry is not None else None,
             "vehicle_class": vehicle_class_of(entry),
             "vehicle_km_sample": km_sample,
             "vehicle_km_scaled": km_sample / sample_size,
