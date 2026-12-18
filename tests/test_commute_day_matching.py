@@ -541,3 +541,31 @@ def test_donor_pool_size_by_hard_cell_accounts_for_every_eligible_donor():
     # d3 is has_car-unknown and excluded from the pass entirely, so 2 of the 3 remain.
     assert sum(record["n_donors"] for record in census) == 2
     assert "unknown" in {record["distance_class"] for record in census}
+
+
+def test_day_profile_prefers_donors_of_the_same_known_profile_and_counts_the_fallback(caplog):
+    """#419 test state F, commute_day_prefer_day_profile: within the first admissible cell a person with a
+    known weekday/employment profile gets a donor of that profile; a person without one keeps the plain
+    draw and is counted as a fallback."""
+    person = {"assigned_distance_class": "10_25", "sex": "female", "age_class": 1, "household_size": 2,
+              "has_license": True, "has_active_escort": False, "has_children_u14": False, "has_car": True}
+    persons = pd.DataFrame([{**person, "person_id": "p1", "day_profile": "core/vollzeit"},
+                            {**person, "person_id": "p2", "day_profile": 0}])
+    donor = {key: value for key, value in person.items() if key != "assigned_distance_class"}
+    donors = pd.DataFrame([{**donor, "donor_id": d, "distance_class": "10_25", "day_profile": profile}
+                           for d, profile in (("d1", "edge/vollzeit"), ("d2", "core/vollzeit"), ("d3", "core/teilzeit"))])
+    plain_donors = set()
+    for seed in range(30):
+        result, diagnostics = _match(persons, donors, np.random.RandomState(seed), prefer_day_profile=True)
+        assert result.set_index("person_id").at["p1", "donor_id"] == "d2"
+        plain, _ = _match(persons.drop(columns="day_profile"), donors.drop(columns="day_profile"),
+                          np.random.RandomState(seed))
+        plain_donors.add(plain.set_index("person_id").at["p1", "donor_id"])
+    assert plain_donors > {"d2"}          # the profile, not the cell, fixes p1's donor
+    counts = diagnostics["day_profile"]
+    assert (counts["preferred"], counts["fallback"], counts["missing_person"], counts["single"]) == (1, 1, 1, 1)
+    assert counts["fallback_share"] == pytest.approx(0.5) and counts["missing_donors"] == 0
+    caplog.clear()
+    with caplog.at_level("INFO", logger=matching.__name__):
+        _match(persons, donors, np.random.RandomState(0), prefer_day_profile=True)
+    assert any("day profile: preferred 1/2" in message for message in caplog.messages)   # the rate is logged

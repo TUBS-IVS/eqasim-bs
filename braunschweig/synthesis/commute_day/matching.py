@@ -235,9 +235,13 @@ def _matched_cell_size_by_level(matched_cell_sizes: dict) -> dict:
 
 def match_home_office_donors(persons_home: pd.DataFrame, donors: pd.DataFrame,
                              rng: np.random.RandomState, *, minimum_cell: int = 1,
-                             shift_site_workers=(), shift_diaries=()
+                             shift_site_workers=(), shift_diaries=(), prefer_day_profile=False
                              ) -> tuple[pd.DataFrame, dict]:
     """Match every ``home``-state person to one donor from the home-office donor pool.
+
+    With ``prefer_day_profile``, both frames also carry a weekday-group/employment
+    profile, or zero for missing evidence. Restrict only the first admissible
+    cell and only if enough donors of the same known profile remain.
 
     ``persons_home`` -- one row per person drawn to ``home`` (``state.draw_states``): needs
     ``person_id``, ``assigned_distance_class``, ``sex``, ``age_class``, ``household_size``,
@@ -331,6 +335,10 @@ def match_home_office_donors(persons_home: pd.DataFrame, donors: pd.DataFrame,
     eligible_donors = donors.loc[donors["has_car"].notna()].reset_index(drop=True)
 
     donor_id = eligible_donors["donor_id"].to_numpy()
+    if prefer_day_profile:
+        donor_profiles = eligible_donors.day_profile.to_numpy()
+        profile_counts = dict(preferred=0, fallback=0, single=0, missing_person=0,
+                              missing_donors=int((donor_profiles == 0).sum()))
     shift_site_workers = set(shift_site_workers)
     donor_has_shift = eligible_donors["donor_id"].isin(shift_diaries).to_numpy()
     donor_escort = eligible_donors["has_active_escort"].to_numpy()
@@ -419,6 +427,16 @@ def match_home_office_donors(persons_home: pd.DataFrame, donors: pd.DataFrame,
             count = int(mask.sum())
             if count >= minimum_cell:
                 candidate_positions = np.flatnonzero(mask)
+                if prefer_day_profile:
+                    same = candidate_positions[donor_profiles[candidate_positions] == person.day_profile]
+                    if person.day_profile and len(same) >= minimum_cell:
+                        candidate_positions = same
+                        count = len(same)
+                        profile_counts["preferred"] += 1
+                        profile_counts["single"] += int(count == 1)
+                    else:
+                        profile_counts["fallback"] += 1
+                        profile_counts["missing_person"] += int(not person.day_profile)
                 chosen_position = candidate_positions[rng.randint(0, count)]
                 chosen_donor = donor_id[chosen_position]
                 chosen_level = level
@@ -462,6 +480,19 @@ def match_home_office_donors(persons_home: pd.DataFrame, donors: pd.DataFrame,
         "matched_cell_size_by_level": _matched_cell_size_by_level(matched_cell_sizes),
         "n_persons_matched_from_single_donor_cell": n_single_donor_cell,
     }
+    if prefer_day_profile:
+        profile_counts["fallback_share"] = profile_counts["fallback"] / max(len(result), 1)
+        profile_counts["distinct_donors"] = int(result.donor_id.nunique())
+        profile_counts["maximum_reuse"] = int(result.donor_id.value_counts().max()) if len(result) else 0
+        diagnostics["day_profile"] = profile_counts
+        n_profiled = profile_counts["preferred"] + profile_counts["fallback"]
+        logger.info("%s day profile: preferred %d/%d (%.1f%%), fallback %d (%.1f%%); recipients without a profile %d, "
+                    "donors without a profile %d", _LOG_TAG, profile_counts["preferred"], n_profiled,
+                    100.0 * profile_counts["preferred"] / max(n_profiled, 1), profile_counts["fallback"],
+                    100.0 * profile_counts["fallback"] / max(n_profiled, 1), profile_counts["missing_person"],
+                    profile_counts["missing_donors"])
+        if profile_counts["fallback"] > profile_counts["preferred"]:
+            logger.warning("%s most replacements lack a compatible weekday and employment profile", _LOG_TAG)
 
     logger.info(
         "%s matched %d/%d persons (%.1f%% not replaceable); by coarsening level (rate of "

@@ -85,7 +85,9 @@ def _config(**overrides):
             S.KEY_ESCORT_PROTECTION: S.DEFAULT_ESCORT_PROTECTION,
             # The tests above the "student cells" section pin the band draw and its two gates; the
             # cells path shares the gates and is tested in that section and in test_day_absence_cells.py.
-            S.KEY_STUDENT_CELLS: False}
+            S.KEY_STUDENT_CELLS: False,
+            # The joint far-commuter accounting of test state F is declared on every path; off here.
+            S.KEY_JOINT: False}
     base.update(overrides); return base
 
 
@@ -111,7 +113,7 @@ def _certain_reference():
 
 
 _BAND_PATH_KEYS = {"random_seed", "data_path", S.KEY_ENABLED, S.KEY_HOUSEHOLD_STAGE, S.KEY_MAX_BAND_DEVIATION_PP,
-                   S.KEY_INDIVIDUAL_STAGE_MIN_HOUSEHOLD_SIZE, S.KEY_ESCORT_PROTECTION}
+                   S.KEY_INDIVIDUAL_STAGE_MIN_HOUSEHOLD_SIZE, S.KEY_ESCORT_PROTECTION, S.KEY_JOINT}
 
 
 @pytest.mark.parametrize("config, stages, extra_keys", [
@@ -502,3 +504,21 @@ def test_the_readers_of_the_absence_frame_accept_the_cells_output(monkeypatch):
         assert merged.set_index("person_id")["day_absence_state"].sort_index().equals(expected)
         assert len(absence_composition.persons_to_absence_frame(merged)) == len(persons)
     assert D.absent_person_ids(absence) == set(expected.index[expected != D.STATE_PRESENT])
+
+
+def test_joint_far_accounting_reads_the_far_set_of_initial_primary_and_forwards_it():
+    """#419 test state F, day_absence_joint_far_enabled: the stage declares the far commuters' stage, reserves
+    their slots in the draw, never draws them individually and forwards the set to the commute-day state."""
+    persons, home_zones, _ = _cells_population()
+    far = [2, 3]                                   # two adults of the surrounding home area
+    stages = {**_cells_stages(persons, home_zones), S.INITIAL_PRIMARY: {"far_ids": far}}
+    context = _context(stages, _cells_config(**{S.KEY_JOINT: True}))
+    out = S.execute(context)
+    assert out["far_ids"] == far
+    assert out["diagnostics"]["joint"]["far"] == len(far)
+    states = out["absence"].set_index("person_id").day_absence_state
+    assert not states.loc[far].eq(D.STATE_ABSENT_INDIVIDUAL).any()
+    recorder = _ConfigureRecorder(config=_cells_config(**{S.KEY_JOINT: True})); S.configure(recorder)
+    assert S.INITIAL_PRIMARY in recorder.stages
+    with pytest.raises(ValueError, match="requires general day absence"):
+        S.configure(_ConfigureRecorder(config=_config(**{S.KEY_JOINT: True, S.KEY_ENABLED: False})))

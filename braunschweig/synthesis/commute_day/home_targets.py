@@ -8,6 +8,7 @@ import pandas as pd
 
 from braunschweig.calibration import commute_day_state_reference as reference
 from braunschweig.calibration import work_time_classes
+from braunschweig.popsim.attributes import EMPLOYMENT_STATUS_BY_P_BKAT
 from braunschweig.popsim.mid.csv_format import MID_PERSONS_FILE, detect_csv_separator
 from braunschweig.synthesis.commute_day.matching import HARD_CRITERIA
 
@@ -16,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 # Lower ranks come first. Keep neutral reasons separate for aggregate diagnostics.
 HABIT_RANK = {"whole_day": 0, "other": 1, "missing": 1, "inconsistent": 1, "no": 2}
+SINGLE_NO_RANK = {**HABIT_RANK, "single_no": 2, "no": 3}
 
 
 def matchable_workers(persons_home, donors):
@@ -59,8 +61,8 @@ def diary_days(persons, mid_dir):
     return observed
 
 
-def _recipient_habits(persons, raw):
-    """Require agreement about whole days or explicit denial before changing priority."""
+def _recipient_habits(persons, raw, *, deprioritise_single_no=False):
+    """Keep agreement distinct from a single denial with an unknown or conflicting peer."""
     answers = raw.set_index(["H_ID", "P_ID"], verify_integrity=True)
     codes = pd.to_numeric(answers.hoff1_diff, errors="coerce").where(answers.M_HOFF.eq(reference.MID_MODULE))
     # MiD 2023, supplementary study materials, p. 136, hoff1_diff (link in mid2023_b1.yml).
@@ -72,7 +74,7 @@ def _recipient_habits(persons, raw):
         keys = [prefix + "H_ID", prefix + "P_ID"]
         missing = [key for key in keys if key not in persons]
         if missing:
-            logger.warning("[commute day state] Missing %s. All home-office habits will have neutral priority.",
+            logger.warning("[commute day state] Missing %s. Cannot confirm a two-source habit.",
                            ", ".join(missing))
             return pd.Series(index=index, dtype=object)
         values = categories.reindex(pd.MultiIndex.from_frame(persons[keys]))
@@ -81,17 +83,47 @@ def _recipient_habits(persons, raw):
     attribute = lookup("attribute_source_")
     diary = lookup("source_")
     agreed = attribute.where(attribute.eq(diary), "inconsistent")
-    return agreed.mask(attribute.isna() | diary.isna(), "missing")
+    habits = agreed.mask(attribute.isna() | diary.isna(), "missing")
+    if deprioritise_single_no:
+        habits = habits.mask(attribute.eq("no") ^ diary.eq("no"), "single_no")
+    return habits
 
 
-def diary_inputs(persons, mid_dir, *, home_habits_enabled):
-    """Read comparable days and optional recipient habits from one MiD persons extract."""
+def read_answers(mid_dir, home_habits_enabled, prefer_day_profile):
+    """Share the restricted input read across measurement and optional preferences."""
     path = Path(mid_dir) / MID_PERSONS_FILE
     keys = ["H_ID", "P_ID"]
     columns = keys + ["P_ARB_ENTF", "arbwo", "M_HOFF", "P_STARB1", "starb2"]
     if home_habits_enabled:
         columns.append("hoff1_diff")
-    raw = pd.read_csv(path, sep=detect_csv_separator(path), usecols=columns)
+    if prefer_day_profile:
+        columns.extend(["ST_WOTAG", "P_BKAT"])
+    return pd.read_csv(path, sep=detect_csv_separator(path), usecols=columns)
+
+
+def day_profiles(persons, persons_home, donors, raw):
+    """Use recipient employment extent and original plan weekday, never attribute weekday."""
+    answers = raw.set_index(["H_ID", "P_ID"], verify_integrity=True)
+    recipients = persons.set_index("person_id", verify_integrity=True).loc[persons_home.person_id]
+    original = pd.MultiIndex.from_frame(recipients[["source_H_ID", "source_P_ID"]])
+    donor = pd.MultiIndex.from_frame(donors[["H_ID", "P_ID"]])
+    groups = {1: "edge", 2: "core", 3: "core", 4: "core", 5: "edge"}
+
+    def profile(ids, status):
+        weekday = answers.ST_WOTAG.reindex(ids).map(groups).reset_index(drop=True)
+        status = status.reset_index(drop=True).astype(object)
+        return (weekday + "/" + status).fillna(0).to_numpy()
+
+    return (persons_home.assign(day_profile=profile(original, recipients.employment_status)),
+            donors.assign(day_profile=profile(donor, answers.P_BKAT.reindex(donor).map(
+                EMPLOYMENT_STATUS_BY_P_BKAT))))
+
+
+def diary_inputs(persons, mid_dir, *, home_habits_enabled, deprioritise_single_no=False, raw=None):
+    """Read comparable days and optional recipient habits from one MiD persons extract."""
+    keys = ["H_ID", "P_ID"]
+    if raw is None:
+        raw = read_answers(mid_dir, home_habits_enabled, False)
     respondents = reference._mid_universe(raw)
     respondents["diary_state"] = reference._person_state(respondents)
     measured = respondents.loc[respondents.diary_state.ne("missing") & respondents.distance_class.notna()]
@@ -105,7 +137,8 @@ def diary_inputs(persons, mid_dir, *, home_habits_enabled):
     people = persons.loc[persons.employed, ["person_id", *source]].rename(columns=dict(zip(source, keys)))
     observed = people.merge(measured[keys + ["diary_state", "distance_class"]], on=keys,
                             validate="many_to_one").set_index("person_id", verify_integrity=True)
-    habits = _recipient_habits(persons, raw) if home_habits_enabled else None
+    habits = (_recipient_habits(persons, raw, deprioritise_single_no=deprioritise_single_no)
+              if home_habits_enabled else None)
     return observed, habits
 
 
@@ -116,18 +149,21 @@ def habit_coverage(report, warn_shares):
         total = int(group.eligible_workers.sum())
         missing = int(group.eligible_missing.sum())
         inconsistent = int(group.eligible_inconsistent.sum())
-        fallback = missing + inconsistent
+        single_no = int(group.eligible_single_no.sum()) if "eligible_single_no" in group else 0
+        fallback = missing + inconsistent + single_no
         resolved = total - fallback
         share = fallback / total if total else None
         coverage[cohort] = dict(eligible=total, resolved=resolved, missing=missing,
                                 inconsistent=inconsistent, fallback_share=share)
+        if "eligible_single_no" in group:
+            coverage[cohort]["single_no"] = single_no
         if not total:
             logger.info("[commute day state] %s has no eligible home-office candidates", cohort)
             continue
         logger.info("[commute day state] %s home-office habits resolved %d/%d (%.2f%%), "
-                    "neutral fallback %d/%d (%.2f%%), missing %d, inconsistent %d",
+                    "unresolved %d/%d (%.2f%%), missing %d, inconsistent %d, single no %d",
                     cohort, resolved, total, 100 * resolved / total, fallback, total,
-                    100 * share, missing, inconsistent)
+                    100 * share, missing, inconsistent, single_no)
         if share > warn_shares[cohort]:
             logger.warning("[commute day state] %s home-office habit fallback %.2f%% exceeds %.2f%%. "
                            "Check module coverage and the attribute and initial diary keys.",
@@ -135,7 +171,8 @@ def habit_coverage(report, warn_shares):
     return coverage
 
 
-def allocate(states, workers, observed, absent, protected, eligible, table, rng, *, habits=None):
+def allocate(states, workers, observed, absent, protected, eligible, table, rng, *, habits=None,
+             deprioritise_single_no=False):
     """Return adjusted states and exact integer-count diagnostics for both measured and other workers.
 
     The comparable cohort includes employed residents whose executed diary provides a known
@@ -173,7 +210,10 @@ def allocate(states, workers, observed, absent, protected, eligible, table, rng,
         candidates = candidates.sort_values(["old_home", "tie"], ascending=[False, True])
     else:
         habits = habits.reindex(candidates.index).fillna("missing")
-        candidates["rank"] = habits.map(HABIT_RANK)
+        ranks = SINGLE_NO_RANK if deprioritise_single_no else HABIT_RANK
+        candidates["rank"] = habits.map(ranks)
+        if candidates["rank"].isna().any():
+            raise ValueError("Unexpected home-office habit category")
         candidates = candidates.sort_values(["rank", "old_home", "tie"], ascending=[True, False, True])
     report = []
 
@@ -199,7 +239,7 @@ def allocate(states, workers, observed, absent, protected, eligible, table, rng,
                        zero_cap_binding=target == 0 and uncapped > 0)
             for group, ids in (("eligible", ranked), ("selected", selected)):
                 counts = habits.loc[ids].value_counts()
-                for category in HABIT_RANK:
+                for category in ranks:
                     row[f"{group}_{category}"] = int(counts.get(category, 0))
         report.append(row)
         return need / len(ranked) if len(ranked) else None

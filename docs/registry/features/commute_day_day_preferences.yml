@@ -1,0 +1,84 @@
+feature: commute_day_day_preferences
+title: Home-office replacement day preferences and joint far-commuter absence (#419 test state F)
+area: behavior
+description: |-
+  Three switches of the #419 test state F, all OFF in configs/base_bs.yml until the owner adopts them.
+  commute_day_prefer_day_profile: within the first admissible donor cell of the home-office replacement, a
+  recipient with a known profile (weekday group of the original diary, core Tuesday-Thursday or edge Monday/
+  Friday, plus employment extent) gets a donor of the same profile when enough of them remain; otherwise the
+  plain draw runs and the case is counted as a fallback. commute_day_deprioritise_single_no: a denial of home
+  working confirmed by only one of the two MiD sources (attribute donor and diary donor, the other unknown or
+  different) becomes its own habit category single_no, ranked after unknown habits and before agreed denials;
+  the home-day targets per distance class are unchanged. day_absence_joint_far_enabled: the far commuters of the
+  commute-day state reserve their absence slots in the general day absence before the individual draw, so a
+  band or cell reaches its absence rate with them included instead of on top of them. The same switch makes the
+  university assignment treat the far commuters as absent (education_gravity relabels them absent_far), so the
+  university flows of far-commuting working students change too. The far set is drawn by
+  braunschweig.locations.synthesis.initial_primary.
+stages:
+- braunschweig.synthesis.commute_day.state_stage
+- braunschweig.synthesis.day_absence.absence_stage
+- braunschweig.locations.synthesis.replacement_education_gravity
+- braunschweig.synthesis.locations.education_gravity
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: experimental
+production:
+  enabled: false
+  flags:
+  - commute_day_prefer_day_profile
+  - commute_day_deprioritise_single_no
+  - day_absence_joint_far_enabled
+introduced:
+  issue: '#419'
+  pr: null
+  adr: null
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/commute_day/home_targets.py
+- braunschweig/synthesis/commute_day/matching.py
+- braunschweig/synthesis/commute_day/state_stage.py
+- braunschweig/synthesis/day_absence/absence.py
+- braunschweig/synthesis/day_absence/absence_stage.py
+- braunschweig/locations/synthesis/initial_primary.py
+- braunschweig/locations/synthesis/replacement_education_gravity.py
+- braunschweig/synthesis/locations/education_gravity.py
+evidence:
+  tests:
+  - tests/test_commute_day_matching.py
+  - tests/test_shift_home_office.py
+  - tests/test_day_absence.py
+  - tests/test_commute_day_stages.py
+  off_path_byte_identical:
+    claimed: 'false'
+    test: null
+    note: |
+      Not pinned by a digest. The joint accounting with an empty far set gives the plain draw, states and
+      residuals (tests/test_day_absence.py). The two day preferences are code default on, so the explicit off in
+      configs/base_bs.yml keeps production as before.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'most replacements lack a compatible weekday and employment profile'
+    note: |
+      The day-profile preference counts preferred and fallback matches (diagnostics day_profile, with
+      fallback_share) and warns when fallbacks outnumber preferred matches. single_no is reported in the habit
+      coverage as a fallback category of its own.
+  reference:
+    kind: none
+    path: null
+    note: The switches change how home days and absences are assigned, not a share compared with a reference; the MiD answers they read are the existing donor inputs. No reference value is stated.
+validation:
+  state: unvalidated
+  runs: []
+  metric: null
+  note: Measured only in the #419 A/B runs on the project server (E against D, F against E); no run manifest records them in the repository.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    The owner decided on 2026-12-18 to keep the two day preferences off in production; adoption of any of the
+    three switches is open.
+  source: null
