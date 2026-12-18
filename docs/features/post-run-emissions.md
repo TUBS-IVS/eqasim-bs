@@ -105,3 +105,10 @@ reports the same fallback weighted by vehicle-km.
 
 Public transport, trips within one link, any traffic that is not in the simulation, and road
 gradient (the tool ignores the tables' `Gradient` column).
+
+LIMITATION, cold start: the tool counts the cold-start excess only up to a trip length of 2 km
+(HBEFA distance classes 0-1 and 1-2 km). Against HBEFA 5.1's longer trip classes it keeps for cars
+most of the excess of CO and HC, 82 % of NOx and about half of CO2; for heavy goods vehicles
+27-63 %. A vehicle's first departure counts as a start after more than 12 h of parking, also where
+it enters the model at the cordon already warm, which overstates heavy-truck and in-commuter cold
+starts. Both are stated, not corrected (ADR-0209 B5).
