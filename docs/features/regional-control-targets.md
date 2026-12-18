@@ -75,7 +75,7 @@ KREIS controls (household AND, since 2026-07-08, person level). The registry liv
 | `number_of_cars` | household | hard | `number_of_cars` (resolved from `H_ANZAUTO`) | `target2026_number_of_cars_by_kreis.csv` | `braunschweig.population.popsim.number_of_cars_kreis_control` | on |
 | `number_of_bicycles` | household | soft | `number_of_bicycles` (resolved from `anzpedrad`, bicycles INCL. pedelecs) | `target2026_number_of_bicycles_by_kreis.csv` | `braunschweig.population.popsim.number_of_bicycles_kreis_control` | on |
 | `has_ebike` | household | soft | `has_ebike` (0/1, resolved from `H_ANZPED`) | `target2026_has_ebike_by_kreis.csv` | `braunschweig.population.popsim.has_ebike_kreis_control` | on |
-| `trip_class` | person | soft | `trip_class` (int 0..3, resolved from `anzwege1` via `map_trip_class`) | `target2026_trip_class_by_kreis.csv` | `braunschweig.population.popsim.trip_class_kreis_control` | on |
+| `trip_class` | person | hard | `trip_class` (int 0..3, resolved from `anzwege1` via `map_trip_class`) | `target2026_trip_class_by_kreis.csv` | `braunschweig.population.popsim.trip_class_kreis_control` | on |
 
 `economic_status` was switched from the raw MiD H4 CSV (the old
 `mid2023_H4_status_by_kreis.csv` loader) to the blended

@@ -9,7 +9,7 @@
 
 ## Context
 
-SrV 2023 surveys seven of the eight Kreise; Wolfsburg (03103) is not surveyed, so every target anchored on SrV needs a substitute rule for it. ADR-0205 (2026-11-20/21) set one formula for all of them: the SrV region value moved by the MiD odds ratio of Wolfsburg to the region without Wolfsburg, wherever the MiD regional report prints the same quantity. Its own Rationale already recorded that for the trip-count control the backtest did not favour the transfer and that the owner kept it "for one formula".
+SrV 2023 surveys seven of the eight Kreise; Wolfsburg (03103) is not surveyed, so every target anchored on SrV needs a substitute rule for it. ADR-0205 (2026-11-20/21) set one formula for all of them: the SrV region value moved by the MiD odds ratio of Wolfsburg to the region without Wolfsburg, wherever the MiD regional report prints the same quantity. Its own Rationale already recorded that for the trip-count control the backtest did not favour the transfer, and decision 2 kept it with the words "one rule for both rows is worth more than the small backtest advantage of the plain region total for `trip_class`" (owner decision of 2026-11-21).
 
 Since then the repository has grown several kinds of Wolfsburg substitutes (the inventory with owning symbols: [`docs/codebase/notes/wolfsburg-substitute-rules.md`](../codebase/notes/wolfsburg-substitute-rules.md)). One formula does not describe them. What they share is a way to choose, and that way is what this record fixes.
 

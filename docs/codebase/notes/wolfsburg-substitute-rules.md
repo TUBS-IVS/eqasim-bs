@@ -23,14 +23,17 @@ an ASSUMPTION under its own ADR.
 | Student targets and student absence | (c): the regional SrV value (rule "A21" in the code); the student mix itself is a model measurement with an own Wolfsburg row | `braunschweig.popsim.student_targets` (`WOLFSBURG_CODE`), `braunschweig.data.education.student_flows_inputs` (`AREA_WOLFSBURG`) | ADR-0211, ADR-0212, ADR-0228 | no |
 | Commute and education distance reference | (d): the SrV pool of RegioStaR-7 type 72 (Braunschweig plus Salzgitter) | `braunschweig.calibration.srv_distance_targets` (`WOLFSBURG_KREIS`, `PROXY_RS7`) | ADR-0102 | no |
 | Free workplace parking (share of free places) | (d): the Braunschweig-centre class (`bs_zentrum`) instead of Wolfsburg's own in-commuter share | `parking_free_share_proxy_classes` in `configs/base_bs.yml` | ADR-0140 (assumption A1-b) | no |
+| Secondary-destination references (SrV shares by home Kreis) | no substitute: Wolfsburg households are not in the sample, so there is no Wolfsburg home-area row; the scorer comparison leaves such a home area out when a side has no comparable row, and the scorer's distance weights are one per activity group, region-wide | `braunschweig.calibration.srv_secondary_destinations` (module docstring, `comparable_rows`) | none; a calibration comparison, not a target | no |
 | Home parking | (c): SrV has no observation for Wolfsburg city; the regional table applies without a local coefficient | `braunschweig.synthesis.vehicles.residential_parking` (log line `[home_parking] pooled SrV transfer to Wolfsburg`) | ADR-0240 | no |
 
 ## Reading the table
 
 - Only `has_ebike` is moved by a MiD odds ratio. Every other SrV-anchored quantity is the plain region value, Wolfsburg's
-  own data, or a recorded stand-in.
+  own data, a recorded stand-in, or (secondary-destination references) has no Wolfsburg value at all.
 - A quantity with no backtest takes rule (c), unless it has a recorded stand-in area, which is rule (d) and stands ahead of (b) and (c): a transfer needs evidence, a copy does not (ADR-0269 decision 1).
   A new backtest for the commute distance or the parking stand-ins is not part of ADR-0269.
+- An SrV value without a Kreis dimension (for example the day-absence cells of other adults by age band, ADR-0212) reaches every Kreis, Wolfsburg included, as the region value by construction. No Wolfsburg rule exists for it, so it has no row.
+- The distance level of secondary legs (ADR-0260) follows the RegioStaR-7 type of the home municipality and is MiD-based, not SrV-anchored; it is no Wolfsburg substitute and has no row.
 - A row of rule (d) changes only by its own ADR.
 
 ## Maintenance
