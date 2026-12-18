@@ -2,7 +2,7 @@ feature: commute_day_day_preferences
 title: Home-office replacement day preferences and joint far-commuter absence (#419 test state F)
 area: behavior
 description: |-
-  Three switches of the #419 test state F, all OFF in configs/base_bs.yml until the owner adopts them.
+  Three switches of the #419 test state F, all ON in configs/base_bs.yml since the owner adopted F (ADR-0270).
   commute_day_prefer_day_profile: within the first admissible donor cell of the home-office replacement, a
   recipient with a known profile (weekday group of the original diary, core Tuesday-Thursday or edge Monday/
   Friday, plus employment extent) gets a donor of the same profile when enough of them remain; otherwise the
@@ -24,9 +24,9 @@ pipelines:
   popsim_mid: active
   popsim_open: not_used
   simple_ipf_open: not_used
-lifecycle: experimental
+lifecycle: active
 production:
-  enabled: false
+  enabled: true
   flags:
   - commute_day_prefer_day_profile
   - commute_day_deprioritise_single_no
@@ -56,8 +56,8 @@ evidence:
     test: null
     note: |
       Not pinned by a digest. The joint accounting with an empty far set gives the plain draw, states and
-      residuals (tests/test_day_absence.py). The two day preferences are code default on, so the explicit off in
-      configs/base_bs.yml keeps production as before.
+      residuals (tests/test_day_absence.py). All three are on in configs/base_bs.yml (ADR-0270); the state-stage
+      test runs the day preferences both off and on.
   fallback_rate:
     instrumented: true
     log_marker: 'most replacements lack a compatible weekday and employment profile'
@@ -75,10 +75,8 @@ validation:
   metric: null
   note: Measured only in the #419 A/B runs on the project server (E against D, F against E); no run manifest records them in the repository.
 assessment:
-  status: pending
-  by: null
-  date: null
-  pending_reason: |
-    The owner decided on 2026-12-18 to keep the two day preferences off in production; adoption of any of the
-    three switches is open.
-  source: null
+  status: assessed
+  by: owner
+  date: '2026-12-18'
+  pending_reason: null
+  source: ADR-0270

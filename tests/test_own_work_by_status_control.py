@@ -26,13 +26,17 @@ STATUS_COLUMNS = [f"employment_status_{status}_KREIS" for status in
                   ("vollzeit", "teilzeit", "geringfuegig", "in_ausbildung")]
 
 
-def test_unresolved_spillover_keeps_the_production_control_set():
+def test_production_runs_the_control_since_test_state_f_was_adopted():
+    """ADR-0270: the owner adopted #419 test state F, this control included, despite the known adverse shifts of
+    marginal employment and apprenticeship (own-work-by-status-100pct-2026-12-15). The code default stays off."""
     from pathlib import Path
 
     import yaml
 
     base = yaml.safe_load((Path(__file__).parents[1] / "configs/base_bs.yml").read_text(encoding="utf-8"))
-    assert base["config"][KEY] == "off"
+    assert base["config"][KEY] == "on"
+    production = {e.name for e in stage.active_kreis_entries(KreisToggleContext({KEY: "on"}), "mid")}
+    assert NAME in production
     assert stage.active_kreis_entries(KreisToggleContext(), "mid") == stage.active_kreis_entries(
         KreisToggleContext({KEY: "off"}), "mid")
 
