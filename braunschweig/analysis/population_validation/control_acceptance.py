@@ -183,7 +183,13 @@ def _entry_margins(ctl, data_path, student_targets, districts_hint) -> list:
     for ars5, record in target.iterrows():
         shares = record[list(ctl.target_columns)].to_numpy(dtype=float)
         shares = shares / shares.sum()
-        for (label, predicate), share in zip(ctl.categories, shares):
+        if ctl.name == "own_work_by_status":
+            # The five input shares precede the weekday split. Both the marginal
+            # cells and the smaller remainder only exist in the actual solve.
+            by_label = dict(zip(ctl.target_columns, shares))
+            by_label.pop("other")
+            shares = [by_label.get(label, np.nan) for label, _ in ctl.categories]
+        for (label, predicate), share in zip(ctl.categories, shares, strict=True):
             rows.append(row(str(ars5).zfill(5), label, predicate, float(share)))
     return rows
 

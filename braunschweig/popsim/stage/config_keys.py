@@ -938,6 +938,34 @@ DEFAULT_SECONDARY_LOOP_ZERO_DISPLACEMENT = False
 # in configs/base_bs.yml. Not a trip-build key -> not in ENTD_REJECTED_KEYS.
 KEY_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS = "secondary_leisure_estimates_without_loops"
 DEFAULT_SECONDARY_LEISURE_ESTIMATES_WITHOUT_LOOPS = False
+
+# secondary_distance_region_factors (ADR-0260): scale the pooled MiD distance layers to the
+# RegioStaR-7 type of the person's home municipality. Read by the stage that estimates the factors
+# (braunschweig.popsim.distance_distributions) and by the stage that applies them
+# (secondary_chainsolvers), hence one home here. Effective only with secondary_distance_by_purpose.
+# _MODES lists the scaled modes, _MIN_LEGS (legs, > 0) the MiD legs a (purpose, mode, region type)
+# cell needs; a smaller cell keeps the pooled layer and is reported. Not trip-build keys -> not in
+# ENTD_REJECTED_KEYS.
+KEY_SECONDARY_DISTANCE_REGION_FACTORS = "secondary_distance_region_factors"
+DEFAULT_SECONDARY_DISTANCE_REGION_FACTORS = True
+KEY_SECONDARY_DISTANCE_REGION_FACTOR_MODES = "secondary_distance_region_factor_modes"
+DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MODES = ("car", "car_passenger", "pt")
+KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS = "secondary_distance_region_factor_min_legs"
+DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS = 100
+# Share of a run's draws (0-1) that may keep the pooled layer before secondary_chainsolvers warns;
+# it raises when no draw is scaled at all.
+KEY_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE = "secondary_distance_region_factor_warn_share"
+DEFAULT_SECONDARY_DISTANCE_REGION_FACTOR_WARN_SHARE = 0.10
+# secondary_distance_class_refinement (issue #818): a subtype distance layer (shop_daily,
+# leisure_visit, other_escort, ...) takes the finer travel-time classes of its purpose layer; each
+# own class keeps its MiD distance level through one factor
+# (braunschweig.popsim.distance_distributions._refine_mode_classes). Read only by that stage;
+# it needs secondary_distance_by_purpose (the layer builder raises without it). Code default False =
+# today's layers (byte-identical); production sets it true in configs/base_bs.yml (owner exception,
+# ADR-0268; only base_bs.yml sets the purpose layers, so a code default of True would break every
+# other configuration). Not a trip-build key -> not in ENTD_REJECTED_KEYS.
+KEY_SECONDARY_DISTANCE_CLASS_REFINEMENT = "secondary_distance_class_refinement"
+DEFAULT_SECONDARY_DISTANCE_CLASS_REFINEMENT = False
 # Departure-time (start-time) model of the trip build and of the commute-day plan replacement
 # (issue #123, ADR-0114): which of the three models in
 # braunschweig.popsim.departure_time_model.MODELS shapes a person's FIRST departure --

@@ -1,0 +1,28 @@
+measure,main,off,on
+registered persons,68630.0,68630.0,68630.0
+registered persons with a real home,53210.0,53210.0,53210.0
+"registered persons below 50 km (routed), share",0.17812909806207197,0.17812909806207197,0.33019087862450824
+visitors,32469.0,32469.0,33547.0
+"visitors, share of registered",0.473102141920443,0.473102141920443,0.4888095585021128
+home office on a protected shift,0.0,0.0,0.0
+visitors at the Wolfsburg main plant,4682.0,4682.0,4829.0
+registered at the Wolfsburg main plant,9365.0,9365.0,9365.0
+"visitors at the Wolfsburg main plant, early shift",1204.0,1204.0,1210.0
+"visitors at the Wolfsburg main plant, late shift",790.0,790.0,812.0
+"visitors at the Wolfsburg main plant, evening shift",219.0,219.0,202.0
+"visitors by car, share",0.8359974129169362,0.8359974129169362,0.842221361075506
+drivers with a real home (visitors),21971.0,21971.0,23087.0
+"mean home-work distance of these drivers (km, straight line)",51.34228118705187,51.34228118705187,42.69551791049087
+"way over the gate above 1.5 times the direct way, these drivers",0.3838696463520095,0.3838696463520095,0.1438038723090917
+"way over the gate above 1.5 times the direct way, all registered drivers (stage report)",,,0.12991152895521008
+home drawn: official,,,27426.0
+home drawn: fitted,,,25234.0
+home drawn: rule_only,,,550.0
+home drawn: far,,,15420.0
+"arrivals at work 04-06 h, share",0.11743509193384459,0.11743509193384459,0.12048767400959848
+"arrivals at work 06-07 h, share",0.20770581169731128,0.20770581169731128,0.20383342772826185
+"arrivals at work 07-08 h, share",0.30838646093196587,0.30838646093196587,0.3072405878319969
+"arrivals at work 08-09 h, share",0.18251255043272044,0.18251255043272044,0.1842191552150714
+"arrivals at work 09-12 h, share",0.0846037759093289,0.0846037759093289,0.08555161415327749
+"arrivals at work 12-15 h, share",0.06683297914934246,0.06683297914934246,0.06763645035323576
+"arrivals at work 15-24 h, share",0.02839631648649481,0.02839631648649481,0.026798223388082392

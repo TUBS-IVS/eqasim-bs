@@ -201,6 +201,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # imports (closure_dwell, data.hts.hts) are part of the check's import closure (#443).
     # plan_check and frozen_pt_walk_lift read the reach settings of the mode choice (#678).
     "braunschweig.matsim.simulation.mode_choice_reach",
+    "braunschweig.matsim.simulation.plan_check_limits",  # the walk and bicycle limits plan_check re-exports
     "braunschweig.popsim.closure_dwell",
     "braunschweig.popsim.plan_validation",
     "data.hts.hts",
@@ -537,6 +538,9 @@ class _OsmRoadPreparation:
         osm_stage = "matsim.scenario.supply.osm"
         self.supply = Path(context.path(osm_stage))
         self.converted_path = self.supply / context.stage(osm_stage)
+        report = json.loads((self.supply / "supply_osm_report.json").read_text(encoding="utf-8"))
+        self.cap_kmh = report["car_max_freespeed_kmh"]
+        self.sumo_crs = report["sumo"]["conversion"]["crs"] if report.get("road_network_builder") == "sumo" else None
         self.static_audit = self.supply / osm_road_attributes.STATIC_AUDIT_FILENAME
         self.osm_path = Path(context.path("data.osm.cleaned")) / "output.osm.gz"
         self.day = osm_road_runtime.service_date(context.config("gtfs_date"), context.stage(GTFS_STAGE))
@@ -548,7 +552,6 @@ class _OsmRoadPreparation:
         if not math.isfinite(end_time) or end_time <= 0 or end_time != int(end_time):
             raise ValueError(f"{config_path}: expected a positive whole-second QSim end time, got {end_time}")
         bin_size = float(config_modules.read_param(config_path, "travelTimeCalculator", "travelTimeBinSize"))
-        cap = json.loads((self.supply / "supply_osm_report.json").read_text(encoding="utf-8"))["car_max_freespeed_kmh"]
         with gzip.open(self.static_audit, "rt", encoding="utf-8") as audit:
             rows = map(json.loads, audit)
             if self.day is None:
@@ -566,9 +569,9 @@ class _OsmRoadPreparation:
                         "status_counts": {"unresolved_service_date": len(unresolved)}}
             conditions = osm_road_conditions.derive_road_conditions(
                 source, rows, osm_road_attributes.read_class_defaults(self.supply / "config.xml"),
-                service_date=self.day, end_time_s=int(end_time), router_bin_s=bin_size, cap_kmh=cap)
+                service_date=self.day, end_time_s=int(end_time), router_bin_s=bin_size, cap_kmh=self.cap_kmh)
         return {**conditions, "service_date": self.day.isoformat(), "end_time_s": int(end_time),
-                "router_bin_s": bin_size, "cap_kmh": cap}
+                "router_bin_s": bin_size, "cap_kmh": self.cap_kmh}
 
     def _write_native(self, config_name, prefix, *, lanes=(), changes=()):
         arguments = osm_road_runtime.native_writer_arguments(self.directory, config_name, prefix,
@@ -589,6 +592,10 @@ class _OsmRoadPreparation:
         return index, ids, unbound, changes
 
     def prepare_routing_config(self, config_name):
+        # MATSim cannot transform the SUMO network to the generated "Atlantis" placeholder.
+        # Use the CRS verified during conversion for both the base config and any routing copy.
+        if self.sumo_crs is not None:
+            config_modules.set_param(self.directory / config_name, "global", "coordinateSystem", self.sumo_crs)
         self._derive_proposals(config_name)
         if not self.conditions["changes"]:
             return config_name

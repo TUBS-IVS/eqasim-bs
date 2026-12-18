@@ -53,7 +53,7 @@ def test_off_returns_legacy_mode_keyed_structure():
     # Top-level keys are MODES, not purposes
     assert all(k in ("walk", "bicycle", "car", "pt", "car_passenger") for k in legacy)
     any_mode = next(iter(legacy))
-    assert set(legacy[any_mode]) == {"bounds", "distributions"}
+    assert set(legacy[any_mode]) == {"bounds", "distributions", "implied_speed_reference"}
 
 
 def test_by_purpose_adds_a_purpose_layer():
@@ -67,7 +67,7 @@ def test_by_purpose_adds_a_purpose_layer():
     assert "shop" in bp and "leisure" in bp and "other" in bp
     mode_dict = bp["shop"]
     any_mode = next(iter(mode_dict))
-    assert set(mode_dict[any_mode]) == {"bounds", "distributions"}
+    assert set(mode_dict[any_mode]) == {"bounds", "distributions", "implied_speed_reference"}
 
 
 def test_off_is_byte_identical_to_pre_refactor():
@@ -127,7 +127,7 @@ def test_off_is_byte_identical_to_pre_refactor():
 
     # Mode dict structure keys must be identical
     for mode in actual:
-        assert set(actual[mode]) == {"bounds", "distributions"}, (
+        assert set(actual[mode]) == {"bounds", "distributions", "implied_speed_reference"}, (
             f"Actual mode {mode} dict has wrong keys: {set(actual[mode])}"
         )
 
@@ -609,3 +609,65 @@ def test_execute_forwards_the_round_trip_purpose_flag_to_run(monkeypatch, flag):
 
     dd.execute(_Context())
     assert seen["explicit_round_trip_purposes"] is flag
+
+
+# --- implied speed reference (issue #818, Task 1) ----------------------------------------------
+
+#: Digest of bounds, values, weights and cdf of every layer of ``_synthetic_wege()``, pinned on the
+#: builder before the speed reference existed: the reference is an addition, never a change of a layer.
+PINNED_LAYER_DIGESTS = {
+    False: "45e6242e3552f1cd5f9771e6e09df2314b0990838ce673d16ab08a3c8eb6e9c4",
+    True: "34e47de8d6bdbac26375a80355635dffea24ad529b70d7ed454e92bba7f7419f",
+}
+
+
+def _layer_digest(layers):
+    import hashlib
+
+    purpose_layered = "distributions" not in next(iter(layers.values()))
+    by_layer = layers if purpose_layered else {"": layers}
+    digest = hashlib.sha256()
+    for name in sorted(by_layer):
+        for mode in sorted(by_layer[name]):
+            entry = by_layer[name][mode]
+            digest.update(f"{name}|{mode}|".encode())
+            digest.update(np.asarray(entry["bounds"], dtype=np.float64).tobytes())
+            for cell in entry["distributions"]:
+                for key in ("values", "weights", "cdf"):
+                    digest.update(key.encode())
+                    digest.update(np.asarray(cell[key], dtype=np.float64).tobytes())
+    return digest.hexdigest()
+
+
+@pytest.mark.parametrize("by_purpose", [False, True], ids=["mode-keyed", "purpose-layered"])
+def test_every_layer_carries_its_modes_speed_reference_and_is_otherwise_unchanged(by_purpose):
+    from braunschweig.popsim.distance_distributions import run
+    from braunschweig.popsim.speed_fit import SPEED_FIT_REFERENCE_KEY
+
+    report = {}
+    layers = run(_synthetic_wege(), by_purpose=by_purpose, shop_daily_split=by_purpose, report=report)
+    assert _layer_digest(layers) == PINNED_LAYER_DIGESTS[by_purpose]
+    by_layer = layers if by_purpose else {"": layers}
+    reference = report["implied_speed_reference"]
+    assert set(reference) == {mode for modes in by_layer.values() for mode in modes}
+    for modes in by_layer.values():
+        for mode, entry in modes.items():
+            assert set(entry) == {"bounds", "distributions", SPEED_FIT_REFERENCE_KEY}
+            assert entry[SPEED_FIT_REFERENCE_KEY] == reference[mode]
+
+
+def test_speed_reference_is_the_routed_speed_of_the_survey_legs_with_a_travel_time():
+    """600 car legs of 10 minutes with routed lengths of 0.1 to 60 km (0.6 to 360 km/h) and 3 of 0 minutes."""
+    from braunschweig.popsim.distance_distributions import run
+
+    n = 603
+    km = np.r_[np.arange(1, 601) / 10.0, [5.0, 5.0, 5.0]]
+    minutes = np.r_[np.full(600, 10), [0, 0, 0]]
+    wege = pd.DataFrame({"H_ID": np.arange(n), "P_ID": 1, "W_ID": 1, "W_ZWECK": 4, "hvm_imp": 4,
+                         "wegkm_imp": km, "W_SZS": 9, "W_SZM": 0, "W_AZS": 9, "W_AZM": minutes, "W_GEW": 1.0})
+    report = {}
+    run(wege, report=report)
+    car = report["implied_speed_reference"]["car"]
+    assert car["n_legs"] == [0, 600, 0, 0, 0]
+    assert car["p99_kmh"][1] == pytest.approx(59.4 * 6.0)  # the 594th of 600 legs, routed km per hour
+    assert car["p99_kmh"][0] is None and car["p95_kmh"][1] == pytest.approx(57.0 * 6.0)

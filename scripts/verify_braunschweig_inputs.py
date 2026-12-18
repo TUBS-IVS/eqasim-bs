@@ -389,6 +389,16 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
+    Input(
+        name="B30 Home-Gemeinde weights of external employees (Pendlerrechnung 2024)",
+        rel_path="braunschweig/pendler/incommuter_origin_weights_2024.csv",
+        source="Committed with the repository. See docs/registry/data/incommuter_origin_weights.yml; regenerate "
+               "with python scripts/build_incommuter_origin_weights.py.",
+        notes="dl-de/by-2-0 (Statistische Aemter der Laender), shares only. Read by braunschweig.synthesis.incommuters "
+              "while braunschweig.incommuters.home_by_workplace_distance_enabled is on; the stage raises if it is "
+              "missing or was built for another ring width.",
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",

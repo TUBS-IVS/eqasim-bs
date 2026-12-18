@@ -1,0 +1,5 @@
+rule,n_pairs,exp_slope_per_km,power_exponent,scale,dispersion,negative_log_likelihood,held_out_negative_log_likelihood
+population only,43312,0.0,0.0,1.52078,0.11007,2563.5,2597.0
+population x exp(-slope km),43312,0.10871,0.0,1.2274,1.31518,1918.2,1952.4
+population x km^-exponent,43312,0.0,2.56522,1.38985,1.51983,1898.8,2046.1
+population x exp(-slope km) x km^-exponent,43312,0.04803,1.61496,1.29834,1.76438,1857.5,1934.8

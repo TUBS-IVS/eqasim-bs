@@ -72,8 +72,55 @@ def _resample_distributions(distributions, factors):
     return distributions
 
 
+def _carries_region_factors(distributions) -> bool:
+    """True when a layer of the purpose-resolved ``distributions`` has region factors (ADR-0260)."""
+    return any("region_factors" in layer for modes in distributions.values() if "distributions" not in modes
+               for layer in modes.values())
+
+
+def _leg_layer(distributions, mode, travel_time, purpose, region_type):
+    """The cell one leg draws from: ``(values_m, cdf, mode_keyed, region_factor, layer)``.
+
+    ``values_m`` and ``cdf`` belong to the leg's travel-time band; both are float64, whatever the
+    layer holds, so single values and whole cells go through the same arithmetic. ``mode_keyed``
+    tells the legacy layout ``{mode: ...}`` from ``{purpose: {mode: ...}}`` (see
+    :func:`_sample_leg_distance`); ``region_factor`` is None without one for ``region_type``.
+    """
+    # Purposes and modes are disjoint vocabularies, so a top-level "car"/"walk"/... key means the
+    # legacy layout and a top-level "shop"/"leisure"/... key the purpose-layered one.
+    mode_keyed = mode in distributions
+    layer = (distributions if mode_keyed else distributions[purpose])[mode]
+    region_factor = layer.get("region_factors", {}).get(region_type)
+    cell = layer["distributions"][int(np.count_nonzero(travel_time > layer["bounds"]))]
+    return (np.asarray(cell["values"], dtype=float), np.asarray(cell["cdf"], dtype=float), mode_keyed, region_factor,
+            layer)
+
+
+def _desired_distance_m(values_m, purpose, leisure_correction_factor, mode_keyed, region_factor, layer):
+    """Desired distance(s) in metres of value(s) of a cell: the one transformation of every draw.
+
+    Elementwise, so one value and a whole cell go through the same floating-point operations.
+    """
+    # The leisure-correction factor is a LEGACY mode-only heuristic: on the
+    # per-mode distribution leisure trips are diluted by the shorter shop/other
+    # legs sharing the same mode, so leisure distances were scaled up to
+    # compensate. With the Tier-1 purpose-resolved distributions
+    # (secondary_distance_by_purpose: true) the leisure distance is sourced
+    # DIRECTLY from the per-purpose MiD CDF, so applying the factor on top
+    # double-counts and inflates the leisure far-tail (~2x). Apply it ONLY on the
+    # legacy per-mode structure; on the purpose-layered structure it is a no-op.
+    if purpose == "leisure" and mode_keyed:
+        values_m = values_m * leisure_correction_factor
+    if region_factor is not None:
+        # The limit bounds only what scaling adds. A draw that lies above it already (the
+        # escort-type layers multiply the escort layer's values) is scaled down by a factor
+        # below 1 and otherwise kept; cutting it to the limit would pile its tail up there.
+        values_m = np.minimum(values_m * region_factor, np.maximum(values_m, layer.get("max_distance_m", np.inf)))
+    return values_m
+
+
 def _sample_leg_distance(distributions, mode, travel_time, purpose,
-                         leisure_correction_factor, random):
+                         leisure_correction_factor, random, region_type=None, stats=None):
     """Replicates ``CustomDistanceSampler.sample_distances`` for one leg.
 
     Auto-detects whether ``distributions`` is the legacy per-mode structure
@@ -84,36 +131,66 @@ def _sample_leg_distance(distributions, mode, travel_time, purpose,
     is expected and ``distributions[purpose]`` is selected. If ``purpose`` is
     absent from the purpose-layered dict the resulting KeyError surfaces
     immediately (no silent fallback -- a wiring bug should not be hidden).
+
+    ``region_type`` is the RegioStaR-7 type of the person's home. A layer with
+    ``region_factors`` (ADR-0260) scales the drawn metres by that region's factor; scaling
+    lengthens a draw at most up to the layer's ``max_distance_m`` and never cuts a draw that
+    lies above it already. A region without a factor keeps the pooled distance.
+    ``stats`` counts both outcomes (``region_factor_applied``, ``region_factor_pooled``).
     """
-    # Auto-detect structure by checking whether the mode key is present at the
-    # top level. Since purposes and modes are disjoint vocabularies, this is
-    # unambiguous: a top-level "car"/"walk"/... key means legacy; a top-level
-    # "shop"/"leisure"/... key means purpose-layered.
-    legacy_mode_keyed = mode in distributions
-    if legacy_mode_keyed:
-        mode_distributions = distributions
-    else:
-        mode_distributions = distributions[purpose]
-    mode_distribution = mode_distributions[mode]
-    bound_index = int(np.count_nonzero(travel_time > mode_distribution["bounds"]))
-    mode_distribution = mode_distribution["distributions"][bound_index]
-    distance = mode_distribution["values"][
-        int(np.count_nonzero(random.random_sample() > mode_distribution["cdf"]))
-    ]
-    # The leisure-correction factor is a LEGACY mode-only heuristic: on the
-    # per-mode distribution leisure trips are diluted by the shorter shop/other
-    # legs sharing the same mode, so leisure distances were scaled up to
-    # compensate. With the Tier-1 purpose-resolved distributions
-    # (secondary_distance_by_purpose: true) the leisure distance is sourced
-    # DIRECTLY from the per-purpose MiD CDF, so applying the factor on top
-    # double-counts and inflates the leisure far-tail (~2x). Apply it ONLY on the
-    # legacy per-mode structure; on the purpose-layered structure it is a no-op.
-    if purpose == "leisure" and legacy_mode_keyed:
-        distance *= leisure_correction_factor
-    return float(distance)
+    values_m, cdf, mode_keyed, region_factor, layer = _leg_layer(
+        distributions, mode, travel_time, purpose, region_type)
+    if stats is not None and "region_factors" in layer:
+        stats["region_factor_pooled" if region_factor is None else "region_factor_applied"] += 1
+    value_m = values_m[int(np.count_nonzero(random.random_sample() > cdf))]
+    return float(_desired_distance_m(value_m, purpose, leisure_correction_factor, mode_keyed, region_factor, layer))
 
 
-def _rda_sample_distances(distributions, problem, leisure_correction_factor, random):
+def _chain_distances_of(distributions, modes, travel_times, purposes, leisure_correction_factor, region_type=None):
+    """Function from uniform numbers (rows: draws, columns: legs) to desired distances in metres.
+
+    Each entry is what :func:`_sample_leg_distance` returns for that leg when its generator gives
+    that number; the result is C-ordered.
+    """
+    legs = []
+    for mode, travel_time, purpose in zip(modes, travel_times, purposes):
+        values_m, cdf, *scaling = _leg_layer(distributions, mode, travel_time, purpose, region_type)
+        legs.append((values_m, np.sort(cdf), purpose, scaling))
+
+    def distances_of(uniforms):
+        distances_m = np.empty(uniforms.shape)
+        for column, (values_m, ascending_cdf, purpose, scaling) in enumerate(legs):
+            # side="left" counts the cdf steps strictly below the number, as the plain draw does.
+            index = np.searchsorted(ascending_cdf, uniforms[:, column], side="left")
+            distances_m[:, column] = _desired_distance_m(
+                values_m[index], purpose, leisure_correction_factor, *scaling)
+        return distances_m
+
+    return distances_of
+
+
+def _sample_leg_distance_within(distributions, mode, travel_time, purpose, leisure_correction_factor, random,
+                                lower_m, upper_m, region_type=None):
+    """One desired distance of the leg's cell inside ``[lower_m, upper_m]``, or None when it holds none.
+
+    The cell and the transformation are those of :func:`_sample_leg_distance`; both bounds are
+    inclusive and apply to the transformed values. The values inside keep their own weights
+    relative to each other. A hit takes ONE ``random.random_sample()``; None takes no number.
+    """
+    values_m, cdf, *scaling = _leg_layer(distributions, mode, travel_time, purpose, region_type)
+    values_m = _desired_distance_m(values_m, purpose, leisure_correction_factor, *scaling)
+    # The probability of each index in the plain draw, which counts the cdf steps below one number:
+    # the steps of the cdf in ascending order, up to 1. Sorting only matters for a cdf the legacy
+    # mode factors (``_resample_cdf``) made non-monotone.
+    weights = np.diff(np.minimum(np.sort(cdf), 1.0), prepend=0.0)
+    inside = np.flatnonzero((values_m >= lower_m) & (values_m <= upper_m) & (weights > 0.0))
+    if inside.size == 0:
+        return None
+    cumulative = np.cumsum(weights[inside])
+    return float(values_m[inside[int(np.count_nonzero(random.random_sample() > cumulative / cumulative[-1]))]])
+
+
+def _rda_sample_distances(distributions, problem, leisure_correction_factor, random, stats=None):
     """Per-leg desired distances for the rda fallback's distance sampler.
 
     The rda fallback (``_rda_fallback_place``) receives the same distribution
@@ -139,7 +216,7 @@ def _rda_sample_distances(distributions, problem, leisure_correction_factor, ran
             problem["modes"], problem["travel_times"], problem["purposes"])):
         distances[index] = _sample_leg_distance(
             distributions, mode, travel_time, purpose,
-            leisure_correction_factor, random,
+            leisure_correction_factor, random, problem.get("region_type"), stats,
         )
     return distances
 

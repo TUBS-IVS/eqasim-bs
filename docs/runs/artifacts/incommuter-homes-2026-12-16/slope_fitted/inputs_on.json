@@ -1,0 +1,69 @@
+{
+  "inputs": {
+    "braunschweig.data.census.pendler__ba229329bf17df62cdd3928452df1e8f": {
+      "archived": "braunschweig.data.census.pendler__ba229329bf17df62cdd3928452df1e8f",
+      "match": "exact id"
+    },
+    "braunschweig.data.cordon_gemeinden__368060e74a9360851d6e25c870f15dde": {
+      "archived": "braunschweig.data.cordon_gemeinden__368060e74a9360851d6e25c870f15dde",
+      "match": "exact id"
+    },
+    "braunschweig.data.cordon_pt_gates__6398d7a412079b924150b1e99caf5e61": {
+      "archived": "braunschweig.data.cordon_pt_gates__05886a14d9a9e670689c69a321eacb6a",
+      "match": "stage name"
+    },
+    "braunschweig.data.hts.mid_donor__e327b8b24f6a7ab861426d1db1151974": {
+      "archived": "braunschweig.data.hts.mid_donor__e327b8b24f6a7ab861426d1db1151974",
+      "match": "exact id"
+    },
+    "braunschweig.data.inkar.household_income__92804bcec93411709a8fb763f0a58488": {
+      "archived": "braunschweig.data.inkar.household_income__92804bcec93411709a8fb763f0a58488",
+      "match": "exact id"
+    },
+    "braunschweig.locations.work__eb8895883d8dc37ed128415f6b6c5761": {
+      "archived": "braunschweig.locations.work__eb8895883d8dc37ed128415f6b6c5761",
+      "match": "exact id"
+    },
+    "braunschweig.matsim.scenario.supply_gtfs__0db1766f866d71defbdb061bb999517c": {
+      "archived": "braunschweig.matsim.scenario.supply_gtfs__95dd6322478383df6b92adfae14af15e",
+      "match": "stage name"
+    },
+    "braunschweig.popsim.enriched_adapter__5f7ce4f3dbf9311a40be2b4ad28a00d2": {
+      "archived": "braunschweig.popsim.enriched_adapter__8a10701bf27336d17877aaa7cbc06396",
+      "match": "stage name"
+    },
+    "braunschweig.synthesis.cordon_gates__e05df9e44d7327c753bdfc6e288d4b10": {
+      "archived": "braunschweig.synthesis.cordon_gates__9114af618392e216985243fa7996ade8",
+      "match": "stage name"
+    },
+    "braunschweig.synthesis.shift_days.resident_class_shares_stage__68469342e99af3148eb6f02b41a7430a": {
+      "archived": "braunschweig.synthesis.shift_days.resident_class_shares_stage__384c1999f9daecac68f9b9829eebff04",
+      "match": "stage name"
+    },
+    "braunschweig.synthesis.shift_days.workplace_places_stage__5dac5bcbb7f494395fd426b75e4aa875": {
+      "archived": "braunschweig.synthesis.shift_days.workplace_places_stage__e5883b84f4c4bb014c36c56f4a828e59",
+      "match": "stage name"
+    },
+    "data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421": {
+      "archived": "data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421",
+      "match": "exact id"
+    },
+    "matsim.runtime.eqasim__9f45931e90cbce5f5a56da1d07ec8ef7": {
+      "archived": "matsim.runtime.eqasim__1c974c0f10b34f4f9c03abe2720b742f",
+      "match": "stage name"
+    },
+    "matsim.runtime.java__fdd1ab37bfeb440a4a8d782823f4ccf2": {
+      "archived": "matsim.runtime.java__f381c66d72cbe4408578d8eee1a7c9d1",
+      "match": "stage name"
+    },
+    "matsim.scenario.supply.processed__47b7b8d0f2097ab841bee6e71c065544": {
+      "archived": "matsim.scenario.supply.processed__cefbd9f8ed9d0ce3faaf20b70af0eb5c",
+      "match": "stage name"
+    }
+  },
+  "set": [
+    "braunschweig.incommuters.home_by_workplace_distance_enabled=true",
+    "java_memory=40G"
+  ],
+  "stage": "braunschweig.synthesis.incommuters__da854972c0e04cf31e07ffdb140b9d54"
+}

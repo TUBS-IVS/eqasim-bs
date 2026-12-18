@@ -1,0 +1,23 @@
+--- a/ScheduleRoutersStandard.java
++++ b/ScheduleRoutersStandard.java
+@@ -50,0 +51,3 @@
++    private BusReachability reach;
++    private static final java.util.concurrent.atomic.LongAdder skipped = new java.util.concurrent.atomic.LongAdder();
++
+@@ -111 +114,5 @@
+-		Network n = networksByMode.get(transitRoute.getTransportMode());
++		if (reach != null && "bus".equals(transitRoute.getTransportMode()) && reach.impossible(fromNodeId, toNodeId)) {
++            skipped.increment();
++            return null;
++        }
++        Network n = networksByMode.get(transitRoute.getTransportMode());
+@@ -163,0 +171 @@
++        private final BusReachability reach;
+@@ -173,0 +182,2 @@
++            this.reach = new BusReachability(network, transportModeAssignment.getOrDefault("bus", Set.of()));
++            Runtime.getRuntime().addShutdownHook(new Thread(() -> System.out.println("BUS_UNREACHABLE " + skipped.sum())));
+@@ -184 +194,3 @@
+-			return new ScheduleRoutersStandard(schedule, network, transportModeAssignment, costType, routingWithCandidateDistance);
++			var result = new ScheduleRoutersStandard(schedule, network, transportModeAssignment, costType, routingWithCandidateDistance);
++            result.reach = reach;
++            return result;

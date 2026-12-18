@@ -260,6 +260,7 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | **Kita capacity evidence** | [Provider and establishment sources](docs/registry/data/kita_capacity_evidence.yml) | committed as `braunschweig/schools/kita_capacity_evidence.csv` for `kita_service_areas` with `kita_capacity_limits` |
 | **Kita planning group sizes** | [City of Braunschweig service plan](docs/registry/data/kita_group_sizes.yml) | committed as `braunschweig/schools/kita_group_sizes.csv` for the same configuration |
 | **Kita site supplements** (researched establishments of the LSN units Liebenburg, Hohenhameln and Schladen-Werla, issue #748) | public municipal and operator web pages, one row per page in `kita_site_supplements_sources.csv` | committed as `braunschweig/schools/kita_site_supplements.csv`; read by the kindergarten facilities stage (config key `kita_site_supplements_path`), which raises if it is missing |
+| **Home-Gemeinde weights of external employees** (Pendlerrechnung der Länder 2024, Statistische Ämter der Länder, dl-de/by-2-0, with BA totals and VG250-EW; [#819](https://github.com/TUBS-IVS/eqasim-bs/issues/819)) | [pendleratlas.statistikportal.de](https://pendleratlas.statistikportal.de/data/csv/2024/) via `scripts/build_incommuter_origin_weights.py`; records [weights](docs/registry/data/incommuter_origin_weights.yml) and [flows](docs/registry/data/pendlerrechnung_2024_flows.yml) | committed as `braunschweig/pendler/incommuter_origin_weights_2024.csv`; read by the in-commuter stage (config key `braunschweig.incommuters.origin_weights_path`) while `braunschweig.incommuters.home_by_workplace_distance_enabled` is on |
 | **VRB tariff zones** | [vrb-online.de](https://www.vrb-online.de/de/tickets/tarifzonen-preisstufen) | `vrb/tarifzonen.html` → `vrb/stations.json` via `scripts/build_vrb_stations_json.py` |
 | **VRB tariff zone polygons** (official, Regionalverband Großraum Braunschweig ArcGIS REST; licence confirmation pending, keep local) | [webgis.regionalverband-braunschweig.de](https://webgis.regionalverband-braunschweig.de/server/rest/services/Verkehr/Tarifzonen/MapServer/0) — layer `query` with `where=1=1`, `outFields=*`, `outSR=25832`, `f=geojson` (exact `curl` in `docs/registry/data/vrb_tariff_zone_polygons.yml`) | `vrb/vrb_tarifzonen_rgb_25832.geojson` |
 
@@ -464,6 +465,14 @@ python -m braunschweig.documentation check   # registries, config, DAG, docs
 ```
 
 ## Running the model
+
+The default road builder is pt2matsim with directed OSM corrections. To use SUMO
+roads with the same GTFS mapping, see [Selecting SUMO roads](docs/codebase/notes/sumo-road-network.md).
+To build only the network and mapped timetable, run
+`python scripts/run_synpp.py configs/base_bs.yml configs/overlays/network_only.yml`.
+The [network overlay](configs/overlays/network_only.yml) inherits both builders' settings and
+the thread count from [the base configuration](configs/base_bs.yml). For SUMO, override the
+builder and local paths in a copy of the overlay as shown in the setup note.
 
 **Canonical (composed) configuration** — a fixed feature base plus a thin
 per-scale overlay; every feature flag lives exactly once in the base
