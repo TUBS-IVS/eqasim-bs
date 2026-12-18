@@ -4,19 +4,19 @@
 - **Amends:** [ADR-0205](ADR-0205-one-wolfsburg-rule-for-the-srv-anchored-kreis-targets.md) decisions 2 and 3: decision 2 (the Wolfsburg row of the trip-count control moved by the MiD odds ratio) is replaced by the plain SrV region value; decision 3 (one common formula) is replaced by the decision order below. Decision 1 (`has_ebike`) and decision 4 stand.
 - **Who decided what:** the owner approved the plan in chat on 2026-12-18 after a planning session had laid out the places that substitute for Wolfsburg and a necessary-versus-skip list. The code and this record were written by Claude.
 - **Numbering:** ADR-0269 is the next free id; checked on 2026-12-18 across all remote branches, local branches and worktrees, the open pull requests and the open issues (the highest id taken is ADR-0268).
-- **Issue:** none at the time of writing; the owner has not yet said whether this change gets one.
+- **Issue:** none; owner decision of 2026-12-18 to make this change without an issue.
 - **Numbers:** all figures named here are rows of the committed backtest bundle named under Evidence; nothing is from a probe or a model run.
 
 ## Context
 
 SrV 2023 surveys seven of the eight Kreise; Wolfsburg (03103) is not surveyed, so every target anchored on SrV needs a substitute rule for it. ADR-0205 (2026-11-20/21) set one formula for all of them: the SrV region value moved by the MiD odds ratio of Wolfsburg to the region without Wolfsburg, wherever the MiD regional report prints the same quantity. Its own Rationale already recorded that for the trip-count control the backtest did not favour the transfer and that the owner kept it "for one formula".
 
-Since then the repository has grown about twenty places with Wolfsburg substitutes of seven different kinds (the inventory with owning symbols: [`docs/codebase/notes/wolfsburg-substitute-rules.md`](../codebase/notes/wolfsburg-substitute-rules.md)). One formula does not describe them. What they share is a way to choose, and that way is what this record fixes.
+Since then the repository has grown several kinds of Wolfsburg substitutes (the inventory with owning symbols: [`docs/codebase/notes/wolfsburg-substitute-rules.md`](../codebase/notes/wolfsburg-substitute-rules.md)). One formula does not describe them. What they share is a way to choose, and that way is what this record fixes.
 
 ## Decision
 
 1. **Decision order for every quantity whose anchor is SrV and for which Wolfsburg has no SrV value.** The first rule that applies wins:
-   1. **Wolfsburg's own data** where it measures the quantity: census, registers, the MiD Wolfsburg row of the blended targets.
+   1. **Wolfsburg's own data** where it measures the quantity on the anchor's own basis: census, registers, and, for the blended targets, whose blend falls back to MiD for Wolfsburg (ADR-0205 decision 3), the MiD Wolfsburg row. For an SrV-anchored quantity the MiD Wolfsburg row is not own data in this sense: MiD enters only through rule 2 (for `has_ebike` the MiD value of Wolfsburg itself had a larger backtest error than the transfer; ADR-0205 Rejected options).
    2. **The SrV region value moved by the MiD odds ratio**, only where the leave-one-Kreis-out backtest of the quantity beats copying the region value. The odds ratio uses the MiD region without Wolfsburg, because the SrV region never holds Wolfsburg (the construction of ADR-0205 decision 1).
    3. **Otherwise the plain SrV region value**. A quantity without a backtest takes this rule: a transfer needs evidence, a copy does not.
    4. **A stand-in area stays what it is** where Wolfsburg's own situation has no counterpart in the SrV region: the Braunschweig plus Salzgitter pool of the commute-distance reference, the Braunschweig-centre class of free workplace parking, the Wolfsburg-workplace rule of the shift classes (ADR-0219 decision 6). Each is an ASSUMPTION recorded under its own ADR and is not touched here.
@@ -34,7 +34,7 @@ Committed bundle [`eqasim-data/data/braunschweig/calibration/wolfsburg_transfer_
 | the same row, Salzgitter only (`sz_*` columns) | 0.90 | 0.80 |
 | `has_ebike`, `all`, `region_without_k`, all 7 Kreise | 5.10 | 3.70 |
 
-- **Trip-count control:** over all seven Kreise copying the region is closer than the transfer, and `trips_0` is the only class the transfer changes. **Limit, stated plainly:** the two kreisfreie Staedte, the only Kreise of Wolfsburg's kind, favour the transfer (Braunschweig clearly, Salzgitter slightly). Two cities are too few to overrule seven Kreise, and the committed backtest has no test of this quantity for Wolfsburg's kind of Kreis other than these two rows, so the decision rests on the all-Kreise result; it is not proof that the region value is right for Wolfsburg.
+- **Trip-count control:** over all seven Kreise copying the region is closer than the transfer, and `trips_0` is the class the transfer moves directly (the mobile classes are rescaled). **Limit, stated plainly:** the two kreisfreie Staedte, the only Kreise of Wolfsburg's kind, favour the transfer (Braunschweig clearly, Salzgitter slightly). Two cities are too few to overrule seven Kreise, and the committed backtest has no test of this quantity for Wolfsburg's kind of Kreis other than these two rows, so the decision rests on the all-Kreise result; it is not proof that the region value is right for Wolfsburg.
 - **`has_ebike`:** the transfer is closer than the copy, so rule 2 holds and the row stays.
 
 ## Rejected options

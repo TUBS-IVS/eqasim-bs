@@ -5,7 +5,7 @@ quantity once: the kind of substitute, the owning symbol, the deciding ADR and w
 exists. The decision order that sorts them is [ADR-0269](../../decisions/ADR-0269-wolfsburg-substitute-rules-follow-one-decision-order.md);
 the evidence for its two backtested quantities is the committed bundle named there. This note holds no figures.
 
-Rule letters are the order of ADR-0269 decision 1: **(a)** Wolfsburg's own data, **(b)** SrV region value moved by the
+Rule letters are the order of ADR-0269 decision 1: **(a)** Wolfsburg's own data on the anchor's own basis (census, registers, the MiD Wolfsburg row of the blended targets), **(b)** SrV region value moved by the
 MiD odds ratio (only where the backtest beats copying), **(c)** plain SrV region value, **(d)** a stand-in area kept as
 an ASSUMPTION under its own ADR.
 
@@ -18,7 +18,7 @@ an ASSUMPTION under its own ADR.
 | Education by age | (c) | `scripts/build_participation_universe_targets.py` `build_education_by_age_target` | ADR-0205 decision 3 | no |
 | Work by employment status | (a) + (c): Wolfsburg's own employment margin times the region's conditional rates | same file, `build_work_by_employment_target` | ADR-0205 decision 3 | no |
 | Own-workplace visit by status | (a) + (c): Wolfsburg's margins times regional rates, `source` = `srv_region_unsurveyed` | same file, `build_own_work_by_status_target` | none names this control; the Feature Registry record `participation_universe_controls` does | no |
-| Economic status, cars, bicycles, employment status, public-transport ticket groups | (a): the MiD Wolfsburg row of the blended targets | `braunschweig.popsim.blended_targets.blend_kreis_target`; builder `scripts/build_blended_kreis_targets.py` | ADR-0205 decision 3 | not needed, own data |
+| Economic status, cars, bicycles, employment status, public-transport ticket groups | (a): the MiD Wolfsburg row of the blended targets (their blend falls back to MiD) | `braunschweig.popsim.blended_targets.blend_kreis_target`; builder `scripts/build_blended_kreis_targets.py` | ADR-0205 decision 3 | not needed, own data |
 | Work-time class (early and late shares) | (d): SrV workers with a Wolfsburg workplace, weighted by Wolfsburg's census school mix; the region value is the alternative | `scripts/build_work_time_class_target.py` (`wolfsburg_rule` variants) | ADR-0219 decision 6 | no |
 | Student targets and student absence | (c): the regional SrV value (rule "A21" in the code); the student mix itself is a model measurement with an own Wolfsburg row | `braunschweig.popsim.student_targets` (`WOLFSBURG_CODE`), `braunschweig.data.education.student_flows_inputs` (`AREA_WOLFSBURG`) | ADR-0211, ADR-0212, ADR-0228 | no |
 | Commute and education distance reference | (d): the SrV pool of RegioStaR-7 type 72 (Braunschweig plus Salzgitter) | `braunschweig.calibration.srv_distance_targets` (`WOLFSBURG_KREIS`, `PROXY_RS7`) | ADR-0102 | no |
@@ -35,9 +35,12 @@ an ASSUMPTION under its own ADR.
 
 ## Possible cleanup, not done
 
-The Wolfsburg Kreis code is defined more than once (`WOLFSBURG_ARS5` in the three target builders,
+The Wolfsburg Kreis code is defined more than once, among others: `WOLFSBURG_ARS5` in the three target builders,
+`WOLFSBURG` in `scripts/build_work_time_class_target.py` and `scripts/backtest_wolfsburg_kreis_transfer.py`,
 `WOLFSBURG_KREIS` in `braunschweig.calibration.srv_distance_targets` and in
-`braunschweig.data.education.student_flows_inputs`, `WOLFSBURG_CODE` in `braunschweig.popsim.student_targets`).
+`braunschweig.data.education.student_flows_inputs`, `WOLFSBURG_CODE` in `braunschweig.popsim.student_targets`,
+`WOLFSBURG_AGS` in `braunschweig.calibration.srv_secondary_destinations`, `AREA_WOLFSBURG` in
+`braunschweig.calibration.srv_student_reference`.
 Merging them into one constant is an optional hygiene task; it changes no value and is outside ADR-0269.
 
 ## Maintenance
