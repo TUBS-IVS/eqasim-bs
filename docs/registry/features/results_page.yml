@@ -93,4 +93,6 @@ assessment:
   source: ADR-0271
 notes: |
   The builder is in no run list and therefore in no DAG snapshot. Layout and rules:
-  docs/codebase/notes/results-page.md.
+  docs/codebase/notes/results-page.md. Datasets it reads directly (not listed under their used_by, which names
+  stages only): vg250_ew (municipality and district outlines), atkis_landuse (forest and water of the base map),
+  bast_permanent_counts_2024 (through the count comparison manifest).

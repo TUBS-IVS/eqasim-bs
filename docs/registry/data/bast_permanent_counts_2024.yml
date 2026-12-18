@@ -14,8 +14,7 @@ geography: |
 crs: EPSG:25832
 roles:
 - validation_reference
-used_by:
-- braunschweig.analysis.atlas
+used_by: []
 acquisition:
   method: manual_download
   source: |

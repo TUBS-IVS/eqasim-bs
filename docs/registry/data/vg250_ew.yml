@@ -9,7 +9,6 @@ roles:
 - spatial_input
 used_by:
 - braunschweig.analysis.analysis_suite
-- braunschweig.analysis.atlas
 - braunschweig.analysis.simwrapper_export
 - braunschweig.analysis.synthesis.commute_distance_by_kreis
 - braunschweig.analysis.synthesis.plan_structure_vs_srv

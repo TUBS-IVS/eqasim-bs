@@ -8,7 +8,6 @@ crs: EPSG:25832
 roles:
 - spatial_input
 used_by:
-- braunschweig.analysis.atlas
 - braunschweig.data.landuse
 acquisition:
   method: manual_download
