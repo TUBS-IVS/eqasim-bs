@@ -1,0 +1,35 @@
+id: mid-validation-rerun-prod100-cold-20261205-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: unknown
+  branch: feature/i842-results-page
+  notes: 'DRAFT, completed at the final build.'
+configuration:
+  notes: 'DRAFT'
+sampling:
+  rate: 1.0
+  scope: 'DRAFT'
+  notes: 'One simulation seed.'
+pipeline:
+  targets:
+  - matsim.output
+  notes: 'DRAFT'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'DRAFT'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
+validation:
+- metric: climate indicators (model output, compared to nothing)
+  reference: none
+  result: 'DRAFT'
+features:
+- results_page
+issues:
+- '#842'
+decisions:
+- ADR-0221
+- ADR-0271
+notes: 'DRAFT'
+source: 'DRAFT'

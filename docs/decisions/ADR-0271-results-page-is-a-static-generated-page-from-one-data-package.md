@@ -84,6 +84,69 @@
   `--video-poster`; copied to `media/`, outside the size budget of the page (15 MB for page and data). The render of
   2026-12-18 is recorded in run `renderer-morning-prod100-cold-20261205-2026-12-18`.
 
+- **D9 (added 2026-12-18, v2). Structure v2: nine outward pages, three modeller pages, one question each.** Owner
+  request of 2026-12-18 (chat): put in what the data-needs study, the dashboard and SimWrapper hold, at least at the
+  quality of v1, with a consistent structure. Outward (German and English): Region (+ TS05 access and frequent
+  nodes), Unterwegs (+ MB07, MB09, MB13/MB14 per mode, MB16 EU SU.1), Wer wie unterwegs ist (new: study-area group
+  cells of MB01/MB03/MB05/MB17 for every group dimension of the long table), Pkw im Alltag (+ MB11, MB12), Ein Tag,
+  Netz (+ TS03 with its single road type, catalogue G04), Siedlung und Verkehr (+ maps of US02, US03, US05, US08,
+  US10), Klima und Luft (new), Über das Modell (new). Modeller (German): Lauf (run card, synthesis metadata, runtime
+  per iteration, convergence with mean trip distance, termination indicator per mode against its threshold as
+  stability, definitions ledger), Vergleiche (new: every comparison grouped by question, each with its role; the
+  v1 comparisons moved here), Netz und Daten (BASt as v1, cordon gates, health board extended). All 17 catalogue
+  indicators computed in v1 but not shown are on the page where their question is; outward values stay catalogue
+  values (ADR-0221). The same components and checks as v1 apply (D2 to D6). Decided by the implementing session
+  without the owner: the split of the modeller pages into three (reverse: merge Vergleiche back into Lauf); one
+  rerun of `braunschweig.analysis.run_mid_validation` with the simulated trips as a new analysis output with its
+  own run manifest (D12); V08 (mode share by distance band against SrV) and V10 (trip length by purpose against
+  MiD W12) deferred because they need new comparison code (reverse: add them as analysis outputs with manifests).
+- **D10 (added 2026-12-18). Climate page from two stages, the emission block optional and pending without it.**
+  The residents' fleet (CI11 to CI13) comes from the compute stage and is always shown; the emissions (CI01, CI03,
+  CI04, CI05, CI06, CI14, CI15) come from a stage directory of `braunschweig.indicators.climate` (`--climate-dir`,
+  with `--climate-manifest` and the emission chain's `emissions_summary_report.json` as `--emissions-report`, both
+  required with it). Without it the block says pending and shows no emission number. The emission input stays a
+  command-line input so a corrected per-link file can be plugged in. The builder checks that the climate stage
+  divided by the residents of the same compute stage and names the computation method from the summary report;
+  the page states the known false cold starts at the cordon (a correction is being built by the emissions lane),
+  the coverage of each value (whole network and day against territory up to 24:00) and that the values are compared
+  to nothing. Air pollutants shown: the CI05 components of the catalogue (NOx, PM2.5, PM10) as HBEFA columns
+  (`views.yml climate.expected_air`); a component the climate stage did not report is named as "not yet reported".
+  On prod100_cold_20261205 the climate stage refuses NOx because 8 links carry tiny negative values (HBEFA
+  cold-start excess, ADR-0209 B7); the emissions lane changes that guard on its branch, and NOx follows once that
+  change is on main. Decided without the owner: which air pollutants (the catalogue's CI05 list; reverse: edit
+  `expected_air` and the climate stage's `indicators_air_pollutants`).
+- **D11 (added 2026-12-18). The definitions ledger recomputes what it explains.** One word, several numbers, each
+  with what it counts, and every stated definition is checked against the files at build time (the build stops
+  when it no longer holds): residents (persons without a subpopulation in `output_persons`, as `stuck_summary.json`
+  counts them, against the indicator stage's residents with `isOutside` false as well); stuck agents (the
+  stuckAndAbort events against the MATSim application's "Stuck Agents" row, which counts distinct links: checked in
+  the StuckAgentAnalysis bytecode of the run jar); car shares (MB03, modestats, the SimWrapper export recomputed as
+  modestats without "outside", the eqasim termination indicator = departures including access and egress legs by
+  routing mode over all agents, checked in `ModeShareTracker` and by counting the departures of the events, and the
+  MiD rerun). Two of these are defects and are shown as such: the indicator stage reads `isOutside` as "lives
+  outside", but eqasim's PopulationCutter sets it for every person whose plan holds an outside activity, so the
+  residents with a trip across the area border (86,117 of 1,129,483 on prod100_cold_20261205) are missing from every
+  per-resident indicator; the outward region and about pages say so until the indicator stage is corrected. The
+  MATSim "Stuck Agents" label is an upstream defect.
+- **D12 (added 2026-12-18). Comparison roles of v2** (D6 rules, the more conservative role when unclear): SrV work
+  participation by district "Kalibrierziel" (a synthesis stage, the in-commuters, reads the table); SrV commute
+  distance and education distance "Kalibrierziel" (SrV distances are the calibration target, ADR-0102; the
+  classification shown is the analysis' own pre-registered rule, parameters from its provenance); MiD T43
+  "Kalibrierziel"; VerBindungen "Kalibrierziel" (the role its own file header states); students against SrV
+  "Kalibrierziel" (Data Registry `srv2023_student_reference`); integerizer and population fit "Kalibrierziel" as a
+  block (rows keep the role the validation writes); mode by distance class "nur Modell"; the commute main mode
+  against MiD P12_1 "unabhängige Validierung" (no stage reads P12_1, only the analysis; the caption names that a trip
+  is compared with a person's usual mode). The cordon in-commuters against the BA commuter counts are input-derived
+  and labelled "Kalibrierziel". The about page counts the comparisons per role from the data of the modeller pages.
+- **D13 (added 2026-12-18). Tested in v2** (`tests/test_atlas.py`, the fixture extended): the ledger's three
+  recomputations and their refusals, runtime, termination labels and the synthesis metadata, the per-mode figures
+  with the fixed teleported speeds and the count of other main modes, MB16 order and refusal of an unknown class, the
+  group cells with rounding, a low-sample cell and the refusal of an unlisted group value, TS05/TS03 and the urban-form
+  maps, the climate page pending and computed (rounding, coverage, method, the residents check, the not-reported
+  pollutants), every comparison with its role and values and the district check, the MiD rerun and its refusal for
+  another archive or a run without simulated trips, the about page's registry rows and role counts, the cordon and
+  the extended health board, and one end-to-end build with every optional input (text check of those branches).
+
 ## Consequences
 
 - A run needs an indicator stage directory written by a compute stage that has MB18 and `link_zones.csv.gz`
@@ -91,6 +154,9 @@
 - The RegioStaR type of a municipality on the page is the one the indicator stage assigned (from its
   `link_zones.csv.gz`), so page and long table cannot disagree.
 - Every page carries the status stamp (run not accepted as the status quo) in the panel and on the field picture.
-- Publication figures from the same data and tokens, the flows page (O7), the climate page (O8) and a print layout
-  are follow-ups; the run of `run_mid_validation` with `--sim-cache` (commute mode vs MiD P12_1) is a named gap on
-  the modeller page.
+- Publication figures from the same data and tokens, the flows page (O7) and a print layout are follow-ups. The
+  climate page (O8) and the commute mode against MiD P12_1 are built (D9, D10, D12); still open: NOx on the climate
+  page (D10), the corrected cold starts at the cordon, V08, V10, CI02/CI07/CI08/CI16, PT boardings (#773), seed
+  spread (#831), hourly link volumes, an overall modal-split reference.
+- The indicator stage's resident definition (D11) is a defect of the post-simulation evaluation: fixing it changes
+  every per-resident indicator and needs a new indicator run and page build.

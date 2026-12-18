@@ -1,7 +1,8 @@
 # Results page (`braunschweig/analysis/atlas/`): package layout and maintainer rules
 
-Builds one static page of a finished run: six outward pages (German and English) and two modeller pages
-(German), from one data package. Decision and rejected options: ADR-0271. Feature record: `results_page`.
+Builds one static page of a finished run: nine outward pages (German and English) and three modeller pages
+(German), from one data package. Decision and rejected options: ADR-0271 (structure v2: D9 to D13). Feature record:
+`results_page`.
 
 ## Layout
 
@@ -12,8 +13,11 @@ Builds one static page of a finished run: six outward pages (German and English)
 | `inputs.py` | readers of the stage directory and run manifests; archive identity and catalogue digest checks |
 | `geometry.py` | projection EPSG:25832 -> viewBox, SVG path strings, basemap (land use, motorways), link segments |
 | `classes.py` | fixed class breaks, display-precision classing, histogram legend |
-| `outward.py` | data of the pages region, travel, car, day, network, form |
-| `pro.py` | data of the pages run (run card, convergence, comparisons, definitions ledger) and counts (BASt, health board, population fit) |
+| `outward.py` | data of the pages region, travel, groups, car, day, network, form; `indicator_series` (map, settlement types, whole area of one series) |
+| `climate.py` | data of the page climate: fleet (compute stage) and emissions (optional climate stage, else pending) |
+| `about.py` | data of the page about: Data Registry sources, comparisons counted by role, provenance |
+| `pro.py` | data of the pages run (run card, synthesis metadata, runtime, convergence, termination, definitions ledger) and counts (BASt, cordon, health board) |
+| `compare.py` | data of the page compare: every survey comparison, grouped by question, with its role |
 | `views.py`, `views.yml` | every display setting (class breaks, decimals, volume classes, road groups, bounds) and its validation |
 | `tokens.py`, `design/tokens.json` | colours, fonts, durations; computed contrast and CVD gates; CSS custom properties |
 | `text.py`, `text/strings.yml` | every page text, German and English (pro keys German only); completeness check |
@@ -24,8 +28,13 @@ Builds one static page of a finished run: six outward pages (German and English)
 `--indicators-dir` a stage directory of `braunschweig.indicators.compute` with MB18 and `link_zones.csv.gz`;
 `--archive-dir` the run's `output_path` (`matsim_output/`, `analysis/`); `--run-record` the run folder's `run.json`;
 `--vg250`, `--landuse` (Data Registry `vg250_ew`, `atkis_landuse`); `--indicator-manifest`, `--count-manifest` (ids in
-`docs/runs`); optional `--video` with `--video-manifest` and `--video-poster`. The station table of the count page is
-the committed `eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv`.
+`docs/runs`); optional `--video` with `--video-manifest` and `--video-poster`; optional `--climate-dir` (stage dir of
+`braunschweig.indicators.climate` on this run's emissions) with `--climate-manifest` and `--emissions-report` (the
+emission chain's `emissions_summary_report.json`); optional `--mid-rerun-dir` (the `--analysis-out` of
+`run_mid_validation` run with `--sim-cache`) with `--mid-rerun-manifest`. The station table of the count page is
+the committed `eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv`; the about page reads the Data
+Registry records listed in `views.yml about.data_sources`. The builder also reads `output_persons.csv.gz` (columns
+person, subpopulation, isOutside) for the definitions ledger.
 
 ## Rules
 
@@ -48,6 +57,13 @@ the committed `eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv`
   pages name no reference value.
 - **Animation only for a change of state** (class colours cross-fade, bars grow, first view builds basemap, data,
   labels in order, the day profile draws along the clock); `prefers-reduced-motion` shows end states at once.
+- **The definitions ledger states only what it checks.** A ledger row names what a number counts; the builder
+  recomputes that from the files and stops when it no longer holds (`pro.residents_ledger`, `stuck_ledger`,
+  `car_share_ledger`). A new row needs its recomputation.
+- **Optional inputs never fill in silently.** Without a climate stage the emission block says pending; without the
+  MiD rerun the commute-mode comparison is a named gap; a CI05 component the climate stage did not report is named as
+  not yet reported (NOx on prod100_cold_20261205, until the emissions lane's change of the climate stage's guard for
+  tiny negative cold-start values is on main). Keep the emission input a command-line input.
 - Tests: `tests/test_atlas.py` on the synthetic run of `tests/atlas_fixture.py` (page data, fail-fast checks, one
   end-to-end build, page policy); what is tested is listed in ADR-0271 D2. The build on a real archive runs on the
   server and is recorded in a run manifest.
