@@ -185,9 +185,9 @@ def configure(context):
     context.stage(MUNICIPALITIES_STAGE)
     context.stage(REGIOSTAR_STAGE)
     context.config("output_path")
-    for key, default in DEFAULTS.items():
-        context.config(key, default)
-    if context.config("indicators_pt_walk_network_enabled") and not context.config("indicators_pt_walk_network_osm_path"):
+    values = {key: context.config(key, default) for key, default in DEFAULTS.items()}
+    if values["indicators_pt_walk_network_enabled"] and not values["indicators_pt_walk_network_osm_path"]:
+        # Only then the walk network comes from the pipeline's OSM extract: off, no new key is declared.
         context.config("data_path")
         context.config("osm_network_path", OSM_NETWORK_PATH_DEFAULT)
 
