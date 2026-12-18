@@ -672,14 +672,15 @@ indicators:
   name_de: CO2-Emissionen Straßenverkehr (direkt, Tank-to-Wheel)
   definition: CO2 emitted by road vehicles on the simulated day within the network, from HBEFA factors.
   unit: t CO2 per average working day
+  qualifiers: <CO2 pollutant> (all vehicles); <CO2 pollutant>/car and <CO2 pollutant>/heavy_truck (by vehicle class)
   spatial_levels: [study_area]
   person_groups: false
   sources: [HBEFA, HBEFA_51_QUICKREF, BISKO, WBCSD_2015, UBA_NID_2025, GPC_2021]
   rationale: Core climate indicator of the work package (S2-I.3); territorial like BISKO.
   model:
     status: pending_emission_factors
-    method: "braunschweig.emissions.summary (MATSim AirPollutionAnalysis with HBEFA 5.1 tables) -> stage braunschweig.indicators.climate; pollutant named by indicators_co2_pollutant (default CO2_rep, owner decision E2 of 2026-12-11, ADR-0221; named in the indicator). HBEFA 5.1 definitions (quick reference section 2.2.1) - CO2(total) fossil plus biogenic CO2; CO2(rep) fossil ('reported') CO2 only, a subset of CO2(total); CO2e = CO2(rep) plus CH4 and N2O weighted with their global warming potential, all tank-to-wheel. Owner decision E2 - CO2(rep) for the CO2 rows; the greenhouse-gas row is CI02 (CO2e well-to-wheel from final energy and the BISKO factors), not HBEFA CO2e."
-    inputs: [emissions_by_pollutant.csv, emissions_by_vehicle_group.csv]
+    method: "braunschweig.emissions.summary (MATSim AirPollutionAnalysis with HBEFA 5.1 tables) -> stage braunschweig.indicators.climate; pollutant named by indicators_co2_pollutant (default CO2_rep, owner decision E2 of 2026-12-11, ADR-0221; named in the indicator). HBEFA 5.1 definitions (quick reference section 2.2.1) - CO2(total) fossil plus biogenic CO2; CO2(rep) fossil ('reported') CO2 only, a subset of CO2(total); CO2e = CO2(rep) plus CH4 and N2O weighted with their global warming potential, all tank-to-wheel. Owner decision E2 - CO2(rep) for the CO2 rows; the greenhouse-gas row is CI02 (CO2e well-to-wheel from final energy and the BISKO factors), not HBEFA CO2e. By vehicle class (issue 837) - total_kg per class of emissions_by_vehicle_class.csv of braunschweig.emissions.summary (summed from emissions_per_vehicle_type.csv; class by the HBEFA vehicle category of the type, PASSENGER_CAR -> car, HEAVY_GOODS_VEHICLE -> heavy_truck); the classes add up to the total unless a type is unclassified (indicators_max_unclassified_vehicle_share)."
+    inputs: [emissions_by_pollutant.csv, emissions_by_vehicle_group.csv, emissions_by_vehicle_class.csv]
   assumptions: [Public transport and car passengers emit nothing in the emission chain (owner assumption of issue 688). Electric cars are 0 tank-to-wheel by definition.]
   limitations: Secondary to CI02 (tank-to-wheel sets electric cars, tram and rail to zero and biases electrification and shift comparisons). Diesel buses are missing from this total (public transport is excluded in the emission chain) - add them from TS02 or state the gap. Whole network and whole simulated time - its zone id study_area names the model network, not the municipality union; the territorial value (links inside the union, up to 24:00) is the study_area row of CI14. Comparison with the national inventory (NID 2025, section 3.2.8.2) - CI01 is the quantity of the type of inventory category 1.A.3.b (road transport) on a territorial basis, the comparable one of CI01 and CI02, but not the same number. The inventory distributes the fuel SOLD in Germany over the vehicle layers of TREMOD (tier 2 for CO2) and lists the biogenic CO2 of biofuels only as a memo item; the model multiplies simulated vehicle-km by HBEFA factors. Use CO2(rep) (fossil) for that comparison; CO2(total) includes biogenic CO2. Electricity is accounted in the energy sector (1.A.1.a), not in 1.A.3 - stated by the inventory for rail traction power (NID 2025, section 3.2.8.3); that it holds for road electric vehicles too is this catalogue's reading of that rule, not a sentence of the inventory. Accounting boundary - geographic/territorial in the sense of the GPC (version 1.1, section 7.3.1, scope 1 analogue); the GPC recommends the induced-activity method (p. 78), which the catalogue does not compute. If the CO2e pollutant is named, the GWP set behind HBEFA's CO2e is not verified (unknown) and must be stated before publication (see CI02).  # secret-scan: allow
 
@@ -725,16 +726,17 @@ indicators:
   plan_task: MOB-05
   name_en: CO2 intensity per vehicle-km
   name_de: CO2-Intensität je Fahrzeugkilometer
-  definition: CO2 per vehicle-km of all emitting road vehicles (cars and trucks together in phase I).
+  definition: CO2 per vehicle-km of all emitting road vehicles together, and per vehicle class (car, heavy truck) over that class's own vehicle-km.
   unit: g CO2 per vehicle-km
+  qualifiers: <CO2 pollutant> (all emitting vehicles); <CO2 pollutant>/car and <CO2 pollutant>/heavy_truck (by vehicle class)
   spatial_levels: [study_area]
   person_groups: false
   sources: [KRAUS_PROFF_2021, HBEFA]
   model:
     status: pending_emission_factors
-    method: gram_per_vehicle_km of emissions_by_pollutant.csv for the CO2 pollutant.
-    inputs: [emissions_by_pollutant.csv]
-  limitations: One value over cars and trucks is hard to interpret. A split by vehicle class (car against heavy truck) is planned from emissions_per_vehicle_type.csv of braunschweig.emissions.events, not built; emissions_by_vehicle_group.csv cannot serve, its groups are quality groups (primary or fallback lookup), not vehicle classes. Per person-km (g CO2e/pkm) needs CI02 and MB12 and is not covered by this value.
+    method: gram_per_vehicle_km of emissions_by_pollutant.csv for the CO2 pollutant. By vehicle class (issue 837) - gram_per_vehicle_km of emissions_by_vehicle_class.csv of braunschweig.emissions.summary, the class's CO2 over the class's OWN whole-network vehicle-km (scaled; the event count the summary also uses for its quality groups, written per type to emissions_vehicle_km_by_type.csv), never over the territorial TS01. A class without vehicle-km gets no row.
+    inputs: [emissions_by_pollutant.csv, emissions_by_vehicle_class.csv]
+  limitations: The value over all vehicles moves with the truck share even when no vehicle gets cleaner; read the class rows for that. The classes come from the HBEFA vehicle category of the type, so a light commercial vehicle would be unclassified (none in the present fleet). Whole network and whole simulated time, as CI01. Per person-km (g CO2e/pkm) needs CI02 and MB12 and is not covered by this value.
 
 - id: CI05
   group: climate_impact
@@ -946,15 +948,15 @@ indicators:
   name_de: Endenergieverbrauch des Straßenverkehrs
   definition: Final energy (HBEFA fuel consumption in MJ, all energy carriers together) of road vehicles on the simulated day, whole network.
   unit: MWh per average working day
-  qualifiers: the pollutant named by indicators_energy_pollutant
+  qualifiers: <energy pollutant> (all vehicles); <energy pollutant>/<technology>; <energy pollutant>/car and <energy pollutant>/heavy_truck (by vehicle class)
   spatial_levels: [study_area]
   person_groups: false
   sources: [BISKO, HBEFA, HBEFA_51_QUICKREF, AGEB_2015]
   rationale: Energy use promised by the work package; BISKO balances start from final energy per carrier.
   model:
     status: pending_emission_factors
-    method: total_kg of the energy pollutant (indicators_energy_pollutant) in braunschweig.emissions.summary, which is MJ / 1000 for the energy column; MWh = total_kg x 1000 / 3600. Split by technology (qualifier <energy pollutant>/<technology>) from emissions_per_vehicle_type.csv of braunschweig.emissions.events (MJ, already scaled), each vehicle type taking the technology of the lookup pre-check of braunschweig.emissions.inputs; the report sets the sum over technologies against the total.
-    inputs: [emissions_by_pollutant.csv, emissions_per_vehicle_type.csv, emissions_inputs_report.json]
+    method: total_kg of the energy pollutant (indicators_energy_pollutant) in braunschweig.emissions.summary, which is MJ / 1000 for the energy column; MWh = total_kg x 1000 / 3600. Split by technology (qualifier <energy pollutant>/<technology>) from emissions_per_vehicle_type.csv of braunschweig.emissions.events (MJ, already scaled), each vehicle type taking the technology of the lookup pre-check of braunschweig.emissions.inputs; the report sets the sum over technologies against the total. Split by vehicle class (issue 837; qualifier <energy pollutant>/car and /heavy_truck) from emissions_by_vehicle_class.csv of braunschweig.emissions.summary, as in CI01; the report sets the sum over the classes against the total.
+    inputs: [emissions_by_pollutant.csv, emissions_per_vehicle_type.csv, emissions_inputs_report.json, emissions_by_vehicle_class.csv]
   limitations: Whole network and whole simulated time, as CI01 - not territorial, its zone id study_area names the model network; the territorial split by zone is CI14. The split is by HBEFA technology of the vehicle type (an average type counts as average), not by delivered energy carrier of a balance; a missing pre-check or a type with energy the pre-check does not know stops the stage (the emission summary refuses both already). One simulated working day; no annual value. Consumption-based (vehicle-km x factor), so not comparable 1:1 with the energy balances, which are based on deliveries to transport and count only the energy for the immediate production of transport services (AG Energiebilanzen, Vorwort, pp. 7-8).
 
 - id: CI16
@@ -1288,6 +1290,9 @@ settings:
   indicators_air_pollutants:
     default: null
     reason: Not decided which air pollutants are reported (CI05, CI14); a run must name them, the climate stage refuses an empty list.
+  indicators_max_unclassified_vehicle_share:
+    default: 0.0
+    reason: "ASSUMPTION (issue 837) - largest share of the emitting vehicle-km, the CO2 quantity or the energy that may come from vehicle types whose HBEFA category has no vehicle class (car, heavy_truck) before the climate stage stops; any share above zero is warned about and written to the report. 0 because the present fleet has only passenger cars and heavy trucks, and a class split that silently misses a class does not add up to the total."
   indicators_ci14_max_relative_difference:
     default: 0.01
     reason: "ASSUMPTION - the per-link emission file and the summary's before-24:00 value come from one tool run and should agree up to rounding; above this relative difference the climate stage warns, since the per-link file may come from another run. The comparison is written to the report either way."
@@ -2027,8 +2032,8 @@ framework_crosswalk:
 - {framework: UN SDG, code: "13.2.2", name: "Total greenhouse gas emissions per year", maps_to: CI01, source_key: UN_SDG_METADATA, reason: "counterpart - CI01 is the inventory-consistent (tank-to-wheel) road share of a 13.2.2-type quantity on the city territory; CI02 is well-to-wheel and therefore not comparable; 13.2.2 uses the GWP-100 of IPCC AR5 Table 8.A.1."}
 - {framework: DNS (German SDG set), code: "11.1.a", name: "Anstieg der Siedlungs- und Verkehrsfläche", maps_to: US13, source_key: DESTATIS_DNS, reason: "related - DNS is the daily increase of settlement AND transport area (four-year mean); US13 is the transport-area stock of one date from the same statistic. R6 named US10."}
 - {framework: DNS (German SDG set), code: "11.1.c", name: "Siedlungsdichte", maps_to: US01, source_key: DESTATIS_DNS, reason: "counterpart - DNS divides residents by the settlement and transport area, US01 by the whole land area (VG250)."}
-- {framework: DNS (German SDG set), code: "11.2.a", name: "Endenergieverbrauch im Güterverkehr", maps_to: TS01, source_key: DESTATIS_DNS, reason: "related - the catalogue has truck vehicle-km and road final energy, not freight final energy by inland waterways, rail and road."}
-- {framework: DNS (German SDG set), code: "11.2.b", name: "Endenergieverbrauch im Personenverkehr", maps_to: CI15, source_key: DESTATIS_DNS, reason: "counterpart - final energy of road traffic in the region (CI15, all vehicles incl. trucks, one working day); DNS is national passenger transport incl. rail and domestic aviation. R6 named CI06 x MB05."}
+- {framework: DNS (German SDG set), code: "11.2.a", name: "Endenergieverbrauch im Güterverkehr", maps_to: CI15, source_key: DESTATIS_DNS, reason: "related - class heavy_truck of CI15 (qualifier <energy pollutant>/heavy_truck, road final energy of heavy goods vehicles on the network, one working day; truck vehicle-km in TS01); DNS is national freight transport incl. inland waterways and rail, and light commercial vehicles are not a class of the model."}
+- {framework: DNS (German SDG set), code: "11.2.b", name: "Endenergieverbrauch im Personenverkehr", maps_to: CI15, source_key: DESTATIS_DNS, reason: "counterpart - class car of CI15 (qualifier <energy pollutant>/car, final energy of passenger cars on the network, one working day; the total row includes trucks); DNS is national passenger transport incl. rail and domestic aviation, and buses are excluded in the emission chain. R6 named CI06 x MB05."}
 - {framework: DNS (German SDG set), code: "11.2.c", name: "Erreichbarkeit von Mittel- und Oberzentren mit öffentlichen Verkehrsmitteln", maps_to: US11, source_key: DESTATIS_DNS, reason: "counterpart - same accessibility family; the model could compute this indicator with its public transport router and a list of central places (not built)."}
 - {framework: DNS (German SDG set), code: "3.2.a", name: "Emissionen von Luftschadstoffen", maps_to: CI05, source_key: DESTATIS_DNS, reason: "related - national index of five pollutants; CI05 covers the road-traffic share of NOx and PM only."}
 - {framework: DNS (German SDG set), code: "3.2.b", name: "Anteil der Bevölkerung mit erhöhter PM2.5-Feinstaubexposition", maps_to: CI09, source_key: DESTATIS_DNS, reason: "counterpart for CI09 if expressed as a population share above a threshold; CI09 is not in phase I."}

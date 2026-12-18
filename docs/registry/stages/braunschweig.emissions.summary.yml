@@ -6,13 +6,21 @@ description: >-
   braunschweig.emissions.inputs and writes into its own stage directory: emissions_by_pollutant.csv (total
   over the whole simulated time, the part before 24:00, the after-24:00 share, value per vehicle-km, and the
   columns unit_total and unit_per_vehicle_km), emissions_by_vehicle_group.csv (total per pollutant and
-  vehicle group with unit_total and the group's vehicle-km) and
-  emissions_summary_report.json (both tables plus archive, sha256 and Case of each HBEFA table, settings,
+  vehicle group with unit_total and the group's vehicle-km), emissions_by_vehicle_class.csv (issue 837: total
+  per pollutant and vehicle class car, heavy_truck and unclassified, with the class's own scaled whole-network
+  vehicle-km and the value per vehicle-km over them; the classes add up to the total),
+  emissions_vehicle_km_by_type.csv (issue 837: whole-network vehicle-km per vehicle type, sample and scaled,
+  with its group, HBEFA category and class) and
+  emissions_summary_report.json (the tables plus archive, sha256 and Case of each HBEFA table, settings,
   sample size, fallback share by vehicle-km, excluded types). Totals come from the tool's per-vehicle-type
   file, which has no cut at 24:00; nothing is scaled again. Vehicle-km per vehicle type are measured from
   the events (full link length per entered-link event). Vehicle groups: primary (fleet type answered by
   the detailed table), fallback (fleet type answered below it), average_table_by_choice (default_car,
-  heavy_truck), excluded (public transport, car passengers), unknown. Logs primary against fallback
+  heavy_truck), excluded (public transport, car passengers), unknown. Vehicle classes, beside the groups:
+  the HBEFA vehicle category the chain gave each emitting type (PASSENGER_CAR -> car, HEAVY_GOODS_VEHICLE ->
+  heavy_truck, totals.VEHICLE_CLASS_BY_HBEFA_CATEGORY); an emitting type of another category is counted as
+  unclassified, logged as a warning with its vehicle-km and emissions, and listed in the report, never
+  dropped; the vehicle-km by class are logged as a rate of the emitting vehicle-km. Logs primary against fallback
   vehicle-km as a rate and warns above zero. Raises on a positive emission of an excluded type or of a type
   the pre-check did not see. All values are model output computed with the configured tables; the stage
   compares them to nothing. Units: the columns keep their names total_kg, before_24h_kg and

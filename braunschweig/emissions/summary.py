@@ -8,6 +8,13 @@ Reads the outputs of ``braunschweig.emissions.events`` and the view and pre-chec
   total and of the per-vehicle-km value;
 * ``emissions_by_vehicle_group.csv``: the total per pollutant and vehicle group with its unit,
   and the vehicle-km of the group (groups: ``braunschweig.emissions.totals``);
+* ``emissions_by_vehicle_class.csv`` (issue 837): the total per pollutant and vehicle class
+  (``car``, ``heavy_truck`` and ``unclassified``; classes: ``braunschweig.emissions.totals``), with
+  the class's own whole-network vehicle-km and the value per vehicle-km over them; the classes
+  add up to ``emissions_by_pollutant.csv``;
+* ``emissions_vehicle_km_by_type.csv`` (issue 837): the whole-network vehicle-km per vehicle type
+  (the same event count the quality groups are built from), with the type's group, HBEFA category
+  and vehicle class;
 
 The columns are named after mass pollutants (``total_kg``, ``before_24h_kg``,
 ``gram_per_vehicle_km``) and keep those names for their readers; for ``FC_MJ`` (GJ, MJ per
@@ -46,6 +53,8 @@ INPUTS_STAGE = "braunschweig.emissions.inputs"
 EVENTS_STAGE = "braunschweig.emissions.events"
 BY_POLLUTANT_FILE_NAME = "emissions_by_pollutant.csv"
 BY_GROUP_FILE_NAME = "emissions_by_vehicle_group.csv"
+BY_CLASS_FILE_NAME = "emissions_by_vehicle_class.csv"
+VEHICLE_KM_BY_TYPE_FILE_NAME = "emissions_vehicle_km_by_type.csv"
 REPORT_FILE_NAME = "emissions_summary_report.json"
 
 #: Own-package helpers whose source shapes this stage's output (hashed by validate()).
@@ -114,6 +123,21 @@ def execute(context):
         [[group, pollutant, kilograms, _totals.component_units(pollutant)["unit_total"], entry["vehicle_km_scaled"]]
          for group, entry in groups.items() for pollutant, kilograms in sorted(entry["kilograms"].items())],
     )
+    _write_csv(
+        os.path.join(stage_dir, BY_CLASS_FILE_NAME),
+        ["vehicle_class", "pollutant", "total_kg", "unit_total", "vehicle_km_scaled", "gram_per_vehicle_km",
+         "unit_per_vehicle_km"],
+        [[name, pollutant, kilograms, _totals.component_units(pollutant)["unit_total"], entry["vehicle_km_scaled"],
+          entry["per_vehicle_km"][pollutant], _totals.component_units(pollutant)["unit_per_vehicle_km"]]
+         for name, entry in summary["vehicle_classes"].items()
+         for pollutant, kilograms in sorted(entry["kilograms"].items())],
+    )
+    _write_csv(
+        os.path.join(stage_dir, VEHICLE_KM_BY_TYPE_FILE_NAME),
+        ["vehicle_type", "vehicle_group", "hbefa_category", "vehicle_class", "vehicle_km_sample", "vehicle_km_scaled"],
+        [[type_id, entry["vehicle_group"], entry["hbefa_category"], entry["vehicle_class"], entry["vehicle_km_sample"],
+          entry["vehicle_km_scaled"]] for type_id, entry in summary["vehicle_km_by_type"].items()],
+    )
     report = {
         "stage": __name__,
         "classification": "model output; compared to no reference value",
@@ -132,6 +156,10 @@ def execute(context):
             "vehicle_km_scaled": "vehicle_km_sample / sample size",
             "gram_per_vehicle_km": "derived: total over the scaled vehicle-km of all emitting types; g per "
                                    "vehicle-km for mass components, the unit is in column unit_per_vehicle_km",
+            "vehicle_classes": "emissions_by_vehicle_class.csv: per class (HBEFA category of the type; unclassified "
+                               "= an emitting type whose category has no class) the total and the value per "
+                               "vehicle-km over the class's own scaled vehicle-km (empty when the class does not "
+                               "drive); the classes add up to the total",
         },
         "summary": summary,
     }
@@ -141,6 +169,7 @@ def execute(context):
                 time.monotonic() - started, os.path.join(stage_dir, REPORT_FILE_NAME))
     return {
         "summary": summary,
-        "files": {"by_pollutant": BY_POLLUTANT_FILE_NAME, "by_vehicle_group": BY_GROUP_FILE_NAME},
+        "files": {"by_pollutant": BY_POLLUTANT_FILE_NAME, "by_vehicle_group": BY_GROUP_FILE_NAME,
+                  "by_vehicle_class": BY_CLASS_FILE_NAME, "vehicle_km_by_type": VEHICLE_KM_BY_TYPE_FILE_NAME},
         "report_path": REPORT_FILE_NAME,
     }

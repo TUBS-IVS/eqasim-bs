@@ -223,6 +223,23 @@ def test_the_chain_builds_the_view_runs_the_tool_and_summarises(tmp_path, fake_t
     by_pollutant = (pipeline.root / STAGE_NAMES[summary_stage] / "emissions_by_pollutant.csv").read_text()
     assert by_pollutant.splitlines()[0] == ("pollutant,total_kg,before_24h_kg,after_24h_share,gram_per_vehicle_km,"
                                             "unit_total,unit_per_vehicle_km")
+    # Vehicle classes (#837) by the HBEFA category the chain gave each type: car = car_petrol (archive
+    # PASSENGER_CAR) + default_car (kept, PASSENGER_CAR), 3000 + 1000 g over (2.5 + 1.0) / 0.1 = 35 km;
+    # heavy_truck (rules table: HEAVY_GOODS_VEHICLE) 4000 g over 10 km. Each over its own vehicle-km.
+    stage_dir = pipeline.root / STAGE_NAMES[summary_stage]
+    by_class = {row.split(",")[0]: row.split(",") for row in (stage_dir / "emissions_by_vehicle_class.csv")
+                .read_text().splitlines()}
+    assert by_class.pop("vehicle_class") == ["vehicle_class", "pollutant", "total_kg", "unit_total",
+                                             "vehicle_km_scaled", "gram_per_vehicle_km", "unit_per_vehicle_km"]
+    assert {name: [float(row[2]), float(row[4]), float(row[5] or "nan")] for name, row in by_class.items()
+            if name != "unclassified"} == {"car": [4.0, pytest.approx(35.0), pytest.approx(4000.0 / 35.0)],
+                                           "heavy_truck": [4.0, pytest.approx(10.0), pytest.approx(400.0)]}
+    assert float(by_class["unclassified"][2]) == 0.0 and by_class["unclassified"][5] == ""
+    assert summary["unclassified_vehicle_types"] == []
+    by_type = (stage_dir / "emissions_vehicle_km_by_type.csv").read_text().splitlines()
+    assert by_type[0] == "vehicle_type,vehicle_group,hbefa_category,vehicle_class,vehicle_km_sample,vehicle_km_scaled"
+    assert "heavy_truck,average_table_by_choice,HEAVY_GOODS_VEHICLE,heavy_truck,1.0,10.0" in by_type
+    assert "Bus,excluded,NON_HBEFA_VEHICLE,,0.0,0.0" in by_type
 
 
 def test_a_fleet_type_below_the_detailed_table_stops_the_chain_before_the_tool(tmp_path, fake_tool):

@@ -55,6 +55,7 @@ and in `climate_indicators_report.json`:
 |---|---|---|---|
 | CI01, CI05, CI15 (total) | summary of `braunschweig.emissions.summary` | whole network | whole simulated time |
 | CI15 by technology | `emissions_per_vehicle_type.csv` of `braunschweig.emissions.events` | whole network | whole simulated time |
+| CI01, CI04, CI15 by vehicle class | `emissions_by_vehicle_class.csv` of `braunschweig.emissions.summary` (summed from the per-vehicle-type file) | whole network | whole simulated time |
 | CI14 (per zone, and CO2 per km2) | `emissions_per_link.csv` of `braunschweig.emissions.events` | territory: links inside the municipality union | up to 24:00 |
 
 - **CI14 summed over the study area is below CI01** by the emissions on links outside the
@@ -72,6 +73,15 @@ and in `climate_indicators_report.json`:
   pre-check or a vehicle type with energy that the pre-check does not know raises; the emission
   summary refuses both already, so these are guards, not reachable outcomes. The report sets the
   sum over technologies against the summary total.
+- **CI01, CI04 and CI15 by vehicle class** (issue 837; qualifier `<pollutant>/car` and
+  `<pollutant>/heavy_truck`, next to the unchanged total rows): the class is the HBEFA vehicle
+  category of the type (`braunschweig.emissions.totals`). CI04 of a class divides by that class's
+  own whole-network vehicle-km, never by the territorial TS01, so the value no longer moves with the
+  truck share. An emitting type of another category is `unclassified`: no row, its share of the
+  emitting vehicle-km, the CO2 quantity and the energy is in the report, and above
+  `indicators_max_unclassified_vehicle_share` (default 0) the stage stops. The crosswalk rows DNS
+  11.2.a (freight) and 11.2.b (passenger transport) point to the classes `heavy_truck` and `car` of
+  CI15.
 - **CI03** is territorial: the CI14 study-area sum of the CO2 quantity (links inside the municipality
   union, up to 24:00) over the residents of the same municipalities. The report (block `ci03`) writes the
   whole-network total of CI01 beside it. CI01, CI05 and CI15 cover the whole network; their zone id

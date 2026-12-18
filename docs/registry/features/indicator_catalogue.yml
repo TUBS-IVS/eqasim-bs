@@ -12,7 +12,8 @@ description: >-
   The climate stage also reads the per-link and per-vehicle-type emission files of braunschweig.emissions.events
   and the vehicle-type lookups of braunschweig.emissions.inputs for CI14 (road emissions by zone, territorial, up to
   24:00, on the link zones and zone areas the compute stage writes) and CI15 (road final energy, total and by vehicle
-  technology), checks the unit_total the emission summary writes for every configured pollutant (kg for the CO2 quantity and the
+  technology), writes CI01, CI04 and CI15 also per vehicle class car and heavy_truck from the summary's classes
+  (issue 837; per vehicle-km over the class's own whole-network vehicle-km), checks the unit_total the emission summary writes for every configured pollutant (kg for the CO2 quantity and the
   air pollutants, GJ for the energy column; a missing or other unit raises), and runs the MOB-06 gradient
   check for the hypotheses naming an indicator the compute stage does not produce, on both long tables. The
   catalogue also holds an overarching frame (Avoid-Shift-Improve role and SDG targets per group) and the delivery
@@ -51,6 +52,7 @@ evidence:
   - tests/test_indicators.py::test_code_and_catalogue_cannot_drift
   - tests/test_indicators.py::test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants
   - tests/test_indicators.py::test_the_climate_stage_checks_the_hypotheses_the_compute_stage_cannot
+  - tests/test_indicators.py::test_climate_rows_by_vehicle_class_add_up_and_use_their_own_vehicle_km
   - tests/test_indicators.py::test_the_settlement_type_zone_system_classifies_homes_and_measures_type_areas
   off_path_byte_identical:
     claimed: "false"

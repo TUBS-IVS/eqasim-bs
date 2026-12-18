@@ -9,12 +9,18 @@ description: >-
   emissions_per_vehicle_type.csv, the vehicle-type lookups (type_id -> technology) of braunschweig.emissions.inputs
   and, from braunschweig.indicators.compute, the scaled resident count, the long table, link_zones.csv.gz and
   zone_areas.csv; writes climate_indicators_long.csv (CI01, CI03, CI04, CI05, CI06, CI15 whole network, CI15 also
-  per vehicle technology (a missing pre-check or a type with energy the lookups do not know raises); CI14 per zone of study_area, kreis,
+  per vehicle technology (a missing pre-check or a type with energy the lookups do not know raises); CI01, CI04
+  and CI15 also per vehicle class car and heavy_truck (issue 837; qualifier <pollutant>/<class>, from the
+  summary's vehicle_classes; CI04 over the class's own whole-network vehicle-km, no CI04 row for a class without
+  vehicle-km; a summary without vehicle_classes raises, and an unclassified share of the emitting vehicle-km, the
+  CO2 quantity or the energy above indicators_max_unclassified_vehicle_share raises, any share above zero is
+  warned about); CI14 per zone of study_area, kreis,
   gemeinde, regiostar7 and grid_1km (and settlement_type when link_zones.csv.gz carries it) for each configured pollutant plus the CO2 density per km2, territory only and up to
   24:00; same columns as the compute stage's long table) and climate_indicators_report.json (incl. links in the
   per-link file, matched, outside the territory, and per pollutant the study-area sum, the all-links sum and the
   summary's before_24h_kg; the CI15 sum over technologies next to the summary total and the types unknown to
-  the pre-check that carry no energy; the status per hypothesis of the gradient check), and climate_indicator_relations_gemeinde.csv (the
+  the pre-check that carry no energy; per vehicle class the vehicle-km, CO2 and energy, the sum over the
+  classes against the summary total and the unclassified shares and types; the status per hypothesis of the gradient check), and climate_indicator_relations_gemeinde.csv (the
   MOB-06 gradient check, same function and rules as the compute stage, for the hypotheses naming an indicator the
   compute stage does not produce, on the municipality rows of both long tables; H09 and H10 stay indicator_missing
   until CI07 exists) into its own stage directory. A link id of the per-link file unknown to the network raises.
