@@ -85,7 +85,9 @@ def _config(**overrides):
             S.KEY_ESCORT_PROTECTION: S.DEFAULT_ESCORT_PROTECTION,
             # The tests above the "student cells" section pin the band draw and its two gates; the
             # cells path shares the gates and is tested in that section and in test_day_absence_cells.py.
-            S.KEY_STUDENT_CELLS: False}
+            S.KEY_STUDENT_CELLS: False,
+            # The joint far-commuter accounting of test state F is declared on every path; off here.
+            S.KEY_JOINT: False}
     base.update(overrides); return base
 
 
@@ -111,7 +113,7 @@ def _certain_reference():
 
 
 _BAND_PATH_KEYS = {"random_seed", "data_path", S.KEY_ENABLED, S.KEY_HOUSEHOLD_STAGE, S.KEY_MAX_BAND_DEVIATION_PP,
-                   S.KEY_INDIVIDUAL_STAGE_MIN_HOUSEHOLD_SIZE, S.KEY_ESCORT_PROTECTION}
+                   S.KEY_INDIVIDUAL_STAGE_MIN_HOUSEHOLD_SIZE, S.KEY_ESCORT_PROTECTION, S.KEY_JOINT}
 
 
 @pytest.mark.parametrize("config, stages, extra_keys", [
