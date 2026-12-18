@@ -180,7 +180,7 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         "climate": _climate.climate_page(stage, views, layer, climate, emissions, sample_size, climate_manifest_id),
         "run": _pro.run_page(archive_dir, stage, record, indicator_manifest, views, mid_rerun, residents),
         "compare": _compare.compare_page(archive_dir, views, mid_rerun, mid_rerun_manifest_id),
-        "counts": _pro.counts_page(count_manifest, run_id, projector, repo_root, stage, archive_dir, views),
+        "counts": _pro.counts_page(count_manifest, run_id, projector, repo_root, stage, archive_dir, views, sample_size),
     }
 
     files = {**stage.files(), "VG250 archive": _inputs.sha256(vg250_zip), "land use": _inputs.sha256(landuse),
@@ -218,7 +218,9 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     package = {
         "schema_version": SCHEMA_VERSION, "provenance": provenance, "tokens": tokens,
         # stage settings some texts name (e.g. the proximity radius of US09), from the indicator report
-        "settings": {"proximity_km": round(float(stage.report["settings"]["proximity_threshold_meters"]) / 1000.0, 1)},
+        "settings": {"proximity_km": round(float(stage.report["settings"]["proximity_threshold_meters"]) / 1000.0, 1),
+                     # residents the indicator stage leaves out (ADR-0271 D11), named under every affected figure
+                     "residents_excluded": residents["excluded"]},
         "geo": {"view": {"w": projector.width, "h": projector.height, "metres_per_unit": round(projector.metres_per_unit, 3)},
                 "gemeinden": layer, "kreise": districts, "cities": cities, "basemap": basemap},
         "pages": pages,
@@ -310,7 +312,8 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
         "pro.strategy.": sorted({s["strategy"] for s in pages["run"]["strategies"]}),
         "pro.subpop.": sorted({s["subpopulation"] for s in pages["run"]["strategies"]} | set(pages["run"]["agents"])),
         "pro.cmp.": sorted(items),
-        "pro.caption.": sorted(items),
+        "pro.caption.": sorted(set(items) - {"verbindungen"}),
+        "pro.caption.verbindungen_": [items["verbindungen"]["role"]],
         "pro.group.": [g["id"] for g in pages["compare"]["groups"]],
         "pro.level.": levels,
         "pro.cls.": classifications,
@@ -321,6 +324,8 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
         "pro.independence.": sorted({row["independence"] for row in items["population"]["rows"]}),
         "pro.entry.": sorted(pages["counts"]["cordon"]["entry_kinds"]),
         "pro.status.": sorted(k for k, v in pages["counts"]["health"]["coverage_by_status"].items() if v),
+        "pro.ledger.checked_": sorted({r["checked"] for r in pages["run"]["ledger"]["car"]}),
+        "tech.": sorted({r["technology"] for r in emissions.get("by_technology", [])}),
         "common.flag_": ["none", "low", "missing"],
         "common.no_value_": ["none", "low", "missing"],
     }

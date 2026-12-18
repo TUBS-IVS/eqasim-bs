@@ -277,7 +277,7 @@
 "pro.run.ledger_label": {de: "Ein Lauf, mehrere Pkw-Anteile: welche Zahl welche Definition hat"}
 "pro.ledger.mb03": {de: "Pkw-Fahrer, Wege der Einwohner des Verbundgebiets (Katalog MB03)"}
 "pro.ledger.modestats": {de: "Pkw-Fahrer, alle Agenten mit Einpendlern, Lkw und Außenwegen (MATSim modestats, letzte Iteration)"}
-"pro.ledger.termination": {de: "Indikator des eqasim-Abbruchkriteriums: Abfahrten (Wegeabschnitte samt Zu- und Abgang) nach Routing-Verkehrsmittel, alle Agenten, nur die fünf verfolgten Verkehrsmittel (ModeShareTracker; mit den Ereignissen nachgezählt)"}
+"pro.ledger.termination": {de: "Indikator des eqasim-Abbruchkriteriums: Abfahrten (Wegeabschnitte samt Zu- und Abgang) nach Routing-Verkehrsmittel, alle Agenten, nur die fünf verfolgten Verkehrsmittel (ModeShareTracker)"}
 "pro.cmp.plan": {de: "Tagespläne gegen SrV 2023"}
 "pro.cmp.departures": {de: "Abfahrtszeiten gegen SrV 2023 (15 Minuten)"}
 "pro.cmp.commute_km": {de: "Mittlere Pendeldistanz je Kreis gegen MiD 2023 (P13)"}
@@ -376,7 +376,7 @@
 "travel.col_mode": {de: "Verkehrsmittel", en: "Mode"}
 "travel.col_distance": {de: "mittlere Weglänge", en: "mean trip length"}
 "travel.col_speed": {de: "mittlere Geschwindigkeit", en: "mean speed"}
-"travel.per_mode_caption": {de: "Weglänge je Weg nach Hauptverkehrsmittel, Geschwindigkeit als Personen-km je Stunde unterwegs nach Verkehrsmittel des Wegeabschnitts (bei Bus und Bahn mit Wartezeit an der Haltestelle). {other} Wege mit anderem Hauptverkehrsmittel stehen nicht in der Tabelle.", en: "Trip length per trip by main mode; speed as person-km per hour travelled by the mode of each leg (public transport including waiting at the stop). {other} trips with another main mode are not in the table."}
+"travel.per_mode_caption": {de: "Weglänge je Weg nach Hauptverkehrsmittel, Geschwindigkeit als Personen-km je Stunde unterwegs nach Verkehrsmittel des Wegeabschnitts (bei Bus und Bahn mit Wartezeit an der Haltestelle). {other} Wege mit anderem Hauptverkehrsmittel stehen nicht in der Tabelle; {left} Gemeinden haben nicht für jedes Verkehrsmittel einen Wert (zu kleine Stichprobe) und erscheinen nicht einzeln.", en: "Trip length per trip by main mode; speed as person-km per hour travelled by the mode of each leg (public transport including waiting at the stop). {other} trips with another main mode are not in the table; {left} municipalities lack a value for some mode (too few sampled persons) and are not shown on their own."}
 "travel.fixed_speed": {de: "* Fest im Modell, kein Ergebnis des Verkehrs: {list} (diese Wege werden mit fester Geschwindigkeit simuliert).", en: "* Fixed in the model, not a result of the traffic: {list} (these trips are simulated at a fixed speed)."}
 "travel.eu_label": {de: "Wege je Werktag nach EU-Verkehrsmittelklasse (Indikator SU.1)", en: "Trips per working day by EU mode class (indicator SU.1)"}
 "travel.eu_caption": {de: "Klassen der Durchführungsverordnung (EU) 2026/1554; Mitfahrer zählen zum motorisierten Individualverkehr. Wege der Einwohner, gezählt am Wohnort.", en: "Classes of Implementing Regulation (EU) 2026/1554; car passengers count as individual motorised traffic. Residents' trips, counted at home."}
@@ -394,7 +394,7 @@
 "groups.col_group": {de: "Gruppe", en: "Group"}
 "groups.col_persons": {de: "Personen", en: "Persons"}
 "groups.whole_mark": {de: "Gebiet gesamt {value}", en: "whole area {value}"}
-"groups.caption": {de: "Merkmale der synthetischen Bevölkerung, ein simulierter Werktag, alle Einwohner des Verbundgebiets. Beschreibend: Unterschiede zwischen Gruppen sind keine Ursachen.", en: "Attributes of the synthetic population, one simulated working day, all residents of the association area. Descriptive: differences between groups are not causes."}
+"groups.caption": {de: "Merkmale der synthetischen Bevölkerung, ein simulierter Werktag, die Einwohner des Verbundgebiets laut Indikatorstufe. Beschreibend: Unterschiede zwischen Gruppen sind keine Ursachen.", en: "Attributes of the synthetic population, one simulated working day, the residents of the association area as the indicator stage counts them. Descriptive: differences between groups are not causes."}
 "groups.low": {de: "{n} Gruppen mit zu kleiner Stichprobe bleiben ohne Wert.", en: "{n} groups with too few sampled persons get no value."}
 "groups.caption_income_quintile": {de: "Einkommen: Fünftel des Haushaltsnettoeinkommens je Person (gewichtet nach Haushaltsgröße), Q1 das niedrigste.", en: "Income: fifths of household net income per person (weighted by household size), Q1 the lowest."}
 "groups.caption_age_band": {de: "Alter in Jahren.", en: "Age in years."}
@@ -470,7 +470,7 @@
 # --- v2: climate ----------------------------------------------------------------------------------
 "climate.lead": {de: "Was der Straßenverkehr im Modell an CO2, Luftschadstoffen und Energie ausstößt und verbraucht, und mit welchen Autos die Einwohner fahren. Modellergebnisse, mit keiner Messung verglichen.", en: "What road traffic in the model emits in CO2 and air pollutants and uses in energy, and which cars the residents drive. Model results, compared to no measurement."}
 "climate.headline_unit_co2": {de: "Tonnen CO2 an einem Werktag (Straßenverkehr, ganzes Modellnetz, direkt aus dem Auspuff)", en: "tonnes of CO2 on a working day (road traffic, whole model network, tank to wheel)"}
-"climate.headline_unit_fleet": {de: "der Pkw-Fahrenden fahren ein Elektro- oder Plug-in-Auto", en: "of car drivers drive an electric or plug-in car"}
+"climate.headline_unit_fleet": {de: "Pkw der Einwohner in der synthetischen Flotte (Antrieb und Euroklasse unten)", en: "residents' cars in the synthetic fleet (energy and Euro class below)"}
 "climate.map_label": {de: "Gemeinden nach der gewählten Kennzahl", en: "Municipalities by the chosen figure"}
 "climate.map_caption": {de: "CO2 je km²: alle Fahrzeuge auf den Abschnitten der Gemeinde (Territorialprinzip, Abschnitt zählt nach seinem ersten Punkt), bis 24 Uhr; Gemeinden mit Autobahn tragen den Durchgangsverkehr. Pkw-Anteile: Einwohner, die am simulierten Tag selbst fahren.", en: "CO2 per km²: every vehicle on the municipality's sections (territorial principle, a section counts by its first point), up to midnight; municipalities with a motorway carry the through traffic. Car shares: residents who drive on the simulated day."}
 "climate.map_caption_fleet": {de: "Pkw-Anteile: Einwohner, die am simulierten Tag selbst fahren, nach dem Auto, das ihnen die synthetische Flotte zuordnet.", en: "Car shares: residents who drive on the simulated day, by the car the synthetic fleet assigns to them."}
@@ -505,18 +505,18 @@
 "climate.caveat_reference": {de: "Modellergebnis, mit keinem Messwert verglichen; keine Validierung.", en: "Model result, compared to no measured value; no validation."}
 "climate.caveat_method": {de: "Über die Berechnungsart ist noch nicht entschieden; ein Vergleich mit einer zweiten Berechnungsart steht aus.", en: "The calculation method is not decided yet; a comparison with a second method is pending."}
 "climate.caveat_fleet": {de: "Synthetische Pkw-Flotte; alle Lkw mit einem HBEFA-Flottenmittel; Pkw ohne zugeordnetes Flottenfahrzeug ebenfalls mit dem Flottenmittel.", en: "Synthetic car fleet; all trucks with one HBEFA fleet average; cars without an assigned fleet vehicle also with the fleet average."}
-"climate.caveat_excluded": {de: "Bus und Bahn sowie Mitfahrer sind mit null angesetzt; leichte Nutzfahrzeuge fehlen im Modell; Fahrten innerhalb eines einzigen Abschnitts bekommen keine warme Emission.", en: "Public transport and car passengers are set to zero; light commercial vehicles are missing from the model; trips within a single section get no warm emission."}
+"climate.caveat_excluded": {de: "Leichte Nutzfahrzeuge fehlen im Modell; Fahrten innerhalb eines einzigen Abschnitts bekommen keine warme Emission.", en: "Light commercial vehicles are missing from the model; trips within a single section get no warm emission."}
 "climate.caveat_coldstart": {de: "Kaltstartzuschläge gelten nur für die ersten 2 km einer Fahrt.", en: "Cold-start surcharges apply only to the first 2 km of a trip."}
 "climate.caveat_coverage": {de: "Werte des ganzen Modellnetzes reichen über die Gemeinden hinaus und über 24 Uhr; die Werte je Gemeinde zählen nur ihre eigenen Abschnitte bis 24 Uhr.", en: "Values of the whole model network reach beyond the municipalities and past midnight; the per-municipality values count only their own sections up to midnight."}
 "climate.fleet_label": {de: "Die Pkw der Einwohner", en: "The residents' cars"}
-"climate.ci11_split": {de: "Davon Elektroauto {bev}, Plug-in-Hybrid {phev} der Pkw-Fahrenden.", en: "Of them battery-electric {bev}, plug-in hybrid {phev} of car drivers."}
+"climate.ci11_split": {de: "Von den Pkw-Fahrenden mit zugeordnetem Flottenfahrzeug fahren {bev} ein Elektroauto und {phev} einen Plug-in-Hybrid (Pkw-Fahrende ohne Flottenfahrzeug zählen hier nicht mit, siehe die zweite Karte).", en: "Of the car drivers with an assigned fleet vehicle, {bev} drive a battery-electric car and {phev} a plug-in hybrid (car drivers without a fleet vehicle are not counted here, see the second map)."}
 "climate.col_energy": {de: "Antrieb", en: "Energy"}
 "climate.col_sum": {de: "zusammen", en: "total"}
 "climate.fleet_caption": {de: "{total} Pkw der Einwohner nach Antrieb und Euroklasse (Modellgegenstück zum EU-Indikator SU.2, synthetische Flotte, kein Zulassungsregister).", en: "{total} residents' cars by energy and Euro class (model counterpart of EU indicator SU.2, synthetic fleet, not the vehicle register)."}
-"ind.CI11": {de: "Pkw-Fahrende mit Elektro- oder Plug-in-Auto", en: "Car drivers with an electric or plug-in car"}
+"ind.CI11": {de: "Elektro- oder Plug-in-Auto (Pkw-Fahrende mit Flottenfahrzeug)", en: "Electric or plug-in car (car drivers with a fleet vehicle)"}
 "ind.CI12": {de: "Pkw-Fahrende ohne zugeordnetes Flottenfahrzeug", en: "Car drivers without an assigned fleet vehicle"}
 "ind.CI14:CO2_rep/per_km2": {de: "CO2 je km² (territorial)", en: "CO2 per km² (territorial)"}
-"unit.CI11": {de: "% der Pkw-Fahrenden", en: "% of car drivers"}
+"unit.CI11": {de: "% der Pkw-Fahrenden mit zugeordnetem Flottenfahrzeug", en: "% of car drivers with an assigned fleet vehicle"}
 "unit.CI12": {de: "% der Pkw-Fahrenden", en: "% of car drivers"}
 "unit.CI14:CO2_rep/per_km2": {de: "t CO2 je km² und Werktag", en: "t CO2 per km² and working day"}
 "pollutant.CO2_rep": {de: "CO2 (fossil, HBEFA CO2rep)", en: "CO2 (fossil, HBEFA CO2rep)"}
@@ -558,9 +558,9 @@
 "about.lacks_pt": {de: "Bus und Bahn ohne Kapazität und Verspätung: Fahrgäste folgen dem Fahrplan", en: "Public transport without capacity and delays: passengers follow the timetable"}
 "about.lacks_seed": {de: "Ein einziger Lauf mit einem Zufallsstart: wie stark Ergebnisse zwischen Läufen streuen, ist unbekannt", en: "One single run with one random start: how much results vary between runs is unknown"}
 "about.lacks_status": {de: "Dieser Lauf ist nicht als Status quo abgenommen", en: "This run is not accepted as the status quo"}
-"about.known_defect": {de: "Bekannter Fehler der Auswertung: {n} Einwohner mit einer Fahrt über die Gebietsgrenze fehlen derzeit in allen Kennzahlen je Einwohner; die Korrektur ist offen.", en: "Known error of the evaluation: {n} residents with a trip across the area border are currently missing from every per-resident figure; the correction is pending."}
+"about.known_defect": {de: "Bekannter Fehler der Auswertung: {n} Einwohner mit einer Fahrt über die Gebietsgrenze fehlen derzeit in allen Kennzahlen, die auf Einwohnern beruhen: Einwohnerzahl und -dichte, alle Wege- und Verkehrsmittelkennzahlen der Einwohner, die Lagekennzahlen je Einwohner, die Pkw-Flotte der Einwohner und die Emissionen je Einwohner. Die Korrektur ist offen.", en: "Known error of the evaluation: {n} residents with a trip across the area border are currently missing from every figure that rests on residents: resident count and density, every trip and mode figure of the residents, the location figures per resident, the residents' car fleet and the emissions per resident. The correction is pending."}
 "about.validation_label": {de: "Wie weit das Modell geprüft ist", en: "How far the model has been checked"}
-"about.validation": {de: "Die Seiten für Modellierer zeigen {total} Vergleiche mit Erhebungen und Zählungen. Sie sind nach ihrer Rolle gekennzeichnet:", en: "The modeller pages show {total} comparisons with surveys and counts. Each is labelled by its role:"}
+"about.validation": {de: "Die Seiten für Modellierer zeigen {total} Vergleiche mit Erhebungen und Zählungen, je nach Rolle gekennzeichnet, dazu Modellwerte ohne Vergleichsdaten:", en: "The modeller pages show {total} comparisons with surveys and counts, each labelled by its role, plus model values without comparison data:"}
 "about.role_independent": {de: "keine Stufe des Modells liest diese Daten", en: "no stage of the model reads these data"}
 "about.role_partial": {de: "das Modell liest diese Daten nur zum Teil", en: "the model reads these data only in part"}
 "about.role_fit": {de: "das Modell wurde an diesen Daten ausgerichtet; Übereinstimmung ist erwartet und kein Beleg", en: "the model was fitted to these data; agreement is expected and no evidence"}
@@ -594,7 +594,7 @@
 "pro.ledger.residents_sim": {de: "Einwohner der Simulation: Personen ohne Teilpopulation in output_persons (so zählt stuck_summary.json)"}
 "pro.ledger.residents_ind": {de: "Einwohner der Indikatorstufe: dazu isOutside = false"}
 "pro.ledger.residents_diff": {de: "Unterschied: Einwohner mit isOutside = true"}
-"pro.ledger.residents_defect": {de: "Defekt der Indikatorstufe (Auswertung, nicht Simulation): eqasim setzt isOutside für jede Person, deren Plan eine Aktivität außerhalb des Gebiets enthält, also für Einwohner mit einer Fahrt über die Grenze. Die Indikatorstufe liest isOutside als „wohnt außerhalb“ und lässt diese {n} Einwohner in allen Kennzahlen je Einwohner weg (MB01 bis MB17, US05 bis US12, CI11, CI12); betroffen sind vor allem Erwerbstätige mit Auspendelwegen. Korrektur offen."}
+"pro.ledger.residents_defect": {de: "Defekt der Indikatorstufe (Auswertung, nicht Simulation): eqasim setzt isOutside für jede Person, deren Plan eine Aktivität „outside“ enthält (PopulationCutter, im Bytecode des Lauf-Jars geprüft), also für Einwohner mit einer Fahrt über die Grenze. Die Indikatorstufe liest isOutside als „wohnt außerhalb“ (groups.resident_mask) und lässt diese {n} Einwohner weg aus: US01, US03 (Einwohner), US05, US07, US08, US09, US10, US12, MB01 bis MB18, CI11, CI12, CI13 (Flotte der Einwohner), CI03 und CI05 je Einwohner (Nenner). Betroffen sind vor allem Erwerbstätige mit Auspendelwegen. Korrektur offen."}
 "pro.ledger.stuck_events": {de: "Steckengebliebene Agenten: stuckAndAbort-Ereignisse der letzten Iteration, je Agent eines (stuck_summary.json)"}
 "pro.ledger.stuck_analysis": {de: "Letzte Zeile von stuck_analysis.csv (eqasim)"}
 "pro.ledger.stuck_matsim": {de: "„Stuck Agents“ in matsim_output/analysis/population/stuck_agents.csv (neben {mobile} mobilen Agenten)"}
@@ -602,7 +602,7 @@
 "pro.ledger.simwrapper": {de: "Pkw-Fahrer, SimWrapper-Export: modestats ohne „outside“, neu auf 100 % gerechnet"}
 "pro.ledger.mid_rerun": {de: "Pkw-Fahrer, MiD-Validierung (Neulauf): Wege aller Agenten ohne Lkw-Fernverkehr und ohne „outside“"}
 "pro.ledger.missing": {de: "nicht vorhanden"}
-"pro.ledger.car_caption": {de: "Jede Zahl ist richtig für ihre Definition; verglichen werden darf nur Gleiches. Die erste Zeile ist vom Einwohner-Defekt betroffen. Der Abbruch-Indikator zählt Wegeabschnitte (Zugangswege zum Pkw zählen als Pkw), daher liegt er höher."}
+"pro.ledger.car_caption": {de: "Jede Zahl ist richtig für ihre Definition; verglichen werden darf nur Gleiches. Werte hier mit einer Nachkommastelle, auf den Außenseiten in ganzen Prozent. Die erste Zeile ist vom Einwohner-Defekt betroffen. Der Abbruch-Indikator zählt Wegeabschnitte samt Zugangswegen unter dem Routing-Verkehrsmittel; nachgezählt am 18.12.2026 aus den Ereignissen der letzten Iteration (Laufprotokoll der Seite)."}
 
 "pro.compare.lead": {de: "Jeder Vergleich des Laufs mit einer festgeschriebenen Erhebung, nach Frage geordnet und mit seiner Rolle: Bei einem Kalibrierziel ist Übereinstimmung erwartet und kein Beleg. Abweichungen wie die Analyse sie schreibt; keine Ampel ohne vorab festgelegte Regel."}
 "pro.compare.roles": {de: "{independent} unabhängig, {partial} teils unabhängig, {fit} Kalibrierziel, {model} nur Modell."}
@@ -644,7 +644,7 @@
 "pro.caption.srv_commute": {de: "Earth Mover's Distance der Verteilung gegen SrV und die Einstufung der vorab festgelegten Regel der Analyse: Lücke, wenn EMD über {threshold} und über der Rauschgrenze liegt, entscheidend nur Kreise mit mindestens {min} SrV-Personen. Lücken laut Analyse: {gaps}. SrV ist das Kalibrierziel der Pendeldistanzen."}
 "pro.caption.education_t43": {de: "Mittlere Luftlinien-Entfernung in km, Synthese gegen die Zielwerte, an die die Schulweg-Schwerkraftmodelle angepasst wurden."}
 "pro.caption.education_srv": {de: "Gebietszelle je Stufe (EMD, Rauschgrenze, Einstufung) und wie viele Kreiszellen die Analyse als Lücke einstuft."}
-"pro.caption.verbindungen": {de: "Kennzahlen der Analyse, wie sie sie schreibt. Die Datei selbst nennt die Rolle: Die Pendlerziele wurden an VerBindungen ausgerichtet; Übereinstimmung ist keine unabhängige Prüfung."}
+"pro.caption.verbindungen_fit": {de: "Kennzahlen der Analyse, wie sie sie schreibt. Die Datei selbst nennt die Rolle: Die Pendlerziele wurden an VerBindungen ausgerichtet; Übereinstimmung ist keine unabhängige Prüfung."}
 "pro.caption.mode_by_distance": {de: "Nur Modell, ohne Vergleich: Hauptverkehrsmittel der Wege der Einwohner (alle, auch mit Fahrten über die Grenze) je Entfernungsklasse der MATSim-Wegeanalyse; in Klammern die Zahl der Wege. {outside} Wege mit dem Platzhalter „outside“ sind nicht enthalten."}
 "pro.caption.commute_mode": {de: "Arbeitswege der Simulation (alle Agenten außer Lkw-Fernverkehr) gegen das übliche Verkehrsmittel zur Arbeit laut MiD (Pkw = Fahrer und Mitfahrer); Weg gegen Person, daher nur grob vergleichbar. Keine Stufe liest P12_1; die Verkehrsmittelwahl ist nicht an eine beobachtete Aufteilung kalibriert (#23). Neulauf: {manifest}."}
 "pro.caption.population": {de: "SRMSE und mittlere absolute Abweichung je Steuergröße."}
@@ -684,14 +684,12 @@
 "pro.band.d_100p": {de: "ab 100 km"}
 "pro.counts.layer_stations": {de: "Zählstellen"}
 "pro.counts.layer_gates": {de: "Einpendler an den Grenzen"}
-"pro.counts.gates_legend": {de: "Quadrate: Einfahrten der Einpendler je Grenzübergang, Fläche nach Zahl"}
+"pro.counts.gates_legend": {de: "Quadrate: Einfahrten der Einpendler-Agenten je Grenzübergang (hochgerechnet), Fläche nach Zahl"}
 "pro.counts.cordon_label": {de: "Einpendler über die Gebietsgrenze"}
-"pro.counts.cordon_summary": {de: "{agents} Einpendler an {gates} Grenzübergängen ({kinds}); Verkehrsmittel {modes}. Erzeugt für {origins} Herkunftsgebiete: {model} Agenten gegen {target} laut Pendlerstatistik der BA, größte Abweichung {dev}."}
+"pro.counts.cordon_summary": {de: "{agents} Einfahrten von Einpendler-Agenten an {gates} Grenzübergängen ({kinds}); Verkehrsmittel {modes}. Erzeugt für {origins} Herkunftsgebiete: {model} Agenten gegen {target} laut Pendlerstatistik der BA, größte Abweichung {dev}. Alles auf die volle Bevölkerung hochgerechnet (Stichprobe {sample})."}
 "pro.counts.gate": {de: "Übergang"}
-"pro.counts.inbound": {de: "hinein"}
-"pro.counts.outbound": {de: "hinaus"}
-"pro.counts.more_gates": {de: "und {n} weitere (vollständige Liste in den Analysedaten des Archivs)"}
-"pro.counts.cordon_caption": {de: "Erwartung aus den Eingangsdaten (BA-Pendler und Mikrozensus): Die Einpendler werden genau dafür erzeugt, Übereinstimmung ist also eingebaut und keine Prüfung."}
+"pro.counts.more_gates": {de: "und {n} weitere (vollständige Liste in analysis/cordon/gates.csv des Archivs)"}
+"pro.counts.cordon_caption": {de: "BA-Erwartung: die Einpendler der BA-Statistik nach Schwerkraft auf die Übergänge verteilt, aus den Eingangsdaten und nach Herkunftskreis; Einpendler mit wahrer Herkunft nehmen den Übergang zwischen Wohn- und Arbeitsort (ADR-0261) und dürfen davon abweichen, die Differenz ist kein Fehlermaß. Die Zahl der Agenten je Herkunft wird aus der BA-Statistik erzeugt; Übereinstimmung ist eingebaut und keine Prüfung."}
 "pro.entry.real_origin": {de: "wahre Herkunft"}
 "pro.entry.road_gate": {de: "Straßenübergang"}
 "pro.entry.rail_station": {de: "Bahnhof"}
@@ -711,3 +709,20 @@
 "pro.counts.unknown_link": {de: "unbekannt (ohne Abschnitt)"}
 "pro.counts.stuck_links": {de: "Die {shown} Abschnitte mit den meisten Fällen, von {total} verschiedenen."}
 "pro.subpop.unknown": {de: "unbekannt"}
+"pro.caption.verbindungen_independent": {de: "Kennzahlen der Analyse, wie sie sie schreibt. Die Datei nennt die Rolle: unabhängig, die Pendlerziele wurden nicht an VerBindungen ausgerichtet."}
+"common.residents_note": {de: "Ohne {n} Einwohner mit einer Fahrt über die Gebietsgrenze: Sie fehlen in den Kennzahlen dieser Seite, die auf Einwohnern beruhen (Fehler der Auswertung, Korrektur offen; siehe Über das Modell).", en: "Without {n} residents with a trip across the area border: they are missing from the figures on this page that rest on residents (an error of the evaluation, correction pending; see About the model)."}
+"pro.ledger.checked_build": {de: "vom Build nachgerechnet"}
+"pro.ledger.checked_code": {de: "Definition aus dem Code (gelesen 18.12.2026), nicht vom Build geprüft"}
+"pro.ledger.checked_events": {de: "Definition aus dem Code und aus den Ereignissen nachgezählt (18.12.2026), nicht vom Build geprüft"}
+"pro.run.termination_caption_ok": {de: "Schwelle {threshold}. Der Indikator ist der Anteil der Abfahrten (Wegeabschnitte samt Zu- und Abgang) nach Routing-Verkehrsmittel aller Agenten, nicht der Wege. {rows} Zeilen, jede mit der Iterationsnummer von scorestats.csv."}
+"network.ts03_many": {de: "Stauindex {index}, mittlere Geschwindigkeit {speed} km/h (MATSim-Verkehrsanalyse, ganzer Tag, alle Straßentypen); die Quelle unterscheidet: {types}.", en: "Congestion index {index}, mean speed {speed} km/h (MATSim traffic analysis, whole day, all road types); the source distinguishes: {types}."}
+"climate.excluded_types": {de: "Ausgeschlossene Fahrzeugtypen laut Emissionsrechnung (mit null angesetzt): {types}.", en: "Vehicle types excluded by the emission calculation (set to zero): {types}."}
+"pro.counts.entries": {de: "Einfahrten (Agenten)"}
+"pro.counts.expected": {de: "BA-Erwartung"}
+"tech.average": {de: "HBEFA-Flottenmittel (Fahrzeugtypen ohne eigene Antriebstechnik)", en: "HBEFA fleet average (vehicle types without a technology of their own)"}
+"tech.petrol (4S)": {de: "Benzin", en: "Petrol"}
+"tech.diesel": {de: "Diesel", en: "Diesel"}
+"tech.electricity": {de: "Strom (Elektroauto)", en: "Electricity (battery-electric)"}
+"tech.Plug-in Hybrid petrol/electric": {de: "Plug-in-Hybrid (Benzin/Strom)", en: "Plug-in hybrid (petrol/electric)"}
+"tech.bifuel CNG/petrol": {de: "Erdgas/Benzin (bivalent)", en: "CNG/petrol (bi-fuel)"}
+"tech.petrol": {de: "Benzin", en: "Petrol"}

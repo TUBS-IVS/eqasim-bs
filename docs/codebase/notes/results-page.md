@@ -57,9 +57,12 @@ person, subpopulation, isOutside) for the definitions ledger.
   pages name no reference value.
 - **Animation only for a change of state** (class colours cross-fade, bars grow, first view builds basemap, data,
   labels in order, the day profile draws along the clock); `prefers-reduced-motion` shows end states at once.
-- **The definitions ledger states only what it checks.** A ledger row names what a number counts; the builder
-  recomputes that from the files and stops when it no longer holds (`pro.residents_ledger`, `stuck_ledger`,
-  `car_share_ledger`). A new row needs its recomputation.
+- **The definitions ledger marks how each definition is known.** A row names what a number counts and whether the
+  builder recomputes it (`pro.residents_ledger`, `stuck_ledger`, the SimWrapper row of `car_share_ledger`: the build
+  stops when it no longer holds) or it was read in the code on a stated date ("checked" field). A new row needs one of
+  the two, never an unmarked claim.
+- **The resident defect is named under every affected figure** (`residentsNote` in the script, the count in the
+  package settings) until the indicator stage's resident set is corrected (ADR-0271 D11).
 - **Optional inputs never fill in silently.** Without a climate stage the emission block says pending; without the
   MiD rerun the commute-mode comparison is a named gap; a CI05 component the climate stage did not report is named as
   not yet reported (NOx on prod100_cold_20261205, until the emissions lane's change of the climate stage's guard for

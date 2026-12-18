@@ -423,9 +423,10 @@
     paper.appendChild(modeBox);
     var fixed = Object.keys(pm.fixed_speed).map(function (m) {
       return t('mode.' + m) + ' ' + num(pm.fixed_speed[m], pm.MB14.decimals) + '\u00a0km/h'; });
-    paper.appendChild(el('div', { class: 'caption', text: tf('travel.per_mode_caption', { other: pm.other_trips }) +
+    paper.appendChild(el('div', { class: 'caption', text: tf('travel.per_mode_caption', { other: pm.other_trips, left: pm.left_out }) +
       (fixed.length ? ' ' + tf('travel.fixed_speed', { list: fixed.join(', ') }) : '') }));
     paper.appendChild(el('div', { class: 'caption', text: t('travel.caption') }));
+    append(paper, residentsNote());
     paper.appendChild(blockHead(t('travel.eu_label'), 'model'));
     var eu = el('div', { class: 'facts three' });
     page.eu_su1.forEach(function (r) {
@@ -561,6 +562,7 @@
     var rsBars = el('div', { class: 'bars' });
     paper.appendChild(rsBars);
     paper.appendChild(el('div', { class: 'caption', text: t('car.caption') }));
+    append(paper, residentsNote());
     var map = newMap({ aria: t('car.map_label'), onEmpty: function () { st.sel = null; st.type = null; update(); } });
     var paths = drawGemeinden(map.data, function () { return TOK.palette.field; }, {
       hover: function (id) { st.hover = id; update(); },
@@ -652,6 +654,7 @@
     var hourVals = el('div', { class: 'hourvals' });
     paper.appendChild(hourVals);
     paper.appendChild(el('div', { class: 'caption', text: tf('day.caption', { after: page.after_24h }) }));
+    append(paper, residentsNote());
     var map = newMap({ aria: t('day.map_label'), onEmpty: function () { st.gem = null; update(); } });
     drawGemeinden(map.data, function () { return TOK.palette.field; }, { hover: function () {}, click: function (id) {
       st.gem = st.gem === id || !page.gemeinde[id] ? null : id; update(); } });
@@ -803,7 +806,8 @@
       rows[g] = row; bars.appendChild(row);
       later(function () { fill.style.width = (100 * groups[g] / maxV) + '%'; }, 30);
     });
-    paper.appendChild(el('div', { class: 'caption', text: tf('network.ts03', { index: num(page.ts03.congestion_index,
+    paper.appendChild(el('div', { class: 'caption', text: tf(page.ts03.road_types.length === 1 ? 'network.ts03' : 'network.ts03_many',
+      { index: num(page.ts03.congestion_index,
       page.ts03.decimals.index), speed: num(page.ts03.speed_kmh, page.ts03.decimals.speed), types: page.ts03.road_types.join(', ') }) }));
     paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('network.missing_title') }),
       el('ul', {}, [el('li', { text: t('network.missing_lgv') }), el('li', { text: t('network.missing_bus') }),
@@ -842,7 +846,7 @@
     if (st.view === 'ind') {
       lead(paper, 'form.lead_ind');
       seriesView(paper, { keys: page.indicator_keys, series: page.indicators, formats: page.formats, st: st.ind,
-        captionKey: 'form.caption_ind', aria: t('form.map_label_ind') });
+        captionKey: 'form.caption_ind', aria: t('form.map_label_ind'), residentsNote: true });
       return;
     }
     lead(paper, 'form.lead');
@@ -860,6 +864,7 @@
     var ro = readout();
     paper.appendChild(ro.node);
     paper.appendChild(el('div', { class: 'caption', text: t('form.caption') }));
+    append(paper, residentsNote());
     var xs = page.values[rel.x], ys = page.values[rel.y];
     var ids = Object.keys(xs).filter(function (id) { return ys[id] !== undefined; });
     var xv = ids.map(function (id) { return xs[id]; }), yv = ids.map(function (id) { return ys[id]; });
@@ -937,6 +942,7 @@
     var rsBars = el('div', { class: 'bars' });
     paper.appendChild(rsBars);
     if (cfg.captionKey) { paper.appendChild(el('div', { class: 'caption', text: t(cfg.captionKey) })); }
+    if (cfg.residentsNote) { append(paper, residentsNote()); }
     var map = newMap({ aria: cfg.aria || '', onEmpty: function () { st.sel = null; st.type = null; update(); } });
     var paths = drawGemeinden(map.data, function (g) {
       var c = choro.classes[g.id]; return c === undefined ? TOK.palette.field : classColour(c, n);
@@ -995,6 +1001,12 @@
     return legend;
   }
 
+  /* The known defect of the indicator stage's resident set, under every caption of an affected quantity. */
+  function residentsNote() {
+    return A.settings.residents_excluded ? el('div', { class: 'caption note', text: tf('common.residents_note',
+      { n: A.settings.residents_excluded }) }) : null;
+  }
+
   function pageGroups(paper) {
     var page = PAGES.groups;
     var st = state.groups || (state.groups = { dim: page.dimensions[0].id, fig: page.figures[0], sel: null });
@@ -1033,6 +1045,7 @@
     paper.appendChild(table(head, tableRows, { numeric: numeric }));
     paper.appendChild(el('div', { class: 'caption', text: t('groups.caption_' + dim.id) + ' ' + t('groups.caption') +
       (page.low_cells ? ' ' + tf('groups.low', { n: page.low_cells }) : '') }));
+    append(paper, residentsNote());
     // field: the chosen figure per group value as white bars, the whole area as a dashed line
     var wrap = document.getElementById('map-wrap');
     clear(wrap);
@@ -1092,7 +1105,7 @@
       var co2 = em.totals.filter(function (r) { return r.id === 'CI01'; })[0];
       headline(paper, num(co2.value, co2.decimals), 'climate.headline_unit_co2');
     } else {
-      headline(paper, fmtSeries(fl.formats.CI11, fl.series.CI11.study), 'climate.headline_unit_fleet');
+      headline(paper, num(fl.ci13.total, 0), 'climate.headline_unit_fleet');
     }
     var keys = (computed ? [em.map_series] : []).concat(fl.keys);
     var series = {}, formats = {};
@@ -1104,7 +1117,7 @@
     }
     seriesView(paper, { keys: keys, series: series, formats: formats, st: st,
       captionKey: computed ? 'climate.map_caption' : 'climate.map_caption_fleet',
-      aria: t('climate.map_label'), headline: false });
+      aria: t('climate.map_label'), headline: false, residentsNote: true });
     paper.appendChild(el('hr', { class: 'rule' }));
     paper.appendChild(blockHead(t('climate.emissions_label'), 'model'));
     if (!computed) {
@@ -1126,25 +1139,24 @@
       paper.appendChild(el('div', { class: 'caption', text: t('climate.pollutant_caption') + (em.not_reported.length ?
         ' ' + tf('climate.not_reported', { names: em.not_reported.map(function (p) { return t('pollutant.' + p); }).join(', ') }) : '') }));
       paper.appendChild(table([t('climate.col_technology'), t('climate.col_mwh_day')], em.by_technology.map(function (r) {
-        return { cells: [r.technology, num(r.mwh_day, r.decimals)] }; }), { numeric: [false, true] }));
+        return { cells: [t('tech.' + r.technology), num(r.mwh_day, r.decimals)] }; }), { numeric: [false, true] }));
       paper.appendChild(el('div', { class: 'caption', text: tf('climate.method', { method: em.method.computation_method,
         tables: em.method.hbefa_case.join('; '), territory: num(em.coverage.territory_share_pct, em.coverage.decimals),
         after: em.coverage.after_24h_share_pct === null ? '\u2013' : num(em.coverage.after_24h_share_pct, em.coverage.decimals) }) }));
       paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('climate.caveat_title') }), el('ul', {},
         ['climate.caveat_reference', 'climate.caveat_method', 'climate.caveat_fleet', 'climate.caveat_excluded',
-          'climate.caveat_coldstart', 'climate.caveat_coverage'].map(function (k) { return el('li', { text: t(k) }); }))]));
+          'climate.caveat_coldstart', 'climate.caveat_coverage'].map(function (k) { return el('li', { text: t(k) }); })
+          .concat([el('li', { text: tf('climate.excluded_types', { types: em.method.excluded_types.join(', ') || '\u2013' }) })]))]));
     }
     paper.appendChild(el('hr', { class: 'rule' }));
     paper.appendChild(blockHead(t('climate.fleet_label'), 'model'));
     paper.appendChild(el('div', { class: 'caption', text: tf('climate.ci11_split', { bev: pct(fl.ci11_split.bev, fl.formats.CI11.decimals),
       phev: pct(fl.ci11_split.phev, fl.formats.CI11.decimals) }) }));
-    var m = fl.ci13;
-    var euros = m.euros.filter(function (e) { return m.energies.some(function (x) { return m.matrix[x][e]; }); });
+    var m = fl.ci13, euros = m.euros;
     paper.appendChild(table([t('climate.col_energy')].concat(euros.map(function (e) { return t('euro.' + e); })).concat([t('climate.col_sum')]),
       m.energies.map(function (x) {
-        var sum = euros.reduce(function (a, e) { return a + m.matrix[x][e]; }, 0);
         return { cells: [t('energy.' + x)].concat(euros.map(function (e) { return m.matrix[x][e] ? num(m.matrix[x][e], 0) : '\u2013'; }))
-          .concat([num(sum, 0)]) };
+          .concat([num(m.row_totals[x], 0)]) };
       }), { numeric: [false].concat(euros.map(function () { return true; })).concat([true]) }));
     paper.appendChild(el('div', { class: 'caption', text: tf('climate.fleet_caption', { total: m.total }) }));
   }
@@ -1265,9 +1277,7 @@
       { numeric: [false, false, true] }));
     agents.appendChild(blockHead(t('pro.run.runtime_label')));
     var its = rt.iterations;
-    var total = rt.total_min.map(function (v) { return v === null ? 0 : v; });
-    var mobsim = rt.mobsim_min.map(function (v) { return v === null ? 0 : v; });
-    agents.appendChild(lineChart(its, [{ values: mobsim, cls: 'ref' }, { values: total, cls: 'model' }],
+    agents.appendChild(lineChart(its, [{ values: rt.mobsim_min, cls: 'ref' }, { values: rt.total_min, cls: 'model' }],
       { ticks: [its[0], Math.round(its[its.length - 1] / 2), its[its.length - 1]], decimals: 0 }));
     agents.appendChild(el('div', { class: 'caption', text: tf('pro.run.runtime_caption', { median: num(rt.median_min, 1),
       sum: num(rt.sum_hours, 1), missing: rt.missing }) }));
@@ -1280,7 +1290,8 @@
         return { cells: [t('mode.' + r.mode), pct(r.indicator_pct, 1), r.criterion === null ? '\u2013' : num(r.criterion, 6),
           r.below_threshold ? t('pro.run.term_yes') : t('pro.run.term_no')] };
       }), { numeric: [false, true, true, false] }));
-    termBox.appendChild(el('div', { class: 'caption', text: tf('pro.run.termination_caption', { threshold: num(term.threshold, 3),
+    termBox.appendChild(el('div', { class: 'caption', text: tf(term.mismatched_labels ? 'pro.run.termination_caption' :
+      'pro.run.termination_caption_ok', { threshold: num(term.threshold, 3),
       rows: term.rows, mismatched: term.mismatched_labels, label: term.last_label, iteration: term.last_iteration }) }));
     grid.appendChild(termBox);
     // definitions ledger: one word, several numbers; each with what it counts
@@ -1300,7 +1311,8 @@
     ledger.appendChild(el('div', { class: 'caption defect-note', text: tf('pro.ledger.stuck_defect', { links: s.links, persons: s.persons }) }));
     ledger.appendChild(table([t('pro.common.definition'), t('pro.common.car_share')], led.car.map(function (row) {
       return { cls: row.state === 'defect_scope' ? 'defect' : null,
-        cells: [t(row.key), row.value === null ? t('pro.ledger.missing') : pct(row.value, 1)] }; }), { numeric: [false, true] }));
+        cells: [t(row.key) + ' \u00b7 ' + t('pro.ledger.checked_' + row.checked),
+          row.value === null ? t('pro.ledger.missing') : pct(row.value, 1)] }; }), { numeric: [false, true] }));
     ledger.appendChild(el('div', { class: 'caption', text: t('pro.ledger.car_caption') }));
     grid.appendChild(ledger);
     // field: convergence in white
@@ -1406,7 +1418,8 @@
       box.appendChild(table([t('pro.counts.district'), 'EMD', t('pro.compare.noise_floor'), t('pro.compare.classification'),
         t('pro.compare.n_reference'), t('pro.compare.source')], rows, { numeric: [false, true, true, false, true, false] }));
       box.appendChild(el('div', { class: 'caption', text: tf('pro.caption.srv_commute', { threshold: num(item.emd_threshold, 2),
-        min: item.min_persons, gaps: item.gap_codes.map(function (k) { return t('kreis.' + k); }).join(', ') || '\u2013' }) }));
+        min: item.min_persons, gaps: item.gap_codes.map(function (k) {
+          return k === 'region' ? t('common.whole_area') : t('kreis.' + k); }).join(', ') || '\u2013' }) }));
       return box;
     },
     education_t43: function (item) {
@@ -1436,7 +1449,7 @@
       box.appendChild(blockHead(t('pro.cmp.verbindungen'), item.role));
       box.appendChild(table([t('pro.common.metric'), t('pro.common.value')], item.metrics.map(function (m) {
         return { cells: [t('pro.vb.' + m.metric), num(m.value, m.decimals)] }; }), { numeric: [false, true] }));
-      box.appendChild(el('div', { class: 'caption', text: t('pro.caption.verbindungen') }));
+      box.appendChild(el('div', { class: 'caption', text: t('pro.caption.verbindungen_' + item.role) }));
       return box;
     },
     mode_by_distance: function (item) {
@@ -1554,7 +1567,8 @@
     var W = 520, H = 150, padL = 36, padB = 20, padT = 6;
     var all = [];
     series.forEach(function (s) { all = all.concat(s.values); });
-    var hi = Math.max.apply(null, all) * 1.05, x0 = xs[0], x1 = xs[xs.length - 1];
+    // an iteration without a value (null) breaks the line: drawn as a gap, never as zero
+    var hi = Math.max.apply(null, all.filter(function (v) { return v !== null; })) * 1.05, x0 = xs[0], x1 = xs[xs.length - 1];
     var X = function (v) { return padL + (v - x0) / (x1 - x0) * (W - padL - 6); };
     var Y = function (v) { return H - padB - v / hi * (H - padB - padT); };
     var svg = sv('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, width: '100%' });
@@ -1566,7 +1580,12 @@
     svg.appendChild(sv('text', { x: padL - 4, y: padT + 8, 'text-anchor': 'end', text: num(hi, opts.decimals === undefined ? 1 : opts.decimals) }));
     svg.appendChild(sv('text', { x: padL - 4, y: H - padB, 'text-anchor': 'end', text: '0' }));
     series.forEach(function (s) {
-      svg.appendChild(sv('path', { class: s.cls, d: 'M' + s.values.map(function (v, i) { return X(xs[i]).toFixed(1) + ' ' + Y(v).toFixed(1); }).join('L') }));
+      var d = '', pen = 'M';
+      s.values.forEach(function (v, i) {
+        if (v === null) { pen = 'M'; return; }
+        d += pen + X(xs[i]).toFixed(1) + ' ' + Y(v).toFixed(1); pen = 'L';
+      });
+      svg.appendChild(sv('path', { class: s.cls, d: d }));
     });
     return svg;
   }
@@ -1602,12 +1621,14 @@
     // cordon: in-commuters per gate, generated to the BA commuter counts (input-derived, a fit)
     var cb = el('div', { class: 'wide' });
     cb.appendChild(blockHead(t('pro.counts.cordon_label'), 'fit'));
-    cb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.cordon_summary', { agents: cordon.agents_in, gates: cordon.n_gates,
-      origins: cordon.origins, model: cordon.agents, target: cordon.target, dev: cordon.max_abs_dev,
+    cb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.cordon_summary', { agents: cordon.entries_total, gates: cordon.n_gates,
+      origins: cordon.origins, model: cordon.agents_scaled, target: cordon.target, dev: cordon.max_abs_dev,
+      sample: num(cordon.sample_size, 2),
       modes: Object.keys(cordon.mode_pct).map(function (m) { return t('mode.' + m) + ' ' + pct(cordon.mode_pct[m], 1); }).join(', '),
       kinds: Object.keys(cordon.entry_kinds).map(function (k) { return t('pro.entry.' + k) + ' ' + num(cordon.entry_kinds[k], 0); }).join(', ') }) }));
-    cb.appendChild(table([t('pro.counts.gate'), t('pro.counts.inbound'), t('pro.counts.outbound')], cordon.gates.slice(0, cordon.top).map(function (g) {
-      return { cls: g.gate === st.sel ? 'hot' : null, cells: [g.gate, num(g.inbound, 0), num(g.outbound, 0)] }; }), { numeric: [false, true, true] }));
+    cb.appendChild(table([t('pro.counts.gate'), t('pro.counts.entries'), t('pro.counts.expected')], cordon.gates.slice(0, cordon.top).map(function (g) {
+      return { cls: g.gate === st.sel ? 'hot' : null, cells: [g.gate, num(g.entries, 0), g.expected === null ? '\u2013' : num(g.expected, 0)] }; }),
+      { numeric: [false, true, true] }));
     if (cordon.n_gates > cordon.top) { cb.appendChild(el('div', { class: 'caption', text: tf('pro.counts.more_gates', { n: cordon.n_gates - cordon.top }) })); }
     cb.appendChild(el('div', { class: 'caption', text: t('pro.counts.cordon_caption') }));
     grid.appendChild(cb);
@@ -1666,12 +1687,13 @@
         map.marks.appendChild(c);
       });
     } else {
-      var maxIn = Math.max.apply(null, cordon.gates.map(function (g) { return g.inbound; }).concat([1]));
+      var maxIn = Math.max.apply(null, cordon.gates.map(function (g) { return g.entries; }).concat([1]));
       cordon.gates.forEach(function (g) {
-        var side = 4 + 22 * Math.sqrt(g.inbound / maxIn);
+        if (g.x === null) { return; }  // no position without an expectation row (counted in the caption)
+        var side = 4 + 22 * Math.sqrt(g.entries / maxIn);
         var q = sv('rect', { class: 'gate' + (g.gate === st.sel ? ' hot' : ''), x: (g.x - side / 2).toFixed(1), y: (g.y - side / 2).toFixed(1),
           width: side.toFixed(1), height: side.toFixed(1) });
-        q.appendChild(sv('title', { text: g.gate + ': ' + num(g.inbound, 0) + ' / ' + num(g.outbound, 0) }));
+        q.appendChild(sv('title', { text: g.gate + ': ' + num(g.entries, 0) }));
         q.addEventListener('click', function (e) { e.stopPropagation(); st.sel = st.sel === g.gate ? null : g.gate; render(true); });
         operable(q, g.gate);
         map.marks.appendChild(q);

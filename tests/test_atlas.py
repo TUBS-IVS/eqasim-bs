@@ -208,7 +208,10 @@ def test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance
     assert provenance.startswith(build_module.PROVENANCE_MARKER) and "NOT accepted as the status quo" in provenance
     assert run["package"]["provenance"]["builder_commit"] == "unknown"  # no git repository around the fixture
     assert "--font-display: 'Barlow'" in (out / "assets" / "atlas.css").read_text(encoding="utf-8")
-    assert run["package"]["settings"] == {"proximity_km": 1.0}
+    assert run["package"]["settings"] == {"proximity_km": 1.0, "residents_excluded": 5}
+    # the comparisons CSV keeps rows apart that one column alone would merge (settlement type x level, source x control)
+    compare_rows = pd.read_csv(out / "data" / "compare.csv")
+    assert "72/grundschule" in set(compare_rows["key"]) and "PopulationSim/sex" in set(compare_rows["key"])
     empty = pd.read_csv(out / "data" / "counts_empty_tables.csv")
     assert set(zip(empty["path"], empty["state"])) == {("matsim_output/analysis/general/run_info.csv", "header_only"),
                                                        ("simwrapper", "missing_folder")}
@@ -347,7 +350,9 @@ def test_comparisons_keep_the_role_of_each_source_and_the_values_the_analysis_wr
     srv = items["srv_commute"]
     assert [(r["kreis"], r["emd"], r["classification"]) for r in srv["rows"]] == [("03101", 0.035, "ok"),
                                                                                  ("03157", 0.08, "gap")]
-    assert (srv["region"]["emd"], srv["gap_codes"], srv["emd_threshold"], srv["min_persons"]) == (0.038, ["03157"], 0.08, 200)
+    # gap codes zero-filled and the region cell named as such (never looked up as a district)
+    assert (srv["region"]["emd"], srv["gap_codes"], srv["emd_threshold"], srv["min_persons"]) == \
+        (0.038, ["03157", "region"], 0.08, 200)
     assert items["education_srv"]["rows"] == [{"level": "kindergarten", "emd": 0.019, "noise_floor": 0.02,
                                                "classification": "ok", "n_reference": 647, "district_gaps": 1,
                                                "districts": 2}]
@@ -364,14 +369,20 @@ def test_comparisons_keep_the_role_of_each_source_and_the_values_the_analysis_wr
     assert items["students"]["rows"] == [{"kreis": "03101", "model": 5.5, "reference": 7.8, "delta": -2.2,
                                           "difference_in_se": -3.2}]
     assert items["students"]["without_reference"] == ["03103"]
-    bad = run["arguments"]["archive_dir"] / "analysis" / "mid_validation" / "employment_vs_p9.csv"
-    original = bad.read_text(encoding="utf-8")
-    try:
-        bad.write_text(original + "99999,Elsewhere,1.0,1.0,0.0\n", encoding="utf-8")
-        with pytest.raises(ValueError, match="not districts of the study area"):
-            compare.compare_page(run["arguments"]["archive_dir"], run["views"])
-    finally:
-        bad.write_text(original, encoding="utf-8")
+    analysis = run["arguments"]["archive_dir"] / "analysis"
+    for path, change, message in (
+            (analysis / "mid_validation" / "employment_vs_p9.csv", lambda t: t + "99999,Elsewhere,1.0,1.0,0.0\n",
+             "not districts of the study area"),
+            # the role comes from the summary's reference_role row; an unknown role is refused, never guessed
+            (analysis / "verbindungen" / "verbindungen_validation_summary.csv",
+             lambda t: t.replace("reference_role,fit", "reference_role,partly"), "reference_role")):
+        original = path.read_text(encoding="utf-8")
+        try:
+            path.write_text(change(original), encoding="utf-8")
+            with pytest.raises(ValueError, match=message):
+                compare.compare_page(run["arguments"]["archive_dir"], run["views"])
+        finally:
+            path.write_text(original, encoding="utf-8")
 
 
 def test_the_mid_rerun_fills_the_commute_mode_comparison_only_for_this_archive(run, tmp_path):
@@ -403,10 +414,11 @@ def test_the_definitions_ledger_recomputes_every_count_it_explains(run, tmp_path
     # MATSim's "Stuck Agents" is the number of distinct links (three links and one event without a link)
     assert ledger["stuck"] == {"events": 5, "persons": 5, "links": 4, "matsim_stuck_row": 4,
                                "matsim_mobile_agents": 49000, "stuck_analysis_last": 5}
-    assert [(r["key"], r["value"], r["state"]) for r in ledger["car"]] == [
-        ("pro.ledger.mb03", 52.5, "defect_scope"), ("pro.ledger.modestats", 52.5, "ok"),
-        ("pro.ledger.simwrapper", None, "missing"), ("pro.ledger.termination", 63.0, "ok"),
-        ("pro.ledger.mid_rerun", None, "missing")]
+    # each row says whether the build recomputed its definition or it was read in the code
+    assert [(r["key"], r["value"], r["state"], r["checked"]) for r in ledger["car"]] == [
+        ("pro.ledger.mb03", 52.5, "defect_scope", "code"), ("pro.ledger.modestats", 52.5, "ok", "code"),
+        ("pro.ledger.simwrapper", None, "missing", "build"), ("pro.ledger.termination", 63.0, "ok", "events"),
+        ("pro.ledger.mid_rerun", None, "missing", "code")]
     archive = run["arguments"]["archive_dir"]
     with pytest.raises(ValueError, match="no longer holds"):
         pro.residents_ledger(archive / "matsim_output", run["stage"], {"by_subpopulation": {"residents": {"n_persons": 50020}}})
@@ -455,6 +467,7 @@ def test_travel_page_per_mode_figures_mark_fixed_speeds_and_count_other_modes(ru
     assert per_mode["fixed_speed"] == {"walk": 4.5}
     assert (per_mode["other_trips"], per_mode["shown_trips"]) == (fx.OUTSIDE_TRIPS, 500)
     assert set(per_mode["MB13"]["gemeinde"]) == {fx.A} and set(per_mode["MB13"]["rs7"]) == {"72", "77"}
+    assert per_mode["left_out"] == 1  # B: low_sample cells, counted on the page
     assert [r["class"] for r in travel["eu_su1"]] == run["views"]["eu_su1_classes"]
     assert next(r for r in travel["eu_su1"] if r["class"] == "individual_motorised")["trips"] == 1980227
     assert (travel["stats"]["MB07"]["study_area"], travel["stats"]["MB09"]["study_area"]) == (17, 30)
@@ -490,6 +503,9 @@ def test_region_network_and_form_pages_show_the_new_catalogue_values(run):
     # road space per resident: the municipality without residents has no value and is hatched as such
     assert form["indicators"]["US10"]["map"]["no_value"] == {fx.C: "none"}
     assert form["indicators"]["US02"]["rs7"] == {"72": 120, "77": 1} and form["indicators"]["US08:shop"]["study"] == 367
+    # a missing value of a territorial indicator (workers, network, emissions) is never explained by "no residents"
+    assert outward.no_value_reasons([fx.C], run["stage"], {}, [], territorial=True) == {fx.C: "missing"}
+    assert outward.no_value_reasons([fx.C], run["stage"], {}, []) == {fx.C: "none"}
 
 
 def test_climate_page_is_pending_without_a_stage_and_rounds_the_stage_values_with_one(run, tmp_path):
@@ -497,8 +513,10 @@ def test_climate_page_is_pending_without_a_stage_and_rounds_the_stage_values_wit
     page = run["pages"]["climate"]
     assert page["emissions"] == {"state": "pending", "reason_key": "climate.pending_reason"}
     fleet = page["fleet"]
-    assert fleet["ci11_split"] == {"bev": 4.3, "phev": 1.6} and page["headline"] == 5.9
-    assert fleet["ci13"]["total"] == 15 and fleet["ci13"]["matrix"]["zev"]["none"] == 2
+    # without emissions the headline is the residents' fleet (sum of the CI13 rows), summed in Python per energy class
+    assert fleet["ci11_split"] == {"bev": 4.3, "phev": 1.6} and page["headline"] == 15
+    assert fleet["ci13"]["matrix"]["zev"]["none"] == 2 and fleet["ci13"]["row_totals"]["petrol_incl_hev"] == 10
+    assert fleet["ci13"]["euros"] == ["euro_5_6c", "euro_6d", "none"]
     runs_dir = tmp_path / "runs"
     runs_dir.mkdir()
     arguments = fx.write_climate(tmp_path, runs_dir)
@@ -506,6 +524,7 @@ def test_climate_page_is_pending_without_a_stage_and_rounds_the_stage_values_wit
     report = json.loads(arguments["emissions_report"].read_text(encoding="utf-8"))
     computed, _ = climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables, report, 1.0, "climate-fixture")
     emissions = computed["emissions"]
+    assert computed["headline"] == 7122
     assert {t["id"]: t["value"] for t in emissions["totals"]} == {"CI01": 7122, "CI14": 5000, "CI03": 0.1, "CI04": 222,
                                                                   "CI15": 29438, "CI06": 3.3}
     assert emissions["pollutants"][0] == {"pollutant": "NOx", "kg_day": 13138, "g_resident_day": 12.59,
@@ -528,19 +547,41 @@ def test_about_page_lists_registry_sources_and_counts_the_comparisons_by_role(ru
     assert page["sources"][0] == {"id": "vg250_ew", "title": "Title of vg250_ew", "provider": "Provider",
                                   "vintage": "2023 edition", "licence": "CC BY 4.0"}
     # 13 fits of the comparisons page and the cordon, BASt independent
-    assert page["validation"] == {"by_role": {"model": 1, "fit": 14, "partial": 1, "independent": 1}, "total": 17}
+    # model-only figures are listed but not counted as comparisons
+    assert page["validation"] == {"by_role": {"model": 1, "fit": 14, "partial": 1, "independent": 1}, "total": 16}
     with pytest.raises(FileNotFoundError, match="Data Registry record"):
         about.data_sources(tmp_path, ["missing_dataset"])
+
+
+def test_cordon_scales_agents_to_the_full_population_before_comparing_with_the_ba_counts(run, tmp_path):
+    from braunschweig.analysis.atlas import pro
+    folder = tmp_path / "analysis" / "cordon"
+    folder.mkdir(parents=True)
+    (folder / "gate_volumes.csv").write_text("gate_id,inbound,outbound,n_kreise,gate_x,gate_y\ng1,30,99,2,601000,5791000\n",
+                                             encoding="utf-8")
+    (folder / "gates.csv").write_text("entry_x,entry_y,entry_kind,direction,mode,n,gate_id\n1,1,road_gate,ein,car,6,g1\n"
+                                      "1,1,road_gate,aus,car,4,g1\n", encoding="utf-8")
+    # a 50 % sample: 5 agents are 10 people; the target of 12 is at full scale
+    (folder / "commuter_validation.csv").write_text("ars5,direction,n,n_target,n_scaled,abs_dev,pct_dev\n"
+                                                    "1001,ein,5,12,10,-2,-16.7\n", encoding="utf-8")
+    result = pro.cordon(tmp_path, _projector(), 5, 0.5)
+    assert (result["agents_scaled"], result["target"], result["max_abs_dev"]) == (10, 12, 2)
+    assert result["gates"] == [{"gate": "g1", "entries": 12, "expected": 30, "x": result["gates"][0]["x"],
+                                "y": result["gates"][0]["y"]}] and result["entries_total"] == 12
+    with pytest.raises(ValueError, match="another run"):
+        pro.cordon(tmp_path, _projector(), 5, 1.0)
 
 
 def test_counts_page_shows_bast_cordon_and_the_health_board(run):
     counts = run["pages"]["counts"]
     assert (counts["passes"], counts["n"], counts["without_count"]) == (1, 1, ["Sued (2)"])
     cordon = counts["cordon"]
-    assert [g["gate"] for g in cordon["gates"]] == ["gate_0004", "gate_0000"]
-    assert (cordon["agents_in"], cordon["mode_pct"], cordon["entry_kinds"]) == (100, {"car": 85.0, "pt": 15.0},
-                                                                                 {"real_origin": 75, "road_gate": 25})
-    assert (cordon["agents"], cordon["target"], cordon["max_abs_dev"], cordon["origins"]) == (50, 51, 1, 2)
+    # realized entries of the agents per gate, next to the BA gravity expectation (not agents) of gate_volumes.csv
+    assert [(g["gate"], g["entries"], g["expected"]) for g in cordon["gates"]] == [("gate_0000", 75, 3757),
+                                                                                  ("gate_0004", 25, 5830)]
+    assert (cordon["entries_total"], cordon["mode_pct"], cordon["entry_kinds"]) == (100, {"car": 85.0, "pt": 15.0},
+                                                                                    {"real_origin": 75, "road_gate": 25})
+    assert (cordon["agents_scaled"], cordon["target"], cordon["max_abs_dev"], cordon["origins"]) == (50, 51, 1, 2)
     health = counts["health"]
     assert health["stuck_by_hour"] == {"13": 1, "30": 4} and health["stuck_by_mode"] == {"walk": 3, "pt": 1, "none": 1}
     assert health["stuck_by_link"][0] == {"link": "10", "stuck": 2} and health["stuck_links_total"] == 4

@@ -5,9 +5,11 @@ SimWrapper export, the cordon analysis), the indicator stage report and committe
 run manifest (the BASt count comparison). The comparisons with surveys are on the page "comparisons"
 (``compare.py``). Convergence is labelled stability, never validation.
 
-The definitions ledger (:func:`ledger`) sets the numbers one run reports for the same word next to each
-other, each with its definition, and checks every definition it states against the files: a statement that
-no longer holds stops the build instead of being printed.
+The definitions ledger sets the numbers one run reports for the same word next to each other, each with its
+definition. Every row says how its definition is known: ``build`` (recomputed from the files at build time; a
+statement that no longer holds stops the build: the residents, the stuck counts, the SimWrapper car share) or
+``code`` (read in the producing code on 2026-12-18 and, for the termination indicator, recounted from the events;
+recorded in the run manifest of the page build, not re-checked by the builder).
 """
 from __future__ import annotations
 
@@ -184,8 +186,9 @@ def car_share_ledger(archive: Path, stage, modestats: pd.DataFrame, termination:
                      mid_rerun: dict | None) -> list:
     """The car-driver shares the same run reports, each with its scope (rounded once to one decimal)."""
     last = modestats.iloc[-1]
-    rows = [{"key": "pro.ledger.mb03", "value": round(stage.value("MB03", "car"), 1), "state": "defect_scope"},
-            {"key": "pro.ledger.modestats", "value": round(float(last["car"]) * 100, 1), "state": "ok"}]
+    rows = [{"key": "pro.ledger.mb03", "value": round(stage.value("MB03", "car"), 1), "state": "defect_scope",
+             "checked": "code"},
+            {"key": "pro.ledger.modestats", "value": round(float(last["car"]) * 100, 1), "state": "ok", "checked": "code"}]
     final = archive / "simwrapper" / "mode_share_final.csv"
     if final.is_file():
         table = pd.read_csv(final)
@@ -194,16 +197,17 @@ def car_share_ledger(archive: Path, stage, modestats: pd.DataFrame, termination:
         if abs(value - expected) > _LEDGER_TOLERANCE_PP + 0.005:
             raise ValueError(f"simwrapper/mode_share_final.csv car {value} is not modestats without outside "
                              f"({expected:.3f}): the ledger's definition no longer holds")
-        rows.append({"key": "pro.ledger.simwrapper", "value": round(value, 1), "state": "ok"})
+        rows.append({"key": "pro.ledger.simwrapper", "value": round(value, 1), "state": "ok", "checked": "build"})
     else:
-        rows.append({"key": "pro.ledger.simwrapper", "value": None, "state": "missing"})
+        rows.append({"key": "pro.ledger.simwrapper", "value": None, "state": "missing", "checked": "build"})
     rows.append({"key": "pro.ledger.termination",
-                 "value": round(float(termination["indicator:mode_share:car"].iloc[-1]) * 100, 1), "state": "ok"})
+                 "value": round(float(termination["indicator:mode_share:car"].iloc[-1]) * 100, 1), "state": "ok",
+                 "checked": "events"})
     if mid_rerun and mid_rerun.get("mode_share_pct"):
         rows.append({"key": "pro.ledger.mid_rerun", "value": round(float(mid_rerun["mode_share_pct"]["car"]), 1),
-                     "state": "ok"})
+                     "state": "ok", "checked": "code"})
     else:
-        rows.append({"key": "pro.ledger.mid_rerun", "value": None, "state": "missing"})
+        rows.append({"key": "pro.ledger.mid_rerun", "value": None, "state": "missing", "checked": "code"})
     return rows
 
 
@@ -275,7 +279,8 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
     return page, table
 
 
-def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, stage, archive: Path, views) -> tuple:
+def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, stage, archive: Path, views,
+                sample_size: float = 1.0) -> tuple:
     """BASt comparison of the committed count manifest, the cordon gates and the health board."""
     artifact = next((a for a in count_manifest.get("artifacts", []) if a.endswith(f"verdict_{run_id}.csv")), None)
     if artifact is None:
@@ -299,31 +304,54 @@ def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, s
     page = {"id": "counts", "register": "pro", "manifest": count_manifest["id"], "stations": rows,
             "passes": sum(1 for row in rows if row["passes"]), "n": len(rows),
             "without_count": [f"{r.DZ_Name} ({int(r.DZ_Nr)})" for r in without_count.itertuples()],
-            "cordon": cordon(archive, projector, views["pro"]["cordon_top_gates"]),
+            "cordon": cordon(archive, projector, views["pro"]["cordon_top_gates"], sample_size),
             "health": health(stage, archive, views["pro"]["stuck_top_links"])}
     return page, pd.DataFrame(rows)
 
 
-def cordon(archive: Path, projector, top: int) -> dict:
-    """In-commuter cordon: agents entering per gate, entry kinds and modes, and the agents per origin against
-    the target drawn from the BA commuter counts (input-derived: the agents are generated to these counts)."""
+def cordon(archive: Path, projector, top: int, sample_size: float) -> dict:
+    """In-commuters at the area border, all at full-population scale (agents / sample size).
+
+    * realized entries per gate: the in-commuter agents of this run by gate (``gates.csv``, direction ``ein``);
+    * the BA expectation per gate: ``gate_volumes.csv`` inbound, the gravity distribution of the BA Pendler SvB
+      in-commuters over the gates (input-derived, Kreis-based; a gate drawn from a real home, ADR-0261, may differ
+      from it by design, so the difference is no error measure). Its outbound column (out-commuters, who are not
+      simulated) is not shown;
+    * the agents per origin district against the BA target (``commuter_validation.csv``: ``n_scaled`` against
+      ``n_target``; the agents are generated from that target, so agreement is built in). ``n_scaled`` must be
+      ``n`` / sample size, else the file comes from another run.
+    """
     folder = archive / "analysis" / "cordon"
-    gates = _csv(folder / "gate_volumes.csv")
+    expectation = _csv(folder / "gate_volumes.csv").set_index("gate_id")
     entries = _csv(folder / "gates.csv")
     validation = _csv(folder / "commuter_validation.csv")
-    gates = gates.sort_values("inbound", ascending=False)
-    shown = []
-    for r in gates.itertuples():
-        x, y = projector.xy(float(r.gate_x), float(r.gate_y))
-        shown.append({"gate": r.gate_id, "inbound": int(r.inbound), "outbound": int(r.outbound), "x": x, "y": y})
+    scale = 1.0 / sample_size
     inbound = entries[entries["direction"] == "ein"]
-    total = int(inbound["n"].sum())
-    by_mode = {m: round(100.0 * float(n) / total, 1) for m, n in inbound.groupby("mode")["n"].sum().items()} if total else {}
-    by_kind = {k: int(n) for k, n in inbound.groupby("entry_kind")["n"].sum().items()}
-    return {"gates": shown, "top": top, "n_gates": len(shown), "agents_in": total, "mode_pct": by_mode,
-            "entry_kinds": by_kind, "origins": int(len(validation)),
-            "agents": int(validation["n"].sum()), "target": int(validation["n_target"].sum()),
-            "max_abs_dev": int(validation["abs_dev"].abs().max()) if len(validation) else 0}
+    realized = inbound.groupby("gate_id")["n"].sum() * scale
+    gates, without_position = [], 0
+    for gate_id, value in realized.sort_values(ascending=False).items():
+        known = gate_id in expectation.index
+        x, y = projector.xy(float(expectation.at[gate_id, "gate_x"]), float(expectation.at[gate_id, "gate_y"])) \
+            if known else (None, None)
+        without_position += 0 if known else 1
+        gates.append({"gate": str(gate_id), "entries": int(round(value)),
+                      "expected": int(expectation.at[gate_id, "inbound"]) if known else None, "x": x, "y": y})
+    expected_only = sorted(set(expectation.index) - set(realized.index))
+    if without_position or expected_only:
+        LOGGER.warning("[atlas] cordon: %d gates with agents but no expectation row, %d gates with an expectation but "
+                       "no agent", without_position, len(expected_only))
+    total = float(inbound["n"].sum()) * scale
+    by_mode = {m: round(100.0 * float(n) / float(inbound["n"].sum()), 1)
+               for m, n in inbound.groupby("mode")["n"].sum().items()} if len(inbound) else {}
+    by_kind = {k: int(round(float(n) * scale)) for k, n in inbound.groupby("entry_kind")["n"].sum().items()}
+    if len(validation) and ((validation["n"] * scale - validation["n_scaled"]).abs() > 0.5).any():
+        raise ValueError("commuter_validation.csv: n_scaled is not n / sample size; the file comes from another run")
+    deviation = (validation["n_scaled"] - validation["n_target"]).abs()
+    return {"gates": gates, "top": top, "n_gates": len(gates), "expected_only": len(expected_only),
+            "without_expectation": without_position, "entries_total": int(round(total)), "mode_pct": by_mode,
+            "entry_kinds": by_kind, "origins": int(len(validation)), "agents_scaled": int(validation["n_scaled"].sum()),
+            "target": int(validation["n_target"].sum()), "max_abs_dev": int(deviation.max()) if len(validation) else 0,
+            "sample_size": sample_size}
 
 
 def health(stage, archive: Path, top_links: int) -> dict:

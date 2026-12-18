@@ -51,12 +51,15 @@ def fleet_block(stage, views, gemeinde_ids: list) -> tuple:
             raise ValueError(f"CI13 class {qualifier!r} is not in views.yml climate.energy_classes/euro_classes; list "
                              "it instead of dropping vehicles")
         matrix[energy][euro] = round(value)
-    total = sum(sum(row.values()) for row in matrix.values())
+    row_totals = {energy: sum(row.values()) for energy, row in matrix.items()}
+    total = sum(row_totals.values())
+    shown_euros = [euro for euro in euros if any(matrix[energy][euro] for energy in energies)]
     rows.extend({"series": f"CI13:{energy}/{euro}", "zone_system": "study_area", "zone_id": "study_area", "value": n}
                 for energy, row in matrix.items() for euro, n in row.items() if n)
     LOGGER.info("[atlas] climate fleet: CI13 %d vehicles of residents in %d classes", total, len(ci13))
     return {"series": series, "formats": formats, "keys": list(series), "ci11_split": split,
-            "ci13": {"energies": energies, "euros": euros, "matrix": matrix, "total": total}}, rows
+            "ci13": {"energies": energies, "euros": shown_euros, "matrix": matrix, "row_totals": row_totals,
+                     "total": total}}, rows
 
 
 def emissions_block(climate, stage, views, gemeinde_ids: list, emissions_report: dict, sample_size: float) -> tuple:
@@ -146,6 +149,8 @@ def climate_page(stage, views, gemeinden, climate=None, emissions_report=None, s
         emissions, emission_rows = emissions_block(climate, stage, views, ids, emissions_report or {}, sample_size)
         emissions["manifest"] = climate_manifest_id
         rows += emission_rows
-    headline = fleet["series"]["CI11"]["study"]
+    # the headline is CO2 when the emissions are there, else the size of the residents' fleet (a sum of CI13 rows)
+    headline = next(t["value"] for t in emissions["totals"] if t["id"] == "CI01") if climate is not None \
+        else fleet["ci13"]["total"]
     page = {"id": "climate", "register": "outward", "headline": headline, "fleet": fleet, "emissions": emissions}
     return page, pd.DataFrame(rows, columns=["series", "zone_system", "zone_id", "value"])

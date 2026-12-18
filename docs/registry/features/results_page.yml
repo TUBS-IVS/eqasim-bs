@@ -63,6 +63,7 @@ evidence:
   - tests/test_atlas.py::test_region_network_and_form_pages_show_the_new_catalogue_values
   - tests/test_atlas.py::test_climate_page_is_pending_without_a_stage_and_rounds_the_stage_values_with_one
   - tests/test_atlas.py::test_about_page_lists_registry_sources_and_counts_the_comparisons_by_role
+  - tests/test_atlas.py::test_cordon_scales_agents_to_the_full_population_before_comparing_with_the_ba_counts
   - tests/test_atlas.py::test_counts_page_shows_bast_cordon_and_the_health_board
   - tests/test_atlas.py::test_a_build_with_every_optional_input_names_them_and_has_every_text
   - tests/test_atlas.py::test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write

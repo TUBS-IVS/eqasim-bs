@@ -62,8 +62,9 @@ def validation_state(compare_page: dict, counts_page: dict) -> dict:
     in-commuters against the BA commuter counts (fit: the agents are generated to them)."""
     counts = {role: int(compare_page["roles"].get(role, 0)) for role in ROLES}
     counts["independent"] += 1 if counts_page["n"] else 0
-    counts["fit"] += 1 if counts_page.get("cordon") else 0
-    return {"by_role": counts, "total": sum(counts.values())}
+    counts["fit"] += 1 if (counts_page.get("cordon") or {}).get("origins") else 0
+    # "comparisons" are those with reference data; model-only figures are listed beside them, not counted
+    return {"by_role": counts, "total": sum(v for role, v in counts.items() if role != "model")}
 
 
 def about_page(views, repo_root: Path, compare_page: dict, counts_page: dict, region_page: dict, provenance: dict) -> tuple:

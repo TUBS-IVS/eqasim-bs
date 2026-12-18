@@ -114,20 +114,31 @@
   On prod100_cold_20261205 the climate stage refuses NOx because 8 links carry tiny negative values (HBEFA
   cold-start excess, ADR-0209 B7); the emissions lane changes that guard on its branch, and NOx follows once that
   change is on main. Decided without the owner: which air pollutants (the catalogue's CI05 list; reverse: edit
-  `expected_air` and the climate stage's `indicators_air_pollutants`).
-- **D11 (added 2026-12-18). The definitions ledger recomputes what it explains.** One word, several numbers, each
-  with what it counts, and every stated definition is checked against the files at build time (the build stops
-  when it no longer holds): residents (persons without a subpopulation in `output_persons`, as `stuck_summary.json`
+  `expected_air` and the climate stage's `indicators_air_pollutants`). The fleet is labelled as computed: CI11 is
+  the share of car drivers WITH an assigned fleet vehicle (`indicators/traffic.fleet_ratios`: denominator
+  `car_drivers_fleet_vehicle`; drivers of `default_car` are CI12), and the headline without emissions is the size
+  of the residents' fleet (sum of the CI13 rows), not CI11 (end review 2026-12-18). The cold-start cut-off at 2 km
+  is ADR-0209 B5.
+- **D11 (added 2026-12-18). The definitions ledger says how each definition is known.** One word, several numbers,
+  each with what it counts and a mark: "recomputed by the build" (the build stops when the statement no longer
+  holds) or "read in the code on 2026-12-18" (and, for the termination indicator, recounted from the events; recorded
+  in the run manifest of the page build, not re-checked by the builder). Recomputed: residents (persons without a subpopulation in `output_persons`, as `stuck_summary.json`
   counts them, against the indicator stage's residents with `isOutside` false as well); stuck agents (the
   stuckAndAbort events against the MATSim application's "Stuck Agents" row, which counts distinct links: checked in
   the StuckAgentAnalysis bytecode of the run jar); car shares (MB03, modestats, the SimWrapper export recomputed as
   modestats without "outside", the eqasim termination indicator = departures including access and egress legs by
   routing mode over all agents, checked in `ModeShareTracker` and by counting the departures of the events, and the
-  MiD rerun). Two of these are defects and are shown as such: the indicator stage reads `isOutside` as "lives
-  outside", but eqasim's PopulationCutter sets it for every person whose plan holds an outside activity, so the
-  residents with a trip across the area border (86,117 of 1,129,483 on prod100_cold_20261205) are missing from every
-  per-resident indicator; the outward region and about pages say so until the indicator stage is corrected. The
-  MATSim "Stuck Agents" label is an upstream defect.
+  MiD rerun); of the car shares only the SimWrapper row is recomputed, MB03, modestats and the MiD rerun are read in
+  the code, the termination indicator in the code and recounted from the events. Two of these are defects and are
+  shown as such: the indicator stage reads `isOutside` as "lives outside" (`indicators/groups.resident_mask`), but
+  eqasim's PopulationCutter sets it for every person whose plan holds an `outside` activity (read in the bytecode of
+  `org/eqasim/core/scenario/cutter/population/PopulationCutter$Worker.class` in the run's jar
+  `braunschweig_100pct_allfeat_popsim_run.jar`: the activity type is compared with "outside", then `isOutside` is
+  put), so the residents with a trip across the area border (86,117 of 1,129,483 on prod100_cold_20261205) are left
+  out of US01, US03, US05, US07 to US10, US12, MB01 to MB18, CI11 to CI13 and the per-resident CI03 and CI05 (all of
+  them use the resident set of `indicators/compute`; checked in the code). Every outward page that shows such a
+  quantity carries a note, the about page and the run page the full list, until the indicator stage is corrected. The
+  MATSim "Stuck Agents" label is an upstream defect (StuckAgentAnalysis writes `allStuckLinks.keySet().size()`).
 - **D12 (added 2026-12-18). Comparison roles of v2** (D6 rules, the more conservative role when unclear): SrV work
   participation by district "Kalibrierziel" (a synthesis stage, the in-commuters, reads the table); SrV commute
   distance and education distance "Kalibrierziel" (SrV distances are the calibration target, ADR-0102; the
@@ -136,8 +147,14 @@
   "Kalibrierziel" (Data Registry `srv2023_student_reference`); integerizer and population fit "Kalibrierziel" as a
   block (rows keep the role the validation writes); mode by distance class "nur Modell"; the commute main mode
   against MiD P12_1 "unabhängige Validierung" (no stage reads P12_1, only the analysis; the caption names that a trip
-  is compared with a person's usual mode). The cordon in-commuters against the BA commuter counts are input-derived
-  and labelled "Kalibrierziel". The about page counts the comparisons per role from the data of the modeller pages.
+  is compared with a person's usual mode). VerBindungen takes its role from the `reference_role` row of its summary
+  (an unknown value stops the build). The cordon block shows the realized entries of the in-commuter agents per gate
+  (`gates.csv`, scaled by 1 / sample size) beside the BA gravity expectation per gate (`gate_volumes.csv` inbound,
+  input-derived, Kreis-based; gates drawn from real homes, ADR-0261, may differ by design; its outbound column, out-
+  commuters who are not simulated, is not shown) and the agents per origin against the BA target, both at full
+  scale; labelled "Kalibrierziel" because the agents are generated from it (end review 2026-12-18 found the v2 draft
+  had shown the expectation as agents). The about page counts the comparisons per role from the data of the
+  modeller pages; model-only figures are listed beside them, not counted, and the cordon counts only with origins.
 - **D13 (added 2026-12-18). Tested in v2** (`tests/test_atlas.py`, the fixture extended): the ledger's three
   recomputations and their refusals, runtime, termination labels and the synthesis metadata, the per-mode figures
   with the fixed teleported speeds and the count of other main modes, MB16 order and refusal of an unknown class, the

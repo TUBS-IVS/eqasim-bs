@@ -71,16 +71,21 @@ def _residents_present(stage) -> set:
     return set(stage.rows("MB01", "", "gemeinde")["zone_id"])
 
 
-def no_value_reasons(gemeinde_ids: list, stage, values: dict, low: list) -> dict:
+#: Indicators that do not depend on residents (workers, facilities, the network, emissions on the links): a missing
+#: value there is never explained by "no residents".
+TERRITORIAL_INDICATORS = ("US02", "US04", "US06", "CI14")
+
+
+def no_value_reasons(gemeinde_ids: list, stage, values: dict, low: list, territorial: bool = False) -> dict:
     """Why a municipality has no value of ONE indicator: ``low`` (its cell is low_sample), ``none`` (no
-    residents in the model) or ``missing`` (no row of the indicator). Only municipalities without a value
-    get an entry, so the page hatches exactly those (never one that has a value)."""
+    residents in the model; only for indicators of the residents) or ``missing`` (no row of the indicator).
+    Only municipalities without a value get an entry, so the page hatches exactly those."""
     present, low = _residents_present(stage), set(low)
     reasons = {}
     for gid in gemeinde_ids:
         if gid in values:
             continue
-        reasons[gid] = "low" if gid in low else "none" if gid not in present else "missing"
+        reasons[gid] = "low" if gid in low else "none" if gid not in present and not territorial else "missing"
     return reasons
 
 
@@ -102,7 +107,8 @@ def map_block(stage, gemeinde_ids: list, indicator_id: str, qualifier: str, spec
     ``residents_stage`` names the table that knows which municipalities have residents (the compute stage);
     it defaults to ``stage`` and differs only for indicators of another stage (the climate stage)."""
     values, low = stage.gemeinde_values(indicator_id, qualifier)
-    reasons = no_value_reasons(gemeinde_ids, residents_stage or stage, values, low)
+    reasons = no_value_reasons(gemeinde_ids, residents_stage or stage, values, low,
+                               territorial=indicator_id in TERRITORIAL_INDICATORS)
     _log_no_value(f"{indicator_id}:{qualifier}" if qualifier else indicator_id, len(gemeinde_ids), reasons)
     return {**_classes.choropleth(values, spec), "no_value": reasons, "no_value_counts": _reason_counts(reasons)}
 
@@ -187,17 +193,24 @@ def per_mode_figures(stage, views, teleported: dict) -> dict:
         unknown = sorted(set(rows["qualifier"]) - known)
         if unknown:
             raise ValueError(f"{indicator_id}: qualifiers {unknown} are neither shown modes nor known context modes")
-        rs7, gemeinde = {}, {}
+        rs7, gemeinde, low = {}, {}, set()
         for mode in modes:
             for code, value in _rs7_values(stage, indicator_id, mode, decimals).items():
                 rs7.setdefault(code, {})[mode] = value
-            values, _low = stage.gemeinde_values(indicator_id, mode)
+            values, low_zones = stage.gemeinde_values(indicator_id, mode)
+            low |= set(low_zones)
             for zone, value in values.items():
                 gemeinde.setdefault(zone, {})[mode] = round(value, decimals)
-        # a municipality is shown only with a value for every mode (else the row would mix reliable and missing cells)
+        # a municipality is shown only with a value for every mode (else the row would mix reliable and missing
+        # cells); those left out are counted on the page and logged (low_sample cells, or no trip of a mode)
+        incomplete = sorted(set(gemeinde) - {z for z, row in gemeinde.items() if len(row) == len(modes)})
         gemeinde = {zone: row for zone, row in gemeinde.items() if len(row) == len(modes)}
+        left_out = sorted(low | set(incomplete))
+        LOGGER.info("[atlas] %s per mode: %d municipalities with a value for every mode, %d left out (%d with a "
+                    "low_sample cell, %d without a value of some mode)", indicator_id, len(gemeinde), len(left_out),
+                    len(low), len(incomplete))
         figures[indicator_id] = {"study_area": {m: round(stage.value(indicator_id, m), decimals) for m in modes},
-                                 "rs7": rs7, "gemeinde": gemeinde, "decimals": decimals}
+                                 "rs7": rs7, "gemeinde": gemeinde, "decimals": decimals, "left_out": len(left_out)}
     study = stage.long[(stage.long["indicator_id"] == "MB13") & (stage.long["zone_system"] == "study_area")
                        & (stage.long["zone_id"] == "study_area") & (stage.long["group_dimension"] == "all")]
     other = study[~study["qualifier"].isin(modes)]
@@ -207,7 +220,8 @@ def per_mode_figures(stage, views, teleported: dict) -> dict:
                 "the table", shown_trips, other_trips, ", ".join(sorted(other["qualifier"])))
     speed_decimals = views["decimals"]["MB14"]
     fixed = {mode: round(speed, speed_decimals) for mode, speed in sorted(teleported.items()) if mode in modes}
-    return {"modes": modes, **figures, "other_trips": other_trips, "shown_trips": shown_trips, "fixed_speed": fixed}
+    return {"modes": modes, **figures, "other_trips": other_trips, "shown_trips": shown_trips, "fixed_speed": fixed,
+            "left_out": max(figures[i]["left_out"] for i in PER_MODE)}
 
 
 def eu_su1(stage, views) -> list:

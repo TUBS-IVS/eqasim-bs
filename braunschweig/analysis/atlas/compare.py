@@ -167,9 +167,11 @@ def srv_commute(analysis: Path) -> dict:
         whole = {"emd": round(float(r["emd"]), 3), "noise_floor": round(float(r["noise_floor"]), 3),
                  "classification": str(r["classification"]), "n_reference": int(r["n_reference_persons"])}
     decision = decisions.get("work", {}).get("all", {})
+    # district codes zero-filled, the region cell named "region" (the page names it "whole area")
+    gaps = ["region" if str(code) in REGION_CODES else _kreis(code) for code in decision.get("gap_codes", [])]
+    _check_districts([g for g in gaps if g != "region"], "srv_distance_validation/decisions.json")
     return {"rows": rows, "region": whole, "emd_threshold": parameters.get("emd_threshold"),
-            "min_persons": parameters.get("min_persons"), "build": decision.get("build"),
-            "gap_codes": decision.get("gap_codes", [])}
+            "min_persons": parameters.get("min_persons"), "build": decision.get("build"), "gap_codes": gaps}
 
 
 def education_t43(analysis: Path) -> list:
@@ -197,17 +199,21 @@ def education_srv(analysis: Path) -> list:
     return rows
 
 
+#: reference_role of the VerBindungen summary (the analysis writes fit when the OD was calibrated to it) -> page role
+VERBINDUNGEN_ROLES = {"fit": "fit", "independent": "independent"}
+
+
 def verbindungen(analysis: Path) -> dict:
-    """Summary of the VerBindungen OD check; the role is the one the file's own header states."""
+    """Summary of the VerBindungen OD check; the role is the one its own ``reference_role`` row states."""
     path = analysis / "verbindungen" / "verbindungen_validation_summary.csv"
     if not path.is_file():
         raise FileNotFoundError(f"{path} is missing from the run archive")
-    header = path.read_text(encoding="utf-8").splitlines()[0]
-    role = "fit" if "REFERENCE ROLE: FIT" in header.upper() else "independent" if "INDEPENDENT" in header.upper() else None
-    if role is None:
-        raise ValueError(f"{path}: the header states no reference role ({header[:80]!r})")
     table = pd.read_csv(path, comment="#")
     values = dict(zip(table["metric"].astype(str), table["value"]))
+    stated = str(values.get("reference_role", "")).strip().lower()
+    if stated not in VERBINDUNGEN_ROLES:
+        raise ValueError(f"{path}: reference_role {stated!r} is none of {sorted(VERBINDUNGEN_ROLES)}")
+    role = VERBINDUNGEN_ROLES[stated]
     missing = [m for m in VERBINDUNGEN_METRICS if m not in values]
     if missing:
         raise ValueError(f"{path}: metrics {missing} are missing")
@@ -345,9 +351,11 @@ def compare_page(archive: Path, views, mid_rerun: dict | None = None, mid_rerun_
     for item_id, item in items.items():
         for row in item.get("rows", []):
             if isinstance(row, dict):
-                table.append({"comparison": item_id, "role": item["role"],
-                              "key": row.get("kreis") or row.get("metric") or row.get("control") or row.get("level")
-                              or row.get("mode") or row.get("group"),
+                # composite keys where one column alone is ambiguous (settlement type x level, source x control)
+                key = "/".join(str(row[c]) for c in ("rs7", "level") if c in row) if "rs7" in row else \
+                    "/".join(str(row[c]) for c in ("source", "control")) if "control" in row else \
+                    row.get("kreis") or row.get("metric") or row.get("level") or row.get("mode") or row.get("group")
+                table.append({"comparison": item_id, "role": item["role"], "key": key,
                               "model": row.get("model"), "reference": row.get("reference", row.get("mid_pct")),
                               "delta": row.get("delta", row.get("delta_pp"))})
     return page, pd.DataFrame(table, columns=["comparison", "role", "key", "model", "reference", "delta"])

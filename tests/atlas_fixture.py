@@ -283,7 +283,7 @@ def _write_compare_outputs(output_path: Path) -> None:
     _write_csv(srv / "commute_by_kreis.csv", "code,scope,emd,noise_floor,classification,source,n_reference_persons\n"
                "03101,all,0.034794,0.020524,ok,srv,1272\n03157,all,0.080341,0.027274,gap,srv,581\n"
                "zgb,all,0.0378,0.012268,ok,srv,4543\n03101,inter,0.064375,0.024516,ok,srv,353\n")
-    (srv / "decisions.json").write_text(json.dumps({"work": {"all": {"build": True, "gap_codes": ["03157"]}}}),
+    (srv / "decisions.json").write_text(json.dumps({"work": {"all": {"build": True, "gap_codes": ["03157", "zgb"]}}}),
                                         encoding="utf-8")
     (srv / "provenance.json").write_text(json.dumps({"parameters": {"emd_threshold": 0.08, "min_persons": 200}}),
                                          encoding="utf-8")
