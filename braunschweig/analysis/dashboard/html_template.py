@@ -371,7 +371,7 @@ function renderKPIGrid(runs) {
     'Distance EMD vs MiD',
     runs.map((r, i) => ({label: r.label, value: emds[i], color: colorFor(r)})),
     v => v == null ? '—' : v.toFixed(3),
-    'Quality threshold ≤ 0.080'
+    'no committed threshold: value only'
   ));
 
   // Final score
@@ -534,8 +534,7 @@ function renderDistanceSection(runs) {
       options: chartOpts({yLabel: '%', xLabel: 'km class'}),
     });
     const emd = runs[0].comparisons.distance_distribution.emd;
-    const ok = runs[0].comparisons.distance_distribution.ok;
-    c1.appendChild(el('p','muted',`EMD = ${emd.toFixed(3)} (threshold ≤ 0.08) <span class="pill ${ok?'ok':'fail'}">${ok?'OK':'FAIL'}</span>`));
+    c1.appendChild(el('p','muted',`EMD = ${emd.toFixed(3)} (no committed threshold, so no verdict)`));
   } else {
     c1.appendChild(el('p','empty','—'));
   }
@@ -674,15 +673,19 @@ function renderPerKreisSection(runs) {
 function renderQualitySection(runs) {
   const s = sectionWrap('Quality checks');
   appendLoopCaveat(s, runs);
+  // Only rule-based checks get a verdict. The former thresholds (EMD 0.08, commute +-20 %, 2.5-4.0 trips per
+  // person, p95 200 km) had no committed source, so those rows show the value alone
+  // (CLAUDE.md "No invented reference values").
+  s.appendChild(el('p', 'muted', 'Rows without a status have no committed threshold: they show the value only, never OK/FAIL.'));
   const grid = el('div', 'charts-grid');
   runs.forEach(r => {
     const c = el('div', 'card');
     c.appendChild(el('h3','', r.label));
     const checks = [
-      ['EMD ≤ 0.08 (MiD distance)', r.comparisons?.distance_distribution?.ok, r.comparisons?.distance_distribution?.emd?.toFixed(3)],
-      ['Mean commute within ±20 % of MiD', Math.abs(r.comparisons?.commute_mean_km?.diff_pct ?? 999) <= 20, (r.comparisons?.commute_mean_km?.diff_pct?.toFixed(1) ?? '—') + '%'],
-      ['Trips/person 2.5–4.0', r.eqasim?.trips_per_person >= 2.5 && r.eqasim?.trips_per_person <= 4.0, r.eqasim?.trips_per_person],
-      ['p95 commute ≤ 200 km', (r.matsim?.commute?.p95_km ?? 999) <= 200, r.matsim?.commute?.p95_km?.toFixed(0) + ' km'],
+      ['Distance EMD vs MiD P13', null, r.comparisons?.distance_distribution?.emd?.toFixed(3)],
+      ['Mean commute vs MiD P13 (difference)', null, (r.comparisons?.commute_mean_km?.diff_pct?.toFixed(1) ?? '—') + '%'],
+      ['Trips per person', null, r.eqasim?.trips_per_person],
+      ['p95 commute', null, r.matsim?.commute?.p95_km?.toFixed(0) + ' km'],
       ['Score increasing (final > iter 0)', (r.matsim?.score_evolution?.avg_executed?.slice(-1)[0] ?? -1e9) > (r.matsim?.score_evolution?.avg_executed?.[0] ?? 0), r.matsim?.score_final],
     ];
     const tbl = el('table');
@@ -690,7 +693,8 @@ function renderQualitySection(runs) {
     const tb = tbl.querySelector('tbody');
     checks.forEach(([name, ok, val]) => {
       const tr = el('tr');
-      tr.innerHTML = `<td>${name}</td><td class="num">${val ?? '—'}</td><td><span class="pill ${ok?'ok':'fail'}">${ok?'OK':'FAIL'}</span></td>`;
+      const status = ok === null ? '—' : `<span class="pill ${ok?'ok':'fail'}">${ok?'OK':'FAIL'}</span>`;
+      tr.innerHTML = `<td>${name}</td><td class="num">${val ?? '—'}</td><td>${status}</td>`;
       tb.appendChild(tr);
     });
     c.appendChild(tbl);
