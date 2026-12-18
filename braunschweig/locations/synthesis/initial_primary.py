@@ -47,6 +47,7 @@ def configure(context):
         if context.config("taz_work_location_choice"):
             raise ValueError(f"{EXTERNAL} needs Gemeinde destinations: set taz_work_location_choice false")
         context.config(VB_PATH, "verbindungen")
+        context.config(external_destinations.WARN_FALLBACK_SHARE_KEY, external_destinations.WARN_FALLBACK_SHARE)
         context.stage("braunschweig.data.verbindungen.zones")
         context.stage("synthesis.locations.work")
     if not context.config(JOINT, False):
@@ -67,8 +68,8 @@ def validate(context):
             context.config("data_path"), "braunschweig", "mid", reference.WORKDAY_LOCATION_TABLE))
     if context.config(EXTERNAL):
         for name in (work_od.QZM_NAME, zones.SHAPE_ZIP):
-            token[name] = synpp_tokens.file_sha256(os.path.join(context.config("data_path"),
-                                                               context.config(VB_PATH), name))
+            token[name] = synpp_tokens.input_file_sha256(
+                os.path.join(context.config("data_path"), context.config(VB_PATH), name), f"VerBindungen file {name}")
     return token
 
 
@@ -95,13 +96,15 @@ def external_workplaces(context, work):
     cells, cell_commune = context.stage("braunschweig.data.verbindungen.zones")
     places = context.stage("synthesis.locations.work")
     folder = os.path.join(context.config("data_path"), context.config(VB_PATH))
-    probabilities = external_destinations.read_weights(folder, cells, places)
+    probabilities, mass = external_destinations.read_weights(folder, cells, places)
     donor = context.stage("synthesis.population.spatial.commute_distance")["work"]
     donor = donor.drop_duplicates("person_id").set_index("person_id").commute_distance
-    return external_destinations.assign(
+    work, counts = external_destinations.assign(
         work, context.stage("synthesis.population.enriched"),
         context.stage("synthesis.population.spatial.home.locations"), cells, cell_commune, places, probabilities,
-        donor, int(context.config("random_seed")), float(context.config("cds_detour_factor")))
+        donor, int(context.config("random_seed")), float(context.config("cds_detour_factor")),
+        float(context.config(external_destinations.WARN_FALLBACK_SHARE_KEY)))
+    return work, {**mass, **counts}
 
 
 def execute(context):

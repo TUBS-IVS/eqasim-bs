@@ -3,9 +3,10 @@ date: '2026-12-18'
 repository:
   commit: 00ec83c75f9bf516b2e8dcb74c9bd728794b426d
   branch: codex/own419-i
-  notes: 'The acceptance bounds in `validation` were pre-registered in commit ad13af956 of branch
-    measure/i419-verbindungen-external-destinations (2026-12-18), before any output of the ON variant
-    existed; the comparison script followed in dff7d3186, also before the run. The run executes #419 test state F
+  notes: 'The acceptance bounds in `validation` were pre-registered in commit 19b8947d2 of branch
+    feature/i419-verbindungen-external-destinations (2026-12-18), before any output of the ON variant
+    existed; the comparison script followed in ff6cdcaa6, also before the run. Both commits were first
+    made on a local measurement branch and carried over unchanged. The run executes #419 test state F
     (00ec83c75) with ONLY the experimental switch braunschweig.verbindungen.external_workplaces_by_home
     turned on; the two other F switches (day_absence_joint_far_enabled and the E day preferences)
     stay off. The switch was removed from PR #839 on the owner''s decision of 2026-12-18 and is
@@ -67,7 +68,8 @@ validation:
   reference: 'BA Beschäftigungsstatistik, Auspendler Gemeinden, Wohnort = all 113 Gemeinden of the
     ZGB-8, Arbeitsort = Gemeinden, Gebietsstand and Berichtsmonat Juni 2025, Datenstand Januar 2026,
     interactive statistic "Pendler" (statistik.arbeitsagentur.de), exported 2026-12-18 15:24:43,
-    file statistik_pendler_20261218152443.csv, sha256
+    committed unchanged as eqasim-data/data/braunschweig/statistik_pendler_20261218152443.csv (record
+    docs/registry/data/ba_pendler_gemeinden_zgb_2025.yml), sha256
     c39aca696f2c202d47264aef6fcedf9f9abccec3cdb3cfd8c9e1f2b26a23f7ae. Values rounded to multiples of
     10 by the BA; flows below 10 pooled per destination Kreis as "Übrige Gemeinden".'
   result: 'PRE-REGISTERED BOUNDS. The switch FITS only if all of: (1) Delta >= 2.0 pp AND
@@ -85,7 +87,10 @@ validation:
     script (summary_v1_ars_bug.json, kept) cut the 12-digit ARS of the home commune to its first
     eight digits, which names the Gemeindeverband, so only the three kreisfreie Staedte formed pairs
     and the Kreis criterion failed mechanically; the fix maps ARS to AGS (first five plus last three
-    digits), the metric definition and bounds are unchanged. NOT a behavioural validation of commute destinations: the reference counts
+    digits), the metric definition and bounds are unchanged. Outside the pairs: a pair also needs at least
+    one model worker (compare.py pairs_table), and 44 of the 116 model home Gemeinden of external workers
+    have no Gemeinde-level destination row outside the ZGB-8 in the BA table (summary.json key_match), so
+    none of their pairs reaches the minimum; this was not analysed further. NOT a behavioural validation of commute destinations: the reference counts
     sozialversicherungspflichtig Beschäftigte only (the model places all employed), it is 2025 while
     VerBindungen is 2019, and VerBindungen itself is very probably derived from BA employment
     records, so the two are not fully independent. A pass reads "matches the BA 2025 Gemeinde flows
@@ -101,7 +106,8 @@ validation:
   reference: none (fallback transparency, CLAUDE.md).
   result: 'PRE-REGISTERED: fallback_share <= 0.50 and missing_home_cell share <= 0.01, else FAIL.'
   artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json (info, checks)
-  notes: PASS. The 0.50 line is the warning threshold already in external_day.assign; 0.01 is an ASSUMPTION
+  notes: PASS. The 0.50 line is the warning threshold already in external_day.assign (the module is named
+    external_destinations on the feature branch); 0.01 is an ASSUMPTION
     (a home cell must exist for essentially every ZGB home).
 - metric: 'GUARD 3. External workers whose routed home-to-work distance crosses 200 km (the #419 far
     threshold, distance x cds_detour_factor), ON vs OFF: under_200 + over_200 from the stage info,

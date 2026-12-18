@@ -13,7 +13,12 @@ longest donor commute distance, as the far-class rank of ``synthesis.population.
 does for production (ADR-0164). The draw fixes the Gemeinde shares; the rank only decides who gets which.
 
 Workers whose (home cell, Kreis) pair has no VerBindungen flow, or whose home cell is unknown, keep their
-production Gemeinde (fallback, counted and logged). Measured against the BA 2025 Gemeinde table in run
+production Gemeinde (fallback, counted and logged).
+
+ASSUMPTION: VerBindungen removes relations below 10 commuters (``braunschweig.data.verbindungen.work_od``), so
+inside a covered group a destination cell without a published flow gets probability 0; the draw concentrates
+on the cells with published flows. The share of the commuter mass that reaches an external Gemeinde workplace is
+counted (``weights``), the censored mass is not observable. Measured against the BA 2025 Gemeinde table in run
 manifest ``docs/runs/i419-verbindungen-external-destinations-100pct-2026-12-18.yml``.
 """
 
@@ -28,7 +33,8 @@ from braunschweig.data.verbindungen import work_od, zones
 
 #: Second element of the random stream, so the draw never shares a stream with another stage.
 STREAM = 419
-#: Above this fallback share the warning says the primary method mostly did not apply.
+#: Config key and default of the fallback share above which the stage warns (primary method mostly unused).
+WARN_FALLBACK_SHARE_KEY = "braunschweig.verbindungen.external_fallback_warn_share"
 WARN_FALLBACK_SHARE = 0.5
 #: Routed-distance thresholds (km) whose crossings are counted, the last one the #419 far threshold.
 CROSSING_THRESHOLDS_KM = (50, 100, 200)
@@ -42,8 +48,10 @@ def weights(cells, relations, places):
     (``wo_zell_id``, ``ao_zell_id``, ``gesamtpendler``) whose origin lies in the study area and whose
     destination lies outside it; ``places``: workplaces with ``commune_id`` and ``employees``, of which
     the ``EXT<AGS8>`` rows are the external Gemeinden. Each destination cell's flow is split over its
-    Gemeinden by employees; Gemeinden without employees take nothing. Returns
-    ``origin, district, commune_id, probability`` with probabilities summing to 1 per (origin, district).
+    Gemeinden by employees; Gemeinden without employees take nothing. Returns ``(probabilities, counts)``:
+    ``origin, district, commune_id, probability`` with probabilities summing to 1 per (origin, district), and
+    the commuter mass in and mapped to an external Gemeinde workplace plus the Gemeinden dropped for having no
+    employees.
     """
     external = places.loc[places.commune_id.str.startswith("EXT"), ["commune_id", "employees"]].copy()
     if (external.commune_id.duplicated().any() or not external.commune_id.str.fullmatch(r"EXT\d{8}").all()
@@ -60,6 +68,7 @@ def weights(cells, relations, places):
         raise ValueError("A VerBindungen cell crosses a Kreis boundary")
     lookup["commune_id"] = "EXT" + lookup.codes
     lookup = lookup.merge(external, on="commune_id", validate="m:1")
+    without_employees = int(lookup.employees.le(0).sum())
     lookup = lookup.loc[lookup.employees.gt(0)].copy()
     lookup["split"] = lookup.employees / lookup.groupby("zell_id").employees.transform("sum")
     joined = relations.merge(lookup, left_on="ao_zell_id", right_on="zell_id")
@@ -74,7 +83,9 @@ def weights(cells, relations, places):
     result = joined.groupby(["wo_zell_id", "district", "commune_id"], as_index=False).mass.sum()
     result = result.rename(columns={"wo_zell_id": "origin"})
     result["probability"] = result.mass / result.groupby(["origin", "district"]).mass.transform("sum")
-    return result[["origin", "district", "commune_id", "probability"]]
+    counts = dict(commuter_mass_leaving=total, commuter_mass_mapped=mapped,
+                  gemeinden_without_employees=without_employees)
+    return result[["origin", "district", "commune_id", "probability"]], counts
 
 
 def origin_cells(homes, cells, cell_commune):
@@ -118,7 +129,8 @@ def rank_by_donor_distance(drawn_distance_m, donor_distance_m):
     return pick
 
 
-def assign(work, persons, homes, cells, cell_commune, places, probabilities, donor_distance, seed, detour):
+def assign(work, persons, homes, cells, cell_commune, places, probabilities, donor_distance, seed, detour,
+           warn_fallback_share=WARN_FALLBACK_SHARE):
     """Redraw the external workers' Gemeinde inside their assigned Kreis; return (work, counts).
 
     ``work``: workplaces (``person_id``, ``commune_id``, ``location_id``, ``geometry``), external rows with
@@ -126,7 +138,8 @@ def assign(work, persons, homes, cells, cell_commune, places, probabilities, don
     ``commune_id``, home point; ``cells``/``cell_commune``: the study-area VerBindungen cells and their
     commune mapping; ``places``: the workplace pool; ``probabilities``: output of ``weights``;
     ``donor_distance``: Series of donor work commute distances (m, straight line) by ``person_id``;
-    ``seed``: the pipeline seed; ``detour``: routed/straight factor for the crossing counts.
+    ``seed``: the pipeline seed; ``detour``: routed/straight factor for the crossing counts;
+    ``warn_fallback_share``: fallback share above which a warning is logged.
     All geometries in EPSG:25832. Every worker keeps the Kreis; workers outside a covered
     (home cell, Kreis) group keep their workplace.
     """
@@ -153,6 +166,7 @@ def assign(work, persons, homes, cells, cell_commune, places, probabilities, don
     rng = np.random.default_rng([seed, STREAM])
     chosen = subset.commune_id.copy()
     covered = 0
+    median_filled = 0
     lookup = grouped.indices
     position = pd.Series(np.arange(len(subset)), index=subset.index)
     for key, ids in target.dropna().groupby(["origin", "district"]).groups.items():
@@ -164,8 +178,10 @@ def assign(work, persons, homes, cells, cell_commune, places, probabilities, don
         centre = np.array([group_points.x.mean(), group_points.y.mean()])
         drawn_points = by_town.geometry.loc[drawn]
         drawn_distance = np.hypot(drawn_points.x.to_numpy() - centre[0], drawn_points.y.to_numpy() - centre[1])
-        chosen.loc[ids] = drawn[rank_by_donor_distance(drawn_distance, wanted[position.loc[ids].to_numpy()])]
+        group_wanted = wanted[position.loc[ids].to_numpy()]
+        chosen.loc[ids] = drawn[rank_by_donor_distance(drawn_distance, group_wanted)]
         covered += len(ids)
+        median_filled += int((~np.isfinite(group_wanted)).sum())
     if not chosen.str[3:8].equals(target.district):
         raise ValueError("External assignment changed a destination Kreis")
     changed = chosen.loc[chosen.ne(subset.commune_id)]
@@ -178,14 +194,14 @@ def assign(work, persons, homes, cells, cell_commune, places, probabilities, don
     count = len(subset)
     counts = dict(external=count, covered=covered, changed=len(changed), fallback=count - covered,
                   missing_home_cell=int(target.origin.isna().sum()),
-                  missing_donor_distance=int((~np.isfinite(wanted)).sum()),
+                  missing_donor_distance_ranked_at_median=median_filled,
                   fallback_share=(count - covered) / max(count, 1))
     logger.info("[external destinations] primary (VerBindungen draw, distance rank) %d/%d (%.1f%%), "
                 "fallback (production Gemeinde kept) %d (%.1f%%); changed %d; without home cell %d; "
-                "without donor distance %d", covered, count, 100.0 * covered / max(count, 1), count - covered,
+                "ranked at the group median for a missing donor distance %d", covered, count, 100.0 * covered / max(count, 1), count - covered,
                 100.0 * counts["fallback_share"], len(changed), counts["missing_home_cell"],
-                counts["missing_donor_distance"])
-    if counts["fallback_share"] > WARN_FALLBACK_SHARE:
+                counts["missing_donor_distance_ranked_at_median"])
+    if counts["fallback_share"] > warn_fallback_share:
         logger.warning("[external destinations] most external workers kept the production Gemeinde: %s", counts)
     before = points.distance(gpd.GeoSeries(subset.geometry.array, index=subset.index, crs=25832)) * detour / 1000
     after = points.distance(by_town.geometry.loc[chosen].set_axis(chosen.index)) * detour / 1000
@@ -198,8 +214,8 @@ def assign(work, persons, homes, cells, cell_commune, places, probabilities, don
 
 
 def read_weights(folder, cells, places):
-    """Read the national cells and the QZM flows from ``folder`` and return ``weights`` for flows that leave the
-    study area (origin among ``cells.cell_id``, destination outside)."""
+    """Read the national cells and the QZM flows from ``folder`` and return ``weights`` (probabilities, counts)
+    for the flows that leave the study area (origin among ``cells.cell_id``, destination outside)."""
     folder = Path(folder)
     national = gpd.read_file(f"zip://{folder / zones.SHAPE_ZIP}!{zones.LAYER}.shp", ignore_geometry=True)
     od = work_od.read_qzm_csv(folder / work_od.QZM_NAME)

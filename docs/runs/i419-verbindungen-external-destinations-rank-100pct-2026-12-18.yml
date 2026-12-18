@@ -35,7 +35,11 @@ status:
     run after the end marker.'
 source: 'Run server run directory of this run (run log logs/run_20261218T160123.log, the stage''s
   initial_primary_report.json); committed docs/runs/artifacts/i419-verbindungen-external-destinations-rank-100pct-2026-12-18/summary.json (compare.py) and distance.json (distance_check.py),
-  both scripts from the first ON arm''s artifact folder, unchanged.'
+  both scripts from the first ON arm''s artifact folder, unchanged. The feature branch changed after the run in
+  reporting only (weights also returns the commuter-mass counts, the median-fill count covers ranked workers only
+  and is renamed missing_donor_distance_ranked_at_median, the warning threshold became a config key, validate()
+  checks the input files exist); the assignment code is unchanged, so the committed initial_primary_report.json
+  still carries the older key missing_donor_distance (all external workers without a donor distance).'
 
 validation:
 - metric: 'PRIMARY and GUARDS 1-4: exactly the definitions, reference (BA 2025 Gemeinde table, sha256 in

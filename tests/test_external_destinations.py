@@ -27,24 +27,44 @@ def _places(employees=(100.0, 100.0, 50.0)):
                              "employees": list(employees)}, geometry=list(TOWNS.values()), crs=CRS)
 
 
-def _fixture(n_cell=400, n_other=50, n_unknown_home=5):
-    """Workers in home cell C1 to Kreis 03241 (covered), to Kreis 03252 (no flow), and homes outside any cell."""
-    n = n_cell + n_other + n_unknown_home
-    person = np.arange(n)
-    district = ["EXT03241001"] * n_cell + ["EXT03252001"] * n_other + ["EXT03241001"] * n_unknown_home
-    commune = ["031010000000"] * (n_cell + n_other) + ["039990000000"] * n_unknown_home
-    homes = gpd.GeoDataFrame({"household_id": person, "commune_id": commune},
-                             geometry=[Point(0, 0)] * n, crs=CRS)
-    persons = pd.DataFrame({"person_id": person, "household_id": person})
-    work = gpd.GeoDataFrame({"person_id": person, "commune_id": district,
-                             "location_id": [f"loc_{c}" for c in district]},
-                            geometry=[TOWNS[c] for c in district], crs=CRS)
-    cells = gpd.GeoDataFrame({"cell_id": ["C1"]}, geometry=[box(-1000, -1000, 1000, 1000)], crs=CRS)
-    cell_commune = pd.DataFrame({"commune_id": ["031010000000"], "cell_id": ["C1"]})
-    probabilities = pd.DataFrame({"origin": ["C1", "C1"], "district": ["03241", "03241"],
-                                  "commune_id": ["EXT03241001", "EXT03241002"], "probability": [0.25, 0.75]})
-    donor = pd.Series(np.linspace(10_000.0, 300_000.0, n), index=person)
-    return work, persons, homes, cells, cell_commune, probabilities, donor
+def _fixture():
+    """Shuffled workers with ids that do not match their row order.
+
+    Group A: 300 workers in commune 031010000000 (one cell, C1) to Kreis 03241, two per household, one without a
+    donor distance. Group B: 200 workers in the split commune 031580000000 whose homes lie in cell C3 (point
+    lookup) to Kreis 03241 with other shares. Fallback: 40 to Kreis 03252 (no flow) and 5 homes in no cell.
+    """
+    rng = np.random.default_rng(3)
+    a, b, other, unknown = 300, 200, 40, 5
+    n = a + b + other + unknown
+    person = rng.permutation(np.arange(1000, 1000 + n))           # ids unrelated to positions
+    group = np.array(["A"] * a + ["B"] * b + ["other"] * other + ["unknown"] * unknown)
+    household = np.where(group == "A", np.arange(n) // 2, np.arange(n) + 10_000)
+    commune = {"A": "031010000000", "B": "031580000000", "other": "031010000000", "unknown": "039990000000"}
+    home_point = {"A": Point(0, 0), "B": Point(5000, 0), "other": Point(0, 0), "unknown": Point(0, 0)}
+    district = {"A": "EXT03241001", "B": "EXT03241001", "other": "EXT03252001", "unknown": "EXT03241001"}
+    homes = gpd.GeoDataFrame({"household_id": np.unique(household)}, crs=CRS, geometry=[
+        home_point[group[np.flatnonzero(household == h)[0]]] for h in np.unique(household)])
+    homes["commune_id"] = [commune[group[np.flatnonzero(household == h)[0]]] for h in homes.household_id]
+    persons = pd.DataFrame({"person_id": person, "household_id": household})
+    towns = [district[g] for g in group]
+    work = gpd.GeoDataFrame({"person_id": person, "commune_id": towns, "location_id": [f"loc_{c}" for c in towns]},
+                            geometry=[TOWNS[c] for c in towns], crs=CRS)
+    # Donor distance rises with the position inside each group; position 7 of group A has none.
+    donor = pd.Series(np.arange(n, dtype=float) * 1000.0 + 10_000.0, index=person)
+    donor.iloc[7] = np.nan
+    order = rng.permutation(n)                                      # shuffle the rows of every input
+    work, persons = work.iloc[order].reset_index(drop=True), persons.iloc[order].reset_index(drop=True)
+    homes = homes.sample(frac=1.0, random_state=4).reset_index(drop=True)
+    cells = gpd.GeoDataFrame({"cell_id": ["C1", "C2", "C3"]}, crs=CRS, geometry=[
+        box(-1000, -1000, 1000, 1000), box(2000, -1000, 4000, 1000), box(4000, -1000, 6000, 1000)])
+    cell_commune = pd.DataFrame({"commune_id": ["031010000000", "031580000000", "031580000000"],
+                                 "cell_id": ["C1", "C2", "C3"]})
+    probabilities = pd.DataFrame({"origin": ["C1", "C1", "C3", "C3"], "district": ["03241"] * 4,
+                                  "commune_id": ["EXT03241001", "EXT03241002"] * 2,
+                                  "probability": [0.25, 0.75, 0.6, 0.4]})
+    ids = {g: set(person[group == g]) for g in ("A", "B", "other", "unknown")}
+    return work, persons, homes, cells, cell_commune, probabilities, donor, ids
 
 
 def test_rank_puts_a_missing_donor_distance_at_the_group_median():
@@ -53,32 +73,35 @@ def test_rank_puts_a_missing_donor_distance_at_the_group_median():
 
 
 def test_assign_draws_covered_workers_from_verbindungen_and_ranks_them_by_donor_distance():
-    work, persons, homes, cells, cell_commune, probabilities, donor = _fixture()
+    work, persons, homes, cells, cell_commune, probabilities, donor, ids = _fixture()
     result, counts = ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor,
                                seed=1234, detour=1.0)
-    covered = result.iloc[:400]
-    share_far = covered.commune_id.eq("EXT03241002").mean()
-    assert share_far == pytest.approx(0.75, abs=0.06)                        # primary path: the VerBindungen shares
-    far = covered.commune_id.eq("EXT03241002").to_numpy()
-    assert far[-int(far.sum()):].all() and not far[:-int(far.sum())].any()  # longest donor distances get the far town
-    assert covered.commune_id.str[3:8].eq("03241").all()                     # Kreis kept
-    moved = covered.commune_id.ne("EXT03241001")
-    assert (covered.location_id[moved] == "loc_EXT03241002").all()
-    assert covered.geometry[moved].geom_equals(TOWNS["EXT03241002"]).all()
-    pd.testing.assert_frame_equal(result.iloc[400:], work.iloc[400:])         # fallback: production Gemeinde kept
-    assert counts["external"] == 455 and counts["covered"] == 400 and counts["fallback"] == 55
-    assert counts["missing_home_cell"] == 5 and counts["missing_donor_distance"] == 0
-    assert counts["fallback_share"] == pytest.approx(55 / 455)
-    assert counts["changed"] == int(moved.sum())
-    assert counts["over_100"] == int(moved.sum()) and counts["under_100"] == 0
+    result = result.set_index("person_id")
+    for name, far_share in (("A", 0.75), ("B", 0.4)):
+        rows = result.loc[sorted(ids[name])]
+        far = rows.commune_id.eq("EXT03241002")
+        assert far.mean() == pytest.approx(far_share, abs=0.08)                 # primary path: the group's shares
+        wanted = donor.loc[rows.index].fillna(donor.loc[rows.index].median())
+        assert wanted[far].min() >= wanted[~far].max()                          # longest donor distances go far
+        assert rows.commune_id.str[3:8].eq("03241").all()                       # Kreis kept
+        assert (rows.location_id == "loc_" + rows.commune_id).all()
+        assert rows.geometry.geom_equals(gpd.GeoSeries([TOWNS[c] for c in rows.commune_id],
+                                                       index=rows.index, crs=CRS)).all()
+    fallback = sorted(ids["other"] | ids["unknown"])
+    pd.testing.assert_frame_equal(result.loc[fallback], work.set_index("person_id").loc[fallback])
+    moved = int(result.commune_id.ne(work.set_index("person_id").commune_id.loc[result.index]).sum())
+    assert counts["external"] == 545 and counts["covered"] == 500 and counts["fallback"] == 45
+    assert counts["missing_home_cell"] == 5 and counts["missing_donor_distance_ranked_at_median"] == 1
+    assert counts["fallback_share"] == pytest.approx(45 / 545)
+    assert counts["changed"] == moved and counts["over_100"] == moved and counts["under_100"] == 0
 
 
 def test_assign_is_reproducible_for_a_seed_and_leaves_internal_workers_alone():
-    work, persons, homes, cells, cell_commune, probabilities, donor = _fixture()
-    internal = gpd.GeoDataFrame({"person_id": [999], "commune_id": ["031010000000"], "location_id": ["inner"]},
+    work, persons, homes, cells, cell_commune, probabilities, donor, _ = _fixture()
+    internal = gpd.GeoDataFrame({"person_id": [1], "commune_id": ["031010000000"], "location_id": ["inner"]},
                                 geometry=[Point(10, 10)], crs=CRS)
     work = pd.concat([work, internal], ignore_index=True)
-    persons = pd.concat([persons, pd.DataFrame({"person_id": [999], "household_id": [0]})], ignore_index=True)
+    persons = pd.concat([persons, pd.DataFrame({"person_id": [1], "household_id": [0]})], ignore_index=True)
     first, _ = ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor, 7, 1.0)
     second, _ = ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor, 7, 1.0)
     pd.testing.assert_frame_equal(first, second)
@@ -86,7 +109,7 @@ def test_assign_is_reproducible_for_a_seed_and_leaves_internal_workers_alone():
 
 
 def test_assign_rejects_probabilities_that_leave_the_kreis():
-    work, persons, homes, cells, cell_commune, probabilities, donor = _fixture()
+    work, persons, homes, cells, cell_commune, probabilities, donor, _ = _fixture()
     probabilities.loc[1, "district"] = "03252"
     with pytest.raises(ValueError, match="outside its Kreis"):
         ED.assign(work, persons, homes, cells, cell_commune, _places(), probabilities, donor, 1, 1.0)
@@ -95,10 +118,12 @@ def test_assign_rejects_probabilities_that_leave_the_kreis():
 def test_weights_split_a_cell_by_employees_and_skip_gemeinden_without_employees():
     cells = pd.DataFrame({"zell_id": ["D1", "D2"], "ags_0": ["03241001,03241002", "03252001"]})
     relations = pd.DataFrame({"wo_zell_id": ["C1", "C1"], "ao_zell_id": ["D1", "D2"], "gesamtpendler": [100, 40]})
-    result = ED.weights(cells, relations, _places(employees=(300.0, 100.0, 0.0)))
+    result, counts = ED.weights(cells, relations, _places(employees=(300.0, 100.0, 0.0)))
     assert set(result.district) == {"03241"}                                  # D2's only Gemeinde has no employees
     shares = result.set_index("commune_id").probability
     assert shares["EXT03241001"] == pytest.approx(0.75) and shares["EXT03241002"] == pytest.approx(0.25)
+    assert counts == {"commuter_mass_leaving": 140.0, "commuter_mass_mapped": 100.0,
+                      "gemeinden_without_employees": 1}
 
 
 class _Context:
