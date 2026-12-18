@@ -123,6 +123,21 @@ validation:
   artifact: docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json (guard4)
   notes: PASS. Proves that the reused state-E output is the OFF arm of 00ec83c75.
 
+- metric: 'FOLLOW-UP (owner request 2026-12-18, bounds fixed after the primary result but before this
+    check was computed). Consistency of the external workers'' assigned distance with their donor commute
+    distance, the quantity the far-class rank of ADR-0164 matches. Universe: external workers with a
+    finite donor work distance (synthesis.population.spatial.commute_distance, straight line). Per arm:
+    Spearman rank correlation of donor vs assigned straight-line home-work distance, median and p90 of
+    |assigned - donor| in km (the measures of locations.log_assignment_quality).'
+  reference: none (internal consistency with the survey donors, not an observed reference).
+  result: 'PRE-REGISTERED (ASSUMPTION-grade): the ON arm keeps the distance matching if the Spearman
+    correlation drops by at most 0.05 and the median |assigned - donor| rises by at most 10 % (ratio
+    ON / OFF <= 1.10). Otherwise the switch must re-apply the distance rank inside its Gemeinde choice
+    before it is completed.'
+  artifact: to be filled
+  notes: The bounds are assumptions chosen to flag a material loss of the ADR-0164 matching, not
+    derived from a reference.
+
 artifacts:
 - docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/compare.py
 - docs/runs/artifacts/i419-verbindungen-external-destinations-100pct-2026-12-18/summary.json
