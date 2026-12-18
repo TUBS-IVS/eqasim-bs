@@ -63,8 +63,10 @@ def test_a_misaligned_loop_table_is_reported_not_applied_and_the_record_survives
     assert {key: block[key] for key in ("loop_table_trips", "matched", "misaligned", "uncorrected")} == {
         "loop_table_trips": 2, "matched": 2, "misaligned": 1, "uncorrected": 1}
     assert block["uncorrected_diary_km"] == pytest.approx(3.0)
+    # The 3.0 km are a lower bound: the loop trip behind person 3's misaligned row (diary 0.8 km) keeps 0 m too.
+    assert block["misaligned_diary_km"] == pytest.approx(0.8)
     assert "do not line up" in block["reason"]
-    assert block["caveat"]
+    assert "at least" in block["caveat"]
     assert out["mean_km_by_mode"]["walk"] == pytest.approx(1.0 / 3.0, abs=0.01)
     assert "NOT applied" in caplog.text
 

@@ -42,6 +42,7 @@ features:
 - parallel_chainsolvers
 - secondary_chain_repair
 - secondary_distance_by_purpose
+- secondary_distance_class_refinement
 - secondary_loop_zero_displacement
 - secondary_mid_weekday_universe
 - secondary_srv_location_types
@@ -66,6 +67,8 @@ decisions:
 - ADR-0230
 - ADR-0260
 - ADR-0263
+- ADR-0267
+- ADR-0268
 notes: >-
   Distance level (ADR-0260). The inherited mode factors apply to mode-only layers alone. Draws from layers with
   region_factors are scaled to the RegioStaR-7 type of the home (braunschweig.data.bbsr.regiostar), in the plan
@@ -344,4 +347,7 @@ notes: >-
   To reproduce the previous fixed-end draws as well, set secondary_fixed_anchor_distances
   to false (ADR-0026).
   Chain repair (ADR-0263): bounded chains whose desired lengths cannot connect their fixed ends are redrawn, then their longest leg
-  is drawn from the admissible values; outcomes are counted in the log and in the stage report.
+  is drawn from the admissible values; outcomes are counted in the log and in the stage report. Mixed chains are repaired on their
+  motorised legs only (ADR-0267, key secondary_chain_repair_mixed_chains).
+
+  Count of legs that do not fit their travel time (ADR-0268): every plan build adds the legs whose desired length implies a speed above the survey's 99 % speed of their mode and travel-time band to the block speed_fit of secondary_locations_report.json.

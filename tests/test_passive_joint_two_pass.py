@@ -512,6 +512,7 @@ _EXECUTE_CONFIG = {
     "secondary_chain_repair": "off",
     "secondary_chain_repair_max_draws": 1000,
     "secondary_chain_repair_warn_share": 0.05,
+    "secondary_chain_repair_mixed_chains": "motorised_legs",
     "braunschweig.plan_check.walk_max_distance_m": 5000.0,
     "braunschweig.plan_check.bicycle_max_distance_m": 30000.0,
 }
@@ -547,6 +548,17 @@ class _ExecuteCtx:
         if name not in self._stages:
             raise KeyError(f"_ExecuteCtx: no value for stage {name!r}.")
         return self._stages[name]
+
+    def path(self):
+        """The stage folder, like synpp's: a temporary directory removed with this context.
+
+        The stage writes its report there whenever a plan was built (the speed fit count, #818).
+        """
+        import tempfile
+
+        if not hasattr(self, "_stage_directory"):
+            self._stage_directory = tempfile.TemporaryDirectory(prefix="secondary_stage_")
+        return self._stage_directory.name
 
 
 def _persons_without_plan_source():
@@ -939,6 +951,7 @@ def test_shared_state_picks_the_fallback_frame_by_the_building_potentials_flag(m
         "secondary_fixed_anchor_distances": True, "secondary_distance_legacy_mode_factors": False,
         "secondary_distance_by_purpose": False,
         "secondary_chain_repair": "off", "secondary_chain_repair_max_draws": 1000,
+        "secondary_chain_repair_mixed_chains": "motorised_legs",
         "secondary_shop_daily_split": False, "secondary_leisure_subtype_split": False,
         "secondary_other_subtype_split": False, "escort_purpose": False,
         "leisure_visit_building_potential": False, "secondary_srv_location_types": False,

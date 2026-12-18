@@ -107,6 +107,10 @@ from braunschweig.popsim import seed  # noqa: F401  (cache-hash only)
 # edit confined to one of them would otherwise reuse a stale cached stage output.
 from braunschweig.synthesis.locations import escort_links  # noqa: F401  (cache-hash only)
 from braunschweig.synthesis.locations import passive_joint_links  # noqa: F401  (cache-hash only)
+# The count of the legs that do not fit their travel time and its reference (issue #818). It lives in
+# braunschweig.popsim because the distance-layer stage computes the reference and must not import
+# this package; a module object here so _HELPER_MODULES can hash it.
+from braunschweig.popsim import speed_fit
 from synthesis.population.spatial.secondary import problems as _secondary_problems
 from synthesis.population.spatial.secondary.problems import (
     find_assignment_problems,
@@ -355,6 +359,7 @@ _HELPER_MODULES: Tuple[Any, ...] = (
     results,
     seed,
     solver_defaults,
+    speed_fit,
     srv_candidates,
     srv_location_types,
     trips,
@@ -526,9 +531,15 @@ DEFAULT_CHAIN_REPAIR_MAX_DRAWS = 1000
 KEY_CHAIN_REPAIR_WARN_SHARE = "secondary_chain_repair_warn_share"
 DEFAULT_CHAIN_REPAIR_WARN_SHARE = 0.05
 CHAIN_REPAIR_MIN_CLASS_CHAINS = 100
+#: Which legs of a mixed chain (motorised and non-motorised legs) the repair may change, one of
+#: ``chain_repair.MIXED_CHAIN_RULES``: ``all_legs`` (every leg, the rule before this key) or
+#: ``motorised_legs`` (car, car passenger and pt legs only; walk and bicycle legs keep their first
+#: draw). Owner decision of 17 December 2026 on issue #818, ADR-0267.
+KEY_CHAIN_REPAIR_MIXED_CHAINS = "secondary_chain_repair_mixed_chains"
+DEFAULT_CHAIN_REPAIR_MIXED_CHAINS = "motorised_legs"
 
 
-def _chain_repair_settings(mode, max_draws, random_seed) -> ChainRepairSettings:
+def _chain_repair_settings(mode, max_draws, random_seed, mixed_chains) -> ChainRepairSettings:
     """The validated settings of the chain repair; an invalid value raises and names its config key."""
     if mode not in chain_repair.MODES:
         hint = ' (YAML reads an unquoted off as false: write "off")' if mode is False else ""
@@ -537,7 +548,11 @@ def _chain_repair_settings(mode, max_draws, random_seed) -> ChainRepairSettings:
     if int(max_draws) != max_draws or max_draws < 1:
         raise ValueError(f"[braunschweig.secondary_chainsolvers] {KEY_CHAIN_REPAIR_MAX_DRAWS} must be a whole "
                          f"number of at least 1, got {max_draws!r}")
-    return ChainRepairSettings(mode=mode, max_draws=int(max_draws), random_seed=random_seed)
+    if mixed_chains not in chain_repair.MIXED_CHAIN_RULES:
+        raise ValueError(f"[braunschweig.secondary_chainsolvers] {KEY_CHAIN_REPAIR_MIXED_CHAINS} must be one of "
+                         f"{chain_repair.MIXED_CHAIN_RULES}, got {mixed_chains!r}")
+    return ChainRepairSettings(mode=mode, max_draws=int(max_draws), random_seed=random_seed,
+                               mixed_chains=mixed_chains)
 
 
 # ---------------------------------------------------------------------------
@@ -669,7 +684,9 @@ def configure(context):
     # stage report.
     from braunschweig.matsim.simulation import plan_check_limits
     _chain_repair_settings(context.config(KEY_CHAIN_REPAIR, DEFAULT_CHAIN_REPAIR),
-                           context.config(KEY_CHAIN_REPAIR_MAX_DRAWS, DEFAULT_CHAIN_REPAIR_MAX_DRAWS), random_seed=None)
+                           context.config(KEY_CHAIN_REPAIR_MAX_DRAWS, DEFAULT_CHAIN_REPAIR_MAX_DRAWS), random_seed=None,
+                           mixed_chains=context.config(KEY_CHAIN_REPAIR_MIXED_CHAINS,
+                                                       DEFAULT_CHAIN_REPAIR_MIXED_CHAINS))
     chain_repair_warn_share = context.config(KEY_CHAIN_REPAIR_WARN_SHARE, DEFAULT_CHAIN_REPAIR_WARN_SHARE)
     if not 0.0 <= float(chain_repair_warn_share) <= 1.0:
         raise ValueError(f"[braunschweig.secondary_chainsolvers] {KEY_CHAIN_REPAIR_WARN_SHARE} must be a share in "
@@ -1451,10 +1468,15 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     ``report`` holds every placement pass of the run, so this runs once per stage run (or tool run).
     One line gives the outcomes overall, one per breakdown (chain type, mode class) theirs. Chains
     clamped or left above ``warn_share`` are a WARNING, overall and per mode class of at least
-    ``CHAIN_REPAIR_MIN_CLASS_CHAINS`` chains. Mode ``off`` has no report: the block names the
-    settings only and nothing is logged.
+    ``CHAIN_REPAIR_MIN_CLASS_CHAINS`` chains. One line gives the chains repaired on their motorised
+    legs only (``secondary_chain_repair_mixed_chains``) as a rate of the mixed chains that were not
+    feasible at their first draw (the mixed class's outcomes other than ``feasible``). A WARNING line
+    names the mixed chains without a motorised leg (the count includes feasible ones; the infeasible
+    ones among them are repaired on all their legs) and a WARNING line the chains with a mode outside
+    the known modes (``chains_with_unknown_mode``, both rules). Mode ``off`` has no report: the block
+    names the settings only and nothing is logged.
     """
-    block = {"mode": settings.mode, "max_draws": settings.max_draws}
+    block = {"mode": settings.mode, "max_draws": settings.max_draws, "mixed_chains": settings.mixed_chains}
     if report is None:
         return block
     block.update(report.as_dict())
@@ -1469,6 +1491,24 @@ def _report_chain_repair(settings: ChainRepairSettings, report: ChainRepairRepor
     print(f"{tag} {prefix}chain repair ({settings.mode}, up to {settings.max_draws:,} redraws): "
           f"{counts_text(block['outcomes'])}; clamped or left {block['share_clamped_or_left']:.2%}; "
           f"{block['direct_round_trips']:,} direct round trips are not repaired.", flush=True)
+    mixed_outcomes = block["by_mode_class"]["mixed"]
+    n_infeasible_mixed = sum(mixed_outcomes.values()) - mixed_outcomes["feasible"]
+    motorised_rate = (f"{block['chains_repaired_on_motorised_legs'] / n_infeasible_mixed:.1%}" if n_infeasible_mixed
+                      else "no such chain")
+    print(f"{tag} chain repair of mixed chains ({settings.mixed_chains}): "
+          f"{block['chains_repaired_on_motorised_legs']:,} of {n_infeasible_mixed:,} infeasible mixed chains "
+          f"({motorised_rate}) were repaired on their motorised legs only, their walk and bicycle legs kept as first "
+          "drawn.", flush=True)
+    if block["mixed_chains_without_motorised_leg"] > 0:
+        print(f"{tag} WARNING: chain repair of mixed chains ({settings.mixed_chains}): "
+              f"{block['mixed_chains_without_motorised_leg']:,} mixed chains have no car, car passenger or pt leg "
+              "(a mode outside the known sets; feasible ones included); the infeasible ones among them are repaired on "
+              "all their legs; check the mode vocabulary.", flush=True)
+    if block["chains_with_unknown_mode"] > 0:
+        print(f"{tag} WARNING: chain repair of mixed chains ({settings.mixed_chains}): "
+              f"{block['chains_with_unknown_mode']:,} chains have a mode outside the known modes (walk, bike, bicycle, "
+              "car, car_passenger, pt); under motorised_legs such a leg is held fixed next to a motorised leg, and a "
+              "chain without a motorised leg is repaired on all its legs; check the mode vocabulary.", flush=True)
     for label, breakdown in (("chain type", "by_chain_type"), ("mode class", "by_mode_class")):
         print(f"{tag} chain repair by {label}: "
               + "; ".join(f"{name}: {counts_text(counts)}" for name, counts in block[breakdown].items()), flush=True)
@@ -1943,7 +1983,8 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
     leisure_corr = float(context.config("leisure_correction_factor"))
 
     chain_repair_settings = _chain_repair_settings(
-        context.config(KEY_CHAIN_REPAIR), context.config(KEY_CHAIN_REPAIR_MAX_DRAWS), random_seed)
+        context.config(KEY_CHAIN_REPAIR), context.config(KEY_CHAIN_REPAIR_MAX_DRAWS), random_seed,
+        context.config(KEY_CHAIN_REPAIR_MIXED_CHAINS))
     chain_repair_report = chain_repair_limits_m = None
     if chain_repair_settings.mode != "off":
         from braunschweig.matsim.simulation import plan_check_limits
@@ -2123,6 +2164,13 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
         # ONE report object per stage run: both placement passes add to it. None with mode off.
         "chain_repair_report": chain_repair_report,
         "chain_repair_limits_m": chain_repair_limits_m,
+        # ONE accumulator per stage run (issue #818): every plan build adds its count of the legs
+        # that do not fit their travel time; empty until the first plan build. Mutated in place, so
+        # the per-pass copies of this dict (two-pass mode) add to the same counts.
+        "speed_fit_counts": {},
+        # Scope of that count: the chains without an origin or a destination (unbounded) take their
+        # lengths in the fallback placer and are outside it; their number is summed over the passes.
+        "speed_fit_unbounded": {"n_chains": 0, "n_legs": 0},
         "region_type_by_person": region_type_by_person,
         "leisure_corr": leisure_corr,
         "random": random,
@@ -2183,6 +2231,58 @@ def _build_plans_for_pass(problems, shared):
         chain_repair_report=shared.get("chain_repair_report"),
         chain_repair_limits_m=shared.get("chain_repair_limits_m"),
     )
+
+
+def _add_speed_fit_counts(shared, plans_df, problems, unbounded_idx=()) -> None:
+    """Add the count of one plan build to ``shared["speed_fit_counts"]`` (issue #818); reporting only.
+
+    Reads the desired distances and the problems, never the random stream. A state without the
+    accumulator (hand-built test states; ``_build_shared_solve_state`` always creates it) is skipped.
+
+    Scope: ``plans_df`` holds the bounded chains only. The chains in ``unbounded_idx`` (no origin or no
+    destination) get their lengths in the fallback placer (``fallback._fallback_place``), outside the
+    count; their number of chains and legs is added to ``shared["speed_fit_unbounded"]`` so the report
+    states what the count leaves out.
+    """
+    accumulated = shared.get("speed_fit_counts")
+    if accumulated is None:
+        return
+    left_out = shared.get("speed_fit_unbounded")
+    if left_out is not None:
+        left_out["n_chains"] += len(unbounded_idx)
+        left_out["n_legs"] += sum(len(problems[index]["modes"]) for index in unbounded_idx)
+    part = speed_fit.speed_fit_counts(plans_df, problems, shared["distance_distributions"])
+    merged = speed_fit.merge_speed_fit_counts(accumulated, part)
+    accumulated.clear()
+    accumulated.update(merged)
+
+
+def _report_speed_fit(counts, unbounded=None) -> dict:
+    """Log, per mode, the legs above the survey's 99 % speed of their band; return the report block.
+
+    ``counts`` holds every plan build of the run (``speed_fit.speed_fit_counts``, merged) and covers
+    the legs of the bounded chains only; ``unbounded`` (``{"n_chains", "n_legs"}``, summed over the
+    passes) states the chains left out, which take their lengths in the fallback placer. It is logged
+    and stored in the block under ``unbounded_chains_left_out``. One line
+    per mode gives the legs above the reference next to the 1 % expected among the rated legs, and
+    the legs that could not be rated with their reason. A mode with legs and none of them rated is a
+    WARNING: its count says nothing (no reference in the distance layers, or no travel times).
+    """
+    tag = "[braunschweig.secondary_chainsolvers]"
+    for mode, cell in counts["by_mode"].items():
+        n_rated = cell["n_rated"]
+        share = f"{100.0 * cell['n_above_p99'] / n_rated:.2f}" if n_rated else "n/a"
+        prefix = "WARNING: " if cell["n_legs"] and not n_rated else ""
+        print(f"{tag} {prefix}speed fit {mode}: {cell['n_above_p99']:,} of {n_rated:,} rated legs above the "
+              f"survey's 99 % speed of their travel-time band ({share} %, expected 1 %); not rated: "
+              f"{cell['n_without_travel_time']:,} without a travel time, {cell['n_without_reference']:,} "
+              "without a reference", flush=True)
+    block = dict(counts)
+    if unbounded is not None:
+        print(f"{tag} the count covers bounded chains only; left out: {unbounded['n_chains']:,} unbounded chains "
+              f"({unbounded['n_legs']:,} legs), placed by the fallback placer", flush=True)
+        block["unbounded_chains_left_out"] = dict(unbounded)
+    return block
 
 
 def _solve_problem_set(df_trips_pass, df_primary, activity_anchors, shared, *, pass_label=""):
@@ -2257,6 +2357,7 @@ def _solve_problem_set(df_trips_pass, df_primary, activity_anchors, shared, *, p
 
     plans_df, problem_meta, unbounded_idx, subtype_stats, desired_by_category = _build_plans_for_pass(
         problems, shared)
+    _add_speed_fit_counts(shared, plans_df, problems, unbounded_idx)
     if escort_location_decider is None and len(plans_df) and \
             (plans_df["to_act_type"] == "escort").any():
         raise RuntimeError(
@@ -2535,7 +2636,8 @@ def _compose_two_pass(df_trips, df_primary, escort_activity_anchors, links, shar
 
 #: Stage report in the stage directory (``context.path()``): the block ``loops`` while
 #: ``secondary_loop_zero_displacement`` is ON (issue #679), the block ``chain_repair`` while
-#: ``secondary_chain_repair`` is not ``off`` (issue #818). With both off no file is written.
+#: ``secondary_chain_repair`` is not ``off`` (issue #818), and the block ``speed_fit`` (the count of
+#: legs that do not fit their travel time, ``speed_fit.speed_fit_counts``) whenever a plan was built.
 STAGE_REPORT_FILENAME = "secondary_locations_report.json"
 
 
@@ -3023,6 +3125,9 @@ def execute(context):
         report_blocks["chain_repair"] = _report_chain_repair(
             shared["chain_repair"], shared["chain_repair_report"],
             warn_share=float(context.config(KEY_CHAIN_REPAIR_WARN_SHARE)))
+    # Always on (issue #818); empty only when no plan was built (a solve stand-in in a test).
+    if shared["speed_fit_counts"]:
+        report_blocks["speed_fit"] = _report_speed_fit(shared["speed_fit_counts"], shared.get("speed_fit_unbounded"))
     # n_failed_bounded counts the bounded problems carla raised on; n_unbounded the
     # chains carla could never accept -- both go to the fallback. A high fallback
     # share is flagged with a WARNING prefix because it means carla is effectively
