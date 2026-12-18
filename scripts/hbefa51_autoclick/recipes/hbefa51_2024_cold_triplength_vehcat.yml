@@ -1,0 +1,31 @@
+# Cold-start EF per vehicle category by trip length, reference year 2024, Germany.
+# Same settings as hbefa51_2024_cold_vehcat.yml, but the five ambient patterns 211-215:
+# average temperature, average parking time, trip length 0-1, 1-2, 2-3, 3-4 and >20 km.
+# Purpose: size the cold-start excess the MATSim contrib cuts off, since it applies the 1-2 km
+# factor to every trip of 2 km or more (>20 km is close to the full excess of a start).
+name: hbefa51_2024_cold_triplength_vehcat
+country: Germany
+checkboxes:
+  "Select vehicle categories:": [pass. car, LCV, HGV, coach, urban bus, motorcycle]
+  "Select emission categories to calculate:": [start em. (excess emissions)]
+combos:
+  "Calculate using a weighted fleet composition?": "True"
+  # Pinned as in hbefa51_2024_cold_vehcat.yml: the form keeps this from a previous recipe.
+  "Include all aggregation columns in results:": "False"
+dialogs:
+  Select pollutants: ALL
+  Years: ["2024"]
+  Ambient condition patterns:
+    - "TØ,tØ,0-1km"
+    - "TØ,tØ,1-2km"
+    - "TØ,tØ,2-3km"
+    - "TØ,tØ,3-4km"
+    - "TØ,tØ,>20km"
+  Fleet aggregation levels: [vehcat]
+expect:
+  country: D
+  emcat: start
+  agg_cols: "False"
+  agglevel_fleet: vehcat
+  wgt: "True"
+  idpatternambientcond: "211,212,213,214,215"
