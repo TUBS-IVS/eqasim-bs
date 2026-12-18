@@ -1,0 +1,55 @@
+dataset: own_work_weekday_loss_factors_apprentices
+title: Weekday factors of the apprentice own-workplace targets (#419 rule b, apprentice extension)
+provider: measured in-repo with scripts/measure_own_work_target_transitions.py (factors --apprentices) on the archived 100 % resident run of test state F (model output) and the SrV 2023 delivery (observation)
+vintage: archive variant-e-absence, eqasim-bs 00ec83c75f9bf516b2e8dcb74c9bd728794b426d, random_seed 1234 (named in the CSV header); measured 2026-12-18
+geography: One row per split employment status; region-wide factors applied to every Kreis.
+crs: null
+roles:
+- reference_table
+used_by:
+- data.census.filtered
+acquisition:
+  method: committed
+  source: |
+    Written by `scripts/measure_own_work_target_transitions.py factors --apprentices` from the model
+    output of the F archive and the committed SrV table srv2023_own_work_by_status_by_kreis.csv
+    (region row other_employed, school-corrected: the pooled rate of marginal workers and
+    apprentices). Columns: the two factors and every input.
+  script: scripts/measure_own_work_target_transitions.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors_apprentices.csv
+  committed: true
+  local_only: false
+  notes: |
+    The path is ignored by the catch-all eqasim-data/* rule, so the file is committed with
+    git add -f; the .gitignore comment block lists it.
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: the file is committed with the checkout.
+    tests/test_own_work_by_status_control.py loads the committed table and checks that a missing
+    status, a missing value or a factor outside the fixed range raises
+    (employment_level.OWN_WORK_APPRENTICE_WEEKDAY_FACTOR_RANGE).
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: derived; aggregate shares of a synthetic population and of SrV 2023 regional rates, no person-level data
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Only aggregates that passed the household support rule of the archive audit left the server.
+limitations: |
+  Calibrated, not validated: the factors set the finished-day share against the SrV value it is
+  compared with. Measured on test state F, before main moved part of the out-commuters to nearer
+  workplaces (PR 841); the replacement loss grows with commute distance, so it is probably slightly
+  too large for production. ADR-0272 makes re-measuring the factors on the first production-state run
+  with both weekday-split switches off the condition for keeping them (the measurement script refuses
+  a run solved with the split).
+  ASSUMPTION: apprentices visit like the pooled marginal and apprentice respondents (SrV releases no
+  rate among the present for apprentices alone); Mon/Fri diaries keep the measured level.
+notes: |
+  Read by the PopulationSim stage while braunschweig.population.popsim.own_work_weekday_loss_split_apprentices is on
+  (braunschweig/popsim/stage/config_keys.py). Decision: ADR-0272; method: Feature Registry
+  participation_universe_controls; runs: docs/runs/own419-rule-b-apprentices-100pct-2026-12-18.yml.

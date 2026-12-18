@@ -1,0 +1,53 @@
+id: own419-g-100pct-2026-12-17
+date: '2026-12-17'
+repository:
+  commit: 630f53f52983095dbbe4fed6c7da6befed7d1bee
+  branch: unknown (server-only commit on top of F)
+  notes: >-
+    Test state G: F plus a paired weekday allocation of full-time home-office days (commit message: Test paired weekday home office allocation for full-time recipients on F). Run folder variant-g.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    The source overlay of F plus commute_day_full_time_weekday_balance_enabled true.
+sampling:
+  rate: 1.0
+  scope: Entire resident population of the eight ZGB districts, excluding incoming workers.
+pipeline:
+  targets:
+  - braunschweig.synthesis.portal_trips.trips_final
+  notes: Isolated server run down to the portal trips. No MATSim.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    Not adopted; the follow-up work continued from F.
+    Recorded on 2026-12-18 from the run folder's own evaluation files, just before its cache was
+    deleted to free disk space; the run itself is not reproducible from this repository alone when
+    its commit is server-only. Finished-day shares from the audit table own_work_by_status.csv
+    (scripts/audit_home_office.py --own-work-by-status, school-corrected SrV, 44 SrV municipalities,
+    original Tue-Thu diaries, residents 14+ by employment group, including the absent; full-time
+    and the employed total are withheld there by the household support rule).
+source: MiD 2023 donor plans; SrV 2023 (Tue-Thu). Only protected aggregates.
+environment: Linux project server, locked eqasim Python 3.10, eqasim-java-bs c158eb0cfcfe78aa7c567f9f7210c30e89a4acee.
+validation:
+- metric: Weekday contrast of full-time home-office days
+  reference: >-
+    MiD 2023 Mon/Fri minus Tue-Thu contrast 3.96 points (from the run's own evaluation file).
+  result: >-
+    Home share Tue-Thu 12.74 % and Mon/Fri 15.04 %, contrast 2.64 points (F 12.95 %, 14.72 %, 2.12 points); 132 home days moved, all pairs matched and protected.
+- metric: Finished-day own-workplace share by employment group
+  reference: >-
+    SrV 2023 as in the audit table, both weightings.
+  result: >-
+    Full-time and the employed total closer to SrV than F under both weightings; part-time, marginal and apprentices unchanged (released shares equal F: 67.29 %, 49.15 %, 43.49 %).
+- metric: Historical #809 comparison
+  reference: >-
+    SrV 65.47 % (school-corrected).
+  result: >-
+    G 62.52 % (F 62.48 %).
+artifacts: []
+issues:
+- '#419'
+decisions:
+- ADR-0255

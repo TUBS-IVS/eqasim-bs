@@ -174,7 +174,11 @@ zensus_hh_inspect.txt
 # eqasim-data/data/braunschweig/calibration/education_role_mix_2026-12-07/role_mix_18_29_by_kreis.csv (a calibration
 # bundle of the generic rule above, force-added; record docs/registry/data/education_role_mix.yml), the BISKO 2024 well-to-wheel factor table of indicator CI02
 # (eqasim-data/data/braunschweig/climate/bisko_wtw_factors_2024.csv, CC BY 4.0; record
-# docs/registry/data/bisko_wtw_factors_2024.yml), the two commuter tables of scripts/build_incommuter_origin_weights.py
+# docs/registry/data/bisko_wtw_factors_2024.yml), the two weekday factor tables of the own-workplace targets
+# (eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors.csv and own_work_weekday_loss_factors_apprentices.csv,
+# issue #419, ADR-0272: written by scripts/measure_own_work_target_transitions.py from a protected server archive and the
+# committed SrV aggregates, aggregate shares only, force-added; records own_work_weekday_loss_factors.yml and
+# own_work_weekday_loss_factors_apprentices.yml), the two commuter tables of scripts/build_incommuter_origin_weights.py
 # (eqasim-data/data/braunschweig/pendler/pendlerrechnung2024_external_flows.csv and incommuter_origin_weights_2024.csv,
 # Pendlerrechnung der Laender 2024, dl-de/by-2-0), the BA out-commuter table by Gemeinde of the 113 ZGB Gemeinden
 # (eqasim-data/data/braunschweig/statistik_pendler_20261218152443.csv, unchanged BA export, free use with attribution;
