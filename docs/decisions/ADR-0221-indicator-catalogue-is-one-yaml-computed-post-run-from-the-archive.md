@@ -345,27 +345,29 @@ each bullet says how to reverse it.
 - **TS06 from one event pass, on by default.** `braunschweig.indicators.traffic_events` streams `output_events` once
   for every road vehicle (network mode car or truck; the schedule's transit vehicles left out) and classes each
   vehicle traffic interval per zone of every TS01 zone system as `internal`, `start_end` or `through`. Default on
-  (`indicators_ts06_enabled`, `indicators_ts04_enabled`) although the pass costs about 38 min on a 100 % archive
-  (the whole compute stage 2,786 s instead of 375 s on prod100_cold_20261205, whose archive has no C1 inventory, so
-  no other events pass ran): TS06 is a tier-A indicator, and an indicator that is off by default is missing from
+  (`indicators_ts06_enabled`, `indicators_ts04_enabled`) although the pass costs about 48 min on a 100 % archive
+  (2,891 s; the whole compute stage 57 min instead of 375 s on prod100_cold_20261205, whose archive has no C1
+  inventory, so no other events pass ran; run manifest `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`): TS06 is a tier-A indicator, and an indicator that is off by default is missing from
   every production run. Issue 836 had proposed off by default unless cheap. Reverse: set the two switches false;
   a faster parser, or one pass shared with the C1 audit, would cut the cost.
 - **Trip-end rule (ASSUMPTION).** An end next to the eqasim cordon activity `outside`, or a freight end trimmed at the
   extraction polygon (category in the agent id), lies outside every zone, also outside the study area; all other
   ends lie in the zone of their link (first-vertex rule of TS01); `interaction` stage activities are skipped; a trip
   without a following activity is placed by its last link and counted. On prod100_cold_20261205: 91.21 % of trip
-  ends placed geometrically, 6.77 % by the cordon rule, 2.03 % by the freight rule, 1 stuck trip. Reverse: change the
-  rule in `traffic_events`.
+  ends placed geometrically, 6.77 % by the cordon rule, 2.03 % by the freight rule, 1 stuck trip (run manifest `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`). Reverse:
+  change the rule in `traffic_events`.
 - **TS06 against TS01 is a conservation check, not a classification check.** `vol_car` / `vol_truck` of
   `output_links` count link LEAVE events (MATSim VolumesAnalyzer; equal to the leave counts on all 225,507 links of
-  prod100_cold_20261205), TS06 counts the links a vehicle enters; so TS01 holds a trip's departure link, TS06 its
+  prod100_cold_20261205, run manifest `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`), TS06 counts the links a vehicle enters; so TS01 holds a trip's departure link, TS06 its
   arrival link. The stage raises when the study-area sum per mode differs by more than
   `indicators_ts06_max_conservation_difference_share` (default 0.01, ASSUMPTION; measured -0.004 % car, -0.007 %
   truck) and reports, not bounds, the per-zone differences. The classification itself is tested on a hand-computed
   toy network. The TS01 text and the `traffic.py` docstring said "link entries" and now say link leaves (no value
   changes).
-- **TS04 from eqasim's schedule-based transit.** The archive has no PersonEntersVehicle events (0) but `pt_transit`
-  events (468,942). Passenger-km = `travelDistance` per transit mode, scaled by 1/sample size; capacity-km offered =
+- **TS04 from eqasim's schedule-based transit.** Transit vehicles do not move in the QSim of the archive: none of its
+  2,015,805 PersonEntersVehicle events concerns a transit vehicle (they are all car and truck drivers), and every
+  passenger ride is one `pt_transit` event (468,942; run manifest
+  `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`). Passenger-km = `travelDistance` per transit mode, scaled by 1/sample size; capacity-km offered =
   route length x (seats + standing room) of each departure's vehicle type, not scaled (the schedule is full). The
   capacities are those of the archive's transit vehicle types (Bus 70, Tram 180, Rail 400, no standing room) - type
   defaults, not observed vehicles (ASSUMPTION). The engine has no capacity limit, so values above 100 % are possible.
@@ -390,7 +392,7 @@ each bullet says how to reverse it.
   bound, or set `maps_to` of DNS 11.2.a back to TS01.
 - **Tier ids must be strings.** A numeric tier id now gives a readable defect instead of a TypeError.
 - **Effect on outputs.** The compute stage writes new TS06 and TS04 rows by default (existing rows unchanged, tested
-  as content-identical with the switches off) and runs about 38 min longer on a 100 % archive; the summary stage
+  as content-identical with the switches off) and runs about 48 min longer on a 100 % archive; the summary stage
   writes two new files; the climate stage writes new qualifier rows; US07 is unchanged while its switch is off. No
   simulation stage changes.
 

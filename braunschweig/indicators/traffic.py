@@ -3,7 +3,8 @@
 * Road vehicle-km (``TS01``) follow the territorial principle: every vehicle on a link of the
   zone counts, resident or not. ``vol_car`` / ``vol_truck`` of ``output_links`` are the daily
   link LEAVE events of the final iteration (MATSim ``VolumesAnalyzer``; on archive
-  prod100_cold_20261205 they equal the leave counts on every link), so a trip's departure link
+  prod100_cold_20261205 they equal the leave counts on every link, run manifest
+  indicators-ts06-ts04-prod100-cold-20261205-2026-12-18), so a trip's departure link
   counts and its arrival link does not (sample), scaled here by 1 / sample size. A link belongs to
   the zone of its first vertex.
 * Transit vehicle-km offered (``TS02``): per route, departures times the summed length of its
