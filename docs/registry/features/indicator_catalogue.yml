@@ -87,6 +87,7 @@ validation:
   runs:
   - indicators-prod100-20260925-2026-12-04
   - indicators-prod100-cold-20261205-2026-12-10
+  - indicators-mb18-prod100-cold-20261205-2026-12-18
   metric: null
   note: |
     The listed runs show that the stage runs on two 100 % archives and what it produces; model output, not validation.

@@ -1,0 +1,56 @@
+id: renderer-morning-prod100-cold-20261205-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: unknown
+  branch: feature/i842-results-page
+  notes: 'No eqasim-bs pipeline code ran. The video was rendered with eqasim-org/renderer (github.com/eqasim-org/renderer)
+    at commit aadae06f41a7b8b9ce59176f7dd854a45d94f5eb plus small local patches in a scratch checkout on the run
+    server (felix:~/felix_emissions/renderer_trial): configuration fields for the background colour, clock colour and
+    size, video codec, crf and preset, and still frames at given times; the osgeo Maven repository URL updated so the
+    build resolves. The patch is not committed here (the renderer repository has no licence file, so its code is not
+    redistributed); the configuration and the two scripts are (artifacts).'
+configuration:
+  notes: 'blue.json: 1920 x 1080, 25 frames per second, simulated 06:00 to 09:30 (startTime 21600 s, endTime 34200 s),
+    secondsPerFrame 300 (300 simulated seconds per video second), centre EPSG:25832 (604400, 5792300), zoom 13000 (an
+    extent of about 26 x 14.6 km around Braunschweig), field background RGB (35, 55, 198) = token palette.field
+    #2337C6, cars white, vehicles whose id contains :truck pale orange, white clock; codec libx264, crf 28, preset
+    slow; stills at 06:30, 07:30 and 08:30. filter.sh stream-cuts the archive events to 05:45 to 09:35 and keeps the
+    entered link, left link and vehicle leaves traffic events.'
+sampling:
+  rate: 1.0
+  scope: 'Every car and heavy-truck vehicle with link events of the final iteration of prod100_cold_20261205 inside
+    the rendered extent, 06:00 to 09:30.'
+  notes: 'Public transport is not shown: the run moves passengers along the timetable without transit vehicles in
+    the mobsim (no link events). Walking and cycling are not shown.'
+pipeline:
+  targets:
+  - matsim.output
+  notes: 'Derived visual product of an existing archive (read-only:
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output, output_events.xml.gz
+    and output_network.xml.gz); no stage was executed. Used as the optional video of the results page (issue 842).'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'Rendered 2026-12-18 by a parallel session of the owner; outputs bs_morning_blue.mp4 (42 s, 29.3 MB,
+    sha256 e86aef8dffebb5a0a7bc23d2b51de4d96498f0a6ac3cb7f90737c1e4c387a4ae) and the still bs_morning_blue_0730.png
+    (sha256 1cffe85af3eaafff2c282f3f28ade0460d90bebccdfa0bb41061e055ea9686b2), kept outside the repository (the
+    builder copies them into its output folder). A paper-coloured variant (bs_morning_paper.mp4) was rendered with
+    the same settings and another background; it is not used.'
+environment: 'server (felix, Linux); the renderer jar built with Maven and run with the JDK of the run server, 28 GB heap.'
+validation:
+- metric: what the video shows
+  reference: none
+  result: 'Model output only, compared to nothing: vehicle positions interpolated by the renderer from link enter and
+    leave events. Not a validation and not an indicator.'
+features:
+- results_page
+issues:
+- '#842'
+notes: 'The results page shows it with a caption that names what is not shown (public transport, walking, cycling)
+  and carries the status stamp of the page (run not accepted as the status quo).'
+artifacts:
+- docs/runs/artifacts/renderer-morning-prod100-cold-20261205-2026-12-18/render.sh
+- docs/runs/artifacts/renderer-morning-prod100-cold-20261205-2026-12-18/filter.sh
+- docs/runs/artifacts/renderer-morning-prod100-cold-20261205-2026-12-18/blue.json
+source: 'bash filter.sh; bash render.sh blue (in felix:~/felix_emissions/renderer_trial)'
