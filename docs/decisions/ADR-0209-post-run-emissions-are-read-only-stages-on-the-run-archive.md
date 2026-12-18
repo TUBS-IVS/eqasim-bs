@@ -300,6 +300,27 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   stops every run under the lookup the average-table types `default_car` and `heavy_truck` need, the checker
   stays on (ADR-0251), and the optional events stage fixes it to `consistent` (C4a). Drop the rows only
   together with a new decision on lookup behaviour and checker.
+- **B8. Category-average rows and the speed table of `AverageSpeed` (implementing session, 2026-12-18).** The
+  first real run (run manifest `emissions-hbefa51-first-run-prod100-cold-2026-12-18`) stopped three minutes
+  into `AverageSpeed` at the first heavy truck, while `StopAndGoFraction` on the same tables ran through.
+  Read from the bytecode of emissions-2026.0-2026w12: whenever a detailed warm table is loaded (every lookup
+  behaviour but `directlyTryAverageTable`), `EmissionModule.createLookupTables` builds the traffic-speed
+  table of `AverageSpeed` from that table alone, keyed by vehicle category and road type, and
+  `WarmEmissionAnalysisModule.getTrafficSituation` throws when the vehicle's category has no `FREEFLOW`
+  speed there, before any factor lookup and its fallback to the average table. Our detailed tables held
+  passenger cars only. `StopAndGoFraction` reads its speeds from the factor the lookup finds and is not
+  affected. Decision: the converter repeats the average-table rows of every other category (heavy goods
+  vehicle, light commercial vehicle, coach, urban bus; motorcycle warm only) in both detailed tables with
+  technology, size class and concept `average`; their values equal the average table's, so a lookup
+  answered there gives what the average table gives (proven on the real tables: the detailed tables without
+  the new rows are byte-identical to the old ones, all 20,247 new rows equal their average-table row). The
+  pre-check (D7) now replays the speed-table source under `AverageSpeed` and refuses a type whose category
+  lacks a free-flow speed on a drivable road type, so the gap stops the chain in the input stage instead of
+  in Java. Known property kept: the speed table holds one speed per (category, road type, situation), the
+  last row the tool reads; for passenger cars that is one arbitrary sub-segment or technology row. Measured
+  spread of the speeds over all car rows of a cell: median 0.16 %, at most 2.1 % for the heavy, saturated
+  and stop-and-go speeds that set the thresholds, 10.6 % for one free-flow cell (`URB/Local/50`). Reverse by
+  dropping the rows only together with `directlyTryAverageTable` or without `AverageSpeed`.
 
 ## Amendment 2026-12-08: optional stage for the emission events (#692)
 

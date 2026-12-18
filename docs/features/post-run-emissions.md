@@ -75,6 +75,9 @@ type and pollutant component: detailed table, technology average, average table.
 level answers each type and stops before the Java run when
 
 - a lookup has no answer at all,
+- under `AverageSpeed`, a vehicle category has no free-flow speed for a drivable road type in the
+  table the tool builds its speed table from (the detailed warm table whenever it is loaded;
+  ADR-0209 B8),
 - more drivable link length than allowed has no HBEFA road class, or
 - more fleet types than allowed are answered below the detailed table.
 
