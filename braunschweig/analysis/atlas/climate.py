@@ -122,9 +122,14 @@ def emissions_block(climate, stage, views, gemeinde_ids: list, emissions_report:
     method = {"computation_method": summary.get("computation_method"),
               "hbefa_case": sorted({str(t.get("case")) for t in tables.values() if t.get("case")}),
               "excluded_types": list(emissions_report["excluded_types"]) if "excluded_types" in emissions_report
-              else None}
+              else None,
+              # the emissions lane's correction of the false cold starts at the cordon (ADR-0209 B9) writes its own
+              # block into the summary report; only then does the page call the border values corrected
+              "cordon_corrected": "cordon_cold_start_correction" in emissions_report}
     if not method["computation_method"]:
         raise ValueError("the emission summary report names no computation_method; the page must name the method")
+    LOGGER.info("[atlas] climate: cordon cold-start correction %s", "applied (corrected emission files)"
+                if method["cordon_corrected"] else "NOT applied: the page warns about the border values")
     rows += [{"series": f"{t['id']}:{t['qualifier']}", "zone_system": "study_area", "zone_id": "study_area",
               "value": t["value"]} for t in totals]
     rows += [{"series": f"CI05:{p['pollutant']}", "zone_system": "study_area", "zone_id": "study_area",

@@ -72,7 +72,9 @@ person, subpopulation, isOutside) for the definitions ledger.
 - **Optional inputs never fill in silently.** Without a climate stage the emission block says pending; without the
   MiD rerun the commute-mode comparison is a named gap; a CI05 component the climate stage did not report is named as
   not yet reported (NOx on prod100_cold_20261205, until the emissions lane's change of the climate stage's guard for
-  tiny negative cold-start values is on main). Keep the emission input a command-line input.
+  tiny negative cold-start values is on main). Keep the emission input a command-line input. The border warning
+  (false cold starts at the cordon) turns into a "corrected" note only when `--emissions-report` carries the
+  emissions lane's `cordon_cold_start_correction` block, i.e. the climate stage read the corrected emission files.
 - Tests: `tests/test_atlas.py` on the synthetic run of `tests/atlas_fixture.py` (page data, fail-fast checks, one
   end-to-end build, page policy); what is tested is listed in ADR-0273 D2. The build on a real archive runs on the
   server and is recorded in a run manifest.

@@ -1119,7 +1119,10 @@
     var series = {}, formats = {};
     fl.keys.forEach(function (k) { series[k] = fl.series[k]; formats[k] = fl.formats[k]; });
     if (computed) { series[em.map_series] = em.map; formats[em.map_series] = em.format; }
-    if (computed) {
+    if (computed && em.method.cordon_corrected) {
+      paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('climate.corrected_title') }),
+        el('p', { text: t('climate.corrected_cordon') })]));
+    } else if (computed) {
       paper.appendChild(el('div', { class: 'box warn' }, [el('div', { class: 'label', text: t('climate.warn_title') }),
         el('p', { text: t('climate.warn_cordon') })]));
     }

@@ -608,6 +608,11 @@ def test_climate_page_is_pending_without_a_stage_and_rounds_the_stage_values_wit
     unknown, _ = climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables,
                                       {k: v for k, v in report.items() if k != "excluded_types"}, 1.0, "climate-fixture")
     assert unknown["emissions"]["method"]["excluded_types"] is None
+    # the border values are called corrected only when the summary report carries the cordon correction block
+    assert emissions["method"]["cordon_corrected"] is False
+    corrected, _ = climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables,
+                                        dict(report, cordon_cold_start_correction={"report": "x"}), 1.0, "climate-fixture")
+    assert corrected["emissions"]["method"]["cordon_corrected"] is True
     tables.report["residents_scaled"] = 1.0
     with pytest.raises(ValueError, match="another compute stage"):
         climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables, report, 1.0, "climate-fixture")
