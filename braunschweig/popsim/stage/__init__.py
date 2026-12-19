@@ -394,6 +394,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_UV,
     KEY_WEEKEND_PLAN_MATCH,
     KEY_WORK_BY_EMPLOYMENT_CONTROL,
+    KEY_CONSISTENT_IMMOBILE_PARTICIPATION,
     KEY_OWN_WORK_BY_STATUS_CONTROL,
     KEY_WORK_TIME_CLASS_CONTROL,
     KEY_WORK_DIR,
@@ -1183,6 +1184,8 @@ def configure(context):
     # committed target lives under data_path (declared below via the any()-gate).
     context.config(KEY_WORK_TIME_CLASS_CONTROL, _KREIS_CONTROL_DEFAULT["work_time_class"])
     context.config(KEY_OWN_WORK_BY_STATUS_CONTROL, _KREIS_CONTROL_DEFAULT["own_work_by_status"])
+    # Kept immobile diaries: leisure/escort flags follow the zero trips (issue #848).
+    context.config(KEY_CONSISTENT_IMMOBILE_PARTICIPATION, True)
     # ONE toggle for the three education-by-age entries (education_0_5 / education_6_17 /
     # education_18plus); they share a single seed column and universe mechanism, so they
     # are switched together (see _KREIS_CONTROL_TOGGLE_KEY in config_keys.py).
@@ -3003,6 +3006,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
         drop_leading_arrive_home_leg: bool = False, keep_overnight_open_ends: bool = False,
         overnight_max_no_answer_share: float = DEFAULT_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE,
         escort_passive_education: bool = False, exclude_rbw_legs: bool = True,
+        consistent_immobile_participation: bool = False,
         w_zweck_10_as_leisure: bool = False, escort_passive_from_adult: bool = False,
         passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
         passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
@@ -3177,6 +3181,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
             escort_passive_education=escort_passive_education,
             exclude_rbw_legs=exclude_rbw_legs,
+            consistent_immobile_participation=consistent_immobile_participation,
             w_zweck_10_as_leisure=w_zweck_10_as_leisure,
             escort_passive_from_adult=escort_passive_from_adult,
             passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
@@ -3205,6 +3210,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             ebike_seed_column=ebike_seed_column_cfg,
             escort_passive_education=escort_passive_education,
             exclude_rbw_legs=exclude_rbw_legs,
+            consistent_immobile_participation=consistent_immobile_participation,
             w_zweck_10_as_leisure=w_zweck_10_as_leisure,
             escort_passive_from_adult=escort_passive_from_adult,
             passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
@@ -4453,6 +4459,7 @@ def execute(context) -> pd.DataFrame:
         overnight_max_no_answer_share=overnight_max_no_answer_share_cfg,
         escort_passive_education=escort_passive_education_on,
         exclude_rbw_legs=exclude_rbw_legs_on,
+        consistent_immobile_participation=bool(context.config(KEY_CONSISTENT_IMMOBILE_PARTICIPATION)),
         w_zweck_10_as_leisure=w_zweck_10_as_leisure_on,
         escort_passive_from_adult=escort_passive_from_adult_on,
         passive_pair_max_gap_minutes=passive_pair_max_gap_minutes_cfg,

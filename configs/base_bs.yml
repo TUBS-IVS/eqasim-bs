@@ -474,6 +474,12 @@ config:
   # against 1.8 % (arm-3 run manifest plan-structure-fix-arm3-100pct-2026-09-07).
   braunschweig.population.popsim.work_by_employment_kreis_control: "on"
   braunschweig.population.popsim.work_participation_kreis_control: "off"
+  # Kept immobile diaries (issue #848): the leisure and escort participation flags of persons whose plan
+  # source is an 803 diary with mobil != 1 (zero trips) are cleared after the draws. The code default is
+  # true; production stays false until a second run measures the fix (effect and bounds: issue #848),
+  # so the full run in progress and that run differ by this one fix. Changing it recomputes the
+  # PopulationSim stage once.
+  braunschweig.population.popsim.consistent_immobile_participation: false
   # MiD workplace visits by employment status inside employed_work (#419). Uses a common rate for Tue-Thu and
   # Mon/Fri among marginal workers, preserving the eligible diary mix. ON since the owner adopted test state F
   # on 2026-12-18 (ADR-0270), against the earlier "keep the control off" verdict of the four-group comparison.
