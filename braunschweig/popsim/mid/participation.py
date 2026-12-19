@@ -731,7 +731,8 @@ def _real_persons(persons: pd.DataFrame) -> pd.DataFrame:
 IMMOBILE_CORRECTED_PARTICIPATION_COLUMNS = ("leisure_participation", "escort_participation")
 
 
-def _plan_source_keys(persons, *, household_id, person_id):
+def _plan_source_keys(
+        persons: pd.DataFrame, *, household_id: str, person_id: str) -> tuple[pd.DataFrame, pd.MultiIndex]:
     """Return ``(donors, keys)``: the donor frame a person's plan source is read from, and each
     person's key into it.
 
@@ -759,7 +760,8 @@ def _plan_source_keys(persons, *, household_id, person_id):
     return donors.set_axis(donor_keys), keys
 
 
-def _map_donor_flag(donor_flag, keys, persons, *, what):
+def _map_donor_flag(
+        donor_flag: pd.Series, keys: pd.MultiIndex, persons: pd.DataFrame, *, what: str) -> pd.Series:
     """Map a boolean per-donor Series onto every person through ``keys``; raise on a miss."""
     mapped = donor_flag.reindex(keys)
     n_unresolved = int(mapped.isna().sum())
@@ -770,18 +772,21 @@ def _map_donor_flag(donor_flag, keys, persons, *, what):
     return pd.Series(mapped.to_numpy(dtype=bool), index=persons.index)
 
 
-def _donor_is_kept_immobile(donors):
+def _donor_is_kept_immobile(donors: pd.DataFrame) -> pd.Series:
     """Per donor: ``anzwege1 == 803`` and ``mobil != 1`` (a missing ``mobil`` is not 1)."""
     return (donors["anzwege1"] == NO_DIARY_CODES[0]) & (donors["mobil"] != 1)
 
 
-def kept_immobile_sources(persons, *, household_id="H_ID", person_id="P_ID"):
+def kept_immobile_sources(
+        persons: pd.DataFrame, *, household_id: str = "H_ID", person_id: str = "P_ID") -> pd.Series:
     """Boolean Series (indexed like ``persons``): the person's plan source is a KEPT immobile
     diary, i.e. ``anzwege1 == 803`` with ``mobil != 1`` on the assigned real donor.
 
     The class mirrors ``diary_plan_match`` (``REASON_KEEP_IMMOBILE``) and the no-diary guard of
-    :func:`derive_trip_class_seed` exactly, including that a missing ``mobil`` is NOT ``1``. It
-    is read from the plan SOURCE, never from the person's own row, because a recipient whose
+    :func:`derive_trip_class_seed` (with ``diary_plan_match`` on) exactly, including that a
+    missing ``mobil`` is NOT ``1``. The class does not depend on ``diary_plan_match``: with it off
+    the plan of such a source is just as empty, while ``trip_class`` keeps imputing the 803 code
+    (its own, older policy, unchanged here). It is read from the plan SOURCE, never from the person's own row, because a recipient whose
     own diary has trips executes the donor's empty plan. A holiday diary is not treated
     specially: with holiday exclusion on, the plan match has already remapped it, and without
     it the person is just as immobile.
@@ -793,12 +798,16 @@ def kept_immobile_sources(persons, *, household_id="H_ID", person_id="P_ID"):
         if column not in persons.columns:
             raise KeyError(
                 f"kept_immobile_sources: column {column!r} absent from the persons frame "
-                f"(has {list(persons.columns)}); the kept-immobile class cannot be determined.")
+                f"(has {list(persons.columns)}); the kept-immobile class cannot be determined. "
+                "Provide the MiD column or set braunschweig.population.popsim."
+                "consistent_immobile_participation to false.")
     donors, keys = _plan_source_keys(persons, household_id=household_id, person_id=person_id)
     return _map_donor_flag(_donor_is_kept_immobile(donors), keys, persons, what="kept immobile")
 
 
-def count_participation_on_zero_trip_days(persons, wege, *, household_id="H_ID", person_id="P_ID"):
+def count_participation_on_zero_trip_days(
+        persons: pd.DataFrame, wege: pd.DataFrame, *, household_id: str = "H_ID",
+        person_id: str = "P_ID") -> dict[str, int]:
     """Count positive leisure / escort flags on person-days whose plan source has NO leg.
 
     A zero-trip person-day is a plan source without any row in ``wege`` that is not an
@@ -830,7 +839,9 @@ def count_participation_on_zero_trip_days(persons, wege, *, household_id="H_ID",
     return {c: int((zero_trip & persons[c].eq(1)).sum()) for c in columns}
 
 
-def correct_immobile_participation(persons, wege, *, enabled, household_id="H_ID", person_id="P_ID"):
+def correct_immobile_participation(
+        persons: pd.DataFrame, wege: pd.DataFrame, *, enabled: bool, household_id: str = "H_ID",
+        person_id: str = "P_ID") -> pd.DataFrame:
     """Clear the imputed leisure / escort flags of persons whose plan source is a kept immobile
     diary (see the section comment above), AFTER all participation draws.
 

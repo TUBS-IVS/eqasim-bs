@@ -170,6 +170,16 @@ def _frame(**overrides):
     return persons.assign(**overrides), legs
 
 
+def test_kept_immobile_class_follows_the_source_and_counts_missing_mobil_as_not_mobile():
+    persons = pd.DataFrame({
+        "H_ID": [1, 2, 3, 4], "P_ID": 1,
+        "anzwege1": [803, 803, 2, 2], "mobil": [np.nan, 0, 1, 1],
+        "source_H_ID": [1, 3, 3, 1], "source_P_ID": 1})
+    # 1: 803 with unknown mobility is kept (mobil != 1); 2: own row 803/immobile but it executes a
+    # mobile donor's plan; 3: ordinary diary; 4: recipient of the kept donor 1
+    assert participation.kept_immobile_sources(persons).tolist() == [True, False, False, True]
+
+
 def test_kept_immobile_donor_with_physical_trips_raises():
     persons, legs = _frame()
     with pytest.raises(ValueError, match="physical trips"):

@@ -476,9 +476,8 @@ config:
   braunschweig.population.popsim.work_participation_kreis_control: "off"
   # Kept immobile diaries (issue #848): the leisure and escort participation flags of persons whose plan
   # source is an 803 diary with mobil != 1 (zero trips) are cleared after the draws. The code default is
-  # true; production stays false until a second run measures the fix (effect and bounds: issue #848),
-  # so the full run in progress and that run differ by this one fix. Changing it recomputes the
-  # PopulationSim stage once.
+  # true; production stays false until a run that differs only by this switch measures the fix
+  # (effect and bounds: issue #848). Changing it recomputes the PopulationSim stage once.
   braunschweig.population.popsim.consistent_immobile_participation: false
   # MiD workplace visits by employment status inside employed_work (#419). Uses a common rate for Tue-Thu and
   # Mon/Fri among marginal workers, preserving the eligible diary mix. ON since the owner adopted test state F
