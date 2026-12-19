@@ -26,8 +26,8 @@ production:
   - braunschweig.verbindungen.external_workplaces_by_home
 introduced:
   issue: '#419'
-  pr: null
-  adr: null
+  pr: '#841'
+  adr: ADR-0271
 detail_doc: null
 code_paths:
 - braunschweig/locations/synthesis/external_destinations.py
@@ -66,9 +66,8 @@ validation:
   note: Results and their limits (SvB-only reference, VerBindungen probably derived from BA records) are in the
     two manifests.
 assessment:
-  status: pending
-  by: null
-  date: null
-  pending_reason: 'The owner switched it on on 2026-12-18 after the two measurement runs; no full run with the
-    switch on (day plans, MATSim) exists yet.'
-  source: null
+  status: assessed
+  by: owner
+  date: '2026-12-18'
+  pending_reason: null
+  source: ADR-0271
