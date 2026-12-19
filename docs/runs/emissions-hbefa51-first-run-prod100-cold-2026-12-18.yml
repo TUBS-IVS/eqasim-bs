@@ -83,7 +83,11 @@ validation:
   notes: 'The per-start amounts and the kg per pollutant and group stay in cordon_cold_starts_report.json on the
     server (they would reveal licensed factors). Guards passed: tables unchanged (sha256), per-link subtraction
     taken from the written rows equals the before-24:00 subtraction, nothing taken beyond what the tool wrote.
-    ASSUMPTIONS: every cordon vehicle is warm; 78,877 later car departures after outside keep their cold start.'
+    ASSUMPTIONS: every cordon vehicle is warm; 78,877 later car departures after outside keep their cold start.
+    Where it acts (measured by the results page #842, climate run
+    climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19): all 323 links whose CO2_rep the correction lowers
+    (22.2 t) lie outside the municipality union (link zone unassigned), so CI14 and CI03 are identical with and
+    without it; the false cold starts inflated whole-network totals only, not the values of any municipality.'
 - metric: negative per-link values
   reference: 'none -- property of the tool output (negative HBEFA cold-start excess, ADR-0209 B7)'
   result: 'Tool file (StopAndGoFraction): NOx on 8 links (-0.21 g of 13,032 kg), NO2 on 31 links. Corrected file
