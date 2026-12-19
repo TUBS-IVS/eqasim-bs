@@ -16,6 +16,7 @@ Restricted datasets are never committed or redistributed.
 | [atkis_landuse](../registry/data/atkis_landuse.yml) | spatial_input | manual_download (`scripts/preprocess_alkis_landuse.py`) | `data/braunschweig/landuse/FS_LN_03_NI_260101.zip -> braunschweig/preprocessed/landuse.parquet` | r/-/r | no |
 | [ba_gemband](../registry/data/ba_gemband.yml) | control, reference_table | manual_download | `data/braunschweig/gemband-dlk-0-202506-xlsx.xlsx` | o/-/o | no |
 | [ba_pendler_detailed](../registry/data/ba_pendler_detailed.yml) | calibration_target | auto_script (`scripts/download_ba_pendler_detailed.py`) | `data/braunschweig/ (per-export file name)` | -/-/- | no |
+| [ba_pendler_gemeinden_zgb_2025](../registry/data/ba_pendler_gemeinden_zgb_2025.yml) | validation_reference | manual_download | `data/braunschweig/statistik_pendler_20261218152443.csv` | -/-/- | no |
 | [ba_pendleratlas](../registry/data/ba_pendleratlas.yml) | calibration_target, control | manual_download | `data/braunschweig/statistik_pendler_2026042493412.csv (+ ...93430.csv)` | r/-/r | no |
 | [bast_permanent_counts_2024](../registry/data/bast_permanent_counts_2024.yml) | validation_reference | manual_download | `data/braunschweig/counts/bast_dz_2024_study_area.csv` | -/-/- | no |
 | [bisko_wtw_factors_2024](../registry/data/bisko_wtw_factors_2024.yml) | reference_table | committed | `data/braunschweig/climate/bisko_wtw_factors_2024.csv` | -/-/- | no |
@@ -49,8 +50,17 @@ hbefa_warm_average_path, hbefa_cold_detailed_path and hbefa_warm_detailed_path, 
 (stage braunschweig.data.hbefa). Keep the files outside the repository or under the gitignored
 ; never commit them. Convention since 2026-12-10: the HBEFA 5.1 client in
 hbefa51/client/, raw exports in hbefa51/exports/ (gitignored by *).
+Since 2026-12-17: the four converted tables and the two conversion reports in
+hbefa51/matsim_tables/ (EFA_HOT_vehcat_hbefa51_2024_average.csv,
+EFA_HOT_subsegm_hbefa51_2024_detailed.csv, EFA_ColdStart_vehcat_hbefa51_2024_average.csv,
+EFA_ColdStart_subsegm_hbefa51_2024_detailed.csv); the institute copy of the same files in
+X:\projekte\02_laufend\ZKfN - Urban Climate Future Lab (UCFL)\04_Bearbeitung\Emissionen_HBEFA51\matsim_tabellen\
+and of the raw exports in X:\ivs\14_Daten\HBEFA\HBEFA_5.1\exports_roh\ (X: = \\ad.tu-bs.de\share\ivs\data).
+Both copies are compared by sha256 after every copy. Never copy them onto the run server outside a run, and
+never to project partners (licensing).
 ` | -/-/o | YES |
 | [hsn_tsn_lookup](../registry/data/hsn_tsn_lookup.yml) | derived_input | scrape (`scripts/scrape_hsn_tsn.py`) | `data/braunschweig/kba/hsn_tsn_lookup.csv` | o/-/r | no |
+| [incommuter_origin_weights](../registry/data/incommuter_origin_weights.yml) | derived_input | derived (`scripts/build_incommuter_origin_weights.py`) | `data/braunschweig/pendler/incommuter_origin_weights_2024.csv` | r/-/r | no |
 | [inkar_household_income](../registry/data/inkar_household_income.yml) | control, reference_table | manual_download | `data/braunschweig/E_Haushaltseinkommen.xls` | r/-/r | no |
 | [inkar_indicators](../registry/data/inkar_indicators.yml) | reference_table | manual_download | `data/braunschweig/E_*.xls` | o/-/o | no |
 | [kba_fe4_licences](../registry/data/kba_fe4_licences.yml) | reference_table | manual_download | `data/germany/fe4_2024.xlsx` | o/-/- | no |
@@ -113,6 +123,8 @@ variables.
 | [mikrozensus_shift_work_by_division](../registry/data/mikrozensus_shift_work_by_division.yml) | assumption_basis | committed | `data/braunschweig/svb/mikrozensus_shift_work_by_division.csv` | o/-/o | no |
 | [osm_cordon_ring](../registry/data/osm_cordon_ring.yml) | network | derived (`scripts/clip_osm_to_cordon_ring.py`) | `data/osm/germany-latest.zgb_ring.osm.pbf (+ osm/cordon/)` | -/r/r | no |
 | [osm_niedersachsen](../registry/data/osm_niedersachsen.yml) | spatial_input, network | manual_download (`scripts/preprocess_osm_pois.py`) | `data/osm/niedersachsen-latest.osm.pbf -> braunschweig/preprocessed/osm_pois.parquet` | r/r/r | no |
+| [own_work_weekday_loss_factors](../registry/data/own_work_weekday_loss_factors.yml) | reference_table | committed (`scripts/measure_own_work_target_transitions.py`) | `data/braunschweig/targets/own_work_weekday_loss_factors.csv` | r/-/r | no |
+| [own_work_weekday_loss_factors_apprentices](../registry/data/own_work_weekday_loss_factors_apprentices.yml) | reference_table | committed (`scripts/measure_own_work_target_transitions.py`) | `data/braunschweig/targets/own_work_weekday_loss_factors_apprentices.csv` | r/-/r | no |
 | [parking_coverage_register_2026](../registry/data/parking_coverage_register_2026.yml) | assumption_basis, reference_table | committed | `data/braunschweig/parking/parking_coverage_register_2026.csv` | -/r/r | no |
 | [parking_garage_decay_calibration_2026](../registry/data/parking_garage_decay_calibration_2026.yml) | derived_input, calibration_target | derived (`scripts/parking/calibrate_garage_decay.py`) | `data/braunschweig/parking/parking_garage_decay_calibration_2026.csv` | -/-/o | no |
 | [parking_garages_2026](../registry/data/parking_garages_2026.yml) | supply_input, reference_table | derived (`scripts/curation/parking_zones_2026/regional_garages.py`) | `data/braunschweig/parking/parking_garages_2026.geojson` | -/r/r | YES |
@@ -129,6 +141,7 @@ variables.
 | [parking_resident_districts_2026](../registry/data/parking_resident_districts_2026.yml) | spatial_input | derived (`scripts/curation/parking_zones_2026/resident_districts.py`) | `data/braunschweig/parking/parking_resident_districts_2026.geojson` | -/r/r | YES |
 | [parking_tariffs_2026](../registry/data/parking_tariffs_2026.yml) | supply_input, reference_table | committed | `data/braunschweig/parking/parking_tariffs_2026.csv` | -/r/r | no |
 | [parking_zones_2026](../registry/data/parking_zones_2026.yml) | spatial_input | derived (`scripts/build_parking_zones_from_osm.py`) | `data/braunschweig/parking/parking_zones_2026.geojson` | -/r/r | YES |
+| [pendlerrechnung_2024_flows](../registry/data/pendlerrechnung_2024_flows.yml) | calibration_target, derived_input | derived (`scripts/build_incommuter_origin_weights.py`) | `data/braunschweig/pendler/pendlerrechnung2024_external_flows.csv` | -/-/- | no |
 | [plug_in_power_examples](../registry/data/plug_in_power_examples.yml) | derived_input | committed | `data/braunschweig/kba/derived/plug_in_power_examples.csv` | o/-/r | no |
 | [plug_in_power_supplement](../registry/data/plug_in_power_supplement.yml) | derived_input | committed | `data/braunschweig/kba/derived/plug_in_power_supplement.csv` | o/-/r | no |
 | [regiostar](../registry/data/regiostar.yml) | spatial_input, reference_table | auto_script (`scripts/download_regiostar.py`) | `data/regiostar/regiostar_referenzdateien_2024.xlsx` | r/-/r | no |
@@ -139,6 +152,7 @@ variables.
 | [shift_site_sectors](../registry/data/shift_site_sectors.yml) | assumption_basis | committed | `data/braunschweig/svb/shift_site_sectors.csv` | o/-/o | no |
 | [shift_site_shift_shares](../registry/data/shift_site_shift_shares.yml) | assumption_basis | committed | `data/braunschweig/svb/shift_site_shift_shares.csv` | o/-/o | no |
 | [srv2023_absence_by_age_band](../registry/data/srv2023_absence_by_age_band.yml) | validation_reference, reference_table | committed (`scripts/extract_srv_absence.py`) | `data/braunschweig/srv/srv2023_absence_by_age_band.csv` | r/-/r | no |
+| [srv2023_absence_by_employment](../registry/data/srv2023_absence_by_employment.yml) | reference_table | committed (`scripts/extract_srv_absence_employment.py`) | `data/braunschweig/srv/srv2023_absence_by_employment.csv` | o/-/- | no |
 | [srv2023_absence_composition_by_age_band](../registry/data/srv2023_absence_composition_by_age_band.yml) | validation_reference, reference_table | committed (`scripts/extract_srv_absence.py`) | `data/braunschweig/srv/srv2023_absence_composition_by_age_band.csv` | -/-/o | no |
 | [srv2023_absence_household_by_size](../registry/data/srv2023_absence_household_by_size.yml) | validation_reference, reference_table | committed (`scripts/extract_srv_absence.py`) | `data/braunschweig/srv/srv2023_absence_household_by_size.csv` | r/-/r | no |
 | [srv2023_absence_partial_subset_size](../registry/data/srv2023_absence_partial_subset_size.yml) | reference_table | committed (`scripts/extract_srv_absence.py`) | `data/braunschweig/srv/srv2023_absence_partial_subset_size.csv` | -/-/o | no |
@@ -153,6 +167,7 @@ variables.
 | [srv2023_license_by_sex_cohort](../registry/data/srv2023_license_by_sex_cohort.yml) | validation_reference | committed (`scripts/extract_srv_kreis_tables.py`) | `data/braunschweig/srv/srv2023_car_license_by_sex_cohort_18plus_by_kreis.csv` | -/-/o | no |
 | [srv2023_mode_by_distance_band](../registry/data/srv2023_mode_by_distance_band.yml) | calibration_target | committed (`scripts/extract_srv_mode_by_distance_band.py`) | `data/braunschweig/srv/srv2023_mode_by_distance_band.csv` | r/-/r | no |
 | [srv2023_morning_departure_from_workplace](../registry/data/srv2023_morning_departure_from_workplace.yml) | calibration_target, reference_table | committed (`scripts/extract_srv_work_time_classes.py`) | `data/braunschweig/srv/srv2023_morning_departure_from_workplace.csv` | r/-/r | no |
+| [srv2023_own_work_by_status_by_kreis](../registry/data/srv2023_own_work_by_status_by_kreis.yml) | calibration_target, reference_table | committed (`scripts/extract_srv_participation_universe.py`) | `data/braunschweig/srv/srv2023_own_work_by_status_by_kreis.csv` | -/-/o | no |
 | [srv2023_participation](../registry/data/srv2023_participation.yml) | control, reference_table | committed (`scripts/build_srv_participation_aggregate.py`) | `data/braunschweig/srv/srv2023_participation_by_kreis.csv` | o/-/o | no |
 | [srv2023_plan_structure_reference](../registry/data/srv2023_plan_structure_reference.yml) | validation_reference | committed (`scripts/extract_srv_plan_structure.py`) | `data/braunschweig/srv/srv2023_plan_structure_reference.csv` | -/-/r | no |
 | [srv2023_primary_distance_targets](../registry/data/srv2023_primary_distance_targets.yml) | calibration_target, validation_reference | committed (`scripts/extract_srv_primary_distance_targets.py`) | `data/braunschweig/srv/srv2023_commute_distance_by_kreis.csv` | -/-/r | no |
@@ -177,6 +192,7 @@ srv2023_raw/codebook/ (local-only, like the MiD B1 package; see mid2023_b1)
 | [student_od_balance](../registry/data/student_od_balance.yml) | reference_table | committed (`scripts/build_student_balance.py`) | `data/braunschweig/schools/{student_od_table,student_balance_by_site,student_balance_out_commuters,student_balance_in_commuters_by_origin}.csv` | -/-/o | no |
 | [svb_workplace_suppressed_cell_priors](../registry/data/svb_workplace_suppressed_cell_priors.yml) | reference_table | committed | `data/braunschweig/svb/svb_workplace_suppressed_cell_priors.csv` | r/-/r | no |
 | [target2026_education_by_age_by_kreis](../registry/data/target2026_education_by_age_by_kreis.yml) | control, calibration_target | committed (`scripts/build_participation_universe_targets.py`) | `data/braunschweig/targets/target2026_education_{0_5,6_17,18plus}_by_kreis.csv` | o/-/o | no |
+| [target2026_own_work_by_status_by_kreis](../registry/data/target2026_own_work_by_status_by_kreis.yml) | control, calibration_target | committed (`scripts/build_participation_universe_targets.py`) | `data/braunschweig/targets/target2026_own_work_by_status_by_kreis.csv` | o/-/o | no |
 | [target2026_pt_ticket_group4_by_kreis](../registry/data/target2026_pt_ticket_group4_by_kreis.yml) | control, calibration_target | committed (`scripts/build_blended_kreis_targets.py`) | `data/braunschweig/targets/target2026_pt_ticket_group4_by_kreis.csv` | o/-/o | no |
 | [target2026_work_by_employment_by_kreis](../registry/data/target2026_work_by_employment_by_kreis.yml) | control, calibration_target | committed (`scripts/build_participation_universe_targets.py`) | `data/braunschweig/targets/target2026_work_by_employment_by_kreis.csv` | o/-/o | no |
 | [target2026_work_time_class_by_kreis](../registry/data/target2026_work_time_class_by_kreis.yml) | control, calibration_target | committed (`scripts/build_work_time_class_target.py`) | `data/braunschweig/targets/target2026_work_time_class_by_kreis.csv` | o/-/o | no |
