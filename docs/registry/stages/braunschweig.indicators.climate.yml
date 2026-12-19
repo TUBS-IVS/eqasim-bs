@@ -6,7 +6,8 @@ description: >-
   the CO2 quantity and the air pollutants, GJ for the energy column; a missing or other unit raises), the per-link
   file the events stage names in its result (files.per_link, emissions_per_link.csv of MATSim's
   AirPollutionAnalysis; a missing file raises) and its
-  emissions_per_vehicle_type.csv, the vehicle-type lookups (type_id -> technology) of braunschweig.emissions.inputs
+  emissions_per_vehicle_type.csv (both replaced by the cordon-corrected copies the summary names in its result,
+  files.per_link and files.per_vehicle_type, when the cordon cold-start correction is on; ADR-0209 B9), the vehicle-type lookups (type_id -> technology) of braunschweig.emissions.inputs
   and, from braunschweig.indicators.compute, the scaled resident count, the long table, link_zones.csv.gz and
   zone_areas.csv; writes climate_indicators_long.csv (CI01, CI03, CI04, CI05, CI06, CI15 whole network, CI15 also
   per vehicle technology (a missing pre-check or a type with energy the lookups do not know raises); CI14 per zone of study_area, kreis,
@@ -22,8 +23,9 @@ description: >-
   indicators_energy_pollutant to FC_MJ, indicators_air_pollutants has no default; a configured pollutant missing
   from the emission output raises. Per-resident values divide by residents
   scaled to the full population; CI03 divides the territorial CI14 study-area CO2 (up to 24:00), and the report
-  writes it beside the whole-network total. Pollutant columns of the per-link file must be numeric and
-  non-negative; a link id twice in link_zones raises; the per-link sum is warned about when it differs from the
+  writes it beside the whole-network total. Pollutant columns of the per-link file must be numeric; negative
+  values (HBEFA's negative cold-start excess) are kept, counted and reported, and raise only above
+  indicators_max_negative_link_share of the pollutant's per-link total; a link id twice in link_zones raises; the per-link sum is warned about when it differs from the
   summary's before-24:00 value by more than indicators_ci14_max_relative_difference. No annual value. Cannot run
   before the HBEFA 5.1 tables are prepared (issue 688).
 lineage:

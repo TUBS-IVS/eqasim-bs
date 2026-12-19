@@ -35,6 +35,33 @@ def _read_pairs(path: Path, pattern: re.Pattern) -> dict[bytes, bytes]:
     return pairs
 
 
+def read_link_lengths(folder: str | Path) -> dict[bytes, float]:
+    """``{link id: length in metres}`` from ``output_network.xml.gz`` in ``folder`` (ids as bytes).
+
+    The files are read with line patterns, not an XML parser: an attribute order MATSim does not
+    write today would yield nothing, so an empty result raises.
+    """
+    folder = Path(folder)
+    lengths = {link: float(length) for link, length in _read_pairs(folder / "output_network.xml.gz", _LINK).items()}
+    if not lengths:
+        raise ValueError(f"no link with a length was read from the network of {folder}")
+    return lengths
+
+
+def read_vehicle_types(folder: str | Path) -> dict[bytes, bytes]:
+    """``{vehicle id: vehicle type id}`` from both vehicles files in ``folder`` (ids as bytes).
+
+    A vehicle in both files keeps the type of ``output_vehicles.xml.gz``. An empty result raises
+    (see :func:`read_link_lengths`).
+    """
+    folder = Path(folder)
+    types = _read_pairs(folder / "output_transitVehicles.xml.gz", _VEHICLE)
+    types.update(_read_pairs(folder / "output_vehicles.xml.gz", _VEHICLE))
+    if not types:
+        raise ValueError(f"no vehicle with a type was read from the vehicles files of {folder}")
+    return types
+
+
 def vehicle_km_by_type(folder: str | Path) -> dict:
     """Measure the driving per vehicle type in ``folder`` (a run archive or an emissions view).
 
@@ -46,15 +73,8 @@ def vehicle_km_by_type(folder: str | Path) -> dict:
     vehicle could be read at all.
     """
     folder = Path(folder)
-    lengths = {link: float(length) for link, length in _read_pairs(folder / "output_network.xml.gz", _LINK).items()}
-    types = _read_pairs(folder / "output_transitVehicles.xml.gz", _VEHICLE)
-    types.update(_read_pairs(folder / "output_vehicles.xml.gz", _VEHICLE))
-    # The files are read with line patterns, not an XML parser: an attribute order MATSim does not
-    # write today would yield nothing, and all driving would then count as "unknown vehicle".
-    if not lengths:
-        raise ValueError(f"no link with a length was read from the network of {folder}")
-    if not types:
-        raise ValueError(f"no vehicle with a type was read from the vehicles files of {folder}")
+    lengths = read_link_lengths(folder)
+    types = read_vehicle_types(folder)
     by_type: dict[bytes, dict] = {}
     for type_id in types.values():
         entry = by_type.get(type_id)

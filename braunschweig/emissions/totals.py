@@ -58,6 +58,40 @@ _METERS_PER_KILOMETER = 1000.0
 _SHARE_TOLERANCE = 1e-6
 
 
+#: Default bound on the negative per-link values of one pollutant: their summed magnitude over the
+#: pollutant's per-link total. HBEFA 5.1 has negative cold-start excess factors (NOx, NO2), which the
+#: tool keeps (ADR-0209 B7), so a link value below zero is legitimate; on the first real run they
+#: summed to about 2e-8 of the total. Far more than this means the file is not what the tool wrote.
+DEFAULT_MAX_NEGATIVE_LINK_SHARE = 1e-6
+
+
+def check_negative_link_values(source: str, pollutant: str, negative_count: int, negative_sum: float,
+                               total: float, max_negative_share: float) -> dict:
+    """Allow negative per-link values of one pollutant up to a relative bound; raise above it.
+
+    ``negative_sum`` is the sum of the negative values (<= 0), ``total`` the sum of all values of the
+    pollutant. Returns the counts for a report. No value is changed: clipping would alter the total
+    and hide the HBEFA behaviour. Raises ``ValueError`` when the negatives exceed
+    ``max_negative_share`` of the total, or when there are negatives and the total is not positive.
+    """
+    if isinstance(max_negative_share, bool) or not isinstance(max_negative_share, (int, float)) \
+            or not 0.0 <= max_negative_share <= 1.0:
+        raise ValueError(f"the bound on negative per-link values must be a share in [0, 1], got {max_negative_share!r}")
+    share = (-negative_sum / total) if total > 0 else (None if negative_count == 0 else float("inf"))
+    entry = {"negative_links": int(negative_count), "negative_sum": float(negative_sum), "total": float(total),
+             "negative_share": share, "max_negative_share": float(max_negative_share)}
+    if negative_count and (share is None or share > max_negative_share):
+        raise ValueError(
+            f"{source}: {pollutant} has {negative_count} negative link values summing to {negative_sum:.6g} against a "
+            f"per-link total of {total:.6g} (share {share:.3g}, allowed {max_negative_share:.3g}). Negative HBEFA "
+            "cold-start excess explains only tiny amounts; this many point to a wrong file or a wrong correction")
+    if negative_count:
+        logger.info("[emissions.totals] %s: %s has %d negative link values (sum %.4g, %.2e of the total %.6g), "
+                    "within the bound %.1e", source, pollutant, negative_count, negative_sum, share, total,
+                    max_negative_share)
+    return entry
+
+
 def _rows(path: Path, columns: tuple[str, ...]) -> Iterable[dict]:
     with Path(path).open(newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)

@@ -118,8 +118,8 @@ _REPLACEMENT = "�"
 _DELIMITER = ";"
 
 
-def read_table_keys(paths: Mapping[str, str | Path]) -> dict[str, dict]:
-    """Index the keys of the four tables (``paths``: table kind -> file).
+def read_table_keys(paths: Mapping[str, str | Path], kinds: Iterable[str] = TABLE_KINDS) -> dict[str, dict]:
+    """Index the keys of the four tables (``paths``: table kind -> file), or of the ``kinds`` named.
 
     Per kind: ``lookups`` maps ``(category, technology, size class, concept, a, b)`` to a bit mask
     of the components that key has (``a, b`` = road type and traffic situation for the warm
@@ -129,7 +129,7 @@ def read_table_keys(paths: Mapping[str, str | Path]) -> dict[str, dict]:
     of the columns the tool ignores). Raises ``ValueError`` for a row the tool could not read (an
     unknown vehicle category, component, traffic situation or ambient pattern, or a short row).
     """
-    return {kind: _read_table(kind, Path(paths[kind])) for kind in TABLE_KINDS}
+    return {kind: _read_table(kind, Path(paths[kind])) for kind in kinds}
 
 
 def _read_table(kind: str, path: Path) -> dict:
@@ -308,6 +308,50 @@ def check_table_keys(index: Mapping[str, Mapping]) -> None:
             )
 
 
+def _lookup_steps(index: Mapping[str, Mapping], family: str, keys, lookup_behavior: str) -> tuple[list, set]:
+    """The tool's lookup order for one vehicle type: ``[(level, table kind, attributes)]`` and the components.
+
+    The components are those of the tables the lookup behaviour loads (the tool looks each one up
+    on its own, from the first step down).
+    """
+    if lookup_behavior not in LOOKUP_BEHAVIORS:
+        raise ValueError(f"lookup behaviour {lookup_behavior!r} is not one of {LOOKUP_BEHAVIORS}")
+    detailed_kind, average_kind = f"{family}_detailed", f"{family}_average"
+    uses_detailed = lookup_behavior != "directlyTryAverageTable"
+    uses_average = lookup_behavior in ("tryDetailedThenTechnologyAverageThenAverageTable", "directlyTryAverageTable")
+    steps: list[tuple[str, str, tuple]] = []
+    if uses_detailed:
+        steps.append(("detailed", detailed_kind, (keys.technology, keys.size_class, keys.emissions_concept)))
+        rewritten = _HBEFA3_CONCEPTS.get(keys.emissions_concept, _AVERAGE)
+        steps.append(("detailed_hbefa3_rewrite", detailed_kind, (keys.technology, _NOT_SPECIFIED, rewritten)))
+        if lookup_behavior != "onlyTryDetailedElseAbort":
+            steps.append(("technology_average", detailed_kind, (keys.technology, _AVERAGE, _AVERAGE)))
+    if uses_average:
+        steps.append(("average_table", average_kind, _AVERAGE_ATTRIBUTES))
+    wanted = (set(index[detailed_kind]["components"] if uses_detailed else ())
+              | set(index[average_kind]["components"] if uses_average else ()))
+    return steps, wanted
+
+
+def resolve_components(index: Mapping[str, Mapping], family: str, keys, rest: tuple,
+                       lookup_behavior: str) -> dict[str, tuple[str, str, tuple] | None]:
+    """Per component, the step that answers ``keys`` + ``rest``: ``(level, table kind, full key)``.
+
+    ``None`` for a component no step answers (the tool would stop there). Same order as
+    :func:`lookup_level`, which reports the worst of these levels.
+    """
+    steps, wanted = _lookup_steps(index, family, keys, lookup_behavior)
+    answers: dict[str, tuple[str, str, tuple] | None] = dict.fromkeys(sorted(wanted))
+    for level, kind, attributes in steps:
+        table = index[kind]
+        key = (keys.category, *attributes, *rest)
+        mask = table["lookups"].get(key, 0)
+        for bit, name in enumerate(table["components"]):
+            if mask >> bit & 1 and name in answers and answers[name] is None:
+                answers[name] = (level, kind, key)
+    return answers
+
+
 def lookup_level(index: Mapping[str, Mapping], family: str, keys, rest: tuple, lookup_behavior: str) -> str:
     """Worst level (over the components) at which the tool finds ``keys`` + ``rest``.
 
@@ -315,28 +359,68 @@ def lookup_level(index: Mapping[str, Mapping], family: str, keys, rest: tuple, l
     ``(parking hours, distance km)``. The components are those of the tables the lookup behaviour
     loads; a component missing at one level is looked up at the next one, as the tool does.
     """
-    if lookup_behavior not in LOOKUP_BEHAVIORS:
-        raise ValueError(f"lookup behaviour {lookup_behavior!r} is not one of {LOOKUP_BEHAVIORS}")
-    detailed = index[f"{family}_detailed"]
-    average = index[f"{family}_average"]
-    uses_detailed = lookup_behavior != "directlyTryAverageTable"
-    uses_average = lookup_behavior in ("tryDetailedThenTechnologyAverageThenAverageTable", "directlyTryAverageTable")
-    steps: list[tuple[str, Mapping, tuple]] = []
-    if uses_detailed:
-        steps.append(("detailed", detailed, (keys.technology, keys.size_class, keys.emissions_concept)))
-        rewritten = _HBEFA3_CONCEPTS.get(keys.emissions_concept, _AVERAGE)
-        steps.append(("detailed_hbefa3_rewrite", detailed, (keys.technology, _NOT_SPECIFIED, rewritten)))
-        if lookup_behavior != "onlyTryDetailedElseAbort":
-            steps.append(("technology_average", detailed, (keys.technology, _AVERAGE, _AVERAGE)))
-    if uses_average:
-        steps.append(("average_table", average, _AVERAGE_ATTRIBUTES))
-    wanted = set(detailed["components"] if uses_detailed else ()) | set(average["components"] if uses_average else ())
-    for level, table, attributes in steps:
+    steps, wanted = _lookup_steps(index, family, keys, lookup_behavior)
+    for level, kind, attributes in steps:
+        table = index[kind]
         mask = table["lookups"].get((keys.category, *attributes, *rest), 0)
         wanted -= {name for bit, name in enumerate(table["components"]) if mask >> bit & 1}
         if not wanted:
             return level
     return "abort"
+
+
+#: Factor column of the cold tables (the one the contrib reads).
+_COLD_VALUE_COLUMNS = {"cold_detailed": "EFA", "cold_average": "EFA_weighted"}
+
+
+def read_cold_factors(paths: Mapping[str, str | Path], wanted: Iterable[tuple[str, tuple]]) -> dict[tuple, dict]:
+    """Cold-start factors of the rows the tool would use for ``wanted`` lookups.
+
+    ``wanted``: ``(table kind, full key)`` pairs as :func:`resolve_components` returns them, with
+    ``kind`` ``cold_detailed`` or ``cold_average``. Returns ``{(kind, key): {component: factor}}``
+    in the tool's unit (grams per start for mass components). Keys and components are parsed as
+    :func:`read_table_keys` does, so a key found there is found here. Raises ``ValueError`` for a
+    factor that is not a number. The values stay in memory: no factor is written by this module.
+    """
+    wanted_by_kind: dict[str, set[tuple]] = {}
+    for kind, key in wanted:
+        if kind not in _COLD_VALUE_COLUMNS:
+            raise ValueError(f"cold factors are read from {sorted(_COLD_VALUE_COLUMNS)}, not from {kind!r}")
+        wanted_by_kind.setdefault(kind, set()).add(key)
+    factors: dict[tuple, dict] = {}
+    for kind, keys in wanted_by_kind.items():
+        path = Path(paths[kind])
+        detailed = kind.endswith("detailed")
+        with path.open("rb") as handle:
+            header_bytes = handle.readline()
+            if header_bytes.startswith(_UTF8_BOM):
+                header_bytes = header_bytes[len(_UTF8_BOM):]
+            header = [name.strip() for name in header_bytes.decode("utf-8", errors="replace").split(_DELIMITER)]
+            column = {name: index for index, name in enumerate(header)}
+            value_column = column[_COLD_VALUE_COLUMNS[kind]]
+            categories: dict[str, str] = {}
+            components_seen: dict[str, str] = {}
+            rests: dict[str, tuple] = {}
+            for line_number, raw in enumerate(handle, start=2):
+                line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                if not line.strip():
+                    continue
+                fields = line.split(_DELIMITER)
+                category = _cached(categories, fields[column["VehCat"]], _category)
+                attributes = ((fields[column["Technology"]], fields[column["SizeClasse"]], fields[column["EmConcept"]])
+                              if detailed else _AVERAGE_ATTRIBUTES)
+                rest = _cached(rests, fields[column["AmbientCondPattern"]], _parking_and_distance)
+                key = (category, *attributes, *rest)
+                if key not in keys:
+                    continue
+                component = _cached(components_seen, fields[column["Component"]], _component)
+                try:
+                    value = float(fields[value_column])
+                except (IndexError, ValueError):
+                    raise ValueError(f"HBEFA table '{kind}' ({path}), line {line_number}: the factor "
+                                     f"{_COLD_VALUE_COLUMNS[kind]} is not a number") from None
+                factors.setdefault((kind, key), {})[component] = value
+    return factors
 
 
 def precheck_lookups(

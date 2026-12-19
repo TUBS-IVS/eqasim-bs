@@ -321,6 +321,46 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   spread of the speeds over all car rows of a cell: median 0.16 %, at most 2.1 % for the heavy, saturated
   and stop-and-go speeds that set the thresholds, 10.6 % for one free-flow cell (`URB/Local/50`). Reverse by
   dropping the rows only together with `directlyTryAverageTable` or without `AverageSpeed`.
+- **B9. Correcting the false cold starts at the cordon (owner chose option A, 2026-12-18; method by the
+  implementing session after outside review).** The scenario is cut out of a larger region; a vehicle that
+  enters from outside (car after an `outside` activity, freight truck whose `freight_start` lies on the cordon,
+  `trip_type` incoming or transit) arrives warm, but the contrib gives every first departure of a vehicle the
+  longest parking class. On the first real run these are 53,952 car and 40,413 truck first departures (of
+  621,447 and 56,353). Decision: `braunschweig.emissions.summary` subtracts, after the run, exactly what the
+  tool emitted for them (`braunschweig/emissions/cordon_cold_starts.py`, config key
+  `emissions_cordon_cold_start_correction`, default on; the activity type, the freight start type and the
+  cordon trip types are config keys). Replayed from the bytecode of `ColdEmissionHandler`
+  (emissions-2026.0-2026w12): a first departure has parking 43,200 s, class 13 (">12h"); part 1 is the
+  0-1km factor on the departure link at departure; part 2, the 1-2km factor minus the 0-1km factor, falls on
+  the link being left when the summed length of the links left (departure link first, arrival link never)
+  first exceeds 1,000 m (strictly); each component is looked up on its own in the order of D7; all values are
+  scaled by 1 / sample size. Routes come from `output_experienced_plans.xml.gz` (matched by person, departure
+  time and start link); the time of part 2, which no output holds, is approximated by the share of the leg
+  distance driven, and decides only whether part 2 lies before 24:00 (per-link file and day total) or after
+  (per-vehicle-type file only). The tool's files stay untouched; corrected copies of the per-link and
+  per-vehicle-type files are written by the summary, its totals are the corrected ones, the uncorrected totals
+  stay beside them, and `braunschweig.indicators.climate` reads the corrected copies when the summary names
+  them. Guards: changed cold tables (sha256 against the inputs stage), a cordon vehicle without type, a
+  component without factor, a link or row the tool did not write, more taken than the tool wrote, more than
+  1 % of the cordon departures without a route, and a per-link subtraction that does not add up to the
+  before-24:00 subtraction all raise. ASSUMPTIONS: every cordon first departure is warm (a through truck has
+  driven for long; an in-commuting car from 10-40 km away too); later departures after an `outside` activity
+  (78,877 car departures: the vehicle left the area and came back) keep the parking time the tool computed
+  from the stay outside. Rejected: injecting a short stop before the cordon departure (the 0-1 h class still
+  keeps 25-56 % of the >12 h factor), zero-cold twin vehicle types (doubles every table key), placing part 2
+  on the departure link (outside review: the link is known exactly from the route). Numbers per method: run
+  manifest `emissions-hbefa51-first-run-prod100-cold-2026-12-18`. Reverse by setting the key to false; the
+  summary is then byte-identical to the stage before B9.
+  **Negative per-link values (same session, not asked).** HBEFA 5.1's negative cold-start excess (B7) makes a
+  few links of the tool's per-link file negative (first run: NOx on 8 links, -0.21 g of 13,032 kg; NO2 on 31
+  links); the climate stage refused any negative value and so lost CI14 for NOx and NO2. Now negatives are kept
+  (no clipping, which would change totals and hide the HBEFA behaviour), counted and reported, and raise only
+  above a share of the pollutant's per-link total (`indicators_max_negative_link_share` and, for the corrected
+  copy, `emissions_max_negative_link_share`, default 1e-6). Reverse by setting the bound to 0.
+  **Step 2, the excess beyond 2 km (B5), stays deferred** until the size of the real (non-cordon) truck starts is
+  measured and reported to the owner: HBEFA 5.1 has no 4-5 km class at average temperature (patterns 211-215),
+  scaling negative NOx/NO2 factors by a trip-length ratio is not defensible as it stands, and later departures
+  after `outside` would have to be excluded (outside review, 2026-12-18).
 
 ## Amendment 2026-12-08: optional stage for the emission events (#692)
 
