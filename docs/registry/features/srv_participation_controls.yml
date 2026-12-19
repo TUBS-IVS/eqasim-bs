@@ -136,5 +136,6 @@ notes: >-
   diary_plan_match and ignores the holiday flag; it does not depend on diary_plan_match itself
   (with it off the plan is just as empty, and trip_class keeps its own imputation). The correction raises when a kept immobile donor
   has legs in the Wege table or when a positive flag remains on a zero-trip person-day, and logs
-  the count and rate of affected persons. Work and education flags are not touched. Effect on a
+  the count and rate of affected persons; the counts (persons, kept immobile persons, positive
+  flags before and after) also go to the stage report file under immobile_participation_correction. Work and education flags are not touched. Effect on a
   population: not yet measured in a recorded run; the measurement is owed (#848).

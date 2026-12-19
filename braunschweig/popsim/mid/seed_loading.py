@@ -56,6 +56,7 @@ from braunschweig.popsim.kreis_attribute_control import (
 
 from .csv_format import detect_csv_separator
 from .donor import load_mid_wege
+from .participation import IMMOBILE_PARTICIPATION_COUNTS_ATTR
 from .participation import PARTICIPATION_W_ZWECK
 from .participation import correct_immobile_participation
 from .participation import derive_education_flag_seed
@@ -633,6 +634,22 @@ def _carry_work_time_class_seed_counts(source: Optional[pd.DataFrame],
     return target
 
 
+def _carry_immobile_participation_counts(source: Optional[pd.DataFrame],
+                                         target: pd.DataFrame) -> pd.DataFrame:
+    """Copy the counts of :func:`correct_immobile_participation` (``source.attrs``) onto ``target``.
+
+    Same reason as :func:`_carry_work_time_class_seed_counts`: ``DataFrame.attrs`` does not survive
+    every frame operation, so each step that builds a new frame after the correction hands the counts
+    on. ``source`` carries none when the correction is off or no leisure/escort flag is derived.
+
+    Returns: ``target``.
+    Mutates: ``target.attrs`` when ``source`` carries the counts.
+    """
+    if source is not None and IMMOBILE_PARTICIPATION_COUNTS_ATTR in source.attrs:
+        target.attrs[IMMOBILE_PARTICIPATION_COUNTS_ATTR] = source.attrs[IMMOBILE_PARTICIPATION_COUNTS_ATTR]
+    return target
+
+
 def _derive_work_universe_seed_columns(
     persons: pd.DataFrame,
     wege: pd.DataFrame,
@@ -739,6 +756,7 @@ def _derive_participation_seed_columns(
     ]
     _needs_universe = bool(active_kreis_entry_names & _UNIVERSE_ENTRY_NAMES)
     work_time_class_seeded = None
+    immobile_corrected = None
     if _active_participation_purposes or _needs_universe:
         wege = load_mid_wege(mid_dir)
         for purpose in _active_participation_purposes:
@@ -749,6 +767,7 @@ def _derive_participation_seed_columns(
         persons = correct_immobile_participation(
             persons, wege, enabled=consistent_immobile_participation,
             household_id=columns.person_household_id, person_id=columns.person_id)
+        immobile_corrected = persons
         persons = _derive_work_universe_seed_columns(
             persons, wege, columns, active_kreis_entry_names=active_kreis_entry_names,
             exclude_rbw_legs=exclude_rbw_legs, own_work_weekday_split=own_work_weekday_split)
@@ -779,7 +798,8 @@ def _derive_participation_seed_columns(
     persons = derive_student_status_seed_columns(
         persons, active_entry_names=active_kreis_entry_names,
         role_split=student_education_role_split)
-    return _carry_work_time_class_seed_counts(work_time_class_seeded, persons)
+    return _carry_immobile_participation_counts(
+        immobile_corrected, _carry_work_time_class_seed_counts(work_time_class_seeded, persons))
 
 
 def _join_hh_type5_column(
@@ -940,6 +960,7 @@ def _derive_projected_participation_seed_columns(
     _active_universe_entries = sorted(active_kreis_entry_names & _UNIVERSE_ENTRY_NAMES)
     _wege_demanded_by = _active_participation_purposes or _active_universe_entries
     work_time_class_seeded = None
+    immobile_corrected = None
     if _wege_demanded_by:
         if mid_dir is None:
             raise ValueError(
@@ -956,6 +977,7 @@ def _derive_projected_participation_seed_columns(
         persons = correct_immobile_participation(
             persons, wege, enabled=consistent_immobile_participation,
             household_id=columns.person_household_id, person_id=columns.person_id)
+        immobile_corrected = persons
         persons = _derive_work_universe_seed_columns(
             persons, wege, columns, active_kreis_entry_names=active_kreis_entry_names,
             exclude_rbw_legs=exclude_rbw_legs, own_work_weekday_split=own_work_weekday_split)
@@ -985,7 +1007,8 @@ def _derive_projected_participation_seed_columns(
     persons = derive_student_status_seed_columns(
         persons, active_entry_names=active_kreis_entry_names,
         role_split=student_education_role_split)
-    return _carry_work_time_class_seed_counts(work_time_class_seeded, persons)
+    return _carry_immobile_participation_counts(
+        immobile_corrected, _carry_work_time_class_seed_counts(work_time_class_seeded, persons))
 
 
 def _split_projected_kreis_entries_by_level(
@@ -1216,7 +1239,8 @@ def load_mid_seed(
         extra_person_cols=extra_person_cols + _tier3_seed_cols + _person_extra,
     )
     # select_seed_columns builds a new persons frame; the work_time_class seed counts ride on it.
-    persons = _carry_work_time_class_seed_counts(participation_seeded, persons)
+    persons = _carry_immobile_participation_counts(
+        participation_seeded, _carry_work_time_class_seed_counts(participation_seeded, persons))
     return households, persons, report
 
 
@@ -1430,4 +1454,5 @@ def project_completed_seed(
         ) + _person_extra,
     )
     # select_seed_columns builds a new persons frame; the work_time_class seed counts ride on it.
-    return seed_households, _carry_work_time_class_seed_counts(participation_seeded, seed_persons)
+    return seed_households, _carry_immobile_participation_counts(
+        participation_seeded, _carry_work_time_class_seed_counts(participation_seeded, seed_persons))

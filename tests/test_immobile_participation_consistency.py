@@ -82,7 +82,9 @@ def _project(tmp_path, **kwargs):
     _, seed = mid.project_completed_seed(
         households, persons, cols, kreis_control_entries=ENTRIES,
         kreis_seed_rng=np.random.RandomState(7), mid_dir=tmp_path, **kwargs)
-    return seed.set_index(cols.person_id)
+    indexed = seed.set_index(cols.person_id)
+    indexed.attrs.update(seed.attrs)  # set_index does not hand the counts on
+    return indexed
 
 
 def test_completed_donor_path_clears_only_kept_immobile_flags_and_keeps_the_stream(tmp_path):
@@ -109,12 +111,44 @@ def test_off_path_is_identical_and_silent(tmp_path, caplog):
     assert "DISABLED" in caplog.text  # the state is visible, not silent
 
 
-def test_correction_logs_count_and_rate_before_and_after(tmp_path, caplog):
-    with caplog.at_level(logging.INFO):
-        _project(tmp_path, consistent_immobile_participation=True)
-    line = next(r.getMessage() for r in caplog.records if "kept immobile" in r.getMessage())
-    assert "3/8" in line and "37.50%" in line  # count and rate of the kept persons
-    assert "leisure_participation 3" in line and "-> 0" in line
+@pytest.mark.parametrize("path", ["project_completed_seed", "load_mid_seed"])
+def test_both_seed_paths_write_the_counts_into_the_stage_report(tmp_path, path):
+    """The counts of the correction reach census_filtered_report.json from whichever seed path ran;
+    off, or with no leisure/escort control, the entry says so; on with counts gone raises."""
+    import json
+    from braunschweig.popsim import stage as popsim_stage
+    if path == "project_completed_seed":
+        seed = _project(tmp_path, consistent_immobile_participation=True)
+        expected = {"n_persons": 8, "n_kept": 3}
+    else:
+        _write_mid(tmp_path)
+        seed = _load(tmp_path, consistent_immobile_participation=True)
+        expected = {"n_persons": 4, "n_kept": 1}
+    counts = seed.attrs[participation.IMMOBILE_PARTICIPATION_COUNTS_ATTR]
+    assert {k: counts[k] for k in expected} == expected
+    assert counts["positives_before"] == {f: expected["n_kept"] for f in FLAGS}
+    assert counts["positives_after"] == {f: 0 for f in FLAGS}
+    assert counts["positives_on_zero_trip_days_after"] == {f: 0 for f in FLAGS}
+
+    out_dir = tmp_path / "stage"
+    out_dir.mkdir()
+    context = type("_Context", (), {"path": lambda self: str(out_dir)})()
+    report_file = out_dir / popsim_stage.CENSUS_FILTERED_REPORT_FILE
+    report_file.write_text(json.dumps({"zgb_cell_filter": {"n": 1}}), encoding="utf-8")
+    popsim_stage._write_immobile_participation_report(context, seed, ENTRIES, enabled=True)
+    report = json.loads(report_file.read_text(encoding="utf-8"))
+    assert report["zgb_cell_filter"] == {"n": 1}
+    assert report["immobile_participation_correction"] == {"enabled": True, "applied": True, **counts}
+
+    off = pd.DataFrame({"H_ID": [1]})
+    popsim_stage._write_immobile_participation_report(context, off, ENTRIES, enabled=False)
+    assert json.loads(report_file.read_text(encoding="utf-8"))["immobile_participation_correction"] == {
+        "enabled": False, "applied": False}
+    popsim_stage._write_immobile_participation_report(context, off, [], enabled=True)  # no leisure/escort control
+    assert json.loads(report_file.read_text(encoding="utf-8"))["immobile_participation_correction"] == {
+        "enabled": True, "applied": False}
+    with pytest.raises(ValueError, match="counts missing"):  # on, control active, counts dropped
+        popsim_stage._write_immobile_participation_report(context, off, ENTRIES, enabled=True)
 
 
 # --- direct path (load_mid_seed): the person's own diary is the plan --------------------------
@@ -139,7 +173,9 @@ def _load(tmp_path, **kwargs):
     _hh, persons, _report = mid.load_mid_seed(
         tmp_path, day_filter_values=(), kreis_control_entries=ENTRIES,
         kreis_seed_rng=np.random.RandomState(7), **kwargs)
-    return persons.set_index("P_ID")
+    indexed = persons.set_index("P_ID")
+    indexed.attrs.update(persons.attrs)
+    return indexed
 
 
 def test_direct_path_clears_the_kept_immobile_person_only(tmp_path):

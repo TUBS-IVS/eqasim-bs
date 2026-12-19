@@ -730,6 +730,10 @@ def _real_persons(persons: pd.DataFrame) -> pd.DataFrame:
 #: part of this correction.
 IMMOBILE_CORRECTED_PARTICIPATION_COLUMNS = ("leisure_participation", "escort_participation")
 
+#: ``DataFrame.attrs`` key under which :func:`correct_immobile_participation` leaves its counts on
+#: the returned persons frame; the seed loaders carry them to the PopulationSim stage report.
+IMMOBILE_PARTICIPATION_COUNTS_ATTR = "immobile_participation_counts"
+
 
 def _plan_source_keys(
         persons: pd.DataFrame, *, household_id: str, person_id: str) -> tuple[pd.DataFrame, pd.MultiIndex]:
@@ -852,7 +856,9 @@ def correct_immobile_participation(
     and the state is logged ("disabled" is visible, not silent, and it is not a fallback).
 
     Logs the number of kept immobile persons with their rate, and the positive flags before and
-    after (count and rate of the kept persons). Raises ``ValueError`` when a kept immobile
+    after (count and rate of the kept persons). The same counts (``n_persons``, ``n_kept``,
+    ``positives_before``, ``positives_after`` per flag, ``positives_on_zero_trip_days_after``) are
+    left on ``out.attrs[IMMOBILE_PARTICIPATION_COUNTS_ATTR]`` for the stage report. Raises ``ValueError`` when a kept immobile
     source has any leg in ``wege`` (the class and the Wege table disagree: corrupt input, never
     patched over) and when, after the correction, a positive flag remains on a zero-trip
     person-day (:func:`count_participation_on_zero_trip_days`).
@@ -892,6 +898,11 @@ def correct_immobile_participation(
             f"{int(after[c])} ({100.0 * after[c] / max(n_kept, 1):.2f}%)" for c in fields))
     remaining = count_participation_on_zero_trip_days(
         out, wege, household_id=household_id, person_id=person_id)
+    out.attrs[IMMOBILE_PARTICIPATION_COUNTS_ATTR] = {
+        "n_persons": n_all, "n_kept": n_kept,
+        "positives_before": {c: int(before[c]) for c in fields},
+        "positives_after": {c: int(after[c]) for c in fields},
+        "positives_on_zero_trip_days_after": remaining}
     if any(remaining.values()):
         raise ValueError(
             f"correct_immobile_participation: positive participation flags remain on zero-trip "
