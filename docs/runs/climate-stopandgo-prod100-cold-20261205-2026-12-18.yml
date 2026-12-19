@@ -55,7 +55,7 @@ validation:
     indicator stage); CI04 222 g per vehicle-km; CI06 3.30 MJ per vehicle-km; CI15 29,438 MWh per working day; CI05
     PM2.5 exhaust 231 kg, PM2.5 wear 543 kg, PM10 wear 1,753 kg per working day. Known bias: false cold starts at the
     cordon raise the emissions on border entry links (a correction is being built by the emissions lane). The
-    residents of CI03 carry the indicator stage''s resident defect (ADR-0271 D11).'
+    residents of CI03 carry the indicator stage''s resident defect (ADR-0273 D11).'
   notes: 'No reference value; no validation. Values from the stage outputs above.'
 features:
 - indicator_catalogue
@@ -64,7 +64,7 @@ issues:
 - '#842'
 decisions:
 - ADR-0221
-- ADR-0271
+- ADR-0273
 notes: 'Verification run of the climate page on real data. The results page build of this branch shows the emission
   block as pending, because the second emission run (v2) was not finished at build time; the page is rebuilt with
   a climate stage on the final emission output.'

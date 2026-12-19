@@ -1,7 +1,7 @@
 """Data of the modeller page "comparisons" (German only): every comparison of the run with a committed reference,
 grouped by question, each with its ROLE.
 
-Roles (ADR-0271 D6), from the output itself or the Data Registry, the more conservative one when unclear:
+Roles (ADR-0273 D6), from the output itself or the Data Registry, the more conservative one when unclear:
 ``model`` (no reference), ``fit`` (the model was built or calibrated on the reference, or a synthesis stage reads
 it: agreement is expected, not evidence), ``partial`` (a stage reads the reference only in part, e.g. blended
 with another source) or ``independent`` (no stage reads the reference). Deviations are shown as the analysis

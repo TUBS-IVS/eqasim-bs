@@ -1,4 +1,4 @@
-# ADR-0271 · 2026-12-18 · The results page is a static generated page from one data package
+# ADR-0273 · 2026-12-18 · The results page is a static generated page from one data package
 
 - **Status:** active
 - **Issue:** #842. **Feature record:** `results_page`. **Code:** `braunschweig/analysis/atlas/`

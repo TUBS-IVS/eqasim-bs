@@ -1,7 +1,7 @@
 # Results page (`braunschweig/analysis/atlas/`): package layout and maintainer rules
 
 Builds one static page of a finished run: nine outward pages (German and English) and three modeller pages
-(German), from one data package. Decision and rejected options: ADR-0271 (structure v2: D9 to D13). Feature record:
+(German), from one data package. Decision and rejected options: ADR-0273 (structure v2: D9 to D13). Feature record:
 `results_page`.
 
 ## Layout
@@ -63,11 +63,11 @@ person, subpopulation, isOutside) for the definitions ledger.
   the two, never an unmarked claim. Hand checks of one run (bytecode, event recounts) go into `views.yml
   ledger_evidence` with their run manifest and are shown only for that run.
 - **The resident defect is named under every affected figure** (`residentsNote` in the script, the count in the
-  package settings) until the indicator stage's resident set is corrected (ADR-0271 D11).
+  package settings) until the indicator stage's resident set is corrected (ADR-0273 D11).
 - **Optional inputs never fill in silently.** Without a climate stage the emission block says pending; without the
   MiD rerun the commute-mode comparison is a named gap; a CI05 component the climate stage did not report is named as
   not yet reported (NOx on prod100_cold_20261205, until the emissions lane's change of the climate stage's guard for
   tiny negative cold-start values is on main). Keep the emission input a command-line input.
 - Tests: `tests/test_atlas.py` on the synthetic run of `tests/atlas_fixture.py` (page data, fail-fast checks, one
-  end-to-end build, page policy); what is tested is listed in ADR-0271 D2. The build on a real archive runs on the
+  end-to-end build, page policy); what is tested is listed in ADR-0273 D2. The build on a real archive runs on the
   server and is recorded in a run manifest.

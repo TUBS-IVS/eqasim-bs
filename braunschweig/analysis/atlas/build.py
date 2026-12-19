@@ -219,7 +219,7 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         "schema_version": SCHEMA_VERSION, "provenance": provenance, "tokens": tokens,
         # stage settings some texts name (e.g. the proximity radius of US09), from the indicator report
         "settings": {"proximity_km": round(float(stage.report["settings"]["proximity_threshold_meters"]) / 1000.0, 1),
-                     # residents the indicator stage leaves out (ADR-0271 D11), named under every affected figure
+                     # residents the indicator stage leaves out (ADR-0273 D11), named under every affected figure
                      "residents_excluded": round(residents["excluded"] * scale)},
         "geo": {"view": {"w": projector.width, "h": projector.height, "metres_per_unit": round(projector.metres_per_unit, 3)},
                 "gemeinden": layer, "kreise": districts, "cities": cities, "basemap": basemap},

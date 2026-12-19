@@ -52,7 +52,7 @@ features:
 issues:
 - '#842'
 decisions:
-- ADR-0271
+- ADR-0273
 notes: 'Input of the results page (issue 842), comparisons page.'
 source: 'python -m braunschweig.analysis.run_mid_validation --output-dir
   ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim --prefix

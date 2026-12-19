@@ -24,7 +24,7 @@ production:
 introduced:
   issue: '#842'
   pr: null
-  adr: ADR-0271
+  adr: ADR-0273
 code_paths:
 - braunschweig/analysis/atlas/__main__.py
 - braunschweig/analysis/atlas/build.py
@@ -109,10 +109,10 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    Owner review of the v2 pages (look, wording, content) is open; follow-ups named in ADR-0271 (publication
+    Owner review of the v2 pages (look, wording, content) is open; follow-ups named in ADR-0273 (publication
     figures, flows page, print layout, NOx and the corrected cordon cold starts on the climate page, V08, V10) and
-    the defect of the indicator stage's resident definition (ADR-0271 D11).
-  source: ADR-0271
+    the defect of the indicator stage's resident definition (ADR-0273 D11).
+  source: ADR-0273
 notes: |
   The builder is in no run list and therefore in no DAG snapshot. Layout and rules:
   docs/codebase/notes/results-page.md. Datasets it reads directly (not listed under their used_by, which names

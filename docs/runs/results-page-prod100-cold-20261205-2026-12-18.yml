@@ -3,7 +3,7 @@ date: '2026-12-18'
 repository:
   commit: af494745
   branch: feature/i842-results-page
-  notes: 'Builder = commit af494745 (results page v2 after the end review and two fix rounds: twelve pages, ADR-0271 D9
+  notes: 'Builder = commit af494745 (results page v2 after the end review and two fix rounds: twelve pages, ADR-0273 D9
     to D13), fetched from a git bundle and
     checked out cleanly in a clone on the run server (felix:~/felix_emissions/i842-results-page/repo; git status
     clean); PROVENANCE.txt of the output names this commit without a -dirty mark. The commit after it changes run
@@ -84,7 +84,7 @@ features:
 issues:
 - '#842'
 decisions:
-- ADR-0271
+- ADR-0273
 notes: 'The page folder is not committed (run output). Rebuild with the command under source; add --climate-dir,
   --climate-manifest and --emissions-report once a climate stage on the final emission output exists.'
 source: 'python -m braunschweig.analysis.atlas build --run-id prod100_cold_20261205 --indicator-manifest
