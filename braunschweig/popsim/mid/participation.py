@@ -712,6 +712,182 @@ def _real_persons(persons: pd.DataFrame) -> pd.DataFrame:
     return persons[~persons["member_imputed"].astype(bool)] if "member_imputed" in persons.columns else persons
 
 
+# --------------------------------------------------------------------------- #
+# Kept immobile diaries: leisure and escort flags must agree with zero trips
+#
+# ``diary_plan_match`` KEEPS a donor whose diary is 803 ("Person ohne Wegeerfassung") with
+# ``mobil != 1``: the person did not travel, "zero trips is the observed day", and the plan
+# built from that source is empty. ``derive_trip_class_seed`` therefore seeds such a source as
+# zero trips. ``derive_participation_seed`` does not: it carries the 803 code through
+# ``compute_has_purpose_trip`` and ``attributes.map_participation`` IMPUTES it from the age
+# band (the policy for item non-response). The leisure and escort controls then ask for a trip
+# that the empty plan cannot contain. The correction below clears exactly those flags after
+# all random draws, so the random stream of every other flag stays as it was.
+# --------------------------------------------------------------------------- #
+
+#: Participation columns the kept-immobile correction clears (a flag is only touched when its
+#: column is present, i.e. when its control is active). The work and education flags are not
+#: part of this correction.
+IMMOBILE_CORRECTED_PARTICIPATION_COLUMNS = ("leisure_participation", "escort_participation")
+
+
+def _plan_source_keys(persons, *, household_id, person_id):
+    """Return ``(donors, keys)``: the donor frame a person's plan source is read from, and each
+    person's key into it.
+
+    With ``source_H_ID`` / ``source_P_ID`` the donors are the REAL (non mirror-imputed)
+    persons and the key is the plan source, exactly as :func:`derive_participation_seed`
+    resolves it; without them the person's own key is used. A half-present source key is
+    upstream corruption and raises.
+    """
+    has_h, has_p = "source_H_ID" in persons.columns, "source_P_ID" in persons.columns
+    if has_h != has_p:
+        raise ValueError(
+            "immobile participation: exactly one of source_H_ID / source_P_ID is present; "
+            "the plan source key is incomplete (upstream donor/source corruption).")
+    if has_h:
+        donors = _real_persons(persons)
+        keys = pd.MultiIndex.from_arrays([persons["source_H_ID"], persons["source_P_ID"]])
+    else:
+        donors = persons
+        keys = pd.MultiIndex.from_arrays([persons[household_id], persons[person_id]])
+    donor_keys = pd.MultiIndex.from_arrays([donors[household_id], donors[person_id]])
+    if not donor_keys.is_unique:
+        raise ValueError(
+            "immobile participation: the donor persons do not have unique "
+            f"({household_id}, {person_id}) keys; the plan source cannot be resolved.")
+    return donors.set_axis(donor_keys), keys
+
+
+def _map_donor_flag(donor_flag, keys, persons, *, what):
+    """Map a boolean per-donor Series onto every person through ``keys``; raise on a miss."""
+    mapped = donor_flag.reindex(keys)
+    n_unresolved = int(mapped.isna().sum())
+    if n_unresolved:
+        raise ValueError(
+            f"immobile participation ({what}): {n_unresolved} person(s) have a plan source "
+            "absent from the donor frame (upstream donor/source corruption).")
+    return pd.Series(mapped.to_numpy(dtype=bool), index=persons.index)
+
+
+def _donor_is_kept_immobile(donors):
+    """Per donor: ``anzwege1 == 803`` and ``mobil != 1`` (a missing ``mobil`` is not 1)."""
+    return (donors["anzwege1"] == NO_DIARY_CODES[0]) & (donors["mobil"] != 1)
+
+
+def kept_immobile_sources(persons, *, household_id="H_ID", person_id="P_ID"):
+    """Boolean Series (indexed like ``persons``): the person's plan source is a KEPT immobile
+    diary, i.e. ``anzwege1 == 803`` with ``mobil != 1`` on the assigned real donor.
+
+    The class mirrors ``diary_plan_match`` (``REASON_KEEP_IMMOBILE``) and the no-diary guard of
+    :func:`derive_trip_class_seed` exactly, including that a missing ``mobil`` is NOT ``1``. It
+    is read from the plan SOURCE, never from the person's own row, because a recipient whose
+    own diary has trips executes the donor's empty plan. A holiday diary is not treated
+    specially: with holiday exclusion on, the plan match has already remapped it, and without
+    it the person is just as immobile.
+
+    Raises ``KeyError`` when ``anzwege1`` or ``mobil`` is absent and ``ValueError`` when a plan
+    source does not resolve to a donor (no fallback).
+    """
+    for column in ("anzwege1", "mobil"):
+        if column not in persons.columns:
+            raise KeyError(
+                f"kept_immobile_sources: column {column!r} absent from the persons frame "
+                f"(has {list(persons.columns)}); the kept-immobile class cannot be determined.")
+    donors, keys = _plan_source_keys(persons, household_id=household_id, person_id=person_id)
+    return _map_donor_flag(_donor_is_kept_immobile(donors), keys, persons, what="kept immobile")
+
+
+def count_participation_on_zero_trip_days(persons, wege, *, household_id="H_ID", person_id="P_ID"):
+    """Count positive leisure / escort flags on person-days whose plan source has NO leg.
+
+    A zero-trip person-day is a plan source without any row in ``wege`` that is not an
+    unresolved diary code (804, or 803 with ``mobil == 1``; those are item non-response and
+    their flags are imputed on purpose). The flags are derived from the same ``wege`` table,
+    so a positive flag on such a day can only come from the imputation of a kept immobile 803,
+    which is the contradiction this module corrects. Independent of the kept-immobile
+    classification, so it also catches a class that is too narrow.
+
+    Returns ``{column: number of persons with the flag == 1}`` for the participation columns
+    of :data:`IMMOBILE_CORRECTED_PARTICIPATION_COLUMNS` present in ``persons`` (empty when none).
+    """
+    columns = [c for c in IMMOBILE_CORRECTED_PARTICIPATION_COLUMNS if c in persons.columns]
+    if not columns:
+        return {}
+    for column in ("anzwege1", "mobil"):
+        if column not in persons.columns:
+            raise KeyError(
+                f"count_participation_on_zero_trip_days: column {column!r} absent from the "
+                f"persons frame (has {list(persons.columns)}).")
+    donors, keys = _plan_source_keys(persons, household_id=household_id, person_id=person_id)
+    leg_keys = pd.MultiIndex.from_arrays([wege[household_id], wege[person_id]]).unique()
+    no_legs = _map_donor_flag(
+        pd.Series(~donors.index.isin(leg_keys), index=donors.index), keys, persons, what="legs")
+    unresolved = (donors["anzwege1"] == NO_DIARY_CODES[1]) | (
+        (donors["anzwege1"] == NO_DIARY_CODES[0]) & (donors["mobil"] == 1))
+    source_unresolved = _map_donor_flag(unresolved, keys, persons, what="unresolved code")
+    zero_trip = no_legs & ~source_unresolved
+    return {c: int((zero_trip & persons[c].eq(1)).sum()) for c in columns}
+
+
+def correct_immobile_participation(persons, wege, *, enabled, household_id="H_ID", person_id="P_ID"):
+    """Clear the imputed leisure / escort flags of persons whose plan source is a kept immobile
+    diary (see the section comment above), AFTER all participation draws.
+
+    Only ``IMMOBILE_CORRECTED_PARTICIPATION_COLUMNS`` present in ``persons`` are touched, only on
+    the kept-immobile rows, and only 1 -> 0; every random draw has already happened, so the
+    stream of every other flag is unchanged. Returns a new frame (the input is not mutated);
+    with ``enabled`` False, or without a corrected column, the input object itself is returned
+    and the state is logged ("disabled" is visible, not silent, and it is not a fallback).
+
+    Logs the number of kept immobile persons with their rate, and the positive flags before and
+    after (count and rate of the kept persons). Raises ``ValueError`` when a kept immobile
+    source has any leg in ``wege`` (the class and the Wege table disagree: corrupt input, never
+    patched over) and when, after the correction, a positive flag remains on a zero-trip
+    person-day (:func:`count_participation_on_zero_trip_days`).
+    """
+    fields = [c for c in IMMOBILE_CORRECTED_PARTICIPATION_COLUMNS if c in persons.columns]
+    if not enabled:
+        logger.info(
+            "[popsim.mid] immobile participation correction: DISABLED "
+            "(consistent_immobile_participation=false); the leisure/escort flags of kept immobile "
+            "diaries keep their age-band imputation.")
+        return persons
+    if not fields:
+        logger.info(
+            "[popsim.mid] immobile participation correction: no leisure/escort participation "
+            "column in the seed (controls inactive); nothing to correct.")
+        return persons
+    kept = kept_immobile_sources(persons, household_id=household_id, person_id=person_id)
+    donors, _ = _plan_source_keys(persons, household_id=household_id, person_id=person_id)
+    leg_keys = pd.MultiIndex.from_arrays([wege[household_id], wege[person_id]]).unique()
+    n_with_legs = int((_donor_is_kept_immobile(donors) & donors.index.isin(leg_keys)).sum())
+    if n_with_legs:
+        raise ValueError(
+            f"correct_immobile_participation: {n_with_legs} kept immobile donor(s) (anzwege1 803, "
+            "mobil != 1) have physical trips in the Wege table; the diary class and the Wege "
+            "disagree, so the flags cannot be aligned with 'zero trips' (check the MiD input).")
+    n_kept, n_all = int(kept.sum()), len(persons)
+    before = persons.loc[kept, fields].eq(1).sum()
+    out = persons.copy()
+    out.loc[kept, fields] = 0
+    after = out.loc[kept, fields].eq(1).sum()
+    logger.info(
+        "[popsim.mid] immobile participation correction: %d/%d persons (%.2f%%) have a kept "
+        "immobile plan source; positive flags among them before -> after: %s",
+        n_kept, n_all, 100.0 * n_kept / max(n_all, 1),
+        ", ".join(
+            f"{c} {int(before[c])} ({100.0 * before[c] / max(n_kept, 1):.2f}%) -> "
+            f"{int(after[c])} ({100.0 * after[c] / max(n_kept, 1):.2f}%)" for c in fields))
+    remaining = count_participation_on_zero_trip_days(
+        out, wege, household_id=household_id, person_id=person_id)
+    if any(remaining.values()):
+        raise ValueError(
+            f"correct_immobile_participation: positive participation flags remain on zero-trip "
+            f"person-days after the correction {remaining}; the kept-immobile class is too narrow.")
+    return out
+
+
 def _plan_source_flag(persons, wege, purpose_codes, *, exclude_rbw_legs, household_id,
                       person_id, name):
     """:func:`compute_has_direct_purpose_leg` over the real donor persons, mapped onto
