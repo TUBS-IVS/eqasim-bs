@@ -64,6 +64,8 @@ production:
   - braunschweig.population.popsim.student_education_kreis_control
   - braunschweig.population.popsim.student_work_leg_kreis_control
   - braunschweig.population.popsim.student_season_ticket_kreis_control
+  - braunschweig.population.popsim.own_work_weekday_loss_split
+  - braunschweig.population.popsim.own_work_weekday_loss_split_apprentices
 introduced:
   issue: '#368'
   pr: null
@@ -87,6 +89,7 @@ code_paths:
 - braunschweig/analysis/population_validation/participation_fit.py
 - scripts/extract_srv_participation_universe.py
 - scripts/build_participation_universe_targets.py
+- scripts/measure_own_work_target_transitions.py
 evidence:
   tests:
   - tests/test_participation_universe_controls.py
@@ -94,6 +97,7 @@ evidence:
   - tests/test_srv_participation_universe.py
   - tests/test_own_work_by_status.py
   - tests/test_own_work_by_status_control.py
+  - tests/test_measure_own_work_target_transitions.py
   - tests/test_home_office_own_work.py
   - tests/test_control_acceptance.py
   - tests/test_student_targets.py
@@ -338,6 +342,35 @@ notes: >-
   braunschweig.population.popsim.assemble_batches_only (volatile; writes the batch folders and reports,
   then stops before PopulationSim) serves the one-batch smoke of ADR-0211. Refusals, defaults and the
   home areas: popsim/stage/config_keys.py.
+
+  OWN-WORK WEEKDAY SPLIT (#419 rule b, ADR-0272; runs own419-rule-b-100pct-2026-12-18 and
+  own419-rule-b-apprentices-100pct-2026-12-18): the own-visit targets are SrV rates of the
+  finished Tue-Thu day among present persons, but PopulationSim applies them to assigned Mon-Fri
+  diaries before the day rules; the home-office replacement days (ADR-0255) then remove part of the
+  visits, while Tue-Thu diaries start above the Mon-Fri mean. With
+  braunschweig.population.popsim.own_work_weekday_loss_split on (default on in the stage and on in
+  production since the owner's decision of 2026-12-18; read only while own_work_by_status_kreis_control is on) the entry is replaced
+  by kreis_attribute_control.OWN_WORK_MAIN_WEEKDAY_ENTRY: full-time and part-time visitors and
+  non-visitors get Tue-Thu and Mon/Fri cells, as marginal workers do. Per batch
+  (employment_level.split_main_weekdays) the Tue-Thu visits are the unsplit Kreis rate times
+  factor_tue_thu (SrV share grossed up by the measured replacement loss of Tue-Thu own visits) and
+  the Mon/Fri visits the unsplit rate times factor_mon_fri (ASSUMPTION: Mon/Fri diaries keep the
+  level measured in the comparison run; no regional Mon/Fri reference exists); each weekday group
+  fills its seed calendar share of the status margin, employed_work moves by the change of the
+  own visits (employed_nowork by the opposite, business-only days unchanged), and the shift
+  classes follow the new work level (ADR-0219). Only executed replacements count as a loss, so a
+  home day the diary already held is not corrected. The factors, their inputs and their provenance
+  are the table eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors.csv, written by
+  scripts/measure_own_work_target_transitions.py (factors sub-command) from one archived 100 % run;
+  a missing value or a factor outside the fixed range raises (employment_level.OWN_WORK_WEEKDAY_FACTOR_RANGE;
+  apprentices employment_level.OWN_WORK_APPRENTICE_WEEKDAY_FACTOR_RANGE). A finished-day share set this way is
+  calibrated against the SrV value, not validated. Off, entry, seed labels, KREIS tables and the
+  validate() files are those of the unsplit entry. The apprentice extension
+  (braunschweig.population.popsim.own_work_weekday_loss_split_apprentices, on in production since
+  2026-12-18, read only while the split is on) adds the same cells for apprentices with the factors of
+  own_work_weekday_loss_factors_apprentices.csv; their Tue-Thu target is the pooled SrV rate of
+  marginal workers and apprentices (ASSUMPTION: SrV releases no rate among the present for
+  apprentices alone).
 
   ROLE ENTRIES (ADR-0228, issue #746; amends A3 and A21 of ADR-0211): with
   braunschweig.population.popsim.student_education_role_split on (default on), the 18-to-29 education entry

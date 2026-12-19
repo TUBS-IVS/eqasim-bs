@@ -1,0 +1,78 @@
+id: own419-remeasure-prod-split-off-100pct-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: 9889a283aa375c05d899e2bf1704c64e29460db8
+  branch: feature/i419-own-work-weekday-split (the head merged as PR 843)
+  notes: >-
+    Isolated run prod-split-off, cache copied from the apprentice-extension run, eqasim-java-bs
+    c158eb0cfcfe78aa7c567f9f7210c30e89a4acee. Purpose: re-measure the weekday factors of ADR-0272 on
+    the production state instead of test state F.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - docs/runs/artifacts/own419-remeasure-prod-split-off-100pct-2026-12-18/source_overlay.yml
+  notes: >-
+    Production configuration of the merged code (own-work control, employment absence cells and the
+    VerBindungen out-commuter destinations on), with
+    braunschweig.population.popsim.own_work_weekday_loss_split and ..._apprentices set false: the
+    factors are defined against the unsplit target (ADR-0272). The source overlay (committed as an
+    artifact) holds only scale and path keys plus the two switches; isolated_run.py added its
+    stage list at launch.
+sampling:
+  rate: 1.0
+  scope: Entire resident population of the eight ZGB districts, excluding incoming workers.
+pipeline:
+  targets:
+  - braunschweig.synthesis.portal_trips.trips_final
+  notes: PopulationSim recomputed (26 stages stale), then every resident stage down to the portal trips. No MATSim.
+classification:
+- calibration
+status:
+  execution: completed
+  notes: >-
+    Launched 2026-12-18 21:31, finished 2026-12-19 00:21 with exit 0. Measured with
+    scripts/measure_own_work_target_transitions.py (model, factors, factors --apprentices, rules) on
+    a view of the run cache that keeps the newest entry per stage; the model output records both
+    split switches false, so the factors sub-command accepted the run. A calibration measurement,
+    not a validation.
+source: >-
+  MiD 2023 donor plans; SrV 2023 (Tue-Thu). Only protected aggregates left the server.
+environment: Linux project server, locked eqasim Python 3.10.
+validation:
+- metric: Weekday factors against the values measured on test state F
+  reference: >-
+    The factors of run own419-rule-b-100pct-2026-12-18 (test state F), which this run replaces.
+  result: >-
+    Full-time: Tue-Thu 1.0375 (F 1.0408), Mon/Fri 0.9632 (0.9631). Part-time: 1.0277 (1.0284),
+    0.9635 (0.9635). Apprentices: 1.0242 (1.0218), 1.1619 (1.1619). Replacement loss of the Tue-Thu
+    own visits of present persons: full-time fell from 4.24 % to 3.93 %, part-time 2.94 % to 2.86 %
+    (unchanged within noise), apprentices (net drop of the present own share, as in the factor table)
+    rose from 1.08 % to 1.33 %. The full-time drop matches the
+    expectation from the shorter out-commutes of PR 841, but this is an expectation, not a finding:
+    the two states also differ by the employment absence cells (ADR-0270) and other changes on main,
+    with one seed each and no ablation. Unrounded values: the two committed factor tables; F values:
+    run own419-rule-b-100pct-2026-12-18 and its rules.json.
+- metric: Finished-day full-time own-workplace share without the split, present, 44 SrV municipalities, Tue-Thu
+  reference: SrV 2023 69.09 % +/- 1.07 (school-corrected), 68.61 % +/- 0.98 (plain).
+  result: >-
+    68.20 % (test state F 67.89 %). Head start of the Tue-Thu diaries 1.90 points against the
+    school-corrected SrV share, replacement loss 2.79 points (F 1.80 and 3.00; F values from
+    docs/runs/artifacts/own419-rule-b-100pct-2026-12-18/rules.json). Source: docs/runs/artifacts/own419-remeasure-prod-split-off-100pct-2026-12-18/rules.json
+    (d_tt, head_start_points, replacement_loss_points).
+- metric: Day-rule checks
+  reference: The same checks of run own419-rule-b-100pct-2026-12-18.
+  result: >-
+    From the day_rule_checks of docs/runs/artifacts/own419-remeasure-prod-split-off-100pct-2026-12-18/model.json: 11 of 11 home-office distance classes met, no unmatched home day, no protected shift home day,
+    no shift introduced at a shift site, no child with an absent escorter.
+artifacts:
+- scripts/measure_own_work_target_transitions.py
+- docs/runs/artifacts/own419-remeasure-prod-split-off-100pct-2026-12-18/source_overlay.yml
+- docs/runs/artifacts/own419-remeasure-prod-split-off-100pct-2026-12-18/model.json
+- docs/runs/artifacts/own419-remeasure-prod-split-off-100pct-2026-12-18/rules.json
+- eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors.csv
+- eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors_apprentices.csv
+issues:
+- '#419'
+decisions:
+- ADR-0255
+- ADR-0272
