@@ -14,7 +14,8 @@ repository:
     once with the correction off to prove byte-identity. The outside review afterwards (commit after 628cc531)
     made a route count only when it also matches the leg distance of output_legs; on this archive all 94,365
     cordon routes match (largest difference 0.99997 m, output_legs cuts to whole metres), so the corrected
-    numbers below are unchanged by it and were not recomputed. All outputs stay on the run server under
+    numbers below are unchanged by it. Corrected files regenerated with commit 129d19bb (per-link cells rounded
+    to the tool''s precision; totals unchanged). All outputs stay on the run server under
     ~/felix_emissions/run_prod100_cold_hbefa51_v2/ (licensed tables there deleted after the run).'
 configuration:
   notes: 'Archive prod100_cold_20261205 (output_bs_100pct_allfeat_popsim/matsim_output, 100 % sample,
@@ -85,11 +86,14 @@ validation:
     ASSUMPTIONS: every cordon vehicle is warm; 78,877 later car departures after outside keep their cold start.'
 - metric: negative per-link values
   reference: 'none -- property of the tool output (negative HBEFA cold-start excess, ADR-0209 B7)'
-  result: 'Tool file (StopAndGoFraction): NOx on 8 links (-0.21 g of 13,032 kg), NO2 on 31 links. Corrected file:
-    NOx on 14 links, NO2 on 37, other pollutants on at most 7 links each, every pollutant at most 3.1e-09 of its
-    per-link total (bound 1e-6). Kept, not clipped.'
+  result: 'Tool file (StopAndGoFraction): NOx on 8 links (-0.21 g of 13,032 kg), NO2 on 31 links. Corrected file
+    (commit 129d19bb, cells rounded to the tool''s four decimals): the same NOx 8 and NO2 31 links (7 for NOx under
+    AverageSpeed), no negative link in any other column; 7-9 residues per column rounded to zero and counted.
+    Kept, not clipped (bound 1e-6 of the per-link total).'
   artifact: none (counts in cordon_cold_starts_report.json on the server)
-  notes: 'Before this branch the climate stage refused any negative value and so lost CI14 for NOx and NO2.'
+  notes: 'Before this branch the climate stage refused any negative value and so lost CI14 for NOx and NO2. The
+    first corrected files (commit 3c8cfd42, kept on the server as stages_cordon_3c8cfd42) held float residues of
+    up to 5e-5 g on 5-7 links of most columns (found by the results page #842); totals are identical.'
 - metric: cordon starts, within-link legs and the cold excess beyond 2 km (sizing for ADR-0209 B5 step 2)
   reference: 'none -- structure counts of the archive; HBEFA 5.1 trip-length ratios (+10 °C, vehicle-category
     average) for the sizing'
