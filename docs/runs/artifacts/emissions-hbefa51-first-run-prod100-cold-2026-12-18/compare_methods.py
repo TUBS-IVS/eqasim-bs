@@ -97,7 +97,7 @@ def main() -> None:
         cs = (e.get("cordon_cold_share_of_heavy_truck_total") or {}).get(METHODS[0])
         print(f"{p:14s} {e['unit_total']:18s} {t0:14.1f} {t1:14.1f} {(d or 0) * 100:6.1f}% "
               f"{e['per_vehicle_km'][METHODS[0]]:9.4f} {e['per_vehicle_km'][METHODS[1]]:9.4f} "
-              f"{e['after_24h_share'][METHODS[0]] * 100:5.2f}% "
+              f"{(e['after_24h_share'][METHODS[0]] or 0.0) * 100:5.2f}% "
               f"{(hgv / t0 * 100 if hgv and t0 else 0):8.1f}% {(cs or 0) * 100:9.1f}%")
     print(json.dumps({k: v for k, v in result.items() if k not in ("pollutants", "hbefa_tables")}, indent=2))
 
