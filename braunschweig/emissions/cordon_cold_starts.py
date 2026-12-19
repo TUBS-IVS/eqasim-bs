@@ -368,22 +368,32 @@ def compute_subtraction(departures: Iterable[CordonDeparture], routes: Mapping[t
 
         route = routes.get((departure.person, departure.departure_time_text, departure.start_link))
         if route is None:
-            # MATSim's leg distance counts the links after the start link and the end link; the tool counts the
-            # links left (start link, not the end link). Without the route the link of part 2 is unknown: it is
-            # put on the start link and counted.
             counts["missing_routes"] += 1
+        else:
+            links = route.link_ids
+            ends_match = bool(links) and links[0] == departure.start_link and links[-1] == departure.end_link
+            # output_legs writes the distance cut to whole metres (measured: at most 0.99997 m below the route's);
+            # the route's own link sum must match too.
+            length_matches = (
+                abs(route.distance_meters - departure.leg_distance_meters) <= ROUTE_LENGTH_TOLERANCE_METERS
+                and abs(sum(length(link) for link in links[1:]) - route.distance_meters) <= ROUTE_LENGTH_TOLERANCE_METERS)
+            counts["route_end_mismatches"] += not ends_match
+            counts["route_length_mismatches"] += ends_match and not length_matches
+            if not (ends_match and length_matches):
+                route = None
+        if route is None:
+            # MATSim's leg distance counts the links after the start link and the end link; the tool counts the
+            # links left (start link, not the end link). Without a route that belongs to the leg the link of
+            # part 2 is unknown: it is put on the start link, at the departure, and counted.
             left_meters = start_length + departure.leg_distance_meters - length(departure.end_link)
             if left_meters / 1000.0 > SECOND_PART_THRESHOLD_METERS / 1000.0:
                 counts["missing_route_second_parts_on_start_link"] += 1
                 counts["with_second_part"] += 1
+                if departure.departure_seconds >= day_end_seconds:
+                    counts["second_part_after_day_end"] += 1
                 add(type_id, departure.group, departure.start_link, departure.departure_seconds,
                     type_factors["part_2"])
             continue
-        links = route.link_ids
-        if not links or links[0] != departure.start_link or links[-1] != departure.end_link:
-            counts["route_end_mismatches"] += 1
-        if abs(sum(length(link) for link in links[1:]) - route.distance_meters) > ROUTE_LENGTH_TOLERANCE_METERS:
-            counts["route_length_mismatches"] += 1
         accumulated = 0.0
         # The contrib compares accumulated / 1000 > 1.0 (ColdEmissionHandler); the same arithmetic here.
         for position, link in enumerate(links[:-1]):

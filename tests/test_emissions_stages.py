@@ -312,8 +312,8 @@ def test_the_cordon_subtraction_follows_the_contrib_on_long_and_late_routes():
     def departure(vehicle, seconds, start="s", end="e", distance=1300.0):
         return cordon.CordonDeparture(cordon.GROUP_CAR, vehicle, vehicle, str(seconds), seconds, start, end, distance)
 
-    departures = [departure("v1", 1000.0), departure("v2", 86000.0, start="a"), departure("v3", 90000.0),
-                  departure("vp", 10.0)]
+    departures = [departure("v1", 1000.0, distance=700.0), departure("v2", 86000.0, start="a", distance=700.0),
+                  departure("v3", 90000.0, distance=100.0), departure("vp", 10.0)]
     routes = {("v1", "1000.0", "s"): cordon.Route(("s", "a", "e"), 700.0, 70.0),
               # a 600 -> b 1200 m: crossing at 86000 + 1000 x (1200 - 600) / 700 s, after 24:00.
               ("v2", "86000.0", "a"): cordon.Route(("a", "b", "e"), 700.0, 1000.0),
@@ -330,6 +330,10 @@ def test_the_cordon_subtraction_follows_the_contrib_on_long_and_late_routes():
     assert counts["first_part_after_day_end"] == 1 and counts["excluded_type_departures"] == 1
     with pytest.raises(ValueError, match="no link route"):
         cordon.compute_subtraction(departures, {}, lengths, vehicle_types, entries, factors, 0.5)
+    # A route that does not belong to its leg (leg 1 km longer than the route) is counted, never trusted silently.
+    stray = [departure("v1", 1000.0, distance=1700.0)]
+    with pytest.raises(ValueError, match="do not belong to these legs"):
+        cordon.compute_subtraction(stray, routes, lengths, vehicle_types, entries, factors, 0.5)
 
 
 def test_a_fleet_type_below_the_detailed_table_stops_the_chain_before_the_tool(tmp_path, fake_tool):

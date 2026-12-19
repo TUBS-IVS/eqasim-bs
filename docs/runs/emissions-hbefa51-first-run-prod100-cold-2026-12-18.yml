@@ -11,7 +11,10 @@ repository:
     5e8fd229 stage code, tables with category-average rows): both methods finished. Cordon correction
     (2026-12-19, commit 3c8cfd42): braunschweig.emissions.summary rerun on the v2 outputs of both methods with
     cordon_summary_driver.py (inputs and events stages not rerun; their results rebuilt from their reports),
-    once with the correction off to prove byte-identity. All outputs stay on the run server under
+    once with the correction off to prove byte-identity. The outside review afterwards (commit after 628cc531)
+    made a route count only when it also matches the leg distance of output_legs; on this archive all 94,365
+    cordon routes match (largest difference 0.99997 m, output_legs cuts to whole metres), so the corrected
+    numbers below are unchanged by it and were not recomputed. All outputs stay on the run server under
     ~/felix_emissions/run_prod100_cold_hbefa51_v2/ (licensed tables there deleted after the run).'
 configuration:
   notes: 'Archive prod100_cold_20261205 (output_bs_100pct_allfeat_popsim/matsim_output, 100 % sample,
