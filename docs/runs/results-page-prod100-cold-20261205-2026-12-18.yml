@@ -1,15 +1,17 @@
 id: results-page-prod100-cold-20261205-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: af494745
+  commit: 2bbb8ead
   branch: feature/i842-results-page
-  notes: 'Builder = commit af494745 (results page v2 after the end review and two fix rounds: twelve pages, ADR-0273 D9
-    to D13), fetched from a git bundle and
-    checked out cleanly in a clone on the run server (felix:~/felix_emissions/i842-results-page/repo; git status
-    clean); PROVENANCE.txt of the output names this commit without a -dirty mark. The commit after it changes run
-    manifests only, not the builder. The archive, the stage directory and the MiD rerun were only read; the output
-    was written to felix:~/felix_emissions/i842-results-page/results_page_v2 and copied to the owner''s machine. The
-    v1 builds (0083c0ab, 0a1a92d8) and the v2 builds from 95c9d792 and aa1121ab (before the review fixes) are superseded.'
+  notes: 'Builder = commit 2bbb8ead (results page v2 after the end review, two fix rounds, the outside review by
+    Gemini and the TU KI-Toolbox with its fixes and their re-review, origin/main merged in; twelve pages, ADR-0273 D9
+    to D13), fetched from a git bundle and checked out cleanly in a clone on the run server
+    (felix:~/felix_emissions/i842-results-page/repo; git status clean before and after); PROVENANCE.txt of the output
+    names this commit without a -dirty mark. Later commits change run manifests only, not the builder. The archive,
+    the stage directories and the MiD rerun were only read; the output was written to
+    felix:~/felix_emissions/i842-results-page/results_page_v2_climate and copied to the owner''s machine. The v1
+    builds (0083c0ab, 0a1a92d8) and the v2 builds from 95c9d792, aa1121ab and af494745 (the last one without the
+    climate stage, folder results_page_v2) are superseded.'
 configuration:
   notes: 'All display settings at the committed braunschweig/analysis/atlas/views.yml and design/tokens.json of that
     commit. Inputs: indicator stage directory felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
@@ -18,11 +20,13 @@ configuration:
     24b12219..., the one the stage read, checked by the builder); run.json of the run folder; VG250 and land use of
     the shared data folder (sha256 in PROVENANCE.txt); count manifest bast-count-comparison-prod100-2026-12-08; video
     of run renderer-morning-prod100-cold-20261205-2026-12-18 with its 07:30 still as poster; the MiD rerun of run
-    mid-validation-rerun-prod100-cold-20261205-2026-12-18 (commute mode against MiD P12_1). No climate stage: the
-    second emission run of the emissions lane (v2) was not finished at build time, so the climate page shows the
-    residents'' fleet and the emission block as pending; the climate stage itself was run and checked on the first
-    emission output (run climate-stopandgo-prod100-cold-20261205-2026-12-18) and the page was built with it on a
-    working tree before this build (the climate block rendered without error in German and English).'
+    mid-validation-rerun-prod100-cold-20261205-2026-12-18 (commute mode against MiD P12_1); the climate stage of run
+    climate-stopandgo-v2-prod100-cold-20261205-2026-12-19 on the final emission output (method StopAndGoFraction of
+    the emissions lane''s second HBEFA 5.1 run on this archive, run manifest
+    emissions-hbefa51-first-run-prod100-cold-2026-12-18 on the emissions branch, not on this branch) with that run''s
+    emissions_summary_report.json (sha256 9b892b98a96796f2a39505991a3b30e9c8d021d21b946a51d796d07708a96a2e). NOx and
+    NO2 are not in the climate stage (its guard refuses the tiny negative cold-start values; the emissions lane
+    changes it first): the page names them as not yet reported.'
 sampling:
   rate: 1.0
   scope: 'The whole archive as the indicator stage and the analysis suite summarised it; 116 of 123 municipalities
@@ -37,12 +41,13 @@ classification:
 - smoke
 status:
   execution: completed
-  notes: 'Build on 2026-12-18 (PROVENANCE.txt built 2026-12-18T22:57:32+00:00): 3.2 MB page and data plus 29.7 MB
+  notes: 'Build on 2026-12-19 (PROVENANCE.txt built 2026-12-19T15:27:06+00:00): 3.3 MB page and data plus 29.7 MB
     video, 12 pages. Opened locally from the folder with headless Chrome (file://): every page renders in German and
     English without a script error (screenshots of all 12 pages in both languages; the long modeller pages also at
     full height). The build log states the exclusions per map and the ledger''s recomputations ([atlas] lines).
-    Test gate on af494745 on the server: scripts/run_tests.py with tests/test_atlas.py, test_indicators.py,
-    test_analysis_spatial.py and the four test_documentation_* files, 144 passed, clean tree.'
+    Test gate on 2bbb8ead on the server, run by the same script just before the build: scripts/run_tests.py with
+    tests/test_atlas.py, test_indicators.py, test_analysis_spatial.py and the four test_documentation_* files, 146
+    passed, clean tree; documentation check after the build 711 OK, 369 WARN, 0 FAIL.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); page checked in Chrome on Windows.'
 validation:
 - metric: what the page shows against its sources (consistency, not validation)
@@ -54,11 +59,15 @@ validation:
     counts 17 comparisons with reference data (those 15 plus BASt, independent, and the cordon, calibration target)
     and lists the model-only item beside them; the cordon block shows 15,334 in-commuter entries at 47 road gates and
     counts the 53,210 entries at real origins and 86 at rail stations apart (68,630 in all); commuter_validation.csv
-    has no workplace_visitors column, so its n are the agents. Model output of a run not accepted as the status quo; no value on
-    the page is a validation of the model.'
-  artifact: 'felix:~/felix_emissions/i842-results-page/results_page_v2/data/package.js (sha256
-    49e8e4b0fd4f62057b347bce5cf9a940e34c2d309e7292767f2adea1925a8411), PROVENANCE.txt (sha256
-    2a75ebafae899a7fa55c40025a9368340c8b85e9033d688b90792fec0e794125)'
+    has no workplace_visitors column, so its n are the agents; the climate page shows the values of its climate run
+    (CI01 7,122 t CO2 per working day on the whole network, CI14 5,696 t inside the municipalities up to 24:00, CI03
+    5.5 kg per resident, CI04 222 g and CI06 3.30 MJ per vehicle-km, CI15 29,438 MWh; PM2.5 exhaust 231 kg, PM2.5
+    wear 543 kg, PM10 wear 1,753 kg), names NOx as not yet reported and carries the note on false cold starts at the
+    area border. Model output of a run not accepted as the status quo; no value on the page is a validation of the
+    model.'
+  artifact: 'felix:~/felix_emissions/i842-results-page/results_page_v2_climate/data/package.js (sha256
+    8d4e37586f6e52b66425fd1530ed335861491f27c78e7e24b310d8c93163c79f), PROVENANCE.txt (sha256
+    0859f2ca28956d03a43091c0d1ad1f9d355a44bb998635c3201f1cdb611e0e7c)'
 - metric: definitions ledger (residents, stuck and the SimWrapper car share recomputed by the builder; the other car
     shares read in the code, the termination indicator also recounted from the events)
   reference: none
@@ -77,7 +86,7 @@ validation:
     legs by routing mode, all agents, five modes: eqasim ModeShareTracker; recounted from the final events:
     5,878,334 car-routed of 9,333,089 departures of the five modes = 63.0 %), MiD rerun 53.35 % (all agents but
     freight, without outside).'
-  artifact: 'build log felix:~/felix_emissions/i842-results-page/build_v2.log; trace scripts ledger_trace.py and
+  artifact: 'build log felix:~/felix_emissions/i842-results-page/build_v2_climate.log (script build_climate.sh); trace scripts ledger_trace.py and
     count_departures.sh with their outputs in felix:~/felix_emissions/i842-results-page (read-only on the archive)'
 features:
 - results_page
@@ -85,8 +94,9 @@ issues:
 - '#842'
 decisions:
 - ADR-0273
-notes: 'The page folder is not committed (run output). Rebuild with the command under source; add --climate-dir,
-  --climate-manifest and --emissions-report once a climate stage on the final emission output exists.'
+notes: 'The page folder is not committed (run output). Rebuild with the command under source. When NOx enters the
+  climate stage (or the cordon cold-start correction changes the emissions), a new climate run with its own manifest
+  and a rebuild follow.'
 source: 'python -m braunschweig.analysis.atlas build --run-id prod100_cold_20261205 --indicator-manifest
   indicators-mb18-prod100-cold-20261205-2026-12-18 --count-manifest bast-count-comparison-prod100-2026-12-08
   --indicators-dir ~/felix_emissions/i842-results-page/indicators_mb18/stage --archive-dir
@@ -95,4 +105,8 @@ source: 'python -m braunschweig.analysis.atlas build --run-id prod100_cold_20261
   --landuse ~/eqasim-bs/eqasim-data/data/braunschweig/preprocessed/landuse.parquet --video
   ../media/bs_morning_blue.mp4 --video-poster ../media/bs_morning_blue_0730.png --video-manifest
   renderer-morning-prod100-cold-20261205-2026-12-18 --mid-rerun-dir ~/felix_emissions/i842-results-page/mid_rerun
-  --mid-rerun-manifest mid-validation-rerun-prod100-cold-20261205-2026-12-18 --out ../results_page_v2'
+  --mid-rerun-manifest mid-validation-rerun-prod100-cold-20261205-2026-12-18 --climate-dir
+  ~/felix_emissions/i842-results-page/climate_sgf_v2/stage --climate-manifest
+  climate-stopandgo-v2-prod100-cold-20261205-2026-12-19 --emissions-report
+  ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages/braunschweig.emissions.summary/emissions_summary_report.json
+  --out ../results_page_v2_climate (in felix:~/felix_emissions/i842-results-page/repo; script ../build_climate.sh)'
