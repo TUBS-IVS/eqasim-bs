@@ -694,6 +694,12 @@ def test_the_evaluation_view_defaults_equal_the_stage_defaults():
     assert view.config(ck.KEY_CONTROL_TIERS) == ck.DEFAULT_CONTROL_TIERS
     assert view.config(ck.KEY_CONTROLS_SOURCE) == ck.DEFAULT_CONTROLS_SOURCE
     assert view.config(ck.KEY_STUDENT_EDUCATION_ROLE_SPLIT) == ck.DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT
+    assert view.config(ck.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT) == ck.DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT
+    assert (view.config(ck.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES)
+            == ck.DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES)
+    # A run config with the own-work control on but without the two split keys resolves its entries.
+    on = view.with_values(**{ck.KEY_OWN_WORK_BY_STATUS_CONTROL: "on"})
+    assert "own_work_by_status" in [e.name for e in script.active_kreis_entries(on, "mid")]
 
 
 def test_a_group_with_nan_age_bounds_is_computed_once_for_repeated_margins(monkeypatch):

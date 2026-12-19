@@ -1,0 +1,54 @@
+dataset: own_work_weekday_loss_factors
+title: Weekday factors of the full-time and part-time own-workplace targets (#419 rule b)
+provider: measured in-repo with scripts/measure_own_work_target_transitions.py (factors sub-command) on the archived 100 % resident run prod-split-off (production state of eqasim-bs 9889a283 with both weekday-split switches off; model output) and the SrV 2023 delivery (observation)
+vintage: archive prod-split-off, eqasim-bs 9889a283aa375c05d899e2bf1704c64e29460db8, random_seed 1234 (named in the CSV header); measured 2026-12-19
+geography: One row per split employment status; region-wide factors applied to every Kreis.
+crs: null
+roles:
+- reference_table
+used_by:
+- data.census.filtered
+acquisition:
+  method: committed
+  source: |
+    Written by `scripts/measure_own_work_target_transitions.py factors` from the srv output (SrV 2023,
+    Tue-Thu, present employed 14+, school-corrected) and the model output of the prod-split-off archive (residents
+    14+ by employment group, assigned diary to finished day before portal clipping). Columns: the
+    two factors and every input (SrV share, replacement loss of Tue-Thu own visits, diary own share
+    Mon-Fri and Mon/Fri only).
+  script: scripts/measure_own_work_target_transitions.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors.csv
+  committed: true
+  local_only: false
+  notes: |
+    The path is ignored by the catch-all eqasim-data/* rule, so the file is committed with
+    git add -f; the .gitignore comment block lists it.
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: the file is committed with the checkout.
+    tests/test_own_work_by_status_control.py loads the committed table and checks that a missing
+    status, a missing value or a factor outside the fixed range raises
+    (employment_level.OWN_WORK_WEEKDAY_FACTOR_RANGE).
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: derived; aggregate shares of a synthetic population and of SrV 2023 regional rates, no person-level data
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Only aggregates that passed the household support rule of the archive audit left the server.
+limitations: |
+  Calibrated, not validated: the factors set the finished-day share against the SrV value it is
+  compared with. Measured on a production-state run with both weekday-split switches off (run
+  manifest own419-remeasure-prod-split-off-100pct-2026-12-18); the first values, from test state F, were replaced on 2026-12-19 (ADR-0272).
+  Re-measure on such a run after a change to commute distances, the home-office rule or the own-work
+  targets; the measurement script refuses a run solved with the split.
+  ASSUMPTION: Mon/Fri diaries keep the measured level (no regional Mon/Fri reference).
+notes: |
+  Read by the PopulationSim stage while braunschweig.population.popsim.own_work_weekday_loss_split is on
+  (braunschweig/popsim/stage/config_keys.py). Decision: ADR-0272; method: Feature Registry
+  participation_universe_controls; runs: docs/runs/own419-rule-b-100pct-2026-12-18.yml.
