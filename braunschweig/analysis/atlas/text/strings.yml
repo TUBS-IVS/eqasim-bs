@@ -659,8 +659,11 @@
 "pro.cls.ok": {de: "keine Lücke"}
 "pro.cls.gap": {de: "Lücke"}
 "pro.cls.within_noise": {de: "im Rauschen"}
+"pro.cls.no_reference": {de: "keine nutzbare Referenz"}
+"pro.cls.no_model": {de: "keine Modellpersonen"}
 "pro.source.srv": {de: "SrV"}
 "pro.source.proxy_rs7_72": {de: "SrV-Ersatz (Raumtyp 72)"}
+"pro.source.none": {de: "keine Referenzzeile"}
 "pro.vb.weighted_tvd": {de: "gewichtete Variationsdistanz der Ziele (TVD)"}
 "pro.vb.band_emd": {de: "EMD der Entfernungsbänder"}
 "pro.vb.intra_cell_share_model": {de: "Anteil innerhalb der Zelle, Modell"}

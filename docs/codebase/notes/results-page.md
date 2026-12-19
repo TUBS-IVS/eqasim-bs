@@ -61,7 +61,12 @@ person, subpopulation, isOutside) for the definitions ledger.
   builder recomputes it (`pro.residents_ledger`, `stuck_ledger`, the SimWrapper row of `car_share_ledger`: the build
   stops when it no longer holds) or it was read in the code on a stated date ("checked" field). A new row needs one of
   the two, never an unmarked claim. Hand checks of one run (bytecode, event recounts) go into `views.yml
-  ledger_evidence` with their run manifest and are shown only for that run.
+  ledger_evidence` with their run manifest and are shown only for that run. A row whose source file is missing
+  carries no "checked" mark (nothing was checked).
+- **Outward counts are at full-population scale.** Every person, trip or entry count an outward page shows is the
+  sampled count times 1 / sample size (`scale` in `build`); a modeller page names the scale of each count it shows.
+- **Every shown value is in a CSV.** `data/compare.csv` is a long table (`comparison, role, key, field, value`):
+  one row per value of the comparisons page, table rows by their identity, summaries with an empty key.
 - **The resident defect is named under every affected figure** (`residentsNote` in the script, the count in the
   package settings) until the indicator stage's resident set is corrected (ADR-0273 D11).
 - **Optional inputs never fill in silently.** Without a climate stage the emission block says pending; without the

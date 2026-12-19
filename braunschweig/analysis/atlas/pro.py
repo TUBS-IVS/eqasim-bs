@@ -199,7 +199,8 @@ def car_share_ledger(archive: Path, stage, modestats: pd.DataFrame, termination:
                              f"({expected:.3f}): the ledger's definition no longer holds")
         rows.append({"key": "pro.ledger.simwrapper", "value": round(value, 1), "state": "ok", "checked": "build"})
     else:
-        rows.append({"key": "pro.ledger.simwrapper", "value": None, "state": "missing", "checked": "build"})
+        # nothing to check without the file: no "recomputed by the build" beside "not present"
+        rows.append({"key": "pro.ledger.simwrapper", "value": None, "state": "missing", "checked": None})
     rows.append({"key": "pro.ledger.termination",
                  "value": round(float(termination["indicator:mode_share:car"].iloc[-1]) * 100, 1), "state": "ok",
                  "checked": "events" if evidence and "termination_events" in evidence["checks"] else "code"})
@@ -207,7 +208,7 @@ def car_share_ledger(archive: Path, stage, modestats: pd.DataFrame, termination:
         rows.append({"key": "pro.ledger.mid_rerun", "value": round(float(mid_rerun["mode_share_pct"]["car"]), 1),
                      "state": "ok", "checked": "code"})
     else:
-        rows.append({"key": "pro.ledger.mid_rerun", "value": None, "state": "missing", "checked": "code"})
+        rows.append({"key": "pro.ledger.mid_rerun", "value": None, "state": "missing", "checked": None})
     return rows
 
 

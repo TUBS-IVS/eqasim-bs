@@ -171,8 +171,8 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
 
     built = {
         "region": _outward.region_page(stage, views, layer, scale, media, residents),
-        "travel": _outward.travel_page(stage, views, layer, run_config["teleported_kmh"]),
-        "groups": _outward.groups_page(stage, views),
+        "travel": _outward.travel_page(stage, views, layer, run_config["teleported_kmh"], scale=scale),
+        "groups": _outward.groups_page(stage, views, scale=scale),
         "car": _outward.car_page(stage, views, layer),
         "day": _outward.day_page(stage, views),
         "network": _outward.network_page(stage, views, links, projector, sample_size, day_end),
@@ -324,7 +324,7 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
         "pro.independence.": sorted({row["independence"] for row in items["population"]["rows"]}),
         "pro.entry.": sorted(pages["counts"]["cordon"]["entry_kinds"]),
         "pro.status.": sorted(k for k, v in pages["counts"]["health"]["coverage_by_status"].items() if v),
-        "pro.ledger.checked_": sorted({r["checked"] for r in pages["run"]["ledger"]["car"]}),
+        "pro.ledger.checked_": sorted({r["checked"] for r in pages["run"]["ledger"]["car"] if r["checked"]}),
         "pro.ledger.evidence_": sorted(_views.LEDGER_CHECKS),
         "tech.": sorted({r["technology"] for r in emissions.get("by_technology", [])}),
         "common.flag_": ["none", "low", "missing"],

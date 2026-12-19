@@ -179,12 +179,13 @@ def region_page(stage, views, gemeinden, scale, video, residents_ledger=None) ->
     return page, table
 
 
-def per_mode_figures(stage, views, teleported: dict, gemeinde_ids: list) -> dict:
+def per_mode_figures(stage, views, teleported: dict, gemeinde_ids: list, scale: float) -> dict:
     """MB13 (mean trip distance by main mode) and MB14 (mean speed by leg mode) of the shown modes, for the
     study area, every settlement type and the reliable municipality cells, rounded once.
 
     Trips of another main mode (outside, truck, other) are not in the table: their number (the MB13
-    denominators) is returned and logged. ``teleported`` (``{mode: km/h}`` from the run's config) marks the
+    denominators, sampled trips, times ``scale`` = 1 / sample size: full-population scale like every outward
+    count) is returned and logged. ``teleported`` (``{mode: km/h}`` from the run's config) marks the
     modes the simulation moves at a fixed speed: their MB14 is that speed, not a result of the traffic."""
     modes, known = list(views["modes"]), set(views["modes"]) | {"outside", "truck", "other"}
     figures, low_all = {}, set()
@@ -219,8 +220,8 @@ def per_mode_figures(stage, views, teleported: dict, gemeinde_ids: list) -> dict
     study = stage.long[(stage.long["indicator_id"] == "MB13") & (stage.long["zone_system"] == "study_area")
                        & (stage.long["zone_id"] == "study_area") & (stage.long["group_dimension"] == "all")]
     other = study[~study["qualifier"].isin(modes)]
-    other_trips = int(other["denominator"].fillna(0).sum())
-    shown_trips = int(study[study["qualifier"].isin(modes)]["denominator"].fillna(0).sum())
+    other_trips = round(float(other["denominator"].fillna(0).sum()) * scale)
+    shown_trips = round(float(study[study["qualifier"].isin(modes)]["denominator"].fillna(0).sum()) * scale)
     LOGGER.info("[atlas] MB13/MB14 per mode: %d trips of the shown modes, %d trips of other main modes (%s) not in "
                 "the table", shown_trips, other_trips, ", ".join(sorted(other["qualifier"])))
     speed_decimals = views["decimals"]["MB14"]
@@ -241,7 +242,7 @@ def eu_su1(stage, views) -> list:
             for name in views["eu_su1_classes"]]
 
 
-def travel_page(stage, views, gemeinden, teleported: dict | None = None) -> tuple:
+def travel_page(stage, views, gemeinden, teleported: dict | None = None, *, scale: float) -> tuple:
     modes, bound, percent = views["modes"], views["other_mode_bound_pp"], views["decimals"]["percent"]
     ids = [g["id"] for g in gemeinden]
     shares, no_value = {}, {}
@@ -268,7 +269,7 @@ def travel_page(stage, views, gemeinden, teleported: dict | None = None) -> tupl
             "decimals": decimals,
         }
     present_rs7 = sorted(shares["MB03"]["rs7"])
-    per_mode = per_mode_figures(stage, views, teleported or {}, ids)
+    per_mode = per_mode_figures(stage, views, teleported or {}, ids, scale)
     page = {"id": "travel", "register": "outward", "headline": stats["MB01"]["study_area"],
             "modes": modes, "rs7": present_rs7, "shares": shares, "stats": stats, "per_mode": per_mode,
             "eu_su1": eu_su1(stage, views),
@@ -304,11 +305,12 @@ def _group_rows(stage, indicator_id: str, qualifier: str, dimension: str) -> pd.
                 & (long["group_dimension"] == dimension)]
 
 
-def groups_page(stage, views) -> tuple:
+def groups_page(stage, views, *, scale: float) -> tuple:
     """Study-area cells of the long table by person group: MB03 mode shares and the per-resident figures of
     ``views.yml groups.figures`` per group value, rounded once. A group value the stage holds but views.yml does
     not list, or a listed value without a row, stops the build; a ``low_sample`` cell is shown without a value
-    and counted (and logged)."""
+    and counted (and logged). The persons per group (``n_persons_sample`` of the MB03 cell, sampled persons) are
+    shown times ``scale`` = 1 / sample size, at full-population scale like every outward count."""
     modes, bound, percent = views["modes"], views["other_mode_bound_pp"], views["decimals"]["percent"]
     figures = list(views["groups"]["figures"])
     decimals = {f: views["decimals"].get(f, percent) for f in figures}
@@ -335,7 +337,7 @@ def groups_page(stage, views) -> tuple:
                 raise ValueError(f"MB03 group {dimension}={value}: unknown qualifiers {unknown}")
             low = bool(share_rows["low_sample"].any())
             persons = share_rows["n_persons_sample"].max()
-            cell["persons"] = None if pd.isna(persons) else int(persons)
+            cell["persons"] = None if pd.isna(persons) else round(float(persons) * scale)
             if low:
                 cell["low"] = True
                 low_cells += 1

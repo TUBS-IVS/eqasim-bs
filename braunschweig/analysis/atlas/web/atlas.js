@@ -1040,11 +1040,16 @@
     var tableRows = [{ cells: [t('common.whole_area')].concat(page.figures.map(function (k) {
       return num(page.whole.figures[k], page.decimals[k]); })).concat(['']) }];
     dim.values.forEach(function (c) {
-      tableRows.push({ cls: c.value === st.sel ? 'hot' : null, cells: [t('grp.' + dim.id + '.' + c.value)].concat(page.figures.map(function (k) {
+      tableRows.push({ cells: [t('grp.' + dim.id + '.' + c.value)].concat(page.figures.map(function (k) {
         return c.low ? '\u2013' : num(c.figures[k], page.decimals[k]); })).concat([c.persons === null ? '\u2013' : num(c.persons, 0)]) });
     });
     var numeric = [false].concat(page.figures.map(function () { return true; })).concat([true]);
-    paper.appendChild(table(head, tableRows, { numeric: numeric }));
+    var groupTable = table(head, tableRows, { numeric: numeric });
+    paper.appendChild(groupTable);
+    // table rows in the order of tableRows: the whole area first, then one per group value
+    var tableNodes = {};
+    var trs = groupTable.querySelectorAll('tbody tr');
+    dim.values.forEach(function (c, i) { tableNodes[c.value] = trs[i + 1]; });
     paper.appendChild(el('div', { class: 'caption', text: t('groups.caption_' + dim.id) + ' ' + t('groups.caption') +
       (page.low_cells ? ' ' + tf('groups.low', { n: page.low_cells }) : '') }));
     append(paper, residentsNote());
@@ -1093,6 +1098,7 @@
         marks[id].classList.toggle('hot', id === st.sel);
         marks[id].classList.toggle('dim', !!st.sel && id !== st.sel);
       });
+      Object.keys(tableNodes).forEach(function (id) { tableNodes[id].classList.toggle('hot', id === st.sel); });
     }
     update();
   }
@@ -1320,7 +1326,7 @@
       evidenceText('stuck_bytecode') }));
     ledger.appendChild(table([t('pro.common.definition'), t('pro.common.car_share')], led.car.map(function (row) {
       return { cls: row.state === 'defect_scope' ? 'defect' : null,
-        cells: [t(row.key) + ' \u00b7 ' + tf('pro.ledger.checked_' + row.checked, { manifest: ev ? ev.manifest : '' }),
+        cells: [t(row.key) + (row.checked === null ? '' : ' \u00b7 ' + tf('pro.ledger.checked_' + row.checked, { manifest: ev ? ev.manifest : '' })),
           row.value === null ? t('pro.ledger.missing') : pct(row.value, 1)] }; }), { numeric: [false, true] }));
     ledger.appendChild(el('div', { class: 'caption', text: t('pro.ledger.car_caption') }));
     grid.appendChild(ledger);

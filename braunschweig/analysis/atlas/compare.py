@@ -57,6 +57,10 @@ def _num(value, decimals: int):
     return None if value is None or pd.isna(value) else round(float(value), decimals)
 
 
+def _count(value):
+    return None if value is None or pd.isna(value) else int(value)
+
+
 def plan_rows(analysis: Path) -> list:
     headline = _csv(analysis / "plan_structure_vs_srv" / "headline.csv")
     headline = headline[(headline["segment"] == "all") & headline["metric"].isin(PLAN_METRICS)]
@@ -157,15 +161,18 @@ def srv_commute(analysis: Path) -> dict:
     decisions = json.loads((folder / "decisions.json").read_text(encoding="utf-8"))
     provenance = json.loads((folder / "provenance.json").read_text(encoding="utf-8"))
     parameters = provenance.get("parameters", {})
-    rows = [{"kreis": r.code, "emd": round(float(r.emd), 3), "noise_floor": round(float(r.noise_floor), 3),
-             "classification": str(r.classification), "source": str(r.source), "n_reference": int(r.n_reference_persons)}
+    # a cell without a usable reference (classification no_reference / no_model, source none) carries no EMD and
+    # no noise floor: shown as a dash, never as a number
+    rows = [{"kreis": r.code, "emd": _num(r.emd, 3), "noise_floor": _num(r.noise_floor, 3),
+             "classification": str(r.classification), "source": str(r.source),
+             "n_reference": _count(r.n_reference_persons)}
             for r in districts.itertuples()]
     region = frame[frame["code"].isin(REGION_CODES)]
     whole = None
     if len(region) == 1:
         r = region.iloc[0]
-        whole = {"emd": round(float(r["emd"]), 3), "noise_floor": round(float(r["noise_floor"]), 3),
-                 "classification": str(r["classification"]), "n_reference": int(r["n_reference_persons"])}
+        whole = {"emd": _num(r["emd"], 3), "noise_floor": _num(r["noise_floor"], 3),
+                 "classification": str(r["classification"]), "n_reference": _count(r["n_reference_persons"])}
     decision = decisions.get("work", {}).get("all", {})
     # district codes zero-filled, the region cell named "region" (the page names it "whole area")
     gaps = ["region" if str(code) in REGION_CODES else _kreis(code) for code in decision.get("gap_codes", [])]
@@ -193,8 +200,8 @@ def education_srv(analysis: Path) -> list:
         if len(region) != 1:
             raise ValueError(f"education_by_kreis_level.csv: level {level} has {len(region)} region rows")
         r = region.iloc[0]
-        rows.append({"level": str(level), "emd": round(float(r["emd"]), 3), "noise_floor": round(float(r["noise_floor"]), 3),
-                     "classification": str(r["classification"]), "n_reference": int(r["n_reference_persons"]),
+        rows.append({"level": str(level), "emd": _num(r["emd"], 3), "noise_floor": _num(r["noise_floor"], 3),
+                     "classification": str(r["classification"]), "n_reference": _count(r["n_reference_persons"]),
                      "district_gaps": int((districts["classification"] == "gap").sum()), "districts": int(len(districts))})
     return rows
 
@@ -347,15 +354,59 @@ def compare_page(archive: Path, views, mid_rerun: dict | None = None, mid_rerun_
             continue
         roles[item["role"]] = roles.get(item["role"], 0) + 1
     page = {"id": "compare", "register": "pro", "groups": groups, "items": items, "roles": roles}
+    return page, pd.DataFrame(page_table(items), columns=CSV_COLUMNS)
+
+
+#: Columns of ``data/compare.csv``: one row per shown value (long format), so every comparison keeps all its values.
+CSV_COLUMNS = ["comparison", "role", "key", "field", "value"]
+#: Item entries that are not values of the comparison (its role and the manifest it came from).
+_NOT_VALUES = ("role", "manifest")
+
+
+def _row_key(row: dict) -> str:
+    """Identity of one table row; composite where one column alone is ambiguous (settlement type x level,
+    source x control)."""
+    if "rs7" in row:
+        return "/".join(str(row[c]) for c in ("rs7", "level") if c in row)
+    if "control" in row:
+        return "/".join(str(row[c]) for c in ("source", "control"))
+    for column in ("kreis", "metric", "level", "mode", "group"):
+        if row.get(column) is not None:
+            return str(row[column])
+    raise ValueError(f"comparison row without an identity column: {sorted(row)}")
+
+
+def _flatten(prefix: str, value, out: list) -> None:
+    if isinstance(value, dict):
+        for name, inner in value.items():
+            _flatten(f"{prefix}.{name}" if prefix else str(name), inner, out)
+    elif isinstance(value, list):
+        for index, inner in enumerate(value):
+            _flatten(f"{prefix}[{index}]", inner, out)
+    else:
+        out.append((prefix, value))
+
+
+def page_table(items: dict) -> list:
+    """Every value the comparisons page holds, as the page holds it (rounded once): table rows by their identity
+    (``key``), the other entries of an item (summaries, region cells, decisions, bands) with an empty key and the
+    path of the entry as ``field``. Nothing shown is left out of the CSV (ADR-0273 D2)."""
     table = []
     for item_id, item in items.items():
-        for row in item.get("rows", []):
-            if isinstance(row, dict):
-                # composite keys where one column alone is ambiguous (settlement type x level, source x control)
-                key = "/".join(str(row[c]) for c in ("rs7", "level") if c in row) if "rs7" in row else \
-                    "/".join(str(row[c]) for c in ("source", "control")) if "control" in row else \
-                    row.get("kreis") or row.get("metric") or row.get("level") or row.get("mode") or row.get("group")
-                table.append({"comparison": item_id, "role": item["role"], "key": key,
-                              "model": row.get("model"), "reference": row.get("reference", row.get("mid_pct")),
-                              "delta": row.get("delta", row.get("delta_pp"))})
-    return page, pd.DataFrame(table, columns=["comparison", "role", "key", "model", "reference", "delta"])
+        for entry, value in item.items():
+            if entry in _NOT_VALUES:
+                continue
+            if isinstance(value, list) and value and all(isinstance(row, dict) for row in value):
+                # a table (the item's rows, or e.g. the VerBindungen metrics): one key per row, the entry name
+                # in front of the field when it is not the item's main table
+                for row in value:
+                    key, cells = _row_key(row), []
+                    _flatten("" if entry == "rows" else entry, row, cells)
+                    table.extend({"comparison": item_id, "role": item["role"], "key": key, "field": field,
+                                  "value": cell} for field, cell in cells)
+            else:
+                cells = []
+                _flatten(entry, value, cells)
+                table.extend({"comparison": item_id, "role": item["role"], "key": "", "field": field, "value": cell}
+                             for field, cell in cells)
+    return table

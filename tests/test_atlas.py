@@ -10,6 +10,7 @@ import copy
 import json
 import logging
 import re
+import shutil
 
 import pandas as pd
 import pytest
@@ -210,8 +211,17 @@ def test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance
     assert "--font-display: 'Barlow'" in (out / "assets" / "atlas.css").read_text(encoding="utf-8")
     assert run["package"]["settings"] == {"proximity_km": 1.0, "residents_excluded": 5}
     # the comparisons CSV keeps rows apart that one column alone would merge (settlement type x level, source x control)
-    compare_rows = pd.read_csv(out / "data" / "compare.csv")
+    compare_rows = pd.read_csv(out / "data" / "compare.csv", dtype={"key": str})
     assert "72/grundschule" in set(compare_rows["key"]) and "PopulationSim/sex" in set(compare_rows["key"])
+    # every value the comparisons page shows is in the CSV, also those outside a rows table (ADR-0273 D2)
+    shown = {(r.comparison, "" if pd.isna(r.key) else r.key, r.field): r.value for r in compare_rows.itertuples()}
+    assert float(shown[("srv_commute", "03101", "emd")]) == 0.035
+    assert float(shown[("srv_commute", "", "region.emd")]) == 0.038
+    assert float(shown[("education_srv", "kindergarten", "noise_floor")]) == 0.02
+    assert float(shown[("departures", "", "emd")]) == 0.0066
+    assert float(shown[("verbindungen", "weighted_tvd", "metrics.value")]) == 0.117
+    assert float(shown[("integerizer", "03101", "mean_abs_error")]) == 16.4
+    assert {c for c, _, _ in shown} == set(run["pages"]["compare"]["items"]) - {"commute_mode"}
     empty = pd.read_csv(out / "data" / "counts_empty_tables.csv")
     assert set(zip(empty["path"], empty["state"])) == {("matsim_output/analysis/general/run_info.csv", "header_only"),
                                                        ("simwrapper", "missing_folder")}
@@ -420,8 +430,8 @@ def test_the_definitions_ledger_recomputes_every_count_it_explains(run, tmp_path
     # each row says whether the build recomputed its definition or it was read in the code
     assert [(r["key"], r["value"], r["state"], r["checked"]) for r in ledger["car"]] == [
         ("pro.ledger.mb03", 52.5, "defect_scope", "code"), ("pro.ledger.modestats", 52.5, "ok", "code"),
-        ("pro.ledger.simwrapper", None, "missing", "build"), ("pro.ledger.termination", 63.0, "ok", "code"),
-        ("pro.ledger.mid_rerun", None, "missing", "code")]
+        ("pro.ledger.simwrapper", None, "missing", None), ("pro.ledger.termination", 63.0, "ok", "code"),
+        ("pro.ledger.mid_rerun", None, "missing", None)]
     # hand checks (event recount, bytecode) are named only for the run they were made on
     assert pages["run"]["evidence"] is None and ledger["sample_size"] == 1.0
     with_evidence = copy.deepcopy(run["views"])
@@ -488,7 +498,40 @@ def test_travel_page_per_mode_figures_mark_fixed_speeds_and_count_other_modes(ru
     stage.long = run["stage"].long.copy()
     stage.long.loc[(stage.long["indicator_id"] == "MB16") & (stage.long["qualifier"] == "other"), "qualifier"] = "ferry"
     with pytest.raises(ValueError, match="MB16"):
-        outward.travel_page(stage, run["views"], run["gemeinden"], {})
+        outward.travel_page(stage, run["views"], run["gemeinden"], {}, scale=1.0)
+
+
+def test_outward_person_and_trip_counts_are_scaled_to_the_full_population(run):
+    # a 10 % run: the persons per group and the trips of the per-mode table are shown times 1 / sample size
+    groups, _ = outward.groups_page(run["stage"], run["views"], scale=10.0)
+    full = run["pages"]["groups"]
+    persons = [(c["value"], c["persons"]) for d in full["dimensions"] for c in d["values"]]
+    assert persons and all(p is not None for _, p in persons)
+    assert [(c["value"], c["persons"]) for d in groups["dimensions"] for c in d["values"]] == \
+        [(value, p * 10) for value, p in persons]
+    travel, _ = outward.travel_page(run["stage"], run["views"], run["gemeinden"], {}, scale=10.0)
+    assert (travel["per_mode"]["other_trips"], travel["per_mode"]["shown_trips"]) == (fx.OUTSIDE_TRIPS * 10, 5000)
+
+
+def test_srv_cells_without_a_usable_reference_are_shown_without_numbers(run, tmp_path):
+    # the analysis writes NaN EMD / noise floor, source none and classification no_reference or no_model for them
+    analysis = tmp_path / "analysis"
+    srv = analysis / "srv_distance_validation"
+    shutil.copytree(run["arguments"]["archive_dir"] / "analysis" / "srv_distance_validation", srv)
+    with (srv / "commute_by_kreis.csv").open("a", encoding="utf-8") as handle:
+        handle.write("03103,all,,,no_reference,none,0\n03102,all,,,no_model,srv,90\n")
+    with (srv / "education_by_kreis_level.csv").open("a", encoding="utf-8") as handle:
+        handle.write("zgb,grundschule,,,no_reference,0\n03101,grundschule,,,no_model,12\n")
+    rows = {r["kreis"]: r for r in compare.srv_commute(analysis)["rows"]}
+    assert rows["03103"] == {"kreis": "03103", "emd": None, "noise_floor": None, "classification": "no_reference",
+                             "source": "none", "n_reference": 0}
+    assert (rows["03102"]["emd"], rows["03102"]["classification"]) == (None, "no_model")
+    level = next(r for r in compare.education_srv(analysis) if r["level"] == "grundschule")
+    assert (level["emd"], level["noise_floor"], level["classification"]) == (None, None, "no_reference")
+    # the page has a text for every classification and source the analysis can write
+    strings = text.load()
+    for key in ("pro.cls.no_reference", "pro.cls.no_model", "pro.source.none"):
+        assert key in strings, key
 
 
 def test_groups_page_rounds_once_counts_low_cells_and_refuses_unlisted_values(run):
@@ -502,7 +545,7 @@ def test_groups_page_rounds_once_counts_low_cells_and_refuses_unlisted_values(ru
     narrow = copy.deepcopy(run["views"])
     narrow["groups"]["dimensions"]["income_quintile"] = ["q1", "q2", "q3", "q4"]
     with pytest.raises(ValueError, match="group income_quintile"):
-        outward.groups_page(run["stage"], narrow)
+        outward.groups_page(run["stage"], narrow, scale=1.0)
 
 
 def test_region_network_and_form_pages_show_the_new_catalogue_values(run):
