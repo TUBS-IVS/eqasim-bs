@@ -1,0 +1,1099 @@
+{
+ "provenance": {
+  "run": "prod-split-off",
+  "revision": "9889a283aa375c05d899e2bf1704c64e29460db8",
+  "seed": 1234,
+  "stages": {
+   "braunschweig.popsim.stage": {
+    "key": "braunschweig.popsim.stage__3c1f8dfdafdb5cb3b920506835a226b0",
+    "digest": "4f8960a0182685f5319b6c954b30ba6b87267b6ea07dbd3e91d6c8e106f74cd3"
+   },
+   "braunschweig.synthesis.commute_day.home_office_donors_stage": {
+    "key": "braunschweig.synthesis.commute_day.home_office_donors_stage__bcd77cb45cd297831cac89c270da39ac",
+    "digest": "04027da9be71f6757680c4f88055153349979f16048276c9a0910bbf112f4c09"
+   },
+   "braunschweig.popsim.enriched_adapter": {
+    "key": "braunschweig.popsim.enriched_adapter__0323530f2e7cfb06b2a459d32fbf0279",
+    "digest": "5675cd47646341d93b39e6c6835ab6bc4c94c0798b6bf99138cfc00d3b2a5447"
+   },
+   "braunschweig.synthesis.day_absence.absence_stage": {
+    "key": "braunschweig.synthesis.day_absence.absence_stage__c6df77b0f1a1e5e6793e0273555b351a",
+    "digest": "34bcef68f0ab3cccafa68d88b9ff97548f73272dc36bc08544dd3d9b1a185759"
+   },
+   "braunschweig.synthesis.commute_day.state_stage": {
+    "key": "braunschweig.synthesis.commute_day.state_stage__39ef65642eab783062599f478ebaf91b",
+    "digest": "227a1ede0ed388309ce6de3eeb44d7b6f27b71994e9d49dfe8a83da8de745697"
+   },
+   "synthesis.population.spatial.primary.candidates": {
+    "key": "synthesis.population.spatial.primary.candidates__8c80599233e8e0117f5d36460cb70979",
+    "digest": "dabc29703caf7fc09dc91acde6f9df20c3eb92b0f7c36c226e9baac93f0de20a"
+   },
+   "braunschweig.synthesis.commute_day.trips_day_stage": {
+    "key": "braunschweig.synthesis.commute_day.trips_day_stage__abdb505c6d97fc647d09e1d34680657d",
+    "digest": "8813d153b6354c5ba9231e3295c5daaf6dfc6317d1afd1c9bd19606aa09f0854"
+   },
+   "braunschweig.synthesis.locations.home_cell": {
+    "key": "braunschweig.synthesis.locations.home_cell__c666c3cc98f53024083a69895bac17d4",
+    "digest": "a4262976639cbfed50655f2d17c8359722f00e7b87a84ac9741c72847a3566a6"
+   },
+   "braunschweig.popsim.trips_stage": {
+    "key": "braunschweig.popsim.trips_stage__409483e9b40d5c32ffad7b352d70b4bb",
+    "digest": "86c2d5a2784ab0f784851dd7f06804f2b024e61b737438a17ceb77032a6b0593"
+   },
+   "braunschweig.synthesis.portal_trips.trips_final": {
+    "key": "braunschweig.synthesis.portal_trips.trips_final__896b4f1d8bfb11c9d264011d1ff0e8f4",
+    "digest": "6ab8be30b377133f08f76c476f54730ddae4adb58e134552c84495352b10c73b"
+   }
+  },
+  "own_work_control": "on",
+  "own_work_weekday_split": {
+   "own_work_weekday_loss_split": false,
+   "own_work_weekday_loss_split_apprentices": false
+  },
+  "day_rule_checks": {
+   "children_with_absent_escorter": 0,
+   "home_unmatched": 0,
+   "home_office_classes": 11,
+   "home_office_classes_met": 11,
+   "protected_shift_home_after": 0,
+   "home_diaries_introducing_shift_at_shift_site": 0
+  }
+ },
+ "rows": [
+  {
+   "universe": "area44_tue_thu",
+   "group": "employed",
+   "shares_all": {
+    "seed_own": 153460,
+    "pre_own": 153454,
+    "pre_business_only": 5098,
+    "absent": 11011,
+    "day_own": 140437,
+    "day_business_only": 4698
+   },
+   "shares_present": {
+    "pre_own": 145500,
+    "pre_business_only": 4762,
+    "day_own": 140437,
+    "day_business_only": 4698,
+    "day_no_trip": 13164
+   },
+   "transitions_from_own": {
+    "kept": 140324,
+    "lost_to_absence": 7954,
+    "replaced_to_own": 107,
+    "replaced_to_business_only": 63,
+    "replaced_to_mobile_no_work": 3673,
+    "replaced_to_no_trip": 1333
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 220846,
+   "n_present": 209835
+  },
+  {
+   "universe": "area44_tue_thu",
+   "group": "full_time",
+   "shares_all": {
+    "seed_own": 105227,
+    "pre_own": 105200,
+    "pre_business_only": 3927,
+    "absent": 7608,
+    "day_own": 95588,
+    "day_business_only": 3609
+   },
+   "shares_present": {
+    "pre_own": 99496,
+    "pre_business_only": 3664,
+    "day_own": 95588,
+    "day_business_only": 3609,
+    "day_no_trip": 9605
+   },
+   "transitions_from_own": {
+    "kept": 95524,
+    "lost_to_absence": 5704,
+    "replaced_to_own": 63,
+    "replaced_to_business_only": 48,
+    "replaced_to_mobile_no_work": 2820,
+    "replaced_to_no_trip": 1041
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 147763,
+   "n_present": 140155
+  },
+  {
+   "universe": "area44_tue_thu",
+   "group": "part_time",
+   "shares_all": {
+    "seed_own": 37510,
+    "pre_own": 37521,
+    "pre_business_only": 899,
+    "absent": 2063,
+    "day_own": 34951,
+    "day_business_only": 840
+   },
+   "shares_present": {
+    "pre_own": 35977,
+    "pre_business_only": 846,
+    "day_own": 34951,
+    "day_business_only": 840,
+    "day_no_trip": 2412
+   },
+   "transitions_from_own": {
+    "kept": 34910,
+    "lost_to_absence": 1544,
+    "replaced_to_own": 37,
+    "replaced_to_business_only": 15,
+    "replaced_to_mobile_no_work": 756,
+    "replaced_to_no_trip": 259
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 51662,
+   "n_present": 49599
+  },
+  {
+   "universe": "area44_tue_thu",
+   "group": "marginal",
+   "shares_all": {
+    "seed_own": 6617,
+    "pre_own": 6624,
+    "pre_business_only": 226,
+    "absent": 754,
+    "day_own": 6126,
+    "day_business_only": 206
+   },
+   "shares_present": {
+    "pre_own": 6204,
+    "pre_business_only": 209,
+    "day_own": 6126,
+    "day_business_only": 206,
+    "day_no_trip": 765
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 12613,
+   "n_present": 11859
+  },
+  {
+   "universe": "area44_tue_thu",
+   "group": "apprentice",
+   "shares_all": {
+    "seed_own": 4106,
+    "pre_own": 4109,
+    "pre_business_only": 46,
+    "absent": 586,
+    "day_own": 3772,
+    "day_business_only": 43
+   },
+   "shares_present": {
+    "pre_own": 3823,
+    "pre_business_only": 43,
+    "day_own": 3772,
+    "day_business_only": 43,
+    "day_no_trip": 382
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": {
+    "gain": 0,
+    "replaced": 0
+   },
+   "n": 8808,
+   "n_present": 8222
+  },
+  {
+   "universe": "area44_mon_fri",
+   "group": "employed",
+   "shares_all": {
+    "seed_own": 244668,
+    "pre_own": 244665,
+    "pre_business_only": 7909,
+    "absent": 17550,
+    "day_own": 224341,
+    "day_business_only": 7308
+   },
+   "shares_present": {
+    "pre_own": 232287,
+    "pre_business_only": 7395,
+    "day_own": 224341,
+    "day_business_only": 7308,
+    "day_no_trip": 21417
+   },
+   "transitions_from_own": {
+    "kept": 224198,
+    "lost_to_absence": 12378,
+    "replaced_to_own": 137,
+    "replaced_to_business_only": 94,
+    "replaced_to_mobile_no_work": 5849,
+    "replaced_to_no_trip": 2009
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 359453,
+   "n_present": 341903
+  },
+  {
+   "universe": "area44_mon_fri",
+   "group": "full_time",
+   "shares_all": {
+    "seed_own": 168187,
+    "pre_own": 168187,
+    "pre_business_only": 6095,
+    "absent": 12042,
+    "day_own": 153301,
+    "day_business_only": 5615
+   },
+   "shares_present": {
+    "pre_own": 159447,
+    "pre_business_only": 5689,
+    "day_own": 153301,
+    "day_business_only": 5615,
+    "day_no_trip": 15428
+   },
+   "transitions_from_own": {
+    "kept": 153216,
+    "lost_to_absence": 8740,
+    "replaced_to_own": 84,
+    "replaced_to_business_only": 74,
+    "replaced_to_mobile_no_work": 4482,
+    "replaced_to_no_trip": 1591
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 242503,
+   "n_present": 230461
+  },
+  {
+   "universe": "area44_mon_fri",
+   "group": "part_time",
+   "shares_all": {
+    "seed_own": 58563,
+    "pre_own": 58545,
+    "pre_business_only": 1376,
+    "absent": 3316,
+    "day_own": 54548,
+    "day_business_only": 1288
+   },
+   "shares_present": {
+    "pre_own": 56126,
+    "pre_business_only": 1298,
+    "day_own": 54548,
+    "day_business_only": 1288,
+    "day_no_trip": 3977
+   },
+   "transitions_from_own": {
+    "kept": 54500,
+    "lost_to_absence": 2419,
+    "replaced_to_own": 44,
+    "replaced_to_business_only": 19,
+    "replaced_to_mobile_no_work": 1199,
+    "replaced_to_no_trip": 364
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 82535,
+   "n_present": 79219
+  },
+  {
+   "universe": "area44_mon_fri",
+   "group": "marginal",
+   "shares_all": {
+    "seed_own": 10699,
+    "pre_own": 10709,
+    "pre_business_only": 346,
+    "absent": 1246,
+    "day_own": 9878,
+    "day_business_only": 319
+   },
+   "shares_present": {
+    "pre_own": 10003,
+    "pre_business_only": 322,
+    "day_own": 9878,
+    "day_business_only": 319,
+    "day_no_trip": 1318
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 20395,
+   "n_present": 19149
+  },
+  {
+   "universe": "area44_mon_fri",
+   "group": "apprentice",
+   "shares_all": {
+    "seed_own": 7219,
+    "pre_own": 7224,
+    "pre_business_only": 92,
+    "absent": 946,
+    "day_own": 6614,
+    "day_business_only": 86
+   },
+   "shares_present": {
+    "pre_own": 6711,
+    "pre_business_only": 86,
+    "day_own": 6614,
+    "day_business_only": 86,
+    "day_no_trip": 694
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": {
+    "gain": 0,
+    "replaced": 0
+   },
+   "n": 14020,
+   "n_present": 13074
+  },
+  {
+   "universe": "area44_mon_fri_without_tue_thu",
+   "group": "employed",
+   "shares_all": {
+    "seed_own": 91208,
+    "pre_own": 91211,
+    "pre_business_only": 2811,
+    "absent": 6539,
+    "day_own": 83904,
+    "day_business_only": 2610
+   },
+   "shares_present": {
+    "pre_own": 86787,
+    "pre_business_only": 2633,
+    "day_own": 83904,
+    "day_business_only": 2610,
+    "day_no_trip": 8253
+   },
+   "transitions_from_own": {
+    "kept": 83874,
+    "lost_to_absence": 4424,
+    "replaced_to_own": 30,
+    "replaced_to_business_only": 31,
+    "replaced_to_mobile_no_work": 2176,
+    "replaced_to_no_trip": 676
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": {
+    "gain": 0,
+    "replaced": 55
+   },
+   "n": 138607,
+   "n_present": 132068
+  },
+  {
+   "universe": "area44_mon_fri_without_tue_thu",
+   "group": "full_time",
+   "shares_all": {
+    "seed_own": 62960,
+    "pre_own": 62987,
+    "pre_business_only": 2168,
+    "absent": 4434,
+    "day_own": 57713,
+    "day_business_only": 2006
+   },
+   "shares_present": {
+    "pre_own": 59951,
+    "pre_business_only": 2025,
+    "day_own": 57713,
+    "day_business_only": 2006,
+    "day_no_trip": 5823
+   },
+   "transitions_from_own": {
+    "kept": 57692,
+    "lost_to_absence": 3036,
+    "replaced_to_own": 21,
+    "replaced_to_business_only": 26,
+    "replaced_to_mobile_no_work": 1662,
+    "replaced_to_no_trip": 550
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": {
+    "gain": 0,
+    "replaced": 46
+   },
+   "n": 94740,
+   "n_present": 90306
+  },
+  {
+   "universe": "area44_mon_fri_without_tue_thu",
+   "group": "part_time",
+   "shares_all": {
+    "seed_own": 21053,
+    "pre_own": 21024,
+    "pre_business_only": 477,
+    "absent": 1253,
+    "day_own": 19597,
+    "day_business_only": 448
+   },
+   "shares_present": {
+    "pre_own": 20149,
+    "pre_business_only": 452,
+    "day_own": 19597,
+    "day_business_only": 448,
+    "day_no_trip": 1565
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 30873,
+   "n_present": 29620
+  },
+  {
+   "universe": "area44_mon_fri_without_tue_thu",
+   "group": "marginal",
+   "shares_all": {
+    "seed_own": 4082,
+    "pre_own": 4085,
+    "pre_business_only": 120,
+    "absent": 492,
+    "day_own": 3752,
+    "day_business_only": 113
+   },
+   "shares_present": {
+    "pre_own": 3799,
+    "pre_business_only": 113,
+    "day_own": 3752,
+    "day_business_only": 113,
+    "day_no_trip": 553
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 7782,
+   "n_present": 7290
+  },
+  {
+   "universe": "area44_mon_fri_without_tue_thu",
+   "group": "apprentice",
+   "shares_all": null,
+   "shares_present": null,
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": {
+    "gain": 0,
+    "replaced": 0
+   },
+   "n": null,
+   "n_present": null
+  },
+  {
+   "universe": "kreise8_tue_thu",
+   "group": "employed",
+   "shares_all": {
+    "seed_own": 220381,
+    "pre_own": 220372,
+    "pre_business_only": 7387,
+    "absent": 15799,
+    "day_own": 201764,
+    "day_business_only": 6848
+   },
+   "shares_present": {
+    "pre_own": 208936,
+    "pre_business_only": 6919,
+    "day_own": 201764,
+    "day_business_only": 6848,
+    "day_no_trip": 19141
+   },
+   "transitions_from_own": {
+    "kept": 201595,
+    "lost_to_absence": 11436,
+    "replaced_to_own": 162,
+    "replaced_to_business_only": 100,
+    "replaced_to_mobile_no_work": 5203,
+    "replaced_to_no_trip": 1876
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 318208,
+   "n_present": 302409
+  },
+  {
+   "universe": "kreise8_tue_thu",
+   "group": "full_time",
+   "shares_all": {
+    "seed_own": 150761,
+    "pre_own": 150726,
+    "pre_business_only": 5691,
+    "absent": 10914,
+    "day_own": 137046,
+    "day_business_only": 5267
+   },
+   "shares_present": {
+    "pre_own": 142540,
+    "pre_business_only": 5321,
+    "day_own": 137046,
+    "day_business_only": 5267,
+    "day_no_trip": 13954
+   },
+   "transitions_from_own": {
+    "kept": 136950,
+    "lost_to_absence": 8186,
+    "replaced_to_own": 95,
+    "replaced_to_business_only": 79,
+    "replaced_to_mobile_no_work": 3958,
+    "replaced_to_no_trip": 1458
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 212445,
+   "n_present": 201531
+  },
+  {
+   "universe": "kreise8_tue_thu",
+   "group": "part_time",
+   "shares_all": {
+    "seed_own": 54219,
+    "pre_own": 54225,
+    "pre_business_only": 1292,
+    "absent": 2961,
+    "day_own": 50503,
+    "day_business_only": 1214
+   },
+   "shares_present": {
+    "pre_own": 51995,
+    "pre_business_only": 1223,
+    "day_own": 50503,
+    "day_business_only": 1214,
+    "day_no_trip": 3548
+   },
+   "transitions_from_own": {
+    "kept": 50439,
+    "lost_to_absence": 2230,
+    "replaced_to_own": 59,
+    "replaced_to_business_only": 21,
+    "replaced_to_mobile_no_work": 1109,
+    "replaced_to_no_trip": 367
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 75033,
+   "n_present": 72072
+  },
+  {
+   "universe": "kreise8_tue_thu",
+   "group": "marginal",
+   "shares_all": {
+    "seed_own": 9712,
+    "pre_own": 9724,
+    "pre_business_only": 337,
+    "absent": 1122,
+    "day_own": 8978,
+    "day_business_only": 307
+   },
+   "shares_present": {
+    "pre_own": 9098,
+    "pre_business_only": 315,
+    "day_own": 8978,
+    "day_business_only": 307,
+    "day_no_trip": 1122
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 18551,
+   "n_present": 17429
+  },
+  {
+   "universe": "kreise8_tue_thu",
+   "group": "apprentice",
+   "shares_all": {
+    "seed_own": 5689,
+    "pre_own": 5697,
+    "pre_business_only": 67,
+    "absent": 802,
+    "day_own": 5237,
+    "day_business_only": 60
+   },
+   "shares_present": {
+    "pre_own": 5303,
+    "pre_business_only": 60,
+    "day_own": 5237,
+    "day_business_only": 60,
+    "day_no_trip": 517
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": {
+    "gain": 0,
+    "replaced": 0
+   },
+   "n": 12179,
+   "n_present": 11377
+  },
+  {
+   "universe": "kreise8_mon_fri",
+   "group": "employed",
+   "shares_all": {
+    "seed_own": 351908,
+    "pre_own": 351911,
+    "pre_business_only": 11525,
+    "absent": 25042,
+    "day_own": 323026,
+    "day_business_only": 10712
+   },
+   "shares_present": {
+    "pre_own": 334210,
+    "pre_business_only": 10812,
+    "day_own": 323026,
+    "day_business_only": 10712,
+    "day_no_trip": 30914
+   },
+   "transitions_from_own": {
+    "kept": 322810,
+    "lost_to_absence": 17701,
+    "replaced_to_own": 209,
+    "replaced_to_business_only": 150,
+    "replaced_to_mobile_no_work": 8184,
+    "replaced_to_no_trip": 2857
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 517443,
+   "n_present": 492401
+  },
+  {
+   "universe": "kreise8_mon_fri",
+   "group": "full_time",
+   "shares_all": {
+    "seed_own": 241238,
+    "pre_own": 241237,
+    "pre_business_only": 8847,
+    "absent": 17186,
+    "day_own": 220165,
+    "day_business_only": 8206
+   },
+   "shares_present": {
+    "pre_own": 228742,
+    "pre_business_only": 8282,
+    "day_own": 220165,
+    "day_business_only": 8206,
+    "day_no_trip": 22232
+   },
+   "transitions_from_own": {
+    "kept": 220032,
+    "lost_to_absence": 12495,
+    "replaced_to_own": 132,
+    "replaced_to_business_only": 120,
+    "replaced_to_mobile_no_work": 6225,
+    "replaced_to_no_trip": 2233
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 347996,
+   "n_present": 330810
+  },
+  {
+   "universe": "kreise8_mon_fri",
+   "group": "part_time",
+   "shares_all": {
+    "seed_own": 85047,
+    "pre_own": 85020,
+    "pre_business_only": 2021,
+    "absent": 4742,
+    "day_own": 79253,
+    "day_business_only": 1901
+   },
+   "shares_present": {
+    "pre_own": 81537,
+    "pre_business_only": 1915,
+    "day_own": 79253,
+    "day_business_only": 1901,
+    "day_no_trip": 5814
+   },
+   "transitions_from_own": {
+    "kept": 79181,
+    "lost_to_absence": 3483,
+    "replaced_to_own": 67,
+    "replaced_to_business_only": 29,
+    "replaced_to_mobile_no_work": 1723,
+    "replaced_to_no_trip": 537
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 120232,
+   "n_present": 115490
+  },
+  {
+   "universe": "kreise8_mon_fri",
+   "group": "marginal",
+   "shares_all": {
+    "seed_own": 15652,
+    "pre_own": 15671,
+    "pre_business_only": 521,
+    "absent": 1820,
+    "day_own": 14461,
+    "day_business_only": 482
+   },
+   "shares_present": {
+    "pre_own": 14650,
+    "pre_business_only": 492,
+    "day_own": 14461,
+    "day_business_only": 482,
+    "day_no_trip": 1940
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 29898,
+   "n_present": 28078
+  },
+  {
+   "universe": "kreise8_mon_fri",
+   "group": "apprentice",
+   "shares_all": {
+    "seed_own": 9971,
+    "pre_own": 9983,
+    "pre_business_only": 136,
+    "absent": 1294,
+    "day_own": 9147,
+    "day_business_only": 123
+   },
+   "shares_present": {
+    "pre_own": 9281,
+    "pre_business_only": 123,
+    "day_own": 9147,
+    "day_business_only": 123,
+    "day_no_trip": 928
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": {
+    "gain": 0,
+    "replaced": 0
+   },
+   "n": 19317,
+   "n_present": 18023
+  },
+  {
+   "universe": "kreise8_mon_fri_without_tue_thu",
+   "group": "employed",
+   "shares_all": {
+    "seed_own": 131527,
+    "pre_own": 131539,
+    "pre_business_only": 4138,
+    "absent": 9243,
+    "day_own": 121262,
+    "day_business_only": 3864
+   },
+   "shares_present": {
+    "pre_own": 125274,
+    "pre_business_only": 3893,
+    "day_own": 121262,
+    "day_business_only": 3864,
+    "day_no_trip": 11773
+   },
+   "transitions_from_own": {
+    "kept": 121215,
+    "lost_to_absence": 6265,
+    "replaced_to_own": 47,
+    "replaced_to_business_only": 50,
+    "replaced_to_mobile_no_work": 2981,
+    "replaced_to_no_trip": 981
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": {
+    "gain": 0,
+    "replaced": 80
+   },
+   "n": 199235,
+   "n_present": 189992
+  },
+  {
+   "universe": "kreise8_mon_fri_without_tue_thu",
+   "group": "full_time",
+   "shares_all": {
+    "seed_own": 90477,
+    "pre_own": 90511,
+    "pre_business_only": 3156,
+    "absent": 6272,
+    "day_own": 83119,
+    "day_business_only": 2939
+   },
+   "shares_present": {
+    "pre_own": 86202,
+    "pre_business_only": 2961,
+    "day_own": 83119,
+    "day_business_only": 2939,
+    "day_no_trip": 8278
+   },
+   "transitions_from_own": {
+    "kept": 83082,
+    "lost_to_absence": 4309,
+    "replaced_to_own": 37,
+    "replaced_to_business_only": 41,
+    "replaced_to_mobile_no_work": 2267,
+    "replaced_to_no_trip": 775
+   },
+   "transitions_from_business_only": null,
+   "replaced_gain_own": {
+    "gain": 0,
+    "replaced": 64
+   },
+   "n": 135551,
+   "n_present": 129279
+  },
+  {
+   "universe": "kreise8_mon_fri_without_tue_thu",
+   "group": "part_time",
+   "shares_all": {
+    "seed_own": 30828,
+    "pre_own": 30795,
+    "pre_business_only": 729,
+    "absent": 1781,
+    "day_own": 28750,
+    "day_business_only": 687
+   },
+   "shares_present": {
+    "pre_own": 29542,
+    "pre_business_only": 692,
+    "day_own": 28750,
+    "day_business_only": 687,
+    "day_no_trip": 2266
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 45199,
+   "n_present": 43418
+  },
+  {
+   "universe": "kreise8_mon_fri_without_tue_thu",
+   "group": "marginal",
+   "shares_all": {
+    "seed_own": 5940,
+    "pre_own": 5947,
+    "pre_business_only": 184,
+    "absent": 698,
+    "day_own": 5483,
+    "day_business_only": 175
+   },
+   "shares_present": {
+    "pre_own": 5552,
+    "pre_business_only": 177,
+    "day_own": 5483,
+    "day_business_only": 175,
+    "day_no_trip": 818
+   },
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": null,
+   "n": 11347,
+   "n_present": 10649
+  },
+  {
+   "universe": "kreise8_mon_fri_without_tue_thu",
+   "group": "apprentice",
+   "shares_all": null,
+   "shares_present": null,
+   "transitions_from_own": null,
+   "transitions_from_business_only": null,
+   "replaced_gain_own": {
+    "gain": 0,
+    "replaced": 0
+   },
+   "n": null,
+   "n_present": null
+  }
+ ],
+ "distance_guard": [
+  {
+   "donor": "donor_answered",
+   "distance_class": "100_200",
+   "n": 2193,
+   "counts": {
+    "pre_own": 1255,
+    "day_own": 782,
+    "replaced": 477
+   }
+  },
+  {
+   "donor": "donor_answered",
+   "distance_class": "10_25",
+   "n": 26265,
+   "counts": {
+    "pre_own": 17372,
+    "day_own": 16910,
+    "replaced": 472
+   }
+  },
+  {
+   "donor": "donor_answered",
+   "distance_class": "25_50",
+   "n": 19213,
+   "counts": {
+    "pre_own": 12705,
+    "day_own": 12025,
+    "replaced": 683
+   }
+  },
+  {
+   "donor": "donor_answered",
+   "distance_class": "50_100",
+   "n": 7492,
+   "counts": {
+    "pre_own": 4953,
+    "day_own": 4214,
+    "replaced": 753
+   }
+  },
+  {
+   "donor": "donor_answered",
+   "distance_class": "gt200",
+   "n": 2016,
+   "counts": {
+    "pre_own": 1600,
+    "day_own": 870,
+    "replaced": 737
+   }
+  },
+  {
+   "donor": "donor_answered",
+   "distance_class": "lt10",
+   "n": 41750,
+   "counts": {
+    "pre_own": 30957,
+    "day_own": 29651,
+    "replaced": 1344
+   }
+  },
+  {
+   "donor": "donor_not_answered",
+   "distance_class": "100_200",
+   "n": 2855,
+   "counts": {
+    "pre_own": 2688,
+    "day_own": 1698,
+    "replaced": 1065
+   }
+  },
+  {
+   "donor": "donor_not_answered",
+   "distance_class": "10_25",
+   "n": 42119,
+   "counts": {
+    "pre_own": 40908,
+    "day_own": 40438,
+    "replaced": 501
+   }
+  },
+  {
+   "donor": "donor_not_answered",
+   "distance_class": "25_50",
+   "n": 31947,
+   "counts": {
+    "pre_own": 31024,
+    "day_own": 30128,
+    "replaced": 943
+   }
+  },
+  {
+   "donor": "donor_not_answered",
+   "distance_class": "50_100",
+   "n": 13483,
+   "counts": {
+    "pre_own": 12878,
+    "day_own": 11118,
+    "replaced": 1859
+   }
+  },
+  {
+   "donor": "donor_not_answered",
+   "distance_class": "gt200",
+   "n": 6389,
+   "counts": {
+    "pre_own": 4956,
+    "day_own": 4885,
+    "replaced": 76
+   }
+  },
+  {
+   "donor": "donor_not_answered",
+   "distance_class": "lt10",
+   "n": 69848,
+   "counts": {
+    "pre_own": 67437,
+    "day_own": 67437,
+    "replaced": 0
+   }
+  },
+  {
+   "donor": "donor_not_answered",
+   "distance_class": "none",
+   "n": null,
+   "counts": null
+  },
+  {
+   "donor": "all",
+   "distance_class": "100_200",
+   "n": 5048,
+   "counts": {
+    "pre_own": 3943,
+    "day_own": 2480,
+    "replaced": 1542
+   }
+  },
+  {
+   "donor": "all",
+   "distance_class": "10_25",
+   "n": 68384,
+   "counts": {
+    "pre_own": 58280,
+    "day_own": 57348,
+    "replaced": 973
+   }
+  },
+  {
+   "donor": "all",
+   "distance_class": "25_50",
+   "n": 51160,
+   "counts": {
+    "pre_own": 43729,
+    "day_own": 42153,
+    "replaced": 1626
+   }
+  },
+  {
+   "donor": "all",
+   "distance_class": "50_100",
+   "n": 20975,
+   "counts": {
+    "pre_own": 17831,
+    "day_own": 15332,
+    "replaced": 2612
+   }
+  },
+  {
+   "donor": "all",
+   "distance_class": "gt200",
+   "n": 8405,
+   "counts": {
+    "pre_own": 6556,
+    "day_own": 5755,
+    "replaced": 813
+   }
+  },
+  {
+   "donor": "all",
+   "distance_class": "lt10",
+   "n": 111598,
+   "counts": {
+    "pre_own": 98394,
+    "day_own": 97088,
+    "replaced": 1344
+   }
+  },
+  {
+   "donor": "all",
+   "distance_class": "none",
+   "n": null,
+   "counts": null
+  }
+ ],
+ "donor_guard": {
+  "persons": 220165,
+  "distinct_households": 24992,
+  "effective_households": 2864.5810486233177
+ }
+}
