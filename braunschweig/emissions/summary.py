@@ -159,14 +159,12 @@ def _cordon_correction(context, inputs, events, settings, grams, before_day_end)
         subtraction["per_link"], settings["max_negative_link_share"])
     _cordon.write_per_vehicle_type(os.path.join(stage_dir, CORRECTED_PER_VEHICLE_TYPE_FILE_NAME), corrected_grams)
 
-    # Conservation: what leaves the links is what leaves the day total, part for part.
-    link_sums = {}
-    for (_, component), value in subtraction["per_link"].items():
-        link_sums[component] = link_sums.get(component, 0.0) + value
+    # Conservation: what was taken from the rows of the written per-link file is what leaves the day total.
     for component, value in subtraction["before_day_end"].items():
-        if abs(link_sums.get(component, 0.0) - value) > 1e-9 * max(1.0, abs(value)):
-            raise RuntimeError(f"{_LOG_TAG} cordon subtraction of {component}: {link_sums.get(component, 0.0)!r} on the "
-                               f"links but {value!r} before 24:00; the correction lost a part")
+        written = link_report[component]["subtracted"]
+        if abs(written - value) > 1e-9 * max(1.0, abs(value)):
+            raise RuntimeError(f"{_LOG_TAG} cordon subtraction of {component}: {written!r} taken from the rows of the "
+                               f"per-link file but {value!r} before 24:00; the correction lost a part")
     subtracted_by_type = {}
     for (type_id, component), value in subtraction["per_vehicle_type"].items():
         subtracted_by_type.setdefault(component, {})[type_id] = value

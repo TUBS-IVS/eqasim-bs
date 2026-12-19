@@ -51,7 +51,7 @@ def distinct_cold_factor(kind, category, pattern, component):
 
 
 def write_tables(folder: Path, *, hgv_cold=False, hgv_warm_detailed=False, extra_warm_average=(),
-                 petrol_components=COMPONENTS, distinct_cold=False) -> dict:
+                 petrol_components=COMPONENTS, distinct_cold=False, petrol_cold_components=COMPONENTS) -> dict:
     """Write the four tables into ``folder`` and return ``{table kind: path}``.
 
     Content: the average tables hold ``pass. car`` and ``HGV`` on both road types (cold: ``HGV``
@@ -69,7 +69,7 @@ def write_tables(folder: Path, *, hgv_cold=False, hgv_warm_detailed=False, extra
     warm_detailed += _warm_rows("pass. car", DIESEL_AVERAGE, ROAD_TYPES[:1])
     if hgv_warm_detailed:
         warm_detailed += _warm_rows("HGV", ("average", "average", "average"), ROAD_TYPES)
-    cold_detailed = _cold_rows("pass. car", PETROL)
+    cold_detailed = _cold_rows("pass. car", PETROL, petrol_cold_components)
     tables = {
         "warm_average": ("VehCat;Component;TrafficSit;Gradient;V_weighted;EFA_weighted", warm_average, "10;1"),
         "cold_average": ("VehCat;Component;AmbientCondPattern;EFA_weighted", cold_average, "1"),

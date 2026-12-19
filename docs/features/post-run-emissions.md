@@ -108,7 +108,8 @@ reports the same fallback weighted by vehicle-km.
 - **Cordon cold starts (ADR-0209 B9):** with `emissions_cordon_cold_start_correction` on (the
   default) the totals of both tables are corrected; `emissions_by_pollutant.csv` keeps the tool's
   own values in `total_kg_uncorrected` and `before_24h_kg_uncorrected`. Off, every output is as
-  before.
+  before. The events stage's other files (per network mode, per-link per metre, the grids) stay
+  uncorrected: a reader that mixes them with the corrected totals mixes two bases.
 - **Negative link values:** HBEFA's negative NOx/NO2 cold-start excess leaves a few links slightly
   negative. They are kept, counted and reported; the summary and the climate stage raise only above
   a share of the per-link total (default 1e-6).

@@ -270,7 +270,7 @@ def test_the_cordon_cold_starts_are_taken_out_of_every_tool_file(tmp_path, fake_
     report = pipeline.report(summary_stage, "cordon_cold_starts_report.json")
     assert report["departures"]["first_departures_by_class"] == {
         "first_from_cordon_activity": 1, "first_freight_cordon": 1, "first_freight_inside": 0,
-        "first_other_activity": 1, "first_without_preceding_activity": 0}
+        "first_freight_without_trip_type": 0, "first_other_activity": 1, "first_without_preceding_activity": 0}
     assert report["departures"]["later_departures_after_cordon_activity_unchanged"] == 1
     counts = report["pricing"]["counts"]
     assert counts["with_second_part"] == 1 and counts["missing_routes"] == 0
@@ -561,3 +561,27 @@ def test_the_vehicle_link_events_stage_is_off_unless_named():
     dependants = [path for path in (root / "braunschweig").rglob("*.py")
                   if path.name != "vehicle_link_events.py" and name in path.read_text(encoding="utf-8")]
     assert dependants == []
+
+
+def test_cordon_cold_start_factors_follow_the_lookup_order_per_component(tmp_path):
+    """The chain's cordon vehicles are both average-table types; this prices fleet types. Defects: the
+    detailed table's factor column or attribute order read wrong, the HBEFA 3 rewrite step skipped, or one
+    level used for all components of a type. Petrol tables hold CO only, so NOx falls to the average table.
+    Hand values (tests/emissions_tables.distinct_cold_factor, class 13): detailed petrol CO 133 / 136,
+    pass. car average NOx 433.5 / 436.5."""
+    tables = write_tables(tmp_path, distinct_cold=True, petrol_components=("CO",), petrol_cold_components=("CO",))
+    petrol = {"type_id": "car_petrol", "category": "PASSENGER_CAR", "technology": "petrol (4S)",
+              "size_class": "not specified", "emissions_concept": "PC P Euro-6", "excluded": False}
+    # HBEFA 3 spelling: only the rewrite (size 'not specified', concept 'PC P Euro-6') reaches the detailed row.
+    hbefa3 = dict(petrol, type_id="car_hbefa3", size_class="medium", emissions_concept="PC-P-Euro-6")
+
+    factors = cordon.cold_start_factors(tables, [petrol, hbefa3], "tryDetailedThenTechnologyAverageThenAverageTable")
+
+    for type_id, level in (("car_petrol", "detailed"), ("car_hbefa3", "detailed_hbefa3_rewrite")):
+        assert factors[type_id]["part_1"] == {"CO": 133.0, "NOx": 433.5}, type_id
+        assert factors[type_id]["part_2"] == {"CO": 3.0, "NOx": 3.0}, type_id
+        assert factors[type_id]["levels"] == {level: ["CO"], "average_table": ["NOx"]}, type_id
+    # No diesel row in the cold detailed table: without the later levels the tool would stop.
+    diesel = dict(petrol, type_id="car_diesel", technology="diesel", emissions_concept="PC D Euro-6")
+    with pytest.raises(ValueError, match="car_diesel.*no cold-start factor"):
+        cordon.cold_start_factors(tables, [diesel], "onlyTryDetailedElseAbort")

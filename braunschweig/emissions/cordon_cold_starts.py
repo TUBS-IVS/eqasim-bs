@@ -70,8 +70,11 @@ FIRST_DEPARTURE_PARKING_CLASS = 13
 SECOND_PART_THRESHOLD_METERS = 1000.0
 #: Largest difference between the route's link lengths and MATSim's leg distance that counts as equal.
 ROUTE_LENGTH_TOLERANCE_METERS = 1.0
-#: Highest share of cordon departures allowed without a route in the experienced plans.
+#: Highest share of cordon departures allowed without a route in the experienced plans, and with a route that
+#: does not match its leg (start/end link or length).
 MAX_MISSING_ROUTE_SHARE = 0.01
+#: Highest share of first departures allowed without a preceding activity or (freight) without a trip type.
+MAX_UNCLASSIFIED_SHARE = 0.01
 
 #: Groups of cordon departures in the report.
 GROUP_CAR = "first_from_cordon_activity"
@@ -80,7 +83,7 @@ GROUP_FREIGHT = "first_freight_cordon"
 _PERSON = re.compile(rb'<person id="([^"]+)"')
 _LEG = re.compile(rb'<leg [^>]*dep_time="([^"]+)"')
 _ROUTE = re.compile(
-    rb'<route type="links" start_link="([^"]+)" end_link="([^"]+)" trav_time="([^"]*)" distance="([^"]+)"[^>]*>'
+    rb'<route type="links" start_link="([^"]+)" end_link="([^"]+)"(?: trav_time="([^"]*)")? distance="([^"]+)"[^>]*>'
     rb'([^<]*)</route>')
 
 
@@ -166,6 +169,7 @@ def find_cordon_first_departures(archive: str | Path, settings: CordonSettings) 
                               dtype=str)
         trip_types = first["person"].map(persons.set_index("person")["trip_type"])
     cordon_freight = from_freight_start & trip_types.isin(settings.freight_cordon_trip_types)
+    freight_without_trip_type = from_freight_start & (trip_types.isna() | (trip_types.astype(str).str.strip() == ""))
     cordon_car = first["activity_type"] == settings.cordon_activity_type
     without_activity = first["activity_type"].isna()
 
@@ -182,12 +186,22 @@ def find_cordon_first_departures(archive: str | Path, settings: CordonSettings) 
         "first_departures_by_class": {
             GROUP_CAR: int(cordon_car.sum()),
             GROUP_FREIGHT: int(cordon_freight.sum()),
-            "first_freight_inside": int((from_freight_start & ~cordon_freight).sum()),
+            "first_freight_inside": int((from_freight_start & ~cordon_freight & ~freight_without_trip_type).sum()),
+            "first_freight_without_trip_type": int(freight_without_trip_type.sum()),
             "first_other_activity": int((~cordon_car & ~from_freight_start & ~without_activity).sum()),
             "first_without_preceding_activity": int(without_activity.sum()),
         },
         "later_departures_after_cordon_activity_unchanged": later_from_cordon,
     }
+    if counts["first_departures_by_class"]["first_freight_without_trip_type"]:
+        logger.warning("%s %d freight first departures have no trip_type; they are treated as inside departures "
+                       "(cold start kept)", _LOG_TAG, counts["first_departures_by_class"]["first_freight_without_trip_type"])
+    for name in ("first_without_preceding_activity", "first_freight_without_trip_type"):
+        share = counts["first_departures_by_class"][name] / max(1, len(first))
+        if share > MAX_UNCLASSIFIED_SHARE:
+            raise ValueError(f"{counts['first_departures_by_class'][name]} of {len(first)} first departures "
+                             f"({100.0 * share:.1f}%) are {name}; the cordon departures cannot be told apart reliably "
+                             "(wrong activity numbering or missing person attributes)")
     if counts["first_departures_by_class"]["first_without_preceding_activity"]:
         logger.warning("%s %d first departures have no preceding activity in output_activities; they are treated as "
                        "inside departures (cold start kept)", _LOG_TAG,
@@ -208,6 +222,7 @@ def read_routes(experienced_plans: str | Path, departures: Iterable[CordonDepart
     that occur more than once (the first one is kept).
     """
     wanted = {(d.person, d.departure_time_text, d.start_link) for d in departures}
+    wanted_legs = {(person, dep_time) for person, dep_time, _ in wanted}
     persons = {person for person, _, _ in wanted}
     routes: dict[tuple, Route] = {}
     duplicates = 0
@@ -227,6 +242,8 @@ def read_routes(experienced_plans: str | Path, departures: Iterable[CordonDepart
             elif b'<route type="links"' in line:
                 match = _ROUTE.search(line)
                 if match is None:
+                    if (person, dep_time) not in wanted_legs:
+                        continue
                     raise ValueError(f"unreadable link route of person {person!r} in {experienced_plans}: "
                                      f"{line[:200]!r}")
                 start, _end, travel, distance, ids = match.groups()
@@ -237,7 +254,7 @@ def read_routes(experienced_plans: str | Path, departures: Iterable[CordonDepart
                     duplicates += 1
                     continue
                 try:
-                    travel_seconds = clock_seconds(travel.decode("utf-8"))
+                    travel_seconds = clock_seconds(travel.decode("utf-8")) if travel is not None else None
                 except ValueError:
                     travel_seconds = None
                 routes[key] = Route(tuple(ids.decode("utf-8").split()), float(distance), travel_seconds)
@@ -311,6 +328,9 @@ def compute_subtraction(departures: Iterable[CordonDeparture], routes: Mapping[t
 
     def add(type_id, group, link, time_seconds, part):
         for component, factor in part.items():
+            if factor == 0.0:
+                # Nothing to take: the tool may not even write a row for it (e.g. SO2, Pb with zero factors).
+                continue
             value = factor * scale
             per_type[(type_id, component)] = per_type.get((type_id, component), 0.0) + value
             group_values = by_group.setdefault(group, {})
@@ -393,6 +413,11 @@ def compute_subtraction(departures: Iterable[CordonDeparture], routes: Mapping[t
         logger.warning("%s %d of %d cordon departures (%.2f%%) have no route; part 1 on the start link as always, "
                        "part 2 (%d) on the start link too", _LOG_TAG, counts["missing_routes"], priced,
                        100.0 * missing_share, counts["missing_route_second_parts_on_start_link"])
+    mismatch_share = (counts["route_length_mismatches"] + counts["route_end_mismatches"]) / priced if priced else 0.0
+    if mismatch_share > MAX_MISSING_ROUTE_SHARE:
+        raise ValueError(f"{counts['route_length_mismatches']} routes differ from their leg distance and "
+                         f"{counts['route_end_mismatches']} do not run from start to end link, of {priced} cordon "
+                         "departures; the routes do not belong to these legs, so part 2 would land on wrong links")
     if counts["route_length_mismatches"] or counts["route_end_mismatches"]:
         logger.warning("%s %d routes differ from their leg distance by more than %.0f m, %d do not run from the leg's "
                        "start to its end link", _LOG_TAG, counts["route_length_mismatches"],

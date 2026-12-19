@@ -319,7 +319,10 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   in Java. Known property kept: the speed table holds one speed per (category, road type, situation), the
   last row the tool reads; for passenger cars that is one arbitrary sub-segment or technology row. Measured
   spread of the speeds over all car rows of a cell: median 0.16 %, at most 2.1 % for the heavy, saturated
-  and stop-and-go speeds that set the thresholds, 10.6 % for one free-flow cell (`URB/Local/50`). Reverse by
+  and stop-and-go speeds that set the thresholds, 10.6 % for one free-flow cell (`URB/Local/50`). Side effect
+  (end review 2026-12-19): under `onlyTryDetailedElseAbort` and `tryDetailedThenTechnologyAverageElseAbort` the
+  average types `heavy_truck` and alike, which aborted before, are now answered at level `detailed` with the
+  average-table values; the default behaviour gives the same numbers as before. Reverse by
   dropping the rows only together with `directlyTryAverageTable` or without `AverageSpeed`.
 - **B9. Correcting the false cold starts at the cordon (owner chose option A, 2026-12-18; method by the
   implementing session after outside review).** The scenario is cut out of a larger region; a vehicle that
@@ -342,8 +345,10 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   stay beside them, and `braunschweig.indicators.climate` reads the corrected copies when the summary names
   them. Guards: changed cold tables (sha256 against the inputs stage), a cordon vehicle without type, a
   component without factor, a link or row the tool did not write, more taken than the tool wrote, more than
-  1 % of the cordon departures without a route, and a per-link subtraction that does not add up to the
-  before-24:00 subtraction all raise. ASSUMPTIONS: every cordon first departure is warm (a through truck has
+  1 % of the cordon departures without a route or with a route that does not match its leg, more than 1 % of
+  the first departures without a preceding activity or (freight) without a trip type, and a subtraction taken
+  from the rows of the written per-link file that does not add up to the before-24:00 subtraction all raise.
+  The events stage's other files (per network mode, per-link per metre, grids) stay uncorrected. ASSUMPTIONS: every cordon first departure is warm (a through truck has
   driven for long; an in-commuting car from 10-40 km away too); later departures after an `outside` activity
   (78,877 car departures: the vehicle left the area and came back) keep the parking time the tool computed
   from the stay outside. Rejected: injecting a short stop before the cordon departure (the 0-1 h class still
