@@ -77,7 +77,8 @@ decisions:
 - ADR-0273
 notes: 'Climate stage on the final emission output, the input of the results page build of this branch. Supersedes
   run climate-stopandgo-prod100-cold-20261205-2026-12-18 as the page''s input (same values; that run''s emission
-  output was deleted by the emissions lane on 2026-12-19).'
+  output was deleted by the emissions lane on 2026-12-19). Itself superseded as the page''s input by run
+  climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19 (the cordon-corrected emission files).'
 source: 'python climate_driver.py --code repo --compute-stage indicators_mb18/stage --emissions-stages
   ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages --stage-dir climate_sgf_v2/stage --air PM2_5
   PM2_5_non_exhaust PM_non_exhaust (in felix:~/felix_emissions/i842-results-page)'

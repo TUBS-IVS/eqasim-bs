@@ -1,0 +1,83 @@
+id: climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19
+date: '2026-12-19'
+repository:
+  commit: ef22f074
+  branch: feature/i842-results-page
+  notes: 'Stage code braunschweig/indicators/climate.py as of commit ef22f074 (unchanged since cec76c84; this branch
+    does not change it), in a clean clone on the run server (felix:~/felix_emissions/i842-results-page/repo, git
+    status clean). The stage was called outside synpp by driver
+    felix:~/felix_emissions/i842-results-page/climate_driver_v2.py (sha256
+    bcfd0210ee22963531004aec7abb0ea00e5c6ae063ac620c217be1d01f1a8216): the driver of run
+    climate-stopandgo-v2-prod100-cold-20261205-2026-12-19 plus optional overrides of the summary report, the events
+    directory and the per-link / per-vehicle-type file names (the climate stage reads only those two files of the
+    events stage). The emission outputs were only read; everything was written to
+    felix:~/felix_emissions/i842-results-page/climate_sgf_v2_cordon/stage.'
+configuration:
+  notes: 'Settings as in run climate-stopandgo-v2-prod100-cold-20261205-2026-12-19 (stage defaults; air pollutants
+    PM2_5, PM2_5_non_exhaust, PM_non_exhaust; NOx and NO2 left out: 8 and 31 links carry the HBEFA cold-start excess
+    as small negative values, which the stage''s guard on main refuses; they follow with the emissions lane''s guard
+    change). Inputs: compute stage felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
+    indicators-mb18-prod100-cold-20261205-2026-12-18); the cordon-corrected emission files of the emissions lane
+    (correction of the false cold starts at the cordon, ADR-0209 B9, code commit 129d19bb on branch
+    feature/i688-emissions-first-run, run manifest emissions-hbefa51-first-run-prod100-cold-2026-12-18 on that branch,
+    neither on main yet), method StopAndGoFraction, in
+    felix:~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages_cordon/braunschweig.emissions.summary:
+    emissions_per_link_cordon_corrected.csv sha256 bb552a38e632546a2c4c1adb4985c04f389063f38b95b4fa331e227663f15f04,
+    emissions_per_vehicle_type_cordon_corrected.csv sha256
+    cd9fdd7b7debe33936893cede224b0bdadeefe9deb2b88f4b6d2156f379dbab8, emissions_summary_report.json sha256
+    376fa4b2eb52fb06832842f79d968db22b04d6cd333d49f3ba9d35894a09fe48 (with its cordon_cold_start_correction block),
+    cordon_cold_starts_report.json sha256 6b6d8b3104844e5f684778479617ffb4fefd5be1e88983844e79e6778f8ebd3d; the
+    lookups of the uncorrected run''s emissions_inputs_report.json (stages/braunschweig.emissions.inputs).'
+sampling:
+  rate: 1.0
+  scope: 'Whole simulated network (CI01, CI04, CI05, CI06, CI15: whole network and whole simulated time) and the links
+    inside the municipality union up to 24:00 (CI03, CI14): 175,713 links in the per-link file, all matched to the
+    network of the compute stage, 30,272 outside the territory.'
+  notes: 'One simulation seed; one emission method (no primary method decided, ADR-0209 D8).'
+pipeline:
+  targets:
+  - braunschweig.indicators.climate
+  notes: 'Run outside synpp by the driver named above, for the climate page of the results page (issue 842).'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'One run on 2026-12-19, runtime 4 s (driver result). Coverage check of the stage passed (CI01, CI03, CI04,
+    CI05, CI06, CI14, CI15 produced). Outputs: climate_indicators_long.csv sha256
+    39319175646636ed6b1b5353f39f7d1f14de1ee715905785afa244df1785d4a3, climate_indicator_relations_gemeinde.csv sha256
+    d3e1877dfe9227e5d822081ae74c2121d7813723797049ecbd2976abe5e9e555 (identical to the uncorrected run),
+    climate_indicators_report.json sha256 d89998bbcfea8d250a47868c7483bac011b51e062e5e149942d21875876d56f6. A first
+    attempt on an earlier version of the corrected files (now stages_cordon_3c8cfd42, before the emissions lane
+    rounded the corrected cells to the tool''s four decimals) stopped at the negative-value guard (see run
+    climate-stopandgo-v2-prod100-cold-20261205-2026-12-19).'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
+validation:
+- metric: climate indicators (model output, compared to nothing)
+  reference: none
+  result: 'CI01 7,100 t CO2_rep per working day (whole network, whole simulated time; 7,122 t uncorrected, -0.31 %);
+    CI04 221 g per vehicle-km; CI06 3.29 MJ per vehicle-km; CI15 29,347 MWh per working day (29,438 uncorrected); CI05
+    PM2.5 exhaust 215 kg (231 uncorrected, -7.0 %), PM2.5 wear 543 kg and PM10 wear 1,753 kg (unchanged: wear has no
+    cold start). CI14 5,696 t and CI03 5.46 kg per resident are unchanged to the last digit: every one of the 323
+    links whose CO2_rep the correction lowers (22.2 t in all) lies outside the municipality union (link_zones of the
+    compute stage: zone unassigned), so the false cold starts raised only the whole-network values in this run, not
+    the values per municipality. The residents of CI03 carry the indicator stage''s resident defect (ADR-0273 D11).'
+  notes: 'No reference value; no validation. The correction itself is a recomputation by the emissions lane
+    (assumption there: every vehicle entering at the cordon is warm; later departures after a stay outside keep their
+    cold start), not a measurement.'
+features:
+- indicator_catalogue
+- results_page
+issues:
+- '#842'
+decisions:
+- ADR-0221
+- ADR-0273
+notes: 'Climate stage on the cordon-corrected final emission output: the input of the results page build of this
+  branch from commit f0bbca98 on. Supersedes run climate-stopandgo-v2-prod100-cold-20261205-2026-12-19 as the
+  page''s input.'
+source: 'python climate_driver_v2.py --code repo --compute-stage indicators_mb18/stage --emissions-stages
+  ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages --summary-report
+  <C>/emissions_summary_report.json --events-dir <C> --per-link emissions_per_link_cordon_corrected.csv
+  --per-vehicle-type emissions_per_vehicle_type_cordon_corrected.csv --stage-dir climate_sgf_v2_cordon/stage --air
+  PM2_5 PM2_5_non_exhaust PM_non_exhaust (in felix:~/felix_emissions/i842-results-page; <C> =
+  ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages_cordon/braunschweig.emissions.summary)'
