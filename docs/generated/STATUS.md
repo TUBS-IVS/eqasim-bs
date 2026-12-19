@@ -11,11 +11,11 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 139 | stages: 150 | datasets: 165 | ADRs: 252 | run manifests: 185
+- Features: 145 | stages: 151 | datasets: 173 | ADRs: 263 | run manifests: 210
 
 ## Population synthesis
 
-11 stage(s), 5 in the production DAG. Datasets: `cleancensus_kreis_controls`, `destatis_population_kreis`, `education_role_mix`, `mid2023_b1`, `mid2023_bikes_by_rs7_haustyp`, `mid2023_cars_by_rs7_haustyp`, `srv2023_reference_tables`, `srv2023_student_reference`, `student_level_table`, `urbistat_gemeinde_age`, `vg250_ew`, `zensus2022_age_sex_size`, `zensus2022_employed_by_age_kreis`, `zensus2022_grid_cells`, `zensus2022_households_size`, `zensus2022_households_type`, `zensus2022_school_degree_by_kreis_age`
+11 stage(s), 5 in the production DAG. Datasets: `cleancensus_kreis_controls`, `destatis_population_kreis`, `education_role_mix`, `mid2023_b1`, `mid2023_bikes_by_rs7_haustyp`, `mid2023_cars_by_rs7_haustyp`, `own_work_weekday_loss_factors`, `own_work_weekday_loss_factors_apprentices`, `srv2023_reference_tables`, `srv2023_student_reference`, `student_level_table`, `urbistat_gemeinde_age`, `vg250_ew`, `zensus2022_age_sex_size`, `zensus2022_employed_by_age_kreis`, `zensus2022_grid_cells`, `zensus2022_households_size`, `zensus2022_households_type`, `zensus2022_school_degree_by_kreis_age`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -48,13 +48,13 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Income-aware #cars](../registry/features/income_aware_cars.yml) | active | off | -/-/A | unvalidated |  |
 | [Kreis income control (popsim)](../registry/features/kreis_income_control.yml) | active | off | i/i/- | unvalidated |  |
 | [MiD passenger access independent of driver access](../registry/features/mid_passenger_availability.yml) | active | ON | A/-/- | unvalidated (`smoke-mid-passenger-availability-2026-09-15`) | [#398](https://github.com/TUBS-IVS/eqasim-bs/issues/398) |
-| [Participation controls conditional on their universe (#368)](../registry/features/participation_universe_controls.yml) | active | ON | A/i/- | measured_vs_reference (`srv-reference-weight-2026-12-15`, `participation-universe-controls-arm4-100pct-2026-09-08`) | [#368](https://github.com/TUBS-IVS/eqasim-bs/issues/368) |
+| [Participation controls conditional on their universe (#368)](../registry/features/participation_universe_controls.yml) | active | ON | A/i/- | measured_vs_reference (`own-work-weekday-100pct-2026-12-16`, `own-work-four-status-100pct-2026-12-16`, `own-work-by-status-100pct-2026-12-15`, `srv-reference-weight-2026-12-15`, `participation-universe-controls-arm4-100pct-2026-09-08`) | [#368](https://github.com/TUBS-IVS/eqasim-bs/issues/368) |
 | [Placement income L2 (#108)](../registry/features/placement_income_l2.yml) | active | ON | A/A/- | measured_vs_reference (`placement-income-l2-gate-2026-07-18`) | [#108](https://github.com/TUBS-IVS/eqasim-bs/issues/108) |
 | [PT subscription (P24.1, 3-margin IPF)](../registry/features/pt_subscription_conditioned.yml) | active | off | -/-/A | unvalidated |  |
 | [PT-subscription per-Kreis control (four groups by default, three under the flag; MiD x SrV blend)](../registry/features/pt_ticket_group_kreis_control.yml) | active | ON | A/-/- | unvalidated (`smoke-control-fit-03101-2026-08-19`, `smoke-control-fit-03101-v2-2026-08-19`, `smoke-pt-never-group-03101-off-2026-08-21`, `smoke-pt-never-group-03101-on-2026-08-21`) | [#321](https://github.com/TUBS-IVS/eqasim-bs/issues/321) |
 | [Reactivated attrs (couple/studies/SPC)](../registry/features/reactivated_person_attributes.yml) | active | off | -/-/A | unvalidated |  |
 | [Regular work locations of residents and in-commuters and regular education memberships (#203)](../registry/features/regular_work_locations.yml) | active | ON | A/-/- | unvalidated (`regular-work-locations-prod100-20261210`) | [#203](https://github.com/TUBS-IVS/eqasim-bs/issues/203) |
-| [Shift days at the region's shift workplaces (#709)](../registry/features/shift_days.yml) | active | ON | A/i/- | unvalidated (`shift-site-matching-2026-12-15`, `incommuter-night-days-1pct-2026-12-11`) | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
+| [Shift days at the region's shift workplaces (#709)](../registry/features/shift_days.yml) | active | ON | A/i/- | unvalidated (`shift-site-matching-2026-12-15`, `shift-days-round-two-prod100-2026-12-11`, `incommuter-night-days-1pct-2026-12-11`) | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 | [SrV participation controls (#224)](../registry/features/srv_participation_controls.yml) | active | ON | A/i/- | unvalidated | [#224](https://github.com/TUBS-IVS/eqasim-bs/issues/224) |
 | [Tier-3 Kreis controls](../registry/features/tier3_kreis_controls.yml) | active | ON | A/i/- | unvalidated (`popsim-school-age-100pct-2026-12-15`, `popsim-input-consistency-2026-11-18`, `popsim-ladder-inputs-a-2026-11-18`) |  |
 
@@ -64,7 +64,9 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
+| [Home-office replacement day preferences and joint far-commuter absence (#419 test state F)](../registry/features/commute_day_day_preferences.yml) | active | ON | A/-/- | unvalidated | [#419](https://github.com/TUBS-IVS/eqasim-bs/issues/419) |
 | [Commute-day-state model (far/weekly out-commuters)](../registry/features/commute_day_state.yml) | active | ON | A/-/- | measured_vs_reference (`commute-day-attribution-2026-12-15`, `commute-day-school-replay-2026-12-15`, `commute-day-habits-2026-12-15`, `commute-day-state-phase-b-proof-100pct-2026-09-06-rerun`, `commute-day-state-phase-b-proof-100pct-2026-09-05`, `commute-day-state-phase-b-sensitivity-far100-2026-09-06`) | [#244](https://github.com/TUBS-IVS/eqasim-bs/issues/244) |
+| [Day absence of adults by employment status (#419 test)](../registry/features/day_absence_employment_cells.yml) | active | ON | A/-/- | unvalidated (`own419-absence-by-employment-100pct-2026-12-18`) | [#419](https://github.com/TUBS-IVS/eqasim-bs/issues/419) |
 | [Day absence by cells - students by home area, other adults by age band (#140, Phase 4)](../registry/features/day_absence_student_cells.yml) | active | ON | A/-/- | unvalidated | [#140](https://github.com/TUBS-IVS/eqasim-bs/issues/140) |
 | [Departure-time model (precision-aware de-rounding and SrV first-departure mapping)](../registry/features/departure_time_model.yml) | active | ON | A/i/- | unvalidated | [#123](https://github.com/TUBS-IVS/eqasim-bs/issues/123) |
 | [Passive escort legs take the purpose of the paired same-household adult leg](../registry/features/escort_passive_from_adult.yml) | active | ON | A/i/- | unvalidated | [#372](https://github.com/TUBS-IVS/eqasim-bs/issues/372) |
@@ -116,7 +118,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Work locations
 
-11 stage(s), 9 in the production DAG. Datasets: `ba_pendleratlas`, `building_potentials_redistribution`, `building_potentials_workplaces_2025`, `genesis_svb_workplace`, `mid2023_reference_tables`, `svb_workplace_suppressed_cell_priors`, `verbindungen`, `vg250_ew`
+12 stage(s), 10 in the production DAG. Datasets: `ba_pendleratlas`, `building_potentials_redistribution`, `building_potentials_workplaces_2025`, `genesis_svb_workplace`, `mid2023_reference_tables`, `svb_workplace_suppressed_cell_priors`, `verbindungen`, `vg250_ew`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -130,6 +132,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [svb_wohn work production mass (#132)](../registry/features/svb_wohn_work_production_mass.yml) | PARKED | off | i/i/i | measured_vs_reference (`verbindungen-ab-2026-07-16`) | [#132](https://github.com/TUBS-IVS/eqasim-bs/issues/132) |
 | [TAZ sub-zonal work location choice](../registry/features/taz_work_location_choice.yml) | PARKED | off | i/i/i | unvalidated |  |
 | [Inner VerBindungen calibration anchor (#193)](../registry/features/verbindungen_anchor.yml) | active | ON | A/A/A | measured_vs_reference (`anchor-holdout-2026-07-17`) | [#193](https://github.com/TUBS-IVS/eqasim-bs/issues/193) |
+| [External workplace Gemeinde from the VerBindungen home-cell flows (#419)](../registry/features/verbindungen_external_destinations.yml) | active | ON | A/-/- | measured_vs_reference (`i419-verbindungen-external-destinations-100pct-2026-12-18`, `i419-verbindungen-external-destinations-rank-100pct-2026-12-18`) | [#419](https://github.com/TUBS-IVS/eqasim-bs/issues/419) |
 | [Workplace weights 2025 (release script for the building work potentials)](../registry/features/workplace_weights_2025.yml) | EXPERIMENTAL | ON | A/-/- | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
 
 ## Education
@@ -152,7 +155,9 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Calibration: Tier-3 detour/circuity curve](../registry/features/detour_circuity_curve.yml) | supported | off | i/i/i | unvalidated |  |
 | [leisure_unspecified: MiD W_ZWECK 10 leisure legs are the fifth leisure subtype](../registry/features/leisure_unspecified_subtype.yml) | active | ON | A/-/- | unvalidated | [#373](https://github.com/TUBS-IVS/eqasim-bs/issues/373) |
 | [exclude_no_answer_purpose_legs: a survey non-answer is never a modelled purpose, and a design code can never become a distance](../registry/features/no_answer_codes_excluded.yml) | active | ON | A/-/- | unvalidated | [#373](https://github.com/TUBS-IVS/eqasim-bs/issues/373) |
-| [Calibration: purpose-resolved secondary](../registry/features/secondary_distance_by_purpose.yml) | active | ON | A/i/i | measured_vs_reference (`secondary-shopping-returns-2026-12-15`, `secondary-fixed-anchors-2026-12-16`) |  |
+| [Chain repair: the desired distances of a secondary chain are repaired until they can connect its fixed ends (#818)](../registry/features/secondary_chain_repair.yml) | active | ON | A/-/- | measured_vs_reference (`secondary-chain-repair-2026-12-16`, `secondary-chain-repair-mixed-chains-2026-12-17`) | [#818](https://github.com/TUBS-IVS/eqasim-bs/issues/818) |
+| [Calibration: purpose-resolved secondary](../registry/features/secondary_distance_by_purpose.yml) | active | ON | A/i/i | measured_vs_reference (`secondary-shopping-returns-2026-12-15`, `secondary-fixed-anchors-2026-12-16`, `secondary-distance-layers-2026-12-16`) |  |
+| [Class refinement: subtype distance layers take the travel-time classes of their purpose layer (#818)](../registry/features/secondary_distance_class_refinement.yml) | active | ON | A/-/- | measured_vs_reference (`secondary-distance-class-refinement-2026-12-18`) | [#818](https://github.com/TUBS-IVS/eqasim-bs/issues/818) |
 | [Strolls and dog walks are loops: a loop activity is placed at the place of the activity before it (#679)](../registry/features/secondary_loop_zero_displacement.yml) | active | ON | A/-/- | unvalidated (`i679-stroll-loops-ab-1pct-2026-11-25`) | [#679](https://github.com/TUBS-IVS/eqasim-bs/issues/679) |
 | [secondary_mid_weekday_legs_only: the secondary layers and the MiD subtype deciders estimate on the weekday diary universe](../registry/features/secondary_mid_weekday_universe.yml) | active | ON | A/-/- | unvalidated | [#373](https://github.com/TUBS-IVS/eqasim-bs/issues/373) |
 | [SrV-grounded secondary location types for leisure/other (#262)](../registry/features/secondary_srv_location_types.yml) | active | ON | A/-/- | measured_vs_reference (`srv262-AB-5pct-2026-08-12`) | [#262](https://github.com/TUBS-IVS/eqasim-bs/issues/262) |
@@ -160,7 +165,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Cordon / external demand
 
-12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `gtfs_feed`, `kba_fleet_derived`, `lsn_universities`, `mid2023_external_worker_days`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `srv2023_work_participation`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
+12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `gtfs_feed`, `incommuter_origin_weights`, `kba_fleet_derived`, `lsn_universities`, `mid2023_external_worker_days`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `srv2023_work_participation`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -170,7 +175,8 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Einpendler injection](../registry/features/einpendler_injection.yml) | active | ON | A/A/- | unvalidated |  |
 | [Cordon gate facilities linked to the carriageway feeding the inward gate link](../registry/features/gate_facility_links.yml) | active | ON | A/A/- | unvalidated (`freight-a2-east-turnaround-prod100-2026-10-23`, `gate-facility-links-1pct-2026-10-23`) | [#465](https://github.com/TUBS-IVS/eqasim-bs/issues/465) |
 | [Preserve MiD in-commuter donor demographics](../registry/features/incommuter_donor_demographics.yml) | active | ON | A/A/- | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | [#397](https://github.com/TUBS-IVS/eqasim-bs/issues/397) |
-| [In-commuters depart by the free-flow time on the network (#709)](../registry/features/incommuter_gate_time_network.yml) | active | ON | A/i/- | unvalidated | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
+| [In-commuters depart by the free-flow time on the network (#709)](../registry/features/incommuter_gate_time_network.yml) | active | ON | A/i/- | unvalidated (`incommuter-homes-2026-12-16`) | [#709](https://github.com/TUBS-IVS/eqasim-bs/issues/709) |
+| [Homes of external employees follow their workplace, the entry gate follows home and workplace](../registry/features/incommuter_home_choice.yml) | active | ON | A/i/- | unvalidated (`incommuter-homes-2026-12-16`) | [#819](https://github.com/TUBS-IVS/eqasim-bs/issues/819) |
 | [Chronological in-commuter plan-time repair](../registry/features/incommuter_time_chronology.yml) | active | ON | A/A/- | unvalidated (`incommuter-donor-smoke-2026-09-14`, `incommuter-donor-pr-integration-2026-09-15`) | [#397](https://github.com/TUBS-IVS/eqasim-bs/issues/397) |
 | [Outside-tour modes judged against the regional survey](../registry/features/outside_tour_modes.yml) | active | ON | A/-/- | unvalidated (`srv-reference-weight-2026-12-15`, `i453-i443-ab-1pct-2026-10-16`) | [#453](https://github.com/TUBS-IVS/eqasim-bs/issues/453) |
 | [Portal trips (long-distance legs through the cordon gates)](../registry/features/portal_trips.yml) | active | ON | A/-/- | unvalidated (`portal-trips-ab-1pct-2026-10-09`, `i465-wpe-smoke-1pct-2026-10-23`, `i574-portal-replay-prod100-2026-11-06`) | [#442](https://github.com/TUBS-IVS/eqasim-bs/issues/442) |
