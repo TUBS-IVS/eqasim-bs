@@ -161,8 +161,8 @@ def srv_commute(analysis: Path) -> dict:
     decisions = json.loads((folder / "decisions.json").read_text(encoding="utf-8"))
     provenance = json.loads((folder / "provenance.json").read_text(encoding="utf-8"))
     parameters = provenance.get("parameters", {})
-    # a cell without a usable reference (classification no_reference / no_model, source none) carries no EMD and
-    # no noise floor: shown as a dash, never as a number
+    # a cell without a comparison carries no EMD (no_reference: no usable target, source none, also no noise
+    # floor; no_model: a target but no model persons, the target's noise floor kept): a dash, never a number
     rows = [{"kreis": r.code, "emd": _num(r.emd, 3), "noise_floor": _num(r.noise_floor, 3),
              "classification": str(r.classification), "source": str(r.source),
              "n_reference": _count(r.n_reference_persons)}

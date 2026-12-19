@@ -395,7 +395,7 @@
 "groups.col_persons": {de: "Personen", en: "Persons"}
 "groups.whole_mark": {de: "Gebiet gesamt {value}", en: "whole area {value}"}
 "groups.caption": {de: "Merkmale der synthetischen Bevölkerung, ein simulierter Werktag, die Einwohner des Verbundgebiets laut Indikatorstufe. Beschreibend: Unterschiede zwischen Gruppen sind keine Ursachen.", en: "Attributes of the synthetic population, one simulated working day, the residents of the association area as the indicator stage counts them. Descriptive: differences between groups are not causes."}
-"groups.low": {de: "{n} Gruppen mit zu kleiner Stichprobe bleiben ohne Wert.", en: "{n} groups with too few sampled persons get no value."}
+"groups.low": {de: "{n} Gruppen mit zu kleiner Stichprobe bleiben ohne Wert (die Schwelle zählt Personen der Stichprobe; die Spalte Personen ist hochgerechnet).", en: "{n} groups with too few sampled persons get no value (the threshold counts sampled persons; the Persons column is scaled up)."}
 "groups.caption_income_quintile": {de: "Einkommen: Fünftel des Haushaltsnettoeinkommens je Person (gewichtet nach Haushaltsgröße), Q1 das niedrigste.", en: "Income: fifths of household net income per person (weighted by household size), Q1 the lowest."}
 "groups.caption_age_band": {de: "Alter in Jahren.", en: "Age in years."}
 "groups.caption_sex": {de: "Geschlecht laut synthetischer Bevölkerung.", en: "Sex as in the synthetic population."}

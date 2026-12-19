@@ -67,7 +67,9 @@ decisions:
 - ADR-0273
 notes: 'Verification run of the climate page on real data. The results page build of this branch shows the emission
   block as pending, because the second emission run (v2) was not finished at build time; the page is rebuilt with
-  a climate stage on the final emission output.'
+  a climate stage on the final emission output. Superseded as the page''s input by run
+  climate-stopandgo-v2-prod100-cold-20261205-2026-12-19 (same values on the second emission output; this run''s
+  emission output was deleted on 2026-12-19).'
 source: 'python climate_driver.py --code repo --compute-stage indicators_mb18/stage --emissions-stages
   ~/felix_emissions/run_prod100_cold_hbefa51/StopAndGoFraction/stages --stage-dir climate_sgf_v1/stage --air PM2_5
   PM2_5_non_exhaust PM_non_exhaust (in felix:~/felix_emissions/i842-results-page)'

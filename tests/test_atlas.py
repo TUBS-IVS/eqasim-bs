@@ -288,7 +288,7 @@ def test_day_page_profiles_circle_scale_and_the_hour_window(run):
     narrow = copy.deepcopy(run["views"])
     narrow["day"]["last_hour"] = 7  # the 08:00 walk trips would fall off the chart
     with pytest.raises(ValueError, match="outside the drawn hours"):
-        outward.day_page(run["stage"], narrow)
+        outward.day_page(run["stage"], narrow, scale=1.0)
 
 
 def test_network_page_classes_links_counts_the_rest_and_checks_its_sums(run):
@@ -509,8 +509,20 @@ def test_outward_person_and_trip_counts_are_scaled_to_the_full_population(run):
     assert persons and all(p is not None for _, p in persons)
     assert [(c["value"], c["persons"]) for d in groups["dimensions"] for c in d["values"]] == \
         [(value, p * 10) for value, p in persons]
-    travel, _ = outward.travel_page(run["stage"], run["views"], run["gemeinden"], {}, scale=10.0)
+    travel, travel_rows = outward.travel_page(run["stage"], run["views"], run["gemeinden"], {}, scale=10.0)
     assert (travel["per_mode"]["other_trips"], travel["per_mode"]["shown_trips"]) == (fx.OUTSIDE_TRIPS * 10, 5000)
+    # the shown counts are in the page CSVs too
+    trips = travel_rows[travel_rows["indicator_id"] == "trips"].set_index("qualifier")["value"].to_dict()
+    assert trips == {"shown_modes": 5000, "other_main_modes": fx.OUTSIDE_TRIPS * 10}
+    _, group_rows = outward.groups_page(run["stage"], run["views"], scale=10.0)
+    assert sorted(group_rows[group_rows["indicator_id"] == "persons"]["value"]) == \
+        sorted(p * 10 for _, p in persons)
+    # the departures after 24:00 are a sampled count in the stage report
+    stage = copy.copy(run["stage"])
+    stage.report = copy.deepcopy(run["stage"].report)
+    stage.report["counts"]["mb18_departures_after_24h"] = 3
+    day, _ = outward.day_page(stage, run["views"], scale=10.0)
+    assert day["after_24h"] == 30
 
 
 def test_srv_cells_without_a_usable_reference_are_shown_without_numbers(run, tmp_path):
@@ -519,13 +531,14 @@ def test_srv_cells_without_a_usable_reference_are_shown_without_numbers(run, tmp
     srv = analysis / "srv_distance_validation"
     shutil.copytree(run["arguments"]["archive_dir"] / "analysis" / "srv_distance_validation", srv)
     with (srv / "commute_by_kreis.csv").open("a", encoding="utf-8") as handle:
-        handle.write("03103,all,,,no_reference,none,0\n03102,all,,,no_model,srv,90\n")
+        handle.write("03103,all,,,no_reference,none,0\n03102,all,,0.031,no_model,srv,90\n")
     with (srv / "education_by_kreis_level.csv").open("a", encoding="utf-8") as handle:
         handle.write("zgb,grundschule,,,no_reference,0\n03101,grundschule,,,no_model,12\n")
     rows = {r["kreis"]: r for r in compare.srv_commute(analysis)["rows"]}
     assert rows["03103"] == {"kreis": "03103", "emd": None, "noise_floor": None, "classification": "no_reference",
                              "source": "none", "n_reference": 0}
-    assert (rows["03102"]["emd"], rows["03102"]["classification"]) == (None, "no_model")
+    assert (rows["03102"]["emd"], rows["03102"]["noise_floor"], rows["03102"]["classification"]) == \
+        (None, 0.031, "no_model")
     level = next(r for r in compare.education_srv(analysis) if r["level"] == "grundschule")
     assert (level["emd"], level["noise_floor"], level["classification"]) == (None, None, "no_reference")
     # the page has a text for every classification and source the analysis can write

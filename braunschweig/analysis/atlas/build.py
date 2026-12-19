@@ -174,7 +174,7 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         "travel": _outward.travel_page(stage, views, layer, run_config["teleported_kmh"], scale=scale),
         "groups": _outward.groups_page(stage, views, scale=scale),
         "car": _outward.car_page(stage, views, layer),
-        "day": _outward.day_page(stage, views),
+        "day": _outward.day_page(stage, views, scale=scale),
         "network": _outward.network_page(stage, views, links, projector, sample_size, day_end),
         "form": _outward.form_page(stage, views, layer),
         "climate": _climate.climate_page(stage, views, layer, climate, emissions, sample_size, climate_manifest_id),

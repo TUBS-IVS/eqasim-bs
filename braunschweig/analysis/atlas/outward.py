@@ -295,6 +295,9 @@ def travel_page(stage, views, gemeinden, teleported: dict | None = None, *, scal
                      "value": v} for z, row in block["rs7"].items() for m, v in row.items())
     rows.extend({"indicator_id": "MB16", "zone_system": "study_area", "zone_id": "study_area",
                  "qualifier": r["class"], "value": r["trips"]} for r in page["eu_su1"])
+    # the trip counts of the per-mode caption (full-population scale), so every shown number is in the CSV
+    rows.extend({"indicator_id": "trips", "zone_system": "study_area", "zone_id": "study_area", "qualifier": q,
+                 "value": per_mode[key]} for q, key in (("shown_modes", "shown_trips"), ("other_main_modes", "other_trips")))
     return page, pd.DataFrame(rows)
 
 
@@ -359,6 +362,9 @@ def groups_page(stage, views, *, scale: float) -> tuple:
                              "qualifier": m, "value": v} for m, v in cell["shares"].items())
                 rows.extend({"group_dimension": dimension, "group_value": value, "indicator_id": f, "qualifier": "",
                              "value": v} for f, v in cell["figures"].items())
+            if cell["persons"] is not None:
+                rows.append({"group_dimension": dimension, "group_value": value, "indicator_id": "persons",
+                             "qualifier": "", "value": cell["persons"]})
             values.append(cell)
         dimensions.append({"id": dimension, "values": values})
     LOGGER.info("[atlas] groups: %d dimensions, %d cells, %d low_sample cells shown without a value",
@@ -397,7 +403,9 @@ def car_page(stage, views, gemeinden) -> tuple:
     return page, pd.DataFrame(rows)
 
 
-def day_page(stage, views) -> tuple:
+def day_page(stage, views, *, scale: float) -> tuple:
+    """Departures by hour (MB18, already at full-population scale in the stage) for the study area and per
+    municipality; the count of departures after 24:00 (a sampled count in the stage report) times ``scale``."""
     day, modes = views["day"], [*views["modes"], "other"]
     long = stage.long
     mb18 = long[(long["indicator_id"] == "MB18") & (long["group_dimension"] == "all") & (long["zone_id"] != "unassigned")]
@@ -426,7 +434,7 @@ def day_page(stage, views) -> tuple:
     radius_per_sqrt = day["max_circle_radius"] / math.sqrt(peak) if peak > 0 else 0.0
     page = {"id": "day", "register": "outward", "hours": hours, "modes": modes, "study": profile(study),
             "gemeinde": gemeinde, "radius_per_sqrt_trip": radius_per_sqrt,
-            "after_24h": int(stage.report["counts"].get("mb18_departures_after_24h", 0)),
+            "after_24h": round(float(stage.report["counts"].get("mb18_departures_after_24h", 0)) * scale),
             "headline": round(total)}
     rows = [{"zone_system": "study_area", "zone_id": "study_area", "mode": m, "hour": h, "trips": v}
             for m in modes for h, v in zip(hours, page["study"][m])]
