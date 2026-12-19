@@ -45,6 +45,7 @@ evidence:
   - tests/test_escort_participation.py
   - tests/test_run_population_validation.py
   - tests/test_participation_universe_controls.py
+  - tests/test_immobile_participation_consistency.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_participation_target.py
@@ -124,3 +125,15 @@ notes: >-
   escort_participation) and the #224/#227 history of all four. Wolfsburg, which SrV does
   not survey, keeps the SrV region total for leisure and escort: a MiD-ratio transfer was
   backtested on the seven SrV Kreise and not adopted (ADR-0205).
+  KEPT IMMOBILE DIARIES (issue #848): the seed of leisure_participation and escort_participation
+  is read from the person's plan SOURCE. A source that is an 803 diary with mobil != 1 is kept by
+  diary_plan_match as 'zero trips is the observed day' and yields an empty plan, but the 803 code
+  used to be imputed from the age band for these two flags (it is resolved to zero trips for
+  trip_class). Behind the switch braunschweig.population.popsim.consistent_immobile_participation
+  (code default true, configs/base_bs.yml false until a measuring run) the flags of such persons
+  are cleared after all participation draws, so the stream of every other flag is unchanged
+  (mid.participation.correct_immobile_participation, both seed paths). The class mirrors
+  diary_plan_match and ignores the holiday flag. The correction raises when a kept immobile donor
+  has legs in the Wege table or when a positive flag remains on a zero-trip person-day, and logs
+  the count and rate of affected persons. Work and education flags are not touched. Effect on a
+  population: not yet measured in a recorded run; the measurement is owed (#848).
