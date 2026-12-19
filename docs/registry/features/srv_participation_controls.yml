@@ -130,7 +130,7 @@ notes: >-
   diary_plan_match as 'zero trips is the observed day' and yields an empty plan, but the 803 code
   used to be imputed from the age band for these two flags (it is resolved to zero trips for
   trip_class with diary_plan_match on). Behind the switch braunschweig.population.popsim.consistent_immobile_participation
-  (code default true, configs/base_bs.yml false until a measuring run) the flags of such persons
+  (default true in code and in configs/base_bs.yml, owner decision 2026-12-19) the flags of such persons
   are cleared after all participation draws, so the stream of every other flag is unchanged
   (mid.participation.correct_immobile_participation, both seed paths). The class mirrors
   diary_plan_match and ignores the holiday flag; it does not depend on diary_plan_match itself
