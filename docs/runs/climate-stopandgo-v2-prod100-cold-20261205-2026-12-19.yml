@@ -45,7 +45,16 @@ status:
     climate_indicator_relations_gemeinde.csv sha256 d3e1877dfe9227e5d822081ae74c2121d7813723797049ecbd2976abe5e9e555,
     both byte-identical to the run on the first emission output; climate_indicators_report.json sha256
     6f19ff9790f20fea4c5f8648cf7a557d019cb0b2d9f2cc47449daa653221ac2f, which differs from that run''s report only in
-    the two input file paths.'
+    the two input file paths. A second attempt on the emissions lane''s cordon-corrected files
+    (stages_cordon/braunschweig.emissions.summary: emissions_per_link_cordon_corrected.csv sha256
+    f38b11a188071521986b87b33fe6d6dade9e03a6d66375e10d2c492afee712cd, emissions_summary_report.json sha256
+    376fa4b2eb52fb06832842f79d968db22b04d6cd333d49f3ba9d35894a09fe48; driver climate_driver_v2.py sha256
+    bcfd0210ee22963531004aec7abb0ea00e5c6ae063ac620c217be1d01f1a8216, the same driver with optional overrides of
+    the summary report and the two events files) stopped at the stage''s negative-value guard: after the
+    subtraction, 16 columns carry tiny negative link values (CO2_rep on 7 links, at least -4.1e-5 g, a share of
+    4e-14 of the total; NOx on 14 links, -0.21 g in all; NO2 on 37). The guard of this branch refuses any negative
+    value; the relative bound on the emissions branch accepts them. The page therefore uses the uncorrected files
+    until that change is on main.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
 validation:
 - metric: climate indicators (model output, compared to nothing)

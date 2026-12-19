@@ -1,17 +1,18 @@
 id: results-page-prod100-cold-20261205-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: 2bbb8ead
+  commit: ef22f074
   branch: feature/i842-results-page
-  notes: 'Builder = commit 2bbb8ead (results page v2 after the end review, two fix rounds, the outside review by
-    Gemini and the TU KI-Toolbox with its fixes and their re-review, origin/main merged in; twelve pages, ADR-0273 D9
+  notes: 'Builder = commit ef22f074 (results page v2 after the end review, two fix rounds, the outside review by
+    Gemini and the TU KI-Toolbox with its fixes and their re-review, origin/main merged in, the switch that calls the border values corrected once the emissions carry the
+    cordon correction; twelve pages, ADR-0273 D9
     to D13), fetched from a git bundle and checked out cleanly in a clone on the run server
     (felix:~/felix_emissions/i842-results-page/repo; git status clean before and after); PROVENANCE.txt of the output
     names this commit without a -dirty mark. Later commits change run manifests only, not the builder. The archive,
     the stage directories and the MiD rerun were only read; the output was written to
     felix:~/felix_emissions/i842-results-page/results_page_v2_climate and copied to the owner''s machine. The v1
-    builds (0083c0ab, 0a1a92d8) and the v2 builds from 95c9d792, aa1121ab and af494745 (the last one without the
-    climate stage, folder results_page_v2) are superseded.'
+    builds (0083c0ab, 0a1a92d8) and the v2 builds from 95c9d792, aa1121ab, af494745 (without the climate stage,
+    folder results_page_v2) and 2bbb8ead (same inputs, overwritten) are superseded.'
 configuration:
   notes: 'All display settings at the committed braunschweig/analysis/atlas/views.yml and design/tokens.json of that
     commit. Inputs: indicator stage directory felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
@@ -26,7 +27,9 @@ configuration:
     emissions-hbefa51-first-run-prod100-cold-2026-12-18 on the emissions branch, not on this branch) with that run''s
     emissions_summary_report.json (sha256 9b892b98a96796f2a39505991a3b30e9c8d021d21b946a51d796d07708a96a2e). NOx and
     NO2 are not in the climate stage (its guard refuses the tiny negative cold-start values; the emissions lane
-    changes it first): the page names them as not yet reported.'
+    changes it first): the page names them as not yet reported. The emission files are the tool''s own, not cordon-corrected: the page keeps
+    the border warning (the corrected files are refused by the climate stage of this branch, see run
+    climate-stopandgo-v2-prod100-cold-20261205-2026-12-19).'
 sampling:
   rate: 1.0
   scope: 'The whole archive as the indicator stage and the analysis suite summarised it; 116 of 123 municipalities
@@ -41,11 +44,11 @@ classification:
 - smoke
 status:
   execution: completed
-  notes: 'Build on 2026-12-19 (PROVENANCE.txt built 2026-12-19T15:27:06+00:00): 3.3 MB page and data plus 29.7 MB
+  notes: 'Build on 2026-12-19 (PROVENANCE.txt built 2026-12-19T16:45:23+00:00): 3.3 MB page and data plus 29.7 MB
     video, 12 pages. Opened locally from the folder with headless Chrome (file://): every page renders in German and
     English without a script error (screenshots of all 12 pages in both languages; the long modeller pages also at
     full height). The build log states the exclusions per map and the ledger''s recomputations ([atlas] lines).
-    Test gate on 2bbb8ead on the server, run by the same script just before the build: scripts/run_tests.py with
+    Test gate on ef22f074 on the server, run by the same script just before the build: scripts/run_tests.py with
     tests/test_atlas.py, test_indicators.py, test_analysis_spatial.py and the four test_documentation_* files, 146
     passed, clean tree; documentation check after the build 711 OK, 369 WARN, 0 FAIL.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); page checked in Chrome on Windows.'
@@ -66,8 +69,8 @@ validation:
     area border. Model output of a run not accepted as the status quo; no value on the page is a validation of the
     model.'
   artifact: 'felix:~/felix_emissions/i842-results-page/results_page_v2_climate/data/package.js (sha256
-    8d4e37586f6e52b66425fd1530ed335861491f27c78e7e24b310d8c93163c79f), PROVENANCE.txt (sha256
-    0859f2ca28956d03a43091c0d1ad1f9d355a44bb998635c3201f1cdb611e0e7c)'
+    45e58cb2c03edeeafc38482056f8cfcf3b80459fc14507d1d63429fe8354b8f6), PROVENANCE.txt (sha256
+    7f2ffa8aab2964a6d2ba844f3888af9c230f2865c47be15e713ad278446209bd)'
 - metric: definitions ledger (residents, stuck and the SimWrapper car share recomputed by the builder; the other car
     shares read in the code, the termination indicator also recounted from the events)
   reference: none
