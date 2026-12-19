@@ -589,3 +589,20 @@ def test_cordon_cold_start_factors_follow_the_lookup_order_per_component(tmp_pat
     diesel = dict(petrol, type_id="car_diesel", technology="diesel", emissions_concept="PC D Euro-6")
     with pytest.raises(ValueError, match="car_diesel.*no cold-start factor"):
         cordon.cold_start_factors(tables, [diesel], "onlyTryDetailedElseAbort")
+
+
+def test_the_corrected_per_link_file_keeps_the_tool_precision(tmp_path):
+    """Regression (results page #842, 2026-12-19): the tool writes per-link values with four decimals, so
+    subtracting a cordon start at full precision from a link that held nothing else left residues such as
+    -4.1e-05 g CO2 on a few links. Rounded to the tool's precision they are zero, and counted; a real negative
+    (HBEFA's negative NOx cold excess) is kept."""
+    source = tmp_path / "per_link.csv"
+    source.write_text("linkId,CO2_rep,NOx\n7,0.1234,0.0100\n8,5.0,1.0\n", encoding="utf-8")
+    target = tmp_path / "corrected.csv"
+    subtraction = {("7", "CO2_rep"): 0.123441, ("7", "NOx"): 0.0412, ("8", "CO2_rep"): 1.0}
+
+    report = cordon.write_corrected_per_link(source, target, subtraction, 0.05)
+
+    assert target.read_text(encoding="utf-8").splitlines() == ["linkId,CO2_rep,NOx", "7,0.0,-0.0312", "8,4.0,1.0"]
+    assert report["CO2_rep"]["residues_rounded_to_zero"] == 1 and report["CO2_rep"]["negative_links"] == 0
+    assert report["NOx"]["negative_links"] == 1 and report["NOx"]["negative_sum"] == pytest.approx(-0.0312)

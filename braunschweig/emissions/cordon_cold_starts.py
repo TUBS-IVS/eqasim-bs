@@ -75,6 +75,10 @@ ROUTE_LENGTH_TOLERANCE_METERS = 1.0
 MAX_MISSING_ROUTE_SHARE = 0.01
 #: Highest share of first departures allowed without a preceding activity or (freight) without a trip type.
 MAX_UNCLASSIFIED_SHARE = 0.01
+#: Decimals of the tool's per-link file (AirPollutionAnalysis writes at most four, e.g. 131.7018). A corrected
+#: cell is rounded to them: the tool's value carries a rounding error of up to 5e-5, so a link whose whole
+#: emission was a cordon start would otherwise keep a float residue of either sign instead of zero.
+TOOL_PER_LINK_DECIMALS = 4
 
 #: Groups of cordon departures in the report.
 GROUP_CAR = "first_from_cordon_activity"
@@ -475,6 +479,10 @@ def write_corrected_per_link(source: str | Path, target: str | Path, subtraction
                              max_negative_share: float) -> dict:
     """Copy the tool's per-link file with the subtraction applied; untouched cells keep their text.
 
+    A changed cell is rounded to the tool's precision (``TOOL_PER_LINK_DECIMALS``); residues that round to
+    zero are counted per component (``residues_rounded_to_zero``). Negative values beyond that rounding
+    (HBEFA's negative cold-start excess) are kept.
+
     Raises ``ValueError`` for a link or component the subtraction names but the file lacks, and
     through :func:`braunschweig.emissions.totals.check_negative_link_values` when the corrected
     file holds more negative value than allowed. Returns per component the subtracted sum, the
@@ -495,6 +503,7 @@ def write_corrected_per_link(source: str | Path, target: str | Path, subtraction
     seen_links = set()
     subtracted = dict.fromkeys(components, 0.0)
     changed_links = dict.fromkeys(components, 0)
+    residues_to_zero = dict.fromkeys(components, 0)
     for row in rows:
         values = by_link.get(row[0])
         if values is None:
@@ -502,7 +511,10 @@ def write_corrected_per_link(source: str | Path, target: str | Path, subtraction
         seen_links.add(row[0])
         for component, value in values.items():
             index = column[component]
-            row[index] = repr(float(row[index]) - value)
+            exact = float(row[index]) - value
+            rounded = round(exact, TOOL_PER_LINK_DECIMALS) + 0.0  # + 0.0 turns -0.0 into 0.0
+            residues_to_zero[component] += exact != 0.0 and rounded == 0.0
+            row[index] = repr(rounded)
             subtracted[component] += value
             changed_links[component] += 1
     missing = sorted(set(by_link) - seen_links)
@@ -518,6 +530,7 @@ def write_corrected_per_link(source: str | Path, target: str | Path, subtraction
             str(target), name, len(negatives), sum(negatives), sum(numbers), max_negative_share)
         report[name]["subtracted"] = subtracted.get(name, 0.0)
         report[name]["links_changed"] = changed_links.get(name, 0)
+        report[name]["residues_rounded_to_zero"] = residues_to_zero.get(name, 0)
     with Path(target).open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(header)
