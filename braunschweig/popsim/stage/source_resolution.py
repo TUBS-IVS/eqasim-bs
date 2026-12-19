@@ -27,6 +27,8 @@ from .config_keys import (
     KEY_EDUCATION_PARTICIPATION_CONTROL,
     KEY_EMPLOYMENT_STATUS_KREIS_CONTROL,
     KEY_OWN_WORK_BY_STATUS_CONTROL,
+    KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT,
+    KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES,
     KEY_PT_TICKET_NEVER_GROUP,
     KEY_STUDENT_EDUCATION_CONTROL,
     KEY_STUDENT_EDUCATION_ROLE_SPLIT,
@@ -176,7 +178,49 @@ def active_kreis_entries(context, source_name):
     if "own_work_by_status" in names and "work_by_employment" not in names:
         raise ValueError(f"{KEY_OWN_WORK_BY_STATUS_CONTROL} requires {KEY_WORK_BY_EMPLOYMENT_CONTROL} "
                          f"and {KEY_EMPLOYMENT_STATUS_KREIS_CONTROL} to be 'on'.")
-    return _apply_student_education_role_split(context, active, _kac)
+    active = _apply_student_education_role_split(context, active, _kac)
+    return _apply_own_work_weekday_split(context, active, _kac)
+
+
+def _switch_on(raw, key) -> bool:
+    """A boolean switch given as bool or as "on" / "true" / "off" / "false"; anything else raises."""
+    if isinstance(raw, bool):
+        return raw
+    text = raw.strip().lower() if isinstance(raw, str) else None
+    if text in ("on", "true"):
+        return True
+    if text in ("off", "false"):
+        return False
+    raise ValueError(f"{key} must be true or false, got {raw!r}")
+
+
+def own_work_weekday_split_on(context) -> bool:
+    """True when the own-workplace entry is on (MiD) and ``KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT`` is true.
+
+    The switch is read only while ``KEY_OWN_WORK_BY_STATUS_CONTROL`` is "on" (#419 rule b).
+    """
+    if str(context.config(KEY_OWN_WORK_BY_STATUS_CONTROL)).strip().lower() != "on":
+        return False
+    return _switch_on(context.config(KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT), KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT)
+
+
+def own_work_apprentice_weekday_split_on(context) -> bool:
+    """True when the weekday split is in force and ``KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES`` is
+    true; the apprentice key is read only in that case."""
+    return own_work_weekday_split_on(context) and _switch_on(
+        context.config(KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES), KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES)
+
+
+def _apply_own_work_weekday_split(context, active, kac):
+    """``active`` with ``own_work_by_status`` replaced by its weekday variant while the switch is on
+    (by the apprentice extension while its switch is on too)."""
+    if not any(entry.name == "own_work_by_status" for entry in active):
+        return active
+    if not own_work_weekday_split_on(context):
+        return active
+    variant = (kac.OWN_WORK_APPRENTICE_WEEKDAY_ENTRY if own_work_apprentice_weekday_split_on(context)
+               else kac.OWN_WORK_MAIN_WEEKDAY_ENTRY)
+    return [variant if entry.name == "own_work_by_status" else entry for entry in active]
 
 
 def _apply_student_education_role_split(context, active, kac):

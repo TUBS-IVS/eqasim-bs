@@ -159,3 +159,27 @@ def test_marginal_calendar_uses_the_same_diary_as_the_own_work_flag():
     persons.loc[4, "source_H_ID"] = 5
     with pytest.raises(ValueError, match="kernwo"):
         classify(persons, trips, exclude_rbw_legs=False)
+
+
+def test_weekday_split_labels_full_and_part_time_like_marginal_workers():
+    """#419 rule b: the weekday variant splits full-time and part-time diaries by the plan
+    source's kernwo; without it their labels stay unsplit and marginal labels never change."""
+    persons = pd.DataFrame({
+        "H_ID": [1, 2, 3, 4, 5, 6], "P_ID": 1, "source_H_ID": [1, 2, 3, 4, 2, 4],
+        "source_P_ID": 1, "kernwo": [1, 2, 3, 2, 4, 2],
+        "employment_status": ["vollzeit", "vollzeit", "teilzeit", "teilzeit", "geringfuegig", "in_ausbildung"],
+        "work_by_employment": ["employed_work", "employed_nowork", "employed_nowork",
+                               "employed_work", "employed_nowork", "employed_work"],
+    })
+    trips = pd.DataFrame({"H_ID": [1, 4], "P_ID": 1, "W_ZWECK": 1})
+    classify = participation.derive_own_work_by_status_seed
+    split = classify(persons, trips, exclude_rbw_legs=False, main_weekday_split=True).own_work_by_status
+    plain = classify(persons, trips, exclude_rbw_legs=False).own_work_by_status
+    assert split.tolist() == ["full_time_edge_own", "full_time_core_other", "part_time_edge_other",
+                              "part_time_core_own", "marginal_core_other", "apprentice_own"]
+    assert plain.tolist() == ["full_time_own", "other", "other", "part_time_own",
+                              "marginal_core_other", "apprentice_own"]
+    from braunschweig.popsim.kreis_attribute_control import OWN_WORK_APPRENTICE_WEEKDAY_STEMS
+    with_apprentices = classify(persons, trips, exclude_rbw_legs=False,
+                                main_weekday_split=OWN_WORK_APPRENTICE_WEEKDAY_STEMS).own_work_by_status
+    assert with_apprentices.tolist() == [*split.tolist()[:5], "apprentice_core_own"]

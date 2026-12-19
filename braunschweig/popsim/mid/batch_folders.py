@@ -81,7 +81,8 @@ from braunschweig.popsim.input_consistency_guard import ConsistencyRecorder
 
 from braunschweig.popsim.fallback_rates import log_fallback_rate
 from braunschweig.popsim.kreis_attribute_control import (
-    OWN_WORK_BY_STATUS_CATEGORIES, WORK_BY_EMPLOYMENT_MIN_AGE_YEARS)
+    OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES, OWN_WORK_BY_STATUS_CATEGORIES, OWN_WORK_MAIN_WEEKDAY_CATEGORIES,
+    WORK_BY_EMPLOYMENT_MIN_AGE_YEARS)
 
 from .control_cells import _ARS_COLUMN, build_control_totals
 from .kreis_controls import _batch_kreis_apportion_weights, _kreis_pop_from_crosswalk
@@ -369,6 +370,7 @@ def assemble_batch_folder(
     kreis_totals_by_weight_col: Mapping[str, Mapping[str, float]] | None = None,
     kreis_follow_grids: bool = False,
     employed_bridge: float | None = None,
+    own_work_weekday_factors: Mapping[str, tuple[float, float]] | None = None,
     consistency_recorder: ConsistencyRecorder | None = None,
     seed_stratum: str = "all",
     household_total_col: str | None = None,
@@ -538,12 +540,32 @@ def assemble_batch_folder(
         own_stats: dict = {}
         kreis = employment_level.follow_own_work_by_status(
             unreconciled, control_totals[folders.GEO_KREIS], stats=own_stats)
-        if employment_level.OWN_WORK_COLUMNS[0] in kreis:
+        if employment_level.own_work_columns(kreis)[0] in kreis:
             eligible = seed_persons["HP_ALTER"] >= WORK_BY_EMPLOYMENT_MIN_AGE_YEARS
             labels = seed_persons.loc[eligible, "own_work_by_status"]
             calendar = employment_level.split_marginal_weekdays(kreis, labels)
+            columns = employment_level.own_work_columns(kreis)
+            categories = {employment_level.OWN_WORK_COLUMNS: OWN_WORK_BY_STATUS_CATEGORIES,
+                          employment_level.OWN_WORK_MAIN_WEEKDAY_COLUMNS: OWN_WORK_MAIN_WEEKDAY_CATEGORIES,
+                          employment_level.OWN_WORK_APPRENTICE_WEEKDAY_COLUMNS:
+                              OWN_WORK_APPRENTICE_WEEKDAY_CATEGORIES}[columns]
+            if own_work_weekday_factors is not None:
+                # #419 rule b: split the main statuses (and apprentices in the extension) by diary
+                # weekday; the broad work level moves with the own visits, so the shift classes
+                # follow it (ADR-0219).
+                unsplit = kreis.copy()
+                changes = employment_level.split_main_weekdays(kreis, labels, own_work_weekday_factors)
+                split_follow: dict = {}
+                kreis = employment_level.follow_work_level_with_work_time_classes(unsplit, kreis, stats=split_follow)
+                if consistency_recorder is not None:
+                    consistency_recorder.add("own_work_main_weekday_split", **changes)
+                    if split_follow:
+                        _record_work_level_follow(consistency_recorder,
+                                                  "own_work_main_weekday_split_work_time_class_follow", split_follow)
+            elif columns is not employment_level.OWN_WORK_COLUMNS:
+                raise ValueError(f"{Path(folder).name}: weekday own-work columns without weekday factors")
             supported = set(labels)
-            for label, column in zip(OWN_WORK_BY_STATUS_CATEGORIES, employment_level.OWN_WORK_COLUMNS):
+            for label, column in zip(categories, employment_level.own_work_columns(kreis)):
                 if label not in supported and (kreis[column] > 0).any():
                     raise ValueError(f"{Path(folder).name}: positive {column} target without an eligible donor")
             section = "own_work_follows_work_level"
@@ -684,6 +706,7 @@ def run_popsim_mid(
     apportion_weight_col_by_control: Mapping[str, str] | None = None,
     kreis_follow_grids: bool = False,
     employment_level_source: str = "survey",
+    own_work_weekday_factors: Mapping[str, tuple[float, float]] | None = None,
     consistency_recorder: ConsistencyRecorder | None = None,
     household_total_col: str | None = None,
     person_cols: Sequence[str] = (),
@@ -914,6 +937,7 @@ def run_popsim_mid(
                 kreis_totals_by_weight_col=kreis_totals_by_weight_col,
                 kreis_follow_grids=kreis_follow_grids,
                 employed_bridge=employed_bridge,
+                own_work_weekday_factors=own_work_weekday_factors,
                 consistency_recorder=consistency_recorder,
                 **_household_less_kwargs(folder),
             )
@@ -988,6 +1012,7 @@ def run_popsim_mid(
                 kreis_totals_by_weight_col=kreis_totals_by_weight_col,
                 kreis_follow_grids=kreis_follow_grids,
                 employed_bridge=employed_bridge,
+                own_work_weekday_factors=own_work_weekday_factors,
                 consistency_recorder=consistency_recorder,
                 **_household_less_kwargs(folder),
             )

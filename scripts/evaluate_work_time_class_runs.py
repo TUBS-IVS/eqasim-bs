@@ -216,7 +216,10 @@ class _ConfigView:
                           ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG: ck.DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG,
                           ck.KEY_TIME_IMPUTATION_MODE: ck.DEFAULT_TIME_IMPUTATION_MODE,
                           ck.KEY_MID_DAY_PLACEMENT: ck.DEFAULT_MID_DAY_PLACEMENT,
-                          ck.KEY_STUDENT_EDUCATION_ROLE_SPLIT: ck.DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT}
+                          ck.KEY_STUDENT_EDUCATION_ROLE_SPLIT: ck.DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT,
+                          ck.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT: ck.DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT,
+                          ck.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES:
+                              ck.DEFAULT_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES}
         self._values = {**stage_defaults, **defaults, **file_values, **overrides}
 
     def config(self, key):

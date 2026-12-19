@@ -1,0 +1,14 @@
+# Weekday factors of the own-workplace targets, #419 rule b (Feature Registry
+# participation_universe_controls; switch braunschweig.population.popsim.own_work_weekday_loss_split).
+# Built with scripts/measure_own_work_target_transitions.py factors from:
+#   SrV 2023 delivery (srv sub-command), school-corrected weighting, Tue-Thu, present employed 14+;
+#   model archive prod-split-off (eqasim-bs 9889a283aa375c05d899e2bf1704c64e29460db8, random_seed 1234, own-work control on),
+#   residents 14+ in the four employment groups, assigned diary (PopulationSim trips) to the
+#   finished day before portal clipping; Tue-Thu = original MiD kernwo 2.
+# factor_tue_thu = srv_own_present_tue_thu / (1 - replacement_loss_tue_thu) / diary_own_mon_fri
+# factor_mon_fri = diary_own_mon_fri_only / diary_own_mon_fri (ASSUMPTION: Mon/Fri diaries keep
+#   the measured level; there is no regional Mon/Fri reference).
+# A calibrated, not a validated, correction: the SrV value carries its sampling error.
+employment_status,factor_tue_thu,factor_mon_fri,srv_own_present_tue_thu,replacement_loss_tue_thu,diary_own_mon_fri,diary_own_mon_fri_only
+vollzeit,1.0374562959,0.9632277156,0.6909278326,0.0392880116,0.6932177381,0.6677265384
+teilzeit,1.0277138595,0.9634969691,0.7059244048,0.0286294021,0.7071328764,0.6813203832

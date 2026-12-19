@@ -779,11 +779,25 @@ def apply_solve_targets(margins: pd.DataFrame, solve: pd.DataFrame) -> pd.DataFr
     return out
 
 
+#: Entries that replace a registry entry of the same name while a switch is on
+#: (``source_resolution.active_kreis_entries``): their categories, not the registered ones, are solved.
+_ENTRY_VARIANTS = (kac.STUDENT_EDUCATION_18_29_ROLE_ENTRY, kac.OWN_WORK_MAIN_WEEKDAY_ENTRY,
+                   kac.OWN_WORK_APPRENTICE_WEEKDAY_ENTRY)
+
+
 def solve_entry_names(solve: pd.DataFrame) -> list:
-    """The registry entries whose every KREIS control field is a control of the solve, in registry order."""
+    """The registry entries whose every KREIS control field is a control of the solve, in registry order.
+
+    An entry counts as solved when the fields of the registered entry or of one of its variants
+    (:data:`_ENTRY_VARIANTS`, e.g. the weekday split of the own-workplace entry) are all present.
+    """
     columns = set(solve.columns)
+
+    def solved(entry):
+        return all(_solve_field(entry.name, label) in columns for label, _ in entry.categories)
+
     return [e.name for e in kac.REGISTRY
-            if all(_solve_field(e.name, label) in columns for label, _ in e.categories)]
+            if solved(e) or any(v.name == e.name and solved(v) for v in _ENTRY_VARIANTS)]
 
 
 def _flags(expression: str, households: pd.DataFrame, persons: pd.DataFrame, length: int) -> np.ndarray:

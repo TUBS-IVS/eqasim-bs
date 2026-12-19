@@ -50,7 +50,7 @@ from braunschweig.popsim import trips
 # numpy/pandas, so this import creates no cycle.
 from braunschweig.popsim.kreis_attribute_control import (
     EDUCATION_AGE_BOUNDS, EDUCATION_FLAG_CATEGORIES, EDUCATION_FLAG_EDU,
-    EDUCATION_FLAG_NOEDU, OWN_WORK_LABEL_BY_STATUS, STUDENT_AGE_BOUNDS, STUDENT_EDUCATION_18_29,
+    EDUCATION_FLAG_NOEDU, OWN_WORK_LABEL_BY_STATUS, OWN_WORK_MAIN_WEEKDAY_STEMS, STUDENT_AGE_BOUNDS, STUDENT_EDUCATION_18_29,
     STUDENT_EDUCATION_18_29_CATEGORIES, STUDENT_EDUCATION_18_29_ROLE_CATEGORIES,
     STUDENT_EDUCATION_30PLUS, STUDENT_EDUCATION_30PLUS_CATEGORIES, STUDENT_LABEL_NOT_STUDENT,
     STUDENT_LABEL_OTHER_EDU, STUDENT_LABEL_OTHER_NOEDU, STUDENT_LABEL_STUDENT,
@@ -783,7 +783,7 @@ def derive_work_by_employment_seed(persons, wege, *, exclude_rbw_legs,
 
 def derive_own_work_by_status_seed(
     persons: pd.DataFrame, wege: pd.DataFrame, *, exclude_rbw_legs: bool,
-    household_id: str = "H_ID", person_id: str = "P_ID",
+    household_id: str = "H_ID", person_id: str = "P_ID", main_weekday_split: dict | bool = False,
 ) -> pd.DataFrame:
     """Classify own-workplace arrivals using recipient status and the realised diary.
 
@@ -791,6 +791,10 @@ def derive_own_work_by_status_seed(
     part-time, marginally employed or apprentice recipient with a retained
     own-workplace leg contributes their status-specific label. Marginal workers
     also distinguish Tue-Thu from Mon/Fri, including those without a visit.
+    With ``main_weekday_split`` (#419 rule b, the weekday variant of the entry) full-time
+    and part-time recipients do the same (``full_time_core_own`` ... ``part_time_edge_other``);
+    given as a ``{status: stem}`` mapping (``own_work_weekday_split_stems``) it splits exactly those
+    statuses, apprentices included in the apprentice extension.
     The returned frame preserves the input index and row order.
     """
     required = {"employment_status", "work_by_employment"}
@@ -815,20 +819,24 @@ def derive_own_work_by_status_seed(
             "lack the matching employed_work label in work_by_employment."
         )
 
-    labels = np.where(has_own_label, own_labels, "other")
-    marginal = persons["employment_status"].eq("geringfuegig")
-    if marginal.any():
+    labels = np.where(has_own_label, own_labels, "other").astype(object)
+    stems = {"geringfuegig": "marginal"}
+    if main_weekday_split:
+        # True: the two main statuses; a mapping: exactly its statuses (the apprentice extension).
+        stems.update(OWN_WORK_MAIN_WEEKDAY_STEMS if main_weekday_split is True else main_weekday_split)
+    split = persons["employment_status"].isin(list(stems))
+    if split.any():
         # A weekend or imputed recipient can use another person's weekday plan.
         real = _real_persons(persons)[[household_id, person_id, "kernwo"]].set_index([household_id, person_id])
         day = map_category_from_plan_source(
-            persons.loc[marginal], real["kernwo"], household_id=household_id,
+            persons.loc[split], real["kernwo"], household_id=household_id,
             person_id=person_id, name="own_work_by_status kernwo")
         if not day.isin([1, 2, 3]).all():
-            raise ValueError("own_work_by_status: marginal plan source requires weekday kernwo 1-3")
-        visits = own[marginal.to_numpy()]
-        labels[marginal.to_numpy()] = np.where(
-            day.eq(2), np.where(visits, "marginal_core_own", "marginal_core_other"),
-            np.where(visits, "marginal_edge_own", "marginal_edge_other"))
+            raise ValueError("own_work_by_status: weekday-split plan source requires weekday kernwo 1-3")
+        stem = persons.loc[split, "employment_status"].map(stems).to_numpy(dtype=object)
+        visits = own[split.to_numpy()]
+        week = np.where(day.eq(2).to_numpy(), "_core_", "_edge_")
+        labels[split.to_numpy()] = stem + week + np.where(visits, "own", "other")
     return persons.assign(own_work_by_status=labels)
 
 
