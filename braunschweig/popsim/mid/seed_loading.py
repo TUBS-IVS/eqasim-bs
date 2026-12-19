@@ -56,7 +56,9 @@ from braunschweig.popsim.kreis_attribute_control import (
 
 from .csv_format import detect_csv_separator
 from .donor import load_mid_wege
+from .participation import IMMOBILE_PARTICIPATION_COUNTS_ATTR
 from .participation import PARTICIPATION_W_ZWECK
+from .participation import correct_immobile_participation
 from .participation import derive_education_flag_seed
 from .participation import derive_own_work_by_status_seed
 from .participation import derive_participation_seed
@@ -201,6 +203,7 @@ def _read_seed_persons(
     *,
     columns: seedmod.SeedColumns,
     active_kreis_entry_names: set[str],
+    consistent_immobile_participation: bool = False,
 ) -> tuple[pd.DataFrame, tuple[str, ...]]:
     """Read the seed person columns from the raw MiD person CSV.
 
@@ -268,6 +271,11 @@ def _read_seed_persons(
         for _pp_col in ("anzwege1", "alter_gr1"):
             if _pp_col not in person_cols:
                 person_cols.append(_pp_col)
+        # The kept-immobile correction needs the MiD mobility flag (read only when the
+        # correction is on, so the OFF path reads exactly the columns it always did; a CSV
+        # without it fails in correct_immobile_participation with a clear message).
+        if consistent_immobile_participation and "mobil" in _persons_header:
+            person_cols.append("mobil")
     persons = pd.read_csv(
         persons_path,
         usecols=list(dict.fromkeys(person_cols)),
@@ -626,6 +634,22 @@ def _carry_work_time_class_seed_counts(source: Optional[pd.DataFrame],
     return target
 
 
+def _carry_immobile_participation_counts(source: Optional[pd.DataFrame],
+                                         target: pd.DataFrame) -> pd.DataFrame:
+    """Copy the counts of :func:`correct_immobile_participation` (``source.attrs``) onto ``target``.
+
+    Same reason as :func:`_carry_work_time_class_seed_counts`: ``DataFrame.attrs`` does not survive
+    every frame operation, so each step that builds a new frame after the correction hands the counts
+    on. ``source`` carries none when the correction is off or no leisure/escort flag is derived.
+
+    Returns: ``target``.
+    Mutates: ``target.attrs`` when ``source`` carries the counts.
+    """
+    if source is not None and IMMOBILE_PARTICIPATION_COUNTS_ATTR in source.attrs:
+        target.attrs[IMMOBILE_PARTICIPATION_COUNTS_ATTR] = source.attrs[IMMOBILE_PARTICIPATION_COUNTS_ATTR]
+    return target
+
+
 def _derive_work_universe_seed_columns(
     persons: pd.DataFrame,
     wege: pd.DataFrame,
@@ -657,6 +681,7 @@ def _derive_participation_seed_columns(
     kreis_seed_rng,
     escort_passive_education: bool,
     exclude_rbw_legs: bool,
+    consistent_immobile_participation: bool = False,
     w_zweck_10_as_leisure: bool = False,
     escort_passive_from_adult: bool = False,
     passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
@@ -731,6 +756,7 @@ def _derive_participation_seed_columns(
     ]
     _needs_universe = bool(active_kreis_entry_names & _UNIVERSE_ENTRY_NAMES)
     work_time_class_seeded = None
+    immobile_corrected = None
     if _active_participation_purposes or _needs_universe:
         wege = load_mid_wege(mid_dir)
         for purpose in _active_participation_purposes:
@@ -738,6 +764,10 @@ def _derive_participation_seed_columns(
                 persons, wege, purpose, rng=kreis_seed_rng,
                 household_id=columns.person_household_id, person_id=columns.person_id,
                 w_zweck_10_as_leisure=w_zweck_10_as_leisure)
+        persons = correct_immobile_participation(
+            persons, wege, enabled=consistent_immobile_participation,
+            household_id=columns.person_household_id, person_id=columns.person_id)
+        immobile_corrected = persons
         persons = _derive_work_universe_seed_columns(
             persons, wege, columns, active_kreis_entry_names=active_kreis_entry_names,
             exclude_rbw_legs=exclude_rbw_legs, own_work_weekday_split=own_work_weekday_split)
@@ -768,7 +798,8 @@ def _derive_participation_seed_columns(
     persons = derive_student_status_seed_columns(
         persons, active_entry_names=active_kreis_entry_names,
         role_split=student_education_role_split)
-    return _carry_work_time_class_seed_counts(work_time_class_seeded, persons)
+    return _carry_immobile_participation_counts(
+        immobile_corrected, _carry_work_time_class_seed_counts(work_time_class_seeded, persons))
 
 
 def _join_hh_type5_column(
@@ -857,6 +888,7 @@ def _derive_projected_participation_seed_columns(
     kreis_seed_rng,
     escort_passive_education: bool,
     exclude_rbw_legs: bool,
+    consistent_immobile_participation: bool = False,
     w_zweck_10_as_leisure: bool = False,
     escort_passive_from_adult: bool = False,
     passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
@@ -928,6 +960,7 @@ def _derive_projected_participation_seed_columns(
     _active_universe_entries = sorted(active_kreis_entry_names & _UNIVERSE_ENTRY_NAMES)
     _wege_demanded_by = _active_participation_purposes or _active_universe_entries
     work_time_class_seeded = None
+    immobile_corrected = None
     if _wege_demanded_by:
         if mid_dir is None:
             raise ValueError(
@@ -941,6 +974,10 @@ def _derive_projected_participation_seed_columns(
                 persons, wege, purpose, rng=kreis_seed_rng,
                 household_id=columns.person_household_id, person_id=columns.person_id,
                 w_zweck_10_as_leisure=w_zweck_10_as_leisure)
+        persons = correct_immobile_participation(
+            persons, wege, enabled=consistent_immobile_participation,
+            household_id=columns.person_household_id, person_id=columns.person_id)
+        immobile_corrected = persons
         persons = _derive_work_universe_seed_columns(
             persons, wege, columns, active_kreis_entry_names=active_kreis_entry_names,
             exclude_rbw_legs=exclude_rbw_legs, own_work_weekday_split=own_work_weekday_split)
@@ -970,7 +1007,8 @@ def _derive_projected_participation_seed_columns(
     persons = derive_student_status_seed_columns(
         persons, active_entry_names=active_kreis_entry_names,
         role_split=student_education_role_split)
-    return _carry_work_time_class_seed_counts(work_time_class_seeded, persons)
+    return _carry_immobile_participation_counts(
+        immobile_corrected, _carry_work_time_class_seed_counts(work_time_class_seeded, persons))
 
 
 def _split_projected_kreis_entries_by_level(
@@ -1023,6 +1061,7 @@ def load_mid_seed(
     ebike_seed_column: Optional[str] = None,
     escort_passive_education: bool = False,
     exclude_rbw_legs: bool = True,
+    consistent_immobile_participation: bool = False,
     w_zweck_10_as_leisure: bool = False,
     escort_passive_from_adult: bool = False,
     passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
@@ -1095,6 +1134,13 @@ def load_mid_seed(
             ``braunschweig.popsim.trips_stage`` declare, so a direct caller that omits it
             gets the PRODUCTION convention rather than a divergent one; the flag is inert
             unless a participation-universe control is active.
+        consistent_immobile_participation: The value of the ``consistent_immobile_participation``
+            switch for THIS run (config key
+            ``braunschweig.population.popsim.consistent_immobile_participation``, threaded from
+            ``popsim.stage``; issue #848). When True, the leisure and escort participation flags of
+            persons whose plan source is a kept immobile diary (803, ``mobil != 1``) are cleared
+            after the draws (:func:`participation.correct_immobile_participation`). Default False
+            keeps every direct caller byte-identical; the stage always passes its configured value.
         w_zweck_10_as_leisure: The value of the ``w_zweck_10_as_leisure`` trip-build flag
             for THIS run (config key ``w_zweck_10_as_leisure``, threaded from
             ``popsim.stage``; issue #373, ADR-0111). Read ONLY by the
@@ -1128,6 +1174,7 @@ def load_mid_seed(
         persons_path,
         columns=columns,
         active_kreis_entry_names=active_kreis_entry_names,
+        consistent_immobile_participation=consistent_immobile_participation,
     )
     households, persons, report = _filter_complete_seed_households(
         households, persons, columns,
@@ -1173,6 +1220,7 @@ def load_mid_seed(
         kreis_seed_rng=kreis_seed_rng,
         escort_passive_education=escort_passive_education,
         exclude_rbw_legs=exclude_rbw_legs,
+        consistent_immobile_participation=consistent_immobile_participation,
         w_zweck_10_as_leisure=w_zweck_10_as_leisure,
         escort_passive_from_adult=escort_passive_from_adult,
         passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
@@ -1191,7 +1239,8 @@ def load_mid_seed(
         extra_person_cols=extra_person_cols + _tier3_seed_cols + _person_extra,
     )
     # select_seed_columns builds a new persons frame; the work_time_class seed counts ride on it.
-    persons = _carry_work_time_class_seed_counts(participation_seeded, persons)
+    persons = _carry_immobile_participation_counts(
+        participation_seeded, _carry_work_time_class_seed_counts(participation_seeded, persons))
     return households, persons, report
 
 
@@ -1207,6 +1256,7 @@ def project_completed_seed(
     drop_leading_arrive_home_leg: bool = False,
     escort_passive_education: bool = False,
     exclude_rbw_legs: bool = True,
+    consistent_immobile_participation: bool = False,
     w_zweck_10_as_leisure: bool = False,
     escort_passive_from_adult: bool = False,
     passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
@@ -1307,6 +1357,13 @@ def project_completed_seed(
             ``braunschweig.popsim.trips_stage`` declare, so a direct caller that omits it
             gets the PRODUCTION convention rather than a divergent one; the flag is inert
             unless a participation-universe control is active.
+        consistent_immobile_participation: The value of the ``consistent_immobile_participation``
+            switch for THIS run (config key
+            ``braunschweig.population.popsim.consistent_immobile_participation``, threaded from
+            ``popsim.stage``; issue #848). When True, the leisure and escort participation flags of
+            persons whose plan source is a kept immobile diary (803, ``mobil != 1``) are cleared
+            after the draws (:func:`participation.correct_immobile_participation`). Default False
+            keeps every direct caller byte-identical; the stage always passes its configured value.
         w_zweck_10_as_leisure: threaded from ``popsim.stage`` (issue #373, ADR-0111;
             config key ``w_zweck_10_as_leisure``, which ``configs/base_bs.yml`` sets to
             ``true``). Read ONLY by the ``leisure_participation`` seed derivation
@@ -1369,6 +1426,7 @@ def project_completed_seed(
         kreis_seed_rng=kreis_seed_rng,
         escort_passive_education=escort_passive_education,
         exclude_rbw_legs=exclude_rbw_legs,
+        consistent_immobile_participation=consistent_immobile_participation,
         w_zweck_10_as_leisure=w_zweck_10_as_leisure,
         escort_passive_from_adult=escort_passive_from_adult,
         passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
@@ -1396,4 +1454,5 @@ def project_completed_seed(
         ) + _person_extra,
     )
     # select_seed_columns builds a new persons frame; the work_time_class seed counts ride on it.
-    return seed_households, _carry_work_time_class_seed_counts(participation_seeded, seed_persons)
+    return seed_households, _carry_immobile_participation_counts(
+        participation_seeded, _carry_work_time_class_seed_counts(participation_seeded, seed_persons))

@@ -394,6 +394,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_UV,
     KEY_WEEKEND_PLAN_MATCH,
     KEY_WORK_BY_EMPLOYMENT_CONTROL,
+    KEY_CONSISTENT_IMMOBILE_PARTICIPATION,
     KEY_OWN_WORK_BY_STATUS_CONTROL,
     KEY_WORK_TIME_CLASS_CONTROL,
     KEY_WORK_DIR,
@@ -1183,6 +1184,8 @@ def configure(context):
     # committed target lives under data_path (declared below via the any()-gate).
     context.config(KEY_WORK_TIME_CLASS_CONTROL, _KREIS_CONTROL_DEFAULT["work_time_class"])
     context.config(KEY_OWN_WORK_BY_STATUS_CONTROL, _KREIS_CONTROL_DEFAULT["own_work_by_status"])
+    # Kept immobile diaries: leisure/escort flags follow the zero trips (issue #848).
+    context.config(KEY_CONSISTENT_IMMOBILE_PARTICIPATION, True)
     # ONE toggle for the three education-by-age entries (education_0_5 / education_6_17 /
     # education_18plus); they share a single seed column and universe mechanism, so they
     # are switched together (see _KREIS_CONTROL_TOGGLE_KEY in config_keys.py).
@@ -2224,9 +2227,10 @@ def _update_stage_report(context, key: str, entry) -> Path:
     ``building_type_rescale`` and ``tenure_owner_limited_to_dwellings`` written by
     ``_write_census_filtered_report``, ``kreis_input_consistency`` of #658); each writer replaces only
     its own entries, so the
-    order in which they run does not matter. The three writers (``_write_census_filtered_report``,
+    order in which they run does not matter. The four writers (``_write_census_filtered_report``,
     ``_write_consistency_report`` and ``_write_work_time_class_seed_report``, key
-    ``work_time_class_seed``) run in every execution, so no entry of an earlier run survives.
+    ``work_time_class_seed``; ``_write_immobile_participation_report``, key
+    ``immobile_participation_correction``) run in every execution, so no entry of an earlier run survives.
     Written as strict JSON (NaN / infinity become null).
     """
     path = Path(context.path()) / CENSUS_FILTERED_REPORT_FILE
@@ -2299,6 +2303,38 @@ def _write_work_time_class_seed_report(context, seed_persons, active_entries, *,
             counts["n_real_donors_with_imputed_time"], counts["class_censored_by_imputed_time"],
             100.0 * imputed_time_censored_warn_share, KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE)
     return _update_stage_report(context, WORK_TIME_CLASS_SEED_REPORT_KEY, counts)
+
+
+#: Top-level key of the kept immobile participation counts (issue #848) in the stage report file
+#: ``CENSUS_FILTERED_REPORT_FILE``.
+IMMOBILE_PARTICIPATION_REPORT_KEY = "immobile_participation_correction"
+
+
+def _write_immobile_participation_report(context, seed_persons, active_entries, *, enabled: bool) -> Path:
+    """Write the entry ``immobile_participation_correction`` of the stage report file (issue #848).
+
+    The counts of :func:`mid.participation.correct_immobile_participation` from whichever seed
+    loader ran, carried on the seed persons frame (``attrs[IMMOBILE_PARTICIPATION_COUNTS_ATTR]``):
+    persons, kept immobile persons, and the positive leisure / escort flags among them before and
+    after. With the switch off, or without an active leisure / escort participation control, the
+    entry is ``{"enabled": <switch>, "applied": false}``, so no entry of an earlier run survives and
+    "off" stays distinguishable from "on with nothing to correct" (``n_kept`` 0). When the correction
+    IS expected to have run (switch on and a leisure or escort control active) the counts must be on
+    the frame: a missing count (a frame operation dropped ``attrs``) raises, because the fallback
+    entry would read exactly like "off".
+    """
+    counts = seed_persons.attrs.get(mid.participation.IMMOBILE_PARTICIPATION_COUNTS_ATTR)
+    expected = enabled and any(
+        entry.name in mid.participation.IMMOBILE_CORRECTED_PARTICIPATION_COLUMNS for entry in active_entries)
+    if counts is None and expected:
+        raise ValueError(
+            "immobile participation counts missing: the correction is on and a leisure or escort "
+            "participation control is active, but the seed persons carry no "
+            f"attrs[{mid.participation.IMMOBILE_PARTICIPATION_COUNTS_ATTR!r}] (a frame operation "
+            "between the seed loader and the report dropped them)")
+    entry = ({"enabled": True, "applied": True, **counts} if counts is not None
+             else {"enabled": bool(enabled), "applied": False})
+    return _update_stage_report(context, IMMOBILE_PARTICIPATION_REPORT_KEY, entry)
 
 
 def _write_consistency_report_without_masking(context, consistency: KreisConsistencySettings) -> None:
@@ -3003,6 +3039,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
         drop_leading_arrive_home_leg: bool = False, keep_overnight_open_ends: bool = False,
         overnight_max_no_answer_share: float = DEFAULT_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE,
         escort_passive_education: bool = False, exclude_rbw_legs: bool = True,
+        consistent_immobile_participation: bool = False,
         w_zweck_10_as_leisure: bool = False, escort_passive_from_adult: bool = False,
         passive_pair_max_gap_minutes: float = DEFAULT_PASSIVE_PAIR_MAX_GAP_MINUTES,
         passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
@@ -3177,6 +3214,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
             escort_passive_education=escort_passive_education,
             exclude_rbw_legs=exclude_rbw_legs,
+            consistent_immobile_participation=consistent_immobile_participation,
             w_zweck_10_as_leisure=w_zweck_10_as_leisure,
             escort_passive_from_adult=escort_passive_from_adult,
             passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
@@ -3205,6 +3243,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             ebike_seed_column=ebike_seed_column_cfg,
             escort_passive_education=escort_passive_education,
             exclude_rbw_legs=exclude_rbw_legs,
+            consistent_immobile_participation=consistent_immobile_participation,
             w_zweck_10_as_leisure=w_zweck_10_as_leisure,
             escort_passive_from_adult=escort_passive_from_adult,
             passive_pair_max_gap_minutes=passive_pair_max_gap_minutes,
@@ -4453,6 +4492,7 @@ def execute(context) -> pd.DataFrame:
         overnight_max_no_answer_share=overnight_max_no_answer_share_cfg,
         escort_passive_education=escort_passive_education_on,
         exclude_rbw_legs=exclude_rbw_legs_on,
+        consistent_immobile_participation=bool(context.config(KEY_CONSISTENT_IMMOBILE_PARTICIPATION)),
         w_zweck_10_as_leisure=w_zweck_10_as_leisure_on,
         escort_passive_from_adult=escort_passive_from_adult_on,
         passive_pair_max_gap_minutes=passive_pair_max_gap_minutes_cfg,
@@ -4468,6 +4508,9 @@ def execute(context) -> pd.DataFrame:
         context, seed_persons, active_entries,
         imputed_time_censored_warn_share=float(
             context.config(KEY_WORK_TIME_CLASS_IMPUTED_TIME_CENSORED_WARN_SHARE)))
+    _write_immobile_participation_report(
+        context, seed_persons, active_entries,
+        enabled=bool(context.config(KEY_CONSISTENT_IMMOBILE_PARTICIPATION)))
     seed_households = household_universes.seed_households_for_run(seed_households)
 
     # Contract check (#647, G6) on the final controls and cells, before any batch is written.

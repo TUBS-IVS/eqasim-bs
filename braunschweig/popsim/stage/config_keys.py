@@ -483,6 +483,12 @@ KEY_WORK_BY_EMPLOYMENT_CONTROL = "braunschweig.population.popsim.work_by_employm
 # persons). MiD-only.
 KEY_WORK_TIME_CLASS_CONTROL = "braunschweig.population.popsim.work_time_class_kreis_control"
 KEY_OWN_WORK_BY_STATUS_CONTROL = "braunschweig.population.popsim.own_work_by_status_kreis_control"
+# Kept immobile diaries (issue #848): clear the leisure and escort participation flags of persons
+# whose plan source is an 803 diary with mobil != 1 (zero trips by design), after the participation
+# draws (mid.participation.correct_immobile_participation). Default True in code (project rule:
+# bug fixes and new features default on); configs/base_bs.yml states the production value
+# explicitly (also true). Declared in configure(), so the value is part of the stage cache token.
+KEY_CONSISTENT_IMMOBILE_PARTICIPATION = "braunschweig.population.popsim.consistent_immobile_participation"
 # education_by_age x Kreis controls (Plan B, issue #368, ADR-0109): ONE toggle for the
 # three age-range entries (education_0_5 / education_6_17 / education_18plus,
 # kreis_attribute_control.EDUCATION_BY_AGE_ENTRY_NAMES) -- they share a single seed column
