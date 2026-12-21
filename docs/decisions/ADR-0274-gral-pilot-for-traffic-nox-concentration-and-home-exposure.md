@@ -82,13 +82,21 @@ behind one interface: line sources in, concentration field out.
   and scaled by 1 / sample size, S the cordon cold-start subtraction of
   `braunschweig.emissions.cordon_cold_starts` binned by the time of its two parts, and
   `k(l,p) = corrected per-link value / sum over h < 24 of (T - S)`. So the sum over the hours before 24:00
-  equals the corrected per-link file exactly, and the two tools' road-type difference cancels as a per-link
-  level factor (a link keeps one road type all day). Hours from 24:00 on are folded onto the morning of the
-  same representative day (h mod 24); their share is reported. The shape keeps congestion-dependent factors
-  and the timing of cold starts, which a pure vehicle-km profile would lose.
-  Fallback: a link with a corrected value but no tool event gets the hourly vehicle-km profile of the link
-  from the run's events. Its share by emission is logged and written to the report, with a raise above a
-  configured bound. Needs one run of `vehicle_link_events` per method on the 100 % archive (run server;
+  equals the corrected per-link file exactly. The two tools' road-type difference (only on `*_link` and
+  unknown classes) is removed in level; in shape only approximately, because under StopAndGoFraction the
+  ratio of two road types' factors can change with the hourly speed. Hours from 24:00 on are folded onto the
+  morning of the same representative day (h mod 24); their share is reported. The shape keeps
+  congestion-dependent factors and the timing of cold starts, which a pure vehicle-km profile would lose.
+  Two timing limits are stated, not hidden: part 1 of a cordon cold start is binned at its departure time
+  (in the events); the time of part 2 is in no output file and is the module's approximation from the leg's
+  travel time (`cordon_cold_starts`), so the report counts the part-2 amounts whose approximated hour
+  differs from the departure hour.
+  Fallback: a link whose denominator is zero, negative or below a configured share of its corrected value,
+  or whose corrected value is negative (the corrected file holds a few negative links, run manifest above),
+  gets the hourly vehicle-km profile of the link from the run's events instead of k. Its count and share by
+  emission are logged and written to the report, with a raise above a configured bound. The road-type
+  difference is quantified once on the pilot domain: the share of the domain's emission on links whose two
+  typings differ. Needs one run of `vehicle_link_events` per method on the 100 % archive (run server;
   the events stage took 3 to 4.6 h per method, run manifest above). Reverse: daily-mean emissions with a
   city-wide diurnal profile (Berchet style).
 - **P3. Source groups: exact hourly groups, and a test of the cheap approximation.** The pilot writes every
@@ -99,8 +107,9 @@ behind one interface: line sources in, concentration field out.
   needs about 1/24 of the particles. Reverse: run only one of the two.
 - **P4. Meteorology.** One reference year of hourly DWD data for the Braunschweig station (wind speed,
   direction, cloud cover), stability class by the Klug/Manier scheme as used in TA Luft dispersion
-  modelling, classified into GRAL's `meteopgt.all` (sectors x speed classes x 7 classes) and matched back
-  per hour with `mettimeseries.dat`. Reference year proposed: 2024 (the HBEFA reference year of the
+  modelling (six classes), mapped onto GRAL's seven stability classes by a rule recorded in the data record,
+  classified into GRAL's `meteopgt.all` (sectors x speed classes x stability classes) and matched back per
+  hour with `mettimeseries.dat`; the report counts the hours matched only by GRAL's nearest-wind-vector rule. Reference year proposed: 2024 (the HBEFA reference year of the
   emission run). The station id, its cloud-cover coverage and the classification rule are checked and
   recorded in a new Data Registry record before use. If cloud cover is missing, a ready AKTerm from DWD is
   the alternative (cost: OWNER). Reverse: other year or station in config.
