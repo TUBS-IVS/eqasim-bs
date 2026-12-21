@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from braunschweig.popsim import attributes
 from braunschweig.popsim import missing as m
@@ -107,6 +108,48 @@ def test_imputation_group_cols_off_ignores_rs7() -> None:
 # --------------------------------------------------------------------------- #
 # Mapper-level behaviour (person mapper + household mapper)
 # --------------------------------------------------------------------------- #
+
+@pytest.fixture
+def regional_donors():
+    # Member completion leaves whole-number floats on persons and integers on
+    # households. Each region has only one possible answer in this age band.
+    households = pd.DataFrame({"H_ID": [20, 10], "RegioStaR7": [77, 71]})
+    persons = pd.DataFrame({
+        "H_ID": [10.0, 20.0, 20.0, 10.0],
+        "alter_gr1": [4, 4, 4, 4],
+        "P_BKAT": [1, 2, 9, 9],
+        "P_FKARTE": [3, 8, 206, 99],
+    })
+    return households, persons
+
+
+@pytest.mark.parametrize("text_ids", [False, True])
+def test_completed_donor_uses_household_region_for_both_person_draws(regional_donors, text_ids) -> None:
+    households, persons = regional_donors
+    if text_ids:
+        persons["H_ID"] = persons["H_ID"].astype(int).astype(str)
+    out = attributes.resolve_person_attributes(
+        persons, households=households, rng=np.random.RandomState(0),
+    )
+    assert out["employment_status"].tolist() == ["vollzeit", "teilzeit", "teilzeit", "vollzeit"]
+    assert out["pt_subscription_type"].tolist() == [
+        "deutschlandticket", "never_pt", "never_pt", "deutschlandticket",
+    ]
+    assert "RegioStaR7" not in out  # The placed home's region is attached later.
+    pd.testing.assert_frame_equal(out[persons.columns], persons)
+
+
+def test_donor_region_off_preserves_age_only_draws(regional_donors) -> None:
+    households, persons = regional_donors
+    off = attributes.resolve_person_attributes(
+        persons, households=households, rng=np.random.RandomState(0), rs7_conditioning=False,
+    )
+    rng = np.random.RandomState(0)
+    age_only = attributes.map_employment_status(persons, rng=rng)
+    age_only = attributes.map_pt_subscription_type(age_only, rng=rng)
+    age_only = attributes.map_has_pt_subscription(age_only)
+    pd.testing.assert_frame_equal(off, age_only, check_exact=True)
+
 
 def test_map_employed_conditions_on_rs7() -> None:
     # Same age band everywhere; the RS7=1 pool is all-employed (P_TAET=1), the

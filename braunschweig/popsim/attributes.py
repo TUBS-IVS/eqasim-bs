@@ -1135,11 +1135,16 @@ def resolve_person_attributes(
     attached = False
     if rs7_conditioning and rs7_col not in persons.columns:
         if households is not None and rs7_col in households.columns:
-            rs7_by_household = households.drop_duplicates(household_id_col).set_index(
-                households.drop_duplicates(household_id_col)[household_id_col].astype(str)
-            )[rs7_col]
+            # Completed persons can carry H_ID as 123.0 while households carry
+            # 123. Compare numeric keys directly, keeping the text-ID contract
+            # for sources that supply strings on either side.
+            regions = households.drop_duplicates(household_id_col).set_index(household_id_col)[rs7_col]
+            ids = persons[household_id_col]
+            if not (pd.api.types.is_numeric_dtype(ids) and pd.api.types.is_numeric_dtype(regions.index)):
+                ids = ids.astype(str)
+                regions.index = regions.index.astype(str)
             work = persons.copy()
-            work[rs7_col] = work[household_id_col].astype(str).map(rs7_by_household)
+            work[rs7_col] = ids.map(regions)
             attached = True
             n_missing = int(work[rs7_col].isna().sum())
             log = logger.warning if n_missing else logger.info
