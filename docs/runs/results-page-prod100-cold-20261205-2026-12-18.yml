@@ -1,18 +1,19 @@
 id: results-page-prod100-cold-20261205-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: eab21fd2
+  commit: ff4fbe10
   branch: feature/i842-results-page
-  notes: 'Builder = commit eab21fd2 (results page v2 after the end review, two fix rounds, the outside review by
+  notes: 'Builder = commit ff4fbe10 (results page v2 after the end review, two fix rounds, the outside review by
     Gemini and the TU KI-Toolbox with its fixes and their re-review, origin/main merged in, the switch that calls the border values corrected once the emissions carry the
-    cordon correction; twelve pages, ADR-0273 D9
-    to D13), fetched from a git bundle and checked out cleanly in a clone on the run server
+    cordon correction, zoom on every map and the line-width slider and colour tick of the network map; twelve
+    pages, ADR-0273 D9 to D13), fetched from a git bundle and checked out cleanly in a clone on the run server
     (felix:~/felix_emissions/i842-results-page/repo; git status clean before and after); PROVENANCE.txt of the output
     names this commit without a -dirty mark. Later commits change run manifests only, not the builder. The archive,
     the stage directories and the MiD rerun were only read; the output was written to
     felix:~/felix_emissions/i842-results-page/results_page_v2_climate and copied to the owner''s machine. The v1
     builds (0083c0ab, 0a1a92d8) and the v2 builds from 95c9d792, aa1121ab, af494745 (without the climate stage,
-    folder results_page_v2), 2bbb8ead and ef22f074 (uncorrected emission files, overwritten) are superseded.'
+    folder results_page_v2), 2bbb8ead and ef22f074 (uncorrected emission files, overwritten) and eab21fd2 (same package data, without the
+    map controls; overwritten) are superseded.'
 configuration:
   notes: 'All display settings at the committed braunschweig/analysis/atlas/views.yml and design/tokens.json of that
     commit. Inputs: indicator stage directory felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
@@ -44,11 +45,15 @@ classification:
 - smoke
 status:
   execution: completed
-  notes: 'Build on 2026-12-19 (PROVENANCE.txt built 2026-12-19T17:26:08+00:00): 3.3 MB page and data plus 29.7 MB
+  notes: 'Build on 2026-12-21 (PROVENANCE.txt built 2026-12-21T12:45:13+00:00): 3.3 MB page and data plus 29.7 MB
     video, 12 pages. Opened locally from the folder with headless Chrome (file://): every page renders in German and
     English without a script error (screenshots of all 12 pages in both languages; the long modeller pages also at
-    full height). The build log states the exclusions per map and the ledger''s recomputations ([atlas] lines).
-    Test gate on eab21fd2 on the server, run by the same script just before the build: scripts/run_tests.py with
+    full height). Zoom, pan and reset on the region, car and modeller count maps and the width slider and
+    colour tick of the network map driven by a test script in headless Chrome (network and count maps on the built
+    page, region and car maps on the same assets with the new texts added by hand; scale bar 10, 5, 2 km; link
+    width and colour as set); the package data equal the eab21fd2 build except the six new texts, builder commit and
+    build time. The build log states the exclusions per map and the ledger''s recomputations ([atlas] lines).
+    Test gate on ff4fbe10 on the server, run by the same script just before the build: scripts/run_tests.py with
     tests/test_atlas.py, test_indicators.py, test_analysis_spatial.py and the four test_documentation_* files, 146
     passed, clean tree; documentation check after the build 711 OK, 369 WARN, 0 FAIL.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); page checked in Chrome on Windows.'
@@ -69,8 +74,8 @@ validation:
     reported and says that the false cold starts at the area border are subtracted. Model output of a run not accepted as the status quo; no value on the page is a validation of the
     model.'
   artifact: 'felix:~/felix_emissions/i842-results-page/results_page_v2_climate/data/package.js (sha256
-    b58cc6a95b684826084a53d3bba47cee4f7c85459dcf3dcae79259bed6a46528), PROVENANCE.txt (sha256
-    4725f311f3a898712fbe88a5749d3cbe24c988e4d8f10a09bd326c144a8b1455)'
+    7d0344d6910860fd830bb114e600ec9c9069f29c95f298efac099495f44884d8), PROVENANCE.txt (sha256
+    20c2d7fb583010e5f09f9fd5e9f4c4fadc07c60b4ab815037b82b4008b705917)'
 - metric: definitions ledger (residents, stuck and the SimWrapper car share recomputed by the builder; the other car
     shares read in the code, the termination indicator also recounted from the events)
   reference: none
