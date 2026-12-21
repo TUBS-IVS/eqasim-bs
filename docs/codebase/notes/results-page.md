@@ -59,7 +59,8 @@ person, subpopulation, isOutside) for the definitions ledger.
   +/−/reset; `attachZoom` in `atlas.js`), kept per page across re-renders; line widths and labels are divided by
   the zoom factor (CSS `--k`) so they keep their screen size, and the scale bar picks the longest of `SCALE_KM`
   that fits. The network page has a line-width slider (factor on the `views.yml` class widths, CSS `--lw`) and a
-  tick that colours the volume classes with the field ramp. None of these moves a link to another class or adds a
+  tick that colours the volume classes with the field ramp (off at first: the two lowest ramp steps are faint as thin
+  lines). In the one-column layout the mouse wheel scrolls the page and the buttons zoom. None of these moves a link to another class or adds a
   number: a continuous per-link width would need per-link volumes in the package (a builder change).
 - **Animation only for a change of state** (class colours cross-fade, bars grow, first view builds basemap, data,
   labels in order, the day profile draws along the clock); `prefers-reduced-motion` shows end states at once.

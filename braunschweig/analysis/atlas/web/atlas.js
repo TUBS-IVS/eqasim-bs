@@ -261,11 +261,15 @@
      beyond the full view, no zoom out below it. Mouse wheel zooms at the pointer, a drag pans, the
      buttons zoom at the centre and reset. */
   var ZOOM_MAX = 12, ZOOM_STEP = 1.5, SCALE_KM = [10, 5, 2, 1, 0.5, 0.2];
+  var NARROW = window.matchMedia('(max-width: 1100px)');  // the one-column layout of atlas.css
   function attachZoom(wrap, svg, group, view, scaleBar) {
     var z = state.zoom[state.page] || (state.zoom[state.page] = { k: 1, x: 0, y: 0 });
     var drag = null, moved = false;
+    // aria-disabled instead of disabled, so a keyboard user keeps the focus on a button that reaches its limit
     function button(text, key, onclick) {
-      return el('button', { type: 'button', class: 'zoom-btn', text: text, title: t(key), 'aria-label': t(key), onclick: onclick });
+      var b = el('button', { type: 'button', class: 'zoom-btn', text: text, title: t(key), 'aria-label': t(key),
+        onclick: function () { if (b.getAttribute('aria-disabled') !== 'true') { onclick(); } } });
+      return b;
     }
     var zin = button('+', 'common.zoom_in', function () { zoomAt(view.w / 2, view.h / 2, ZOOM_STEP); });
     var zout = button('\u2212', 'common.zoom_out', function () { zoomAt(view.w / 2, view.h / 2, 1 / ZOOM_STEP); });
@@ -279,8 +283,9 @@
       group.setAttribute('transform', 'translate(' + z.x + ' ' + z.y + ') scale(' + z.k + ')');
       svg.style.setProperty('--k', z.k);
       svg.classList.toggle('zoomable', z.k > 1);
-      zin.disabled = z.k >= ZOOM_MAX;
-      zout.disabled = zreset.disabled = z.k <= 1;
+      zin.setAttribute('aria-disabled', String(z.k >= ZOOM_MAX));
+      zout.setAttribute('aria-disabled', String(z.k <= 1));
+      zreset.setAttribute('aria-disabled', String(z.k <= 1));
       scaleBar(z.k);
     }
     // keeps the map point under (px, py), in svg units, in place
@@ -297,19 +302,25 @@
       return p.matrixTransform(svg.getScreenCTM().inverse());
     }
     svg.addEventListener('wheel', function (e) {
-      e.preventDefault();
       // wheel steps come in pixels, lines or pages depending on the browser
       var d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+      // the narrow layout scrolls the whole sheet: there the wheel scrolls and the buttons zoom; nor is a
+      // zoom-out at the full view taken from the page
+      if (NARROW.matches || (z.k <= 1 && d >= 0)) { return; }
+      e.preventDefault();
       var p = toSvg(e);
       zoomAt(p.x, p.y, Math.pow(2, -Math.max(-300, Math.min(300, d)) / 300));
     }, { passive: false });
     svg.addEventListener('pointerdown', function (e) {
+      if (drag && drag.id !== e.pointerId) { return; }  // a second finger neither restarts nor ends the pan
       moved = false;
       if (e.button !== 0 || z.k <= 1) { return; }
       drag = { id: e.pointerId, start: toSvg(e), x: z.x, y: z.y, cx: e.clientX, cy: e.clientY };
     });
     svg.addEventListener('pointermove', function (e) {
       if (!drag || e.pointerId !== drag.id) { return; }
+      // released outside the map before the pan began: the drag is over
+      if ((e.buttons & 1) === 0) { drag = null; svg.classList.remove('panning'); return; }
       // a short wobble stays a click on a municipality or a mark
       if (!moved && Math.abs(e.clientX - drag.cx) + Math.abs(e.clientY - drag.cy) < 5) { return; }
       if (!moved) { moved = true; svg.setPointerCapture(e.pointerId); svg.classList.add('panning'); }
@@ -319,11 +330,15 @@
       apply();
     });
     function end(e) {
-      if (drag && e.pointerId === drag.id) { drag = null; svg.classList.remove('panning'); }
+      if (!drag || e.pointerId !== drag.id) { return; }
+      drag = null;
+      svg.classList.remove('panning');
+      // the click that follows a pan is swallowed below; if none follows, the next click counts again
+      if (moved) { setTimeout(function () { moved = false; }, 0); }
     }
     svg.addEventListener('pointerup', end);
     svg.addEventListener('pointercancel', end);
-    // the click that ends a drag selects nothing
+    // the click that ends a pan selects nothing
     svg.addEventListener('click', function (e) {
       if (moved) { moved = false; e.stopImmediatePropagation(); e.preventDefault(); }
     }, true);
@@ -861,8 +876,9 @@
 
   function pageNetwork(paper) {
     var page = PAGES.network;
-    // width: factor on the class widths (presentation only); colour: links coloured by volume class
-    var st = state.network || (state.network = { vehicle: 'car', group: null, width: 1, colour: true });
+    // width: factor on the class widths (presentation only); colour: links coloured by volume class, off at first
+    // because the two lowest ramp steps are faint as thin lines on the field
+    var st = state.network || (state.network = { vehicle: 'car', group: null, width: 1, colour: false });
     paperHead(paper, page);
     lead(paper, 'network.lead');
     headline(paper, big(page.ts01[st.vehicle].total), 'network.headline_unit_' + st.vehicle);
