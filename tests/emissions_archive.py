@@ -9,6 +9,13 @@ type; optionally a diesel fleet type the tables only answer below the detailed l
 a tertiary one at 50 km/h (1000 m, ``URB/Local/50``), a residential one at 30 km/h (500 m,
 ``URB/Access/30``) and a transit-only one. Driving: the petrol car 2500 m (1000 m of it after
 24:00), ``default_car`` 1000 m, the truck 1000 m.
+
+Plans (``write_plans``, written by default) for the cordon cold-start correction: the in-commuter
+``X`` starts at an ``outside`` activity and drives ``v_default`` 2 -> 1 (left length 500 m: no second
+part); the incoming freight agent ``F`` drives ``v_truck`` 1 -> 2 -> 1 from ``freight_start`` (left
+length 1000 m after link 1, which is not more than 1 km, then 1500 m after link 2: the second part
+lies on link 2); resident ``A`` departs first with ``v_petrol`` from home (no cordon); ``B`` takes
+``v_petrol`` later after an ``outside`` activity (a later departure, left unchanged).
 """
 from __future__ import annotations
 
@@ -149,6 +156,51 @@ X;19;50;yes;all;true;incommuter
     ])
 
 
+_LEGS_HEADER = ("person;trip_id;dep_time;trav_time;wait_time;distance;mode;network_mode;start_link;start_x;start_y;"
+                "end_link;end_x;end_y;access_stop_id;egress_stop_id;transit_line;transit_route;vehicle_id\n")
+#: (person, trip id, dep_time, trav_time, distance, mode, network mode, start link, end link, vehicle, route links)
+_PLAN_LEGS = [
+    ("X", "X_1", "00:05:00", "00:00:50", 1000, "car", "car", "2", "1", "v_default", "2 1"),
+    ("F", "freight_incoming_F_1", "00:06:37", "00:00:03", 5, "walk", "", "1", "1", "", None),
+    ("F", "freight_incoming_F_1", "00:06:40", "00:00:50", 1500, "truck", "truck", "1", "1", "v_truck", "1 2 1"),
+    ("A", "A_1", "23:40:00", "00:10:00", 1500, "car", "car", "2", "2", "v_petrol", "2 1 2"),
+    ("B", "B_1", "24:05:00", "00:05:00", 1000, "car", "car", "2", "1", "v_petrol", "2 1"),
+]
+#: (person, activity number, type, link)
+_PLAN_ACTIVITIES = [("X", 1, "outside", "2"), ("X", 2, "work", "1"), ("F", 1, "freight_start", "1"),
+                    ("F", 2, "freight_end", "1"), ("A", 1, "home", "2"), ("A", 2, "shop", "2"),
+                    ("B", 1, "outside", "2"), ("B", 2, "home", "1")]
+
+
+def write_plans(archive: Path) -> None:
+    """Write output_legs, output_activities, output_persons and output_experienced_plans (see the module doc)."""
+    _gz(archive / "output_legs.csv.gz", _LEGS_HEADER + "".join(
+        f"{person};{trip};{dep};{trav};00:00:00;{distance};{mode};{network};{start};0;0;{end};0;0;;;;;{vehicle}\n"
+        for person, trip, dep, trav, distance, mode, network, start, end, vehicle, _ in _PLAN_LEGS))
+    _gz(archive / "output_activities.csv.gz",
+        "person;activity_number;activity_id;activity_type;start_time;end_time;maximum_duration;link_id;facility_id;"
+        "coord_x;coord_y\n" + "".join(f"{person};{number};{person}_{number};{kind};;;;{link};;0;0\n"
+                                     for person, number, kind, link in _PLAN_ACTIVITIES))
+    _gz(archive / "output_persons.csv.gz", "person;executed_score;subpopulation;trip_type\nX;0;incommuter;\n"
+        "F;0;freight;incoming\nA;0;;\nB;0;;\n")
+    persons = []
+    for person in ("X", "F", "A", "B"):
+        legs = []
+        for owner, _, dep, trav, distance, mode, _, start, end, _, route in _PLAN_LEGS:
+            if owner != person:
+                continue
+            route_line = (f'\t\t\t\t<route type="links" start_link="{start}" end_link="{end}" trav_time="{trav}" '
+                          f'distance="{float(distance)}" vehicleRefId="null">{route}</route>\n' if route else
+                          f'\t\t\t\t<route type="generic" start_link="{start}" end_link="{end}" trav_time="{trav}" '
+                          f'distance="{float(distance)}"></route>\n')
+            legs.append(f'\t\t\t<leg mode="{mode}" dep_time="{dep}" trav_time="{trav}">\n{route_line}\t\t\t</leg>\n')
+        persons.append(f'\t<person id="{person}">\n\t\t<plan score="0" selected="yes">\n'
+                       f'\t\t\t<activity type="start" link="1" x="0" y="0" end_time="00:00:00" >\n\t\t\t</activity>\n'
+                       + "".join(legs) + "\t\t</plan>\n\n\t</person>\n\n")
+    _gz(archive / "output_experienced_plans.xml.gz",
+        '<?xml version="1.0" encoding="utf-8"?>\n<population>\n\n' + "".join(persons) + "</population>\n")
+
+
 def write_archive(output_path: Path, *, with_diesel: bool = False, sample_size: float | None = 0.1,
                   handover: bool = False) -> Path:
     """Write ``<output_path>/matsim_output`` and return it.
@@ -180,6 +232,7 @@ def write_archive(output_path: Path, *, with_diesel: bool = False, sample_size: 
         for time, link, vehicle in _EVENTS) + "</events>\n")
     eqasim = "" if sample_size is None else _EQASIM_MODULE.format(sample_size=sample_size)
     (archive / "output_config.xml").write_text(_CONFIG.format(eqasim=eqasim), encoding="utf-8")
+    write_plans(archive)
     if handover:
         write_handover(archive)
     return archive

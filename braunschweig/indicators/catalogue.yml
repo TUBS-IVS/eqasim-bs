@@ -1198,6 +1198,9 @@ settings:
   indicators_ci14_max_relative_difference:
     default: 0.01
     reason: "ASSUMPTION - the per-link emission file and the summary's before-24:00 value come from one tool run and should agree up to rounding; above this relative difference the climate stage warns, since the per-link file may come from another run. The comparison is written to the report either way."
+  indicators_max_negative_link_share:
+    default: 1.0e-06
+    reason: "ASSUMPTION - HBEFA 5.1 has negative cold-start excess factors (NOx, NO2; ADR-0209 B7), so a few links of the per-link emission file are slightly negative (first real run: about 2e-8 of the total). They are kept (no clipping), counted and reported; above this share of the pollutant's per-link total the climate stage raises, since the file is then not what the tool wrote."
 
 # --- Crosswalk from the starting literature table (Uebersicht_KPIs.xlsx, 2025-12-05) -----------
 # One row per indicator of that table; maps_to names the catalogue id, reason says why not.

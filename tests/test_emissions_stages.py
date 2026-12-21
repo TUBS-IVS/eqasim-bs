@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from braunschweig.data import hbefa as hbefa_stage
+from braunschweig.emissions import cordon_cold_starts as cordon
 from braunschweig.emissions import events as events_stage
 from braunschweig.emissions import inputs as inputs_stage
 from braunschweig.emissions import road_type_proof
@@ -74,7 +75,7 @@ class _Pipeline:
         self.root = tmp_path / "cache"
         self.output_path = tmp_path / "output"
         self.archive = write_archive(self.output_path, with_diesel=with_diesel, sample_size=archive_sample_size)
-        tables = write_tables(tmp_path / "tables", hgv_cold=True)
+        tables = write_tables(tmp_path / "tables", hgv_cold=True, distinct_cold=True)
         self.values = {}
         for stage in STAGE_NAMES:
             recording = _Recording()
@@ -114,7 +115,10 @@ class _Pipeline:
 
 @pytest.fixture
 def fake_tool(monkeypatch, tmp_path):
-    """Fake the Java tool: it writes the two files the summary reads, with hand-made grams.
+    """Fake the Java tool: it writes the files the summary reads, with hand-made grams.
+
+    Grams (whole time) per type: CO car_petrol 3000, default_car 6000, heavy_truck 12000; NOx 1000,
+    5000, 9000. Before 24:00: CO 16 kg, NOx 13 kg, on link 1 (CO 9000, NOx 7400 g) and link 2 (7000, 5600).
 
     The proof record is replaced by one for the class files of the test jar (``write_jar``); the
     committed record is read by ``tests/test_emissions_road_types.py``.
@@ -135,12 +139,13 @@ def fake_tool(monkeypatch, tmp_path):
             return
         out = Path(context.path())
         (out / "emissions_per_vehicle_type.csv").write_text(
-            "vehicleType,pollutant,value\ncar_petrol,CO,3000.0\ndefault_car,CO,1000.0\nheavy_truck,CO,4000.0\n",
-            encoding="utf-8")
+            "vehicleType,pollutant,value\ncar_petrol,CO,3000.0\ndefault_car,CO,6000.0\nheavy_truck,CO,12000.0\n"
+            "car_petrol,NOx,1000.0\ndefault_car,NOx,5000.0\nheavy_truck,NOx,9000.0\n", encoding="utf-8")
         (out / "emissions_per_network_mode.csv").write_text(
-            "vehicleType,pollutant,value\ncar,CO,4000.0\ntruck,CO,4000.0\n", encoding="utf-8")
-        (out / "emissions_total.csv").write_text("Pollutant,kg\nCO,6.0\n", encoding="utf-8")
-        (out / "emissions_per_link.csv").write_text("linkId,CO\nab,6000.0\n", encoding="utf-8")
+            "vehicleType,pollutant,value\ncar,CO,9000.0\ntruck,CO,12000.0\n", encoding="utf-8")
+        (out / "emissions_total.csv").write_text("Pollutant,kg\nCO,16.0\nNOx,13.0\n", encoding="utf-8")
+        (out / "emissions_per_link.csv").write_text("linkId,CO,NOx\n1,9000.0,7400.0\n2,7000.0,5600.0\n",
+                                                    encoding="utf-8")
 
     monkeypatch.setattr(eqasim, "run", fake_run)
     return seen
@@ -204,16 +209,19 @@ def test_the_chain_builds_the_view_runs_the_tool_and_summarises(tmp_path, fake_t
     assert events["files"]["per_link"] == "emissions_per_link.csv"
     assert (pipeline.root / STAGE_NAMES[events_stage] / events["files"]["per_link"]).is_file()
 
+    # The cordon correction is on by default (test_the_cordon_cold_starts_... checks its numbers):
+    # it takes 4330 g CO from default_car and 7360 g from heavy_truck.
     summary = pipeline.run(summary_stage)["summary"]
     carbon_monoxide = summary["pollutants"]["CO"]
-    # 3000 + 1000 + 4000 g = 8 kg over the whole time; the tool's total says 6 kg before 24:00.
-    assert carbon_monoxide["total_kg"] == pytest.approx(8.0)
-    assert carbon_monoxide["after_24h_share"] == pytest.approx(0.25)
-    # Emitting sample vehicle-km 2.5 + 1.0 + 1.0 = 4.5; scaled once by 1 / 0.1 = 45 km; 8000 g / 45 km.
+    # 3000 + 1670 + 4640 g = 9.31 kg over the whole time; before 24:00 16 - 11.69 = 4.31 kg.
+    assert carbon_monoxide["total_kg"] == pytest.approx(9.31)
+    assert carbon_monoxide["after_24h_share"] == pytest.approx(1.0 - 4.31 / 9.31)
+    # Emitting sample vehicle-km 2.5 + 1.0 + 1.0 = 4.5; scaled once by 1 / 0.1 = 45 km; 9310 g / 45 km.
     assert summary["emitting_vehicle_km_scaled"] == pytest.approx(45.0)
-    assert carbon_monoxide["gram_per_vehicle_km"] == pytest.approx(8000.0 / 45.0)
-    assert summary["groups"]["primary"]["kilograms"] == {"CO": pytest.approx(3.0)}
-    assert summary["groups"]["average_table_by_choice"]["kilograms"] == {"CO": pytest.approx(5.0)}
+    assert carbon_monoxide["gram_per_vehicle_km"] == pytest.approx(9310.0 / 45.0)
+    assert summary["groups"]["primary"]["kilograms"] == {"CO": pytest.approx(3.0), "NOx": pytest.approx(1.0)}
+    assert summary["groups"]["average_table_by_choice"]["kilograms"] == {
+        "CO": pytest.approx(6.31), "NOx": pytest.approx(2.3)}
     assert summary["average_table_by_choice_vehicle_km_share"] == pytest.approx(2.0 / 4.5)
     assert summary["fallback_vehicle_km_share"] == 0.0
     assert summary["vehicle_km_after_24h_share"] == pytest.approx(1.0 / 4.5)
@@ -222,7 +230,110 @@ def test_the_chain_builds_the_view_runs_the_tool_and_summarises(tmp_path, fake_t
     assert final["hbefa_tables"].keys() == report["tables"].keys() and final["archive"] == str(pipeline.archive)
     by_pollutant = (pipeline.root / STAGE_NAMES[summary_stage] / "emissions_by_pollutant.csv").read_text()
     assert by_pollutant.splitlines()[0] == ("pollutant,total_kg,before_24h_kg,after_24h_share,gram_per_vehicle_km,"
-                                            "unit_total,unit_per_vehicle_km")
+                                            "unit_total,unit_per_vehicle_km,total_kg_uncorrected,"
+                                            "before_24h_kg_uncorrected")
+
+
+def test_the_cordon_cold_starts_are_taken_out_of_every_tool_file(tmp_path, fake_tool):
+    """ADR-0209 B9 on the synthetic archive (expected values by hand, factors of
+    tests/emissions_tables.distinct_cold_factor, sample 0.1 so every value x 10).
+
+    Defects caught: a wrong parking class (class 12 gives 123, not 133), the second part on the
+    departure link instead of the link where 1 km is passed, the strict '> 1000 m' read as '>=', a later
+    departure after 'outside' or an inside first departure taken out, a missed 1 / sample size, a per-link
+    file that no longer adds up to the corrected day total, and the OFF path changing any output.
+
+    Cordon departures: X (default_car, pass. car average: 0-1km >12h = 433 CO, 433.5 NOx; left length
+    500 m, no second part) on link 2; F (heavy_truck, HGV average: 733 / 733.5 on link 1; left 1000 m after
+    link 1 is not more than 1 km, 1500 m after link 2: second part 736 - 733 = 3 on link 2).
+    """
+    pipeline = _Pipeline(tmp_path)
+    for stage in (hbefa_stage, inputs_stage, events_stage):
+        pipeline.run(stage)
+
+    result = pipeline.run(summary_stage)
+
+    stage_dir = pipeline.root / STAGE_NAMES[summary_stage]
+    assert result["files"]["per_link"] == "emissions_per_link_cordon_corrected.csv"
+    # Link 1: 9000 - 7330 CO, 7400 - 7335 NOx; link 2: 7000 - 30 - 4330 CO, 5600 - 30 - 4335 NOx.
+    per_link = (stage_dir / result["files"]["per_link"]).read_text(encoding="utf-8").splitlines()
+    assert per_link[0] == "linkId,CO,NOx"
+    assert [[float(value) for value in line.split(",")] for line in per_link[1:]] == [
+        [1, pytest.approx(1670.0), pytest.approx(65.0)], [2, pytest.approx(2640.0), pytest.approx(1235.0)]]
+    per_type = (stage_dir / result["files"]["per_vehicle_type"]).read_text(encoding="utf-8").splitlines()
+    assert {tuple(line.split(",")[:2]): float(line.split(",")[2]) for line in per_type[1:]} == {
+        ("car_petrol", "CO"): 3000.0, ("default_car", "CO"): pytest.approx(1670.0),
+        ("heavy_truck", "CO"): pytest.approx(4640.0), ("car_petrol", "NOx"): 1000.0,
+        ("default_car", "NOx"): pytest.approx(665.0), ("heavy_truck", "NOx"): pytest.approx(1635.0)}
+    nitrogen = result["summary"]["pollutants"]["NOx"]
+    assert nitrogen["total_kg"] == pytest.approx(3.3) and nitrogen["before_24h_kg"] == pytest.approx(1.3)
+    report = pipeline.report(summary_stage, "cordon_cold_starts_report.json")
+    assert report["departures"]["first_departures_by_class"] == {
+        "first_from_cordon_activity": 1, "first_freight_cordon": 1, "first_freight_inside": 0,
+        "first_freight_without_trip_type": 0, "first_other_activity": 1, "first_without_preceding_activity": 0}
+    assert report["departures"]["later_departures_after_cordon_activity_unchanged"] == 1
+    counts = report["pricing"]["counts"]
+    assert counts["with_second_part"] == 1 and counts["missing_routes"] == 0
+    assert counts["route_length_mismatches"] == 0 and counts["second_part_after_day_end"] == 0
+    assert report["pricing"]["lookup_levels_by_type"]["heavy_truck"] == {"average_table": ["CO", "NOx"]}
+    assert report["subtracted_by_group_kg"]["first_freight_cordon"] == {
+        "CO": pytest.approx(7.36), "NOx": pytest.approx(7.365)}
+    summary_report = pipeline.report(summary_stage, "emissions_summary_report.json")
+    assert summary_report["cordon_cold_start_correction"]["uncorrected_pollutants"]["CO"]["total_kg"] == \
+        pytest.approx(21.0)
+    # The tool's own files are not touched.
+    events_dir = pipeline.root / STAGE_NAMES[events_stage]
+    assert (events_dir / "emissions_per_link.csv").read_text().startswith("linkId,CO,NOx\n1,9000.0,7400.0")
+
+    # OFF: no correction file, no extra column or report key, the tool's totals.
+    off = _Pipeline(tmp_path / "off", **{summary_stage.KEY_CORDON_CORRECTION: False})
+    for stage in (hbefa_stage, inputs_stage, events_stage):
+        off.run(stage)
+    off_result = off.run(summary_stage)
+    off_dir = off.root / STAGE_NAMES[summary_stage]
+    assert sorted(path.name for path in off_dir.iterdir()) == [
+        "emissions_by_pollutant.csv", "emissions_by_vehicle_group.csv", "emissions_summary_report.json"]
+    assert off_result["files"] == {"by_pollutant": "emissions_by_pollutant.csv",
+                                   "by_vehicle_group": "emissions_by_vehicle_group.csv"}
+    assert "cordon_cold_start_correction" not in off.report(summary_stage, "emissions_summary_report.json")
+    assert off_result["summary"]["pollutants"]["CO"]["total_kg"] == pytest.approx(21.0)
+    assert (off_dir / "emissions_by_pollutant.csv").read_text().splitlines()[0].endswith("unit_per_vehicle_km")
+
+
+def test_the_cordon_subtraction_follows_the_contrib_on_long_and_late_routes():
+    """Unit check of the placement rules the synthetic chain cannot reach: a start link longer than
+    1 km (second part on the start link, at the departure), a crossing after 24:00 (per type only), a
+    first part after 24:00, a missing route above the allowed share, an excluded type."""
+    lengths = {"s": 1200.0, "a": 600.0, "b": 600.0, "e": 100.0}
+    entries = {"t": {"excluded": False}, "passenger": {"excluded": True}}
+    factors = {"t": {"part_1": {"CO": 10.0}, "part_2": {"CO": -2.0}}}
+    vehicle_types = {"v1": "t", "v2": "t", "v3": "t", "vp": "passenger"}
+
+    def departure(vehicle, seconds, start="s", end="e", distance=1300.0):
+        return cordon.CordonDeparture(cordon.GROUP_CAR, vehicle, vehicle, str(seconds), seconds, start, end, distance)
+
+    departures = [departure("v1", 1000.0, distance=700.0), departure("v2", 86000.0, start="a", distance=700.0),
+                  departure("v3", 90000.0, distance=100.0), departure("vp", 10.0)]
+    routes = {("v1", "1000.0", "s"): cordon.Route(("s", "a", "e"), 700.0, 70.0),
+              # a 600 -> b 1200 m: crossing at 86000 + 1000 x (1200 - 600) / 700 s, after 24:00.
+              ("v2", "86000.0", "a"): cordon.Route(("a", "b", "e"), 700.0, 1000.0),
+              ("v3", "90000.0", "s"): cordon.Route(("s", "e"), 100.0, 10.0)}
+
+    result = cordon.compute_subtraction(departures, routes, lengths, vehicle_types, entries, factors, 0.5)
+
+    # Scaled x 2: v1 20 on s and -4 on s (start link 1200 m > 1 km); v2 20 on a, -4 after 24:00; v3 all after.
+    assert result["per_link"] == {("s", "CO"): pytest.approx(16.0), ("a", "CO"): pytest.approx(20.0)}
+    assert result["before_day_end"] == {"CO": pytest.approx(36.0)}
+    assert result["per_vehicle_type"] == {("t", "CO"): pytest.approx(3 * 20.0 - 3 * 4.0)}
+    counts = result["counts"]
+    assert counts["second_part_on_start_link"] == 2 and counts["second_part_after_day_end"] == 2
+    assert counts["first_part_after_day_end"] == 1 and counts["excluded_type_departures"] == 1
+    with pytest.raises(ValueError, match="no link route"):
+        cordon.compute_subtraction(departures, {}, lengths, vehicle_types, entries, factors, 0.5)
+    # A route that does not belong to its leg (leg 1 km longer than the route) is counted, never trusted silently.
+    stray = [departure("v1", 1000.0, distance=1700.0)]
+    with pytest.raises(ValueError, match="do not belong to these legs"):
+        cordon.compute_subtraction(stray, routes, lengths, vehicle_types, entries, factors, 0.5)
 
 
 def test_a_fleet_type_below_the_detailed_table_stops_the_chain_before_the_tool(tmp_path, fake_tool):
@@ -454,3 +565,44 @@ def test_the_vehicle_link_events_stage_is_off_unless_named():
     dependants = [path for path in (root / "braunschweig").rglob("*.py")
                   if path.name != "vehicle_link_events.py" and name in path.read_text(encoding="utf-8")]
     assert dependants == []
+
+
+def test_cordon_cold_start_factors_follow_the_lookup_order_per_component(tmp_path):
+    """The chain's cordon vehicles are both average-table types; this prices fleet types. Defects: the
+    detailed table's factor column or attribute order read wrong, the HBEFA 3 rewrite step skipped, or one
+    level used for all components of a type. Petrol tables hold CO only, so NOx falls to the average table.
+    Hand values (tests/emissions_tables.distinct_cold_factor, class 13): detailed petrol CO 133 / 136,
+    pass. car average NOx 433.5 / 436.5."""
+    tables = write_tables(tmp_path, distinct_cold=True, petrol_components=("CO",), petrol_cold_components=("CO",))
+    petrol = {"type_id": "car_petrol", "category": "PASSENGER_CAR", "technology": "petrol (4S)",
+              "size_class": "not specified", "emissions_concept": "PC P Euro-6", "excluded": False}
+    # HBEFA 3 spelling: only the rewrite (size 'not specified', concept 'PC P Euro-6') reaches the detailed row.
+    hbefa3 = dict(petrol, type_id="car_hbefa3", size_class="medium", emissions_concept="PC-P-Euro-6")
+
+    factors = cordon.cold_start_factors(tables, [petrol, hbefa3], "tryDetailedThenTechnologyAverageThenAverageTable")
+
+    for type_id, level in (("car_petrol", "detailed"), ("car_hbefa3", "detailed_hbefa3_rewrite")):
+        assert factors[type_id]["part_1"] == {"CO": 133.0, "NOx": 433.5}, type_id
+        assert factors[type_id]["part_2"] == {"CO": 3.0, "NOx": 3.0}, type_id
+        assert factors[type_id]["levels"] == {level: ["CO"], "average_table": ["NOx"]}, type_id
+    # No diesel row in the cold detailed table: without the later levels the tool would stop.
+    diesel = dict(petrol, type_id="car_diesel", technology="diesel", emissions_concept="PC D Euro-6")
+    with pytest.raises(ValueError, match="car_diesel.*no cold-start factor"):
+        cordon.cold_start_factors(tables, [diesel], "onlyTryDetailedElseAbort")
+
+
+def test_the_corrected_per_link_file_keeps_the_tool_precision(tmp_path):
+    """Regression (results page #842, 2026-12-19): the tool writes per-link values with four decimals, so
+    subtracting a cordon start at full precision from a link that held nothing else left residues such as
+    -4.1e-05 g CO2 on a few links. Rounded to the tool's precision they are zero, and counted; a real negative
+    (HBEFA's negative NOx cold excess) is kept."""
+    source = tmp_path / "per_link.csv"
+    source.write_text("linkId,CO2_rep,NOx\n7,0.1234,0.0100\n8,5.0,1.0\n", encoding="utf-8")
+    target = tmp_path / "corrected.csv"
+    subtraction = {("7", "CO2_rep"): 0.123441, ("7", "NOx"): 0.0412, ("8", "CO2_rep"): 1.0}
+
+    report = cordon.write_corrected_per_link(source, target, subtraction, 0.05)
+
+    assert target.read_text(encoding="utf-8").splitlines() == ["linkId,CO2_rep,NOx", "7,0.0,-0.0312", "8,4.0,1.0"]
+    assert report["CO2_rep"]["residues_rounded_to_zero"] == 1 and report["CO2_rep"]["negative_links"] == 0
+    assert report["NOx"]["negative_links"] == 1 and report["NOx"]["negative_sum"] == pytest.approx(-0.0312)
