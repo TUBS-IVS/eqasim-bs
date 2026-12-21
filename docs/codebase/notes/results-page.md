@@ -55,6 +55,12 @@ person, subpopulation, isOutside) for the definitions ledger.
   unabhängig", "unabhängige Validierung"); when unclear, the more conservative one.
 - **Status stamp** on every page and on the field picture while no run is accepted as the status quo; outward
   pages name no reference value.
+- **View controls change how, never what.** Every map zooms and pans (mouse wheel at the pointer, drag, buttons
+  +/−/reset; `attachZoom` in `atlas.js`), kept per page across re-renders; line widths and labels are divided by
+  the zoom factor (CSS `--k`) so they keep their screen size, and the scale bar picks the longest of `SCALE_KM`
+  that fits. The network page has a line-width slider (factor on the `views.yml` class widths, CSS `--lw`) and a
+  tick that colours the volume classes with the field ramp. None of these moves a link to another class or adds a
+  number: a continuous per-link width would need per-link volumes in the package (a builder change).
 - **Animation only for a change of state** (class colours cross-fade, bars grow, first view builds basemap, data,
   labels in order, the day profile draws along the clock); `prefers-reduced-motion` shows end states at once.
 - **The definitions ledger marks how each definition is known.** A row names what a number counts and whether the

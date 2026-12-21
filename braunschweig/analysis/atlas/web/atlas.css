@@ -26,34 +26,46 @@ button { font: inherit; color: inherit; }
 
 .map-wrap { position: absolute; left: 0; right: 0; top: 70px; bottom: 44px; }
 .base { pointer-events: none; }
-.map-wrap svg { width: 100%; height: 100%; display: block; }
+.map-wrap svg { --k: 1; width: 100%; height: 100%; display: block; touch-action: none; }
+.map-wrap svg.zoomable { cursor: grab; }
+.map-wrap svg.panning, .map-wrap svg.panning * { cursor: grabbing; }
+/* Zoom: lines and labels on the map are divided by the zoom factor --k (set by the script) so they keep
+   their drawn size on screen; areas and marks grow with the map. */
+.zoom-ctl { position: absolute; z-index: 2; left: 28px; top: 0; display: flex; flex-direction: column; gap: 4px; }
+.zoom-btn { width: 32px; height: 32px; padding: 0; background: var(--field); border: 1px solid var(--onField);
+  color: var(--onField); font-weight: 500; font-size: 18px; line-height: 1; cursor: pointer; opacity: .72;
+  transition: opacity var(--change) var(--ease); }
+.zoom-btn:hover, .zoom-btn:focus-visible { opacity: 1; }
+.zoom-btn:disabled { opacity: .3; cursor: default; }
 .field-stamp { position: absolute; left: 28px; bottom: 18px; right: 28px; z-index: 2; font-weight: 500; font-size: 12px;
   letter-spacing: .14em; text-transform: uppercase; pointer-events: none; }
 
 /* Field marks: white only. */
-.gem { stroke: var(--onField); stroke-width: .6; stroke-opacity: var(--mark-boundary-opacity); cursor: pointer;
+.gem { stroke: var(--onField); stroke-width: calc(.6px / var(--k)); stroke-opacity: var(--mark-boundary-opacity); cursor: pointer;
   transition: fill var(--change) var(--ease), opacity var(--change) var(--ease), stroke-width var(--change) var(--ease); }
 .gem.flag { cursor: default; }
-.gem.hot { stroke-width: var(--mark-selected-stroke-px); stroke-opacity: 1; }
+.gem.hot { stroke-width: calc(var(--mark-selected-stroke-px) * 1px / var(--k)); stroke-opacity: 1; }
 .gem.dim { opacity: var(--mark-dim-opacity); }
-.kreis { fill: none; stroke: var(--onField); stroke-width: 1.4; stroke-dasharray: 7 4; opacity: var(--mark-district-opacity);
+.kreis { fill: none; stroke: var(--onField); stroke-width: calc(1.4px / var(--k));
+  stroke-dasharray: calc(7px / var(--k)) calc(4px / var(--k)); opacity: var(--mark-district-opacity);
   pointer-events: none; }
 .base-forest { fill: url(#forest-rings); opacity: var(--mark-basemap-opacity); }
 .base-water { fill: var(--onField); opacity: var(--mark-basemap-opacity); }
-.base-motorway { fill: none; stroke: var(--onField); stroke-width: 1.3; opacity: var(--mark-basemap-opacity);
+.base-motorway { fill: none; stroke: var(--onField); stroke-width: calc(1.3px / var(--k)); opacity: var(--mark-basemap-opacity);
   stroke-linecap: round; }
-.map-label { fill: var(--onField); font-weight: 500; font-size: 19px; letter-spacing: .16em; pointer-events: none;
-  paint-order: stroke; stroke: var(--field); stroke-width: 5px; stroke-linejoin: round; }
-.map-label.soft { font-weight: 400; font-size: 18px; letter-spacing: .4em; opacity: .85; }
+.map-label { fill: var(--onField); font-weight: 500; font-size: calc(19px / var(--k)); letter-spacing: .16em;
+  pointer-events: none; paint-order: stroke; stroke: var(--field); stroke-width: calc(5px / var(--k)); stroke-linejoin: round; }
+.map-label.soft { font-weight: 400; font-size: calc(18px / var(--k)); letter-spacing: .4em; opacity: .85; }
 .scale-text { fill: var(--onField); font-size: 17px; letter-spacing: .12em; }
-.link { fill: none; stroke: var(--onField); stroke-linecap: round; transition: opacity var(--change) var(--ease); }
-.circle-mark { fill: var(--onField); fill-opacity: .82; stroke: var(--field); stroke-width: 1;
+/* --w: the class width (views.yml line_width_px), --lw: the width slider of the network page */
+.link { fill: none; stroke: var(--onField); stroke-linecap: round; stroke-width: calc(var(--w) * var(--lw, 1) * 1px / var(--k)); transition: opacity var(--change) var(--ease); }
+.circle-mark { fill: var(--onField); fill-opacity: .82; stroke: var(--field); stroke-width: calc(1px / var(--k));
   transition: r var(--change) var(--ease), opacity var(--change) var(--ease); cursor: pointer; }
-.circle-mark.hot { fill-opacity: 1; stroke: var(--onField); stroke-width: 2; }
-.station { stroke: var(--onField); stroke-width: 1.6; cursor: pointer; transition: opacity var(--change) var(--ease); }
+.circle-mark.hot { fill-opacity: 1; stroke: var(--onField); stroke-width: calc(2px / var(--k)); }
+.station { stroke: var(--onField); stroke-width: calc(1.6px / var(--k)); cursor: pointer; transition: opacity var(--change) var(--ease); }
 .station.above { fill: var(--onField); }
 .station.below { fill: var(--field); }
-.station.hot { stroke-width: 3; }
+.station.hot { stroke-width: calc(3px / var(--k)); }
 .field-chart line, .field-chart path { fill: none; stroke: var(--onField); }
 .field-chart text { fill: var(--onField); font-size: 12px; }
 .field-chart text.field-title { font-size: 15px; letter-spacing: .12em; }
@@ -61,11 +73,11 @@ button { font: inherit; color: inherit; }
 .field-chart .grp { cursor: pointer; transition: opacity var(--change) var(--ease); }
 .field-chart .grp.hot rect.bar { opacity: 1; }
 .field-chart .grp.dim { opacity: var(--mark-dim-opacity); }
-.kreis-pick { fill: var(--onField); fill-opacity: .08; stroke: var(--onField); stroke-width: 1.2; cursor: pointer;
+.kreis-pick { fill: var(--onField); fill-opacity: .08; stroke: var(--onField); stroke-width: calc(1.2px / var(--k)); cursor: pointer;
   transition: fill-opacity var(--change) var(--ease); }
 .kreis-pick:hover, .kreis-pick:focus-visible { fill-opacity: .22; }
-.kreis-pick.hot { fill-opacity: .45; stroke-width: 2.4; }
-.gate { fill: none; stroke: var(--onField); stroke-width: 1.6; cursor: pointer; }
+.kreis-pick.hot { fill-opacity: .45; stroke-width: calc(2.4px / var(--k)); }
+.gate { fill: none; stroke: var(--onField); stroke-width: calc(1.6px / var(--k)); cursor: pointer; }
 .gate.hot { fill: var(--onField); }
 
 /* Reveal on first view: basemap, then data, then labels. */
@@ -167,6 +179,13 @@ button.more { align-self: flex-start; background: none; border: 1px solid var(--
 .player button { background: none; border: 1px solid var(--ink); min-width: 74px; min-height: 34px; cursor: pointer;
   font-weight: 500; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
 .player input[type=range] { flex: 1; accent-color: var(--field); }
+/* Network page: line width slider and colour tick under the class legend. */
+.map-ctl { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; font-size: 13px; }
+.map-ctl label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.ctl-width input[type=range] { width: 140px; accent-color: var(--field); }
+.ctl-colour input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--field); }
+.ctl-val { min-width: 44px; color: var(--inkSecondary); }
+.link-sample { display: block; }
 .hour-big { font-family: var(--font-text); font-weight: 300; font-size: 26px; white-space: nowrap; }
 .box { border: 1px solid var(--rule); padding: 10px 12px; font-size: 13px; }
 .box ul { margin: 4px 0 0; padding-left: 18px; }

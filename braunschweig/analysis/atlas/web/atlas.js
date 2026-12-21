@@ -15,7 +15,7 @@
   var GEM = {};
   A.geo.gemeinden.forEach(function (g) { GEM[g.id] = g; });
 
-  var state = { lang: 'de', page: 'region', seen: {}, timers: [] };
+  var state = { lang: 'de', page: 'region', seen: {}, timers: [], zoom: {} };
 
   // ---------- text and numbers ----------
   /* The language of the page on screen: modeller pages are German only, whatever was chosen. */
@@ -201,22 +201,25 @@
         'stroke-opacity': TOK.fieldMarks.hatchOpacity })]));
     svg.appendChild(defs);
     var first = !state.seen[state.page];
+    // Everything geographic lies in one group that zoom and pan transform; scale bar and north arrow stay outside.
+    var zoomed = sv('g', { class: 'zoomed' });
+    svg.appendChild(zoomed);
     // The data lie underneath; the thin basemap (forest, water, motorways) is drawn over them for orientation
     // and appears first on first view, then the data, then the labels.
     var data = sv('g', { class: first ? 'reveal-2' : '' });
-    svg.appendChild(data);
+    zoomed.appendChild(data);
     var base = sv('g', { class: 'base' + (first ? ' reveal-1' : '') });
     if (opts.basemap !== false) {
       base.appendChild(sv('path', { class: 'base-forest', d: A.geo.basemap.forest, 'fill-rule': 'evenodd' }));
       base.appendChild(sv('path', { class: 'base-water', d: A.geo.basemap.water, 'fill-rule': 'evenodd' }));
       base.appendChild(sv('path', { class: 'base-motorway', d: A.geo.basemap.motorway }));
     }
-    svg.appendChild(base);
+    zoomed.appendChild(base);
     var districts = sv('g', { class: first ? 'reveal-2' : '' });
     A.geo.kreise.forEach(function (k) { districts.appendChild(sv('path', { class: 'kreis', d: k.d })); });
-    svg.appendChild(districts);
+    zoomed.appendChild(districts);
     var marks = sv('g', { class: first ? 'reveal-3' : '' });
-    svg.appendChild(marks);
+    zoomed.appendChild(marks);
     var labels = sv('g', { class: first ? 'reveal-3' : '' });
     if (opts.cities !== false) {
       A.geo.cities.forEach(function (id) {
@@ -228,18 +231,103 @@
     A.geo.basemap.labels.forEach(function (l) {
       labels.appendChild(sv('text', { class: 'map-label soft', x: l.x, y: l.y, 'text-anchor': 'middle', text: t(l.key) }));
     });
-    // scale bar (10 km) and north arrow
-    var unit = 10000 / view.metres_per_unit;
-    labels.appendChild(sv('g', { transform: 'translate(' + (view.w * 0.05) + ' ' + (view.h * 0.93) + ')' }, [
-      sv('rect', { x: 0, y: 0, width: unit, height: 2.5, fill: TOK.palette.onField }),
-      sv('text', { class: 'scale-text', x: 0, y: -8, text: '10 KM' })]));
-    labels.appendChild(sv('g', { transform: 'translate(' + (view.w * 0.95) + ' ' + (view.h * 0.9) + ')' }, [
+    zoomed.appendChild(labels);
+    // scale bar and north arrow: outside the zoomed group; the bar shows the longest SCALE_KM step that fits
+    var furniture = sv('g', { class: first ? 'reveal-3' : '' });
+    var bar = sv('rect', { x: 0, y: 0, height: 2.5, fill: TOK.palette.onField });
+    var barText = sv('text', { class: 'scale-text', x: 0, y: -8 });
+    furniture.appendChild(sv('g', { transform: 'translate(' + (view.w * 0.05) + ' ' + (view.h * 0.93) + ')' }, [bar, barText]));
+    furniture.appendChild(sv('g', { transform: 'translate(' + (view.w * 0.95) + ' ' + (view.h * 0.9) + ')' }, [
       sv('path', { d: 'M0 -32 L8 0 L0 -7 L-8 0 Z', fill: TOK.palette.onField }),
       sv('text', { class: 'scale-text', x: 0, y: 18, 'text-anchor': 'middle', text: 'N' })]));
-    svg.appendChild(labels);
+    svg.appendChild(furniture);
+    function scaleBar(k) {
+      var longest = SCALE_KM[0] * 1000 / view.metres_per_unit;
+      var km = SCALE_KM.filter(function (d) { return d * 1000 / view.metres_per_unit * k <= longest * 1.0001; })[0];
+      if (km === undefined) { km = SCALE_KM[SCALE_KM.length - 1]; }
+      bar.setAttribute('width', km * 1000 / view.metres_per_unit * k);
+      barText.textContent = km >= 1 ? km + ' KM' : Math.round(km * 1000) + ' M';
+    }
     wrap.appendChild(svg);
+    attachZoom(wrap, svg, zoomed, view, scaleBar);
     svg.addEventListener('click', function (e) { if (e.target === svg && opts.onEmpty) { opts.onEmpty(); } });
     return { svg: svg, data: data, marks: marks };
+  }
+
+  // ---------- map zoom ----------
+  /* Zoom and pan are presentation only: a transform on the geographic group, kept per page so a re-render
+     (a new selection) keeps the view. Line widths and label sizes are divided by the zoom factor (CSS
+     custom property --k on the svg), so they keep their drawn size on screen while areas grow. No pan
+     beyond the full view, no zoom out below it. Mouse wheel zooms at the pointer, a drag pans, the
+     buttons zoom at the centre and reset. */
+  var ZOOM_MAX = 12, ZOOM_STEP = 1.5, SCALE_KM = [10, 5, 2, 1, 0.5, 0.2];
+  function attachZoom(wrap, svg, group, view, scaleBar) {
+    var z = state.zoom[state.page] || (state.zoom[state.page] = { k: 1, x: 0, y: 0 });
+    var drag = null, moved = false;
+    function button(text, key, onclick) {
+      return el('button', { type: 'button', class: 'zoom-btn', text: text, title: t(key), 'aria-label': t(key), onclick: onclick });
+    }
+    var zin = button('+', 'common.zoom_in', function () { zoomAt(view.w / 2, view.h / 2, ZOOM_STEP); });
+    var zout = button('\u2212', 'common.zoom_out', function () { zoomAt(view.w / 2, view.h / 2, 1 / ZOOM_STEP); });
+    var zreset = button('\u21ba', 'common.zoom_reset', function () { z.k = 1; z.x = 0; z.y = 0; apply(); });
+    wrap.appendChild(el('div', { class: 'zoom-ctl', role: 'group', 'aria-label': t('common.zoom_label') }, [zin, zout, zreset]));
+    function apply() {
+      z.k = Math.max(1, Math.min(ZOOM_MAX, z.k));
+      if (z.k < 1.001) { z.k = 1; }
+      z.x = Math.min(0, Math.max(view.w * (1 - z.k), z.x));
+      z.y = Math.min(0, Math.max(view.h * (1 - z.k), z.y));
+      group.setAttribute('transform', 'translate(' + z.x + ' ' + z.y + ') scale(' + z.k + ')');
+      svg.style.setProperty('--k', z.k);
+      svg.classList.toggle('zoomable', z.k > 1);
+      zin.disabled = z.k >= ZOOM_MAX;
+      zout.disabled = zreset.disabled = z.k <= 1;
+      scaleBar(z.k);
+    }
+    // keeps the map point under (px, py), in svg units, in place
+    function zoomAt(px, py, factor) {
+      var k = Math.max(1, Math.min(ZOOM_MAX, z.k * factor));
+      z.x = px - (px - z.x) * k / z.k;
+      z.y = py - (py - z.y) * k / z.k;
+      z.k = k;
+      apply();
+    }
+    function toSvg(e) {
+      var p = svg.createSVGPoint();
+      p.x = e.clientX; p.y = e.clientY;
+      return p.matrixTransform(svg.getScreenCTM().inverse());
+    }
+    svg.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      // wheel steps come in pixels, lines or pages depending on the browser
+      var d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+      var p = toSvg(e);
+      zoomAt(p.x, p.y, Math.pow(2, -Math.max(-300, Math.min(300, d)) / 300));
+    }, { passive: false });
+    svg.addEventListener('pointerdown', function (e) {
+      moved = false;
+      if (e.button !== 0 || z.k <= 1) { return; }
+      drag = { id: e.pointerId, start: toSvg(e), x: z.x, y: z.y, cx: e.clientX, cy: e.clientY };
+    });
+    svg.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.id) { return; }
+      // a short wobble stays a click on a municipality or a mark
+      if (!moved && Math.abs(e.clientX - drag.cx) + Math.abs(e.clientY - drag.cy) < 5) { return; }
+      if (!moved) { moved = true; svg.setPointerCapture(e.pointerId); svg.classList.add('panning'); }
+      var p = toSvg(e);
+      z.x = drag.x + p.x - drag.start.x;
+      z.y = drag.y + p.y - drag.start.y;
+      apply();
+    });
+    function end(e) {
+      if (drag && e.pointerId === drag.id) { drag = null; svg.classList.remove('panning'); }
+    }
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+    // the click that ends a drag selects nothing
+    svg.addEventListener('click', function (e) {
+      if (moved) { moved = false; e.stopImmediatePropagation(); e.preventDefault(); }
+    }, true);
+    apply();
   }
 
   /* Municipality polygons; fill(g) gives the fill. noValue ({id: reason}) lists the municipalities
@@ -773,7 +861,8 @@
 
   function pageNetwork(paper) {
     var page = PAGES.network;
-    var st = state.network || (state.network = { vehicle: 'car', group: null });
+    // width: factor on the class widths (presentation only); colour: links coloured by volume class
+    var st = state.network || (state.network = { vehicle: 'car', group: null, width: 1, colour: true });
     paperHead(paper, page);
     lead(paper, 'network.lead');
     headline(paper, big(page.ts01[st.vehicle].total), 'network.headline_unit_' + st.vehicle);
@@ -781,16 +870,27 @@
       st.vehicle, function (v) { st.vehicle = v; st.group = null; render(); }));
     var layers = page.layers[st.vehicle];
     paper.appendChild(blockHead(t('network.volume_label'), 'model'));
+    function linkColour(i) { return st.colour ? classColour(i, layers.length) : TOK.palette.onField; }
+    // the legend samples sit on a strip of the field colour, as the lines do on the map
     var legend = el('div', { class: 'bars' });
-    layers.forEach(function (c) {
-      var s = sv('svg', { width: 60, height: 12, 'aria-hidden': 'true' },
-        sv('line', { x1: 0, x2: 60, y1: 6, y2: 6, stroke: TOK.palette.field, 'stroke-width': Math.max(1, c.width * 1.4), 'stroke-linecap': 'round' }));
+    var samples = layers.map(function (c) {
+      var line = sv('line', { x1: 6, x2: 54, y1: 0, y2: 0, 'stroke-linecap': 'round' });
+      var strip = sv('svg', { class: 'link-sample', width: 60, 'aria-hidden': 'true' }, [sv('rect', { x: 0, y: 0, width: 60, fill: TOK.palette.field }), line]);
       legend.appendChild(el('div', { class: 'bar-row', style: { cursor: 'default' } }, [
         el('span', { class: 'bar-name', text: c.hi === null ? tf('network.class_open', { lo: num(c.lo, 0) }) :
-          tf('network.class', { lo: num(c.lo, 0), hi: num(c.hi, 0) }) }), s,
+          tf('network.class', { lo: num(c.lo, 0), hi: num(c.hi, 0) }) }), strip,
         el('span', { class: 'bar-val', text: num(c.n, 0) })]));
+      return { strip: strip, line: line };
     });
     paper.appendChild(legend);
+    var widthValue = el('span', { class: 'ctl-val' });
+    var slider = el('input', { type: 'range', min: 0.5, max: 4, step: 0.25, value: st.width, 'aria-label': t('network.width_label'),
+      oninput: function () { st.width = Number(slider.value); styleLinks(); } });
+    var tick = el('input', { type: 'checkbox', onchange: function () { st.colour = tick.checked; styleLinks(); } });
+    tick.checked = st.colour;
+    paper.appendChild(el('div', { class: 'map-ctl' }, [
+      el('label', { class: 'ctl-width' }, [el('span', { text: t('network.width_label') }), slider, widthValue]),
+      el('label', { class: 'ctl-colour' }, [tick, el('span', { text: t('network.colour_label') })])]));
     paper.appendChild(el('div', { class: 'caption', text: tf('network.below', { n: page.counts[st.vehicle].below,
       lo: num(layers[0].lo, 0), total: page.counts[st.vehicle].total }) }));
     paper.appendChild(blockHead(t('network.groups_label'), 'model'));
@@ -819,12 +919,27 @@
     var map = newMap({ aria: t('network.map_label'), onEmpty: function () { st.group = null; update(); } });
     drawGemeinden(map.data, function () { return TOK.palette.field; }, { hover: function () {}, click: function () {} });
     var linkPaths = [];
-    layers.forEach(function (c) {
+    layers.forEach(function (c, i) {
       Object.keys(c.paths).forEach(function (g) {
-        var p = sv('path', { class: 'link', d: c.paths[g], 'stroke-width': c.width, 'data-group': g });
+        var p = sv('path', { class: 'link', d: c.paths[g], 'data-group': g, 'data-class': i, style: { '--w': c.width } });
         linkPaths.push(p); map.marks.appendChild(p);
       });
     });
+    /* Width slider and colour tick: only how the classes are drawn changes, never which link is in which class. */
+    function styleLinks() {
+      map.svg.style.setProperty('--lw', st.width);
+      widthValue.textContent = '\u00d7\u00a0' + num(st.width, 2);
+      linkPaths.forEach(function (p) { p.style.stroke = linkColour(Number(p.getAttribute('data-class'))); });
+      layers.forEach(function (c, i) {
+        var w = Math.max(1, c.width * 1.4) * st.width, h = Math.ceil(w) + 6;
+        samples[i].strip.setAttribute('height', h);
+        samples[i].strip.firstChild.setAttribute('height', h);
+        samples[i].line.setAttribute('y1', h / 2); samples[i].line.setAttribute('y2', h / 2);
+        samples[i].line.setAttribute('stroke-width', w);
+        samples[i].line.setAttribute('stroke', linkColour(i));
+      });
+    }
+    styleLinks();
     function update() {
       linkPaths.forEach(function (p) {
         p.style.opacity = !st.group || p.getAttribute('data-group') === st.group ? 1 : 0.12;

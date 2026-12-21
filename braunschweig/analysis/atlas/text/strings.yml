@@ -21,6 +21,10 @@
 "common.flag_low": {de: "zu kleine Stichprobe", en: "too few sampled persons"}
 "common.flag_missing": {de: "kein Wert dieser Kennzahl", en: "no value of this figure"}
 "common.histogram_aria": {de: "Histogramm aller Gemeinden als Legende", en: "Histogram of all municipalities as the legend"}
+"common.zoom_label": {de: "Kartenausschnitt", en: "Map view"}
+"common.zoom_in": {de: "Hineinzoomen (auch Mausrad)", en: "Zoom in (or mouse wheel)"}
+"common.zoom_out": {de: "Herauszoomen", en: "Zoom out"}
+"common.zoom_reset": {de: "Ganze Karte zeigen", en: "Show the whole map"}
 "basemap.harz": {de: "HARZ", en: "HARZ"}
 
 "kind.model": {de: "nur Modell", en: "model only"}
@@ -192,6 +196,8 @@
 "network.class_open": {de: "ab {lo}", en: "{lo} and more"}
 "network.below": {de: "Nicht gezeichnet: {n} von {total} Abschnitten mit weniger als {lo} Fahrzeugen am Tag.", en: "Not drawn: {n} of {total} sections with fewer than {lo} vehicles a day."}
 "network.groups_label": {de: "Fahrzeug-km nach Straßenklasse", en: "Vehicle-km by road class"}
+"network.width_label": {de: "Linienbreite", en: "Line width"}
+"network.colour_label": {de: "Nach Verkehrsmenge färben", en: "Colour by traffic volume"}
 "network.missing_title": {de: "Was im Modell fehlt", en: "What the model lacks"}
 "network.missing_lgv": {de: "Keine leichten Nutzfahrzeuge (Lieferwagen bis 3,5 t).", en: "No light goods vehicles (vans up to 3.5 t)."}
 "network.missing_bus": {de: "Keine Busse auf der Straße: Bus und Bahn fahren nach Fahrplan, ihre Fahrzeuge sind nicht im Straßenverkehr.", en: "No buses on the road: public transport runs by timetable, its vehicles are not in road traffic."}
