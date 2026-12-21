@@ -311,12 +311,13 @@ def balance(
     seed,
     data_path,
     strength=4.0,
+    wolfsburg_strength=16.0,
     tolerance_eur=0.008,
 ):
     """Return a verified donor ID per slot in input order and district diagnostics."""
     if not all(
         isinstance(value, (int, float)) and not isinstance(value, bool) and np.isfinite(value) and value > 0
-        for value in (strength, tolerance_eur)
+        for value in (strength, wolfsburg_strength, tolerance_eur)
     ):
         raise ValueError("Income strength and mean tolerance must be positive finite numbers")
     donors, district = _donor_tables(households, people, controls, expected)
@@ -342,7 +343,7 @@ def balance(
                 households,
                 data_path,
                 seed,
-                strength,
+                wolfsburg_strength if city == WOLFSBURG else strength,
                 tolerance_eur,
             )
         except ValueError as exc:

@@ -379,6 +379,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_PLACEMENT_INCOME,
     KEY_INCOME_BALANCE,
     KEY_INCOME_BAND_STRENGTH,
+    KEY_INCOME_WOLFSBURG_STRENGTH,
     KEY_INCOME_MEAN_TOLERANCE,
     KEY_POPSIM_VERSION,
     KEY_POPSIMPREP,
@@ -1277,6 +1278,7 @@ def configure(context):
     context.config(KEY_PLACEMENT_INCOME, True)
     context.config(KEY_INCOME_BALANCE, True)
     context.config(KEY_INCOME_BAND_STRENGTH, 4.0)
+    context.config(KEY_INCOME_WOLFSBURG_STRENGTH, 16.0)
     context.config(KEY_INCOME_MEAN_TOLERANCE, 0.008)
     # Weekend-plan match (default ON; OFF = byte-identical to pre-feature donor build).
     # Named from config_keys for the same cross-stage reason as KEY_SEED_DAY_FILTER above.
@@ -4300,6 +4302,7 @@ def _balance_placement(context, combined, ars5, diagnostics, seed_households, se
         controls=controls, expected=expected, targets=diagnostics["kreis_target_mean"],
         data_path=context.config("data_path"), seed=random_seed,
         strength=context.config(KEY_INCOME_BAND_STRENGTH),
+        wolfsburg_strength=context.config(KEY_INCOME_WOLFSBURG_STRENGTH),
         tolerance_eur=context.config(KEY_INCOME_MEAN_TOLERANCE))
     after = {code: values["realized_after_eur"] for code, values in report.items()}
     context.set_info("income_balance", report)

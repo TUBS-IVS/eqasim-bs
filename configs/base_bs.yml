@@ -1664,9 +1664,11 @@ config:
   # Preserve grid contributions and district totals. False restores L2 alone.
   braunschweig.population.popsim.income_balance: true
   # ASSUMPTION: positive penalty relative to entropy for the fine mix
-  # (same-type MiD households between EUR 5600 and 7000, H_GEW-weighted)
-  # and Wolfsburg's four lower SrV region shares (ADR-0269, ADR-0274).
+  # (same-type MiD households between EUR 5600 and 7000, H_GEW-weighted).
   braunschweig.population.popsim.income_band_strength: 4.0
+  # Wolfsburg has four additional soft goals from the regional SrV row.
+  # Its separate positive weight applies to both sets of shares (ADR-0274).
+  braunschweig.population.popsim.income_wolfsburg_band_strength: 16.0
   # Positive rounding tolerance in EUR per household, before the seeded draw.
   braunschweig.population.popsim.income_mean_tolerance_eur: 0.008
 
