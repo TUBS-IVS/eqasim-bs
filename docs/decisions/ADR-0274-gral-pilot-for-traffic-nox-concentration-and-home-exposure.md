@@ -65,58 +65,89 @@ behind one interface: line sources in, concentration field out.
   canyons, where the highest concentrations are), PALM-4U (a reference model, not a pipeline stage).
 - **O3. Emission computation method (OWNER, ADR-0209 D8). Proposed: does not block the pilot.** Both
   methods are computed. The pilot runs both emission sets on the same stored flow fields (dispersion cost
-  only) and reports the difference as method uncertainty. Reverse: name one method.
+  only) and reports the difference as a method sensitivity (neither method is validated, so it is not an
+  uncertainty range). Reverse: name one method.
 
 ### Pilot design (PROPOSED)
 
+- **P0. First step: the emission events at 100 %, measured.** `braunschweig.emissions.vehicle_link_events`
+  has run only on the 1 % archive (run manifest `emissions-events-tool-wiring-1pct-2026-11-27`): never at
+  100 %, never on the HBEFA 5.1 tables, never under AverageSpeed. Its output was extrapolated to about 50 GB
+  per run, on a tight server disk, and a missing table key on a ramp the tool types `unclassified` ends it
+  after hours (the pre-check of `braunschweig.emissions.inputs` does not cover those keys). The pilot
+  therefore starts with: a pre-check of the tool's own ramp keys, then one 100 % run per method with size,
+  runtime and disk measured, written into a run manifest. No runtime is assumed for it until then. If the
+  file does not fit, P2 streams the events into hourly link sums during the run instead of keeping the file.
 - **P1. Domain and buildings (OWNER to confirm the domain).** About 3 km x 3 km over the city core,
   containing DENI075 (Altewiekring) and the inner ring; one projected system for all files,
   EPSG:25832 (the network's system). Buildings from LGLN LoD2 (data record `lod2_heights`, licence
   dl-de/zero-2-0), rasterised by us to a 4 m flow grid; 2 m as a sensitivity on a subset of situations.
   Flat terrain, no GRAMM (the trial ran flat terrain without it; whether Braunschweig's terrain matters is
-  stated as an assumption). DENI011 lies outside the core: a no-building run of the whole study area is the
-  later second depth, not part of the pilot. Reverse: other extent or grid in config.
+  stated as an assumption). Concentration grid and slice are fixed in config (proposed: 4 m cells, one slice
+  centred at 3 m). Plus one coarse run WITHOUT buildings over a domain that holds both stations (DENI075 and
+  DENI011), for P8 only (no buildings costs 25 to 44 s per situation on 4 km2, MEASURED). Reverse: other
+  extent or grid in config; drop the coarse run.
 - **P2. Hourly emissions per link: level from the corrected file, time shape from the emission events.**
-  For link l, pollutant p and simulated hour h:
-  `E(l,p,h) = k(l,p) x (T(l,p,h) - S(l,p,h))`, where T is the eqasim tool's emission events binned per hour
-  and scaled by 1 / sample size, S the cordon cold-start subtraction of
-  `braunschweig.emissions.cordon_cold_starts` binned by the time of its two parts, and
-  `k(l,p) = corrected per-link value / sum over h < 24 of (T - S)`. So the sum over the hours before 24:00
-  equals the corrected per-link file exactly. The two tools' road-type difference (only on `*_link` and
-  unknown classes) is removed in level; in shape only approximately, because under StopAndGoFraction the
-  ratio of two road types' factors can change with the hourly speed. Hours from 24:00 on are folded onto the
-  morning of the same representative day (h mod 24); their share is reported. The shape keeps
-  congestion-dependent factors and the timing of cold starts, which a pure vehicle-km profile would lose.
-  Two timing limits are stated, not hidden: part 1 of a cordon cold start is binned at its departure time
-  (in the events); the time of part 2 is in no output file and is the module's approximation from the leg's
-  travel time (`cordon_cold_starts`), so the report counts the part-2 amounts whose approximated hour
-  differs from the departure hour.
+  For link l, pollutant p and simulated hour h: `E(l,p,h) = k(l,p) x T(l,p,h)`, where T is the eqasim tool's
+  emission events binned per hour and scaled by 1 / sample size, with the cold events of the cordon
+  vehicles' first departures removed (they carry exact time and link, and the vehicle ids of the cordon
+  departures are those of `braunschweig.emissions.cordon_cold_starts`), and
+  `k(l,p) = corrected per-link value / sum over h < 24 of T(l,p,h)`. So the sum over the hours before 24:00
+  equals the corrected per-link file. The cordon correction itself has no hourly values (its per-link sums
+  stop at 24:00, `cordon_cold_starts.compute_subtraction`) and is not changed. On the first 100 % run every
+  link it lowers lies outside the municipality union (run manifest
+  `emissions-hbefa51-first-run-prod100-cold-2026-12-18`), so it should not touch the core domain: the stage
+  checks that and raises if a domain link is among the corrected links.
+  The two tools' road-type difference (only on `*_link` and unknown classes) is removed in level; in shape
+  only approximately, because under StopAndGoFraction the ratio of two road types' factors can change with
+  the hourly speed. Its size is quantified once: the share of the domain's emission on links whose two
+  typings differ. Hours from 24:00 on are folded onto the morning of the same representative day
+  (h mod 24) with the same k, so the GRAL day exceeds the corrected file by exactly the after-24:00 share,
+  which is reported. The shape keeps congestion-dependent factors and the timing of cold starts, which a
+  pure vehicle-km profile would lose.
   Fallback: a link whose denominator is zero, negative or below a configured share of its corrected value,
-  or whose corrected value is negative (the corrected file holds a few negative links, run manifest above),
-  gets the hourly vehicle-km profile of the link from the run's events instead of k. Its count and share by
-  emission are logged and written to the report, with a raise above a configured bound. The road-type
-  difference is quantified once on the pilot domain: the share of the domain's emission on links whose two
-  typings differ. Needs one run of `vehicle_link_events` per method on the 100 % archive (run server;
-  the events stage took 3 to 4.6 h per method, run manifest above). Reverse: daily-mean emissions with a
-  city-wide diurnal profile (Berchet style).
+  or whose corrected value is negative (the corrected file holds a few negative links), gets the hourly
+  vehicle-km profile of the link from the run's events instead of k. Negative link-hour values (the HBEFA
+  cold excess can be negative, ADR-0209 B7) are clipped to zero before GRAL, which allocates particles by
+  emission rate. Counts, shares by emission and the clipped mass are logged and written to the report,
+  each with a raise above a configured bound.
+  Later route, outside this pilot: MATSim's `EmissionsOnLinkEventHandler` already keeps emissions per link
+  AND hour (`getTimeBins()`); `AirPollutionAnalysis` only writes the per-link day sum and drops events from
+  24:00 on (READ, matsim-libs main, 2026-12-21; the pinned `2026w12` version not checked). A small upstream
+  change that writes the hourly per-link table would give P2's quantity from the primary tool with the
+  view's road types, without k. It reaches this pipeline only with a MATSim version step of the pipeline
+  jar (simulation side, new road-type proof, new emission run). Not decided.
+  Reverse of P2: daily-mean emissions with a city-wide diurnal profile (Berchet style).
 - **P3. Source groups: exact hourly groups, and a test of the cheap approximation.** The pilot writes every
-  link once per hour of day (source group = hour + 1, 24 groups), with particles raised until GRAL's
-  estimated statistical error at the receptors is below a configured bound. On the same `.gff` it also runs
-  the approximation: daily-mean emission per link, links clustered into a few shared diurnal profiles.
-  The difference between the two annual-mean fields decides the city-scale shape, since the approximation
-  needs about 1/24 of the particles. Reverse: run only one of the two.
+  link once per hour of day (source group = hour + 1, 24 groups). GRAL estimates its statistical error only
+  at receptor points, so receptors are placed at a sample of home locations; particles are raised until the
+  estimated error of the ANNUAL MEAN at those receptors (not of each hour group, whose night groups get few
+  particles) is below a configured bound. On the same `.gff` it also runs the approximation: daily-mean
+  emission per link, links clustered into a few shared diurnal profiles. The acceptance threshold for the
+  approximation (largest tolerated difference of the annual-mean field, at the home receptors and in the
+  grid) is fixed in the config before the run. Then the comparison decides the city-scale shape, since the
+  approximation needs about 1/24 of the particles. Reverse: run only one of the two.
 - **P4. Meteorology.** One reference year of hourly DWD data for the Braunschweig station (wind speed,
   direction, cloud cover), stability class by the Klug/Manier scheme as used in TA Luft dispersion
-  modelling (six classes), mapped onto GRAL's seven stability classes by a rule recorded in the data record,
-  classified into GRAL's `meteopgt.all` (sectors x speed classes x stability classes) and matched back per
-  hour with `mettimeseries.dat`; the report counts the hours matched only by GRAL's nearest-wind-vector rule. Reference year proposed: 2024 (the HBEFA reference year of the
-  emission run). The station id, its cloud-cover coverage and the classification rule are checked and
-  recorded in a new Data Registry record before use. If cloud cover is missing, a ready AKTerm from DWD is
-  the alternative (cost: OWNER). Reverse: other year or station in config.
-- **P5. Flow-field iterations: the authors' default 500 (PROPOSED).** It is the validated setting.
-  Convergence is reported per situation (residual at the cap). A convergence run on a sample of situations
-  measures how much the annual-mean field moves. Reverse: `Integrationtime.txt` with a higher cap; cost
-  2 to 5x the flow time (MEASURED at 5 m), paid once because the `.gff` are reused.
+  modelling (six classes), mapped onto GRAL's seven stability classes by a rule that cites its source or is
+  marked ASSUMPTION, and classified into GRAL's `meteopgt.all` (sectors x speed classes x stability
+  classes). DWD hours are UTC and MATSim hours local time: the stage converts them (with daylight saving
+  time), since stability follows the time of day and a shift would pair traffic peaks with the wrong
+  weather. Matching each hour of the year to its situation is our own code (GRAL reads
+  `mettimeseries.dat` only in transient mode); the report counts and bounds the hours that are missing,
+  calm, without cloud cover or matched to a situation other than their own class. The classification is
+  tested against a DWD AKTerm sample where one is available. Reference year proposed: 2024 (the HBEFA
+  reference year of the emission run). The station id, its cloud-cover coverage and the rule are recorded in
+  a new Data Registry record before use. If cloud cover is missing, a ready AKTerm from DWD is the
+  alternative (cost: OWNER). Reverse: other year or station in config.
+- **P5. Flow-field iterations: the authors' recommended default of 500 (cited).** The authors state that
+  the model was validated with it (GUI manual V26.01), while their VDI 3783-9 compliance cases ran to
+  convergence, and the trial's 2 m fields stopped far from GRAL's criterion (residual 0.087 to 0.192 against
+  0.012, six synthetic buildings). Convergence is reported per situation (residual at the cap). A
+  convergence run on a sample of situations compares the fields situation by situation; the criterion that
+  would raise the cap (largest tolerated change at the home receptors) is fixed before the run. Reverse:
+  `Integrationtime.txt` with a higher cap; cost 2 to 5x the flow time (MEASURED at 5 m), paid once because
+  the `.gff` are reused.
 - **P6. Output quantity: NOx traffic increment only.** Annual mean of the domain's road traffic at about
   3 m above ground, under working-day traffic on every day of the year (the model day is an average
   working day; stated in every result). No NO2 (needs a cited NOx-to-NO2 conversion), no total
@@ -126,15 +157,22 @@ behind one interface: line sources in, concentration field out.
   are a named gap of every NOx field; the optional bus source (owner 2026-12-11, "optional, an/aus") is not
   part of the pilot.
 - **P7. Exposure: static at home, by person group.** For residents whose home lies in the domain: the
-  annual-mean increment at the home coordinate (`braunschweig.indicators.groups.home_locations`), as mean
-  and distribution per group of `GROUP_DIMENSIONS` (income quintile, age band, sex, employment, car
-  availability, PT subscription). Outdoor concentration at the address, no infiltration factor. Dynamic
-  exposure along the day (activities and trips) is the next step after the pilot, not part of it
-  (OWNER may pull it in).
-- **P8. Comparison at the stations: plausibility, never calibration.** The modelled increment at DENI075 is
-  set beside the observed traffic increment (DENI075 minus DENI011), only after the observed annual means
-  are committed with a Data Registry record. The text says "plausibility check against two stations", never
-  "validated".
+  annual-mean increment at the home (`braunschweig.indicators.groups.home_locations`), as mean and
+  distribution per group of `GROUP_DIMENSIONS` (income quintile, age band, sex, employment, car
+  availability, PT subscription). Homes are building centroids (`braunschweig.data.buildings`), so they lie
+  inside building cells, where GRAL holds no outdoor concentration: the value is taken at the nearest
+  outdoor cell (façade rule) within a configured distance; homes that need the rule and homes beyond the
+  distance are counted, logged and bounded, by group, because the shift depends on building size. Income
+  quintiles keep the study-area limits, so the domain residents are a named, selected subset of each
+  quintile. Outdoor concentration at the address, no infiltration factor. Dynamic exposure along the day
+  (activities and trips) is the next step after the pilot, not part of it (OWNER may pull it in).
+- **P8. Comparison at the stations: order of magnitude, never calibration.** Only after the observed NOx
+  annual means of both stations are committed with a Data Registry record (NOx, same mass convention as the
+  model). Like is compared with like: modelled DENI075 minus modelled DENI011 (coarse run of P1) against
+  observed DENI075 minus DENI011; the building-resolving value at DENI075 is shown beside it. The known
+  biases are listed with their direction: missing buses and outside traffic (model low), working-day traffic
+  on every day (model high), city traffic inside the observed background (observed difference low). The
+  text says "order-of-magnitude check against two stations", never "validated".
 
 ### Stages (PROPOSED shape)
 
@@ -156,8 +194,8 @@ braunschweig.emissions.summary + emissions.vehicle_link_events (+ the run's even
 - **No silent failure.** A GRAL run counts as done only with the expected number of `.con` files and no
   `Problemreport_GRAL.txt`; the exit code is never trusted. Reported and bounded: segments GRAL drops (an
   end point outside the domain, shorter than 1 mm), the automatic particle raise (the manual tolerates
-  20 %), hours matched to a situation by the nearest wind vector instead of exactly, the residual per flow
-  field, the hourly-shape fallback of P2.
+  20 %), the meteorology hours of P4, the residual per flow field, the fallback and clipping of P2, the
+  façade rule of P7.
 - **A stored flow field is reused only when it is the same one.** GRAL keys a `.gff` by situation number
   and checks only the grid. The stage writes beside each `.gff` the hash of its `meteopgt.all` line, the
   building raster and the grid, and refuses a mismatch.
@@ -167,9 +205,9 @@ braunschweig.emissions.summary + emissions.vehicle_link_events (+ the run's even
 ## Rationale
 
 - Read-only post-run stages keep the simulation untouched and fit the post-sim division of labour.
-- P2 is the only option that is exact in level against the corrected per-link file the indicators read,
-  and still carries the real hourly shape. Using the eqasim events alone would mix two road typings and the
-  uncorrected cold starts; a vehicle-km profile alone would lose the peak-hour emission factors.
+- P2 is the only option available today that matches the corrected per-link file the indicators read
+  (before 24:00) and still carries the real hourly shape. Using the eqasim events alone would mix two road
+  typings and the cordon cold starts; a vehicle-km profile alone would lose the peak-hour emission factors.
 - P3 answers the cost question with the pilot's own data: the exact form is 24x the particles, and only
   its comparison with the approximation can say whether the city-scale run can afford to drop it.
 - P5 follows the model authors; the convergence sample makes its effect visible instead of assumed.
@@ -178,8 +216,10 @@ braunschweig.emissions.summary + emissions.vehicle_link_events (+ the run's even
 ## Consequences
 
 - **Cost (ASSUMED, extrapolated from the trial).** About 9 km2 at a 4 m grid, flow fields once per
-  situation; a catalogue of several hundred situations is a run-server job of days for the flow fields,
-  then hours per emission set. The pilot measures the real figure on the run server; it gives the
+  situation; a catalogue of several hundred situations is a run-server job of days for the flow fields.
+  The exact hourly form (P3) costs about 24x the particles: at the trial's 37 to 72 s dispersion per
+  situation (360,000 particles, run H1) that is 15 to 29 min per situation, so days per emission set as
+  well; two methods double it. The pilot measures the real figures on the run server; they are the
   numbers for a city-scale decision.
 - **New data.** A Data Registry record for the DWD hours (and AKTerm if needed), one for the observed
   station means, the LoD2 tiles of the domain. GRAL itself is a pinned external tool, like the HBEFA tables.
@@ -194,8 +234,8 @@ braunschweig.emissions.summary + emissions.vehicle_link_events (+ the run's even
   that every link has the same time shape; kept as the approximation tested in P3.
 - **The events stage's hourly raster as source:** uncorrected for cordon cold starts and a smoothing of
   link emissions on a grid, not line sources.
-- **Own Java in the emissions contrib to write per-link hourly files:** rejected for the reasons of
-  ADR-0209 A6 (no Java on either CI platform); P2 gets the same in Python.
+- **Own Java in this project to write per-link hourly files:** rejected for the reasons of ADR-0209 A6 (no
+  Java on either CI platform). An upstream change in MATSim is a different route (P2, "Later route").
 - **Transient GRAL mode:** 8,760 dispersion hours per year instead of a catalogue; not needed for annual
   means, kept for a later episode study.
 - **Changing GRAL's relaxation factors:** the authors advise against it (numerical instability).
