@@ -613,6 +613,14 @@ def test_climate_page_is_pending_without_a_stage_and_rounds_the_stage_values_wit
     corrected, _ = climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables,
                                         dict(report, cordon_cold_start_correction={"report": "x"}), 1.0, "climate-fixture")
     assert corrected["emissions"]["method"]["cordon_corrected"] is True
+    # a summary report of another emission output (here: the cordon correction moved the CO2 total) stops the build,
+    # so the page never calls values corrected that the climate stage did not read, or the reverse
+    other = dict(report, summary={"pollutants": {"CO2_rep": {"total_kg": 7100220.0}}})
+    with pytest.raises(ValueError, match="another emission output"):
+        climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables, other, 1.0, "climate-fixture")
+    with pytest.raises(ValueError, match="holds no summary total"):
+        climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables,
+                             {k: v for k, v in report.items() if k != "summary"}, 1.0, "climate-fixture")
     tables.report["residents_scaled"] = 1.0
     with pytest.raises(ValueError, match="another compute stage"):
         climate.climate_page(run["stage"], run["views"], run["gemeinden"], tables, report, 1.0, "climate-fixture")

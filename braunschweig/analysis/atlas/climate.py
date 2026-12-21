@@ -27,6 +27,10 @@ LOGGER = logging.getLogger(__name__)
 FLEET_SERIES = ("CI11", "CI12")
 #: Relative tolerance of the residents check between the climate stage and the compute stage.
 _RESIDENTS_TOLERANCE = 1e-9
+#: Relative tolerance between CI01 of the climate stage (t) and the CO2 total of the emission summary report (kg)
+#: given to the builder: CI01 is that total / 1000, so only the CSV round trip may differ; the cordon correction
+#: alone moves the total by about 3e-3, so a report of another emission output is caught.
+_SUMMARY_PAIRING_TOLERANCE = 1e-6
 
 
 def fleet_block(stage, views, gemeinde_ids: list) -> tuple:
@@ -60,6 +64,22 @@ def fleet_block(stage, views, gemeinde_ids: list) -> tuple:
     return {"series": series, "formats": formats, "keys": list(series), "ci11_split": split,
             "ci13": {"energies": energies, "euros": shown_euros, "matrix": matrix, "row_totals": row_totals,
                      "total": total}}, rows
+
+
+def check_summary_pairing(climate, co2: str, emissions_report: dict) -> None:
+    """The emission summary report given to the builder must be the one the climate stage read: the page takes the
+    method, the excluded types and the cordon-correction note from it. CI01 is the report's CO2 total / 1000 (whole
+    network, whole simulated time), so the two must agree; otherwise the page could call uncorrected values corrected
+    or the reverse."""
+    total = (emissions_report.get("summary", {}).get("pollutants", {}).get(co2, {}) or {}).get("total_kg")
+    if total is None:
+        raise ValueError(f"the emission summary report holds no summary total of {co2}: the builder cannot check that it "
+                         "belongs to the climate stage")
+    ci01_kg = 1000.0 * climate.value("CI01", co2)
+    if abs(ci01_kg - float(total)) > _SUMMARY_PAIRING_TOLERANCE * abs(float(total)):
+        raise ValueError(f"CI01 of the climate stage is {ci01_kg} kg {co2}, the emission summary report holds {total} kg: "
+                         "the report belongs to another emission output than the one the climate stage read")
+    LOGGER.info("[atlas] climate: emission summary report matches the climate stage (%s total %.1f kg)", co2, float(total))
 
 
 def emissions_block(climate, stage, views, gemeinde_ids: list, emissions_report: dict, sample_size: float) -> tuple:
@@ -115,6 +135,7 @@ def emissions_block(climate, stage, views, gemeinde_ids: list, emissions_report:
                                      share) if co2_cover.get("summary_before_24h_kg") else None,
         "decimals": share,
     }
+    check_summary_pairing(climate, co2, emissions_report)
     summary = emissions_report.get("settings", {})
     tables = emissions_report.get("hbefa_tables", {})
     if "excluded_types" not in emissions_report:

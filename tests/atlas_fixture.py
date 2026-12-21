@@ -346,7 +346,8 @@ def write_climate(root: Path, runs_dir: Path) -> dict:
     emissions = root / "emissions_summary_report.json"
     emissions.write_text(json.dumps({"settings": {"computation_method": "StopAndGoFraction"},
                                      "hbefa_tables": {"cold_average": {"case": "HBEFA 5.1 fixture"}},
-                                     "excluded_types": ["Bus"]}), encoding="utf-8")
+                                     "excluded_types": ["Bus"],
+                                     "summary": {"pollutants": {"CO2_rep": {"total_kg": 7122430.0}}}}), encoding="utf-8")
     (runs_dir / "climate-fixture.yml").write_text("id: climate-fixture\n", encoding="utf-8")
     return {"climate_dir": stage, "climate_manifest_id": "climate-fixture", "emissions_report": emissions}
 
