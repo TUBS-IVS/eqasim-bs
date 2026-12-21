@@ -12,6 +12,7 @@ lineage:
 code:
 - synthesis/population/spatial/home/locations.py
 - braunschweig/synthesis/locations/home_cell.py
+- braunschweig/synthesis/locations/home_residuals.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -28,3 +29,4 @@ decisions:
 - ADR-0122
 - ADR-0007
 - ADR-0008
+- ADR-0273

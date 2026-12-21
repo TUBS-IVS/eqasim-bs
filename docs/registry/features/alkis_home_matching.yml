@@ -2,8 +2,8 @@ feature: alkis_home_matching
 title: ALKIS-typed home matching
 area: home
 description: Households are matched to ALKIS building footprints typed by function and capacity
-  (ADR-0008) instead of being scattered uniformly; the PopulationSim workflows place each household
-  inside its own Zensus 100m cell.
+  (ADR-0008). The initial PopulationSim assignment uses each household's Zensus
+  100 m cell. ADR-0273 permits a subsequent correction within the municipality.
 stages:
 - synthesis.population.spatial.home.locations
 - braunschweig.data.buildings

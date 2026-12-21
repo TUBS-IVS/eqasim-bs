@@ -274,6 +274,7 @@ def test_home_coordinate_batching_is_registered_default_on():
 
     home_cell.configure(Context())
     assert configured["braunschweig.performance.home_coordinates"] is True
+    assert configured[home_cell.KEY_HOME_RESIDUALS] is True
 
 
 def test_typed_batch_coordinates_preserves_results_and_eliminates_repeated_transforms(monkeypatch):
@@ -519,6 +520,7 @@ def test_execute_forwards_home_coordinate_batching_switch(monkeypatch):
                 "sampling_rate": 1.0,
                 "braunschweig.home_matching": "typed",
                 "braunschweig.performance.home_coordinates": False,
+                home_cell.KEY_HOME_RESIDUALS: False,
                 home_cell.KEY_CELLS_100M: "unused",
             }[key]
 

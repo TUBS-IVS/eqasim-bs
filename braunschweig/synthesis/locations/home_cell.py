@@ -70,12 +70,14 @@ from braunschweig.popsim.prepared_cells import clean_col_name, load_prepared_cel
 from braunschweig.synthesis.locations import building_typing as bt
 from braunschweig.synthesis.locations import cell_building_signals as cbs
 from braunschweig.synthesis.locations import home_matcher as hm
+from braunschweig.synthesis.locations import home_residuals
 
 logger = logging.getLogger(__name__)
 
 # Config key selecting the home-matching mode: "typed" (ALKIS type-aware, default)
 # or "legacy" (the area-weighted cell draw, byte-identical to the prior behaviour).
 KEY_HOME_MATCHING = "braunschweig.home_matching"
+KEY_HOME_RESIDUALS = "braunschweig.home_residuals"
 
 # Default value for the home-matching mode config key.
 _DEFAULT_HOME_MATCHING = "typed"
@@ -86,6 +88,8 @@ _DEFAULT_HOME_BATCH_COORDINATES = True
 
 # Config key for the prepared 100 m cell parquet (shared with the popsim stage).
 KEY_CELLS_100M = "braunschweig.population.popsim.cells_100m_path"
+KEY_MOVE_PERSONS = "braunschweig.population.popsim.move_persons_of_household_less_cells"
+KEY_RESIDUAL_THRESHOLD = "braunschweig.population.popsim.household_less_cell_max_persons"
 
 # MiD ``building_type_3class`` label -> the matcher's 3-class building type.
 _BTYPE_MAP = {
@@ -1146,7 +1150,7 @@ def assign_homes_typed(
 
 
 #: Helper modules whose sources feed this stage's cache token (see :func:`validate`).
-_HELPER_MODULES = (bt, cbs, hm, _cells, _prepared_cells)
+_HELPER_MODULES = (bt, cbs, hm, _cells, _prepared_cells, home_residuals)
 
 
 def validate(context):
@@ -1174,6 +1178,9 @@ def configure(context):
         context.stage("data.census.filtered")
     # Home-matching mode: "typed" (default, ALKIS type-aware) or "legacy".
     context.config(KEY_HOME_MATCHING, _DEFAULT_HOME_MATCHING)
+    context.config(KEY_HOME_RESIDUALS, True)
+    context.config(KEY_MOVE_PERSONS, False)
+    context.config(KEY_RESIDUAL_THRESHOLD, 20.0)
     # Batch deterministic typed-home coordinate transforms; OFF retains the scalar
     # transformation path for rollback and equivalence checks.
     context.config(KEY_HOME_BATCH_COORDINATES, _DEFAULT_HOME_BATCH_COORDINATES)
@@ -1248,4 +1255,12 @@ def execute(context):
         sampling_rate=sampling_rate,
         full_households_by_cell_type=full_by_cell_type,
     )
+    # Only the full population is comparable to the census person counts.
+    # Keep the solver's control cells intact. Correct the final home points only.
+    if (sampling_rate == 1.0 and context.config(KEY_HOME_RESIDUALS)
+            and context.config(KEY_MOVE_PERSONS)):
+        grid = home_residuals.read_grid(cells_path, buildings["commune_id"].unique())
+        result = home_residuals.relocate(
+            result, df_sampled, buildings, grid, type_map=_BTYPE_MAP,
+            threshold=context.config(KEY_RESIDUAL_THRESHOLD))
     return result[["household_id", "commune_id", "home_location_id", "geometry"]]

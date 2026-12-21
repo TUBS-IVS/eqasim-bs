@@ -1,9 +1,11 @@
 feature: cell_accurate_homes
 title: Cell-accurate homes (100m)
 area: home
-description: 'PopulationSim households keep their Zensus-2022 100m cell: homes are placed in an
-  area-weighted ALKIS building INSIDE the household''s own grid cell instead of being re-sampled
-  anywhere in the municipality (ADR-0007).'
+description: >-
+  PopulationSim households use their Zensus 100 m cell for ALKIS home placement
+  (ADR-0007). At full sampling with ADR-0204 enabled, typed placement can correct
+  residual cells by moving a whole household within its municipality when the
+  adjusted population fit improves (ADR-0273). The solver cell remains unchanged.
 stages:
 - synthesis.population.spatial.home.locations
 pipelines:
@@ -13,7 +15,8 @@ pipelines:
 lifecycle: active
 production:
   enabled: true
-  flags: []
+  flags:
+  - braunschweig.home_residuals
 introduced:
   issue: null
   pr: null
@@ -21,22 +24,28 @@ introduced:
 detail_doc: docs/features/building-potentials.md
 code_paths:
 - braunschweig/synthesis/locations/home_cell.py
+- braunschweig/synthesis/locations/home_residuals.py
 evidence:
   tests:
   - tests/test_home_cell.py
+  - tests/test_home_residuals.py
   - tests/test_home_cell_legacy_cap.py
   - tests/test_home_cell_typed.py
   - tests/test_home_cell_thinning.py
   - tests/test_building_typing_golden.py
   off_path_byte_identical:
-    claimed: not_applicable
+    claimed: true
+    test: tests/test_home_residuals.py::test_stage_switch_preserves_original_addresses_when_off
     note: |
-      No dedicated config flag -- this is code-path selection driven by braunschweig.population.method (popsim vs. non-popsim), not a boolean toggle.
+      The main stage is selected by population method. The residual correction
+      has a separate OFF test comparing the original rows and geometry bytes.
   fallback_rate:
     instrumented: true
     log_marker: '[home_cell] %d households: %d placed in their 100m cell'
     note: |
       Logs placed-in-own-cell vs. commune-fallback (no building in cell) vs. unplaced (no building at all) rates, escalating to a warning when either fallback occurs.
+      The final [home_residuals] log shows the number of households moved, missing
+      heights, remaining empty cells and before/after population errors at both resolutions.
       The typed path (home_cell.assign_homes_typed) counts its census-signal fallbacks per household in the TypedHomeReport fallback fields (log marker '[home_typed] census-signal fallback households') and warns above home_cell.FALLBACK_WARN_RATE.
       The typed path also thins its slots per building type to the sampled households when the config key sampling_rate is below 1 (home_cell._thin_slots_by_type; log marker '[home_typed] slot thinning at sampling_rate'); the type routing uses the full-population household-type mix per cell read from data.census.filtered (home_cell.full_households_per_cell_type), with the sampled mix as a counted fallback (log marker '[home_typed] slot thinning type routing').
   reference:
@@ -45,7 +54,7 @@ evidence:
       The Zensus 100m grid parquet (eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet) is NOT committed -- no cells/ subdirectory exists under eqasim-data/data/braunschweig/popsim/.
 validation:
   state: unvalidated
-  runs: []
+  runs: [home-residuals-2026-12-21]
   metric: null
   note: No scalar KPI currently attributed to a recorded run.
 assessment:

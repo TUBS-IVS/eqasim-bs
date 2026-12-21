@@ -1,0 +1,52 @@
+id: home-residuals-2026-12-21
+date: '2026-12-21'
+repository:
+  commit: 171d00ba40e2ee86aeda840e8d81bb9f71512021
+  notes: >-
+    Original production cache. The treatment adds the home_residuals helper
+    (SHA256 9fc66c3b9f359893f8787aaa5e105faa3d1eb9f7937d358c08f43c9e1ac1960f).
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Original 19 December typed home points and household rosters, with the
+    prod-sumo125 OI and LoD2 data for receiving buildings. Both arms use the
+    same original placement. Threshold 20, deterministic treatment.
+sampling:
+  rate: 1.0
+  scope: 43598 census cells, 558195 households and 1129537 persons in ZGB-8
+pipeline:
+  targets: [braunschweig.synthesis.locations.home_cell]
+  notes: >-
+    Paired placement check in memory. The production pipeline stayed stopped.
+    No rerun with the revised MiD donor stream or a new initial placement.
+classification: [smoke, ab_test]
+status:
+  execution: completed
+  notes: >-
+    Reclassified all final points on the EPSG:3035 grid independently of the
+    helper, then counted residents by actual household membership.
+environment: Linux with the locked eqasim environment
+source: Private diagnostics-census-8224/qreal.py and qreal.log
+validation:
+- metric: Conservation and addresses
+  result: >-
+    All household IDs and municipality totals unchanged. 300 households
+    (513 persons) moved to distinct previously unused footprints. Of 259
+    residual cells, 189 received residents and 70 stayed empty. No occupied
+    cell became empty. Median distance 417 m, maximum 8419 m in EPSG:25832.
+- metric: Absolute resident count errors summed against adjusted population
+  reference: POP_TOTAL_100m_adj and sums over 1 km squares before band rounding
+  result: >-
+    At 100 m 188407.108 to 187381.108, 435 cells improved, none worse.
+    At 1 km 28056.895 to 27488.895, 264 squares improved, none worse.
+    Of 8223.6 residual residents, 7710.6 remain unmatched to those cells.
+- metric: Sensitivity to the alternative rounded PopulationSim control totals
+  result: >-
+    Actual resident counts against redistributed and rounded age-band totals
+    from 60 batches. Total absolute error at 100 m fell from 174392 to 173818
+    (101 cells worse) and at 1 km from 27936 to 27624 (56 squares worse).
+    These perturbed targets differ from the spatial resident reference.
+decisions: [ADR-0204, ADR-0273]
+notes: >-
+  The original solver keys and the demographic attributes are unchanged.
+  These are in-sample spatial checks. No independent travel validation.
