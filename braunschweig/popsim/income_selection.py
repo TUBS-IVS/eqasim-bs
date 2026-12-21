@@ -80,7 +80,9 @@ def _entropy_weights(rows, slots, hard, totals, soft, strength):
         covariance = (
             delta.T @ (x[:, None] * delta) - means.T @ (slots[:, None] * means) + np.diag(penalty * norm**2)
         )
-        step = np.linalg.lstsq(covariance, error, rcond=1e-13 if soft is not None else 1e-10)[0]
+        # Keep rare employment margins resolvable even when the district
+        # income variance dominates the covariance in the mean-only fit.
+        step = np.linalg.lstsq(covariance, error, rcond=1e-13)[0]
         prices -= step * norm
     x, _ = weights(prices)
     if (

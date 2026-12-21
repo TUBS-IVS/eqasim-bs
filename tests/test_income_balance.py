@@ -118,3 +118,21 @@ def test_balances_fine_mix_with_same_type_donors_and_protects_border(code, sourc
     if code == "03103":
         with pytest.raises(ValueError, match="03103"):
             income_balance.balance(**{**inputs, "targets": {code: 9999.0}})
+
+
+def test_rare_employment_margin_survives_large_income_variance(monkeypatch):
+    # A converged first pass can leave a tiny nonzero weight on an excluded
+    # employment category. Its variance is small compared with district income.
+    from types import SimpleNamespace
+
+    rows = np.array([0, 0, 1, 1])
+    slots = np.array([100_000, 1])
+    hard = np.array([[0, 1.0], [0, 3.0], [0, 2.0], [1, 2.0]])
+    totals = np.array([0.0, 200_002.0])
+    fit = SimpleNamespace(x=np.array([-12.0, 0.0]), message="converged")
+    monkeypatch.setattr(income_selection, "minimize", lambda *args, **kwargs: fit)
+
+    weights = income_selection._entropy_weights(rows, slots, hard, totals, None, None)
+
+    np.testing.assert_allclose(hard.T @ weights, totals, atol=2e-6, rtol=0)
+    np.testing.assert_allclose(np.bincount(rows, weights), slots, atol=2e-6, rtol=0)
