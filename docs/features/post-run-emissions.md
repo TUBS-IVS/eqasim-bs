@@ -75,6 +75,9 @@ type and pollutant component: detailed table, technology average, average table.
 level answers each type and stops before the Java run when
 
 - a lookup has no answer at all,
+- under `AverageSpeed`, a vehicle category has no free-flow speed for a drivable road type in the
+  table the tool builds its speed table from (the detailed warm table whenever it is loaded;
+  ADR-0209 B8),
 - more drivable link length than allowed has no HBEFA road class, or
 - more fleet types than allowed are answered below the detailed table.
 
@@ -88,6 +91,8 @@ reports the same fallback weighted by vehicle-km.
 | `emissions_by_pollutant.csv` | `total_kg` over the whole simulated time, `before_24h_kg`, `after_24h_share`, `gram_per_vehicle_km`, `unit_total`, `unit_per_vehicle_km` |
 | `emissions_by_vehicle_group.csv` | `total_kg` per pollutant and vehicle group, `unit_total`, with the group's scaled vehicle-km |
 | `emissions_summary_report.json` | both tables, archive, sha256 and `Case` of each HBEFA table, settings, sample size, fallback share, excluded types |
+| `emissions_per_link_cordon_corrected.csv`, `emissions_per_vehicle_type_cordon_corrected.csv` | the tool's per-link and per-vehicle-type files without the cordon cold starts (only with the correction on; the indicators read these) |
+| `cordon_cold_starts_report.json` | cordon departures by class, lookup levels, subtracted amount per pollutant and group with units, route and 24:00 counts, negative link values |
 
 - **Units per pollutant:** `total_kg`, `before_24h_kg` and `gram_per_vehicle_km` are kg and g
   per vehicle-km only for mass pollutants. `FC_MJ` is in GJ and MJ per vehicle-km, `PN` in
@@ -100,6 +105,14 @@ reports the same fallback weighted by vehicle-km.
   difference is reported as the after-24:00 share.
 - **Vehicle-km:** full link length per `entered link` event, per vehicle type; sample values,
   scaled only for grams per vehicle-km.
+- **Cordon cold starts (ADR-0209 B9):** with `emissions_cordon_cold_start_correction` on (the
+  default) the totals of both tables are corrected; `emissions_by_pollutant.csv` keeps the tool's
+  own values in `total_kg_uncorrected` and `before_24h_kg_uncorrected`. Off, every output is as
+  before. The events stage's other files (per network mode, per-link per metre, the grids) stay
+  uncorrected: a reader that mixes them with the corrected totals mixes two bases.
+- **Negative link values:** HBEFA's negative NOx/NO2 cold-start excess leaves a few links slightly
+  negative. They are kept, counted and reported; the summary and the climate stage raise only above
+  a share of the per-link total (default 1e-6).
 
 ## What is not covered
 
@@ -110,6 +123,8 @@ LIMITATION, cold start: the tool counts the cold-start excess only up to a trip 
 (HBEFA distance classes 0-1 and 1-2 km). Against HBEFA 5.1's longer trip classes, at average
 parking time, it keeps for cars most of the excess of CO and HC, 82 % of NOx and about half of CO2;
 for heavy goods vehicles 27-63 %. After more than 12 h of parking (+10 °C) it keeps a little less
-(car NOx 78 %, heavy goods vehicle NOx 30 %). A vehicle's first departure counts as a start after more than 12 h of parking, also where
-it enters the model at the cordon already warm, which overstates heavy-truck and in-commuter cold
-starts. Both are stated, not corrected (ADR-0209 B5).
+(car NOx 78 %, heavy goods vehicle NOx 30 %). This cut is stated, not corrected (ADR-0209 B5, B9).
+A vehicle's first departure counts as a start after more than 12 h of parking, also where it
+enters the model at the cordon already warm; the summary takes exactly these cold starts out
+again (ADR-0209 B9). ASSUMPTION: every vehicle entering at the cordon is warm; a car that leaves
+the area and comes back keeps the cold start the tool computed from its stay outside.

@@ -34,6 +34,11 @@ Warm output (contrib layout, ``;``):
   (ADR-0251). A technology-average row whose sub-segments all have weight 0 takes the plain mean and is
   counted in the report; it has no own bound, because its sub-segments include those of every concept
   group of the technology, which ``max_unweighted_share`` already bounds.
+* ``warm_detailed`` (and ``cold_detailed``) finally repeat the average-table rows of every vehicle
+  category other than the passenger car, with technology, size class and concept ``average``
+  (category-average rows, counted in the report). Under ``AverageSpeed`` the tool takes its traffic
+  speeds from the detailed warm table alone when it loads one, and stops at a vehicle whose category
+  has no free-flow speed there (first real run, 2026-12-18); the values equal the average table's.
 
 Departures from that primary method are refused or counted, never silent: an unknown pollutant
 or level of service, a non-constant column the contrib ignores, weights that do not sum to one,
@@ -456,6 +461,26 @@ def _convert(family: _Family, export_path: str | Path, max_unweighted_share: flo
         }))
     logger.info("%s technology-average rows %d for %s, unweighted (plain mean) %d", _LOG_TAG, len(technology_grouped),
                 sorted({key[0] for key in technology_grouped}), technology_unweighted)
+    # Category-average rows: the average-table row of every category other than the passenger car, repeated
+    # in the detailed table with technology, size class and concept "average". Why: when a detailed warm
+    # table is loaded, the contrib of emissions-2026.0-2026w12 builds its traffic-speed table from that table
+    # alone (EmissionModule.createLookupTables) and, under AverageSpeed, stops at the first vehicle whose
+    # category has no free-flow speed there (WarmEmissionAnalysisModule.getTrafficSituation); the first real
+    # run stopped at the first truck (run manifest emissions-hbefa51-first-run-prod100-cold-2026-12-18). The
+    # values are the average table's, so a lookup answered here gives what the average table would.
+    category_average_rows = 0
+    for (category, component, situation), sums in sorted(average.items()):
+        if category == _PASSENGER_CAR:
+            continue
+        v, efa, _ = sums.mean()
+        result.detailed.append(_pick(family.detailed_header, {
+            "Case": case, "VehCat": category, "Component": component, "TrafficSit": situation,
+            "AmbientCondPattern": situation, "Gradient": gradient, "Technology": _AVERAGE,
+            "SizeClasse": _AVERAGE, "EmConcept": _AVERAGE, "V": v, "EFA": efa,
+        }))
+        category_average_rows += 1
+    logger.info("%s category-average rows %d for %s", _LOG_TAG, category_average_rows,
+                sorted({key[0] for key in average} - {_PASSENGER_CAR}))
     without_data = [entry.key for entry in crosswalk if not entry.hbefa51_subsegments]
     share = unweighted / len(grouped) if grouped else 0.0
     logger.info("%s weighted groups %d/%d, unweighted (all weights 0: plain mean) %d (%.2f%%)", _LOG_TAG,
@@ -484,6 +509,7 @@ def _convert(family: _Family, export_path: str | Path, max_unweighted_share: flo
         "detailed_rows": len(result.detailed),
         "technology_average_rows": len(technology_grouped),
         "technology_average_unweighted_rows": technology_unweighted,
+        "category_average_rows": category_average_rows,
         "fleet_keys": fleet_keys,
         "keys_without_hbefa51_data": without_data,
         "unweighted_groups": {"count": unweighted, "of": len(grouped), "share": share},

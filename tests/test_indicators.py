@@ -499,7 +499,8 @@ def _gemeinde_long(rows):
 def _climate_context(tmp_path, per_link, link_zones, zone_areas, compute_long):
     """A climate-stage context over hand-made emission and compute-stage outputs."""
     values = {climate_stage.KEY_CO2: "CO2_rep", climate_stage.KEY_ENERGY: "FC_MJ", climate_stage.KEY_AIR: ["NOx"],
-              climate_stage.KEY_MAX_RELATIVE_DIFFERENCE: climate_stage.DEFAULT_MAX_RELATIVE_DIFFERENCE}
+              climate_stage.KEY_MAX_RELATIVE_DIFFERENCE: climate_stage.DEFAULT_MAX_RELATIVE_DIFFERENCE,
+              climate_stage.KEY_MAX_NEGATIVE_LINK_SHARE: climate_stage.DEFAULT_MAX_NEGATIVE_LINK_SHARE}
     stages = {climate_stage.COMPUTE_STAGE: {"residents": 500, "residents_scaled": 1000.0,
                                             "long_path": "indicators_long.csv.gz",
                                             "link_zones_path": "link_zones.csv.gz", "zone_areas_path": "zone_areas.csv"},
@@ -607,6 +608,38 @@ def test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants(t
         climate_stage.execute(context)
     values[climate_stage.KEY_AIR] = ["PM2_5"]
     with pytest.raises(ValueError, match="PM2_5"):
+        climate_stage.execute(context)
+
+
+def test_the_climate_stage_reads_the_cordon_corrected_files_and_bounds_negative_link_values(tmp_path):
+    """Defects: CI14/CI15 read from the tool's uncorrected files while the summary totals are corrected
+    (ADR-0209 B9), and the tiny negative NOx links of HBEFA's negative cold-start excess either crash the
+    stage (the first real run lost CI14 NOx this way) or are clipped silently."""
+    context, _, per_link_file = _climate_context(tmp_path, _PER_LINK, _LINK_ZONES, _ZONE_AREAS, _gemeinde_long([]))
+    summary_dir = Path(context.path(climate_stage.EMISSIONS_STAGE))
+    context.stages[climate_stage.EMISSIONS_STAGE]["files"] = {
+        "per_link": "per_link_corrected.csv", "per_vehicle_type": "per_vehicle_type_corrected.csv"}
+    # NOx on the links sums to 10000 g; -0.005 g is 5e-7 of it, inside the default bound of 1e-6.
+    corrected = _PER_LINK.replace("a1,200000,3600,1000,1", "a1,100000,3600,1000.005,1") + "n,0,0,-0.005,0\n"
+    (summary_dir / "per_link_corrected.csv").write_text(corrected, encoding="utf-8")
+    (summary_dir / "per_vehicle_type_corrected.csv").write_text(
+        _PER_VEHICLE_TYPE.replace("car_bev,FC_MJ,1200", "car_bev,FC_MJ,0"), encoding="utf-8")
+
+    climate_stage.execute(context)
+
+    long = pd.read_csv(tmp_path / "stage" / climate_stage.LONG_FILE_NAME, keep_default_na=False,
+                       dtype={"zone_id": str, "qualifier": str})
+    report = json.loads((tmp_path / "stage" / climate_stage.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    assert report["per_link"]["file"].endswith("per_link_corrected.csv")
+    # a1 lost 100 kg CO2 in the corrected file: the study area holds 1100 kg, not the tool's 1200 kg.
+    assert _value(long, "CI14", "CO2_rep", system="study_area", zone="study_area") == pytest.approx(1.1)
+    assert report["energy_by_technology"]["file"].endswith("per_vehicle_type_corrected.csv")
+    assert report["energy_by_technology"]["sum_over_technologies_mwh"] == pytest.approx(28800 / 3600)
+    negative = report["per_link"]["negative_values"]["NOx"]
+    assert negative["negative_links"] == 1 and negative["negative_sum"] == pytest.approx(-0.005)
+    assert _value(long, "CI14", "NOx", system="study_area", zone="study_area") == pytest.approx(6.0)
+    (summary_dir / "per_link_corrected.csv").write_text(corrected.replace("-0.005", "-1"), encoding="utf-8")
+    with pytest.raises(ValueError, match="NOx has 1 negative link values"):
         climate_stage.execute(context)
 
 
