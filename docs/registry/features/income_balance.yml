@@ -52,8 +52,9 @@ validation:
   state: measured_vs_reference
   runs:
   - income-balance-100pct-2026-12-21
+  - income-balance-154-controls-2026-12-21
   metric: District income shares and means, maximum count change by control and spatial unit
-  note: In-sample calibration on the December 15 catalogue, one seed.
+  note: In-sample calibration on the December 15 and 19 catalogues, one seed, archived MiD attributes.
 assessment:
   status: pending
   by: null
