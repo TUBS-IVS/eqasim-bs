@@ -1,0 +1,38 @@
+# Cold-start EF per vehicle category by trip length at +10 °C for parking 0-1 h and >12 h, 2024, Germany.
+# HBEFA offers no parking x distance grid beyond 2 km at average temperature; this checks whether the share of
+# the excess kept up to 2 km depends on the parking time (patterns 211-215 are at average parking time).
+name: hbefa51_2024_cold_triplength_parking_t10_vehcat
+country: Germany
+checkboxes:
+  "Select vehicle categories:": [pass. car, LCV, HGV, coach, urban bus, motorcycle]
+  "Select emission categories to calculate:": [start em. (excess emissions)]
+combos:
+  "Calculate using a weighted fleet composition?": "True"
+  # Pinned as in hbefa51_2024_cold_vehcat.yml: the form keeps this from a previous recipe.
+  "Include all aggregation columns in results:": "False"
+dialogs:
+  Select pollutants: ALL
+  Years: ["2024"]
+  Ambient condition patterns:
+    - "T+10°C,0-1h,0-1km"
+    - "T+10°C,0-1h,1-2km"
+    - "T+10°C,0-1h,2-3km"
+    - "T+10°C,0-1h,3-4km"
+    - "T+10°C,0-1h,4-5km"
+    - "T+10°C,0-1h,>20km"
+    - "T+10°C,>12h,0-1km"
+    - "T+10°C,>12h,1-2km"
+    - "T+10°C,>12h,2-3km"
+    - "T+10°C,>12h,3-4km"
+    - "T+10°C,>12h,4-5km"
+    - "T+10°C,>12h,>20km"
+  Fleet aggregation levels: [vehcat]
+expect_counts:
+  pollutant: 47       # all HBEFA 5.1 pollutants (read back by every export of 2026-12-18)
+expect:
+  country: D
+  emcat: start
+  agg_cols: "False"
+  agglevel_fleet: vehcat
+  wgt: "True"
+  idpatternambientcond: "11511,11512,11513,11514,11515,11519,11591,11592,11593,11594,11595,11599"
