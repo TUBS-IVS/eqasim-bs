@@ -17,7 +17,9 @@ from tests.emissions_archive import write_archive
 
 
 def _entry(type_id, *, excluded=False, expects_detailed=True, fallback=False):
-    return {"type_id": type_id, "excluded": excluded, "expects_detailed": expects_detailed, "fallback": fallback}
+    # The pre-check names the HBEFA category of every type (the summary's vehicle class, #837).
+    return {"type_id": type_id, "excluded": excluded, "expects_detailed": expects_detailed, "fallback": fallback,
+            "category": "NON_HBEFA_VEHICLE" if excluded else "PASSENGER_CAR"}
 
 
 def _driven(**meters_by_type):

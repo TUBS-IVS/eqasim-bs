@@ -198,10 +198,10 @@ def emit_distances(record: dict, folder: Path) -> "dict[str, Any] | None":
             "mid_pct": dd["mid_pct"],
         })
         n = w.write_csv(folder, "commute_distance_vs_mid.csv", df)
-        ok = "OK" if dd.get("ok") else "FAIL"
+        # the EMD is shown without a verdict: no committed source gives a threshold for it (CLAUDE.md
+        # "No invented reference values"); old run records may still carry tolerance/ok, which are not read
         rows["dist"] = [w.card_bar(
-            f"Commute distance distribution - Sim vs MiD P13 "
-            f"(EMD {dd.get('emd')}, <={dd.get('tolerance')} {ok})",
+            f"Commute distance distribution - Sim vs MiD P13 (EMD {dd.get('emd')})",
             n, x="band", columns=["sim_pct", "mid_pct"],
             legend_titles=["Simulation", "MiD 2023"],
             x_axis_name="km class", y_axis_name="%", width=2,
@@ -487,8 +487,8 @@ def emit_quality(record: dict, folder: Path) -> "dict[str, Any] | None":
         rows.append((
             "Commute distance EMD vs MiD P13",
             dd.get("emd"),
-            f"<= {dd.get('tolerance')}",
-            "OK" if dd.get("ok") else "FAIL",
+            "informational (no sourced threshold)",
+            "",
         ))
     if cm:
         rows.append((

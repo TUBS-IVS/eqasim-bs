@@ -15,6 +15,13 @@ Network: L1 (n1 -> n2, 1 km, 3 cars and 1 truck), L2 (n2 -> n3, 1 km, 1 car), L3
 outside both municipalities: outside the territory, it must not reach any vehicle-km total. Schedule: line l1, route r1 serves S1 then
 S2 (2 min later) at 07:00/07:15/07:30/07:45 over L2; route r2 serves S1 (another link copy) at
 16:00 over L3. S1 lies 100 m from the p1/p2 home, S2 is 900 m from p3's home.
+
+Events (read only by TS06 and TS04; a hand-made day that reproduces the territorial link volumes, not
+the trip tables): p1 drives L3 -> L1 -> L2 (enters L1, L2) and back L2 -> L1 (enters L1); p4 comes from
+its cordon activity ``outside`` on L4 and drives onto L1; f1 drives its truck L4 -> L1. The link entries
+on the territory are L1 3 cars and 1 truck, L2 1 car, as ``vol_car`` / ``vol_truck``. p2 rides route r1
+for 1 km (one ``pt_transit`` event of eqasim's schedule-based transit); v1 and v2 are of type Bus
+(50 seats + 30 standing).
 """
 from __future__ import annotations
 
@@ -147,6 +154,54 @@ _VEHICLES = ("""<?xml version="1.0" encoding="UTF-8"?>
 </vehicleDefinitions>
 """)
 
+_TRANSIT_VEHICLES = """<?xml version="1.0" encoding="UTF-8"?>
+<vehicleDefinitions xmlns="http://www.matsim.org/files/dtd">
+\t<vehicleType id="Bus">
+\t\t<capacity seats="50" standingRoomInPersons="30">
+\t\t</capacity>
+\t\t<networkMode networkMode="car"/>
+\t</vehicleType>
+\t<vehicle id="v1" type="Bus"/>
+\t<vehicle id="v2" type="Bus"/>
+</vehicleDefinitions>
+"""
+
+
+def _drive(time, person, vehicle, mode, links, before, after):
+    """Events of one road trip: the activity before, traffic over ``links`` (first = departure link), the activity after."""
+    traffic = f'person="{person}" vehicle="{vehicle}" networkMode="{mode}" relativePosition="1.0"'
+    rows = [(time, "actend", links[0], f'person="{person}" actType="{before}"'),
+            (time, "departure", links[0], f'person="{person}" legMode="{mode}"'),
+            (time, "vehicle enters traffic", links[0], traffic)]
+    for offset, link in enumerate(links[1:], 1):
+        rows.append((time + offset, "left link", links[offset - 1], f'vehicle="{vehicle}"'))
+        rows.append((time + offset, "entered link", link, f'vehicle="{vehicle}"'))
+    end = time + len(links)
+    rows += [(end, "vehicle leaves traffic", links[-1], traffic),
+             (end, "arrival", links[-1], f'person="{person}" legMode="{mode}"'),
+             (end, "actstart", links[-1], f'person="{person}" actType="{after}"')]
+    return rows
+
+
+_EVENT_ROWS = [
+    *_drive(28800, "p1", "p1:car:0", "car", ["3", "1", "2"], "home", "work"),
+    *_drive(61200, "p1", "p1:car:0", "car", ["2", "1"], "work", "home"),
+    *_drive(32400, "p4", "p4:car:0", "car", ["4", "1"], "outside", "work"),
+    *_drive(30000, "f1", "f1", "truck", ["4", "1"], "freight_start", "freight_end"),
+    (25320, "pt_transit", None, 'person="p2" line="l1" route="r1" accessStop="S1.link:2" egressStop="S2.link:2" '
+                                'travelDistance="1000.0"'),
+]
+
+
+def events_xml(rows) -> str:
+    """An events file of ``(time, type, link or None, attributes)`` rows, in time order (stable)."""
+    lines = []
+    for time, kind, link, attrs in sorted(rows, key=lambda row: row[0]):
+        where = f' link="{link}"' if link is not None else ""
+        lines.append(f'\t<event time="{time}" type="{kind}"{where} {attrs} />\n')
+    return '<?xml version="1.0" encoding="utf-8"?>\n<events version="1.0">\n' + "".join(lines) + "</events>\n"
+
+
 _CONFIG = """<?xml version="1.0" ?>
 <config>
 \t<module name="eqasim" >
@@ -168,7 +223,8 @@ def write_archive(output_path: Path) -> Path:
                        ("output_trips.csv.gz", _TRIPS), ("output_legs.csv.gz", _LEGS),
                        ("output_links.csv.gz", _LINKS), ("output_transitSchedule.xml.gz", _SCHEDULE),
                        ("output_facilities.xml.gz", _FACILITIES), ("output_vehicles.xml.gz", _VEHICLES),
-                       ("output_events.xml.gz", "<events/>\n")):
+                       ("output_events.xml.gz", events_xml(_EVENT_ROWS)),
+                       ("output_transitVehicles.xml.gz", _TRANSIT_VEHICLES)):
         _gz(archive / name, text)
     (archive / "output_config.xml").write_text(_CONFIG.format(sample_size=SAMPLE_SIZE), encoding="utf-8")
     (archive / "ARCHIVE_INFO.json").write_text(json.dumps({"source_hash_dir": "test"}), encoding="utf-8")

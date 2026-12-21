@@ -70,9 +70,11 @@ def build_comparisons(eqa: dict, ms: dict, mid: dict) -> dict[str, Any]:
             "bands": list(sim_aligned.keys()),
             "sim_pct": list(sim_aligned.values()),
             "mid_pct": list(mid["p13_distance_pct_zgb"].values()),
+            # No pass/fail verdict: the former tolerance 0.08 cited quality/QUALITY.md scenario 7, which is about
+            # the R2 of commuter flows, not this distance EMD; no committed source gives a threshold for it
+            # (CLAUDE.md "No invented reference values"). Older stored run records still carry "tolerance"/"ok";
+            # the dashboard no longer reads them.
             "emd": round(emd, 4),
-            "tolerance": 0.08,  # from quality/QUALITY.md scenario 7
-            "ok": bool(emd <= 0.08),
         }
 
     # mode share — work commute vs MiD P12_1 ZGB
