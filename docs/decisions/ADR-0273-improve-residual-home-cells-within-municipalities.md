@@ -20,20 +20,46 @@ in each 1 km square. A receiving cell has zero adjusted households, no
 original synthetic household and either reaches the configured ADR-0204
 threshold or has no original household in its square.
 
-For each unused residential footprint in stable cell and building order,
-choose the nearest eligible household in EPSG:25832, breaking ties by household ID.
-Require the same municipality, compatible building class and enough surplus
-and deficit for every member, on both grids when crossing squares. Keep
-PopulationSim keys for provenance. Only the address and building ID change.
-Setting the switch to false retains the original placement.
+## Amendment · Estimate counts before assigning building addresses
+
+The first rule allowed one matching household per unused footprint. The
+[paired check](../runs/home-residuals-2026-12-21.yml) showed that this placed
+only 513 of about 8224 people. The owner prioritised person counts and asked
+for the project's classified building inventory to inform address estimates.
+
+1. Process higher targets first. Within each municipality first use the same
+   1 km square, then allow moves from surplus to deficit squares. Take whole
+   households in increasing EPSG:25832 distance to the cell's representative
+   point, breaking ties by household ID. Round surplus and deficit to whole
+   persons and leave at least one resident in every occupied origin. Check
+   the source point and clip the receiving cell to the municipal polygon.
+2. Use ALKIS residential buildings and the active building potentials release.
+   Include explicit residential and mixed housing labels and the classified
+   nursing homes. A public building or a hospital alone gives no such evidence.
+   Match the source OI, never the independent numeric activity ID. Prefer the
+   residential stock and subtract geometric overlaps from supplementary sites.
+3. Estimate available people per building from local residents per square metre
+   of modelled floor area in ordinary cells with households. Use footprint and
+   LoD2 storeys, then classified floor area or one storey if height is missing.
+   Subtract existing residents, apportion by intersecting footprint and round
+   down. Choose the lowest resulting occupancy fraction that fits the household.
+   Positive published dwelling counts cap additional ordinary households in
+   the cell. Treat zero as missing evidence and keep care sites separate.
+4. Use a point in the clipped footprint. A supplemental polygon without a
+   residential ID keeps a null ID. When no plausible capacity remains, draw
+   a reproducible point in the clipped cell outside mapped footprints, using
+   a separate stream with the configured seed. If no such area remains, warn
+   and draw in the clipped cell. Keep a null ID and log both cases separately.
+5. Recount actual points. Require lower overall 100 m absolute error and no
+   deterioration in any 100 m cell or 1 km square against adjusted population.
+   Keep the solver keys and demographic attributes. Only the address and
+   building ID change. Switching the correction off retains original placement.
 
 ## Limitations
 
-One household per previously unused real footprint is a conservative assumption.
-Use the existing height rule for type, with the low-rise fallback when height
-is missing. Never infer beds or institutional behaviour. Actual household totals
-at individual addresses can diverge from private household controls.
-Rounded age-band targets differ from the adjusted population and can have
-larger errors in individual cells. The [paired check](../runs/home-residuals-2026-12-21.yml)
-records both comparisons. This is a placement correction, without independent
-validation of travel behaviour.
+The density estimate is a modelling assumption. Classified care sites do not
+establish bed counts, resident status or individual travel behaviour. The final
+address can differ from the donor building class and private household counts
+can change within a municipality. There is no additional distance cutoff.
+Rounded and redistributed age-band totals are a different reference and may
+show larger local errors. These checks measure fit to the spatial controls.

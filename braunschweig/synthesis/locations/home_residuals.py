@@ -1,8 +1,10 @@
-"""Conservative placement of whole households in residual 100 m cells (ADR-0273)."""
+"""Count-first placement of whole households in residual 100 m cells (ADR-0273)."""
 import logging
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
+import shapely
 
 from braunschweig.popsim import cells
 from braunschweig.synthesis.locations import building_typing
@@ -13,6 +15,7 @@ logger = logging.getLogger(__name__)
 def read_grid(path, communes):
     """Use the same adjusted counts and grid keys as the full population."""
     columns = {
+        "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter": "dwellings",
         "GITTER_ID_100m": "cell",
         "RegionalSchlüssel_ARS": "ars",
         "POP_TOTAL_100m_adj": "pop",
@@ -36,93 +39,239 @@ def _point_cells(frame):
     return "CRS3035RES100mN" + north.astype(str) + "E" + east.astype(str)
 
 
-def relocate(homes, persons, buildings, grid, *, threshold, type_map):
-    """Change only the final address. Never overshoot a target on either grid.
+def _target_areas(targets, municipalities):
+    """Clip the 100 m boxes before locating even a cell-only household."""
+    boxes = []
+    for key in targets.index:
+        _, north, east = cells.parse_inspire_id(key)
+        boxes.append(shapely.box(east, north, east + 100, north + 100))
+    areas = gpd.GeoSeries(boxes, crs=3035, index=targets.index).to_crs(25832)
+    areas = areas.intersection(municipalities.loc[targets.ars], align=False)
+    if not areas.area.gt(0).all():
+        raise ValueError("A residual cell does not intersect its municipality")
+    return areas
 
-    The population in the budget is counted at actual home points, including
-    placements snapped to a neighbouring cell. The original PopulationSim
-    keys identify cells already handled by the small-cell redistribution.
-    ASSUMPTION: allow at most one matching household per unused residential
-    footprint, even where the person target suggests a much larger facility.
+
+def _plan_moves(homes, size, origin, grid, parent, placed, balance, square,
+                targets, points, municipalities):
+    """Spend whole-person budgets, preserving at least one resident per origin."""
+    free = np.minimum(balance.round(), placed.reindex(balance.index, fill_value=0) - 1)
+    need = (-balance.loc[targets.index]).round().clip(lower=0).to_dict()
+    remaining = square.round().to_dict()
+    eligible = origin.map(grid.ars).eq(homes.commune_id) & origin.map(free).ge(size)
+    donors = homes.loc[eligible].sort_values("household_id")
+    groups = {}
+    for town, rows in donors.groupby("commune_id", sort=False):
+        polygon = municipalities.at[town]
+        shapely.prepare(polygon)
+        groups[town] = rows.index[shapely.covers(polygon, rows.geometry.array)].to_numpy()
+
+    donor_km = origin.loc[donors.index].map(parent)
+    free = free.to_dict()
+    members = size.loc[donors.index].to_dict()
+    source = origin.loc[donors.index].to_dict()
+    x, y = homes.geometry.x, homes.geometry.y
+    moves = {}
+    for local in (True, False):
+        for dest, town in targets.ars.items():
+            km = parent[dest]
+            if not need[dest] or town not in groups or (not local and remaining[km] >= 0):
+                continue
+            ids = groups[town]
+            ids = ids[donor_km.loc[ids].eq(km).to_numpy() == local]
+            point = points.at[dest]
+            distance = (x.loc[ids] - point.x) ** 2 + (y.loc[ids] - point.y) ** 2
+            for i in distance.sort_values(kind="stable").index:
+                if not need[dest] or (not local and remaining[km] >= 0):
+                    break
+                n, src = members[i], source[i]
+                if i in moves or n > need[dest] or n > free[src]:
+                    continue
+                other = parent[src]
+                if not local and (n > remaining[other] or n > -remaining[km]):
+                    continue
+                moves[i] = dest
+                need[dest] -= n
+                free[src] -= n
+                remaining[other] -= n
+                remaining[km] += n
+    return pd.Series(moves, dtype=object)
+
+
+def _housing(buildings, alkis, classified, grid, used):
+    """Identify actual residential stock and additional classified footprints.
+
+    The activity inventory uses separate numeric IDs. Match only source OIs.
+    Its care class is evidence about the site, never a claim about a person's age.
     """
-    if any(frame.crs.to_epsg() != 25832 for frame in (homes, buildings)):
-        raise ValueError("Home relocation requires EPSG:25832 points")
+    care = classified.bosserhof_class_clean.eq("nursing homes")
+    housing = classified.label_en.str.contains(r"\bresidential\b|\bwith housing\b",
+                                                case=False, na=False)
+    special = classified.loc[care | housing].copy()
+    special["care"] = care.loc[special.index]
+    special = special.set_index("source_building_id", verify_integrity=True)
+    b = buildings.loc[buildings.footprint.area.gt(0)].copy()
+    residential = alkis.activity.eq("residential")
+    if "OI" in b and "OI" in alkis:
+        normal = b.OI.isin(alkis.loc[residential, "OI"].dropna())
+    else:
+        logger.warning("[home_residuals] Missing OI, matching ALKIS residential polygons exactly")
+        normal = b.footprint.to_wkb().isin(alkis.geometry[residential].to_wkb())
+        b["OI"] = None
+    b = b.loc[normal | b.OI.isin(special.index)].copy()
+    b["care"] = b.OI.isin(special.index[special.care])
+    b["floor"] = [building_typing.building_volume(a, h) for a, h in zip(b.area_m2, b.height_m)]
+    missing = ~b.height_m.gt(0)
+    reported = b.OI.map(special.floor_area_m2)
+    b.loc[missing & reported.gt(0), "floor"] = reported
+    b["low_rise"] = missing & ~reported.gt(0)
+    b["used"] = b.building_id.map(used).fillna(0)
+    # Estimate persons per square metre from ordinary populated cells only.
+    regular = grid.loc[grid.hh.gt(0)]
+    centers = _point_cells(b)
+    ordinary = ~b.care & centers.map(regular.ars).eq(b.commune_id)
+    area = b[ordinary].groupby("commune_id").floor.sum()
+    density = regular.groupby("ars")["pop"].sum() / area
+
+    extra = special.loc[~special.index.isin(b.OI)].copy()
+    extra["footprint"] = extra.geometry
+    extra["building_id"] = pd.NA
+    extra["floor"] = extra.floor_area_m2
+    extra["used"] = 0
+    extra["low_rise"] = False
+    cols = ["commune_id", "building_id", "care", "footprint", "floor", "used", "low_rise"]
+    stock = pd.concat([b[cols], extra[cols]], ignore_index=True)
+    stock["capacity"] = (stock.floor * stock.commune_id.map(density) - stock.used).clip(lower=0)
+    return gpd.GeoDataFrame(stock, geometry="footprint", crs=25832)
+
+
+def _cell_points(area, covered, alkis, count, rng):
+    """Avoid stacking imputed households or suggesting a known building address."""
+    ids = alkis.sindex.query(area, predicate="intersects")
+    occupied = shapely.union_all(alkis.geometry.iloc[ids].array)
+    space = area.difference(occupied).difference(covered)
+    if space.area <= 0 or space.geom_type not in ("Polygon", "MultiPolygon"):
+        logger.warning("[home_residuals] No clear area for %d unlinked homes, using entire cell part",
+                       count)
+        space = area
+    sampled = gpd.GeoSeries([space], crs=25832).sample_points(count, rng=rng)
+    return shapely.get_parts(sampled.iloc[0])
+
+
+def _addresses(result, moves, size, stock, areas, alkis, grid, rng):
+    """Allocate whole households by remaining floor capacity inside each cell."""
+    stats = {"housing": 0, "care": 0, "cell": 0, "unlinked": 0}
+    result["home_location_id"] = result.home_location_id.astype(object)
+    index = stock.sindex
+    missing_height = missing_rate = 0
+    for cell, group in moves.groupby(moves, sort=False):
+        area = areas.at[cell]
+        candidates = []
+        covered = shapely.GeometryCollection()
+        # Real home IDs precede supplemental polygons. Subtract overlaps even
+        # for full buildings, so a second source cannot refill the same site.
+        for j in sorted(index.query(area, predicate="intersects")):
+            row = stock.iloc[j]
+            if row.commune_id != grid.at[cell, "ars"]:
+                continue
+            part = row.footprint.intersection(area).difference(covered)
+            if part.area <= 0:
+                continue
+            covered = covered.union(part)
+            missing_height += int(row.low_rise)
+            if not np.isfinite(row.capacity):
+                missing_rate += 1
+                continue
+            # Floor the share so boundary-spanning buildings cannot spend twice.
+            limit = int(row.capacity * min(1., part.area / row.footprint.area) + 1e-8)
+            if limit:
+                candidates.append((limit, row.care, row.building_id, part.representative_point()))
+        unlinked = []
+        assigned = [0] * len(candidates)
+        dwellings = grid.at[cell, "dwellings"]
+        slots = int(dwellings) if dwellings > 0 else np.inf
+        for i in group.index:
+            n = size.at[i]
+            options = [((assigned[k] + n) / limit, k)
+                       for k, (limit, care, _, _) in enumerate(candidates)
+                       if (care or slots > 0) and assigned[k] + n <= limit]
+            if options:
+                _, k = min(options)
+                _, care, bid, point = candidates[k]
+                assigned[k] += n
+                slots -= int(not care)
+                stats["care" if care else "housing"] += n
+                if pd.isna(bid):
+                    stats["unlinked"] += n
+                result.at[i, "geometry"] = point
+                result.at[i, "home_location_id"] = bid
+            else:
+                unlinked.append(i)
+                stats["cell"] += n
+        if unlinked:
+            sample = _cell_points(area, covered, alkis, len(unlinked), rng)
+            result.loc[unlinked, "geometry"] = sample
+            result.loc[unlinked, "home_location_id"] = pd.NA
+    log = logger.warning if stats["cell"] or stats["unlinked"] or missing_rate else logger.info
+    log("[home_residuals] persons by site: housing %d, care %d, cell only %d. "
+        "%d on classified footprints without home ID. Building-cell intersections: "
+        "%d one-storey fallbacks, %d without local density. %d/%d cells without positive dwelling counts.",
+        stats["housing"], stats["care"], stats["cell"], stats["unlinked"], missing_height,
+        missing_rate, (~grid.loc[areas.index].dwellings.gt(0)).sum(), len(areas))
+
+
+def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, zones, random_seed):
+    """Improve actual person counts first, then refine the addresses (ADR-0273)."""
+    if any(frame.crs.to_epsg() != 25832 for frame in (homes, buildings, alkis, classified, zones)):
+        raise ValueError("Home relocation requires EPSG:25832")
     if not homes.index.is_unique or not homes.household_id.is_unique or not buildings.building_id.is_unique:
         raise ValueError("Home relocation requires unique household and building IDs")
-    roster = persons.groupby("household_id", sort=False)
-    sizes = roster.size().reindex(homes.household_id)
-    if len(sizes) != roster.ngroups or sizes.isna().any():
+    roster = persons.household_id.value_counts()
+    size = homes.household_id.map(roster)
+    if len(size) != len(roster) or size.isna().any() or size.sum() != len(persons):
         raise ValueError("Home placement and household rosters disagree")
     origin = _point_cells(homes)
-    parent = pd.Series(grid.index.map(cells.derive_1km_parent_id), index=grid.index)
     original = persons.ZENSUS100m.unique()
     if not pd.Index(original).isin(grid.index).all():
         raise ValueError("PopulationSim cells missing from prepared home grid")
-    # Positive balance means more residents than the unrounded census target.
-    placed = pd.Series(sizes.to_numpy(), index=origin).groupby(level=0).sum()
-    balance = placed.sub(grid["pop"], fill_value=0)
-    square = balance.groupby(balance.index.map(cells.derive_1km_parent_id)).sum()
-    targets = grid.index[
+    parent = pd.Series(grid.index.map(cells.derive_1km_parent_id), index=grid.index)
+    targets = grid.loc[
         grid.hh.eq(0) & grid["pop"].gt(0) & ~grid.index.isin(original)
         & (grid["pop"].ge(threshold) | ~parent.isin(parent.loc[original]))]
-    unused = buildings.loc[~buildings.building_id.isin(homes.home_location_id)].copy()
-    unused["cell"] = _point_cells(unused)
-    unused = unused.loc[unused.cell.isin(targets)
-                        & unused.commune_id.eq(unused.cell.map(grid.ars))]
-    # Exclude placeholders and centroids outside a concave footprint.
-    unused = unused.loc[[poly.area > 0 and poly.covers(pt)
-                         for poly, pt in zip(unused.footprint, unused.geometry)]]
-    available = building_typing.assign_building_types(unused, {}, rng=None)
-    donors = homes[["household_id", "commune_id", "geometry"]].copy()
-    donors["cell"] = origin
-    donors["size_n"] = sizes.to_numpy()
-    donors["kind"] = roster.building_type_3class.first().reindex(sizes.index).map(type_map).to_numpy()
-    donors = donors.loc[donors.cell.map(balance).ge(donors.size_n)
-                        & donors.cell.map(grid.ars).eq(donors.commune_id)]
-    donors = donors.sort_values("household_id")
-    groups = donors.groupby(["commune_id", "kind"], sort=False).indices
-    xy = np.column_stack((donors.geometry.x, donors.geometry.y))
-    moved = np.zeros(len(donors), dtype=bool)
+    targets = targets.sort_index().sort_values("pop", ascending=False, kind="stable")
+    if targets.empty:
+        return homes
+    placed = size.groupby(origin).sum()
+    balance = placed.sub(grid["pop"], fill_value=0)
+    squares = balance.index.map(cells.derive_1km_parent_id)
+    square = balance.groupby(squares).sum()
+    municipalities = zones.set_index("commune_id", verify_integrity=True).geometry
+    areas = _target_areas(targets, municipalities)
+    points = areas.representative_point()
+    moves = _plan_moves(homes, size, origin, grid, parent, placed, balance, square,
+                        targets, points, municipalities)
+    if moves.empty:
+        logger.warning("[home_residuals] No eligible moves for %d residual cells", len(targets))
+        return homes
+    used = size.groupby(homes.home_location_id).sum()
+    stock = _housing(buildings, alkis, classified, grid, used)
     result = homes.copy()
-    n_people = 0
-    before_cell, before_square = balance.abs(), square.abs()
-    for dest in available.sort_values(["cell", "building_id"]).itertuples():
-        ids = groups.get((dest.commune_id, dest.btype))
-        if ids is None or balance[dest.cell] > -1:
-            continue
-        dest_km = parent[dest.cell]
-        distance_sq = ((xy[ids] - [dest.geometry.x, dest.geometry.y]) ** 2).sum(axis=1)
-        for i in ids[distance_sq.argsort(kind="stable")]:
-            if moved[i]:
-                continue
-            row = donors.iloc[i]
-            n, src = row.size_n, row.cell
-            if n > balance[src] or n > -balance[dest.cell]:
-                continue
-            src_km = parent[src]
-            if src_km != dest_km and (n > square[src_km] or n > -square[dest_km]):
-                continue
-            result.at[row.name, "home_location_id"] = dest.building_id
-            result.at[row.name, "geometry"] = dest.geometry
-            moved[i] = True
-            n_people += n
-            balance[src] -= n
-            balance[dest.cell] += n
-            if src_km != dest_km:
-                square[src_km] -= n
-                square[dest_km] += n
-            break
-    if (balance.abs().gt(before_cell).any() or square.abs().gt(before_square).any()
-            or (n_people and not balance.abs().lt(before_cell).any())):
+    _addresses(result, moves, size, stock, areas, alkis, grid, np.random.default_rng(random_seed))
+
+    # Recount the actual output points independently of the planning budgets.
+    end = origin.copy()
+    end.loc[moves.index] = _point_cells(result.loc[moves.index])
+    if not end.loc[moves.index].equals(moves):
+        raise RuntimeError("Home address outside planned residual cell")
+    actual = size.groupby(end).sum()
+    final = actual.sub(grid["pop"], fill_value=0).reindex(balance.index)
+    after = final.groupby(squares).sum()
+    if (not placed.index.isin(actual.index).all() or final.abs().gt(balance.abs() + 1e-8).any()
+            or after.abs().gt(square.abs() + 1e-8).any() or final.abs().sum() >= balance.abs().sum()):
         raise RuntimeError("Home residual correction failed the spatial improvement check")
-    missing_heights = available["height_m"].isna().sum() if "height_m" in available else len(available)
-    log = logger.warning if len(targets) and not n_people else logger.info
-    log("[home_residuals] %d/%d households unchanged, %d relocated (%d persons), "
-        "%d residual cells, %d with unused buildings, %d still empty. "
-        "%d/%d candidates without height use the low-rise fallback. "
-        "Absolute population error 100 m %.2f -> %.2f, 1 km %.2f -> %.2f",
-        len(homes) - moved.sum(), len(homes), moved.sum(), n_people, len(targets),
-        available.cell.nunique(), (balance.loc[targets] == -grid.loc[targets, "pop"]).sum(),
-        missing_heights, len(available), before_cell.sum(), balance.abs().sum(),
-        before_square.sum(), square.abs().sum())
+    logger.info("[home_residuals] %d households relocated (%d persons), %d residual cells, "
+                "%d still empty. Absolute population error 100 m %.2f -> %.2f, 1 km %.2f -> %.2f",
+                len(moves), size.loc[moves.index].sum(), len(targets),
+                (~targets.index.isin(actual.index)).sum(), balance.abs().sum(), final.abs().sum(),
+                square.abs().sum(), after.abs().sum())
     return result

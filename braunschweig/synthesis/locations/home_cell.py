@@ -1174,13 +1174,18 @@ def configure(context):
     # home slots (see assign_homes_typed).
     # Sampled runs read the population BEFORE sampling for each cell's full household-type
     # mix (slot thinning). A 100 % run does not need it, so it adds no dependency there.
-    if float(context.config("sampling_rate")) < 1.0:
+    sampling_rate = float(context.config("sampling_rate"))
+    if sampling_rate < 1.0:
         context.stage("data.census.filtered")
     # Home-matching mode: "typed" (default, ALKIS type-aware) or "legacy".
-    context.config(KEY_HOME_MATCHING, _DEFAULT_HOME_MATCHING)
-    context.config(KEY_HOME_RESIDUALS, True)
-    context.config(KEY_MOVE_PERSONS, False)
+    mode = context.config(KEY_HOME_MATCHING, _DEFAULT_HOME_MATCHING)
+    residuals = context.config(KEY_HOME_RESIDUALS, True)
+    move_persons = context.config(KEY_MOVE_PERSONS, False)
     context.config(KEY_RESIDUAL_THRESHOLD, 20.0)
+    if sampling_rate == 1.0 and mode == "typed" and residuals and move_persons:
+        context.stage("braunschweig.data.alkis")
+        context.stage("braunschweig.data.building_potentials")
+        context.stage("eqasim_common.data.spatial.iris")
     # Batch deterministic typed-home coordinate transforms; OFF retains the scalar
     # transformation path for rollback and equivalence checks.
     context.config(KEY_HOME_BATCH_COORDINATES, _DEFAULT_HOME_BATCH_COORDINATES)
@@ -1259,8 +1264,12 @@ def execute(context):
     # Keep the solver's control cells intact. Correct the final home points only.
     if (sampling_rate == 1.0 and context.config(KEY_HOME_RESIDUALS)
             and context.config(KEY_MOVE_PERSONS)):
-        grid = home_residuals.read_grid(cells_path, buildings["commune_id"].unique())
+        zones = context.stage("eqasim_common.data.spatial.iris")
+        grid = home_residuals.read_grid(cells_path, zones["commune_id"].unique())
         result = home_residuals.relocate(
-            result, df_sampled, buildings, grid, type_map=_BTYPE_MAP,
+            result, df_sampled, buildings, grid, zones=zones,
+            alkis=context.stage("braunschweig.data.alkis"),
+            classified=context.stage("braunschweig.data.building_potentials"),
+            random_seed=context.config("random_seed"),
             threshold=context.config(KEY_RESIDUAL_THRESHOLD))
     return result[["household_id", "commune_id", "home_location_id", "geometry"]]

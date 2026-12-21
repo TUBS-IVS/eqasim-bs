@@ -5,7 +5,9 @@ description: >-
   PopulationSim households use their Zensus 100 m cell for ALKIS home placement
   (ADR-0007). At full sampling with ADR-0204 enabled, typed placement can correct
   residual cells by moving a whole household within its municipality when the
-  adjusted population fit improves (ADR-0273). The solver cell remains unchanged.
+  adjusted population fit improves (ADR-0273). ALKIS, classified housing and care
+  footprints, dwelling counts and floor area refine addresses after the move.
+  The solver cell remains unchanged.
 stages:
 - synthesis.population.spatial.home.locations
 pipelines:
@@ -44,8 +46,9 @@ evidence:
     log_marker: '[home_cell] %d households: %d placed in their 100m cell'
     note: |
       Logs placed-in-own-cell vs. commune-fallback (no building in cell) vs. unplaced (no building at all) rates, escalating to a warning when either fallback occurs.
-      The final [home_residuals] log shows the number of households moved, missing
-      heights, remaining empty cells and before/after population errors at both resolutions.
+      The [home_residuals] logs separate people in housing, care sites and cell-only
+      draws, count unlinked building points, missing floor evidence and local density,
+      and report moved households, empty cells and population errors on both grids.
       The typed path (home_cell.assign_homes_typed) counts its census-signal fallbacks per household in the TypedHomeReport fallback fields (log marker '[home_typed] census-signal fallback households') and warns above home_cell.FALLBACK_WARN_RATE.
       The typed path also thins its slots per building type to the sampled households when the config key sampling_rate is below 1 (home_cell._thin_slots_by_type; log marker '[home_typed] slot thinning at sampling_rate'); the type routing uses the full-population household-type mix per cell read from data.census.filtered (home_cell.full_households_per_cell_type), with the sampled mix as a counted fallback (log marker '[home_typed] slot thinning type routing').
   reference:
