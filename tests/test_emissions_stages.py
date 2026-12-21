@@ -232,6 +232,27 @@ def test_the_chain_builds_the_view_runs_the_tool_and_summarises(tmp_path, fake_t
     assert by_pollutant.splitlines()[0] == ("pollutant,total_kg,before_24h_kg,after_24h_share,gram_per_vehicle_km,"
                                             "unit_total,unit_per_vehicle_km,total_kg_uncorrected,"
                                             "before_24h_kg_uncorrected")
+    # Vehicle classes (#837) by the HBEFA category the chain gave each type, on the CORRECTED per-type values
+    # (the summary prices the classes after the cordon correction): car = car_petrol (archive PASSENGER_CAR)
+    # + default_car (kept, PASSENGER_CAR) over (2.5 + 1.0) / 0.1 = 35 km, heavy_truck (rules table:
+    # HEAVY_GOODS_VEHICLE) over 10 km. CO 3000 + 1670 g and 4640 g; NOx 1000 + 665 g and 1635 g.
+    stage_dir = pipeline.root / STAGE_NAMES[summary_stage]
+    by_class = [row.split(",") for row in (stage_dir / "emissions_by_vehicle_class.csv").read_text().splitlines()]
+    assert by_class.pop(0) == ["vehicle_class", "pollutant", "total_kg", "unit_total", "vehicle_km_scaled",
+                               "gram_per_vehicle_km", "unit_per_vehicle_km"]
+    values = {(row[0], row[1]): [float(row[2]), float(row[4]), float(row[5] or "nan")] for row in by_class
+              if row[0] != "unclassified"}
+    assert values == {
+        ("car", "CO"): [pytest.approx(4.67), pytest.approx(35.0), pytest.approx(4670.0 / 35.0)],
+        ("car", "NOx"): [pytest.approx(1.665), pytest.approx(35.0), pytest.approx(1665.0 / 35.0)],
+        ("heavy_truck", "CO"): [pytest.approx(4.64), pytest.approx(10.0), pytest.approx(464.0)],
+        ("heavy_truck", "NOx"): [pytest.approx(1.635), pytest.approx(10.0), pytest.approx(163.5)]}
+    assert all(float(row[2]) == 0.0 and row[5] == "" for row in by_class if row[0] == "unclassified")
+    assert summary["unclassified_vehicle_types"] == []
+    by_type = (stage_dir / "emissions_vehicle_km_by_type.csv").read_text().splitlines()
+    assert by_type[0] == "vehicle_type,vehicle_group,hbefa_category,vehicle_class,vehicle_km_sample,vehicle_km_scaled"
+    assert "heavy_truck,average_table_by_choice,HEAVY_GOODS_VEHICLE,heavy_truck,1.0,10.0" in by_type
+    assert "Bus,excluded,NON_HBEFA_VEHICLE,,0.0,0.0" in by_type
 
 
 def test_the_cordon_cold_starts_are_taken_out_of_every_tool_file(tmp_path, fake_tool):
@@ -292,9 +313,12 @@ def test_the_cordon_cold_starts_are_taken_out_of_every_tool_file(tmp_path, fake_
     off_result = off.run(summary_stage)
     off_dir = off.root / STAGE_NAMES[summary_stage]
     assert sorted(path.name for path in off_dir.iterdir()) == [
-        "emissions_by_pollutant.csv", "emissions_by_vehicle_group.csv", "emissions_summary_report.json"]
+        "emissions_by_pollutant.csv", "emissions_by_vehicle_class.csv", "emissions_by_vehicle_group.csv",
+        "emissions_summary_report.json", "emissions_vehicle_km_by_type.csv"]
     assert off_result["files"] == {"by_pollutant": "emissions_by_pollutant.csv",
-                                   "by_vehicle_group": "emissions_by_vehicle_group.csv"}
+                                   "by_vehicle_group": "emissions_by_vehicle_group.csv",
+                                   "by_vehicle_class": "emissions_by_vehicle_class.csv",
+                                   "vehicle_km_by_type": "emissions_vehicle_km_by_type.csv"}
     assert "cordon_cold_start_correction" not in off.report(summary_stage, "emissions_summary_report.json")
     assert off_result["summary"]["pollutants"]["CO"]["total_kg"] == pytest.approx(21.0)
     assert (off_dir / "emissions_by_pollutant.csv").read_text().splitlines()[0].endswith("unit_per_vehicle_km")

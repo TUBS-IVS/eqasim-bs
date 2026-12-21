@@ -11,7 +11,8 @@ Two kinds:
 
 All distances are straight-line distances in the metric model CRS (EPSG:25832). The UN method of
 SDG 11.2.1 measures walking distance along the street network; straight-line access therefore
-OVERSTATES access (ASSUMPTION, recorded in the catalogue).
+OVERSTATES access (ASSUMPTION, recorded in the catalogue). The optional US07 qualifier ``network``
+measures that walking distance on an OSM walk network (``walk_network``, off by default).
 
 Opportunities are the archive's facilities by activity type: their count, not their floor space
 or jobs, so the mix and proximity indicators weigh a small shop like a large one.
@@ -113,7 +114,8 @@ def person_metrics(home: pd.DataFrame, stops: pd.DataFrame, facilities: pd.DataF
         rail_distance_meters=settings["pt_rail_access_meters"],
         min_departures_per_day=settings["pt_min_departures_per_day"])
     # Sensitivity: the straight-line radius shrunk by a detour factor approximates walking distance
-    # along streets; straight line and detour bracket the network-based SDG 11.2.1 value.
+    # along streets without the OSM extract. It is no bound of the network value (catalogue US07); the
+    # walking distance itself is the optional qualifier network (walk_network).
     detour = settings["pt_detour_factor"]
     frame["transit_access_detour"] = transit_access(
         x, y, stops, bus_distance_meters=settings["pt_bus_access_meters"] / detour,
@@ -132,10 +134,13 @@ def person_metrics(home: pd.DataFrame, stops: pd.DataFrame, facilities: pd.DataF
     return frame
 
 
-def ratios(settings: dict) -> list:
+def ratios(settings: dict, network: bool = False) -> list:
+    """Per-resident ratios of this module; ``network`` adds the US07 walk-network qualifier
+    (column ``transit_access_network``, ``walk_network.network_access``)."""
     result = [
         Ratio("US07", "", "transit_access", "residents", "%", 100.0),
         Ratio("US07", "detour", "transit_access_detour", "residents", "%", 100.0),
+        *([Ratio("US07", "network", "transit_access_network", "residents", "%", 100.0)] if network else []),
         Ratio("US12", "", "jobs_within_radius", "residents", "workers at their workplace within the radius"),
         Ratio("US05", "", "home_cell_function_share", "residents", "%", 100.0),
     ]

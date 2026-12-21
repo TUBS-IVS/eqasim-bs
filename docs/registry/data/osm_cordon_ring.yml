@@ -2,13 +2,18 @@ dataset: osm_cordon_ring
 title: OSM Germany ring extract for the cordon network
 inventory_id: F3.2
 provider: OpenStreetMap / Geofabrik (clipped in-repo)
-vintage: null
+vintage: >-
+  OSM data of 2026-06-07T20:21:20Z (osmosis_replication_timestamp of the PBF header; Geofabrik Germany extract,
+  clipped with osmconvert 0.8.10), as observed on the run-server copy (396229910 bytes, sha256
+  8ab89fd03e2b486fb4469eab09821b92f649b22dbb2f584132557a43220f4fd9) on 2026-12-18. Another copy may be of another
+  date; braunschweig.indicators.compute writes the date and sha256 of the file it read to its report.
 geography: null
 crs: null
 roles:
 - network
 used_by:
 - braunschweig.data.cordon_network
+- braunschweig.indicators.compute
 acquisition:
   method: derived
   source: clipped from the Germany extract
@@ -28,4 +33,9 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: null
-notes: Ring-buffered network source so cordon gates have real infrastructure outside the ZGB (cordon_network_source_buffer_m).
+notes: >-
+  Ring-buffered network source so cordon gates have real infrastructure outside the ZGB (cordon_network_source_buffer_m).
+  Production osm_network_path points here. Second use (issue 834): the walk network of the US07 qualifier network in
+  braunschweig.indicators.compute (off by default; pyrosm 0.6.2 network_type walking, clipped to the box of the
+  resident homes widened by the largest access distance); the stage reads <data_path>/<osm_network_path> unless
+  indicators_pt_walk_network_osm_path names another file, and its report records path, size, sha256 and data date.
