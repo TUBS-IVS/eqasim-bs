@@ -408,6 +408,9 @@ KEY_INCOME_KC_PARETO_ALPHA = "braunschweig.population.popsim.income_open_top_par
 # popsim merge. Default ON (project rule). ON overrides income_kreis_control AND
 # income_spatial_tilt (logged); OFF is byte-identical to the legacy path.
 KEY_PLACEMENT_INCOME = "braunschweig.population.popsim.placement_income"
+KEY_INCOME_BALANCE = "braunschweig.population.popsim.income_balance"
+KEY_INCOME_BAND_STRENGTH = "braunschweig.population.popsim.income_band_strength"
+KEY_INCOME_MEAN_TOLERANCE = "braunschweig.population.popsim.income_mean_tolerance_eur"
 # economic_status x Kreis control (Level 1, issue #109). Default "on" (project rule:
 # new features default on). "off" -> no status control + seed schema unchanged (byte-
 # identical). MiD-only (oek_status has no ENTD pendant); ignored for source="entd".

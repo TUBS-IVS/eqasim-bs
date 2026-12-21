@@ -92,6 +92,19 @@ def test_placement_income_key_registered_and_default_on():
     except Exception:
         pass  # unrelated stage deps may raise on the dummy ctx; the key must be registered first
     assert ctx.defaults.get(stage_mod.KEY_PLACEMENT_INCOME) is True
+    assert ctx.defaults[stage_mod.KEY_INCOME_BALANCE] is True
+
+
+def test_balance_off_preserves_assignment_and_diagnostics_bytes():
+    import pickle
+    from types import SimpleNamespace
+
+    ctx = SimpleNamespace(config={stage_mod.KEY_INCOME_BALANCE: False}.__getitem__)
+    slots = pd.DataFrame({"H_ID": [5, 6, 5], "KREIS": [3101, 3103, 3103]})
+    diag = {"kreis_realized_after": {"03101": 3200.0}}
+    before = pickle.dumps((slots, diag))
+    output = stage_mod._balance_placement(ctx, slots, None, diag, None, None, None, None, 1234, False)
+    assert pickle.dumps(output) == before
 
 
 def test_check_controls_source_compatible():

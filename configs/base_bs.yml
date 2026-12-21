@@ -1660,6 +1660,15 @@ config:
   # income_spatial_tilt above (each override is logged). Stated here so this file names the method
   # that runs; false falls back to the per-Kreis redraw + tilt.
   braunschweig.population.popsim.placement_income: true
+  # After placement, fit expected district means with whole MiD households.
+  # Preserve grid contributions and district totals. False restores L2 alone.
+  braunschweig.population.popsim.income_balance: true
+  # ASSUMPTION: positive penalty relative to entropy for the fine mix
+  # (same-type MiD households between EUR 5600 and 7000, H_GEW-weighted)
+  # and Wolfsburg's four lower SrV region shares (ADR-0269, ADR-0274).
+  braunschweig.population.popsim.income_band_strength: 4.0
+  # Positive rounding tolerance in EUR per household, before the seeded draw.
+  braunschweig.population.popsim.income_mean_tolerance_eur: 0.008
 
 # --- Aliases (popsim_mid producer + cordon injection writers) ---
 aliases:
