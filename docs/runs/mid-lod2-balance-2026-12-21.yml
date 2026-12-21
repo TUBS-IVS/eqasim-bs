@@ -1,0 +1,88 @@
+id: mid-lod2-balance-2026-12-21
+date: '2026-12-21'
+repository:
+  commit: 195bb84d9cf835c2d2c9dbf0758c7b574440ec96
+  notes: >-
+    The isolated server checkout applies 172740c08 to the original 171d00ba4.
+    The iteration experiment uses the original revision and its archived inputs.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Production inputs from prod100_sumo_20261219. The isolated prod-sumo125
+    directory has its own preprocessed files, cache and PopulationSim work directory.
+    The iteration experiment changes only MAX_BALANCE_ITERATIONS_SIMULTANEOUS
+    from 10000 (default) to 20000. The simultaneous balancer divides it by ten.
+sampling:
+  rate: 1.0
+  scope: >-
+    All completed MiD donors and all ZGB-8 building candidates for the smoke checks.
+    Three of 60 archived batches (001, 021, 043) for the iteration comparison,
+    covering 2210 cells at 100 m and 125 parent areas at 1 km.
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  - braunschweig.data.alkis
+  - braunschweig.data.buildings
+  notes: >-
+    Direct calls on cached inputs and isolated PopulationSim solves only.
+    The production pipeline and MATSim were not started.
+classification: [smoke, ab_test]
+status:
+  execution: completed
+  notes: The input and cache preflight passed. The production iteration limit is unchanged.
+environment: Linux server with the locked eqasim and PopulationSim environments
+source: Private server diagnostics under prod100_sumo_20261219/diagnostics-mid-lod2
+validation:
+- metric: Donor household region lookup
+  reference: The old text conversion matched 0 of 485709 persons.
+  result: >-
+    All 485709 persons matched and agreed with an explicit integer-key join.
+    None of the 30009 ticket or 226 employment imputations used the global pool.
+- metric: Changed person seed values
+  reference: >-
+    Replay the production random stream (1234 + 24680) after the household count
+    draws. The old lookup exactly reproduces both fields in the archived person
+    seed, identical by SHA256 across all 60 batches. Join on H_ID and P_ID.
+  result: >-
+    The fix changes pt_ticket_group4 for 20205 donors and employment_status for
+    129. These counts describe the seed before PopulationSim expansion.
+- metric: Building height coverage
+  reference: >-
+    The original ALKIS file lacked OI. Verify ordered geometry, area, GFK and AGS
+    against the rebuilt file before adding only OI, preserving all 943668 rows
+    and their original activity labels.
+  result: >-
+    All 5115 LoD2 tiles parsed. Deduplication in tile ID order yielded 1150416
+    identifiers. Four nonpositive heights were set to missing. Of 310510 real
+    residential candidates, 264326 have positive heights. Two additional commune
+    centroid placeholders are excluded.
+  notes: >-
+    SHA256 of lod2_heights.parquet is 8254915cd13883d3e7a2b69b6f24517e33736aa66c71258ee57c4706022726da.
+    SHA256 of alkis_buildings.parquet is 4aac4b913c811f420a59fec1d34dd6b746cc2af08141305c950ce2149e562818.
+- metric: Simultaneous sub-balancing and fit after integerization
+  reference: >-
+    The archived and trial batches have byte-identical data files and control
+    specifications. Each uses the original MiD seed before the region fix.
+    Compute 100 times the sum of absolute count errors divided by the summed
+    targets, pooling the three batches separately for each geography.
+  result: >-
+    At 1000 and 2000 iterations the same 100 parent solves hit the limit,
+    24 stopped at iteration zero without convergence and one converged.
+    The error changed from 13.25745% to 13.33795% at 100 m, 0.50997% to
+    0.52423% at 1 km and 0.33977% to 0.35074% on apportioned district targets.
+    The 100 m household counts were exact in both cases.
+  notes: >-
+    Evaluate 44 controls at 100 m, 12 at 1 km and 98 at district level with
+    popsim_batch_diagnostics.fit.control_fit. Controls overlap. These are
+    in-sample count errors. They cannot be interpreted as shares of people.
+artifacts:
+- midtest.log
+- seedcheck.log
+- lodtest.log
+- lod2/verify.log
+- balance-2000/fit_check.log
+- psdetail.log
+decisions: [ADR-0192, ADR-0193, ADR-0009]
+notes: >-
+  Artifacts are relative to the private diagnostics directory. The experiment
+  covers a single draw and does not measure fit after the MiD correction.
