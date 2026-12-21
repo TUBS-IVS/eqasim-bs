@@ -7,7 +7,7 @@
   measurement on past pull requests, and with it every change that trades quality for cost (see "Rejected options").
   The implementing session (Claude) chose the wording of the prompt and the exact paths.
 - **Numbering:** ADR-0274 is the next free id. Checked on 2026-12-21 across all local and remote branches: the highest
-  record on `main` is ADR-0272, and a local branch that is not pushed yet (`feature/i842-results-page`) holds ADR-0273.
+  record on `main` is ADR-0272, and the branch `feature/i842-results-page` (PR #852, open) holds ADR-0273.
 - **Relates to:** ADR-0171 (rounds), ADR-0175 (three tiers), ADR-0176 (the central repository), ADR-0181 (no cost in
   any output), ADR-0237 (the merge gate waits for the review).
 
@@ -18,10 +18,10 @@ of its runs (the artifacts `claude-review-cost-*` and `claude-review-findings-*`
 comment on each pull request, and the gate's decision line in the job log. No cost is quoted here (ADR-0181); the cost
 is in the Anthropic Console.
 
-- **An incomplete round makes the next push a whole review again.** A round whose result says
+- **An incomplete round can make the next push a whole review again.** A round whose result says
   `coverage_complete: false` does not move the reviewed commit (ADR-0171; "Rounds" in the central
-  `docs/how-it-works.md`), so the next push is read as a whole pull request on the tier of the first round, not as an
-  interdiff.
+  `docs/how-it-works.md`). While no round of a pull request is complete, every push is read as a whole pull request
+  again, under the first-round rules, not as an interdiff.
 - **The model samples long data tables, and says so.** Since the central v1.5.0 (2026-11-12) 233 rounds called the
   model (39 deep, 115 full, 79 light). 22 of them ended incomplete (10 deep, 11 full, 1 light). The summaries of the
   deep and full ones name the same cause: code, tests, documentation and manifests were read in full, the rows of long
@@ -45,10 +45,13 @@ is in the Anthropic Console.
 
 ## Decision
 
-1. **A sampled data table counts as read.** `.github/claude-review-prompt.md` tells the model that a long data table
-   in the diff (the rows of a CSV, JSON or log file) counts as read when it read the header, sampled the rows and
-   checked the table with targeted searches. The summary names every table sampled, and `coverage_complete` is false
-   only when part of the code, configuration, tests or documentation in the diff was skipped.
+1. **A sampled data table counts as read.** `.github/claude-review-prompt.md` tells the model that the rows of a long
+   machine-written data table in the diff (a CSV or TSV table, a JSON array of records, a log) count as read when it
+   read the header, sampled the rows and checked the table with targeted searches. The prompt states this as the one
+   exception to reading every line. The summary names the sampled tables, or their folders when there are many. JSON
+   and YAML files that hold configuration, verdicts or provenance are not data tables and are read in full.
+   `coverage_complete` is false when part of the code, configuration, tests or documentation in the diff was skipped,
+   or when a data table was left without reading its header and sampling it.
 2. **The CSV tables of run artifacts are left out of the diff.** `ignored_paths` gains
    `docs/runs/artifacts/**/*.csv`. The files stay in the checkout, and the prompt tells the model to open one when a
    finding depends on it, for example to check a figure a run manifest quotes.
@@ -65,7 +68,8 @@ is in the Anthropic Console.
   the central `docs/how-it-works.md`), and the gate's reason names the share of supporting files.
 - Only the tables of run artifacts leave the diff. Of the 1,897 files under `docs/runs/artifacts/` at `main`
   3db7e2ea7, 660 are CSV; the 302 Python and 75 shell scripts, the 66 YAML files, the 44 Markdown files and the 352
-  JSON files (verdicts, provenance records, summaries) are reviewed as before.
+  JSON files stay in the diff. Verdicts, provenance records and summaries among the JSON files are read in full; a
+  JSON array of records may be sampled like a table (decision 1).
 
 ## Rejected options
 
@@ -73,8 +77,9 @@ is in the Anthropic Console.
   was produced and what it proved; they are what a review of a run manifest needs.
 - **Leave the reference tables under `eqasim-data/` out:** they are inputs of the model, a wrong value there is a
   defect, and two of the three CSV findings were on such tables. They stay in the diff and are sampled.
-- **Narrow `structure_paths`:** only four of the 61 deep decisions came from a structure-file event on a change that
-  was not also large.
+- **Narrow `structure_paths`:** only eight of the 61 deep decisions rest on the structure paths alone, that is on a
+  change that was not also large: four of the nine structure-file events and four of the seven decisions by the number
+  or the changed lines of structure files.
 - **Lower the effort, run the deep tier on the full tier's model, or run the full tier on a smaller model:** each
   trades quality for cost, and the run records cannot tell by how much: the mix of runs changed with v1.5.0, so the
   rounds before and after are not comparable. A replay of past pull requests under each setting would measure it
@@ -97,6 +102,20 @@ is in the Anthropic Console.
   PR #673 (175,674 lines), then #649 (9,850) and #667 (7,928).
 - **No review has run on this configuration yet.** The API credit balance was empty on 2026-12-21 (the run on PR
   #850 failed with "Credit balance is too low"), so the effect on rounds and findings is expected, not observed.
+- **Whether the model follows the exception is not known yet.** The central script still tells it to read all of the
+  diff file (`diff_block`), and the description of `coverage_complete` in `FINDINGS_SCHEMA` still says "true only if
+  the whole diff handed in was read". The prompt names both and states the exception; the share of incomplete rounds
+  in the next run records shows whether that is enough. If it is not, the central texts need the same exception.
+- **The merge gate (ADR-0237) sees three changes.**
+  - More rounds count as complete. A pull request that touches `review_required_paths` needs a complete round on its
+    head commit, so one whose tables were only sampled can now merge without a person; before, such a round was
+    incomplete and a person merged.
+  - A push that changes only CSV tables under `docs/runs/artifacts/` gets no review round, like a push of any other
+    ignored file. On a pull request that touches `review_required_paths` the merge gate then keeps waiting for a
+    complete round on the head commit, until another push, the force label or a person's merge. A push that also
+    changes the run manifest or a script is reviewed as before.
+  - A pull request that changes nothing but such tables gets no review at all and, as a documentation change, can
+    merge without a person.
 - **A defect inside a run-artifact table can be missed** when nothing in the diff points the model to it, for
   example a missing provenance header (one such finding so far). The scripts that write the tables and the manifests
   that quote them are still in the diff.

@@ -52,12 +52,17 @@ the defect was there before the PR and you name it only because the PR touches t
 
 Return the structured output: `summary` (two or three sentences), `findings`, `previous`
 (an empty list when no earlier findings are listed above) and `coverage_complete` (true
-only if you read the whole diff file handed to you; false otherwise, and say so in the
-summary). A long data table in the diff (the rows of a CSV, JSON or log file) counts as
-read when you read its header, sampled its rows and checked it with targeted searches:
-name every table you sampled in the summary, and keep `coverage_complete` true. Set it
-to false only when you skipped part of the code, configuration, tests or documentation
-in the diff. For each finding give `path` (repository-relative, as in the diff) and `line`:
+when you read the whole diff file handed to you, as defined in this paragraph; false
+otherwise, and say so in the summary). There is one exception to reading every line of
+the diff file, and it also holds where the text above or the field's description asks for
+the whole diff: the rows of a long machine-written data table (a CSV or TSV table, a JSON
+array of records, a log) count as read when you read the header, sampled the rows and
+checked the table with targeted searches. Name the sampled tables in the summary, or
+their folders when there are many; the summary may then be longer than three sentences.
+JSON and YAML files that hold configuration, verdicts or provenance are not data tables:
+read them in full. Set `coverage_complete` to false when you skipped part of the code,
+configuration, tests or documentation in the diff, or left a data table without reading
+its header and sampling it. For each finding give `path` (repository-relative, as in the diff) and `line`:
 the number left of the `|` on the added or context line the finding is about. Never use
 the line number of the diff file itself, and never a deleted line. Then `severity` (high,
 medium or low), `scope`, a one-sentence `title`, and a `body` with the failure scenario.
