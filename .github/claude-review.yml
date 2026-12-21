@@ -46,6 +46,10 @@ ignored_paths:
   - "environments/**"
   - "**/*.lock"
   - "tests/baselines/**"
+  # The CSV tables of run artifacts (ADR-0274): machine-written rows, up to tens of thousands per
+  # pull request. They stay in the checkout, so the model opens one when a finding depends on it
+  # (the prompt says so); the scripts, verdicts and provenance files next to them are still reviewed.
+  - "docs/runs/artifacts/**/*.csv"
 
 # Paths that hold the backbone of the repository: the agent rules, the base config and its
 # overlays, the pipeline machinery (synpp fork, tokens, determinism, config composition,
@@ -82,11 +86,14 @@ structure_paths:
 
 # Documentation and tests (claude-pr-review v1.5.0): their changed lines and files do not count towards
 # the deep tier's size thresholds; they still count for the full tier and are still reviewed.
+# CSV tables count the same way (ADR-0274): the rows of a committed reference table are data, not
+# code, and say nothing about how far a change reaches.
 supporting_paths:
   - "docs/**"
   - "tests/**"
   - "**/src/test/**"
   - "**/*.md"
+  - "**/*.csv"
 
 # Branch kinds (prefix before "/") that skip the review unless a critical path is touched.
 skip_kinds:
@@ -136,6 +143,8 @@ rereview:
 # effort: the reasoning level of each run (claude -p --effort: low, medium, high, xhigh, max;
 # without it the model's default applies, medium on Opus 5.5 and Sonnet 5.5, high on Fable 5.1).
 # Owner's choice (2026-11-04): xhigh on every tier.
+# The deep tier runs on Fable 5.2 since 2026-12-21 (ADR-0274; it needs Claude Code CLI 2.1.321 or
+# later, which the central workflow pins).
 tiers:
   light:
     model: claude-sonnet-5-5
@@ -146,7 +155,7 @@ tiers:
     max_turns: 250
     effort: xhigh
   deep:
-    model: claude-fable-5-1
+    model: claude-fable-5-2
     max_turns: 250
     effort: xhigh
 
