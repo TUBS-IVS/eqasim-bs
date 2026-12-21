@@ -1,0 +1,36 @@
+# Warm (hot) EF per sub-segment, reference year 2024, Germany, 175 urban individual traffic
+# situations at 0 % gradient, ambient pattern Germany average 2019-2023, all 47 pollutants.
+# Mirrors eqasim-data/hbefa51/exports/hbefa51_2024_hot_subsegment_urban_allpollutants.csv
+# (2026-12-10, about 1.07 GB, 3,406,415 rows). Same query as hbefa51_2024_hot_vehcat_urban.yml
+# except the fleet aggregation level.
+name: hbefa51_2024_hot_subsegment_urban_allpollutants
+country: Germany
+checkboxes:
+  "Select vehicle categories:": [pass. car, LCV, HGV, coach, urban bus, motorcycle]
+  "Select emission categories to calculate:": [hot emissions]
+combos:
+  "Calculate using a weighted fleet composition?": "True"
+  "Select traffic situation aggregation level:": "Individual traffic situations"
+  # Advanced option: adds Area type / Road type / Speed limit / Level of service columns;
+  # braunschweig/emissions/hbefa51.py reads "Level of service".
+  "Include all aggregation columns in results:": "True"
+dialogs:
+  Select pollutants: ALL
+  Years: ["2024"]
+  Individual traffic situations:
+    filters: {area: [Urban]}
+    button: Select all filtered TS
+  Gradients: ["0%"]
+  Ambient condition patterns: ["Øgermany, 2019-2023"]
+  Fleet aggregation levels: [subsegment]
+expect_counts:
+  pollutant: 47       # all HBEFA 5.1 pollutants (read back by every export of 2026-12-18)
+  idts: 175
+expect:
+  country: D
+  emcat: hot
+  agg_cols: "True"
+  agglevel_fleet: subsegment
+  idgrad: "30"
+  idpatternambientcond: "20"
+  wgt: "True"

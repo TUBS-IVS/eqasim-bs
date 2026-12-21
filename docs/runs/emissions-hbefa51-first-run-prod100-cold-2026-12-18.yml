@@ -1,0 +1,112 @@
+id: emissions-hbefa51-first-run-prod100-cold-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: 3c8cfd42
+  branch: feature/i688-emissions-first-run
+  notes: 'Emission chain (braunschweig.data.hbefa -> braunschweig.emissions.inputs -> .events -> .summary) run on
+    the run server from a copy of the branch (~/felix_emissions/first_run_code), called through a minimal context
+    (real_run_driver.py) because synpp would rebuild the pipeline jar; the archive run jar is passed instead and
+    checked against the road-type proof. v1 (2026-12-18, main 708b9502 tree): StopAndGoFraction finished,
+    AverageSpeed stopped three minutes in at the first heavy truck (ADR-0209 B8). v2 (2026-12-18/19, commit
+    5e8fd229 stage code, tables with category-average rows): both methods finished. Cordon correction
+    (2026-12-19, commit 3c8cfd42): braunschweig.emissions.summary rerun on the v2 outputs of both methods with
+    cordon_summary_driver.py (inputs and events stages not rerun; their results rebuilt from their reports),
+    once with the correction off to prove byte-identity. The outside review afterwards (commit after 628cc531)
+    made a route count only when it also matches the leg distance of output_legs; on this archive all 94,365
+    cordon routes match (largest difference 0.99997 m, output_legs cuts to whole metres), so the corrected
+    numbers below are unchanged by it. Corrected files regenerated with commit 129d19bb (per-link cells rounded
+    to the tool''s precision; totals unchanged). All outputs stay on the run server under
+    ~/felix_emissions/run_prod100_cold_hbefa51_v2/ (licensed tables there deleted after the run).'
+configuration:
+  notes: 'Archive prod100_cold_20261205 (output_bs_100pct_allfeat_popsim/matsim_output, 100 % sample,
+    sampleSize 1.0 in module eqasim). Every emission setting is the stage default except the archive, its
+    sampling rate, java_binary, java_memory 40G, the computation method (named per run: StopAndGoFraction,
+    AverageSpeed; ADR-0209 D8 open) and the four table paths. Tables: HBEFA 5.1, reference year 2024, D, REF D
+    HB51_v3, converted by braunschweig.emissions.hbefa51 (run manifests emissions-hbefa51-cold-conversion-2026-12-17,
+    emissions-hbefa51-all-pollutants-2026-12-10) plus the category-average rows of ADR-0209 B8: cold detailed
+    sha256 4197e586, warm detailed a0a57091, cold average 60bda770, warm average 0cebc949. Cordon correction with
+    its defaults (emissions_cordon_cold_start_correction true, cordon activity outside, freight start
+    freight_start, trip types incoming and transit, negative-link bound 1e-6).'
+sampling:
+  rate: 1.0
+  scope: 'Whole archive: 621,447 car and 56,353 truck vehicles with a first departure; 32.13 M emitting
+    vehicle-km.'
+  notes: 'The tool scales by 1 / sample size = 1; nothing is scaled again.'
+pipeline:
+  targets:
+  - braunschweig.emissions.summary
+  notes: 'Not through synpp (see repository.notes); the stage code and its defaults are the pipeline''s.'
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: completed
+  notes: 'MODEL OUTPUT, NOT A VALIDATION: no emission total is compared with an observed or published value,
+    and none is called plausible against a target. The two computation methods are compared with each other
+    only. ADR-0209 D8 (which method) stays an owner decision.'
+source: 'python real_run_driver.py <method> (v2 tables); python cordon_summary_driver.py <method> [OFF]; artifacts
+  in docs/runs/artifacts/emissions-hbefa51-first-run-prod100-cold-2026-12-18/'
+environment: 'run server (64 cores, 94 GB), JDK 25.0.3, CPython 3.10.10 (env eqasim). v2 wall time: StopAndGoFraction
+  events 16,456 s + summary 1,448 s; AverageSpeed events 10,708 s + summary 1,589 s; corrected summary 1,664 s per
+  method (of it 257 s for the correction).'
+validation:
+- metric: the v2 runs finished on both methods; StopAndGoFraction unchanged by the category-average rows
+  reference: 'v1 StopAndGoFraction outputs (same archive, tables without the rows)'
+  result: 'Both methods ran to the end; fallback share 0 (90 fleet types primary, default_car and heavy_truck on
+    the average table by choice, 6.89 M of 32.13 M vehicle-km). The StopAndGoFraction per-vehicle-type and
+    per-link files of v2 are byte-identical to v1. The pre-check refuses the old tables under AverageSpeed in
+    about 90 s, naming heavy_truck (ADR-0209 B8).'
+  artifact: docs/runs/artifacts/emissions-hbefa51-first-run-prod100-cold-2026-12-18/check_category_rows.py
+  notes: 'v1 evidence (driver, the FREEFLOW exception, results) kept on the server in v1_evidence/.'
+- metric: AverageSpeed against StopAndGoFraction (uncorrected totals, whole simulated time)
+  reference: 'none -- the two methods on identical inputs'
+  result: 'AverageSpeed relative to StopAndGoFraction: NOx -9.6 % (11,880 vs 13,140 kg/day), NO2 -11.1 %, CO -6.0 %,
+    HC -2.5 %, CO2_TOTAL -9.1 % (6,943 vs 7,641 t), FC_MJ -9.1 %, PM2.5 exhaust -7.1 %, BC exhaust -6.9 %, PM
+    non-exhaust -18.8 %, PN -4.8 %, NH3 +1.2 %. Heavy-truck share of the StopAndGoFraction total: NOx 31.5 %,
+    CO2 33.8 %.'
+  artifact: docs/runs/artifacts/emissions-hbefa51-first-run-prod100-cold-2026-12-18/compare_methods_v2.json
+  notes: 'AverageSpeed reads its traffic speeds from one arbitrary car sub-segment per cell (spread at most 2.1 %
+    on the threshold speeds; ADR-0209 B8).'
+- metric: cordon cold-start correction (ADR-0209 B9) on both methods
+  reference: 'none -- replay of the contrib; the estimate of 2026-12-18 (vehicle-category average, every start
+    with the 1-2km factor: truck NOx about 384 kg) as an order-of-magnitude cross-check only'
+  result: 'Cordon first departures priced: 53,952 cars after outside, 40,413 trucks incoming/transit; 92,747
+    with a second part; routes found 94,365 of 94,365, 0 not matching their leg; 29 first and 41 second parts
+    after 24:00 (per-vehicle-type file only). Heavy-truck NOx taken out: 381.2 kg (about 9.2 % of the
+    heavy-truck NOx, same for both methods: the cold start does not depend on the method). Totals uncorrected ->
+    corrected, StopAndGoFraction: NOx 13,140 -> 12,730 kg (-3.1 %), NO2 1,702 -> 1,680 kg, CO 53,220 -> 52,020 kg
+    (-2.3 %), HC 7,085 -> 6,844 kg (-3.4 %), CO2_rep 7,122 -> 7,100 t (-0.31 %), PM2.5 exhaust 231.2 -> 215.0 kg
+    (-7.0 %), BC exhaust 89.6 -> 82.9 kg (-7.4 %), PN -1.5 %, FC_MJ -0.31 %; AverageSpeed: NOx 11,880 -> 11,480 kg
+    (-3.4 %), CO 50,010 -> 48,800 kg (-2.4 %), CO2_rep 6,472 -> 6,450 t (-0.34 %), PM2.5 exhaust 214.9 -> 198.6 kg
+    (-7.6 %). Correction off: the three summary files byte-identical (sha256) to the summary of the v2 run.'
+  artifact: docs/runs/artifacts/emissions-hbefa51-first-run-prod100-cold-2026-12-18/cordon_summary_driver.py
+  notes: 'The per-start amounts and the kg per pollutant and group stay in cordon_cold_starts_report.json on the
+    server (they would reveal licensed factors). Guards passed: tables unchanged (sha256), per-link subtraction
+    taken from the written rows equals the before-24:00 subtraction, nothing taken beyond what the tool wrote.
+    ASSUMPTIONS: every cordon vehicle is warm; 78,877 later car departures after outside keep their cold start.
+    Where it acts (measured by the results page #842, climate run
+    climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19): all 323 links whose CO2_rep the correction lowers
+    (22.2 t) lie outside the municipality union (link zone unassigned), so CI14 and CI03 are identical with and
+    without it; the false cold starts inflated whole-network totals only, not the values of any municipality.'
+- metric: negative per-link values
+  reference: 'none -- property of the tool output (negative HBEFA cold-start excess, ADR-0209 B7)'
+  result: 'Tool file (StopAndGoFraction): NOx on 8 links (-0.21 g of 13,032 kg), NO2 on 31 links. Corrected file
+    (commit 129d19bb, cells rounded to the tool''s four decimals): the same NOx 8 and NO2 31 links (7 for NOx under
+    AverageSpeed), no negative link in any other column; 7-9 residues per column rounded to zero and counted.
+    Kept, not clipped (bound 1e-6 of the per-link total).'
+  artifact: none (counts in cordon_cold_starts_report.json on the server)
+  notes: 'Before this branch the climate stage refused any negative value and so lost CI14 for NOx and NO2. The
+    first corrected files (commit 3c8cfd42, kept on the server as stages_cordon_3c8cfd42) held float residues of
+    up to 5e-5 g on 5-7 links of most columns (found by the results page #842); totals are identical.'
+- metric: cordon starts, within-link legs and the cold excess beyond 2 km (sizing for ADR-0209 B5 step 2)
+  reference: 'none -- structure counts of the archive; HBEFA 5.1 trip-length ratios (+10 °C, vehicle-category
+    average) for the sizing'
+  result: 'Real (non-cordon) truck first departures 15,940, of them 10,286 with a leg longer than 20 km (mean
+    51.5 km). Estimated cold excess the contrib cuts off beyond 2 km: trucks about 309 kg NOx/day (about 8 % of
+    the corrected heavy-truck NOx), 12.7 t CO2_rep; cars 73-130 kg NOx (about 0.8-1.4 % of the car NOx), 61-94 t
+    CO2_rep (the range brackets parking 1-12 h, for which HBEFA has no trip-length ratio, by the 0-1 h and the
+    >12 h ratio). Within-link legs: 24,526 (no warm emission; upper bound 3,555 km car, 96 km truck, below
+    0.02 % of the vehicle-km).'
+  artifact: docs/runs/artifacts/emissions-hbefa51-first-run-prod100-cold-2026-12-18/step2_trip_lengths.py
+  notes: 'ASSUMPTIONS of the sizing: vehicle-category average for the fleet, the +10 °C ratio for the average
+    temperature, linear between 4-5 km and >20 km. Not built: reported to the owner (ADR-0209 B9, step 2).'

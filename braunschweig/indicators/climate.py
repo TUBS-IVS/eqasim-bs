@@ -111,6 +111,11 @@ DEFAULT_MAX_RELATIVE_DIFFERENCE = 0.01
 #: types without a vehicle class before the stage stops (see catalogue settings; issue 837).
 KEY_MAX_UNCLASSIFIED_SHARE = "indicators_max_unclassified_vehicle_share"
 DEFAULT_MAX_UNCLASSIFIED_SHARE = 0.0
+#: Negative per-link values allowed per pollutant, as a share of its per-link total. HBEFA's negative
+#: cold-start excess (NOx, NO2; ADR-0209 B7) makes a few links slightly negative in the tool's file;
+#: they are kept (no clipping), counted and reported. Above the bound the stage raises.
+KEY_MAX_NEGATIVE_LINK_SHARE = "indicators_max_negative_link_share"
+DEFAULT_MAX_NEGATIVE_LINK_SHARE = _emission_totals.DEFAULT_MAX_NEGATIVE_LINK_SHARE
 
 _GRAMS_PER_TONNE = 1.0e6
 _GRAMS_PER_KILOGRAM = 1.0e3
@@ -137,12 +142,14 @@ def configure(context):
     context.config(KEY_AIR)
     context.config(KEY_MAX_RELATIVE_DIFFERENCE, DEFAULT_MAX_RELATIVE_DIFFERENCE)
     context.config(KEY_MAX_UNCLASSIFIED_SHARE, DEFAULT_MAX_UNCLASSIFIED_SHARE)
+    context.config(KEY_MAX_NEGATIVE_LINK_SHARE, DEFAULT_MAX_NEGATIVE_LINK_SHARE)
 
 
 def read_settings(context) -> dict:
     settings = {"co2": context.config(KEY_CO2), "energy": context.config(KEY_ENERGY), "air": context.config(KEY_AIR),
                 "max_relative_difference": context.config(KEY_MAX_RELATIVE_DIFFERENCE),
-                "max_unclassified_share": context.config(KEY_MAX_UNCLASSIFIED_SHARE)}
+                "max_unclassified_share": context.config(KEY_MAX_UNCLASSIFIED_SHARE),
+                "max_negative_link_share": context.config(KEY_MAX_NEGATIVE_LINK_SHARE)}
     for key, name in ((KEY_CO2, "co2"), (KEY_ENERGY, "energy")):
         if not isinstance(settings[name], str) or not settings[name]:
             raise ValueError(f"{key} must name a pollutant of the emission output, got {settings[name]!r}")
@@ -370,8 +377,14 @@ def energy_by_technology(grams: dict, lookups, energy: str, summary_total_kg: fl
     return rows, report
 
 
-def read_per_link(path: Path, pollutants: list) -> pd.DataFrame:
-    """The tool's per-link emissions (grams; the energy column in MJ) for the configured pollutants."""
+def read_per_link(path: Path, pollutants: list,
+                  max_negative_share: float = DEFAULT_MAX_NEGATIVE_LINK_SHARE) -> tuple[pd.DataFrame, dict]:
+    """The per-link emissions (grams; the energy column in MJ) for the configured pollutants, and the
+    negative-value counts per pollutant.
+
+    Negative values are allowed up to ``max_negative_share`` of the pollutant's per-link total
+    (``braunschweig.emissions.totals.check_negative_link_values``); above it this raises.
+    """
     if not path.exists():
         raise FileNotFoundError(f"{path} is missing: braunschweig.emissions.events writes it (MATSim "
                                 "AirPollutionAnalysis); re-run the emission chain")
@@ -387,10 +400,12 @@ def read_per_link(path: Path, pollutants: list) -> pd.DataFrame:
             frame[name] = pd.to_numeric(frame[name], errors="raise")
         except (ValueError, TypeError) as error:
             raise ValueError(f"{path}: column {name!r} holds a non-numeric value ({error})") from error
-        negative = int((frame[name] < 0).sum())
-        if negative:
-            raise ValueError(f"{path}: column {name!r} holds {negative} negative values; emissions cannot be negative")
-    return frame[[PER_LINK_ID_COLUMN, *pollutants]].rename(columns={PER_LINK_ID_COLUMN: "link"})
+    negatives = {}
+    for name in pollutants:
+        below = frame.loc[frame[name] < 0, name]
+        negatives[name] = _emission_totals.check_negative_link_values(
+            str(path), name, int(len(below)), float(below.sum()), float(frame[name].sum()), max_negative_share)
+    return frame[[PER_LINK_ID_COLUMN, *pollutants]].rename(columns={PER_LINK_ID_COLUMN: "link"}), negatives
 
 
 def read_zone_areas(path: Path) -> dict:
@@ -492,8 +507,13 @@ def execute(context):
     names = [settings["co2"], settings["energy"], *settings["air"]]
     events_dir = Path(context.path(EVENTS_STAGE))
     # The events stage names its outputs in its result (issue 688, PR 759); never assume the file name here.
-    per_link_path = events_dir / context.stage(EVENTS_STAGE)["files"]["per_link"]
-    per_link = read_per_link(per_link_path, names)
+    # With the cordon cold-start correction on, the summary names corrected copies of the per-link and the
+    # per-vehicle-type file (ADR-0209 B9); those match its totals, the tool's own files do not.
+    emission_files = emissions.get("files", {})
+    summary_dir = Path(context.path(EMISSIONS_STAGE))
+    per_link_path = (summary_dir / emission_files["per_link"] if "per_link" in emission_files
+                     else events_dir / context.stage(EVENTS_STAGE)["files"]["per_link"])
+    per_link, negative_links = read_per_link(per_link_path, names, settings["max_negative_link_share"])
     zone_rows, link_counts, coverage = zone_emission_rows(per_link, link_zones, areas, settings)
     rows.extend(zone_rows)
     residents_scaled = float(computed["residents_scaled"])
@@ -505,7 +525,8 @@ def execute(context):
                    "note": "CI03 = territorial_up_to_24h_kg / residents_scaled (links inside the municipality "
                            "union, up to 24:00, the CI14 study-area sum); the whole-network total of CI01 is "
                            "written beside it for comparison and is not used."}
-    per_vehicle_type_path = events_dir / context.stage(EVENTS_STAGE)["files"]["per_vehicle_type"]
+    per_vehicle_type_path = (summary_dir / emission_files["per_vehicle_type"] if "per_vehicle_type" in emission_files
+                             else events_dir / context.stage(EVENTS_STAGE)["files"]["per_vehicle_type"])
     technology_rows, technology_report = energy_by_technology(
         _emission_totals.read_per_vehicle_type(per_vehicle_type_path), context.stage(INPUTS_STAGE)["lookups"],
         settings["energy"], pollutants[settings["energy"]]["total_kg"])
@@ -547,7 +568,7 @@ def execute(context):
               "settings": settings, "residents_scaled": residents_scaled, "ci03": ci03_report,
               "coverage": coverage_check,
               "per_link": {"file": str(per_link_path), "counts": link_counts,
-                           "pollutants": coverage,
+                           "pollutants": coverage, "negative_values": negative_links,
                            "note": "CI14 and CI03 cover the links inside the municipality union up to 24:00 (the "
                                    "tool's per-link file); CI01/CI05/CI15 cover the whole network and the whole "
                                    "simulated time. Values in kg; for the energy column MJ / 1000, as in the "

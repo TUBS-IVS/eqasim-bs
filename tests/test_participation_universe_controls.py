@@ -1333,6 +1333,7 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
         # by a value mismatch below, not just a missing-kwarg KeyError.
         popsim_stage.KEY_W_ZWECK_10_AS_LEISURE: True,
         popsim_stage.KEY_ESCORT_PASSIVE_FROM_ADULT: True,
+        popsim_stage.KEY_CONSISTENT_IMMOBILE_PARTICIPATION: True,  # issue #848
         popsim_stage.KEY_PASSIVE_PAIR_MAX_GAP_MINUTES: 22.0,
         popsim_stage.KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS: 16,
         # The #658 input-consistency keys, at their legacy values (execute reads all five).
@@ -1430,6 +1431,7 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
     def capturing_build_populationsim_seed(*args, **kwargs):
         captured["w_zweck_10_as_leisure"] = kwargs.get("w_zweck_10_as_leisure")
         captured["escort_passive_from_adult"] = kwargs.get("escort_passive_from_adult")
+        captured["consistent_immobile_participation"] = kwargs.get("consistent_immobile_participation")
         captured["passive_pair_max_gap_minutes"] = kwargs.get("passive_pair_max_gap_minutes")
         captured["passive_pair_adult_min_age_years"] = kwargs.get(
             "passive_pair_adult_min_age_years")
@@ -1456,6 +1458,7 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
 
     assert captured["w_zweck_10_as_leisure"] is True
     assert captured["escort_passive_from_adult"] is True
+    assert captured["consistent_immobile_participation"] is True
     assert captured["passive_pair_max_gap_minutes"] == 22.0
     assert captured["passive_pair_adult_min_age_years"] == 16
     # The sex-resolution key and the dedicated fill stream (4th value of _create_seeded_rngs)

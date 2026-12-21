@@ -47,6 +47,8 @@ inputs:
 - student_level_table
 - srv2023_student_reference
 - education_role_mix
+- own_work_weekday_loss_factors
+- own_work_weekday_loss_factors_apprentices
 features:
 - household_vehicle_sharing
 - mid_passenger_availability

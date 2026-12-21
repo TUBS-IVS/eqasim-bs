@@ -300,6 +300,72 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   stops every run under the lookup the average-table types `default_car` and `heavy_truck` need, the checker
   stays on (ADR-0251), and the optional events stage fixes it to `consistent` (C4a). Drop the rows only
   together with a new decision on lookup behaviour and checker.
+- **B8. Category-average rows and the speed table of `AverageSpeed` (implementing session, 2026-12-18).** The
+  first real run (run manifest `emissions-hbefa51-first-run-prod100-cold-2026-12-18`) stopped three minutes
+  into `AverageSpeed` at the first heavy truck, while `StopAndGoFraction` on the same tables ran through.
+  Read from the bytecode of emissions-2026.0-2026w12: whenever a detailed warm table is loaded (every lookup
+  behaviour but `directlyTryAverageTable`), `EmissionModule.createLookupTables` builds the traffic-speed
+  table of `AverageSpeed` from that table alone, keyed by vehicle category and road type, and
+  `WarmEmissionAnalysisModule.getTrafficSituation` throws when the vehicle's category has no `FREEFLOW`
+  speed there, before any factor lookup and its fallback to the average table. Our detailed tables held
+  passenger cars only. `StopAndGoFraction` reads its speeds from the factor the lookup finds and is not
+  affected. Decision: the converter repeats the average-table rows of every other category (heavy goods
+  vehicle, light commercial vehicle, coach, urban bus; motorcycle warm only) in both detailed tables with
+  technology, size class and concept `average`; their values equal the average table's, so a lookup
+  answered there gives what the average table gives (proven on the real tables: the detailed tables without
+  the new rows are byte-identical to the old ones, all 20,247 new rows equal their average-table row). The
+  pre-check (D7) now replays the speed-table source under `AverageSpeed` and refuses a type whose category
+  lacks a free-flow speed on a drivable road type, so the gap stops the chain in the input stage instead of
+  in Java. Known property kept: the speed table holds one speed per (category, road type, situation), the
+  last row the tool reads; for passenger cars that is one arbitrary sub-segment or technology row. Measured
+  spread of the speeds over all car rows of a cell: median 0.16 %, at most 2.1 % for the heavy, saturated
+  and stop-and-go speeds that set the thresholds, 10.6 % for one free-flow cell (`URB/Local/50`). Side effect
+  (end review 2026-12-19): under `onlyTryDetailedElseAbort` and `tryDetailedThenTechnologyAverageElseAbort` the
+  average types `heavy_truck` and alike, which aborted before, are now answered at level `detailed` with the
+  average-table values; the default behaviour gives the same numbers as before. Reverse by
+  dropping the rows only together with `directlyTryAverageTable` or without `AverageSpeed`.
+- **B9. Correcting the false cold starts at the cordon (owner chose option A, 2026-12-18; method by the
+  implementing session after outside review).** The scenario is cut out of a larger region; a vehicle that
+  enters from outside (car after an `outside` activity, freight truck whose `freight_start` lies on the cordon,
+  `trip_type` incoming or transit) arrives warm, but the contrib gives every first departure of a vehicle the
+  longest parking class. On the first real run these are 53,952 car and 40,413 truck first departures (of
+  621,447 and 56,353). Decision: `braunschweig.emissions.summary` subtracts, after the run, exactly what the
+  tool emitted for them (`braunschweig/emissions/cordon_cold_starts.py`, config key
+  `emissions_cordon_cold_start_correction`, default on; the activity type, the freight start type and the
+  cordon trip types are config keys). Replayed from the bytecode of `ColdEmissionHandler`
+  (emissions-2026.0-2026w12): a first departure has parking 43,200 s, class 13 (">12h"); part 1 is the
+  0-1km factor on the departure link at departure; part 2, the 1-2km factor minus the 0-1km factor, falls on
+  the link being left when the summed length of the links left (departure link first, arrival link never)
+  first exceeds 1,000 m (strictly); each component is looked up on its own in the order of D7; all values are
+  scaled by 1 / sample size. Routes come from `output_experienced_plans.xml.gz` (matched by person, departure
+  time and start link); the time of part 2, which no output holds, is approximated by the share of the leg
+  distance driven, and decides only whether part 2 lies before 24:00 (per-link file and day total) or after
+  (per-vehicle-type file only). The tool's files stay untouched; corrected copies of the per-link and
+  per-vehicle-type files are written by the summary, its totals are the corrected ones, the uncorrected totals
+  stay beside them, and `braunschweig.indicators.climate` reads the corrected copies when the summary names
+  them. Guards: changed cold tables (sha256 against the inputs stage), a cordon vehicle without type, a
+  component without factor, a link or row the tool did not write, more taken than the tool wrote, more than
+  1 % of the cordon departures without a route or with a route that does not match its leg, more than 1 % of
+  the first departures without a preceding activity or (freight) without a trip type, and a subtraction taken
+  from the rows of the written per-link file that does not add up to the before-24:00 subtraction all raise.
+  The events stage's other files (per network mode, per-link per metre, grids) stay uncorrected. ASSUMPTIONS: every cordon first departure is warm (a through truck has
+  driven for long; an in-commuting car from 10-40 km away too); later departures after an `outside` activity
+  (78,877 car departures: the vehicle left the area and came back) keep the parking time the tool computed
+  from the stay outside. Rejected: injecting a short stop before the cordon departure (the 0-1 h class still
+  keeps 25-56 % of the >12 h factor), zero-cold twin vehicle types (doubles every table key), placing part 2
+  on the departure link (outside review: the link is known exactly from the route). Numbers per method: run
+  manifest `emissions-hbefa51-first-run-prod100-cold-2026-12-18`. Reverse by setting the key to false; the
+  summary is then byte-identical to the stage before B9.
+  **Negative per-link values (same session, not asked).** HBEFA 5.1's negative cold-start excess (B7) makes a
+  few links of the tool's per-link file negative (first run: NOx on 8 links, -0.21 g of 13,032 kg; NO2 on 31
+  links); the climate stage refused any negative value and so lost CI14 for NOx and NO2. Now negatives are kept
+  (no clipping, which would change totals and hide the HBEFA behaviour), counted and reported, and raise only
+  above a share of the pollutant's per-link total (`indicators_max_negative_link_share` and, for the corrected
+  copy, `emissions_max_negative_link_share`, default 1e-6). Reverse by setting the bound to 0.
+  **Step 2, the excess beyond 2 km (B5), stays deferred** until the size of the real (non-cordon) truck starts is
+  measured and reported to the owner: HBEFA 5.1 has no 4-5 km class at average temperature (patterns 211-215),
+  scaling negative NOx/NO2 factors by a trip-length ratio is not defensible as it stands, and later departures
+  after `outside` would have to be excluded (outside review, 2026-12-18).
 
 ## Amendment 2026-12-08: optional stage for the emission events (#692)
 
