@@ -362,10 +362,18 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
   (no clipping, which would change totals and hide the HBEFA behaviour), counted and reported, and raise only
   above a share of the pollutant's per-link total (`indicators_max_negative_link_share` and, for the corrected
   copy, `emissions_max_negative_link_share`, default 1e-6). Reverse by setting the bound to 0.
-  **Step 2, the excess beyond 2 km (B5), stays deferred** until the size of the real (non-cordon) truck starts is
-  measured and reported to the owner: HBEFA 5.1 has no 4-5 km class at average temperature (patterns 211-215),
-  scaling negative NOx/NO2 factors by a trip-length ratio is not defensible as it stands, and later departures
-  after `outside` would have to be excluded (outside review, 2026-12-18).
+  **Step 2, the excess beyond 2 km (B5), is not built (owner, 2026-12-21).** Sized on the first run (run
+  manifest `emissions-hbefa51-first-run-prod100-cold-2026-12-18`): trucks about 309 kg NOx/day (about 8 % of
+  the corrected heavy-truck NOx), cars 73-130 kg NOx/day (about 0.8-1.4 %). Reasons: HBEFA 5.1 has no 4-5 km
+  class at average temperature (patterns 211-215), so the excess beyond 2 km rests on an extrapolation with
+  three assumptions (vehicle-category average, the +10 °C ratio, linear between 4-5 km and >20 km); scaling
+  negative NOx/NO2 factors by a trip-length ratio is not defensible as it stands; and later departures after
+  `outside` would have to be excluded (outside review, 2026-12-18). A number that looks more precise than its
+  basis is worse than a named gap. Consequence: the contrib's 2 km cut-off stays a stated limitation of every
+  emission result; truck cold-start NOx is understated, in the order of up to about 8 % of the heavy-truck NOx
+  (estimate, not a bound). Reverse when truck NOx becomes central to a result (e.g. hotspots at logistics
+  sites) or HBEFA offers trip-length classes beyond 2 km: then build it as its own post-run step beside B9,
+  with its own switch.
 
 ## Amendment 2026-12-08: optional stage for the emission events (#692)
 

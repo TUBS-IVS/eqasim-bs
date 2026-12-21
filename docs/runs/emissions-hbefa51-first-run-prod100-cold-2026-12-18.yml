@@ -43,7 +43,10 @@ status:
   execution: completed
   notes: 'MODEL OUTPUT, NOT A VALIDATION: no emission total is compared with an observed or published value,
     and none is called plausible against a target. The two computation methods are compared with each other
-    only. ADR-0209 D8 (which method) stays an owner decision.'
+    only. ADR-0209 D8 (which method) stays an owner decision. LIMITATION: the contrib counts the cold-start
+    excess only over the first 2 km of a real (non-cordon) start; beyond that it is missing, by estimate about
+    309 kg NOx/day for trucks (about 8 % of the corrected heavy-truck NOx, so truck NOx is understated) and
+    73-130 kg NOx/day for cars (about 0.8-1.4 %). Not corrected (owner decision 2026-12-21, ADR-0209 B9, step 2).'
 source: 'python real_run_driver.py <method> (v2 tables); python cordon_summary_driver.py <method> [OFF]; artifacts
   in docs/runs/artifacts/emissions-hbefa51-first-run-prod100-cold-2026-12-18/'
 environment: 'run server (64 cores, 94 GB), JDK 25.0.3, CPython 3.10.10 (env eqasim). v2 wall time: StopAndGoFraction
@@ -109,4 +112,5 @@ validation:
     0.02 % of the vehicle-km).'
   artifact: docs/runs/artifacts/emissions-hbefa51-first-run-prod100-cold-2026-12-18/step2_trip_lengths.py
   notes: 'ASSUMPTIONS of the sizing: vehicle-category average for the fleet, the +10 °C ratio for the average
-    temperature, linear between 4-5 km and >20 km. Not built: reported to the owner (ADR-0209 B9, step 2).'
+    temperature, linear between 4-5 km and >20 km. Not built (owner decision 2026-12-21, ADR-0209 B9, step 2):
+    the extrapolation is too weak a basis; the cut-off stays a stated limitation (see status notes).'
