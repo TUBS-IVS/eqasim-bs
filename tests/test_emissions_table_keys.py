@@ -99,10 +99,25 @@ def test_a_component_missing_in_the_detailed_table_falls_to_the_next_level(tmp_p
     assert exact["warm_length_share_by_level"]["average_table"] == 1.0 and exact["fallback"]
 
 
-def test_average_speed_needs_only_the_free_flow_factor(tmp_path):
+def test_average_speed_needs_a_free_flow_speed_of_every_category_in_the_speed_table(tmp_path):
+    # Regression of the first real run (2026-12-18): under AverageSpeed the tool builds its traffic-speed
+    # table from the detailed warm table alone whenever it loads one, and stopped at the first truck,
+    # whose category had rows only in the average table. StopAndGoFraction passes on the same tables
+    # (test_every_type_gets_the_level_the_tool_would_use).
     report = _report(tmp_path, method="AverageSpeed", hgv_cold=True)
 
-    assert report["traffic_situations_checked"] == ["FREEFLOW"]
+    assert report["traffic_situations_checked"] == ["FREEFLOW"] and report["speed_table"] == "warm_detailed"
+    truck = next(entry for entry in report["types"] if entry["type_id"] == "heavy_truck")
+    assert truck["speed_table_missing_road_types"] == ["URB/Access/30", "URB/Local/50"]
+    assert report["aborting_types"] == ["heavy_truck"]
+    with pytest.raises(ValueError, match=r"heavy_truck.*no free-flow speed"):
+        table_keys.check_precheck(report, max_fallback_type_share=1.0)
+    # A category-average row in the detailed warm table gives the tool the speeds it needs ...
+    assert _report(tmp_path / "rows", method="AverageSpeed", hgv_cold=True, hgv_warm_detailed=True)[
+        "aborting_types"] == []
+    # ... and without a detailed table the speeds come from the average table.
+    direct = _report(tmp_path / "direct", behavior="directlyTryAverageTable", method="AverageSpeed", hgv_cold=True)
+    assert direct["speed_table"] == "warm_average" and direct["aborting_types"] == []
     with pytest.raises(ValueError, match="computation method"):
         _report(tmp_path / "other", method="Average")
 

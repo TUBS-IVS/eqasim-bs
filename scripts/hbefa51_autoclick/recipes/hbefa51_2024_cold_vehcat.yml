@@ -1,0 +1,53 @@
+# Cold-start EF per vehicle category, reference year 2024, Germany.
+# Mirrors the owner's manual export eqasim-data/hbefa51/exports/hbefa51_2024_cold_vehcat.csv (2026-12-17):
+# 26 ambient patterns = average temperature, parking time 0-1h ... >12h, trip distance 0-1 km and 1-2 km
+# (the parking-time x distance grid the MATSim cold-start tables are keyed on).
+name: hbefa51_2024_cold_vehcat
+country: Germany
+checkboxes:
+  "Select vehicle categories:": [pass. car, LCV, HGV, coach, urban bus, motorcycle]
+  "Select emission categories to calculate:": [start em. (excess emissions)]
+combos:
+  "Calculate using a weighted fleet composition?": "True"
+  # Pinned: the form keeps this from a previous recipe; the verified manual export used False.
+  "Include all aggregation columns in results:": "False"
+dialogs:
+  Select pollutants: ALL
+  Years: ["2024"]
+  Ambient condition patterns:
+    - "TØ,0-1h,0-1km"
+    - "TØ,1-2h,0-1km"
+    - "TØ,2-3h,0-1km"
+    - "TØ,3-4h,0-1km"
+    - "TØ,4-5h,0-1km"
+    - "TØ,5-6h,0-1km"
+    - "TØ,6-7h,0-1km"
+    - "TØ,7-8h,0-1km"
+    - "TØ,8-9h,0-1km"
+    - "TØ,9-10h,0-1km"
+    - "TØ,10-11h,0-1km"
+    - "TØ,11-12h,0-1km"
+    - "TØ,>12h,0-1km"
+    - "TØ,0-1h,1-2km"
+    - "TØ,1-2h,1-2km"
+    - "TØ,2-3h,1-2km"
+    - "TØ,3-4h,1-2km"
+    - "TØ,4-5h,1-2km"
+    - "TØ,5-6h,1-2km"
+    - "TØ,6-7h,1-2km"
+    - "TØ,7-8h,1-2km"
+    - "TØ,8-9h,1-2km"
+    - "TØ,9-10h,1-2km"
+    - "TØ,10-11h,1-2km"
+    - "TØ,11-12h,1-2km"
+    - "TØ,>12h,1-2km"
+  Fleet aggregation levels: [vehcat]
+expect_counts:
+  pollutant: 47       # all HBEFA 5.1 pollutants (read back by every export of 2026-12-18)
+expect:
+  country: D
+  emcat: start
+  agg_cols: "False"
+  agglevel_fleet: vehcat
+  wgt: "True"
+  idpatternambientcond: "311,312,313,314,315,316,317,318,319,320,321,322,323,331,332,333,334,335,336,337,338,339,340,341,342,343"

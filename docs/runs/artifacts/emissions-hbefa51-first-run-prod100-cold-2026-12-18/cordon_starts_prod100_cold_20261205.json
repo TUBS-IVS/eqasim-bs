@@ -1,0 +1,94 @@
+{
+  "run_folder": "/home/felix/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output",
+  "classification": "model structure count; no emission value, no reference",
+  "legs_by_mode_all": {
+    "walk": 6258282,
+    "car": 1959444,
+    "pt": 468805,
+    "car_passenger": 401521,
+    "bicycle": 357176,
+    "outside": 161868,
+    "truck": 56353
+  },
+  "network_vehicle_legs": 2015797,
+  "vehicles": 677800,
+  "legs_without_preceding_activity": 0,
+  "freight_first_departures_by_trip_type": {
+    "transit": 31792,
+    "outgoing": 9524,
+    "incoming": 8621,
+    "internal": 6416
+  },
+  "cordon_first_departure_links_top": {
+    "199731": 20991,
+    "430866": 11459,
+    "430865": 9532,
+    "6555": 8314,
+    "638483": 6018,
+    "469845": 4799,
+    "345115": 4143,
+    "404660": 2145,
+    "482145": 1871,
+    "140699": 1768,
+    "184320": 1475,
+    "469846": 1376,
+    "286681": 1047,
+    "110616": 1015,
+    "580318": 916
+  },
+  "by_group_and_class": [
+    {
+      "vehicle_group": "car",
+      "start_class": "first_from_outside",
+      "departures": 53952,
+      "leg_km": 2518992.112
+    },
+    {
+      "vehicle_group": "car",
+      "start_class": "first_inside",
+      "departures": 567495,
+      "leg_km": 8418725.709
+    },
+    {
+      "vehicle_group": "car",
+      "start_class": "later_from_outside",
+      "departures": 78877,
+      "leg_km": 2323041.729
+    },
+    {
+      "vehicle_group": "car",
+      "start_class": "later_other",
+      "departures": 1259120,
+      "leg_km": 15631124.166
+    },
+    {
+      "vehicle_group": "freight_truck",
+      "start_class": "first_freight_cordon",
+      "departures": 40413,
+      "leg_km": 2658834.206
+    },
+    {
+      "vehicle_group": "freight_truck",
+      "start_class": "first_freight_inside",
+      "departures": 15940,
+      "leg_km": 580613.511
+    }
+  ],
+  "within_one_link_legs": [
+    {
+      "vehicle_group": "car",
+      "legs": 24295,
+      "leg_km": 0.0
+    },
+    {
+      "vehicle_group": "freight_truck",
+      "legs": 231,
+      "leg_km": 0.0
+    }
+  ],
+  "network_leg_km_by_group": {
+    "car": 28891883.716,
+    "freight_truck": 3239447.717
+  },
+  "seconds": 88.7
+}

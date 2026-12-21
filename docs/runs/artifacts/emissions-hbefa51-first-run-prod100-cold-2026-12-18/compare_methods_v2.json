@@ -1,0 +1,811 @@
+{
+  "average_table_by_choice_vehicle_km_share": {
+    "AverageSpeed": 0.21442001611282605,
+    "StopAndGoFraction": 0.21442001611282605
+  },
+  "classification": "model output of two computation methods; compared to each other, not to a reference",
+  "emitting_vehicle_km_scaled": {
+    "AverageSpeed": 32133259.33621808,
+    "StopAndGoFraction": 32133259.33621808
+  },
+  "fallback_vehicle_km_share": {
+    "AverageSpeed": 0.0,
+    "StopAndGoFraction": 0.0
+  },
+  "hbefa_tables": {
+    "AverageSpeed": {
+      "cold_average": {
+        "case": "HBEFA 5.1 REF D HB51_v3 2024 D via braunschweig.emissions.hbefa51",
+        "path": "/home/felix/felix_emissions/run_prod100_cold_hbefa51_v2/tables/EFA_ColdStart_vehcat_hbefa51_2024_average.csv",
+        "sha256": "60bda7707af5362be9b2e3096b4f73d2b9fee4589a27b87cfc1583a5e4781aaa"
+      },
+      "cold_detailed": {
+        "case": "HBEFA 5.1 REF D HB51_v3 2024 D via braunschweig.emissions.hbefa51",
+        "path": "/home/felix/felix_emissions/run_prod100_cold_hbefa51_v2/tables/EFA_ColdStart_subsegm_hbefa51_2024_detailed.csv",
+        "sha256": "4197e586255148b585a2cb9b692f01fd9f1ea84637619156b19869c0d34b0fe0"
+      },
+      "warm_average": {
+        "case": "HBEFA 5.1 REF D HB51_v3 2024 D via braunschweig.emissions.hbefa51",
+        "path": "/home/felix/felix_emissions/run_prod100_cold_hbefa51_v2/tables/EFA_HOT_vehcat_hbefa51_2024_average.csv",
+        "sha256": "0cebc9491c780dcdeeeeb585f0c3fb1b7be1c1e58414a24409e5da38da4ce1e9"
+      },
+      "warm_detailed": {
+        "case": "HBEFA 5.1 REF D HB51_v3 2024 D via braunschweig.emissions.hbefa51",
+        "path": "/home/felix/felix_emissions/run_prod100_cold_hbefa51_v2/tables/EFA_HOT_subsegm_hbefa51_2024_detailed.csv",
+        "sha256": "a0a5709164f790360ccbd44580a8de09e7956099313a612af94a7c4eff05603e"
+      }
+    },
+    "StopAndGoFraction": {
+      "cold_average": {
+        "case": "HBEFA 5.1 REF D HB51_v3 2024 D via braunschweig.emissions.hbefa51",
+        "path": "/home/felix/felix_emissions/run_prod100_cold_hbefa51_v2/tables/EFA_ColdStart_vehcat_hbefa51_2024_average.csv",
+        "sha256": "60bda7707af5362be9b2e3096b4f73d2b9fee4589a27b87cfc1583a5e4781aaa"
+      },
+      "cold_detailed": {
+        "case": "HBEFA 5.1 REF D HB51_v3 2024 D via braunschweig.emissions.hbefa51",
+        "path": "/home/felix/felix_emissions/run_prod100_cold_hbefa51_v2/tables/EFA_ColdStart_subsegm_hbefa51_2024_detailed.csv",
+        "sha256": "4197e586255148b585a2cb9b692f01fd9f1ea84637619156b19869c0d34b0fe0"
+      },
+      "warm_average": {
+        "case": "HBEFA 5.1 REF D HB51_v3 2024 D via braunschweig.emissions.hbefa51",
+        "path": "/home/felix/felix_emissions/run_prod100_cold_hbefa51_v2/tables/EFA_HOT_vehcat_hbefa51_2024_average.csv",
+        "sha256": "0cebc9491c780dcdeeeeb585f0c3fb1b7be1c1e58414a24409e5da38da4ce1e9"
+      },
+      "warm_detailed": {
+        "case": "HBEFA 5.1 REF D HB51_v3 2024 D via braunschweig.emissions.hbefa51",
+        "path": "/home/felix/felix_emissions/run_prod100_cold_hbefa51_v2/tables/EFA_HOT_subsegm_hbefa51_2024_detailed.csv",
+        "sha256": "a0a5709164f790360ccbd44580a8de09e7956099313a612af94a7c4eff05603e"
+      }
+    }
+  },
+  "methods": [
+    "StopAndGoFraction",
+    "AverageSpeed"
+  ],
+  "pollutants": {
+    "BC_exhaust": {
+      "after_24h_share": {
+        "AverageSpeed": 0.00626085664738274,
+        "StopAndGoFraction": 0.006310120372054362
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.27832440799047103,
+        "StopAndGoFraction": 0.25638224650744157
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.007660780011435598,
+        "StopAndGoFraction": 0.007157755931075665
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 21.917144721479772,
+        "StopAndGoFraction": 23.792896788078803
+      },
+      "other_total": {
+        "AverageSpeed": 61.434709287765656,
+        "StopAndGoFraction": 65.75214319292174
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.002593943338804035,
+        "StopAndGoFraction": 0.002786677785906157
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.06916280313313994,
+      "total": {
+        "AverageSpeed": 83.35185400924546,
+        "StopAndGoFraction": 89.54503998100054
+      },
+      "unit_total": "kg"
+    },
+    "BC_non_exhaust": {
+      "after_24h_share": {
+        "AverageSpeed": 0.0077963337431268265,
+        "StopAndGoFraction": 0.010103821278467207
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 10.243166376988327,
+        "StopAndGoFraction": 21.836842101761253
+      },
+      "other_total": {
+        "AverageSpeed": 31.744180996121028,
+        "StopAndGoFraction": 32.46178148664276
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.0013066631969631704,
+        "StopAndGoFraction": 0.0016897950817956044
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.22673274940847365,
+      "total": {
+        "AverageSpeed": 41.98734737310936,
+        "StopAndGoFraction": 54.298623588404
+      },
+      "unit_total": "kg"
+    },
+    "Benzene": {
+      "after_24h_share": {
+        "AverageSpeed": 0.0035271423602103447,
+        "StopAndGoFraction": 0.003531985333159904
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.042533565565847344,
+        "StopAndGoFraction": 0.03530081471426865
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.030763091093633444,
+        "StopAndGoFraction": 0.030311436679939182
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 1.9027216954145771,
+        "StopAndGoFraction": 2.292568560825999
+      },
+      "other_total": {
+        "AverageSpeed": 396.92399691819116,
+        "StopAndGoFraction": 402.83834789410236
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.012411648455595031,
+        "StopAndGoFraction": 0.012607837636884122
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.015560890530120813,
+      "total": {
+        "AverageSpeed": 398.82671861360575,
+        "StopAndGoFraction": 405.1309164549284
+      },
+      "unit_total": "kg"
+    },
+    "CH4": {
+      "after_24h_share": {
+        "AverageSpeed": 0.0038125368204985355,
+        "StopAndGoFraction": 0.003821889382567556
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.1540818488633564,
+        "StopAndGoFraction": 0.13246651093083758
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.01674620027413758,
+        "StopAndGoFraction": 0.016286564001900695
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 10.073326958294317,
+        "StopAndGoFraction": 11.717050830677183
+      },
+      "other_total": {
+        "AverageSpeed": 651.5892861168018,
+        "StopAndGoFraction": 669.9783134441907
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.02059120757567602,
+        "StopAndGoFraction": 0.021214634878526446
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.029386661916178395,
+      "total": {
+        "AverageSpeed": 661.662613075096,
+        "StopAndGoFraction": 681.6953642748676
+      },
+      "unit_total": "kg"
+    },
+    "CO": {
+      "after_24h_share": {
+        "AverageSpeed": 0.003979092326639511,
+        "StopAndGoFraction": 0.0038692392821063626
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.13362474616625242,
+        "StopAndGoFraction": 0.12461701969393352
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.016351082428051743,
+        "StopAndGoFraction": 0.015366131249653544
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 1122.7922576014437,
+        "StopAndGoFraction": 1203.951360640108
+      },
+      "other_total": {
+        "AverageSpeed": 48882.71426971111,
+        "StopAndGoFraction": 52016.03951866341
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 1.5561915460891413,
+        "StopAndGoFraction": 1.656227596536345
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.06039994180534625,
+      "total": {
+        "AverageSpeed": 50005.50652731255,
+        "StopAndGoFraction": 53219.99087930354
+      },
+      "unit_total": "kg"
+    },
+    "CO2_TOTAL": {
+      "after_24h_share": {
+        "AverageSpeed": 0.008829671335787381,
+        "StopAndGoFraction": 0.009155186180369812
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.008640102028993403,
+        "StopAndGoFraction": 0.007423252506111189
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.0010391150725175418,
+        "StopAndGoFraction": 0.0009705413381133135
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 2220106.67275493,
+        "StopAndGoFraction": 2584035.522442505
+      },
+      "other_total": {
+        "AverageSpeed": 4723200.447096791,
+        "StopAndGoFraction": 5056918.837316799
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 216.07851999083624,
+        "StopAndGoFraction": 237.78958367746475
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.09130367844908287,
+      "total": {
+        "AverageSpeed": 6943307.119851723,
+        "StopAndGoFraction": 7640954.359759305
+      },
+      "unit_total": "kg"
+    },
+    "CO2_rep": {
+      "after_24h_share": {
+        "AverageSpeed": 0.008924687617119065,
+        "StopAndGoFraction": 0.009045814898687055
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.008640099637893797,
+        "StopAndGoFraction": 0.007423189435461972
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.0010425727107675879,
+        "StopAndGoFraction": 0.0009738045936576686
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 2075185.3859370428,
+        "StopAndGoFraction": 2415378.006648069
+      },
+      "other_total": {
+        "AverageSpeed": 4396573.036315017,
+        "StopAndGoFraction": 4707050.160178238
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 201.4037341975329,
+        "StopAndGoFraction": 221.65283926857882
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.0913550448433908,
+      "total": {
+        "AverageSpeed": 6471758.422252059,
+        "StopAndGoFraction": 7122428.166826306
+      },
+      "unit_total": "kg"
+    },
+    "CO2e": {
+      "after_24h_share": {
+        "AverageSpeed": 0.009157154179609828,
+        "StopAndGoFraction": 0.00942557118143239
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.007768481092729409,
+        "StopAndGoFraction": 0.006763808327264079
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.0011287117302610965,
+        "StopAndGoFraction": 0.0010543872722539843
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 2313614.149103362,
+        "StopAndGoFraction": 2657270.4168349477
+      },
+      "other_total": {
+        "AverageSpeed": 4445278.069021372,
+        "StopAndGoFraction": 4758628.667862183
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 210.33945381652092,
+        "StopAndGoFraction": 230.78577268190514
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.08859436449562084,
+      "total": {
+        "AverageSpeed": 6758892.218124733,
+        "StopAndGoFraction": 7415899.084697132
+      },
+      "unit_total": "kg"
+    },
+    "FC": {
+      "after_24h_share": {
+        "AverageSpeed": 0.008830045318767632,
+        "StopAndGoFraction": 0.008921456467183675
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.008640189871317977,
+        "StopAndGoFraction": 0.007423135249511141
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.0010333356994332776,
+        "StopAndGoFraction": 0.0009650280533009801
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 714207.2494675887,
+        "StopAndGoFraction": 831304.5681443192
+      },
+      "other_total": {
+        "AverageSpeed": 1541712.625261781,
+        "StopAndGoFraction": 1650839.7745543334
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 70.20513702407628,
+        "StopAndGoFraction": 77.24533377480866
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.09114073830344867,
+      "total": {
+        "AverageSpeed": 2255919.874729369,
+        "StopAndGoFraction": 2482144.3426986523
+      },
+      "unit_total": "kg"
+    },
+    "FC_MJ": {
+      "after_24h_share": {
+        "AverageSpeed": 0.008820831673311602,
+        "StopAndGoFraction": 0.009226268161261597
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.008655772480536025,
+        "StopAndGoFraction": 0.007437726363649577
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.0010439586319843399,
+        "StopAndGoFraction": 0.0009749078109061578
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 30492.773018971617,
+        "StopAndGoFraction": 35486.45011233452
+      },
+      "other_total": {
+        "AverageSpeed": 65828.803393067,
+        "StopAndGoFraction": 70491.32929965555
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 2.997566334750005,
+        "StopAndGoFraction": 3.298071269494291
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.09111535506337431,
+      "total": {
+        "AverageSpeed": 96321.57641203862,
+        "StopAndGoFraction": 105977.77941199005
+      },
+      "unit_total": "GJ"
+    },
+    "HC": {
+      "after_24h_share": {
+        "AverageSpeed": 0.003737937958214421,
+        "StopAndGoFraction": 0.003783327533123493
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.06755304080188455,
+        "StopAndGoFraction": 0.056451777839721155
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.027075963747204987,
+        "StopAndGoFraction": 0.02647650336733518
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 124.69747039699745,
+        "StopAndGoFraction": 149.2192740065132
+      },
+      "other_total": {
+        "AverageSpeed": 6782.561434852146,
+        "StopAndGoFraction": 6936.126911298063
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.21495668500281345,
+        "StopAndGoFraction": 0.22049883303678847
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.02513459122502628,
+      "total": {
+        "AverageSpeed": 6907.258905249145,
+        "StopAndGoFraction": 7085.346185304575
+      },
+      "unit_total": "kg"
+    },
+    "N2O": {
+      "after_24h_share": {
+        "AverageSpeed": 0.0177308794215425,
+        "StopAndGoFraction": 0.017625145852693813
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.0,
+        "StopAndGoFraction": 0.0
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.004207555478609239,
+        "StopAndGoFraction": 0.003905174766539601
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 898.6668300234545,
+        "StopAndGoFraction": 911.563520538992
+      },
+      "other_total": {
+        "AverageSpeed": 114.94540631933964,
+        "StopAndGoFraction": 123.84571831300093
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.03154402190382007,
+        "StopAndGoFraction": 0.032222353419497696
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.021051582013471598,
+      "total": {
+        "AverageSpeed": 1013.6122363427941,
+        "StopAndGoFraction": 1035.409238851993
+      },
+      "unit_total": "kg"
+    },
+    "NH3": {
+      "after_24h_share": {
+        "AverageSpeed": 0.012046465460051059,
+        "StopAndGoFraction": 0.011841707750719133
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.0,
+        "StopAndGoFraction": 0.0
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.0005971166965283698,
+        "StopAndGoFraction": 0.000588554454928107
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 478.3071093148771,
+        "StopAndGoFraction": 460.94745253125836
+      },
+      "other_total": {
+        "AverageSpeed": 442.1106716928495,
+        "StopAndGoFraction": 448.542461229726
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.028643772839137546,
+        "StopAndGoFraction": 0.028303693199770708
+      },
+      "relative_difference_averagespeed_vs_stopandgo": 0.01201538035925269,
+      "total": {
+        "AverageSpeed": 920.4177810077265,
+        "StopAndGoFraction": 909.4899137609843
+      },
+      "unit_total": "kg"
+    },
+    "NMHC": {
+      "after_24h_share": {
+        "AverageSpeed": 0.003730024328422621,
+        "StopAndGoFraction": 0.003780774989738278
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.05994877054845587,
+        "StopAndGoFraction": 0.04997429346754849
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.028173793208320773,
+        "StopAndGoFraction": 0.027566014202680136
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 114.62414492536338,
+        "StopAndGoFraction": 137.50222537724753
+      },
+      "other_total": {
+        "AverageSpeed": 6130.972080942632,
+        "StopAndGoFraction": 6266.148537269188
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.1943654753636662,
+        "StopAndGoFraction": 0.19928419634135094
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.024681942010391696,
+      "total": {
+        "AverageSpeed": 6245.596225867992,
+        "StopAndGoFraction": 6403.650762646432
+      },
+      "unit_total": "kg"
+    },
+    "NO2": {
+      "after_24h_share": {
+        "AverageSpeed": 0.008020762062628028,
+        "StopAndGoFraction": 0.008560378209626074
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.04445132111759405,
+        "StopAndGoFraction": 0.034747679919156844
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.004413638237931026,
+        "StopAndGoFraction": 0.004145168507496642
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 426.61415027119494,
+        "StopAndGoFraction": 545.7504682653517
+      },
+      "other_total": {
+        "AverageSpeed": 1086.0787999563954,
+        "StopAndGoFraction": 1156.4207612367302
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.0470756151562441,
+        "StopAndGoFraction": 0.052972255683491426
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.1113156396903253,
+      "total": {
+        "AverageSpeed": 1512.6929502275902,
+        "StopAndGoFraction": 1702.171229502082
+      },
+      "unit_total": "kg"
+    },
+    "NOx": {
+      "after_24h_share": {
+        "AverageSpeed": 0.0075838015708371564,
+        "StopAndGoFraction": 0.008031906509416542
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.11341240364344175,
+        "StopAndGoFraction": 0.0929020572345257
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.002955742227830241,
+        "StopAndGoFraction": 0.0027887672097834876
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 3389.558533962137,
+        "StopAndGoFraction": 4137.884478234388
+      },
+      "other_total": {
+        "AverageSpeed": 8491.515171468342,
+        "StopAndGoFraction": 8999.937277847845
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.36974380908939,
+        "StopAndGoFraction": 0.40885431566770175
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.09565878377592817,
+      "total": {
+        "AverageSpeed": 11881.073705430475,
+        "StopAndGoFraction": 13137.82175608223
+      },
+      "unit_total": "kg"
+    },
+    "PM": {
+      "after_24h_share": {
+        "AverageSpeed": 0.005940551653452086,
+        "StopAndGoFraction": 0.006049258994968221
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.257142728632662,
+        "StopAndGoFraction": 0.23107650757173442
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.016321793627913684,
+        "StopAndGoFraction": 0.015325662713965255
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 50.34115961687225,
+        "StopAndGoFraction": 56.01981474640538
+      },
+      "other_total": {
+        "AverageSpeed": 164.52526548000841,
+        "StopAndGoFraction": 175.21900878683897
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.0066867298722697605,
+        "StopAndGoFraction": 0.007196245519750626
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.07080298276128333,
+      "total": {
+        "AverageSpeed": 214.86642509688062,
+        "StopAndGoFraction": 231.23882353324436
+      },
+      "unit_total": "kg"
+    },
+    "PM2_5": {
+      "after_24h_share": {
+        "AverageSpeed": 0.005940551653452086,
+        "StopAndGoFraction": 0.006049258994968221
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.257142728632662,
+        "StopAndGoFraction": 0.23107650757173442
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.016321793627913684,
+        "StopAndGoFraction": 0.015325662713965255
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 50.34115961687225,
+        "StopAndGoFraction": 56.01981474640538
+      },
+      "other_total": {
+        "AverageSpeed": 164.52526548000841,
+        "StopAndGoFraction": 175.21900878683897
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.0066867298722697605,
+        "StopAndGoFraction": 0.007196245519750626
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.07080298276128333,
+      "total": {
+        "AverageSpeed": 214.86642509688062,
+        "StopAndGoFraction": 231.23882353324436
+      },
+      "unit_total": "kg"
+    },
+    "PM2_5_non_exhaust": {
+      "after_24h_share": {
+        "AverageSpeed": 0.0077248836491145,
+        "StopAndGoFraction": 0.01015907130363769
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 102.43166377221166,
+        "StopAndGoFraction": 218.36842102212157
+      },
+      "other_total": {
+        "AverageSpeed": 317.44180995971703,
+        "StopAndGoFraction": 324.61781486515105
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.013066631969657691,
+        "StopAndGoFraction": 0.016897950818056645
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.22673274941153929,
+      "total": {
+        "AverageSpeed": 419.8734737319287,
+        "StopAndGoFraction": 542.9862358872726
+      },
+      "unit_total": "kg"
+    },
+    "PM_non_exhaust": {
+      "after_24h_share": {
+        "AverageSpeed": 0.00821208179043198,
+        "StopAndGoFraction": 0.01012335133304021
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 387.3640488776657,
+        "StopAndGoFraction": 697.5309927970712
+      },
+      "other_total": {
+        "AverageSpeed": 1036.2165111162735,
+        "StopAndGoFraction": 1055.3944877026656
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.044302401605099274,
+        "StopAndGoFraction": 0.054551748459701926
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.18788301280891065,
+      "total": {
+        "AverageSpeed": 1423.5805599939392,
+        "StopAndGoFraction": 1752.9254804997372
+      },
+      "unit_total": "kg"
+    },
+    "PN": {
+      "after_24h_share": {
+        "AverageSpeed": 0.005335694043855255,
+        "StopAndGoFraction": 0.005563452729190788
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": 0.011426187686666568,
+        "StopAndGoFraction": 0.010157938990584973
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": 0.012754663862211323,
+        "StopAndGoFraction": 0.012249418557728506
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 1.38738447228935e+16,
+        "StopAndGoFraction": 1.5606035228837356e+16
+      },
+      "other_total": {
+        "AverageSpeed": 1.1229937698466554e+17,
+        "StopAndGoFraction": 1.169313301382338e+17
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 3926561584910.452,
+        "StopAndGoFraction": 4124616304256.6147
+      },
+      "relative_difference_averagespeed_vs_stopandgo": -0.048017731768593724,
+      "total": {
+        "AverageSpeed": 1.2617322170755906e+17,
+        "StopAndGoFraction": 1.3253736536707118e+17
+      },
+      "unit_total": "thousand particles"
+    },
+    "Pb": {
+      "after_24h_share": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 0.0,
+        "StopAndGoFraction": 0.0
+      },
+      "other_total": {
+        "AverageSpeed": 0.0,
+        "StopAndGoFraction": 0.0
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.0,
+        "StopAndGoFraction": 0.0
+      },
+      "relative_difference_averagespeed_vs_stopandgo": null,
+      "total": {
+        "AverageSpeed": 0.0,
+        "StopAndGoFraction": 0.0
+      },
+      "unit_total": "kg"
+    },
+    "SO2": {
+      "after_24h_share": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "cordon_cold_share_of_heavy_truck_total": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "cordon_cold_share_of_other_total": {
+        "AverageSpeed": null,
+        "StopAndGoFraction": null
+      },
+      "heavy_truck_total": {
+        "AverageSpeed": 0.0,
+        "StopAndGoFraction": 0.0
+      },
+      "other_total": {
+        "AverageSpeed": 0.0,
+        "StopAndGoFraction": 0.0
+      },
+      "per_vehicle_km": {
+        "AverageSpeed": 0.0,
+        "StopAndGoFraction": 0.0
+      },
+      "relative_difference_averagespeed_vs_stopandgo": null,
+      "total": {
+        "AverageSpeed": 0.0,
+        "StopAndGoFraction": 0.0
+      },
+      "unit_total": "kg"
+    }
+  },
+  "types_driving_without_emissions": {
+    "AverageSpeed": [],
+    "StopAndGoFraction": []
+  },
+  "unknown_vehicle_km_sample": {
+    "AverageSpeed": 0.0,
+    "StopAndGoFraction": 0.0
+  }
+}
