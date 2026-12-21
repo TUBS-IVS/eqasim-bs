@@ -1,0 +1,80 @@
+id: indicators-us07-network-prod100-cold-20261205-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: 427699ea
+  branch: wip/i834-us07-network
+  notes: 'Code = tree df3be1af of commit 427699ea (branch wip/i834-us07-network, merged into
+    chore/i832-indicator-tiers), applied as a binary diff onto a clone of main 83a6dd0a at
+    felix:~/felix_emissions/r2-walk/repo; the tree hash on the server equals the commit tree. The stage was
+    called through a copy of the driver of run indicators-prod100-cold-20261205-2026-12-10 with two added
+    settings (indicators_pt_walk_network_enabled true, indicators_pt_walk_network_osm_path); driver at
+    felix:~/felix_emissions/r2-walk/prod100/driver.py (sha256
+    386744afc9a51e204d03fb5143f4dcdf84b78e9b3c7a40c5411c4c9e4a82f884). The archive was only read.'
+configuration:
+  notes: 'All indicators_* settings at the defaults of braunschweig/indicators/compute.py (DEFAULTS) on that
+    tree except the walk-network switch: access 500 m (bus, tram, other) / 1000 m (rail), detour factor 1.3,
+    walk-network snap bound 100 m, far-snap share bound 0.05. Walk network: OSM extract
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/data/osm/germany-latest.zgb_ring.osm.pbf (sha256
+    8ab89fd03e2b486fb4469eab09821b92f649b22dbb2f584132557a43220f4fd9, 396,229,910 bytes, replication
+    timestamp 2026-06-07T20:21:20Z), pyrosm network_type walking. Archive
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output
+    (ARCHIVE_INFO created 2026-12-08T03:36:16Z; sample size 1.0). Zone inputs: the pickled results
+    data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p (sha256 c2751ad1...) and
+    braunschweig.data.bbsr.regiostar__6fdfd12307fe21a713de1a709c54e930.p (sha256 f393d174...) under
+    felix:~/own419_e_absence_20261217/upstream/ (read only; same stage hashes as the run cache named in run
+    indicators-prod100-cold-20261205-2026-12-10, whose copies no longer exist on the server).'
+sampling:
+  rate: 1.0
+  scope: 'Whole archive: 1,043,366 residents; 6,988 non-rail and 262 rail stops of the schedule.'
+  notes: 'One simulation seed; no seed variance. The walk network does not depend on the seed.'
+pipeline:
+  targets:
+  - braunschweig.indicators.compute
+  notes: 'Run outside synpp by the driver named above, with the US07 walk-network qualifier switched on
+    (off by default). No climate stage, no HBEFA tables.'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'Two runs on 2026-12-18 (stage_run1/ and stage/), identical long tables. Second run: 13 min 21 s
+    wall clock, of which about 5.8 min reading the OSM extract and 4.4 s snapping and shortest paths; peak
+    resident memory 25.65 GB (GNU time).'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10, pyrosm 0.6.2, scipy 1.10.1).'
+validation:
+- metric: OFF-path equality on real data
+  reference: 'Run indicators-prod100-cold-20261205-2026-12-10 (same archive, switch absent).'
+  result: 'Every row of indicators_long.csv.gz other than US07 qualifier network equals that run row for row.'
+  artifact: 'felix:~/felix_emissions/r2-walk/prod100/stage/indicators_long.csv.gz (sha256
+    a113bd9b67bc3e7cf1d3624eac23eb89ff0ad3a95fef83381be00c27ebf4c451)'
+  notes: 'An implementation check, not a validation of any value.'
+- metric: walk network and snapping (fallback counts)
+  reference: none (internal consistency; bounds set a priori in the stage settings)
+  result: 'Walk graph 1,677,673 nodes, 1,817,330 edges, 796 components, the largest holding 99.58 % of the
+    nodes; 6 OSM edges without end node or length. Homes snapped to the nearest walk node: p50 20.2 m, p95
+    48.2 m, max 366 m; 1,958 homes (0.19 %) farther than 100 m (bound 5 %); 1,445 homes on a component
+    other than the largest. Stops: 1,893 of 6,988 non-rail and 216 of 262 rail stops lie farther than their
+    access distance from every home and are left out of the search; snap p95 22 m (non-rail), max 37 m
+    (rail).'
+  artifact: 'felix:~/felix_emissions/r2-walk/prod100/stage/indicators_report.json (sha256
+    9100aa465198fcd0c587d02ccfb4efbcfb73312a58a1f48a00fbea60196243d1), block walk_network'
+  notes: 'Not a validation.'
+- metric: US07 by qualifier (model output, compared to nothing)
+  reference: none
+  result: 'Study area: straight line 97.54 %, detour factor 1.3 92.76 %, walk network 88.16 % of residents
+    within 500 m of a bus/tram/other stop or 1000 m of a rail stop; 97,880 residents have straight-line but
+    no network access. Districts (kreis): network 81.4 % (03151) to 92.0 % (03103), detour 87.4 % to 95.8 %,
+    straight line 94.9 % to 99.3 %; the network value lies below the detour value in all eight districts.
+    Municipalities without the low-sample flag: network 29.7 % to 100 %, straight line 53.1 % to 100 %;
+    largest gap 03151010 (straight line 85.7 %, network 50.8 %). Municipality 03154503 shows 0 % in all
+    three qualifiers.'
+  artifact: 'felix:~/felix_emissions/r2-walk/prod100/stage/indicators_report.json, block
+    walk_network.us07_comparison'
+  notes: 'The synthetic population of this archive is not accepted as the status quo (run
+    indicators-prod100-cold-20261205-2026-12-10); home locations are synthetic, so every share is model
+    output. The detour factor is an ASSUMPTION and does not bound the network value on this archive.'
+source: 'python driver.py --code ~/felix_emissions/r2-walk/repo --output-path
+  ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim --municipalities
+  ~/own419_e_absence_20261217/upstream/data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p
+  --regiostar ~/own419_e_absence_20261217/upstream/braunschweig.data.bbsr.regiostar__6fdfd12307fe21a713de1a709c54e930.p
+  --stage-dir ~/felix_emissions/r2-walk/prod100/stage --osm
+  ~/prod100_cold_20261205/eqasim-bs/eqasim-data/data/osm/germany-latest.zgb_ring.osm.pbf'

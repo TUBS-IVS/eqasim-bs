@@ -189,6 +189,28 @@ def test_emit_quality(tmp_path, record):
     assert {"check", "value", "threshold", "status"}.issubset(df.columns)
 
 
+def test_distance_emd_carries_no_verdict_for_new_and_old_run_records(tmp_path, record):
+    """No committed source gives a threshold for the EMD vs MiD P13: neither a new record (without tolerance/ok)
+    nor an old one (still carrying them) may show an OK/FAIL or a threshold for it."""
+    import copy
+    from braunschweig.analysis.simwrapper import export as ex
+    import pandas as pd
+    new = copy.deepcopy(record)
+    for key in ("tolerance", "ok"):
+        new["comparisons"]["distance_distribution"].pop(key, None)
+    for name, rec in (("new", new), ("old", record)):
+        out = tmp_path / name
+        out.mkdir()
+        ex.emit_quality(rec, out)
+        row = pd.read_csv(out / "quality_checks.csv", keep_default_na=False).set_index("check").loc[
+            "Commute distance EMD vs MiD P13"]
+        assert row["status"] == "" and "None" not in row["threshold"] and "<=" not in row["threshold"]
+        board = ex.emit_distances(rec, out)
+        titles = [card["title"] for row_ in board["layout"].values() for card in row_]
+        emd_title = next(t for t in titles if "EMD" in t)
+        assert "OK" not in emd_title and "FAIL" not in emd_title and "None" not in emd_title
+
+
 def test_emit_od_table(tmp_path, record):
     from braunschweig.analysis.simwrapper import export as ex
     import pandas as pd

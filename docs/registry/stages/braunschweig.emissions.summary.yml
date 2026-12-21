@@ -6,25 +6,46 @@ description: >-
   braunschweig.emissions.inputs and writes into its own stage directory: emissions_by_pollutant.csv (total
   over the whole simulated time, the part before 24:00, the after-24:00 share, value per vehicle-km, and the
   columns unit_total and unit_per_vehicle_km), emissions_by_vehicle_group.csv (total per pollutant and
-  vehicle group with unit_total and the group's vehicle-km) and
-  emissions_summary_report.json (both tables plus archive, sha256 and Case of each HBEFA table, settings,
+  vehicle group with unit_total and the group's vehicle-km), emissions_by_vehicle_class.csv (issue 837: total
+  per pollutant and vehicle class car, heavy_truck and unclassified, with the class's own scaled whole-network
+  vehicle-km and the value per vehicle-km over them; the classes add up to the total),
+  emissions_vehicle_km_by_type.csv (issue 837: whole-network vehicle-km per vehicle type, sample and scaled,
+  with its group, HBEFA category and class) and
+  emissions_summary_report.json (the tables plus archive, sha256 and Case of each HBEFA table, settings,
   sample size, fallback share by vehicle-km, excluded types). Totals come from the tool's per-vehicle-type
   file, which has no cut at 24:00; nothing is scaled again. Vehicle-km per vehicle type are measured from
   the events (full link length per entered-link event). Vehicle groups: primary (fleet type answered by
   the detailed table), fallback (fleet type answered below it), average_table_by_choice (default_car,
-  heavy_truck), excluded (public transport, car passengers), unknown. Logs primary against fallback
+  heavy_truck), excluded (public transport, car passengers), unknown. Vehicle classes, beside the groups:
+  the HBEFA vehicle category the chain gave each emitting type (PASSENGER_CAR -> car, HEAVY_GOODS_VEHICLE ->
+  heavy_truck, totals.VEHICLE_CLASS_BY_HBEFA_CATEGORY); an emitting type of another category is counted as
+  unclassified, logged as a warning with its vehicle-km and emissions, and listed in the report, never
+  dropped; the vehicle-km by class are logged as a rate of the emitting vehicle-km. Logs primary against fallback
   vehicle-km as a rate and warns above zero. Raises on a positive emission of an excluded type or of a type
   the pre-check did not see. All values are model output computed with the configured tables; the stage
   compares them to nothing. Units: the columns keep their names total_kg, before_24h_kg and
   gram_per_vehicle_km, but hold kg and g per vehicle-km only for mass pollutants; FC_MJ is in GJ and MJ per
   vehicle-km, PN in thousand particles and particles per vehicle-km, as unit_total and unit_per_vehicle_km
-  state per row (totals.COMPONENT_BASE_UNITS, ADR-0209 B6).
+  state per row (totals.COMPONENT_BASE_UNITS, ADR-0209 B6). Cordon cold-start correction (ADR-0209 B9,
+  emissions_cordon_cold_start_correction, default true): reads output_legs, output_activities, output_persons
+  and output_experienced_plans of the archive (read-only), the view's vehicles and network and the two cold
+  HBEFA tables (sha256 checked against the inputs stage), prices the class-13 cold start of every vehicle whose
+  first departure follows emissions_cordon_activity_type ("outside") or emissions_freight_start_activity_type
+  ("freight_start") with a trip_type in emissions_freight_cordon_trip_types (incoming, transit), and writes
+  emissions_per_link_cordon_corrected.csv, emissions_per_vehicle_type_cordon_corrected.csv and
+  cordon_cold_starts_report.json; the totals of both tables become the corrected ones, emissions_by_pollutant.csv
+  gains total_kg_uncorrected and before_24h_kg_uncorrected, and the result names the corrected copies under
+  files.per_link and files.per_vehicle_type. Negative values of the corrected per-link file are allowed up to
+  emissions_max_negative_link_share (1e-6) of the pollutant's per-link total. Off: every output byte-identical
+  to the stage without the correction.
 lineage:
   type: braunschweig_new
   upstream: null
   notes: null
 code:
 - braunschweig/emissions/summary.py
+- braunschweig/emissions/cordon_cold_starts.py
+- braunschweig/emissions/table_keys.py
 - braunschweig/emissions/totals.py
 - braunschweig/emissions/vehicle_km.py
 pipelines:
@@ -39,6 +60,6 @@ decisions:
 - ADR-0209
 notes: >-
   Not in any run list (see braunschweig.data.hbefa); it is the stage to request, the other three follow
-  as dependencies. No config key of its own. Writes nothing to <output_path>. The fallback is bounded
+  as dependencies. Config keys of its own: the five cordon-correction keys above. Writes nothing to <output_path>. The fallback is bounded
   before the Java run, by vehicle types, in braunschweig.emissions.inputs; here it is reported by
   vehicle-km.
