@@ -74,7 +74,8 @@ decisions:
 - ADR-0273
 notes: 'Climate stage on the cordon-corrected final emission output: the input of the results page build of this
   branch from commit f0bbca98 on. Supersedes run climate-stopandgo-v2-prod100-cold-20261205-2026-12-19 as the
-  page''s input.'
+  page''s input. Itself superseded as the page''s input by run
+  climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21 (same inputs, NOx added).'
 source: 'python climate_driver_v2.py --code repo --compute-stage indicators_mb18/stage --emissions-stages
   ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages --summary-report
   <C>/emissions_summary_report.json --events-dir <C> --per-link emissions_per_link_cordon_corrected.csv
