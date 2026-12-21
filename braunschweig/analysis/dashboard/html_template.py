@@ -224,10 +224,9 @@ function fmt(n, dp=0) { if (n === null || n === undefined || Number.isNaN(n)) re
 function fmtPct(n, dp=1) { if (n===null||n===undefined||Number.isNaN(n)) return '—'; return Number(n).toFixed(dp) + '%'; }
 function deltaPill(diff, unit='') {
   if (diff === null || diff === undefined || Number.isNaN(diff)) return '';
-  const abs = Math.abs(diff);
-  const cls = abs < 1 ? 'flat' : abs < 5 ? 'warn' : (diff > 0 ? 'bad' : 'good');
+  // neutral on purpose: no committed source gives a band for this deviation, so it gets no good/warn/bad colour
   const sign = diff > 0 ? '+' : '';
-  return `<span class="kpi-delta ${cls}">${sign}${diff.toFixed(1)}${unit}</span>`;
+  return `<span class="kpi-delta flat">${sign}${diff.toFixed(1)}${unit}</span>`;
 }
 // Runs whose loop-trip correction was refused (matsim.loop_trips.caveat, written by run_metrics.metrics_matsim when the
 // loop table does not line up with the simulated trips): their km metrics and the MiD distance comparison count the
