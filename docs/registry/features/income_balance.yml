@@ -1,0 +1,62 @@
+feature: income_balance
+title: District household income balance after placement
+area: attributes
+description: >-
+  Refine the L2 assignment of complete MiD households under fixed grid and
+  district counts, district mean income and SrV household bands. Use the
+  SrV region total for Wolfsburg under ADR-0269. Fit the finer upper mix
+  against comparable MiD settlement types.
+stages:
+- data.census.filtered
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - braunschweig.population.popsim.income_balance
+introduced:
+  issue: '#108'
+  pr: null
+  adr: ADR-0274
+detail_doc: docs/features/regional-control-targets.md
+code_paths:
+- braunschweig/popsim/income_balance.py
+- braunschweig/popsim/income_selection.py
+- braunschweig/popsim/stage/__init__.py
+evidence:
+  tests:
+  - tests/test_income_balance.py
+  - tests/test_placement_income_stage.py
+  - tests/test_popsim_stage_validate_token.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_placement_income_stage.py::test_balance_off_preserves_assignment_and_diagnostics_bytes
+    note: The stage returns identical serialized L2 assignments and diagnostics without consuming random draws.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[income_balance] SrV district references'
+    note: >-
+      The only regional substitute is Wolfsburg. Log the number of local and
+      region references and record the source per district. Missing district
+      observations elsewhere, incomplete donors or failed margin checks raise.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/srv/srv2023_income5_by_kreis.csv
+    note: >-
+      Seven surveyed districts and one region total. Fine bands rely on
+      restricted MiD data. District means inherit the INKAR placement factors.
+validation:
+  state: measured_vs_reference
+  runs:
+  - income-balance-100pct-2026-12-21
+  metric: District income shares and means, maximum count change by control and spatial unit
+  note: In-sample calibration on the December 15 catalogue, one seed.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Downstream travel behaviour has not been evaluated.
+  source: ADR-0274

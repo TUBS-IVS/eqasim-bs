@@ -12,6 +12,8 @@ lineage:
 code:
 - braunschweig/ipf/attributed.py
 - braunschweig/popsim/stage/
+- braunschweig/popsim/income_balance.py
+- braunschweig/popsim/income_selection.py
 - braunschweig/popsim/ownership_grid.py
 - braunschweig/popsim/employment_grid.py
 - braunschweig/popsim/zensus_employment_age.py
@@ -65,6 +67,7 @@ features:
 - escort_passive_from_adult
 - participation_universe_controls
 - placement_income_l2
+- income_balance
 - popsim_data_dictionary
 - popsim_method
 - purpose_main_fold_code_10
@@ -74,6 +77,7 @@ features:
 - overnight_open_day_end
 - shift_days
 decisions:
+- ADR-0274
 - ADR-0252
 - ADR-0121
 - ADR-0228
@@ -288,5 +292,7 @@ notes: >-
   household_composition.csv (braunschweig.analysis.popsim_batch_diagnostics.composition) reads the result.
   The income placement builds its donor signatures from the same enforced controls, 1 km ownership
   grid included (_placement_income_catalog; effect on results: ADR-0204 Consequences).
+  With income_balance, whole-household multiplicities are then fitted per district.
+  The stage freezes border slots and checks every active margin before expanding persons.
   Decision and current state: ADR-0204 (feature minor_child_family_controls); evidence: the
   pre-registered run record popsim-ladder-inputs-b-2026-11-19.

@@ -1,0 +1,75 @@
+# ADR-0274 · 2026-12-21 · Fit district income distributions with whole MiD households after placement
+
+- **Status** Accepted for the common MiD seed with economic status controls. Related issue #108.
+- **Amends** [ADR-0069](ADR-0069-placement-income-l2-of-108-donor-keeps-its-own-mid-income.md).
+  The own-bracket draw stays. The new refinement can change donor multiplicities.
+
+## Context
+
+The [December 15 treatment](../runs/popsim-school-age-100pct-2026-12-15.yml)
+left 96.3% of slots without freedom to permute donors within their exact
+signatures. The district income means still differed from their placement
+targets. Fitting the means alone can also move the upper income share away
+from the household survey. Fitting only broad bands can pile up households
+just inside a threshold, as happened in Braunschweig.
+
+## Decision
+
+After placement and before expanding households, reselect complete donors.
+Keep household size and **every** rendered grid contribution per slot. Freeze
+households whose home district differs from the solver district. This leaves
+one independent problem per district. Preserve the integer sums of all
+rendered district controls. Reuse the pre-existing district targets and the
+expected income of each donor's own MiD bracket. The tolerance on the mean
+applies before the seeded within-bracket draw.
+
+1. Fit the mean with the controls above. Preserve this solution's two lowest
+   bracket counts (under EUR 900) and open bracket count (EUR 7000 and over).
+   This prevents trading a threshold effect for extra households at either end.
+2. Use the [SrV 2023 household table](../../eqasim-data/data/braunschweig/srv/srv2023_income5_by_kreis.csv).
+   Set the count from EUR 5600 to the nearest whole household. In surveyed
+   districts cap the under-EUR-1500 target at the number of very-low-status
+   places left after profiles forced to earn at least EUR 1500. This bound
+   requires every donor under EUR 1500 to have status 1. Check that premise.
+   Divide the remaining count discrepancy equally among the three middle
+   bands before largest-remainder rounding. These are adjusted model targets.
+3. **Wolfsburg** uses the published SrV region total under
+   [ADR-0269](ADR-0269-wolfsburg-substitute-rules-follow-one-decision-order.md),
+   rule 3. No own SrV row or supporting income transfer backtest exists.
+   Keep the city's own income mean and the regional upper share. Treat the
+   four lower regional shares as soft goals. A trial imposing all five adjusted
+   counts failed to find a fit, which does not establish mathematical infeasibility.
+   The choice of hard and soft margins is a decision here, separate from the
+   source order of ADR-0269.
+4. Between EUR 5600 and 7000 use the conditional distribution of H_GEW-weighted
+   MiD households of each RegioStaR 7 type, mixed by the district's household
+   shares of those types. ASSUMPTION: this conditional distribution transfers
+   to homes of the same type. The penalty weight relative to entropy is 4
+   for the surveyed districts. Use 16 in Wolfsburg for both the regional
+   proxy and the finer mix. These modelling choices were assessed on the
+   same replay. The stronger Wolfsburg weight brings the average error
+   across its five shares below that of the archived assignment while
+   respecting the copy limits. For the seven surveyed districts,
+   hold the count from EUR 3600 to below 4000 at its five-band fit to avoid
+   increasing the peak there. Check the fine-band distance and preserve at
+   least the preceding fit's district donor diversity and its maximum copy
+   limit. For Wolfsburg the preceding fit is the mean-only solution.
+
+Solve for continuous household weights, round inside each profile and repair
+the residual with integer switches. A missing switch for a rare control can
+require targeted candidates. A restricted search can fail even if another
+feasible allocation exists. Reject any failure to meet protected margins.
+Never relax a control to improve income. Switching off
+`braunschweig.population.popsim.income_balance` retains L2 unchanged.
+
+## Consequences and evidence
+
+The [100% replay](../runs/income-balance-100pct-2026-12-21.yml) compares the
+refinement against the archived L2 assignments, using the same seeds and
+solver geography. The check concerns the margins actually fitted. Donor IDs,
+household IDs, fine spatial distributions of district-only attributes, joint
+distributions, imputed attributes and downstream diaries can change. L2's
+lambda and free-slot diagnostics describe the preceding permutation only.
+The stage records the subsequent fit under `income_balance` and reports the
+final expected district means in `placement_income_diag.csv`. The SrV and
+MiD comparisons use calibration inputs and cannot validate travel behaviour.

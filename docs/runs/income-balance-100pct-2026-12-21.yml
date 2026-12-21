@@ -1,0 +1,113 @@
+id: income-balance-100pct-2026-12-21
+date: '2026-12-21'
+repository:
+  commit: 033c83a2baf47adb58ac534450df37d92754b6b0
+  branch: codex/bs-income-spread
+  notes: >-
+    Executable files checked against this commit, based on cfbf888ad.
+    Upstream inputs are from the school-age treatment, not a new solve on this revision.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: >-
+    Reuse the on arm of popsim-school-age-100pct-2026-12-15. Seed 1234.
+    The archived L2 assignments, geography, 137 control definitions and mean
+    targets are fixed inputs. The refinement reads the new base settings,
+    strength 4 for surveyed districts, 16 for Wolfsburg and monthly
+    expected-mean tolerance EUR 0.008 per household.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one seed
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  notes: >-
+    Replay from L2 placement through donor selection, person expansion and
+    within-bracket draw. No re-estimation of targets or PopulationSim batch
+    runs, no trip generation, no vehicle assignment and no MATSim simulation.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: The replay includes household size and component checks on the expanded people.
+environment: Linux with the locked eqasim environment and one numerical thread
+source: Archived 2026-12-15 treatment caches, batch inputs, crosswalks, input hashes and committed SrV table
+validation:
+- metric: Exact equality of active PopulationSim control counts
+  reference: The archived L2 population of 558187 households and 1129479 persons
+  result: >-
+    Zero changes across 1720696 counts. The 44 controls on 38483 populated
+    100 m cells, 12 on 2233 populated 1 km cells and 81 on eight solver
+    districts match exactly. Household and person contributions were
+    recounted separately from the expanded donor IDs and the verified seed.
+    In Helmstedt the initial alternatives could not add one employed
+    person. The targeted offers and expanded search kept that margin intact.
+  artifact: docs/runs/artifacts/income-balance-100pct-2026-12-21/control_check.csv
+- metric: Unweighted mean absolute error of the eight district means in EUR per household per month
+  reference: The eight original placement targets, based on INKAR relativity
+  result: >-
+    All eight expected means within EUR 0.008. After the seeded draw,
+    the error went from EUR 152.98 to EUR 2.10. Braunschweig
+    reached EUR 3371.28 and Wolfsburg EUR 3968.28. With the earlier
+    uniform strength 4 the drawn error was EUR 1.79. Changing the
+    Wolfsburg mix changes the assignment of the shared seeded draws.
+  artifact: docs/runs/artifacts/income-balance-100pct-2026-12-21/districts.csv
+- metric: Five monthly net household income bands per home district
+  reference: The seven SrV 2023 district rows and the region total for Wolfsburg under ADR-0269
+  result: >-
+    The upper class has the nearest integer count to its reference in all eight
+    districts, using the donor class before the euro draw. The mean absolute
+    deviation over 40 shares went from 1.655 to 0.697 percentage points.
+    Wolfsburg has 9451 households in the upper class (14.84%). The lower
+    four regional shares are soft goals. Their largest deviation is 6.91
+    percentage points. The SrV comparison is in-sample.
+    The mean absolute discrepancy across the five Wolfsburg bands was
+    3.081 percentage points for archived L2, 3.776 with strength 4 and
+    2.873 with strength 16. The latter two keep the same donor diversity
+    limits. At weights 40 and 100 the available switches did not admit
+    the diversity repair. The final choice uses this same workload.
+    The largest residual is the EUR 3600 to below 5600 band (31.24%
+    against 24.33%). Its share was 28.97% in the archived population.
+    Improved average fit does not imply a gain for each income band.
+  artifact: docs/runs/artifacts/income-balance-100pct-2026-12-21/bands.csv
+- metric: Composition of households from EUR 5600 to below EUR 7000
+  reference: Conditional MiD shares by RegioStaR 7 weighted with H_GEW and mixed by local household counts
+  result: >-
+    Braunschweig has 7421 of 18705 households in the EUR 5600 to below
+    6000 bracket, down from 10299 in the intermediate five-band fit.
+    The archived L2 population had only 1981 there with a different mean.
+    Intermediate counts compare to the five-band fit in surveyed districts
+    and the mean-only fit in Wolfsburg. Conditional MiD shares are proxies.
+  artifact: docs/runs/artifacts/income-balance-100pct-2026-12-21/fine_mix.csv
+artifacts:
+- docs/runs/artifacts/income-balance-100pct-2026-12-21/replay.py
+- docs/runs/artifacts/income-balance-100pct-2026-12-21/control_check.csv
+- docs/runs/artifacts/income-balance-100pct-2026-12-21/districts.csv
+- docs/runs/artifacts/income-balance-100pct-2026-12-21/bands.csv
+- docs/runs/artifacts/income-balance-100pct-2026-12-21/fine_mix.csv
+issues:
+- '#108'
+decisions:
+- ADR-0069
+- ADR-0269
+- ADR-0274
+notes: |
+  At the repository root in the locked environment, set OPENBLAS_NUM_THREADS,
+  MKL_NUM_THREADS, OMP_NUM_THREADS and NUMEXPR_NUM_THREADS to 1 and run
+  python -B - "$treatment" < docs/runs/artifacts/income-balance-100pct-2026-12-21/replay.py
+  with treatment pointing at the trusted on directory containing cache, quality
+  and eqasim-bs. The script verifies both pickle hashes before reading them,
+  the common seed and control hashes recorded across 60 batches, the solver
+  crosswalk and selected donor attributes. REPORT, AUDIT, DISTRICT and BANDS
+  emit the aggregate fields of the CSV files. The reference shares use
+  fractions, group bounds include their lower end and exclude their upper end.
+  Drawn amounts are rounded to whole euros and can cross class boundaries.
+  As in the original run, the person attribute resolver logged zero attached
+  donor RegioStaR7 values out of 485709 persons. It used the global pool for
+  missing person responses. The fine income reference uses the household table
+  directly and has positive survey weight in each contributing class and type.
+  The passenger availability fallback affected 52 of 144784 children in
+  both comparisons. It does not enter the income fit.
+  Preserving the counts also preserves pre-existing deviations and does not
+  establish agreement of individual households, cross-tabs or travel behaviour.
