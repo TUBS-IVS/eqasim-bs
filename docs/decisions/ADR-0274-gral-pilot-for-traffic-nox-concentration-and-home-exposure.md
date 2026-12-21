@@ -113,10 +113,15 @@ behind one interface: line sources in, concentration field out.
   each with a raise above a configured bound.
   Later route, outside this pilot: MATSim's `EmissionsOnLinkEventHandler` already keeps emissions per link
   AND hour (`getTimeBins()`); `AirPollutionAnalysis` only writes the per-link day sum and drops events from
-  24:00 on (READ, matsim-libs main, 2026-12-21; the pinned `2026w12` version not checked). A small upstream
-  change that writes the hourly per-link table would give P2's quantity from the primary tool with the
-  view's road types, without k. It reaches this pipeline only with a MATSim version step of the pipeline
-  jar (simulation side, new road-type proof, new emission run). Not decided.
+  24:00 on (READ, matsim-libs main 2026-12-21; the per-link output and the handler are unchanged since 2024
+  and 2022, so the pinned `2026w12` behaves the same). An upstream change that writes
+  `emissions_per_link_per_hour.csv.gz` is prepared (owner yes 2026-12-21 to prepare it; local clone, not
+  opened; tested on the matsim-libs emissions sample scenario). It would give P2's quantity from the primary
+  tool with the view's road types, without k, but still without the hours from 24:00 on. It reaches this
+  pipeline only with a MATSim version step of the pipeline jar (simulation side, new road-type proof, new
+  emission run). Found while preparing it: `AirPollutionAnalysis` on matsim-libs main (after May 2026)
+  crashes when a pollutant is absent from the tables, which with HBEFA 5.1 includes `CO2e`; the same
+  upstream change fixes it, and a jar step past that version needs the fix first.
   Reverse of P2: daily-mean emissions with a city-wide diurnal profile (Berchet style).
 - **P3. Source groups: exact hourly groups, and a test of the cheap approximation.** The pilot writes every
   link once per hour of day (source group = hour + 1, 24 groups). GRAL estimates its statistical error only
