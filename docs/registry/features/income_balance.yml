@@ -20,7 +20,7 @@ production:
 introduced:
   issue: '#108'
   pr: null
-  adr: ADR-0274
+  adr: ADR-0277
 detail_doc: docs/features/regional-control-targets.md
 code_paths:
 - braunschweig/popsim/income_balance.py
@@ -59,4 +59,4 @@ assessment:
   by: null
   date: null
   pending_reason: Downstream travel behaviour has not been evaluated.
-  source: ADR-0274
+  source: ADR-0277

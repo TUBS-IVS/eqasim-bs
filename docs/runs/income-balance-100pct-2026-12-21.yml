@@ -91,7 +91,7 @@ issues:
 decisions:
 - ADR-0069
 - ADR-0269
-- ADR-0274
+- ADR-0277
 notes: |
   At the repository root in the locked environment, set OPENBLAS_NUM_THREADS,
   MKL_NUM_THREADS, OMP_NUM_THREADS and NUMEXPR_NUM_THREADS to 1 and run

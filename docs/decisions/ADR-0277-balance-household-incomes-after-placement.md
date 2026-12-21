@@ -1,4 +1,4 @@
-# ADR-0274 · 2026-12-21 · Fit district income distributions with whole MiD households after placement
+# ADR-0277 · 2026-12-21 · Fit district income distributions with whole MiD households after placement
 
 - **Status** Accepted for the common MiD seed with economic status controls. Related issue #108.
 - **Amends** [ADR-0069](ADR-0069-placement-income-l2-of-108-donor-keeps-its-own-mid-income.md).

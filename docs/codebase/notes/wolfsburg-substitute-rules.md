@@ -11,7 +11,7 @@ an ASSUMPTION under its own ADR.
 
 | Quantity | Rule | Owning symbol | Deciding ADR | Backtest |
 |---|---|---|---|---|
-| Five household income bands (district mean from its own INKAR factor) | (c) | `braunschweig.popsim.income_balance` reads the SrV region total for 03103 | ADR-0269, ADR-0274 | no |
+| Five household income bands (district mean from its own INKAR factor) | (c) | `braunschweig.popsim.income_balance` reads the SrV region total for 03103 | ADR-0269, ADR-0277 | no |
 | `has_ebike` (households with an e-bike) | (b) | `scripts/build_blended_kreis_targets.py` `build_has_ebike`; formula `braunschweig.popsim.blended_targets.odds_transfer` | ADR-0205 decision 1 | yes (rows `has_ebike`) |
 | `trip_class` (persons by trips per day; hard control, also the mobility reference of the participation check) | (c) | `scripts/build_trip_class_target.py` `build_trip_class_target` | ADR-0269 (amends ADR-0205 decision 2) | yes (rows `trip_class_p36_1`) |
 | Leisure and escort participation | (c) | `scripts/build_participation_target.py` `build_participation_target` | ADR-0205 decision 3 | yes (bridging the MiD purpose shares does not help) |

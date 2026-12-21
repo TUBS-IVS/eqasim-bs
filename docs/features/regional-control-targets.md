@@ -222,7 +222,7 @@ Entry points: `braunschweig/popsim/placement_income.py`, `popsim/stage/`;
 gate harness `scripts/gate_placement_income.py`. See ADR-0069 in
 `docs/decisions/` (the design spec was local and gitignored).
 
-## District income balance after placement (ADR-0274)
+## District income balance after placement (ADR-0277)
 
 With `braunschweig.population.popsim.income_balance` enabled, the stage refines
 the preceding L2 result before person expansion for the common MiD seed with
@@ -230,7 +230,7 @@ district status controls. Copy counts may change. The stage preserves each
 slot's grid contributions and size and checks the district control counts.
 The income targets use expected monthly amounts. The seeded draw within the
 selected donor's own class follows, so the resulting mean can differ slightly.
-See [ADR-0274](../decisions/ADR-0274-balance-household-incomes-after-placement.md)
+See [ADR-0277](../decisions/ADR-0277-balance-household-incomes-after-placement.md)
 for the SrV bands, the Wolfsburg substitute and the scope of the comparison.
 
 ## SrV-anchored trip-participation controls (#224, MERGED — PR #225)
