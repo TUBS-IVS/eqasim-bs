@@ -1,0 +1,95 @@
+id: indicators-ts06-ts04-prod100-cold-20261205-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: 3925793c
+  branch: chore/i832-indicator-tiers
+  notes: 'Code = tree b1ebae0b of commit 3925793c, applied as a binary diff onto a clone of main 83a6dd0a at
+    felix:~/felix_emissions/r2-tiers/repo; the tree hash on the server equals the commit tree. The stage was called
+    through a copy of the driver of run indicators-prod100-cold-20261205-2026-12-10 with an added --set option
+    (unused here); driver at felix:~/felix_emissions/r2-tiers/prod100/driver.py (sha256
+    32059b894458ba98f8cbaa97bbe5228d0f0a8be1b0c32dcdfa3ccc6d2a0605d5). The archive was only read. An earlier run of
+    an intermediate code state (felix:~/felix_emissions/r2-events/run/, conservation bound relaxed to 1.0) gave the
+    same TS06 counts and conservation differences; it is superseded by this run and not cited.'
+configuration:
+  notes: 'All indicators_* settings at the defaults of braunschweig/indicators/compute.py (DEFAULTS) on that tree:
+    indicators_ts06_enabled true, indicators_ts04_enabled true, indicators_ts06_max_conservation_difference_share
+    0.01, US07 walk network off. Archive
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output
+    (ARCHIVE_INFO created 2026-12-08T03:36:16Z; sample size 1.0; no C1 household-vehicle inventory, so the C1
+    events audit returns no result and this event pass is the only one). Zone inputs: the pickled results
+    data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p (sha256 c2751ad1...) and
+    braunschweig.data.bbsr.regiostar__6fdfd12307fe21a713de1a709c54e930.p (sha256 f393d174...) under
+    felix:~/own419_e_absence_20261217/upstream/ (read only; same stage hashes as in run
+    indicators-prod100-cold-20261205-2026-12-10).'
+sampling:
+  rate: 1.0
+  scope: 'Whole archive: 461,192,959 events; 1,959,445 car and 56,360 truck traffic intervals of 621,447 cars and
+    56,360 trucks; 468,942 pt_transit rides.'
+  notes: 'One simulation seed; no seed variance.'
+pipeline:
+  targets:
+  - braunschweig.indicators.compute
+  notes: 'Run outside synpp by the driver named above. No climate stage, no HBEFA tables.'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'One run on 2026-12-18: event pass for TS06 and TS04 2,891 s, whole stage 57 min 18 s wall clock, peak
+    resident memory 7.1 GB (GNU time); run indicators-prod100-cold-20261205-2026-12-10 took 375 s on the same
+    archive without an event pass.'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
+validation:
+- metric: what vol_car and vol_truck of output_links count
+  reference: 'The link events of output_events of the same archive (diagnostic script
+    felix:~/felix_emissions/r2-events/diag/diag_events.py, sha256
+    dcd1a6552ceaee4976bebec58ffef643735aa0b98ecff9249688cb65f7f46ba5).'
+  result: 'vol_car equals the per-link count of car "left link" events on all 225,507 links (sum 189,637,438, sum
+    of absolute differences 0); against "entered link" events 212,693 links are equal (sum of absolute differences
+    286,248). Same for vol_truck (sum 12,913,353). So TS01 counts the links a vehicle leaves - a trip''s departure
+    link, not its arrival link - and TS06, which counts entered links, the reverse.'
+  artifact: 'felix:~/felix_emissions/r2-events/diag/diag.json (sha256
+    907ba30381fd002bd21a86854f7a77d55263846c62b9c3d27e0d2dba78d914f9)'
+  notes: 'An implementation fact about MATSim VolumesAnalyzer, not a validation of any value.'
+- metric: TS06 trip ends per rule and conservation against TS01 (fallback counts)
+  reference: 'TS01 of the same run (territorial link volumes); bound 1 % on the study-area sum per mode (ASSUMPTION).'
+  result: 'Trip ends 4,031,610: geometric (primary) 3,677,085 (91.21 %), next to the cordon activity outside
+    272,788 (6.77 %), trimmed freight end 81,736 (2.03 %), no following activity 1. Intervals without any entered
+    link: 24,295 car, 231 truck (0 km). Study area: TS06 24,802,694.9 against TS01 24,803,609.8 car vehicle-km
+    (-0.004 %), 2,292,125.6 against 2,292,274.6 truck vehicle-km (-0.007 %); per kreis -0.01 % to 0.00 % (car) and
+    -0.04 % to +0.06 % (truck); per municipality -0.12 % to +0.02 % and -1.05 % to +0.49 %; per 1 km cell -9.47 %
+    to +10.00 % and -23.19 % to +3.03 % (departure versus arrival link, see above).'
+  artifact: 'felix:~/felix_emissions/r2-tiers/prod100/stage/indicators_report.json (sha256
+    892797e080d82490f574d124ea89a78d3e295de58fbe262a0e1439becf2203e6), block ts06'
+  notes: 'The conservation check cannot detect a misclassified trip; the classification is tested on a hand-computed
+    toy network (tests/test_indicators_traffic_events.py).'
+- metric: TS04 passenger distance source
+  reference: 'Length of the route''s links from the access stop (excluded) to the egress stop (included), from
+    output_transitSchedule and output_links (script felix:~/felix_emissions/r2-events/diag/check_pt_distance.py,
+    sha256 9f05b2004302f6752992a50a620fdebdb72908e92e24e4d036e5dc1e5dc31535, run on 2026-12-18 with code tree
+    b1ebae0b).'
+  result: 'First 20,000 pt_transit events: travelDistance minus route distance has median 0 m, mean -1.2 m, minimum
+    -14,213 m, maximum 0 m; summed per mode equal for rail and tram and 0.02 % apart for bus (104,878.7 against
+    104,903.3 km); all 20,000 rides lie on their route.'
+  artifact: 'felix:~/felix_emissions/r2-events/diag/check_pt_distance_20000.txt (sha256
+    4aaa2fe17cd8936c74a51ce136a3f565a5efdc0451adfdab3ce0c1c35c375842)'
+  notes: 'The few shorter rides were not investigated (possibly boardings of another route under
+    transitStopPairFallback). An implementation check, not a validation.'
+- metric: TS06 and TS04 values (model output, compared to nothing)
+  reference: none
+  result: 'TS06, study area, vehicle-km per average working day: car internal 16,316,440, start/end 8,470,063,
+    through 16,190; truck internal 151,930, start/end 463,628, through 1,676,568. Municipality 03101000
+    (Braunschweig): car internal 1,431,492, start/end 2,292,763, through 657,305; truck internal 3,887, start/end
+    35,457, through 262,113. TS04, whole schedule: bus 18.95 % (2,708,786 passenger-km over 14,292,110 capacity-km
+    offered), rail 10.07 % (2,498,691 over 24,814,157), tram 13.84 % (242,196 over 1,750,161).'
+  artifact: 'felix:~/felix_emissions/r2-tiers/prod100/stage/indicators_long.csv.gz (sha256
+    ee0a8cb6899d6f82444a22ef8cda25fb07f67cdbffe80642cc329bd56e1ce0d0)'
+  notes: 'The synthetic population and the road volumes of this archive are not accepted as the status quo (runs
+    indicators-prod100-cold-20261205-2026-12-10 and bast-count-comparison-prod100-2026-12-08: the A2 stations lie
+    27 % to 60 % below the count), so through traffic is likely understated on the A2. TS04 capacities are type
+    defaults (Bus 70, Tram 180, Rail 400 places, no standing room), and the schedule-based transit engine has no
+    capacity limit; the occupancy level is uncertain, the ratio between modes and runs is the usable part.'
+source: 'python driver.py --code ~/felix_emissions/r2-tiers/repo --output-path
+  ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim --municipalities
+  ~/own419_e_absence_20261217/upstream/data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p
+  --regiostar ~/own419_e_absence_20261217/upstream/braunschweig.data.bbsr.regiostar__6fdfd12307fe21a713de1a709c54e930.p
+  --stage-dir ~/felix_emissions/r2-tiers/prod100/stage'

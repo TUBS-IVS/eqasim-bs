@@ -197,7 +197,9 @@ Taken by the owner on the recommendations of the implementing session. Each was 
 out; each bullet says what is carried out (from 2026-12-11 the climate stage default CO2_rep depends on E2), and
 the owner changes them.
 
-- **Selection (E1).** The catalogue keeps all 51 entries. A core set is marked for reporting: US01, US07, US12,
+- **Selection (E1).** (Amended 2026-12-18: the four tiers of "Decisions of 2026-12-18" replace the core set; the
+  bullet keeps its wording as the record of the decision of 2026-12-11.) The catalogue keeps all 51 entries. A
+  core set is marked for reporting: US01, US07, US12,
   MB03, MB04, MB05, MB16, MB17, TS01, CI02, CI07, CI11. Carried out 2026-12-11: entry key `core: true`
   (`catalogue.core_ids`; the validator refuses a non-boolean), Excel column `Kernset`.
 - **CO2 quantity (E2).** CO2_rep (fossil CO2) for the CO2 rows, CO2e for the greenhouse-gas row. Carried
@@ -228,7 +230,178 @@ the owner changes them.
   `braunschweig.indicators.air_quality` will then split CI09 into concentration and exposure entries. Reverse:
   restore the former CI09 text.
 
+## Decisions of 2026-12-18
+
+Set by the implementing session (Claude) on the owner's go-ahead of 2026-12-18 ("everything we can do on our side:
+do it"), following the recommendation discussed with him and checked by an outside review (Gemini). The owner can
+change each of them; each bullet says how to reverse it. Proposal = UCFL proposal
+(`Urban-Climate-Future-Lab_MWK-ZKfN_Proposal_231130.pdf`); the page numbers are those printed on the page unless
+"PDF p." is written.
+
+- **Four tiers replace the core set (amends E1).** Milestone MS2.1 (month 12) is the "Assessment of indicators
+  traffic related climate impact" (Table 5, print p. A-13), and the MOB contribution to project milestone MS-1 is
+  "Indicators of traffic related climate impact" (PDF p. 37). The core set of E1 mixed climate, structure and
+  behaviour and left out the spatial and temporal spread of emissions that the method text names: the simulation
+  "is used to analyze the amount as well as the temporal and spatial spread of emissions" (print p. 8). Every
+  entry now carries one `tier`:
+  - **A climate impact** (12): CI01, CI02, CI04, CI07, CI11, CI14, CI15, CI16, TS01, TS06, MB17, MB04 - amount,
+    spatial and temporal spread, and the direct drivers in the Avoid-Shift-Improve frame. The MS2.1 report leads
+    with it.
+  - **B explanation** (24): US01-US13, MB01, MB02, MB03, MB05, MB06, MB08, MB09, MB10, MB11, MB13, TS02 - subtask
+    S2-I.1, "investigate relevant indicators for urban structure, mobility behavior and climate impact.
+    Additionally, the relationships between these different aspects will be studied", based on "an extended
+    literature analysis" (Table 5, print p. A-13); the MOB-06 hypotheses.
+  - **C further impacts** (7): CI05, CI08, CI09, CI10, MB07, MB15, TS04 - the scenario dimensions of subtask
+    S2-II.2, "climate impact, accessibility, environmental and urban compatibility, safety costs, etc."; noise
+    appears in the proposal only as context (pp. 5, 14, 15), in no MOB subtask or milestone.
+  - **D check and external reporting counterparts** (9): CI03, CI06, CI12, CI13, MB12, MB14, MB16, TS03, TS05 -
+    model diagnostics, the comparison ratio CI03 (it overlaps CI14 and CI02), and the model counterparts of
+    statutory or external sets (EU urban mobility indicators SU.1, SU.2, HO.3, AC.1); not part of the climate
+    statement.
+  Carried out 2026-12-18: top-level block `tiers` (id, name, role, proposal anchor) in `catalogue.yml`, key `tier`
+  on every entry, `catalogue.tier_ids` instead of `core_ids`; the validator refuses a missing or unknown tier, a
+  `tiers` block that is not a list of mappings, a tier row without an id or with a duplicate id or a missing key,
+  a tier no indicator uses, and a leftover `core` key; Excel column `Ebene` instead of `Kernset` and a sheet
+  `Ebenen`; the command line prints the count per tier. Reverse: restore `core` from the E1 bullet and drop the
+  block and the key.
+- **Headline boundary is territorial, and the territory is split by relation (TS06 added).** Section 9.2
+  (print p. 14): "For a holistic analysis of the climate impact of urban spaces, it is essential to consider the
+  transportation originating in and traveling through them." The headline values stay territorial (BISKO), and
+  the new entry TS06 splits the vehicle-km of a zone into internal, originating or terminating and through
+  traffic relative to that zone (tier A, `offline_possible`, method stated, not built). The urban space of the
+  sentence is the city, so the municipality Braunschweig is the zone it is about; at study-area level the split
+  measures regional through traffic. Freight uses the category in its agent id only to know which ends were
+  trimmed; that reading awaits a check of the extraction polygon of an archive. The rule for cordon agents is open.
+  Every rule must be logged with counts. Reverse: delete TS06 and its crosswalk row.
+- **CI02 territorial via the per-vehicle emission events.** The territorial final energy by carrier comes from the
+  events of `braunschweig.emissions.vehicle_link_events` on the links of the territory, each with the carrier of
+  its vehicle's type, so no uniform fleet mix is assumed; not the whole-network technology shares of CI15 applied
+  to CI14. Status stays `needs_external_data` until the step is built. Reverse: restore the former CI02 method.
+- **CI07 in tier A, home zone first.** CI07 is the resident-based climate outcome of the relations analysis (H09),
+  because territorial zone values are shaped by through traffic. Home zone is its main breakdown; income is an
+  additional breakdown that the proposal does not ask for (it names income only as model content, subtask
+  S2-I.2). Reverse: restore the former CI07 name, definition and rationale and frame row F06.
+- **Tier D instead of a cut.** Diagnostics and reporting counterparts stay in the catalogue, labelled so that no
+  reader takes them for a climate result. Reverse: move them to another tier.
+- **CI12 next to every tier-A emission value.** While drivers of the technology-less `default_car` exist, every
+  emission value of tier A is printed next to the share of such drivers (CI12), because their emissions come from
+  an average car. CI12 is a headcount share of resident drivers, so it is printed together with the vehicle-km
+  share on average-table types from the emission summary (`summary.average_table_by_choice_vehicle_km_share` in
+  `emissions_summary_report.json` of `braunschweig.emissions.summary`; that group holds `default_car` and
+  `heavy_truck`, so it is not the car share alone). Recorded in the tier-A role of the `tiers` block. Reverse: drop
+  the sentence there.
+- **Emission species named for S2-I.3** ("Extend the agent-based traffic simulation to include a simulation of
+  climate relevant emissions, identified in WP_I-1. Then, simulate the status quo", Table 5, print p. A-13):
+  fossil CO2 (`CO2_rep`, E2), CO2e from CO2, CH4 and N2O, and final energy (`FC_MJ`). Air pollutants belong to
+  tier C; black carbon belongs there too, as an air pollutant with a climate effect (short-lived climate forcer),
+  not as part of the CO2e - to be added to `indicators_air_pollutants` of a run once its HBEFA 5.1 column is
+  checked (not checked yet). Nothing is computed differently: the CO2 quantity and the energy column already default
+  to these values, and `indicators_air_pollutants` keeps no default. Reverse: strike this bullet.
+- **GWP set: a proposal, not a decision.** Report the CO2e with AR5 (comparability with SDG 13.2.2 and the German
+  inventory) and AR6 GWP100 (UBA valuation guidance) side by side. Awaits the owner; the GWP set behind the BISKO
+  factors stays unknown (see E2).
+- **Tank-to-wheel stated where it matters.** CI14 and CI16 are tank-to-wheel: electric vehicles show no tailpipe
+  CO2 and no exhaust pollutants on a link, in a zone or in an hour; their final energy is in the energy column of
+  CI14; the upstream CO2e of their electricity is only in CI02, at study-area level (non-exhaust particles of
+  electric vehicles are still emissions where the tables deliver them). Written into both entries. CI07 mixes the
+  two accountings (car part tank-to-wheel CO2, public transport part well-to-wheel CO2e); its entry says so and
+  names the consistent variant (car part from final energy x the BISKO factors) as planned.
+- **Boundaries of tier A.** Headline numbers from different boundaries are not to be compared directly:
+
+  | Boundary | Indicators |
+  |---|---|
+  | whole model network, whole simulated time | CI01, CI04, CI15 |
+  | territory (links inside the municipality union), up to 24:00 | CI14 |
+  | territory, after 24:00 included, road types of the per-vehicle events stage (planned) | CI02 |
+  | whole model network, per hour (planned) | CI16 |
+  | territory, link volumes of the archive | TS01, TS06 (TS06 also per district and municipality) |
+  | residents (by home zone) | MB04, MB17, CI07, CI11 |
+
+- **Stale texts corrected.** TS01 cites the BASt count comparison (run manifest
+  `bast-count-comparison-prod100-2026-12-08`) per archive and says the territorial volumes are not validated;
+  CI02, CI07, CI09, CI16, output gap G02 and the crosswalk row UCFL proposal 1b name the existing stage
+  `braunschweig.emissions.vehicle_link_events` and what is missing (a reader in the indicator stages, a run on real
+  HBEFA 5.1 tables); the crosswalk row BMV 6 cites the count comparison. The texts that quote or plan model values
+  (TS01, TS06, CI07) carry the caveat that the model status quo is not accepted (run manifest
+  `indicators-prod100-cold-20261205-2026-12-10`).
+- **Effect on outputs.** No indicator value and no long table changes. The stage reports change (the coverage by
+  status lists TS06 as `offline_possible`; `indicators_report.json` records the new catalogue sha256), and the
+  synpp validation token of `braunschweig.indicators.compute` hashes the catalogue file, so that stage and the
+  climate stage downstream of it re-run on the next pipeline call.
+
+## Decisions of 2026-12-18, round 2 (TS06, TS04, US07 network, climate rows by vehicle class)
+
+Set by the implementing session (Claude) after the owner asked on 2026-12-18 to keep building before the pull request
+and to do everything that needs no new input data and no change to the simulation. The owner can change each of them;
+each bullet says how to reverse it.
+
+- **Scope of the round.** In: TS06 vehicle-km by relation to the zone (issue 836, the vehicle-km part), TS04 transit
+  occupancy, the US07 qualifier `network` (issue 834), CO2, final energy and CO2 per vehicle-km by vehicle class
+  (issue 837). Out: issue 833 (CI16, CI07, CI02 - needs committed energy-carrier and bus-propulsion sources, a wiring
+  run on HBEFA tables, and a stage depending on `braunschweig.emissions.vehicle_link_events`, which the C1 rule of
+  ADR-0209 forbids today), issue 835 (accessibility - Java routing and the central-place list as new data), CI08
+  noise (a separate Java noise run with new receiver assumptions), issue 838 (new BASt reference tables). Reverse: take
+  them up in the next round.
+- **TS06 from one event pass, on by default.** `braunschweig.indicators.traffic_events` streams `output_events` once
+  for every road vehicle (network mode car or truck; the schedule's transit vehicles left out) and classes each
+  vehicle traffic interval per zone of every TS01 zone system as `internal`, `start_end` or `through`. Default on
+  (`indicators_ts06_enabled`, `indicators_ts04_enabled`) although the pass costs about 48 min on a 100 % archive
+  (2,891 s; the whole compute stage 57 min instead of 375 s on prod100_cold_20261205, whose archive has no C1
+  inventory, so no other events pass ran; run manifest `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`): TS06 is a tier-A indicator, and an indicator that is off by default is missing from
+  every production run. Issue 836 had proposed off by default unless cheap. Reverse: set the two switches false;
+  a faster parser, or one pass shared with the C1 audit, would cut the cost.
+- **Trip-end rule (ASSUMPTION).** An end next to the eqasim cordon activity `outside`, or a freight end trimmed at the
+  extraction polygon (category in the agent id), lies outside every zone, also outside the study area; all other
+  ends lie in the zone of their link (first-vertex rule of TS01); `interaction` stage activities are skipped; a trip
+  without a following activity is placed by its last link and counted. On prod100_cold_20261205: 91.21 % of trip
+  ends placed geometrically, 6.77 % by the cordon rule, 2.03 % by the freight rule, 1 stuck trip (run manifest `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`). Reverse:
+  change the rule in `traffic_events`.
+- **TS06 against TS01 is a conservation check, not a classification check.** `vol_car` / `vol_truck` of
+  `output_links` count link LEAVE events (MATSim VolumesAnalyzer; equal to the leave counts on all 225,507 links of
+  prod100_cold_20261205, run manifest `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`), TS06 counts the links a vehicle enters; so TS01 holds a trip's departure link, TS06 its
+  arrival link. The stage raises when the study-area sum per mode differs by more than
+  `indicators_ts06_max_conservation_difference_share` (default 0.01, ASSUMPTION; measured -0.004 % car, -0.007 %
+  truck) and reports, not bounds, the per-zone differences. The classification itself is tested on a hand-computed
+  toy network. The TS01 text and the `traffic.py` docstring said "link entries" and now say link leaves (no value
+  changes).
+- **TS04 from eqasim's schedule-based transit.** Transit vehicles do not move in the QSim of the archive: none of its
+  2,015,805 PersonEntersVehicle events concerns a transit vehicle (they are all car and truck drivers), and every
+  passenger ride is one `pt_transit` event (468,942; run manifest
+  `indicators-ts06-ts04-prod100-cold-20261205-2026-12-18`). Passenger-km = `travelDistance` per transit mode, scaled by 1/sample size; capacity-km offered =
+  route length x (seats + standing room) of each departure's vehicle type, not scaled (the schedule is full). The
+  capacities are those of the archive's transit vehicle types (Bus 70, Tram 180, Rail 400, no standing room) - type
+  defaults, not observed vehicles (ASSUMPTION). The engine has no capacity limit, so values above 100 % are possible.
+  Transit vehicles moving in the QSim stop the stage; without `output_transitVehicles` TS04 becomes optional with a
+  warning. Reverse: change the source in `traffic_events`.
+- **US07 qualifier `network`, off by default.** Walking distance on the pyrosm walking network of the pipeline's OSM
+  extract (data record `osm_cordon_ring`, which now records the observed vintage of the server copy), snap legs
+  walked, nearest-node snapping, bounds `indicators_pt_walk_network_max_snap_meters` 100 and
+  `indicators_pt_walk_network_max_far_snap_share` 0.05 (ASSUMPTIONS). Off by default: about 13 min and 26 GB peak
+  memory on the 100 % archive (run manifest `indicators-us07-network-prod100-cold-20261205-2026-12-18`). The catalogue
+  no longer claims that the straight line and the detour factor bracket the network value: on that run the network
+  value lay below the detour value in all eight districts. Reverse: switch it on with
+  `indicators_pt_walk_network_enabled`.
+- **Vehicle class from the HBEFA category (issue 837).** `PASSENGER_CAR` -> `car`, `HEAVY_GOODS_VEHICLE` ->
+  `heavy_truck`, assigned once in `braunschweig.emissions.summary` (new files `emissions_by_vehicle_class.csv`,
+  `emissions_vehicle_km_by_type.csv`; existing files unchanged); CI01, CI04 and CI15 get the qualifiers
+  `<pollutant>/car` and `<pollutant>/heavy_truck` next to the unchanged totals, CI04 per class over the class's own
+  whole-network vehicle-km. An emitting type without a class stops the climate stage
+  (`indicators_max_unclassified_vehicle_share`, default 0.0): the emission chain keeps only cars and heavy trucks
+  (transit types are excluded, `vehicle_type_rules.csv`), so any unclassified type is a defect. The crosswalk row
+  DNS 11.2.a (freight transport energy) now maps to CI15 `heavy_truck`, DNS 11.2.b to CI15 `car`. Reverse: raise the
+  bound, or set `maps_to` of DNS 11.2.a back to TS01.
+- **Tier ids must be strings.** A numeric tier id now gives a readable defect instead of a TypeError.
+- **Effect on outputs.** The compute stage writes new TS06 and TS04 rows by default (existing rows unchanged, tested
+  as content-identical with the switches off) and runs about 48 min longer on a 100 % archive; the summary stage
+  writes two new files; the climate stage writes new qualifier rows; US07 is unchanged while its switch is off. No
+  simulation stage changes.
+
 ## Open points (owner)
+
+- (2026-12-18.) The selection is now the four tiers of "Decisions of 2026-12-18" (it amends E1). Open for the
+  owner: the GWP set (proposal: AR5 and AR6 side by side); in TS06 the rule for cordon agents (open) and the
+  freight reading (awaits the check of the extraction polygon); and whether the tier assignment fits the milestone
+  report.
 
 - (2026-12-11.) The selection, the CO2 quantity, the upstream factor table and the stance towards the partner work
   packages are decided, see "Owner decisions of 2026-12-11"; the bullets below keep their wording as the record of
@@ -240,6 +413,7 @@ the owner changes them.
   0.339 t CO2e/MWh for 2024 including the biofuel blend (Table 10, p. 26; gas vehicles are counted with petrol or
   diesel), federal grid mix 0.420 t CO2e/MWh (Table 6, p. 18). Committing them is still the owner's decision.
 - Whether the catalogue's selection (47 entries, 34 computed now) is the MS2.1 selection or needs cutting.
+  (Answered 2026-12-18: no cut; four tiers, see "Decisions of 2026-12-18"; 52 entries, 34 computed.)
   (2026-12-10, D14: now 51 entries, still 34 computed; CI14 and CI15 `pending_emission_factors`, US13
   `needs_external_data`, CI16 `offline_possible`; and which crosswalk rows of other sets join the selection.)
 - (Added 2026-12-10, D14.) The TOPOI layer for the optional zone systems and its version (dataset DOI and version,

@@ -173,6 +173,9 @@ tr:last-child td { border-bottom: none; }
 
 .muted { color: var(--text-soft); font-size: 12px; }
 .empty { color: var(--text-soft); font-size: 13px; padding: 12px; }
+.caveat { border-left: 4px solid var(--warn); margin-bottom: 16px; font-size: 13px; }
+.caveat p { margin: 0; }
+.caveat p + p { margin-top: 6px; }
 hr.soft { border: none; border-top: 1px solid var(--line); margin: 24px 0; }
 </style>
 </head>
@@ -206,10 +209,19 @@ function fmt(n, dp=0) { if (n === null || n === undefined || Number.isNaN(n)) re
 function fmtPct(n, dp=1) { if (n===null||n===undefined||Number.isNaN(n)) return '—'; return Number(n).toFixed(dp) + '%'; }
 function deltaPill(diff, unit='') {
   if (diff === null || diff === undefined || Number.isNaN(diff)) return '';
-  const abs = Math.abs(diff);
-  const cls = abs < 1 ? 'flat' : abs < 5 ? 'warn' : (diff > 0 ? 'bad' : 'good');
+  // neutral on purpose: no committed source gives a band for this deviation, so it gets no good/warn/bad colour
   const sign = diff > 0 ? '+' : '';
-  return `<span class="kpi-delta ${cls}">${sign}${diff.toFixed(1)}${unit}</span>`;
+  return `<span class="kpi-delta flat">${sign}${diff.toFixed(1)}${unit}</span>`;
+}
+// Runs whose loop-trip correction was refused (matsim.loop_trips.caveat, written by run_metrics.metrics_matsim when the
+// loop table does not line up with the simulated trips): their km metrics and the MiD distance comparison count the
+// loop trips at 0 m. The caveat heads the KPI grid and every section that shows those numbers.
+function appendLoopCaveat(container, runs) {
+  const affected = runs.filter(r => r.matsim?.loop_trips?.caveat);
+  if (!affected.length) return;
+  const c = el('div', 'card caveat');
+  affected.forEach(r => c.appendChild(el('p', '', `<strong>${r.label || r.run_id}:</strong> ${r.matsim.loop_trips.caveat}`)));
+  container.appendChild(c);
 }
 
 function renderSidebar() {
@@ -286,6 +298,7 @@ function render() {
   `;
   main.appendChild(hero);
 
+  appendLoopCaveat(main, runs);
   main.appendChild(renderKPIGrid(runs));
   main.appendChild(renderModeSection(runs));
   main.appendChild(renderDistanceSection(runs));
@@ -316,12 +329,13 @@ function renderKPIGrid(runs) {
     'MiD-DE mean ≈ 3.0–3.5'
   ));
 
-  // Mean trip km
+  // Mean trip km, labelled with the trip table each run read (matsim.eqasim_trips_source; older records lack it)
+  const tripSources = Array.from(new Set(runs.map(r => r.matsim?.eqasim_trips_source).filter(Boolean)));
   sec.appendChild(kpiCard(
     'Mean trip distance',
     runs.map(r => ({label: r.label, value: r.matsim?.mean_trip_km, color: colorFor(r)})),
     v => fmt(v, 1) + ' km',
-    'from eqasim_trips.csv'
+    tripSources.length ? 'from ' + tripSources.join(' / ') : 'from the eqasim trip table'
   ));
 
   // Commute mean km vs MiD
@@ -341,7 +355,7 @@ function renderKPIGrid(runs) {
     'Distance EMD vs MiD',
     runs.map((r, i) => ({label: r.label, value: emds[i], color: colorFor(r)})),
     v => v == null ? '—' : v.toFixed(3),
-    'Quality threshold ≤ 0.080'
+    'no committed threshold: value only'
   ));
 
   // Final score
@@ -482,6 +496,7 @@ function renderModeSection(runs) {
 
 function renderDistanceSection(runs) {
   const s = sectionWrap('Trip and commute distances');
+  appendLoopCaveat(s, runs);
   const grid = el('div', 'charts-grid');
 
   // Card 1: commute distance distribution vs MiD bands
@@ -503,8 +518,7 @@ function renderDistanceSection(runs) {
       options: chartOpts({yLabel: '%', xLabel: 'km class'}),
     });
     const emd = runs[0].comparisons.distance_distribution.emd;
-    const ok = runs[0].comparisons.distance_distribution.ok;
-    c1.appendChild(el('p','muted',`EMD = ${emd.toFixed(3)} (threshold ≤ 0.08) <span class="pill ${ok?'ok':'fail'}">${ok?'OK':'FAIL'}</span>`));
+    c1.appendChild(el('p','muted',`EMD = ${emd.toFixed(3)} (no committed threshold, so no verdict)`));
   } else {
     c1.appendChild(el('p','empty','—'));
   }
@@ -642,15 +656,20 @@ function renderPerKreisSection(runs) {
 
 function renderQualitySection(runs) {
   const s = sectionWrap('Quality checks');
+  appendLoopCaveat(s, runs);
+  // Only rule-based checks get a verdict. The former thresholds (EMD 0.08, commute +-20 %, 2.5-4.0 trips per
+  // person, p95 200 km) had no committed source, so those rows show the value alone
+  // (CLAUDE.md "No invented reference values").
+  s.appendChild(el('p', 'muted', 'Rows without a status have no committed threshold: they show the value only, never OK/FAIL.'));
   const grid = el('div', 'charts-grid');
   runs.forEach(r => {
     const c = el('div', 'card');
     c.appendChild(el('h3','', r.label));
     const checks = [
-      ['EMD ≤ 0.08 (MiD distance)', r.comparisons?.distance_distribution?.ok, r.comparisons?.distance_distribution?.emd?.toFixed(3)],
-      ['Mean commute within ±20 % of MiD', Math.abs(r.comparisons?.commute_mean_km?.diff_pct ?? 999) <= 20, (r.comparisons?.commute_mean_km?.diff_pct?.toFixed(1) ?? '—') + '%'],
-      ['Trips/person 2.5–4.0', r.eqasim?.trips_per_person >= 2.5 && r.eqasim?.trips_per_person <= 4.0, r.eqasim?.trips_per_person],
-      ['p95 commute ≤ 200 km', (r.matsim?.commute?.p95_km ?? 999) <= 200, r.matsim?.commute?.p95_km?.toFixed(0) + ' km'],
+      ['Distance EMD vs MiD P13', null, r.comparisons?.distance_distribution?.emd?.toFixed(3)],
+      ['Mean commute vs MiD P13 (difference)', null, (r.comparisons?.commute_mean_km?.diff_pct?.toFixed(1) ?? '—') + '%'],
+      ['Trips per person', null, r.eqasim?.trips_per_person],
+      ['p95 commute', null, r.matsim?.commute?.p95_km?.toFixed(0) + ' km'],
       ['Score increasing (final > iter 0)', (r.matsim?.score_evolution?.avg_executed?.slice(-1)[0] ?? -1e9) > (r.matsim?.score_evolution?.avg_executed?.[0] ?? 0), r.matsim?.score_final],
     ];
     const tbl = el('table');
@@ -658,7 +677,8 @@ function renderQualitySection(runs) {
     const tb = tbl.querySelector('tbody');
     checks.forEach(([name, ok, val]) => {
       const tr = el('tr');
-      tr.innerHTML = `<td>${name}</td><td class="num">${val ?? '—'}</td><td><span class="pill ${ok?'ok':'fail'}">${ok?'OK':'FAIL'}</span></td>`;
+      const status = ok === null ? '—' : `<span class="pill ${ok?'ok':'fail'}">${ok?'OK':'FAIL'}</span>`;
+      tr.innerHTML = `<td>${name}</td><td class="num">${val ?? '—'}</td><td>${status}</td>`;
       tb.appendChild(tr);
     });
     c.appendChild(tbl);
@@ -740,6 +760,7 @@ function renderTimeOfDaySection(runs) {
 
 function renderPerKreisSimSection(runs) {
   const s = sectionWrap('Per-Kreis simulation values');
+  appendLoopCaveat(s, runs);
   const card = el('div','card full');
   const lead = runs[0];
   const sim = lead.matsim?.per_kreis_sim;
