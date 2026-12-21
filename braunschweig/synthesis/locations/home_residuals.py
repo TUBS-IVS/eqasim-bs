@@ -53,11 +53,13 @@ def _target_areas(targets, municipalities):
 
 
 def _plan_moves(homes, size, origin, grid, parent, placed, balance, square,
-                targets, points, municipalities):
+                targets, points, municipalities, allow_1km_overshoot):
     """Spend whole-person budgets, preserving at least one resident per origin."""
     free = np.minimum(balance.round(), placed.reindex(balance.index, fill_value=0) - 1)
     need = (-balance.loc[targets.index]).round().clip(lower=0).to_dict()
-    remaining = square.round().to_dict()
+    net = dict.fromkeys(square.index, 0)
+    # First move only towards the nearest whole-person target in each square.
+    lower = upper = (-square.round()).to_dict()
     eligible = origin.map(grid.ars).eq(homes.commune_id) & origin.map(free).ge(size)
     donors = homes.loc[eligible].sort_values("household_id")
     groups = {}
@@ -72,29 +74,43 @@ def _plan_moves(homes, size, origin, grid, parent, placed, balance, square,
     source = origin.loc[donors.index].to_dict()
     x, y = homes.geometry.x, homes.geometry.y
     moves = {}
-    for local in (True, False):
+    passes = ["local", "surplus"]
+    if allow_1km_overshoot:
+        passes.append("bounded")
+    for phase in passes:
+        local = phase == "local"
+        if phase == "bounded":
+            # Net changes include the surplus pass. For initial signed error e,
+            # keep |e + net| <= |e| in BOTH squares, using unrounded targets.
+            lower = (-square - square.abs() - 1e-8).to_dict()
+            upper = (-square + square.abs() + 1e-8).to_dict()
+            previous = len(moves)
         for dest, town in targets.ars.items():
             km = parent[dest]
-            if not need[dest] or town not in groups or (not local and remaining[km] >= 0):
+            if not need[dest] or town not in groups or (not local and net[km] + 1 > upper[km]):
                 continue
             ids = groups[town]
             ids = ids[donor_km.loc[ids].eq(km).to_numpy() == local]
             point = points.at[dest]
             distance = (x.loc[ids] - point.x) ** 2 + (y.loc[ids] - point.y) ** 2
             for i in distance.sort_values(kind="stable").index:
-                if not need[dest] or (not local and remaining[km] >= 0):
+                if not need[dest] or (not local and net[km] + 1 > upper[km]):
                     break
                 n, src = members[i], source[i]
                 if i in moves or n > need[dest] or n > free[src]:
                     continue
                 other = parent[src]
-                if not local and (n > remaining[other] or n > -remaining[km]):
+                if not local and (net[other] - n < lower[other] or net[km] + n > upper[km]):
                     continue
                 moves[i] = dest
                 need[dest] -= n
                 free[src] -= n
-                remaining[other] -= n
-                remaining[km] += n
+                net[other] -= n
+                net[km] += n
+        if phase == "bounded":
+            added = list(moves)[previous:]
+            logger.info("[home_residuals] Additional moves within original 1 km errors: "
+                        "%d households, %d persons", len(added), sum(members[i] for i in added))
     return pd.Series(moves, dtype=object)
 
 
@@ -220,7 +236,8 @@ def _addresses(result, moves, size, stock, areas, alkis, grid, rng):
         missing_rate, (~grid.loc[areas.index].dwellings.gt(0)).sum(), len(areas))
 
 
-def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, zones, random_seed):
+def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, zones, random_seed,
+             allow_1km_overshoot=True):
     """Improve actual person counts first, then refine the addresses (ADR-0273)."""
     if any(frame.crs.to_epsg() != 25832 for frame in (homes, buildings, alkis, classified, zones)):
         raise ValueError("Home relocation requires EPSG:25832")
@@ -249,7 +266,7 @@ def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, z
     areas = _target_areas(targets, municipalities)
     points = areas.representative_point()
     moves = _plan_moves(homes, size, origin, grid, parent, placed, balance, square,
-                        targets, points, municipalities)
+                        targets, points, municipalities, allow_1km_overshoot)
     if moves.empty:
         logger.warning("[home_residuals] No eligible moves for %d residual cells", len(targets))
         return homes

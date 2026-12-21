@@ -78,6 +78,7 @@ logger = logging.getLogger(__name__)
 # or "legacy" (the area-weighted cell draw, byte-identical to the prior behaviour).
 KEY_HOME_MATCHING = "braunschweig.home_matching"
 KEY_HOME_RESIDUALS = "braunschweig.home_residuals"
+KEY_ALLOW_1KM_OVERSHOOT = "braunschweig.home_residuals_allow_1km_overshoot"
 
 # Default value for the home-matching mode config key.
 _DEFAULT_HOME_MATCHING = "typed"
@@ -1180,6 +1181,7 @@ def configure(context):
     # Home-matching mode: "typed" (default, ALKIS type-aware) or "legacy".
     mode = context.config(KEY_HOME_MATCHING, _DEFAULT_HOME_MATCHING)
     residuals = context.config(KEY_HOME_RESIDUALS, True)
+    context.config(KEY_ALLOW_1KM_OVERSHOOT, True)
     move_persons = context.config(KEY_MOVE_PERSONS, False)
     context.config(KEY_RESIDUAL_THRESHOLD, 20.0)
     if sampling_rate == 1.0 and mode == "typed" and residuals and move_persons:
@@ -1270,6 +1272,7 @@ def execute(context):
             result, df_sampled, buildings, grid, zones=zones,
             alkis=context.stage("braunschweig.data.alkis"),
             classified=context.stage("braunschweig.data.building_potentials"),
+            allow_1km_overshoot=context.config(KEY_ALLOW_1KM_OVERSHOOT),
             random_seed=context.config("random_seed"),
             threshold=context.config(KEY_RESIDUAL_THRESHOLD))
     return result[["household_id", "commune_id", "home_location_id", "geometry"]]

@@ -5,14 +5,15 @@ repository:
   notes: >-
     Original production cache. The first treatment used home_residuals
     (SHA256 9fc66c3b9f359893f8787aaa5e105faa3d1eb9f7937d358c08f43c9e1ac1960f).
-    The revised treatment uses SHA256 fbbb25c49cffbc0c88056b3b2b558de826860d4829c129330ef392c2e7af4649.
+    The two-pass treatment used SHA256 fbbb25c49cffbc0c88056b3b2b558de826860d4829c129330ef392c2e7af4649.
+    The bounded third pass uses SHA256 ef2a6fb0bb4a60eb8f6ad5f0b5b5a1f1033db148db7444916975e5ca61d0e473.
 configuration:
   base: configs/base_bs.yml
   notes: >-
     Original 19 December typed home points and household rosters, with the
-    prod-sumo125 OI and LoD2 data for receiving buildings. The revised treatment
-    also uses the cached 2025c classified building potentials and municipality
-    polygons. Same initial points for both comparisons. Threshold 20, seed 1234.
+    prod-sumo125 OI and LoD2 data for receiving buildings. Both later treatments
+    also use the cached 2025c classified building potentials and municipality
+    polygons. Same initial points for all comparisons. Threshold 20, seed 1234.
 sampling:
   rate: 1.0
   scope: 43598 census cells, 558195 households and 1129537 persons in ZGB-8
@@ -28,9 +29,42 @@ status:
     Reclassified all final points on the EPSG:3035 grid independently of the
     helper, then counted residents by actual household membership.
 environment: Linux with the locked eqasim environment
-source: Private diagnostics-census-8224/qreal.py and v3check.py with their logs
+source: Private diagnostics-census-8224/qreal.py, v3check.py and v4check.py with their logs
 validation:
-- metric: Revised household conservation and coverage
+- metric: Bounded third pass, household conservation and coverage
+  result: >-
+    With braunschweig.home_residuals_allow_1km_overshoot enabled, 5004 whole
+    households (8070 people) moved within their municipalities. No occupied cell
+    emptied. Both endpoints passed the municipality polygon check. 5047 people
+    stayed in their square and 3023 crossed squares. Coverage was 98.13% of
+    8223.6 residents. 253 of 259 cells received people, including all 93 large
+    cells. 249 ended within half a person of target. Net shortfall 153.6,
+    including 121.7 in Ehra-Lessien. Absolute error across the 259 cells was
+    176.9. Median displacement 483 m, maximum 23014 m. Seven households
+    (seven people) moved more than 10 km.
+- metric: Bounded third pass, site evidence
+  result: >-
+    1415 people on housing and 1388 on care footprints. Of those, 2328 have
+    a residential inventory ID and 475 are on supplementary polygons. 5267
+    have only cell-level estimates at 3134 distinct household points outside
+    mapped ALKIS buildings.
+- metric: Bounded third pass, absolute resident count errors
+  reference: POP_TOTAL_100m_adj and sums over 1 km squares before band rounding
+  result: >-
+    At 100 m 188407.108 to 172558.068, 2009 cells improved, none worse.
+    At 1 km 28056.895 to 22559.956, 535 squares improved, none worse.
+    Against the separate rounded and redistributed age-band controls the
+    corresponding totals fell from 174392 to 162372 (445 cells worse)
+    and from 27936 to 23374 (103 squares worse).
+- metric: Bounded third pass compared with the two-pass rule
+  result: >-
+    Turning off only the final pass reproduced the previous 558195 rows,
+    including identical geometry bytes. Turning it on moved another 130
+    households (239 people). All previous target cell assignments held.
+    Another 65 cells improved and none worsened. At 1 km, 10 squares improved
+    and 21 gave up some of their improvement without exceeding the original
+    error. Absolute error across squares went from 22526.234 to 22559.956.
+- metric: Two-pass household conservation and coverage
   result: >-
     Same household IDs and municipality totals, no source emptied, both ends
     checked inside each municipality. 4874 households with 7831 people moved.
@@ -39,7 +73,7 @@ validation:
     155 smaller cells). 239 ended within half a person of the adjusted target.
     Median displacement 472 m, maximum 23011 m. Six households (eight persons)
     moved more than 10 km.
-- metric: Revised site evidence
+- metric: Two-pass site evidence
   result: >-
     Of 39787 classified buildings, 328 have the nursing homes class. 64 intersect
     46 residual cells. 23 cells have positive published dwelling counts.
@@ -49,14 +83,14 @@ validation:
     distinct imputed household points outside mapped ALKIS buildings. These are
     cell-level estimates. 72 building-cell intersections used the one-storey
     assumption. No missing local density among move candidates.
-- metric: Revised absolute resident count errors
+- metric: Two-pass absolute resident count errors
   reference: POP_TOTAL_100m_adj and sums over 1 km squares before band rounding
   result: >-
     At 100 m 188407.108 to 173027.211, 1968 improved, none worse.
     At 1 km 28056.895 to 22526.234, 531 improved, none worse.
     Against 8223.6 residents in the target cells the net shortfall is 392.6.
     Absolute error is 414.2 (403.4 below, 10.8 above).
-- metric: Revised comparison with redistributed and rounded age-band totals
+- metric: Two-pass comparison with redistributed and rounded age-band totals
   result: >-
     Total absolute error at 100 m fell from 174392 to 162734 (437 cells worse)
     and at 1 km from 27936 to 23324 (96 squares worse).

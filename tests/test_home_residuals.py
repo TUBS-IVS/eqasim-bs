@@ -76,7 +76,7 @@ def test_multiple_whole_households_share_a_building_without_emptying_source(capl
 def test_protected_cells_are_untouched(reason):
     homes, persons, buildings, grid = fixture_frames()
     if reason == "parent":
-        grid.loc[cell(4365700)] = [3., "A", 1., 1.]  # Only one spare person in source square.
+        grid.loc[cell(4365700)] = [3.01, "A", 1., 1.]  # +0.99 to -1.01 would be worse.
     elif reason == "small_moved":
         grid.loc[cell(4366100), "pop"] = 10.  # This square already has households.
     elif reason == "other_commune":
@@ -84,6 +84,19 @@ def test_protected_cells_are_untouched(reason):
     else:
         grid.loc[cell(4366100), "hh"] = 1.
     pd.testing.assert_frame_equal(repair(homes, persons, buildings, grid), homes)
+
+
+@pytest.mark.parametrize("neighbour_pop, moved", [(1.0, 1), (0.99, 0)])
+def test_receiving_square_cannot_exceed_its_initial_error(neighbour_pop, moved):
+    homes, persons, buildings, grid = fixture_frames()
+    persons = pd.concat([persons] + [persons.loc[persons.household_id.eq(9)]] * 3,
+                        ignore_index=True)
+    # The target cell needs four people, but a neighbouring cell already
+    # contains four. Moving two changes a square deficit of 1 to a surplus of 1.
+    grid.loc[cell(4366100), "pop"] = 4.
+    grid.loc[cell(4366000), "pop"] = neighbour_pop
+    out = repair(homes, persons, buildings, grid, threshold=4.)
+    assert home_residuals._point_cells(out).eq(cell(4366100)).sum() == moved
 
 
 def test_local_move_rounds_budgets_and_never_empties_a_source():
@@ -190,6 +203,10 @@ def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatc
     off = home_cell.execute(context)
     pd.testing.assert_frame_equal(off, homes)
     assert off.geometry.to_wkb().tolist() == homes.geometry.to_wkb().tolist()
+    # The source cell can give four residents. The square starts two above
+    # target. The first household reaches the target, the second leaves it
+    # two below. The absolute error of the original square is preserved.
+    grid.loc[cell(4365700)] = [2., "A", 1., 1.]
     grid.rename_axis("GITTER_ID_100m").reset_index().rename(columns={
         "dwellings": "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter",
         "pop": "POP_TOTAL_100m_adj", "ars": "RegionalSchlüssel_ARS",
@@ -197,4 +214,13 @@ def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatc
     }).to_parquet(path, index=False)
     cfg[home_cell.KEY_HOME_RESIDUALS] = True
     stages.update(layers(buildings))
+    cfg["braunschweig.home_residuals_allow_1km_overshoot"] = False
+    strict = home_cell.execute(context)
+    expected = homes.copy()
+    expected["home_location_id"] = expected.home_location_id.astype(object)
+    expected.loc[0, "home_location_id"] = 40
+    expected.at[0, "geometry"] = buildings.footprint.iloc[1].representative_point()
+    pd.testing.assert_frame_equal(strict, expected)
+    assert strict.geometry.to_wkb().equals(expected.geometry.to_wkb())
+    cfg["braunschweig.home_residuals_allow_1km_overshoot"] = True
     assert home_cell.execute(context).home_location_id.tolist() == [40, 32, 40, 31]

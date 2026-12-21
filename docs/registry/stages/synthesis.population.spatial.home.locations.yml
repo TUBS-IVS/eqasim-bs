@@ -4,7 +4,8 @@ layer: home
 description: 'Home placement seam: popsim workflows resolve to braunschweig.synthesis.locations.home_cell
   (cell-accurate ALKIS placement, ADR-0007/0008). The full typed correction uses
   municipal boundaries, ALKIS and building potentials to refine residual cells
-  (ADR-0273). The IPF path keeps the commune-level weighted draw.'
+  (ADR-0273). Its final pass bounds each 1 km error by the error before any
+  correction. The IPF path keeps the commune-level weighted draw.'
 lineage:
   type: overridden
   upstream: synthesis.population.spatial.home.locations

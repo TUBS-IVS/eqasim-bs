@@ -440,6 +440,9 @@ config:
   # At full sampling, correct residual cells at actual home points within the
   # same municipality only when the 100 m fit improves and 1 km fit holds (ADR-0273).
   braunschweig.home_residuals: true
+  # A final pass may cross a 1 km target while keeping each square at least
+  # as close to its target as before any moves. False keeps the first two passes.
+  braunschweig.home_residuals_allow_1km_overshoot: true
   # "zensus_family5" = the four 100 m census family types; "none"; "minor_child_1km" = two 1 km controls of households
   # with a minor (why: ADR-0204).
   braunschweig.population.popsim.family_controls: "minor_child_1km"

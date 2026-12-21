@@ -275,6 +275,7 @@ def test_home_coordinate_batching_is_registered_default_on():
     home_cell.configure(Context())
     assert configured["braunschweig.performance.home_coordinates"] is True
     assert configured[home_cell.KEY_HOME_RESIDUALS] is True
+    assert configured[home_cell.KEY_ALLOW_1KM_OVERSHOOT] is True
 
 
 def test_typed_batch_coordinates_preserves_results_and_eliminates_repeated_transforms(monkeypatch):

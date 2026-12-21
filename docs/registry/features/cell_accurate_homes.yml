@@ -7,7 +7,8 @@ description: >-
   residual cells by moving a whole household within its municipality when the
   adjusted population fit improves (ADR-0273). ALKIS, classified housing and care
   footprints, dwelling counts and floor area refine addresses after the move.
-  The solver cell remains unchanged.
+  A final pass can cross the 1 km target while keeping each square within its
+  original absolute error. The solver cell remains unchanged.
 stages:
 - synthesis.population.spatial.home.locations
 pipelines:
@@ -19,6 +20,7 @@ production:
   enabled: true
   flags:
   - braunschweig.home_residuals
+  - braunschweig.home_residuals_allow_1km_overshoot
 introduced:
   issue: null
   pr: null
@@ -40,7 +42,8 @@ evidence:
     test: tests/test_home_residuals.py::test_stage_switch_preserves_original_addresses_when_off
     note: |
       The main stage is selected by population method. The residual correction
-      has a separate OFF test comparing the original rows and geometry bytes.
+      OFF test compares the original rows and geometry bytes. The same test checks
+      the two-pass output with only the final 1 km pass disabled.
   fallback_rate:
     instrumented: true
     log_marker: '[home_cell] %d households: %d placed in their 100m cell'

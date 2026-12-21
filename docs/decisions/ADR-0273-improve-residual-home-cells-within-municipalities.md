@@ -55,6 +55,25 @@ for the project's classified building inventory to inform address estimates.
    Keep the solver keys and demographic attributes. Only the address and
    building ID change. Switching the correction off retains original placement.
 
+## Amendment · Keep each square within its original error
+
+The owner selected a third pass for residual demand. With
+`braunschweig.home_residuals_allow_1km_overshoot` enabled (default), first run
+both existing passes unchanged. The final pass can move a whole household
+across a 1 km boundary within its municipality even when the move crosses
+the target of a square. Keep the 100 m budgets and never empty an origin.
+
+For each square, let `e` be actual residents minus the unrounded target before
+any correction and `d` the net change across all passes. At both ends require
+`abs(e + d) <= abs(e)`. For example, a square initially two people above its
+target can give four in total if the receiving square and both 100 m cells
+allow it. A square initially on target cannot give or receive a net transfer.
+This can use some of the improvement from the second pass to fill more
+100 m deficits. Recount against the original points after address assignment.
+
+Turning just this flag off reproduces the earlier two-pass placement, including
+the coordinates. Turning off `braunschweig.home_residuals` bypasses all passes.
+
 ## Limitations
 
 The density estimate is a modelling assumption. Classified care sites do not
