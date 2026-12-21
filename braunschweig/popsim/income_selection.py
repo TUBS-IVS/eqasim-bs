@@ -97,6 +97,10 @@ def _entropy_weights(rows, slots, hard, totals, soft, strength):
     return x
 
 
+class _InfeasibleSwitches(ValueError):
+    """The proposed switches cannot jointly meet the protected margins."""
+
+
 def _repair(changes, missing, tolerance):
     """Group identical switches. A continuous relaxation identifies rare essential moves."""
     vectors, which, count = np.unique(changes, axis=0, return_inverse=True, return_counts=True)
@@ -136,7 +140,41 @@ def _repair(changes, missing, tolerance):
         if len(ix) == len(rank):
             break
         logger.warning("[income_balance] expanding %d/%d switches: %s", len(ix), len(rank), sol.message)
-    raise ValueError(f"Cannot round household counts within the control margins: {sol.message}")
+    error = _InfeasibleSwitches if sol.status == 2 else ValueError
+    raise error(f"Cannot round household counts within the control margins: {sol.message}")
+
+
+def _joint_direction(changes, missing):
+    """Find a combination of margins that the existing offers cannot cover.
+
+    Minimize absolute shortfall only to price new offers. These fractional
+    counts never enter the assignment. The integer repair still has to pass.
+    """
+    vectors, count = np.unique(changes, axis=0, return_counts=True)
+    identity = sparse.eye(len(missing))
+    cost = np.r_[np.zeros(len(count)), np.ones(2 * len(missing))]
+    diagnostic = linprog(
+        cost,
+        A_eq=sparse.hstack([sparse.csr_matrix(vectors.T), identity, -identity]),
+        b_eq=missing,
+        bounds=np.c_[np.zeros(len(cost)), np.r_[count, np.full(2 * len(missing), np.inf)]],
+        options={"time_limit": 20},
+    )
+    if not diagnostic.success or diagnostic.fun <= 1e-7:
+        return None
+    return diagnostic.eqlin.marginals
+
+
+def _offer_improvements(values, rows, group, first, weights, selected, proposal):
+    """Prefer the most likely donor attaining the best value in each profile."""
+    best = np.maximum.reduceat(values, first)
+    eligible = values == best[rows]
+    score = np.where(eligible, weights, -np.inf)
+    most_likely = score == np.maximum.reduceat(score, first)[rows]
+    chosen = np.minimum.reduceat(np.where(most_likely, np.arange(len(rows)), len(rows)), first)
+    offer = (best[group] > values[selected] + 1e-7) & (best[group] > values[proposal] + 1e-7)
+    proposal[offer] = chosen[group[offer]]
+    return offer
 
 
 def _cover_missing_switches(hard, missing, rows, group, first, weights, selected, proposal):
@@ -154,14 +192,8 @@ def _cover_missing_switches(hard, missing, rows, group, first, weights, selected
         if available >= abs(missing[col]):
             continue
         values = direction * hard[:, col]
-        best = np.maximum.reduceat(values, first)
-        eligible = values == best[rows]
-        score = np.where(eligible, weights, -np.inf)
-        most_likely = score == np.maximum.reduceat(score, first)[rows]
-        chosen = np.minimum.reduceat(np.where(most_likely, np.arange(len(rows)), len(rows)), first)
-        offer = (best[group] > values[selected]) & (best[group] > values[proposal])
+        offer = _offer_improvements(values, rows, group, first, weights, selected, proposal)
         logger.info("[income_balance] adding %d same-profile offers for margin %d", offer.sum(), col)
-        proposal[offer] = chosen[group[offer]]
         changes[offer] = hard[proposal[offer]] - hard[selected[offer]]
     return changes
 
@@ -186,7 +218,19 @@ def select(rows, slots, hard, totals, *, seed, tolerance, soft=None, strength=No
     missing = totals - hard[selected].sum(axis=0)
     if np.any(np.abs(missing) > tolerance):
         changes = _cover_missing_switches(hard, missing, rows, group, first, x, selected, proposal)
-        switch = _repair(changes, missing, tolerance)
+        try:
+            switch = _repair(changes, missing, tolerance)
+        except _InfeasibleSwitches:
+            # Individual margins can have enough offers that cannot be used together.
+            direction = _joint_direction(changes, missing)
+            if direction is None:
+                raise
+            offer = _offer_improvements(hard @ direction, rows, group, first, x, selected, proposal)
+            if not offer.any():
+                raise
+            logger.warning("[income_balance] replacing %d offers for coupled margins", offer.sum())
+            changes[offer] = hard[proposal[offer]] - hard[selected[offer]]
+            switch = _repair(changes, missing, tolerance)
         selected[switch] = proposal[switch]
     if np.any(np.abs(hard[selected].sum(axis=0) - totals) > tolerance):
         raise ValueError("Integer household selection violated a protected margin")

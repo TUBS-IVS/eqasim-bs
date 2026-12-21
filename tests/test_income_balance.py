@@ -1,6 +1,7 @@
 """Behaviour of the post-merge, whole-household income calibration."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -123,8 +124,6 @@ def test_balances_fine_mix_with_same_type_donors_and_protects_border(code, sourc
 def test_rare_employment_margin_survives_large_income_variance(monkeypatch):
     # A converged first pass can leave a tiny nonzero weight on an excluded
     # employment category. Its variance is small compared with district income.
-    from types import SimpleNamespace
-
     rows = np.array([0, 0, 1, 1])
     slots = np.array([100_000, 1])
     hard = np.array([[0, 1.0], [0, 3.0], [0, 2.0], [1, 2.0]])
@@ -136,3 +135,25 @@ def test_rare_employment_margin_survives_large_income_variance(monkeypatch):
 
     np.testing.assert_allclose(hard.T @ weights, totals, atol=2e-6, rtol=0)
     np.testing.assert_allclose(np.bincount(rows, weights), slots, atol=2e-6, rtol=0)
+
+
+def test_joint_repair_keeps_a_matched_control_when_the_sampled_offer_breaks_it():
+    # Seed 27 selects (0, 0) and (1, 0). The sole sampled improvement is
+    # (0, 0) -> (1, 1), which would break the first control. (0, 1) works.
+    hard = np.array([[0.0, 0.0, 1.0], [0, 1, 1], [1, 0, 1], [1, 1, 1]])
+    totals = np.array([1.0, 1.0, 2.0])
+
+    chosen = income_selection.select(
+        np.zeros(4, dtype=int), np.array([2]), hard, totals, seed=27, tolerance=np.zeros(3)
+    )
+
+    np.testing.assert_array_equal(hard[chosen].sum(axis=0), totals)
+
+
+def test_joint_repair_rejects_fractional_solution_when_no_integer_assignment_exists():
+    # A half of each donor would match one person. Neither whole donor does.
+    with pytest.raises(ValueError, match="Cannot round household counts"):
+        income_selection.select(
+            np.array([0, 0]), np.array([1]), np.array([[0.0, 1.0], [2.0, 1.0]]),
+            np.array([1.0, 1.0]), seed=27, tolerance=np.zeros(2),
+        )

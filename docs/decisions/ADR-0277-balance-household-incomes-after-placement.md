@@ -57,7 +57,12 @@ applies before the seeded within-bracket draw.
 
 Solve for continuous household weights, round inside each profile and repair
 the residual with integer switches. A missing switch for a rare control can
-require targeted candidates. A restricted search can fail even if another
+require targeted candidates. If the full integer repair proves that the
+offered switches are incompatible, use the marginal costs of a minimum
+absolute shortfall problem to identify a missing combination of controls.
+Offer the best available donor in each affected profile and attempt one
+more integer repair with the original constraints. Discard all fractional
+diagnostic counts. A restricted search can fail even if another
 feasible allocation exists. Reject any failure to meet protected margins.
 Never relax a control to improve income. Switching off
 `braunschweig.population.popsim.income_balance` retains L2 unchanged.
