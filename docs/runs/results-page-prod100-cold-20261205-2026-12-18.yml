@@ -1,19 +1,21 @@
 id: results-page-prod100-cold-20261205-2026-12-18
 date: '2026-12-18'
 repository:
-  commit: ac3daf30
+  commit: 3b1e4d60
   branch: feature/i842-results-page
-  notes: 'Builder = commit ac3daf30 (results page v2 after the end review, two fix rounds, the outside review by
+  notes: 'Builder = commit 3b1e4d60 (results page v2 after the end review, two fix rounds, the outside review by
     Gemini and the TU KI-Toolbox with its fixes and their re-review, origin/main merged in, the switch that calls the border values corrected once the emissions carry the
     cordon correction, zoom on every map and the line-width slider and colour tick of the network map with the fixes of
-    their review; twelve pages, ADR-0273 D9 to D13), fetched from a git bundle and checked out cleanly in a clone on the run server
+    their review, origin/main 3db7e2ea merged in again (emissions PR 850), the climate page with NOx and the
+    cold-start limit beyond 2 km; twelve pages, ADR-0273 D9 to D13), fetched from a git bundle and checked out cleanly in a clone on the run server
     (felix:~/felix_emissions/i842-results-page/repo; git status clean before and after); PROVENANCE.txt of the output
     names this commit without a -dirty mark. Later commits change run manifests only, not the builder. The archive,
     the stage directories and the MiD rerun were only read; the output was written to
     felix:~/felix_emissions/i842-results-page/results_page_v2_climate and copied to the owner''s machine. The v1
     builds (0083c0ab, 0a1a92d8) and the v2 builds from 95c9d792, aa1121ab, af494745 (without the climate stage,
     folder results_page_v2), 2bbb8ead and ef22f074 (uncorrected emission files, overwritten) and eab21fd2 (same package data, without the
-    map controls) and ff4fbe10 (map controls before their review), both overwritten, are superseded.'
+    map controls), ff4fbe10 (map controls before their review) and ac3daf30 (without NOx), all overwritten, are
+    superseded.'
 configuration:
   notes: 'All display settings at the committed braunschweig/analysis/atlas/views.yml and design/tokens.json of that
     commit. Inputs: indicator stage directory felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
@@ -23,14 +25,15 @@ configuration:
     the shared data folder (sha256 in PROVENANCE.txt); count manifest bast-count-comparison-prod100-2026-12-08; video
     of run renderer-morning-prod100-cold-20261205-2026-12-18 with its 07:30 still as poster; the MiD rerun of run
     mid-validation-rerun-prod100-cold-20261205-2026-12-18 (commute mode against MiD P12_1); the climate stage of run
-    climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19 on the cordon-corrected final emission output (method
+    climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21 (with NOx) on the cordon-corrected final emission
+    output (method
     StopAndGoFraction of the emissions lane''s second HBEFA 5.1 run on this archive with its correction of the false
-    cold starts at the cordon, code 129d19bb, run manifest emissions-hbefa51-first-run-prod100-cold-2026-12-18, both
-    on the emissions branch, not on this branch) with the corrected emissions_summary_report.json (sha256
+    cold starts at the cordon, run manifest emissions-hbefa51-first-run-prod100-cold-2026-12-18, on main since PR 850) with the corrected emissions_summary_report.json (sha256
     376fa4b2eb52fb06832842f79d968db22b04d6cd333d49f3ba9d35894a09fe48, carrying the cordon_cold_start_correction
-    block: the page shows the corrected note instead of the border warning). NOx and
-    NO2 are not in the climate stage (its guard refuses the tiny negative cold-start values; the emissions lane
-    changes it first): the page names them as not yet reported.'
+    block: the page shows the corrected note instead of the border warning). The page shows NOx (NO2 is not among the
+    pollutants the page expects, views.yml expected_air). The indicator stage ran on a catalogue.yml that main has
+    since extended by one setting (indicators_max_negative_link_share, no indicator definition changed); the builder
+    compares digests of the whole file, so every page carries the stamp that definitions changed since the run.'
 sampling:
   rate: 1.0
   scope: 'The whole archive as the indicator stage and the analysis suite summarised it; 116 of 123 municipalities
@@ -45,17 +48,18 @@ classification:
 - smoke
 status:
   execution: completed
-  notes: 'Build on 2026-12-21 (PROVENANCE.txt built 2026-12-21T13:34:16+00:00): 3.3 MB page and data plus 29.7 MB
+  notes: 'Build on 2026-12-21 (PROVENANCE.txt built 2026-12-21T14:13:33+00:00): 3.3 MB page and data plus 29.7 MB
     video, 12 pages. Opened locally from the folder with headless Chrome (file://): every page renders in German and
     English without a script error (screenshots of all 12 pages in both languages; the long modeller pages also at
     full height). Zoom, pan and reset on the region, car and modeller count maps and the width slider and
     colour tick of the network map driven by a test script in headless Chrome (network and count maps on the built
     page, region and car maps on the same assets with the new texts added by hand; scale bar 10, 5, 2 km; link
     width and colour as set; after the review fixes also: a drag released outside the map ends, the wheel at the
-    full view is left to the page, focus stays on a zoom button at its limit, the colour tick starts off); the package data equal the eab21fd2 build except the six new texts, builder commit and
-    build time. The build log states the exclusions per map and the ledger''s recomputations ([atlas] lines).
-    Test gate on ac3daf30 on the server, run by the same script just before the build: scripts/run_tests.py with
-    tests/test_atlas.py, test_indicators.py, test_analysis_spatial.py and the four test_documentation_* files, 146
+    full view is left to the page, focus stays on a zoom button at its limit, the colour tick starts off). Against the
+    ac3daf30 build the package differs only in the climate page (NOx row added, not_reported empty, climate manifest
+    and its file digests), the cold-start caveat text, the catalogue stamp, builder commit and build time. The build log states the exclusions per map and the ledger''s recomputations ([atlas] lines).
+    Test gate on 3b1e4d60 on the server, run by the same script just before the build: scripts/run_tests.py with
+    tests/test_atlas.py, test_indicators.py, test_analysis_spatial.py and the four test_documentation_* files, 147
     passed, clean tree; documentation check after the build 711 OK, 369 WARN, 0 FAIL.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); page checked in Chrome on Windows.'
 validation:
@@ -71,12 +75,13 @@ validation:
     has no workplace_visitors column, so its n are the agents; the climate page shows the values of its climate run
     (CI01 7,100 t CO2 per working day on the whole network, CI14 5,696 t inside the municipalities up to 24:00, CI03
     5.5 kg per resident, CI04 221 g and CI06 3.29 MJ per vehicle-km, CI15 29,347 MWh; PM2.5 exhaust 215 kg, PM2.5
-    wear 543 kg, PM10 wear 1,753 kg; the municipalities carry 81.0 % of the CO2 on all sections), names NOx as not yet
-    reported and says that the false cold starts at the area border are subtracted. Model output of a run not accepted as the status quo; no value on the page is a validation of the
+    wear 543 kg, PM10 wear 1,753 kg; NOx 12,734 kg on the whole network, 12.2 g per resident, 10,311 kg inside the
+    municipalities; the municipalities carry 81.0 % of the CO2 on all sections), says that NOx is understated because
+    the cold-start excess beyond the first 2 km is missing (ADR-0209 B9 step 2) and says that the false cold starts at the area border are subtracted. Model output of a run not accepted as the status quo; no value on the page is a validation of the
     model.'
   artifact: 'felix:~/felix_emissions/i842-results-page/results_page_v2_climate/data/package.js (sha256
-    ccb5126096b09c52591289d805c809edb288b6e62f28dd6dc468c6782c5e7eb1), PROVENANCE.txt (sha256
-    5c852e749d87e74733b531f06496c4b89887bf393148beb0fa2d0c2d1d4462b3)'
+    43160fd420309868bd92af366df99b204ed000cd3953f2904c3ebc2ee8575fc0), PROVENANCE.txt (sha256
+    a94ca34f917ed46305ca2a3fbd8b2d4daa7e36cdbfea036f592d2e642aba3c9e)'
 - metric: definitions ledger (residents, stuck and the SimWrapper car share recomputed by the builder; the other car
     shares read in the code, the termination indicator also recounted from the events)
   reference: none
@@ -103,9 +108,7 @@ issues:
 - '#842'
 decisions:
 - ADR-0273
-notes: 'The page folder is not committed (run output). Rebuild with the command under source. When NOx enters the
-  climate stage (with the emissions lane''s guard change on main), a new climate run with its own manifest and a
-  rebuild follow.'
+notes: 'The page folder is not committed (run output). Rebuild with the command under source.'
 source: 'python -m braunschweig.analysis.atlas build --run-id prod100_cold_20261205 --indicator-manifest
   indicators-mb18-prod100-cold-20261205-2026-12-18 --count-manifest bast-count-comparison-prod100-2026-12-08
   --indicators-dir ~/felix_emissions/i842-results-page/indicators_mb18/stage --archive-dir
@@ -115,7 +118,7 @@ source: 'python -m braunschweig.analysis.atlas build --run-id prod100_cold_20261
   ../media/bs_morning_blue.mp4 --video-poster ../media/bs_morning_blue_0730.png --video-manifest
   renderer-morning-prod100-cold-20261205-2026-12-18 --mid-rerun-dir ~/felix_emissions/i842-results-page/mid_rerun
   --mid-rerun-manifest mid-validation-rerun-prod100-cold-20261205-2026-12-18 --climate-dir
-  ~/felix_emissions/i842-results-page/climate_sgf_v2_cordon/stage --climate-manifest
-  climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19 --emissions-report
+  ~/felix_emissions/i842-results-page/climate_sgf_v3_nox/stage --climate-manifest
+  climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21 --emissions-report
   ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages_cordon/braunschweig.emissions.summary/emissions_summary_report.json
   --out ../results_page_v2_climate (in felix:~/felix_emissions/i842-results-page/repo; script ../build_climate.sh)'
