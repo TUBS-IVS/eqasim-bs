@@ -11,6 +11,8 @@ FLOOR_HEIGHT_M = 3.0
 # over-capacity min) in the Salzgitter real-population sweep (scripts/lod2_height_sweep.py),
 # beating both lower thresholds (which mislabel 2-storey EFH as MFH) and higher ones.
 MFH_MIN_FLOORS = 4
+# Lower edge of the first MFH dwelling class (3-6), in dwelling equivalents.
+MFH_MIN_DWELLINGS = 3
 
 
 def building_volume(area_m2, height_m, floor_height=FLOOR_HEIGHT_M):
@@ -56,6 +58,45 @@ def assign_building_types(footprints: pd.DataFrame, geb_counts: dict, rng) -> pd
     btype[order[k - n_sonst:]] = "sonst"         # smallest -> sonstiges
     out["btype"] = btype
     return out
+
+
+def residential_candidates(buildings, alkis, classified):
+    """Residential OIs only. A classified care or non-housing site vetoes recovery."""
+    residential = alkis.loc[alkis.activity.eq("residential"), "OI"].dropna()
+    housing = classified.label_en.str.contains(r"\bresidential\b|\bwith housing\b", case=False, na=False)
+    excluded = classified.loc[~housing | classified.bosserhof_class_clean.eq("nursing homes"),
+                              "source_building_id"]
+    eligible = buildings.OI.isin(residential) & ~buildings.OI.isin(excluded)
+    return set(buildings.loc[eligible, "building_id"])
+
+
+def recover_mfh(typed, whg, size_hist, candidates, occupied, original_slots):
+    """Return revised typing, split and slots for one supported block, or None.
+
+    The cell mean dwelling area is a plausibility check on the whole proposed
+    load. A housing label alone says nothing about the number of dwellings.
+    """
+    types = typed["btype"].to_numpy()
+    if ("mfh" in types or (types == "efh_zfh").sum() < 2
+            or whg["mfh"] < MFH_MIN_DWELLINGS or not size_hist):
+        return None
+    volumes = [building_volume(a, h) for a, h in zip(typed.area_m2, typed.height_m)]
+    i = int(np.argsort(volumes)[-1])
+    if (typed.at[i, "btype"] != "efh_zfh" or typed.at[i, "building_id"] not in candidates
+            or building_volume(1., typed.at[i, "height_m"]) < MFH_MIN_FLOORS):
+        return None
+    mean_m2 = sum(mid * n for mid, n in size_hist) / sum(n for _, n in size_hist)
+    typed = typed.copy()
+    typed.at[i, "btype"] = "mfh"
+    split = slot_apportionment(typed, whg, occupied)
+    count = split.type_slots[SLOT_CLASSES.index("mfh")]
+    if count < MFH_MIN_DWELLINGS or volumes[i] < mean_m2 * max(count, whg["mfh"]):
+        return None
+    slots = build_slots_arrays(typed, whg, occupied, size_hist, None, apportionment=split)
+    # A large apartment share must not strip smaller buildings of all slots.
+    if not set(original_slots.building_id).issubset(slots.building_id):
+        return None
+    return typed, split, slots
 
 
 def _expand_sizes(size_hist):

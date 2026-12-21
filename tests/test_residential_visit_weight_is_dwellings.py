@@ -194,6 +194,98 @@ class _RecordingContext:
             return json.load(fh)
 
 
+@pytest.fixture
+def mixed_cell():
+    buildings = _buildings([(1, 200., (4337080, 2689150)), (2, 200., (4337020, 2689120)),
+                            (3, 200., (4337020, 2689180))])
+    buildings["height_m"] = [12., 6., 6.]
+    buildings["OI"] = ["block", "small", "other"]
+    buildings["footprint"] = buildings.geometry.buffer(5)
+    households = pd.DataFrame({
+        "household_id": range(6), "commune_id": COMMUNE, "ZENSUS100m": _cell_id(CELL_A),
+        "building_type_3class": ["ein_zweifamilienhaus"] * 2 + ["mehrfamilienhaus"] * 4,
+        "household_size": 1,
+    })
+    alkis = gpd.GeoDataFrame({"OI": buildings.OI, "activity": "residential"}, geometry=buildings.footprint)
+    # Internal numeric IDs of the two inventories do not correspond.
+    classified = gpd.GeoDataFrame({
+        "building_id": [1], "source_building_id": ["other"], "commune_id": [COMMUNE],
+        "bosserhof_class_clean": ["nursing homes"], "label_en": ["residential buildings"],
+        "floor_area_m2": [400.]}, geometry=buildings.footprint.iloc[[2]].reset_index(drop=True))
+    zones = gpd.GeoDataFrame({"commune_id": [COMMUNE]}, geometry=buildings.geometry.iloc[:1].buffer(500))
+    return {"synthesis.population.sampled": households, "braunschweig.data.buildings": buildings,
+            "braunschweig.data.alkis": alkis, "braunschweig.data.building_potentials": classified,
+            "eqasim_common.data.spatial.iris": zones}
+
+
+def test_missing_apartment_block_needs_dwelling_and_residential_evidence(mixed_cell, tmp_path):
+    """EFH-only building counts must not force four flats into single-family homes."""
+    cells = pd.DataFrame([_census(CELL_A, efh_buildings=3, efh_dwellings=2, mfh_dwellings=4, occupied=6)])
+    path = tmp_path / "cells.parquet"
+    cells.to_parquet(path, index=False)
+    config = {home_cell.KEY_CELLS_100M: path, "sampling_rate": 1., "random_seed": 1234,
+              home_cell.KEY_HOME_RESIDUALS: False}
+    ctx = _RecordingContext(config, mixed_cell, tmp_path)
+    home_cell.configure(ctx)
+    ds.configure(ctx)
+    placed = home_cell.execute(ctx)
+    assert placed.home_location_id.eq(1).tolist() == [False, False, True, True, True, True]
+    report = ctx.stage_report("home_cell_report.json")
+    assert report["n_recovered_mfh"] == 1 and report["recovered_mfh_weight"] == 4.
+    assert report["type_match_rate"] == 1. and report["n_overcapacity"] == 0
+    assert report["dwelling_weight"] == 6. and report["reapportioned_weight"] == 0.
+    assert ds.execute(ctx).set_index("building_id").dwelling_slots.to_dict() == {1: 4, 2: 1, 3: 1}
+
+    off = _RecordingContext({**config, "braunschweig.home_recover_mfh": False}, mixed_cell, tmp_path)
+    home_cell.configure(off)
+    ds.configure(off)
+    original, report = home_cell.assign_homes_typed(
+        mixed_cell["synthesis.population.sampled"], mixed_cell["braunschweig.data.buildings"], cells, random_seed=1234)
+    assert report.n_slot_reapportioned_hh == 6
+    assert report.reapportioned_weight == 4. and report.type_match_rate == pytest.approx(2 / 6)
+    before = home_cell.execute(off)
+    pd.testing.assert_frame_equal(before, original, check_exact=True)
+    assert before.geometry.to_wkb().equals(original.geometry.to_wkb())
+    assert ds.execute(off).dwelling_slots.tolist() == [3, 1, 2]
+    assert "braunschweig.data.building_potentials" not in off.requested_stages
+
+    classified = mixed_cell["braunschweig.data.building_potentials"]
+    classified.loc[0, "source_building_id"] = "block"
+    pd.testing.assert_frame_equal(home_cell.execute(ctx), before)
+    classified.loc[0, "bosserhof_class_clean"] = "normal office"
+    mixed_cell["braunschweig.data.alkis"].loc[0, "activity"] = "unknown"
+    pd.testing.assert_frame_equal(home_cell.execute(ctx), before)
+
+
+def test_recovery_keeps_residual_donor_and_building_slots(mixed_cell, tmp_path):
+    """The nearest donor by the original points must remain the same household."""
+    path = tmp_path / "cells.parquet"
+    cells = pd.DataFrame([_census(CELL_A, efh_buildings=3, efh_dwellings=2, mfh_dwellings=4, occupied=6),
+                          _census(CELL_B)]).rename(columns={"ZENSUS100m": "GITTER_ID_100m"})
+    cells["RegionalSchlüssel_ARS"] = COMMUNE
+    cells["POP_TOTAL_100m_adj"] = [5., 1.]
+    cells["Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj"] = [6., 0.]
+    cells["Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter"] = [6., 0.]
+    cells.to_parquet(path, index=False)
+
+    def run(enabled):
+        ctx = _RecordingContext({home_cell.KEY_RECOVER_MFH: enabled, home_cell.KEY_CELLS_100M: path,
+                                 home_cell.KEY_MOVE_PERSONS: True, home_cell.KEY_RESIDUAL_THRESHOLD: 1.,
+                                 "sampling_rate": 1., "random_seed": 1234}, mixed_cell, tmp_path)
+        home_cell.configure(ctx)
+        return home_cell.execute(ctx)
+
+    off, on = run(False), run(True)
+    assert off.home_location_id.isna().tolist() == [True, False, False, False, False, False]
+    assert on.home_location_id.isna().equals(off.home_location_id.isna())
+    assert on.home_location_id.eq(1).sum() == 4
+    # A fifth flat in the block would leave one of the two small buildings empty.
+    cells.loc[0, "MFH_3bis6Wohnungen_Wohnung_Gebaeudetyp_Groesse_100m_Gitter"] = 5.
+    cells.loc[0, "FreiEFH_Wohnung_Gebaeudetyp_Groesse_100m_Gitter"] = 1.
+    cells.to_parquet(path, index=False)
+    pd.testing.assert_frame_equal(run(True), off)
+
+
 def test_slots_are_counted_before_the_sample_thinning(tmp_path):
     """The table is the 100 % home placement's slots per building, whatever the sample.
 
@@ -212,12 +304,13 @@ def test_slots_are_counted_before_the_sample_thinning(tmp_path):
     cells_path = tmp_path / "cells.parquet"
     cells.to_parquet(cells_path)
 
-    # The stage reads only the buildings and the census grid: no population, no sampling rate.
+    # Inventory and census evidence only, independent of the population and sampling rate.
     context = _RecordingContext(config={home_cell.KEY_CELLS_100M: str(cells_path)},
                                 stages={"braunschweig.data.buildings": buildings}, path=tmp_path)
     ds.configure(context)
-    assert context.requested_stages == ["braunschweig.data.buildings"]
-    assert context.requested_config == [home_cell.KEY_CELLS_100M]
+    assert set(context.requested_stages) == {
+        "braunschweig.data.buildings", "braunschweig.data.alkis", "braunschweig.data.building_potentials"}
+    assert set(context.requested_config) == {home_cell.KEY_CELLS_100M, home_cell.KEY_RECOVER_MFH}
     table = ds.execute(context)
     slots = dict(zip(table["building_id"], table["dwelling_slots"]))
     assert slots == {1: 10.0, 2: 1.0, 3: 1.0}

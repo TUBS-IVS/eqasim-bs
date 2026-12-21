@@ -437,6 +437,9 @@ config:
   # not met (ADR-0204).
   braunschweig.population.popsim.move_persons_of_household_less_cells: true
   braunschweig.population.popsim.household_less_cell_max_persons: 20.0
+  # Recover one missing apartment block only with supporting dwelling counts,
+  # residential use and enough LoD2 floor area. Applies to home and visit slots.
+  braunschweig.home_recover_mfh: true
   # At full sampling, correct residual cells at actual home points within the
   # same municipality only when the 100 m fit improves and 1 km fit holds (ADR-0273).
   braunschweig.home_residuals: true

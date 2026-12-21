@@ -51,9 +51,10 @@ none exists is it placed at a random point inside its own cell; both counts are 
 
 from __future__ import annotations
 
+import json
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Optional
 
@@ -77,6 +78,7 @@ logger = logging.getLogger(__name__)
 # Config key selecting the home-matching mode: "typed" (ALKIS type-aware, default)
 # or "legacy" (the area-weighted cell draw, byte-identical to the prior behaviour).
 KEY_HOME_MATCHING = "braunschweig.home_matching"
+KEY_RECOVER_MFH = "braunschweig.home_recover_mfh"
 KEY_HOME_RESIDUALS = "braunschweig.home_residuals"
 KEY_ALLOW_1KM_OVERSHOOT = "braunschweig.home_residuals_allow_1km_overshoot"
 
@@ -515,6 +517,11 @@ class TypedHomeReport:
         single-family (``efh_zfh``) preference -- see :data:`BTYPE_DEFAULT_WARN_RATE`.
     btype_default_rate:
         ``n_btype_defaulted / n_households`` (0.0 when ``n_households`` is 0).
+    dwelling_weight, reapportioned_weight:
+        Census dwelling equivalents in cells with buildings, and the part
+        whose class has no footprint. Count each cell once before rounding.
+    n_recovered_mfh, recovered_mfh_weight:
+        Additional apartment blocks and the dwelling weight they support.
     """
 
     n_households: int
@@ -533,6 +540,10 @@ class TypedHomeReport:
     whg_counts_zero_rate: float = 0.0
     n_slot_reapportioned_hh: int = 0
     slot_reapportioned_rate: float = 0.0
+    dwelling_weight: float = 0.0
+    reapportioned_weight: float = 0.0
+    n_recovered_mfh: int = 0
+    recovered_mfh_weight: float = 0.0
     # Fallback households (in-cell only; ``*_rate`` = count / n_households):
     #   n_signal_missing_hh      cell absent from the signal table (no census signal at all).
     #   n_geb_counts_zero_hh     signal present but all census building counts zero, so the
@@ -696,6 +707,8 @@ def assign_homes_typed(
     batch_coordinates: bool = True,
     sampling_rate: float = 1.0,
     full_households_by_cell_type: Optional[dict] = None,
+    mfh_candidates: Optional[set] = None,
+    planning_points: Optional[dict] = None,
 ) -> tuple[gpd.GeoDataFrame, TypedHomeReport]:
     """Place each household in a type- and size-matched building of its 100 m cell.
 
@@ -727,6 +740,12 @@ def assign_homes_typed(
         extractor reads.
     random_seed:
         Base seed; the effective seed is ``random_seed + RANDOM_SEED_OFFSET``.
+    mfh_candidates:
+        Residential building IDs eligible for the additional LoD2 check.
+        None keeps the original census typing.
+    planning_points:
+        When supplied for residual moves, collect original points by household
+        ID in recovered cells so finer addresses cannot change donor selection.
     batch_coordinates:
         When true, use the typed-home performance path: project relevant cell
         signals, match slots through indexed arrays, and batch deterministic
@@ -970,6 +989,8 @@ def assign_homes_typed(
     n_match = n_zero = n_over = n_in_cell = n_neighbour = 0
     n_zero_building_random = n_empty_slots_random = n_neighbour_rng_discarded = 0
     n_signal_missing = n_geb_zero = n_whg_zero = n_reapportioned = 0
+    dwelling_weight = reapportioned_weight = recovered_mfh_weight = 0.0
+    n_recovered_mfh = 0
     n_cells_thinned = n_thin_before = n_thin_after = n_thin_without_full = 0
     for cell_id, grp in hh.groupby(cell_col, sort=False):
         fps = fps_by_cell_df.get(str(cell_id))
@@ -1033,11 +1054,31 @@ def assign_homes_typed(
                 n_thin_without_full += len(grp)
             else:
                 n_seats = max(n_seats, int(round(sum(full_per_type.values()))))
-        apportionment = bt.slot_apportionment(typed, whg, max(occ, n_seats))
+        capacity = max(occ, n_seats)
+        apportionment = bt.slot_apportionment(typed, whg, capacity)
+        slots = slots_builder(typed, whg, capacity, size_hist, rng, apportionment=apportionment)
+        cell_hh = grp[[household_id_col, "btype", "household_size"]].rename(
+            columns={household_id_col: "household_id"})
+        if (mfh_candidates and whg["mfh"] >= bt.MFH_MIN_DWELLINGS
+                and fps["_cell_id"].iat[0] == cell_id
+                and fps["commune_id"].eq(grp[commune_col].iat[0]).all()
+                and grp[commune_col].nunique() == 1):
+            revised = bt.recover_mfh(typed, whg, size_hist, mfh_candidates, capacity, slots)
+            if revised is not None:
+                if planning_points is not None:
+                    prior, _ = matcher(cell_hh, slots, rng)
+                    pairs = [(bid, str(cell_id)) for bid in prior.building_id]
+                    points = _batch_home_points_for_cells(pairs, geom_by_bid, buildings.crs) if _has_footprint else {}
+                    for hid, pair in zip(prior.household_id, pairs):
+                        planning_points[hid] = points.get(pair, geom_by_bid[pair[0]])
+                typed, apportionment, slots = revised
+                n_recovered_mfh += 1
+                recovered_mfh_weight += whg["mfh"]
+        dwelling_weight += sum(whg.values())
         if s is not None and apportionment.reapportioned:
             n_reapportioned += len(grp)
-        slots = slots_builder(typed, whg, max(occ, n_seats), size_hist, rng,
-                              apportionment=apportionment)
+            present = set(typed["btype"])
+            reapportioned_weight += sum(w for kind, w in whg.items() if kind not in present)
         if sampling_rate < 1.0:
             n_before = len(slots)
             slots = _thin_slots_by_type(
@@ -1046,8 +1087,6 @@ def assign_homes_typed(
                 n_thin_before += n_before
                 n_thin_after += len(slots)
                 n_cells_thinned += 1
-        cell_hh = grp[[household_id_col, "btype", "household_size"]].rename(
-            columns={household_id_col: "household_id"})
         amap, rep = matcher(cell_hh, slots, rng)
         n_match += rep.n_type_match
         n_over += rep.n_overcapacity
@@ -1108,7 +1147,17 @@ def assign_homes_typed(
         whg_counts_zero_rate=(n_whg_zero / n if n else 0.0),
         n_slot_reapportioned_hh=n_reapportioned,
         slot_reapportioned_rate=(n_reapportioned / n if n else 0.0),
+        dwelling_weight=dwelling_weight,
+        reapportioned_weight=reapportioned_weight,
+        n_recovered_mfh=n_recovered_mfh,
+        recovered_mfh_weight=recovered_mfh_weight,
     )
+    weight_rate = reapportioned_weight / dwelling_weight if dwelling_weight else 0.
+    (logger.warning if weight_rate > FALLBACK_WARN_RATE else logger.info)(
+        "[home_typed] census dwelling weight in cells with buildings: %.1f supported, "
+        "%.1f of %.1f redistributed (%.2f%%), %d recovered MFH (%.1f dwellings)",
+        dwelling_weight - reapportioned_weight, reapportioned_weight, dwelling_weight,
+        weight_rate * 100, n_recovered_mfh, recovered_mfh_weight)
     fallback_rates = (report.signal_missing_rate, report.geb_counts_zero_rate,
                       report.whg_counts_zero_rate, report.slot_reapportioned_rate)
     high_fallback = any(r > FALLBACK_WARN_RATE for r in fallback_rates)
@@ -1167,6 +1216,17 @@ def validate(context):
         _HELPER_MODULES, (), stage_label=__name__ + ".validate()")
 
 
+def mfh_candidates(context, buildings):
+    """Use the same residential evidence for home and visit slots."""
+    if not context.config(KEY_RECOVER_MFH):
+        return None
+    if "OI" not in buildings or "height_m" not in buildings:
+        logger.warning("[home_typed] No OI or height column, cannot recover MFH")
+        return set()
+    return bt.residential_candidates(buildings, context.stage("braunschweig.data.alkis"),
+                                      context.stage("braunschweig.data.building_potentials"))
+
+
 def configure(context):
     context.stage("braunschweig.data.buildings")
     context.stage("synthesis.population.sampled")
@@ -1184,9 +1244,12 @@ def configure(context):
     context.config(KEY_ALLOW_1KM_OVERSHOOT, True)
     move_persons = context.config(KEY_MOVE_PERSONS, False)
     context.config(KEY_RESIDUAL_THRESHOLD, 20.0)
-    if sampling_rate == 1.0 and mode == "typed" and residuals and move_persons:
+    recover = context.config(KEY_RECOVER_MFH, True)
+    correct = sampling_rate == 1.0 and mode == "typed" and residuals and move_persons
+    if correct or (mode == "typed" and recover):
         context.stage("braunschweig.data.alkis")
         context.stage("braunschweig.data.building_potentials")
+    if correct:
         context.stage("eqasim_common.data.spatial.iris")
     # Batch deterministic typed-home coordinate transforms; OFF retains the scalar
     # transformation path for rollback and equivalence checks.
@@ -1256,20 +1319,29 @@ def execute(context):
             )
         keep = needed + (["weight"] if "weight" in df_full.columns else [])
         full_by_cell_type = full_households_per_cell_type(df_full[keep])
-    result, _ = assign_homes_typed(
+    candidates = mfh_candidates(context, buildings)
+    correct = (sampling_rate == 1.0 and context.config(KEY_HOME_RESIDUALS)
+               and context.config(KEY_MOVE_PERSONS))
+    planning_points = {} if correct and candidates else None
+    result, report = assign_homes_typed(
         households, buildings, cells, random_seed=context.config("random_seed"),
         batch_coordinates=batch_coordinates,
         sampling_rate=sampling_rate,
         full_households_by_cell_type=full_by_cell_type,
+        mfh_candidates=candidates,
+        planning_points=planning_points,
     )
+    if candidates is not None:
+        (Path(context.path()) / "home_cell_report.json").write_text(
+            json.dumps(asdict(report), indent=2, sort_keys=True), encoding="utf-8")
     # Only the full population is comparable to the census person counts.
     # Keep the solver's control cells intact. Correct the final home points only.
-    if (sampling_rate == 1.0 and context.config(KEY_HOME_RESIDUALS)
-            and context.config(KEY_MOVE_PERSONS)):
+    if correct:
         zones = context.stage("eqasim_common.data.spatial.iris")
         grid = home_residuals.read_grid(cells_path, zones["commune_id"].unique())
         result = home_residuals.relocate(
             result, df_sampled, buildings, grid, zones=zones,
+            planning_points=planning_points,
             alkis=context.stage("braunschweig.data.alkis"),
             classified=context.stage("braunschweig.data.building_potentials"),
             allow_1km_overshoot=context.config(KEY_ALLOW_1KM_OVERSHOOT),

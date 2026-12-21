@@ -1,0 +1,94 @@
+id: home-mfh-lod2-2026-12-21
+date: '2026-12-21'
+repository:
+  commit: 72dcd1664d1ff9ad27939c2066c297888f786a70
+  notes: >-
+    Base with the bounded residual correction. The comparison uses the same
+    home matcher, household sample and LoD2 buildings on both sides.
+    Treatment SHA256 of LF sources under braunschweig/synthesis/locations
+    for building_typing.py 9f867ee1c17b872075b73cb0dcf0bef5ce2e49885dcd2ebb1f20c9259d1956e3,
+    home_cell.py 36cccfd69412e45d3156fe3a53b984eb0728b8603d16ae568e73dd0dbef77cce,
+    home_residuals.py d3e71e4e5d3e634abcd45caac1586793367fa1811b14b33aaee30d5346bac87d.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Seed 1234. The 19 December household roster, 2025c classifications and
+    municipality polygons from the stopped prod-sumo cache. Prepared 100 m
+    census grid and ALKIS from prod-sumo125, 310512 building rows including
+    264326 with positive height from diagnostics-census-8224/buildings_lod2.p.
+    No changes to PopulationSim, the donors or income.
+sampling:
+  rate: 1.0
+  scope: 558195 households and 1129537 persons in 38483 household cells in ZGB-8
+pipeline:
+  targets: [braunschweig.synthesis.locations.home_cell]
+  notes: >-
+    In-memory typed placement and residual correction only. The production
+    pipeline stayed stopped. The comparator ran all household cells. For the
+    pair, replayed all 10071 cells with at least three MFH dwelling equivalents
+    and an eligible residential building at least 10.5 m high centred in the
+    cell. Switching off recovery reproduced all 289276 household IDs, building
+    IDs and point bytes in these cells. The final restriction could only reject
+    proposals, so only the 1067 proposed cells needed a new match. Reused the
+    other assignments. Reran the residual correction on the whole population.
+classification: [smoke, ab_test]
+status:
+  execution: completed
+  notes: >-
+    Count a match only when the assigned building ID maps to the household's
+    requested class in the actual cell slot table. Include all households in
+    the denominator, even the 1481 without an in-cell building. This checks
+    internal consistency against synthetic household attributes. There is no
+    observed building-level ground truth.
+environment: Linux, eqasim conda environment
+source: Private diagnostics in .superpowers/mfh, local worktree codex/home-mfh-local
+validation:
+- metric: Baseline before the residual correction
+  result: >-
+    489066 matches (87.6156 percent), 0 over-capacity assignments. Cells with
+    buildings carried 604967.50 dwelling equivalents. Unsupported classes
+    accounted for 69365.89 (11.4661 percent), including 48202.72 MFH.
+    Counting households in a cell with any unsupported weight instead gives
+    522712 (93.64 percent).
+- metric: Initial proposal without slot protection or original donor points
+  result: >-
+    1067 proposed blocks yielded 494626 matches. The initial number of used
+    buildings fell by 31. Residual moves then changed final cells for 178
+    households and worsened absolute population errors in seven 100 m cells.
+    Rejected.
+- metric: Supported blocks and dwelling weight with both safeguards
+  result: >-
+    723 additional MFH in 723 cells with 11147 households. All have ALKIS
+    residential use. The 2025c classification also covered 67 of them. Median
+    footprint 219.7 m2, median height 11.79 m, median MFH share 30.71 percent
+    (minimum 10.03 percent). None of these cells had a positive MFH building
+    count. The additional blocks support 4080.69 dwelling equivalents. The
+    remaining unsupported weight is 65285.20 (10.7915 percent), including
+    44122.03 MFH. 520886 households (93.32 percent) are in cells with any
+    unsupported weight.
+- metric: Actual type matches before residual moves
+  result: >-
+    492680 (88.2631 percent), up 3614. MFH gained 3658, EFH/ZFH lost 38 and
+    other types lost 6. 721 cells improved and none worsened. Using the revised
+    building classes for both address sets gives 488346 versus 492680 matches.
+    Of the 528095 households without an imputed building preference, 463622
+    versus 467039 matched under the respective classifications.
+- metric: Capacity
+  result: >-
+    Zero assignments beyond available slots on both sides. The matcher sizes
+    the total to at least household demand. As a separate diagnostic, holding
+    revised types fixed in the 723 cells, EFH/ZFH buildings with over two
+    households fell from 394 to 354 and households above two from 564 to 547.
+    The largest occupancy there rose from 61 to 64 households. The regional
+    maximum remained 427. These are model occupancies, not measured capacities.
+- metric: Final home points and residual moves
+  reference: POP_TOTAL_100m_adj and its 1 km sums
+  result: >-
+    Reprojected EPSG:25832 points to the EPSG:3035 grid. All final household
+    cells and municipality IDs were identical. Changed points stayed inside
+    their municipal polygons. The same 5072 households (8072 persons) received
+    byte-identical residual points. Of the 553123 other households, matches
+    rose from 484930 to 488514. Absolute population errors stayed at 172506.16
+    persons for 100 m and 22563.99 for 1 km. 8729 points changed within their
+    cells (median 50.35 m). The number of distinct occupied building IDs rose
+    from 254627 to 254976, with 84 IDs used only before and 433 only after.

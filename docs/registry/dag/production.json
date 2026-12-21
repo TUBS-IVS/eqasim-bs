@@ -18,6 +18,10 @@
   ],
   [
    "braunschweig.data.alkis",
+   "braunschweig.synthesis.locations.dwelling_slots"
+  ],
+  [
+   "braunschweig.data.alkis",
    "synthesis.population.spatial.home.locations"
   ],
   [
@@ -59,6 +63,10 @@
   [
    "braunschweig.data.building_potentials",
    "braunschweig.locations.work"
+  ],
+  [
+   "braunschweig.data.building_potentials",
+   "braunschweig.synthesis.locations.dwelling_slots"
   ],
   [
    "braunschweig.data.building_potentials",

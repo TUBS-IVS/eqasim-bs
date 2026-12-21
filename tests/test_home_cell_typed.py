@@ -271,6 +271,29 @@ def test_f2_fallback_counters_are_reported():
             rep.n_whg_counts_zero_hh, rep.n_slot_reapportioned_hh) == (0, 0, 0, 0)
 
 
+def test_missing_mfh_keeps_original_slots_when_evidence_is_insufficient():
+    # Five slots leave room for both buildings even after recovery.
+    # Each row removes one piece of evidence for the volume leader.
+    buildings = _geo([(0, 90., 2689100, 4337000), (1, 150., 2689100, 4337000)])
+    buildings["height_m"] = [12., 12.]
+    for weight, height, area, town in [
+        (2.99, 12., 150., "031010000000"),  # below even one 3-6 dwelling block
+        (4., 9., 150., "031010000000"),     # volume leader has only three floors
+        (4., 12., 94., "031010000000"),     # four 95 m2 dwellings do not fit
+        (4., 12., 150., "031020000000"),    # municipality boundary
+    ]:
+        buildings.loc[1, ["height_m", "area_m2", "commune_id"]] = [height, area, town]
+        cells = _cell_row(**{
+            "FreiEFH_Geb_Gebaeudetyp_Groesse_100m_Gitter": 2.,
+            "FreiEFH_Wohnung_Gebaeudetyp_Groesse_100m_Gitter": 1.,
+            "MFH_3bis6Wohnungen_Wohnung_Gebaeudetyp_Groesse_100m_Gitter": weight})
+        _, report = home_cell.assign_homes_typed(
+            _hh(5), buildings, cells, random_seed=1234, mfh_candidates={0, 1})
+        assert report.n_recovered_mfh == 0
+        assert report.reapportioned_weight == weight
+        assert report.type_match_rate == report.n_overcapacity == 0
+
+
 def test_f2_high_fallback_rate_warns(caplog):
     import logging
     buildings = _geo([(0, 80.0, 2689100, 4337000)])

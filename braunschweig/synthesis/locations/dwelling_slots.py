@@ -6,7 +6,8 @@ residential secondary candidate (``pot_visit``, see
 ``secondary_visit_weight``) is the number of dwellings in the building, not its footprint area.
 This stage counts them with the home placement's own building typing and slot building: per
 100 m Zensus cell the footprints are typed from the census building counts
-(:func:`building_typing.assign_building_types`), the cell's dwelling total is split over the typed
+(:func:`building_typing.assign_building_types`) with optional missing-block recovery
+(:func:`building_typing.recover_mfh`). The cell's dwelling total is split over the typed
 classes (:func:`building_typing.slot_apportionment`) and handed to the buildings
 (:func:`building_typing.build_slots_arrays`), exactly as :func:`home_cell.assign_homes_typed` does
 before it thins the slots to the sample.
@@ -15,8 +16,9 @@ Sample independence
 -------------------
 The home placement builds slots only for the cells of the SAMPLED households and keeps only the
 thinned subset, so its slots cannot be the visit weight. This stage runs the same steps over every
-cell that holds a residential building, reads only the buildings and the census grid (no
-population, no ``sampling_rate``) and draws no random number: typing and slot building are
+cell that holds a residential building, reads the residential and classified inventories
+and the census grid (no population, no ``sampling_rate``) and draws no random number.
+Typing and slot building are
 deterministic (``assign_building_types`` and ``build_slots_arrays`` ignore their ``rng``
 argument, so ``None`` is passed and a future random draw would fail here instead of making the
 table depend on a draw order). The table is therefore the same for every sampling rate.
@@ -199,7 +201,7 @@ def _orphan_cell_buildings(prepared, footprints, orphan_cells) -> dict:
     return {cell_id: prepared.iloc[list(rows)] for cell_id, rows in rows_by_cell.items()}
 
 
-def _cell_slots(footprints: pd.DataFrame, signal: pd.Series) -> pd.Series:
+def _cell_slots(footprints: pd.DataFrame, signal: pd.Series, mfh_candidates=None) -> pd.Series:
     """Dwelling slots per ``building_id`` of one cell from its census row (no random draw).
 
     Empty when the census row gives no whole dwelling: ``slot_apportionment`` rounds the cell
@@ -214,12 +216,18 @@ def _cell_slots(footprints: pd.DataFrame, signal: pd.Series) -> pd.Series:
     apportionment = bt.slot_apportionment(typed, whg, occupied)
     # The size histogram only sizes the dwellings, never their building, so none is passed.
     slots = bt.build_slots_arrays(typed, whg, occupied, [], None, apportionment=apportionment)
+    if mfh_candidates and whg["mfh"] >= bt.MFH_MIN_DWELLINGS and footprints.commune_id.nunique() == 1:
+        revised = bt.recover_mfh(typed, whg, signal["size_hist"], mfh_candidates, occupied, slots)
+        if revised is not None:
+            _, _, slots = revised
     return slots["building_id"].value_counts()
 
 
 def dwelling_slots_by_building(
     buildings: gpd.GeoDataFrame,
     cells: pd.DataFrame,
+    *,
+    mfh_candidates=None,
 ) -> tuple[pd.DataFrame, DwellingSlotsReport]:
     """Full-scale dwelling slots of every building, with the basis of each count.
 
@@ -231,6 +239,8 @@ def dwelling_slots_by_building(
     cells:
         Census grid rows (``ZENSUS100m`` plus the home-signal columns of
         ``cell_building_signals``), at least those of :func:`candidate_cell_ids`.
+    mfh_candidates:
+        Residential building IDs eligible for missing-block recovery.
 
     Returns
     -------
@@ -260,7 +270,7 @@ def dwelling_slots_by_building(
         positions = group.index.to_numpy()
         if cell_id not in signals.index:
             continue
-        counts = _cell_slots(group, signals.loc[cell_id])
+        counts = _cell_slots(group, signals.loc[cell_id], mfh_candidates)
         has_count = len(counts) > 0
         row_state[positions] = "dwellings" if has_count else "no_dwellings"
         if has_count:
@@ -363,6 +373,9 @@ def validate(context):
 
 def configure(context):
     context.stage("braunschweig.data.buildings")
+    if context.config(hc.KEY_RECOVER_MFH, True):
+        context.stage("braunschweig.data.alkis")
+        context.stage("braunschweig.data.building_potentials")
     # The prepared 100 m census grid the home placement reads (same key, same file).
     context.config(hc.KEY_CELLS_100M)
 
@@ -370,7 +383,8 @@ def configure(context):
 def execute(context):
     buildings = context.stage("braunschweig.data.buildings")
     cells = hc.load_home_signal_cells(context.config(hc.KEY_CELLS_100M), candidate_cell_ids(buildings))
-    table, report = dwelling_slots_by_building(buildings, cells)
+    table, report = dwelling_slots_by_building(
+        buildings, cells, mfh_candidates=hc.mfh_candidates(context, buildings))
     with open(os.path.join(context.path(), STAGE_REPORT_FILENAME), "w", encoding="utf-8") as fh:
         json.dump(asdict(report), fh, indent=2, sort_keys=True, default=_json_scalar)
     return table

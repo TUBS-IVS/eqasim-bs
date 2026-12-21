@@ -1,0 +1,51 @@
+# ADR-0275 · 2026-12-21 · Recover a missing apartment block from residential evidence
+
+**Status** Local implementation for review.
+
+## Context
+
+The prepared dwelling counts can include apartments in a cell whose separate
+building counts yield no apartment block. The slot split then reallocates the
+entire apartment weight to other classes, even for tall residential buildings.
+Fractional dwelling weights occur throughout the grid. A positive weight alone
+can represent much less than one dwelling.
+
+## Decision
+
+Keep the first assignment of ADR-0008 and ADR-0009. With
+`braunschweig.home_recover_mfh` enabled, consider the largest modelled floor
+area only when the cell has no MFH and at least two EFH/ZFH buildings.
+Leave every other represented class in place. Use only buildings centred in
+the cell, all from one municipality. For homes this must also be the
+municipality of all the households in the group.
+
+* Require at least three MFH dwelling equivalents, the lower edge of the
+  first MFH class in `cell_building_signals.DWELLING_COUNT_COLS`. Apply the
+  same minimum to the number of proposed MFH slots.
+* Require ALKIS residential use and the existing four-storey LoD2 threshold.
+  Link the activity inventory by source OI. A nursing home or a classified
+  site without a housing label rules out recovery. Missing activity coverage
+  alone is no evidence against ALKIS housing.
+* Estimate the cell mean dwelling area from the prepared size histogram.
+  Require the footprint area times modelled storeys to cover that mean times
+  the larger of reported MFH weight and proposed MFH slots. Without the
+  histogram, keep the original assignment. Gross floor area provides only a
+  plausibility check.
+* Reject a split that would remove the last slot of a previously represented
+  building. An occupied slot and an available slot are distinct. The set of
+  buildings actually chosen by households can change.
+
+Use the ordinary slot split and household matcher. The same rule applies to
+the census-scale visit weights of ADR-0230. Switching the correction off
+retains the original typing, capacities and draws. The rule does not use a
+household's preferred type to select a building and does not change any
+PopulationSim control.
+
+## Interaction with residual moves
+
+The [paired check](../runs/home-mfh-lod2-2026-12-21.yml) showed that a change
+of address inside a cell can change the nearest donor household for ADR-0273.
+For recovered cells only, retain the original household points for planning
+residual moves. Use the revised building assignments for occupancy and final
+addresses. The extra match is deterministic. The open PopulationSim fixture
+disables recovery because it omits the classified inventory.

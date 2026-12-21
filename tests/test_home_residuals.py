@@ -193,6 +193,7 @@ def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatc
     path = tmp_path / "cells.parquet"
     cfg = {home_cell.KEY_HOME_MATCHING: "typed", home_cell.KEY_HOME_BATCH_COORDINATES: True,
            home_cell.KEY_HOME_RESIDUALS: False, home_cell.KEY_MOVE_PERSONS: True,
+           home_cell.KEY_RECOVER_MFH: False,
            home_cell.KEY_RESIDUAL_THRESHOLD: 20., home_cell.KEY_CELLS_100M: path,
            "sampling_rate": 1.0, "random_seed": 1234}
     stages = {"synthesis.population.sampled": persons, "braunschweig.data.buildings": buildings}

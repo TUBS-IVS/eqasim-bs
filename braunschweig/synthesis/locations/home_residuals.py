@@ -237,7 +237,7 @@ def _addresses(result, moves, size, stock, areas, alkis, grid, rng):
 
 
 def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, zones, random_seed,
-             allow_1km_overshoot=True):
+             allow_1km_overshoot=True, planning_points=None):
     """Improve actual person counts first, then refine the addresses (ADR-0273)."""
     if any(frame.crs.to_epsg() != 25832 for frame in (homes, buildings, alkis, classified, zones)):
         raise ValueError("Home relocation requires EPSG:25832")
@@ -265,7 +265,15 @@ def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, z
     municipalities = zones.set_index("commune_id", verify_integrity=True).geometry
     areas = _target_areas(targets, municipalities)
     points = areas.representative_point()
-    moves = _plan_moves(homes, size, origin, grid, parent, placed, balance, square,
+    # Keep donor distances independent of within-cell MFH recovery. Capacity
+    # and final addresses still use the buildings that actually received people.
+    donors = homes
+    if planning_points:
+        selected = homes.household_id.isin(planning_points)
+        original = homes.geometry.copy()
+        original.loc[selected] = homes.loc[selected, "household_id"].map(planning_points).to_numpy()
+        donors = homes.set_geometry(original)
+    moves = _plan_moves(donors, size, origin, grid, parent, placed, balance, square,
                         targets, points, municipalities, allow_1km_overshoot)
     if moves.empty:
         logger.warning("[home_residuals] No eligible moves for %d residual cells", len(targets))
