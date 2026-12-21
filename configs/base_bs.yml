@@ -441,7 +441,7 @@ config:
   # residential use and enough LoD2 floor area. Applies to home and visit slots.
   braunschweig.home_recover_mfh: true
   # At full sampling, correct residual cells at actual home points within the
-  # same municipality only when the 100 m fit improves and 1 km fit holds (ADR-0273).
+  # same municipality only when the 100 m fit improves and 1 km fit holds (ADR-0278).
   braunschweig.home_residuals: true
   # A final pass may cross a 1 km target while keeping each square at least
   # as close to its target as before any moves. False keeps the first two passes.

@@ -44,7 +44,7 @@ PopulationSim control.
 ## Interaction with residual moves
 
 The [paired check](../runs/home-mfh-lod2-2026-12-21.yml) showed that a change
-of address inside a cell can change the nearest donor household for ADR-0273.
+of address inside a cell can change the nearest donor household for ADR-0278.
 For recovered cells only, retain the original household points for planning
 residual moves. Use the revised building assignments for occupancy and final
 addresses. The extra match is deterministic. The open PopulationSim fixture

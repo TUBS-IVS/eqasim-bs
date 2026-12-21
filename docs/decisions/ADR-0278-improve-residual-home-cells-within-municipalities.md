@@ -1,4 +1,4 @@
-# ADR-0273 · 2026-12-21 · Improve residual home cells within municipalities
+# ADR-0278 · 2026-12-21 · Improve residual home cells within municipalities
 
 - **Status:** accepted for typed full-population placement.
 - **Decision:** the owner permits a whole household to move within its municipality only when spatial population fit improves.

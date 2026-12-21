@@ -5,7 +5,7 @@ description: 'Home placement seam: popsim workflows resolve to braunschweig.synt
   (cell-accurate ALKIS placement, ADR-0007/0008). Typed matching can recover
   a missing MFH before assigning dwelling slots (ADR-0275). The full typed correction uses
   municipal boundaries, ALKIS and building potentials to refine residual cells
-  (ADR-0273). Its final pass bounds each 1 km error by the error before any
+  (ADR-0278). Its final pass bounds each 1 km error by the error before any
   correction. The IPF path keeps the commune-level weighted draw.'
 lineage:
   type: overridden
@@ -33,7 +33,7 @@ decisions:
 - ADR-0122
 - ADR-0007
 - ADR-0008
-- ADR-0273
+- ADR-0278
 - ADR-0275
 notes: >-
   With MFH recovery enabled the typed stage writes home_cell_report.json in its

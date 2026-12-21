@@ -5,7 +5,7 @@ description: >-
   PopulationSim households use their Zensus 100 m cell for ALKIS home placement
   (ADR-0007). At full sampling with ADR-0204 enabled, typed placement can correct
   residual cells by moving a whole household within its municipality when the
-  adjusted population fit improves (ADR-0273). ALKIS, classified housing and care
+  adjusted population fit improves (ADR-0278). ALKIS, classified housing and care
   footprints, dwelling counts and floor area refine addresses after the move.
   A final pass can cross the 1 km target while keeping each square within its
   original absolute error. The solver cell remains unchanged.

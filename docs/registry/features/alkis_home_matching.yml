@@ -4,7 +4,7 @@ area: home
 description: Households are matched to ALKIS building footprints typed by function and capacity
   (ADR-0008). The initial PopulationSim assignment uses each household's Zensus
   100 m cell. Before the slot split, residential use, LoD2 and census dwellings
-  can support a missing apartment block (ADR-0275). ADR-0273 permits a subsequent
+  can support a missing apartment block (ADR-0275). ADR-0278 permits a subsequent
   correction within the municipality.
 stages:
 - synthesis.population.spatial.home.locations

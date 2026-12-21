@@ -112,7 +112,7 @@ validation:
     from 60 batches. Total absolute error at 100 m fell from 174392 to 173818
     (101 cells worse) and at 1 km from 27936 to 27624 (56 squares worse).
     These perturbed targets differ from the spatial resident reference.
-decisions: [ADR-0204, ADR-0273]
+decisions: [ADR-0204, ADR-0278]
 notes: >-
   The original solver keys and the demographic attributes are unchanged.
   These are in-sample spatial checks. No independent travel validation.

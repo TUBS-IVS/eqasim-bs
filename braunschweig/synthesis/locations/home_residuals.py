@@ -1,4 +1,4 @@
-"""Count-first placement of whole households in residual 100 m cells (ADR-0273)."""
+"""Count-first placement of whole households in residual 100 m cells (ADR-0278)."""
 import logging
 
 import geopandas as gpd
@@ -238,7 +238,7 @@ def _addresses(result, moves, size, stock, areas, alkis, grid, rng):
 
 def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, zones, random_seed,
              allow_1km_overshoot=True, planning_points=None):
-    """Improve actual person counts first, then refine the addresses (ADR-0273)."""
+    """Improve actual person counts first, then refine the addresses (ADR-0278)."""
     if any(frame.crs.to_epsg() != 25832 for frame in (homes, buildings, alkis, classified, zones)):
         raise ValueError("Home relocation requires EPSG:25832")
     if not homes.index.is_unique or not homes.household_id.is_unique or not buildings.building_id.is_unique:
