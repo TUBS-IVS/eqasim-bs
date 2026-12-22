@@ -1,7 +1,7 @@
 id: income-balance-soft-bands-100pct-2026-12-22
 date: '2026-12-22'
 repository:
-  commit: 0e5e03110a81316cb294664fb1e953c01467eda6
+  commit: 9f8d3015f665979a910458c072b44b3f0c2387bd
   branch: codex/bs-income-spread
   notes: >-
     Replay of the income step as rebuilt on 2026-12-22 (ADR-0277): no forced district
@@ -30,7 +30,7 @@ classification:
 - ab_test
 status:
   execution: completed
-  notes: 148.5 s on one thread. The log holds no warning.
+  notes: 135.2 s on one thread. The log holds no warning.
 environment: Linux run server, locked eqasim environment, one numerical thread
 source: >-
   Archived 2026-12-15 treatment caches and batch inputs and the committed SrV income table
@@ -58,12 +58,14 @@ validation:
   result: >-
     District average of the mean absolute deviation from the SrV shares: 0.909
     percentage points, against 1.655 for the input and 0.862 for the forced mean. The
-    count under EUR 1500 equals its capped goal in the seven surveyed districts. The
+    count under EUR 1500 equals its goal in the seven surveyed districts. The cap on
+    that goal binds in five of them (Braunschweig, Salzgitter, Gifhorn, Peine and
+    Wolfenbuettel), the floor in none. The
     district means differ from the placement targets by +364.9 (Braunschweig), -24.9
     (Salzgitter), -398.4 (Wolfsburg), -181.4 (Gifhorn), -11.3 (Goslar), -172.1
     (Helmstedt), -14.8 (Peine) and +1.7 EUR (Wolfenbuettel). The regional mean is
-    3693.66 EUR against 3693.63 EUR for the input. Peine stays 2.224 points from SrV
-    because the cap under EUR 1500 binds there.
+    3693.66 EUR against 3693.63 EUR for the input. Peine stays farthest from SrV with
+    2.224 points, because the cap leaves it 5.564 points short under EUR 1500.
   artifact: docs/runs/artifacts/income-balance-soft-bands-100pct-2026-12-22/districts.csv
 - metric: Donor variety
   reference: The archived L2 population and the forced mean at 7dd401809

@@ -9,8 +9,9 @@
 ## Context
 
 The [December 15 treatment](../runs/popsim-school-age-100pct-2026-12-15.yml)
-left 96.3% of slots without freedom to permute donors within their exact
-signatures, so L2 barely moved the district income means. The first version of
+left nearly all slots without freedom to permute donors within their exact
+signatures (the share is in that record), so L2 barely moved the district
+income means. The first version of
 this step therefore forced every district mean onto its placement target and
 every SrV band onto its count.
 
@@ -53,9 +54,12 @@ the expected mean before and after the step and their difference, per district i
    plus the same fixed households, and not below the profiles forced under
    EUR 1500. Owner's decision of 2026-12-22. ASSUMPTION:
    this share transfers to the district. A district whose SrV share exceeds the
-   cap misses it. The count missing below EUR 1500 is spread equally over the
-   three middle bands before largest-remainder rounding. These are adjusted
-   model goals.
+   cap misses it. The goal is also never set below the households that can only
+   be under EUR 1500: the profiles whose candidates all earn less, plus the fixed
+   households under EUR 1500. The stage warns when this floor binds and reports
+   it as `under_1500_floor`. The difference to the SrV count, missing or surplus,
+   is spread equally over the three middle bands before largest-remainder
+   rounding. These are adjusted model goals.
 3. Between EUR 5600 and 7000 the mix of the three MiD classes is a soft goal. The
    reference is the conditional distribution of the H_GEW-weighted MiD households
    of each RegioStaR 7 type, mixed by the district's household shares of those
@@ -65,10 +69,10 @@ the expected mean before and after the step and their difference, per district i
 
 A soft goal g with weight w costs w (count - g)^2 / (2 g) against the entropy of
 the donor weights relative to H_GEW. The weights are
-`income_srv_band_strength` = 16 for the SrV bands and
-`income_fine_band_strength` = 4 for the fine mix, both with the prefix
-`braunschweig.population.popsim.`. ASSUMPTION: both values are modelling choices.
-The replay below shows what they give on the archived population.
+`income_srv_band_strength` for the SrV bands and `income_fine_band_strength` for
+the fine mix, both with the prefix `braunschweig.population.popsim.`. Their
+values are in `configs/base_bs.yml`. ASSUMPTION: both values are modelling
+choices. The replay below shows what they give on the archived population.
 
 Use H_GEW as the prior within each profile, including profiles with no remaining
 margin to fit. The income random stream uses SeedSequence with the run seed,
@@ -86,8 +90,10 @@ candidates. If the integer repair proves that the offered switches are
 incompatible, use the marginal costs of a minimum absolute shortfall problem to
 identify a missing combination of controls, offer the best available donor in
 each affected profile and attempt one more repair with the original constraints.
-The integer search uses `income_node_limit` (20000) and the linear relaxation
-`income_lp_iterations` (100000). Log the solver status, gap and switch count. A
+The integer search is limited by `income_node_limit` and the linear relaxation
+by `income_lp_iterations` (values in `configs/base_bs.yml`). The stage checks the
+switch, both weights and both limits by key before the first batch is written.
+Log the solver status, gap and switch count. A
 limited incumbent still has to pass every count check. Reject any failure to meet
 an exact margin. Never relax a control to improve income.
 
