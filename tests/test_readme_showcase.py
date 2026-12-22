@@ -6,9 +6,6 @@ import json
 import re
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
-from urllib.parse import unquote
-
-import pytest
 
 from braunschweig.analysis.readme_showcase import build, registry_figures
 from braunschweig.analysis.readme_showcase.extract.durations import durations
@@ -16,7 +13,6 @@ from braunschweig.documentation import schema
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "docs" / "assets" / "readme"
-PAGES = ("README.md", "braunschweig/analysis/readme_showcase/README.md")
 
 
 def _clock(minute_of_day: int) -> str:
@@ -61,42 +57,6 @@ def test_the_readme_states_the_numbers_of_its_pictures():
     ]
     readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
     assert [sentence for sentence in expected if sentence not in readme] == []
-
-
-def _prose(path: Path) -> str:
-    """Markdown without code, where brackets and hash signs are no links and headings."""
-    text = re.sub(r"^```.*?^```", "", path.read_text(encoding="utf-8"), flags=re.M | re.S)
-    return re.sub(r"`[^`\n]*`", lambda code: code[0].strip("`").replace("[", "").replace("](", ""), text)
-
-
-def _anchors(path: Path) -> set:
-    """Heading ids as GitHub builds them."""
-    found = set()
-    for heading in re.findall(r"^#{1,6} (.+?)\s*$", _prose(path), flags=re.M):
-        heading = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
-        slug, number = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-"), 0
-        while f"{slug}-{number}" if number else slug in found:
-            number += 1
-            if f"{slug}-{number}" not in found:
-                break
-        found.add(f"{slug}-{number}" if number else slug)
-    return found
-
-
-@pytest.mark.parametrize("page", PAGES)
-def test_every_link_and_picture_of_the_page_exists(page):
-    text = _prose(ROOT / page)
-    targets = [a or b for a, b in re.findall(r"\]\(([^)\s]+)\)|(?:href|src|srcset)=\"([^\"]+)\"", text)]
-    broken = []
-    for target in targets:
-        if re.match(r"[a-z]+:", target):
-            continue  # another website
-        name, _, anchor = target.partition("#")
-        file = (ROOT / page).parent / unquote(name) if name else ROOT / page
-        if not file.exists() or anchor and anchor not in _anchors(file):
-            broken.append(target)
-    assert broken == []
-    assert [image for image in re.findall(r"<img [^>]*>", text) if not re.search(r'alt="[^"]{15,}"', image)] == []
 
 
 def test_figures_work_as_locked_images():

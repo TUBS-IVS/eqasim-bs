@@ -125,10 +125,12 @@ def test_only_docs_workflow_tests_read_the_excluded_paths():
 #: of the real repository: the gate-evidence tests replace CheckContext and run_all_checks with fakes, the DAG
 #: tests use only braunschweig.documentation.dag, the other two name the package in prose, and
 #: test_configs_composed imports only the constant SCALE_ONLY_KEYS from braunschweig.documentation.checks;
-#: test_regular_locations_stage uses only braunschweig.documentation.dag.extract on the production configs.
+#: test_regular_locations_stage uses only braunschweig.documentation.dag.extract on the production configs;
+#: test_readme_showcase imports only the constants of braunschweig.documentation.schema.
 IMPORTS_DOCUMENTATION_WITHOUT_READING = {
     "test_configs_composed.py", "test_documentation_dag.py", "test_gate_evidence.py",
-    "test_ipf_config_parity.py", "test_regular_locations_stage.py", "test_simwrapper_dashboards_default.py",
+    "test_ipf_config_parity.py", "test_readme_showcase.py", "test_regular_locations_stage.py",
+    "test_simwrapper_dashboards_default.py",
 }
 
 

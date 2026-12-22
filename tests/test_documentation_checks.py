@@ -14,12 +14,16 @@ test_documentation_dag.py and K4 runs in the CLI when synpp is available.
 from __future__ import annotations
 
 import os
+import re
+from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
 from braunschweig.documentation import checks, render
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAGES = ("README.md", "braunschweig/analysis/readme_showcase/README.md")
 
 
 @pytest.fixture(scope="module")
@@ -94,3 +98,39 @@ def test_render_is_deterministic(context):
                           "DATA.md", "LINEAGE.md", "DECISIONS.md", "RUNS.md"}
     for text in first.values():
         assert text.startswith("<!-- THIS FILE IS GENERATED.")
+
+
+def _prose(path: Path) -> str:
+    """Markdown without code, where brackets and hash signs are no links and headings."""
+    text = re.sub(r"^```.*?^```", "", path.read_text(encoding="utf-8"), flags=re.M | re.S)
+    return re.sub(r"`[^`\n]*`", lambda code: code[0].strip("`").replace("[", "").replace("](", ""), text)
+
+
+def _anchors(path: Path) -> set:
+    """Heading ids as GitHub builds them."""
+    found = set()
+    for heading in re.findall(r"^#{1,6} (.+?)\s*$", _prose(path), flags=re.M):
+        heading = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
+        slug, number = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-"), 0
+        while f"{slug}-{number}" if number else slug in found:
+            number += 1
+            if f"{slug}-{number}" not in found:
+                break
+        found.add(f"{slug}-{number}" if number else slug)
+    return found
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_every_link_and_picture_of_the_page_exists(page):
+    text = _prose(Path(REPO_ROOT) / page)
+    targets = [a or b for a, b in re.findall(r"\]\(([^)\s]+)\)|(?:href|src|srcset)=\"([^\"]+)\"", text)]
+    broken = []
+    for target in targets:
+        if re.match(r"[a-z]+:", target):
+            continue  # another website
+        name, _, anchor = target.partition("#")
+        file = (Path(REPO_ROOT) / page).parent / unquote(name) if name else Path(REPO_ROOT) / page
+        if not file.exists() or anchor and anchor not in _anchors(file):
+            broken.append(target)
+    assert broken == []
+    assert [image for image in re.findall(r"<img [^>]*>", text) if not re.search(r'alt="[^"]{15,}"', image)] == []
