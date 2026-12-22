@@ -407,6 +407,25 @@ def test_fine_range_size_is_updated_at_most_twice_and_seeded(tmp_path, monkeypat
     assert report_again == report
 
 
+def test_fine_mix_within_rounding_of_its_reference_does_not_stop_the_run(tmp_path, monkeypatch, caplog):
+    # Put the reference exactly on the band-only fit. The fine fit then differs from it by
+    # rounding alone, so its distance to the reference is the larger one. That used to stop
+    # the stage after the whole PopulationSim solve although every exact margin held. It is
+    # a reported warning now.
+    inputs = _survey_inputs(tmp_path)
+    before = np.array(income_balance.balance(**inputs)[1]["03151"]["fine_before"], dtype=float)
+    original = income_balance._reference
+    monkeypatch.setattr(income_balance, "_reference",
+                        lambda *args, **kwargs: (original(*args, **kwargs)[0], before / before.sum()))
+    caplog.clear()
+    selected, report = income_balance.balance(**inputs)
+    report = report["03151"]
+    assert report["fine_before"] == before.tolist()
+    assert report["fine_distance_before"] == 0 < report["fine_distance_after"]
+    assert report["band_counts"][0] == report["band_goals"][0]
+    assert any(r.levelname == "WARNING" and "03151" in r.getMessage() for r in caplog.records)
+
+
 @pytest.mark.parametrize("weight", [0, float("inf"), True, "16"])
 @pytest.mark.parametrize("name", ["srv_band_strength", "fine_band_strength"])
 def test_band_weights_must_be_positive_finite_numbers(tmp_path, name, weight):
