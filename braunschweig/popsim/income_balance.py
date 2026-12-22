@@ -94,16 +94,22 @@ def _validate_shares(shares):
         raise ValueError("Invalid SrV income shares (allowing four-decimal publication rounding)")
 
 
-def band_counts(shares, size, capacity):
-    """Project the middle three shares onto the remainder after protecting both ends."""
+def band_counts(shares, size, capacity, floor=0):
+    """Project the middle three shares onto the remainder after protecting both ends.
+
+    The count below EUR 1500 is the SrV count, at most ``capacity`` and at least
+    ``floor`` (the households that can only take donors below EUR 1500).
+    """
     _validate_shares(shares)
     goal = shares * size
-    goal[0] = min(capacity, round(goal[0]))
+    goal[0] = max(floor, min(capacity, round(goal[0])))
     goal[-1] = round(goal[-1])
     goal[1:4] += (size - goal.sum()) / 3
     counts = np.floor(goal).astype(int)
     rank = np.argsort(counts - goal, kind="stable")
     counts[rank[: size - counts.sum()]] += 1
+    if (counts < 0).any():
+        raise ValueError(f"The middle SrV bands cannot absorb the counts at both ends: {counts.tolist()}")
     return counts
 
 
@@ -174,6 +180,16 @@ def _fit(d, slots, district, control_totals, seed, *, limits, extra=(), soft=Non
     return d.H_ID.to_numpy()[chosen]
 
 
+def _low_income_floor(d, slots, frozen):
+    """Return the households that can only hold an income below EUR 1500.
+
+    These are the slots of profiles whose every candidate earns below EUR 1500,
+    plus the border households below EUR 1500.
+    """
+    forced = int(slots[d.y.lt(1500).groupby(d.row).all().to_numpy()].sum())
+    return forced + int(frozen.y.lt(1500).sum())
+
+
 def _low_income_capacity(d, slots, current, frozen, donors):
     """Return the structural maximum below EUR 1500 and the size-based cap below it."""
     # Under-1500 donors all have status 1. Deduct profiles for which every
@@ -192,8 +208,8 @@ def _low_income_capacity(d, slots, current, frozen, donors):
     below = low.prior.where(low.y < 1500, 0).groupby(low.size_h).sum()
     ratios = below / low.prior.groupby(low.size_h).sum()
     wanted = current.loc[current.st.eq(1), "size_h"].map(ratios).sum()
-    forced = int(slots[d.y.lt(1500).groupby(d.row).all().to_numpy()].sum())
-    return structural, min(structural, frozen_low + max(forced, round(wanted)))
+    floor = _low_income_floor(d, slots, frozen)
+    return structural, min(structural, max(floor, frozen_low + round(wanted)))
 
 
 def _fit_distribution(
@@ -217,6 +233,8 @@ def _fit_distribution(
 
     A surveyed district keeps its count below EUR 1500 exact; its four other bands
     are soft goals. Wolfsburg's five regional bands are all soft goals (ADR-0269).
+    The goal below EUR 1500 lies between the households forced below EUR 1500 and
+    the size-based cap.
     The band-only fit is the baseline of the fine mix and of the diversity guard.
     """
     size = len(current) + len(frozen)
@@ -225,7 +243,16 @@ def _fit_distribution(
     home_types = pd.concat([current.RegioStaR7, frozen.RegioStaR7])
     shares, reference = _reference(data_path, households, donors, city, home_types, fine)
     structural, capacity = _low_income_capacity(d, slots, current, frozen, donors)
-    counts = band_counts(shares, size, capacity)
+    # An SrV count below the households that can only take incomes under EUR 1500
+    # has no feasible fit. Raise the goal to them; the middle bands give way.
+    floor = _low_income_floor(d, slots, frozen)
+    srv_low = round(shares[0] * size)
+    if floor > min(capacity, srv_low):
+        logger.warning(
+            "[income_balance] %s: the SrV count below EUR 1500 (%d households) lies under the %d households "
+            "that can only take donors below EUR 1500 (forced profiles and border households); the goal is "
+            "raised to this floor", city, srv_low, floor)
+    counts = band_counts(shares, size, capacity, floor)
     remaining = counts - np.bincount(_bands(frozen.y), minlength=5)
     if (remaining < 0).any():
         raise ValueError("Frozen households exceed SrV class capacities")
@@ -314,6 +341,7 @@ def _fit_distribution(
         "copies_above_limit": int((copies - guard_counts.max()).clip(lower=0).sum()),
         "under_1500_capacity": capacity,
         "under_1500_structural_max": structural,
+        "under_1500_floor": floor,
     }
 
 

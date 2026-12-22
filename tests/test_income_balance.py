@@ -40,6 +40,13 @@ def test_shares_respect_low_status_capacity_and_conserve_households():
         income_balance.band_counts(np.array([0.1, 0.2, 0.3, 0.25, 0.15]), 100, 7),
         [7, 21, 31, 26, 15],
     )
+    # A floor above the SrV count lifts it by three; the middle bands give one each.
+    np.testing.assert_array_equal(
+        income_balance.band_counts(np.array([0.1, 0.2, 0.3, 0.25, 0.15]), 100, 20, 13),
+        [13, 19, 29, 24, 15],
+    )
+    with pytest.raises(ValueError, match="cannot absorb"):
+        income_balance.band_counts(np.array([0.1, 0.0, 0.0, 0.0, 0.9]), 100, 50, 30)
 
 
 def test_reference_mixes_settlement_types_by_local_households_not_by_survey_size():
@@ -480,6 +487,41 @@ def test_low_income_cap_never_falls_below_profiles_forced_under_eur_1500():
     current = pd.DataFrame({"st": np.ones(12, int), "size_h": 1})
     frozen = pd.DataFrame({"y": np.zeros(0)})
     assert income_balance._low_income_capacity(candidates, np.array([10, 2]), current, frozen, donors) == (10, 10)
+
+
+@pytest.mark.parametrize(("srv_low_count", "goal"), [(50, 104), (150, 150)])
+def test_low_income_goal_never_falls_below_slots_that_only_take_incomes_under_eur_1500(
+        tmp_path, caplog, srv_low_count, goal):
+    # A 100 m control that only EUR 700 donors hit forces their 104 L2 slots below EUR 1500.
+    # An SrV count of 50 under that made the fit fail after the whole PopulationSim solve
+    # with a residual that named neither the goal nor the conflict. The goal rises to the
+    # floor instead and the middle bands give way. A count above the floor stays as it is.
+    from braunschweig.popsim.control_groups import evaluate_expression
+
+    inputs = _survey_inputs(tmp_path, srv_low_count)
+    hh = inputs["households"]
+    hh["special"] = (inputs["expected"].loc[hh.H_ID].to_numpy() == 700).astype(int)
+    controls = inputs["controls"] = pd.concat([inputs["controls"], pd.DataFrame(
+        [("ZENSUS100m", "households", "special", "households.special == 1")],
+        columns=inputs["controls"].columns)], ignore_index=True)
+    selected, report = income_balance.balance(**inputs)
+    report = report["03151"]
+    eur = inputs["expected"].loc[selected]
+    assert report["under_1500_floor"] == 104
+    assert report["band_goals"][0] == report["band_counts"][0] == (eur < 1500).sum() == goal
+    assert sum(report["band_goals"]) == 4000
+    floor_warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING" and "floor" in r.getMessage()]
+    if goal == 104:
+        assert len(floor_warnings) == 1 and all(text in floor_warnings[0] for text in ("03151", "50", "104"))
+    else:
+        assert not floor_warnings
+
+    def recount(ids):
+        merged = inputs["slots"].assign(H_ID=np.asarray(ids)).merge(hh, on="H_ID", how="left")
+        return [pd.Series(evaluate_expression(row.expression, merged)).groupby(merged[row.geography]).sum()
+                for row in controls.itertuples()]
+    for old, new in zip(recount(inputs["slots"].H_ID), recount(selected)):
+        pd.testing.assert_series_equal(old, new)
 
 
 def test_fine_mix_within_rounding_of_its_reference_does_not_stop_the_run(tmp_path, monkeypatch, caplog):
