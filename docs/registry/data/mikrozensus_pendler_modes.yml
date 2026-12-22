@@ -1,8 +1,8 @@
 dataset: mikrozensus_pendler_modes
-title: Mikrozensus 2024 commuter mode/distance/time tables
+title: Commuter mode and distance reference tables (MiD 2023 and Mikrozensus 2024)
 inventory_id: E7
-provider: DESTATIS
-vintage: '2024'
+provider: derived in-repo from DESTATIS (Mikrozensus) and MiD 2023
+vintage: Mikrozensus 2024, MiD 2023
 geography: null
 crs: null
 roles:
@@ -25,7 +25,7 @@ requirements:
   matsim: not_needed
   production: required
 licensing:
-  license: dl-de/by-2-0
+  license: dl-de/by-2-0 (Mikrozensus tables); aggregate values (MiD 2023 tables)
   restricted: false
   redistribution: allowed
 limitations: null

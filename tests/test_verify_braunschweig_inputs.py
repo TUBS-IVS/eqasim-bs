@@ -311,6 +311,13 @@ def _required(entry):
     return list(entry.required_columns) + list(entry.column_source() if entry.column_source else [])
 
 
+def _file_columns(entry):
+    """The names a correct file carries: the exact ones where a stage reads by exact name, else the required ones."""
+    from braunschweig.popsim.prepared_cells import clean_col_name
+    exact = {clean_col_name(column): column for column in entry.raw_columns}
+    return list(dict.fromkeys([exact.get(column, column) for column in _required(entry)] + list(entry.raw_columns)))
+
+
 def _write_columns(tmp_path, entry, columns, n_rows=1):
     path = tmp_path / entry.rel_path
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -339,7 +346,7 @@ def test_census_entries_are_blocking_generated_and_name_the_cleancensus_source()
 def test_census_entry_needs_the_file_its_rows_and_every_required_column(tmp_path, name):
     verify = _load_script()
     entry = _entry(verify, name)
-    columns = _required(entry)
+    columns = _file_columns(entry)
     assert verify.check(entry, str(tmp_path))["detail"] == "file missing"
     _write_columns(tmp_path, entry, columns, n_rows=0)
     assert "no rows" in verify.check(entry, str(tmp_path))["detail"]
@@ -347,10 +354,19 @@ def test_census_entry_needs_the_file_its_rows_and_every_required_column(tmp_path
     assert verify.check(entry, str(tmp_path))["detail"] == "file empty"
     _write_columns(tmp_path, entry, columns)
     assert verify.check(entry, str(tmp_path))["status"] == "OK"
-    dropped = columns[-1]
-    _write_columns(tmp_path, entry, columns[:-1])
+    for dropped in {columns[0], columns[len(columns) // 2], columns[-1], *entry.raw_columns}:
+        _write_columns(tmp_path, entry, [column for column in columns if column != dropped])
+        result = verify.check(entry, str(tmp_path))
+        assert result["status"] == "MISSING" and result["detail"].startswith("missing column(s): "), dropped
+
+
+def test_a_cell_file_with_cleaned_names_fails_because_home_residuals_reads_the_exact_ones(tmp_path):
+    from braunschweig.popsim.prepared_cells import clean_col_name
+    verify = _load_script()
+    entry = _entry(verify, "H1a")
+    _write_columns(tmp_path, entry, list(dict.fromkeys(clean_col_name(c) for c in _file_columns(entry))))
     result = verify.check(entry, str(tmp_path))
-    assert result["status"] == "MISSING" and result["detail"] == f"missing column(s): {dropped}"
+    assert result["status"] == "MISSING" and "RegionalSchl\u00fcssel_ARS (exact name)" in result["detail"]
 
 
 def test_census_cell_entries_accept_the_raw_names_of_the_cleancensus_files(tmp_path):
@@ -360,7 +376,7 @@ def test_census_cell_entries_accept_the_raw_names_of_the_cleancensus_files(tmp_p
     entry = _entry(verify, "H1a")
     raw_by_clean = {"RegionalSchlussel_ARS": "RegionalSchl\u00fcssel_ARS",
                     "POP_TOTAL_100m_adj": "POP_TOTAL_100m_adj"}
-    columns = [raw_by_clean.get(c, c.replace("_100m_Gitter", "_100m-Gitter")) for c in _required(entry)]
+    columns = [raw_by_clean.get(c, c.replace("_100m_Gitter", "_100m-Gitter")) for c in _file_columns(entry)]
     _write_columns(tmp_path, entry, columns)
     assert verify.check(entry, str(tmp_path))["status"] == "OK"
 
@@ -439,8 +455,7 @@ def test_h1a_equals_what_the_stage_requests_plus_the_other_readers_of_the_file(t
     tilt = {tilt_columns._TILT_RENT_COL, tilt_columns._TILT_QUOTE_COL}
     assert tilt <= set(asked) and config[ck.KEY_PLACEMENT_INCOME] is True
     expected = (set(asked) - tilt | set(control_cells._EXTRA_CELL_COLUMNS)
-                | set(cell_building_signals.HOME_SIGNAL_COLUMNS) | {"GITTER_ID_100m"}
-                | set(verify.HOME_RESIDUAL_GRID_COLUMNS))
+                | set(cell_building_signals.HOME_SIGNAL_COLUMNS) | {"GITTER_ID_100m"})
     assert control_spec.OWNER_QUOTE_DWELLING_COLUMN in asked
     assert set(_required(_entry(verify, "H1a"))) == expected
     # an effective income tilt (placement_income off) makes its three columns required
@@ -455,9 +470,8 @@ def test_h1b_holds_the_minor_child_square_table_columns():
 
 
 def test_residual_grid_columns_are_those_home_residuals_reads_by_raw_name(monkeypatch):
-    """``home_residuals.read_grid`` names its columns inside the function; the preflight keeps the cleaned form of
-    them, so a change of the reader that this list misses fails here."""
-    from braunschweig.popsim.prepared_cells import clean_col_name
+    """``home_residuals.read_grid`` names its columns inside the function, so a change of the reader that the list of
+    the preflight misses fails here."""
     from braunschweig.synthesis.locations import home_residuals
     verify = _load_script()
     asked = []
@@ -469,7 +483,37 @@ def test_residual_grid_columns_are_those_home_residuals_reads_by_raw_name(monkey
     monkeypatch.setattr(pd, "read_parquet", record)
     with pytest.raises(RuntimeError, match="recorded"):
         home_residuals.read_grid("unused.parquet", [])
-    assert sorted(clean_col_name(c) for c in asked) == sorted(verify.HOME_RESIDUAL_GRID_COLUMNS)
+    assert sorted(asked) == sorted(verify.HOME_RESIDUAL_GRID_COLUMNS)
+    assert _entry(verify, "H1a").raw_columns == list(verify.HOME_RESIDUAL_GRID_COLUMNS)
+
+
+def test_the_kita_table_needs_the_column_the_supplement_check_raises_without():
+    from braunschweig.data.schools import kita_facilities
+    required = _required(_entry(_load_script(), "H6"))
+    supplements = pd.DataFrame({"lsn_code": ["1"], "establishment": ["a"], "x_25832": [0.0], "y_25832": [0.0],
+                                "places": [1]})
+    table = pd.DataFrame({column: ["1"] for column in required if column != "einrichtungen"})
+    with pytest.raises(ValueError, match="einrichtungen"):
+        kita_facilities._check_supplements(supplements, table, {"1": 1.0})
+    assert "einrichtungen" in required
+
+
+def test_the_fleet_tables_production_switches_on_block_and_the_gtfs_folder_is_the_configured_one(tmp_path):
+    from braunschweig.config_compose import compose
+    verify = _load_script()
+    config = compose(os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
+                     os.path.join(_REPO_ROOT, "configs", "overlays", "test_100pct.yml"))["config"]
+    for name, key in (("B20", "fleet_power_conditioning_enabled"), ("B26", "fleet_model_age_matching_enabled"),
+                      ("B28", "fleet_adac_catalogue_enabled"), ("B29", "fleet_kba_emissions_enabled")):
+        assert config[key] is True and not _entry(verify, name).optional, name
+    gtfs = _entry(verify, "D2")
+    assert gtfs.rel_path == config["gtfs_path"]
+    folder = tmp_path / gtfs.rel_path
+    folder.mkdir()
+    (folder / "readme.txt").write_text("x")
+    assert verify.check(gtfs, str(tmp_path))["status"] == "MISSING"
+    (folder / "feed.zip").write_bytes(b"x")
+    assert verify.check(gtfs, str(tmp_path))["status"] == "OK"
 
 
 def test_kreis_tables_hold_the_columns_of_their_topic_and_together_all_tier_three_sources():
@@ -569,9 +613,10 @@ def test_shapefile_zip_must_be_a_zip_holding_the_layer_file(tmp_path):
     assert verify.check(entry, str(tmp_path))["detail"].startswith("unreadable zip")
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("other.shp", b"x")
-    assert verify.check(entry, str(tmp_path))["detail"] == "missing in the zip: verbindungen-verkehrszellen.shp"
+    assert verify.check(entry, str(tmp_path))["detail"].startswith("missing in the zip: verbindungen-verkehrszellen.shp")
     with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr("verbindungen-verkehrszellen.shp", b"x")
+        for suffix in ("shp", "shx", "dbf", "prj"):
+            archive.writestr(f"verbindungen-verkehrszellen.{suffix}", b"x")
     assert verify.check(entry, str(tmp_path))["status"] == "OK"
     path.write_bytes(b"")
     assert verify.check(entry, str(tmp_path))["detail"] == "file empty"

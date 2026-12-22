@@ -65,6 +65,8 @@ class Input:
     column_source: Optional[Callable[[], Sequence[str]]] = None
     #: Compare the column names of the file after ``braunschweig.popsim.prepared_cells.clean_col_name`` (parquet and CSV).
     clean_names: bool = False
+    #: Columns a stage reads by their exact name in the file, compared without the cleaning of ``clean_names``.
+    raw_columns: List[str] = field(default_factory=list)
     #: Suffixes of columns the file must hold, one column per suffix (a CSV or parquet entry): for a file whose id
     #: column is named differently per delivery (``*_verb_zell_id``).
     required_column_suffixes: List[str] = field(default_factory=list)
@@ -95,14 +97,15 @@ RESTRICTED_PARKING_SOURCE = (
 # population_validation) are not covered: the analysis suite records a failed sub-analysis and goes on.
 # --------------------------------------------------------------------------- #
 
-#: Cleaned names of the columns ``braunschweig.synthesis.locations.home_residuals.read_grid`` reads. The function
-#: names its raw columns inside its body, so they cannot be imported; a test records its request and compares.
+#: Columns ``braunschweig.synthesis.locations.home_residuals.read_grid`` reads by their exact name in the file: a file
+#: with already cleaned names would serve the popsim stage and fail there. The function names them inside its body, so
+#: they cannot be imported; a test records its request and compares.
 HOME_RESIDUAL_GRID_COLUMNS = (
-    "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m_Gitter",
+    "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter",
     "GITTER_ID_100m",
-    "RegionalSchlussel_ARS",
+    "RegionalSchl\u00fcssel_ARS",
     "POP_TOTAL_100m_adj",
-    "Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj",
+    "Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj",
 )
 
 #: Key column of the Kreis control tables (``mid.kreis_controls.merge_kreis_control_tables``, parameter ``key``).
@@ -224,8 +227,7 @@ def census_cell_columns(flags: Optional[dict] = None) -> List[str]:
         columns.append(control_spec.OWNER_QUOTE_DWELLING_COLUMN)
     if flags[ck.KEY_INCOME_TILT] and not flags[ck.KEY_PLACEMENT_INCOME]:
         columns += [tilt_columns._TILT_RENT_COL, tilt_columns._TILT_QUOTE_COL, tilt_columns._TILT_HH_COL]
-    columns += [*control_cells._EXTRA_CELL_COLUMNS, *cell_building_signals.HOME_SIGNAL_COLUMNS, CELL_ID_COLUMN,
-                *HOME_RESIDUAL_GRID_COLUMNS]
+    columns += [*control_cells._EXTRA_CELL_COLUMNS, *cell_building_signals.HOME_SIGNAL_COLUMNS, CELL_ID_COLUMN]
     return list(dict.fromkeys(columns))
 
 
@@ -272,7 +274,8 @@ def kreis_table_columns(table: str) -> List[str]:
 # Column sources of the raw MiD 2023 delivery (H3a-c)
 #
 # The constants of the readers are imported; a column a reader names only inside a function is listed here with the
-# reader, and tests/test_verify_braunschweig_inputs.py records the reader's request and compares. A column is
+# reader. A test records and compares the request of home_targets.read_answers only: whoever adds a raw MiD column to
+# another reader adds it here too. A column is
 # required only while the production switch that makes a stage read it is on (production_mid_flags()); a column that
 # the loader renames or derives after reading is not a raw column and never required. Columns that the readers load
 # only "when present" (M_HOFF in the donor stage) are not required, except where a stage reads them by name
@@ -644,7 +647,6 @@ INPUTS: List[Input] = [
         source="Run python scripts/build_mid_power.py --mid-path <MiD B1 CSV directory> locally.",
         notes="Required for the production household fleet when power conditioning and HSN/TSN are enabled.",
         generated=True,
-        optional=True,
     ),
 
     Input(
@@ -693,7 +695,6 @@ INPUTS: List[Input] = [
         source="Run python scripts/build_fleet_variant_power.py --mid-path PATH --fz6 XLSX --sv42 PDF.",
         notes="Replaces B25 when fleet_model_age_matching_enabled is on. "
               "Rebuild older files to include the drive and age margins.",
-        optional=True,
     ),
 
     Input(
@@ -709,7 +710,6 @@ INPUTS: List[Input] = [
         rel_path="braunschweig/kba/derived/adac_catalogue.json",
         source="Run python scripts/build_adac_catalogue.py using the public source list.",
         notes="Required when fleet_adac_catalogue_enabled and age-aware model matching are active.",
-        optional=True,
     ),
 
     Input(
@@ -717,7 +717,6 @@ INPUTS: List[Input] = [
         rel_path="braunschweig/kba/derived/fleet_emissions.json",
         source="Run python scripts/build_fleet_emissions.py with the reviewed KBA SV 2.2.1 and SV 1 PDFs.",
         notes="Required when fleet_kba_emissions_enabled and age-aware model matching are active.",
-        optional=True,
     ),
 
     Input(
@@ -836,11 +835,13 @@ INPUTS: List[Input] = [
     ),
     Input(
         name="D2  GTFS feed (Delfi or ZGB)",
-        rel_path="gtfs",
+        rel_path="gtfs_cordon",
         source="https://www.opendata-oepnv.de/ht/de/organisation/delfi/startseite or https://www.zgb.de",
-        notes="ZIP placed under eqasim-data/data/gtfs/. Pre-filter to ZGB bbox before use.",
+        notes="Config key gtfs_path (gtfs_cordon in configs/base_bs.yml). data.gtfs.cleaned.get_input_files reads every "
+              ".zip of the folder.",
         matsim_only=True,
         glob=True,
+        file_suffixes=[".zip"],
     ),
     Input(
         name="D4  VRB tariff zone polygons (Regionalverband Grossraum Braunschweig ArcGIS REST)",
@@ -1111,6 +1112,7 @@ INPUTS: List[Input] = [
               "home_residuals); columns: census_cell_columns() in this script.",
         generated=True,
         clean_names=True,
+        raw_columns=list(HOME_RESIDUAL_GRID_COLUMNS),
         column_source=census_cell_columns,
     ),
     Input(
@@ -1192,14 +1194,15 @@ INPUTS: List[Input] = [
         generated=True,
         required_columns=["school_id", "level", "capacity", "ags8", "x", "y"],
     ),
-    # Columns of the extract: kita_facilities.build_kita_facilities reads lsn_code and plaetze.
+    # Columns of the extract: kita_facilities reads lsn_code and plaetze, and _check_supplements raises without
+    # einrichtungen (the committed supplement table always has rows).
     Input(
         name="H6  NDS kindergartens of the ZGB (generated)",
         rel_path="braunschweig/schools/nds_kitas_zgb.csv",
         source="Run python scripts/extract_nds_kitas.py; it writes this file.",
         notes="Config key nds_kitas_path. Read by braunschweig.data.schools.kita_facilities.",
         generated=True,
-        required_columns=["lsn_code", "plaetze"],
+        required_columns=["lsn_code", "plaetze", "einrichtungen"],
     ),
     Input(
         name="H7  KBA HSN/TSN lookup (generated)",
@@ -1244,9 +1247,9 @@ INPUTS: List[Input] = [
     Input(
         name="H10 Buildings with households of the ZGB (optional)",
         rel_path="braunschweig/popsim/buildings/buildings_with_households_zgb.parquet",
-        source="Written by the popsim handoff (braunschweig.popsim.handoff); see the data record "
+        source="Preprocessing step 5 of the separate popsimprep repository; see the data record "
                "buildings_with_households.",
-        notes="No stage reads this file; it is a hand-off product only.",
+        notes="No stage reads this file.",
         optional=True,
     ),
     Input(
@@ -1276,11 +1279,11 @@ INPUTS: List[Input] = [
 
 
 def _verbindungen_zip_members() -> List[str]:
-    """The layer file ``data.verbindungen.zones`` reads from the shapefile zip."""
+    """The layer ``data.verbindungen.zones`` reads from the zip: geometry, index, attributes and the checked CRS."""
     add_repo_root_to_path()
     from braunschweig.data.verbindungen import zones
 
-    return [f"{zones.LAYER}.shp"]
+    return [f"{zones.LAYER}.{suffix}" for suffix in ("shp", "shx", "dbf", "prj")]
 
 
 def _hsn_tsn_columns() -> List[str]:
@@ -1336,12 +1339,14 @@ def add_repo_root_to_path() -> str:
 def _column_problem(names: Sequence[str], inp: Input) -> str:
     """"missing column(s): ..." when a required column is absent from ``names``, else "". Raises if the source does."""
     required = list(inp.required_columns) + (list(inp.column_source()) if inp.column_source else [])
+    raw_names = set(names)
     if inp.clean_names:
         add_repo_root_to_path()
         from braunschweig.popsim.prepared_cells import clean_col_name
         names = [clean_col_name(n) for n in names]
     present = set(names)
     absent = [column for column in required if column not in present]
+    absent += [f"{column} (exact name)" for column in inp.raw_columns if column not in raw_names]
     absent += [f"*{suffix}" for suffix in inp.required_column_suffixes
                if not any(name.endswith(suffix) for name in names)]
     return "missing column(s): " + ", ".join(absent) if absent else ""
@@ -1408,7 +1413,7 @@ def _file_problem(path: str, inp: Input) -> str:
     try:
         if inp.zip_members:
             return _zip_problem(path, inp)
-        if not (inp.required_columns or inp.column_source or inp.required_column_suffixes):
+        if not (inp.required_columns or inp.column_source or inp.required_column_suffixes or inp.raw_columns):
             return ""
         if path.endswith((".csv", ".csv.gz")):
             return _csv_problem(path, inp)

@@ -172,6 +172,22 @@ def test_every_required_uncommitted_dataset_names_its_preflight_entry():
                          f"(add the entry to scripts/verify_braunschweig_inputs.py): {missing}")
 
 
+def test_the_preflight_entry_of_a_required_uncommitted_dataset_blocks_the_launch():
+    """An ``optional`` entry only prints a line and the run starts without the file."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "verify_braunschweig_inputs", os.path.join(REPO_ROOT, "scripts", "verify_braunschweig_inputs.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    optional = {entry.name.split()[0] for entry in module.INPUTS if entry.optional}
+    not_blocking = [record["dataset"] for record in _data()
+                    if record["requirements"]["production"] == "required"
+                    and not record["storage"].get("committed")
+                    and (record.get("verification") or {}).get("verifier_entry") in optional]
+    assert not not_blocking, f"production-required data records whose preflight entry is optional: {not_blocking}"
+
+
 # ------------------------------------------- the run-manifest template (issue #378, bullet 3)
 # docs/runs/TEMPLATE.yml is a blank manifest for a human to copy. Every other *.yml in that
 # directory is an executed run, and the loader turns each into a row of docs/generated/RUNS.md
