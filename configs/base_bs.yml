@@ -1619,6 +1619,8 @@ config:
   # Set false to keep the full SUMO network. Shared streets retain all modes.
   sumo_drop_bike_only_links: true
   sumo_binary: netconvert  # Executable on PATH or explicit path.
+  # Oldest accepted netconvert, checked before the first stage runs. 1.24.0 crashes on the full cordon OSM.
+  sumo_minimum_version: "1.25.0"
   sumo_type_files: null  # List the base and urban override SUMO typemap XML files in this order.
   sumo_matsim_classpath: null  # JAR list or platform-separated classpath. Include the Berlin model for berlin.
   # Cap of the car free speed of the road network built by matsim.scenario.supply.osm, in km/h: road links

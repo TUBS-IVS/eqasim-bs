@@ -1,7 +1,9 @@
 """Configuration and cache inputs for the optional SUMO road network."""
 
 import os
+import re
 import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
@@ -21,6 +23,12 @@ REPAIR_CURVATURE_KEY = "sumo_repair_curvature"
 BINARY_KEY = "sumo_binary"
 TYPE_FILES_KEY = "sumo_type_files"
 CLASSPATH_KEY = "sumo_matsim_classpath"
+MINIMUM_VERSION_KEY = "sumo_minimum_version"
+# netconvert 1.24.0 crashes on the full cordon OSM, 1.25.0 converts the same file
+# (docs/codebase/notes/sumo-road-network.md "Prepare the optional tools").
+DEFAULT_MINIMUM_VERSION = "1.25.0"
+_VERSION = re.compile(r"\d+\.\d+\.\d+")
+_VERSION_TIMEOUT_SECONDS = 60
 
 _NETWORK_PACKAGE = "org/matsim/application/prepare/network"
 _BERLIN_MODEL = "org/matsim/prepare/network/BerlinNetworkParams"
@@ -50,6 +58,7 @@ def configure(context):
         context.config(OPTIMIZE_IO_KEY, True)
         context.config(REPAIR_CURVATURE_KEY, True)
         context.config(BINARY_KEY, "netconvert")
+        context.config(MINIMUM_VERSION_KEY, DEFAULT_MINIMUM_VERSION)
         context.config(TYPE_FILES_KEY, None)
         context.config(CLASSPATH_KEY, None)
 
@@ -89,6 +98,7 @@ def settings(context) -> SumoSettings | None:
     executable = shutil.which(os.path.expanduser(binary))
     if executable is None:
         raise ValueError(f"{BINARY_KEY}: netconvert executable not found: {binary!r}")
+    _check_version(executable, context.config(MINIMUM_VERSION_KEY))
 
     type_files = context.config(TYPE_FILES_KEY)
     if not isinstance(type_files, (list, tuple)) or len(type_files) != 2:
@@ -97,6 +107,27 @@ def settings(context) -> SumoSettings | None:
     jars = _classpath_jars(context.config(CLASSPATH_KEY), params, hbs)
     return SumoSettings(params, hbs, str(Path(executable).resolve()), (base, override),
                         os.pathsep.join(jars), drop_bike_only, fast_cleaner, optimize_io, repair_curvature)
+
+
+def _check_version(executable, minimum):
+    """Refuse a netconvert older than ``minimum`` ("major.minor.patch") or one whose version cannot be read."""
+    if not isinstance(minimum, str) or not _VERSION.fullmatch(minimum):
+        raise ValueError(f"{MINIMUM_VERSION_KEY} must be a quoted version such as '1.25.0', got {minimum!r}")
+    try:
+        result = subprocess.run([executable, "--version"], capture_output=True, text=True,
+                                timeout=_VERSION_TIMEOUT_SECONDS)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ValueError(f"{BINARY_KEY}: cannot read the version of {executable}: {error}") from error
+    # The version is on the first line; later lines name compiler and library versions.
+    first_line = (result.stdout or "").strip().partition("\n")[0]
+    match = _VERSION.search(first_line)
+    if result.returncode or match is None:
+        raise ValueError(f"{BINARY_KEY}: cannot read the version of {executable} "
+                         f"(exit {result.returncode}, first line {first_line!r})")
+    found = match.group()
+    if tuple(map(int, found.split("."))) < tuple(map(int, minimum.split("."))):
+        raise ValueError(f"{BINARY_KEY}: {executable} is SUMO {found}, but {MINIMUM_VERSION_KEY} is {minimum}. "
+                         "Older versions can crash on the full OSM network hours into a run.")
 
 
 def _resolved_file(value, key, separator):

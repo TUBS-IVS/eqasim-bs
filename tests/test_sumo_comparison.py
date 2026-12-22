@@ -228,6 +228,7 @@ def test_sumo_variant_comparison(variant, comparison_inputs):
         netconvert = "netconvert.exe" if os.name == "nt" else "netconvert"
         options.update(
             sumo_binary=os.environ.get("SUMO_BINARY", str(sumo_home / "bin" / netconvert)),
+            sumo_minimum_version="1.24.0",  # enough for this small extract
             sumo_matsim_classpath=os.environ["SUMO_MATSIM_CLASSPATH"],
             sumo_type_files=[str(sumo_home / "data" / "typemap" / name)
                              for name in ("osmNetconvert.typ.xml", "osmNetconvertUrbanDe.typ.xml")],
