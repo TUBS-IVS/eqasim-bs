@@ -256,6 +256,44 @@ def test_border_points_belong_to_their_census_cell(dx, dy):
     assert home_residuals._point_cells(homes, preferred).iat[0] == cell(4365500)
 
 
+@pytest.mark.parametrize("batch", [True, False])
+@pytest.mark.parametrize("side, moved", [("west", 0), ("north", 0), ("east", 0), ("south", 0), ("snapped", 2)])
+def test_homes_on_a_cell_border_count_in_their_own_cell(side, moved, batch):
+    """A footprint that only reaches into the census cell puts the home exactly on the grid line.
+
+    Every occupied cell is on target, so nothing may move. Only homes the typed matcher snapped
+    into a neighbour cell ("snapped": no footprint reaches the cell) are a surplus there.
+    """
+    north, east = 3233500, 4365500
+    step = {"west": (0, -1), "north": (1, 0), "east": (0, 1), "south": (-1, 0), "snapped": (0, 1)}[side]
+    key = "CRS3035RES100mN{}E{}".format
+    own, neighbour = key(north, east), key(north + 100 * step[0], east + 100 * step[1])
+    residual = key(north, east + 300)
+    centroid = Point(east + 50 + 60 * step[1], north + 50 + 60 * step[0])  # 10 m beyond the border
+    buildings = gpd.GeoDataFrame({"building_id": [31], "commune_id": ["A"], "height_m": [6.],
+                                  "area_m2": [1200.], "OI": ["source"]},
+                                 geometry=gpd.GeoSeries([centroid], crs=3035).to_crs(25832))
+    buildings["footprint"] = buildings.geometry.buffer(5 if side == "snapped" else 20)
+    households = pd.DataFrame({
+        "household_id": [1, 2, 3, 4], "commune_id": "A", "ZENSUS100m": [own, own, neighbour, neighbour],
+        "building_type_3class": "ein_zweifamilienhaus", "household_size": 1})
+    homes, _ = home_cell.assign_homes_typed(
+        households, buildings, pd.DataFrame({"ZENSUS100m": [own]}), random_seed=1234, batch_coordinates=batch)
+    grid = pd.DataFrame({"pop": [2., 2., 2.], "ars": "A", "hh": [2., 2., 0.], "dwellings": [2., 2., 0.]},
+                        index=[own, neighbour, residual])
+    extra = layers(pd.concat([buildings, buildings], ignore_index=True))
+    out = repair(homes, households, buildings, grid, extra, threshold=1.)
+    cells = home_residuals._point_cells(out)
+    assert cells.eq(residual).sum() == moved
+    if not moved:
+        pd.testing.assert_frame_equal(out, homes)
+        # With a surplus next door the final recount must still see the border homes in their cell.
+        grid.loc[neighbour, "pop"] = 1.
+        out = repair(homes, households, buildings, grid, extra, threshold=1.)
+        assert home_residuals._point_cells(out).eq(residual).sum() == 1
+        pd.testing.assert_frame_equal(out.iloc[:2], homes.iloc[:2].astype({"home_location_id": object}))
+
+
 def test_long_move_warning_and_person_share(caplog):
     homes, persons, buildings, grid = fixture_frames()
     grid.rename(index={cell(4366100): cell(4386100)}, inplace=True)
@@ -284,10 +322,26 @@ def test_recounts_coordinates_after_assignment(monkeypatch):
         repair(*fixture_frames())
 
 
-def test_emptying_source_fails_even_when_total_error_falls(monkeypatch):
-    monkeypatch.setattr(home_residuals, "_plan_moves", lambda *args: pd.Series(cell(4366100), index=[0, 2, 3]))
-    with pytest.raises(RuntimeError, match="spatial improvement"):
-        repair(*fixture_frames())
+@pytest.mark.parametrize("violation", ["emptied_cell", "worse_cell", "worse_square", "no_gain"])
+def test_final_recount_rejects_a_faulty_plan(violation, monkeypatch):
+    """Each case breaks exactly one condition of the final check, whatever the planner believed."""
+    homes, persons, buildings, grid = fixture_frames()
+    moved, dest = [0], cell(4366100)
+    if violation == "emptied_cell":
+        moved = [0, 2, 3]  # +4 becomes -2: every error shrinks, but nobody is left.
+    elif violation == "worse_square":
+        grid.loc[cell(4365700)] = [4., "A", 1., 1.]  # The source square starts on target.
+    else:
+        dest = cell(4365600)  # Same square, so only the 100 m errors change.
+        grid = grid.rename(index={cell(4366100): dest})
+        grid.loc[dest, "pop"] = 1.
+        if violation == "worse_cell":
+            moved = [0, 2]  # -1 becomes +3 while the source gains more.
+        else:
+            grid.loc[cell(4365800), "pop"] = 5.  # +1 and -1 only swap signs.
+    monkeypatch.setattr(home_residuals, "_plan_moves", lambda *_: pd.Series(dest, index=moved, dtype=object))
+    with pytest.raises(RuntimeError, match="spatial improvement check"):
+        repair(homes, persons, buildings, grid, threshold=1.)
 
 
 @pytest.mark.parametrize("fixture", ["config_popsim_mid_braunschweig", "config_smoke_popsim_mid_mini"])
