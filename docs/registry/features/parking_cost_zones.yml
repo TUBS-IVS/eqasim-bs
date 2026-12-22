@@ -193,6 +193,7 @@ validation:
   runs:
   - parking-zones-smoke-zgb-1pct-2026-09-30
   - parking-v3-arms-2026-10-15
+  - prod100_cold_20261205
   metric: null
   note: >-
     The local 1 % OFF/LEGACY/ZONES smoke (run manifest parking-zones-smoke-zgb-1pct-2026-09-30) is a wiring
@@ -242,8 +243,13 @@ validation:
     measurable at 1 % and not isolated at 25 %. An OBSERVED garage quantity (a PULP occupancy series) does not exist yet: issue
     #448; the garage shares compared with SrV are the calibration targets of the decay lengths. Nothing of v3 is validated: the
     tests are consistency and regression checks. The regenerated restricted files (zones, districts, garages) are installed with
-    the Part B integration. Open: the 25 % legacy-vs-zones A/B and the L1 arms of the v2 plan (task 5b of issue #436), which have
-    no run. Convergence of a run is not validation.
+    the Part B integration. FULL-SCALE RUN: the 100 % production run
+    prod100_cold_20261205 ran with the zones to its termination criterion (proof that the model runs at full scale, not a
+    comparison with an observed parking quantity). WAIVED: the 25 % legacy-vs-zones A/B and the L1 arms (parking_minimum_stay_min
+    0 and 30) of the v2 plan (task 5b of issue #436) were never run; the owner waived them when #436 was closed on 2026-12-22,
+    because the zones had long been the production setting and the A/B would show how much the two models differ, not which one
+    is closer to reality. The legacy ring was therefore compared with the zones at 1 % only, and the sensitivity to the minimum
+    stay is not measured. Convergence of a run is not validation.
 assessment:
   status: pending
   by: null
@@ -251,10 +257,8 @@ assessment:
   pending_reason: >-
     Owner review of the v2 release (ADR-0140), of the v3 mechanics (Part A) and data (Part B) (ADR-0142) and of the v3 comparison runs
     (manifest parking-v3-arms-2026-10-15; validation.note states which).
-    Owner review of the 25 % legacy-vs-zones A/B (with the L1 arms parking_minimum_stay_min 0 and 30 next
-    to the default 15), which is still to run on the server, and of the
-    production flip of parking_zones_enabled to true, which is part of the reviewed branch although the
-    design had planned it for after the A/B; the owner decides the flip at PR review. The two popsim
+    The production switch parking_zones_enabled true stays without the 25 % legacy-vs-zones A/B the design had planned before
+    it (waiver: validation.note). The two popsim
     fixture configurations follow the flip with the parking block of configs/base_bs.yml
     (tests/test_popsim_config_parity.py pins it), so reverting it there reverts them too.
   note: >-

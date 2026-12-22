@@ -1,0 +1,65 @@
+id: prod100_cold_20261205
+date: '2026-12-05'
+repository:
+  commit: 7ce106acf29176eccb5bae1c5bb55dbec03fc54b
+  branch: detached HEAD
+  notes: The Java worktree was pinned to 8f0d5d75d6cff51204a2c4c6e1a8ba665648e955.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+    - 'felix:/home/felix/prod100_cold_20261205/run.yml'
+  notes: >
+    Isolated cache and PopulationSim work directory, shared stage store disabled,
+    random seed 1234, PopulationSim with MiD donors, 32 processes, at most
+    750 PopulationSim cells per batch, 150 maximum MATSim iterations.
+    The recovery used a 68 GiB JVM heap. Each launch log retains its effective settings.
+sampling:
+  rate: 1.0
+  scope: Eight ZGB districts and cities, with boundary commuters and freight.
+pipeline:
+  targets:
+    - synthesis.output
+    - matsim.output
+    - braunschweig.analysis.cordon_validation
+    - braunschweig.analysis.simwrapper_export
+    - braunschweig.analysis.analysis_suite
+    - braunschweig.analysis.synthesis.plan_structure_vs_srv
+    - braunschweig.analysis.synthesis.students_vs_srv
+    - braunschweig.analysis.synthesis.student_flows
+    - braunschweig.analysis.synthesis.student_out_commuters
+    - braunschweig.analysis.synthesis.departure_time_vs_srv
+    - braunschweig.analysis.verbindungen_validation
+    - braunschweig.analysis.synthesis.commute_distance_by_kreis
+    - braunschweig.analysis.synthesis.work_participation_by_kreis
+  notes: >
+    The initial gate found 110 stale stages. The first launch finished 106
+    before the host OOM-killed the JVM in iteration 24. The recovery gate found
+    96 hits and 14 stale stages. The recovery completed all 14, including a
+    fresh simulation from iteration 0. All 110 stages finished across the two launches.
+classification: [production]
+status:
+  execution: completed
+  notes: >
+    The controller completed iteration 57 on December 8 at 03:20:35 CET
+    after all five mode-share termination criteria reached zero. The recovery
+    launcher exited 0 at 05:13:02 CET. The analysis suite ran seven analyses
+    and skipped school-capacity validation. Several completed exports have missing data.
+source: 'felix:/home/felix/prod100_cold_20261205/ (run.json, run.yml, both launcher logs, cache/monitoring/, final plans and timestamped events).'
+environment: Linux, isolated Python 3.10.10 environment, JDK 25.
+artifacts:
+  - 'felix:/home/felix/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output/ITERS/it.57/57.parking_outcomes.csv (22,944 bytes)'
+  - 'felix:/home/felix/prod100_cold_20261205/run.json (8,805 bytes)'
+  - 'felix:/home/felix/prod100_cold_20261205/run.yml (2,616 bytes)'
+  - 'felix:/home/felix/prod100_cold_20261205/logs/run_20261205T193845.log (7,956,269 bytes)'
+  - 'felix:/home/felix/prod100_cold_20261205/logs/run_20261206T181453.log (3,540,621 bytes)'
+  - 'felix:/home/felix/prod100_cold_20261205/logs/network_final_comparison/comparison_summary.csv'
+  - 'felix:/home/felix/prod100_cold_20261205/logs/production_bug_review/BUG_REPORT.md'
+notes: >
+  Parking costs: the zone model was active (module braunschweigParking enabled in output_config.xml,
+  parking_zones_enabled true and enable_urban_parking false in configs/base_bs.yml of the commit).
+  The local report is logs/prod100_cold_20261205_audit/BUG_REPORT.md.
+  At final iteration the resident combined-car share for the 44 matched SrV 2023
+  survey municipalities was 62.80% over 2,448,713 five-mode trips, versus
+  51.69% in the weighted reference. Wolfsburg has a separate 2021 survey.
+  The standard PT passenger exports are header-only and the standard travel-time
+  comparison lacks a finite tracked duration for 65.52% of final car rows.

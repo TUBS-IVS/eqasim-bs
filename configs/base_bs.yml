@@ -1141,8 +1141,8 @@ config:
   # Zone-based parking costs replace the legacy 8 km ring (ADR-0039). The two flags are mutually
   # exclusive: both true is rejected at configure time, because ring fees and zone tariffs would
   # price the same stays; the legacy ring stays reproducible with parking_zones_enabled: false and
-  # enable_urban_parking: true. The 25 % legacy-vs-zones A/B is still pending (feature record
-  # parking_cost_zones); the owner decides this flip at PR review.
+  # enable_urban_parking: true. Evidence and the waived 25 % legacy-vs-zones A/B:
+  # feature record parking_cost_zones.
   parking_zones_enabled: true
   enable_urban_parking: false
   # The zone release, relative to data_path (Data Registry parking_zones_2026,
