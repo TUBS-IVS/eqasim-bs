@@ -141,11 +141,32 @@ def test_classified_nursing_home_uses_polygon_without_reusing_an_unrelated_id(ca
     plain = repair(homes, persons, buildings, grid, extra)
     assert not classified.geometry.iloc[0].covers(plain.geometry.iloc[0])
     classified["bosserhof_class_clean"] = "nursing homes"
+    caplog.clear()
     with caplog.at_level(logging.INFO):
         out = repair(homes, persons, buildings, grid, extra)
     assert all(classified.geometry.iloc[0].covers(pt) for pt in out.geometry.iloc[[0, 2]])
     assert out.home_location_id.isna().sum() == 2
     assert "care 4" in caplog.text
+    # A supplementary polygon has no home ID by design (ADR-0278): reported, not warned about.
+    [site] = [r for r in caplog.records if "persons by site" in r.message]
+    assert site.levelno == logging.INFO and "4 on classified footprints without home ID" in site.message
+
+
+def test_site_without_local_density_warns(monkeypatch, caplog):
+    """A site whose municipality has no density estimate takes nobody: that fallback stays a warning."""
+    homes, persons, buildings, grid = fixture_frames()
+    housing = home_residuals._housing
+
+    def without_density(*args, **kwargs):
+        return housing(*args, **kwargs).assign(capacity=float("nan"))
+
+    monkeypatch.setattr(home_residuals, "_housing", without_density)
+    with caplog.at_level(logging.INFO):
+        out = repair(homes, persons, buildings, grid)
+    [site] = [r for r in caplog.records if "persons by site" in r.message]
+    assert site.levelno == logging.WARNING and "housing 0, care 0, cell only 4" in site.message
+    assert " 0 without local density" not in site.message
+    assert out.home_location_id.isna().sum() == 2
 
 
 def test_overlapping_sources_do_not_double_capacity():

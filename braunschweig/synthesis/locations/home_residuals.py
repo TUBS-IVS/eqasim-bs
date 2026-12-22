@@ -240,7 +240,10 @@ def _addresses(result, moves, size, stock, areas, alkis, grid, rng):
             sample = _cell_points(area, covered, alkis, len(unlinked), rng)
             result.loc[unlinked, "geometry"] = sample
             result.loc[unlinked, "home_location_id"] = pd.NA
-    log = logger.warning if stats["unlinked"] or missing_rate else logger.info
+    # A supplementary classified polygon has no residential inventory ID by design (ADR-0278), so the
+    # persons on it are reported without a warning. A site without a local density is a fallback:
+    # it takes nobody.
+    log = logger.warning if missing_rate else logger.info
     log("[home_residuals] persons by site: housing %d, care %d, cell only %d. "
         "%d on classified footprints without home ID. Building-cell intersections: "
         "%d one-storey fallbacks, %d without local density. %d/%d cells without positive dwelling counts.",
