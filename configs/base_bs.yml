@@ -438,7 +438,8 @@ config:
   braunschweig.population.popsim.move_persons_of_household_less_cells: true
   braunschweig.population.popsim.household_less_cell_max_persons: 20.0
   # Swap whole households between the 100 m cells of a 1 km square after PopulationSim, so that the cells fit
-  # their targets better (meaning: popsim/stage/config_keys.py). false = output unchanged.
+  # their targets better (meaning: popsim/stage/config_keys.py; decision: ADR-0280). false = output unchanged; the
+  # production default is decided after the comparison run (ADR-0280).
   braunschweig.population.popsim.household_swap: false
   # Recover one missing apartment block only with supporting dwelling counts,
   # residential use and enough LoD2 floor area. Applies to home and visit slots.

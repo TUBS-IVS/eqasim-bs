@@ -54,7 +54,7 @@ MIN_IMPROVEMENT = 1e-9
 
 # Weight of one unit of deviation (one household or one person) per group of columns.
 # ASSUMPTION: chosen, not estimated. The approved design fixes the values; they were tested, together
-# with the denoised targets, on an archived 100 % run. The reason belongs to the ADR of the swap.
+# with the denoised targets, on an archived 100 % run. The reason: ADR-0280.
 WEIGHTS = {"size": 3.0, "age": 1.4, "persons": 1.0, "employed": 1.4, "tenure": 2.0, "building": 2.0}
 # Groups without which the objective is refused; "persons" is the sum of the age bands.
 REQUIRED_GROUPS = ("size", "age")

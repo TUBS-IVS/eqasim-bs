@@ -85,6 +85,10 @@ after that is cache-stable.
   one of the 7 ENTD siblings alone would have silently reused stale cached
   popsim-stage output on a partial rerun.
 
+## Related
+
+The swap of whole households between 100 m cells after the merge: [household-swap.md](household-swap.md).
+
 ## PR / issue reference
 
 PR #284 (`refactor/split-popsim-stage`), part of the collective
