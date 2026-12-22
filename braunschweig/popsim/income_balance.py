@@ -418,6 +418,9 @@ def _district(
         raise ValueError("Invalid expected district income after the balance")
     copies = pd.concat([pd.Series(ids), frozen.H_ID]).value_counts()
     l2 = homes.H_ID.value_counts()
+    # Households whose donor changed: the copies gained over all donors. A donor sits
+    # in one profile, so this sums the gains per profile; moved slots do not count.
+    replaced = int(copies.sub(l2, fill_value=0).clip(lower=0).sum())
     survey = households.set_index("H_ID")
 
     def composition(chosen):
@@ -446,7 +449,7 @@ def _district(
         frozen=len(frozen),
         distinct=len(copies),
         max_copies=int(copies.max()),
-        changed=int((current.H_ID != ids).sum()),
+        replaced_households=replaced,
     )
     logger.info(
         "[income_balance] %s: %d households, expected mean EUR %.2f before (L2) and EUR %.2f after; "

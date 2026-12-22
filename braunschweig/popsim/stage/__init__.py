@@ -4316,8 +4316,9 @@ def _balance_placement(context, combined, ars5, diagnostics, seed_households, se
     after = {code: values["realized_after_eur"] for code, values in report.items()}
     gap = {code: values["target_gap_eur"] for code, values in report.items()}
     context.set_info("income_balance", report)
-    context.set_info("income_balance_changed_share",
-                     sum(values["changed"] for values in report.values()) / len(combined))
+    # Share of households whose donor changed (copy gains), not of moved slots.
+    context.set_info("income_balance_replaced_share",
+                     sum(values["replaced_households"] for values in report.values()) / len(combined))
     return combined.assign(H_ID=assignment), {
         **diagnostics, "kreis_realized_l2": diagnostics["kreis_realized_after"],
         "kreis_realized_after": after, "kreis_target_gap": gap, "income_balance": report}

@@ -348,6 +348,10 @@ def test_survey_weights_reach_the_selection_and_show_in_an_uncontrolled_attribut
     # A fitted control stays where it was and says so.
     assert before["number_of_cars"] == after["number_of_cars"]
     assert after["number_of_cars"]["controlled"]
+    # Households whose donor changed, not slots that the shuffle and the swaps moved.
+    l2 = inputs["slots"].H_ID
+    replaced = selected.value_counts().sub(l2.value_counts(), fill_value=0).clip(lower=0).sum()
+    assert report["03151"]["replaced_households"] == replaced < (selected != l2).sum()
 
 
 def test_unrepaired_diversity_is_reported_per_district(tmp_path, monkeypatch, caplog):
@@ -478,7 +482,8 @@ def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_house
               stage.KEY_INCOME_FINE_BAND_STRENGTH: 4.,
               stage.KEY_INCOME_NODE_LIMIT: 20000, stage.KEY_INCOME_LP_ITERATIONS: 100000,
               "data_path": Path(__file__).resolve().parents[1] / "eqasim-data/data"}
-    ctx = SimpleNamespace(config=config.__getitem__, set_info=lambda *args: None)
+    infos = {}
+    ctx = SimpleNamespace(config=config.__getitem__, set_info=infos.__setitem__)
     diag = {"kreis_target_mean": {code: 3400.}, "kreis_realized_after": {code: 2700.}}
     expected = pd.Series(incomes * 4, index=hh.H_ID, dtype=float)
     out, info = stage._balance_placement(ctx, old, pd.Series(code, index=old.index), diag,
@@ -494,6 +499,8 @@ def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_house
     low = placed.H_GR.eq(4) & placed.oek_status.eq(1)
     assert 0 < (expected.loc[placed.index[low]] < 1500).mean() < 1
     assert hh.loc[out.H_ID].H_GR.tolist() == hh.loc[old.H_ID].H_GR.tolist()
+    replaced = out.H_ID.value_counts().sub(old.H_ID.value_counts(), fill_value=0).clip(lower=0).sum()
+    assert infos["income_balance_replaced_share"] == replaced / len(old) < (out.H_ID != old.H_ID).mean()
     for row in controls.itertuples():
         def recount(frame):
             merged = frame.merge(pp if row.seed_table == "persons" else hh, on="H_ID")
