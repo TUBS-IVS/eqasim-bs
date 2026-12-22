@@ -25,6 +25,7 @@ What is covered here, and why in this shape:
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sys
 from pathlib import Path
@@ -37,6 +38,8 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from braunschweig.analysis import cordon_validation as CORDON  # noqa: E402
+from braunschweig.analysis.population_validation import population_source as PS  # noqa: E402
+from braunschweig.population import check_attributes as CHECK_ATTRIBUTES  # noqa: E402
 from braunschweig.analysis.synthesis import work_participation_by_kreis as WP  # noqa: E402
 from braunschweig.synthesis.commute_day import activities_day_stage as ACTIVITIES  # noqa: E402
 from braunschweig.synthesis.commute_day import output_day as OUTPUT  # noqa: E402
@@ -195,8 +198,8 @@ def _absence(values=("present", "absent_household", "absent_individual")):
     return pd.DataFrame({"person_id": [1, 2, 3], "day_absence_state": list(values)})
 
 
-def _output_context(enabled, states=None, absence_enabled=False, absence=None, persons=None,
-                    check_table_enabled=False, output_path=None):
+def _output_context(output_path, enabled, states=None, absence_enabled=False, absence=None, persons=None,
+                    check_table_enabled=False):
     recorder = _recorder(OUTPUT, config={"mode_choice": False})
     stages = {
         DAY_TRIPS_STAGE: pd.DataFrame({"person_id": [1], "trip_index": [0]}),
@@ -242,10 +245,10 @@ def test_output_day_declares_no_stage_for_either_flag_off():
     assert OUTPUT.ABSENCE_STAGE not in recorder.stages
 
 
-def test_output_day_off_hands_the_enriched_frame_through_untouched(monkeypatch):
+def test_output_day_off_hands_the_enriched_frame_through_untouched(monkeypatch, tmp_path):
     # Both flags off: the enriched frame reaches the vendored writer as the SAME object, with
     # neither optional column added.
-    context = _output_context(enabled=False, absence_enabled=False)
+    context = _output_context(tmp_path, enabled=False, absence_enabled=False)
     execute_recorder = _ExecuteRecorder(result=None)
     monkeypatch.setattr(OUTPUT.base, "execute", execute_recorder)
     OUTPUT.execute(context)
@@ -260,8 +263,8 @@ def test_output_day_off_hands_the_enriched_frame_through_untouched(monkeypatch):
     assert OUTPUT.ABSENCE_STATE_COLUMN not in columns
 
 
-def test_output_day_on_appends_the_state_column_last(monkeypatch):
-    context = _output_context(enabled=True)
+def test_output_day_on_appends_the_state_column_last(monkeypatch, tmp_path):
+    context = _output_context(tmp_path, enabled=True)
     execute_recorder = _ExecuteRecorder(result=None)
     monkeypatch.setattr(OUTPUT.base, "execute", execute_recorder)
     OUTPUT.execute(context)
@@ -279,10 +282,10 @@ def test_output_day_on_appends_the_state_column_last(monkeypatch):
     assert shim.stage(ACTIVITIES_STAGE) is context.stage(SIMULATED_ACTIVITIES_STAGE)
 
 
-def test_output_day_on_appends_the_day_absence_state_column_last(monkeypatch):
+def test_output_day_on_appends_the_day_absence_state_column_last(monkeypatch, tmp_path):
     # Isolate the absence merge from the commute-day one (KEY_ENABLED off) to prove the two
     # flags are independent, exactly like braunschweig.synthesis.commute_day.trips_day_stage.
-    context = _output_context(enabled=False, absence_enabled=True)
+    context = _output_context(tmp_path, enabled=False, absence_enabled=True)
     execute_recorder = _ExecuteRecorder(result=None)
     monkeypatch.setattr(OUTPUT.base, "execute", execute_recorder)
     OUTPUT.execute(context)
@@ -310,7 +313,7 @@ def test_output_day_writes_the_check_table_only_when_enabled(monkeypatch, tmp_pa
     persons = _enriched_persons().assign(**_check_columns())
     persons_before = persons.copy()
     # Both state models off: the frame the vendored writer is handed is then the enriched frame itself.
-    context = _output_context(enabled=False, persons=persons, check_table_enabled=enabled, output_path=tmp_path)
+    context = _output_context(tmp_path, enabled=False, persons=persons, check_table_enabled=enabled)
     execute_recorder = _ExecuteRecorder(result=None)
     monkeypatch.setattr(OUTPUT.base, "execute", execute_recorder)
     OUTPUT.execute(context)
@@ -326,8 +329,42 @@ def test_output_day_writes_the_check_table_only_when_enabled(monkeypatch, tmp_pa
         assert list(table["bildung1"]) == [3, 5, 2]
 
 
-def test_output_day_shim_forwards_an_unknown_name_to_the_real_context(monkeypatch):
-    context = _output_context(enabled=True)
+@pytest.mark.parametrize("case", ["switch_false", "no_check_column", "writer_fails", "switch_true"])
+def test_output_day_never_leaves_a_check_table_of_an_earlier_run(monkeypatch, tmp_path, caplog, case):
+    # Person and household ids of the synthesis are row positions (synthesis.population.sampled), so a table left
+    # in a re-used output folder matches the next run's persons.csv by id and would attach the old run's
+    # attributes without an error. The stage therefore deletes it first, whatever happens afterwards.
+    leftover = tmp_path / f"{_PREFIX}population_check_attributes.parquet"
+    pd.DataFrame({"person_id": [1, 2, 3], "household_id": [1, 1, 2], "bildung1": [9, 9, 9]}).to_parquet(
+        leftover, index=False)
+    other_run = tmp_path / "other_population_check_attributes.parquet"  # another prefix: not this run's file
+    other_run.write_bytes(b"other")
+    persons = _enriched_persons()
+    if case != "no_check_column":
+        persons = persons.assign(**_check_columns())
+    context = _output_context(tmp_path, enabled=False, persons=persons, check_table_enabled=case != "switch_false")
+
+    def writer_fails(_context):
+        raise RuntimeError("the vendored writer failed after persons.csv")
+
+    monkeypatch.setattr(OUTPUT.base, "execute", writer_fails if case == "writer_fails" else _ExecuteRecorder())
+    with caplog.at_level(logging.INFO):
+        if case == "writer_fails":
+            with pytest.raises(RuntimeError):
+                OUTPUT.execute(context)
+        else:
+            OUTPUT.execute(context)
+
+    assert other_run.read_bytes() == b"other"
+    assert any(leftover.name in record.getMessage() for record in caplog.records)
+    if case == "switch_true":
+        assert list(pd.read_parquet(leftover)["bildung1"]) == [3, 5, 2]  # the new run's values, not the old ones
+    else:
+        assert not leftover.exists()
+
+
+def test_output_day_shim_forwards_an_unknown_name_to_the_real_context(monkeypatch, tmp_path):
+    context = _output_context(tmp_path, enabled=True)
     execute_recorder = _ExecuteRecorder(result=None)
     monkeypatch.setattr(OUTPUT.base, "execute", execute_recorder)
     OUTPUT.execute(context)
@@ -506,15 +543,37 @@ def test_on_adds_only_the_register_files(tmp_path):
     assert f"Output prefix: {_PREFIX}" in (report_directory / "work_coverage.csv").read_text(encoding="utf-8")
 
 
-def test_check_table_on_adds_only_its_file(tmp_path):
-    # The real vendored writer, persons carrying the six check columns: the table is the only new file, and
-    # persons.csv (which has no column for them) and every other file keep today's bytes (issue #771).
+@pytest.fixture(scope="module")
+def check_table_run(tmp_path_factory):
+    """One run of the real vendored writer with the check table on, persons carrying the six check columns."""
+    directory = tmp_path_factory.mktemp("check_table_run")
     persons = _writer_frames()[ENRICHED_STAGE].assign(**_check_columns())
-    OUTPUT.execute(_writer_context(tmp_path, regular_enabled=False, check_enabled=True,
+    OUTPUT.execute(_writer_context(directory, regular_enabled=False, check_enabled=True,
                                    extra_stages={ENRICHED_STAGE: persons}))
-    digests = _written_digests(tmp_path)
+    return directory, persons
+
+
+def test_check_table_on_adds_only_its_file(check_table_run):
+    # The table is the only new file; persons.csv (which has no column for the check attributes) and every other
+    # file keep today's bytes (issue #771).
+    digests = _written_digests(check_table_run[0])
     assert set(digests) == set(_FROZEN_OUTPUT_SHA256) | {f"{_PREFIX}population_check_attributes.parquet"}
     assert {name: digests[name] for name in _FROZEN_OUTPUT_SHA256} == _FROZEN_OUTPUT_SHA256
+
+
+def test_the_check_columns_of_a_written_run_join_back_to_the_persons_by_person_id(check_table_run):
+    # The whole path: the files the writer produced, read as population_source._read_dir reads them, then the join.
+    directory, enriched = check_table_run
+    frames = PS.PopulationFrames(
+        pd.read_csv(directory / f"{_PREFIX}persons.csv", sep=";"),
+        pd.read_csv(directory / f"{_PREFIX}households.csv", sep=";"), None, None, "run_output", str(directory), _PREFIX)
+
+    joined = PS.with_check_attributes(frames).persons
+
+    assert list(joined["person_id"]) == list(frames.persons["person_id"])
+    source = enriched.set_index("person_id")
+    for column in (*CHECK_ATTRIBUTES.CHECK_ATTRIBUTE_COLUMNS, "household_size"):
+        assert list(joined[column]) == list(source.loc[joined["person_id"], column]), column
 
 
 def test_off_declares_no_stage():

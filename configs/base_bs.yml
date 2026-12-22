@@ -1059,8 +1059,10 @@ config:
   # Population check table (issue #771; written by synthesis.output as <prefix>population_check_attributes.parquet,
   # rule and columns in braunschweig.population.check_attributes): the PopulationSim attributes that persons.csv does
   # not carry (household type, building type, activity status, degrees, regional key), read back by the PopulationSim
-  # validation. false = the file is not written and every other output is byte-identical. The table holds MiD answer
-  # codes (no H_ID / P_ID): keep it in the run archive, leave it out when a population is handed on.
+  # validation. false = the file is not written and every other output is byte-identical. Either way a table of that
+  # name left in the output folder by an earlier run is deleted first (ids are row numbers, so an old table would
+  # match the new persons.csv). The table holds MiD answer codes (no H_ID / P_ID): keep it in the run archive,
+  # leave it out when a population is handed on.
   braunschweig.population_check_table.enabled: true
   # The night shift day (issue #709, ADR-0219 decision 13; rule in
   # braunschweig.synthesis.shift_days.night_return, applied by the reporting-day stage

@@ -108,7 +108,8 @@ def test_older_archive_without_table_still_gets_the_household_columns(tmp_path, 
     assert list(joined["household_size"]) == [2, 2, 1]
     assert list(joined["housing_tenure"]) == ["owner", "owner", "renter"]
     assert not set(check.CHECK_ATTRIBUTE_COLUMNS) & set(joined.columns)
-    assert _warnings(caplog)
+    # The warning names the missing file, so a report that lists controls as not measured can be traced to it.
+    assert any("population_check_attributes" in record.getMessage() for record in _warnings(caplog))
 
 
 def test_columns_already_on_persons_are_kept(tmp_path):

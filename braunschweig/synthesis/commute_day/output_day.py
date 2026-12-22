@@ -48,7 +48,10 @@ Aliased to ``synthesis.output``. Two things distinguish it from the vendored
    persons frame, through ``braunschweig.population.check_attributes.write_check_table``: the PopulationSim attributes
    that ``persons.csv`` does not carry (see that module), read back by the PopulationSim validation. The frame handed
    to the vendored writer is not changed, so with the flag false (or a producer without these columns) every output is
-   byte-identical to the run without it.
+   byte-identical to the run without it. Before any writer runs the stage deletes the one file of that name that an
+   earlier run left in the output folder, whatever the flag says (``remove_leftover_check_table``): ids are row
+   numbers, so an old table would match the new ``persons.csv`` by id and attach the old attributes unnoticed. The
+   folder then holds this run's table or none, also when a writer fails.
 
 The eqasim writer itself is NOT re-implemented: ``configure`` and ``execute`` are the vendored
 ones, run through the proxies of :mod:`braunschweig.synthesis.commute_day.day_view`.
@@ -434,6 +437,10 @@ def execute(context):
     else:
         logger.info("%s %s is false -- the persons output has no day_absence_state column.",
                     _LOG_TAG, KEY_DAY_ABSENCE_ENABLED)
+
+    # issue #771: before ANY writer, whatever the switch says -- ids are row numbers, so a check table left in a
+    # re-used output folder would match the new persons.csv by id and attach the old run's attributes unnoticed.
+    _check_attributes.remove_leftover_check_table(context.config("output_path"), context.config("output_prefix"))
 
     result = base.execute(StageOverrideContext(context, {
         TRIPS_STAGE: day_trips,

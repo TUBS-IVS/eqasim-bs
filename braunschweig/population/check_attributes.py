@@ -52,6 +52,27 @@ def check_table_path(output_path, output_prefix) -> Path:
     return Path(output_path) / f"{output_prefix}{TABLE_FILE_STEM}.parquet"
 
 
+def remove_leftover_check_table(output_path, output_prefix):
+    """Delete the check table of an earlier run in this output folder and return its path, or ``None`` if none exists.
+
+    ``output_day`` calls this before any writer runs, whatever the switch says. The person and household ids of the
+    synthesis are row positions (``synthesis.population.sampled``), so a table left by an earlier run matches the next
+    run's ``persons.csv`` by id and the reader could not tell it from the new one: it would attach the old
+    attributes without an error. Deleting first leaves this run's table, or none, never an old one -- also when the
+    switch is false, when the producer holds no check column, and when a later writer fails.
+
+    Only the one file :func:`check_table_path` names is removed (no pattern): the tables of other prefixes in the
+    same folder are other runs' output. Logs the deletion at INFO.
+    """
+    path = check_table_path(output_path, output_prefix)
+    if not path.is_file():
+        return None
+    path.unlink()
+    logger.info("%s deleted %s left by an earlier run in this output folder: ids are row numbers, so an old table "
+                "would match this run's persons.csv by id.", _LOG_TAG, path)
+    return path
+
+
 def write_check_table(persons, output_path, output_prefix):
     """Write the check table from the enriched ``persons`` frame and return its path, or ``None`` if nothing is written.
 

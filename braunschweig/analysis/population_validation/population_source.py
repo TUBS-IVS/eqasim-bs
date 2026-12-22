@@ -103,6 +103,11 @@ def _require_table_of_these_persons(table: pd.DataFrame, persons: pd.DataFrame, 
 
     The join is by person id; a table of another population would silently attach the wrong attributes to every
     person, so the person ids must be equal as sets, unique on both sides, and the household of every person equal.
+
+    Limit: the ids of the synthesis are row numbers (``synthesis.population.sampled``), so equal ids do not prove
+    the same population. A table copied into the folder by hand, or a ``persons.csv`` rewritten by older code beside
+    an existing table, is not detected. ``output_day`` closes the usual route (a table left by an earlier run) by
+    deleting its own file before it writes; there is no fingerprint of the population here.
     """
     for frame, name in ((table, "the table"), (persons, "persons.csv")):
         missing = [column for column in _check.TABLE_KEY_COLUMNS if column not in frame.columns]
