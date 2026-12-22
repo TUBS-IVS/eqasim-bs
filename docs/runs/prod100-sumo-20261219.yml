@@ -58,7 +58,8 @@ validation:
   notes: >-
     The runs prod100_cold_20261205 and prod100_i748_joint_20261211b used the same folder. Both files were
     put there on 22 December 2026 (hashes and checks in the record of the region lookup fix, PR 855). With
-    them 264326 of 310510 residential footprints get a height. The 943668 ALKIS rows are unchanged apart
+    them 264326 of 310510 residential footprints get a height (the 310512 above include the centroids of
+    two communes without buildings). The 943668 ALKIS rows are unchanged apart
     from the new column. The old ALKIS file is kept in the run archive of the server.
 - metric: Households placed in a building of their requested type
   reference: none
