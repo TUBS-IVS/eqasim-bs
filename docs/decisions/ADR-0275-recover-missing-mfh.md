@@ -19,7 +19,9 @@ Keep the first assignment of ADR-0008 and ADR-0009. With
 area only when the cell has no MFH and at least two EFH/ZFH buildings.
 Leave every other represented class in place. Use only buildings centred in
 the cell, all from one municipality. For homes this must also be the
-municipality of all the households in the group.
+municipality of all the households in the group. The visit weights know no
+household, so they do recover such a block. The home report counts these blocks
+(`n_mfh_other_municipality`).
 
 * Require at least three MFH dwelling equivalents, the lower edge of the
   first MFH class in `cell_building_signals.DWELLING_COUNT_COLS`. Apply the
@@ -39,7 +41,10 @@ municipality of all the households in the group.
   buildings actually chosen by households can change.
 
 Decide eligibility and slot coverage using census occupancy. Only after
-this decision can extra household demand enlarge the home capacity. Pass
+this decision can extra household demand enlarge the home capacity. The
+larger split can again pass over a building that had a slot before. It then
+takes one from the building with the most slots in its class, else in the
+cell (`building_typing.recovered_slots`). Pass
 the same eligible building IDs to the validation and height sweep with
 `--mfh-candidates` (Parquet with a `building_id` column in the run's ID space).
 

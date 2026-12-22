@@ -442,20 +442,34 @@ def test_unknown_visit_weight_is_rejected():
         secondary_candidates.configure(context)
 
 
-@pytest.mark.parametrize("n,occ,efh,mfh,area,recover", [(6, 5, 3, 3, 130., 0), (9, 6, 2, 4, 105., 1)])
-def test_mfh_uses_census_occupancy_even_with_extra_households(mixed_cell, n, occ, efh, mfh, area, recover, caplog):
+@pytest.mark.parametrize("n,occ,efh,mfh,areas,recover", [
+    (6, 5, 3, 3, [130., 50., 50.], 0), (9, 6, 2, 4, [105., 50., 50.], 1),
+    # Recovered at five census dwellings, but a plain split over seven households skips building 3.
+    (7, 5, 1, 4, [200., 200., 60.], 1)])
+def test_mfh_uses_census_occupancy_even_with_extra_households(mixed_cell, n, occ, efh, mfh, areas, recover, caplog):
     buildings = mixed_cell["braunschweig.data.buildings"]
-    buildings["area_m2"] = [area, 50., 50.]
+    buildings["area_m2"] = areas
     households = mixed_cell["synthesis.population.sampled"].iloc[list(range(6)) + [2] * (n - 6)].copy()
     households["household_id"] = range(n)
     cells = pd.DataFrame([_census(CELL_A, efh_buildings=3, efh_dwellings=efh, mfh_dwellings=mfh, occupied=occ)])
-    _, report = home_cell.assign_homes_typed(households, buildings, cells, random_seed=1234, mfh_candidates={1})
+    placed, report = home_cell.assign_homes_typed(households, buildings, cells, random_seed=1234, mfh_candidates={1})
+    assert set(placed.home_location_id) == {1, 2, 3}
     with caplog.at_level(logging.INFO):
         slots, visit = ds.dwelling_slots_by_building(buildings, cells, mfh_candidates={1})
     assert report.n_recovered_mfh == visit.n_recovered_mfh == recover
     assert visit.recovered_mfh_weight == report.recovered_mfh_weight == recover * mfh
     assert "recovered MFH" in caplog.text
     assert slots.dwelling_slots.sum() == occ and report.n_overcapacity == 0
+
+
+def test_block_beside_households_of_another_municipality_is_counted(mixed_cell):
+    """Homes alone know the households' municipality; their report names the difference."""
+    buildings = mixed_cell["braunschweig.data.buildings"]
+    households = mixed_cell["synthesis.population.sampled"].assign(commune_id="031020000000")
+    cells = pd.DataFrame([_census(CELL_A, efh_buildings=3, efh_dwellings=2, mfh_dwellings=4, occupied=6)])
+    _, report = home_cell.assign_homes_typed(households, buildings, cells, random_seed=1234, mfh_candidates={1})
+    _, visit = ds.dwelling_slots_by_building(buildings, cells, mfh_candidates={1})
+    assert (report.n_recovered_mfh, report.n_mfh_other_municipality, visit.n_recovered_mfh) == (0, 1, 1)
 
 
 def test_validation_agrees_with_recovered_home_types(mixed_cell):

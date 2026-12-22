@@ -101,6 +101,33 @@ def recover_mfh(typed, whg, size_hist, candidates, occupied, original_slots=None
     return typed, split, slots
 
 
+def recovered_slots(revised, whg, capacity, size_hist, original_slots):
+    """Slot split and slots of a cell retyped by :func:`recover_mfh`, at ``capacity``.
+
+    ``original_slots`` are the slots of the first typing at the same ``capacity``.
+    Every building in them keeps one. At the census capacity ``recover_mfh`` has
+    checked that. With more households than census dwellings the larger split can
+    still pass a small building over, which then takes a slot from the building with
+    the most slots in its own class, else in the cell. The slot total never changes.
+    """
+    split = slot_apportionment(revised, whg, capacity)
+    slots = build_slots_arrays(revised, whg, capacity, size_hist, None, apportionment=split)
+    kinds = revised.set_index("building_id").btype
+    required = dict.fromkeys(original_slots.building_id)
+    for bid in required:
+        held = slots.building_id.value_counts().sort_index()
+        if bid in held.index:
+            continue
+        # Never empty: there are at least as many slots as required buildings.
+        spare = held[(held > 1) | ~held.index.isin(list(required))]
+        same_class = spare[(kinds.loc[spare.index] == kinds.at[bid]).to_numpy()]
+        donor = (same_class if len(same_class) else spare).idxmax()
+        row = slots.index[slots.building_id.eq(donor)][-1]
+        slots.at[row, "building_id"] = bid
+        slots.at[row, "btype"] = kinds.at[bid]
+    return split, slots
+
+
 def _expand_sizes(size_hist):
     sizes = []
     for mid, cnt in sorted(size_hist, reverse=True):  # largest first

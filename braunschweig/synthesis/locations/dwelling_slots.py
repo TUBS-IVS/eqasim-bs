@@ -29,6 +29,11 @@ Where the table differs from the home placement (ASSUMPTIONS, measured in the #7
   is occupied), the ``occupied`` argument of ``slot_apportionment``. The home placement raises it
   to the cell's household count where the synthetic population holds more households than the
   census reports (``max(occupied, households)``); this stage has no population.
+- Missing-block recovery: both stages decide on the census occupied count with the same candidates
+  and only on buildings centred in the cell. By design (ADR-0275) the home placement also requires
+  the cell's households to belong to the buildings' municipality; it counts the blocks it leaves
+  out (``n_mfh_other_municipality``), and this stage recovers them. Its recovery count also covers
+  census cells without a synthetic household.
 - Cells that reach no building: households the home placement snaps to a neighbouring cell's
   building or places at a random point hold no slot, so their dwellings are not in the table.
 - Cells with a census row but no building centroid get the buildings whose footprint reaches into

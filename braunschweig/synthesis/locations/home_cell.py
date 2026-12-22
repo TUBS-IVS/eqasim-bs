@@ -524,6 +524,10 @@ class TypedHomeReport:
         whose class has no footprint. Count each cell once before rounding.
     n_recovered_mfh, recovered_mfh_weight:
         Additional apartment blocks and the dwelling weight they support.
+    n_mfh_other_municipality:
+        Blocks the census supports but homes leave as they were, because a household
+        of the cell belongs to another municipality than its buildings (ADR-0275).
+        ``dwelling_slots`` knows no household and does recover these blocks.
     """
 
     n_households: int
@@ -546,6 +550,7 @@ class TypedHomeReport:
     reapportioned_weight: float = 0.0
     n_recovered_mfh: int = 0
     recovered_mfh_weight: float = 0.0
+    n_mfh_other_municipality: int = 0
     # Fallback households (in-cell only; ``*_rate`` = count / n_households):
     #   n_signal_missing_hh      cell absent from the signal table (no census signal at all).
     #   n_geb_counts_zero_hh     signal present but all census building counts zero, so the
@@ -992,7 +997,7 @@ def assign_homes_typed(
     n_zero_building_random = n_empty_slots_random = n_neighbour_rng_discarded = 0
     n_signal_missing = n_geb_zero = n_whg_zero = n_reapportioned = 0
     dwelling_weight = reapportioned_weight = recovered_mfh_weight = 0.0
-    n_recovered_mfh = 0
+    n_recovered_mfh = n_mfh_other_municipality = 0
     n_cells_thinned = n_thin_before = n_thin_after = n_thin_without_full = 0
     for cell_id, grp in hh.groupby(cell_col, sort=False):
         fps = fps_by_cell_df.get(str(cell_id))
@@ -1063,22 +1068,24 @@ def assign_homes_typed(
             columns={household_id_col: "household_id"})
         if (mfh_candidates and whg["mfh"] >= bt.MFH_MIN_DWELLINGS
                 and fps["_cell_id"].iat[0] == cell_id
-                and fps["commune_id"].eq(grp[commune_col].iat[0]).all()
-                and grp[commune_col].nunique() == 1):
+                and fps["commune_id"].nunique() == 1):
             # Decide on census occupancy, independently of extra household demand.
             revised = bt.recover_mfh(typed, whg, size_hist, mfh_candidates, occ,
                                      slots if capacity == occ else None)
-            if revised is not None:
+            if revised is not None and grp[commune_col].ne(fps["commune_id"].iat[0]).any():
+                n_mfh_other_municipality += 1
+            elif revised is not None:
                 if planning_points is not None:
                     prior, _ = matcher(cell_hh, slots, rng)
                     pairs = [(bid, str(cell_id)) for bid in prior.building_id]
                     points = _batch_home_points_for_cells(pairs, geom_by_bid, buildings.crs) if _has_footprint else {}
                     for hid, pair in zip(prior.household_id, pairs):
                         planning_points[hid] = points.get(pair, geom_by_bid[pair[0]])
-                typed, apportionment, slots = revised
-                if capacity != occ:
-                    apportionment = bt.slot_apportionment(typed, whg, capacity)
-                    slots = slots_builder(typed, whg, capacity, size_hist, rng, apportionment=apportionment)
+                if capacity == occ:
+                    typed, apportionment, slots = revised
+                else:
+                    typed = revised[0]
+                    apportionment, slots = bt.recovered_slots(typed, whg, capacity, size_hist, slots)
                 n_recovered_mfh += 1
                 recovered_mfh_weight += whg["mfh"]
         dwelling_weight += sum(whg.values())
@@ -1158,13 +1165,15 @@ def assign_homes_typed(
         reapportioned_weight=reapportioned_weight,
         n_recovered_mfh=n_recovered_mfh,
         recovered_mfh_weight=recovered_mfh_weight,
+        n_mfh_other_municipality=n_mfh_other_municipality,
     )
     weight_rate = reapportioned_weight / dwelling_weight if dwelling_weight else 0.
     (logger.warning if weight_rate > FALLBACK_WARN_RATE else logger.info)(
         "[home_typed] census dwelling weight in cells with buildings: %.1f supported, "
-        "%.1f of %.1f redistributed (%.2f%%), %d recovered MFH (%.1f dwellings)",
+        "%.1f of %.1f redistributed (%.2f%%), %d recovered MFH (%.1f dwellings), "
+        "%d not recovered beside households of another municipality",
         dwelling_weight - reapportioned_weight, reapportioned_weight, dwelling_weight,
-        weight_rate * 100, n_recovered_mfh, recovered_mfh_weight)
+        weight_rate * 100, n_recovered_mfh, recovered_mfh_weight, n_mfh_other_municipality)
     fallback_rates = (report.signal_missing_rate, report.geb_counts_zero_rate,
                       report.whg_counts_zero_rate, report.slot_reapportioned_rate)
     high_fallback = any(r > FALLBACK_WARN_RATE for r in fallback_rates)
