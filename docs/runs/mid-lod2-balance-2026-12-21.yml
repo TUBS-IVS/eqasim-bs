@@ -3,7 +3,8 @@ date: '2026-12-21'
 repository:
   commit: 195bb84d9cf835c2d2c9dbf0758c7b574440ec96
   notes: >-
-    The isolated server checkout applies 172740c08 to the original 171d00ba4.
+    The unpublished server commit 195bb84d9 is 171d00ba4 plus 172740c08.
+    The archived donor replay script and logs are private and are not in the repository.
     The iteration experiment uses the original revision and its archived inputs.
 configuration:
   base: configs/base_bs.yml

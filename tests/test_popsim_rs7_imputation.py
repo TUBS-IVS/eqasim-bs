@@ -15,11 +15,13 @@ the PLACED home cell's RS7 via ``join_cell_attributes``). These tests pin:
 """
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pandas as pd
 import pytest
 
-from braunschweig.popsim import attributes
+from braunschweig.popsim import attributes, member_completion
 from braunschweig.popsim import missing as m
 
 
@@ -123,20 +125,65 @@ def regional_donors():
     return households, persons
 
 
-@pytest.mark.parametrize("text_ids", [False, True])
-def test_completed_donor_uses_household_region_for_both_person_draws(regional_donors, text_ids) -> None:
+@pytest.mark.parametrize("person_type,household_type", [
+    ("float64", "int64"), ("int64", "float64"), ("string", "int64"),
+    ("float64", "string"), ("string", "float64"), ("object", "int64"),
+])
+@pytest.mark.parametrize("seed", [0, 1, 7])
+def test_completed_donor_uses_household_region_for_both_person_draws(
+    regional_donors, person_type, household_type, seed, caplog,
+):
     households, persons = regional_donors
-    if text_ids:
-        persons["H_ID"] = persons["H_ID"].astype(int).astype(str)
-    out = attributes.resolve_person_attributes(
-        persons, households=households, rng=np.random.RandomState(0),
-    )
-    assert out["employment_status"].tolist() == ["vollzeit", "teilzeit", "teilzeit", "vollzeit"]
+    persons["H_ID"] = persons.H_ID.astype(int if person_type == "string" else float).astype(person_type)
+    households["H_ID"] = households.H_ID.astype(household_type)
+    with caplog.at_level(logging.INFO):
+        out = attributes.resolve_person_attributes(
+            persons, households=households, rng=np.random.RandomState(seed),
+        )
     assert out["pt_subscription_type"].tolist() == [
         "deutschlandticket", "never_pt", "never_pt", "deutschlandticket",
     ]
-    assert "RegioStaR7" not in out  # The placed home's region is attached later.
+    assert out["employment_status"].tolist() == ["vollzeit", "teilzeit", "teilzeit", "vollzeit"]
+    assert "[popsim.donor_region] primary 4/4 (100.0%), fallback 0" in caplog.text
+    assert "RegioStaR7" not in out
     pd.testing.assert_frame_equal(out[persons.columns], persons)
+
+
+def test_donor_region_after_real_member_completion(caplog):
+    households = pd.DataFrame({
+        "H_ID": [10, 20], "H_GR": [4, 4], "hhgr_gr": [4, 4], "oek_status": [3, 3],
+        "RegioStaR7": [73, 73], "H_GEW": [1.0, 1.0],
+    })
+    persons = pd.DataFrame({
+        "H_ID": [10, 10, 20, 20, 20, 20], "P_ID": [1, 2, 1, 2, 3, 4],
+        "HP_ALTER": [40, 38, 41, 39, 10, 8], "HP_SEX": [1, 2, 1, 2, 1, 2],
+        "alter_gr1": 4, "P_BKAT": 1, "P_FKARTE": 3,
+    })
+    rng = np.random.RandomState(0)
+    hh, filled, report = member_completion.complete_members(households, persons, rng=rng)
+    assert report.n_persons_added == 2
+    with caplog.at_level(logging.INFO):
+        result = attributes.resolve_person_attributes(filled, households=hh, rng=rng)
+    assert "[popsim.donor_region] primary 8/8 (100.0%), fallback 0" in caplog.text
+    assert "RegioStaR7" not in result
+
+
+def test_disjoint_household_ids_stop_before_imputation(regional_donors):
+    households, persons = regional_donors
+    with pytest.raises(ValueError, match=r"RegioStaR7.*4/4.*float64.*int64"):
+        attributes.resolve_person_attributes(
+            persons, households=households.assign(H_ID=[30, 40]), rng=np.random.RandomState(0),
+        )
+
+
+def test_donor_region_one_percent_is_logged_and_leading_zero_is_significant(regional_donors, caplog):
+    households, persons = regional_donors
+    persons = pd.concat([persons] * 25, ignore_index=True)
+    persons["H_ID"] = persons.H_ID.astype(int).astype(str)
+    persons.loc[0, "H_ID"] = "010"
+    with caplog.at_level(logging.INFO):
+        attributes.resolve_person_attributes(persons, households=households, rng=np.random.RandomState(0))
+    assert "[popsim.donor_region] primary 99/100 (99.0%), fallback 1 (1.0%)" in caplog.text
 
 
 def test_donor_region_off_preserves_age_only_draws(regional_donors) -> None:
