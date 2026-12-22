@@ -41,7 +41,7 @@ evidence:
   fallback_rate:
     instrumented: true
     log_marker: 'were not cut at the study-area boundary'
-    note: The trips stage logs, reports and removes the trips for which the extraction tool fell back to an uncut end (ADR-0280), 0.23 % of the incoming and of the outgoing trips at 100 %, and fails above freight_uncut_trip_maximum_share (0.01). The boundary-link step of the injection is instrumented separately (feature freight_boundary_links, ADR-0144).
+    note: The trips stage logs, reports and removes the trips for which the extraction tool fell back to an uncut end (ADR-0281; measured shares in run freight-uncut-trips-prod100-2026-12-22), and fails above freight_uncut_trip_maximum_share (0.01). The boundary-link step of the injection is instrumented separately (feature freight_boundary_links, ADR-0144).
   reference:
     kind: assumption
     note: |

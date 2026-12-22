@@ -330,11 +330,14 @@ def _run_stage_on_cut_test_trips(tmp_path, maximum_share):
     outputs = {}
     for category, trips in CUT_TEST_TRIPS.items():
         outputs[category] = "%s.plans.xml.gz" % category
+        # The internal trip has no departure time and a third activity: the parser repairs both.
+        end_time, via = ("", '<activity type="via" x="5000.0" y="5000.0"/><leg mode="truck"/>') \
+            if category == "internal" else ('end_time="06:30:00"', "")
         with gzip.open(extraction_dir / outputs[category], "wt", encoding="utf-8") as f:
             f.write("<population>%s</population>" % "".join(
                 '<person id="freight_%d"><plan selected="yes">'
-                '<activity type="freight_start" x="%r" y="%r" end_time="06:30:00"/><leg mode="truck"/>'
-                '<activity type="freight_end" x="%r" y="%r"/></plan></person>' % ((i,) + start + end)
+                '<activity type="freight_start" x="%r" y="%r" %s/><leg mode="truck"/>%s'
+                '<activity type="freight_end" x="%r" y="%r"/></plan></person>' % ((i,) + start + (end_time, via) + end)
                 for i, (start, end) in enumerate(trips)))
 
     class _StubContext:
@@ -352,8 +355,8 @@ def _run_stage_on_cut_test_trips(tmp_path, maximum_share):
 
 
 def test_stage_removes_trips_not_cut_at_the_boundary_and_reports_them(tmp_path):
-    """Observed in prod100_cold_20261205: 42 such trips kept their far end, up to 388 km outside the
-    network, and MATSim turned the gap into a walk of up to 110 h."""
+    """Observed in prod100_cold_20261205: such trips kept their far end, hundreds of kilometres outside the
+    network, and MATSim turned the gap into a walk longer than the simulated day (ADR-0281)."""
     df, output_dir = _run_stage_on_cut_test_trips(tmp_path, maximum_share=0.5)
 
     # Cut ends outside the polygon are correct and stay; the remaining ids are not renumbered.
@@ -361,8 +364,15 @@ def test_stage_removes_trips_not_cut_at_the_boundary_and_reports_them(tmp_path):
         "freight_internal_0", "freight_incoming_0", "freight_outgoing_1", "freight_transit_0"]
     report = json.loads((output_dir / "freight_trips_report.json").read_text(encoding="utf-8"))
     assert report["boundary_links"] == 2
+    assert report["freight_network_links"] == 4
+    assert report["categories"]["internal"] == {
+        "persons_read": 1, "persons_with_too_few_activities_skipped": 0,
+        "persons_reduced_to_first_and_last_activity": 1, "trips_with_missing_end_time_set_to_0": 1,
+        "uncut_trips_removed": 0, "trips_kept": 1}
     assert report["categories"]["incoming"] == {
-        "persons_read": 2, "persons_with_too_few_activities_skipped": 0, "uncut_trips_removed": 1, "trips_kept": 1}
+        "persons_read": 2, "persons_with_too_few_activities_skipped": 0,
+        "persons_reduced_to_first_and_last_activity": 0, "trips_with_missing_end_time_set_to_0": 0,
+        "uncut_trips_removed": 1, "trips_kept": 1}
     assert report["categories"]["transit"]["uncut_trips_removed"] == 0
     assert report["uncut_person_ids"] == ["freight_incoming_1", "freight_outgoing_0"]
 

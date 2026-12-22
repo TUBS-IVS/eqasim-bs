@@ -211,7 +211,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # output, not this code. ``_inject_freight`` imports ``TRIP_COLUMNS`` from ``freight.trips``, which reads
     # the trips of ``freight.extraction``, which runs the jar of ``freight.extraction_tool``.
     "braunschweig.freight.trips",
-    # Imported by freight.trips (the boundary links of the freight network, ADR-0280).
+    # Imported by freight.trips (the boundary links of the freight network, ADR-0281).
     "braunschweig.data.cordon.network",
     "braunschweig.freight.extraction",
     "braunschweig.freight.extraction_tool",

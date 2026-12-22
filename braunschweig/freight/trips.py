@@ -10,7 +10,7 @@ person is one long-haul freight trip (activities ``freight_start`` ->
 - ``freight_trips_report.json`` -- per category the persons read, skipped and removed.
 
 Trips the extraction tool could not cut at the study-area boundary are removed
-(``uncut_trips``, ADR-0280): their outer end lies up to hundreds of kilometres
+(``uncut_trips``, ADR-0281): their outer end lies up to hundreds of kilometres
 outside the simulated network.
 
 The plans are parsed with a streaming ``xml.etree`` pass rather than the
@@ -61,10 +61,10 @@ STUDY_AREA_NAME = "study_area.shp"
 # The trip ends the extraction tool cuts at the study-area boundary, as column prefixes per category.
 CUT_ENDS = {"internal": (), "incoming": ("origin",), "outgoing": ("destination",),
             "transit": ("origin", "destination")}
-# Rounding tolerance for "the end IS a boundary-link midpoint", no model parameter: in the 100 % extraction every
-# cut end matches within 1 mm and the closest uncut one is 1.8 km off (run freight-uncut-trips-prod100-2026-12-22).
+# Rounding tolerance for "the end IS a boundary-link midpoint", no model parameter: cut and uncut ends are separated
+# by orders of magnitude (midpoint distances in run freight-uncut-trips-prod100-2026-12-22).
 CUT_END_TOLERANCE_M = 1.0
-# ASSUMPTION (guard, not calibrated): measured shares are 0.23 % of the incoming and of the outgoing trips.
+# ASSUMPTION (guard, not calibrated): a few times the shares measured in the same run.
 DEFAULT_UNCUT_TRIP_MAXIMUM_SHARE = 0.01
 TRIP_COLUMNS = (
     "person_id", "origin_x", "origin_y",
@@ -105,7 +105,7 @@ def parse_freight_trips(plans_path, default_trip_type=None, allow_empty=False, s
     warning is emitted (fallback-transparency rule). Raises on an empty file
     unless ``allow_empty`` (a single extraction category may legitimately be
     empty; the caller decides). ``stats``, when given, is a dict that receives
-    the counts ``persons_read`` and ``persons_with_too_few_activities_skipped``.
+    the number of persons read and the counts of the three fallbacks below.
 
     Fallback transparency (CLAUDE.md "no silent fallbacks"):
 
@@ -163,6 +163,8 @@ def parse_freight_trips(plans_path, default_trip_type=None, allow_empty=False, s
     if stats is not None:
         stats["persons_read"] = len(records) + n_too_few_activities
         stats["persons_with_too_few_activities_skipped"] = n_too_few_activities
+        stats["persons_reduced_to_first_and_last_activity"] = n_too_many_activities
+        stats["trips_with_missing_end_time_set_to_0"] = n_missing_end_time
 
     if n_too_few_activities > 0:
         logger.warning(
@@ -195,11 +197,13 @@ def parse_freight_trips(plans_path, default_trip_type=None, allow_empty=False, s
 
 
 def boundary_link_midpoints(network_path, study_area, crs):
-    """Midpoints of the links with exactly one node inside ``study_area``.
+    """Midpoints of the links with exactly one node inside ``study_area``, and the number of links read.
 
     This is the boundary set of MATSim's ``ExtractRelevantFreightTrips``, which places the end of a cut trip on
-    the coordinate of the crossed link, i.e. its midpoint (``Link.getCoord``). ``network_path`` is the network the
-    tool routed on, ``study_area`` the polygon it was given; both in ``crs`` (metres).
+    the coordinate of the crossed link, i.e. its midpoint (``Link.getCoord``). That holds for the pinned MATSim
+    build; newer sources use the inner node of the link instead, so this function has to change with such an
+    update (until then the share limit of ``execute`` stops the run, ADR-0281). ``network_path`` is the network
+    the tool routed on, ``study_area`` the polygon it was given; both in ``crs`` (metres).
     """
     links = cordon_network.read_matsim_links(network_path, crs=crs)
     # Two nodes per link, in link order: rows 2i (from) and 2i + 1 (to).
@@ -212,7 +216,13 @@ def boundary_link_midpoints(network_path, study_area, crs):
                            "do not match (check freight_crs and freight_network_path)" % network_path)
     logger.info("[freight.trips] %d of %d links of the freight network cross the study-area boundary",
                 int(is_boundary.sum()), len(links))
-    return shapely.points((nodes[0::2] + nodes[1::2])[is_boundary] / 2.0)
+    return shapely.points((nodes[0::2] + nodes[1::2])[is_boundary] / 2.0), len(links)
+
+
+def midpoint_distance_m(df, end, midpoints):
+    """Distance of one trip end (``origin`` or ``destination``) to the closest of ``midpoints``, in metres."""
+    ends = shapely.points(df[end + "_x"], df[end + "_y"])
+    return shapely.distance(ends, midpoints[shapely.STRtree(midpoints).nearest(ends)])
 
 
 def uncut_trips(df, category, midpoints):
@@ -223,12 +233,9 @@ def uncut_trips(df, category, midpoints):
     then silently keeps the first (incoming) or last (outgoing) route link, up to hundreds of kilometres away. Without
     a crossing link the whole route stays on the side of that far end, i.e. outside the study area.
     """
-    tree = shapely.STRtree(midpoints)
     uncut = pd.Series(False, index=df.index)
     for end in CUT_ENDS[category]:
-        ends = shapely.points(df[end + "_x"], df[end + "_y"])
-        distance_m = shapely.distance(ends, midpoints[tree.nearest(ends)])
-        uncut |= distance_m > CUT_END_TOLERANCE_M
+        uncut |= midpoint_distance_m(df, end, midpoints) > CUT_END_TOLERANCE_M
     return uncut
 
 
@@ -291,7 +298,7 @@ def execute(context):
     freight_crs = context.config("freight_crs")
 
     midpoints = None
-    report = {"boundary_links": None, "categories": {}, "uncut_person_ids": []}
+    report = {"freight_network_links": None, "boundary_links": None, "categories": {}, "uncut_person_ids": []}
     frames = []
     for category, plans_name in outputs.items():
         df_category = parse_freight_trips(
@@ -312,7 +319,7 @@ def execute(context):
         if CUT_ENDS[category]:
             if midpoints is None:
                 study_area = gpd.read_file("%s/%s" % (extraction_path, STUDY_AREA_NAME)).geometry.iloc[0]
-                midpoints = boundary_link_midpoints(
+                midpoints, report["freight_network_links"] = boundary_link_midpoints(
                     context.stage("braunschweig.data.freight.german_wide")["network_path"], study_area, freight_crs)
                 report["boundary_links"] = len(midpoints)
             uncut = uncut_trips(df_category, category, midpoints)
@@ -326,7 +333,7 @@ def execute(context):
                 raise RuntimeError(
                     "[freight.trips] category %s: %.2f %% of the trips were not cut at the study-area boundary, above "
                     "freight_uncut_trip_maximum_share = %.2f %%. Check that freight_crs, the freight network and the "
-                    "MATSim version of the extraction tool still match (ADR-0280)."
+                    "MATSim version of the extraction tool still match (ADR-0281)."
                     % (category, 100.0 * uncut.mean(), 100.0 * maximum_share))
         report["uncut_person_ids"] += df_category.loc[uncut, "person_id"].tolist()
         report["categories"][category].update(

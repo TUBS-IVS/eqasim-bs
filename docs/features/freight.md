@@ -62,14 +62,14 @@ The injection is a **three-stage hybrid** (flag-gated; see below):
    per-category tool run renumbers from `freight_0`), writes an inspectable
    `freight_trips.gpkg`, and returns one tidy trips DataFrame.
 
-   **Trips without a cut (ADR-0280).** When the inner end of a trip lies on a link
+   **Trips without a cut (ADR-0281).** When the inner end of a trip lies on a link
    that crosses the study-area boundary, the extraction tool finds no crossing link
    in the route and silently keeps the far end, up to hundreds of kilometres outside
    the network. The stage recognises these trips because their cut end is not the
    midpoint of a crossing link, removes them (their route lies outside the study
    area) and counts them per category in `freight_trips_report.json`. It fails above
-   `freight_uncut_trip_maximum_share` (0.01 per category, an assumption). Measured at
-   100 %: 42 of 56,364 trips, run manifest `freight-uncut-trips-prod100-2026-12-22`.
+   `freight_uncut_trip_maximum_share` (0.01 per category, an assumption). The measured
+   counts are in the run manifest `freight-uncut-trips-prod100-2026-12-22`.
 
 3. **Injection hook.** `braunschweig/matsim/simulation/prepare.py`
    (`_inject_freight`) runs **after** the cordon cut. It Bernoulli-samples the
