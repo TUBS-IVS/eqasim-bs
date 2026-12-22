@@ -8,7 +8,7 @@ validation.
 Usage (PowerShell, conda env eqasim):
     $env:PYTHONUTF8=1; python -m braunschweig.analysis.popsim_validation.run_popsim_control_validation `
         --run-output-dir eqasim-data/output_popsim_25pct `
-        --label popsim_25pct
+        --label popsim_25pct --sampling-rate 0.25
 
 The tenure and building-type targets follow the production values of configs/base_bs.yml by
 default; a run made with other values needs the matching --building-type-target-basis and
@@ -19,7 +19,8 @@ Output files (in --analysis-out or <source>/analysis/popsim_validation/):
     controls_summary.csv    -- per-(control, category) summary statistics
     quality_summary.csv     -- per-control fit measures + grade
     quality_by_family.csv   -- headline roll-up by family (backbone/hh/reference)
-    cell_yardstick.csv      -- mean age / household size per 100 m cell vs published census
+    cell_yardstick.csv      -- mean age / household size per 100 m cell vs published census, and
+                               the distance to the household-size targets (full population only)
     summary.md              -- human-readable markdown report
 """
 from __future__ import annotations
@@ -47,6 +48,17 @@ from braunschweig.popsim.tenure_targets import DEFAULT_MIN_HOUSEHOLDS_OUTSIDE
 LOGGER = logging.getLogger("braunschweig.analysis.popsim_validation")
 REPO_ROOT = spatial.REPO_ROOT
 DATA_PATH = str(REPO_ROOT / "eqasim-data" / "data")
+
+
+def _sampling_rate(text: str) -> float:
+    """Parse ``--sampling-rate``: a number above 0 and at most 1."""
+    try:
+        rate = float(text)
+    except ValueError:
+        rate = float("nan")
+    if not 0.0 < rate <= 1.0:
+        raise argparse.ArgumentTypeError(f"must be a number above 0 and at most 1, got {text!r}")
+    return rate
 
 
 def _parse_args(argv):
@@ -79,6 +91,11 @@ def _parse_args(argv):
         help="the run's braunschweig.population.popsim.family_controls (default "
              "'minor_child_1km', as in production); decides which family rows are scored as "
              "PopulationSim controls. Pass 'zensus_family5' for a run from before issue #659")
+    ap.add_argument(
+        "--sampling-rate", type=_sampling_rate, default=1.0,
+        help="the run's sampling_rate, above 0 and at most 1 (default 1.0, the full population); "
+             "below 1 the cell yardstick is not computed, because it compares the households of "
+             "whole cells")
     ns = ap.parse_args(argv)
     if (ns.run_output_dir is None) == (ns.sim_cache is None):
         ap.error("pass exactly ONE of --run-output-dir / --sim-cache")
@@ -181,6 +198,7 @@ def run(ns) -> dict:
         "tenure_owner_limited_to_dwellings": tenure_limited,
         "tenure_min_households_outside": float(ns.tenure_min_households_outside),
         "family_controls": ns.family_controls,
+        "sampling_rate": ns.sampling_rate,
         "n_persons": int(len(frames.persons)),
         "n_households": int(len(frames.households)),
         "family_scores": fam.to_dict(orient="records"),
@@ -191,7 +209,8 @@ def run(ns) -> dict:
     )
 
     yardstick_section = CY.write_cell_yardstick(
-        frames.persons, frames.homes, Path(DATA_PATH) / C._PARQUET_SUBPATH, out)
+        frames.persons, frames.homes, Path(DATA_PATH) / C._PARQUET_SUBPATH, out,
+        sampling_rate=ns.sampling_rate)
 
     md = [
         f"# Popsim control-fit validation - {label}", "",

@@ -224,11 +224,12 @@ def test_popsim_validation_receives_the_runs_building_type_basis(
     (False, 10.0, "zensus_family5"), (True, 25.0, "minor_child_1km")])
 def test_popsim_validation_receives_the_runs_tenure_limit(
         tmp_path, monkeypatch, limited, threshold, family):
-    """The run's two tenure-limit keys (#657) and its family_controls (#659) reach the validation.
+    """The run's tenure-limit keys (#657), family_controls (#659) and sampling_rate (#864) reach the validation.
 
     Defect caught: a run with the owner limit on would be validated against the unlimited
     owner targets, which PopulationSim was never fitted to; likewise a run with the minor-child
-    family controls against the census family-type controls.
+    family controls against the census family-type controls, and a sampled run against the
+    household numbers of whole cells.
     """
     PV = pytest.importorskip("braunschweig.analysis.popsim_validation.run_popsim_control_validation")
     _write_min_output(tmp_path)
@@ -238,16 +239,16 @@ def test_popsim_validation_receives_the_runs_tenure_limit(
     monkeypatch.setattr(
         PV, "run",
         lambda ns: seen.append((ns.tenure_owner_limited_to_dwellings,
-                                ns.tenure_min_households_outside, ns.family_controls)))
+                                ns.tenure_min_households_outside, ns.family_controls, ns.sampling_rate)))
     ctx = _execute_context(
         tmp_path,
         **{"braunschweig.population.method": "popsim_mid",
            "braunschweig.population.popsim.work_dir": str(work),
            "braunschweig.population.popsim.tenure_owner_limited_to_dwellings": limited,
            "braunschweig.population.popsim.tenure_min_households_outside_dwellings": threshold,
-           "braunschweig.population.popsim.family_controls": family})
+           "braunschweig.population.popsim.family_controls": family, "sampling_rate": 0.25})
     AS.execute(ctx)
-    assert seen == [(limited, threshold, family)]
+    assert seen == [(limited, threshold, family, 0.25)]
     # Called by hand without the option, the CLI follows the production value (limit on).
     assert PV._parse_args(["--sim-cache", "x"]).tenure_owner_limited_to_dwellings is True
     assert PV._parse_args(["--sim-cache", "x"]).family_controls == "minor_child_1km"

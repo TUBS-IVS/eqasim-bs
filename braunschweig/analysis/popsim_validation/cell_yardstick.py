@@ -1,9 +1,9 @@
-"""Per 100 m cell yardstick: the finished population against census values no model step uses.
+"""Per 100 m cell yardstick: the finished population against published census values per cell.
 
-The census publishes, per 100 m cell, a mean age and a mean household size. Neither is a
-PopulationSim control, a swap target or an input of the denoising, so they can judge the finished
-population without rewarding a fit to noise. Definitions (design 2026-12-22 of the CleanCensus
-repository, section 2 "M1", "M1-klein", "M2" and the slope of section 2.1):
+The mean age and the mean household size per 100 m cell are published by the census. What each of
+them can show about a model that is steered towards age, person and household-size targets of the
+same cells is reasoned in ADR-0282 ("What the judgement can show"). Definitions (design 2026-12-22
+of the CleanCensus repository, section 2 "M1", "M1-klein", "M2" and the slope of section 2.1):
 
 * M1 (``m1_years``): population-weighted mean absolute difference between the published and the
   modelled mean age (modelled age = age + 0.5) after a constant offset is added; the offset is the
@@ -12,56 +12,62 @@ repository, section 2 "M1", "M1-klein", "M2" and the slope of section 2.1):
   most ``SMALL_CELL_MAX_HOUSEHOLDS`` published households.
 * M2 (``m2_percent``): 100 * sum(|persons / households - published size| * published households)
   / sum(published size * published households), cells with at least ``M2_MIN_HOUSEHOLDS``
-  published households only (below that the published mean is distorted by the 0/3 rule).
+  published households only (below that the published mean is distorted by the perturbation of
+  small counts).
 * ``slope``: population-weighted regression slope of the published on the modelled mean age over
   valid cells with at least ``SLOPE_MIN_POPULATION`` residents. A value well above 1 would mean
   the model is over-smoothed.
-* ``size_wape_percent``: 100 * sum |modelled - published household count| / sum modelled, over all
-  cells and the six household sizes (6 = six and more).
-* ``size_noise_floor_percent``: the same measure that a perfect population, whose own household
-  counts were published with the census noise rule, would show: 100 * sum E|published(n) - n| /
-  sum n with ``n`` the modelled household count of a cell and size.
+* ``size_target_wape_percent``: 100 * sum |modelled households - size target| / sum modelled, over
+  all cells of the row and the six household sizes (6 = six and more). A FIT CHECK, no comparison
+  with the census: the size columns of the prepared cell file are the harmonised, non-integer
+  control targets of the model, not the published counts, which the file does not hold.
 
 Cells of a household: the finished population is judged at its HOME LOCATION. Each household's
-home point is transformed to EPSG:3035 and floored to the 100 m grid (``cell_of_homes``), so the
-cell is the one the household stands in after all later relocation steps, which can differ from
-the cell PopulationSim gave it. Region: the rows
-cover the Kreise (first five ARS digits) that contain at least one matched home cell, not the
-whole census file. M1, M2 and the slope use valid cells only; the two size measures use ALL cells
-of the region (a cell with published but no modelled households counts) and the six sizes.
+home point is transformed to EPSG:3035 and floored to the 100 m grid (``cell_of_homes``), so
+later relocation steps are included. The home stage clamps a home onto the edge of its cell where
+the centroid of its building lies outside the cell (``synthesis.locations.home_cell``); on an edge,
+flooring can count the household in the neighbouring cell. The homes within ``CELL_EDGE_TOLERANCE_M`` of a grid
+line are therefore counted and reported as "cell ambiguous"; they stay in the measures.
+
+Region: all census cells of the study-area Kreise (``ZGB_KREIS_PREFIXES``, first five ARS digits),
+with or without a modelled home. Homes in a cell of another Kreis are unmatched and reported apart
+from homes without a cell. M1, M2 and the slope use valid cells only; the size measure uses ALL
+cells of the region (a cell with size targets but no modelled households counts).
 
 Valid cell: published households > 0, published mean age > 0, published mean household size > 0,
 residents minus (size * households) <= ``MAX_OUTSIDE_PRIVATE_HOUSEHOLDS`` (people outside private
 households), modelled persons > 0 and households > 0. Rows: ``all``, ``city`` (ARS starts with
-03101) and ``outside``; each computes its own offset.
+03101) and ``outside`` (the other Kreise of the region); each computes its own offset.
 
-Caveats that belong to every use of these numbers: the published values are census values
-perturbed by the statistical office, not the truth. The noise rule (1 -> 3 with 1/3, 2 -> 3 with
-2/3, otherwise 0; from 3 on a rounded normal error with standard deviation 1.385 clipped to +-4,
-results below 3 appear as 3) is an ASSUMPTION; the office does not publish its parameters. The
-noise floor is only as good as that assumption.
+Full populations only: a sample holds only a part of the households of a cell, so below a sampling
+rate of 1 the yardstick is not computed (``write_cell_yardstick``).
+
+Caveat that belongs to every use of these numbers: the published values are census values
+perturbed by the statistical office, not the truth.
 """
 from __future__ import annotations
 
 import logging
-import math
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from braunschweig.synthesis.locations.home_cell import building_cell_id
+from braunschweig.data.cordon.network import ZGB_KREIS_PREFIXES
+from braunschweig.synthesis.locations.home_cell import CELL_SIZE_M, building_cell_id
 
 LOGGER = logging.getLogger("braunschweig.analysis.popsim_validation.cell_yardstick")
 
-# Published (hyphen) census columns of the prepared cell parquet. The underscore variants of the
-# same names are prepared control targets and are NOT used here.
+# Published census columns, by their names in the prepared cell parquet. The hyphen alone does not
+# mark a published value: the size columns below have it too and are prepared.
 PUBLISHED_AGE_COLUMN = "Durchschnittsalter_Durchschnittsalter_100m-Gitter"
 PUBLISHED_SIZE_COLUMN = "DurchschnHHGroesse_Durchschn_Haushaltsgroesse_100m-Gitter"
-PUBLISHED_POPULATION_COLUMN = "POP_TOTAL_100m"
+# Not POP_TOTAL_100m, which is a prepared, non-integer value.
+PUBLISHED_POPULATION_COLUMN = "Einwohner_Bevoelkerungszahl_100m-Gitter"
 PUBLISHED_HOUSEHOLDS_COLUMN = "Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter"
-PUBLISHED_SIZE_CLASS_COLUMNS = (
+# Household-size control targets of the model (harmonised, non-integer), sizes 1 to 6 and more.
+SIZE_TARGET_COLUMNS = (
     "1_Person_Groesse_des_privaten_Haushalts_100m-Gitter",
     "2_Personen_Groesse_des_privaten_Haushalts_100m-Gitter",
     "3_Personen_Groesse_des_privaten_Haushalts_100m-Gitter",
@@ -72,21 +78,18 @@ PUBLISHED_SIZE_CLASS_COLUMNS = (
 ARS_COLUMN = "RegionalSchlussel_ARS"
 CITY_ARS_PREFIX = "03101"
 SIZE_CLASSES = 6
-UNMATCHED_WARN_SHARE = 0.05
+# Share of unmatched or cell-ambiguous households above which the log line is a review warning.
+WARN_SHARE = 0.05
+# A home point this close (metres, EPSG:3035) to a 100 m grid line may belong to either cell.
+CELL_EDGE_TOLERANCE_M = 0.01
 
 SMALL_CELL_MAX_HOUSEHOLDS = 10
 M2_MIN_HOUSEHOLDS = 15
 SLOPE_MIN_POPULATION = 30
 MAX_OUTSIDE_PRIVATE_HOUSEHOLDS = 10
 
-# Census noise rule (ASSUMPTION, see module docstring).
-NOISE_SIGMA = 1.385
-NOISE_MAX_SHIFT = 4
-NOISE_MIN_PUBLISHED = 3
-
 ROWS = ("all", "city", "outside")
-COLUMNS = ("m1_years", "m1_small_years", "m2_percent", "slope", "size_wape_percent",
-           "size_noise_floor_percent", "cells")
+COLUMNS = ("m1_years", "m1_small_years", "m2_percent", "slope", "size_target_wape_percent", "cells")
 # Columns each measure reads; a measure whose columns are missing is left out and reported.
 _NEEDS = {
     "m1_years": (PUBLISHED_AGE_COLUMN, PUBLISHED_SIZE_COLUMN, PUBLISHED_POPULATION_COLUMN,
@@ -95,8 +98,8 @@ _NEEDS = {
                    PUBLISHED_HOUSEHOLDS_COLUMN),
 }
 _NEEDS["m1_small_years"] = _NEEDS["slope"] = _NEEDS["m1_years"]
-# The size measures cover ALL cells of the region and need only the six published counts.
-_NEEDS["size_wape_percent"] = _NEEDS["size_noise_floor_percent"] = PUBLISHED_SIZE_CLASS_COLUMNS
+# The size measure covers ALL cells of the region and needs only the six size targets.
+_NEEDS["size_target_wape_percent"] = SIZE_TARGET_COLUMNS
 _MIN_COLUMNS = (PUBLISHED_AGE_COLUMN, PUBLISHED_SIZE_COLUMN, PUBLISHED_POPULATION_COLUMN,
                 PUBLISHED_HOUSEHOLDS_COLUMN)
 
@@ -138,45 +141,26 @@ def _slope(model, published, weights):
     return float((w * (x - mx) * (y - my)).sum() / variance) if variance > 0 else float("nan")
 
 
-def _noise_pmf(sigma=NOISE_SIGMA, max_shift=NOISE_MAX_SHIFT):
-    """Probability of each integer noise shift -max..max (rounded normal, tails clipped)."""
-    def cdf(x):
-        return 0.5 * (1.0 + math.erf(x / (sigma * math.sqrt(2.0))))
-    shifts = np.arange(-max_shift, max_shift + 1)
-    pmf = np.array([cdf(k + 0.5) - cdf(k - 0.5) for k in shifts])
-    pmf[0] = cdf(-max_shift + 0.5)
-    pmf[-1] = 1.0 - cdf(max_shift - 0.5)
-    return shifts, pmf
-
-
-def expected_noise_error(true_count):
-    """E|published - true| for each true household count under the (assumed) noise rule."""
-    counts = np.asarray(true_count, dtype=int)
-    shifts, pmf = _noise_pmf()
-    out = np.zeros(counts.shape, dtype=float)
-    out[counts == 1] = (1 / 3) * 2 + (2 / 3) * 1
-    out[counts == 2] = (2 / 3) * 1 + (1 / 3) * 2
-    big = counts >= 3
-    if big.any():
-        n = counts[big][:, None]
-        published = np.maximum(NOISE_MIN_PUBLISHED, n + shifts[None, :])
-        out[big] = (np.abs(published - n) * pmf[None, :]).sum(axis=1)
-    return out
-
-
 # --- cell statistics ------------------------------------------------------------------------
 
-def cell_of_homes(homes) -> pd.Series:
-    """100 m cell id per household, from its home point (any CRS; transformed to EPSG:3035).
+def cell_of_homes(homes) -> pd.DataFrame:
+    """100 m cell per household, from its home point (any CRS; transformed to EPSG:3035).
 
-    Returns a Series indexed by ``household_id`` (as string); a household without a home point
-    (empty or missing geometry) gets ``None`` and is counted as unmatched by the report.
+    Returns a frame indexed by ``household_id`` (as string) with ``cell`` (the cell id; ``None`` for
+    an empty or missing home point, which the report counts as unmatched) and ``cell_ambiguous``
+    (the point lies within ``CELL_EDGE_TOLERANCE_M`` of a 100 m grid line, see module docstring).
     """
     points = homes[["household_id", "geometry"]]
     points = gpd_to_3035(points)
-    ids = [None if (g is None or g.is_empty) else building_cell_id(g.y, g.x)
-           for g in points.geometry]
-    out = pd.Series(ids, index=points["household_id"].astype(str).to_numpy(), dtype=object)
+    ids, ambiguous = [], []
+    for point in points.geometry:
+        missing = point is None or point.is_empty
+        ids.append(None if missing else building_cell_id(point.y, point.x))
+        ambiguous.append(not missing and any(
+            abs(value - round(value / CELL_SIZE_M) * CELL_SIZE_M) <= CELL_EDGE_TOLERANCE_M
+            for value in (point.x, point.y)))
+    out = pd.DataFrame({"cell": pd.Series(ids, dtype=object), "cell_ambiguous": np.array(ambiguous, dtype=bool)})
+    out.index = points["household_id"].astype(str).to_numpy()
     return out[~out.index.duplicated(keep="first")]
 
 
@@ -210,13 +194,15 @@ class YardstickReport:
 
     table: pd.DataFrame
     missing_columns: list
-    unmatched: dict
+    unmatched: dict             # all homes left out: cells, persons, households
+    outside_region: dict        # the part of them in a census cell of another Kreis
     cells_without_model: int
     persons: int
     households: int
     region_kreise: list = None
     region_cells: int = 0
     matched: bool = True
+    ambiguous_households: int = None    # home on a cell edge; None = no home points were given
 
 
 def _measure_row(frame: pd.DataFrame, available: set) -> dict:
@@ -225,16 +211,14 @@ def _measure_row(frame: pd.DataFrame, available: set) -> dict:
         return set(_NEEDS[measure]) <= available
 
     row = {name: float("nan") for name in COLUMNS}
-    # Size measures: all cells of the region and the six sizes (cells with published but no
+    # Size measure: all cells of the region and the six sizes (cells with a size target but no
     # modelled households count, with a modelled count of 0).
-    if has("size_wape_percent") and len(frame):
+    if has("size_target_wape_percent") and len(frame):
         model = frame[[f"model_size_{s}" for s in range(1, SIZE_CLASSES + 1)]].to_numpy(dtype=float)
-        published = frame[list(PUBLISHED_SIZE_CLASS_COLUMNS)].fillna(0).to_numpy(dtype=float)
+        target = frame[list(SIZE_TARGET_COLUMNS)].fillna(0).to_numpy(dtype=float)
         total = model.sum()
         if total > 0:
-            row["size_wape_percent"] = float(100.0 * np.abs(model - published).sum() / total)
-            row["size_noise_floor_percent"] = float(
-                100.0 * expected_noise_error(model.round().astype(int)).sum() / total)
+            row["size_target_wape_percent"] = float(100.0 * np.abs(model - target).sum() / total)
 
     # M1, M2, slope: valid cells only.
     valid = np.ones(len(frame), dtype=bool)
@@ -269,71 +253,79 @@ def _measure_row(frame: pd.DataFrame, available: set) -> dict:
     return row
 
 
-def _log_unmatched(unmatched: dict, persons: int, households: int) -> None:
-    """Log the share of households that found no census cell (info when none, else warning)."""
+def _log_unmatched(unmatched: dict, outside_region: dict, persons: int, households: int) -> None:
+    """Log the share of households without a census cell in the region (info when none, else warning)."""
     share = unmatched["households"] / households if households else 0.0
-    message = ("[cell_yardstick] households matched to a census cell: %d of %d, unmatched %d "
-               "(%.1f%%), persons unmatched %d of %d, home cells not in the census table %d")
+    message = ("[cell_yardstick] households matched to a census cell of the region: %d of %d, unmatched "
+               "%d (%.1f%%), of these in a cell of another Kreis %d; persons unmatched %d of %d; "
+               "home cells left out %d")
     args = (households - unmatched["households"], households, unmatched["households"],
-            100.0 * share, unmatched["persons"], persons, unmatched["cells"])
+            100.0 * share, outside_region["households"], unmatched["persons"], persons,
+            unmatched["cells"])
     if unmatched["households"] == 0:
         LOGGER.info(message, *args)
-    elif share > UNMATCHED_WARN_SHARE:
+    elif share > WARN_SHARE:
         LOGGER.warning(message + " -- ABOVE the %.0f%% review threshold: the home points may not "
-                       "fit the cell file", *args, 100.0 * UNMATCHED_WARN_SHARE)
+                       "fit the cell file", *args, 100.0 * WARN_SHARE)
     else:
         LOGGER.warning(message, *args)
 
 
-def cell_yardstick_report(persons: pd.DataFrame, cells: pd.DataFrame) -> YardstickReport:
+def _left_out(persons: pd.DataFrame) -> dict:
+    """Home cells, persons and households of the persons that are left out."""
+    return {"cells": int(persons["cell"].nunique()), "persons": int(len(persons)),
+            "households": int(persons["household_id"].nunique())}
+
+
+def cell_yardstick_report(persons: pd.DataFrame, cells: pd.DataFrame, *,
+                          kreis_prefixes=ZGB_KREIS_PREFIXES) -> YardstickReport:
     """Compute the yardstick.
 
     ``persons`` has ``cell`` (the home cell id of the person's household, null when the household
     has no home point), ``household_id`` and ``age``; ``cells`` has ``cell``,
-    ``RegionalSchlussel_ARS`` and the published census columns (missing ones are reported).
-    Persons without a cell or with a cell outside the table are unmatched (counted, reported,
-    left out). The region is the set of Kreise holding at least one matched cell.
+    ``RegionalSchlussel_ARS``, the published census columns and the size targets (missing ones are
+    reported). The region is the cells whose ARS starts with one of ``kreis_prefixes``. Persons
+    without a cell in the region are unmatched (counted, reported, left out); those in a cell of
+    another Kreis are counted a second time on their own.
     """
     if cells["cell"].duplicated().any():
         raise ValueError("[cell_yardstick] the cell table has duplicate cell ids")
-    available = {c for c in (*_MIN_COLUMNS, *PUBLISHED_SIZE_CLASS_COLUMNS) if c in cells.columns}
-    missing = [c for c in (*_MIN_COLUMNS, *PUBLISHED_SIZE_CLASS_COLUMNS) if c not in available]
+    available = {c for c in (*_MIN_COLUMNS, *SIZE_TARGET_COLUMNS) if c in cells.columns}
+    missing = [c for c in (*_MIN_COLUMNS, *SIZE_TARGET_COLUMNS) if c not in available]
     if ARS_COLUMN not in cells.columns:
         missing.append(ARS_COLUMN)
     for column in missing:
         LOGGER.warning("[cell_yardstick] census column %r not available; the measures that "
                        "need it are left out", column)
 
-    n_persons, n_households = int(len(persons)), int(persons["household_id"].nunique())
-    is_matched = persons["cell"].isin(set(cells["cell"]))
-    lost = persons[~is_matched]
-    unmatched = {"cells": int(lost["cell"].nunique()), "persons": int(len(lost)),
-                 "households": int(lost["household_id"].nunique())}
-    _log_unmatched(unmatched, n_persons, n_households)
-    if not is_matched.any():
-        LOGGER.warning("[cell_yardstick] no household matched a census cell; no yardstick rows")
-        return YardstickReport(pd.DataFrame(columns=["row", *COLUMNS]), missing, unmatched, 0,
-                               n_persons, n_households, [], 0, matched=False)
-
-    stats = _model_cells(persons[is_matched])
-    joined = cells.merge(stats, left_on="cell", right_index=True, how="left")
-    joined[["n", "h"]] = joined[["n", "h"]].fillna(0)
-    for column in [c for c in joined.columns if c.startswith("model_size_")]:
-        joined[column] = joined[column].fillna(0)
-    kreise = None
     if ARS_COLUMN in cells.columns:
-        ars = joined[ARS_COLUMN].astype(str).str.zfill(12)
-        kreise = sorted(set(ars[joined["n"] > 0].str[:5]))
-        region = joined[ars.str[:5].isin(kreise)]
-        is_city = ars[region.index].str.startswith(CITY_ARS_PREFIX)
+        kreise = sorted(kreis_prefixes)
+        region = cells[_ars(cells).str[:5].isin(kreise)]
     else:
         LOGGER.warning("[cell_yardstick] no ARS column: the region is the whole cell table and "
                        "the rows city / outside are not available")
-        region = joined
+        kreise, region = [], cells
+
+    n_persons, n_households = int(len(persons)), int(persons["household_id"].nunique())
+    is_matched = persons["cell"].isin(set(region["cell"]))
+    unmatched = _left_out(persons[~is_matched])
+    outside_region = _left_out(persons[~is_matched & persons["cell"].isin(set(cells["cell"]))])
+    _log_unmatched(unmatched, outside_region, n_persons, n_households)
+    if not is_matched.any():
+        LOGGER.warning("[cell_yardstick] no household matched a census cell of the region; no yardstick rows")
+        return YardstickReport(pd.DataFrame(columns=["row", *COLUMNS]), missing, unmatched, outside_region,
+                               0, n_persons, n_households, kreise, int(len(region)), matched=False)
+
+    stats = _model_cells(persons[is_matched])
+    region = region.merge(stats, left_on="cell", right_index=True, how="left")
+    region[["n", "h"]] = region[["n", "h"]].fillna(0)
+    for column in [c for c in region.columns if c.startswith("model_size_")]:
+        region[column] = region[column].fillna(0)
     without_model = int(region["model_age"].isna().sum())
 
     rows = {"all": region}
-    if kreise is not None:
+    if kreise:
+        is_city = _ars(region).str.startswith(CITY_ARS_PREFIX)
         rows["city"], rows["outside"] = region[is_city], region[~is_city]
     table = pd.DataFrame(
         [{"row": name, **(_measure_row(rows[name], available) if name in rows
@@ -343,24 +335,29 @@ def cell_yardstick_report(persons: pd.DataFrame, cells: pd.DataFrame) -> Yardsti
     LOGGER.info("[cell_yardstick] region %s: %d census cells (%d without a modelled person); "
                 "valid cells all/city/outside: %s", kreise, len(region), without_model,
                 "/".join(str(int(c)) for c in table["cells"]))
-    return YardstickReport(table, missing, unmatched, without_model, n_persons, n_households,
-                           kreise or [], int(len(region)))
+    return YardstickReport(table, missing, unmatched, outside_region, without_model, n_persons,
+                           n_households, kreise, int(len(region)))
 
 
-def cell_yardstick(persons: pd.DataFrame, cells: pd.DataFrame) -> pd.DataFrame:
+def _ars(cells: pd.DataFrame) -> pd.Series:
+    """The twelve-digit ARS of each cell (a lost leading zero is padded)."""
+    return cells[ARS_COLUMN].astype(str).str.zfill(12)
+
+
+def cell_yardstick(persons: pd.DataFrame, cells: pd.DataFrame, *,
+                   kreis_prefixes=ZGB_KREIS_PREFIXES) -> pd.DataFrame:
     """The yardstick table (rows all, city, outside); see :func:`cell_yardstick_report`."""
-    return cell_yardstick_report(persons, cells).table
+    return cell_yardstick_report(persons, cells, kreis_prefixes=kreis_prefixes).table
 
 
 # --- loading and reporting ------------------------------------------------------------------
 
 def load_yardstick_cells(parquet_path) -> pd.DataFrame:
-    """Read the id, ARS and the published census columns that exist in the prepared parquet.
+    """Read the id, the ARS, the published census columns and the size targets from the prepared parquet.
 
-    The raw column names are matched, not the cleaned ones: cleaning turns the hyphen into an
-    underscore, which would mix the published ``100m-Gitter`` columns with the prepared
-    ``100m_Gitter`` targets. The ARS column is ``RegionalSchl\u00fcssel_ARS`` in the file. Missing
-    columns are left out (reported by the yardstick).
+    The census columns are looked up by their exact names, so a prepared neighbour of a published
+    column (``POP_TOTAL_100m``, ``..._100m-Gitter_adj``) never stands in for it. Missing columns are
+    left out (reported by the yardstick). The ARS column is ``RegionalSchl\u00fcssel_ARS`` in the file.
     """
     import pyarrow.parquet as pq
     from braunschweig.popsim.prepared_cells import clean_col_name
@@ -371,11 +368,9 @@ def load_yardstick_cells(parquet_path) -> pd.DataFrame:
     for raw in raw_names:
         if clean_col_name(raw) in ars_names:
             chosen.setdefault(ARS_COLUMN, raw)
-    for wanted in (*_MIN_COLUMNS, *PUBLISHED_SIZE_CLASS_COLUMNS):
-        for raw in raw_names:
-            if clean_col_name(raw) == clean_col_name(wanted) and (
-                    "-" in raw or "-" not in wanted):
-                chosen.setdefault(wanted, raw)
+    for wanted in (*_MIN_COLUMNS, *SIZE_TARGET_COLUMNS):
+        if wanted in raw_names:
+            chosen[wanted] = wanted
     frame = pd.read_parquet(parquet_path, columns=list(chosen.values()))
     frame.columns = list(chosen.keys())
     return frame
@@ -384,24 +379,29 @@ def load_yardstick_cells(parquet_path) -> pd.DataFrame:
 def markdown_section(report: YardstickReport) -> str:
     """The summary.md section of the yardstick."""
     head = ["## Cell yardstick: mean age and persons per household vs. published census values", ""]
-    unmatched = report.unmatched
-    rate = 100.0 * unmatched["households"] / report.households if report.households else 0.0
+    unmatched, outside = report.unmatched, report.outside_region
+    households = max(report.households, 1)
     unmatched_line = (
-        f"- Not matched to a census cell (no home point, or the home cell is not in the cell "
-        f"file): {unmatched['households']:,} of {report.households:,} households ({rate:.1f} %), "
-        f"{unmatched['persons']:,} of {report.persons:,} persons, {unmatched['cells']:,} home "
-        "cells (left out of the table).")
+        f"- Left out of the table, home not in a census cell of the region: {unmatched['households']:,} of "
+        f"{report.households:,} households ({100.0 * unmatched['households'] / households:.1f} %), "
+        f"{unmatched['persons']:,} of {report.persons:,} persons. In a cell of another Kreis: "
+        f"{outside['households']:,} households, {outside['persons']:,} persons, {outside['cells']:,} home cells. "
+        f"Without a cell (no home point, or the cell is not in the cell file): "
+        f"{unmatched['households'] - outside['households']:,} households, "
+        f"{unmatched['persons'] - outside['persons']:,} persons, "
+        f"{unmatched['cells'] - outside['cells']:,} home cells.")
     if not report.matched:
         return "\n".join([*head, "not available: no household could be matched to a census cell "
-                          "(home points and cell file do not fit).", "", unmatched_line])
+                          "of the region (home points and cell file do not fit).", "", unmatched_line])
     lines = [
         *head,
-        "Mean age and mean household size per 100 m cell are published by the census but used by "
-        "no model step. M1 and M2 compare the finished population, at its home locations, with "
-        "these published, PERTURBED census values (not with the truth). The noise floor is the "
-        "error a perfect population would show against its own noisy census; its noise rule is "
-        "an ASSUMPTION (the statistical office does not publish its parameters). M1, M2 and "
-        "slope use valid cells; the size measures use all cells of the region.", "",
+        "M1 (mean age) and M2 (persons per household) compare the finished population, at its home "
+        "locations, with PERTURBED census values published per 100 m cell (not with the truth). Only "
+        "the mean age is a value the model is not steered towards directly, and even its age groups "
+        "are control targets; the published household size rests on the same counts as the targets "
+        "(ADR-0282). size_target_wape_percent is the distance to the model's own household-size "
+        "control targets: a fit check, no comparison with the census. M1, M2 and slope use valid "
+        "cells; the size measure uses all cells of the region.", "",
         report.table.to_string(index=False, float_format=lambda v: f"{v:.3f}"), "",
         f"- Persons {report.persons:,}, households {report.households:,}.",
         unmatched_line,
@@ -410,6 +410,11 @@ def markdown_section(report: YardstickReport) -> str:
         "(no ARS column).",
         f"- Census cells of the region without any modelled person: {report.cells_without_model:,}.",
     ]
+    if report.ambiguous_households is not None:
+        lines.append(
+            f"- cell ambiguous: the home of {report.ambiguous_households:,} of {report.households:,} households "
+            f"({100.0 * report.ambiguous_households / households:.1f} %) lies within {CELL_EDGE_TOLERANCE_M} m of "
+            "a cell edge and may be counted in the neighbouring cell.")
     for column in report.missing_columns:
         lines.append(f"- not available: census column `{column}`; the measures that need it "
                      "are left out.")
@@ -422,20 +427,36 @@ def unavailable_section(reason: str) -> str:
             f"\n\nnot available: {reason}")
 
 
-def write_cell_yardstick(persons: pd.DataFrame, homes, parquet_path, out_dir) -> str:
+def write_cell_yardstick(persons: pd.DataFrame, homes, parquet_path, out_dir, *, sampling_rate=1.0,
+                         kreis_prefixes=ZGB_KREIS_PREFIXES) -> str:
     """Compute, write ``cell_yardstick.csv`` (not when nothing matched) and return the section.
 
     ``homes`` is the GeoDataFrame of home points (``household_id``, ``geometry``, any CRS).
+    Below a ``sampling_rate`` of 1 nothing is computed: the cells of a sample hold only a part of
+    the households the census values and size targets describe.
     """
+    if sampling_rate < 1.0:
+        reason = (f"sampling rate {sampling_rate:g}: the cells of a sample hold only a part of their "
+                  "households, the yardstick needs the full population")
+        LOGGER.warning("[cell_yardstick] skipped, %s", reason)
+        return unavailable_section(reason)
     parquet_path = Path(parquet_path)
     if not parquet_path.exists():
         LOGGER.warning("[cell_yardstick] cell file %s not found; yardstick skipped", parquet_path)
         return unavailable_section(f"cell file `{parquet_path}` not found")
     cells = load_yardstick_cells(parquet_path)
-    cell_by_household = cell_of_homes(homes)
+    home_cells = cell_of_homes(homes)
     work = persons[["household_id", "age"]].copy()
-    work["cell"] = work["household_id"].astype(str).map(cell_by_household)
-    report = cell_yardstick_report(work, cells)
+    household = work["household_id"].astype(str)
+    work["cell"] = household.map(home_cells["cell"])
+    report = cell_yardstick_report(work, cells, kreis_prefixes=kreis_prefixes)
+    report.ambiguous_households = int(
+        home_cells.loc[home_cells.index.isin(household), "cell_ambiguous"].sum())
+    share = report.ambiguous_households / max(report.households, 1)
+    LOGGER.log(logging.WARNING if share > WARN_SHARE else logging.INFO,
+               "[cell_yardstick] cell ambiguous: %d of %d households (%.1f%%) have a home within %s m "
+               "of a cell edge", report.ambiguous_households, report.households, 100.0 * share,
+               CELL_EDGE_TOLERANCE_M)
     if report.matched:
         report.table.to_csv(Path(out_dir) / "cell_yardstick.csv", index=False)
     return markdown_section(report)

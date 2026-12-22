@@ -386,7 +386,8 @@ def execute(context):
                 "--building-type-target-basis", basis,
                 "--tenure-min-households-outside",
                 str(context.config(KEY_TENURE_MIN_HOUSEHOLDS_OUTSIDE)),
-                "--family-controls", str(context.config(KEY_FAMILY_CONTROLS))]
+                "--family-controls", str(context.config(KEY_FAMILY_CONTROLS)),
+                "--sampling-rate", str(sampling_rate)]
         argv.append("--tenure-owner-limited-to-dwellings"
                     if context.config(KEY_TENURE_OWNER_LIMITED)
                     else "--no-tenure-owner-limited-to-dwellings")

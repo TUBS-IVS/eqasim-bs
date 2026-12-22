@@ -53,9 +53,10 @@ evidence:
   reference:
     kind: none
     note: |
-      The step is judged on the published mean age and mean household size per 100 m cell (cell
-      yardstick), which no model step uses. These are perturbed census values, not a behavioural
-      reference, and no comparison run has been recorded yet.
+      The cell yardstick compares the finished population with the published mean age and mean
+      household size per 100 m cell. These are perturbed census values, not a behavioural reference;
+      how far they are independent of the targets: ADR-0282 "What the judgement can show". No
+      comparison run has been recorded yet.
 validation:
   state: unvalidated
   runs: []

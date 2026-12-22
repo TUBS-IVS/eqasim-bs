@@ -67,9 +67,11 @@ with households) and `missing_target_values_by_column` (only the controls above 
 ## Where the effect is measured
 
 The cell yardstick (`braunschweig/analysis/popsim_validation/cell_yardstick.py`, output `cell_yardstick.csv`
-and a section of `summary.md` of the population validation) judges the finished population against the
-published mean age and mean household size per 100 m cell, which no model step uses. It takes the cell of
-a household from its home point, not from PopulationSim, so it sees the swap and every later relocation. The
+and a section of `summary.md` of the PopulationSim control validation) compares the finished population with the
+published mean age and mean household size per 100 m cell and with the model's own household-size targets.
+What each of them can show is in ADR-0282 ("What the judgement can show"). It takes the cell of
+a household from its home point, not from PopulationSim, so it sees the swap and every later relocation. It
+needs a full population (`sampling_rate` 1). The
 batch folders of the PopulationSim work directory keep the cells from before the swap. The definitions and
 caveats of the yardstick are its module docstring; the comparison run and its manifest own the figures.
 

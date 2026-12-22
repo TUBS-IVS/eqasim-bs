@@ -8,7 +8,7 @@
 
 The fit of PopulationSim at 100 m is loose: the households of a cell do not add up to the cell's household-size, age, employment, tenure and building-type targets as closely as the 1 km and Kreis totals are met. The cell is what the later steps (home placement) read, so a loose cell fit becomes a loose spatial picture of the population.
 
-Fitting harder to the targets is not the same as fitting better: the published 100 m census tables carry statistical noise, so a distance to the model's own targets rewards fitting that noise. The census also publishes, per 100 m cell, a mean age and a mean household size that no model step uses (not a PopulationSim control, not a swap target). The cell yardstick of the population validation (`braunschweig.analysis.popsim_validation.cell_yardstick`) judges the finished population against these two values, at the home points of the households. They are perturbed census values, not the truth.
+Fitting harder to the targets is not the same as fitting better: the published 100 m census tables carry statistical noise, so a distance to the model's own targets rewards fitting that noise. The census also publishes, per 100 m cell, a mean age and a mean household size. The cell yardstick of the population validation (`braunschweig.analysis.popsim_validation.cell_yardstick`) compares the finished population with these two values, at the home points of the households. They are perturbed census values, not the truth, and neither is fully independent of the targets (see "What the judgement can show").
 
 ## Decision
 
@@ -24,14 +24,19 @@ After the merge of the PopulationSim batches and before the cell attributes are 
 
 - **Cell fit is where the gain is.** The totals above the cell are already fitted; only the distribution inside a square is loose, and the swap changes exactly that and nothing else.
 - **Households stay whole** so that MiD households and their diaries are not taken apart (see the rejected recomposition below).
-- **The judgement is independent of the objective.** The step is steered towards 100 m targets for size, age, employment, tenure and building type. It is judged on the published mean age and mean household size per cell, which enter neither the targets nor the swap, so an improvement there is not only a better fit to what the swap optimises. The check is still against perturbed census values and is not a behavioural validation.
+- **What the judgement can show.** The step is steered towards 100 m targets for size, age, persons, employment, tenure and building type. The two published values it is compared with stand in a different relation to these targets:
+  - The **mean age** of a cell is not a target, and it is the only check the model is not steered towards directly. It is not independent either: the age bands are targets, so a population that meets them comes close to the mean age as well. What is left to judge is mainly the age inside the bands and whether the fitted bands carry noise that the published mean age does not confirm.
+  - The **mean household size** is no independent check. It is the ratio of persons to households from the same published tables the targets are built from, and the swap steers both the persons and the household sizes of a cell. A better value there shows that the step does what it is steered to do.
+  - The yardstick also reports the distance to the household-size targets themselves. That is a fit check only.
+
+  None of this is a behavioural validation.
 - **No sex in the objective.** The census does not publish sex at 100 m; the split of an age band by sex in a cell is itself an assumption. Steering by it would fit an assumption. The sexes stay as PopulationSim fitted them per 1 km square.
 - **Weights.** ASSUMPTION: chosen, not estimated. The values were approved in the design of the step; they are not derived from data, carry no uncertainty estimate, and no derivation is recorded. The comparison run is where their effect is seen.
 - **Same batch, same 1 km square, same Kreis.** A batch is one PopulationSim solve and its households stay in it; inside it, the square keeps every 1 km total and the Kreis keeps the Kreis totals, which differ from the square at a Kreis border where one square can lie in two Kreise.
 
 ## Why the default is off
 
-Whether the swap pays off in the finished population, and together with which targets, is the question of the comparison run on the server (arms with and without the swap, on the targets of today and on denoised targets). That decision is not taken here. The run is judged by a rule fixed before it: the yardstick measures (mean age, persons per household, slope), the 1 km and Kreis sums, tenure and building type against their targets, and employed persons per age band, each compared with the arm without the swap. Its thresholds are proposals until the run plan fixes them. After the run the key may become the production default; its manifest owns every figure. This ADR states no measured result.
+Whether the swap pays off in the finished population, and together with which targets, is the question of the comparison run on the server (arms with and without the swap, on the targets of today and on denoised targets). That decision is not taken here. The run is judged by a rule fixed before it: the yardstick measures (mean age, persons per household, slope; each with the weight "What the judgement can show" gives it), the 1 km and Kreis sums, tenure and building type against their targets, and employed persons per age band, each compared with the arm without the swap. Its thresholds are proposals until the run plan fixes them. After the run the key may become the production default; its manifest owns every figure. This ADR states no measured result.
 
 ## Interactions
 

@@ -1,7 +1,7 @@
 """Tests for braunschweig.analysis.popsim_validation.cell_yardstick.
 
-The three number examples are the same as in the CleanCensus implementation of the yardstick,
-so both implementations stay equal.
+The three number examples of M1, M2 and the slope are the same as in the CleanCensus
+implementation of the yardstick, so both implementations of these measures stay equal.
 """
 from __future__ import annotations
 
@@ -24,12 +24,12 @@ POP = Y.PUBLISHED_POPULATION_COLUMN
 HH = Y.PUBLISHED_HOUSEHOLDS_COLUMN
 
 
-def _cells(ids, ars, *, age, size, pop, hh, size_counts=None):
+def _cells(ids, ars, *, age, size, pop, hh, size_targets=None):
     frame = pd.DataFrame({
         "cell": ids, Y.ARS_COLUMN: ars, AGE: age, SIZE: size, POP: pop, HH: hh})
-    for column in Y.PUBLISHED_SIZE_CLASS_COLUMNS:
+    for column in Y.SIZE_TARGET_COLUMNS:
         frame[column] = 0.0
-    for column, values in (size_counts or {}).items():
+    for column, values in (size_targets or {}).items():
         frame[column] = values
     return frame
 
@@ -50,18 +50,6 @@ def test_slope_of_published_on_modelled_age():
     assert slope == pytest.approx(1.2)
 
 
-def test_noise_floor_of_single_households():
-    # Every cell holds exactly one household of size 1: published is 3 with 1/3, else 0.
-    ids = ["c1", "c2"]
-    persons = pd.DataFrame({"cell": ids, "household_id": ["a", "b"], "age": [30, 40]})
-    cells = _cells(ids, ["031010000000"] * 2, age=[30.0, 40.0], size=[1.0, 1.0],
-                   pop=[1.0, 1.0], hh=[1.0, 1.0])
-    table = Y.cell_yardstick(persons, cells).set_index("row")
-    assert table.loc["all", "size_noise_floor_percent"] == pytest.approx(133.33, abs=0.01)
-    # published size counts are all 0 -> |0 - 1| / 1 per cell
-    assert table.loc["all", "size_wape_percent"] == pytest.approx(100.0)
-
-
 def test_rows_city_outside_and_validity():
     persons = pd.DataFrame({
         "cell": ["c1"] * 4 + ["c2"] * 2 + ["c3"] * 2,
@@ -69,14 +57,13 @@ def test_rows_city_outside_and_validity():
         "age": [10, 30, 20, 40, 50, 60, 70, 80]})
     cells = _cells(
         ["c1", "c2", "c3", "c4"],
-        ["031010000000", "031010000000", "031560000000", "031560000000"],
+        ["031010000000", "031010000000", "031580000000", "031580000000"],
         age=[25.5, 55.5, 75.5, 30.0], size=[2.0, 2.0, 2.0, 2.0],
         pop=[4.0, 2.0, 2.0, 4.0], hh=[2.0, 1.0, 1.0, 0.0])
     table = Y.cell_yardstick(persons, cells).set_index("row")
     assert list(table.index) == ["all", "city", "outside"]
     assert list(table.columns) == [
-        "m1_years", "m1_small_years", "m2_percent", "slope", "size_wape_percent",
-        "size_noise_floor_percent", "cells"]
+        "m1_years", "m1_small_years", "m2_percent", "slope", "size_target_wape_percent", "cells"]
     # c4 has no published households and no persons: not valid.
     assert table.loc["all", "cells"] == 3
     assert table.loc["city", "cells"] == 2
@@ -130,23 +117,29 @@ def test_missing_census_column_is_reported():
     row = report.table.set_index("row").loc["all"]
     assert np.isnan(row["m1_years"]) and np.isnan(row["slope"])
     assert row["cells"] == 1
-    assert not np.isnan(row["size_wape_percent"])  # does not need the age column
+    assert not np.isnan(row["size_target_wape_percent"])  # does not need the age column
 
 
-def test_size_measures_cover_all_cells_of_the_region_and_validity_rules_the_rest():
-    # c2 has published households but no modelled person; c3 is in another Kreis without any
-    # modelled person (outside the region); c1 is the only matched cell.
+def test_region_is_the_study_area_and_a_stray_household_elsewhere_changes_no_row():
+    # c2 has size targets but no modelled person, in a study-area Kreis without any modelled home;
+    # c3 lies in a Kreis outside the study area. c1 is the only cell with a home in the region.
     persons = pd.DataFrame({"cell": ["c1"], "household_id": ["a"], "age": [30]})
-    cells = _cells(["c1", "c2", "c3"], ["031010000000", "031010000000", "031560000000"],
+    cells = _cells(["c1", "c2", "c3"], ["031010000000", "031580000000", "032410000000"],
                    age=[30.5] * 3, size=[1.0] * 3, pop=[1.0, 1.0, 5.0], hh=[1.0, 1.0, 5.0],
-                   size_counts={Y.PUBLISHED_SIZE_CLASS_COLUMNS[0]: [1.0, 1.0, 5.0]})
+                   size_targets={Y.SIZE_TARGET_COLUMNS[0]: [1.0, 1.0, 5.0]})
     report = Y.cell_yardstick_report(persons, cells)
     row = report.table.set_index("row").loc["all"]
     # modelled: one household of size 1 in c1, none in c2. |1-1| + |0-1| = 1 over 1 household.
-    assert row["size_wape_percent"] == pytest.approx(100.0)
+    assert row["size_target_wape_percent"] == pytest.approx(100.0)
     assert row["cells"] == 1            # valid cells need persons: only c1
-    assert report.region_kreise == ["03101"]
     assert report.region_cells == 2 and report.cells_without_model == 1
+
+    # Defect caught: one home in a foreign Kreis pulled every cell of that Kreis into the rows.
+    stray = pd.DataFrame({"cell": ["c3", "c3", None], "household_id": ["b", "b", "c"], "age": [70, 72, 5]})
+    with_stray = Y.cell_yardstick_report(pd.concat([persons, stray], ignore_index=True), cells)
+    pd.testing.assert_frame_equal(with_stray.table, report.table)
+    assert with_stray.unmatched == {"cells": 1, "persons": 3, "households": 2}
+    assert with_stray.outside_region == {"cells": 1, "persons": 2, "households": 1}
 
 
 def test_nothing_matched_gives_a_not_available_section_and_no_rows():
@@ -179,8 +172,22 @@ def test_cell_of_homes_uses_the_home_point_and_flags_missing_points():
                              geometry=[Point(east, north), None], crs="EPSG:25832")
     cells = Y.cell_of_homes(homes)
     x, y = Transformer.from_crs(25832, 3035, always_xy=True).transform(east, north)
-    assert cells["7"] == f"CRS3035RES100mN{int(y // 100) * 100}E{int(x // 100) * 100}"
-    assert cells["8"] is None
+    assert cells.loc["7", "cell"] == f"CRS3035RES100mN{int(y // 100) * 100}E{int(x // 100) * 100}"
+    assert cells.loc["8", "cell"] is None
+
+
+def test_homes_on_a_cell_edge_are_reported_as_cell_ambiguous(tmp_path):
+    # The home stage clamps a home onto the edge of its cell; 101 lies on the southern edge, 102
+    # 5 mm beyond a western one, 103 in the middle of its cell.
+    homes = gpd.GeoDataFrame({"household_id": [101, 102, 103]}, crs="EPSG:3035", geometry=[
+        Point(4356050, 3234000), Point(4355999.995, 3234050), Point(4356050, 3234050)])
+    persons = pd.DataFrame({"household_id": [101, 102, 103], "age": [30, 30, 30]})
+    parquet = tmp_path / "cells.parquet"
+    _cells(["CRS3035RES100mN3234000E4356000"], ["031010000000"], age=[30.5], size=[1.0],
+           pop=[3.0], hh=[3.0]).to_parquet(parquet)
+    section = Y.write_cell_yardstick(persons, homes, parquet, tmp_path)
+    line, = [text for text in section.splitlines() if "cell ambiguous" in text]
+    assert "2 of 3 households (66.7 %)" in line
 
 
 def test_write_cell_yardstick_end_to_end_from_a_parquet(tmp_path):
@@ -190,24 +197,26 @@ def test_write_cell_yardstick_end_to_end_from_a_parquet(tmp_path):
     x, y = Transformer.from_crs(25832, 3035, always_xy=True).transform(east, north)
     cell = f"CRS3035RES100mN{int(y // 100) * 100}E{int(x // 100) * 100}"
     other = "CRS3035RES100mN1E1"
-    # Raw names as in the real file: hyphen = published, underscore = prepared neighbour,
-    # umlaut in the ARS name.
+    # Raw names as in the real file: every census column has the hyphen, the published totals and
+    # means next to prepared neighbours (POP_TOTAL_100m, *_adj) that must not be read for them, the
+    # size columns are fractional control targets; umlaut in the ARS name. The other cell lies
+    # outside the study area.
     frame = pd.DataFrame({
         "GITTER_ID_100m": [cell, other],
-        "Regional\u00fcssel_ARS".replace("\u00fc", "Schl\u00fc"): ["031010000000", "031560000000"],
+        "RegionalSchl\u00fcssel_ARS": ["031010000000", "032410000000"],
+        "POP_TOTAL_100m": [99.5, 99.5], "POP_TOTAL_100m_adj": [99.6, 99.6],
         AGE: [30.5, 40.0], SIZE: [2.0, 2.0], POP: [2.0, 2.0], HH: [1.0, 1.0],
-        AGE.replace("-", "_"): [99.0, 99.0],
-        SIZE.replace("-", "_"): [99.0, 99.0],
-        HH.replace("-", "_") + "_adj": [99.0, 99.0],
+        HH + "_adj": [99.7, 99.7],
     })
-    for column in Y.PUBLISHED_SIZE_CLASS_COLUMNS:
+    for column in Y.SIZE_TARGET_COLUMNS:
         frame[column] = 0.0
-    frame[Y.PUBLISHED_SIZE_CLASS_COLUMNS[1]] = [1.0, 1.0]
+    frame[Y.SIZE_TARGET_COLUMNS[0]] = [0.5, 7.5]
+    frame[Y.SIZE_TARGET_COLUMNS[1]] = [1.25, 7.5]
     parquet = tmp_path / "cells.parquet"
     frame.to_parquet(parquet)
     loaded = Y.load_yardstick_cells(parquet)
     assert set(loaded.columns) >= {"cell", Y.ARS_COLUMN, AGE, SIZE, POP, HH}
-    assert loaded[AGE].tolist() == [30.5, 40.0]       # the hyphen column, not the 99.0 neighbour
+    assert loaded[POP].tolist() == [2.0, 2.0] and loaded[HH].tolist() == [1.0, 1.0]
 
     persons = pd.DataFrame({"household_id": [101, 101], "age": [30, 29]})   # integer ids
     homes = gpd.GeoDataFrame({"household_id": [101]}, geometry=[Point(east, north)],
@@ -218,10 +227,16 @@ def test_write_cell_yardstick_end_to_end_from_a_parquet(tmp_path):
     assert table.loc["all", "m1_years"] == pytest.approx(0.0)    # (30.5 + 29.5) / 2 = 30 vs 30.5
     assert "Cell yardstick" in section and "03101" in section
     assert "not available" not in section
+    # Modelled: one household of size 2. (|0 - 0.5| + |1 - 1.25|) / 1 household.
+    assert table.loc["all", "size_target_wape_percent"] == pytest.approx(75.0)
+
+    # Without the published residents the prepared total is no substitute: the column is reported.
+    frame.drop(columns=POP).to_parquet(parquet)
+    assert f"not available: census column `{POP}`" in Y.write_cell_yardstick(persons, homes, parquet, tmp_path)
 
 
-@pytest.mark.parametrize("cell_file_exists", [True, False])
-def test_validation_summary_contains_the_yardstick(tmp_path, monkeypatch, cell_file_exists):
+@pytest.mark.parametrize("cell_file_exists, sampling_rate", [(True, None), (False, None), (True, 0.25)])
+def test_validation_summary_contains_the_yardstick(tmp_path, monkeypatch, caplog, cell_file_exists, sampling_rate):
     # The control evaluation is stubbed to "no targets"; only the way into summary.md is tested.
     homes = gpd.GeoDataFrame({"household_id": [101]}, geometry=[Point(4356050, 3234050)], crs="EPSG:3035")
     frames = PopulationFrames(
@@ -240,9 +255,25 @@ def test_validation_summary_contains_the_yardstick(tmp_path, monkeypatch, cell_f
         _cells(["CRS3035RES100mN3234000E4356000"], ["031010000000"], age=[30.5], size=[2.0],
                pop=[2.0], hh=[1.0]).to_parquet(parquet)
 
-    RV.run(RV._parse_args(["--run-output-dir", str(tmp_path), "--analysis-out", str(tmp_path / "out")]))
+    argv = ["--run-output-dir", str(tmp_path), "--analysis-out", str(tmp_path / "out")]
+    if sampling_rate is not None:
+        argv += ["--sampling-rate", str(sampling_rate)]
+    with caplog.at_level(logging.WARNING):
+        RV.run(RV._parse_args(argv))
 
     summary = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    computed = cell_file_exists and sampling_rate is None
     assert summary.count("## Cell yardstick") == 1
-    assert ("not available" in summary) != cell_file_exists
-    assert ("m1_years" in summary) == cell_file_exists
+    assert ("not available" in summary) != computed
+    assert ("m1_years" in summary) == computed
+    assert (tmp_path / "out" / "cell_yardstick.csv").exists() == computed
+    if sampling_rate is not None:
+        # A sample holds only a part of the households of a cell; the reason is in log and summary.
+        assert "sampling rate 0.25" in summary and "sampling rate 0.25" in caplog.text
+
+
+@pytest.mark.parametrize("rate", ["0", "-0.1", "1.5", "nan", "all"])
+def test_sampling_rate_outside_its_range_is_refused(rate, capsys):
+    with pytest.raises(SystemExit):
+        RV._parse_args(["--sim-cache", "x", "--sampling-rate", rate])
+    assert "--sampling-rate" in capsys.readouterr().err
