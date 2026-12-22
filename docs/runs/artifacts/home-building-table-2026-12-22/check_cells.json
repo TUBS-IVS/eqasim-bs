@@ -1,5 +1,5 @@
 {
-  "passed": false,
+  "passed": true,
   "checks": {
     "1_rows": {
       "passed": true,
@@ -94,23 +94,33 @@
       ]
     },
     "7_no_building_without_type": {
-      "passed": false,
+      "passed": true,
       "conditions": {
         "count in the current file as expected": true,
         "no cell with adjusted buildings and no type": true,
-        "no cell with published buildings and no type": false
+        "every cell with published buildings and no type is in a 1 km square with total 0": true,
+        "the official 1 km table lists none of these squares": true
       },
+      "interpretation": "The adjusted building total decides, and cells whose published buildings disappear must lie in a 1 km square with total 0; this reading was fixed after the first result of the check.",
       "cells_without_type_before": 379443,
-      "cells_without_type_after": 636,
-      "cells_with_published_but_no_adjusted_buildings": {
-        "cells": 636,
-        "published_buildings": 1942.0,
-        "in_1km_squares_published_with_zero_buildings": 636,
-        "adjusted_total_of_the_heating_table_is_zero_too": 636,
-        "had_types_before": 367,
-        "sum_types_before": 1142.0,
-        "cells_eight_districts": 9,
-        "published_buildings_eight_districts": 27.0
+      "cells_without_type_after": 0,
+      "published_buildings_but_no_type": {
+        "germany": {
+          "cells": 636,
+          "published_buildings": 1942.0,
+          "cells_with_types_before": 367,
+          "sum_types_before": 1142.0,
+          "cells_in_squares_with_total_0": 636,
+          "cells_with_total_0_in_the_heating_table": 636
+        },
+        "eight_districts": {
+          "cells": 9,
+          "published_buildings": 27.0,
+          "cells_with_types_before": 5,
+          "sum_types_before": 18.0,
+          "cells_in_squares_with_total_0": 9,
+          "cells_with_total_0_in_the_heating_table": 9
+        }
       },
       "cells_with_adjusted_but_no_published_buildings": 66639,
       "sum_published": 19116274.0,

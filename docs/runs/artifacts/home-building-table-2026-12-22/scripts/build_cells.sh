@@ -9,11 +9,10 @@
 #   pilot_stock_cells.parquet   data/outputs/joint-pilot/stock/cells.parquet
 # and in $RUN/scripts the files of this folder.
 #
-# Usage: setsid nohup systemd-run --user --scope -q -p MemoryMax=30G \
-#          bash build_cells.sh {prepare|build|check} > ../logs/<step>.log 2>&1 &
+# Usage: setsid nohup bash build_cells.sh {prepare|build|check} > ../logs/<step>.log 2>&1 &
 #
-# The server runs cgroup v1, where a user scope does not enforce MemoryMax. guarded()
-# therefore measures the memory of the step itself and stops it above the limit.
+# The server cannot limit the memory of a user's process group from outside (cgroup v1), so
+# guarded() measures the memory of the step itself and stops it above the limit.
 set -euo pipefail
 
 RUN=${RUN:-$HOME/runs/building_types_20261222}

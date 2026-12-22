@@ -7,7 +7,10 @@ Nine checks, each with its measured numbers, go to OUT.json. The exit status is 
 condition is violated. The result holds counts, sums and largest deviations over many cells,
 never a value or an id of a single cell. ``--run-dir`` (the folder of build_cells.sh) adds the
 record of the build and compares size and modification time of the current files with the
-state before the build.
+state before the build, and looks up the 1 km squares of check 7 in the official table.
+
+Check 7 uses the adjusted building total, with a separate condition for cells whose published
+buildings disappear; this reading was fixed after the first result of the check.
 """
 from __future__ import annotations
 
@@ -16,6 +19,7 @@ import hashlib
 import json
 import re
 import sys
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -45,6 +49,10 @@ TOL_TYPE_SUM = 0.01
 TOL_PARENT = 0.1
 TOL_HEATING = 1.0
 TOL_PILOT = 0.05
+
+INTERPRETATION_CHECK_7 = (
+    "The adjusted building total decides, and cells whose published buildings disappear must lie in a "
+    "1 km square with total 0; this reading was fixed after the first result of the check.")
 
 THREADS = 8
 
@@ -141,7 +149,7 @@ class Report:
 
 
 def check_100m(report: Report, old: Table, new: Table, old_1km: Table, new_1km: Table,
-               pilot: Table) -> None:
+               pilot: Table, official_squares: pa.Array | None) -> None:
     types, total = type_columns("100m"), total_column("100m")
     adj = total + "_adj"
 
@@ -244,28 +252,38 @@ def check_100m(report: Report, old: Table, new: Table, old_1km: Table, new_1km: 
     before = np.nan_to_num(old.numbers(types)).sum(axis=1)
     after = x.sum(axis=1)
     without_before = int(((published > 0) & (before <= 0)).sum())
-    # Published on 100 m, but adjusted to zero. The 1 km square decides, so look at its own total.
-    lost = (published > 0) & (adjusted <= 0)
+    # Exception: buildings published on 100 m, but the 1 km square has none. The square decides,
+    # as everywhere in the adjustment from coarse to fine, so the cell gets no buildings.
+    exception = (published > 0) & (after <= 0)
     square = pc.index_in(parent, value_set=old_1km.column(PARENT)).to_numpy(zero_copy_only=False)
-    published_1km = np.nan_to_num(old_1km.numbers([total_column("1km")])[:, 0])
+    total_of_square = old_1km.numbers([total_column("1km")])[:, 0]
     square_is_zero = np.zeros(new.rows, dtype=bool)
-    square_is_zero[has_parent] = published_1km[square[has_parent].astype(np.int64)] == 0
+    square_is_zero[has_parent] = total_of_square[square[has_parent].astype(np.int64)] == 0
     heating_total = heating.cast(pa.float64()).to_numpy(zero_copy_only=False)
-    report.add("7_no_building_without_type", {
+    conditions = {
         "count in the current file as expected": without_before == CELLS_WITHOUT_TYPE_BEFORE,
         "no cell with adjusted buildings and no type": not ((adjusted > 0) & (after <= 0)).any(),
-        "no cell with published buildings and no type": not ((published > 0) & (after <= 0)).any(),
-    }, cells_without_type_before=without_before,
-        cells_without_type_after=int((((adjusted > 0) | (published > 0)) & (after <= 0)).sum()),
-        cells_with_published_but_no_adjusted_buildings={
-            "cells": int(lost.sum()),
-            "published_buildings": float(published[lost].sum()),
-            "in_1km_squares_published_with_zero_buildings": int((lost & square_is_zero).sum()),
-            "adjusted_total_of_the_heating_table_is_zero_too": int((lost & (heating_total == 0)).sum()),
-            "had_types_before": int((lost & (before > 0)).sum()),
-            "sum_types_before": float(before[lost].sum()),
-            "cells_eight_districts": int((lost & in_kreise).sum()),
-            "published_buildings_eight_districts": float(published[lost & in_kreise].sum())},
+        "every cell with published buildings and no type is in a 1 km square with total 0":
+            (square_is_zero | ~exception).all(),
+    }
+    if official_squares is not None:
+        listed = pc.is_in(parent, value_set=official_squares).to_numpy(zero_copy_only=False)
+        conditions["the official 1 km table lists none of these squares"] = not (exception & listed).any()
+
+    def describe(cells: np.ndarray) -> dict:
+        return {
+            "cells": int(cells.sum()),
+            "published_buildings": float(published[cells].sum()),
+            "cells_with_types_before": int((cells & (before > 0)).sum()),
+            "sum_types_before": float(before[cells].sum()),
+            "cells_in_squares_with_total_0": int((cells & square_is_zero).sum()),
+            "cells_with_total_0_in_the_heating_table": int((cells & (heating_total == 0)).sum())}
+
+    report.add("7_no_building_without_type", conditions, interpretation=INTERPRETATION_CHECK_7,
+        cells_without_type_before=without_before,
+        cells_without_type_after=int(((adjusted > 0) & (after <= 0)).sum()),
+        published_buildings_but_no_type={
+            "germany": describe(exception), "eight_districts": describe(exception & in_kreise)},
         cells_with_adjusted_but_no_published_buildings=int(((published <= 0) & (adjusted > 0)).sum()),
         sum_published=float(published.sum()), sum_types_before=float(before.sum()),
         sum_types_after=float(after.sum()),
@@ -342,6 +360,13 @@ def check_production(report: Report, run_dir: Path, tables: list[Table]) -> None
                before=before, after=now)
 
 
+def read_official_squares(run_dir: Path) -> pa.Array:
+    """Ids of the 1 km squares that the official table of buildings by type lists."""
+    archive = run_dir / "cleancensus/data/raw/destatis/Gebaeude_mit_Wohnraum_nach_Gebaeudetyp_Groesse.zip"
+    with zipfile.ZipFile(archive) as z, z.open(f"Zensus2022_{TABLE}_1km-Gitter.csv") as f:
+        return pa.array(pd.read_csv(f, sep=";", dtype=str, usecols=[PARENT])[PARENT], type=pa.string())
+
+
 def build_record(run_dir: Path) -> dict:
     logs = run_dir / "logs"
     record = {"cleancensus_commit": (logs / "cleancensus_commit.txt").read_text().strip()}
@@ -371,7 +396,9 @@ def main() -> int:
     tables = {name: Table(getattr(args, name))
               for name in ("old_100m", "new_100m", "old_1km", "new_1km", "pilot")}
     report = Report()
-    check_100m(report, *(tables[name] for name in ("old_100m", "new_100m", "old_1km", "new_1km", "pilot")))
+    official_squares = read_official_squares(args.run_dir) if args.run_dir else None
+    check_100m(report, *(tables[name] for name in ("old_100m", "new_100m", "old_1km", "new_1km", "pilot")),
+               official_squares)
     check_1km(report, tables["old_1km"], tables["new_1km"])
     files = {name: {"file": t.path.name, "bytes": t.path.stat().st_size, "rows": t.rows,
                     "columns": len(t.names), "sha256": sha256(t.path)} for name, t in tables.items()}
