@@ -454,6 +454,20 @@ def test_band_weights_must_be_positive_finite_numbers(tmp_path, name, weight):
         income_balance.balance(**_survey_inputs(tmp_path), **{name: weight})
 
 
+@pytest.mark.parametrize("value", [0, 2.5, True])
+@pytest.mark.parametrize("name", ["KEY_INCOME_NODE_LIMIT", "KEY_INCOME_LP_ITERATIONS"])
+def test_solver_limits_must_be_positive_integers_named_by_their_key(name, value):
+    from braunschweig.popsim import stage
+
+    key = getattr(stage, name)
+    config = {stage.KEY_INCOME_BALANCE: True, stage.KEY_INCOME_NODE_LIMIT: 20000,
+              stage.KEY_INCOME_LP_ITERATIONS: 100000, key: value}
+    controls = pd.DataFrame({"control_field": ["economic_status_1"]})
+    with pytest.raises(ValueError, match=key.replace(".", r"\.") + ".*positive integer"):
+        stage._balance_placement(SimpleNamespace(config=config.__getitem__), pd.DataFrame(), None, {},
+                                 None, None, controls, None, 1234, False)
+
+
 def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_households():
     from braunschweig.popsim import stage
     from braunschweig.popsim.control_groups import evaluate_expression

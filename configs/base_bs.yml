@@ -1689,7 +1689,10 @@ config:
   # ASSUMPTION: modelling choice for the fine mix in every district
   # (same-type MiD households between EUR 5600 and 7000, H_GEW-weighted).
   braunschweig.population.popsim.income_fine_band_strength: 4.0
+  # Positive integer: branch-and-bound nodes per integer repair (HiGHS node_limit). A repair
+  # at the limit keeps its best solution, which must still meet every count.
   braunschweig.population.popsim.income_node_limit: 20000
+  # Positive integer: iterations per linear relaxation (linprog maxiter) of a repair.
   braunschweig.population.popsim.income_lp_iterations: 100000
 
 # --- Aliases (popsim_mid producer + cordon injection writers) ---

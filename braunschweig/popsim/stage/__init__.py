@@ -4304,6 +4304,9 @@ def _balance_placement(context, combined, ars5, diagnostics, seed_households, se
     if stratified or not controls.control_field.str.startswith("economic_status_").any():
         logger.info("[income_balance] inactive outside the common MiD seed with district status controls")
         return combined, diagnostics
+    for key in (KEY_INCOME_NODE_LIMIT, KEY_INCOME_LP_ITERATIONS):
+        if type(context.config(key)) is not int or context.config(key) <= 0:
+            raise ValueError(f"{key} must be a positive integer, got {context.config(key)!r}")
     from braunschweig.popsim import income_balance
     assignment, report = income_balance.balance(
         slots=combined.assign(ars5=ars5), households=seed_households, people=seed_persons,
