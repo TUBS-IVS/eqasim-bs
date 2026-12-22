@@ -655,10 +655,13 @@ def test_mid_columns_follow_the_production_switches_and_name_the_derived_ones_ne
     assert set(donor.MID_PERSON_ATTR_COLS) <= persons
     assert {"P_VAUTO", "mobil", "feiertag", "P_STREISE", "P_ARB_ENTF", "P_ARB_VM2_G", "kernwo", "arbwo",
             "hoff1_diff", "ST_WOTAG"} <= persons
+    # tier 3 is on in production: its control expressions evaluate bildung1/bildung2 on the seed, and the seed loader
+    # drops them silently when the file lacks them
+    assert {"bildung1", "bildung2"} <= persons
     assert set(donor.MID_WEGE_REQUIRED_COLS) <= wege
     assert {"MODE", "W_SO2", "P_TAET", "pkw_fmf", "wegkm", "kernwo", "RegioStaR7", "W_GEW", "W_ZWD"} <= wege
-    # switched off in production, or loaded only when present, or derived after loading: never required
-    assert not {"P_NUTZ_AUTO", "P_FS_PKW", "PROXY_01", "bildung1", "mobil_diff"} & persons
+    # switched off in production, or derived after loading: never required
+    assert not {"P_NUTZ_AUTO", "P_FS_PKW", "PROXY_01", "mobil_diff"} & persons
     derived = {"trip_class", "hh_type5", "pt_ticket_group", "has_ebike", "number_of_bicycles", "source_H_ID"}
     assert not derived & (households | persons | wege)
 

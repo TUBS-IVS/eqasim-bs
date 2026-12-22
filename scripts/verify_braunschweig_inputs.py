@@ -275,8 +275,8 @@ def kreis_table_columns(table: str) -> List[str]:
 # reader, and tests/test_verify_braunschweig_inputs.py records the reader's request and compares. A column is
 # required only while the production switch that makes a stage read it is on (production_mid_flags()); a column that
 # the loader renames or derives after reading is not a raw column and never required. Columns that the readers load
-# only "when present" (bildung1, bildung2, M_HOFF in the donor stage) are not required, except where a stage reads
-# them by name (home_targets.read_answers).
+# only "when present" (M_HOFF in the donor stage) are not required, except where a stage reads them by name
+# (home_targets.read_answers). bildung1 and bildung2 follow the tier-3 control flag (control_tiers).
 # --------------------------------------------------------------------------- #
 
 def production_mid_flags() -> dict:
@@ -339,6 +339,9 @@ def mid_person_columns() -> List[str]:
 
     flags = production_mid_flags()
     columns = list(donor.MID_PERSON_ATTR_COLS)
+    tiers = production_popsim_flags()[ck.KEY_CONTROL_TIERS].split(",")
+    if "tier3" in tiers:
+        columns += ["bildung1", "bildung2"]  # control_spec._TIER3_ENTRIES evaluate them on the seed persons
     if flags[ck.KEY_MID_PASSENGER_AVAILABILITY]:
         columns.append("P_VAUTO")  # donor.load_mid_attributes raises without it
     if flags[ck.KEY_HOUSEHOLD_DRIVER_PREFERENCE]:
