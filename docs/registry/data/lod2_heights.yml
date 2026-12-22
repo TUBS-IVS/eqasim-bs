@@ -10,7 +10,7 @@ roles:
 used_by:
 - braunschweig.data.buildings
 acquisition:
-  method: manual_download
+  method: auto_script
   source: https://opengeodata.lgln.niedersachsen.de (LoD2 tiles)
   script: scripts/preprocess_lod2_heights.py
 storage:

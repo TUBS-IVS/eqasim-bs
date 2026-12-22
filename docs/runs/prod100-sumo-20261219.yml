@@ -55,7 +55,11 @@ validation:
   result: >-
     0 of 310512. The shared input folder had no lod2_heights.parquet, and its alkis_buildings.parquet
     lacked the OI column that the join needs. The input check before the launch passed.
-  notes: The older full runs on this server used the same folder.
+  notes: >-
+    The runs prod100_cold_20261205 and prod100_i748_joint_20261211b used the same folder. Both files were
+    put there on 22 December 2026 (hashes and checks in the record of the region lookup fix, PR 855). With
+    them 264326 of 310510 residential footprints get a height. The 943668 ALKIS rows are unchanged apart
+    from the new column. The old ALKIS file is kept in the run archive of the server.
 - metric: Households placed in a building of their requested type
   reference: none
   result: 83.6 % of 558195. For 63562 households (11.4 %) the cell had no building counts to use.

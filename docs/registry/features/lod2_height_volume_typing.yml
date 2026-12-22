@@ -36,7 +36,7 @@ evidence:
     instrumented: true
     log_marker: '[braunschweig.data.buildings] LoD2 height coverage:'
     note: |
-      Logs LoD2 height-join coverage as a fraction of footprints matched; braunschweig/data/lod2_heights.py separately logs tile-download success/failure counts. A missing heights file, a missing OI column and a join without any match are logged at WARNING.
+      Logs LoD2 height-join coverage as a fraction of footprints matched; braunschweig/data/lod2_heights.py separately logs tile-download success/failure counts. A missing heights file, a missing OI column and a join that gives fewer than 75 % of the footprints a height (assumed bound) are logged at WARNING.
   reference:
     kind: none
     note: |

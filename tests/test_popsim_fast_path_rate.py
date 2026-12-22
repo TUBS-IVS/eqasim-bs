@@ -76,7 +76,6 @@ def test_with_the_option_off_no_log_is_read(tmp_path, caplog):
 
 
 def test_the_last_summary_line_of_a_log_counts(tmp_path):
-    # A resumed PopulationSim run appends to its log: the earlier summary is superseded.
     _batch(tmp_path, "batch_001", [
         _summary(10, 12, svml=2), "INFO - x - resumed", _summary(40, 40)])
     totals = fast_path_rate.check_fast_path(tmp_path, True)

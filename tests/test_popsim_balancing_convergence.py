@@ -64,8 +64,7 @@ def test_converged_zones_do_not_warn(tmp_path, caplog):
     assert caplog.records and not _warnings(caplog)
 
 
-def test_a_zone_repeated_by_a_resumed_run_counts_once_with_its_last_outcome(tmp_path):
-    # A resumed PopulationSim run appends to its log.
+def test_a_zone_logged_twice_counts_once_with_its_last_outcome(tmp_path):
     _batch(tmp_path, "batch_000", [_line("KREIS", 3101, False, 1000), _line("KREIS", 3101, True, 40)])
     totals = balancing_convergence.check_convergence(tmp_path)
     assert totals["parent_zones"] == 1 and totals["not_converged"] == 0

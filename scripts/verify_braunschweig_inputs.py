@@ -53,6 +53,7 @@ class Input:
     companion_files: List[str] = field(default_factory=list)
     #: Columns a parquet entry must hold (a single-file entry only). An older build of a file can lack a column that
     #: a stage only warns about; such a file is MISSING, and the detail names the absent column(s).
+    #: A file without any row is MISSING too.
     required_columns: List[str] = field(default_factory=list)
 
 
@@ -794,18 +795,21 @@ def _check_glob(inp: Input, full: str) -> dict:
 
 
 def _parquet_problem(path: str, required_columns: List[str]) -> str:
-    """Why a parquet cannot serve its stage (unreadable, or columns absent), or "" when it can.
+    """Why a parquet cannot serve its stage (unreadable, columns absent, or no rows), or "" when it can.
 
     Reads the footer only. pyarrow is imported here because the CI job of ``--check-urls`` does not install it.
     """
     import pyarrow.parquet as pq
 
     try:
-        names = set(pq.read_schema(path).names)
+        metadata = pq.read_metadata(path)
+        names = set(metadata.schema.to_arrow_schema().names)
     except (OSError, ValueError) as error:  # pyarrow's ArrowInvalid is a ValueError
         return f"unreadable parquet: {str(error).splitlines()[0]}"
     absent = [column for column in required_columns if column not in names]
-    return "missing column(s): " + ", ".join(absent) if absent else ""
+    if absent:
+        return "missing column(s): " + ", ".join(absent)
+    return "" if metadata.num_rows else "no rows"
 
 
 def check(inp: Input, data_path: str) -> dict:

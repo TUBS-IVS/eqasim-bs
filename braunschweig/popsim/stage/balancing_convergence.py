@@ -34,8 +34,8 @@ _OUTCOME = re.compile(
 
 
 def _batch_outcomes(log_path: Path) -> dict:
-    """``{(geography, zone): (converged, iteration)}`` of one batch log; the last line of a zone counts,
-    because a resumed PopulationSim run appends to its log."""
+    """``{(geography, zone): (converged, iteration)}`` of one batch log. The last line counts if the
+    log holds a zone twice."""
     if not log_path.is_file():
         return {}
     text = log_path.read_text(encoding="utf-8", errors="replace")

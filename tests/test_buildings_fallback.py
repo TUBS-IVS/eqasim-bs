@@ -98,7 +98,7 @@ def test_building_outside_polygons_with_ags_maps_to_zone_vocabulary():
     assert list(out["iris_id"]) == ["031010000000", "0315499900000000", "031010000000"]
 
 
-def test_building_ags_not_in_zone_lookup_is_dropped():
+def test_building_ags_not_in_zone_lookup_is_dropped(caplog):
     # An AGS with no matching zone (e.g. an out-of-scope / stale code) must
     # stay NaN so the caller's notna() filter drops it -- never a dead-weight
     # building in the wrong vocabulary.
@@ -113,6 +113,9 @@ def test_building_ags_not_in_zone_lookup_is_dropped():
     assert primary == 1
     assert fallback == 0
     assert pd.isna(out["commune_id"].iloc[1])
+    # The dropped building is in neither count, so only this warning shows it.
+    level, message = _logged(caplog)
+    assert level == logging.WARNING and "09999999" in message
 
 
 def test_building_outside_polygons_without_ags_stays_nan():

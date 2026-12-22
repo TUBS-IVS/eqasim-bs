@@ -106,3 +106,14 @@ def test_join_warns_with_the_footprint_count_when_no_footprint_gets_a_height(cap
     assert out["height_m"].isna().all()
     warnings = _height_warnings(caplog, tmp_path)
     assert len(warnings) == 1 and re.search(r"\b3\b", warnings[0])
+
+
+@pytest.mark.parametrize("matched, warns", [(1, True), (85, False)])
+def test_join_warns_when_most_footprints_stay_without_a_height(caplog, tmp_path, matched, warns):
+    """A partly failed tile download leaves a few heights. 85 of 100 is the coverage of the complete file."""
+    keys = [f"DENIAL{i}" for i in range(100)]
+    buildings = gpd.GeoDataFrame({"OI": keys}, geometry=[Point(i, 0) for i in range(100)], crs="EPSG:25832")
+    out = B.join_lod2_heights(buildings, pd.DataFrame({"OI": keys[:matched], "height_m": 9.0}))
+    assert out["height_m"].notna().sum() == matched
+    warnings = _height_warnings(caplog, tmp_path)
+    assert len(warnings) == warns and all(f"{matched}/100" in line for line in warnings)

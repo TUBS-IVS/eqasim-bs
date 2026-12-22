@@ -44,7 +44,7 @@ def check_fast_path(work_dir, enabled: bool) -> dict:
 
     With ``enabled`` false (``fast_paths`` off) nothing is read or logged and the totals are
     zero. Otherwise the LAST summary line of every completed batch's ``populationsim.log`` is
-    read (a resumed PopulationSim run appends to its log). Returns ``enabled``, ``batches``
+    read, should a log hold more than one. Returns ``enabled``, ``batches``
     (completed batches), ``batches_without_summary`` (their names, sorted), ``calls`` and
     ``fast_calls`` (balancer calls, and those whose result came from the fast kernel), the four
     fallback counts of the fork's line, and ``fallback_share`` = ``(calls - fast_calls) / calls``

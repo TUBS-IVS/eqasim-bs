@@ -185,7 +185,11 @@ def test_building_heights_need_the_file_and_the_footprint_key(tmp_path):
     without_key = write(footprints, old)
     assert without_key["status"] == "MISSING" and "OI" in without_key["detail"]
     assert write(footprints, old.assign(OI="DENIALa"))["status"] == "OK"
-    assert write(heights, pd.DataFrame({"OI": ["DENIALa"], "height_m": [9.5]}))["status"] == "OK"
+    rows = pd.DataFrame({"OI": ["DENIALa"], "height_m": [9.5]})
+    # The preprocessing writes a file with the right columns and no row when every tile download fails.
+    empty = write(heights, rows.iloc[:0])
+    assert empty["status"] == "MISSING" and "no rows" in empty["detail"]
+    assert write(heights, rows)["status"] == "OK"
 
 
 def test_an_unreadable_parquet_is_missing_with_a_reason(tmp_path):

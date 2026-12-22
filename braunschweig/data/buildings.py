@@ -63,6 +63,11 @@ COMMUNE_AGS_FALLBACK_WARN_THRESHOLD = 0.01
 #     whole communes are missing real residential footprints (an ALKIS coverage
 #     gap), not just a couple of tiny exclaves. 1 % of required communes.
 ZERO_BUILDING_COMMUNE_WARN_THRESHOLD = 0.01
+# (c) LoD2 heights: the PRIMARY path is a footprint that finds its LoD2 height by OI; the
+#     FALLBACK is a footprint with height_m NaN. ASSUMPTION: below 75 % coverage something is
+#     wrong with the heights file (e.g. failed tile downloads). The complete file of December 2026
+#     reaches 85 % (docs/runs/prod100-sumo-20261219.yml), so the bound leaves ten points.
+LOD2_HEIGHT_COVERAGE_WARN_THRESHOLD = 0.75
 
 
 def filter_residential_buildings(df: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -137,12 +142,11 @@ def impute_commune_with_ags_fallback(
                 fallback_count = int(mapped_commune.notna().sum())
                 n_unmappable = int(mapped_commune.isna().sum())
                 if n_unmappable:
-                    print(
-                        f"[braunschweig.data.buildings] {n_unmappable} building(s) "
-                        f"missed the polygon join and have an AGS with no matching "
-                        f"zone (e.g. {sorted(ags[mapped_commune.isna()].unique())[:5]}) "
-                        f"-> dropped."
-                    )
+                    # Neither primary nor fallback of the rate below: only this line shows them.
+                    logger.warning(
+                        "[braunschweig.data.buildings] %d of %d building(s) missed the polygon join and have an "
+                        "AGS with no matching zone (e.g. %s) -> dropped.", n_unmappable, len(df),
+                        sorted(ags[mapped_commune.isna()].unique())[:5])
                 df.loc[missing, "commune_id"] = mapped_commune
                 df.loc[missing, "iris_id"] = mapped_iris
             else:
@@ -248,12 +252,16 @@ def join_lod2_heights(buildings, heights):
         # fallback (every height_m NaN); it almost always means an OI key mismatch.
         logger.warning(message + " -- no footprint matched an LoD2 OI, so every height_m "
                        "is NaN; check the OI keys of the heights file against the ALKIS footprints.")
+    elif len(out) and cov < LOD2_HEIGHT_COVERAGE_WARN_THRESHOLD:
+        logger.warning(message + f" -- below {LOD2_HEIGHT_COVERAGE_WARN_THRESHOLD:.0%}, the other footprints get "
+                       "height_m NaN; check n_failed in lod2_heights.meta.json for failed tile downloads.")
     else:
         logger.info(message)
     return out
 
 
-#: ``validate`` token while the optional LoD2 heights file does not exist.
+#: ``validate`` token while the LoD2 heights file does not exist (the input check refuses a launch
+#: without it, entry C4; the stage itself runs and warns).
 LOD2_HEIGHTS_ABSENT = "lod2_heights:absent"
 
 
@@ -344,10 +352,8 @@ def execute(context) -> gpd.GeoDataFrame:
     )
 
     if missing_zones:
-        print(
-            "[braunschweig.data.buildings] filling {} commune(s) with "
-            "zone centroids".format(len(missing_zones))
-        )
+        logger.info("[braunschweig.data.buildings] filling %d commune(s) with zone centroids: %s",
+                    len(missing_zones), sorted(missing_zones))
         df_missing = df_zones[df_zones["commune_id"].isin(missing_zones)][
             ["commune_id", "iris_id", "geometry"]
         ].copy()
@@ -389,8 +395,9 @@ def validate(context):
 
     The heights decide ``height_m`` of every footprint, which building typing and home_cell
     read, so a re-preprocessed heights file must recompute this stage and everything below it.
-    The file is optional (``execute`` sets ``height_m`` to NaN without it), so a missing file
-    is a legal state with its own marker: adding the file changes the token as well.
+    The input check requires the file (entry C4), but the stage tolerates its absence
+    (``execute`` warns and sets ``height_m`` to NaN), so a missing file has its own marker:
+    adding the file changes the token as well.
     """
     path = _lod2_heights_path(context)
     if not os.path.exists(path):
