@@ -480,7 +480,7 @@ class _ReplacementPool:
         return [offer[1:] for offer in offers]
 
 
-def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed,
+def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed, district_code,
                   node_limit=20000, maxiter=100000):
     """Meet the donor-count and copy limits with few household replacements.
 
@@ -491,7 +491,8 @@ def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed,
 
     The limits guard diversity and are no controls. If the offers or the solver
     limits give no solution, warn with the shortfall and return the given
-    assignment, whose margins are already verified.
+    assignment, whose margins are already verified. ``district_code`` names the
+    home district in the log.
     """
     start = pd.concat([ids, frozen]).value_counts()
     surplus = (start - cap)[start > cap]
@@ -501,8 +502,8 @@ def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed,
 
     def keep(reason):
         logger.warning(
-            "[income_balance] kept the preceding assignment, %d donors short of %d and %d copies above "
-            "the limit of %d: %s", min_new, minimum, surplus.sum(), cap, reason)
+            "[income_balance] %s: kept the preceding assignment, %d donors short of %d and %d copies above "
+            "the limit of %d: %s", district_code, min_new, minimum, surplus.sum(), cap, reason)
         return ids
 
     if not ids.duplicated().any():
@@ -549,8 +550,9 @@ def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed,
                 logger.info("[income_balance] no compensation among the %d nearest of %d offers, trying all: %s",
                             size, len(offers), error)
         chosen += [offers[i] for i in moves]
-    logger.info("[income_balance] diversity: %d replacements for %d missing donors and %d surplus copies, "
-                "%d compensating moves", len(required), min_new, surplus.sum(), len(chosen) - len(required))
+    logger.info("[income_balance] %s diversity: %d replacements for %d missing donors and %d surplus copies, "
+                "%d compensating moves", district_code, len(required), min_new, surplus.sum(),
+                len(chosen) - len(required))
     if gain(chosen).sum(axis=0).any():
         raise ValueError("Donor diversity repair changed district controls or income classes")
     result = ids.copy()

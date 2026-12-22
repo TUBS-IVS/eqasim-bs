@@ -282,6 +282,7 @@ def _fit_distribution(
         minimum=len(guard_counts),
         cap=int(guard_counts.max()),
         seed=seed + 3,
+        district_code=city,
         **limits,
     )
     replaced = int((result != fitted).sum())

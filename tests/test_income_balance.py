@@ -206,7 +206,7 @@ def test_diversity_guard_replaces_repeats_without_losing_margins():
     donors = pd.DataFrame({"grid": [1, 1, 1, 1], "size_h": 2, "y": 1200., "prior": 1.})
     district = pd.DataFrame({"school": [1, 0, 0, 1]})
     ids = pd.Series([0, 0, 1, 1])
-    out = income_selection.spread_copies(ids, ids.iloc[:0], donors, district, minimum=4, cap=1, seed=3)
+    out = income_selection.spread_copies(ids, ids.iloc[:0], donors, district, minimum=4, cap=1, seed=3, district_code="03151")
     assert sorted(out) == [0, 1, 2, 3]
     assert district.loc[out].school.sum() == district.loc[ids].school.sum()
 
@@ -219,7 +219,7 @@ def test_diversity_guard_changes_only_the_households_the_limits_need(missing, ab
     district = pd.DataFrame({"school": np.ones(80, int)})
     ids = pd.Series(np.repeat(np.arange(20), np.r_[100, np.arange(5, 100, 5)]))
     out = income_selection.spread_copies(
-        ids, ids.iloc[:0], donors, district, minimum=20 + missing, cap=100 - above, seed=3)
+        ids, ids.iloc[:0], donors, district, minimum=20 + missing, cap=100 - above, seed=3, district_code="03151")
     changed = out != ids
     assert changed.sum() == max(missing, above)
     # The most copied donor gives way to the heaviest free donors.
@@ -237,7 +237,7 @@ def test_diversity_guard_uses_every_free_donor_with_equal_margins(free_weight):
     district = pd.DataFrame({"school": np.ones(400, int)})
     ids = pd.Series(np.repeat(np.arange(200), 2))
     out = income_selection.spread_copies(
-        ids, ids.iloc[:0], donors, district, minimum=250, cap=3, seed=3)
+        ids, ids.iloc[:0], donors, district, minimum=250, cap=3, seed=3, district_code="03151")
     assert out.nunique() == 250
     assert (out != ids).sum() == 50
 
@@ -251,7 +251,8 @@ def test_diversity_shortfall_keeps_the_verified_assignment(cause, monkeypatch, c
     ids = pd.Series([0, 0, 0, 1, 1])
 
     def spread():
-        return income_selection.spread_copies(ids, ids.iloc[:0], donors, district, minimum=2, cap=2, seed=3)
+        return income_selection.spread_copies(
+            ids, ids.iloc[:0], donors, district, minimum=2, cap=2, seed=3, district_code="03157")
 
     assert sorted(spread()) == [0, 0, 1, 2, 3]
     if cause == "solver limit":
@@ -260,7 +261,8 @@ def test_diversity_shortfall_keeps_the_verified_assignment(cause, monkeypatch, c
     else:
         district.loc[3, "school"] = 0
     pd.testing.assert_series_equal(spread(), ids)
-    assert any("1 copies above the limit of 2" in r.message for r in caplog.records if r.levelname == "WARNING")
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert any("03157" in message and "1 copies above the limit of 2" in message for message in warnings)
 
 
 def _survey_inputs(tmp_path, srv_low_count=150, *, code="03151", low_incomes=None, shift=0.0, target=None):
