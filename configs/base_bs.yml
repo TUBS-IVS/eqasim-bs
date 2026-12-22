@@ -616,7 +616,7 @@ config:
   braunschweig.population.popsim.merge_home_stages: true
   braunschweig.population.popsim.home_stage_max_gap_minutes: 10
   # A leg home that still starts at home lacks its way out: insert it with the same length and mode,
-  # purpose and clock times "no answer" (filled by time_imputation_mode keep_readable).
+  # purpose and clock times "no answer" (filled by time_imputation_mode keep_readable; whole_chain is refused).
   braunschweig.population.popsim.insert_missing_outbound_legs: true
   # Dwell before the synthesised return-home trip: "empirical" draws it (seeded) from
   # the observed duration distribution of the same purpose x arrival band in the

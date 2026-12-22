@@ -1346,17 +1346,25 @@ def test_the_derived_class_follows_the_runs_imputation_mode(mode, expected):
 def test_the_script_records_the_imputation_mode_and_refuses_an_unknown_one(tmp_path, cli_inputs):
     """The evaluation resolves the stage-A mode like its other settings (--set over the yml over the stage
     default), writes it into summary.md, and raises on a value the stage does not know and on a pair the stages
-    refuse: whole_chain with the default day placement next_day_flag (ADR-0220); whole_chain with clock_order runs."""
+    refuse: whole_chain with the default day placement next_day_flag (ADR-0220) or with inserted ways out (ADR-0279,
+    on in the default yml); whole_chain with clock_order and without them runs."""
     common, stages, work_dirs = cli_inputs
+    no_insertion = ["--set", "braunschweig.population.popsim.insert_missing_outbound_legs=false"]
     key = "braunschweig.population.popsim.time_imputation_mode"
     placement = "braunschweig.population.popsim.mid_day_placement"
-    with pytest.raises(ValueError, match="whole_chain"):
-        script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=whole_chain"])
+    with pytest.raises(ValueError, match="clock_order"):
+        script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=whole_chain",
+                                                              *no_insertion])
+    with pytest.raises(ValueError, match="insert_missing_outbound_legs"):
+        script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=whole_chain",
+                                                              "--set", f"{placement}=clock_order"])
     assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set",
                                                                   f"{key}=whole_chain", "--set",
-                                                                  f"{placement}=clock_order"]) == 0
-    assert "time_imputation_mode (class derivation): whole_chain" in (tmp_path / "out" / "summary.md").read_text(
-        encoding="utf-8")
+                                                                  f"{placement}=clock_order", *no_insertion]) == 0
+    summary = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    assert "time_imputation_mode (class derivation): whole_chain" in summary
+    repairs = next(line for line in summary.splitlines() if "MiD leg repairs (class derivation)" in line)
+    assert "merge_home_stages=True" in repairs and "insert_missing_outbound_legs" not in repairs
     with pytest.raises(ValueError, match="time_imputation_mode"):
         script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=sometimes"])
 

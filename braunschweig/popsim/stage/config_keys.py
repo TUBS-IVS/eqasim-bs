@@ -752,21 +752,33 @@ _MID_LEG_REPAIR_BOUNDS = {
 }
 
 
+def _boolean_switch(key: str, value) -> bool:
+    """``value`` as a boolean (unset is off); text raises, because ``"off"`` and ``"false"`` would count as on."""
+    if isinstance(value, str):
+        raise ValueError(f"{key} must be true or false, got the text {value!r}")
+    return bool(value)
+
+
+def require_kept_times_for_inserted_legs(insert_missing_outbound_legs: bool, time_imputation_mode: str) -> None:
+    """Refuse inserted ways out with ``whole_chain``: an inserted leg has no clock times, and that mode redraws
+    every reported time of a diary with an unanswered one."""
+    if insert_missing_outbound_legs and time_imputation_mode == "whole_chain":
+        raise ValueError(f"{KEY_INSERT_MISSING_OUTBOUND_LEGS} needs {KEY_TIME_IMPUTATION_MODE}: keep_readable, got "
+                         f"{time_imputation_mode!r}, which redraws the reported times of every diary with an "
+                         "unanswered one; set the switch to false for this run.")
+
+
 def configure_mid_leg_repairs(context, *, source: str = "mid") -> None:
     """Declare the MiD leg repairs in a stage's ``configure``; refuse them for another donor source."""
-    active = sorted(key for key in MID_LEG_REPAIR_SWITCHES if context.config(key, False))
+    active = sorted(key for key in MID_LEG_REPAIR_SWITCHES if _boolean_switch(key, context.config(key, False)))
     for bound, default, _limit in _MID_LEG_REPAIR_BOUNDS.values():
         context.config(bound, default)
     if source != "mid" and active:
         raise ValueError(f"{active} repair the MiD Wege table and cannot apply to the donor source {source!r}; "
                          "set them to false for this run.")
     if KEY_INSERT_MISSING_OUTBOUND_LEGS in active:
-        # An inserted leg has no clock times; whole_chain would redraw every reported time of such a diary.
-        mode = context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
-        if mode == "whole_chain":
-            raise ValueError(f"{KEY_INSERT_MISSING_OUTBOUND_LEGS} needs {KEY_TIME_IMPUTATION_MODE}: keep_readable, got "
-                             f"{mode!r}, which redraws the reported times of every diary with an unanswered one; "
-                             "set the switch to false for this run.")
+        require_kept_times_for_inserted_legs(
+            True, context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE))
 
 
 #: Written into ``context.path()`` of every stage that loads the repaired table: the counts of each rule.
@@ -780,7 +792,7 @@ def mid_leg_repair_options(context, *, write_report: bool = True) -> dict:
     """
     options = {}
     for key in MID_LEG_REPAIR_SWITCHES:
-        if not context.config(key):
+        if not _boolean_switch(key, context.config(key)):
             continue
         options[key.rsplit(".", 1)[-1]] = True
         if key in _MID_LEG_REPAIR_BOUNDS:

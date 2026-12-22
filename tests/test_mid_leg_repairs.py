@@ -9,6 +9,7 @@ Two defects are pinned here, both on the table every consumer reads (``load_mid_
 """
 import ast
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -58,6 +59,7 @@ def _codes(wege):
     # straight back from home: to the place the way home had started from
     ([4, 8, 9, 8], [4, 8, 4, 8]),
     ([1, 2, 9, 8, 9, 8], [1, 2, 1, 8, 1, 8]),
+    ([4, 9, 9, 8], [4, 9, 4, 8]),
 ])
 def test_return_leg_leads_to_the_origin_of_the_previous_leg(tmp_path, codes, expected):
     wege = _load(tmp_path, [(code, 5.0 + i) for i, code in enumerate(codes)], shuffle=True, **RETURN)
@@ -71,6 +73,10 @@ def test_return_leg_ignores_business_round_records_and_an_unrecorded_start(tmp_p
     assert _codes(_load(tmp_path, [(1, 5.0), (4, 2.0), (2, 9.0, 4, 1), (9, 2.0), (8, 5.0)], **RETURN)) == [1, 4, 2, 1, 8]
     # The day began elsewhere and the diary does not say where: the code stays, nothing is guessed.
     assert _codes(_load(tmp_path, [(4, 5.0), (9, 5.0), (7, 7.0)], so1=2, **RETURN)) == [4, 9, 7]
+    # The same straight after the arrival home that began the day; the arrival after it is the model's home again.
+    assert _codes(_load(tmp_path, [(8, 5.0), (9, 6.0), (8, 7.0)], so1=2, **RETURN)) == [8, 9]
+    # Back to the unrecorded start and from there to the place just left.
+    assert _codes(_load(tmp_path, [(4, 5.0), (9, 5.0), (9, 5.0), (8, 7.0)], so1=2, **RETURN)) == [4, 9, 4, 8]
 
 
 @pytest.mark.parametrize("legs, mode, kept_ids", [
@@ -199,6 +205,27 @@ def test_the_counts_of_every_repair_reach_the_stage_report(tmp_path):
         "paper_legs": 14, "already_home": 2, "untimed_dropped": 0, "copies_dropped": 1}
     assert counts["merge_home_stages"] == {"legs_merged": 2, "ways": 1}
     assert counts["insert_missing_outbound_legs"] == {"missing": 2, "inserted": 1, "left_as_reported": 1}
+
+
+def test_the_switches_refuse_text_for_a_boolean(tmp_path):
+    """``"off"`` and ``"false"`` are truthy: read as given they would switch the repair ON."""
+    for text in ("off", "false"):
+        with pytest.raises(ValueError, match="merge_home_stages"):
+            config_keys.mid_leg_repair_options(_Context(
+                tmp_path, **{**dict.fromkeys((key.rsplit(".", 1)[-1] for key in config_keys.MID_LEG_REPAIR_SWITCHES), False),
+                             "merge_home_stages": text}))
+
+
+def test_the_work_time_class_evaluation_reads_the_switches_of_its_yml_and_overrides():
+    sys.path.append(str(REPO))
+    from scripts.evaluate_work_time_class_runs import _ConfigView, _leg_repairs_of_runs
+    keys = {f"braunschweig.population.popsim.{key}": value for key, value in (
+        ("merge_home_stages", "off"), ("drop_inserted_home_copies", "on"), ("insert_missing_outbound_legs", "false"))}
+    assert _leg_repairs_of_runs(_ConfigView(keys, {})) == {"drop_inserted_home_copies": True}
+    whole_chain = {"braunschweig.population.popsim.insert_missing_outbound_legs": "on",
+                   "braunschweig.population.popsim.time_imputation_mode": "whole_chain"}
+    with pytest.raises(ValueError, match="whole_chain"):
+        _leg_repairs_of_runs(_ConfigView(keys, whole_chain))
 
 
 def test_inserting_ways_out_refuses_the_imputation_that_redraws_reported_times(tmp_path):

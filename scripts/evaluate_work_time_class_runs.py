@@ -330,6 +330,14 @@ def _parse_bool(text: str) -> bool:
     return str(text).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _leg_repairs_of_runs(view: _ConfigView) -> dict:
+    """The MiD leg repairs of the evaluated runs; the yml and ``--set`` give the switches as text."""
+    switches = {key: _parse_bool(view.config(key)) for key in ck.MID_LEG_REPAIR_SWITCHES}
+    ck.require_kept_times_for_inserted_legs(
+        switches[ck.KEY_INSERT_MISSING_OUTBOUND_LEGS], str(view.config(ck.KEY_TIME_IMPUTATION_MODE)))
+    return ck.mid_leg_repair_options(view.with_values(**switches), write_report=False)
+
+
 def _md_table(frame: pd.DataFrame, columns: list) -> str:
     if frame.empty:
         return "(none)\n"
@@ -731,6 +739,7 @@ def main(argv=None) -> int:
         persons = ca.attach_solve_district(persons, crosswalks[name])
         populations[name] = (persons.drop_duplicates(ca.PLACED_HOUSEHOLD_ID).reset_index(drop=True), persons)
 
+    leg_repairs = _leg_repairs_of_runs(config_on)
     wege = None
     if args.mid_wege is not None:
         wege = pd.read_csv(args.mid_wege, sep=detect_csv_separator(args.mid_wege), low_memory=False)
@@ -738,7 +747,7 @@ def main(argv=None) -> int:
         if missing:
             raise ValueError(f"the Wege file lacks required columns {missing}")
         # The diary the two runs read (issue #375); both share this view, like every key below.
-        wege = repair_reported_legs(wege, **ck.mid_leg_repair_options(config_on, write_report=False))
+        wege = repair_reported_legs(wege, **leg_repairs)
     exclude_rbw = _parse_bool(config_on.config(ck.KEY_EXCLUDE_RBW_LEGS))
     drop_leading = _parse_bool(config_on.config(ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG))
     # The stage-A mode of the two runs (stage default, then the yml, then --set, like every key here; both runs
@@ -769,6 +778,7 @@ def main(argv=None) -> int:
         "census (tier3) controls active": census_active,
         "exclude_rbw_legs (class derivation)": exclude_rbw,
         "drop_leading_arrive_home_leg (class derivation)": drop_leading,
+        "MiD leg repairs (class derivation)": ", ".join(f"{key}={value}" for key, value in leg_repairs.items()) or "none",
         "time_imputation_mode (class derivation)": time_imputation_mode,
         "mid_day_placement (class derivation)": mid_day_placement,
         "configured registry controls (run with the control)": ", ".join(names_on),

@@ -55,6 +55,7 @@ RETURN_CODE = 9            # W_ZWECK "Rueckweg vom vorherigen Weg"
 STARTED_ELSEWHERE = 2      # W_SO1: the first leg of the day did not start at home
 START_ASKED_ABROAD = 810   # W_SO1: the person has trips abroad, the start place is in W_SO2
 STARTED_ABROAD = (2, 3)    # W_SO2: near the border / farther abroad
+UNRECORDED_START = -1      # no W_ZWECK code: the place a day began at that was not home
 NOT_FIRST_LEG = 809        # W_SO1 / W_SO2: not asked from the second leg on
 PAPER_MODE = 3             # MODE: PAPI, the only mode with inserted return-home legs
 NO_ANSWER = 99             # W_ZWECK, clock hours and minutes: "keine Angabe"
@@ -139,8 +140,9 @@ def _return_to_previous_origin(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     n_home = n_unknown = 0
     positions, codes, arrivals = [], [], []
     # A per-day stack of the places reached since home: an outbound leg adds its place, a return leg
-    # removes the place it leaves, home empties the stack. ``left_for_home`` is the place the preceding leg
-    # home had started from (None: the preceding leg did not lead home, or had started at home).
+    # removes the place it leaves, home empties the stack. ``left_for_home`` is the place the preceding leg had
+    # started from when it led home or to the unrecorded start, which the model has at home (None: it led
+    # somewhere else, or had started at home; UNRECORDED_START: it had started where the day began, elsewhere).
     places: list = []
     base_known, left_for_home = True, None
     at_unknown_start = False        # the preceding leg led back to the unrecorded start of the day
@@ -152,25 +154,29 @@ def _return_to_previous_origin(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         if code == HOME_CODE:
             if was_at_unknown_start:
                 arrivals.append(position)
-            left_for_home = places[-1] if places else None
+            left_for_home = places[-1] if places else None if base_known else UNRECORDED_START
             places, base_known = [], True
         elif code != RETURN_CODE:
             places.append(code)
         else:
-            if came_home_from is not None:
+            left = None
+            if came_home_from == UNRECORDED_START:
+                base_known = False
+            elif came_home_from is not None:
                 places = [came_home_from]
             elif places:
-                places.pop()
+                left = places.pop()
             if places:
                 positions.append(position)
                 codes.append(places[-1])
             elif base_known or first:
                 # `first`: the day started away and this leg arrives home (trips.leading_arrive_home_leg_index).
                 n_home += 1
+                left_for_home = left if base_known else UNRECORDED_START
                 base_known = True
             else:
                 n_unknown += 1
-                at_unknown_start = True
+                at_unknown_start, left_for_home = True, left
     total = len(positions) + n_home + n_unknown
     log = logger.warning if n_unknown > UNKNOWN_ORIGIN_WARN_SHARE * total else logger.info
     log("[popsim.mid] return legs (W_ZWECK 9): %d; %d (%.1f%%) lead back to a recorded place other than home and "
