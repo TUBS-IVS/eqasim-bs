@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-KEY, ARS = "GITTER_ID_100m", "RegionalSchlussel_ARS"
+KEY, ARS = "GITTER_ID_100m", "RegionalSchl\u00fcssel_ARS"
 KREISE = ("03101", "03102", "03103", "03151", "03153", "03154", "03157", "03158")
 paths = dict(zip(("production", "plain", "denoised"), sys.argv[1:4]))
 names = {k: pq.ParquetFile(p).schema_arrow.names for k, p in paths.items()}
