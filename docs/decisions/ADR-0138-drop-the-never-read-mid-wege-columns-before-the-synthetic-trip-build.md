@@ -137,4 +137,4 @@ Both reviews were done twice on 2026-09-28, by the author and in a separate revi
 
 ## Amendment (2026-12-22, #375)
 
-`W_SO2` (MiD codeplan: start of the first trip for people with trips abroad) was taken off the list, which now has 155 columns: the MiD leg repairs (ADR-0279) read it.
+`W_SO2` (MiD codeplan: start of the first trip for people with trips abroad) was taken off the list, which now has 154 columns: the MiD leg repairs (ADR-0279) read it. (`pkw_fmf` had left the list before; `drop_unused_mid_wege_columns` still drops it, separately.)
