@@ -35,11 +35,10 @@ storage:
     context.stage("braunschweig.synthesis.commute_day.home_office_donors_stage"), never from a
     path.
 verification:
-  verifier_entry: null
+  verifier_entry: H3b
   notes: |
-    Not listed in scripts/verify_braunschweig_inputs.py: there is no separate file for a
-    contributor to obtain or verify -- its only prerequisite is the raw MiD 2023 B1 delivery
-    (mid2023_b1), which the verifier already checks under the popsim_mid donor path.
+    No file of its own: the verifier entry is the MiD Personen entry (H3b), whose columns include
+    what the home-office-day donor builder reads; the Wege and Haushalte files are H3c and H3a.
 requirements:
   synthesis: required
   matsim: not_needed

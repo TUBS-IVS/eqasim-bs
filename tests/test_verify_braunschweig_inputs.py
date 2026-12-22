@@ -487,6 +487,210 @@ def test_kreis_tables_hold_the_columns_of_their_topic_and_together_all_tier_thre
 
 def test_the_registry_records_point_to_their_first_entry():
     import yaml
-    for record, entry in (("zensus2022_grid_cells", "H1a"), ("cleancensus_kreis_controls", "H2a")):
+    for record, entry in (
+            ("zensus2022_grid_cells", "H1a"), ("cleancensus_kreis_controls", "H2a"), ("mid2023_b1", "H3a"),
+            ("mid2023_home_office_day_donors", "H3b"), ("verbindungen", "H4a"), ("lsn_schools", "H5"),
+            ("lsn_kitas", "H6"), ("hsn_tsn_lookup", "H7"), ("osm_cordon_ring", "H8a"),
+            ("german_wide_freight_v3", "H9a"), ("buildings_with_households", "H10"), ("lsn_universities", "H11"),
+            ("mikrozensus_pendler_modes", "H12a")):
         with open(os.path.join(_REPO_ROOT, "docs", "registry", "data", record + ".yml"), encoding="utf-8") as handle:
             assert yaml.safe_load(handle)["verification"]["verifier_entry"] == entry
+
+
+# --------------------------------------------------------------------------- #
+# H3 to H12: the remaining production datasets
+# --------------------------------------------------------------------------- #
+
+_CSV_ENTRIES = ("H3a", "H3b", "H3c", "H4b", "H4c", "H4d", "H5", "H6", "H7", "H12a", "H12b", "H12c", "H12d")
+
+
+def _write_csv_with(tmp_path, entry, columns, rows=1, sep=","):
+    path = tmp_path / entry.rel_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    columns = list(columns) + [f"x{c}" for c in entry.required_column_suffixes]
+    pd.DataFrame({c: ["1"] * rows for c in columns}).to_csv(path, index=False, sep=sep)
+
+
+def _csv_columns(entry):
+    return _required(entry) or []
+
+
+def test_flags_blocking_and_where_each_remaining_entry_lives():
+    verify = _load_script()
+    flags = {"H3a": "restricted", "H3b": "restricted", "H3c": "restricted", "H8a": "matsim_only",
+             "H8b": "matsim_only", "H9a": "matsim_only", "H9b": "matsim_only"}
+    for name in ("H3a", "H3b", "H3c", "H4a", "H4b", "H4c", "H4d", "H5", "H6", "H7", "H8a", "H8b", "H9a", "H9b",
+                 "H10", "H11", "H12a", "H12b", "H12c", "H12d"):
+        entry = _entry(verify, name)
+        assert entry.restricted == (flags.get(name) == "restricted"), name
+        assert entry.matsim_only == (flags.get(name) == "matsim_only"), name
+        assert entry.optional == (name in ("H10", "H11")), name
+        assert entry.generated == (name in ("H5", "H6", "H7", "H8a", "H8b")), name
+
+
+@pytest.mark.parametrize("name", _CSV_ENTRIES)
+def test_csv_entries_need_the_file_a_row_and_every_required_column(tmp_path, name):
+    verify = _load_script()
+    entry = _entry(verify, name)
+    columns = _csv_columns(entry)
+    assert verify.check(entry, str(tmp_path))["detail"] == "file missing"
+    _write_csv_with(tmp_path, entry, columns, rows=0)
+    assert "no rows" in verify.check(entry, str(tmp_path))["detail"]
+    _write_csv_with(tmp_path, entry, columns)
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    if columns:
+        _write_csv_with(tmp_path, entry, columns[:-1])
+        result = verify.check(entry, str(tmp_path))
+        assert result["status"] == "MISSING" and result["detail"] == f"missing column(s): {columns[-1]}"
+    if entry.required_column_suffixes:
+        path = tmp_path / entry.rel_path
+        pd.DataFrame({c: ["1"] for c in columns}).to_csv(path, index=False)
+        assert "missing column(s): *_verb_zell_id" in verify.check(entry, str(tmp_path))["detail"]
+
+
+def test_margin_csv_accepts_the_semicolon_file_with_an_index_column_and_either_id_prefix(tmp_path):
+    verify = _load_script()
+    entry = _entry(verify, "H4c")
+    path = tmp_path / entry.rel_path
+    path.parent.mkdir(parents=True)
+    path.write_text(";wo_verb_zell_id;SvB_aGeB\n1;vg250-1;12\n", encoding="utf-8")
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    path.write_text(";ao_verb_zell_id;SvB_aGeB\n1;vg250-1;*\n", encoding="utf-8")
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+
+
+def test_shapefile_zip_must_be_a_zip_holding_the_layer_file(tmp_path):
+    import zipfile
+    verify = _load_script()
+    entry = _entry(verify, "H4a")
+    path = tmp_path / entry.rel_path
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"not a zip")
+    assert verify.check(entry, str(tmp_path))["detail"].startswith("unreadable zip")
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("other.shp", b"x")
+    assert verify.check(entry, str(tmp_path))["detail"] == "missing in the zip: verbindungen-verkehrszellen.shp"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("verbindungen-verkehrszellen.shp", b"x")
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    path.write_bytes(b"")
+    assert verify.check(entry, str(tmp_path))["detail"] == "file empty"
+
+
+def test_cordon_osm_folder_needs_one_non_empty_file_of_the_kind_the_reader_globs(tmp_path):
+    verify = _load_script()
+    entry = _entry(verify, "H8b")
+    folder = tmp_path / entry.rel_path
+    assert verify.check(entry, str(tmp_path))["detail"] == "directory missing"
+    folder.mkdir(parents=True)
+    (folder / ".clip_signature").write_text("{}")
+    assert verify.check(entry, str(tmp_path))["detail"] == "directory empty"
+    (folder / "ring.osm.pbf").write_bytes(b"")
+    (folder / "notes.txt").write_text("x")
+    assert verify.check(entry, str(tmp_path))["status"] == "MISSING"
+    # the reader (data.osm.cleaned.get_input_files) takes any name: not only the one the clip script writes
+    (folder / "any-name.osm.pbf").write_bytes(b"x")
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    assert _entry(verify, "H8a").rel_path == "osm/germany-latest.zgb_ring.osm.pbf"
+
+
+def test_freight_files_and_optional_files_need_content(tmp_path):
+    import gzip
+    verify = _load_script()
+    for name in ("H9a", "H9b"):
+        entry = _entry(verify, name)
+        path = tmp_path / entry.rel_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"plain text")
+        assert verify.check(entry, str(tmp_path))["detail"] == "unreadable gzip: bad magic bytes"
+        path.write_bytes(gzip.compress(b"<plans/>"))
+        assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    for name in ("H10", "H11"):
+        entry = _entry(verify, name)
+        path = tmp_path / entry.rel_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        assert verify.check(entry, str(tmp_path))["detail"] == "file missing"
+        path.write_bytes(b"")
+        assert verify.check(entry, str(tmp_path))["detail"] == "file empty"
+        path.write_bytes(b"x")
+        assert verify.check(entry, str(tmp_path))["status"] == "OK"
+
+
+def test_paths_of_the_entries_are_those_the_reading_modules_name():
+    from braunschweig.data.freight import german_wide
+    from braunschweig.data.verbindungen import margins, work_od, zones
+    verify = _load_script()
+    assert _entry(verify, "H4a").rel_path == f"verbindungen/{zones.SHAPE_ZIP}"
+    assert _entry(verify, "H4b").rel_path == f"verbindungen/{work_od.QZM_NAME}"
+    assert _entry(verify, "H4c").rel_path == f"verbindungen/{margins.WO_NAME}"
+    assert _entry(verify, "H4d").rel_path == f"verbindungen/{margins.AO_NAME}"
+    assert _entry(verify, "H9a").rel_path == german_wide.DEFAULT_PLANS_PATH
+    assert _entry(verify, "H9b").rel_path == german_wide.DEFAULT_NETWORK_PATH
+    assert _required(_entry(verify, "H4b")) == ["wo_zell_id", "ao_zell_id", "gesamtpendler"]
+
+
+def test_the_mid_flags_are_those_of_the_production_config():
+    """Like the census flags: composed production config, or (for a key it leaves unset) the code default."""
+    from braunschweig.config_compose import compose
+    verify = _load_script()
+    config = compose(os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
+                     os.path.join(_REPO_ROOT, "configs", "overlays", "test_100pct.yml"))["config"]
+    at_default = verify.mid_flags_at_code_default()
+    flags = verify.production_mid_flags()
+    assert at_default and set(at_default) <= set(flags)
+    for key, value in flags.items():
+        if key in at_default:
+            assert key not in config and at_default[key] == value, key
+        else:
+            assert key in config and str(config[key]).strip().lower() == str(value).strip().lower(), key
+
+
+def test_mid_columns_follow_the_production_switches_and_name_the_derived_ones_never():
+    from braunschweig.popsim.mid import donor
+    verify = _load_script()
+    households = set(_required(_entry(verify, "H3a")))
+    persons = set(_required(_entry(verify, "H3b")))
+    wege = set(_required(_entry(verify, "H3c")))
+    assert set(donor.MID_HOUSEHOLD_ATTR_COLS) <= households and {"HP_ALTER_1", "HP_ALTER_6"} <= households
+    assert set(donor.MID_PERSON_ATTR_COLS) <= persons
+    assert {"P_VAUTO", "mobil", "feiertag", "P_STREISE", "P_ARB_ENTF", "P_ARB_VM2_G", "kernwo", "arbwo",
+            "hoff1_diff", "ST_WOTAG"} <= persons
+    assert set(donor.MID_WEGE_REQUIRED_COLS) <= wege
+    assert {"MODE", "W_SO2", "P_TAET", "pkw_fmf", "wegkm", "kernwo", "RegioStaR7", "W_GEW", "W_ZWD"} <= wege
+    # switched off in production, or loaded only when present, or derived after loading: never required
+    assert not {"P_NUTZ_AUTO", "P_FS_PKW", "PROXY_01", "bildung1", "mobil_diff"} & persons
+    derived = {"trip_class", "hh_type5", "pt_ticket_group", "has_ebike", "number_of_bicycles", "source_H_ID"}
+    assert not derived & (households | persons | wege)
+
+
+def test_home_targets_columns_are_those_the_reader_requests(tmp_path, monkeypatch):
+    """``home_targets.read_answers`` names its columns inside the function; H3b lists them, so a change of the
+    reader that the list misses fails here."""
+    from braunschweig.synthesis.commute_day import home_targets
+    verify = _load_script()
+    asked = []
+
+    def record(path, **kwargs):
+        asked.extend(kwargs["usecols"])
+        return pd.DataFrame()
+
+    persons = tmp_path / home_targets.MID_PERSONS_FILE
+    persons.write_text("H_ID;P_ID\n1;1\n", encoding="utf-8")
+    monkeypatch.setattr(pd, "read_csv", record)
+    monkeypatch.setattr(home_targets, "detect_csv_separator", lambda path: ";")
+    home_targets.read_answers(str(tmp_path), True, True)
+    assert set(asked) <= set(_required(_entry(verify, "H3b")))
+
+
+def test_the_committed_mikrozensus_tables_pass_and_load(tmp_path):
+    """H12 has no generator: the files of this checkout must pass the check, and the reader must accept them."""
+    from braunschweig.data.mikrozensus import reference
+    verify = _load_script()
+    data_path = os.path.join(_REPO_ROOT, "eqasim-data", "data")
+    for name in ("H12a", "H12b", "H12c", "H12d"):
+        result = verify.check(_entry(verify, name), data_path)
+        assert result["status"] == "OK", (name, result["detail"])
+    assert reference.load_commute_mode_by_distance(data_path)
+    assert len(reference.load_national_distance(data_path))
+    assert reference.load_bundesland_mode_margins(data_path)
+    assert reference.load_bundesland_distance_margins(data_path)

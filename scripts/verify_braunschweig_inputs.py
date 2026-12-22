@@ -65,6 +65,14 @@ class Input:
     column_source: Optional[Callable[[], Sequence[str]]] = None
     #: Compare the column names of the file after ``braunschweig.popsim.prepared_cells.clean_col_name`` (parquet and CSV).
     clean_names: bool = False
+    #: Suffixes of columns the file must hold, one column per suffix (a CSV or parquet entry): for a file whose id
+    #: column is named differently per delivery (``*_verb_zell_id``).
+    required_column_suffixes: List[str] = field(default_factory=list)
+    #: Members a zip file must hold, resolved lazily like ``column_source``. A present file that is no zip, or lacks
+    #: one of them, is MISSING.
+    zip_members: Optional[Callable[[], Sequence[str]]] = None
+    #: A directory entry (``glob=True``) is OK only if it holds a non-empty file with one of these name endings.
+    file_suffixes: List[str] = field(default_factory=list)
 
 
 #: The request route of the three parking files that rest on sources not cleared for redistribution (data records
@@ -257,6 +265,128 @@ def kreis_table_columns(table: str) -> List[str]:
     columns = [KREIS_KEY_COLUMN, *(c for c in sources if c.startswith(_KREIS_TABLE_PREFIX[table]))]
     if table == "kreis_erwerbsstatus" and flags[ck.KEY_EMPLOYMENT_GRID] == "on":
         columns += [level_column for _sex, level_column in employment_grid._SEX]
+    return list(dict.fromkeys(columns))
+
+
+# --------------------------------------------------------------------------- #
+# Column sources of the raw MiD 2023 delivery (H3a-c)
+#
+# The constants of the readers are imported; a column a reader names only inside a function is listed here with the
+# reader, and tests/test_verify_braunschweig_inputs.py records the reader's request and compares. A column is
+# required only while the production switch that makes a stage read it is on (production_mid_flags()); a column that
+# the loader renames or derives after reading is not a raw column and never required. Columns that the readers load
+# only "when present" (bildung1, bildung2, M_HOFF in the donor stage) are not required, except where a stage reads
+# them by name (home_targets.read_answers).
+# --------------------------------------------------------------------------- #
+
+def production_mid_flags() -> dict:
+    """The switches of the production run (``configs/base_bs.yml`` composed with ``configs/overlays/test_100pct.yml``)
+    that choose which raw MiD columns are read. A key that is unset in that config takes its code default, listed in
+    ``mid_flags_at_code_default()``; tests compare both with the composed config."""
+    add_repo_root_to_path()
+    from braunschweig.popsim.stage import config_keys as ck
+
+    return {
+        ck.KEY_DIARY_PLAN_MATCH: True,
+        ck.KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES: True,
+        ck.KEY_MID_PASSENGER_AVAILABILITY: True,
+        ck.KEY_HOUSEHOLD_DRIVER_PREFERENCE: False,
+        ck.KEY_KEEP_OVERNIGHT_OPEN_ENDS: True,
+        ck.KEY_SECONDARY_MID_WEEKDAY_LEGS_ONLY: True,
+        ck.KEY_SECONDARY_DISTANCE_REGION_FACTORS: True,
+        "secondary_shop_daily_split": True,
+        "commute_day_state_enabled": True,
+        "commute_day_home_habits_enabled": True,
+        "commute_day_prefer_day_profile": True,
+        "braunschweig.regular_locations.enabled": True,
+        "braunschweig.regular_locations.fixed_workplace_source": "mid",
+        "cordon_enabled": True,
+        **{key: True for key in ck.MID_LEG_REPAIR_SWITCHES},
+        # unset in the config: the code default
+        **mid_flags_at_code_default(),
+    }
+
+
+def mid_flags_at_code_default() -> dict:
+    """The switches of ``production_mid_flags`` that the production config leaves unset, with their code default."""
+    add_repo_root_to_path()
+    from braunschweig.popsim.stage import config_keys as ck
+
+    return {ck.KEY_DONOR_MATCH_EDUCATION_ROLE: ck.DEFAULT_DONOR_MATCH_EDUCATION_ROLE}
+
+
+def mid_household_columns() -> List[str]:
+    """Columns of ``MiD2023_Haushalte.csv`` (H3a)."""
+    add_repo_root_to_path()
+    from braunschweig.popsim.mid import donor
+
+    flags = production_mid_flags()
+    columns = list(donor.MID_HOUSEHOLD_ATTR_COLS)
+    if flags["cordon_enabled"]:
+        # data.hts.mid_donor (in-commuter donor of the cordon stages): household income inputs and the member ages
+        from braunschweig.data.hts import mid_donor
+        columns += mid_donor.DONOR_HOUSEHOLD_INCOME_COLUMNS
+    return list(dict.fromkeys(columns))
+
+
+def mid_person_columns() -> List[str]:
+    """Columns of ``MiD2023_Personen.csv`` (H3b)."""
+    add_repo_root_to_path()
+    from braunschweig.popsim.mid import donor
+    from braunschweig.popsim.stage import config_keys as ck
+    from braunschweig.synthesis.commute_day import home_office_donors_stage as donors_stage
+    from braunschweig.synthesis.regular_locations import fixed_workplace
+
+    flags = production_mid_flags()
+    columns = list(donor.MID_PERSON_ATTR_COLS)
+    if flags[ck.KEY_MID_PASSENGER_AVAILABILITY]:
+        columns.append("P_VAUTO")  # donor.load_mid_attributes raises without it
+    if flags[ck.KEY_HOUSEHOLD_DRIVER_PREFERENCE]:
+        columns += ["P_NUTZ_AUTO", "P_FS_PKW"]
+    if flags[ck.KEY_DIARY_PLAN_MATCH]:
+        columns.append("mobil")  # completed_donor: required whenever the diary plan match runs
+        if flags[ck.KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES]:
+            columns.append("feiertag")
+    if flags[ck.KEY_KEEP_OVERNIGHT_OPEN_ENDS]:
+        columns.append("P_STREISE")  # overnight_open_end.load_overnight_answers
+    if flags["commute_day_state_enabled"]:
+        active = {"exclude_no_diary": flags[ck.KEY_DIARY_PLAN_MATCH],
+                  "exclude_holidays": flags[ck.KEY_DIARY_PLAN_MATCH] and flags[ck.KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES]}
+        columns += donors_stage.PERSON_REQUIRED_COLUMNS
+        columns += [c for name, needed in donors_stage.DONOR_FILTER_REQUIRED_COLUMNS if active.get(name) for c in needed]
+        # synthesis.commute_day.home_targets.read_answers names its columns inside the function
+        columns += ["P_ARB_ENTF", "arbwo", "M_HOFF", "P_STARB1", "starb2"]
+        if flags["commute_day_home_habits_enabled"]:
+            columns.append("hoff1_diff")
+        if flags["commute_day_prefer_day_profile"]:
+            columns += ["ST_WOTAG", "P_BKAT"]
+    if flags["braunschweig.regular_locations.enabled"] and \
+            flags["braunschweig.regular_locations.fixed_workplace_source"] == "mid":
+        columns += fixed_workplace.MID_PERSON_COLUMNS
+    return list(dict.fromkeys(columns))
+
+
+def mid_wege_columns() -> List[str]:
+    """Columns of ``MiD2023_Wege.csv`` (H3c)."""
+    add_repo_root_to_path()
+    from braunschweig.popsim import distance_distributions
+    from braunschweig.popsim.mid import donor
+    from braunschweig.popsim.stage import config_keys as ck
+
+    flags = production_mid_flags()
+    columns = list(donor.MID_WEGE_REQUIRED_COLS) + list(distance_distributions.REQUIRED_COLUMNS)
+    if any(flags[key] for key in ck.MID_LEG_REPAIR_SWITCHES):
+        columns += ["MODE", "W_SO2"]  # mid.leg_repairs._require and the repairs' own reads
+    if flags[ck.KEY_DONOR_MATCH_EDUCATION_ROLE]:
+        columns += ["P_TAET", "pkw_fmf"]  # popsim.trips: diary compatibility (education role, private-car driver)
+    if flags["commute_day_state_enabled"]:
+        columns.append("wegkm")  # home_office_donors_stage.WEGE_COLUMNS
+    if flags[ck.KEY_SECONDARY_MID_WEEKDAY_LEGS_ONLY]:
+        columns.append("kernwo")  # popsim.trips._weekday_and_rbw_masks
+    if flags[ck.KEY_SECONDARY_DISTANCE_REGION_FACTORS]:
+        columns.append(distance_distributions.REGION_TYPE_COLUMN)
+    if flags["secondary_shop_daily_split"]:
+        columns.append("W_ZWD")  # secondary_chainsolvers.deciders indexes it for the shop subtype estimate
     return list(dict.fromkeys(columns))
 
 
@@ -1007,7 +1137,154 @@ INPUTS: List[Input] = [
         for letter, table in (("a", "kreis_erwerbsstatus"), ("b", "kreis_schulabschluss"),
                               ("c", "kreis_berufl_abschluss"))
     ],
+    # --- H3-H12: the remaining production datasets, issue #686 ----------------------------------------------
+    *[
+        Input(
+            name=f"H3{letter} MiD 2023 B1 raw delivery {table} (restricted)",
+            rel_path=f"braunschweig/popsim/mid2023_raw/MiD2023_{table}.csv",
+            source="Restricted scientific-use delivery of MiD 2023 (data record mid2023_b1); not redistributed. "
+                   "Obtain it under the usage agreement and copy the file unchanged to this path.",
+            notes="Config keys braunschweig.population.popsim.mid_dir and mid_raw_path. Columns: "
+                  f"{columns.__name__}() in this script (the constants of popsim.mid.donor plus the columns of "
+                  "the production switches).",
+            restricted=True,
+            column_source=columns,
+        )
+        for letter, table, columns in (("a", "Haushalte", mid_household_columns), ("b", "Personen", mid_person_columns),
+                                       ("c", "Wege", mid_wege_columns))
+    ],
+    Input(
+        name="H4a VerBindungen Verkehrszellen shapefile zip",
+        rel_path="verbindungen/Shapefiles_VerBindungen_Zellen.zip",
+        source="https://mobilithek.info (fetch with python scripts/download_verbindungen.py)",
+        notes="Read by braunschweig.data.verbindungen.zones (config key braunschweig.verbindungen_path); the zip "
+              "must hold the layer file that zones.LAYER names.",
+        zip_members=lambda: _verbindungen_zip_members(),
+    ),
+    Input(
+        name="H4b VerBindungen commuter relations between Verkehrszellen",
+        rel_path="verbindungen/QZM-Berufspendler-VerBindungen-Verkehrszellen.csv",
+        source="https://mobilithek.info (fetch with python scripts/download_verbindungen.py)",
+        notes="Read by braunschweig.data.verbindungen.work_od.read_qzm_csv.",
+        required_columns=["wo_zell_id", "ao_zell_id", "gesamtpendler"],
+    ),
+    *[
+        Input(
+            name=f"H4{letter} VerBindungen workers {what} per Verkehrszelle",
+            rel_path=f"verbindungen/SvBaGeB_Statisch_{code}_Verkehrszellen.csv",
+            source="https://mobilithek.info (fetch with python scripts/download_verbindungen.py)",
+            notes="Read by braunschweig.data.verbindungen.margins.read_statisch_csv; the id column is the one "
+                  "column ending in _verb_zell_id (its prefix differs per file).",
+            required_columns=["SvB_aGeB"],
+            required_column_suffixes=["_verb_zell_id"],
+        )
+        for letter, what, code in (("c", "at home", "WO"), ("d", "at the workplace", "AO"))
+    ],
+    # Columns of the extract: the reader build_facilities_frame names them inside the function.
+    Input(
+        name="H5  NDS schools of the ZGB (generated)",
+        rel_path="braunschweig/schools/nds_schools_zgb.csv",
+        source="Run python scripts/extract_nds_schools.py; it writes this file.",
+        notes="Config key nds_schools_path. Read by braunschweig.data.schools.facilities (build_facilities_frame).",
+        generated=True,
+        required_columns=["school_id", "level", "capacity", "ags8", "x", "y"],
+    ),
+    # Columns of the extract: kita_facilities.build_kita_facilities reads lsn_code and plaetze.
+    Input(
+        name="H6  NDS kindergartens of the ZGB (generated)",
+        rel_path="braunschweig/schools/nds_kitas_zgb.csv",
+        source="Run python scripts/extract_nds_kitas.py; it writes this file.",
+        notes="Config key nds_kitas_path. Read by braunschweig.data.schools.kita_facilities.",
+        generated=True,
+        required_columns=["lsn_code", "plaetze"],
+    ),
+    Input(
+        name="H7  KBA HSN/TSN lookup (generated)",
+        rel_path="braunschweig/kba/hsn_tsn_lookup.csv",
+        source="Run python scripts/scrape_hsn_tsn.py; it writes this file.",
+        notes="Read by braunschweig.data.kba.hsn_tsn; columns: hsn_tsn.REQUIRED_COLUMNS.",
+        generated=True,
+        column_source=lambda: _hsn_tsn_columns(),
+    ),
+    Input(
+        name="H8a OSM road ring of the cordon region, config osm_network_path (generated)",
+        rel_path="osm/germany-latest.zgb_ring.osm.pbf",
+        source="Run python scripts/clip_osm_to_cordon_ring.py; it writes this file (and the one of H8b).",
+        notes="Config key osm_network_path. ODbL 1.0 (OpenStreetMap contributors).",
+        generated=True,
+        matsim_only=True,
+    ),
+    Input(
+        name="H8b OSM road ring in the cordon folder, config osm_path (generated)",
+        rel_path="osm/cordon",
+        source="Run python scripts/clip_osm_to_cordon_ring.py --out osm/cordon/germany-latest.zgb_ring.osm.pbf.",
+        notes="Config key osm_path. data.osm.cleaned.get_input_files reads every *.osm.pbf and *.osm.xml of the "
+              "folder, so one non-empty file of that kind suffices. ODbL 1.0 (OpenStreetMap contributors).",
+        generated=True,
+        matsim_only=True,
+        glob=True,
+        file_suffixes=[".osm.pbf", ".osm.xml"],
+    ),
+    *[
+        Input(
+            name=f"H9{letter} german-wide-freight v3 {what}",
+            rel_path=f"braunschweig/freight/german-wide-freight-v3/{file}",
+            source="https://svn.vsp.tu-berlin.de/repos/public-svn/matsim/scenarios/countries/de/german-wide-freight/v3/ "
+                   "(fetch with python scripts/download_german_wide_freight.py)",
+            notes=f"Config key {key}; read by braunschweig.data.freight.german_wide. Several hundred MB.",
+            matsim_only=True,
+        )
+        for letter, what, file, key in (
+            ("a", "plans", "german_freight.100pct.plans.xml.gz", "freight_plans_path"),
+            ("b", "network", "germany-europe-network.xml.gz", "freight_network_path"))
+    ],
+    Input(
+        name="H10 Buildings with households of the ZGB (optional)",
+        rel_path="braunschweig/popsim/buildings/buildings_with_households_zgb.parquet",
+        source="Written by the popsim handoff (braunschweig.popsim.handoff); see the data record "
+               "buildings_with_households.",
+        notes="No stage reads this file; it is a hand-off product only.",
+        optional=True,
+    ),
+    Input(
+        name="H11 NDS universities and colleges (optional)",
+        rel_path="braunschweig/schools/nds_hochschulen.csv",
+        source="Run python scripts/seed_nds_hochschulen.py; it writes this file.",
+        notes="Read only with braunschweig.students.flows_enabled false (the production config sets it true).",
+        optional=True,
+    ),
+    # Committed tables, read by braunschweig.data.mikrozensus.reference; columns as that module names them.
+    *[
+        Input(
+            name=f"H12{letter} Mikrozensus/MiD commuter reference {file}",
+            rel_path=f"braunschweig/mikrozensus/{file}",
+            source="Committed with the repository (docs/registry/data/mikrozensus_pendler_modes.yml); "
+                   "nothing to download.",
+            notes="Read by braunschweig.data.mikrozensus.reference for the in-commuter mode reference.",
+            required_columns=columns,
+        )
+        for letter, file, columns in (
+            ("a", "mid2023_commute_mode_by_distance_de.csv", ["distance_band", "mode", "probability"]),
+            ("b", "mid2023_commute_distance_de.csv", ["distance_band", "share"]),
+            ("c", "mid_mode_margin_by_bundesland.csv", ["bundesland", "mode", "share"]),
+            ("d", "mid_distance_margin_by_bundesland.csv", ["bundesland", "coarse_band", "share"]))
+    ],
 ]
+
+
+def _verbindungen_zip_members() -> List[str]:
+    """The layer file ``data.verbindungen.zones`` reads from the shapefile zip."""
+    add_repo_root_to_path()
+    from braunschweig.data.verbindungen import zones
+
+    return [f"{zones.LAYER}.shp"]
+
+
+def _hsn_tsn_columns() -> List[str]:
+    add_repo_root_to_path()
+    from braunschweig.data.kba import hsn_tsn
+
+    return list(hsn_tsn.REQUIRED_COLUMNS)
 
 
 def _check_glob(inp: Input, full: str) -> dict:
@@ -1025,6 +1302,14 @@ def _check_glob(inp: Input, full: str) -> dict:
     entries = [f for f in os.listdir(full) if not f.startswith(".")]
     if not entries:
         return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": "directory empty"}
+    if inp.file_suffixes:
+        usable = [f for f in entries if f.endswith(tuple(inp.file_suffixes))
+                  and os.path.isfile(os.path.join(full, f)) and os.path.getsize(os.path.join(full, f)) > 0]
+        if not usable:
+            return {"input": inp, "status": "MISSING", "size_mb": 0.0,
+                    "detail": "no non-empty file ending in " + " or ".join(inp.file_suffixes)}
+        size_mb = sum(os.path.getsize(os.path.join(full, f)) for f in usable) / 1e6
+        return {"input": inp, "status": "OK", "size_mb": size_mb, "detail": f"{len(usable)} file(s)"}
     size_mb = sum(
         os.path.getsize(os.path.join(full, f))
         for f in entries
@@ -1054,6 +1339,8 @@ def _column_problem(names: Sequence[str], inp: Input) -> str:
         names = [clean_col_name(n) for n in names]
     present = set(names)
     absent = [column for column in required if column not in present]
+    absent += [f"*{suffix}" for suffix in inp.required_column_suffixes
+               if not any(name.endswith(suffix) for name in names)]
     return "missing column(s): " + ", ".join(absent) if absent else ""
 
 
@@ -1094,6 +1381,19 @@ def _csv_problem(path: str, inp: Input) -> str:
         return f"unreadable csv: {str(error).splitlines()[0] if str(error) else type(error).__name__}"
 
 
+def _zip_problem(path: str, inp: Input) -> str:
+    """"unreadable zip" or the members of ``inp.zip_members`` that the archive lacks, "" when it holds them all."""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(path) as archive:
+            present = set(archive.namelist())
+    except (OSError, zipfile.BadZipFile) as error:
+        return f"unreadable zip: {str(error).splitlines()[0] if str(error) else type(error).__name__}"
+    absent = [member for member in inp.zip_members() if member not in present]
+    return "missing in the zip: " + ", ".join(absent) if absent else ""
+
+
 def _file_problem(path: str, inp: Input) -> str:
     """Zero bytes, a bad gzip header, then the column/row check of a parquet or CSV; "" when the file is usable."""
     if os.path.getsize(path) == 0:
@@ -1102,9 +1402,11 @@ def _file_problem(path: str, inp: Input) -> str:
         with open(path, "rb") as handle:
             if handle.read(2) != b"\x1f\x8b":
                 return "unreadable gzip: bad magic bytes"
-    if not (inp.required_columns or inp.column_source):
-        return ""
     try:
+        if inp.zip_members:
+            return _zip_problem(path, inp)
+        if not (inp.required_columns or inp.column_source or inp.required_column_suffixes):
+            return ""
         if path.endswith((".csv", ".csv.gz")):
             return _csv_problem(path, inp)
         return _parquet_problem(path, inp)

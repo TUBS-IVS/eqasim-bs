@@ -19,7 +19,7 @@ storage:
   committed: false
   local_only: true
 verification:
-  verifier_entry: null
+  verifier_entry: H11
 requirements:
   synthesis: optional
   matsim: not_needed
