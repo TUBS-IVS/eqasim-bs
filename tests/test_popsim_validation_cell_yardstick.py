@@ -14,7 +14,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from braunschweig.analysis.population_validation.population_source import PopulationFrames
 from braunschweig.analysis.popsim_validation import cell_yardstick as Y
+from braunschweig.analysis.popsim_validation import run_popsim_control_validation as RV
 
 AGE = Y.PUBLISHED_AGE_COLUMN
 SIZE = Y.PUBLISHED_SIZE_COLUMN
@@ -81,6 +83,22 @@ def test_rows_city_outside_and_validity():
     assert table.loc["outside", "cells"] == 1
     # Modelled mean age (age + 0.5) equals the published one in every valid cell.
     assert table.loc["all", "m1_years"] == pytest.approx(0.0)
+
+
+def test_age_error_that_the_offset_cannot_remove():
+    # Modelled mean ages: c1 (10 + 30) / 2 + 0.5 = 20.5, c2 (40 + 58) / 2 + 0.5 = 49.5.
+    # Published - modelled: c1 23.5 - 20.5 = +3, c2 48.5 - 49.5 = -1. Weights: residents 36 and 12.
+    # One offset for both cells: (36 * 3 - 12 * 1) / 48 = 2, which leaves |3 - 2| = 1 and |-1 - 2| = 3.
+    # M1 = (36 * 1 + 12 * 3) / 48 = 1.5. Only c2 has at most 10 households: M1-klein = 3.
+    # Wrong variants give: no offset 2.5, an offset per cell 0, equal weights (also the modelled
+    # persons, 2 and 2) 2, the published households (12 and 6) 16/9.
+    persons = pd.DataFrame({"cell": ["c1", "c1", "c2", "c2"], "household_id": ["a", "a", "b", "b"],
+                            "age": [10, 30, 40, 58]})
+    cells = _cells(["c1", "c2"], ["031010000000"] * 2, age=[23.5, 48.5], size=[3.0, 2.0],
+                   pop=[36.0, 12.0], hh=[12.0, 6.0])
+    row = Y.cell_yardstick(persons, cells).set_index("row").loc["all"]
+    assert row["m1_years"] == pytest.approx(1.5)
+    assert row["m1_small_years"] == pytest.approx(3.0)
 
 
 def test_cell_with_many_people_outside_private_households_is_not_valid():
@@ -200,3 +218,31 @@ def test_write_cell_yardstick_end_to_end_from_a_parquet(tmp_path):
     assert table.loc["all", "m1_years"] == pytest.approx(0.0)    # (30.5 + 29.5) / 2 = 30 vs 30.5
     assert "Cell yardstick" in section and "03101" in section
     assert "not available" not in section
+
+
+@pytest.mark.parametrize("cell_file_exists", [True, False])
+def test_validation_summary_contains_the_yardstick(tmp_path, monkeypatch, cell_file_exists):
+    # The control evaluation is stubbed to "no targets"; only the way into summary.md is tested.
+    homes = gpd.GeoDataFrame({"household_id": [101]}, geometry=[Point(4356050, 3234050)], crs="EPSG:3035")
+    frames = PopulationFrames(
+        persons=pd.DataFrame({"household_id": [101, 101], "age": [30, 29]}),
+        households=pd.DataFrame({"household_id": [101]}), homes=homes, vehicles=None,
+        source_kind="run_output", source_path=str(tmp_path), prefix="test_")
+    monkeypatch.setattr(RV.PS, "load_population", lambda **kwargs: frames)
+    monkeypatch.setattr(RV.spatial, "load_kreise", lambda crs: None)
+    monkeypatch.setattr(RV.spatial, "assign_geographies",
+                        lambda homes, kreise: homes.assign(ars5="03101", commune_id="03101000"))
+    monkeypatch.setattr(RV.CV, "evaluate_all", lambda *args: pd.DataFrame())
+    monkeypatch.setattr(RV, "DATA_PATH", str(tmp_path))
+    if cell_file_exists:
+        parquet = tmp_path / RV.C._PARQUET_SUBPATH
+        parquet.parent.mkdir(parents=True)
+        _cells(["CRS3035RES100mN3234000E4356000"], ["031010000000"], age=[30.5], size=[2.0],
+               pop=[2.0], hh=[1.0]).to_parquet(parquet)
+
+    RV.run(RV._parse_args(["--run-output-dir", str(tmp_path), "--analysis-out", str(tmp_path / "out")]))
+
+    summary = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    assert summary.count("## Cell yardstick") == 1
+    assert ("not available" in summary) != cell_file_exists
+    assert ("m1_years" in summary) == cell_file_exists

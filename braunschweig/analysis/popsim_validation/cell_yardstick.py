@@ -25,7 +25,7 @@ repository, section 2 "M1", "M1-klein", "M2" and the slope of section 2.1):
 Cells of a household: the finished population is judged at its HOME LOCATION. Each household's
 home point is transformed to EPSG:3035 and floored to the 100 m grid (``cell_of_homes``), so the
 cell is the one the household stands in after all later relocation steps, which can differ from
-the cell PopulationSim gave it (about 0.5 % of the households in a real run). Region: the rows
+the cell PopulationSim gave it. Region: the rows
 cover the Kreise (first five ARS digits) that contain at least one matched home cell, not the
 whole census file. M1, M2 and the slope use valid cells only; the two size measures use ALL cells
 of the region (a cell with published but no modelled households counts) and the six sizes.

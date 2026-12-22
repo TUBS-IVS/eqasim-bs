@@ -204,6 +204,7 @@ def run(ns) -> dict:
         fam.to_string(index=False) if not fam.empty else "_no targets_", "",
         "## Interpretation", "",
         _interpretation_markdown(quality), "",
+        yardstick_section, "",
     ]
     (out / "summary.md").write_text("\n".join(md), encoding="utf-8")
     LOGGER.info("Wrote popsim control-fit validation to %s", out)
