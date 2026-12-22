@@ -19,6 +19,11 @@ Two modes over the same ``INPUTS`` catalog:
     cannot be asked on a runner that has no data, but "did a portal move or rename
     our source" can. See ``docs/codebase/notes/ci-data-availability-checks.md``.
 
+What OK means for an entry: the file exists and is not zero bytes (a glob entry's required_files likewise), a
+``.gz`` file starts with the gzip magic bytes, and where columns are required (``required_columns`` plus
+``column_source()``) the parquet footer or the CSV header holds them and the file has at least one row. A column
+source that fails (any import or attribute error) makes the entry MISSING with the reason, never OK.
+
 Always update this file *and* the data record (``docs/registry/data/``) together when
 adding or replacing pipeline inputs.
 """
@@ -27,7 +32,7 @@ import argparse
 import os
 import sys
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Callable, List, Optional, Sequence
 
 
 @dataclass
@@ -55,6 +60,11 @@ class Input:
     #: a stage only warns about; such a file is MISSING, and the detail names the absent column(s).
     #: A file without any row is MISSING too.
     required_columns: List[str] = field(default_factory=list)
+    #: Extra required columns, resolved lazily when the entry is checked (so a stage module is imported only then).
+    #: Checked together with ``required_columns``; if it raises, the entry is MISSING with the reason.
+    column_source: Optional[Callable[[], Sequence[str]]] = None
+    #: Compare the column names of the file after ``braunschweig.popsim.prepared_cells.clean_col_name`` (parquet and CSV).
+    clean_names: bool = False
 
 
 #: The request route of the three parking files that rest on sources not cleared for redistribution (data records
@@ -781,6 +791,9 @@ def _check_glob(inp: Input, full: str) -> dict:
         missing = [f for f in inp.required_files if not os.path.isfile(os.path.join(full, f))]
         if missing:
             return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": "missing: " + ", ".join(missing)}
+        empty = [f for f in inp.required_files if os.path.getsize(os.path.join(full, f)) == 0]
+        if empty:
+            return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": "file empty: " + ", ".join(empty)}
         size_mb = sum(os.path.getsize(os.path.join(full, f)) for f in inp.required_files) / 1e6
         return {"input": inp, "status": "OK", "size_mb": size_mb, "detail": f"{len(inp.required_files)} file(s)"}
     entries = [f for f in os.listdir(full) if not f.startswith(".")]
@@ -794,7 +807,31 @@ def _check_glob(inp: Input, full: str) -> dict:
     return {"input": inp, "status": "OK", "size_mb": size_mb, "detail": f"{len(entries)} file(s)"}
 
 
-def _parquet_problem(path: str, required_columns: List[str]) -> str:
+def add_repo_root_to_path() -> str:
+    """Put the repository root on ``sys.path`` (idempotent) and return it.
+
+    For column sources that import ``braunschweig...`` when this script is run as a file, where only ``scripts/``
+    is on the path.
+    """
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    return root
+
+
+def _column_problem(names: Sequence[str], inp: Input) -> str:
+    """"missing column(s): ..." when a required column is absent from ``names``, else "". Raises if the source does."""
+    required = list(inp.required_columns) + (list(inp.column_source()) if inp.column_source else [])
+    if inp.clean_names:
+        add_repo_root_to_path()
+        from braunschweig.popsim.prepared_cells import clean_col_name
+        names = [clean_col_name(n) for n in names]
+    present = set(names)
+    absent = [column for column in required if column not in present]
+    return "missing column(s): " + ", ".join(absent) if absent else ""
+
+
+def _parquet_problem(path: str, inp: Input) -> str:
     """Why a parquet cannot serve its stage (unreadable, columns absent, or no rows), or "" when it can.
 
     Reads the footer only. pyarrow is imported here because the CI job of ``--check-urls`` does not install it.
@@ -803,13 +840,50 @@ def _parquet_problem(path: str, required_columns: List[str]) -> str:
 
     try:
         metadata = pq.read_metadata(path)
-        names = set(metadata.schema.to_arrow_schema().names)
+        names = list(metadata.schema.to_arrow_schema().names)
     except (OSError, ValueError) as error:  # pyarrow's ArrowInvalid is a ValueError
         return f"unreadable parquet: {str(error).splitlines()[0]}"
-    absent = [column for column in required_columns if column not in names]
-    if absent:
-        return "missing column(s): " + ", ".join(absent)
-    return "" if metadata.num_rows else "no rows"
+    return _column_problem(names, inp) or ("" if metadata.num_rows else "no rows")
+
+
+def _csv_problem(path: str, inp: Input) -> str:
+    """Header and one data row of a CSV (``,`` or ``;`` from the header line; ``#`` comment lines skipped)."""
+    import gzip
+
+    opener = gzip.open if path.endswith(".gz") else open
+    try:
+        with opener(path, "rt", encoding="utf-8-sig", newline="") as handle:
+            lines = (line.rstrip("\r\n") for line in handle)
+            lines = (line for line in lines if line.strip() and not line.startswith("#"))
+            header = next(lines, None)
+            if header is None:
+                return "no rows"
+            delimiter = ";" if header.count(";") > header.count(",") else ","
+            names = [n.strip().strip('"') for n in header.split(delimiter)]
+            problem = _column_problem(names, inp)
+            if problem:
+                return problem
+            return "" if next(lines, None) is not None else "no rows"
+    except (OSError, ValueError, EOFError) as error:  # UnicodeDecodeError and gzip.BadGzipFile are covered
+        return f"unreadable csv: {str(error).splitlines()[0] if str(error) else type(error).__name__}"
+
+
+def _file_problem(path: str, inp: Input) -> str:
+    """Zero bytes, a bad gzip header, then the column/row check of a parquet or CSV; "" when the file is usable."""
+    if os.path.getsize(path) == 0:
+        return "file empty"
+    if path.endswith(".gz"):
+        with open(path, "rb") as handle:
+            if handle.read(2) != b"\x1f\x8b":
+                return "unreadable gzip: bad magic bytes"
+    if not (inp.required_columns or inp.column_source):
+        return ""
+    try:
+        if path.endswith((".csv", ".csv.gz")):
+            return _csv_problem(path, inp)
+        return _parquet_problem(path, inp)
+    except Exception as error:  # a failing column source must never read as OK
+        return f"column check failed: {type(error).__name__}: {error}"
 
 
 def check(inp: Input, data_path: str) -> dict:
@@ -824,7 +898,7 @@ def check(inp: Input, data_path: str) -> dict:
             if absent:
                 return {"input": inp, "status": "MISSING", "size_mb": 0.0,
                         "detail": "missing beside the file: " + ", ".join(absent)}
-            problem = _parquet_problem(p, inp.required_columns) if inp.required_columns else ""
+            problem = _file_problem(p, inp)
             if problem:
                 return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": problem}
             detail = "" if rp == inp.rel_path else f"(as {os.path.basename(rp)})"

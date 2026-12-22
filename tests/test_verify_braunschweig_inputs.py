@@ -201,3 +201,95 @@ def test_an_unreadable_parquet_is_missing_with_a_reason(tmp_path):
     path.write_bytes(b"PAR1 truncated")
     result = verify.check(entry, str(tmp_path))
     assert result["status"] == "MISSING" and "unreadable" in result["detail"]
+
+
+def _csv_entry(verify, name="data.csv", **kwargs):
+    return verify.Input(name="X", rel_path=name, source="prose", **kwargs)
+
+
+def _check_bytes(verify, tmp_path, content, **kwargs):
+    entry = _csv_entry(verify, **kwargs)
+    (tmp_path / entry.rel_path).write_bytes(content)
+    return verify.check(entry, str(tmp_path))
+
+
+@pytest.mark.parametrize("content", [
+    b"a,b\n1,2\n",
+    b"a;b\n1;2\n",
+    b"\xef\xbb\xbfa;b\n1;2\n",
+    b"# comment\n# another\na,b\n1,2\n",
+])
+def test_csv_with_either_delimiter_bom_and_comments_is_ok(tmp_path, content):
+    verify = _load_script()
+    assert _check_bytes(verify, tmp_path, content, required_columns=["a", "b"])["status"] == "OK"
+
+
+@pytest.mark.parametrize("content,fragment", [
+    (b"a;c\n1;2\n", "missing column(s): b"),
+    (b"a;b\n", "no rows"),
+    (b"", "file empty"),
+    (b"\xff\xfe\x00\x80broken\n1\n", "unreadable"),
+])
+def test_csv_problems_are_missing_with_a_reason(tmp_path, content, fragment):
+    verify = _load_script()
+    result = _check_bytes(verify, tmp_path, content, required_columns=["a", "b"])
+    assert result["status"] == "MISSING" and fragment in result["detail"]
+
+
+def test_zero_byte_file_is_missing_for_any_entry_and_for_glob_required_files(tmp_path):
+    verify = _load_script()
+    plain = verify.Input(name="X", rel_path="x.bin", source="prose")
+    (tmp_path / "x.bin").write_bytes(b"")
+    assert verify.check(plain, str(tmp_path)) == {
+        **verify.check(plain, str(tmp_path)), "status": "MISSING", "detail": "file empty"}
+    folder = verify.Input(name="Y", rel_path="d", source="prose", glob=True, required_files=["f.txt"])
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "f.txt").write_bytes(b"")
+    result = verify.check(folder, str(tmp_path))
+    assert result["status"] == "MISSING" and "empty" in result["detail"] and "f.txt" in result["detail"]
+
+
+def test_gz_without_gzip_magic_is_missing_and_real_gz_is_ok(tmp_path):
+    import gzip
+    verify = _load_script()
+    entry = _csv_entry(verify, "data.csv.gz", required_columns=["a"])
+    (tmp_path / "data.csv.gz").write_bytes(b"a\n1\n")
+    assert verify.check(entry, str(tmp_path))["status"] == "MISSING"
+    (tmp_path / "data.csv.gz").write_bytes(gzip.compress(b"a;b\n1;2\n"))
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    other = verify.Input(name="Z", rel_path="o.xml.gz", source="prose")
+    (tmp_path / "o.xml.gz").write_bytes(b"<xml/>")
+    assert verify.check(other, str(tmp_path))["status"] == "MISSING"
+
+
+def test_column_source_adds_columns_and_a_failing_source_is_missing_not_ok(tmp_path):
+    verify = _load_script()
+    (tmp_path / "data.csv").write_bytes(b"a,b\n1,2\n")
+
+    def raises():
+        raise ImportError("no module named nothing")
+
+    bad = verify.check(_csv_entry(verify, column_source=raises), str(tmp_path))
+    assert bad["status"] == "MISSING" and "no module named nothing" in bad["detail"]
+    ok = verify.check(_csv_entry(verify, required_columns=["a"], column_source=lambda: ["b"]), str(tmp_path))
+    assert ok["status"] == "OK"
+    gap = verify.check(_csv_entry(verify, required_columns=["a"], column_source=lambda: ["z"]), str(tmp_path))
+    assert gap["status"] == "MISSING" and gap["detail"] == "missing column(s): z"
+
+
+def test_clean_names_compares_cleaned_file_names_for_csv_and_parquet(tmp_path):
+    verify = _load_script()
+    (tmp_path / "data.csv").write_bytes("Größe m;Anteil-x\n1;2\n".encode("utf-8"))
+    pd.DataFrame({"Größe m": [1], "Anteil-x": [2]}).to_parquet(tmp_path / "data.parquet")
+    for name in ("data.csv", "data.parquet"):
+        entry = _csv_entry(verify, name, required_columns=["Grossem", "Anteil_x"], clean_names=True)
+        assert verify.check(entry, str(tmp_path))["status"] == "OK", name
+        raw = _csv_entry(verify, name, required_columns=["Anteil_x"])
+        assert verify.check(raw, str(tmp_path))["status"] == "MISSING", name
+
+
+def test_repo_root_helper_puts_the_repo_root_on_sys_path():
+    import sys
+    verify = _load_script()
+    root = verify.add_repo_root_to_path()
+    assert os.path.isdir(os.path.join(root, "braunschweig")) and root in sys.path
