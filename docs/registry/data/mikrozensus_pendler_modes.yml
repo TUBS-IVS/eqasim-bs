@@ -11,13 +11,13 @@ roles:
 used_by:
 - braunschweig.synthesis.incommuters
 acquisition:
-  method: auto_script
-  source: https://www-genesis.destatis.de (Mikrozensus Pendler tables)
-  script: scripts/download_mikrozensus_pendler.py
+  method: committed
+  source: committed tables built by scripts/extract_mikrozensus_bundesland_margins.py (the two mid_*_margin_by_bundesland tables, from GENESIS 12251-0105 and -0106) and scripts/extract_mit_commute_mode_by_distance.py (the two mid2023_commute_* tables, from the MiD 2023 MiT export); the GENESIS downloads come from scripts/download_mikrozensus_pendler.py
+  script: null
 storage:
-  expected_path: eqasim-data/data/braunschweig/mikrozensus/mikrozensus2024_*.csv
-  committed: false
-  local_only: true
+  expected_path: eqasim-data/data/braunschweig/mikrozensus/{mid2023_commute_mode_by_distance_de,mid2023_commute_distance_de,mid_mode_margin_by_bundesland,mid_distance_margin_by_bundesland}.csv
+  committed: true
+  local_only: false
 verification:
   verifier_entry: H12a
 requirements:
@@ -29,4 +29,4 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: null
-notes: Cordon mode balancer reference (in-commuter mode split, ADR-0063).
+notes: Cordon mode balancer reference (in-commuter mode split, ADR-0063). No stage reads the GENESIS downloads mikrozensus2024_*.csv themselves; the in-commuter stage reads the four committed tables (issue #686).
