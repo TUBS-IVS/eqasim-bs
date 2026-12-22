@@ -15,7 +15,7 @@ configuration:
   - server-local overlay per arm, derived from configs/overlays/test_100pct.yml with the run list
     restricted to braunschweig.popsim.stage
   notes: >-
-    Four arms that differ in two keys only. arm0: cells_100m_path = file without denoising, household_swap
+    Four arms that differ in two keys (and one that follows from the file, below). arm0: cells_100m_path = file without denoising, household_swap
     false. arm1: the same file, household_swap true. arm2: denoised file, household_swap false. arm3:
     denoised file, household_swap true. All other keys as in configs/base_bs.yml, random_seed 1234, 750 cells
     per batch. Both cell files are built on the run server from the same raw data with the same code;
@@ -25,6 +25,17 @@ configuration:
     difference between the arms is not a pure effect of denoising. The swap runs after the PopulationSim
     solves, so arm 1 reuses the solves of arm 0 and arm 3 those of arm 2 where the stage finds equal batch
     input fingerprints.
+    Owner households, added on 2026-12-22 before arms 1 to 3: CleanCensus corrects the owner and renter columns
+    itself since TUBS-IVS/cleancensus#7, by the rule that eqasim-bs applies with
+    tenure_owner_limited_to_dwellings (ADR-0202). A file built after that change would be corrected twice (owner /
+    households x dwellings, applied again). Arms that read a NEW file (arm2, arm3, arm3e) therefore set
+    braunschweig.population.popsim.tenure_owner_limited_to_dwellings to false; arm0 and arm1 read the production
+    file and keep true. In arm 0 the switch changed 119 of 43,598 cells and moved 1,904 households from owner to
+    renter (census_filtered_report.json). This makes a third differing key.
+    Bridge: the exact targets of the new file WITHOUT denoising (switch false) are compared with those of arm 0
+    before arm 2 starts. If the 100 m targets of any group (tenure, building type, household size, age, employed)
+    differ by more than 1 % (summed absolute difference / sum, whole region), one more run without the swap uses
+    that file, so that the effect of denoising is not mixed with other changes. It is reported, not judged.
 sampling:
   rate: 1.0
   scope: Entire ZGB-8 population, one draw per arm
