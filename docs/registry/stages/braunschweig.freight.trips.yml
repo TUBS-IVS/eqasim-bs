@@ -1,8 +1,9 @@
 stage: braunschweig.freight.trips
-title: Freight trip sampling
+title: Freight trip table
 layer: freight
-description: Samples classified freight trips to the run's sampling_rate (seeded) and writes the
-  inspectable freight_trips.gpkg.
+description: Reads the classified freight trips into one table, removes those the extraction tool did not cut
+  at the study-area boundary (ADR-0281) and writes the inspectable freight_trips.gpkg and freight_trips_report.json.
+  Sampling to the run's rate happens later, in matsim.simulation.prepare.
 lineage:
   type: braunschweig_new
   upstream: null
@@ -18,3 +19,4 @@ features:
 - freight_longhaul_v3
 decisions:
 - ADR-0030
+- ADR-0281

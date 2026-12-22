@@ -1,0 +1,13 @@
+{
+  "freight_agents": 56364,
+  "stuck_freight_agents": 11,
+  "stuck_and_removed": 11,
+  "stuck_longest_walk_km_min": 146.3,
+  "stuck_longest_walk_km_max": 496.2,
+  "stuck_longest_walk_h_min": 32.5,
+  "stuck_longest_walk_h_max": 110.3,
+  "agents_with_walk_over_1km": 34,
+  "walk_over_1km_and_removed": 34,
+  "longest_walk_km_removed": 496.2,
+  "longest_walk_km_kept": 0.35
+}

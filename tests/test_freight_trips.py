@@ -1,4 +1,5 @@
 import gzip
+import json
 import logging
 
 import pytest
@@ -279,3 +280,104 @@ def test_execute_uses_configured_freight_crs_for_gpkg(tmp_path, monkeypatch):
     gdf = gpd.read_file(str(output_dir / trips_module.OUTPUT_GPKG))
     assert gdf.crs is not None
     assert gdf.crs.to_string() == "EPSG:4326"
+
+
+# --- trips the extraction tool failed to cut at the study-area boundary --------
+
+# Study area: the 10 km square (0, 0)-(10000, 10000). Link "b_west" enters it and "b_east" leaves it; the
+# tool puts a cut trip end on their midpoints, (-1000, 5000) and (10500, 5000), both OUTSIDE the square.
+NETWORK_XML = """<?xml version="1.0" encoding="utf-8"?>
+<network>
+  <nodes>
+    <node id="far" x="-90000.0" y="5000.0"/>
+    <node id="west" x="-3000.0" y="5000.0"/>
+    <node id="in_west" x="1000.0" y="5000.0"/>
+    <node id="in_east" x="9000.0" y="5000.0"/>
+    <node id="east" x="12000.0" y="5000.0"/>
+  </nodes>
+  <links capperiod="01:00:00">
+    <link id="outside" from="far" to="west" length="87000" freespeed="22" capacity="2000" permlanes="1" modes="car"/>
+    <link id="b_west" from="west" to="in_west" length="4000" freespeed="22" capacity="2000" permlanes="1" modes="car"/>
+    <link id="inside" from="in_west" to="in_east" length="8000" freespeed="22" capacity="2000" permlanes="1" modes="car"/>
+    <link id="b_east" from="in_east" to="east" length="3000" freespeed="22" capacity="2000" permlanes="1" modes="car"/>
+  </links>
+</network>
+"""
+WEST_CUT, EAST_CUT = (-1000.0, 5000.0), (10500.0, 5000.0)
+# Midpoint of "outside": where the tool leaves the outer end of a trip whose inner end lies on a boundary link.
+NOT_CUT = (-46500.0, 5000.0)
+CUT_TEST_TRIPS = {
+    "internal": [((2000.0, 5000.0), (8000.0, 5000.0))],
+    "incoming": [(WEST_CUT, (8000.0, 5000.0)), (NOT_CUT, (-500.0, 5000.0))],
+    "outgoing": [((-500.0, 5000.0), NOT_CUT), ((2000.0, 5000.0), EAST_CUT)],
+    "transit": [(WEST_CUT, EAST_CUT)],
+}
+
+
+def _run_stage_on_cut_test_trips(tmp_path, maximum_share):
+    import geopandas as gpd
+    import shapely.geometry as geo
+    import braunschweig.freight.trips as trips_module
+
+    extraction_dir, output_dir = tmp_path / "extraction", tmp_path / "output"
+    extraction_dir.mkdir()
+    output_dir.mkdir()
+    network_path = tmp_path / "network.xml.gz"
+    with gzip.open(network_path, "wt", encoding="utf-8") as f:
+        f.write(NETWORK_XML)
+    gpd.GeoDataFrame(geometry=[geo.box(0, 0, 10000, 10000)], crs="EPSG:25832").to_file(
+        extraction_dir / "study_area.shp")
+    outputs = {}
+    for category, trips in CUT_TEST_TRIPS.items():
+        outputs[category] = "%s.plans.xml.gz" % category
+        # The internal trip has no departure time and a third activity: the parser repairs both.
+        end_time, via = ("", '<activity type="via" x="5000.0" y="5000.0"/><leg mode="truck"/>') \
+            if category == "internal" else ('end_time="06:30:00"', "")
+        with gzip.open(extraction_dir / outputs[category], "wt", encoding="utf-8") as f:
+            f.write("<population>%s</population>" % "".join(
+                '<person id="freight_%d"><plan selected="yes">'
+                '<activity type="freight_start" x="%r" y="%r" %s/><leg mode="truck"/>%s'
+                '<activity type="freight_end" x="%r" y="%r"/></plan></person>' % ((i,) + start + (end_time, via) + end)
+                for i, (start, end) in enumerate(trips)))
+
+    class _StubContext:
+        def stage(self, name):
+            return {"braunschweig.freight.extraction": outputs,
+                    "braunschweig.data.freight.german_wide": {"network_path": str(network_path)}}[name]
+
+        def path(self, name=None):
+            return str(extraction_dir if name else output_dir)
+
+        def config(self, key):
+            return {"freight_crs": "EPSG:25832", "freight_uncut_trip_maximum_share": maximum_share}[key]
+
+    return trips_module.execute(_StubContext()), output_dir
+
+
+def test_stage_removes_trips_not_cut_at_the_boundary_and_reports_them(tmp_path):
+    """Observed in prod100_cold_20261205: such trips kept their far end, hundreds of kilometres outside the
+    network, and MATSim turned the gap into a walk longer than the simulated day (ADR-0281)."""
+    df, output_dir = _run_stage_on_cut_test_trips(tmp_path, maximum_share=0.5)
+
+    # Cut ends outside the polygon are correct and stay; the remaining ids are not renumbered.
+    assert df["person_id"].tolist() == [
+        "freight_internal_0", "freight_incoming_0", "freight_outgoing_1", "freight_transit_0"]
+    report = json.loads((output_dir / "freight_trips_report.json").read_text(encoding="utf-8"))
+    assert report["boundary_links"] == 2
+    assert report["freight_network_links"] == 4
+    assert report["categories"]["internal"] == {
+        "persons_read": 1, "persons_with_too_few_activities_skipped": 0,
+        "persons_reduced_to_first_and_last_activity": 1, "trips_with_missing_end_time_set_to_0": 1,
+        "uncut_trips_removed": 0, "trips_kept": 1}
+    assert report["categories"]["incoming"] == {
+        "persons_read": 2, "persons_with_too_few_activities_skipped": 0,
+        "persons_reduced_to_first_and_last_activity": 0, "trips_with_missing_end_time_set_to_0": 0,
+        "uncut_trips_removed": 1, "trips_kept": 1}
+    assert report["categories"]["transit"]["uncut_trips_removed"] == 0
+    assert report["uncut_person_ids"] == ["freight_incoming_1", "freight_outgoing_0"]
+
+
+def test_stage_fails_when_too_many_trips_are_not_cut(tmp_path):
+    """A high share means the check or the tool is broken (another CRS, network or MATSim version)."""
+    with pytest.raises(RuntimeError, match="freight_uncut_trip_maximum_share"):
+        _run_stage_on_cut_test_trips(tmp_path, maximum_share=0.4)

@@ -1,0 +1,59 @@
+id: freight-uncut-trips-prod100-2026-12-22
+date: '2026-12-22'
+repository:
+  commit: 8224336c7b9250dd518559c6335438b2d68ebfb3
+  branch: fix/freight-uncut-boundary-trips
+  notes: >-
+    The commit is the code of the stage under test. The two input runs were made with the commits in their own
+    manifests, prod100_i748_joint_20261211b (cached extraction) and prod100_cold_20261205 (simulated plans).
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Stage defaults, freight_crs EPSG:25832 and freight_uncut_trip_maximum_share 0.01. Both runs carry the same
+    freight.extraction stage hash (19be2f3c06d45763669113ddede7019e), so they use the same extracted trips.
+sampling:
+  rate: 100% (the extraction does not depend on the sampling rate)
+  scope: ZGB-8, full region, cordon on, freight on
+pipeline:
+  targets:
+  - braunschweig.freight.trips
+  notes: >-
+    No simulation. The stage's execute() ran read-only on the cached extraction. A second script read the
+    selected plans of the finished simulation prod100_cold_20261205.
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: Shows the removed trips and what they did in the run before the fix. A run with the fix is still open.
+environment: 'server (Linux), conda environment eqasim (Python 3.10.10)'
+validation:
+- metric: trips not cut at the study-area boundary
+  reference: 'none; a consistency check of the extraction output, no observed data'
+  result: >-
+    42 of 56,364 trips removed, 20 of 8,625 incoming and 22 of 9,531 outgoing (0.23 % each), 0 of 31,792 transit.
+    Their uncut end lies 1.2 to 388.4 km outside the study area. The other 56,322 rows equal the previous stage
+    output. No other person was skipped or repaired. 83 of 1,295,586 links of the freight network cross the boundary.
+    Every kept cut end lies exactly on the midpoint of such a link, the closest removed one 1,805.6 m from any. Kept cut
+    ends lie up to 468.3 m outside the study area. The stage took 54.3 s, with a peak of 1,535 MiB.
+  artifact: docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/comparison.json
+- metric: access and egress walks of the freight agents in prod100_cold_20261205 (simulated before the fix)
+  reference: 'none; model output only'
+  result: >-
+    All 11 freight agents stuck at the end of the simulation and all 34 with a planned walk over 1 km are among the
+    42 removed trips. The walks of the 11 stuck agents are 146.3 to 496.2 km long and take 32.5 to 110.3 h. The
+    longest walk among the kept trips is 0.35 km.
+  artifact: docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/long_access_walks.json
+features:
+- freight_longhaul_v3
+artifacts:
+- docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/run_trips_stage.py
+- docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/comparison.json
+- docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/freight_trips_report.json
+- docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/removed_trips.csv
+- docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/long_access_walks.py
+- docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/long_access_walks.json
+decisions:
+- ADR-0281
+source: >-
+  python run_trips_stage.py <cache of prod100_i748_joint_20261211b> <german-wide-freight v3 network> <output>, and
+  python long_access_walks.py <matsim_output of prod100_cold_20261205> <its stuck_agents.csv> <the stage report>.
