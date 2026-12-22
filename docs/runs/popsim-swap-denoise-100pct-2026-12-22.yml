@@ -41,8 +41,12 @@ pipeline:
 classification:
 - ab_test
 status:
-  execution: running
+  execution: partial
   notes: >-
+    PAUSED on 2026-12-22 (20:01) by the owner: the comparison waits until all fixes in CleanCensus are done. Only
+    arm 0 was started; no cell file was built and arms 1 to 3 were not started. The CleanCensus commit named
+    above is therefore provisional and is replaced by the final one before the build. Arm 0 does not read that
+    file; whether it can be kept depends on eqasim-bs main not changing PopulationSim until then.
     Decision rule, fixed before the runs (section 6.4 of the design). It was made precise once, on 2026-12-22,
     while arm 0 was still building its donors and before any arm had solved a batch: the first version of this
     file judged the whole region and all 60 batches; the rule belongs to the batches of the ladder.
