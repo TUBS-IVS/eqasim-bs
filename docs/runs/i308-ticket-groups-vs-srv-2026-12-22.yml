@@ -1,0 +1,61 @@
+id: i308-ticket-groups-vs-srv-2026-12-22
+date: '2026-12-22'
+repository:
+  commit: 1041849c243c71859c95275447a24363ee1aa358
+  branch: main
+  notes: The commit that produced the measured population (run popsim-full-rerun-20261120). The
+    comparison script and the SrV table are committed together with this manifest.
+configuration:
+  base: configs/base_bs.yml
+  overlays: []
+  notes: 'No pipeline run: post-hoc comparison of the committed population validation of
+    popsim-full-rerun-20261120. Command: python scripts/compare_pt_ticket_groups_with_srv.py
+    --controls-long docs/runs/artifacts/popsim-full-rerun-20261120/population_validation/new/controls_long.csv
+    --out docs/runs/artifacts/i308-ticket-groups-vs-srv-2026-12-22/ticket_groups_model_mid_srv.csv'
+sampling:
+  rate: 1.0
+  scope: the 7 Kreise the SrV covers (without Wolfsburg 03103); 874,948 model persons aged 14+
+pipeline:
+  targets: []
+  notes: analysis only; no stage executed
+classification:
+- validation
+status:
+  execution: completed
+environment: local
+validation:
+- metric: split of the season tickets other than the Deutschlandticket (job/semester ticket against
+    VRB pass), share of persons 14+; not steered by the ticket control
+  reference: SrV 2023, srv2023_vrb_ticket_types_14plus.csv (Kreis shares weighted with the model's
+    14+ persons per Kreis)
+  result: 'Region: job/semester ticket model 5.04 % against SrV 4.59 % (+0.45 pp), VRB pass 4.90 %
+    against 5.29 % (-0.39 pp). Braunschweig: 8.18 % against 9.23 % (-1.05 pp) and 6.69 % against
+    6.52 % (+0.17 pp). Largest Kreis deviations: job/semester ticket +2.07 pp in Gifhorn, VRB pass
+    -2.15 pp in Wolfenbuettel.'
+  artifact: docs/runs/artifacts/i308-ticket-groups-vs-srv-2026-12-22/ticket_groups_model_mid_srv.csv
+  notes: 'The split is no category of the ticket control. The TOTAL of the two groups is: its
+    target blends the SrV in where both surveys agree, in Braunschweig, and uses the MiD in the
+    other Kreise (ADR-0099). Kreis cells outside Braunschweig rest on 23 to 139 SrV respondents
+    (column srv_respondents_in_group). No significance test was made.'
+- metric: Deutschlandticket, occasional tickets and never PT, share of persons 14+
+  reference: SrV 2023 (as above) and MiD 2023 P24.1 (target_count of controls_long.csv)
+  result: 'Region, model / MiD / SrV: Deutschlandticket 9.65 / 9.95 / 6.67 %, occasional
+    48.11 / 47.10 / 53.13 %, never PT 32.30 / 33.74 / 30.32 %.'
+  artifact: docs/runs/artifacts/i308-ticket-groups-vs-srv-2026-12-22/ticket_groups_model_mid_srv.csv
+  notes: 'Control fit, not a validation: these groups are steered toward a blend of both surveys,
+    and the MiD is also the donor survey. At region level the model lies closer to the MiD than to
+    the SrV in all three groups; most Kreis targets use the MiD only (ADR-0099).'
+features:
+  note: Measures pt_ticket_group_kreis_control and the ticket input of vrb_zone_fare_model.
+artifacts:
+- docs/runs/artifacts/i308-ticket-groups-vs-srv-2026-12-22/ticket_groups_model_mid_srv.csv
+issues:
+- '#308'
+decisions:
+- ADR-0089
+- ADR-0099
+- ADR-0133
+notes: 'The region share of the SrV table itself is not comparable with the model: Braunschweig holds
+  32 % of the SrV''s weighted persons 14+ and 26 % of the model''s in the seven Kreise. The measured
+  population predates later changes of main; the comparison says nothing about a newer population.'
+source: comparison 2026-12-22 (issue #308)
