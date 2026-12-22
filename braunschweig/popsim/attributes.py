@@ -1107,6 +1107,20 @@ def resolve_household_counts(
 PERSON_RESOLVED_COLUMNS = ("employment_status", "pt_subscription_type")
 
 
+# ASSUMPTION: above one percent the join is broken, as for the MiD
+# household-income attachment. Completed households should all have a region.
+DONOR_REGION_MISSING_RAISE_SHARE = 0.01
+
+
+def _donor_text_key(value):
+    """Match numeric 10.0 to text '10' without stripping leading zeros from text IDs."""
+    if pd.isna(value):
+        return None
+    if isinstance(value, (float, np.floating)) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
 def resolve_person_attributes(
     persons: pd.DataFrame, *, rng, rs7_conditioning: bool = True,
     households: Optional[pd.DataFrame] = None, household_id_col: str = "H_ID",
@@ -1127,29 +1141,45 @@ def resolve_person_attributes(
     RegioStaR7 is the PLACED home's (assembly's collision guard). Persons whose household
     has no RegioStaR7 (or whose key does not match) get NaN; ``missing.resolve`` builds no
     NaN-keyed pool, so their imputed codes come from the GLOBAL valid pool (all ages and
-    all regions), counted there as group fallback. Their number is logged as a WARNING.
-    In MiD every household carries RegioStaR7, so this is a guard, not an expected path.
+    all regions), counted there as group fallback. The fallback share is logged.
+    A missing share above DONOR_REGION_MISSING_RAISE_SHARE stops the run before either draw.
     If no RegioStaR7 is available at all, a WARNING says so.
     """
     work = persons
     attached = False
     if rs7_conditioning and rs7_col not in persons.columns:
         if households is not None and rs7_col in households.columns:
-            rs7_by_household = households.drop_duplicates(household_id_col).set_index(
-                households.drop_duplicates(household_id_col)[household_id_col].astype(str)
-            )[rs7_col]
+            from braunschweig.popsim.fallback_rates import log_fallback_rate
+
+            regions = households.dropna(subset=[household_id_col]).drop_duplicates(
+                household_id_col
+            ).set_index(household_id_col)[rs7_col]
+            ids = persons[household_id_col]
+            # Completion can promote integer person-side keys to floats.
+            if not (pd.api.types.is_numeric_dtype(ids) and pd.api.types.is_numeric_dtype(regions.index)):
+                ids = ids.map(_donor_text_key)
+                regions.index = regions.index.map(_donor_text_key)
+                if not regions.index.is_unique:
+                    raise ValueError(f"Ambiguous {household_id_col} after donor key normalization")
             work = persons.copy()
-            work[rs7_col] = work[household_id_col].astype(str).map(rs7_by_household)
+            work[rs7_col] = ids.map(regions)
             attached = True
-            n_missing = int(work[rs7_col].isna().sum())
-            log = logger.warning if n_missing else logger.info
-            log(
-                "[braunschweig.popsim.attributes] person resolution: donor household "
-                "RegioStaR7 attached to %d/%d persons (%.1f%%), missing for %d (their "
-                "imputed codes come from the global pool: all ages, all regions)",
-                len(work) - n_missing, len(work),
-                100.0 * (len(work) - n_missing) / len(work) if len(work) else 0.0, n_missing,
+            absent = work[rs7_col].isna()
+            n_missing = int(absent.sum())
+            share = log_fallback_rate(
+                logger, "popsim.donor_region", n_missing, len(work),
+                what=f"donor {rs7_col} unavailable for the regional imputation pools",
+                threshold=0.0,
             )
+            if share > DONOR_REGION_MISSING_RAISE_SHARE:
+                # Report positions instead of disclosing restricted donor identifiers.
+                positions = np.flatnonzero(absent.to_numpy())[:5].tolist()
+                raise ValueError(
+                    f"Missing donor {rs7_col} for {n_missing}/{len(work)} persons, "
+                    f"above {DONOR_REGION_MISSING_RAISE_SHARE:.0%}. Check {household_id_col} "
+                    f"(persons {persons[household_id_col].dtype}, households "
+                    f"{households[household_id_col].dtype}), first affected row positions {positions}"
+                )
         else:
             logger.warning(
                 "[braunschweig.popsim.attributes] person resolution: no RegioStaR7 on the "

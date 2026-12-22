@@ -101,6 +101,9 @@ decisions:
 notes: >-
   DONOR RESOLUTION ONCE (ADR-0192): donor household counts and donor person attributes with
   imputed codes are resolved once, before the seed, and inherited by the clones.
+  Employment status and ticket type use the donor household's RegioStaR7 with age group.
+  Numeric household IDs are matched by value across integer and floating-point columns.
+  The placed home's region stays separate.
   BATCH OUTPUT REUSE (ADR-0193): the output of a PopulationSim batch in the work dir is reused
   only for the input files it was built from (braunschweig.popsim.batch.reconcile_batch_outputs).
   RESOURCE-ADAPTIVE CONFIGURATION (ADR-0126, feature record resource_adaptive_config):
