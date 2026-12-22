@@ -102,6 +102,7 @@ change.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import os
@@ -149,6 +150,7 @@ from braunschweig.popsim import assembly
 from braunschweig.popsim import attributes
 from braunschweig.popsim import folders
 from braunschweig.popsim import batch
+from braunschweig.popsim import household_swap
 from braunschweig.popsim import input_consistency_guard as _icg
 from braunschweig.popsim import income as _income
 from braunschweig.popsim import income_kreis_control as _kic
@@ -283,6 +285,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT,
     FAMILY_CONTROLS_DEFAULT,
     validate_household_universe_keys,
+    KEY_HOUSEHOLD_SWAP,
+    HOUSEHOLD_SWAP_DEFAULT,
     KEY_TENURE_MIN_HOUSEHOLDS_OUTSIDE_DWELLINGS,
     KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS,
     KEY_SEED_CONTRACT_MODE,
@@ -523,6 +527,7 @@ _HELPER_MODULES = (
     _ist,
     _plausibility,
     _passenger_availability,
+    household_swap,
     prepared_cells,
     _seed_contract,
     _icg,
@@ -1381,6 +1386,8 @@ def configure(context):
 
     source_name = context.config(KEY_SOURCE, "mid")
     _require_family_controls_source(family_controls, source_name)
+    # Household swap after PopulationSim (meaning: config_keys). Default False in code.
+    _household_swap_enabled(context.config(KEY_HOUSEHOLD_SWAP, HOUSEHOLD_SWAP_DEFAULT), source_name)
     # Member completion (D3) runs for the MiD source only. When active, the donor
     # build (member completion + weekend-plan match) is delegated to the cached
     # braunschweig.popsim.completed_donor stage so it runs ONCE across all runs
@@ -2140,6 +2147,23 @@ def _require_family_controls_source(family_controls: str, source_name: str) -> N
             "carries. Use family_controls 'zensus_family5' or 'none' with this source.")
 
 
+def _household_swap_enabled(value, source_name: str) -> bool:
+    """Return the value of ``household_swap``, or refuse it where the swap cannot run.
+
+    Called in ``configure()``, so a wrong value stops at DAG-build time, and in ``execute()``.
+
+    Raises:
+        ValueError: the value is not a bool, or it is true with a seed source other than "mid" (the
+            objective of the swap reads the MiD seed columns).
+    """
+    if not isinstance(value, bool):
+        raise ValueError(f"{KEY_HOUSEHOLD_SWAP} must be true or false, got {value!r}")
+    if value and source_name != "mid":
+        raise ValueError(f"{KEY_HOUSEHOLD_SWAP} is on but {KEY_SOURCE} is {source_name!r}: the swap "
+                         "evaluates the controls on the MiD seed and runs with the source 'mid' only.")
+    return value
+
+
 def _read_household_universe_config(context) -> HouseholdUniverseSettings:
     """Read the three #659 keys in ``execute()`` (one-argument ``context.config``; declared in configure)."""
     from braunschweig.popsim import control_spec as _cs
@@ -2255,6 +2279,7 @@ def _update_stage_report(context, key: str, entry) -> Path:
     ``_write_consistency_report`` and ``_write_work_time_class_seed_report``, key
     ``work_time_class_seed``; ``_write_immobile_participation_report``, key
     ``immobile_participation_correction``) run in every execution, so no entry of an earlier run survives.
+    ``household_swap`` is written only while the swap is on.
     Written as strict JSON (NaN / infinity become null).
     """
     path = Path(context.path()) / CENSUS_FILTERED_REPORT_FILE
@@ -3821,6 +3846,23 @@ def _join_cell_attributes_onto_merged_output(merge_report, cells: pd.DataFrame) 
     return combined
 
 
+def _swap_households_between_cells(context, merge_report, cells: pd.DataFrame, controls_df: pd.DataFrame,
+        seed_households: pd.DataFrame, seed_persons: pd.DataFrame, random_seed: int, num_workers: int):
+    """Swap whole households between 100 m cells of the merged output (``household_swap``).
+
+    Returns: ``merge_report`` with the swapped household table; its counts stay valid, because no
+    household and no occupied cell is added or lost.
+    Mutates: nothing in place; writes the stage report entry ``household_swap`` and the run info.
+    Draws from no generator of this stage (the swap seeds its own from ``random_seed``).
+    """
+    combined, report = household_swap.swap_households(
+        merge_report.combined, cells, controls_df, seed_households, seed_persons,
+        random_seed=random_seed, num_workers=num_workers)
+    _update_stage_report(context, "household_swap", report)
+    context.set_info("popsim_household_swap", report)
+    return dataclasses.replace(merge_report, combined=combined)
+
+
 def _load_donor_tables(context, source, source_name: str, mid_dir, complete_members: bool,
         completed_donor_households, completed_donor_persons,
         passenger_availability_enabled: bool = False, seed_households=None, seed_id_col=None,
@@ -4437,6 +4479,7 @@ def execute(context) -> pd.DataFrame:
                 statuses=("in_ausbildung",)))
         logger.info("[popsim.stage] Own-workplace weekday split on (#419 rule b): factors %s",
                     own_work_weekday_factors)
+    household_swap_on = _household_swap_enabled(context.config(KEY_HOUSEHOLD_SWAP), source_name)
     school_age_on = context.config(KEY_SCHOOL_AGE)
     if not isinstance(school_age_on, bool):
         raise ValueError(f"{KEY_SCHOOL_AGE} must be a boolean")
@@ -4453,6 +4496,9 @@ def execute(context) -> pd.DataFrame:
         ], ignore_index=True)
         logger.info("[popsim.stage] School by age: %d controls in %d districts",
                     len(extra_controls), len(kreis_table))
+    if household_swap_on:
+        # A 100 m control the swap has no rule for stops here, not after all batches.
+        household_swap.check_controls(controls_df)
     # Refuse keys this run cannot honour now, before the cell load and the seed build: a KREIS table
     # exists when the Tier-3 KREIS controls are loaded or a KREIS attribute control is active
     # (_derive_kreis_attribute_control_targets merges one table per active entry).
@@ -4685,6 +4731,12 @@ def execute(context) -> pd.DataFrame:
         context.set_info(
             "popsim_integerizer_not_converged_share", solver_path_totals["not_converged_share"])
     inkar_income = _load_inkar_income_scale(context)
+    if household_swap_on:
+        # Before the join: the ARS and RegioStaR7 joined next belong to the cell, so they must be those of
+        # the final cell. The household ids (cell + occurrence) and the income reallocation are also
+        # derived from the cells after this point. The plain ``cells``: the swap needs no universe weights.
+        merge_report = _swap_households_between_cells(
+            context, merge_report, cells, controls_df, seed_households, seed_persons, random_seed, num_workers)
     combined = _join_cell_attributes_onto_merged_output(merge_report, cells)
     donor_households, donor_persons = _load_donor_tables(
         context, source, source_name, mid_dir, complete_members,

@@ -25,6 +25,7 @@ code:
 - braunschweig/popsim/input_consistency_guard.py
 - braunschweig/popsim/employment_level.py
 - braunschweig/popsim/minor_child_targets.py
+- braunschweig/popsim/household_swap.py
 - braunschweig/popsim/household_less_cells.py
 - braunschweig/popsim/student_level.py
 - braunschweig/popsim/student_targets.py
@@ -63,6 +64,7 @@ features:
 - ipf_synthesis_legacy
 - kreis_income_control
 - minor_child_family_controls
+- household_swap
 - ownership_grid_1km
 - escort_passive_from_adult
 - participation_universe_controls
@@ -77,6 +79,7 @@ features:
 - overnight_open_day_end
 - shift_days
 decisions:
+- ADR-0282
 - ADR-0277
 - ADR-0252
 - ADR-0121
@@ -301,3 +304,7 @@ notes: >-
   The stage freezes border slots and checks every active margin before expanding persons.
   Decision and current state: ADR-0204 (feature minor_child_family_controls); evidence: the
   pre-registered run record popsim-ladder-inputs-b-2026-11-19.
+  HOUSEHOLD SWAP (ADR-0282, note household-swap.md; feature household_swap): the key
+  braunschweig.population.popsim.household_swap (default false) exchanges the 100 m cells of whole households
+  inside a batch, 1 km square and Kreis after the merge (braunschweig.popsim.household_swap); the report file
+  census_filtered_report.json carries the section household_swap while the key is on.

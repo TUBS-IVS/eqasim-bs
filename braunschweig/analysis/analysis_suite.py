@@ -100,6 +100,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.analysis.loop_trip_distances",
     "braunschweig.analysis.noise_bands",
     "braunschweig.analysis.pipeline_trips_file",
+    # The per-cell measures of the popsim validation (mean age, persons per household).
+    "braunschweig.analysis.popsim_validation.cell_yardstick",
     "braunschweig.analysis.popsim_validation.controls",
     "braunschweig.analysis.population_validation.control_validation",
     "braunschweig.analysis.population_validation.fleet_age_status",
@@ -173,6 +175,13 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.weekend_plan_match",
     "braunschweig.popsim.zensus_employment_age",
     "braunschweig.population.socioprofessional_class",
+    # cell_yardstick takes the 100 m cell id of a home point from home_cell (building_cell_id);
+    # the other four are what home_cell itself imports.
+    "braunschweig.synthesis.locations.building_typing",
+    "braunschweig.synthesis.locations.cell_building_signals",
+    "braunschweig.synthesis.locations.home_cell",
+    "braunschweig.synthesis.locations.home_matcher",
+    "braunschweig.synthesis.locations.home_residuals",
     "braunschweig.synthesis.portal_trips.config_keys",
     "braunschweig.synthesis.vehicles.power",
     "data.hts.entd.cleaned",
@@ -378,7 +387,8 @@ def execute(context):
                 "--building-type-target-basis", basis,
                 "--tenure-min-households-outside",
                 str(context.config(KEY_TENURE_MIN_HOUSEHOLDS_OUTSIDE)),
-                "--family-controls", str(context.config(KEY_FAMILY_CONTROLS))]
+                "--family-controls", str(context.config(KEY_FAMILY_CONTROLS)),
+                "--sampling-rate", str(sampling_rate)]
         argv.append("--tenure-owner-limited-to-dwellings"
                     if context.config(KEY_TENURE_OWNER_LIMITED)
                     else "--no-tenure-owner-limited-to-dwellings")
