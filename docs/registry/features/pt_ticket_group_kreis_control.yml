@@ -14,10 +14,9 @@ description: 'Per-Kreis PopulationSim control on a collapse of the PT ticket typ
   pt_ticket_kreis_control is off raises a ValueError naming both keys (no silent half-state).
   Three groups and not the nine MiD P24.1 categories: 9 x 8 Kreise would spend 72 control columns
   against 24 (three groups) or 32 (four groups) here, and the non-flatrate split has no simulation
-  effect. The split inside other_flatrate has one since the VRB zone fare model (ADR-0133 item 5);
-  it is not controlled and is compared with the SrV in the run
-  i308-ticket-groups-vs-srv-2026-12-22. The fourth group is therefore a REFERENCE-FIDELITY fix,
-  not a results lever:
+  effect. The fourth group is therefore a REFERENCE-FIDELITY fix, not a results lever (the split
+  inside other_flatrate has an effect since the VRB zone fare model, ADR-0133 item 5; it is not
+  controlled and is compared with the SrV in the run i308-ticket-groups-vs-srv-2026-12-22):
   the 2026-08-20 100% run realised a spatial INVERSION inside the uncontrolled not_flatrate group
   (03101 never-PT 30.17% against a 14.00% MiD reading, +16.17pp, while Goslar under-realised),
   which is the within-group-freedom defect class of #320/#240. The group is derived from the

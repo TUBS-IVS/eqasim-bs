@@ -141,7 +141,8 @@ def test_vrb_ticket_types_separate_job_and_semester_tickets_from_vrb_passes():
         ("03101", 60, 60, 30, 1.0),   # free travel entitlement
         ("03101", -8, -8, 30, 2.0),   # no PT use in the past 12 months
         ("03101", 3, 11, 13, 50.0),   # under 14: outside the universe
-    ] + _VRB_FILLER))
+        ("03101", -10, -10, 30, 50.0),  # implausible: outside the universe
+    ] + [("03101", 1, 2, 30, 0.0)] * 30 + _VRB_FILLER))  # 30 respondents, no weight: large sample
 
     def shares(level, code, resolution):
         rows = out[(out["level"] == level) & (out["code"] == code) & (out["resolution"] == resolution)]
@@ -155,6 +156,10 @@ def test_vrb_ticket_types_separate_job_and_semester_tickets_from_vrb_passes():
         "deutschlandticket": 0.2, "job_ticket": 0.1, "semester_ticket": 0.1, "vrb_adult_pass": 0.1,
         "vrb_pupil_youth_pass": 0.1, "day_ticket": 0.1, "free_travel_entitlement": 0.1, "never_pt": 0.2})
     assert shares("area", "region_without_03101", "ticket_type") == pytest.approx({"single_ticket": 1.0})
+    braunschweig = out[(out["level"] == "kreis") & (out["code"] == "03101")
+                       & (out["resolution"] == "tariff_group")].set_index("category")
+    assert braunschweig.loc["vrb_pass", ["n_category", "small_sample"]].tolist() == [2, True]
+    assert braunschweig.loc["occasional_ticket", ["n_category", "small_sample"]].tolist() == [32, False]
     # The eleven types are published for Braunschweig and the rest of the region only.
     assert set(out.loc[out["resolution"] == "ticket_type", "code"]) == {
         "total", "03101", "region_without_03101"}

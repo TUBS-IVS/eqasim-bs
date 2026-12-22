@@ -33,7 +33,7 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from braunschweig.data.mid.reference_tables import PT_TICKET_WORK_STUDY_BOUND  # noqa: E402
+from braunschweig.data.mid.reference_tables import PT_TICKET_CATEGORIES, PT_TICKET_WORK_STUDY_BOUND  # noqa: E402
 from braunschweig.popsim.attributes import pt_ticket_group4_of  # noqa: E402
 
 LOGGER = logging.getLogger("compare_pt_ticket_groups_with_srv")
@@ -42,6 +42,8 @@ SRV_TABLE_DEFAULT = (REPO_ROOT / "eqasim-data" / "data" / "braunschweig" / "srv"
                      / "srv2023_vrb_ticket_types_14plus.csv")
 CONTROL_NAME = "pt_ticket_type"
 REGION_CODE = "srv_region"
+# Every category a synthetic person can hold; the synthesis never produces "no_answer" (ADR-0099).
+MODEL_CATEGORIES = frozenset(PT_TICKET_CATEGORIES) - {"no_answer"}
 GROUPS = ("deutschlandticket", "job_or_semester_ticket", "vrb_pass", "occasional_ticket", "never_pt")
 
 
@@ -54,18 +56,28 @@ def tariff_group_of(category: pd.Series) -> pd.Series:
     return group
 
 
+def _require_unique(table: pd.DataFrame, keys: list[str], name: str) -> None:
+    duplicated = table.loc[table.duplicated(keys), keys]
+    if len(duplicated):
+        raise ValueError(f"{name} has {len(duplicated)} duplicate rows for {keys}, first: "
+                         f"{duplicated.iloc[0].tolist()}")
+
+
 def compare(controls_long: pd.DataFrame, srv: pd.DataFrame) -> pd.DataFrame:
     """One row per Kreis (plus the SrV region) and tariff group, shares in percent."""
     model = controls_long[controls_long["control"] == CONTROL_NAME].copy()
     if model.empty:
         raise ValueError(f"controls table has no rows of control {CONTROL_NAME!r}")
     model["code"] = model["geo_id"].astype(str).str.zfill(5)
-    model["group"] = tariff_group_of(model["category"])
-    unknown = set(model["group"]) - set(GROUPS)
+    # pt_ticket_group4_of counts every category it does not know as an occasional ticket.
+    unknown = set(model["category"]) - MODEL_CATEGORIES
     if unknown:
-        raise ValueError(f"model ticket categories map to unexpected groups: {sorted(unknown)}")
+        raise ValueError(f"unexpected ticket categories in the controls table: {sorted(unknown)}")
+    _require_unique(model, ["code", "category"], "controls table")
+    model["group"] = tariff_group_of(model["category"])
 
     srv = srv[(srv["resolution"] == "tariff_group") & (srv["level"] == "kreis")]
+    _require_unique(srv, ["code", "category"], "SrV table")
     srv_codes = set(srv["code"])
     missing = srv_codes - set(model["code"])
     if missing or not srv_codes:
