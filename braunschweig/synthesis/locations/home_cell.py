@@ -80,6 +80,8 @@ logger = logging.getLogger(__name__)
 KEY_HOME_MATCHING = "braunschweig.home_matching"
 KEY_RECOVER_MFH = "braunschweig.home_recover_mfh"
 KEY_HOME_RESIDUALS = "braunschweig.home_residuals"
+KEY_LONG_MOVE_M = "braunschweig.home_residuals_long_move_m"
+KEY_CELL_ONLY_WARN_SHARE = "braunschweig.home_residuals_cell_only_warn_share"
 KEY_ALLOW_1KM_OVERSHOOT = "braunschweig.home_residuals_allow_1km_overshoot"
 
 # Default value for the home-matching mode config key.
@@ -1063,7 +1065,9 @@ def assign_homes_typed(
                 and fps["_cell_id"].iat[0] == cell_id
                 and fps["commune_id"].eq(grp[commune_col].iat[0]).all()
                 and grp[commune_col].nunique() == 1):
-            revised = bt.recover_mfh(typed, whg, size_hist, mfh_candidates, capacity, slots)
+            # Decide on census occupancy, independently of extra household demand.
+            revised = bt.recover_mfh(typed, whg, size_hist, mfh_candidates, occ,
+                                     slots if capacity == occ else None)
             if revised is not None:
                 if planning_points is not None:
                     prior, _ = matcher(cell_hh, slots, rng)
@@ -1072,6 +1076,9 @@ def assign_homes_typed(
                     for hid, pair in zip(prior.household_id, pairs):
                         planning_points[hid] = points.get(pair, geom_by_bid[pair[0]])
                 typed, apportionment, slots = revised
+                if capacity != occ:
+                    apportionment = bt.slot_apportionment(typed, whg, capacity)
+                    slots = slots_builder(typed, whg, capacity, size_hist, rng, apportionment=apportionment)
                 n_recovered_mfh += 1
                 recovered_mfh_weight += whg["mfh"]
         dwelling_weight += sum(whg.values())
@@ -1242,6 +1249,8 @@ def configure(context):
     mode = context.config(KEY_HOME_MATCHING, _DEFAULT_HOME_MATCHING)
     residuals = context.config(KEY_HOME_RESIDUALS, True)
     context.config(KEY_ALLOW_1KM_OVERSHOOT, True)
+    context.config(KEY_LONG_MOVE_M, 10000.)
+    context.config(KEY_CELL_ONLY_WARN_SHARE, 0.05)
     move_persons = context.config(KEY_MOVE_PERSONS, False)
     context.config(KEY_RESIDUAL_THRESHOLD, 20.0)
     recover = context.config(KEY_RECOVER_MFH, True)
@@ -1331,9 +1340,11 @@ def execute(context):
         mfh_candidates=candidates,
         planning_points=planning_points,
     )
-    if candidates is not None:
-        (Path(context.path()) / "home_cell_report.json").write_text(
-            json.dumps(asdict(report), indent=2, sort_keys=True), encoding="utf-8")
+    residual_report = {}
+    if context.config(KEY_HOME_RESIDUALS) and not correct:
+        reason = "sampling_rate below 1" if sampling_rate < 1 else "household-less cell moves disabled"
+        logger.info("[home_residuals] Skipping correction: %s", reason)
+        residual_report["skipped"] = reason
     # Only the full population is comparable to the census person counts.
     # Keep the solver's control cells intact. Correct the final home points only.
     if correct:
@@ -1346,5 +1357,13 @@ def execute(context):
             classified=context.stage("braunschweig.data.building_potentials"),
             allow_1km_overshoot=context.config(KEY_ALLOW_1KM_OVERSHOOT),
             random_seed=context.config("random_seed"),
+            report=residual_report, long_move_m=float(context.config(KEY_LONG_MOVE_M)),
+            cell_only_warn_share=float(context.config(KEY_CELL_ONLY_WARN_SHARE)),
             threshold=context.config(KEY_RESIDUAL_THRESHOLD))
+    if candidates is not None or correct:
+        summary = asdict(report) if report is not None else {}
+        if residual_report:
+            summary["residuals"] = residual_report
+        (Path(context.path()) / "home_cell_report.json").write_text(
+            json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
     return result[["household_id", "commune_id", "home_location_id", "geometry"]]

@@ -82,3 +82,18 @@ address can differ from the donor building class and private household counts
 can change within a municipality. There is no additional distance cutoff.
 Rounded and redistributed age-band totals are a different reference and may
 show larger local errors. These checks measure fit to the spatial controls.
+
+## Grid lines and diagnostics
+
+A clamped point can cross a grid line on projection. In EPSG:3035 use the
+assigned census cell if the point lies inside or within 0.01 m of its closed
+box. Recount moved households against their destination and other households
+against the original cell with the same tolerance. Otherwise use the cell
+containing the actual point. A point outside the destination fails the run.
+
+Store displacement in metres in `home_cell_report.json` after verification.
+Distances are straight lines between the original and final UTM points, one
+per moved household. Warn on moves above `braunschweig.home_residuals_long_move_m`
+(default 10000 m) and when the share of moved people with only an estimated
+cell point exceeds `braunschweig.home_residuals_cell_only_warn_share` (default
+0.05). Both thresholds are monitoring assumptions. Neither limits the moves.

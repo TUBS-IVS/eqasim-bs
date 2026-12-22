@@ -440,3 +440,30 @@ def test_unknown_visit_weight_is_rejected():
     context = _stage_context("households", _buildings([(77, 2.5, (4337050, 2689150))]), None)
     with pytest.raises(ValueError, match="secondary_visit_weight"):
         secondary_candidates.configure(context)
+
+
+@pytest.mark.parametrize("n,occ,efh,mfh,area,recover", [(6, 5, 3, 3, 130., 0), (9, 6, 2, 4, 105., 1)])
+def test_mfh_uses_census_occupancy_even_with_extra_households(mixed_cell, n, occ, efh, mfh, area, recover, caplog):
+    buildings = mixed_cell["braunschweig.data.buildings"]
+    buildings["area_m2"] = [area, 50., 50.]
+    households = mixed_cell["synthesis.population.sampled"].iloc[list(range(6)) + [2] * (n - 6)].copy()
+    households["household_id"] = range(n)
+    cells = pd.DataFrame([_census(CELL_A, efh_buildings=3, efh_dwellings=efh, mfh_dwellings=mfh, occupied=occ)])
+    _, report = home_cell.assign_homes_typed(households, buildings, cells, random_seed=1234, mfh_candidates={1})
+    with caplog.at_level(logging.INFO):
+        slots, visit = ds.dwelling_slots_by_building(buildings, cells, mfh_candidates={1})
+    assert report.n_recovered_mfh == visit.n_recovered_mfh == recover
+    assert visit.recovered_mfh_weight == report.recovered_mfh_weight == recover * mfh
+    assert "recovered MFH" in caplog.text
+    assert slots.dwelling_slots.sum() == occ and report.n_overcapacity == 0
+
+
+def test_validation_agrees_with_recovered_home_types(mixed_cell):
+    from braunschweig.analysis import home_match_validation as validation
+    buildings = mixed_cell["braunschweig.data.buildings"]
+    households = mixed_cell["synthesis.population.sampled"]
+    cells = pd.DataFrame([_census(CELL_A, efh_buildings=3, efh_dwellings=2, mfh_dwellings=4, occupied=6)])
+    placed, report = home_cell.assign_homes_typed(households, buildings, cells, random_seed=1234, mfh_candidates={1})
+    types = validation.derive_buildings_btype(buildings, cells, 1234, mfh_candidates={1})
+    merged = placed.merge(households, on="household_id")
+    assert validation.home_match_metrics(merged, types)["type_match_share"] == report.type_match_rate == 1.

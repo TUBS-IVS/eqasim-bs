@@ -21,6 +21,8 @@ production:
   flags:
   - braunschweig.home_residuals
   - braunschweig.home_residuals_allow_1km_overshoot
+  - braunschweig.home_residuals_long_move_m
+  - braunschweig.home_residuals_cell_only_warn_share
 introduced:
   issue: null
   pr: null

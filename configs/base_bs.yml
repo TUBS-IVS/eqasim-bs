@@ -446,6 +446,10 @@ config:
   # A final pass may cross a 1 km target while keeping each square at least
   # as close to its target as before any moves. False keeps the first two passes.
   braunschweig.home_residuals_allow_1km_overshoot: true
+  # Warn on individual household moves above this distance (metres) or
+  # when the person share placed without a building exceeds the threshold.
+  braunschweig.home_residuals_long_move_m: 10000.0
+  braunschweig.home_residuals_cell_only_warn_share: 0.05
   # "zensus_family5" = the four 100 m census family types; "none"; "minor_child_1km" = two 1 km controls of households
   # with a minor (why: ADR-0204).
   braunschweig.population.popsim.family_controls: "minor_child_1km"

@@ -31,12 +31,24 @@ def read_grid(path, communes):
     return grid
 
 
-def _point_cells(frame):
+def _point_cells(frame, preferred=None):
     """Classify actual points in the INSPIRE grid. Distances use the original UTM points."""
     geometry = frame.geometry.to_crs(3035)
     north = (geometry.y // 100).astype("int64") * 100
     east = (geometry.x // 100).astype("int64") * 100
-    return "CRS3035RES100mN" + north.astype(str) + "E" + east.astype(str)
+    actual = "CRS3035RES100mN" + north.astype(str) + "E" + east.astype(str)
+    # A footprint clamped to a grid line may round into the neighbour after
+    # projection. Prefer the assigned box only within 1 cm of its closed boundary.
+    if preferred is not None:
+        different = preferred[actual.ne(preferred)]
+        if len(different):
+            boxes = np.array([cells.parse_inspire_id(k) for k in different])
+            points = geometry.loc[different.index]
+            dx = np.maximum(0., np.abs(points.x.to_numpy() - boxes[:, 2] - 50) - 50)
+            dy = np.maximum(0., np.abs(points.y.to_numpy() - boxes[:, 1] - 50) - 50)
+            near = different[np.hypot(dx, dy) <= 0.01]
+            actual.loc[near.index] = near
+    return actual
 
 
 def _target_areas(targets, municipalities):
@@ -228,16 +240,18 @@ def _addresses(result, moves, size, stock, areas, alkis, grid, rng):
             sample = _cell_points(area, covered, alkis, len(unlinked), rng)
             result.loc[unlinked, "geometry"] = sample
             result.loc[unlinked, "home_location_id"] = pd.NA
-    log = logger.warning if stats["cell"] or stats["unlinked"] or missing_rate else logger.info
+    log = logger.warning if stats["unlinked"] or missing_rate else logger.info
     log("[home_residuals] persons by site: housing %d, care %d, cell only %d. "
         "%d on classified footprints without home ID. Building-cell intersections: "
         "%d one-storey fallbacks, %d without local density. %d/%d cells without positive dwelling counts.",
         stats["housing"], stats["care"], stats["cell"], stats["unlinked"], missing_height,
         missing_rate, (~grid.loc[areas.index].dwellings.gt(0)).sum(), len(areas))
+    return {key: int(count) for key, count in stats.items()}
 
 
 def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, zones, random_seed,
-             allow_1km_overshoot=True, planning_points=None):
+             allow_1km_overshoot=True, planning_points=None, report=None,
+             long_move_m=10000., cell_only_warn_share=0.05):
     """Improve actual person counts first, then refine the addresses (ADR-0278)."""
     if any(frame.crs.to_epsg() != 25832 for frame in (homes, buildings, alkis, classified, zones)):
         raise ValueError("Home relocation requires EPSG:25832")
@@ -247,7 +261,17 @@ def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, z
     size = homes.household_id.map(roster)
     if len(size) != len(roster) or size.isna().any() or size.sum() != len(persons):
         raise ValueError("Home placement and household rosters disagree")
-    origin = _point_cells(homes)
+    if not np.isfinite(long_move_m) or long_move_m <= 0 or not 0 <= cell_only_warn_share <= 1:
+        raise ValueError("Invalid home residual distance or cell-only share threshold")
+    if report is None:
+        report = {}
+    report.update(households=0, persons=0, long_moves=0, long_move_m=long_move_m,
+                  cell_only_warn_share=cell_only_warn_share, cell_only_share=None,
+                  median_move_m=None, max_move_m=None)
+    census = persons[["household_id", "ZENSUS100m"]].drop_duplicates().set_index(
+        "household_id", verify_integrity=True).ZENSUS100m
+    preferred = homes.household_id.map(census).astype(object)
+    origin = _point_cells(homes, preferred)
     original = persons.ZENSUS100m.unique()
     if not pd.Index(original).isin(grid.index).all():
         raise ValueError("PopulationSim cells missing from prepared home grid")
@@ -256,7 +280,9 @@ def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, z
         grid.hh.eq(0) & grid["pop"].gt(0) & ~grid.index.isin(original)
         & (grid["pop"].ge(threshold) | ~parent.isin(parent.loc[original]))]
     targets = targets.sort_index().sort_values("pop", ascending=False, kind="stable")
+    report["targets"] = len(targets)
     if targets.empty:
+        logger.warning("[home_residuals] No residual targets found at full sampling")
         return homes
     placed = size.groupby(origin).sum()
     balance = placed.sub(grid["pop"], fill_value=0)
@@ -281,11 +307,11 @@ def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, z
     used = size.groupby(homes.home_location_id).sum()
     stock = _housing(buildings, alkis, classified, grid, used)
     result = homes.copy()
-    _addresses(result, moves, size, stock, areas, alkis, grid, np.random.default_rng(random_seed))
+    stats = _addresses(result, moves, size, stock, areas, alkis, grid, np.random.default_rng(random_seed))
 
     # Recount the actual output points independently of the planning budgets.
-    end = origin.copy()
-    end.loc[moves.index] = _point_cells(result.loc[moves.index])
+    preferred.loc[moves.index] = moves
+    end = _point_cells(result, preferred)
     if not end.loc[moves.index].equals(moves):
         raise RuntimeError("Home address outside planned residual cell")
     actual = size.groupby(end).sum()
@@ -294,6 +320,20 @@ def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, z
     if (not placed.index.isin(actual.index).all() or final.abs().gt(balance.abs() + 1e-8).any()
             or after.abs().gt(square.abs() + 1e-8).any() or final.abs().sum() >= balance.abs().sum()):
         raise RuntimeError("Home residual correction failed the spatial improvement check")
+    distance = homes.geometry.loc[moves.index].distance(result.geometry.loc[moves.index])
+    persons_moved = int(size.loc[moves.index].sum())
+    report.update(households=len(moves), persons=persons_moved, sites=stats,
+                  median_move_m=float(distance.median()), max_move_m=float(distance.max()),
+                  long_moves=int(distance.gt(long_move_m).sum()),
+                  cell_only_share=stats["cell"] / persons_moved,
+                  error_100m_before=float(balance.abs().sum()), error_100m_after=float(final.abs().sum()),
+                  error_1km_before=float(square.abs().sum()), error_1km_after=float(after.abs().sum()))
+    warn = report["long_moves"] or report["cell_only_share"] > cell_only_warn_share
+    (logger.warning if warn else logger.info)(
+        "[home_residuals] household distance median %.1f m, maximum %.1f m, %d above %.1f m. "
+        "Cell-only persons %.1f%% (warning above %.1f%%)", report["median_move_m"],
+        report["max_move_m"], report["long_moves"], long_move_m,
+        100 * report["cell_only_share"], 100 * cell_only_warn_share)
     logger.info("[home_residuals] %d households relocated (%d persons), %d residual cells, "
                 "%d still empty. Absolute population error 100 m %.2f -> %.2f, 1 km %.2f -> %.2f",
                 len(moves), size.loc[moves.index].sum(), len(targets),

@@ -70,14 +70,14 @@ def residential_candidates(buildings, alkis, classified):
     return set(buildings.loc[eligible, "building_id"])
 
 
-def recover_mfh(typed, whg, size_hist, candidates, occupied, original_slots):
+def recover_mfh(typed, whg, size_hist, candidates, occupied, original_slots=None):
     """Return revised typing, split and slots for one supported block, or None.
 
     The cell mean dwelling area is a plausibility check on the whole proposed
     load. A housing label alone says nothing about the number of dwellings.
     """
     types = typed["btype"].to_numpy()
-    if ("mfh" in types or (types == "efh_zfh").sum() < 2
+    if ("height_m" not in typed or "mfh" in types or (types == "efh_zfh").sum() < 2
             or whg["mfh"] < MFH_MIN_DWELLINGS or not size_hist):
         return None
     volumes = [building_volume(a, h) for a, h in zip(typed.area_m2, typed.height_m)]
@@ -86,6 +86,8 @@ def recover_mfh(typed, whg, size_hist, candidates, occupied, original_slots):
             or building_volume(1., typed.at[i, "height_m"]) < MFH_MIN_FLOORS):
         return None
     mean_m2 = sum(mid * n for mid, n in size_hist) / sum(n for _, n in size_hist)
+    if original_slots is None:
+        original_slots = build_slots_arrays(typed, whg, occupied, [], None)
     typed = typed.copy()
     typed.at[i, "btype"] = "mfh"
     split = slot_apportionment(typed, whg, occupied)

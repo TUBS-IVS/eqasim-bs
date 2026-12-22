@@ -3,6 +3,9 @@ date: '2026-12-21'
 repository:
   commit: 171d00ba40e2ee86aeda840e8d81bb9f71512021
   notes: >-
+    The historical comparison used private scripts and cached inputs.
+    The repository alone cannot reproduce those numbers. This comparison
+    predates the grid-line and census occupancy corrections in PR 857.
     Original production cache. The first treatment used home_residuals
     (SHA256 9fc66c3b9f359893f8787aaa5e105faa3d1eb9f7937d358c08f43c9e1ac1960f).
     The two-pass treatment used SHA256 fbbb25c49cffbc0c88056b3b2b558de826860d4829c129330ef392c2e7af4649.
@@ -112,6 +115,20 @@ validation:
     from 60 batches. Total absolute error at 100 m fell from 174392 to 173818
     (101 cells worse) and at 1 km from 27936 to 27624 (56 squares worse).
     These perturbed targets differ from the spatial resident reference.
+- metric: Review replay of both corrections on fixed December 19 inputs
+  reference: Same household roster and building inputs as home-mfh-lod2-2026-12-21
+  result: >-
+    With both features enabled, the pre-review code at cd59bf906 recovered
+    723 blocks and moved 5072 households. The revised eligibility rule
+    recovered 692. Type agreement was 88.24% versus 88.26% before the change.
+    The 1 cm rule resolved 1626 ambiguous starting points. Of 558195 households,
+    5092 (8076 people) moved. Four of 259 targets remained empty. The median
+    move was 490.26 m, the maximum 23033.69 m and eight moves exceeded 10 km.
+    5256 people (65.08%) received only a cell point. Under the revised counting
+    rule, absolute error fell from 184223.73 to 168370.81 people at 100 m and
+    from 27927.06 to 22426.06 at 1 km. Raw floor-based error totals from prior
+    runs use a different classification. The in-memory check took 434 s
+    including input loading and used 4.42 GiB peak RSS. No transport rerun.
 decisions: [ADR-0204, ADR-0278]
 notes: >-
   The original solver keys and the demographic attributes are unchanged.

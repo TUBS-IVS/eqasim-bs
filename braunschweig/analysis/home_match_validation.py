@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from braunschweig.synthesis.locations.building_typing import assign_building_types, build_slots
+from braunschweig.synthesis.locations.building_typing import assign_building_types, build_slots, recover_mfh
 from braunschweig.synthesis.locations.cell_building_signals import (
     THREE_CLASSES,
     cell_signals,
@@ -103,6 +103,7 @@ def derive_buildings_btype(
     buildings: pd.DataFrame,
     cells: pd.DataFrame,
     random_seed: int,
+    *, mfh_candidates=None,
 ) -> pd.DataFrame:
     """Derive per-building btype and mean slot size from ALKIS footprints + census cells.
 
@@ -122,6 +123,8 @@ def derive_buildings_btype(
         dwelling-size columns (output of ``load_prepared_cells``).
     random_seed:
         Seed for the building-type RNG (must match the seed used during the run).
+    mfh_candidates:
+        Same eligible residential building IDs as the typed matcher, or None for recovery off.
 
     Returns
     -------
@@ -183,6 +186,10 @@ def derive_buildings_btype(
         size_hist = s["size_hist"] if s is not None else []
 
         typed = assign_building_types(fps, geb, rng)
+        if mfh_candidates and ("commune_id" not in grp or grp.commune_id.nunique() == 1):
+            revised = recover_mfh(typed, whg, size_hist, mfh_candidates, occ)
+            if revised is not None:
+                typed = revised[0]
         slots = build_slots(typed, whg, max(occ, len(grp)), size_hist, rng)
 
         # Per-building mean slot size.
@@ -350,6 +357,8 @@ def main() -> None:
                         help="Buildings parquet (building_id, area_m2, geometry).")
     parser.add_argument("--cells", required=True, metavar="PARQUET",
                         help="Prepared 100 m cells parquet.")
+    parser.add_argument("--mfh-candidates", metavar="PARQUET",
+                        help="Eligible residential building_id values from the home run.")
     parser.add_argument("--seed", type=int, default=0, metavar="INT",
                         help="Random seed for derive_buildings_btype (default: 0).")
     parser.add_argument("--legacy", default=None, metavar="PARQUET",
@@ -371,7 +380,9 @@ def main() -> None:
         buildings = pd.read_parquet(args.buildings)
 
     print("Deriving per-building btypes …")
-    btype = derive_buildings_btype(buildings, cells, random_seed=args.seed)
+    candidates = (set(pd.read_parquet(args.mfh_candidates, columns=["building_id"]).building_id)
+                  if args.mfh_candidates else None)
+    btype = derive_buildings_btype(buildings, cells, random_seed=args.seed, mfh_candidates=candidates)
 
     print("\n=== Home Match Report ===")
     report = home_match_report(

@@ -52,13 +52,13 @@ def layers(buildings):
             "eqasim_common.data.spatial.iris": zones}
 
 
-def repair(homes, persons, buildings, grid, extra=None, threshold=20):
+def repair(homes, persons, buildings, grid, extra=None, threshold=20, **options):
     extra = extra or layers(buildings)
     return home_residuals.relocate(
         homes, persons, buildings, grid, threshold=threshold, random_seed=1234,
         alkis=extra["braunschweig.data.alkis"],
         classified=extra["braunschweig.data.building_potentials"],
-        zones=extra["eqasim_common.data.spatial.iris"])
+        zones=extra["eqasim_common.data.spatial.iris"], **options)
 
 
 def test_multiple_whole_households_share_a_building_without_emptying_source(caplog):
@@ -184,7 +184,7 @@ def test_same_municipality_code_does_not_override_physical_boundary():
     pd.testing.assert_frame_equal(repair(homes, persons, buildings, grid, extra), homes)
 
 
-def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatch):
+def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatch, caplog):
     from types import SimpleNamespace
 
     homes, persons, buildings, grid = fixture_frames()
@@ -197,7 +197,7 @@ def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatc
            home_cell.KEY_RESIDUAL_THRESHOLD: 20., home_cell.KEY_CELLS_100M: path,
            "sampling_rate": 1.0, "random_seed": 1234}
     stages = {"synthesis.population.sampled": persons, "braunschweig.data.buildings": buildings}
-    context = SimpleNamespace(config=cfg.__getitem__, stage=stages.__getitem__)
+    context = SimpleNamespace(config=cfg.__getitem__, stage=stages.__getitem__, path=lambda: tmp_path)
     monkeypatch.setattr(home_cell, "load_home_signal_cells", lambda *_: None)
     monkeypatch.setattr(home_cell, "assign_homes_typed", lambda *a, **k: (homes, None))
     # OFF must not even open the residual grid.
@@ -216,6 +216,8 @@ def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatc
     cfg[home_cell.KEY_HOME_RESIDUALS] = True
     stages.update(layers(buildings))
     cfg["braunschweig.home_residuals_allow_1km_overshoot"] = False
+    cfg["braunschweig.home_residuals_long_move_m"] = 100.
+    cfg["braunschweig.home_residuals_cell_only_warn_share"] = 0.1
     strict = home_cell.execute(context)
     expected = homes.copy()
     expected["home_location_id"] = expected.home_location_id.astype(object)
@@ -225,3 +227,72 @@ def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatc
     assert strict.geometry.to_wkb().equals(expected.geometry.to_wkb())
     cfg["braunschweig.home_residuals_allow_1km_overshoot"] = True
     assert home_cell.execute(context).home_location_id.tolist() == [40, 32, 40, 31]
+
+    import json
+    metrics = json.loads((tmp_path / "home_cell_report.json").read_text())["residuals"]
+    assert metrics["long_moves"] == 2 and metrics["long_move_m"] == 100.
+    stages["data.census.filtered"] = persons
+    with caplog.at_level(logging.INFO):
+        cfg["sampling_rate"] = 0.5
+        home_cell.execute(context)
+        assert "sampling_rate" in caplog.text
+        cfg["sampling_rate"] = 1.
+        cfg[home_cell.KEY_MOVE_PERSONS] = False
+        home_cell.execute(context)
+        assert "household-less" in caplog.text
+
+
+@pytest.mark.parametrize("dx,dy", [(0, 50), (100, 50), (50, 0), (50, 100)])
+def test_border_points_belong_to_their_census_cell(dx, dy):
+    homes, persons, buildings, grid = fixture_frames()
+    grid.loc[cell(4365800), "pop"] = 6.
+    grid.rename(index={cell(4366100): cell(4365600)}, inplace=True)
+    point = gpd.GeoSeries([Point(4365800 + dx, 3233900 + dy)], crs=3035).to_crs(25832).iat[0]
+    homes.loc[[0, 2, 3], "geometry"] = point
+    preferred = homes.household_id.map(persons.drop_duplicates("household_id").set_index("household_id").ZENSUS100m)
+    assert home_residuals._point_cells(homes, preferred).equals(preferred)
+    pd.testing.assert_frame_equal(repair(homes, persons, buildings, grid), homes)
+    homes.at[0, "geometry"] = points([4365500]).iat[0]
+    assert home_residuals._point_cells(homes, preferred).iat[0] == cell(4365500)
+
+
+def test_long_move_warning_and_person_share(caplog):
+    homes, persons, buildings, grid = fixture_frames()
+    grid.rename(index={cell(4366100): cell(4386100)}, inplace=True)
+    extra = layers(buildings)
+    extra["eqasim_common.data.spatial.iris"].loc[0, "geometry"] = homes.geometry.iat[0].buffer(30000)
+    report = {}
+    out = repair(homes, persons, buildings, grid, extra, report=report, long_move_m=12000.,
+                 cell_only_warn_share=0.25)
+    distances = homes.geometry.distance(out.geometry).loc[[0, 2]]
+    assert report["long_moves"] == 2 and report["cell_only_share"] == 1.
+    assert report["median_move_m"] == pytest.approx(distances.median())
+    assert report["max_move_m"] == pytest.approx(distances.max())
+    assert "12000" in caplog.text and "100.0%" in caplog.text
+
+
+def test_no_targets_warns(caplog):
+    homes, persons, buildings, grid = fixture_frames()
+    grid["hh"] = 1.
+    repair(homes, persons, buildings, grid)
+    assert "No residual" in caplog.text
+
+
+def test_recounts_coordinates_after_assignment(monkeypatch):
+    monkeypatch.setattr(home_residuals, "_addresses", lambda *args: {})
+    with pytest.raises(RuntimeError, match="outside planned"):
+        repair(*fixture_frames())
+
+
+def test_emptying_source_fails_even_when_total_error_falls(monkeypatch):
+    monkeypatch.setattr(home_residuals, "_plan_moves", lambda *args: pd.Series(cell(4366100), index=[0, 2, 3]))
+    with pytest.raises(RuntimeError, match="spatial improvement"):
+        repair(*fixture_frames())
+
+
+@pytest.mark.parametrize("fixture", ["config_popsim_mid_braunschweig", "config_smoke_popsim_mid_mini"])
+def test_mid_fixtures_do_not_require_building_potentials(fixture):
+    from pathlib import Path
+    import yaml
+    path = Path(__file__).resolve().parents[1] / "configs" / "fixtures" / (fixture + ".yml")
+    assert yaml.safe_load(path.read_text(encoding="utf-8"))["config"]["braunschweig.home_recover_mfh"] is False

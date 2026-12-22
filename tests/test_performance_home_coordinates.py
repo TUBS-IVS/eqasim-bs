@@ -562,6 +562,7 @@ def test_execute_uses_projected_home_signals_when_coordinate_optimization_is_on(
             return {
                 "random_seed": 1234,
                 "sampling_rate": 0.05,
+                home_cell.KEY_HOME_RESIDUALS: True,
                 "braunschweig.home_matching": "typed",
                 "braunschweig.performance.home_coordinates": True,
                 home_cell.KEY_RECOVER_MFH: False,

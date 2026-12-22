@@ -1,6 +1,8 @@
 # ADR-0275 · 2026-12-21 · Recover a missing apartment block from residential evidence
 
-**Status** Local implementation for review.
+**Status** Enabled in the production configuration for the project owner's
+pilot. The implementation uses the assumptions below. Final acceptance is
+subject to review of PR #857.
 
 ## Context
 
@@ -29,11 +31,17 @@ municipality of all the households in the group.
 * Estimate the cell mean dwelling area from the prepared size histogram.
   Require the footprint area times modelled storeys to cover that mean times
   the larger of reported MFH weight and proposed MFH slots. Without the
-  histogram, keep the original assignment. Gross floor area provides only a
-  plausibility check.
+  histogram, keep the original assignment. ASSUMPTION: gross floor area can
+  screen out implausibly large loads even though it includes circulation and
+  other space unavailable to residents.
 * Reject a split that would remove the last slot of a previously represented
   building. An occupied slot and an available slot are distinct. The set of
   buildings actually chosen by households can change.
+
+Decide eligibility and slot coverage using census occupancy. Only after
+this decision can extra household demand enlarge the home capacity. Pass
+the same eligible building IDs to the validation and height sweep with
+`--mfh-candidates` (Parquet with a `building_id` column in the run's ID space).
 
 Use the ordinary slot split and household matcher. The same rule applies to
 the census-scale visit weights of ADR-0230. Switching the correction off
@@ -47,5 +55,5 @@ The [paired check](../runs/home-mfh-lod2-2026-12-21.yml) showed that a change
 of address inside a cell can change the nearest donor household for ADR-0278.
 For recovered cells only, retain the original household points for planning
 residual moves. Use the revised building assignments for occupancy and final
-addresses. The extra match is deterministic. The open PopulationSim fixture
-disables recovery because it omits the classified inventory.
+addresses. The extra match is deterministic. The open and two MiD fixtures
+disable recovery because they omit the classified inventory.
