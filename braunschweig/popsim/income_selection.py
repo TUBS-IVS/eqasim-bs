@@ -6,7 +6,9 @@ count, met exactly after rounding; no margin has a tolerance. Soft goals are
 counts too, each with its own penalty weight.
 """
 
+import heapq
 import logging
+from collections import deque
 
 import numpy as np
 import pandas as pd
@@ -14,6 +16,13 @@ from scipy import sparse
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp, minimize
 
 logger = logging.getLogger(__name__)
+# Nearest target classes a source class of the diversity repair is offered first. A source
+# that used them up gets twice as many, until it sees every target class of its profile.
+OFFERS_PER_SOURCE = 16
+# Source classes per block of the distance matrix; memory grows with block x target classes.
+DISTANCE_BLOCK = 512
+# Nearest compensating offers the integer repair of the diversity step sees first.
+COMPENSATING_OFFERS = 2000
 
 
 def _log_solver(name, solution):
@@ -278,111 +287,274 @@ def select(rows, slots, hard, totals, *, seed, soft=None, strength=None,
     return selected
 
 
-def _closest_replacements(ids, start, donors, margins, *, cap, seed):
-    """Offer each repeated slot a donor of its profile with similar fixed margins.
+def _row_classes(matrix):
+    """Number equal integer rows by exact byte equality."""
+    matrix = np.ascontiguousarray(matrix, dtype=np.int64)
+    return pd.factorize(matrix.view(f"S{matrix.strides[0]}").ravel())[0]
 
-    A replacement changes fewer margins the closer both donors are, so it
-    needs fewer compensating moves. Serve donors above the limit first, then
-    sort by squared distance, by the copies of the replaced donor and by the
-    survey weight of the new one (equal weights in seeded order). Each slot
-    and each unused donor occurs once. A represented donor occurs at most as
-    often as the limit allows.
+
+class _ReplacementPool:
+    """Repeated slots and replacement donors in the profiles that hold repeated donors.
+
+    Donors with equal margins form one class, so equal donors need no enumeration.
+    A source class holds the repeated slots of donors with equal margins in one
+    profile. A target class holds the donors with room that share a profile, the
+    margins and the kind (unused, or represented below the copy limit). It hands
+    out its members heaviest first, an unused donor once and a represented one up
+    to the limit. Remaining ties follow a seeded order.
+
+    Cost for one district: the distances take O(sum over profiles of S * T * m) for
+    S source classes, T target classes and m margins, in blocks of DISTANCE_BLOCK
+    source rows (memory O(DISTANCE_BLOCK * T)). A source class keeps its nearest
+    OFFERS_PER_SOURCE target classes and recomputes its row, O(T * m), with twice
+    as many when they run out, at most log2(T) times. The passes take O(R log S)
+    heap operations for R repeated slots, the compensating offers O(R * K) for the
+    K target classes on a shortlist.
     """
-    copies = ids.value_counts()
-    profile = donors.groupby(["grid", "size_h"]).ngroup()
-    profile = profile[profile.isin(profile.loc[copies.index[copies > 1]])]
-    profile = profile.sample(frac=1, random_state=seed)
-    x = margins.loc[profile.index].to_numpy(dtype=np.float32)
-    total = start.reindex(profile.index, fill_value=0).to_numpy()
-    weight = donors.prior.loc[profile.index].to_numpy()
-    extra = copies.reindex(profile.index, fill_value=0).to_numpy() - 1
-    room = np.where(total == 0, 1, cap - total)
-    norm = np.square(x).sum(axis=1)
-    old, new, distance = [], [], []
-    for members in profile.reset_index(drop=True).groupby(profile.to_numpy()).indices.values():
-        # Heaviest first, so the stable sort by distance keeps that order.
-        members = members[np.argsort(-weight[members], kind="stable")]
-        sources, targets = members[extra[members] > 0], members[room[members] > 0]
-        close = x[targets].T
-        for block in np.array_split(sources, len(sources) // 500 + 1):
-            gaps = norm[block, None] + norm[targets] - 2 * (x[block] @ close)
-            for source, gap in zip(block, gaps):
-                # A few spare offers, since close sources compete for the same donor.
-                nearest = np.argsort(gap, kind="stable")[: max(extra[source], 10) + 1]
-                nearest = nearest[targets[nearest] != source]
-                old.append(np.full(len(nearest), source))
-                new.append(targets[nearest])
-                distance.append(gap[nearest])
-    if not old:
-        return pd.DataFrame(columns=["slot", "donor", "H_ID", "distance", "add"])
-    old, new, distance = np.concatenate(old), np.concatenate(new), np.concatenate(distance)
-    order = np.lexsort([-weight[new], -total[old], distance, total[old] <= cap])
-    pair = pd.DataFrame({"donor": profile.index[old[order]], "H_ID": profile.index[new[order]],
-                         "distance": distance[order], "add": total[new[order]] == 0})
-    pair = pair[pair.groupby("H_ID").cumcount().to_numpy() < room[new[order]]]
-    slots = ids[ids.duplicated(keep="first")].rename("donor").rename_axis("slot").reset_index()
-    slots["rank"] = slots.groupby("donor").cumcount()
-    pair = pair.assign(rank=pair.groupby("donor").cumcount())
-    return pair.merge(slots, on=["donor", "rank"], validate="1:1")
+
+    def __init__(self, ids, start, donors, margins, *, cap, seed):
+        rng = np.random.RandomState(seed)
+        copies = ids.value_counts()
+        profile = donors.groupby(["grid", "size_h"]).ngroup()
+        profile = profile[profile.isin(profile.loc[copies.index[copies > 1]])]
+        profile = profile.iloc[rng.permutation(len(profile))]
+        vectors = margins.loc[profile.index].to_numpy(dtype=float)
+        total = start.reindex(profile.index, fill_value=0).to_numpy()
+        frame = pd.DataFrame({
+            "profile": profile.to_numpy(), "margins": _row_classes(vectors), "add": total == 0,
+            "room": np.where(total == 0, 1, cap - total), "row": np.arange(len(profile)),
+            "weight": donors.prior.loc[profile.index].to_numpy(dtype=float)}, index=profile.index)
+        targets = frame[frame.room > 0].sort_values("weight", ascending=False, kind="stable")
+        # Members of one target class are contiguous, heaviest first; t_next points at the
+        # member that is handed out next, t_end behind the last.
+        group = pd.factorize(pd.MultiIndex.from_frame(targets[["profile", "margins", "add"]]))[0]
+        targets = targets.iloc[np.argsort(group, kind="stable")]
+        group = np.sort(group, kind="stable")
+        self.ids = targets.index.to_numpy()
+        self.room = targets.room.to_numpy().copy()
+        self.weight = targets.weight.to_numpy()
+        self.t_next = np.searchsorted(group, np.arange(group.max() + 1 if len(group) else 0))
+        self.t_end = np.r_[self.t_next[1:], len(group)].astype(int)
+        first = targets.iloc[self.t_next]
+        self.t_add = first["add"].to_numpy()
+        self.t_vector = vectors[first.row.to_numpy()]
+        self.t_norm = np.square(self.t_vector).sum(axis=1)
+        self.t_top = first.weight.to_numpy()
+        self.p_targets = pd.Series(np.arange(len(first))).groupby(first.profile.to_numpy()).indices
+        # Repeated slots, the most copied donors first (copies left at that removal).
+        repeated = ids[ids.duplicated(keep="first")]
+        info = frame.loc[repeated.to_numpy()]
+        source, keys = pd.factorize(pd.MultiIndex.from_arrays([info.profile.to_numpy(), info.margins.to_numpy()]))
+        level = start.loc[repeated.to_numpy()].to_numpy() - repeated.groupby(repeated).cumcount().to_numpy()
+        self.slots = pd.DataFrame(
+            {"slot": repeated.index, "donor": repeated.to_numpy(), "level": level, "source": source,
+             "tie": rng.permutation(len(repeated)), "used": False}, index=repeated.index,
+        ).sort_values(["level", "tie"], ascending=[False, True], kind="stable")
+        rows = pd.Series(info.row.to_numpy()).groupby(source).first()
+        self.s_vector = vectors[rows.to_numpy()]
+        self.s_profile = np.asarray(keys.get_level_values(0), dtype=int)
+        self.s_tie = rng.permutation(len(keys))
+        self.offers = {}
+
+    def _shortlist(self, gap, classes, k):
+        """The ``k`` nearest classes and all tied with the last; at equal distance the heaviest first."""
+        if k < len(gap):
+            keep = gap <= np.partition(gap, k - 1)[k - 1]
+            gap, classes = gap[keep], classes[keep]
+        order = np.lexsort([-self.t_top[classes], gap])
+        return classes[order], gap[order]
+
+    def _targets(self, source):
+        return self.p_targets.get(self.s_profile[source], np.zeros(0, dtype=int))
+
+    def _prepare(self, sources):
+        """Shortlist the nearest target classes of every source class that has none yet."""
+        todo = pd.Series([s for s in sources if s not in self.offers], dtype=int)
+        for _, group in todo.groupby(self.s_profile[todo.to_numpy()]):
+            classes = self._targets(group.iloc[0])
+            for block in np.array_split(group.to_numpy(), len(group) // DISTANCE_BLOCK + 1):
+                x = self.s_vector[block]
+                gaps = np.square(x).sum(axis=1)[:, None] + self.t_norm[classes] - 2 * (x @ self.t_vector[classes].T)
+                for source, gap in zip(block, gaps):
+                    self.offers[source] = (*self._shortlist(gap, classes, OFFERS_PER_SOURCE), OFFERS_PER_SOURCE)
+
+    def _extend(self, source):
+        """Double the shortlist of ``source``; False once it holds every target class of its profile."""
+        classes, gap, k = self.offers[source]
+        every = self._targets(source)
+        if len(classes) == len(every):
+            return False
+        x = self.s_vector[source]
+        more, more_gap = self._shortlist(x @ x + self.t_norm[every] - 2 * (self.t_vector[every] @ x), every, 2 * k)
+        # Every class beyond the old shortlist is farther than all of it, so appending keeps the order.
+        fresh = ~np.isin(more, classes)
+        self.offers[source] = (np.r_[classes, more[fresh]], np.r_[gap, more_gap[fresh]], 2 * k)
+        return True
+
+    def _open(self, target, add_only):
+        return self.t_next[target] < self.t_end[target] and (self.t_add[target] or not add_only)
+
+    def _take(self, target):
+        i = self.t_next[target]
+        self.room[i] -= 1
+        if not self.room[i]:
+            self.t_next[target] += 1
+        return self.ids[i]
+
+    def _candidate(self, source, pointer, add_only):
+        """Nearest open target class of ``source`` from its pass pointer on, or None."""
+        while True:
+            classes, gap, _ = self.offers[source]
+            i = pointer.get(source, 0)
+            while i < len(classes) and not self._open(classes[i], add_only):
+                i += 1
+            pointer[source] = i
+            if i < len(classes):
+                return classes[i], gap[i]
+            if not self._extend(source):
+                return None
+
+    def assign(self, rows, *, add_only, absent, until_added):
+        """Replace the slots in ``rows``, the nearest replacement over all source classes first.
+
+        At equal distance remove copies of the most copied donor and add the heaviest
+        donor. ``add_only`` admits unused donors only; ``until_added`` stops once no
+        donor is missing. Returns (slot, old donor, new donor) triples and the donors
+        still missing.
+        """
+        queues = {source: deque(zip(group.slot, group.donor, group.level))
+                  for source, group in rows.groupby("source", sort=False)}
+        self._prepare(list(queues))
+        pointer, heap, pairs = {}, [], []
+
+        def key(source):
+            found = self._candidate(source, pointer, add_only)
+            if found is None:
+                return None
+            target, gap = found
+            return gap, -queues[source][0][2], -self.weight[self.t_next[target]], self.s_tie[source]
+
+        for source in queues:
+            first = key(source)
+            if first is not None:
+                heapq.heappush(heap, (first, source))
+        while heap and not (until_added and not absent):
+            stale, source = heapq.heappop(heap)
+            fresh = key(source)
+            if fresh is None:
+                continue
+            if fresh != stale:
+                heapq.heappush(heap, (fresh, source))
+                continue
+            target = self.offers[source][0][pointer[source]]
+            slot, donor, _ = queues[source].popleft()
+            pairs.append((slot, donor, self._take(target)))
+            absent = max(0, absent - int(self.t_add[target]))
+            if queues[source]:
+                heapq.heappush(heap, (key(source), source))
+        self.slots.loc[[slot for slot, _, _ in pairs], "used"] = True
+        return pairs, absent
+
+    def compensating(self):
+        """One offer per unused repeated slot from its shortlist, never at distance zero.
+
+        Successive slots of a source class take successive target classes, so the
+        integer repair sees different changes. Each target keeps within its room, so
+        any subset of the offers is admissible. Nearest offers first.
+        """
+        rows = self.slots[~self.slots.used]
+        self._prepare(rows.source.unique())
+        offers = []
+        for source, group in rows.groupby("source", sort=False):
+            classes, gap, _ = self.offers[source]
+            usable = classes[gap > 0]
+            for n, (slot, donor) in enumerate(zip(group.slot, group.donor)):
+                for step in range(len(usable)):
+                    target = usable[(n + step) % len(usable)]
+                    if self._open(target, False):
+                        offers.append((gap[classes == target][0], slot, donor, self._take(target)))
+                        break
+                else:
+                    break
+        offers.sort(key=lambda offer: offer[0])
+        return [offer[1:] for offer in offers]
 
 
 def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed,
                   node_limit=20000, maxiter=100000):
     """Meet the donor-count and copy limits with few household replacements.
 
-    Replace one copy per missing donor or copy above the limit. A removed
-    surplus copy makes room for a missing donor where possible. Then restore
-    all district and fine income counts with the cheapest compensating moves.
-    Size and grid profile of every slot stay the same.
+    Replace one copy per missing donor or copy above the limit. A removed surplus
+    copy goes to a missing donor where possible. Then restore all district and
+    fine income counts with the cheapest compensating moves. Size and grid
+    profile of every slot stay the same.
 
-    The limits guard diversity and are no controls. If the offers or the
-    solver limits give no solution, warn with the shortfall and return the
-    given assignment, whose margins are already verified.
+    The limits guard diversity and are no controls. If the offers or the solver
+    limits give no solution, warn with the shortfall and return the given
+    assignment, whose margins are already verified.
     """
     start = pd.concat([ids, frozen]).value_counts()
-    excess = (start - cap).clip(lower=0)
+    surplus = (start - cap)[start > cap]
     min_new = max(0, minimum - len(start))
-    if not min_new and not excess.any():
+    if not min_new and surplus.empty:
         return ids
 
     def keep(reason):
         logger.warning(
             "[income_balance] kept the preceding assignment, %d donors short of %d and %d copies above "
-            "the limit of %d: %s", min_new, minimum, excess.sum(), cap, reason)
+            "the limit of %d: %s", min_new, minimum, surplus.sum(), cap, reason)
         return ids
 
+    if not ids.duplicated().any():
+        return keep("no repeated household to replace")
     # District contributions plus one count per fine income class, each restored exactly.
     margins = district.join(pd.get_dummies(donors.y).astype(int))
-    pair = _closest_replacements(ids, start, donors, margins, cap=cap, seed=seed)
-    surplus, absent = excess.to_dict(), min_new
-    chosen = np.zeros(len(pair), dtype=bool)
-    # A missing donor first replaces a surplus copy, which meets both limits at once.
-    for add_only, surplus_only in ((True, True), (False, True), (True, False)):
-        for i, (donor, add) in enumerate(zip(pair.donor, pair["add"])):
-            if (chosen[i] or (add_only and not (add and absent))
-                    or (surplus_only and not surplus.get(donor))):
-                continue
-            chosen[i] = True
-            surplus[donor] = max(0, surplus.get(donor, 0) - 1)
-            absent = max(0, absent - add)
-    if absent or any(surplus.values()):
+    pool = _ReplacementPool(ids, start, donors, margins, cap=cap, seed=seed)
+    left = surplus.copy()
+
+    def surplus_slots():
+        rows = pool.slots[~pool.slots.used & pool.slots.donor.isin(left.index[left > 0])]
+        return rows[rows.groupby("donor").cumcount().to_numpy() < left.reindex(rows.donor).to_numpy()]
+
+    required, absent = [], min_new
+    # A surplus copy to a missing donor, a surplus copy to any donor, a missing donor from any repeat.
+    for rows, add_only in ((surplus_slots, True), (surplus_slots, False), (lambda: pool.slots[~pool.slots.used], True)):
+        if add_only and not absent:
+            continue
+        found, absent = pool.assign(rows(), add_only=add_only, absent=absent, until_added=add_only)
+        for _, donor, _ in found:
+            if donor in left.index:
+                left[donor] -= 1
+        required += found
+    if absent or (left > 0).any():
         return keep("too few replacement candidates in the grid profiles")
-    gain = margins.loc[pair.H_ID].to_numpy() - margins.loc[pair.donor].to_numpy()
-    needed = int(chosen.sum())
-    residual = -gain[chosen].sum(axis=0)
+
+    def gain(pairs):
+        return margins.loc[[new for _, _, new in pairs]].to_numpy() - margins.loc[[old for _, old, _ in pairs]].to_numpy()
+
+    chosen = list(required)
+    residual = -gain(required).sum(axis=0)
     if residual.any():
-        others = np.flatnonzero(~chosen)
-        try:
-            moves = _repair(gain[others], residual, node_limit=node_limit, maxiter=maxiter)
-        except _NoSwitches as error:
-            return keep(error)
-        chosen[others[moves]] = True
+        offers = pool.compensating()
+        if not offers:
+            return keep("no compensating replacement in the grid profiles")
+        # The nearest offers change the fewest margins; all of them only if those fail.
+        for size in sorted({min(COMPENSATING_OFFERS, len(offers)), len(offers)}):
+            try:
+                moves = _repair(gain(offers[:size]), residual, node_limit=node_limit, maxiter=maxiter)
+                break
+            except _NoSwitches as error:
+                if size == len(offers):
+                    return keep(error)
+                logger.info("[income_balance] no compensation among the %d nearest of %d offers, trying all: %s",
+                            size, len(offers), error)
+        chosen += [offers[i] for i in moves]
     logger.info("[income_balance] diversity: %d replacements for %d missing donors and %d surplus copies, "
-                "%d compensating moves", needed, min_new, excess.sum(), chosen.sum() - needed)
-    if gain[chosen].sum(axis=0).any():
+                "%d compensating moves", len(required), min_new, surplus.sum(), len(chosen) - len(required))
+    if gain(chosen).sum(axis=0).any():
         raise ValueError("Donor diversity repair changed district controls or income classes")
     result = ids.copy()
-    result.loc[pair.slot[chosen]] = pair.H_ID[chosen].to_numpy()
+    result.loc[[slot for slot, _, _ in chosen]] = [new for _, _, new in chosen]
     end = pd.concat([result, frozen]).value_counts()
     if end.max() > cap or len(end) < minimum:
         raise ValueError("Donor diversity repair missed the baseline donor count or copy cap")

@@ -227,6 +227,21 @@ def test_diversity_guard_changes_only_the_households_the_limits_need(missing, ab
     assert set(out[changed]) == set(range(80 - max(missing, above), 80))
 
 
+@pytest.mark.parametrize("free_weight", [0.5, 2.0])
+def test_diversity_guard_uses_every_free_donor_with_equal_margins(free_weight):
+    # Review case: donors 0 to 199 fill two slots each, donors 200 to 399 are free and have
+    # the same margins and income class, lighter or heavier. Fifty more donors cost fifty
+    # replacements and no compensating move; the guard used to keep the assignment.
+    donors = pd.DataFrame({"grid": 1, "size_h": 2, "y": 1200.,
+                           "prior": np.r_[np.ones(200), np.full(200, free_weight)]})
+    district = pd.DataFrame({"school": np.ones(400, int)})
+    ids = pd.Series(np.repeat(np.arange(200), 2))
+    out = income_selection.spread_copies(
+        ids, ids.iloc[:0], donors, district, minimum=250, cap=3, seed=3)
+    assert out.nunique() == 250
+    assert (out != ids).sum() == 50
+
+
 @pytest.mark.parametrize("cause", ["solver limit", "no compensating donor"])
 def test_diversity_shortfall_keeps_the_verified_assignment(cause, monkeypatch, caplog):
     # The surplus copy of donor 0 can only move to donor 2, which costs a school place.
