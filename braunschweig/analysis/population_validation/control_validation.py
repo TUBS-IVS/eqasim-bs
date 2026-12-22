@@ -116,3 +116,74 @@ def summarize(long: pd.DataFrame) -> pd.DataFrame:
             "max_abs_delta_pp": float(np.max(np.abs(dp))),
         })
     return pd.DataFrame(rows)
+
+
+# --------------------------------------------------------------------------- coverage (issue #771)
+
+COVERAGE_COLUMNS = ("control", "family", "measured", "reason")
+REASON_NO_USABLE_VALUES = "no usable realised values"
+
+
+def control_coverage(registry, long: pd.DataFrame, persons: pd.DataFrame) -> pd.DataFrame:
+    """One row per control with a target: was it measured, and if not, why.
+
+    ``measured`` means the control has rows in ``long`` (the output of :func:`evaluate_all`, which has no columns at
+    all when nothing was measured). The reason of a control that was not measured is ``"missing column(s): a, b"``
+    when columns it declares in ``required_person_columns`` are absent from ``persons``, else ``"no usable realised
+    values"`` (the columns exist but yield no rows, e.g. all values missing, or the control does not declare its
+    columns). A control without a target is descriptive, never expected to produce a deviation, and has no row.
+    """
+    measured_names = set(long["control"]) if "control" in long.columns else set()
+    rows = []
+    for control in registry:
+        if control.target is None:
+            continue
+        measured = control.name in measured_names
+        reason = ""
+        if not measured:
+            missing = [column for column in getattr(control, "required_person_columns", ())
+                       if column not in persons.columns]
+            reason = f"missing column(s): {', '.join(missing)}" if missing else REASON_NO_USABLE_VALUES
+        rows.append({"control": control.name, "family": control.family, "measured": measured, "reason": reason})
+    return pd.DataFrame(rows, columns=list(COVERAGE_COLUMNS))
+
+
+def coverage_report(coverage: pd.DataFrame) -> dict:
+    """The coverage table as the ``control_coverage`` entry of ``report.json``.
+
+    ``share`` is measured / expected as a fraction, ``None`` when no control is expected (no division by zero).
+    """
+    expected = int(len(coverage))
+    measured = int(coverage["measured"].sum()) if expected else 0
+    not_measured = coverage[~coverage["measured"].astype(bool)]
+    return {
+        "measured": measured,
+        "expected": expected,
+        "share": measured / expected if expected else None,
+        "not_measured": [{"control": row.control, "reason": row.reason} for row in not_measured.itertuples()],
+    }
+
+
+def coverage_markdown(coverage: pd.DataFrame) -> list[str]:
+    """The ``summary.md`` section of :func:`coverage_report`: the measured share and each unmeasured control."""
+    report = coverage_report(coverage)
+    if report["expected"]:
+        headline = (f"Controls measured: {report['measured']} of {report['expected']} "
+                    f"({100 * report['share']:.1f} %)")
+    else:
+        headline = "Controls measured: 0 of 0 (no control with a target in the registry)"
+    lines = ["## Control coverage", "", headline, ""]
+    if report["not_measured"]:
+        lines += [f"- not measured: `{row['control']}` ({row['reason']})" for row in report["not_measured"]] + [""]
+    return lines
+
+
+def log_coverage(report: dict, label: str) -> None:
+    """Log the coverage as an explicit rate: INFO when every expected control was measured, else WARNING."""
+    if not report["expected"]:
+        LOGGER.info("[%s] control coverage: 0 of 0 controls expected (none with a target)", label)
+        return
+    level = logging.INFO if report["measured"] == report["expected"] else logging.WARNING
+    LOGGER.log(level, "[%s] control coverage: measured %d of %d (%.1f %%); not measured: %s", label,
+               report["measured"], report["expected"], 100 * report["share"],
+               "; ".join(f"{row['control']} ({row['reason']})" for row in report["not_measured"]) or "none")

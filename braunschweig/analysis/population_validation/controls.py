@@ -51,6 +51,10 @@ class Control:
     #                           the steering source (e.g. one table of a blend)
     #   "fit_check"             target (or its direct source) steers synthesis
     independence: str = "independent"
+    # Person columns the extractor reads. Declared where the validation must be able to name WHY a control was not
+    # measured (``control_validation.control_coverage``: "missing column(s): ..."); a control that leaves this empty
+    # can only be reported as "no usable realised values". Declaring changes no share, target or grade.
+    required_person_columns: tuple[str, ...] = ()
 
 
 def _geo_col(geography: str) -> str:

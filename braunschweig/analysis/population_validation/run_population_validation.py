@@ -369,6 +369,9 @@ def run(ns) -> dict:
     summary = CV.summarize(long)
     quality = QA.assess(long)
     fam = QA.family_scores(quality)
+    coverage = CV.control_coverage(registry, long, frames.persons)
+    coverage_json = CV.coverage_report(coverage)
+    CV.log_coverage(coverage_json, "population_validation")
 
     # Issue #96 regression guard: the written `employed` flag must be ~0 for
     # minors (age < 15). The employment control's age>=14 base hides employed
@@ -384,6 +387,7 @@ def run(ns) -> dict:
         raise_on_exceed=ns.minor_employment_raise,
     )
 
+    coverage.to_csv(out / "control_coverage.csv", index=False)
     long.to_csv(out / "controls_long.csv", index=False)
     summary.to_csv(out / "controls_summary.csv", index=False)
     quality.to_csv(out / "quality_summary.csv", index=False)
@@ -555,8 +559,12 @@ def run(ns) -> dict:
     student_json = None
     if frames.trips is not None and student_targets is not None:
         try:
+            # The status column P_TAET is not in persons.csv; the check table beside it holds it (issue #771).
+            # Joined here only, so a table that does not belong to the persons costs this block and nothing else,
+            # and the persons of the GeoPackage export stay as persons.csv has them.
+            student_persons = PS.with_check_attributes(frames).persons
             student_fit = _student_participation_fit_report(
-                frames.persons, geo, frames.trips, student_targets)
+                student_persons, geo, frames.trips, student_targets)
             student_fit.to_csv(out / "student_participation_fit.csv", index=False)
             student_json = student_fit.to_dict(orient="records")
             if student_fit.empty:
@@ -702,6 +710,7 @@ def run(ns) -> dict:
         "n_persons": int(len(frames.persons)),
         "n_households": int(len(frames.households)),
         "n_vehicles": int(len(frames.vehicles)) if frames.vehicles is not None else 0,
+        "control_coverage": coverage_json,
         "family_scores": fam.to_dict(orient="records"),
         "quality": quality.to_dict(orient="records"),
         "trip_coherence": trip_json,
@@ -732,6 +741,7 @@ def run(ns) -> dict:
           f"- Git commit: `{report['git_commit']}`",
           f"- Persons: {report['n_persons']:,} | Households: {report['n_households']:,} "
           f"| Vehicles: {report['n_vehicles']:,}", "",
+          *CV.coverage_markdown(coverage),
           "## Headline quality by family", "",
           fam.to_string(index=False) if not fam.empty else "_no targets_", "",
           "## Interpretation", "", _interpretation_markdown(quality), ""]
