@@ -3,9 +3,12 @@ title: District household income balance after placement
 area: attributes
 description: >-
   Refine the L2 assignment of complete MiD households under fixed grid and
-  district counts, district mean income and SrV household bands. Use the
+  district counts. SrV household bands are goals: the count below EUR 1500
+  exact in a surveyed district, the other bands soft; all five soft from the
   SrV region total for Wolfsburg under ADR-0269. Fit the finer upper mix
-  against comparable MiD settlement types.
+  against comparable MiD settlement types. The placement target mean is
+  reported, not enforced. Weights: braunschweig.population.popsim.income_srv_band_strength
+  and .income_fine_band_strength.
 stages:
 - data.census.filtered
 pipelines:
@@ -50,7 +53,8 @@ evidence:
     path: eqasim-data/data/braunschweig/srv/srv2023_income5_by_kreis.csv
     note: >-
       Seven surveyed districts and one region total. Fine bands rely on
-      restricted MiD data. District means inherit the INKAR placement factors.
+      restricted MiD data. District means are compared with the INKAR
+      placement targets, not fitted to them.
 validation:
   state: measured_vs_reference
   runs:
