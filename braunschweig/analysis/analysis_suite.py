@@ -174,6 +174,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.trips",
     "braunschweig.popsim.weekend_plan_match",
     "braunschweig.popsim.zensus_employment_age",
+    # population_source joins the check table with it (issue #771).
+    "braunschweig.population.check_attributes",
     "braunschweig.population.socioprofessional_class",
     # cell_yardstick takes the 100 m cell id of a home point from home_cell (building_cell_id);
     # the other four are what home_cell itself imports.

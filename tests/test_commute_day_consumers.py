@@ -195,12 +195,13 @@ def _absence(values=("present", "absent_household", "absent_individual")):
     return pd.DataFrame({"person_id": [1, 2, 3], "day_absence_state": list(values)})
 
 
-def _output_context(enabled, states=None, absence_enabled=False, absence=None):
+def _output_context(enabled, states=None, absence_enabled=False, absence=None, persons=None,
+                    check_table_enabled=False, output_path=None):
     recorder = _recorder(OUTPUT, config={"mode_choice": False})
     stages = {
         DAY_TRIPS_STAGE: pd.DataFrame({"person_id": [1], "trip_index": [0]}),
         SIMULATED_ACTIVITIES_STAGE: pd.DataFrame({"person_id": [1], "activity_index": [0]}),
-        ENRICHED_STAGE: _enriched_persons(),
+        ENRICHED_STAGE: _enriched_persons() if persons is None else persons,
         STATE_STAGE: {"states": states if states is not None else _states()},
         OUTPUT.ABSENCE_STAGE: {"absence": absence if absence is not None else _absence()},
     }
@@ -211,7 +212,10 @@ def _output_context(enabled, states=None, absence_enabled=False, absence=None):
                                 # (tests/test_pre_portal_trips_output.py covers the file).
                                 OUTPUT._portal_config_keys.KEY_ENABLED: False,
                                 # issue #203: the register is off here (test_on_adds_only_the_register_files covers it).
-                                OUTPUT.KEY_REGULAR_LOCATIONS_ENABLED: False})
+                                OUTPUT.KEY_REGULAR_LOCATIONS_ENABLED: False,
+                                # issue #771: off unless a test asks for the check table.
+                                OUTPUT._check_attributes.KEY_ENABLED: check_table_enabled,
+                                "output_path": str(output_path), "output_prefix": _PREFIX})
 
 
 def test_output_day_declares_the_reporting_day_view_and_the_state_stage():
@@ -224,6 +228,7 @@ def test_output_day_declares_the_reporting_day_view_and_the_state_stage():
     assert ACTIVITIES_STAGE not in recorder.stages
     assert recorder.config_keys[OUTPUT.KEY_ENABLED] is True
     assert recorder.config_keys[OUTPUT.KEY_DAY_ABSENCE_ENABLED] is True
+    assert recorder.config_keys[OUTPUT._check_attributes.KEY_ENABLED] is True
     # The vendored writer's own dependencies stay declared.
     for name in (ENRICHED_STAGE, "synthesis.vehicles.vehicles",
                  "synthesis.population.spatial.locations", "documentation.meta_output"):
@@ -290,6 +295,35 @@ def test_output_day_on_appends_the_day_absence_state_column_last(monkeypatch):
     assert OUTPUT.STATE_COLUMN not in persons.columns
     columns = select_person_output_columns(persons.columns, "is_urban_resident")
     assert columns[-1] == OUTPUT.ABSENCE_STATE_COLUMN
+
+
+def _check_columns():
+    """Values for the six PopulationSim check columns of the three persons of ``_enriched_persons``."""
+    return {"hh_type5": ["couple_children", "couple_children", "single"],
+            "building_type_3class": ["multi_family", "multi_family", "single_family"],
+            "P_TAET": [1, 4, 7], "bildung1": [3, 5, 2], "bildung2": [1, 2, 4],
+            "RegionalSchlussel_ARS": ["031010000000"] * 3}
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_output_day_writes_the_check_table_only_when_enabled(monkeypatch, tmp_path, enabled):
+    persons = _enriched_persons().assign(**_check_columns())
+    persons_before = persons.copy()
+    # Both state models off: the frame the vendored writer is handed is then the enriched frame itself.
+    context = _output_context(enabled=False, persons=persons, check_table_enabled=enabled, output_path=tmp_path)
+    execute_recorder = _ExecuteRecorder(result=None)
+    monkeypatch.setattr(OUTPUT.base, "execute", execute_recorder)
+    OUTPUT.execute(context)
+
+    handed = execute_recorder.context.stage(ENRICHED_STAGE)
+    assert handed is persons
+    pd.testing.assert_frame_equal(handed, persons_before)  # the same frame, writing the table or not
+    table_path = tmp_path / f"{_PREFIX}population_check_attributes.parquet"
+    assert sorted(tmp_path.iterdir()) == ([table_path] if enabled else [])
+    if enabled:
+        table = pd.read_parquet(table_path)
+        assert list(table["person_id"]) == [1, 2, 3]
+        assert list(table["bildung1"]) == [3, 5, 2]
 
 
 def test_output_day_shim_forwards_an_unknown_name_to_the_real_context(monkeypatch):
@@ -417,9 +451,10 @@ def _writer_frames():
     }
 
 
-def _writer_context(tmp_path, regular_enabled, extra_stages=None):
+def _writer_context(tmp_path, regular_enabled, extra_stages=None, check_enabled=False):
     config = {"mode_choice": False, OUTPUT.KEY_ENABLED: True, OUTPUT.KEY_DAY_ABSENCE_ENABLED: True,
               OUTPUT._portal_config_keys.KEY_ENABLED: True, _REGULAR_KEY: regular_enabled,
+              OUTPUT._check_attributes.KEY_ENABLED: check_enabled,
               "output_path": str(tmp_path), "output_prefix": _PREFIX, "output_formats": ["csv"]}
     recorder = _recorder(OUTPUT, config=config)
     stages = _writer_frames()
@@ -469,6 +504,17 @@ def test_on_adds_only_the_register_files(tmp_path):
     assert sorted(path.name for path in report_directory.iterdir()) == [
         "work_allocation_balance.csv", "work_by_site.csv", "work_coverage.csv"]
     assert f"Output prefix: {_PREFIX}" in (report_directory / "work_coverage.csv").read_text(encoding="utf-8")
+
+
+def test_check_table_on_adds_only_its_file(tmp_path):
+    # The real vendored writer, persons carrying the six check columns: the table is the only new file, and
+    # persons.csv (which has no column for them) and every other file keep today's bytes (issue #771).
+    persons = _writer_frames()[ENRICHED_STAGE].assign(**_check_columns())
+    OUTPUT.execute(_writer_context(tmp_path, regular_enabled=False, check_enabled=True,
+                                   extra_stages={ENRICHED_STAGE: persons}))
+    digests = _written_digests(tmp_path)
+    assert set(digests) == set(_FROZEN_OUTPUT_SHA256) | {f"{_PREFIX}population_check_attributes.parquet"}
+    assert {name: digests[name] for name in _FROZEN_OUTPUT_SHA256} == _FROZEN_OUTPUT_SHA256
 
 
 def test_off_declares_no_stage():
