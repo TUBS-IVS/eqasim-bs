@@ -1,6 +1,6 @@
 # ADR-0139 · 2026-09-30 · Zone-based parking costs replace the 8 km ring
 
-- **Status:** accepted pending owner review at the PR; production flag ON in the reviewed branch, the 25 % legacy-vs-zones A/B is pending; superseded in part by ADR-0140 (2026-10-08), see the Consequences of ADR-0140 for the complete list
+- **Status:** accepted; production flag ON; the 25 % legacy-vs-zones A/B was waived on 2026-12-22 (see the Amendment at the end); superseded in part by ADR-0140 (2026-10-08), see the Consequences of ADR-0140 for the complete list
 - **Numbering:** ADR-0139 is the next free id. Checked on 2026-09-29 and again on 2026-09-30 across all local and
   remote branches, the worktrees and the open pull requests: `origin/main` holds up to ADR-0136; ADR-0135,
   ADR-0137 and ADR-0138 exist only on the unmerged branches `fix/parallel-memory-robustness`,
@@ -248,5 +248,11 @@ code paths:
   `zero_length_share.py` in the same directory; descriptive measurements, not a validation. The Python helper and the
   Java calculator are pinned to the same eight cases L01 to L08 on the fixture tariffs, with L = 15 and with L = 0,
   which reproduces the pricing before L1 (`tests/test_parking_cost.py`; eqasim-java-bs `ParkingCostCalculatorTest`).
-- Pending evidence: the 25 % legacy-vs-zones A/B on the server; its run manifest will be linked from the feature
-  record.
+- Pending evidence at the time of the decision: the 25 % legacy-vs-zones A/B on the server; waived, see the Amendment.
+
+## Amendment 2026-12-22: the 25 % A/B is waived
+
+The owner closed issue #436 without the 25 % legacy-vs-zones A/B and its minimum-stay arms (L = 0 and 30 min). Every
+passage above that calls them planned or pending describes the state before this date. The zones stay the production
+setting. The reason and what therefore stays unmeasured are in the feature record `parking_cost_zones`
+(`validation.note`).

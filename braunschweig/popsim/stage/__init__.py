@@ -378,6 +378,11 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
     KEY_PASSIVE_PAIR_MAX_GAP_MINUTES,
     KEY_PLACEMENT_INCOME,
+    KEY_INCOME_BALANCE,
+    KEY_INCOME_SRV_BAND_STRENGTH,
+    KEY_INCOME_FINE_BAND_STRENGTH,
+    KEY_INCOME_NODE_LIMIT,
+    KEY_INCOME_LP_ITERATIONS,
     KEY_POPSIM_VERSION,
     KEY_POPSIMPREP,
     KEY_PURPOSE_SUBTYPE_CODEPLAN_SENTINELS,
@@ -648,6 +653,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.minor_child_targets",
     "braunschweig.popsim.ownership_grid",
     "braunschweig.popsim.placement_income",
+    "braunschweig.popsim.income_balance",
+    "braunschweig.popsim.income_selection",
     # The student level table of A2 (ADR-0211): reader, schema and grid-group mapping.
     "braunschweig.popsim.student_level",
     # The student KREIS targets of A3 (ADR-0211), imported inside
@@ -944,6 +951,10 @@ def validate(context):
         KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH)}
     if context.config(KEY_SCHOOL_AGE):
         configured_files[KEY_SCHOOL_AGE] = school_age.RELATIVE_PATH
+    if (context.config(KEY_SOURCE) == "mid" and context.config(KEY_PLACEMENT_INCOME)
+            and context.config(KEY_INCOME_BALANCE)):
+        from braunschweig.popsim import income_balance
+        configured_files[KEY_INCOME_BALANCE] = income_balance.SRV_TABLE
     own_work = (context.config(KEY_SOURCE) == "mid"
                 and str(context.config(KEY_OWN_WORK_BY_STATUS_CONTROL)).strip().lower() == "on")
     if own_work and own_work_weekday_split_on(context):
@@ -1272,6 +1283,11 @@ def configure(context):
     # income_kreis_control and income_spatial_tilt (logged); OFF is byte-identical.
     # MiD-only (needs the hheink_gr1 donor income); inactive for source="entd".
     context.config(KEY_PLACEMENT_INCOME, True)
+    context.config(KEY_INCOME_BALANCE, True)
+    context.config(KEY_INCOME_SRV_BAND_STRENGTH, 16.0)
+    context.config(KEY_INCOME_FINE_BAND_STRENGTH, 4.0)
+    context.config(KEY_INCOME_NODE_LIMIT, 20000)
+    context.config(KEY_INCOME_LP_ITERATIONS, 100000)
     # Weekend-plan match (default ON; OFF = byte-identical to pre-feature donor build).
     # Named from config_keys for the same cross-stage reason as KEY_SEED_DAY_FILTER above.
     context.config(KEY_WEEKEND_PLAN_MATCH, DEFAULT_WEEKEND_PLAN_MATCH)
@@ -4281,6 +4297,57 @@ def _attach_joint_plausibility_report(persons: pd.DataFrame) -> None:
     persons.attrs["joint_plausibility"] = _plausibility.check_joint_plausibility(persons)
 
 
+def _check_income_balance_settings(context, stratified, controls):
+    """Check the settings of the income balance by key; return whether the step runs.
+
+    The flag must be a boolean. The two solver limits and the two weights are checked
+    only when the step runs (flag on, common MiD seed with district status controls),
+    with the rules of ``income_balance.SETTING_RULES``. execute() calls this before any
+    batch is written, so an invalid value no longer costs the PopulationSim solve;
+    _balance_placement calls it again for direct callers.
+    """
+    from braunschweig.popsim import income_balance
+    enabled = context.config(KEY_INCOME_BALANCE)
+    income_balance.check_setting(KEY_INCOME_BALANCE, enabled, "flag")
+    if not enabled or stratified or not controls.control_field.str.startswith("economic_status_").any():
+        return False
+    for key, kind in ((KEY_INCOME_NODE_LIMIT, "limit"), (KEY_INCOME_LP_ITERATIONS, "limit"),
+                      (KEY_INCOME_SRV_BAND_STRENGTH, "weight"), (KEY_INCOME_FINE_BAND_STRENGTH, "weight")):
+        income_balance.check_setting(key, context.config(key), kind)
+    return True
+
+
+def _balance_placement(context, combined, ars5, diagnostics, seed_households, seed_persons,
+                       controls, expected, random_seed, stratified):
+    """Refine the L2 assignment without changing any fitted control margin.
+
+    The district placement target mean stays a reported quantity: the refit does not
+    enforce it, and ``kreis_target_gap`` records the realised mean minus the target.
+    """
+    if not _check_income_balance_settings(context, stratified, controls):
+        if context.config(KEY_INCOME_BALANCE):
+            logger.info("[income_balance] inactive outside the common MiD seed with district status controls")
+        return combined, diagnostics
+    from braunschweig.popsim import income_balance
+    assignment, report = income_balance.balance(
+        slots=combined.assign(ars5=ars5), households=seed_households, people=seed_persons,
+        controls=controls, expected=expected, targets=diagnostics["kreis_target_mean"],
+        data_path=context.config("data_path"), seed=random_seed,
+        srv_band_strength=context.config(KEY_INCOME_SRV_BAND_STRENGTH),
+        fine_band_strength=context.config(KEY_INCOME_FINE_BAND_STRENGTH),
+        node_limit=context.config(KEY_INCOME_NODE_LIMIT),
+        maxiter=context.config(KEY_INCOME_LP_ITERATIONS))
+    after = {code: values["realized_after_eur"] for code, values in report.items()}
+    gap = {code: values["target_gap_eur"] for code, values in report.items()}
+    context.set_info("income_balance", report)
+    # Share of households whose donor changed (copy gains), not of moved slots.
+    context.set_info("income_balance_replaced_share",
+                     sum(values["replaced_households"] for values in report.values()) / len(combined))
+    return combined.assign(H_ID=assignment), {
+        **diagnostics, "kreis_realized_l2": diagnostics["kreis_realized_after"],
+        "kreis_realized_after": after, "kreis_target_gap": gap, "income_balance": report}
+
+
 def execute(context) -> pd.DataFrame:
     """Run popsim_mid and return the merged expanded-household table."""
     (
@@ -4531,6 +4598,13 @@ def execute(context) -> pd.DataFrame:
         mode=str(context.config(KEY_SEED_CONTRACT_MODE)),
         complete_members=complete_members, source_name=source_name)
 
+    placement_income_on = _resolve_placement_income_flag(context, source_name)
+    # The income balance runs only after every batch: check its settings and inputs now.
+    if placement_income_on and _check_income_balance_settings(context, stratify_regiostar, controls_df):
+        from braunschweig.popsim import income_balance
+        income_balance.validate_inputs(cells, derive_geo_kreis_from_ars(cells[mid._ARS_COLUMN]),
+                                       context.config("data_path"))
+
     run_one = _prepare_batch_runner(
         context, uv_path, popsimprep_dir, stratify_regiostar,
     )
@@ -4620,8 +4694,6 @@ def execute(context) -> pd.DataFrame:
         seed_households=seed_households, seed_id_col=source.seed_columns().household_id,
         fallback_rng=rng,
     )
-    placement_income_on = _resolve_placement_income_flag(context, source_name)
-
     # The donor reallocation stays INLINE: it binds ``_pi_diag`` only when
     # placement is active, and that diagnostic is consumed by the own-income
     # block further down (behind ``income_path["placement"]``, the same
@@ -4652,9 +4724,13 @@ def execute(context) -> pd.DataFrame:
         _assignment, _pi_diag = _pi.reallocate_slots(
             _slots, signatures=_signatures, expected_income_eur=_expected, target_factor=_rf)
         combined = combined.assign(H_ID=_assignment.to_numpy())
+        combined, _pi_diag = _balance_placement(
+            context, combined, _ars5, _pi_diag, seed_households, seed_persons,
+            controls_df, _expected, random_seed, stratify_regiostar)
         # Traceable per-run diagnostic (research-reporting rule): one row per Kreis.
-        # "converged" (in _pi_diag) refers ONLY to the continuous lambda solve; the
-        # achieved per-Kreis fit is realized_after vs target_mean (never call this
+        # "converged" (in _pi_diag) refers ONLY to the continuous lambda solve. With
+        # income_balance on, realized_after is the refit's expected mean, which does not
+        # enforce target_mean: target_gap_eur reports the difference (never call this
         # "calibrated to INKAR" -- convergence is not validation).
         _sorted_kreise = sorted(_pi_diag["kreis_target_mean"])
         _diag_rows = pd.DataFrame({
@@ -4665,6 +4741,15 @@ def execute(context) -> pd.DataFrame:
             "lambda": [_pi_diag["kreis_lambda"][k] for k in _sorted_kreise],
             "clamped": [_pi_diag["kreis_clamped"][k] for k in _sorted_kreise],
         })
+        if "income_balance" in _pi_diag:
+            l2 = _pi_diag["kreis_realized_l2"]
+            _diag_rows["realized_l2_eur"] = _diag_rows.ars5.map(l2)
+            _diag_rows["target_gap_eur"] = _diag_rows.ars5.map(_pi_diag["kreis_target_gap"])
+            worst_l2 = (_diag_rows.realized_l2_eur - _diag_rows.target_mean_eur).abs().max()
+            context.set_info("placement_income_worst_l2_residual_pct",
+                             100.0 * worst_l2 / max(_pi_diag["region_mean"], 1.0))
+            (Path(work_dir) / "income_balance.json").write_text(
+                json.dumps(_pi_diag["income_balance"], indent=2, allow_nan=False), encoding="utf-8")
         _diag_rows.to_csv(Path(work_dir) / "placement_income_diag.csv", index=False)
         _residuals = [
             abs(_pi_diag["kreis_realized_after"].get(k, float("nan")) - v) / max(_pi_diag["region_mean"], 1.0)

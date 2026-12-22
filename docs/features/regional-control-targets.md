@@ -222,6 +222,25 @@ Entry points: `braunschweig/popsim/placement_income.py`, `popsim/stage/`;
 gate harness `scripts/gate_placement_income.py`. See ADR-0069 in
 `docs/decisions/` (the design spec was local and gitignored).
 
+## District income balance after placement (ADR-0277)
+
+With `braunschweig.population.popsim.income_balance` enabled, the stage refines
+the preceding L2 result before person expansion for the common MiD seed with
+district status controls. Copy counts may change. The stage preserves each
+slot's grid contributions and size and checks the district control counts.
+The entropy fit starts from the MiD household weights. The stage permutes
+draws within each grid profile and reduces duplicate donors in a cell by
+same-profile swaps. The district file `income_balance.json` reports copy
+counts, status-1 household sizes, any shortfall of the donor diversity limits
+and selected donor attributes alongside the L2 values. Each attribute states
+whether a fitted control reads it. Only one without a control, normally the
+donor's own RegioStaR 7 type, can show the effect of the survey weights. The step
+does not fit the district mean: it reports the placement target next to the expected
+mean before and after. All amounts are expected monthly values of the donors' own
+classes; the seeded draw within the class follows.
+See [ADR-0277](../decisions/ADR-0277-balance-household-incomes-after-placement.md)
+for the SrV bands, the Wolfsburg substitute and the scope of the comparison.
+
 ## SrV-anchored trip-participation controls (#224, MERGED — PR #225)
 
 Four hard, person-level per-Kreis `KreisAttributeControl` entries pull the
