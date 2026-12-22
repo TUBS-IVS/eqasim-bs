@@ -49,6 +49,13 @@ def test_a_stale_view_warns_on_a_branch_and_fails_in_strict_mode(context, monkey
     assert {finding.severity for finding in stale} == {severity}
 
 
+def test_a_new_production_stage_only_warns_about_the_readme_pictures(context, monkeypatch):
+    # A FAIL would force every branch that touches the graph to redraw the same files.
+    graph = context.snapshots["production"]
+    monkeypatch.setitem(context.snapshots, "production", {**graph, "nodes": graph["nodes"] + ["a.new.stage"]})
+    assert [finding.severity for finding in checks.check_readme_pictures(context)] == [checks.WARN]
+
+
 def test_registry_counts_hold_the_migration_baseline(context):
     assert len(context.features) >= 69
     assert len(context.stages) >= 114

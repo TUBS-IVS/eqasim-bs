@@ -21,10 +21,12 @@ from __future__ import annotations
 
 import datetime
 import fnmatch
+import json
 import logging
 import os
 import re
 import subprocess
+from collections import Counter
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence
 
@@ -807,6 +809,35 @@ def check_no_retired_dependencies(context: CheckContext) -> List[Finding]:
     return findings
 
 
+README_FACTS = os.path.join("docs", "assets", "readme", "facts.json")
+
+
+def check_readme_pictures(context: CheckContext) -> List[Finding]:
+    """D7 -- the README pictures of the production graph show today's stages.
+
+    Only a WARN: a branch that changes the graph need not redraw them, because two such
+    branches would conflict in the drawn files (the reason behind ADR-0168).
+    """
+    if not context.exists(README_FACTS):
+        return [Finding(README_FACTS, "D7-readme-pictures", FAIL,
+                        "missing -- the README pictures have no record of their numbers")]
+    drawn = json.loads(context.read_repo_text(README_FACTS))["registry"]
+    graph = context.snapshots["production"]
+    nodes = context.pipeline_nodes["popsim_mid"]
+    lineage = Counter(stage["lineage"]["type"] for stage in context.stages
+                      if stage["stage"] in nodes)
+    now = (len(graph["nodes"]), len(graph["edges"]), dict(lineage))
+    shown = (drawn["pipeline"]["stages"], drawn["pipeline"]["links"],
+             drawn["origins"]["lineage"])
+    if shown != now:
+        return [Finding(README_FACTS, "D7-readme-pictures", WARN,
+                        f"the README pictures show (stages, links, origins) {shown}, the "
+                        f"production graph has {now} -- redraw them with 'python -m "
+                        "braunschweig.analysis.readme_showcase registry'")]
+    return [Finding(README_FACTS, "D7-readme-pictures", OK,
+                    "the README pictures show the current production graph")]
+
+
 def check_generated_freshness(context: CheckContext) -> List[Finding]:
     """D1 -- docs/generated/* match a fresh render of the current registries.
 
@@ -860,6 +891,7 @@ ALL_CHECKS = (
     check_readme_data_coverage,
     check_archive_banners,
     check_no_retired_dependencies,
+    check_readme_pictures,
     check_generated_freshness,
 )
 

@@ -1,0 +1,211 @@
+{
+ "film": {
+  "link_movements": 24587943,
+  "share_with_known_next_movement": 0.978,
+  "wide": {
+   "files": {
+    "city-day.avif": 5400990,
+    "city-day.webp": 256898
+   },
+   "still": {
+    "at home": 18620,
+    "at work": 11340,
+    "learning": 4750,
+    "out and about": 1530,
+    "driving": 1370
+   }
+  },
+  "phone": {
+   "files": {
+    "city-day-phone.avif": 2773962,
+    "city-day-phone.webp": 125786
+   },
+   "still": {
+    "at home": 10870,
+    "at work": 9270,
+    "learning": 3950,
+    "out and about": 1080,
+    "driving": 910
+   }
+  }
+ },
+ "registry": {
+  "pipeline": {
+   "stages": 115,
+   "links": 396,
+   "longest_chain": 24
+  },
+  "origins": {
+   "stages": 115,
+   "new": 69,
+   "replaced_or_extended": 29,
+   "used_as_it_is": 17,
+   "lineage": {
+    "braunschweig_new": 69,
+    "configured": 3,
+    "extended": 8,
+    "inherited": 14,
+    "overridden": 21
+   }
+  }
+ },
+ "run": {
+  "id": "prod100_cold_20261205",
+  "manifest": "docs/runs/prod100_cold_20261205.yml",
+  "commit": "7ce106acf29176eccb5bae1c5bb55dbec03fc54b",
+  "sampling_rate": 1.0,
+  "sources": [
+   {
+    "file": "alkis_buildings.parquet",
+    "bytes": 95695997
+   },
+   {
+    "file": "braunschweig_100pct_allfeat_popsim_homes.gpkg",
+    "bytes": 56422400
+   },
+   {
+    "file": "braunschweig_100pct_allfeat_popsim_households.csv",
+    "bytes": 32107049
+   },
+   {
+    "file": "braunschweig_100pct_allfeat_popsim_persons.csv",
+    "bytes": 153851736
+   },
+   {
+    "file": "braunschweig_100pct_allfeat_popsim_vehicles.csv",
+    "bytes": 384380800
+   },
+   {
+    "file": "eqasim_activities.csv.gz",
+    "bytes": 123495595
+   },
+   {
+    "file": "eqasim_trips.csv.gz",
+    "bytes": 281128254
+   },
+   {
+    "file": "lod2_heights.parquet",
+    "bytes": 9850129
+   },
+   {
+    "file": "output_events.xml.gz",
+    "bytes": 4256681941
+   },
+   {
+    "file": "output_links.csv.gz",
+    "bytes": 10265670
+   },
+   {
+    "file": "run_20261205T193845.log",
+    "bytes": 7956269
+   },
+   {
+    "file": "run_20261206T181453.log",
+    "bytes": 3540621
+   },
+   {
+    "file": "vg250-ew_12-31.utm32s.gpkg.ebenen.zip",
+    "bytes": 72201300
+   }
+  ],
+  "figures": {
+   "hero": {
+    "road_strokes": 1468,
+    "columns": 1579,
+    "people_in_the_fullest_cell": 15755,
+    "hour_of_exact_height": {
+     "at home": 3,
+     "at work": 11,
+     "learning": 10,
+     "out and about": 17
+    }
+   },
+   "numbers": {
+    "residents": 1129483,
+    "households": 558166,
+    "household cars": 687549,
+    "trips on one weekday": 3637749
+   },
+   "pulse": {
+    "residents": 1129483,
+    "peak_away_from_home": 673163,
+    "peak_away_minute_of_day": 675
+   },
+   "departures": {
+    "departures_work": 388875,
+    "peak_work_minute_of_day": 440,
+    "departures_education": 219177,
+    "peak_education_minute_of_day": 445,
+    "departures_escort": 175960,
+    "peak_escort_minute_of_day": 460,
+    "departures_shop": 301237,
+    "peak_shop_minute_of_day": 600,
+    "departures_leisure": 542771,
+    "peak_leisure_minute_of_day": 960,
+    "departures_home": 1435078,
+    "peak_home_minute_of_day": 960
+   },
+   "commuters": {
+    "commuters_between_municipalities": 142213,
+    "flows_drawn": 150,
+    "share_of_commuters_drawn": 0.727,
+    "largest_flows": [
+     [
+      "Braunschweig",
+      "Wolfsburg",
+      8113
+     ],
+     [
+      "Salzgitter",
+      "Braunschweig",
+      5271
+     ],
+     [
+      "Braunschweig",
+      "Salzgitter",
+      4126
+     ],
+     [
+      "Wolfenbüttel",
+      "Braunschweig",
+      4073
+     ],
+     [
+      "Wolfsburg",
+      "Braunschweig",
+      2516
+     ]
+    ]
+   },
+   "electric-cars": {
+    "household_cars": 687549,
+    "battery_electric_cars": 28942,
+    "battery_electric_share": 0.0421,
+    "battery_electric_share_by_district": {
+     "Wolfsburg": 0.0831,
+     "Braunschweig": 0.0513,
+     "Gifhorn": 0.0374,
+     "Peine": 0.0367,
+     "Wolfenbüttel": 0.0362,
+     "Helmstedt": 0.0332,
+     "Goslar": 0.0268,
+     "Salzgitter": 0.0228
+    }
+   },
+   "terminal": {
+    "stages": 110,
+    "seconds_per_stage": {
+     "braunschweig.popsim.completed_donor": 1210,
+     "braunschweig.popsim.stage": 2900,
+     "braunschweig.popsim.trips_stage": 1310,
+     "braunschweig.freight.extraction": 6236,
+     "braunschweig.synthesis.incommuters": 1971,
+     "braunschweig.matsim.simulation.prepare": 8269,
+     "matsim.simulation.run": 122773,
+     "braunschweig.analysis.analysis_suite": 1648
+    },
+    "iterations": 58
+   }
+  }
+ }
+}
