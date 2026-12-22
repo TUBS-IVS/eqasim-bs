@@ -247,7 +247,7 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | **KBA FZ 27 / FZ 12.1 / EV series / 46251** fleet sources | kba.de + regionalstatistik.de | `braunschweig/kba/{fz27_202501.xlsx,fz12_2025.xlsx,raw/}` |
 | **ALKIS Hausumringe NI** (~1.7 GB) | [opengeodata.lgln.niedersachsen.de](https://opengeodata.lgln.niedersachsen.de) | `braunschweig/buildings/gebaeude-ni.zip` |
 | **ATKIS Basis-DLM landuse NI** (~3.2 GB) | opengeodata.lgln.niedersachsen.de | `braunschweig/landuse/FS_LN_03_NI_260101.zip` |
-| **LGLN LoD2** building heights (tiles) | opengeodata.lgln.niedersachsen.de | preprocessed via `scripts/preprocess_lod2_heights.py` |
+| **LGLN LoD2** building heights (tiles) | opengeodata.lgln.niedersachsen.de | downloaded and preprocessed by `scripts/preprocess_lod2_heights.py` |
 | **OSM Niedersachsen PBF** (~470 MB) | [download.geofabrik.de](https://download.geofabrik.de/europe/germany/niedersachsen-latest.osm.pbf) | `osm/niedersachsen-latest.osm.pbf` |
 | **GTFS Germany (DELFI)** or ZGB feed | [opendata-oepnv.de](https://www.opendata-oepnv.de) (registration) | `gtfs_cordon/` (e.g. `gtfs_cordon/de_full_2026-06-02.zip`; config key `gtfs_path`) |
 | **LSN Schulverzeichnis ABS+BBS** | [statistik.niedersachsen.de](https://www.statistik.niedersachsen.de) | processed to `braunschweig/schools/nds_schools_zgb.csv` via `scripts/extract_nds_schools.py` |
@@ -283,6 +283,7 @@ tables keep all reference comparisons working.
 | Input | Generate with | Destination |
 |-------|---------------|-------------|
 | ALKIS buildings parquet | `python scripts/preprocess_alkis_landuse.py` | `braunschweig/preprocessed/alkis_buildings.parquet` |
+| LoD2 building heights parquet (after the ALKIS parquet, which must carry the `OI` column) | `python scripts/preprocess_lod2_heights.py` | `braunschweig/preprocessed/lod2_heights.parquet` |
 | ATKIS landuse parquet | (same script) | `braunschweig/preprocessed/landuse.parquet` |
 | OSM POIs parquet | `python scripts/preprocess_osm_pois.py` | `braunschweig/preprocessed/osm_pois.parquet` |
 | Cordon ring network extract | `python scripts/clip_osm_to_cordon_ring.py` | `osm/germany-latest.zgb_ring.osm.pbf` + `osm/cordon/` |
