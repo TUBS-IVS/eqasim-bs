@@ -6,10 +6,9 @@ the share of commuters who leave the region; the register and the model are read
 Definitions
 -----------
 * Universe: the persons that :func:`braunschweig.calibration.srv_distance_targets.select_person_observations`
-  selects for the work purpose, one observation per person with the weight of the selected trip. Two
-  selections (:data:`SELECTIONS`): ``gis_valid`` is the selection of the distance targets (a trip needs a
-  routed length); ``any_length`` ignores the length, because only the destination matters here, so it also
-  holds the persons whose routed length is invalid.
+  selects for the work purpose, one observation per person with the weight of the selected trip: the first
+  home->work trip, else the first work->home trip, among the trips that pass the length rule of the
+  selection. Two selections (:data:`SELECTIONS`), see the next section.
 * Home Kreis: the first five digits of the household AGS. Home municipality: the household AGS itself.
 * A person works OUTSIDE the region when the Kreis of the destination municipality (first five digits of
   ``dest_ags8``) is none of the eight Kreise :data:`~braunschweig.calibration.srv_distance_targets.ZGB_KREISE`.
@@ -20,9 +19,33 @@ Definitions
 * Two denominators (:data:`DENOMINATORS`): ``all_commuters`` (every person with a known destination) and
   ``leaving_municipality`` (those of them who leave their municipality). The numerator is the same.
 
+The two selections and the length limit of the survey
+-----------------------------------------------------
+``gis_valid`` is the selection of the distance targets: a trip needs a VALIDATED routed length
+(``GIS_LAENGE_GUELTIG > 0``). The survey validates no routed length above 100 km
+(:data:`SURVEY_GIS_LIMIT_KM`): it sets ``GIS_LAENGE_GUELTIG`` to -7 on every trip above that length, and on the
+trips it did not route at all. So ``gis_valid`` holds, in effect, only the persons whose selected trip is
+shorter than 100 km, and the cap of 300 km of the distance targets excludes nobody in it. Commuters who work
+far away, among them many who work outside the region, are missing from it: ``gis_valid`` is biased LOW for
+the share outside the region. :func:`survey_length_limit` and :func:`beyond_limit_summary` count the trips and
+persons concerned on a delivery.
+
+``any_length`` ignores the length, because only the destination matters here: no trip is dropped for its
+length and the cap does not apply. ``distance_km`` carries the ``GIS_LAENGE`` recorded for the selected trip
+where it is positive (NaN otherwise), whether or not the survey validated it, so it is not a validated
+distance. This selection covers every commuter with a work trip, so it is the one to read when the share of
+all commuters is wanted, for instance against the register.
+
+The two selections differ in more than the length. A person can be represented by another trip under
+``any_length`` than under ``gis_valid``: the first home->work trip is taken whatever its length, not the first
+with a validated one, so the destination can differ too (and can be unknown under the one and known under
+the other). The header of the committed table states the counts.
+
 Persons without a destination municipality
 ------------------------------------------
-Such a person cannot be classed as outside or inside, nor as leaving the municipality or not. ASSUMPTION: the
+Such a person cannot be classed as outside or inside, nor as leaving the municipality or not. A trip without a
+municipality code counts as unknown even when the survey records a foreign country as its destination: such
+a person is not counted as outside (the header of the committed table states how many there are). ASSUMPTION: the
 destination is missing at random. So the person is left out of the numerator AND the denominator of both
 shares (``share_outside``), and is counted in ``n_destination_unknown``, which is the same number in both
 denominators. ``n_persons`` counts the persons the share rests on, i.e. those with a known destination (and,
@@ -39,13 +62,13 @@ A run on persons that is mostly unknown raises (``max_unknown_share``) instead o
 Intervals and rows
 ------------------
 ``ci95_low`` and ``ci95_high`` are the 2.5 and 97.5 percentiles of a household bootstrap: within each home
-Kreis, the households with a selected work person are drawn with replacement (the persons of a household
-travel with it, as the households are the clusters of the survey), and the share is recomputed from the
-resample, with the number of replicates and the seed of the call. A household without a person in the
-denominator stays in the draw (domain estimation: the size of the denominator is random too). The region
-row is computed from the same resamples of the seven Kreise. The interval is conditional on the sampled
-municipalities (``n_municipalities``), so the true uncertainty is larger. Small cells are never hidden or
-smoothed: every row carries its number of persons.
+Kreis, the households that have at least one selected commuter (not all households of the survey) are drawn
+with replacement (the persons of a household travel with it, as the households are the clusters of the
+survey), and the share is recomputed from the resample, with the number of replicates and the seed of the
+call. A household without a person in the denominator stays in the draw (domain estimation: the size of the
+denominator is random too). The region row is computed from the same resamples of the seven Kreise. The
+interval is conditional on the sampled municipalities (``n_municipalities``), so the true uncertainty is
+larger. Small cells are never hidden or smoothed: every row carries its number of persons.
 
 Wolfsburg (03103) is not surveyed. It stays in the table as one row per denominator with
 ``source = not_surveyed``, no share, no interval and 0 persons, so it cannot be read as an observed 0 %.
@@ -87,15 +110,22 @@ DEFAULT_SEED = 0
 DEFAULT_MAX_UNKNOWN_SHARE = 0.5
 CI_PERCENTILES = (2.5, 97.5)       # percent: the 95 % interval
 
+# The longest routed length the survey validates (GIS_LAENGE_GUELTIG > 0), in km. A fact about the delivery,
+# counted by `survey_length_limit` so that a delivery that breaks it shows in the header of the table.
+SURVEY_GIS_LIMIT_KM = 100.0
+
 OUTBOUND_TABLE = "srv2023_outbound_commute_share_by_kreis.csv"
 COLUMNS = ["selection", "weighting", "denominator", "level_geo", "code", "source", "n_persons", "n_households",
            "n_municipalities", "n_outside", "n_destination_unknown", "n_effective_kish", "share_outside",
            "ci95_low", "ci95_high", "share_outside_if_unknown_outside"]
 
-# `any_length` passes every trip to the selection as if its routed length were valid. The placeholder is
-# never read as a distance: the observations of this selection carry NaN in `distance_km`.
+# `any_length` passes every trip to the selection as if its routed length were valid, with the recorded length
+# where one is recorded and this placeholder where none is. The placeholder is never read as a distance: the
+# observations of this selection carry NaN in `distance_km` for it.
 _NEUTRAL_GIS_LENGTH_KM = 0.0
-_GIS_LENGTH_LOG_KEYS = ("n_excluded_gis_invalid", "n_persons_dropped_gis_invalid")
+# Keys of the selection log that the neutral length would report as 0: the GIS-invalid counts and the cap counts.
+_LENGTH_LOG_KEYS = ("n_excluded_gis_invalid", "n_persons_dropped_gis_invalid", "n_pool_over_cap",
+                    "n_excluded_over_cap")
 _OUTSIDE, _KNOWN, _LEAVING = range(3)   # columns of the household aggregates
 _DENOMINATOR_COLUMN = {"all_commuters": _KNOWN, "leaving_municipality": _LEAVING}
 
@@ -103,24 +133,79 @@ _DENOMINATOR_COLUMN = {"all_commuters": _KNOWN, "leaving_municipality": _LEAVING
 def select_work_observations(trips, persons, households, selection, max_distance_km=DEFAULT_MAX_DISTANCE_KM):
     """One work observation per person (``select_person_observations`` for the work purpose).
 
-    ``selection`` is ``gis_valid`` (the selection of the distance targets: a trip needs a valid routed
-    length, an over-cap length excludes the person) or ``any_length`` (every trip passes with a neutral valid
-    length, so a person whose routed lengths are all invalid is kept; ``distance_km`` is NaN then, and the
-    cap does not apply). Returns ``(observations, log)``: the observation frame of
-    ``select_person_observations`` and its exclusion log plus the key ``selection``. Under ``any_length``
-    the two keys that count GIS-invalid trips and persons are removed from the log, because the neutral
-    length would report them as 0.
+    ``selection`` is ``gis_valid`` (the selection of the distance targets: a trip needs a VALIDATED routed
+    length, ``GIS_LAENGE_GUELTIG > 0``, and an over-cap length excludes the person) or ``any_length`` (every
+    trip passes whatever its length, so a person whose routed lengths are all invalid is kept). The survey
+    validates no routed length above 100 km (:data:`SURVEY_GIS_LIMIT_KM`), so ``gis_valid`` drops every
+    person whose selected trip is longer, and is biased low for the share working outside the region; the cap
+    ``max_distance_km`` excludes nobody there. Under ``any_length`` the cap does not apply, and
+    ``distance_km`` is the ``GIS_LAENGE`` recorded for the selected trip where positive, NaN otherwise,
+    validated or not. A person can be represented by another trip under ``any_length`` than under
+    ``gis_valid`` (the first home->work trip whatever its length). Returns ``(observations, log)``: the
+    observation frame of ``select_person_observations`` and its exclusion log plus the key ``selection``.
+    Under ``any_length`` the keys that count GIS-invalid trips and persons and those that count the cap are
+    removed from the log, because the neutral length would report them as 0.
     """
     if selection not in SELECTIONS:
         raise ValueError(f"Unknown selection {selection!r}; expected one of {SELECTIONS}")
     if selection == "any_length":
-        trips = trips.assign(GIS_LAENGE=_NEUTRAL_GIS_LENGTH_KM, GIS_LAENGE_GUELTIG=1)
+        recorded = pd.to_numeric(trips["GIS_LAENGE"], errors="coerce")
+        trips = trips.assign(GIS_LAENGE=recorded.where(recorded > 0, _NEUTRAL_GIS_LENGTH_KM), GIS_LAENGE_GUELTIG=1)
+        max_distance_km = float("inf")
     obs, log = select_person_observations(trips, persons, households, (PURPOSE_WORK,),
                                           max_distance_km=max_distance_km)
     if selection == "any_length":
-        obs = obs.assign(distance_km=np.nan)
-        log = {key: value for key, value in log.items() if key not in _GIS_LENGTH_LOG_KEYS}
+        obs = obs.assign(distance_km=obs["distance_km"].where(obs["distance_km"] > 0))
+        log = {key: value for key, value in log.items() if key not in _LENGTH_LOG_KEYS}
     return obs, {"selection": selection, **log}
+
+
+def survey_length_limit(trips, limit_km=SURVEY_GIS_LIMIT_KM):
+    """Counts that back the statement that the survey validates no routed length above ``limit_km``.
+
+    Over all trips of the raw frame: ``n_trips_beyond_limit`` (``GIS_LAENGE`` above the limit),
+    ``n_valid_beyond_limit`` (of them with ``GIS_LAENGE_GUELTIG > 0``; 0 if the statement holds),
+    ``n_flagged_minus_7_beyond_limit`` (of them with the flag -7) and ``longest_valid_km`` (the longest
+    validated length, NaN if there is none).
+    """
+    length = pd.to_numeric(trips["GIS_LAENGE"], errors="coerce")
+    flag = pd.to_numeric(trips["GIS_LAENGE_GUELTIG"], errors="coerce")
+    beyond = length > limit_km
+    return {"n_trips_beyond_limit": int(beyond.sum()), "n_valid_beyond_limit": int((beyond & (flag > 0)).sum()),
+            "n_flagged_minus_7_beyond_limit": int((beyond & (flag == -7)).sum()),
+            "longest_valid_km": float(length[flag > 0].max()) if (flag > 0).any() else float("nan")}
+
+
+def beyond_limit_summary(obs_any_length, obs_gis_valid, limit_km=SURVEY_GIS_LIMIT_KM):
+    """The persons that ``any_length`` holds and ``gis_valid`` lacks, and those beyond the survey's length limit.
+
+    Both frames come from :func:`select_work_observations` (one weighting). ``n_added_by_any_length``:
+    persons only in ``any_length``; ``n_added_with_recorded_length`` of them have a positive recorded routed
+    length that the survey flagged invalid. ``n_beyond_limit``: persons of ``any_length`` whose selected
+    trip has a recorded length above ``limit_km``; of them ``n_beyond_limit_outside`` work outside the region,
+    ``n_beyond_limit_unknown`` have an unknown destination and ``n_beyond_limit_not_in_gis_valid`` are
+    absent from ``gis_valid``.
+    """
+    pairs = ["hhnr", "pnr"]
+    in_gis_valid = pd.MultiIndex.from_frame(obs_gis_valid[pairs])
+    added = ~pd.MultiIndex.from_frame(obs_any_length[pairs]).isin(in_gis_valid)
+    beyond = (obs_any_length["distance_km"] > limit_km).to_numpy()
+    destination = obs_any_length["dest_ags8"].astype(object)
+    unknown = destination.isna().to_numpy()
+    outside = _outside_region(destination).to_numpy() & ~unknown
+    return {"n_added_by_any_length": int(added.sum()),
+            "n_added_with_recorded_length": int((added & obs_any_length["distance_km"].notna().to_numpy()).sum()),
+            "n_beyond_limit": int(beyond.sum()), "n_beyond_limit_outside": int((beyond & outside).sum()),
+            "n_beyond_limit_unknown": int((beyond & unknown).sum()),
+            "n_beyond_limit_not_in_gis_valid": int((beyond & added).sum())}
+
+
+def _outside_region(destination):
+    """True where the destination municipality (8-digit AGS string) lies in none of the eight Kreise.
+
+    A missing destination gives True too (its Kreis is in none of the eight): callers mask it with the known flag.
+    """
+    return ~destination.astype(object).str[:5].isin(ZGB_KREISE)
 
 
 def check_surveyed_kreise(obs, label):
@@ -160,7 +245,7 @@ def _classify(obs, household_ags, label):
     known = destination.notna()
     if not destination[known].astype(str).str.fullmatch(r"\d{8}").all():
         raise ValueError(f"{label}: dest_ags8 must hold 8-digit AGS strings or missing values")
-    outside = known & ~destination.str[:5].isin(ZGB_KREISE)
+    outside = known & _outside_region(destination)
     leaving = known & (destination != home)
     people = pd.DataFrame({"kreis": obs["kreis"].to_numpy(), "hhnr": obs["hhnr"].to_numpy(), "home": home.to_numpy(),
                            "weight": weight, "known": known.to_numpy(), "outside": outside.to_numpy(),

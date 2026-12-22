@@ -8,6 +8,7 @@ in CI and in a fresh worktree; ``EQASIM_BS_SHIFT_DAYS_DATA_DIR`` may name anothe
 ``eqasim-data/data/braunschweig`` folder that holds them (the variable the other data-gated SrV tests read).
 """
 import importlib.util
+import logging
 import os
 import re
 import sys
@@ -113,29 +114,42 @@ def test_wolfsburg_is_marked_not_surveyed():
 
 
 def _work_trips(rows):
-    """Raw trip frame from (household, person, destination AGS, GIS length valid, weight): home -> work."""
+    """Raw trip frame from (household, destination AGS, GIS length valid, weight[, recorded length]): home -> work.
+
+    An invalid trip carries the survey's flag -7 and, unless a recorded length is given, no routed length (-1).
+    """
     return pd.DataFrame([{
         "HHNR": h, "PNR": 1, "WNR": 1, "V_ZWECK": 1, "E_START_ZWECK": 6, "V_START_LAGE": 1, "V_ZIEL_LAGE": 2,
         "V_START_AGS": GIFHORN_MUNICIPALITY, "V_ZIEL_AGS": dest, "V_LAENGE": 5.0,
-        "GIS_LAENGE": 12.0 if valid else -1.0, "GIS_LAENGE_GUELTIG": int(valid), "GEWICHT_W_ZENSUS": w,
-        "REGIOSTAR7": 74} for h, dest, valid, w in rows])
+        "GIS_LAENGE": length[0] if length else (12.0 if valid else -1.0), "GIS_LAENGE_GUELTIG": 1 if valid else -7,
+        "GEWICHT_W_ZENSUS": w, "REGIOSTAR7": 74} for h, dest, valid, w, *length in rows])
 
 
 def test_invalid_length_counts_only_in_any_length():
-    # household 1: the only work trip has no routed length; household 2: a normal one
-    trips = _work_trips([(1, 3101000, False, 2.0), (2, 3241001, True, 3.0)])
-    persons = pd.DataFrame({"HHNR": [1, 2], "PNR": [1, 1], "V_ALTER": [40, 41]})
-    households = pd.DataFrame({"HHNR": [1, 2], "AGS": [GIFHORN_MUNICIPALITY] * 2})
+    # household 1: the only work trip has no routed length; household 2: a normal one; household 3: a trip
+    # of 450 km, above the 300 km cap and the 100 km the survey validates, whose length is recorded but flagged invalid
+    trips = _work_trips([(1, 3101000, False, 2.0), (2, 3241001, True, 3.0), (3, 3241001, False, 5.0, 450.0)])
+    persons = pd.DataFrame({"HHNR": [1, 2, 3], "PNR": [1, 1, 1], "V_ALTER": [40, 41, 42]})
+    households = pd.DataFrame({"HHNR": [1, 2, 3], "AGS": [GIFHORN_MUNICIPALITY] * 3})
 
     strict, strict_log = O.select_work_observations(trips, persons, households, "gis_valid")
     loose, loose_log = O.select_work_observations(trips, persons, households, "any_length")
 
     assert strict["hhnr"].tolist() == [2]
-    assert sorted(loose["hhnr"]) == [1, 2]
+    assert sorted(loose["hhnr"]) == [1, 2, 3]  # the cap does not drop household 3 where the length is ignored
     assert loose.set_index("hhnr").loc[1, "dest_ags8"] == BRAUNSCHWEIG
-    # the length is ignored there, so the placeholder that lets the trip pass must not look like a distance
-    assert loose["distance_km"].isna().all() and strict["distance_km"].notna().all()
-    assert strict_log["n_persons_selected"] == 1 and loose_log["n_persons_selected"] == 2
+    # a recorded length stays visible, the placeholder that lets a trip without one pass must not look like a distance
+    assert loose.set_index("hhnr")["distance_km"].loc[3] == 450.0 and np.isnan(loose.set_index("hhnr")["distance_km"].loc[1])
+    assert strict["distance_km"].notna().all()
+    assert strict_log["n_persons_selected"] == 1 and loose_log["n_persons_selected"] == 3
+    # the counters that a neutral length would report as 0 are not in the any_length log
+    length_keys = {"n_excluded_gis_invalid", "n_persons_dropped_gis_invalid", "n_pool_over_cap", "n_excluded_over_cap"}
+    assert length_keys <= set(strict_log) and not length_keys & set(loose_log)
+    assert O.beyond_limit_summary(loose, strict) == dict(
+        n_added_by_any_length=2, n_added_with_recorded_length=1, n_beyond_limit=1, n_beyond_limit_outside=1,
+        n_beyond_limit_unknown=0, n_beyond_limit_not_in_gis_valid=1)
+    assert O.survey_length_limit(trips) == dict(
+        n_trips_beyond_limit=1, n_valid_beyond_limit=0, n_flagged_minus_7_beyond_limit=1, longest_valid_km=12.0)
     with pytest.raises(ValueError, match="selection"):
         O.select_work_observations(trips, persons, households, "everything")
 
@@ -163,6 +177,35 @@ def test_interval_is_seeded_and_draws_households():
     assert 0.30 < single[0] < 0.45 and 0.55 < single[1] < 0.70
     doubled = interval(_household_rows(40, 2), seed=7)
     assert doubled == pytest.approx(single, rel=1e-12)
+
+
+def test_interval_resamples_within_each_kreis_and_stays_empty_without_a_denominator(caplog):
+    # Gifhorn: 40 households, half work outside the region. Wolfenbuettel: three households, only the first
+    # works outside the region, the other two stay in their municipality.
+    big = _obs(_household_rows(40, 1))
+    small = _obs([(100, 1, OUTSIDE_REGION), (101, 1, "03158037"), (102, 1, "03158037")], kreis="03158")
+    households = pd.Series({**{h: GIFHORN_MUNICIPALITY for h in big["hhnr"]}, **{h: 3158037 for h in small["hhnr"]}})
+    with caplog.at_level(logging.WARNING, logger=O.logger.name):
+        table = O.build_outbound_table({("gis_valid", "plain"): pd.concat([big, small], ignore_index=True)},
+                                       households, n_bootstrap=400, seed=3)
+
+    # Drawn within the Kreis, every replicate holds exactly the three households, so every replicate share is
+    # 0, 1/3, 2/3 or 1 and so are the bounds. Drawn across the Kreise, a replicate would hold a random number
+    # of Wolfenbuettel households, none in about 4 % of them, and the interval would be empty.
+    everyone = _row(table, "all_commuters", "03158")
+    bounds = np.array([everyone["ci95_low"], everyone["ci95_high"]])
+    assert everyone["share_outside"] == pytest.approx(1 / 3)
+    assert np.isfinite(bounds).all() and np.allclose(bounds * 3, np.round(bounds * 3))
+    # Only one household has a person who leaves the municipality: a replicate without it has no denominator,
+    # so the interval stays empty (with a warning that names the cell) while the share is still reported.
+    leaving = _row(table, "leaving_municipality", "03158")
+    assert (leaving["n_persons"], leaving["share_outside"]) == (1, pytest.approx(1.0))
+    assert np.isnan([leaving["ci95_low"], leaving["ci95_high"]]).all()
+    assert any(r.levelno == logging.WARNING and "03158" in r.getMessage() for r in caplog.records)
+    # the other cells are unaffected: every replicate has persons in their denominators
+    for code in (GIFHORN, "zgb"):
+        row = _row(table, "leaving_municipality", code)
+        assert np.isfinite([row["ci95_low"], row["ci95_high"]]).all()
 
 
 def test_unexpected_input_raises():

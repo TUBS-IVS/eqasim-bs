@@ -11,11 +11,27 @@
 #   home->work trip, else the first work->home trip; business trips (V_ZWECK 2) excluded; reporting days
 #   are Tue-Thu only. Home Kreis = first 5 digits of the household AGS.
 # Selections (column `selection`):
-#   gis_valid: as the commute-distance targets: a trip needs GIS_LAENGE_GUELTIG > 0, a person whose
-#     selected trip is longer than 300 km is excluded.
-#   any_length: the routed length is ignored (only the destination matters here), so the persons whose
-#     work trips all lack a valid routed length are kept: 835 persons more
-#     than gis_valid (5378 against 4543 persons selected).
+#   gis_valid: as the commute-distance targets: a trip needs a validated routed length
+#     (GIS_LAENGE_GUELTIG > 0). The survey validates no routed length above 100 km: of the 353 trips
+#     of this delivery with a recorded GIS_LAENGE above it, 0 are valid (353 carry the flag -7); the longest valid trip is
+#     99.07 km. A person whose selected trip is longer is therefore not in this selection, wherever the destination is;
+#     the cap of 300 km of the distance targets excludes 0 persons here. gis_valid is biased LOW for the share
+#     working outside the region.
+#   any_length: the routed length is ignored (only the destination matters here), so no trip is dropped for
+#     its length, the cap does not apply, and the persons whose work trips all lack a validated length are
+#     kept: 835 persons more than gis_valid (5378 against 4543 persons selected);
+#     718 of them have a positive recorded GIS_LAENGE that the survey flagged invalid.
+#     26 persons of any_length have a selected trip longer than 100 km (24 work outside the region,
+#     unknown destination: 1); 26 of them are not in gis_valid.
+#     any_length covers every commuter with a work trip: it is the selection to read for the share of all
+#     commuters, for instance against the register.
+# Further differences between the selections (counted once on this delivery against the raw trips, not
+#   recomputed by this script): under any_length a person can be represented by another trip than under
+#   gis_valid, because the first home->work trip is taken whatever its length (24 persons; for one of them
+#   the destination is known under gis_valid and unknown under any_length). A trip without a municipality
+#   code counts as unknown even when the survey records a foreign country as its destination (1 person).
+#   Classed by their known destination and as outside, the two would move the four any_length region shares
+#   by 0.03 percentage points or less (0.033 in the largest case).
 # Weightings (column `weighting`):
 #   plain: GEWICHT_W_ZENSUS >= 0 (expansion to Zensus 2022) of the selected trip.
 #   school_corrected: the same weight times the respondent's school factor, applied once to every trip
@@ -33,14 +49,14 @@
 #   as working outside the region, hence also as leaving the municipality, so (outside + unknown) /
 #   (denominator + unknown) in both denominators. n_persons counts the persons the share rests on
 #   (known destination; for leaving_municipality also leaving the municipality). A run in which more
-#   than 5% of the persons of a selection and weighting have an unknown destination stops
-#   (a misread field, not a result).
+#   than 5% of the persons of a selection and weighting have an unknown
+#   destination stops (a misread field, not a result).
 # Interval: ci95_low / ci95_high = 2.5 and 97.5 percentiles of a household bootstrap
-#   (n_bootstrap=2000, seed=0): within each home Kreis the households are drawn with
-#   replacement, so the persons of a household stay together; the region row uses the same resamples
-#   of the seven Kreise. The interval is conditional on the sampled municipalities (n_municipalities),
-#   so the true uncertainty is larger. Small cells are not hidden or smoothed: every row carries
-#   n_persons (the person floor of ADR-0103 is 200).
+#   (n_bootstrap=2000, seed=0): within each home Kreis the households that have at least one
+#   selected commuter (not all households of the survey) are drawn with replacement, so the persons of a
+#   household stay together; the region row uses the same resamples of the seven Kreise. The interval
+#   is conditional on the sampled municipalities (n_municipalities), so the true uncertainty is larger.
+#   Small cells are not hidden or smoothed: every row carries n_persons (the person floor of ADR-0103 is 200).
 # Rows: the seven surveyed Kreise (source = srv); Wolfsburg 03103 as one row per denominator with source
 #   = not_surveyed, 0 persons and no values (it is not in the survey, not a 0 %); the region
 #   (level_geo = zgb, code = zgb) of the surveyed Kreise 03101, 03102, 03151, 03153, 03154, 03157, 03158 only.
@@ -48,7 +64,7 @@
 #   unweighted counts of the row's persons; n_effective_kish = (sum w)^2 / sum w^2 over the persons the
 #   share rests on.
 # Exclusions, gis_valid: selection=gis_valid, n_candidate_trips=9730, n_pool_weight_negative=0, n_pool_over_cap=8, n_excluded_gis_invalid=1643, n_persons_dropped_gis_invalid=835, n_excluded_weight_negative=0, n_excluded_over_cap=0, n_excluded_no_kreis=0, n_missing_age=0, n_missing_regiostar7=0, n_missing_trip_ags=1, share_start_ags_equals_household_ags=1.0, n_persons_selected=4543
-# Exclusions, any_length: selection=any_length, n_candidate_trips=9730, n_pool_weight_negative=0, n_pool_over_cap=0, n_excluded_weight_negative=0, n_excluded_over_cap=0, n_excluded_no_kreis=0, n_missing_age=0, n_missing_regiostar7=0, n_missing_trip_ags=34, share_start_ags_equals_household_ags=1.0, n_persons_selected=5378
+# Exclusions, any_length: selection=any_length, n_candidate_trips=9730, n_pool_weight_negative=0, n_excluded_weight_negative=0, n_excluded_no_kreis=0, n_missing_age=0, n_missing_regiostar7=0, n_missing_trip_ags=34, share_start_ags_equals_household_ags=1.0, n_persons_selected=5378
 # The exclusion counts are the same under both weightings (checked); the school factor changes
 #   weights, never who is selected.
 # (units: n_candidate_trips, n_pool_weight_negative, n_pool_over_cap and n_excluded_gis_invalid are candidate TRIPS; every other n_* is PERSONS; share_start_ags_equals_household_ags is a share over persons with a known trip AGS)
