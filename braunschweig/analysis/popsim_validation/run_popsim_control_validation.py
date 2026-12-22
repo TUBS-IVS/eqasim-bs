@@ -19,6 +19,7 @@ Output files (in --analysis-out or <source>/analysis/popsim_validation/):
     controls_summary.csv    -- per-(control, category) summary statistics
     quality_summary.csv     -- per-control fit measures + grade
     quality_by_family.csv   -- headline roll-up by family (backbone/hh/reference)
+    cell_yardstick.csv      -- mean age / household size per 100 m cell vs published census
     summary.md              -- human-readable markdown report
 """
 from __future__ import annotations
@@ -38,6 +39,7 @@ from braunschweig.analysis.population_validation import (
     quality_assessment as QA,
     population_source as PS,
 )
+from braunschweig.analysis.popsim_validation import cell_yardstick as CY
 from braunschweig.analysis.popsim_validation import controls as C
 from braunschweig.popsim.control_spec import FAMILY_CONTROLS_MODES
 from braunschweig.popsim.tenure_targets import DEFAULT_MIN_HOUSEHOLDS_OUTSIDE
@@ -187,6 +189,9 @@ def run(ns) -> dict:
     (out / "report.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+
+    yardstick_section = CY.write_cell_yardstick(
+        frames.persons, Path(DATA_PATH) / C._PARQUET_SUBPATH, out)
 
     md = [
         f"# Popsim control-fit validation - {label}", "",
