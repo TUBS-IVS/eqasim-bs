@@ -163,6 +163,15 @@ def test_data_registry_verifier_entries_resolve():
                 "Input name prefix in scripts/verify_braunschweig_inputs.py")
 
 
+def test_every_required_uncommitted_dataset_names_its_preflight_entry():
+    missing = [record["dataset"] for record in _data()
+               if record["requirements"]["production"] == "required"
+               and not record["storage"].get("committed")
+               and not (record.get("verification") or {}).get("verifier_entry")]
+    assert not missing, (f"production-required, uncommitted data records without verification.verifier_entry "
+                         f"(add the entry to scripts/verify_braunschweig_inputs.py): {missing}")
+
+
 # ------------------------------------------- the run-manifest template (issue #378, bullet 3)
 # docs/runs/TEMPLATE.yml is a blank manifest for a human to copy. Every other *.yml in that
 # directory is an executed run, and the loader turns each into a row of docs/generated/RUNS.md
