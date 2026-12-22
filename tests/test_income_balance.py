@@ -337,7 +337,11 @@ def test_low_income_count_follows_the_size_based_cap_on_both_sides_of_the_status
 
 def test_survey_weights_reach_the_selection_and_show_in_an_uncontrolled_attribute(tmp_path):
     inputs = _survey_inputs(tmp_path)
+    # Two slots per cell: the same-profile swaps leave no donor twice in a cell, the
+    # profile shuffle alone leaves more repeats than L2 had.
+    inputs["slots"]["ZENSUS100m"] = np.arange(4000) // 2
     selected, report = income_balance.balance(**inputs)
+    assert report["03151"]["repeats_in_cell_balanced"] == 0 < report["03151"]["repeats_in_cell_l2"]
     types = inputs["households"].set_index("H_ID").RegioStaR7
     share = types.loc[selected].eq(72).mean()
     assert types.loc[inputs["slots"].H_ID].eq(72).mean() == pytest.approx(0.5, abs=0.03)
@@ -423,9 +427,32 @@ def test_fine_range_size_is_updated_at_most_twice_and_seeded(tmp_path, monkeypat
     selected, report = income_balance.balance(**inputs)
     assert fits == [4, 7, 7, 7]
     assert report["03151"]["fine_updates"] == 2 == len(report["03151"]["fine_range_sizes"]) - 1
+    # Each fit sets the size that the next one aims at.
+    assert len(set(report["03151"]["fine_range_sizes"])) == 3
     again, report_again = income_balance.balance(**inputs)
     pd.testing.assert_series_equal(again, selected)
     assert report_again == report
+
+
+def test_fine_mix_follows_its_own_weight_and_keeps_the_band_fit_diversity(tmp_path):
+    inputs = _survey_inputs(tmp_path)
+    weak, strong = (income_balance.balance(**inputs, fine_band_strength=weight)[1]["03151"]
+                    for weight in (1e-6, 64.0))
+    assert weak["fine_distance_after"] > 4 * strong["fine_distance_after"]
+    # The strong fine fit lifts the heavy EUR 6800 donor above the most copies of the
+    # band-only fit; the diversity guard takes the surplus back.
+    assert strong["diversity_replacements"] > 0
+    assert strong["max_copies"] <= strong["max_copies_allowed"]
+
+
+def test_low_income_cap_never_falls_below_profiles_forced_under_eur_1500():
+    # Half the MiD weight of status-1 singles lies below EUR 1500, so the size-based count
+    # is 6 of 12 places. The ten slots of profile 0 have only donors below EUR 1500.
+    donors = pd.DataFrame({"size_h": 1, "st": 1, "y": [700., 1200., 1750., 2300.], "prior": 1.})
+    candidates = donors.assign(row=[0, 0, 1, 1])
+    current = pd.DataFrame({"st": np.ones(12, int), "size_h": 1})
+    frozen = pd.DataFrame({"y": np.zeros(0)})
+    assert income_balance._low_income_capacity(candidates, np.array([10, 2]), current, frozen, donors) == (10, 10)
 
 
 def test_fine_mix_within_rounding_of_its_reference_does_not_stop_the_run(tmp_path, monkeypatch, caplog):
