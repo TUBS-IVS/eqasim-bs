@@ -1,5 +1,6 @@
 """Behaviour of the post-merge, whole-household income calibration."""
 
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -84,7 +85,8 @@ def test_balances_fine_mix_with_same_type_donors_and_protects_border(code, sourc
         columns=["geography", "seed_table", "control_field", "expression"],
     )
     slots = pd.DataFrame(
-        {"H_ID": np.repeat([2, 4], [1000, 9000]), "KREIS": int(code), "ars5": code, "RegioStaR7": 72}
+        {"H_ID": np.repeat([2, 4], [1000, 9000]), "KREIS": int(code), "ars5": code, "RegioStaR7": 72,
+         "ZENSUS100m": np.arange(10000) // 25}
     )
     slots.loc[0, "KREIS"] = 3151
     slots.index = slots.index[::-1]
@@ -344,11 +346,16 @@ def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_house
 
 
 def test_preflight_validates_home_types_and_srv_coverage(tmp_path):
-    cells = pd.DataFrame({"RegioStaR7": [72]})
+    cells = pd.DataFrame({"RegioStaR7": [72], "ZENSUS100m": ["a"]})
     with pytest.raises(ValueError, match="RegioStaR7"):
         income_balance.validate_inputs(cells.drop(columns="RegioStaR7"), ["03101"], tmp_path)
     with pytest.raises(ValueError, match="SrV"):
         income_balance.validate_inputs(cells, ["99999"], Path(__file__).resolve().parents[1] / "eqasim-data/data")
+    with pytest.raises(ValueError, match="ZENSUS100m"):
+        income_balance.validate_inputs(cells.drop(columns="ZENSUS100m"), ["03101"], tmp_path)
+    inputs = _survey_inputs(tmp_path)
+    with pytest.raises(ValueError, match="ZENSUS100m"):
+        income_balance.balance(**{**inputs, "slots": inputs["slots"].drop(columns="ZENSUS100m")})
 
 
 def test_profile_swaps_remove_avoidable_repeats_and_respect_fixed_neighbours():
@@ -360,3 +367,19 @@ def test_profile_swaps_remove_avoidable_repeats_and_respect_fixed_neighbours():
     assert sorted(result[:4]) == [1, 2, 3, 4]
     assert 1 not in result[:2] and 3 not in result[2:4]
     np.testing.assert_array_equal(result[4:], [5, 5])
+
+
+def test_dominant_donor_does_not_make_the_neighbour_search_quadratic(caplog):
+    # 9000 of 10000 slots hold donor 0, ten slots per cell: most repeats are unavoidable.
+    # Trying every slot for every repeat took 40 s, the bounded search well under one.
+    ids = np.random.RandomState(1).permutation(np.r_[np.zeros(9000, int), np.arange(1, 1001)])
+    current = pd.DataFrame({"row": 0, "ZENSUS100m": np.arange(10000) // 10})
+    frozen = pd.DataFrame({"H_ID": [], "ZENSUS100m": []})
+    begin = time.process_time()
+    with caplog.at_level("INFO"):
+        result = income_balance._separate_neighbours(ids.copy(), current, frozen, seed=121)
+    assert time.process_time() - begin < 10
+    np.testing.assert_array_equal(np.sort(result), np.sort(ids))
+    remaining = current.assign(H_ID=result).duplicated(["ZENSUS100m", "H_ID"]).sum()
+    assert remaining >= 8000
+    assert any(f"{remaining} remaining" in r.getMessage() for r in caplog.records)

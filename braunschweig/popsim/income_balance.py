@@ -22,6 +22,10 @@ SRV_TABLE = "braunschweig/srv/srv2023_income5_by_kreis.csv"
 BANDS = ["income_lt_1500", "income_1500_2600", "income_2600_3600", "income_3600_5600", "income_ge_5600"]
 PROFILE = ["grid", "size_h"]
 FINE = ["5600_6000", "6000_6600", "6600_7000"]
+# Slots tried per repeated donor in a cell. The search continues behind the last
+# tried slot, so the next repeat sees others. Without this bound the time grows
+# with the square of the slots of a profile that one donor dominates.
+SWAP_CANDIDATES = 200
 
 
 def _donor_tables(households, people, controls, expected):
@@ -98,8 +102,15 @@ def validate_inputs(cells, cities, data_path):
     """Check all home districts before starting PopulationSim batches."""
     if "RegioStaR7" not in cells or cells.RegioStaR7.isna().any():
         raise ValueError("Income calibration requires complete home RegioStaR7 types")
+    _require_cells(cells)
     for city in sorted(set(cities)):
         _validate_shares(_shares(data_path, city))
+
+
+def _require_cells(frame):
+    """The swap of repeated donors between cells needs the 100 m cell of every row."""
+    if "ZENSUS100m" not in frame or frame.ZENSUS100m.isna().any():
+        raise ValueError("Income calibration requires a complete ZENSUS100m column")
 
 
 def _shares(data_path, city):
@@ -276,6 +287,11 @@ def _separate_neighbours(ids, current, frozen, *, seed):
     cells = current.ZENSUS100m.to_numpy()
     counts = Counter(zip(cells, ids))
     counts.update(zip(frozen.ZENSUS100m, frozen.H_ID))
+
+    def repeated():
+        return sum(count - 1 for count in counts.values() if count > 1)
+
+    initial, stopped = repeated(), 0
     for profile, positions in current.groupby("row", sort=False).indices.items():
         if len(positions) < 2:
             continue
@@ -283,11 +299,13 @@ def _separate_neighbours(ids, current, frozen, *, seed):
         if not repeats or len(set(ids[positions])) == 1:
             continue
         candidates = np.random.default_rng([seed, 2, int(profile)]).permutation(positions)
+        tries, start = min(len(candidates), SWAP_CANDIDATES), 0
         for i in repeats:
             a, x = cells[i], ids[i]
             if counts[a, x] < 2:
                 continue
-            for j in candidates:
+            for step in range(tries):
+                j = candidates[(start + step) % len(candidates)]
                 b, y = cells[j], ids[j]
                 if counts[a, y] or counts[b, x]:
                     continue
@@ -297,6 +315,12 @@ def _separate_neighbours(ids, current, frozen, *, seed):
                 counts[b, x] += 1
                 ids[i], ids[j] = y, x
                 break
+            else:
+                stopped += tries < len(candidates)
+            start += step + 1
+    logger.info(
+        "[income_balance] repeated donors within a cell: %d before the swaps, %d remaining, "
+        "%d searches stopped after %d slots", initial, repeated(), stopped, SWAP_CANDIDATES)
     return ids
 
 
@@ -345,14 +369,13 @@ def _district(
         initial=ids,
         limits=limits,
     )
-    if "ZENSUS100m" in current:
-        ids = _separate_neighbours(ids, current, frozen, seed=seed)
-        balanced = homes.H_ID.copy()
-        balanced.loc[current.index] = ids
-        report.update(
-            repeats_in_cell_l2=int(homes.duplicated(["ZENSUS100m", "H_ID"]).sum()),
-            repeats_in_cell_balanced=int(homes.assign(H_ID=balanced).duplicated(["ZENSUS100m", "H_ID"]).sum()),
-        )
+    ids = _separate_neighbours(ids, current, frozen, seed=seed)
+    balanced = homes.H_ID.copy()
+    balanced.loc[current.index] = ids
+    report.update(
+        repeats_in_cell_l2=int(homes.duplicated(["ZENSUS100m", "H_ID"]).sum()),
+        repeats_in_cell_balanced=int(homes.assign(H_ID=balanced).duplicated(["ZENSUS100m", "H_ID"]).sum()),
+    )
     if not np.array_equal(
         donors.loc[ids, PROFILE].to_numpy(), current[PROFILE].to_numpy()
     ) or not np.array_equal(district.loc[ids].sum().to_numpy(), target):
@@ -413,6 +436,7 @@ def balance(
         raise ValueError("Income strength and mean tolerance must be positive finite numbers")
     if any(type(x) is not int or x <= 0 for x in (node_limit, maxiter)):
         raise ValueError("Positive integer solver limits are required")
+    _require_cells(slots)
     donors, district = _donor_tables(households, people, controls, expected)
     homes = slots.reset_index(drop=True).join(donors, on="H_ID", validate="m:1")
     homes["solve_ars5"] = homes.KREIS.astype(str).str.zfill(5)
