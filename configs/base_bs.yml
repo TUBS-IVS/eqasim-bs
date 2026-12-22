@@ -1156,8 +1156,8 @@ config:
   # Zone-based parking costs replace the legacy 8 km ring (ADR-0039). The two flags are mutually
   # exclusive: both true is rejected at configure time, because ring fees and zone tariffs would
   # price the same stays; the legacy ring stays reproducible with parking_zones_enabled: false and
-  # enable_urban_parking: true. The 25 % legacy-vs-zones A/B is still pending (feature record
-  # parking_cost_zones); the owner decides this flip at PR review.
+  # enable_urban_parking: true. Evidence and the waived 25 % legacy-vs-zones A/B:
+  # feature record parking_cost_zones.
   parking_zones_enabled: true
   enable_urban_parking: false
   # The zone release, relative to data_path (Data Registry parking_zones_2026,
@@ -1211,8 +1211,8 @@ config:
   # ASSUMPTION L1 (owner decision 2026-09-30): every priced car stay lasts at least this many minutes
   # (whole minutes >= 0). A car that arrives after the planned end of its activity would otherwise park
   # for free; the priced stay is [arrival, max(departure, arrival + L)), before the tariff rules. It
-  # changes the price only, never the simulated timing. 0 prices as before L1; 0 and 30 are the
-  # sensitivity arms of the 25 % A/B.
+  # changes the price only, never the simulated timing. 0 prices as before L1; 0 and 30 were the
+  # planned sensitivity arms, never run (feature record parking_cost_zones).
   parking_minimum_stay_min: 15
   # ASSUMPTION G2 (spec Amendment E2): a garage within this straight-line distance (metres, EPSG:25832) of
   # the destination of a stay is an option of the stay.
