@@ -191,7 +191,7 @@ def run(ns) -> dict:
     )
 
     yardstick_section = CY.write_cell_yardstick(
-        frames.persons, Path(DATA_PATH) / C._PARQUET_SUBPATH, out)
+        frames.persons, frames.homes, Path(DATA_PATH) / C._PARQUET_SUBPATH, out)
 
     md = [
         f"# Popsim control-fit validation - {label}", "",
