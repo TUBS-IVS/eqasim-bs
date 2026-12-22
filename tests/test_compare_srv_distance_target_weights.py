@@ -1,0 +1,100 @@
+"""Comparison of the SrV distance targets under plain and school-corrected weights (#357, Task 2).
+
+Covers ``scripts/compare_srv_distance_target_weights.py``. Each test writes two small synthetic
+target folders with hand-picked shrunk shares, so the expected EMD and band movement are
+computed by hand. The real local-only SrV tables are compared by the script's own run, not here.
+"""
+import importlib.util
+import math
+import sys
+from pathlib import Path
+
+import pytest
+
+from braunschweig.calibration import srv_distance_targets as T
+
+REPO = Path(__file__).resolve().parents[1]
+SCOPES = ("all", "inter", "intra")
+
+
+def _load():
+    name = "compare_srv_distance_target_weights"
+    spec = importlib.util.spec_from_file_location(name, REPO / "scripts" / ("%s.py" % name))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _write_arm(folder, shrunk, n_persons=100, noise=0.02):
+    """Write the four target tables of one arm; the commute ZGB row carries ``shrunk``."""
+    folder.mkdir(parents=True, exist_ok=True)
+    labels = T.WORK_BAND_LABELS
+    row = {"level_geo": "zgb", "code": "zgb", "source": "srv", "n_persons": n_persons,
+           "n_persons_inter": n_persons, "n_persons_intra": n_persons,
+           "mean_km": 10.0, "median_km": 8.0, "share_intra": 0.0}
+    for s in SCOPES:
+        row.update({f"share_{s}_{lbl}": v for lbl, v in zip(labels, shrunk)})
+        row.update({f"share_{s}_shrunk_{lbl}": v for lbl, v in zip(labels, shrunk)})
+        row[f"emd_noise_95_{s}"] = noise
+    (folder / T.COMMUTE_TABLE).write_text(
+        "\n".join([",".join(row), ",".join(str(row[k]) for k in row)]) + "\n", encoding="utf-8")
+
+    edu_labels = T.EDUCATION_BAND_LABELS
+    uniform = [1.0 / len(edu_labels)] * len(edu_labels)
+    edu = {"level_geo": "zgb", "code": "zgb", "source": "srv", "education_level": "university",
+           "comparable": True, "n_persons": n_persons, "mean_km": 5.0, "median_km": 4.0,
+           "emd_noise_95": noise}
+    edu.update({f"share_{lbl}": v for lbl, v in zip(edu_labels, uniform)})
+    edu.update({f"share_shrunk_{lbl}": v for lbl, v in zip(edu_labels, uniform)})
+    (folder / T.EDUCATION_TABLE).write_text(
+        "\n".join([",".join(edu), ",".join(str(edu[k]) for k in edu)]) + "\n", encoding="utf-8")
+
+    sens = {"variant": "inter_zgb", "level_geo": "zgb", "code": "zgb", "source": "srv",
+            "n_persons": n_persons, "emd_noise_95": noise}
+    sens.update({f"share_{lbl}": v for lbl, v in zip(labels, shrunk)})
+    sens.update({f"share_shrunk_{lbl}": v for lbl, v in zip(labels, shrunk)})
+    (folder / T.SENSITIVITY_TABLE).write_text(
+        "\n".join([",".join(sens), ",".join(str(sens[k]) for k in sens)]) + "\n", encoding="utf-8")
+
+    quant = "level_geo,code,source,n_persons,percentile,distance_km_euclid_raw,distance_km_euclid_shrunk\n"
+    (folder / T.QUANTILE_TABLE).write_text(quant, encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def compare():
+    return _load()
+
+
+def _commute_all_zgb(result):
+    row = result[(result["table"] == "commute") & (result["scope_or_level"] == "all")
+                 & (result["level_geo"] == "zgb")]
+    assert len(row) == 1
+    return row.iloc[0]
+
+
+def test_compare_arms_measures_emd_and_largest_band_move(tmp_path, compare):
+    plain, corrected = tmp_path / "plain", tmp_path / "corrected"
+    _write_arm(plain, (0.5, 0.3, 0.2, 0, 0, 0, 0))
+    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0))
+    row = _commute_all_zgb(compare.compare_arms(plain, corrected))
+    # Cumulative difference is 0.1 up to the first band and 0 afterwards: EMD = 0.1 / (7 - 1).
+    assert row["emd_shrunk"] == pytest.approx(0.1 / 6)
+    assert row["max_change_pp"] == pytest.approx(10.0)
+    assert row["n_persons"] == 100
+
+
+def test_compare_arms_rejects_arms_with_different_person_counts(tmp_path, compare):
+    plain, corrected = tmp_path / "plain", tmp_path / "corrected"
+    _write_arm(plain, (0.5, 0.3, 0.2, 0, 0, 0, 0), n_persons=100)
+    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), n_persons=90)
+    with pytest.raises(ValueError):
+        compare.compare_arms(plain, corrected)
+
+
+def test_zero_noise_gives_an_empty_ratio_not_infinity(tmp_path, compare):
+    plain, corrected = tmp_path / "plain", tmp_path / "corrected"
+    _write_arm(plain, (0.5, 0.3, 0.2, 0, 0, 0, 0), noise=0.0)
+    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), noise=0.0)
+    row = _commute_all_zgb(compare.compare_arms(plain, corrected))
+    assert math.isnan(row["emd_shrunk_over_noise"])
