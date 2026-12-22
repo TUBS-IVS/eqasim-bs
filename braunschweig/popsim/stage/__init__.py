@@ -378,9 +378,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_PASSIVE_PAIR_MAX_GAP_MINUTES,
     KEY_PLACEMENT_INCOME,
     KEY_INCOME_BALANCE,
-    KEY_INCOME_BAND_STRENGTH,
-    KEY_INCOME_WOLFSBURG_STRENGTH,
-    KEY_INCOME_MEAN_TOLERANCE,
+    KEY_INCOME_SRV_BAND_STRENGTH,
+    KEY_INCOME_FINE_BAND_STRENGTH,
     KEY_INCOME_NODE_LIMIT,
     KEY_INCOME_LP_ITERATIONS,
     KEY_POPSIM_VERSION,
@@ -1279,9 +1278,8 @@ def configure(context):
     # MiD-only (needs the hheink_gr1 donor income); inactive for source="entd".
     context.config(KEY_PLACEMENT_INCOME, True)
     context.config(KEY_INCOME_BALANCE, True)
-    context.config(KEY_INCOME_BAND_STRENGTH, 4.0)
-    context.config(KEY_INCOME_WOLFSBURG_STRENGTH, 16.0)
-    context.config(KEY_INCOME_MEAN_TOLERANCE, 0.008)
+    context.config(KEY_INCOME_SRV_BAND_STRENGTH, 16.0)
+    context.config(KEY_INCOME_FINE_BAND_STRENGTH, 4.0)
     context.config(KEY_INCOME_NODE_LIMIT, 20000)
     context.config(KEY_INCOME_LP_ITERATIONS, 100000)
     # Weekend-plan match (default ON; OFF = byte-identical to pre-feature donor build).
@@ -4291,7 +4289,11 @@ def _attach_joint_plausibility_report(persons: pd.DataFrame) -> None:
 
 def _balance_placement(context, combined, ars5, diagnostics, seed_households, seed_persons,
                        controls, expected, random_seed, stratified):
-    """Refine the L2 assignment without changing any fitted control margin."""
+    """Refine the L2 assignment without changing any fitted control margin.
+
+    The district placement target mean stays a reported quantity: the refit does not
+    enforce it, and ``kreis_target_gap`` records the realised mean minus the target.
+    """
     enabled = context.config(KEY_INCOME_BALANCE)
     if not isinstance(enabled, bool):
         raise ValueError(f"{KEY_INCOME_BALANCE} must be a boolean")
@@ -4305,18 +4307,18 @@ def _balance_placement(context, combined, ars5, diagnostics, seed_households, se
         slots=combined.assign(ars5=ars5), households=seed_households, people=seed_persons,
         controls=controls, expected=expected, targets=diagnostics["kreis_target_mean"],
         data_path=context.config("data_path"), seed=random_seed,
-        strength=context.config(KEY_INCOME_BAND_STRENGTH),
-        wolfsburg_strength=context.config(KEY_INCOME_WOLFSBURG_STRENGTH),
+        srv_band_strength=context.config(KEY_INCOME_SRV_BAND_STRENGTH),
+        fine_band_strength=context.config(KEY_INCOME_FINE_BAND_STRENGTH),
         node_limit=context.config(KEY_INCOME_NODE_LIMIT),
-        maxiter=context.config(KEY_INCOME_LP_ITERATIONS),
-        tolerance_eur=context.config(KEY_INCOME_MEAN_TOLERANCE))
+        maxiter=context.config(KEY_INCOME_LP_ITERATIONS))
     after = {code: values["realized_after_eur"] for code, values in report.items()}
+    gap = {code: values["target_gap_eur"] for code, values in report.items()}
     context.set_info("income_balance", report)
     context.set_info("income_balance_changed_share",
                      sum(values["changed"] for values in report.values()) / len(combined))
     return combined.assign(H_ID=assignment), {
         **diagnostics, "kreis_realized_l2": diagnostics["kreis_realized_after"],
-        "kreis_realized_after": after, "income_balance": report}
+        "kreis_realized_after": after, "kreis_target_gap": gap, "income_balance": report}
 
 
 def execute(context) -> pd.DataFrame:
@@ -4695,8 +4697,9 @@ def execute(context) -> pd.DataFrame:
             context, combined, _ars5, _pi_diag, seed_households, seed_persons,
             controls_df, _expected, random_seed, stratify_regiostar)
         # Traceable per-run diagnostic (research-reporting rule): one row per Kreis.
-        # "converged" (in _pi_diag) refers ONLY to the continuous lambda solve; the
-        # achieved per-Kreis fit is realized_after vs target_mean (never call this
+        # "converged" (in _pi_diag) refers ONLY to the continuous lambda solve. With
+        # income_balance on, realized_after is the refit's expected mean, which does not
+        # enforce target_mean: target_gap_eur reports the difference (never call this
         # "calibrated to INKAR" -- convergence is not validation).
         _sorted_kreise = sorted(_pi_diag["kreis_target_mean"])
         _diag_rows = pd.DataFrame({
@@ -4710,6 +4713,7 @@ def execute(context) -> pd.DataFrame:
         if "income_balance" in _pi_diag:
             l2 = _pi_diag["kreis_realized_l2"]
             _diag_rows["realized_l2_eur"] = _diag_rows.ars5.map(l2)
+            _diag_rows["target_gap_eur"] = _diag_rows.ars5.map(_pi_diag["kreis_target_gap"])
             worst_l2 = (_diag_rows.realized_l2_eur - _diag_rows.target_mean_eur).abs().max()
             context.set_info("placement_income_worst_l2_residual_pct",
                              100.0 * worst_l2 / max(_pi_diag["region_mean"], 1.0))

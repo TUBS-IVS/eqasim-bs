@@ -11,14 +11,17 @@ import pytest
 from braunschweig.popsim import income_balance, income_selection
 
 
-def test_rare_district_margin_can_be_repaired_when_all_sampled_switches_miss_it():
+@pytest.mark.parametrize("last", [False, True])
+def test_rare_district_margin_can_be_repaired_when_all_sampled_switches_miss_it(last):
     # Helmstedt: one employed person was missing and no sampled move added one.
     # The second grid profile cannot contribute, even with its higher weight.
-    hard = np.array([[0, 3.0], [1, 3.0], [0, 3.0]])
+    # No margin position is special: the last column gets the same offer as the first.
+    order = [1, 0] if last else [0, 1]
+    hard = np.array([[0, 3.0], [1, 3.0], [0, 3.0]])[:, order]
     proposal = np.array([0, 2])
     changes = income_selection._cover_missing_switches(
         hard,
-        np.array([1.0, 0.0]),
+        np.array([1.0, 0.0])[order],
         np.array([0, 0, 1]),
         np.array([0, 1]),
         np.array([0, 2]),
@@ -27,7 +30,7 @@ def test_rare_district_margin_can_be_repaired_when_all_sampled_switches_miss_it(
         proposal,
     )
     np.testing.assert_array_equal(proposal, [1, 2])
-    np.testing.assert_array_equal(changes, [[1, 0], [0, 0]])
+    np.testing.assert_array_equal(changes, np.array([[1, 0], [0, 0]])[:, order])
 
 
 def test_shares_respect_low_status_capacity_and_conserve_households():
@@ -63,7 +66,7 @@ def test_reference_mixes_settlement_types_by_local_households_not_by_survey_size
 @pytest.mark.parametrize(
     ("code", "source", "top"), [("03101", "srv_kreis", 1563), ("03103", "srv_region_total", 1484)]
 )
-def test_balances_fine_mix_with_same_type_donors_and_protects_border(code, source, top):
+def test_balances_fine_mix_with_same_type_donors_and_ignores_the_placement_target(code, source, top):
     # Deliberately skew the reference towards the middle upper bracket.
     # An out-of-type observation with a huge weight must not drive the fit.
     incomes = [300, 700, 1200, 1750, 2300, 2800, 3300, 3800, 4300, 5300, 5800, 6300, 6800, 5800]
@@ -113,14 +116,19 @@ def test_balances_fine_mix_with_same_type_donors_and_protects_border(code, sourc
     assert result["max_copies"] <= result["max_copies_allowed"]
     eur = expected.loc[selected]
     assert (eur < 1500).sum() == 1000
-    assert (eur >= 5600).sum() == top
-    assert abs(eur.mean() - 3400) <= 0.008
+    assert result["band_counts"] == np.bincount(income_balance._bands(eur), minlength=5).tolist()
+    assert result["band_goals"][4] == top
 
-    # If the income is unreachable even before the class adjustment, the
-    # solver must not change status counts or quietly restore the old IDs.
-    if code == "03103":
-        with pytest.raises(ValueError, match="03103"):
-            income_balance.balance(**{**inputs, "targets": {code: 9999.0}})
+    # The placement target is reported, never fitted: an unreachable target
+    # changes neither a donor nor the realised mean, only the reported gap.
+    other_selected, other = income_balance.balance(**{**inputs, "targets": {code: 9999.0}})
+    pd.testing.assert_series_equal(other_selected, selected)
+    other = other[code]
+    for report_, target in ((result, 3400.0), (other, 9999.0)):
+        assert report_["target_eur"] == target
+        assert report_["realized_after_eur"] == pytest.approx(eur.mean())
+        assert report_["target_gap_eur"] == pytest.approx(eur.mean() - target)
+        assert report_["realized_l2_eur"] == pytest.approx(expected.loc[slots.H_ID].mean())
 
 
 def test_rare_employment_margin_survives_large_income_variance(monkeypatch):
@@ -145,11 +153,12 @@ def test_joint_repair_keeps_a_matched_control_when_the_sampled_offer_breaks_it()
     hard = np.array([[0.0, 0.0, 1.0], [0, 1, 1], [1, 0, 1], [1, 1, 1]])
     totals = np.array([1.0, 1.0, 2.0])
 
-    chosen = income_selection.select(
-        np.zeros(4, dtype=int), np.array([2]), hard, totals, seed=27, tolerance=np.zeros(3)
-    )
+    chosen = income_selection.select(np.zeros(4, dtype=int), np.array([2]), hard, totals, seed=27)
 
     np.testing.assert_array_equal(hard[chosen].sum(axis=0), totals)
+    # Every hard margin is a count met exactly: a fractional total has no tolerance to hide in.
+    with pytest.raises(ValueError, match="integer"):
+        income_selection.select(np.zeros(4, dtype=int), np.array([2]), hard, totals + [0, 0, 0.004], seed=27)
 
 
 def test_joint_repair_rejects_fractional_solution_when_no_integer_assignment_exists():
@@ -157,15 +166,14 @@ def test_joint_repair_rejects_fractional_solution_when_no_integer_assignment_exi
     with pytest.raises(ValueError, match="Cannot round household counts"):
         income_selection.select(
             np.array([0, 0]), np.array([1]), np.array([[0.0, 1.0], [2.0, 1.0]]),
-            np.array([1.0, 1.0]), seed=27, tolerance=np.zeros(2),
+            np.array([1.0, 1.0]), seed=27,
         )
 
 
 def test_profile_shuffle_breaks_id_blocks_without_changing_copies():
     def choose(seed):
         return income_selection.select(
-            np.zeros(10, int), np.array([1000]), np.ones((10, 1)), np.array([1000.]),
-            seed=seed, tolerance=np.zeros(1))
+            np.zeros(10, int), np.array([1000]), np.ones((10, 1)), np.array([1000.]), seed=seed)
     ids = choose(21)
     assert np.mean(ids[1:] == ids[:-1]) < 0.16
     assert len(set(ids[:500])) == len(set(ids[500:])) == 10
@@ -179,8 +187,7 @@ def test_survey_weights_are_priors_in_both_paths(variable):
     y = np.array([1., 1., 2.]) if variable else np.array([1., 1.])
     ids = income_selection.select(
         np.zeros(len(y), int), np.array([1100 if variable else 1000]), y[:, None],
-        np.array([1200. if variable else 1000.]), prior=np.array([9., 1., 1.])[:len(y)],
-        seed=7, tolerance=np.zeros(1))
+        np.array([1200. if variable else 1000.]), prior=np.array([9., 1., 1.])[:len(y)], seed=7)
     np.testing.assert_array_equal(np.bincount(ids)[:2], [900, 100])
 
 
@@ -190,7 +197,7 @@ def test_limited_feasible_solution_is_visible(monkeypatch, caplog):
         return SimpleNamespace(x=np.array([1.]), status=1, message="limit", mip_gap=0.25)
     monkeypatch.setattr(income_selection, "milp", limited)
     changes = np.array([[1., 0.]])
-    indices = income_selection._repair(changes, changes[0], np.zeros(2), node_limit=35)
+    indices = income_selection._repair(changes, changes[0], node_limit=35)
     np.testing.assert_array_equal(indices, [0])
     assert "status=1" in caplog.text and "0.25" in caplog.text
 
@@ -241,19 +248,28 @@ def test_diversity_shortfall_keeps_the_verified_assignment(cause, monkeypatch, c
     assert any("1 copies above the limit of 2" in r.message for r in caplog.records if r.levelname == "WARNING")
 
 
-def _survey_inputs(tmp_path, srv_low_count=150):
+def _survey_inputs(tmp_path, srv_low_count=150, *, code="03151", low_incomes=None, shift=0.0, target=None):
     """One grid profile per household size (1 and 4) and 4000 slots, 500 of very low status.
 
     80 % of the weight of the very-low-status donors of size 1 lies below EUR 1500,
     20 % for size 4: 200 and 300 slots give 0.8 * 200 + 0.2 * 300 = 220 households.
-    Each donor has a twin from another settlement type with a ninth of its weight.
+    ``low_incomes`` splits that weight over incomes (default: half EUR 700, half EUR 1200).
+    Each donor has a twin from another settlement type with a ninth of its weight. Inside
+    EUR 5600-7000 the twins lean to the low end (1.5, 1 and 0.5 times that), so the
+    same-type MiD mix differs from the pooled prior, as it does in the survey.
+    The SrV row repeats the L2 shares except for ``srv_low_count`` households below
+    EUR 1500 and ``shift`` of all households moved from EUR 3600-5600 to EUR 1500-2600.
+    Wolfsburg (03103) reads the region total row instead of its own.
     """
+    split = low_incomes or {700: 0.5, 1200: 0.5}
     rows = [(size, 1, y, w) for size, low in ((1, 0.8), (4, 0.2))
-            for y, w in ((700, low / 2), (1200, low / 2), (1750, (1 - low) / 2), (2300, (1 - low) / 2))]
+            for y, w in (*((y, low * part) for y, part in split.items()), (1750, (1 - low) / 2), (2300, (1 - low) / 2))]
     rows += [(size, 2, y, 1.) for size in (1, 4)
              for y in (1750, 2300, 2800, 3300, 3800, 4300, 5300, 5800, 6300, 6800, 9000)]
     hh = pd.DataFrame(rows, columns=["H_GR", "oek_status", "y", "H_GEW"])
-    hh = pd.concat([hh.assign(RegioStaR7=72, H_GEW=hh.H_GEW * 0.9), hh.assign(RegioStaR7=73, H_GEW=hh.H_GEW * 0.1)],
+    lean = hh.y.map({5800: 1.5, 6800: 0.5}).fillna(1.0)
+    hh = pd.concat([hh.assign(RegioStaR7=72, H_GEW=hh.H_GEW * 0.9),
+                    hh.assign(RegioStaR7=73, H_GEW=hh.H_GEW * 0.1 * lean)],
                    ignore_index=True).rename_axis("H_ID").reset_index()
     hh["number_of_cars"] = (hh.y > 3000).astype(int)
     controls = pd.DataFrame(
@@ -273,26 +289,33 @@ def _survey_inputs(tmp_path, srv_low_count=150):
     shares = np.bincount(np.searchsorted([1500, 2600, 3600, 5600], expected.loc[ids], side="right")) / 4000
     shares[1:] *= (1 - srv_low_count / 4000) / shares[1:].sum()
     shares[0] = srv_low_count / 4000
+    shares[[1, 3]] += [shift, -shift]
     table = tmp_path / income_balance.SRV_TABLE
-    table.parent.mkdir(parents=True)
-    pd.DataFrame([["kreis", "03151", *shares]], columns=["level", "code", *income_balance.BANDS]).to_csv(
+    table.parent.mkdir(parents=True, exist_ok=True)
+    row = ["total", "total"] if code == income_balance.WOLFSBURG else ["kreis", code]
+    pd.DataFrame([[*row, *shares]], columns=["level", "code", *income_balance.BANDS]).to_csv(
         table, index=False)
-    slots = pd.DataFrame({"H_ID": ids, "KREIS": 3151, "ars5": "03151", "RegioStaR7": 72,
+    slots = pd.DataFrame({"H_ID": ids, "KREIS": int(code), "ars5": code, "RegioStaR7": 72,
                           "ZENSUS100m": np.arange(4000) // 20})
     return dict(slots=slots, households=hh.drop(columns="y"), controls=controls, expected=expected,
                 people=hh.loc[hh.index.repeat(hh.H_GR), ["H_ID"]], seed=1234, data_path=tmp_path,
-                targets={"03151": expected.loc[ids].mean()})
+                targets={code: expected.loc[ids].mean() if target is None else target})
 
 
-@pytest.mark.parametrize(("srv_low_count", "households"), [(150, 150), (499, 220), (500, 220), (501, 220)])
+@pytest.mark.parametrize(("code", "srv_low_count", "households"),
+                         [("03151", 150, 150), ("03151", 499, 220), ("03151", 500, 220), ("03151", 501, 220),
+                          ("03103", 501, 220)])
 def test_low_income_count_follows_the_size_based_cap_on_both_sides_of_the_status_limit(
-        tmp_path, srv_low_count, households):
+        tmp_path, code, srv_low_count, households):
     # 500 places of very low status are the structural maximum below EUR 1500.
-    inputs = _survey_inputs(tmp_path, srv_low_count)
+    # The size-based cap limits the goal in Wolfsburg too, where it is a soft goal.
+    inputs = _survey_inputs(tmp_path, srv_low_count, code=code)
     selected, report = income_balance.balance(**inputs)
-    report = report["03151"]
+    report = report[code]
     assert report["under_1500_structural_max"] == 500
-    assert (inputs["expected"].loc[selected] < 1500).sum() == report["band_counts"][0] == households
+    assert report["band_goals"][0] == households
+    if code != income_balance.WOLFSBURG:
+        assert (inputs["expected"].loc[selected] < 1500).sum() == report["band_counts"][0] == households
 
 
 def test_survey_weights_reach_the_selection_and_show_in_an_uncontrolled_attribute(tmp_path):
@@ -322,12 +345,79 @@ def test_unrepaired_diversity_is_reported_per_district(tmp_path, monkeypatch, ca
     assert any("0/1 districts" in r.getMessage() for r in caplog.records if r.levelname == "WARNING")
 
 
+def test_a_low_placement_target_does_not_pile_households_up_below_eur_500(tmp_path):
+    # Fitting an exact mean far below the prior mean filled each status class from its
+    # lower edge (Braunschweig: 3.1 % of households under EUR 500 against about 0.4 % in
+    # MiD). Here the prior puts 5 % of the band below EUR 1500 under EUR 500, which the
+    # SrV row repeats at its L2 count of 218: about 11 households. A target EUR 485 below
+    # the L2 mean of EUR 4265 made the former exact mean raise that to 17.
+    inputs = _survey_inputs(tmp_path, 218, low_incomes={300: 0.05, 700: 0.45, 1200: 0.5}, target=3780.0)
+    selected, report = income_balance.balance(**inputs)
+    report = report["03151"]
+    eur = inputs["expected"].loc[selected]
+    assert report["band_counts"][0] == 218
+    assert (eur < 500).sum() == pytest.approx(218 * 0.05, abs=3)
+    assert report["target_gap_eur"] == pytest.approx(eur.mean() - 3780.0)
+    assert report["target_gap_eur"] > 300
+
+
+@pytest.mark.parametrize(("code", "srv_low_count"), [("03151", 220), ("03103", 150)])
+def test_srv_bands_are_soft_goals_whose_pull_grows_with_their_weight(tmp_path, code, srv_low_count):
+    # The SrV row asks for 200 households more in EUR 1500-2600 and 200 fewer in EUR
+    # 3600-5600 than L2, which was drawn from the prior. Wolfsburg's goal below EUR 1500
+    # (150) also lies below the prior (about 220 to 250).
+    inputs = _survey_inputs(tmp_path, srv_low_count, code=code, shift=0.05)
+    l2 = np.bincount(income_balance._bands(inputs["expected"].loc[inputs["slots"].H_ID]), minlength=5)
+    surveyed = code != income_balance.WOLFSBURG
+    soft = slice(1, 5) if surveyed else slice(0, 5)
+    deviation = []
+    for weight in (1e-6, 16.0, 256.0):
+        report = income_balance.balance(**inputs, srv_band_strength=weight)[1][code]
+        counts, goals = np.array(report["band_counts"]), np.array(report["band_goals"])
+        assert report["srv_band_strength"] == weight
+        deviation.append(np.abs(counts - goals)[soft].sum())
+        if surveyed:
+            assert counts[0] == goals[0] == 220
+        if weight == 1e-6:
+            # A tiny weight leaves the prior: the counts stay near L2, which was drawn from it.
+            np.testing.assert_allclose(counts[soft], l2[soft], atol=60)
+            assert surveyed or counts[0] - goals[0] > 40
+    assert deviation[0] > 300
+    assert deviation[0] > deviation[1] > deviation[2]
+
+
+def test_fine_range_size_is_updated_at_most_twice_and_seeded(tmp_path, monkeypatch):
+    # Without a convergence threshold every fit asks for one more update of the size of
+    # the EUR 5600-7000 range: the band-only fit and three fits with the fine mix remain.
+    monkeypatch.setattr(income_balance, "FINE_SIZE_CHANGE", 0.0)
+    fits = []
+
+    def counted(*args, **kwargs):
+        fits.append(kwargs.get("soft") is not None and kwargs["soft"][0].shape[1])
+        return original(*args, **kwargs)
+
+    original = income_balance._fit
+    monkeypatch.setattr(income_balance, "_fit", counted)
+    inputs = _survey_inputs(tmp_path)
+    selected, report = income_balance.balance(**inputs)
+    assert fits == [4, 7, 7, 7]
+    assert report["03151"]["fine_updates"] == 2 == len(report["03151"]["fine_range_sizes"]) - 1
+    again, report_again = income_balance.balance(**inputs)
+    pd.testing.assert_series_equal(again, selected)
+    assert report_again == report
+
+
+@pytest.mark.parametrize("weight", [0, float("inf"), True, "16"])
+@pytest.mark.parametrize("name", ["srv_band_strength", "fine_band_strength"])
+def test_band_weights_must_be_positive_finite_numbers(tmp_path, name, weight):
+    with pytest.raises(ValueError, match="weights must be positive finite numbers"):
+        income_balance.balance(**_survey_inputs(tmp_path), **{name: weight})
+
+
 def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_households():
     from braunschweig.popsim import stage
     from braunschweig.popsim.control_groups import evaluate_expression
 
-    # Include the 4000-4500 bracket so the rounded mean can also move
-    # in EUR 50 increments while the 3600-4000 guard is pinned.
     incomes = [300, 700, 1200, 1750, 2300, 2800, 3300, 3800, 4250, 5300, 5800, 6300, 6800]
     hh = pd.DataFrame({"H_ID": np.arange(52), "H_GR": np.repeat([1, 1, 4, 4], 13),
                        "oek_status": ([1] * 4 + [2] * 9) * 4,
@@ -348,8 +438,8 @@ def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_house
                         "KREIS": 3101, "RegioStaR7": 72, "ZENSUS100m": np.arange(10000) // 25,
                         "ZENSUS1km": np.arange(10000) // 250})
     code = "03101"
-    config = {stage.KEY_INCOME_BALANCE: True, stage.KEY_INCOME_BAND_STRENGTH: 4.,
-              stage.KEY_INCOME_WOLFSBURG_STRENGTH: 16., stage.KEY_INCOME_MEAN_TOLERANCE: 0.008,
+    config = {stage.KEY_INCOME_BALANCE: True, stage.KEY_INCOME_SRV_BAND_STRENGTH: 16.,
+              stage.KEY_INCOME_FINE_BAND_STRENGTH: 4.,
               stage.KEY_INCOME_NODE_LIMIT: 20000, stage.KEY_INCOME_LP_ITERATIONS: 100000,
               "data_path": Path(__file__).resolve().parents[1] / "eqasim-data/data"}
     ctx = SimpleNamespace(config=config.__getitem__, set_info=lambda *args: None)
@@ -358,7 +448,10 @@ def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_house
     out, info = stage._balance_placement(ctx, old, pd.Series(code, index=old.index), diag,
                                         hh, pp, controls, expected, 1234, False)
     assert info["kreis_realized_l2"] == diag["kreis_realized_after"]
+    assert info["kreis_realized_after"][code] == pytest.approx(expected.loc[out.H_ID].mean())
+    assert info["kreis_target_gap"][code] == pytest.approx(info["kreis_realized_after"][code] - 3400.)
     report = info["income_balance"][code]
+    assert (report["srv_band_strength"], report["fine_band_strength"]) == (16., 4.)
     assert report["distinct_l2"] == old.H_ID.nunique()
     assert report["max_copies_l2"] == old.H_ID.value_counts().max()
     placed = hh.loc[out.H_ID]

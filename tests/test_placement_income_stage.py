@@ -93,6 +93,11 @@ def test_placement_income_key_registered_and_default_on():
         pass  # unrelated stage deps may raise on the dummy ctx; the key must be registered first
     assert ctx.defaults.get(stage_mod.KEY_PLACEMENT_INCOME) is True
     assert ctx.defaults[stage_mod.KEY_INCOME_BALANCE] is True
+    # The two penalty weights of the income balance; the district mean has no key any more.
+    assert ctx.defaults[stage_mod.KEY_INCOME_SRV_BAND_STRENGTH] == 16.0
+    assert ctx.defaults[stage_mod.KEY_INCOME_FINE_BAND_STRENGTH] == 4.0
+    for retired in ("income_mean_tolerance_eur", "income_wolfsburg_band_strength", "income_band_strength"):
+        assert "braunschweig.population.popsim." + retired not in ctx.defaults
 
 
 def test_balance_off_preserves_assignment_and_diagnostics_bytes():

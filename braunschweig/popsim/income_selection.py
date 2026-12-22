@@ -1,8 +1,9 @@
 """Fit and round whole-household multiplicities inside exact grid/size groups.
 
 Each candidate belongs to one group (rows contiguous, in slot-count order).
-The hard matrix has one column per margin, ending with income in thousands
-of EUR for conditioning. Only that last margin permits rounding error.
+The hard matrix has one column per margin. Every hard margin is an integer
+count, met exactly after rounding; no margin has a tolerance. Soft goals are
+counts too, each with its own penalty weight.
 """
 
 import logging
@@ -22,11 +23,12 @@ def _log_solver(name, solution):
 
 
 def _entropy_weights(rows, slots, hard, totals, soft, strength, prior=None):
-    """Solve the grouped entropy dual, optionally penalising fine-band residuals.
+    """Solve the grouped entropy dual, optionally penalising soft-goal residuals.
 
     Subtract the first donor per group to remove fixed contributions. Scaling
     makes the gradient comparable across rare and common controls. For a soft
-    goal g, the primal penalty is strength * (count - g)**2 / (2 * g).
+    goal g with weight w (one weight per soft column), the primal penalty is
+    w * (count - g)**2 / (2 * g).
     """
     first = np.unique(rows, return_index=True)[1]
     delta = hard - hard[first[rows]]
@@ -44,8 +46,11 @@ def _entropy_weights(rows, slots, hard, totals, soft, strength, prior=None):
     penalty = np.zeros(len(target))
     if soft is not None:
         bands, goal = soft
-        if not (np.isfinite(goal) & (goal > 0)).all():
-            raise ValueError("Invalid MiD fine-band targets after fixing border households")
+        strength = np.asarray(strength, dtype=float)
+        if goal.shape != (bands.shape[1],) or not (np.isfinite(goal) & (goal > 0)).all():
+            raise ValueError("Every soft goal must be a positive count after fixing border households")
+        if strength.shape != goal.shape or not (np.isfinite(strength) & (strength > 0)).all():
+            raise ValueError("Every soft goal needs its own positive finite weight")
         extra = bands - bands[first[rows]]
         variance = goal / strength
         scale = np.sqrt(mass @ np.square(extra) + variance)
@@ -88,8 +93,8 @@ def _entropy_weights(rows, slots, hard, totals, soft, strength, prior=None):
         covariance = (
             delta.T @ (x[:, None] * delta) - means.T @ (slots[:, None] * means) + np.diag(penalty * norm**2)
         )
-        # Keep rare employment margins resolvable even when the district
-        # income variance dominates the covariance in the mean-only fit.
+        # Keep rare employment margins resolvable even when a margin with a
+        # large variance dominates the covariance.
         step = np.linalg.lstsq(covariance, error, rcond=1e-13)[0]
         prices -= step * norm
     x, _ = weights(prices)
@@ -113,10 +118,14 @@ class _InfeasibleSwitches(_NoSwitches):
     """The proposed switches cannot jointly meet the protected margins."""
 
 
-def _repair(changes, missing, tolerance, *, node_limit=20000, maxiter=100000):
-    """Group identical switches. A continuous relaxation identifies rare essential moves."""
+def _repair(changes, missing, *, node_limit=20000, maxiter=100000):
+    """Group identical switches. A continuous relaxation identifies rare essential moves.
+
+    Every margin is an integer count that the selected switches must close exactly.
+    A switch costs one plus the absolute change it makes over all margins.
+    """
     vectors, which, count = np.unique(changes, axis=0, return_inverse=True, return_counts=True)
-    cost = 1 + np.abs(vectors[:, :-1]).sum(axis=1)
+    cost = 1 + np.abs(vectors).sum(axis=1)
     rank = np.argsort(cost / count, kind="stable")
     rank = rank[(vectors[rank] != 0).any(axis=1)]
     if not len(rank):
@@ -129,15 +138,14 @@ def _repair(changes, missing, tolerance, *, node_limit=20000, maxiter=100000):
         options={"maxiter": maxiter},
     )
     # If shortlisted moves are insufficient, use the full set. Never relax
-    # a control. An exact continuous income equality can be infeasible even
-    # when an integer solution within the specified euro tolerance exists.
+    # a control.
     _log_solver("rounding relaxation", lp)
     support = rank[lp.x > 1e-8] if lp.success else rank
     if not lp.success:
         logger.warning("[income_balance] using all switches, relaxation failed: %s", lp.message)
     for size in (3500, 12000, len(rank)):
         ix = np.union1d(support, rank[:size])
-        model = LinearConstraint(sparse.csc_matrix(vectors[ix].T), missing - tolerance, missing + tolerance)
+        model = LinearConstraint(sparse.csc_matrix(vectors[ix].T), missing, missing)
         sol = milp(
             cost[ix],
             integrality=1,
@@ -201,7 +209,7 @@ def _cover_missing_switches(hard, missing, rows, group, first, weights, selected
     only proposals. The integer solver still enforces every margin together.
     """
     changes = hard[proposal] - hard[selected]
-    for col in np.flatnonzero(missing[:-1]):
+    for col in np.flatnonzero(missing):
         direction = np.sign(missing[col])
         available = np.maximum(0, direction * changes[:, col]).sum()
         if available >= abs(missing[col]):
@@ -213,17 +221,23 @@ def _cover_missing_switches(hard, missing, rows, group, first, weights, selected
     return changes
 
 
-def select(rows, slots, hard, totals, *, seed, tolerance, soft=None, strength=None,
+def select(rows, slots, hard, totals, *, seed, soft=None, strength=None,
            prior=None, node_limit=20000, maxiter=100000):
-    """Systematically sample each profile, then repair counts with integer switches."""
+    """Systematically sample each profile, then repair counts with integer switches.
+
+    ``hard`` and ``totals`` are integer counts, met exactly. ``soft`` is an optional
+    pair (indicator columns, goals) with one positive weight per column in ``strength``.
+    """
     first = np.unique(rows, return_index=True)[1]
     if prior is None:
         prior = np.ones(len(rows))
     if prior.shape != rows.shape or not np.isfinite(prior).all() or (prior <= 0).any():
         raise ValueError("Invalid MiD household weights")
+    if not (np.array_equal(hard, np.rint(hard)) and np.array_equal(totals, np.rint(totals))):
+        raise ValueError("Hard margins must be integer counts")
     if soft is None and np.all(hard == hard[first[rows]]):
-        if np.any(np.abs(slots @ hard[first] - totals) > tolerance):
-            raise ValueError("Fixed profiles cannot meet the income target")
+        if np.any(slots @ hard[first] != totals):
+            raise ValueError("Fixed profiles cannot meet the hard margins")
         x = prior * (slots / np.add.reduceat(prior, first))[rows]
     else:
         x = _entropy_weights(rows, slots, hard, totals, soft, strength, prior)
@@ -237,10 +251,10 @@ def select(rows, slots, hard, totals, *, seed, tolerance, soft=None, strength=No
         raise ValueError("Income rounding crossed a grid profile")
     switch = []
     missing = totals - hard[selected].sum(axis=0)
-    if np.any(np.abs(missing) > tolerance):
+    if np.any(missing != 0):
         changes = _cover_missing_switches(hard, missing, rows, group, first, x, selected, proposal)
         try:
-            switch = _repair(changes, missing, tolerance, node_limit=node_limit, maxiter=maxiter)
+            switch = _repair(changes, missing, node_limit=node_limit, maxiter=maxiter)
         except _InfeasibleSwitches:
             # Individual margins can have enough offers that cannot be used together.
             direction = _joint_direction(changes, missing, maxiter)
@@ -251,9 +265,9 @@ def select(rows, slots, hard, totals, *, seed, tolerance, soft=None, strength=No
                 raise
             logger.warning("[income_balance] replacing %d offers for coupled margins", offer.sum())
             changes[offer] = hard[proposal[offer]] - hard[selected[offer]]
-            switch = _repair(changes, missing, tolerance, node_limit=node_limit, maxiter=maxiter)
+            switch = _repair(changes, missing, node_limit=node_limit, maxiter=maxiter)
         selected[switch] = proposal[switch]
-    if np.any(np.abs(hard[selected].sum(axis=0) - totals) > tolerance):
+    if not np.array_equal(hard[selected].sum(axis=0), totals):
         raise ValueError("Integer household selection violated a protected margin")
     logger.info("[income_balance] rounding switches=%d", len(switch))
     # Systematic sampling yields sorted donor IDs. Randomise the slot order
@@ -337,8 +351,7 @@ def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed,
             "the limit of %d: %s", min_new, minimum, excess.sum(), cap, reason)
         return ids
 
-    # District contributions plus one count per fine income class. The last class
-    # follows from the others: _repair leaves the last margin out of the move cost.
+    # District contributions plus one count per fine income class, each restored exactly.
     margins = district.join(pd.get_dummies(donors.y).astype(int))
     pair = _closest_replacements(ids, start, donors, margins, cap=cap, seed=seed)
     surplus, absent = excess.to_dict(), min_new
@@ -360,7 +373,7 @@ def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed,
     if residual.any():
         others = np.flatnonzero(~chosen)
         try:
-            moves = _repair(gain[others], residual, np.zeros(len(residual)), node_limit=node_limit, maxiter=maxiter)
+            moves = _repair(gain[others], residual, node_limit=node_limit, maxiter=maxiter)
         except _NoSwitches as error:
             return keep(error)
         chosen[others[moves]] = True

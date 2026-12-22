@@ -3,6 +3,12 @@
 Keep the exact household size and every 100 m and 1 km contribution per slot.
 A change of donor may alter district-only contributions, but only in combinations
 that cancel exactly. Keep slots with different home and solve districts fixed.
+
+The fit has no income total. SrV household bands and the MiD mix inside EUR 5600
+to 7000 are its income goals. The placement (INKAR) target mean of each district
+is reported next to the realised mean, never enforced: an exact mean conflicts
+with the hard status controls and piles households up at the edges of every
+status class.
 """
 
 import logging
@@ -22,6 +28,11 @@ SRV_TABLE = "braunschweig/srv/srv2023_income5_by_kreis.csv"
 BANDS = ["income_lt_1500", "income_1500_2600", "income_2600_3600", "income_3600_5600", "income_ge_5600"]
 PROFILE = ["grid", "size_h"]
 FINE = ["5600_6000", "6000_6600", "6600_7000"]
+# The goal of the fine mix is its reference share times the size of the EUR 5600
+# to 7000 range. The size starts at the band-only fit and follows the fit result
+# at most FINE_SIZE_UPDATES times, until it changes by less than FINE_SIZE_CHANGE.
+FINE_SIZE_UPDATES = 2
+FINE_SIZE_CHANGE = 0.01
 # Slots tried per repeated donor in a cell. The search continues behind the last
 # tried slot, so the next repeat sees others. Without this bound the time grows
 # with the square of the slots of a profile that one donor dominates.
@@ -142,24 +153,19 @@ def _reference(data_path, households, donors, city, home_types, fine):
     return _shares(data_path, city), reference.to_numpy()
 
 
-def _fit(d, slots, district, target, total_eur, tolerance, seed, *, limits, extra=(), soft=None, strength=None):
+def _fit(d, slots, district, control_totals, seed, *, limits, extra=(), soft=None, strength=None):
+    """Select one donor per slot: district controls and ``extra`` counts exact, ``soft`` as goals."""
     columns = [district.loc[d.H_ID].to_numpy(dtype=float)]
-    totals = [target]
+    totals = [control_totals]
     for indicators, counts in extra:
         columns.append(indicators)
         totals.append(counts)
-    columns.append(d.y.to_numpy() / 1000)
-    totals.append([total_eur / 1000])
-    totals = np.concatenate(totals)
-    allowed = np.zeros(len(totals))
-    allowed[-1] = tolerance / 1000
     chosen = income_selection.select(
         d.row.to_numpy(),
         slots,
         np.column_stack(columns),
-        totals,
+        np.concatenate(totals),
         seed=seed,
-        tolerance=allowed,
         prior=d.prior.to_numpy(),
         **limits,
         soft=soft,
@@ -168,14 +174,34 @@ def _fit(d, slots, district, target, total_eur, tolerance, seed, *, limits, extr
     return d.H_ID.to_numpy()[chosen]
 
 
+def _low_income_capacity(d, slots, current, frozen, donors):
+    """Return the structural maximum below EUR 1500 and the size-based cap below it."""
+    # Under-1500 donors all have status 1. Deduct profiles for which every
+    # candidate uses a status-1 slot but earns at least EUR 1500.
+    if not donors.loc[donors.y < 1500, "st"].eq(1).all():
+        raise ValueError("MiD no longer supports the status-1 bound for incomes below EUR 1500")
+    unavoidable = d.st.eq(1) & d.y.ge(1500)
+    fixed = unavoidable.groupby(d.row).all()
+    frozen_low = int(frozen.y.lt(1500).sum())
+    structural = int(current.st.eq(1).sum() - slots[fixed.to_numpy()].sum()) + frozen_low
+    # A goal near the structural maximum would erase the higher-income status-1
+    # donors in flexible profiles. Cap it at the MiD share below EUR 1500 among
+    # status-1 donors by household size (H_GEW-weighted, mixed by the L2 sizes of
+    # the status-1 slots), but not below the profiles forced below EUR 1500.
+    low = donors[donors.st.eq(1)]
+    below = low.prior.where(low.y < 1500, 0).groupby(low.size_h).sum()
+    ratios = below / low.prior.groupby(low.size_h).sum()
+    wanted = current.loc[current.st.eq(1), "size_h"].map(ratios).sum()
+    forced = int(slots[d.y.lt(1500).groupby(d.row).all().to_numpy()].sum())
+    return structural, min(structural, frozen_low + max(forced, round(wanted)))
+
+
 def _fit_distribution(
     city,
     d,
     slots,
     district,
-    target,
-    total_eur,
-    tolerance,
+    control_totals,
     seed,
     *,
     current,
@@ -183,79 +209,64 @@ def _fit_distribution(
     donors,
     households,
     data_path,
-    strength,
-    initial,
+    srv_strength,
+    fine_strength,
     limits,
 ):
-    """Derive the two comparison fits from this run. No frozen pilot counts."""
+    """Fit the SrV bands, then the MiD mix inside EUR 5600 to 7000. No income total.
+
+    A surveyed district keeps its count below EUR 1500 exact; its four other bands
+    are soft goals. Wolfsburg's five regional bands are all soft goals (ADR-0269).
+    The band-only fit is the baseline of the fine mix and of the diversity guard.
+    """
     size = len(current) + len(frozen)
     eur = label_expected_eur()
     fine = np.array([eur[name] for name in FINE])
     home_types = pd.concat([current.RegioStaR7, frozen.RegioStaR7])
     shares, reference = _reference(data_path, households, donors, city, home_types, fine)
-    # Under-1500 donors all have status 1. Deduct profiles for which every
-    # candidate uses a status-1 slot but earns at least EUR 1500.
-    if not donors.loc[donors.y < 1500, "st"].eq(1).all():
-        raise ValueError("MiD no longer supports the status-1 bound for incomes below EUR 1500")
-    unavoidable = d.st.eq(1) & d.y.ge(1500)
-    fixed = unavoidable.groupby(d.row).all()
-    capacity = int(current.st.eq(1).sum() - slots[fixed.to_numpy()].sum() + frozen.y.lt(1500).sum())
-    # An SrV target near this maximum would erase the higher-income status-1
-    # donors in flexible profiles. Cap it at the MiD share below EUR 1500 by
-    # household size, but not below pinned under-900 counts and forced
-    # profiles. A target below the cap is still met (ADR-0277).
-    structural = capacity
-    if city != WOLFSBURG:
-        low = donors[donors.st.eq(1)]
-        below = low.prior.where(low.y < 1500, 0).groupby(low.size_h).sum()
-        ratios = below / low.prior.groupby(low.size_h).sum()
-        wanted = current.loc[current.st.eq(1), "size_h"].map(ratios).sum()
-        forced = slots[d.y.lt(1500).groupby(d.row).all().to_numpy()].sum()
-        floor = max(int(forced), int(donors.y.loc[initial].lt(900).sum()))
-        capacity = min(capacity, int(frozen.y.lt(1500).sum()) + max(floor, round(wanted)))
+    structural, capacity = _low_income_capacity(d, slots, current, frozen, donors)
     counts = band_counts(shares, size, capacity)
     remaining = counts - np.bincount(_bands(frozen.y), minlength=5)
     if (remaining < 0).any():
         raise ValueError("Frozen households exceed SrV class capacities")
-    if city == WOLFSBURG:
-        # Regional proxies are less specific than district observations. The
-        # lower four shares guide the fit subject to the city's own mean.
-        selected = [4]
-    else:
-        selected = [0, 1, 3, 4]
-    pins = [eur[label] for label in ("under_500", "500_900", "over_7000")]
-    y = d.y.to_numpy()[:, None]
-    extra = [
-        (np.eye(5)[_bands(d.y)][:, selected], remaining[selected]),
-        (y == pins, donors.y.loc[initial].value_counts().reindex(pins, fill_value=0).to_numpy()),
-    ]
+    surveyed = city != WOLFSBURG
+    # Regional proxies are less specific than district observations, so no
+    # Wolfsburg band is an exact count.
+    hard_bands = [0] if surveyed else []
+    soft_bands = [1, 2, 3, 4] if surveyed else [0, 1, 2, 3, 4]
+    indicator = np.eye(5)[_bands(d.y)]
+    extra = [(indicator[:, hard_bands], remaining[hard_bands])] if hard_bands else []
+    band_goal = remaining[soft_bands].astype(float)
+    band_weight = np.full(len(soft_bands), float(srv_strength))
+    baseline = _fit(d, slots, district, control_totals, seed + 1, limits=limits, extra=extra,
+                    soft=(indicator[:, soft_bands], band_goal), strength=band_weight)
     border = frozen.y.value_counts().reindex(fine, fill_value=0).to_numpy()
-    if city == WOLFSBURG:
-        baseline = initial
-        fine_total = remaining[4] - (donors.y.loc[initial] >= 7000).sum() + border.sum()
-        goal = reference * fine_total
-        lower = shares[:4] * size - np.bincount(_bands(frozen.y), minlength=5)[:4]
-        soft = (np.column_stack([np.eye(5)[_bands(d.y)][:, :4], y == fine]), np.r_[lower, goal - border])
-    else:
-        # The five-band solution supplies the guard for the next vulnerable
-        # threshold and the donor diversity limits.
-        baseline = _fit(d, slots, district, target, total_eur, tolerance, seed + 1, limits=limits, extra=extra)
-        before = donors.y.loc[baseline].value_counts()
-        guard = eur["3600_4000"]
-        extra.append((y == guard, [before.get(guard, 0)]))
-        goal = reference * (before.reindex(fine, fill_value=0).sum() + border.sum())
-        soft = ((y == fine).astype(float), goal - border)
-    previous = donors.y.loc[baseline].value_counts().reindex(fine, fill_value=0).to_numpy() + border
-    result = _fit(
-        d, slots, district, target, total_eur, tolerance, seed + 2, limits=limits, extra=extra, soft=soft, strength=strength
-    )
-    after = donors.y.loc[result].value_counts().reindex(fine, fill_value=0).to_numpy() + border
-    if not previous.sum() or not after.sum():
+
+    def fine_counts(ids):
+        return donors.y.loc[ids].value_counts().reindex(fine, fill_value=0).to_numpy() + border
+
+    previous = fine_counts(baseline)
+    if not previous.sum():
+        raise ValueError("No comparable households in the EUR 5600 to 7000 range")
+    columns = np.column_stack([indicator[:, soft_bands], d.y.to_numpy()[:, None] == fine])
+    weights = np.r_[band_weight, np.full(len(fine), float(fine_strength))]
+    sizes = [int(previous.sum())]
+    for update in range(FINE_SIZE_UPDATES + 1):
+        goal = reference * sizes[-1]
+        result = _fit(d, slots, district, control_totals, seed + 2, limits=limits, extra=extra,
+                      soft=(columns, np.r_[band_goal, goal - border]), strength=weights)
+        after = fine_counts(result)
+        if update == FINE_SIZE_UPDATES or abs(after.sum() - sizes[-1]) < FINE_SIZE_CHANGE * sizes[-1]:
+            break
+        sizes.append(int(after.sum()))
+    if not after.sum():
         raise ValueError("No comparable households in the EUR 5600 to 7000 range")
     if abs(after / after.sum() - reference).sum() > abs(previous / previous.sum() - reference).sum():
         raise ValueError("The fine-band fit worsened the MiD distribution")
     guard_counts = pd.concat([pd.Series(baseline), frozen.H_ID]).value_counts()
     fitted = pd.Series(result, index=current.index).sort_index()
+    # The margins of the diversity step include every income class, so it keeps
+    # each class count of the fit and every district control.
     result = income_selection.spread_copies(
         fitted,
         frozen.H_ID,
@@ -271,16 +282,21 @@ def _fit_distribution(
     copies = pd.concat([result, frozen.H_ID]).value_counts()
     full = pd.concat([donors.y.loc[result], frozen.y])
     achieved = np.bincount(_bands(full), minlength=5)
-    if achieved[-1] != counts[-1] or (city != WOLFSBURG and not np.array_equal(achieved, counts)):
-        raise ValueError("Protected income classes changed after rounding")
+    if not np.array_equal(achieved[hard_bands], counts[hard_bands]):
+        raise ValueError("The SrV count below EUR 1500 changed after rounding")
     return result.to_numpy(), {
-        "source": "srv_region_total" if city == WOLFSBURG else "srv_kreis",
+        "source": "srv_kreis" if surveyed else "srv_region_total",
         "srv_shares": shares.tolist(),
+        "hard_bands": hard_bands,
+        "band_goals": counts.tolist(),
         "band_counts": achieved.tolist(),
+        "srv_band_strength": srv_strength,
+        "fine_band_strength": fine_strength,
+        "fine_range_sizes": sizes,
+        "fine_updates": len(sizes) - 1,
         "fine_before": previous.tolist(),
         "fine_after": after.tolist(),
         "fine_reference": reference.tolist(),
-        "strength": strength,
         "min_donors": len(guard_counts),
         "max_copies_allowed": int(guard_counts.max()),
         "diversity_replacements": replaced,
@@ -334,9 +350,10 @@ def _separate_neighbours(ids, current, frozen, *, seed):
 
 
 def _district(
-    city, homes, donors, district, target_mean, households, data_path, seed, strength, tolerance_eur, limits,
+    city, homes, donors, district, target_mean, households, data_path, seed, srv_strength, fine_strength, limits,
     controlled,
 ):
+    """Refit one home district; ``target_mean`` (EUR) is reported, not enforced."""
     interior = homes.solve_ars5.eq(city)
     current, frozen = homes[interior], homes[~interior]
     if current.empty:
@@ -350,9 +367,7 @@ def _district(
         .reset_index(drop=True)
     )
     slots = mix.slots.to_numpy()
-    target = district.loc[current.H_ID].sum().to_numpy(dtype=float)
-    total_eur = target_mean * len(homes) - frozen.y.sum()
-    tolerance = tolerance_eur * len(homes)
+    control_totals = district.loc[current.H_ID].sum().to_numpy(dtype=float)
     # Stable slot order within every grid profile, including when a donor repeats.
     current = (
         current.reset_index(names="pos")
@@ -360,23 +375,20 @@ def _district(
         .sort_values(["row", "pos"])
         .set_index("pos")
     )
-    ids = _fit(d, slots, district, target, total_eur, tolerance, seed, limits=limits)
     ids, report = _fit_distribution(
         city,
         d,
         slots,
         district,
-        target,
-        total_eur,
-        tolerance,
+        control_totals,
         seed,
         current=current,
         frozen=frozen,
         donors=donors,
         households=households,
         data_path=data_path,
-        strength=strength,
-        initial=ids,
+        srv_strength=srv_strength,
+        fine_strength=fine_strength,
         limits=limits,
     )
     ids = _separate_neighbours(ids, current, frozen, seed=seed)
@@ -388,11 +400,12 @@ def _district(
     )
     if not np.array_equal(
         donors.loc[ids, PROFILE].to_numpy(), current[PROFILE].to_numpy()
-    ) or not np.array_equal(district.loc[ids].sum().to_numpy(), target):
+    ) or not np.array_equal(district.loc[ids].sum().to_numpy(), control_totals):
         raise ValueError("Selected households changed a grid profile, size or district control")
-    mean = (donors.y.loc[ids].sum() + frozen.y.sum()) / len(homes)
-    if not np.isfinite(mean) or abs(mean - target_mean) > tolerance_eur:
-        raise ValueError(f"Missed expected income target of EUR {target_mean} with EUR {mean}")
+    before = float(homes.y.mean())
+    after = float((donors.y.loc[ids].sum() + frozen.y.sum()) / len(homes))
+    if not np.isfinite(after):
+        raise ValueError("Invalid expected district income after the balance")
     copies = pd.concat([pd.Series(ids), frozen.H_ID]).value_counts()
     l2 = homes.H_ID.value_counts()
     survey = households.set_index("H_ID")
@@ -416,14 +429,19 @@ def _district(
     report.update(
         distinct_l2=len(l2), max_copies_l2=int(l2.max()),
         l2=composition(homes.H_ID), balanced=composition(np.r_[ids, frozen.H_ID.to_numpy()]),
-        realized_after_eur=float(mean),
+        target_eur=float(target_mean),
+        realized_l2_eur=before,
+        realized_after_eur=after,
+        target_gap_eur=after - float(target_mean),
         frozen=len(frozen),
         distinct=len(copies),
         max_copies=int(copies.max()),
         changed=int((current.H_ID != ids).sum()),
     )
     logger.info(
-        "[income_balance] %s: %d households, target %.6f EUR, %s", city, len(homes), target_mean, report
+        "[income_balance] %s: %d households, expected mean EUR %.2f before (L2) and EUR %.2f after; "
+        "placement target EUR %.2f is reported, not enforced (gap after %+.2f); %s",
+        city, len(homes), before, after, target_mean, after - target_mean, report,
     )
     return pd.Series(ids, index=current.index), report
 
@@ -438,18 +456,24 @@ def balance(
     targets,
     seed,
     data_path,
-    strength=4.0,
-    wolfsburg_strength=16.0,
-    tolerance_eur=0.008,
+    srv_band_strength=16.0,
+    fine_band_strength=4.0,
     node_limit=20000,
     maxiter=100000,
 ):
-    """Return a verified donor ID per slot in input order and district diagnostics."""
+    """Return a verified donor ID per slot in input order and district diagnostics.
+
+    ``targets`` maps each home district to its placement target mean in EUR. It is
+    reported against the realised mean (``target_gap_eur``), never fitted.
+    ``srv_band_strength`` weighs the soft SrV band goals and ``fine_band_strength``
+    the MiD mix inside EUR 5600 to 7000; each penalises weight * (count - goal)**2
+    / (2 * goal) against the entropy of the donor weights.
+    """
     if not all(
         isinstance(value, (int, float)) and not isinstance(value, bool) and np.isfinite(value) and value > 0
-        for value in (strength, wolfsburg_strength, tolerance_eur)
+        for value in (srv_band_strength, fine_band_strength)
     ):
-        raise ValueError("Income strength and mean tolerance must be positive finite numbers")
+        raise ValueError("Both income band weights must be positive finite numbers")
     if any(type(x) is not int or x <= 0 for x in (node_limit, maxiter)):
         raise ValueError("Positive integer solver limits are required")
     _require_cells(slots)
@@ -480,8 +504,8 @@ def balance(
                 households,
                 data_path,
                 district_seed % (2**32 - 3),
-                wolfsburg_strength if city == WOLFSBURG else strength,
-                tolerance_eur,
+                srv_band_strength,
+                fine_band_strength,
                 {"node_limit": node_limit, "maxiter": maxiter},
                 controlled,
             )
