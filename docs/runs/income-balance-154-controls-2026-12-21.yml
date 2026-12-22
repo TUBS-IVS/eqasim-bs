@@ -82,6 +82,11 @@ validation:
     The final six columns are district means of car counts, bicycle counts
     and e-bike availability in the seed. No new population solve, income
     draw or travel validation was performed for this review.
+    Limits of this review replay: no committed script produces
+    review_districts.csv.
+    Its figures predate the later corrections of the diversity step, the
+    size-based cap below EUR 1500 and the neighbour swap. They do not describe
+    the current code and must be re-run.
   artifact: docs/runs/artifacts/income-balance-154-controls-2026-12-21/review_districts.csv
 artifacts:
 - docs/runs/artifacts/income-balance-154-controls-2026-12-21/review_districts.csv
