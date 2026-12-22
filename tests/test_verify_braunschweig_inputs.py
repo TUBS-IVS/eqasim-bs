@@ -293,3 +293,200 @@ def test_repo_root_helper_puts_the_repo_root_on_sys_path():
     verify = _load_script()
     root = verify.add_repo_root_to_path()
     assert os.path.isdir(os.path.join(root, "braunschweig")) and root in sys.path
+
+
+# --------------------------------------------------------------------------- #
+# H1a, H1b, H2a-c: the prepared census cell files and the Kreis control tables
+# --------------------------------------------------------------------------- #
+
+_CENSUS_ENTRIES = ("H1a", "H1b", "H2a", "H2b", "H2c")
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
+
+
+def _entry(verify, name):
+    return next(inp for inp in verify.INPUTS if inp.name.split()[0] == name)
+
+
+def _required(entry):
+    return list(entry.required_columns) + list(entry.column_source() if entry.column_source else [])
+
+
+def _write_columns(tmp_path, entry, columns, n_rows=1):
+    path = tmp_path / entry.rel_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({column: [1.0] * n_rows for column in columns}).to_parquet(path)
+
+
+def test_census_entries_are_blocking_generated_and_name_the_cleancensus_source():
+    verify = _load_script()
+    paths = {
+        "H1a": "braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet",
+        "H1b": "braunschweig/popsim/cells/zensus2022_grid_1km_de_binned.parquet",
+        "H2a": "braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet",
+        "H2b": "braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet",
+        "H2c": "braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet",
+    }
+    for name, rel_path in paths.items():
+        entry = _entry(verify, name)
+        assert entry.rel_path == rel_path
+        assert entry.generated and not entry.optional and not entry.matsim_only and not entry.restricted
+        assert "https://github.com/TUBS-IVS/cleancensus" in entry.source
+    # only the cell files compare cleaned names (the raw ones carry umlauts and hyphens)
+    assert {name for name in paths if _entry(verify, name).clean_names} == {"H1a", "H1b"}
+
+
+@pytest.mark.parametrize("name", _CENSUS_ENTRIES)
+def test_census_entry_needs_the_file_its_rows_and_every_required_column(tmp_path, name):
+    verify = _load_script()
+    entry = _entry(verify, name)
+    columns = _required(entry)
+    assert verify.check(entry, str(tmp_path))["detail"] == "file missing"
+    _write_columns(tmp_path, entry, columns, n_rows=0)
+    assert "no rows" in verify.check(entry, str(tmp_path))["detail"]
+    (tmp_path / entry.rel_path).write_bytes(b"")
+    assert verify.check(entry, str(tmp_path))["detail"] == "file empty"
+    _write_columns(tmp_path, entry, columns)
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    dropped = columns[-1]
+    _write_columns(tmp_path, entry, columns[:-1])
+    result = verify.check(entry, str(tmp_path))
+    assert result["status"] == "MISSING" and result["detail"] == f"missing column(s): {dropped}"
+
+
+def test_census_cell_entries_accept_the_raw_names_of_the_cleancensus_files(tmp_path):
+    """The real files carry umlauts and hyphens (read by name with the cleaned form); a file with the raw names of
+    the columns that production reads must pass, so the check cannot raise a false alarm on a correct file."""
+    verify = _load_script()
+    entry = _entry(verify, "H1a")
+    raw_by_clean = {"RegionalSchlussel_ARS": "RegionalSchl\u00fcssel_ARS",
+                    "POP_TOTAL_100m_adj": "POP_TOTAL_100m_adj"}
+    columns = [raw_by_clean.get(c, c.replace("_100m_Gitter", "_100m-Gitter")) for c in _required(entry)]
+    _write_columns(tmp_path, entry, columns)
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+
+
+def test_the_flags_the_column_sources_use_are_those_of_the_production_config():
+    """configs/base_bs.yml composed with configs/overlays/test_100pct.yml is the production state. The column
+    sources hard-code the popsim switches that choose the census columns (so that they need no config at the
+    preflight); every one must equal the composed value, and a toggle of a KREIS attribute control that the
+    dictionary leaves out must be unset in the config, so that the stage's code default is what production uses."""
+    from braunschweig.config_compose import compose
+    from braunschweig.popsim.stage import config_keys as ck
+
+    verify = _load_script()
+    config = compose(os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
+                     os.path.join(_REPO_ROOT, "configs", "overlays", "test_100pct.yml"))["config"]
+    flags = verify.production_popsim_flags()
+
+    def same(left, right):
+        return str(left).strip().lower() == str(right).strip().lower()
+
+    assert flags, "no flags"
+    for key, value in flags.items():
+        assert key in config and same(config[key], value), (key, config.get(key), value)
+    toggles = set(ck._KREIS_CONTROL_TOGGLE_KEY.values())
+    assert not [key for key in toggles - set(flags) if key in config], "a toggle set in the config is not a flag"
+    # the donor source is the stage default (not set in the config), as the column sources assume
+    assert config.get(ck.KEY_SOURCE, "mid") == "mid"
+
+
+def _production_stage_inputs():
+    """Arguments of ``stage._resolve_cell_load_columns`` as ``execute`` builds them from the composed config."""
+    from braunschweig.config_compose import compose
+    from braunschweig.popsim import school_age
+    from braunschweig.popsim.stage import config_keys as ck
+    from braunschweig.popsim.stage import controls_builder
+    from braunschweig.popsim.stage.source_resolution import active_kreis_entries
+
+    config = compose(os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
+                     os.path.join(_REPO_ROOT, "configs", "overlays", "test_100pct.yml"))["config"]
+    defaults = {ck._KREIS_CONTROL_TOGGLE_KEY[name]: value for name, value in ck._KREIS_CONTROL_DEFAULT.items()}
+
+    class Context:
+        @staticmethod
+        def config(key):
+            return config[key] if key in config else defaults[key]
+
+    from braunschweig.popsim import control_spec
+    tier3 = [c for c in control_spec.tier3_controls() if c.expression_for("mid") is not None]
+    tier3_names = list(controls_builder._kreis_controls_map(tier3))
+    tier3_names += list(controls_builder._kreis_controls_map(school_age.controls()))
+    return Context, config, active_kreis_entries(Context, "mid"), tier3_names
+
+
+def test_h1a_equals_what_the_stage_requests_plus_the_other_readers_of_the_file(tmp_path, monkeypatch):
+    """The stage's own resolver, run with the production arguments on a file that holds every candidate column,
+    gives the columns the popsim stage reads; H1a adds only what the loader and the later stages read besides
+    (``_EXTRA_CELL_COLUMNS``, the home matching signals, the residual-correction grid, the cell id). The income-tilt
+    columns the resolver also asks for are not read in production: placement_income overrides the tilt."""
+    from braunschweig.popsim import control_spec, ownership_grid
+    from braunschweig.popsim.mid import control_cells
+    from braunschweig.popsim.stage import _resolve_cell_load_columns, config_keys as ck, controls_builder, tilt_columns
+    from braunschweig.synthesis.locations import cell_building_signals
+
+    verify = _load_script()
+    context, config, active, tier3_names = _production_stage_inputs()
+    candidates = [f"{sex}_AGE_{year}" for sex in "MF" for year in range(controls_builder.SINGLE_YEAR_MAX_AGE + 1)]
+    cells_path = tmp_path / "cells.parquet"
+    pd.DataFrame({c: [1.0] for c in [*candidates, *ownership_grid.DWELLING_INPUT_COLUMNS]}).to_parquet(cells_path)
+    asked = _resolve_cell_load_columns(
+        context, config[ck.KEY_CONTROLS_SOURCE], "mid", tuple(config[ck.KEY_CONTROL_TIERS].split(",")), [],
+        True, cells_path, active, fine_teen_age_bands=True, ownership_grid_on=True,
+        kreis_batch_apportionment=config[ck.KEY_KREIS_BATCH_APPORTIONMENT], tier3_control_names=tier3_names,
+        tenure_owner_limited_to_dwellings=bool(config[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS]),
+        family_controls=config[ck.KEY_FAMILY_CONTROLS])
+    # the household total of the tilt is a control column of every run; rent and owner quote are tilt-only
+    tilt = {tilt_columns._TILT_RENT_COL, tilt_columns._TILT_QUOTE_COL}
+    assert tilt <= set(asked) and config[ck.KEY_PLACEMENT_INCOME] is True
+    expected = (set(asked) - tilt | set(control_cells._EXTRA_CELL_COLUMNS)
+                | set(cell_building_signals.HOME_SIGNAL_COLUMNS) | {"GITTER_ID_100m"}
+                | set(verify.HOME_RESIDUAL_GRID_COLUMNS))
+    assert control_spec.OWNER_QUOTE_DWELLING_COLUMN in asked
+    assert set(_required(_entry(verify, "H1a"))) == expected
+    # an effective income tilt (placement_income off) makes its three columns required
+    off = verify.census_cell_columns({**verify.production_popsim_flags(), ck.KEY_PLACEMENT_INCOME: False})
+    assert tilt <= set(off) and not tilt & set(verify.census_cell_columns())
+
+
+def test_h1b_holds_the_minor_child_square_table_columns():
+    from braunschweig.popsim import minor_child_targets
+    verify = _load_script()
+    assert set(_required(_entry(verify, "H1b"))) == set(minor_child_targets.SQUARE_COLUMNS)
+
+
+def test_residual_grid_columns_are_those_home_residuals_reads_by_raw_name(monkeypatch):
+    """``home_residuals.read_grid`` names its columns inside the function; the preflight keeps the cleaned form of
+    them, so a change of the reader that this list misses fails here."""
+    from braunschweig.popsim.prepared_cells import clean_col_name
+    from braunschweig.synthesis.locations import home_residuals
+    verify = _load_script()
+    asked = []
+
+    def record(path, columns=None, **_):
+        asked.extend(columns)
+        raise RuntimeError("recorded")
+
+    monkeypatch.setattr(pd, "read_parquet", record)
+    with pytest.raises(RuntimeError, match="recorded"):
+        home_residuals.read_grid("unused.parquet", [])
+    assert sorted(clean_col_name(c) for c in asked) == sorted(verify.HOME_RESIDUAL_GRID_COLUMNS)
+
+
+def test_kreis_tables_hold_the_columns_of_their_topic_and_together_all_tier_three_sources():
+    from braunschweig.popsim import control_spec
+    verify = _load_script()
+    expected = {
+        "H2a": {"ARS_kreis", "ERWERBSTAT_KURZ_STP__11", "ERWERBSTAT_KURZ_STP__11_M", "ERWERBSTAT_KURZ_STP__11_W"},
+        "H2b": {"ARS_kreis", "SCHULABS_STP__21", "SCHULABS_STP__22", "SCHULABS_STP__23", "SCHULABS_STP__24"},
+        "H2c": {"ARS_kreis", *(f"BERUFABS_AUSF_STP__{n}" for n in (2, 11, 12, 13, 14, 15, 16, 17))},
+    }
+    assert {name: set(_required(_entry(verify, name))) for name in expected} == expected
+    sources = {column for control in control_spec.tier3_controls() for column in control.census_source}
+    assert sources <= set().union(*expected.values())
+
+
+def test_the_registry_records_point_to_their_first_entry():
+    import yaml
+    for record, entry in (("zensus2022_grid_cells", "H1a"), ("cleancensus_kreis_controls", "H2a")):
+        with open(os.path.join(_REPO_ROOT, "docs", "registry", "data", record + ".yml"), encoding="utf-8") as handle:
+            assert yaml.safe_load(handle)["verification"]["verifier_entry"] == entry

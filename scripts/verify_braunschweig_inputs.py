@@ -76,6 +76,190 @@ RESTRICTED_PARKING_SOURCE = (
 )
 
 
+# --------------------------------------------------------------------------- #
+# Column sources of the census cell files (H1a, H1b) and the Kreis control tables (H2a-c)
+#
+# Lazy imports of the consuming modules (the --check-urls mode needs none of them); a failing import makes the
+# entry MISSING with the reason. Which columns production reads depends on popsim switches, kept in
+# production_popsim_flags(); tests/test_verify_braunschweig_inputs.py compares them with the composed config.
+# A column that is computed at run time (EMPLOYED_*_agg, OWN_*_agg, HH_MINOR_*_agg, the derived building_type_*)
+# is never required. Readers of the files that only diagnose (analysis.popsim_validation, control_fit_smoke,
+# population_validation) are not covered: the analysis suite records a failed sub-analysis and goes on.
+# --------------------------------------------------------------------------- #
+
+#: Cleaned names of the columns ``braunschweig.synthesis.locations.home_residuals.read_grid`` reads. The function
+#: names its raw columns inside its body, so they cannot be imported; a test records its request and compares.
+HOME_RESIDUAL_GRID_COLUMNS = (
+    "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m_Gitter",
+    "GITTER_ID_100m",
+    "RegionalSchlussel_ARS",
+    "POP_TOTAL_100m_adj",
+    "Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m_Gitter_adj",
+)
+
+#: Key column of the Kreis control tables (``mid.kreis_controls.merge_kreis_control_tables``, parameter ``key``).
+KREIS_KEY_COLUMN = "ARS_kreis"
+
+#: The 100 m cell id: the loaders take the first column of the file (``mid.control_cells.load_control_cells``,
+#: ``home_cell.load_home_signal_cells``), ``home_residuals.read_grid`` and the validation read it by this name.
+CELL_ID_COLUMN = "GITTER_ID_100m"
+
+#: Topic prefix of the census columns in each Kreis table (cleancensus naming; control_spec tier 3 and the
+#: employment level of the grid use ERWERBSTAT_, SCHULABS_ and BERUFABS_ columns of exactly one table each).
+_KREIS_TABLE_PREFIX = {
+    "kreis_erwerbsstatus": "ERWERBSTAT_",
+    "kreis_schulabschluss": "SCHULABS_",
+    "kreis_berufl_abschluss": "BERUFABS_",
+}
+
+
+def production_popsim_flags() -> dict:
+    """The popsim settings of the production run that choose which census columns are read.
+
+    Production is ``configs/base_bs.yml`` composed with ``configs/overlays/test_100pct.yml``. A toggle of a KREIS
+    attribute control that is not listed here is unset in that config and takes its code default
+    (``config_keys._KREIS_CONTROL_DEFAULT``), as in the stage. The donor source is the stage default ``"mid"``.
+    """
+    add_repo_root_to_path()
+    from braunschweig.popsim.stage import config_keys as ck
+
+    return {
+        ck.KEY_CONTROLS_SOURCE: "catalog",
+        ck.KEY_CONTROL_TIERS: "tier0,tier1,tier2,tier3",
+        ck.KEY_EMPLOYMENT_GRID: "on",
+        ck.KEY_OWNERSHIP_GRID: "on",
+        ck.KEY_FINE_TEEN_AGE_BANDS: "on",
+        ck.KEY_FAMILY_CONTROLS: "minor_child_1km",
+        ck.KEY_KREIS_BATCH_APPORTIONMENT: "universe",
+        ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: True,
+        ck.KEY_SCHOOL_AGE: True,
+        ck.KEY_PLACEMENT_INCOME: True,
+        ck.KEY_INCOME_TILT: True,
+        ck.KEY_PT_TICKET_KREIS_CONTROL: "on",
+        ck.KEY_PT_TICKET_NEVER_GROUP: "on",
+        ck.KEY_WORK_BY_EMPLOYMENT_CONTROL: "on",
+        ck.KEY_WORK_PARTICIPATION_CONTROL: "off",
+        ck.KEY_OWN_WORK_BY_STATUS_CONTROL: "on",
+        ck.KEY_WORK_TIME_CLASS_CONTROL: "on",
+        ck.KEY_EDUCATION_BY_AGE_CONTROL: "on",
+        ck.KEY_EDUCATION_PARTICIPATION_CONTROL: "off",
+        ck.KEY_STUDENT_EDUCATION_CONTROL: "on",
+        ck.KEY_STUDENT_WORK_LEG_CONTROL: "on",
+        ck.KEY_STUDENT_SEASON_TICKET_CONTROL: "on",
+        ck.KEY_STUDENT_EDUCATION_ROLE_SPLIT: True,
+        ck.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT: True,
+        ck.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES: True,
+    }
+
+
+class _PopsimFlags:
+    """``context.config(key)`` of the stage helpers, answered from ``flags``, else by the toggle's code default.
+
+    An unknown key raises, so a setting the helpers start to read shows as a MISSING entry, never as a guess.
+    """
+
+    def __init__(self, flags: dict):
+        from braunschweig.popsim.stage import config_keys as ck
+
+        self._values = {ck._KREIS_CONTROL_TOGGLE_KEY[name]: default
+                        for name, default in ck._KREIS_CONTROL_DEFAULT.items()}
+        self._values.update(flags)
+
+    def config(self, key):
+        if key not in self._values:
+            raise KeyError(f"popsim setting {key!r} is not among production_popsim_flags() of the preflight")
+        return self._values[key]
+
+
+def census_cell_columns(flags: Optional[dict] = None) -> List[str]:
+    """Cleaned names of the columns production reads from the prepared 100 m cell file (H1a).
+
+    The union of what ``popsim.stage._resolve_cell_load_columns`` requests with the production arguments and what
+    the other readers take from the file: ``mid.control_cells._EXTRA_CELL_COLUMNS``, the home matching signals,
+    the residual-correction grid, the cell id. The income-tilt columns count only while the tilt is effective
+    (placement_income overrides it). ``flags`` replaces ``production_popsim_flags()`` (tests).
+    """
+    add_repo_root_to_path()
+    from braunschweig.popsim import control_spec, employment_grid, ownership_grid, school_age
+    from braunschweig.popsim.mid import control_cells
+    from braunschweig.popsim.stage import _tenure_control_active, controls_builder, tilt_columns
+    from braunschweig.popsim.stage import config_keys as ck
+    from braunschweig.popsim.stage.source_resolution import active_kreis_entries
+    from braunschweig.synthesis.locations import cell_building_signals
+
+    flags = production_popsim_flags() if flags is None else flags
+    source = "mid"
+    controls_source = flags[ck.KEY_CONTROLS_SOURCE]
+    tiers = tuple(tier.strip() for tier in flags[ck.KEY_CONTROL_TIERS].split(",") if tier.strip())
+    active = active_kreis_entries(_PopsimFlags(flags), source)
+
+    columns = list(controls_builder.build_source_columns(
+        controls_source=controls_source, seed=source, tiers=tiers,
+        fine_teen_age_bands=flags[ck.KEY_FINE_TEEN_AGE_BANDS] == "on", family_controls=flags[ck.KEY_FAMILY_CONTROLS]))
+    if flags[ck.KEY_EMPLOYMENT_GRID] == "on":
+        # the grid sums single-year ages from MIN_EMPLOYMENT_AGE up; the loader skips an absent year without a word
+        columns += [f"{sex}_AGE_{year}" for sex in "MF"
+                    for year in range(employment_grid.MIN_EMPLOYMENT_AGE, controls_builder.SINGLE_YEAR_MAX_AGE + 1)]
+    if flags[ck.KEY_OWNERSHIP_GRID] == "on":
+        columns += ownership_grid.DWELLING_INPUT_COLUMNS
+    columns += controls_builder.universe_age_census_columns(active)
+    if flags[ck.KEY_KREIS_BATCH_APPORTIONMENT] == "universe":
+        tier3 = [c for c in control_spec.tier3_controls() if c.expression_for(source) is not None]
+        names = list(controls_builder._kreis_controls_map(tier3))
+        if flags[ck.KEY_SCHOOL_AGE]:
+            names += list(controls_builder._kreis_controls_map(school_age.controls()))
+        years = sorted({
+            year for lower, upper in controls_builder.apportion_universes(active, names)
+            for year in range(int(lower), (controls_builder.SINGLE_YEAR_MAX_AGE if upper is None else int(upper)) + 1)})
+        columns += [f"{sex}_AGE_{year}" for sex in "MF" for year in years]
+    if flags[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS] and _tenure_control_active(controls_source, source, tiers):
+        columns.append(control_spec.OWNER_QUOTE_DWELLING_COLUMN)
+    if flags[ck.KEY_INCOME_TILT] and not flags[ck.KEY_PLACEMENT_INCOME]:
+        columns += [tilt_columns._TILT_RENT_COL, tilt_columns._TILT_QUOTE_COL, tilt_columns._TILT_HH_COL]
+    columns += [*control_cells._EXTRA_CELL_COLUMNS, *cell_building_signals.HOME_SIGNAL_COLUMNS, CELL_ID_COLUMN,
+                *HOME_RESIDUAL_GRID_COLUMNS]
+    return list(dict.fromkeys(columns))
+
+
+def minor_child_square_columns() -> List[str]:
+    """Cleaned names of the columns of the 1 km square file that ``stage._add_minor_child_targets`` reads (H1b)."""
+    add_repo_root_to_path()
+    from braunschweig.popsim import minor_child_targets
+    from braunschweig.popsim.stage import config_keys as ck
+
+    if production_popsim_flags()[ck.KEY_FAMILY_CONTROLS] != "minor_child_1km":
+        return []
+    return list(minor_child_targets.SQUARE_COLUMNS)
+
+
+def kreis_table_columns(table: str) -> List[str]:
+    """Columns production reads from one cleancensus Kreis table (H2a-c): the Kreis key and its topic's sources.
+
+    The sources are the census columns of the tier-3 controls (``control_spec.tier3_controls``), plus, for the
+    employment table while the employment grid is on, the per-sex employed level the grid is rescaled to.
+    A source of a topic prefix that no table owns raises: the assignment would otherwise drop it silently.
+    """
+    add_repo_root_to_path()
+    from braunschweig.popsim import control_spec, employment_grid
+    from braunschweig.popsim.mid import kreis_controls
+    from braunschweig.popsim.stage import config_keys as ck
+
+    stems = [name[: -len(".parquet")] for name in kreis_controls._KREIS_CONTROL_FILES]
+    if sorted(stems) != sorted(_KREIS_TABLE_PREFIX):
+        raise ValueError(f"the Kreis control files are {stems}, the preflight knows {sorted(_KREIS_TABLE_PREFIX)}")
+    flags = production_popsim_flags()
+    tiers = flags[ck.KEY_CONTROL_TIERS].split(",")
+    sources = [column for control in (control_spec.tier3_controls() if "tier3" in tiers else [])
+               if control.expression_for("mid") is not None for column in control.census_source]
+    unowned = [c for c in sources if not c.startswith(tuple(_KREIS_TABLE_PREFIX.values()))]
+    if unowned:
+        raise ValueError(f"tier-3 census column(s) {unowned} belong to no known Kreis table")
+    columns = [KREIS_KEY_COLUMN, *(c for c in sources if c.startswith(_KREIS_TABLE_PREFIX[table]))]
+    if table == "kreis_erwerbsstatus" and flags[ck.KEY_EMPLOYMENT_GRID] == "on":
+        columns += [level_column for _sex, level_column in employment_grid._SEX]
+    return list(dict.fromkeys(columns))
+
+
 INPUTS: List[Input] = [
     Input(
         name="B10w MiD external employee reporting-day reference",
@@ -781,6 +965,48 @@ INPUTS: List[Input] = [
         ),
         matsim_only=True,
     ),
+    # --- H: prepared census cell files and Kreis control tables (cleancensus), issue #686 --------------------
+    # One entry per physical file. The columns are the ones production reads (column sources above); the files
+    # are replaced from time to time, so a launch must refuse a missing, empty or incomplete one.
+    Input(
+        name="H1a Zensus 2022 prepared 100 m cell file (cleancensus)",
+        rel_path="braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet",
+        source="Generated by the cleancensus repository (https://github.com/TUBS-IVS/cleancensus); see the data "
+               "record zensus2022_grid_cells. Copy the file unchanged to this path.",
+        notes="Config key braunschweig.population.popsim.cells_100m_path. Read by braunschweig.popsim.stage "
+              "(control cells), the home matching and the residual correction (home_cell, dwelling_slots, "
+              "home_residuals); columns: census_cell_columns() in this script.",
+        generated=True,
+        clean_names=True,
+        column_source=census_cell_columns,
+    ),
+    Input(
+        name="H1b Zensus 2022 binned 1 km square file (cleancensus)",
+        rel_path="braunschweig/popsim/cells/zensus2022_grid_1km_de_binned.parquet",
+        source="Generated by the cleancensus repository (https://github.com/TUBS-IVS/cleancensus); see the data "
+               "record zensus2022_grid_cells. Copy the file unchanged to this path.",
+        notes="Config key braunschweig.population.popsim.cells_1km_path. Read by braunschweig.popsim.stage "
+              "(_add_minor_child_targets) while family_controls is minor_child_1km; columns: "
+              "minor_child_targets.SQUARE_COLUMNS.",
+        generated=True,
+        clean_names=True,
+        column_source=minor_child_square_columns,
+    ),
+    *[
+        Input(
+            name=f"H2{letter} cleancensus Kreis control table {table}",
+            rel_path=f"braunschweig/popsim/kreis_controls/{table}.parquet",
+            source="Generated by the cleancensus repository (https://github.com/TUBS-IVS/cleancensus); see the data "
+                   "record cleancensus_kreis_controls. Copy the file unchanged to this path.",
+            notes="Config key braunschweig.population.popsim.kreis_controls_dir. Read by "
+                  "braunschweig.popsim.mid.kreis_controls.load_kreis_control_table (tier-3 controls)"
+                  + (" and by the employment grid (per-sex employed level)." if table == "kreis_erwerbsstatus" else "."),
+            generated=True,
+            column_source=lambda table=table: kreis_table_columns(table),
+        )
+        for letter, table in (("a", "kreis_erwerbsstatus"), ("b", "kreis_schulabschluss"),
+                              ("c", "kreis_berufl_abschluss"))
+    ],
 ]
 
 
