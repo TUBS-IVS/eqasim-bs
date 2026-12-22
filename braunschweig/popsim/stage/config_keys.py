@@ -297,6 +297,14 @@ KEY_FAMILY_CONTROLS = "braunschweig.population.popsim.family_controls"
 MOVE_PERSONS_OF_HOUSEHOLD_LESS_CELLS_DEFAULT = False
 HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT = 20.0
 FAMILY_CONTROLS_DEFAULT = "zensus_family5"
+# Swap whole households between the 100 m cells of one batch, 1 km square and Kreis after
+# PopulationSim, so that the cells fit their 100 m targets better (rule, weights and self-check:
+# braunschweig.popsim.household_swap). true | false. Default false: the output is unchanged. Needs
+# the "mid" source and no 100 m family-type controls (family_controls other than "zensus_family5");
+# both are refused before PopulationSim runs. Not part of the batch signature: the swap works on the
+# merged output, so switching it does not run PopulationSim again.
+KEY_HOUSEHOLD_SWAP = "braunschweig.population.popsim.household_swap"
+HOUSEHOLD_SWAP_DEFAULT = False
 # Limit the per-100m owner-household targets to the dwellings of the cell (issue #657; rule in
 # ``braunschweig.popsim.tenure_targets``): the Zensus owner quote covers only dwellings, so the
 # households of a dormitory or a home in a cell must not become owner targets. Needs the tier2

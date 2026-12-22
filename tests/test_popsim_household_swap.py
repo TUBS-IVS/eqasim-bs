@@ -1,5 +1,6 @@
 """Household swap: the swap inside one group of cells, and the objective built from the controls."""
 
+import json
 import logging
 from collections import Counter
 
@@ -7,9 +8,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from braunschweig.popsim import stage
+from braunschweig.popsim import household_swap, stage
+from braunschweig.popsim.assembly import ARS_COLUMN
 from braunschweig.popsim.household_swap import (
-    MAX_CANDIDATES, MAX_PASSES, MIN_IMPROVEMENT, STOP_SHARE, WEIGHTS, build_objective, group_objective, swap_group)
+    MAX_CANDIDATES, MAX_PASSES, MIN_IMPROVEMENT, STOP_SHARE, WEIGHTS, build_objective, group_objective, swap_group,
+    swap_households)
+from braunschweig.popsim.placement_income import donor_control_matrix
 from tests import popsim_control_build_fixture as control_build
 
 # Group sizes in this file stay below MAX_CANDIDATES, so the default compares each household with
@@ -291,3 +295,149 @@ def test_repeated_donor_id_is_refused_only_where_it_is_used(inputs):
     unused = {**inputs, "household_ids": np.array([40, 30])}
     np.testing.assert_array_equal(build_objective(**{**unused, "seed_households": seed_households}).contributions,
                                   build_objective(**unused).contributions)
+
+
+# --- swap_households ---------------------------------------------------------------------------
+
+# (batch, square, Kreis, number of cells). The second square lies in three Kreise; its single cell
+# in 03157 has no partner, so 4 of the 5 groups are swapped.
+REGION_PARTS = ((0, "N3234000E4356000", "03101", 6), (0, "N3235000E4356000", "03101", 4),
+                (0, "N3235000E4356000", "03158", 4), (0, "N3235000E4356000", "03157", 1),
+                (1, "N3234000E4357000", "03158", 5))
+HOUSEHOLDS_PER_CELL = 8
+
+
+@pytest.fixture(scope="module")
+def region(inputs):
+    """Arguments of swap_households: two batches, three squares, one of them across Kreis borders.
+
+    The targets of a cell are what the households of a hidden second assignment add up to; it
+    shuffles the households inside each part, so every part can reach its targets.
+    """
+    rng = np.random.default_rng(0)
+    size = rng.integers(1, 5, 60)
+    ids = rng.permutation(np.arange(100, 160))
+    seed_households = pd.DataFrame({"H_ID": ids, "H_GR": size, "H_MIETE": rng.integers(1, 3, 60),
+                                    "haustyp": rng.integers(1, 5, 60), "H_GEW": 1.0})
+    persons = size.sum()
+    seed_persons = pd.DataFrame({"H_ID": np.repeat(ids, size), "HP_ALTER": rng.integers(0, 95, persons),
+                                 "HP_SEX": rng.integers(1, 3, persons), "P_TAET": rng.choice([1, 2, 9], persons)})
+
+    controls = [household_swap._SeedControl(row.control_field.removesuffix("_ZENSUS100m"), row.seed_table, row.expression)
+                for row in inputs["controls_df"].itertuples() if row.geography == "ZENSUS100m"]
+    per_donor, donors, names = donor_control_matrix(controls, seed_households, seed_persons)
+    combined, cells = [], []
+    for batch, square, kreis, count in REGION_PARTS:
+        north, east = int(square[1:8]), int(square[9:])
+        own_cells = [f"CRS3035RES100mN{north + 100 * k}E{east + 100 * int(kreis[-1])}" for k in range(count)]
+        households = rng.choice(ids, count * HOUSEHOLDS_PER_CELL)
+        hidden = per_donor[donors.get_indexer(rng.permutation(households))]
+        cells.append(pd.DataFrame(hidden.reshape(count, HOUSEHOLDS_PER_CELL, -1).sum(axis=1), columns=names).assign(
+            ZENSUS100m=own_cells, ZENSUS1km=f"CRS3035RES1000m{square}", **{ARS_COLUMN: f"{kreis}0000000"}))
+        combined.append(pd.DataFrame({"ZENSUS100m": np.repeat(own_cells, HOUSEHOLDS_PER_CELL), "H_ID": households,
+                                      "ZENSUS1km": f"CRS3035RES1000m{square}", "source_batch": batch}))
+    return {"combined": pd.concat(combined, ignore_index=True), "cells": pd.concat(cells, ignore_index=True),
+            "controls_df": inputs["controls_df"], "seed_households": seed_households, "seed_persons": seed_persons}
+
+
+def region_objective(region, combined):
+    """The objective of the whole region, from the public functions on a table of placed households."""
+    objective = build_objective(region["controls_df"], region["cells"], region["seed_households"],
+                                region["seed_persons"], combined["H_ID"].to_numpy())
+    cell = pd.Index(region["cells"]["ZENSUS100m"]).get_indexer(combined["ZENSUS100m"])
+    return group_objective(objective.contributions, cell, objective.targets, objective.weights)
+
+
+def test_only_the_cell_column_changes(region):
+    out, report = swap_households(**region, random_seed=1, num_workers=1)
+    before = region["combined"]
+    pd.testing.assert_frame_equal(out.drop(columns="ZENSUS100m"), before.drop(columns="ZENSUS100m"))
+    assert list(out.columns) == list(before.columns)
+    assert report["moved"] == int((out["ZENSUS100m"] != before["ZENSUS100m"]).sum()) > 0
+    assert report["objective_after"] < report["objective_before"]
+
+
+def test_report_counts_and_objective(region):
+    out, report = swap_households(**region, random_seed=1, num_workers=1)
+    assert json.loads(json.dumps(report)) == report
+    assert (report["households"], report["groups"], report["groups_with_a_single_cell"]) == (160, 4, 1)
+    for moment, combined in (("before", region["combined"]), ("after", out)):
+        assert report[f"objective_{moment}"] == pytest.approx(region_objective(region, combined))
+        by_group = report[f"objective_{moment}_by_group"]
+        assert set(by_group) == set(WEIGHTS)
+        assert sum(by_group.values()) == pytest.approx(report[f"objective_{moment}"])
+
+
+def test_result_does_not_depend_on_the_number_of_workers(region):
+    # Slower than the other tests: a real pool, whose processes import the module on Windows.
+    a, _ = swap_households(**region, random_seed=1, num_workers=1)
+    b, _ = swap_households(**region, random_seed=1, num_workers=3)
+    pd.testing.assert_frame_equal(a, b)
+
+
+def test_swaps_stay_inside_square_batch_and_kreis(region):
+    out, _ = swap_households(**region, random_seed=1, num_workers=1)
+    where = region["cells"].set_index("ZENSUS100m")
+    kreis = where[ARS_COLUMN].str[:5]
+    assert (out["ZENSUS100m"].map(where["ZENSUS1km"]) == region["combined"]["ZENSUS1km"]).all()
+    assert (out["ZENSUS100m"].map(kreis) == region["combined"]["ZENSUS100m"].map(kreis)).all()
+
+
+def test_each_group_has_its_own_random_stream(region, monkeypatch):
+    # The two Kreis parts of one square would otherwise share a stream.
+    first_draws = []
+
+    def record(contributions, cell, targets, weights, rng):
+        first_draws.append(rng.random())
+        return cell
+
+    monkeypatch.setattr(household_swap, "swap_group", record)
+    swap_households(**region, random_seed=7, num_workers=1)
+    seeds = [(7, 0, 3234, 4356), (7, 0, 3235, 4356, 3101), (7, 0, 3235, 4356, 3158), (7, 1, 3234, 4357)]
+    assert sorted(first_draws) == sorted(np.random.default_rng(seed).random() for seed in seeds)
+
+
+def test_a_lost_household_stops_the_run(region, monkeypatch):
+    monkeypatch.setattr(household_swap, "swap_group", lambda c, cell, *a, **k: np.zeros_like(cell))
+    with pytest.raises(RuntimeError, match="household count"):
+        swap_households(**region, random_seed=1, num_workers=1)
+
+
+@pytest.mark.parametrize("merged, message", [((0, 1), "100 m controls"), ((1, 3), "household ids")],
+                         ids=["two squares", "two Kreise of one square"])
+def test_a_wrong_grouping_stops_the_run(region, monkeypatch, merged, message):
+    # Households trade cells across a border while every cell keeps its number of households.
+    real_groups = household_swap._swap_groups
+
+    def groups_with_two_merged(*args):
+        groups = real_groups(*args)
+        keep, drop = (sorted(groups)[position] for position in merged)
+        groups[keep] = np.concatenate([groups[keep], groups.pop(drop)])
+        return groups
+
+    monkeypatch.setattr(household_swap, "_swap_groups", groups_with_two_merged)
+    with pytest.raises(RuntimeError, match=message):
+        swap_households(**region, random_seed=1, num_workers=1)
+
+
+def without_persons(region):
+    used = region["combined"]["H_ID"].iloc[0]
+    return {"seed_persons": region["seed_persons"][region["seed_persons"]["H_ID"] != used]}, str(used)
+
+
+def without_cell(region):
+    used = region["combined"]["ZENSUS100m"].iloc[0]
+    return {"cells": region["cells"][region["cells"]["ZENSUS100m"] != used]}, used
+
+
+def without_ars(region):
+    cells = region["cells"].copy()
+    cells.loc[0, ARS_COLUMN] = None
+    return {"cells": cells}, cells.loc[0, "ZENSUS100m"]
+
+
+@pytest.mark.parametrize("broken", [without_persons, without_cell, without_ars])
+def test_broken_input_is_refused_and_named(region, broken):
+    change, name = broken(region)
+    with pytest.raises(ValueError, match=name):
+        swap_households(**{**region, **change}, random_seed=1, num_workers=1)

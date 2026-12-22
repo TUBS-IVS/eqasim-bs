@@ -18,16 +18,24 @@ generator state.
 
 The columns of the objective come from the 100 m controls PopulationSim was given:
 :func:`build_objective` derives what each household contributes, the targets and the weights.
+
+:func:`swap_households` runs the step on the merged PopulationSim output. Its groups are the
+households of one PopulationSim batch, one 1 km square and one Kreis, so the totals PopulationSim
+fitted per 1 km square and per Kreis stay as they are.
 """
 
 from __future__ import annotations
 
 import logging
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+from scipy import sparse
 
+from braunschweig.popsim.assembly import ARS_COLUMN
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.popsim.mid.control_cells import control_base_columns
 from braunschweig.popsim.placement_income import donor_control_matrix
@@ -199,6 +207,10 @@ def build_objective(controls_df, cells, seed_households, seed_persons, household
     occurs more than once in the seed; ``KeyError`` for a requested household missing in the seed.
     """
     controls, columns, groups = _grouped_controls(controls_df)
+    left_out = [group for group in OPTIONAL_GROUPS if group not in groups]
+    if left_out:
+        logger.warning("[household_swap] no 100 m controls for %s: left out of the swap objective, "
+                       "the swap does not steer them", left_out)
     names = [control.name for control in controls]
     objective_columns = [*dict.fromkeys(columns), "persons"]
     group_of = {**dict(zip(columns, groups)), "persons": "persons"}
@@ -260,10 +272,6 @@ def _grouped_controls(controls_df):
     if one_sex:
         raise ValueError(f"100 m controls without the same band of the other sex: {one_sex}; "
                          "the swap objective adds up both sexes of a band")
-    left_out = [group for group in OPTIONAL_GROUPS if group not in groups]
-    if left_out:
-        logger.warning("[household_swap] no 100 m controls for %s: left out of the swap objective, "
-                       "the swap does not steer them", left_out)
     return controls, columns, groups
 
 
@@ -299,3 +307,190 @@ def _target_values(cells, names):
             log_fallback_rate(logger, f"household_swap.targets.{name}", count, len(cells),
                               what="missing target values counted as 0")
     return np.where(missing, 0.0, values)
+
+
+def check_controls(controls_df) -> None:
+    """Raise ``ValueError`` if :func:`build_objective` would refuse the 100 m controls of the run.
+
+    Needs the control table only, so a run can stop before PopulationSim instead of after it.
+    """
+    _grouped_controls(controls_df)
+
+
+def swap_households(combined, cells, controls_df, seed_households, seed_persons, *,
+                    random_seed, num_workers) -> tuple[pd.DataFrame, dict]:
+    """Swap whole households between the 100 m cells of the merged PopulationSim output.
+
+    ``combined`` has one row per placed household with ``ZENSUS100m``, ``H_ID`` and ``source_batch``
+    (``merge.merge_results``). ``cells`` holds per 100 m cell the 1 km square, the ARS and the control
+    columns; ``controls_df`` and the seed tables are those of the run (see :func:`build_objective`).
+    Returns a copy of ``combined`` in which only ``ZENSUS100m`` differs, and a report.
+
+    Households trade places only within one batch, one 1 km square and one Kreis. Each group has its
+    own random generator, seeded from ``random_seed``, the batch, the km coordinates of the square
+    and, where a square of the batch lies in several Kreise, the Kreis. The result therefore depends
+    neither on ``num_workers`` (number of processes) nor on any other generator of the run.
+
+    The report counts ``households``, ``moved`` (rows whose cell changed), ``groups`` (searched) and
+    ``groups_with_a_single_cell`` (nothing to swap), and gives the objective before and after over
+    all cells with households, in total and per group of :data:`WEIGHTS`.
+
+    Raises ``ValueError`` or ``KeyError`` for unusable input and ``RuntimeError`` if the result fails
+    the check of :func:`_check_swap`.
+    """
+    where = _household_cells(combined, cells)
+    cell = where.index.get_indexer(combined["ZENSUS100m"])
+    donors = pd.Index(combined["H_ID"].unique())
+    donor = donors.get_indexer(combined["H_ID"])
+    objective = build_objective(controls_df, where, seed_households, seed_persons, donors)
+    without_persons = donors[~donors.isin(seed_persons["H_ID"])]
+    if len(without_persons):
+        raise ValueError(f"{len(without_persons)} placed household id(s) have no person in the seed and would "
+                         f"count as empty, for example {without_persons[:MAX_LISTED_IDS].tolist()}")
+
+    groups = _swap_groups(combined["source_batch"].to_numpy(), cell, where)
+    parts_of_square = Counter((batch, square) for batch, square, _ in groups)
+    tasks, places = [], []
+    # Largest group first, so that no process is left alone with a large one at the end.
+    for (batch, square, kreis), rows in sorted(groups.items(), key=lambda item: (-len(item[1]), item[0])):
+        own_cells, own_cell = np.unique(cell[rows], return_inverse=True)
+        if len(own_cells) == 1:
+            continue
+        seed = [random_seed, int(batch), *_km_coordinates(square)]
+        if parts_of_square[batch, square] > 1:
+            seed.append(int(kreis))
+        tasks.append((objective.contributions[donor[rows]], own_cell, objective.targets[own_cells],
+                      objective.weights, seed))
+        places.append((rows, own_cells))
+
+    new_cell = cell.copy()
+    for (rows, own_cells), own_cell in zip(places, _run_tasks(tasks, num_workers)):
+        new_cell[rows] = own_cells[own_cell]
+    cell_ids = where.index.to_series().astype(combined["ZENSUS100m"].dtype).array
+    swapped = combined.assign(ZENSUS100m=cell_ids.take(new_cell))
+    _check_swap(combined, swapped, where, _control_counts(controls_df, seed_households, seed_persons, donors), donors)
+
+    before, after = (_objective_by_group(objective, assigned, donor) for assigned in (cell, new_cell))
+    report = {
+        "households": len(combined), "moved": int((new_cell != cell).sum()),
+        "groups": len(tasks), "groups_with_a_single_cell": len(groups) - len(tasks),
+        "objective_before": sum(before.values()), "objective_after": sum(after.values()),
+        "objective_before_by_group": before, "objective_after_by_group": after}
+    logger.info(
+        "[household_swap] %d/%d households changed their 100 m cell (%.1f%%) in %d groups, %d groups with a "
+        "single cell skipped; weighted deviation from the 100 m targets %.0f before, %.0f after",
+        report["moved"], report["households"], 100.0 * report["moved"] / max(report["households"], 1),
+        report["groups"], report["groups_with_a_single_cell"], report["objective_before"], report["objective_after"])
+    return swapped, report
+
+
+def _household_cells(combined, cells):
+    """Return the rows of ``cells`` that hold households, indexed by cell id, with a ``kreis`` column."""
+    used = cells[cells["ZENSUS100m"].isin(combined["ZENSUS100m"])]
+    where = used.set_index("ZENSUS100m")
+    lost = combined.loc[~combined["ZENSUS100m"].isin(where.index), "ZENSUS100m"].unique()
+    if len(lost):
+        raise ValueError(f"{len(lost)} cell(s) with households are missing in the cells, "
+                         f"for example {lost[:MAX_LISTED_IDS].tolist()}")
+    repeated = where.index[where.index.duplicated()].unique()
+    if len(repeated):
+        raise ValueError(f"{len(repeated)} cell(s) occur more than once in the cells, "
+                         f"for example {repeated[:MAX_LISTED_IDS].tolist()}")
+    # Same rule as stage.cell_attributes.derive_geo_kreis_from_ars, which this module cannot import
+    # (the stage imports this module): pad a lost leading zero, refuse anything that is no number.
+    ars = where[ARS_COLUMN].astype(str)
+    invalid = where.index[where[ARS_COLUMN].isna() | ~ars.str.fullmatch(r"\d{1,12}")]
+    if len(invalid):
+        raise ValueError(f"{len(invalid)} cell(s) with households have no valid ARS ({ARS_COLUMN}), "
+                         f"for example {invalid[:MAX_LISTED_IDS].tolist()}")
+    return where.assign(kreis=ars.str.zfill(12).str[:5])
+
+
+def _swap_groups(source_batch, cell, where):
+    """Return the row numbers of the households of each (batch, 1 km square, Kreis)."""
+    keys = pd.DataFrame({"batch": source_batch, "square": where["ZENSUS1km"].to_numpy()[cell],
+                         "kreis": where["kreis"].to_numpy()[cell]})
+    return dict(keys.groupby(["batch", "square", "kreis"]).indices)
+
+
+def _km_coordinates(square):
+    """Return the north and east coordinate in km of a square id like ``CRS3035RES1000mN3234000E4356000``."""
+    north, east = square.rpartition("N")[2].split("E")
+    return int(north) // 1000, int(east) // 1000
+
+
+def _swap_task(task):
+    """Swap within one group; runs in a worker process or, with one worker, in the calling process."""
+    contributions, cell, targets, weights, seed = task
+    return swap_group(contributions, cell, targets, weights, np.random.default_rng(seed))
+
+
+def _run_tasks(tasks, num_workers):
+    """Return the result of :func:`_swap_task` for each task, in the order of the tasks.
+
+    An executor instead of ``multiprocessing.Pool``: it raises when a worker process is killed, the
+    pool would wait for the lost result forever.
+    """
+    workers = min(num_workers, len(tasks))
+    if workers <= 1:
+        return [_swap_task(task) for task in tasks]
+    with ProcessPoolExecutor(max_workers=workers) as executor:
+        return list(executor.map(_swap_task, tasks))
+
+
+def _objective_by_group(objective, cell, donor):
+    """Return the objective over all cells, split by the group of the columns."""
+    totals = _count_matrix(cell, donor, len(objective.targets), len(objective.contributions)) @ objective.contributions
+    per_column = np.abs(totals - objective.targets).sum(axis=0) * objective.weights
+    groups = np.array(objective.groups)
+    return {group: float(per_column[groups == group].sum()) for group in WEIGHTS if group in objective.groups}
+
+
+def _count_matrix(rows, columns, n_rows, n_columns):
+    """Return how often each pair of row and column number occurs, as a sparse matrix."""
+    return sparse.csr_matrix((np.ones(len(rows), dtype=np.int64), (rows, columns)), shape=(n_rows, n_columns))
+
+
+def _control_counts(controls_df, seed_households, seed_persons, donors):
+    """Return what each donor adds to every single 100 m control, men and women separate (whole numbers)."""
+    controls, _, _ = _grouped_controls(controls_df)
+    counts, _, _ = donor_control_matrix(controls, seed_households, seed_persons)
+    return counts[_seed_rows(seed_households["H_ID"], donors)]
+
+
+def _check_swap(before, after, where, control_counts, donors):
+    """Raise ``RuntimeError`` unless the swap only moved households within their groups.
+
+    Compares the two household tables themselves and uses nothing the search kept track of:
+
+    - the household count of each 100 m cell (this is also the household total, the one 100 m
+      control that is not part of the objective),
+    - per 1 km square the sum of every other 100 m control, men and women separate,
+    - per batch, 1 km square and Kreis the household ids and how often each occurs.
+    """
+    changed = _changed_counts(before["ZENSUS100m"], after["ZENSUS100m"])
+    if len(changed):
+        raise RuntimeError(f"the swap changed the household count of {len(changed)} cell(s), "
+                           f"for example {changed[:MAX_LISTED_IDS].tolist()}")
+
+    squares, square_of_cell = np.unique(where["ZENSUS1km"].to_numpy(dtype=str), return_inverse=True)
+    sums = [_count_matrix(square_of_cell[where.index.get_indexer(table["ZENSUS100m"])],
+                          donors.get_indexer(table["H_ID"]), len(squares), len(donors)) @ control_counts
+            for table in (before, after)]
+    changed = squares[(sums[0] != sums[1]).any(axis=1)]
+    if len(changed):
+        raise RuntimeError(f"the swap changed the sums of the 100 m controls in {len(changed)} 1 km square(s), "
+                           f"for example {changed[:MAX_LISTED_IDS].tolist()}")
+
+    changed = _changed_counts(*(pd.MultiIndex.from_arrays([
+        table["source_batch"], table["ZENSUS100m"].map(where["ZENSUS1km"]),
+        table["ZENSUS100m"].map(where["kreis"]), table["H_ID"]]) for table in (before, after)))
+    if len(changed):
+        raise RuntimeError("the swap changed the household ids of a group; (batch, 1 km square, Kreis, H_ID) "
+                           f"with another frequency, for example {changed[:MAX_LISTED_IDS].tolist()}")
+
+
+def _changed_counts(before, after):
+    """Return the values that do not occur equally often in both."""
+    difference = after.value_counts().sub(before.value_counts(), fill_value=0)
+    return difference.index[difference != 0]
