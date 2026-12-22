@@ -1,0 +1,6 @@
+S16_free_03103|03103||{"mean":"free","tolerance_eur":1e9,"exp":{"cities":["03103"],"hard_bands":[],"soft_bands":{"0":16.0,"1":16.0,"2":16.0,"3":16.0,"4":16.0},"refits":2,"tolerate_diversity_failure":true}}
+S4_free_03103|03103||{"mean":"free","tolerance_eur":1e9,"exp":{"cities":["03103"],"hard_bands":[],"soft_bands":{"0":4.0,"1":4.0,"2":4.0,"3":4.0,"4":4.0},"refits":2,"tolerate_diversity_failure":true}}
+S16_free_nopin_03101|03101||{"mean":"free","tolerance_eur":1e9,"exp":{"cities":["03101"],"hard_bands":[0],"soft_bands":{"1":16.0,"2":16.0,"3":16.0,"4":16.0},"pins":[],"guard":false,"refits":2,"tolerate_diversity_failure":true}}
+S64_free_03101|03101||{"mean":"free","tolerance_eur":1e9,"exp":{"cities":["03101"],"hard_bands":[0],"soft_bands":{"1":64.0,"2":64.0,"3":64.0,"4":64.0},"refits":2,"tolerate_diversity_failure":true}}
+S16_free_nopin_03153|03153||{"mean":"free","tolerance_eur":1e9,"exp":{"cities":["03153"],"hard_bands":[0],"soft_bands":{"1":16.0,"2":16.0,"3":16.0,"4":16.0},"pins":[],"guard":false,"refits":2,"tolerate_diversity_failure":true}}
+S64_free_03153|03153||{"mean":"free","tolerance_eur":1e9,"exp":{"cities":["03153"],"hard_bands":[0],"soft_bands":{"1":64.0,"2":64.0,"3":64.0,"4":64.0},"refits":2,"tolerate_diversity_failure":true}}

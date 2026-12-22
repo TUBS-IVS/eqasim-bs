@@ -173,11 +173,13 @@ _SETTINGS = Path(__file__).resolve().parent / "data" / "popsim_validate_token" /
 
 def _context(data_path=_DATA_ROOT, popsimprep_dir="environments/populationsim",
              settings_path=_SETTINGS, school_age=True, own_work="on", source="mid", own_work_split=False,
-             own_work_split_apprentices=False):
+             own_work_split_apprentices=False, income_balance=True):
     """The keys ``validate()`` reads: the project dir, ``data_path``, the settings file and the role
     mix table of the student education role split (ADR-0228)."""
     values = {stage.KEY_POPSIMPREP: str(popsimprep_dir), "data_path": str(data_path),
               stage.KEY_SCHOOL_AGE: school_age,
+              stage.KEY_PLACEMENT_INCOME: True,
+              stage.KEY_INCOME_BALANCE: income_balance,
               stage.KEY_SOURCE: source,
               stage.KEY_OWN_WORK_BY_STATUS_CONTROL: own_work,
               stage.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT: own_work_split,
@@ -616,6 +618,7 @@ def data_copy(tmp_path):
     parquets and MiD microdata.
     """
     for relpath in [*_registry_target_relpaths(), *stage._COMMITTED_DATA_FILES,
+                    "braunschweig/srv/srv2023_income5_by_kreis.csv",
                     stage.school_age.RELATIVE_PATH,
                     stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH,
                     stage.OWN_WORK_WEEKDAY_FACTORS_RELPATH,
@@ -663,6 +666,16 @@ def test_apprentice_factor_digest_only_with_both_splits(data_copy):
     both = stage.validate(_context(data_copy, own_work_split=True, own_work_split_apprentices=True))["files"]
     assert table not in main and both == {**main, table: both[table]}
     assert table not in stage.validate(_context(data_copy, own_work_split_apprentices=True))["files"]
+
+
+def test_income_shares_invalidate_only_the_enabled_mid_balance(data_copy):
+    table = "braunschweig/srv/srv2023_income5_by_kreis.csv"
+    initial = stage.validate(_context(data_copy))["files"][table]
+    with (data_copy / table).open("ab") as stream:
+        stream.write(b"# changed\n")
+    assert stage.validate(_context(data_copy))["files"][table] != initial
+    assert table not in stage.validate(_context(data_copy, income_balance=False))["files"]
+    assert table not in stage.validate(_context(data_copy, source="entd"))["files"]
 
 
 def test_school_age_table_is_required_only_by_the_enabled_control(data_copy):

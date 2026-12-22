@@ -1,0 +1,147 @@
+id: income-balance-variants-2026-12-22
+date: '2026-12-22'
+repository:
+  commit: 9b1677ccdd6b82e098ce280e912c613f919f4883
+  branch: codex/bs-income-spread
+  notes: >-
+    Exploratory comparison behind the owner's decision of 2026-12-22 to stop forcing
+    the district mean (ADR-0277). Only the row forced_mean is the code of this commit.
+    Every other variant replaces income_balance._fit or _fit_distribution at run time
+    through variant.py and expfit.py in the artifact directory. It is no production code.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: >-
+    Same archived inputs as income-balance-100pct-2026-12-21: the on arm of
+    popsim-school-age-100pct-2026-12-15. prepare.py checks the same file hashes.
+    Seed 1234 and the default solver limits of the commit. The job files list the
+    options of every variant.
+sampling:
+  rate: 1.0
+  scope: >-
+    Entire ZGB-8 population of 558187 households, one seed. The Braunschweig table
+    covers its 136610 households only.
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  notes: >-
+    Only the donor reselection after L2 placement. All incomes are the expected values
+    of the donors' own MiD classes before the within-class draw. No PopulationSim batch,
+    no person expansion, no income draw, no trip generation and no MATSim run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    70 runs. One has no result: with weight 256 on the MiD fine reference the fit did
+    not converge.
+environment: Linux run server, locked eqasim environment, one numerical thread per run
+source: >-
+  Archived 2026-12-15 treatment caches and batch inputs, the committed SrV income table
+  and the cached INKAR household income table
+validation:
+- metric: Changed PopulationSim control counts
+  reference: The archived L2 population, every rendered control on its own geography
+  result: >-
+    No count changed in any audited variant. The pushed code was recounted in one run
+    over all districts, the five other variants in one run per home district, which
+    counts a solver district once per home district and therefore compares more cells.
+  artifact: docs/runs/artifacts/income-balance-variants-2026-12-22/control_audit.csv
+- metric: Braunschweig, distribution over the 15 MiD income classes
+  reference: >-
+    ASSUMPTION: the SrV 2023 band shares of the district, spread inside each band like
+    the H_GEW-weighted MiD households of the district's RegioStaR 7 types. It is a
+    reference built from the two fitted sources, not an independent observation.
+  result: >-
+    With the exact mean the pushed code puts 3.147% of the households under EUR 500
+    (input 0.416%, reference 0.362%), 11.122% into EUR 3600 to 4000 (5.060%, 4.155%),
+    6.581% into EUR 5600 to 6000 (1.450%, 1.598%) and 1.954% from EUR 7000 (6.733%,
+    6.267%). misplaced_within_bands_share is 0.2117 against 0.0219 for the input. It is
+    the household-weighted total variation distance, band by band, between the classes
+    of a band and the reference inside that band. The district controls on economic
+    status stay exact, and status follows from income class and household size, so the
+    mean can only fall by moving households to the lower edge of their status range.
+  artifact: docs/runs/artifacts/income-balance-variants-2026-12-22/income_classes_braunschweig.csv
+- metric: Braunschweig, the two variants the owner asked for and their neighbours
+  reference: Same reference and the SrV band shares
+  result: >-
+    A soft SrV band from EUR 5600 (weight 4) lowers the share of EUR 5600 to 6000 inside
+    EUR 5600 to 7000 from 0.4812 to 0.2404, but leaves 3.147% under EUR 500, puts 12.062%
+    instead of 15.63% into the upper band and 28.349% instead of 24.33% into EUR 2600 to
+    3600. A stronger MiD fine reference changes almost nothing: 0.4627 at weight 16 and
+    0.4612 at weight 64, no solution at 256. Moving the open class into the fine
+    reference gives 0.4627. Lowering the forced mean only part of the way still thins
+    the open class: 4.557% from EUR 7000 at a quarter of the way and 2.895% at half.
+    Without the mean constraint and with exact SrV bands the share is 0.1706, with
+    0.385% under EUR 500 and 6.742% from EUR 7000.
+  artifact: docs/runs/artifacts/income-balance-variants-2026-12-22/variants_braunschweig.csv
+- metric: All eight districts, forced mean against no mean constraint
+  reference: SrV band shares per district, the region total for Wolfsburg (ADR-0269)
+  result: >-
+    Household-weighted misplaced_within_bands_share: input 2.83%, forced mean 13.64%,
+    no mean with exact SrV bands 5.57%, with soft SrV bands 3.83% at weight 16 and 2.93%
+    at weight 4. District average of the mean absolute deviation from the SrV shares in
+    percentage points, in the same order: 1.655, 0.839, 0.566, 0.890, 1.147. At weight 16
+    the district means differ from the placement targets by +358 (Braunschweig), -28,
+    -402 (Wolfsburg), -190 (Gifhorn), -14, -170 (Helmstedt), -17 and -2 EUR, and the
+    regional mean is 3689.43 against 3693.63 EUR. Peine keeps 2.22 points in every
+    variant because the cap on incomes under EUR 1500 binds there.
+  artifact: docs/runs/artifacts/income-balance-variants-2026-12-22/variants_districts.csv
+- metric: Pinned class counts and the guard of the forced-mean design
+  reference: Soft SrV bands at weight 16 with the size-based cap in every district
+  result: >-
+    With and without the pinned counts under EUR 900 and from EUR 7000 and the guard on
+    EUR 3600 to 4000 the result is the same within noise: misplaced_within_bands_share
+    3.89% against 3.90%, mean absolute SrV deviation 0.904 against 0.909 points,
+    regional mean 3689.75 against 3693.69 EUR. In this pair Wolfsburg has five soft bands.
+  artifact: docs/runs/artifacts/income-balance-variants-2026-12-22/variants_districts.csv
+- metric: District income level by source
+  reference: INKAR disposable income per inhabitant times the mean household size
+  result: >-
+    For Braunschweig this product is 3725.49 EUR, close to the input mean of 3755.91 EUR
+    (ratio 1.008). The other districts have ratios from 0.811 to 0.904 and the region
+    0.905. The placement target is region-relative, so it scales every district by the
+    regional ratio and asks 3372.73 EUR of Braunschweig. Whether the surveys or the
+    national accounts describe the district level better is not decided by this run.
+  artifact: docs/runs/artifacts/income-balance-variants-2026-12-22/district_sources.csv
+artifacts:
+- docs/runs/artifacts/income-balance-variants-2026-12-22/prepare.py
+- docs/runs/artifacts/income-balance-variants-2026-12-22/variant.py
+- docs/runs/artifacts/income-balance-variants-2026-12-22/expfit.py
+- docs/runs/artifacts/income-balance-variants-2026-12-22/run.sh
+- docs/runs/artifacts/income-balance-variants-2026-12-22/audit_ids.py
+- docs/runs/artifacts/income-balance-variants-2026-12-22/district_sources.py
+- docs/runs/artifacts/income-balance-variants-2026-12-22/summarise.py
+- docs/runs/artifacts/income-balance-variants-2026-12-22/jobs_1_pushed_code.txt
+- docs/runs/artifacts/income-balance-variants-2026-12-22/jobs_2_braunschweig.txt
+- docs/runs/artifacts/income-balance-variants-2026-12-22/jobs_3_no_mean.txt
+- docs/runs/artifacts/income-balance-variants-2026-12-22/jobs_4_sensitivity.txt
+- docs/runs/artifacts/income-balance-variants-2026-12-22/jobs_5_pinned_counts.txt
+- docs/runs/artifacts/income-balance-variants-2026-12-22/control_audit.csv
+- docs/runs/artifacts/income-balance-variants-2026-12-22/district_sources.csv
+- docs/runs/artifacts/income-balance-variants-2026-12-22/income_classes_braunschweig.csv
+- docs/runs/artifacts/income-balance-variants-2026-12-22/variants_braunschweig.csv
+- docs/runs/artifacts/income-balance-variants-2026-12-22/variants_districts.csv
+issues:
+- '#108'
+decisions:
+- ADR-0069
+- ADR-0269
+- ADR-0277
+notes: |
+  Reproduce at the root of a checkout of the commit above, in the locked environment:
+  python -B prepare.py <archived treatment directory> <scratch>/prepared, then
+  run.sh <checkout> <scratch>/out/<name> <job file> <parallel runs> for each job file,
+  audit_ids.py and district_sources.py on the prepared inputs, and summarise.py on the
+  result directories (published, pub_bs, pub_all, pub_all, pub_pins for the five job
+  files). prepared.pkl and the *_ids.npy files hold survey microdata and stay on the
+  run server. Only aggregates are committed.
+  In the row no_mean_exact_srv Wolfsburg keeps the rule of the pushed code (exact upper
+  band, soft lower bands). In the soft rows all five Wolfsburg bands are soft.
+  The archived seed predates the donor region fix of PR 855, like the runs it is
+  compared with. Nothing here measures travel behaviour, and the SrV and MiD figures
+  are the fitted inputs, so no figure of this record is a validation.
+  The column distinct_donors counts different MiD households among the district's
+  slots, effective_donors is the inverse Simpson index of their copy counts, and
+  donor_multiset_change_share is the share of slots whose donor multiset entry changed.

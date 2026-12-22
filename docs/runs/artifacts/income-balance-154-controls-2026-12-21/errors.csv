@@ -1,0 +1,3 @@
+income,districts,mean_absolute_error_before_eur_per_month,mean_absolute_error_after_eur_per_month,max_absolute_error_before_eur_per_month,max_absolute_error_after_eur_per_month
+expected,8,153.28698399672328,0.00397706392436703,420.2049209609413,0.007733934403404419
+drawn,8,152.4289096554994,1.8508421279873346,419.7678422341228,3.393428243809467

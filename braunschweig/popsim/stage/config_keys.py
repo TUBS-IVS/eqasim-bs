@@ -416,6 +416,20 @@ KEY_INCOME_KC_PARETO_ALPHA = "braunschweig.population.popsim.income_open_top_par
 # popsim merge. Default ON (project rule). ON overrides income_kreis_control AND
 # income_spatial_tilt (logged); OFF is byte-identical to the legacy path.
 KEY_PLACEMENT_INCOME = "braunschweig.population.popsim.placement_income"
+KEY_INCOME_BALANCE = "braunschweig.population.popsim.income_balance"
+# Penalty weights of the income balance (ADR-0277), each a positive finite number
+# without unit: weight * (count - goal)**2 / (2 * goal) against the entropy of the
+# donor weights. SRV: the soft SrV household bands (four in a surveyed district,
+# all five in Wolfsburg). FINE: the MiD mix inside EUR 5600 to 7000, every district.
+KEY_INCOME_SRV_BAND_STRENGTH = "braunschweig.population.popsim.income_srv_band_strength"
+KEY_INCOME_FINE_BAND_STRENGTH = "braunschweig.population.popsim.income_fine_band_strength"
+# Solver limits of the income balance, each a positive integer that applies to every single
+# solve. NODE_LIMIT: branch-and-bound nodes of one integer repair (scipy milp, HiGHS
+# node_limit); a repair that reaches it keeps its best solution, which must still meet every
+# count, or reports none. LP_ITERATIONS: iterations of one linear relaxation (scipy linprog
+# maxiter) that picks the candidates of an integer repair.
+KEY_INCOME_NODE_LIMIT = "braunschweig.population.popsim.income_node_limit"
+KEY_INCOME_LP_ITERATIONS = "braunschweig.population.popsim.income_lp_iterations"
 # economic_status x Kreis control (Level 1, issue #109). Default "on" (project rule:
 # new features default on). "off" -> no status control + seed schema unchanged (byte-
 # identical). MiD-only (oek_status has no ENTD pendant); ignored for source="entd".
