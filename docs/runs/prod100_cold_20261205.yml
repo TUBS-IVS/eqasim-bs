@@ -44,7 +44,7 @@ status:
     after all five mode-share termination criteria reached zero. The recovery
     launcher exited 0 at 05:13:02 CET. The analysis suite ran seven analyses
     and skipped school-capacity validation. Several completed exports have missing data.
-source: 'felix:/home/felix/prod100_cold_20261205/ (run.json, run.yml, both launcher logs, cache/monitoring/, final plans and timestamped events).'
+source: 'felix:/home/felix/prod100_cold_20261205/ (run.json, run.yml, both launcher logs, final plans and timestamped events). The synpp cache, with the monitoring series, was no longer in the run folder on 2026-12-22.'
 environment: Linux, isolated Python 3.10.10 environment, JDK 25.
 artifacts:
   - 'felix:/home/felix/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output/ITERS/it.57/57.parking_outcomes.csv (22,944 bytes)'
@@ -58,8 +58,8 @@ notes: >
   Parking costs: the zone model was active (module braunschweigParking enabled in output_config.xml,
   parking_zones_enabled true and enable_urban_parking false in configs/base_bs.yml of the commit).
   The local report is logs/prod100_cold_20261205_audit/BUG_REPORT.md.
-  At final iteration the resident combined-car share for the 44 matched SrV 2023
-  survey municipalities was 62.80% over 2,448,713 five-mode trips, versus
-  51.69% in the weighted reference. Wolfsburg has a separate 2021 survey.
+  The mode shares are not validated and the run is not accepted as the status quo. The car-share
+  comparison with SrV 2023, and why its reference is not reproducible from the repository, is in the
+  validation entry of docs/runs/indicators-prod100-cold-20261205-2026-12-10.yml.
   The standard PT passenger exports are header-only and the standard travel-time
   comparison lacks a finite tracked duration for 65.52% of final car rows.

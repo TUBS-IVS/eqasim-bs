@@ -249,7 +249,9 @@ validation:
     0 and 30) of the v2 plan (task 5b of issue #436) were never run; the owner waived them when #436 was closed on 2026-12-22,
     because the zones had long been the production setting and the A/B would show how much the two models differ, not which one
     is closer to reality. The legacy ring was therefore compared with the zones at 1 % only, and the sensitivity to the minimum
-    stay is not measured. Convergence of a run is not validation.
+    stay is not measured. NOT RUN EITHER, and not named in the waiver: the arm with published garage monthly products only
+    (zones_v2_published_monthly_only, ADR-0140 decision 10), so the effect of the imputed monthly prices (assumption P13) is
+    not measured. Convergence of a run is not validation.
 assessment:
   status: pending
   by: null

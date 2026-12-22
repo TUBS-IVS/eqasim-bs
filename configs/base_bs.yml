@@ -1196,8 +1196,8 @@ config:
   # ASSUMPTION L1 (owner decision 2026-09-30): every priced car stay lasts at least this many minutes
   # (whole minutes >= 0). A car that arrives after the planned end of its activity would otherwise park
   # for free; the priced stay is [arrival, max(departure, arrival + L)), before the tariff rules. It
-  # changes the price only, never the simulated timing. 0 prices as before L1; 0 and 30 are the
-  # sensitivity arms of the 25 % A/B.
+  # changes the price only, never the simulated timing. 0 prices as before L1; 0 and 30 were the
+  # planned sensitivity arms, never run (feature record parking_cost_zones).
   parking_minimum_stay_min: 15
   # ASSUMPTION G2 (spec Amendment E2): a garage within this straight-line distance (metres, EPSG:25832) of
   # the destination of a stay is an option of the stay.
