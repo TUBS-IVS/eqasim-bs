@@ -1,7 +1,7 @@
 id: mid-home-to-home-legs-2026-12-22
 date: '2026-12-22'
 repository:
-  commit: 5c652d7439e6b5d403b94b3ae6aebd2504c85b5c
+  commit: 53cc200a75ca097d8625833d39ae8a8c00a45503
   branch: fix/i375-home-to-home-legs
 configuration:
   base: configs/base_bs.yml
@@ -30,8 +30,8 @@ validation:
 - metric: Home-to-home trips in the weekday diaries
   reference: none, the delivery read as before is the comparison arm
   result: >-
-    20,015 as delivered, 19,509 with the day start inferred, 12,657 with the return legs resolved, 7,268
-    without the doubled paper legs, 5,437 with the stages merged, 1,272 with the missing ways out inserted.
+    20,015 as delivered, 19,509 with the day start inferred, 12,628 with the return legs resolved, 7,250
+    without the doubled paper legs, 5,422 with the stages merged, 1,272 with the missing ways out inserted.
     Weighted share of trips 2.95% as delivered, 0.21% with all five repairs; of kilometres 3.99% and 0.54%.
   artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/home_to_home_trips.csv
 - metric: Does a return leg lead to the previous origin?
@@ -47,7 +47,7 @@ validation:
 - metric: Number of trips of the weekday diaries
   reference: none, the delivery read as before is the comparison arm
   result: >-
-    736,888 as delivered, 732,898 with all five repairs; trips per mobile diary 3.596 and 3.580. Diaries
+    736,888 as delivered, 732,908 with all five repairs; trips per mobile diary 3.596 and 3.580. Diaries
     with an odd number of trips fall from 30.7% to 28.0%. Trips to work rise from 92,616 to 96,200, all of
     it from the return legs.
   artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/home_to_home_trips.csv
@@ -64,7 +64,7 @@ validation:
 - metric: Mode change between two legs home, by the gap between them
   reference: Gaps of 31 to 60 minutes (32.1%)
   result: >-
-    76.8% without a gap, 66.4% at 1 to 5 minutes, 48.4% at 6 to 10, 41.0% at 11 to 20. Beyond one hour the
+    76.8% without a gap, 66.5% at 1 to 5 minutes, 48.4% at 6 to 10, 41.1% at 11 to 20. Beyond one hour the
     share is higher again (45.7%).
   artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/leg_repair_evidence.csv
 - metric: Does a leg from home to home hold a whole round trip?
