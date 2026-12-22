@@ -217,3 +217,11 @@
   because ADR-0098 is already claimed by the unmerged sibling branch
   `fix/eqasim-java-version-pin-2.3.1` (the java-pom jar-version record); ids are append-only, so
   the collision is resolved by taking the next free number rather than by renumbering that branch.
+
+## Amendments
+
+- 2026-12-22 (#308): "simulation-inert" and "zero Java readers of `ptSubscriptionType`" describe the
+  code of 2026-08. The VRB zone fare model reads the attribute (ADR-0133 item 5). `never_pt` and the
+  occasional tickets both carry no entitlement there, so this record's never/occasional split stays
+  without a fare effect; the split inside `other_flatrate` has one (ADR-0089, amendment of the same
+  date).
