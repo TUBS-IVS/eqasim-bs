@@ -11,17 +11,17 @@
 The model contains trips that start and end at home. They have no length on the network, so their reported kilometres vanish. The causes lie in the MiD 2023 trip table and in how it is read, not in the plan build:
 
 1. **The day did not start at home.** Among the days reported as started at home, more than half of the first legs that depart before 02:00 lead home; later in the day it is about one in a hundred. These people were still out at midnight. People whose trips began abroad answer a separate question on the start (`W_SO2`), which the model did not read.
-2. **Purpose 9 read as "home".** The MiD answer "Rueckweg vom vorherigen Weg" (`W_ZWECK` 9) says that the person went back to where the previous trip had started. The model mapped it to home. A business errand from work (work, business, back, home) became work, business, home, home. The survey itself shows the literal reading is right: no such leg is ever the last of a day, and the way home that follows is far more often as long as the leg that had reached the previous origin than as long as the leg directly before the return.
+2. **Purpose 9 read as "home".** The MiD answer "Rueckweg vom vorherigen Weg" (`W_ZWECK` 9) says that the person went back to where the previous trip had started. The model mapped it to home. A business errand from work (work, business, back, home) became work, business, home, home. The survey itself shows the literal reading is right: no such leg is ever the last of a day, and the way home that follows is far more often as long as the leg that had reached the previous origin than as long as the leg directly before the return. A return leg straight after an arrival at home is twice as often as long as that way home as an ordinary way out is, so it leads back to the place just left.
 3. **Return-home legs inserted by the survey institute.** The MiD handbook describes ("Ergaenzen von Wegen") that return-home trips were inserted into the paper questionnaires. Some stand next to a way home the respondent had already written down. Either the inserted leg copies that one, or it copies the way out and the respondent's own row has no clock times.
 4. **One way home reported in stages.** Two legs home with at most five minutes between them mostly differ in mode: a change of vehicle, which MiD defines as part of one trip.
-5. **The way out is missing.** In the rest, a single leg leads home although the person is at home. Its duration is that of an ordinary way out in every mode except public transport, and its length is close to one or shorter in all modes but walking and public transport. A whole round trip in one row would be about twice as long in both.
+5. **The way out is missing.** In the rest, a single leg leads home although the person is at home. Its median duration is within a minute of that of an ordinary way out in every mode except public transport, and its length is close to one or shorter in all modes but walking and public transport. A whole round trip in one row would be about twice as long in both.
 
 ## Decision
 
 All repairs are one function, `repair_reported_legs` in `braunschweig/popsim/mid/leg_repairs.py`; its module docstring holds the exact rules and their order. `mid.donor.load_mid_wege` applies it, and so does the home-office donor stage, which reads the table itself. The PopulationSim seed, the donor match, the trip build, the in-commuter donors, the home-office donors, the distance layers and the subtype and loop estimates therefore read the same diary. Each rule has its own switch, on in `configs/base_bs.yml` and off in the code default:
 
 1. `infer_day_start_away`: the start of such a day is set to "elsewhere". ADR-0108 then drops the leading arrival at home.
-2. `return_legs_to_previous_origin`: a leg with code 9 takes the `W_ZWECK` code of the leg that had reached the place it returns to. Where the day started elsewhere and the diary does not name the place, the leg stays "home" and the arrival at home directly after it is dropped, as ADR-0108 does for a leading one.
+2. `return_legs_to_previous_origin`: a leg with code 9 takes the `W_ZWECK` code of the leg that had reached the place it returns to. Straight after an arrival at home that is the place the way home had started from (ASSUMPTION for the paper diaries, where some of these legs may be doubled ways home). Where the day started elsewhere and the diary does not name the place, the leg stays "home" and the arrival at home directly after it is dropped, as ADR-0108 does for a leading one.
 3. `drop_inserted_home_copies`: one of two doubled paper legs is dropped, the one without clock times or the exact copy.
 4. `merge_home_stages`: stages become one trip with the summed length and the mode of the longest stage.
 5. `insert_missing_outbound_legs`: the missing way out is inserted with the length, mode and duration of the way home, without a purpose and without clock times, and only where the existing time imputation can place it without moving a reported time.
@@ -30,13 +30,16 @@ Taking over the purpose CODE in rule 2, not only the activity type, is deliberat
 
 The trip-count seed follows the repaired diary, because the reported count `anzwege1` does not know the repairs.
 
+Every stage that loads the table writes the counts of each rule to `mid_leg_repairs_report.json` in its directory. Rule 5 refuses `time_imputation_mode: whole_chain`, which would redraw the reported times of every diary with an inserted leg.
+
 ## Consequences and limits
 
 - **Behaviour change in production:** the PopulationSim seed, the donor diaries, the trips and the secondary distance layers change. PopulationSim recomputes. No model run exists yet; the evidence is measured on the survey diaries only.
-- **A small rest stays as reported:** diaries whose reported times leave no room for a way out, are out of order or are missing. The loader logs how many. Guessing there would overwrite reported times.
+- **A small rest stays as reported, with zero length:** diaries whose reported times leave no room for a way out, are out of order or are missing. The report file counts them. Guessing there would overwrite reported times.
 - **The inserted way out is an assumption about a trip nobody reported.** ASSUMPTION: it was as long as the way home and used the same mode. Its purpose becomes "other"; the distance layers leave legs without a purpose out (ADR-0117).
 - **The bounds of rules 1 and 4 are cuts in gradual declines** (`popsim.stage.config_keys`). Some early arrivals and some short stops at home are misread; some longer waits for a connection stay two trips.
-- **A return to a secondary place gets the right purpose but a newly drawn location.** Work and education places are fixed per person, so returns there are exact. Returns to a shop or a leisure place can land at another one.
+- **Not every resolved return leg gets a length.** Business trips and trips to work share one purpose, which is one fixed place per person. In work, business, back, home both the errand and the way back start and end at that place. The number of work-to-work and education-to-education trips therefore rises (run manifest), so the drop of the home-to-home trips is not the drop of all trips without length. Business trip chains are issue #371.
+- **A return to a secondary place gets the right purpose but a newly drawn location.** Work and education places are fixed per person, so a return there reaches the same place. Returns to a shop or a leisure place can land at another one.
 - **A return to an escort destination counts as a further escort activity.**
 - **Some dropped copies can be real trips.** ASSUMPTION: the online rate of the same pattern is the rate of coincidences; the paper rate is then mostly insertion.
 - **Not re-derived:** the committed MiD aggregates that read the raw table themselves (escort split, student reference, purpose folds) still describe the delivery as is.

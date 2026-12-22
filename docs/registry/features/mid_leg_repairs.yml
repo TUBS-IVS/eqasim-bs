@@ -47,8 +47,8 @@ evidence:
     instrumented: true
     log_marker: '[popsim.mid] return legs (W_ZWECK 9):'
     note: Primary = the return leg gets a recorded origin; fallback = the day started elsewhere, the leg stays home.
-      Warns above leg_repairs.UNKNOWN_ORIGIN_WARN_SHARE. Every other rule logs its counts too, the last one also
-      the missing ways out it could not insert.
+      Warns above leg_repairs.UNKNOWN_ORIGIN_WARN_SHARE. The counts of every rule, the missing ways out left as
+      reported included, are in mid_leg_repairs_report.json of each stage that loads the table.
   reference:
     kind: none
     note: No observed share of home-to-home trips is committed. The rules are checked inside the survey (run manifest).

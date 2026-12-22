@@ -1,7 +1,7 @@
 id: mid-home-to-home-legs-2026-12-22
 date: '2026-12-22'
 repository:
-  commit: 7b6ddc7047f9aba75fb423b1b7dfd42df201ffdc
+  commit: cd0037b1b5f28d6b13f0b412f4034b6b30560810
   branch: fix/i375-home-to-home-legs
 configuration:
   base: configs/base_bs.yml
@@ -30,9 +30,9 @@ validation:
 - metric: Home-to-home trips in the weekday diaries
   reference: none, the delivery read as before is the comparison arm
   result: >-
-    20,015 as delivered, 19,509 with the day start inferred, 13,359 with the return legs resolved, 7,731
-    without the doubled paper legs, 5,817 with the stages merged, 1,364 with the missing ways out inserted.
-    Weighted share of trips 2.95% as delivered, 0.22% with all five repairs; of kilometres 3.99% and 0.55%.
+    20,015 as delivered, 19,509 with the day start inferred, 12,721 with the return legs resolved, 7,315
+    without the doubled paper legs, 5,473 with the stages merged, 1,286 with the missing ways out inserted.
+    Weighted share of trips 2.95% as delivered, 0.22% with all five repairs; of kilometres 3.99% and 0.54%.
   artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/home_to_home_trips.csv
 - metric: Does a return leg lead to the previous origin?
   reference: Length of the way home that follows, within the diary (ratio 0.8 to 1.25)
@@ -42,13 +42,13 @@ validation:
   artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/leg_repair_evidence.csv
 - metric: Exact copies of a home leg by survey mode
   reference: Online diaries (MODE 4), into which no legs were inserted
-  result: 1.68% of the paper legs against 0.08% of the online legs.
+  result: 1.64% of the paper legs against 0.08% of the online legs.
   artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/leg_repair_evidence.csv
 - metric: Number of trips of the weekday diaries
   reference: none, the delivery read as before is the comparison arm
   result: >-
-    736,888 as delivered, 732,864 with all five repairs; trips per mobile diary 3.596 and 3.579. Diaries
-    with an odd number of trips fall from 30.7% to 27.9%. Trips to work rise from 92,616 to 96,094, all of
+    736,888 as delivered, 732,892 with all five repairs; trips per mobile diary 3.596 and 3.580. Diaries
+    with an odd number of trips fall from 30.7% to 28.0%. Trips to work rise from 92,616 to 96,194, all of
     it from the return legs.
   artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/home_to_home_trips.csv
 - metric: First legs that lead home although the day is reported as started at home
@@ -62,14 +62,25 @@ validation:
     leg untimed), the untimed leg in 5.5% and 6.2%.
   artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/leg_repair_evidence.csv
 - metric: Mode change between two legs home, by the gap between them
-  reference: Gaps of 31 to 60 minutes (31.4%)
+  reference: Gaps of 31 to 60 minutes (31.9%)
   result: >-
-    76.2% without a gap, 65.7% at 1 to 5 minutes, 48.0% at 6 to 10, 39.1% at 11 to 20. Beyond one hour the
-    share is higher again (45.8%).
+    76.9% without a gap, 66.4% at 1 to 5 minutes, 48.7% at 6 to 10, 41.5% at 11 to 20. Beyond one hour the
+    share is higher again (45.6%).
   artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/leg_repair_evidence.csv
 - metric: Does a leg from home to home hold a whole round trip?
   reference: Ordinary first ways out of the same mode; a round trip would be about twice as long
   result: >-
-    No. The median duration equals the ordinary one in four of five modes; public transport has 48.5
-    against 40 minutes. The median length is 0.71 to 1.16 times the ordinary one, public transport 1.5 times.
+    No. The median duration equals the ordinary one for bicycle, car passenger and car driver; walking has
+    20.5 against 20 minutes, public transport 50 against 40. The median length is 0.71 to 1.16 times the ordinary one, public transport 1.5 times.
+  artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/leg_repair_evidence.csv
+- metric: Trips between the same fixed work or education place, which have no length in the model either
+  reference: none, the delivery read as before is the comparison arm
+  result: >-
+    Work to work 13,737 as delivered and 15,390 with the return legs resolved, education to education 1,910
+    and 2,133; the other repairs do not change them. Weighted share of kilometres from work to work 5.2% as
+    delivered, 5.6% with all five repairs. So 1,876 such trips are added while 18,729 home-to-home trips go.
+  artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/home_to_home_trips.csv
+- metric: Does a return leg straight after an arrival at home lead back to the place just left?
+  reference: Ordinary ways out after an arrival at home (19.3% of 103,695)
+  result: 38.7% of 545 such legs are as long as the way home before them (ratio 0.8 to 1.25).
   artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/leg_repair_evidence.csv
