@@ -25,10 +25,10 @@ DISTANCE_BLOCK = 512
 COMPENSATING_OFFERS = 2000
 
 
-def _log_solver(name, solution):
-    log = logger.warning if solution.status else logger.info
-    log("[income_balance] %s status=%s gap=%s: %s", name, solution.status,
-        getattr(solution, "mip_gap", None), solution.message)
+def _log_solver(name, solution, miss=logging.WARNING):
+    """Log a solve; ``miss`` is the level of an unsuccessful one."""
+    logger.log(miss if solution.status else logging.INFO, "[income_balance] %s status=%s gap=%s: %s",
+               name, solution.status, getattr(solution, "mip_gap", None), solution.message)
 
 
 def _entropy_weights(rows, slots, hard, totals, soft, strength, prior=None):
@@ -127,11 +127,13 @@ class _InfeasibleSwitches(_NoSwitches):
     """The proposed switches cannot jointly meet the protected margins."""
 
 
-def _repair(changes, missing, *, node_limit=20000, maxiter=100000):
+def _repair(changes, missing, *, node_limit=20000, maxiter=100000, miss=logging.WARNING):
     """Group identical switches. A continuous relaxation identifies rare essential moves.
 
     Every margin is an integer count that the selected switches must close exactly.
-    A switch costs one plus the absolute change it makes over all margins.
+    A switch costs one plus the absolute change it makes over all margins. ``miss`` is
+    the log level of an unsuccessful solve: a caller that will retry with more switches
+    passes INFO, because that miss is an expected step and no finding.
     """
     vectors, which, count = np.unique(changes, axis=0, return_inverse=True, return_counts=True)
     cost = 1 + np.abs(vectors).sum(axis=1)
@@ -148,10 +150,10 @@ def _repair(changes, missing, *, node_limit=20000, maxiter=100000):
     )
     # If shortlisted moves are insufficient, use the full set. Never relax
     # a control.
-    _log_solver("rounding relaxation", lp)
+    _log_solver("rounding relaxation", lp, miss)
     support = rank[lp.x > 1e-8] if lp.success else rank
     if not lp.success:
-        logger.warning("[income_balance] using all switches, relaxation failed: %s", lp.message)
+        logger.log(miss, "[income_balance] using all switches, relaxation failed: %s", lp.message)
     for size in (3500, 12000, len(rank)):
         ix = np.union1d(support, rank[:size])
         model = LinearConstraint(sparse.csc_matrix(vectors[ix].T), missing, missing)
@@ -162,7 +164,7 @@ def _repair(changes, missing, *, node_limit=20000, maxiter=100000):
             constraints=model,
             options={"node_limit": node_limit, "mip_rel_gap": 0.1},
         )
-        _log_solver("integer repair", sol)
+        _log_solver("integer repair", sol, miss)
         if sol.x is not None:
             take = np.zeros(len(count), dtype=int)
             take[ix] = np.rint(sol.x).astype(int)
@@ -170,7 +172,7 @@ def _repair(changes, missing, *, node_limit=20000, maxiter=100000):
             return order[np.arange(len(order)) - (count.cumsum() - count)[which[order]] < take[which[order]]]
         if len(ix) == len(rank):
             break
-        logger.warning("[income_balance] expanding %d/%d switches: %s", len(ix), len(rank), sol.message)
+        logger.log(miss, "[income_balance] expanding %d/%d switches: %s", len(ix), len(rank), sol.message)
     error = _InfeasibleSwitches if sol.status == 2 else _NoSwitches
     raise error(f"Cannot round household counts within the control margins: {sol.message}")
 
@@ -560,7 +562,9 @@ def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed, district
         # The nearest offers change the fewest margins; all of them only if those fail.
         for size in sorted({min(COMPENSATING_OFFERS, len(offers)), len(offers)}):
             try:
-                moves = _repair(gain(offers[:size]), residual, node_limit=node_limit, maxiter=maxiter)
+                # A miss of the nearest offers is an expected step while all offers are still to come.
+                moves = _repair(gain(offers[:size]), residual, node_limit=node_limit, maxiter=maxiter,
+                                miss=logging.INFO if size < len(offers) else logging.WARNING)
                 break
             except _NoSwitches as error:
                 if size == len(offers):

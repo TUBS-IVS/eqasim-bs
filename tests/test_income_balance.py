@@ -265,6 +265,33 @@ def test_diversity_shortfall_keeps_the_verified_assignment(cause, monkeypatch, c
     assert any("03157" in message and "1 copies above the limit of 2" in message for message in warnings)
 
 
+def test_miss_of_the_nearest_compensating_offers_is_no_warning_when_all_offers_repair(monkeypatch, caplog):
+    # The compensation sees the nearest offers first and all of them only if those fail.
+    # On the archived Wolfsburg data that first miss logged "infeasible" warnings although
+    # the repair succeeded one step later. Here the surplus copy of donor 0 moves to donor 2
+    # and costs a school place, which donor 3 or donor 5 can return in their own profiles.
+    # The first integer solve stands in for a miss of the one nearest offer.
+    donors = pd.DataFrame({"grid": [1, 2, 1, 2, 3, 3], "size_h": 2, "y": 1200., "prior": 1.})
+    district = pd.DataFrame({"school": [1, 0, 0, 1, 0, 1]})
+    ids = pd.Series([0, 0, 0, 1, 1, 4, 4])
+    monkeypatch.setattr(income_selection, "COMPENSATING_OFFERS", 1)
+    solve, calls = income_selection.milp, []
+
+    def first_solve_misses(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            return SimpleNamespace(x=None, status=2, message="The problem is infeasible", mip_gap=None)
+        return solve(*args, **kwargs)
+
+    monkeypatch.setattr(income_selection, "milp", first_solve_misses)
+    with caplog.at_level("INFO"):
+        out = income_selection.spread_copies(
+            ids, ids.iloc[:0], donors, district, minimum=3, cap=2, seed=3, district_code="03157")
+    assert (out == 0).sum() == 2 and len(calls) == 2
+    assert district.loc[out].school.sum() == district.loc[ids].school.sum()
+    assert not [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+
+
 def _survey_inputs(tmp_path, srv_low_count=150, *, code="03151", low_incomes=None, shift=0.0, target=None):
     """One grid profile per household size (1 and 4) and 4000 slots, 500 of very low status.
 
