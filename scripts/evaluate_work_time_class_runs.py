@@ -738,7 +738,7 @@ def main(argv=None) -> int:
         if missing:
             raise ValueError(f"the Wege file lacks required columns {missing}")
         # The diary the two runs read (issue #375); both share this view, like every key below.
-        wege = repair_reported_legs(wege, **ck.mid_leg_repair_options(config_on))
+        wege = repair_reported_legs(wege, **ck.mid_leg_repair_options(config_on, write_report=False))
     exclude_rbw = _parse_bool(config_on.config(ck.KEY_EXCLUDE_RBW_LEGS))
     drop_leading = _parse_bool(config_on.config(ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG))
     # The stage-A mode of the two runs (stage default, then the yml, then --set, like every key here; both runs

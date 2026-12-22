@@ -609,7 +609,7 @@ config:
   # Drop the doubled return-home legs of the paper diaries, one of which infas inserted (issue #375, ADR-0279).
   braunschweig.population.popsim.drop_inserted_home_copies: true
   # The other causes of home-to-home trips in the MiD diaries (rules, assumptions: ADR-0279). A first
-  # leg arriving home before this hour, or a day that began abroad: the day did not start at home.
+  # leg home that departs before this hour, or a day that began abroad: the day did not start at home.
   braunschweig.population.popsim.infer_day_start_away: true
   braunschweig.population.popsim.day_start_away_before_hour: 4
   # Two legs home at most this many minutes apart are stages of one way home (change of vehicle).

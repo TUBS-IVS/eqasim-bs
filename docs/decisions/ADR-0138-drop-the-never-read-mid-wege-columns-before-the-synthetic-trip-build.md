@@ -134,3 +134,7 @@ Both reviews were done twice on 2026-09-28, by the author and in a separate revi
 ## Amendment (2026-12-03, #709)
 
 `W_FOLGETAG` (MiD codeplan: arrival on the following day) was taken off the list, which now has 156 columns: the work-time class rules of #709 (`braunschweig.calibration.work_time_classes`) read it, and the scan test forbids a listed column that code reads. The trip table and `synthesis.population.trips.final` carry it again.
+
+## Amendment (2026-12-22, #375)
+
+`W_SO2` (MiD codeplan: start of the first trip for people with trips abroad) was taken off the list, which now has 155 columns: the MiD leg repairs (ADR-0279) read it.

@@ -4,14 +4,15 @@ Applied inside ``mid.donor.load_mid_wege``, so the trip build, the PopulationSim
 match, the distance layers and the subtype estimates all read the SAME diary. The evidence and the
 rejected alternatives are in ADR-0279. In the order they run:
 
-1. ``infer_day_start_away``: a day whose first leg arrives home before ``day_start_away_before_hour``,
-   or that began abroad (``W_SO1`` 810 with ``W_SO2`` 2 or 3), did not start at home. ``W_SO1`` is set to 2
+1. ``infer_day_start_away``: a day whose first leg leads home and departs before
+   ``day_start_away_before_hour``, or that began abroad (``W_SO1`` 810 with ``W_SO2`` 2 or 3), did not start at home. ``W_SO1`` is set to 2
    ("elsewhere"), which the leading arrive-home rule of ``trips`` reads.
 2. ``return_legs_to_previous_origin``: ``W_ZWECK`` 9 ("Rueckweg vom vorherigen Weg") leads back to
    the place the previous leg STARTED from. ``trips.PURPOSE_BY_W_ZWECK`` maps it to "home", which is
    right only when that place was home. When it was not, the code is replaced by the code of the leg
    that had reached the place (work -> business -> 9 becomes work -> business -> work), so every rule
-   keyed on ``W_ZWECK`` (purpose, own workplace, stay at work) treats the leg as a return there. When the
+   keyed on ``W_ZWECK`` (purpose, own workplace, stay at work) treats the leg as a return there. Straight
+   after an arrival at home it leads to the place that way home had started from. When the
    place is the unrecorded start of a day that began elsewhere, the model has it at home; the arrival at
    the real home that follows is then dropped, for the reason ``trips.leading_arrive_home_leg_index`` drops
    a first leg from elsewhere to home.
@@ -29,11 +30,15 @@ rejected alternatives are in ADR-0279. In the order they run:
    duration, purpose "no answer" (99) and unanswered clock times, which the time imputation of the trip
    build fills. Inserted only where that imputation can keep every reported time.
 
+The counts of every rule go to the log and, with ``report_file``, to a JSON file beside the stage output.
+
 Uses the rbW rule of ``trips`` and the planning rule of ``time_imputation``; no other model code.
 """
 from __future__ import annotations
 
+import json
 import logging
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -61,9 +66,9 @@ LEGS_REMOVED_COLUMN = "n_legs_removed"
 #: ASSUMPTION: about twice the share measured on the MiD 2023 B1 delivery; only gates a log level.
 UNKNOWN_ORIGIN_WARN_SHARE = 0.25
 #: What the detail columns of a leg with purpose "no answer" hold in the delivery, where the table has them.
-NO_ANSWER_DETAILS = {"zweck": 99, "hwzweck1": 99, "hwzweck2": 99, "zweck_mop": 5}
-NO_ANSWER_DETAIL_PURPOSE = {"W_ZWD": (2202, 7705), "W_ZWDE": (2202, 7705),     # (paper, other modes)
-                            "W_ZWDP": (2202, 7705), "W_ZWDF": (2202, 7705)}
+#: Keyed by column-name prefix (paper value, value of the other modes): every purpose variable is set, also the ones
+#: no code reads (``unused_mid_wege_columns``), so a later reader does not find the way home's purpose there.
+NO_ANSWER_DETAILS = {"zweck": (99, 99), "hwzweck": (99, 99), "zweck_": (5, 5), "W_ZWD": (2202, 7705)}
 _PERSON = ["household", "person"]
 
 
@@ -106,7 +111,7 @@ def _remove(wege: pd.DataFrame, positions) -> pd.DataFrame:
     return wege[keep]
 
 
-def _infer_day_start_away(wege: pd.DataFrame, before_hour: float) -> pd.DataFrame:
+def _infer_day_start_away(wege: pd.DataFrame, before_hour: float) -> tuple[pd.DataFrame, dict]:
     legs = _with_clocks(_diary_order(wege), wege)
     legs = legs[~legs.duplicated(_PERSON)]
     start = wege["W_SO1"].to_numpy()[legs.index]
@@ -116,14 +121,15 @@ def _infer_day_start_away(wege: pd.DataFrame, before_hour: float) -> pd.DataFram
         abroad &= np.isin(wege["W_SO2"].to_numpy()[legs.index], STARTED_ABROAD)
     night = (legs["code"].isin([HOME_CODE, RETURN_CODE]) & (legs["departure"] < 60 * before_hour)).to_numpy()
     night &= (start != STARTED_ELSEWHERE) & ~abroad
-    logger.info("[popsim.mid] day start: of %d diaries %d began abroad and %d with an arrival home before %s:00; "
+    logger.info("[popsim.mid] day start: of %d diaries %d began abroad and %d with a way home departing before %s:00; "
                 "read as started elsewhere", len(legs), int(abroad.sum()), int(night.sum()), before_hour)
     values = wege["W_SO1"].to_numpy(copy=True)
     values[legs.index[abroad | night]] = STARTED_ELSEWHERE
-    return wege.assign(W_SO1=values)
+    return wege.assign(W_SO1=values), {
+        "diaries": len(legs), "began_abroad": int(abroad.sum()), "night_arrival_home": int(night.sum())}
 
 
-def _return_to_previous_origin(wege: pd.DataFrame) -> pd.DataFrame:
+def _return_to_previous_origin(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Replace ``W_ZWECK`` 9 by the code of the place it leads back to, where that is not home."""
     legs = _diary_order(wege)
     legs["start"] = wege["W_SO1"].to_numpy()[legs.index]
@@ -133,22 +139,27 @@ def _return_to_previous_origin(wege: pd.DataFrame) -> pd.DataFrame:
     n_home = n_unknown = 0
     positions, codes, arrivals = [], [], []
     # A per-day stack of the places reached since home: an outbound leg adds its place, a return leg
-    # removes the place it leaves, home empties the stack.
+    # removes the place it leaves, home empties the stack. ``left_for_home`` is the place the preceding leg
+    # home had started from (None: the preceding leg did not lead home, or had started at home).
     places: list = []
-    base_known = True
+    base_known, left_for_home = True, None
     at_unknown_start = False        # the preceding leg led back to the unrecorded start of the day
     for position, code, first, start in zip(legs.index, legs["code"], is_first, legs["start"]):
         if first:
-            places, base_known, at_unknown_start = [], start != STARTED_ELSEWHERE, False
+            places, base_known, at_unknown_start, left_for_home = [], start != STARTED_ELSEWHERE, False, None
         was_at_unknown_start, at_unknown_start = at_unknown_start, False
+        came_home_from, left_for_home = left_for_home, None
         if code == HOME_CODE:
             if was_at_unknown_start:
                 arrivals.append(position)
+            left_for_home = places[-1] if places else None
             places, base_known = [], True
         elif code != RETURN_CODE:
             places.append(code)
         else:
-            if places:
+            if came_home_from is not None:
+                places = [came_home_from]
+            elif places:
                 places.pop()
             if places:
                 positions.append(position)
@@ -169,10 +180,12 @@ def _return_to_previous_origin(wege: pd.DataFrame) -> pd.DataFrame:
         100.0 * n_unknown / max(total, 1), len(arrivals))
     values = wege["W_ZWECK"].to_numpy(copy=True)
     values[positions] = codes
-    return _remove(wege.assign(W_ZWECK=values), arrivals)
+    return _remove(wege.assign(W_ZWECK=values), arrivals), {
+        "return_legs": total, "led_to_a_recorded_place": len(positions), "led_home": n_home,
+        "unrecorded_origin": n_unknown, "arrivals_dropped": len(arrivals)}
 
 
-def _drop_inserted_home_copies(wege: pd.DataFrame) -> pd.DataFrame:
+def _drop_inserted_home_copies(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Drop the doubled return-home legs of the paper diaries (module docstring, rule 3)."""
     _require(wege, ["MODE"], "drop_inserted_home_copies")
     paper_rows = pd.to_numeric(wege["MODE"]).eq(PAPER_MODE).to_numpy()
@@ -193,10 +206,11 @@ def _drop_inserted_home_copies(wege: pd.DataFrame) -> pd.DataFrame:
     log = logger.warning if len(untimed) + len(copies) == 0 else logger.info
     log("[popsim.mid] doubled return-home legs: of %d paper legs %d arrive home while already home; dropped %d "
         "without clock times next to a timed one and %d exact copies", n_paper, n_again, len(untimed), len(copies))
-    return _remove(wege, untimed.append(copies))
+    return _remove(wege, untimed.append(copies)), {
+        "paper_legs": n_paper, "already_home": n_again, "untimed_dropped": len(untimed), "copies_dropped": len(copies)}
 
 
-def _merge_home_stages(wege: pd.DataFrame, max_gap_minutes: float) -> pd.DataFrame:
+def _merge_home_stages(wege: pd.DataFrame, max_gap_minutes: float) -> tuple[pd.DataFrame, dict]:
     legs = _with_clocks(_diary_order(wege), wege)
     # Clock difference modulo one day: a change of vehicle can straddle midnight; an overlap gives almost a day.
     gap = (legs["departure"] - _before(legs, "arrival")) % 1440
@@ -204,7 +218,7 @@ def _merge_home_stages(wege: pd.DataFrame, max_gap_minutes: float) -> pd.DataFra
     stage = _home_again(legs) & timed & (gap <= max_gap_minutes)
     if not stage.any():
         logger.warning("[popsim.mid] stages of one way home: none found among %d legs", len(legs))
-        return wege
+        return wege, {"legs_merged": 0, "ways": 0}
     legs["way"] = (~stage).cumsum()
     legs["gap"] = gap.where(stage, 0.0)
     legs = legs[legs["way"].duplicated(keep=False)]
@@ -241,10 +255,10 @@ def _merge_home_stages(wege: pd.DataFrame, max_gap_minutes: float) -> pd.DataFra
         put("wegkm", kilometres)
     logger.info("[popsim.mid] stages of one way home (at most %s min apart): %d legs merged into %d ways",
                 max_gap_minutes, len(legs), len(longest))
-    return _remove(out, legs.index.difference(longest))
+    return _remove(out, legs.index.difference(longest)), {"legs_merged": len(legs), "ways": len(longest)}
 
 
-def _insert_missing_outbound_legs(wege: pd.DataFrame) -> pd.DataFrame:
+def _insert_missing_outbound_legs(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Insert the way out a leg from home to home lacks (module docstring, rule 5)."""
     _require(wege, ["MODE", "W_FOLGETAG"], "insert_missing_outbound_legs")
     legs = _diary_order(wege)
@@ -281,8 +295,9 @@ def _insert_missing_outbound_legs(wege: pd.DataFrame) -> pd.DataFrame:
     logger.info("[popsim.mid] ways out missing before a leg from home to home: %d; %d (%.1f%%) inserted (purpose and "
                 "times unanswered), %d left as reported because the reported times leave no room", n_candidates,
                 len(accepted), 100.0 * len(accepted) / max(n_candidates, 1), n_candidates - len(accepted))
+    counts = {"missing": n_candidates, "inserted": len(accepted), "left_as_reported": n_candidates - len(accepted)}
     if not accepted:
-        return wege
+        return wege, counts
     accepted = np.sort(np.asarray(accepted, dtype=int))
     paper = pd.to_numeric(wege["MODE"]).to_numpy()[accepted] == PAPER_MODE
     new = wege.iloc[accepted].copy()
@@ -290,12 +305,10 @@ def _insert_missing_outbound_legs(wege: pd.DataFrame) -> pd.DataFrame:
     for column in MID_CLOCK_COLUMNS:
         new[column] = NO_ANSWER
     new["W_FOLGETAG"] = 0
-    for column, value in NO_ANSWER_DETAILS.items():
-        if column in new:
-            new[column] = value
-    for column, (on_paper, otherwise) in NO_ANSWER_DETAIL_PURPOSE.items():
-        if column in new:
-            new[column] = np.where(paper, on_paper, otherwise)
+    for prefix, (on_paper, otherwise) in NO_ANSWER_DETAILS.items():
+        for column in new.columns:
+            if column == prefix or (prefix != "zweck" and column.startswith(prefix)):
+                new[column] = np.where(paper, on_paper, otherwise)
     old = wege.copy()
     # The leg behind an inserted way out is never the first one of the day any more.
     for column in ("W_SO1", "W_SO2"):
@@ -308,7 +321,7 @@ def _insert_missing_outbound_legs(wege: pd.DataFrame) -> pd.DataFrame:
     inserted = both["_inserted"].eq(0).astype(int).groupby([both["H_ID"], both["P_ID"]], sort=False).cumsum()
     # Renumber: an inserted leg takes the number of the leg it precedes, everything from there on moves up.
     both["W_ID"] = both["W_ID"] + inserted - both["_inserted"].eq(0)
-    return both.drop(columns="_inserted").reset_index(drop=True)
+    return both.drop(columns="_inserted").reset_index(drop=True), counts
 
 
 def repair_reported_legs(wege: pd.DataFrame, *, infer_day_start_away: bool = False,
@@ -316,13 +329,15 @@ def repair_reported_legs(wege: pd.DataFrame, *, infer_day_start_away: bool = Fal
                          return_legs_to_previous_origin: bool = False, drop_inserted_home_copies: bool = False,
                          merge_home_stages: bool = False,
                          home_stage_max_gap_minutes: float | None = None,
-                         insert_missing_outbound_legs: bool = False) -> pd.DataFrame:
+                         insert_missing_outbound_legs: bool = False,
+                         report_file: str | Path | None = None) -> pd.DataFrame:
     """Return ``wege`` with the switched-on repairs applied; the input is never mutated.
 
     All off returns the input object itself. The order matters: whether a person is already home, which the
     rules 3 to 5 ask, depends on where the day began (1) and where a return leg led (2); a way out is missing
     only where no doubled leg (3) and no stage (4) explains the second arrival. Any switch adds
     ``LEGS_REMOVED_COLUMN``. The two bounds have no default here (owner: ``popsim.stage.config_keys``).
+    ``report_file`` receives the options and the counts of every rule as JSON.
     """
     for active, name, bound in ((infer_day_start_away, "day_start_away_before_hour", day_start_away_before_hour),
                                 (merge_home_stages, "home_stage_max_gap_minutes", home_stage_max_gap_minutes)):
@@ -333,16 +348,23 @@ def repair_reported_legs(wege: pd.DataFrame, *, infer_day_start_away: bool = Fal
         return wege
     person = ["H_ID", "P_ID"]
     reported = wege.groupby(person).size()
+    n_read, counts = len(wege), {}
     if infer_day_start_away:
-        wege = _infer_day_start_away(wege, day_start_away_before_hour)
+        wege, counts["infer_day_start_away"] = _infer_day_start_away(wege, day_start_away_before_hour)
     if return_legs_to_previous_origin:
-        wege = _return_to_previous_origin(wege)
+        wege, counts["return_legs_to_previous_origin"] = _return_to_previous_origin(wege)
     if drop_inserted_home_copies:
-        wege = _drop_inserted_home_copies(wege)
+        wege, counts["drop_inserted_home_copies"] = _drop_inserted_home_copies(wege)
     if merge_home_stages:
-        wege = _merge_home_stages(wege, home_stage_max_gap_minutes)
+        wege, counts["merge_home_stages"] = _merge_home_stages(wege, home_stage_max_gap_minutes)
     if insert_missing_outbound_legs:
-        wege = _insert_missing_outbound_legs(wege)
+        wege, counts["insert_missing_outbound_legs"] = _insert_missing_outbound_legs(wege)
+    if report_file is not None:
+        # Counts over all reporting days of the delivery, before any filter of the calling stage.
+        Path(report_file).write_text(json.dumps({
+            "options": {"day_start_away_before_hour": day_start_away_before_hour,
+                        "home_stage_max_gap_minutes": home_stage_max_gap_minutes},
+            "legs_read": n_read, "legs_returned": len(wege), "repairs": counts}, indent=2), encoding="utf-8")
     kept = wege.groupby(person)["W_ID"].transform("size").to_numpy()
     before = reported.reindex(pd.MultiIndex.from_frame(wege[person])).to_numpy()
     return wege.assign(**{LEGS_REMOVED_COLUMN: (before - kept).astype(int)})

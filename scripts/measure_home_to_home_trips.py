@@ -9,7 +9,8 @@ default bounds of ``popsim.stage.config_keys``. The diaries go through the funct
 and starts at home, the first trip of a day starting at home as in the trip build.
 
 A second table holds the checks behind the repairs: whether the way home after a resolved return leg is as
-long as the leg that had reached the place it returns to (against the leg directly before the return); how
+long as the leg that had reached the place it returns to (against the leg directly before the return); whether
+a return leg straight after an arrival home is as long as that way home (against ordinary ways out); how
 often an exact copy of a home leg occurs per survey mode; whether the timed one of two paper legs home copies
 the way out; how many first legs lead home by hour of departure; how often the mode changes between two legs
 home by the gap between them; and the length and duration of the legs that lack a way out against ordinary
@@ -60,6 +61,9 @@ def measure(wege: pd.DataFrame) -> dict:
     kept = trips.map_purpose(kept.sort_values(["H_ID", "P_ID", "W_ID"]))
     day = kept.groupby(["H_ID", "P_ID"], sort=False)
     home_to_home = kept["purpose"].eq("home") & day["purpose"].shift(1, fill_value="home").eq("home")
+    # Work and education are one fixed place per person in the model, so such a trip has no length there either.
+    same_place = {purpose: kept["purpose"].eq(purpose) & day["purpose"].shift(1).eq(purpose)
+                  for purpose in ("work", "education")}
     weight, km = kept["W_GEW"].astype(float), diary_facts.validate_trip_length_km(
         kept["wegkm_imp"], log_tag="[home_to_home]")
     # Closed trip count of the day: a diary that does not end at home gets a return trip.
@@ -68,6 +72,8 @@ def measure(wege: pd.DataFrame) -> dict:
         "n_diaries": int(day.ngroups), "n_trips": len(kept), "n_home_to_home": int(home_to_home.sum()),
         "share_home_to_home_weighted": weight[home_to_home].sum() / weight.sum(),
         "share_km_home_to_home_weighted": (weight * km)[home_to_home].sum() / (weight * km).sum(),
+        "n_work_to_work": int(same_place["work"].sum()), "n_education_to_education": int(same_place["education"].sum()),
+        "share_km_work_to_work_weighted": (weight * km)[same_place["work"]].sum() / (weight * km).sum(),
         "n_trips_to_work": int(kept["purpose"].eq("work").sum()),
         "share_diaries_with_odd_trip_count": float((closed % 2 == 1).mean()),
         "mean_trips_per_mobile_diary": float(closed.mean()),
@@ -146,7 +152,8 @@ def evidence(raw: pd.DataFrame, resolved: pd.DataFrame) -> pd.DataFrame:
         km_reached.append(places[-1] if code == RETURN_CODE and places else float("nan"))
     day = legs.groupby(["H_ID", "P_ID"], sort=False)
     legs = legs.assign(km_reached=km_reached, km_before=day["wegkm_imp"].shift(1), km_next=day["wegkm_imp"].shift(-1),
-                       code_next=day["W_ZWECK"].shift(-1))
+                       code_next=day["W_ZWECK"].shift(-1), code_before=day["W_ZWECK"].shift(1),
+                       left_before=day["W_ZWECK"].shift(2))
     returns = legs[legs["W_ZWECK"].eq(RETURN_CODE)]
     then_home = returns[returns["km_reached"].notna() & returns["code_next"].eq(HOME_CODE)]
     differ = then_home[~(then_home["km_reached"] / then_home["km_before"]).between(*SAME_LENGTH)]
@@ -155,6 +162,14 @@ def evidence(raw: pd.DataFrame, resolved: pd.DataFrame) -> pd.DataFrame:
         for name, column in (("place_returned_to", "km_reached"), ("place_before_the_return", "km_before")):
             share = (legs_of_group["km_next"] / legs_of_group[column]).between(*SAME_LENGTH).mean()
             rows.append((f"way_home_as_long_as_leg_to_{name}", group, len(legs_of_group), float(share)))
+
+    # A return leg straight after an arrival at home, against ordinary ways out from home.
+    after_home = legs[legs["code_before"].eq(HOME_CODE) & legs["left_before"].notna()
+                      & ~legs["left_before"].isin([HOME_CODE, RETURN_CODE])]
+    for group, chosen in (("return_leg", after_home["W_ZWECK"].eq(RETURN_CODE)),
+                          ("ordinary_way_out", ~after_home["W_ZWECK"].isin([HOME_CODE, RETURN_CODE]))):
+        share = (after_home["wegkm_imp"] / after_home["km_before"])[chosen].between(*SAME_LENGTH).mean()
+        rows.append(("leg_after_an_arrival_home_as_long_as_that_way_home", group, int(chosen.sum()), float(share)))
 
     legs = _movement_legs(resolved)
     before = legs.groupby(["H_ID", "P_ID"], sort=False)[["W_ZWECK", "wegkm_imp", "hvm_imp"]].shift(1)

@@ -8,6 +8,7 @@ Two defects are pinned here, both on the table every consumer reads (``load_mid_
   person was already home: exact copies (length and mode) of the preceding home leg.
 """
 import ast
+import json
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,7 @@ import pytest
 from braunschweig.popsim import diary_facts, trips
 from braunschweig.popsim.mid.donor import MID_WEGE_REQUIRED_COLS, load_mid_wege
 from braunschweig.popsim.mid.participation import derive_trip_class_seed
+from braunschweig.popsim.stage import config_keys
 
 REPO = Path(__file__).resolve().parents[1]
 RETURN, COPIES = {"return_legs_to_previous_origin": True}, {"drop_inserted_home_copies": True}
@@ -53,6 +55,9 @@ def _codes(wege):
     # an origin that IS home stays the reported code (model: home)
     ([4, 9], [4, 9]),
     ([1, 8, 4, 9], [1, 8, 4, 9]),
+    # straight back from home: to the place the way home had started from
+    ([4, 8, 9, 8], [4, 8, 4, 8]),
+    ([1, 2, 9, 8, 9, 8], [1, 2, 1, 8, 1, 8]),
 ])
 def test_return_leg_leads_to_the_origin_of_the_previous_leg(tmp_path, codes, expected):
     wege = _load(tmp_path, [(code, 5.0 + i) for i, code in enumerate(codes)], shuffle=True, **RETURN)
@@ -113,25 +118,94 @@ def test_trip_count_seed_subtracts_the_dropped_copies(tmp_path):
         derive_trip_class_seed(persons.drop(columns="src_n_legs_removed"), leg_repairs_active=True, **kwargs)
 
 
-def test_every_model_reader_of_the_trip_table_passes_the_switches():
-    """A reader that loads the table without the switches describes another day than the trip build."""
+def test_every_reader_of_the_trip_table_passes_the_repairs_on():
+    """A reader without the repairs describes another day than the trip build. Scanned: every call of a function
+    with a ``leg_repairs`` parameter, so forgetting to hand it on fails too, not only a bare load."""
+    sources = {path: path.read_text(encoding="utf-8")
+               for path in [*sorted((REPO / "braunschweig").rglob("*.py")), REPO / "scripts/calibrate_secondary_scorer.py"]}
+    takes_repairs = {}                      # function name -> position of the parameter (None: ** or keyword-only)
+    for source in sources.values():
+        for node in ast.walk(ast.parse(source)) if "leg_repairs" in source else ():
+            if isinstance(node, ast.FunctionDef):
+                names = [argument.arg for argument in node.args.args]
+                if "leg_repairs" in names:
+                    takes_repairs[node.name] = names.index("leg_repairs")
+                elif (node.args.kwarg and node.args.kwarg.arg == "leg_repairs") or "leg_repairs" in [
+                        argument.arg for argument in node.args.kwonlyargs]:
+                    takes_repairs[node.name] = None
+    assert {"load_mid_wege", "load_donor", "_shared_mid_wege_loader"} <= set(takes_repairs)
     calls, bare = 0, []
-    for path in sorted((REPO / "braunschweig").rglob("*.py")):
-        source = path.read_text(encoding="utf-8")
-        if "load_mid_wege(" not in source and "load_donor(" not in source:
-            continue
-        for node in ast.walk(ast.parse(source)):
-            if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) == "load_mid_wege":
-                calls += 1
-                if not any(keyword.arg is None for keyword in node.keywords):
-                    bare.append(f"{path.relative_to(REPO)}:{node.lineno}")
-            # MidSource.load_donor returns the same trips; the PopulationSim stage discards them.
-            if (isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "load_donor"
-                    and path.parent.name != "stage"
-                    and not {None, "leg_repairs", "injected"} & {keyword.arg for keyword in node.keywords}):
-                bare.append(f"{path.relative_to(REPO)}:{node.lineno}")
-    assert calls >= 8, "the scan no longer finds the known readers"
+    for path, source in sources.items():
+        if not any(f"{name}(" in source for name in takes_repairs):
+            continue                        # parsing every file would take half a minute
+        tree = ast.parse(source)
+        # A function of the same name defined in the file itself, without the parameter, is another one.
+        own = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)
+               and "leg_repairs" not in ast.unparse(node.args)}
+        for node in ast.walk(tree):
+            name = getattr(node.func, "attr", getattr(node.func, "id", "")) if isinstance(node, ast.Call) else ""
+            if name not in takes_repairs or name in own:
+                continue
+            keywords, position = {keyword.arg for keyword in node.keywords}, takes_repairs[name]
+            if name == "load_donor" and ("injected" in keywords or path.parent.name == "stage"):
+                continue                    # another donor source; the PopulationSim stage discards these trips
+            calls += 1
+            if not {None, "leg_repairs"} & keywords and not (position is not None and len(node.args) > position):
+                bare.append(f"{path.relative_to(REPO)}:{node.lineno} {name}")
+    assert calls >= 12, "the scan no longer finds the known readers"
     assert not bare
+
+
+class _Context:
+    """The part of a synpp context the switches use; ``config`` serves both stages of a context."""
+
+    def __init__(self, path, **values):
+        self._path, self._values = path, {f"braunschweig.population.popsim.{key}": value for key, value in values.items()}
+
+    def config(self, key, *default):
+        return self._values.setdefault(key, *default)
+
+    def path(self):
+        return str(self._path)
+
+
+def test_the_counts_of_every_repair_reach_the_stage_report(tmp_path):
+    """One leg of each kind: the console log of a run is gone, its report file is not."""
+    context = _Context(tmp_path, infer_day_start_away=True, return_legs_to_previous_origin=True,
+                       drop_inserted_home_copies=True, merge_home_stages=True, insert_missing_outbound_legs=True)
+    config_keys.configure_mid_leg_repairs(context)
+    diaries = [
+        [(8, 5.0, 4, 60, 80)],                                                              # out at midnight
+        [(1, 5.0, 4, 480, 500), (4, 2.0, 1, 720, 740), (9, 2.0, 1, 780, 800), (8, 5.0, 4, 960, 980)],
+        [(4, 3.0, 4, 600, 620), (8, 3.0, 4, 700, 720), (8, 3.0, 4, 800, 820)],              # exact paper copy
+        [(1, 5.0, 4, 480, 500), (8, 8.0, 5, 960, 990), (8, 1.0, 1, 992, 1004)],             # change of vehicle
+        [(8, 1.5, 1, 1100, 1120)],                                                          # way out missing
+        [(8, 1.5, 1, 250, 270), (4, 1.0, 1, 200, 210)],                                     # out of order: no room
+    ]
+    tables = []
+    for household, legs in enumerate(diaries):
+        _timed(tmp_path, legs, mode=3)
+        tables.append(pd.read_csv(tmp_path / "MiD2023_Wege.csv").assign(H_ID=household))
+    pd.concat(tables).to_csv(tmp_path / "MiD2023_Wege.csv", index=False)
+    repaired = load_mid_wege(tmp_path, **config_keys.mid_leg_repair_options(context))
+    report = json.loads((tmp_path / "mid_leg_repairs_report.json").read_text(encoding="utf-8"))
+    assert report["legs_read"] == 14 and report["legs_returned"] == len(repaired) == 13
+    assert report["options"]["home_stage_max_gap_minutes"] == 10
+    counts = report["repairs"]
+    assert counts["infer_day_start_away"] == {"diaries": 6, "began_abroad": 0, "night_arrival_home": 1}
+    assert counts["return_legs_to_previous_origin"] == {
+        "return_legs": 1, "led_to_a_recorded_place": 1, "led_home": 0, "unrecorded_origin": 0, "arrivals_dropped": 0}
+    assert counts["drop_inserted_home_copies"] == {
+        "paper_legs": 14, "already_home": 2, "untimed_dropped": 0, "copies_dropped": 1}
+    assert counts["merge_home_stages"] == {"legs_merged": 2, "ways": 1}
+    assert counts["insert_missing_outbound_legs"] == {"missing": 2, "inserted": 1, "left_as_reported": 1}
+
+
+def test_inserting_ways_out_refuses_the_imputation_that_redraws_reported_times(tmp_path):
+    whole_chain = dict(time_imputation_mode="whole_chain", mid_day_placement="clock_order")
+    with pytest.raises(ValueError, match="whole_chain"):
+        config_keys.configure_mid_leg_repairs(_Context(tmp_path, insert_missing_outbound_legs=True, **whole_chain))
+    config_keys.configure_mid_leg_repairs(_Context(tmp_path, merge_home_stages=True, **whole_chain))
 
 
 # ---- the home-to-home trips that remain after the two rules above -------------------------------

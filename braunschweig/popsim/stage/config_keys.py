@@ -10,6 +10,7 @@ partial-initialisation ordering problem.
 """
 
 import math
+from pathlib import Path
 
 
 def require_positive(key: str, value):
@@ -745,10 +746,24 @@ def configure_mid_leg_repairs(context, *, source: str = "mid") -> None:
     if source != "mid" and active:
         raise ValueError(f"{active} repair the MiD Wege table and cannot apply to the donor source {source!r}; "
                          "set them to false for this run.")
+    if KEY_INSERT_MISSING_OUTBOUND_LEGS in active:
+        # An inserted leg has no clock times; whole_chain would redraw every reported time of such a diary.
+        mode = context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE)
+        if mode == "whole_chain":
+            raise ValueError(f"{KEY_INSERT_MISSING_OUTBOUND_LEGS} needs {KEY_TIME_IMPUTATION_MODE}: keep_readable, got "
+                             f"{mode!r}, which redraws the reported times of every diary with an unanswered one; "
+                             "set the switch to false for this run.")
 
 
-def mid_leg_repair_options(context) -> dict:
-    """The switched-on repairs as keyword arguments of ``mid.donor.load_mid_wege`` (empty when all are off)."""
+#: Written into ``context.path()`` of every stage that loads the repaired table: the counts of each rule.
+MID_LEG_REPAIRS_REPORT_FILE = "mid_leg_repairs_report.json"
+
+
+def mid_leg_repair_options(context, *, write_report: bool = True) -> dict:
+    """The switched-on repairs as keyword arguments of ``mid.donor.load_mid_wege`` (empty when all are off).
+
+    ``write_report=False`` is for scripts whose context has no stage directory.
+    """
     options = {}
     for key in MID_LEG_REPAIR_SWITCHES:
         if not context.config(key):
@@ -760,6 +775,8 @@ def mid_leg_repair_options(context) -> dict:
             if not 0 <= value < limit:
                 raise ValueError(f"{bound}={value} is outside [0, {limit})")
             options[bound.rsplit(".", 1)[-1]] = value
+    if options and write_report:
+        options["report_file"] = str(Path(context.path()) / MID_LEG_REPAIRS_REPORT_FILE)
     return options
 
 
