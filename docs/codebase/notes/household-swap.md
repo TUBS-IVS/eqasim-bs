@@ -60,7 +60,8 @@ The report (`swap_households`) has the keys `households`, `moved`, `groups`, `gr
 `objective_before`, `objective_after`, the two `objective_*_by_group` dictionaries, and for the targets that
 count as 0 because the cell has no value `missing_target_values`, `target_values` (all of them, over the cells
 with households) and `missing_target_values_by_column` (only the controls above `FALLBACK_WARN_THRESHOLD` of
-`braunschweig/popsim/fallback_rates.py`). It is written to
+`braunschweig/popsim/fallback_rates.py`). These counts miss the gaps in targets summed from several census
+columns, such as building type (why: `_target_values`). The report is written to
 `census_filtered_report.json` under `household_swap` (only while the swap is on) and to the run info
 `popsim_household_swap`; the log line starts with `[household_swap]`.
 

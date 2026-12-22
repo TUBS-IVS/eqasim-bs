@@ -48,7 +48,7 @@ evidence:
     note: |
       Missing target values count as 0; their rate is logged for all columns and for every column
       above the warning threshold of braunschweig.popsim.fallback_rates, and the counts are in the
-      swap report (keys: detail note). Controls the objective has no rule
+      swap report (keys and what they miss: detail note). Controls the objective has no rule
       for stop the run.
   reference:
     kind: none

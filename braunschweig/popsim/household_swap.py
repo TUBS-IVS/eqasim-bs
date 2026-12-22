@@ -301,6 +301,11 @@ def _target_values(cells, names):
     The counts (also logged) have the keys of the swap report: ``missing_target_values``,
     ``target_values`` (cells x controls) and ``missing_target_values_by_column``, which names only
     the controls that miss more than ``FALLBACK_WARN_THRESHOLD`` of their values.
+
+    They cover only values still missing in ``cells``. A target that the stage summed from several
+    census columns (for example building type or a fine age band) has none left:
+    ``braunschweig.popsim.cells.sum_columns_logging_nan`` already took its gaps as 0 and only logs
+    them (``[popsim.cells]``). A count of 0 therefore does not show that those sources were complete.
     """
     absent = [name for name in names if name not in cells.columns]
     if absent:
