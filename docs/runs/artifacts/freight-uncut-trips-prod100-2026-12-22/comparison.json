@@ -1,0 +1,17 @@
+{
+  "extraction_cache": "braunschweig.freight.extraction__19be2f3c06d45763669113ddede7019e.cache",
+  "trips_before": 56364,
+  "trips_after": 56322,
+  "removed": 42,
+  "kept_rows_identical_to_previous": true,
+  "removed_by_type": {
+    "outgoing": 22,
+    "incoming": 20
+  },
+  "uncut_end_outside_study_area_m": {
+    "min": 1240.3,
+    "max": 388407.9
+  },
+  "stage_runtime_s": 52.5,
+  "peak_memory_mib": 1507
+}
