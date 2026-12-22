@@ -63,6 +63,62 @@ def both_sexes(frame):
     return frame.T.groupby(np.array(names)).sum().T
 
 
+def valid_cells(cells):
+    """The published conditions of the yardstick for the mean age (cell_yardstick._measure_row)."""
+    residents, size, households, age = (cells[c] for c in (cy.PUBLISHED_POPULATION_COLUMN, cy.PUBLISHED_SIZE_COLUMN,
+                                                           cy.PUBLISHED_HOUSEHOLDS_COLUMN, cy.PUBLISHED_AGE_COLUMN))
+    return cells[(households > 0) & (age > 0) & (size > 0)
+                 & (residents - size * households <= cy.MAX_OUTSIDE_PRIVATE_HOUSEHOLDS)].set_index("cell")
+
+
+def perfect_population_rows(arm, persons, cells, targets, place, draws=20, seed=1234):
+    """What error of the mean age would remain for a perfect population? Two figures, reported, not judged.
+
+    scenario: takes the population of the arm as the truth and publishes its cell means with ONE perturbed count
+    per cell (rounded normal, sd 1.385, at most 4; the noise model of the CleanCensus denoising): that many
+    random residents of the cell are counted twice or left out. ASSUMPTION: the statistical office says that means
+    are computed from the perturbed counts, not how this is done for the mean age of a grid cell.
+    targets: M1 of the arm's exact age targets themselves (mean age per band from the population). The error of
+    targets that are independent of the noise in the published mean cannot be smaller than that noise alone.
+    """
+    cells = valid_cells(cells)
+    age = pd.to_numeric(persons.age).to_numpy() + 0.5
+    grouped = dict(persons.reset_index(drop=True).groupby("cell").indices)
+    cells = cells[cells.index.isin(grouped)]
+    ages = [age[grouped[c]] for c in cells.index]
+    mean = np.array([a.mean() for a in ages])
+    rng = np.random.default_rng(seed)
+    simulated = np.empty((draws, len(cells)))
+    for draw in range(draws):
+        shift = np.clip(np.round(rng.normal(0, 1.385, len(cells))), -4, 4).astype(int)
+        for i, (a, k) in enumerate(zip(ages, shift)):
+            k = max(k, 1 - len(a))
+            picked = rng.choice(a, k) if k > 0 else rng.choice(a, -k, replace=False)
+            simulated[draw, i] = (a.sum() + np.sign(k) * picked.sum()) / (len(a) + k)
+    names = [c for c in targets.columns if c.startswith(("M_AGE_", "F_AGE_")) and c.endswith("_agg")]
+    lows = np.array([int(n.split("_")[2]) for n in names])
+    edges = np.unique(lows)
+    band_mean = {low: age[(age >= low) & (age < (edges[edges > low].min() if (edges > low).any() else 200))].mean()
+                 for low in edges}
+    wanted = targets.reindex(cells.index)[names].fillna(0).to_numpy()
+    total = wanted.sum(axis=1)
+    target_mean = np.divide(wanted @ np.array([band_mean[low] for low in lows]), total,
+                            out=np.full(len(total), np.nan), where=total > 0)
+    residents = cells[cy.PUBLISHED_POPULATION_COLUMN].to_numpy()
+    spot = place.reindex(cells.index)
+    areas = {"ladder": spot.batch.isin(LADDER), "all": spot.batch.notna(), "city": spot.KREIS == "03101",
+             "outside": spot.batch.notna() & (spot.KREIS != "03101")}
+    rows = []
+    for area, mask in areas.items():
+        mask = mask.to_numpy()
+        usable = mask & np.isfinite(target_mean)
+        rows.append(dict(arm=arm, area=area, cells=int(mask.sum()),
+                         scenario_m1_years=np.mean([cy._m1(mean[mask], x[mask], residents[mask])[0] for x in simulated]),
+                         targets_m1_years=cy._m1(target_mean[usable], cells[cy.PUBLISHED_AGE_COLUMN].to_numpy()[usable],
+                                                 residents[usable])[0], cells_with_age_targets=int(usable.sum())))
+    return rows
+
+
 def batch_of_cell(arm):
     """Batch number and Kreis per 100 m cell."""
     walks = pd.concat([pd.read_csv(b / "data/geo_cross_walk.csv", dtype=str).assign(batch=i)
@@ -146,14 +202,16 @@ first = batch_of_cell(ARMS[0])
 outputs = {arm: load_output(arm) for arm in ARMS}
 # Every arm is scored on the same cells: those with modelled persons in ALL arms (the published conditions
 # come from one file and are the same anyway).
-common = set.intersection(*(set(o.ZENSUS100m) for o in outputs.values()))
+common = set.intersection(*(set(outputs[a].ZENSUS100m) for a in ARMS[:4]))  # not the extra arm, which is not judged
 exact = {arm: pd.read_parquet(ROOT / f"exact_targets_{arm}.parquet").set_index("ZENSUS100m") for arm in ARMS}
-yard, groups, controls_out, reports, tables, notes = [], [], [], {}, {}, {}
+yard, groups, controls_out, perfect, reports, tables, notes = [], [], [], [], {}, {}, {}
 for arm in ARMS:
     output = outputs[arm]
     persons = output.rename(columns={"ZENSUS100m": "cell"})
     yard.append(yardstick_rows(arm, "common", persons[persons.cell.isin(common)], published[published.cell.isin(common)]))
     yard.append(yardstick_rows(arm, "own", persons, published))
+    perfect += perfect_population_rows(arm, persons[persons.cell.isin(common)], published[published.cell.isin(common)],
+                                       exact[arm], first)
     tables[arm] = solver_tables(arm, output)
     for block, (actual, target) in tables[arm].items():
         diff = (actual - target).abs()
@@ -181,10 +239,13 @@ for arm in ARMS:
 yard = pd.concat(yard)
 yard.to_csv(OUT / "yardstick.csv", index=False)
 pd.DataFrame(groups).to_csv(OUT / "group_errors_100m.csv", index=False)
+pd.DataFrame(perfect).to_csv(OUT / "perfect_population.csv", index=False)
+print(pd.DataFrame(perfect).to_string(index=False))
 pd.concat(controls_out).to_csv(OUT / "control_errors.csv", index=False)
 # Sums per 1 km square and per Kreis of the swap arm against its partner without the swap.
+# The fifth arm, if given, has no partner and is only scored.
 sums = []
-for off, on in zip(ARMS[::2], ARMS[1::2]):
+for off, on in zip(ARMS[:4:2], ARMS[1:4:2]):
     fine_off, fine_on = tables[off]["ZENSUS100m"][0], tables[on]["ZENSUS100m"][0]
     walk = pd.concat([pd.read_csv(b / "data/geo_cross_walk.csv", dtype=str).assign(batch=i)
                       for i, b in enumerate(sorted((ROOT / off / WORK).glob("batch_*")))])

@@ -30,8 +30,13 @@ sampling:
   scope: Entire ZGB-8 population, one draw per arm
   notes: >-
     Wider than the design (CleanCensus design 2026-12-22, section 6.4), which asks only for the four batches of
-    the earlier ladder runs: a full arm takes about 35 minutes. The rule is still judged on those four. The design's extra arm
-    (lower weight of the employment controls) and its arm 4 (estimated households, stage 2b) are not run.
+    the earlier ladder runs: a full arm takes about 35 minutes. The rule is still judged on those four. The design's arm 4 (estimated
+    households, stage 2b) is not run.
+    Extra arm (arm3e), added on 2026-12-22 before arms 1 to 3: like arm 3, but the ten per-cell employment
+    controls get the PopulationSim importance 200 instead of 2000 (lower_employment_weight.patch, applied only
+    to the worktree of this arm; the Kreis control of the employed keeps 2000). ASSUMPTION: the design asks for
+    a lower weight without a value; 200 is that of the age groups. Reported, not judged: the rule has no clause
+    for it.
 pipeline:
   targets:
   - braunschweig.popsim.stage
@@ -66,14 +71,27 @@ status:
     comparison; in how many of all 60 batches m1_years rises and how large these batches are (small batches can
     rise by chance); deviations from the rounded batch targets and from the targets of arm 0. If the ladder and
     the whole region disagree, the owner decides; the rule is not changed afterwards.
+    Also reported, not judged (added on 2026-12-22 before arms 1 to 3): how large m1_years would remain for a
+    perfect population (perfect_population.csv). Two figures: a simulation that publishes the population of the
+    arm with one perturbed count per cell, and the error of the arm's own age targets, which is an upper bound.
+    Destatis states that means are computed from the slightly changed counts, not how this is done for the mean
+    age of a grid cell (ASSUMPTION; destatis.de, "Sicherstellung der statistischen Geheimhaltung im Zensus
+    2022", read on 2026-12-22). A comparison with the register of the city for its 74 statistical districts is
+    open: neither the tables nor the district boundaries are in the project.
     Only (1) uses a value the model is not steered towards directly (ADR-0282, "What the judgement can show");
     (2) is a consistency check. The bounds are the owner's choice of 2026-12-22 (ASSUMPTION), not references.
     Switching a default stays a decision of the owner.
+    After the verdict: if a denoised target set wins, the file of this run (same bytes, sha256 recorded here) is
+    the final one and is not built again. It goes next to the production file on the run server under its own
+    version name, the old file stays. The decision goes into ADR-0282 (swap) and a new ADR (target file), the
+    file into the data record zensus2022_grid_cells, the two keys into configs/base_bs.yml, each only after the
+    owner's yes.
 source: to be filled after the runs
 artifacts:
 - docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/evaluate_arms.py
 - docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/export_exact_targets.py
 - docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/compare_cell_files.py
+- docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/lower_employment_weight.patch
 issues:
 - '#864'
 decisions:

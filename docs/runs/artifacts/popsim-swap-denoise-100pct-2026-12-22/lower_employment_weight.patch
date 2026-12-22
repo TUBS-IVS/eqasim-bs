@@ -1,0 +1,15 @@
+diff --git a/braunschweig/popsim/control_spec.py b/braunschweig/popsim/control_spec.py
+index 43c7a0160..dedb36e1a 100644
+--- a/braunschweig/popsim/control_spec.py
++++ b/braunschweig/popsim/control_spec.py
+@@ -653,7 +653,9 @@ def importance_group_for_field(control_field: str) -> str:
+         return "size15"
+     if s.startswith(("building_type_ein_zweifamilienhaus", "building_type_mehrfamilienhaus")):
+         return "bld"
+-    if s.startswith("EMPLOYED_") or s.startswith("employed"):
++    if s.startswith("EMPLOYED_"):  # EXPERIMENT: per-cell employment at the weight of the age groups
++        return "age"
++    if s.startswith("employed"):
+         return "employed"
+     if s.startswith("OWN_"):
+         return "grid_shape"
