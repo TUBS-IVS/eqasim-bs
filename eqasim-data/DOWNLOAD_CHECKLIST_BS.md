@@ -22,13 +22,14 @@ entry and the README "Data setup" (the duty table of
 
 ## Preprocessing of the large raw inputs
 
-ALKIS buildings, ATKIS landuse and the OSM Niedersachsen extract are processed once
-into GeoParquet; the synpp stages read only the preprocessed files. Entries C1 to C3
+ALKIS buildings, ATKIS landuse, the OSM Niedersachsen extract and the LoD2 building
+heights are processed once into Parquet; the synpp stages read only the preprocessed files. Entries C1 to C4
 of the verifier name the raw input and the output of each. The scripts and their
 current arguments:
 
 - `scripts/preprocess_alkis_landuse.py` (ALKIS buildings and ATKIS landuse)
 - `scripts/preprocess_osm_pois.py` (OSM POIs)
+- `scripts/preprocess_lod2_heights.py` (LoD2 building heights; needs the ALKIS output and downloads its tiles itself)
 
 Run `python scripts/<script> --help`; the arguments are not repeated here.
 

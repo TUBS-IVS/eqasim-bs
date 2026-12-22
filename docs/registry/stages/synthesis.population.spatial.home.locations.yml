@@ -2,8 +2,11 @@ stage: synthesis.population.spatial.home.locations
 title: Home placement
 layer: home
 description: 'Home placement seam: popsim workflows resolve to braunschweig.synthesis.locations.home_cell
-  (cell-accurate ALKIS placement, ADR-0007/0008); the IPF path keeps the commune-level weighted
-  draw.'
+  (cell-accurate ALKIS placement, ADR-0007/0008). Typed matching can recover
+  a missing MFH before assigning dwelling slots (ADR-0275). The full typed correction uses
+  municipal boundaries, ALKIS and building potentials to refine residual cells
+  (ADR-0278). Its final pass bounds each 1 km error by the error before any
+  correction. The IPF path keeps the commune-level weighted draw.'
 lineage:
   type: overridden
   upstream: synthesis.population.spatial.home.locations
@@ -12,6 +15,8 @@ lineage:
 code:
 - synthesis/population/spatial/home/locations.py
 - braunschweig/synthesis/locations/home_cell.py
+- braunschweig/synthesis/locations/building_typing.py
+- braunschweig/synthesis/locations/home_residuals.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -28,3 +33,10 @@ decisions:
 - ADR-0122
 - ADR-0007
 - ADR-0008
+- ADR-0278
+- ADR-0275
+notes: >-
+  The typed stage always writes home_cell_report.json in its stage directory, also without
+  MFH recovery. Its top-level counts and weights describe matching before residual moves. The
+  key residuals describes the moves after them (households, persons, distances, sites, errors
+  before and after) or lists every reason why the correction was skipped.

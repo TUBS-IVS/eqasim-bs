@@ -50,3 +50,12 @@
   byte-identical to earlier runs. On the legacy path (`complete_members=False`) the persons are
   still resolved separately for seed and donor table (open).
   Regression test: `tests/test_popsim_household_counts_resolved_once.py`.
+
+## Correction on 2026-12-22
+
+The recorded MiD run used the global pool for the affected draws. Converting
+completed person IDs and household IDs to text gave zero region matches out
+of 485,709 persons. The [seed replay](../runs/mid-lod2-balance-2026-12-21.yml)
+matched all of them after the correction. The donor-region join now stops
+before imputation if more than 1% of persons lack a region. This guard is
+an assumption. The replay does not measure a new population synthesis.

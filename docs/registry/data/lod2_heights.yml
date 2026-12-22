@@ -10,17 +10,17 @@ roles:
 used_by:
 - braunschweig.data.buildings
 acquisition:
-  method: manual_download
+  method: auto_script
   source: https://opengeodata.lgln.niedersachsen.de (LoD2 tiles)
   script: scripts/preprocess_lod2_heights.py
 storage:
-  expected_path: eqasim-data/data/braunschweig/ (preprocessed into the buildings parquet)
+  expected_path: eqasim-data/data/braunschweig/preprocessed/lod2_heights.parquet
   committed: false
   local_only: true
 verification:
-  verifier_entry: null
+  verifier_entry: C4
 requirements:
-  synthesis: optional
+  synthesis: required
   matsim: not_needed
   production: required
 licensing:
@@ -28,4 +28,6 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: null
-notes: Volume-weighted dwelling capacity + MFH typing (ADR-0009).
+notes: >-
+  Volume-weighted dwelling capacity and MFH typing (ADR-0009).
+  Requires the OI column in alkis_buildings.parquet to join building heights.

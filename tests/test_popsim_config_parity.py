@@ -26,10 +26,13 @@ from pathlib import Path
 import pytest
 import yaml
 
+from braunschweig.synthesis.locations import dwelling_slots, home_cell
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 BASE_CONFIG = REPO_ROOT / "configs" / "base_bs.yml"
 MID_CONFIG = REPO_ROOT / "configs" / "fixtures" / "config_popsim_mid_braunschweig.yml"
+MID_MINI_CONFIG = REPO_ROOT / "configs" / "fixtures" / "config_smoke_popsim_mid_mini.yml"
 OPEN_CONFIG = REPO_ROOT / "configs" / "fixtures" / "config_popsim_open_braunschweig.yml"
 
 #: The zone-parking flag; pinned by the parity tests, so the block comparison below leaves it out.
@@ -89,6 +92,26 @@ def test_popsim_configs_carry_the_parking_block_of_the_base(path):
     fixture = _cfg(path)
     assert {key: fixture.get(key) for key in parameter_keys} == {
         key: base[key] for key in parameter_keys}
+
+
+@pytest.mark.parametrize("path", [MID_CONFIG, MID_MINI_CONFIG, OPEN_CONFIG], ids=lambda p: p.name)
+def test_popsim_configs_without_potentials_need_no_building_inventory(path):
+    """These fixtures run without the local-only building potentials, which the home stages'
+    default-on MFH recovery (ADR-0275) would otherwise request."""
+    values, stages = _cfg(path), []
+
+    class Context:
+        def config(self, key, default=None):
+            return values.setdefault(key, default)
+
+        def stage(self, name, **_kwargs):
+            stages.append(name)
+
+    assert values["secondary_building_potentials"] is False
+    home_cell.configure(Context())
+    dwelling_slots.configure(Context())
+    assert "braunschweig.data.buildings" in stages
+    assert "braunschweig.data.building_potentials" not in stages
 
 
 def test_popsim_mid_day_absence_disabled():

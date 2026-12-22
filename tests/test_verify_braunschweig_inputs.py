@@ -18,6 +18,7 @@ only assert the mock.
 import importlib.util
 import os
 
+import pandas as pd
 import pytest
 
 _SCRIPT_PATH = os.path.join(
@@ -162,3 +163,41 @@ def test_the_building_release_entry_needs_the_release_files_beside_the_geopackag
         assert result["status"] == "OK"
     else:
         assert result["status"] == "MISSING" and result["detail"] == "missing beside the file: " + missing
+
+
+def test_building_heights_need_the_file_and_the_footprint_key(tmp_path):
+    """C1 and C4 pass only when the LoD2 heights can be joined. The full runs of December 2026 had neither the heights
+    file nor the OI key in the ALKIS parquet, and the preflight reported every input as present."""
+    verify = _load_script()
+    entries = {inp.name.split()[0]: inp for inp in verify.INPUTS}
+    footprints, heights = entries["C1"], entries["C4"]
+    assert not heights.optional and not heights.matsim_only
+    assert verify.check(heights, str(tmp_path))["status"] == "MISSING"
+
+    def write(entry, frame):
+        path = tmp_path / entry.rel_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        frame.to_parquet(path)
+        return verify.check(entry, str(tmp_path))
+
+    old = pd.DataFrame({"AGS": ["03101000"], "GFK": ["31001_1010"], "area_m2": [80.0], "activity": ["residential"],
+                        "geometry": [b""]})
+    without_key = write(footprints, old)
+    assert without_key["status"] == "MISSING" and "OI" in without_key["detail"]
+    assert write(footprints, old.assign(OI="DENIALa"))["status"] == "OK"
+    rows = pd.DataFrame({"OI": ["DENIALa"], "height_m": [9.5]})
+    # The preprocessing writes a file with the right columns and no row when every tile download fails.
+    empty = write(heights, rows.iloc[:0])
+    assert empty["status"] == "MISSING" and "no rows" in empty["detail"]
+    assert write(heights, rows)["status"] == "OK"
+
+
+def test_an_unreadable_parquet_is_missing_with_a_reason(tmp_path):
+    """A truncated copy fails the preflight and not the stage hours later."""
+    verify = _load_script()
+    entry = next(inp for inp in verify.INPUTS if inp.name.split()[0] == "C4")
+    path = tmp_path / entry.rel_path
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"PAR1 truncated")
+    result = verify.check(entry, str(tmp_path))
+    assert result["status"] == "MISSING" and "unreadable" in result["detail"]

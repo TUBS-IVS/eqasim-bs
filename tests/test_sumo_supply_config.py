@@ -56,6 +56,12 @@ def _context(path, options):
     return _StageContext(declaration.required_config, path)
 
 
+def _reports_version(monkeypatch, text):
+    """Let the fixture executable answer ``--version`` like netconvert does."""
+    monkeypatch.setattr(osm.sumo_config.subprocess, "run",
+                        lambda cmd, **_: SimpleNamespace(returncode=0, stdout=text, stderr=""))
+
+
 def _jar(path, *classes):
     with ZipFile(path, "w") as archive:
         for class_name in classes:
@@ -64,7 +70,8 @@ def _jar(path, *classes):
 
 
 @pytest.fixture
-def sumo_options(tmp_path):
+def sumo_options(tmp_path, monkeypatch):
+    _reports_version(monkeypatch, "Eclipse SUMO netconvert 1.25.0\n")
     source = tmp_path / _OSM_DIRECTED_CONVERTER
     source.parent.mkdir(parents=True)
     source.write_text("// directed converter fixture", encoding="utf-8")
@@ -120,6 +127,30 @@ def test_invalid_sumo_config_fails_before_network_build(tmp_path, sumo_options, 
     with pytest.raises(ValueError, match=error):
         context = _context(tmp_path, {**sumo_options, **overrides})
         osm.validate(context)
+
+
+@pytest.mark.parametrize("reported, minimum, error", [
+    # First lines as printed by the two installations of the 100 % runs.
+    ("Eclipse SUMO netconvert Version 1.24.0\n Build features: Linux-6.8.0", None, r"1\.24\.0.*1\.25\.0"),
+    ("Eclipse SUMO netconvert 1.25.0\n Build features: Linux-6.8.0", None, None),
+    ("Eclipse SUMO netconvert 1.100.0\n", None, None),   # compared as numbers, not as text
+    ("Eclipse SUMO netconvert Version 1.24.0\n", "1.24.0", None),
+    ("not a version line\n", None, "version"),
+    ("Eclipse SUMO netconvert 1.25.0\n", 1.25, "sumo_minimum_version"),
+])
+def test_old_netconvert_is_refused_before_the_run_starts(tmp_path, sumo_options, monkeypatch, reported, minimum, error):
+    """netconvert 1.24.0 crashed on the cordon OSM on 2026-12-15 and again four hours into the full run of 2026-12-19.
+    synpp calls ``validate`` before the first stage runs, so the refusal costs seconds."""
+    monkeypatch.setitem(sys.modules, _SUMO_MODULE, SimpleNamespace(source_token=lambda: {}))
+    _reports_version(monkeypatch, reported)
+    if minimum is not None:
+        sumo_options["sumo_minimum_version"] = minimum
+    context = _context(tmp_path, sumo_options)
+    if error is None:
+        assert osm.validate(context)
+    else:
+        with pytest.raises(ValueError, match=error):
+            osm.validate(context)
 
 
 def test_cli_without_converter_library_is_not_a_usable_classpath(tmp_path, sumo_options, monkeypatch):

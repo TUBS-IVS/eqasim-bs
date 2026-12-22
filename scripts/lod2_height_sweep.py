@@ -71,7 +71,8 @@ def main():
         typed_pts, rep = assign_homes_typed(hh, buildings, cells, random_seed=SEED)
         typed = typed_pts.merge(hh[["household_id", "building_type_3class", "household_size"]],
                                 on="household_id", how="left")
-        bbt = V.derive_buildings_btype(buildings, cells, SEED)
+        # The matcher above runs without MFH recovery, so the derived types must too.
+        bbt = V.derive_buildings_btype(buildings, cells, SEED, mfh_candidates=())
         rpt = V.home_match_report(typed, bbt, cells, n_overcapacity=rep.n_overcapacity,
                                   n_zero_building_cells=rep.n_zero_building_cells)
         print(f"{thr:>10} {rpt['type_match_share']*100:>10.2f}% {rpt['overflow_rate']*100:>10.2f}% "
