@@ -87,8 +87,10 @@ status:
     arm with one perturbed count per cell, and the error of the arm's own age targets, which is an upper bound.
     Destatis states that means are computed from the slightly changed counts, not how this is done for the mean
     age of a grid cell (ASSUMPTION; destatis.de, "Sicherstellung der statistischen Geheimhaltung im Zensus
-    2022", read on 2026-12-22). A comparison with the register of the city for its 74 statistical districts is
-    open: neither the tables nor the district boundaries are in the project.
+    2022", read on 2026-12-22). A comparison with the register of the city
+    for its 74 statistical districts is left out: the arms differ mainly in how households and targets are spread
+    inside a 1 km square, and a district covers about 2.6 square km on average, so the arms would hardly differ
+    there (reasoning, not measured). It remains a useful check of the population as a whole.
     Only (1) uses a value the model is not steered towards directly (ADR-0282, "What the judgement can show");
     (2) is a consistency check. The bounds are the owner's choice of 2026-12-22 (ASSUMPTION), not references.
     Switching a default stays a decision of the owner.
