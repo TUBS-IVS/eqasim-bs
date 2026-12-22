@@ -127,8 +127,8 @@ plan-structure keys `exclude_rbw_legs`, `drop_leading_arrive_home_leg`,
 | `braunschweig/synthesis/commute_day/{home_office_donors_stage,donor_pool}.py` | `configure`, `execute`, `build_home_office_donor_pool`, `donor_trips` |
 | `braunschweig/analysis/population_validation/trip_coherence.py`, `run_population_validation.py`, `scripts/measure_trip_coherence.py` | the escort/W1 references, declared per report run rather than inferred |
 
-The two repairs of the trip table itself, `return_legs_to_previous_origin` and
-`drop_inserted_home_copies` (ADR-0279), come before every flag above: a stage that reads the MiD
+The repairs of the trip table itself (`config_keys.MID_LEG_REPAIR_SWITCHES`, ADR-0279) come before
+every flag above: a stage that reads the MiD
 trip table declares them with `config_keys.configure_mid_leg_repairs` and passes
 `config_keys.mid_leg_repair_options` to the loader.
 

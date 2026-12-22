@@ -1,7 +1,7 @@
 feature: mid_leg_repairs
-title: 'MiD return legs lead to the previous origin; inserted return-home copies are dropped (#375)'
+title: 'MiD legs that invent home-to-home trips are repaired when the trip table is loaded (#375)'
 area: behavior
-description: 'Two repairs of the MiD Wege table, applied where it is loaded (mid.donor.load_mid_wege), so every stage
+description: 'Five repairs of the MiD Wege table, applied where it is loaded (mid.donor.load_mid_wege), so every stage
   reads the same diary. Rules, reasons and limits: ADR-0279.'
 stages:
 - synthesis.population.trips
@@ -19,13 +19,16 @@ lifecycle: active
 production:
   enabled: true
   flags:
+  - braunschweig.population.popsim.infer_day_start_away
   - braunschweig.population.popsim.return_legs_to_previous_origin
   - braunschweig.population.popsim.drop_inserted_home_copies
+  - braunschweig.population.popsim.merge_home_stages
+  - braunschweig.population.popsim.insert_missing_outbound_legs
 introduced:
   issue: '#375'
   pr: null
   adr: ADR-0279
-detail_doc: docs/decisions/ADR-0279-mid-return-legs-lead-to-the-previous-origin-and-inserted-home-copies-are-dropped.md
+detail_doc: docs/decisions/ADR-0279-mid-home-to-home-legs-are-repaired-when-the-trip-table-is-loaded.md
 code_paths:
 - braunschweig/popsim/mid/leg_repairs.py
 - braunschweig/popsim/mid/donor.py
@@ -39,15 +42,16 @@ evidence:
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_mid_leg_repairs.py::test_switches_off_leave_the_delivery_untouched
-    note: With both switches off the loader returns the delivery as read and the diary facts keep their columns.
+    note: With all switches off the loader returns the delivery as read and the diary facts keep their columns.
   fallback_rate:
     instrumented: true
     log_marker: '[popsim.mid] return legs (W_ZWECK 9):'
     note: Primary = the return leg gets a recorded origin; fallback = the day started elsewhere, the leg stays home.
-      Warns above leg_repairs.UNKNOWN_ORIGIN_WARN_SHARE. Dropped copies are logged too; none found warns.
+      Warns above leg_repairs.UNKNOWN_ORIGIN_WARN_SHARE. Every other rule logs its counts too, the last one also
+      the missing ways out it could not insert.
   reference:
     kind: none
-    note: No observed share of home-to-home trips is committed. The rule is checked inside the survey (run manifest).
+    note: No observed share of home-to-home trips is committed. The rules are checked inside the survey (run manifest).
 validation:
   state: unvalidated
   runs:
@@ -58,7 +62,7 @@ assessment:
   status: pending
   by: null
   date: null
-  pending_reason: The owner has not assessed the repairs; a production-state run with both switches on is missing.
+  pending_reason: The owner has not assessed the repairs; a production-state run with the switches on is missing.
   source: ADR-0279
-notes: Both keys are MiD-only (config_keys.ENTD_REJECTED_KEYS); a stage that loads the MiD trip table must use
+notes: The switches are MiD-only (config_keys.ENTD_REJECTED_KEYS); a stage that loads the MiD trip table must use
   config_keys.configure_mid_leg_repairs and mid_leg_repair_options, which tests/test_mid_leg_repairs.py enforces.
