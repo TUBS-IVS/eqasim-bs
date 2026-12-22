@@ -25,7 +25,7 @@ for anything better: it shows an SVG as a locked image (no scripts, fonts, linke
    has a phone layout, and a complete still for visitors who switch motion off.
 4. **The text cannot drift away from the pictures.** `facts.json` records the numbers shown, and
    `tests/test_readme_showcase.py` compares the sentences of the README with it.
-5. **A changed production graph only warns.** Documentation check D7 reports that the two pictures drawn from the registry are
+5. **A changed production graph only warns.** Documentation check D8 reports that the two pictures drawn from the registry are
    out of date. It never fails a branch.
 6. **The reference part stays.** The setup and configuration tables remain in the README, word for word, inside collapsible
    sections.

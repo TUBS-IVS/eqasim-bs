@@ -33,7 +33,7 @@ Buses, trams and trains are missing in the film, because the link events of the 
 
 ## Draw the pictures again
 
-**When the production graph changed** (check `D7-readme-pictures` of `python -m braunschweig.documentation check` warns; no run
+**When the production graph changed** (check `D8-readme-pictures` of `python -m braunschweig.documentation check` warns; no run
 needed, a few seconds):
 
 ```bash

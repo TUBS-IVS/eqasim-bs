@@ -813,13 +813,13 @@ README_FACTS = os.path.join("docs", "assets", "readme", "facts.json")
 
 
 def check_readme_pictures(context: CheckContext) -> List[Finding]:
-    """D7 -- the README pictures of the production graph show today's stages.
+    """D8 -- the README pictures of the production graph show today's stages.
 
     Only a WARN: a branch that changes the graph need not redraw them, because two such
     branches would conflict in the drawn files (the reason behind ADR-0168).
     """
     if not context.exists(README_FACTS):
-        return [Finding(README_FACTS, "D7-readme-pictures", FAIL,
+        return [Finding(README_FACTS, "D8-readme-pictures", FAIL,
                         "missing -- the README pictures have no record of their numbers")]
     drawn = json.loads(context.read_repo_text(README_FACTS))["registry"]
     graph = context.snapshots["production"]
@@ -830,11 +830,11 @@ def check_readme_pictures(context: CheckContext) -> List[Finding]:
     shown = (drawn["pipeline"]["stages"], drawn["pipeline"]["links"],
              drawn["origins"]["lineage"])
     if shown != now:
-        return [Finding(README_FACTS, "D7-readme-pictures", WARN,
+        return [Finding(README_FACTS, "D8-readme-pictures", WARN,
                         f"the README pictures show (stages, links, origins) {shown}, the "
                         f"production graph has {now} -- redraw them with 'python -m "
                         "braunschweig.analysis.readme_showcase registry'")]
-    return [Finding(README_FACTS, "D7-readme-pictures", OK,
+    return [Finding(README_FACTS, "D8-readme-pictures", OK,
                     "the README pictures show the current production graph")]
 
 

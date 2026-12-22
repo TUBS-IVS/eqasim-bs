@@ -158,10 +158,10 @@ Shown are the longest steps of [the run behind the pictures](docs/runs/prod100_c
 the 100 % settings.
 
 1. **Install** the environment and the Java fork: [requirements](#requirements), [installation](#installation).
-2. **Get the data.** Most inputs are open; the production model also needs the restricted travel survey MiD 2023.
-   [Data setup](#data-setup) lists every file, and `python scripts/verify_braunschweig_inputs.py --matsim` tells you what is
-   still missing.
-3. **Start small** with a 1 % sample on open data:
+2. **Get the data.** Most inputs are open. The production model also needs the restricted travel survey MiD 2023, and building
+   and parking data that you can request from TUBS-IVS. [Data setup](#data-setup) lists every file, and
+   `python scripts/verify_braunschweig_inputs.py --matsim` tells you what is still missing.
+3. **Start small** with a 1 % sample. Put the paths of your own tools (Java, Maven, osmosis) into the file first:
    `python scripts/run_synpp.py configs/fixtures/config_local_braunschweig.yml`
 4. **Run the whole region** with the command in the picture. [Running the model](#running-the-model) explains scales and
    settings.
@@ -437,9 +437,10 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 
 </details>
 
-Without the restricted MiD B1 package the `popsim_open` and `simple_ipf_open`
-workflows still run end-to-end on open data; the committed MiD/SrV aggregate
-tables keep all reference comparisons working.
+Without the restricted MiD B1 package, use the `popsim_open` or `simple_ipf_open`
+workflow and set `fleet_model_enabled: false`: the vehicle fleet model reads tables
+that are built from MiD B1. The committed MiD/SrV aggregate tables keep all
+reference comparisons working.
 
 ### Derived / preprocessed inputs (generated locally)
 
@@ -809,7 +810,7 @@ for the mechanism, the two call sites and why the older `dep_hour_share_*` rows 
 
 </details>
 
-**Local open-data smokes** (no restricted MiD data needed):
+**Local smokes** with a population from open data (without MiD B1, also set `fleet_model_enabled: false`):
 
 ```powershell
 python scripts/run_synpp.py configs/fixtures/config_local_braunschweig.yml     # 1 % IPF
