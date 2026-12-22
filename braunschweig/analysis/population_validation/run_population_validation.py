@@ -52,12 +52,12 @@ STUDENT_TARGETS_FILE = "student_kreis_targets.csv"
 #: synpp cache directory of the popsim stage (``<stage module>__<hash>.cache``; the module is
 #: ``braunschweig.popsim.stage``, pinned by the same test).
 POPSIM_STAGE_CACHE_GLOB = "braunschweig.popsim.stage__*.cache"
-#: The student entries that replace ``education_18plus`` (as in
-#: ``popsim.input_consistency.kreis_pairs``); only their presence removes its universe-fit rows.
 #: The persons columns the student fit reads (:func:`_student_participation_fit_report`); ``has_pt_subscription`` only
 #: when the ticket entry is measured and the column exists. ``P_TAET`` comes from the population check table, so
 #: tests/test_control_coverage.py checks that every one of them reaches the validator from a run output.
 STUDENT_FIT_PERSON_COLUMNS = ("person_id", "household_id", "age", "P_TAET", "has_pt_subscription")
+#: The student entries that replace ``education_18plus`` (as in
+#: ``popsim.input_consistency.kreis_pairs``); only their presence removes its universe-fit rows.
 _STUDENT_EDUCATION_ENTRIES = frozenset({kac.STUDENT_EDUCATION_18_29, kac.STUDENT_EDUCATION_30PLUS})
 
 
