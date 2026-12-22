@@ -249,7 +249,9 @@ notes: >-
   settings that left the synthetic population unchanged in the evidence runs (three batches on one
   machine: run manifest popsim-run-performance-2026-11-18); the stage refuses them against a fork
   older than 0.10.0+bs.2 and reports the rate of balancer calls the fast kernels answered
-  (braunschweig.popsim.stage.fast_path_rate). Both are on in production; with them the config sets
+  (braunschweig.popsim.stage.fast_path_rate). The stage also reports how many parent zones the
+  sub-balancing left unconverged (braunschweig.popsim.stage.balancing_convergence, note
+  popsim-fallback-rates.md). Both options are on in production; with them the config sets
   .worker_memory_gb and the 100 % overlay a higher num_workers ceiling (values and their reasoning:
   configs/base_bs.yml and configs/overlays/test_100pct.yml).
   SEED RESOLUTION AND HOUSEHOLD-BASED BUILDING-TYPE TARGETS: rules and keys are in ADR-0198
