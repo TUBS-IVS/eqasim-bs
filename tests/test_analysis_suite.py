@@ -451,3 +451,24 @@ def test_suite_adds_no_control_entry_without_a_gap(tmp_path, monkeypatch, report
     summary = _run_both_validations(tmp_path, monkeypatch, report, report)
     names = [e["analysis"] for e in summary["failed"] + summary["skipped"]]
     assert not [n for n in names if n.endswith(".controls")]
+
+
+@pytest.mark.parametrize("coverage", [
+    {"measured": 11, "expected": 11, "share": 1.0, "not_measured": [],
+     "empty_values": [{"control": "employed", "persons": 1, "share": 0.2}]},
+    {**_PARTIAL_COVERAGE, "empty_values": [{"control": "employed", "persons": 1, "share": 0.2}]},
+])
+def test_suite_names_controls_measured_with_empty_values(tmp_path, monkeypatch, coverage):
+    report = {"control_coverage": coverage}
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    failed = {f["analysis"]: f["error"] for f in summary["failed"]}
+    skipped = {s["analysis"]: s["reason"] for s in summary["skipped"]}
+    for text in (failed["popsim_validation.controls"], skipped["population_validation.controls"]):
+        assert "employed" in text and "1 persons, 20.0 %" in text
+
+
+def test_suite_adds_no_control_entry_for_an_empty_list_of_empty_values(tmp_path, monkeypatch):
+    report = {"control_coverage": {**_FULL_COVERAGE, "empty_values": []}}
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    names = [e["analysis"] for e in summary["failed"] + summary["skipped"]]
+    assert not [n for n in names if n.endswith(".controls")]

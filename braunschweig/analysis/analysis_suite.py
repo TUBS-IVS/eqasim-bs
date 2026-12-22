@@ -270,18 +270,25 @@ def _run(summary, name, enabled, ready, reason_if_not_ready, fn):
         summary["failed"].append({"analysis": name, "error": str(exc)})
 
 
-def _unmeasured_controls_text(report):
-    """Text naming the controls a validation report could not measure, or None.
+def _control_gap_text(report):
+    """Text naming the controls a validation report could not measure or measured with empty values, or None.
 
-    Reads report["control_coverage"] (ADR-0283). A runner that returns None, or a report
-    without the key, yields None: the suite never aborts for a coverage gap.
+    Reads report["control_coverage"] (ADR-0283): ``not_measured``, and ``empty_values`` (a control with rows that
+    still has persons with an empty value in a column it reads). A runner that returns None, or a report without
+    the key or without ``empty_values``, yields None for the part it lacks: the suite never aborts for a coverage gap.
     """
     coverage = report.get("control_coverage") if isinstance(report, dict) else None
-    missing = (coverage or {}).get("not_measured") or []
-    if not missing:
-        return None
-    details = ", ".join(f"{m['control']} ({m['reason']})" for m in missing)
-    return f"{len(missing)} of {coverage['expected']} controls not measured: {details}"
+    coverage = coverage or {}
+    parts = []
+    missing = coverage.get("not_measured") or []
+    if missing:
+        details = ", ".join(f"{m['control']} ({m['reason']})" for m in missing)
+        parts.append(f"{len(missing)} of {coverage['expected']} controls not measured: {details}")
+    empty = coverage.get("empty_values") or []
+    if empty:
+        details = ", ".join(f"{e['control']} ({e['persons']} persons, {100 * e['share']:.1f} %)" for e in empty)
+        parts.append(f"controls measured with empty values: {details}")
+    return "; ".join(parts) or None
 
 
 def execute(context):
@@ -365,7 +372,8 @@ def execute(context):
                 and not report.get("student_participation_fit")):
             kept = report.get("education_18plus_kept_without_steering") or 0
             error = ("the student targets were given but the fit has no rows; see the population_validation "
-                     "log (it needs the realised trips and P_TAET on the persons table)")
+                     "log (it needs the realised trips, and P_TAET from the population check table beside the "
+                     "persons file)")
             if kept:
                 error += (f"; {kept} education_18plus row(s) stay in participation_universe_fit.csv "
                           "although that control did not steer the run (report.json: "
@@ -373,7 +381,7 @@ def execute(context):
             LOGGER.error("[analysis_suite] population_validation.student_fit: FAILED: %s", error)
             summary["failed"].append({"analysis": "population_validation.student_fit", "error": error})
         # The general validation has source-dependent gaps, so an unmeasured control is a named skip.
-        gap = _unmeasured_controls_text(report)
+        gap = _control_gap_text(report)
         if gap:
             LOGGER.warning("[analysis_suite] population_validation.controls: %s", gap)
             summary["skipped"].append({"analysis": "population_validation.controls", "reason": gap})
@@ -415,7 +423,7 @@ def execute(context):
                     else "--no-tenure-owner-limited-to-dwellings")
         report = R.run(R._parse_args(argv))
         # PopulationSim runs are expected to measure every control of the registry: a gap is a failure.
-        gap = _unmeasured_controls_text(report)
+        gap = _control_gap_text(report)
         if gap:
             LOGGER.error("[analysis_suite] popsim_validation.controls: %s", gap)
             summary["failed"].append({"analysis": "popsim_validation.controls", "error": gap})

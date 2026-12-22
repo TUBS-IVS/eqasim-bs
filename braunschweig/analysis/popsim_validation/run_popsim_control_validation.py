@@ -186,7 +186,7 @@ def run(ns) -> dict:
     quality = QA.assess(long)
     fam = QA.family_scores(quality)
     coverage = CV.control_coverage(registry, long, frames.persons)
-    coverage_json = CV.coverage_report(coverage)
+    coverage_json = CV.coverage_report(coverage, len(frames.persons))
     CV.log_coverage(coverage_json, "popsim_validation")
 
     coverage.to_csv(out / "control_coverage.csv", index=False)
@@ -227,7 +227,7 @@ def run(ns) -> dict:
         f"- building_type target basis: {basis}",
         f"- tenure target: owner households limited to dwellings: {tenure_limited}",
         f"- Persons: {report['n_persons']:,} | Households: {report['n_households']:,}", "",
-        *CV.coverage_markdown(coverage),
+        *CV.coverage_markdown(coverage, len(frames.persons)),
         "## Headline quality by family", "",
         fam.to_string(index=False) if not fam.empty else "_no targets_", "",
         "## Interpretation", "",

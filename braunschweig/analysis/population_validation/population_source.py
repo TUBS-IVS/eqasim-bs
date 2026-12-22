@@ -135,10 +135,12 @@ def _join_check_table(frames: PopulationFrames) -> pd.DataFrame:
     persons = frames.persons
     path = _check.check_table_path(frames.source_path, frames.prefix)
     if not path.exists():
+        origin = ("a synthesis cache (the output stage writes the table into the run output folder, never into "
+                  "the cache)" if frames.source_kind == "sim_cache"
+                  else "an archive written before the check table existed, or %s=false" % _check.KEY_ENABLED)
         LOGGER.warning(
-            "%s is missing from %s (an archive written before the check table existed, or "
-            "%s=false): the check columns %s are not available and the controls that need them cannot be "
-            "measured.", path.name, frames.source_path, _check.KEY_ENABLED, list(_check.CHECK_ATTRIBUTE_COLUMNS))
+            "%s is missing from %s (%s): the check columns %s are not available and the controls that need them "
+            "cannot be measured.", path.name, frames.source_path, origin, list(_check.CHECK_ATTRIBUTE_COLUMNS))
         return persons
     table = pd.read_parquet(path)
     _require_table_of_these_persons(table, persons, path)

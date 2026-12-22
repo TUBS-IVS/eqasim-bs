@@ -22,15 +22,16 @@ sys.path.insert(0, str(REPO))
 from braunschweig.analysis.population_validation import control_validation as CV  # noqa: E402
 from braunschweig.analysis.population_validation.controls import Control  # noqa: E402
 from braunschweig.analysis.population_validation.population_source import PopulationFrames  # noqa: E402
+from braunschweig.analysis.population_validation.run_population_validation import (  # noqa: E402
+    STUDENT_FIT_PERSON_COLUMNS)
 from braunschweig.analysis.popsim_validation import controls as C  # noqa: E402
 from braunschweig.analysis.popsim_validation import run_popsim_control_validation as RV  # noqa: E402
 from braunschweig.popsim.control_spec import FAMILY_CONTROLS_MINOR_CHILD_1KM, FAMILY_CONTROLS_MODES  # noqa: E402
 from braunschweig.population import check_attributes as check  # noqa: E402
-from synthesis.output import PERSON_OPTIONAL_OUTPUT_COLUMNS, select_person_output_columns  # noqa: E402
+from synthesis.output import (  # noqa: E402
+    PERSON_OPTIONAL_OUTPUT_COLUMNS, select_household_output_columns, select_person_output_columns)
 
 ARS = "031010000000"
-#: The columns the student fit of the general validation reads from the persons.
-STUDENT_FIT_COLUMNS = ("P_TAET", "age", "has_pt_subscription")
 
 
 def _persons():
@@ -81,9 +82,12 @@ def test_every_popsim_control_is_measurable_from_the_run_output(family_controls)
     assert all(control.required_person_columns for control in registry), (
         "a control without declared person columns would never be reported as 'missing column(s)'")
     needed = {column for control in registry for column in control.required_person_columns}
-    needed |= set(STUDENT_FIT_COLUMNS)
+    needed |= set(STUDENT_FIT_PERSON_COLUMNS)
+    # The household columns are read from households.csv, which the household writer builds from the frame that
+    # holds them: a column that select_household_output_columns drops is not reachable.
     reachable = (set(select_person_output_columns(PERSON_OPTIONAL_OUTPUT_COLUMNS, "is_urban_resident"))
-                 | set(check.CHECK_ATTRIBUTE_COLUMNS) | set(check.HOUSEHOLD_CHECK_COLUMNS))
+                 | set(check.CHECK_ATTRIBUTE_COLUMNS)
+                 | set(select_household_output_columns(check.HOUSEHOLD_CHECK_COLUMNS)))
     assert needed <= reachable, f"no run output carries {sorted(needed - reachable)}"
 
 
@@ -139,7 +143,8 @@ def test_run_reports_measured_share_and_reasons(tmp_path, monkeypatch):
     assert reasons["employed"] == "missing column(s): P_TAET, RegionalSchlussel_ARS"
     assert "Controls measured: 6 of 11 (54.5 %)" in (out / "summary.md").read_text(encoding="utf-8")
     table = pd.read_csv(out / "control_coverage.csv", keep_default_na=False)
-    assert len(table) == 11 and list(table.columns) == ["control", "family", "measured", "reason"]
+    assert len(table) == 11 and list(table.columns) == [
+        "control", "family", "measured", "reason", "persons_with_empty_values"]
 
     # With the check table beside the persons every control is measured.
     table_columns = {column: _persons()[column].to_numpy() for column in check.CHECK_ATTRIBUTE_COLUMNS}
@@ -147,6 +152,7 @@ def test_run_reports_measured_share_and_reasons(tmp_path, monkeypatch):
     report, out = _popsim_run(tmp_path / "with_table", monkeypatch, check_columns=table_columns)
     assert (report["control_coverage"]["measured"], report["control_coverage"]["expected"]) == (11, 11)
     assert report["control_coverage"]["not_measured"] == []
+    assert report["control_coverage"]["empty_values"] == []
     assert "Controls measured: 11 of 11 (100.0 %)" in (out / "summary.md").read_text(encoding="utf-8")
 
 
@@ -156,6 +162,28 @@ def test_all_empty_column_is_not_measured(tmp_path, monkeypatch):
     report, _ = _popsim_run(tmp_path, monkeypatch, check_columns=table_columns)
     reasons = {row["control"]: row["reason"] for row in report["control_coverage"]["not_measured"]}
     assert reasons == {"household_type": "no usable realised values"}
+
+
+@pytest.mark.parametrize("empty_rows, line", [
+    ([0], "- empty values: `employed` (1 of 5 persons, 20.0 %)"),
+    ([0, 1, 2, 3, 4], "- empty values: `employed` (5 of 5 persons, 100.0 %)"),
+])
+def test_empty_values_in_a_declared_column_are_reported_though_measured(tmp_path, monkeypatch, empty_rows, line):
+    # An empty P_TAET is classed as not employed, so `employed` still has rows: it counts as measured (the meaning
+    # of "measured" is unchanged), and the empty values are reported next to it.
+    table_columns = {column: _persons()[column].to_numpy() for column in check.CHECK_ATTRIBUTE_COLUMNS}
+    status = table_columns["P_TAET"].astype(float)
+    status[empty_rows] = np.nan
+    table_columns["P_TAET"] = status
+    report, out = _popsim_run(tmp_path, monkeypatch, check_columns=table_columns)
+    coverage = report["control_coverage"]
+    assert (coverage["measured"], coverage["expected"], coverage["not_measured"]) == (11, 11, [])
+    count = len(empty_rows)
+    assert coverage["empty_values"] == [{"control": "employed", "persons": count, "share": count / 5}]
+    assert line in (out / "summary.md").read_text(encoding="utf-8").splitlines()
+    table = pd.read_csv(out / "control_coverage.csv", keep_default_na=False).set_index("control")
+    assert table["persons_with_empty_values"].to_dict() == {
+        name: (count if name == "employed" else 0) for name in table.index}
 
 
 # --------------------------------------------------------------------------- the coverage functions
@@ -173,14 +201,15 @@ def test_nothing_measurable_still_reports_zero():
     # evaluate_all returns a frame without any column when nothing was measured.
     nothing = pd.DataFrame()
     coverage = CV.control_coverage(registry, nothing, persons.drop(columns="hh_type5"))
-    report = CV.coverage_report(coverage)
+    report = CV.coverage_report(coverage, len(persons))
     assert (report["measured"], report["expected"], report["share"]) == (0, 2, 0.0)
     assert [row["reason"] for row in report["not_measured"]] == [
-        "missing column(s): hh_type5", "no usable realised values"]
-    assert "Controls measured: 0 of 2 (0.0 %)" in "\n".join(CV.coverage_markdown(coverage))
+        "missing column(s): hh_type5", "no usable realised values (required columns not declared)"]
+    assert report["empty_values"] == []
+    assert "Controls measured: 0 of 2 (0.0 %)" in "\n".join(CV.coverage_markdown(coverage, len(persons)))
 
     # Descriptive controls (no target) are not expected: with only those, there is no share.
-    descriptive = CV.coverage_report(CV.control_coverage([_control("d", target=None)], nothing, persons))
+    descriptive = CV.coverage_report(CV.control_coverage([_control("d", target=None)], nothing, persons), len(persons))
     assert (descriptive["measured"], descriptive["expected"], descriptive["share"]) == (0, 0, None)
     assert descriptive["not_measured"] == []
-    assert CV.coverage_markdown(CV.control_coverage([], nothing, persons))
+    assert CV.coverage_markdown(CV.control_coverage([], nothing, persons), len(persons))

@@ -54,6 +54,10 @@ STUDENT_TARGETS_FILE = "student_kreis_targets.csv"
 POPSIM_STAGE_CACHE_GLOB = "braunschweig.popsim.stage__*.cache"
 #: The student entries that replace ``education_18plus`` (as in
 #: ``popsim.input_consistency.kreis_pairs``); only their presence removes its universe-fit rows.
+#: The persons columns the student fit reads (:func:`_student_participation_fit_report`); ``has_pt_subscription`` only
+#: when the ticket entry is measured and the column exists. ``P_TAET`` comes from the population check table, so
+#: tests/test_control_coverage.py checks that every one of them reaches the validator from a run output.
+STUDENT_FIT_PERSON_COLUMNS = ("person_id", "household_id", "age", "P_TAET", "has_pt_subscription")
 _STUDENT_EDUCATION_ENTRIES = frozenset({kac.STUDENT_EDUCATION_18_29, kac.STUDENT_EDUCATION_30PLUS})
 
 
@@ -320,8 +324,7 @@ def _student_participation_fit_report(persons: pd.DataFrame, geo: pd.DataFrame,
     CAVEAT: these targets steer the raking, so this is a FIT CHECK, not independent validation.
     Returns the columns of :func:`participation_fit.student_participation_fit`.
     """
-    columns = [c for c in ("person_id", "household_id", "age", "P_TAET", "has_pt_subscription")
-               if c != "has_pt_subscription" or c in persons.columns]
+    columns = [c for c in STUDENT_FIT_PERSON_COLUMNS if c != "has_pt_subscription" or c in persons.columns]
     missing = [c for c in columns if c not in persons.columns]
     if missing:
         raise KeyError(f"student participation fit: the persons table lacks column(s) {missing} "
@@ -370,7 +373,7 @@ def run(ns) -> dict:
     quality = QA.assess(long)
     fam = QA.family_scores(quality)
     coverage = CV.control_coverage(registry, long, frames.persons)
-    coverage_json = CV.coverage_report(coverage)
+    coverage_json = CV.coverage_report(coverage, len(frames.persons))
     CV.log_coverage(coverage_json, "population_validation")
 
     # Issue #96 regression guard: the written `employed` flag must be ~0 for
@@ -741,7 +744,7 @@ def run(ns) -> dict:
           f"- Git commit: `{report['git_commit']}`",
           f"- Persons: {report['n_persons']:,} | Households: {report['n_households']:,} "
           f"| Vehicles: {report['n_vehicles']:,}", "",
-          *CV.coverage_markdown(coverage),
+          *CV.coverage_markdown(coverage, len(frames.persons)),
           "## Headline quality by family", "",
           fam.to_string(index=False) if not fam.empty else "_no targets_", "",
           "## Interpretation", "", _interpretation_markdown(quality), ""]

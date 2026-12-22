@@ -7,6 +7,7 @@ later check, so most of what is tested here is the refusal of a table that does 
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 
 import geopandas as gpd
@@ -110,6 +111,13 @@ def test_older_archive_without_table_still_gets_the_household_columns(tmp_path, 
     assert not set(check.CHECK_ATTRIBUTE_COLUMNS) & set(joined.columns)
     # The warning names the missing file, so a report that lists controls as not measured can be traced to it.
     assert any("population_check_attributes" in record.getMessage() for record in _warnings(caplog))
+
+
+def test_missing_table_of_a_synthesis_cache_says_the_cache_never_has_one(tmp_path, caplog):
+    frames = dataclasses.replace(_frames(tmp_path), source_kind="sim_cache")
+    with caplog.at_level(logging.INFO):
+        ps.with_check_attributes(frames)
+    assert any("synthesis cache" in record.getMessage() for record in _warnings(caplog))
 
 
 def test_columns_already_on_persons_are_kept(tmp_path):

@@ -553,6 +553,21 @@ def check_table_run(tmp_path_factory):
     return directory, persons
 
 
+@pytest.fixture(scope="module")
+def check_table_run_with_tenure(tmp_path_factory):
+    """The same run with a household attribute ``housing_tenure`` on the enriched persons.
+
+    A separate fixture: a persons frame with ``housing_tenure`` makes the household writer add that column to
+    households.csv, which changes the frozen digest of ``bs_households.csv`` that the other fixture must keep.
+    """
+    directory = tmp_path_factory.mktemp("check_table_run_with_tenure")
+    persons = _writer_frames()[ENRICHED_STAGE].assign(
+        **_check_columns(), housing_tenure=["owner", "owner", "renter"])
+    OUTPUT.execute(_writer_context(directory, regular_enabled=False, check_enabled=True,
+                                   extra_stages={ENRICHED_STAGE: persons}))
+    return directory, persons
+
+
 def test_check_table_on_adds_only_its_file(check_table_run):
     # The table is the only new file; persons.csv (which has no column for the check attributes) and every other
     # file keep today's bytes (issue #771).
@@ -561,9 +576,9 @@ def test_check_table_on_adds_only_its_file(check_table_run):
     assert {name: digests[name] for name in _FROZEN_OUTPUT_SHA256} == _FROZEN_OUTPUT_SHA256
 
 
-def test_the_check_columns_of_a_written_run_join_back_to_the_persons_by_person_id(check_table_run):
+def test_the_check_columns_of_a_written_run_join_back_to_the_persons_by_person_id(check_table_run_with_tenure):
     # The whole path: the files the writer produced, read as population_source._read_dir reads them, then the join.
-    directory, enriched = check_table_run
+    directory, enriched = check_table_run_with_tenure
     frames = PS.PopulationFrames(
         pd.read_csv(directory / f"{_PREFIX}persons.csv", sep=";"),
         pd.read_csv(directory / f"{_PREFIX}households.csv", sep=";"), None, None, "run_output", str(directory), _PREFIX)
@@ -572,7 +587,7 @@ def test_the_check_columns_of_a_written_run_join_back_to_the_persons_by_person_i
 
     assert list(joined["person_id"]) == list(frames.persons["person_id"])
     source = enriched.set_index("person_id")
-    for column in (*CHECK_ATTRIBUTES.CHECK_ATTRIBUTE_COLUMNS, "household_size"):
+    for column in (*CHECK_ATTRIBUTES.CHECK_ATTRIBUTE_COLUMNS, *CHECK_ATTRIBUTES.HOUSEHOLD_CHECK_COLUMNS):
         assert list(joined[column]) == list(source.loc[joined["person_id"], column]), column
 
 
