@@ -31,7 +31,7 @@ The household total of the cell is not a column: a swap never changes the number
 `employed`, `tenure` and `building` are left out, with a warning, when the run has no such 100 m controls;
 `size` and `age` are required. A 100 m control that belongs to no group, a band present for one sex only,
 and a family-type control refuse the run (`check_controls`, called before the PopulationSim batches run).
-Missing target values count as 0 and the rate is logged (`household_swap.targets`). The targets are the plain
+Missing target values count as 0; the rate is logged (`household_swap.targets`) and reported (below). The targets are the plain
 cell columns of the stage; the swap does not read the CleanCensus
 file itself (the key `braunschweig.population.popsim.cells_100m_path` decides which file the stage loads).
 
@@ -57,7 +57,10 @@ separate) is unchanged, and the household ids of every (batch, square, Kreis) oc
 nothing the search tracked.
 
 The report (`swap_households`) has the keys `households`, `moved`, `groups`, `groups_with_a_single_cell`,
-`objective_before`, `objective_after` and the two `objective_*_by_group` dictionaries. It is written to
+`objective_before`, `objective_after`, the two `objective_*_by_group` dictionaries, and for the targets that
+count as 0 because the cell has no value `missing_target_values`, `target_values` (all of them, over the cells
+with households) and `missing_target_values_by_column` (only the controls above `FALLBACK_WARN_THRESHOLD` of
+`braunschweig/popsim/fallback_rates.py`). It is written to
 `census_filtered_report.json` under `household_swap` (only while the swap is on) and to the run info
 `popsim_household_swap`; the log line starts with `[household_swap]`.
 

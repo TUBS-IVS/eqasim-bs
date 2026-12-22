@@ -47,7 +47,8 @@ evidence:
     log_marker: 'household_swap.targets'
     note: |
       Missing target values count as 0; their rate is logged for all columns and for every column
-      that is mostly empty (braunschweig.popsim.fallback_rates). Controls the objective has no rule
+      above the warning threshold of braunschweig.popsim.fallback_rates, and the counts are in the
+      swap report (keys: detail note). Controls the objective has no rule
       for stop the run.
   reference:
     kind: none

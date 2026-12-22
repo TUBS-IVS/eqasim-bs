@@ -368,6 +368,29 @@ def test_report_counts_and_objective(region):
         assert sum(by_group.values()) == pytest.approx(report[f"objective_{moment}"])
 
 
+def test_report_counts_the_missing_target_values(region):
+    # 20 cells with households x 43 controls. A cell without households is no target of the swap.
+    cells = pd.concat([region["cells"], region["cells"].iloc[[0]].assign(
+        ZENSUS100m="CRS3035RES100mN3234900E4356900", M_AGE_20_29_agg=np.nan)], ignore_index=True)
+    _, report = swap_households(**{**region, "cells": cells}, random_seed=1, num_workers=1)
+    assert (report["missing_target_values"], report["target_values"]) == (0, 860)
+    assert report["missing_target_values_by_column"] == {}
+
+    zeros = cells.copy()
+    zeros.loc[3, "M_AGE_20_29_agg"] = 0.0                # 1 of 20 cells: not above the threshold of 5 %
+    zeros.loc[[2, 8, 15], "building_type_sonstiges"] = 0.0
+    gaps = zeros.copy()
+    gaps.loc[3, "M_AGE_20_29_agg"] = np.nan
+    gaps.loc[[2, 8, 15], "building_type_sonstiges"] = np.nan
+    out, report = swap_households(**{**region, "cells": gaps}, random_seed=1, num_workers=1)
+    assert json.loads(json.dumps(report)) == report
+    assert (report["missing_target_values"], report["target_values"]) == (4, 860)
+    assert report["missing_target_values_by_column"] == {"building_type_sonstiges": 3}
+    # Counting changes nothing: a missing target still acts as 0.
+    pd.testing.assert_frame_equal(
+        out, swap_households(**{**region, "cells": zeros}, random_seed=1, num_workers=1)[0])
+
+
 def test_result_does_not_depend_on_the_number_of_workers(region):
     # Slower than the other tests: a real pool, whose processes import the module on Windows.
     a, _ = swap_households(**region, random_seed=1, num_workers=1)

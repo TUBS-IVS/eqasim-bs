@@ -69,6 +69,7 @@ class Objective:
 
     ``contributions`` has one row per household and ``targets`` one row per cell; ``weights``,
     ``columns`` (names) and ``groups`` (keys of :data:`WEIGHTS`) have one entry per column.
+    ``target_gaps`` counts the missing target values that ``targets`` holds as 0 (:func:`_target_values`).
     """
 
     contributions: np.ndarray
@@ -76,6 +77,7 @@ class Objective:
     weights: np.ndarray
     columns: tuple[str, ...]
     groups: tuple[str, ...]
+    target_gaps: dict
 
 
 @dataclass(frozen=True)
@@ -199,7 +201,7 @@ def build_objective(controls_df, cells, seed_households, seed_persons, household
 
     ``cells`` holds the control columns under their names without geography suffix. The rows of
     ``contributions`` follow ``household_ids`` (seed ids, repeats allowed), those of ``targets``
-    follow ``cells``. A missing target value counts as 0 and the rate is logged.
+    follow ``cells``. A missing target value counts as 0; the rate is logged and counted in ``target_gaps``.
 
     Raises ``ValueError`` for a 100 m control that belongs to no group, a band with only one sex, no
     household size or age control, a target column missing in ``cells`` and a requested household that
@@ -221,13 +223,15 @@ def build_objective(controls_df, cells, seed_households, seed_persons, household
 
     rows = _seed_rows(seed_households[donor_col], household_ids)
     per_donor, _, _ = donor_control_matrix(controls, seed_households, seed_persons, donor_col=donor_col)
+    target_values, target_gaps = _target_values(cells, names)
     column_groups = tuple(group_of[column] for column in objective_columns)
     return Objective(
         contributions=(per_donor @ membership)[rows],
-        targets=_target_values(cells, names) @ membership,
+        targets=target_values @ membership,
         weights=np.array([WEIGHTS[group] for group in column_groups]),
         columns=tuple(objective_columns),
-        groups=column_groups)
+        groups=column_groups,
+        target_gaps=target_gaps)
 
 
 def _group_and_column(name):
@@ -292,7 +296,12 @@ def _seed_rows(donors, household_ids):
 
 
 def _target_values(cells, names):
-    """Return the target columns of the cells with missing values as 0, and log how many were missing."""
+    """Return the target columns of the cells with missing values as 0, and how many were missing.
+
+    The counts (also logged) have the keys of the swap report: ``missing_target_values``,
+    ``target_values`` (cells x controls) and ``missing_target_values_by_column``, which names only
+    the controls that miss more than ``FALLBACK_WARN_THRESHOLD`` of their values.
+    """
     absent = [name for name in names if name not in cells.columns]
     if absent:
         raise ValueError(f"target columns missing in the cells: {absent}")
@@ -300,12 +309,16 @@ def _target_values(cells, names):
     missing = np.isnan(values)
     log_fallback_rate(logger, "household_swap.targets", missing.sum(), missing.size,
                       what="missing target values counted as 0")
-    # A column that is mostly empty disappears in the rate over all columns.
+    # A column with many gaps disappears in the rate over all columns.
+    by_column = {}
     for name, count in zip(names, missing.sum(axis=0)):
         if count > FALLBACK_WARN_THRESHOLD * len(cells):
+            by_column[name] = int(count)
             log_fallback_rate(logger, f"household_swap.targets.{name}", count, len(cells),
                               what="missing target values counted as 0")
-    return np.where(missing, 0.0, values)
+    gaps = {"missing_target_values": int(missing.sum()), "target_values": int(missing.size),
+            "missing_target_values_by_column": by_column}
+    return np.where(missing, 0.0, values), gaps
 
 
 def check_controls(controls_df) -> None:
@@ -332,7 +345,8 @@ def swap_households(combined, cells, controls_df, seed_households, seed_persons,
 
     The report counts ``households``, ``moved`` (rows whose cell changed), ``groups`` (searched) and
     ``groups_with_a_single_cell`` (nothing to swap), and gives the objective before and after over
-    all cells with households, in total and per group of :data:`WEIGHTS`.
+    all cells with households, in total and per group of :data:`WEIGHTS`. It also counts the missing
+    target values of these cells, which act as 0 (keys: :func:`_target_values`).
 
     Raises ``ValueError`` or ``KeyError`` for unusable input and ``RuntimeError`` if the result fails
     the check of :func:`_check_swap`.
@@ -374,7 +388,8 @@ def swap_households(combined, cells, controls_df, seed_households, seed_persons,
         "households": len(combined), "moved": int((new_cell != cell).sum()),
         "groups": len(tasks), "groups_with_a_single_cell": len(groups) - len(tasks),
         "objective_before": sum(before.values()), "objective_after": sum(after.values()),
-        "objective_before_by_group": before, "objective_after_by_group": after}
+        "objective_before_by_group": before, "objective_after_by_group": after,
+        **objective.target_gaps}
     logger.info(
         "[household_swap] %d/%d households changed their 100 m cell (%.1f%%) in %d groups, %d groups with a "
         "single cell skipped; weighted deviation from the 100 m targets %.0f before, %.0f after",
