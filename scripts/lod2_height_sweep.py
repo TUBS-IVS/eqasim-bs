@@ -8,7 +8,6 @@ over-capacity. Exploration only (not a unit test).
 Run (conda eqasim env, GDAL_DATA/PROJ_LIB set):  python scripts/lod2_height_sweep.py
 """
 from __future__ import annotations
-import argparse
 import sys
 import numpy as np, pandas as pd, geopandas as gpd
 REPO = r"C:/Users/bienzeisler/Documents/GitHub/eqasim-bs"
@@ -47,11 +46,6 @@ def load_census_kreis():
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--mfh-candidates", help="Parquet of eligible building_id values for this sweep.")
-    args = parser.parse_args()
-    candidates = (set(pd.read_parquet(args.mfh_candidates, columns=["building_id"]).building_id)
-                  if args.mfh_candidates else None)
     pop = pd.read_pickle(POP)
     hh = (pop.drop_duplicates("household_id")[["household_id", "ZENSUS100m",
                                                "building_type_3class", "household_size"]].reset_index(drop=True))
@@ -74,10 +68,11 @@ def main():
     orig = BT.MFH_MIN_FLOORS
     for thr in THRESHOLDS:
         BT.MFH_MIN_FLOORS = thr
-        typed_pts, rep = assign_homes_typed(hh, buildings, cells, random_seed=SEED, mfh_candidates=candidates)
+        typed_pts, rep = assign_homes_typed(hh, buildings, cells, random_seed=SEED)
         typed = typed_pts.merge(hh[["household_id", "building_type_3class", "household_size"]],
                                 on="household_id", how="left")
-        bbt = V.derive_buildings_btype(buildings, cells, SEED, mfh_candidates=candidates)
+        # The matcher above runs without MFH recovery, so the derived types must too.
+        bbt = V.derive_buildings_btype(buildings, cells, SEED, mfh_candidates=())
         rpt = V.home_match_report(typed, bbt, cells, n_overcapacity=rep.n_overcapacity,
                                   n_zero_building_cells=rep.n_zero_building_cells)
         print(f"{thr:>10} {rpt['type_match_share']*100:>10.2f}% {rpt['overflow_rate']*100:>10.2f}% "

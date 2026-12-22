@@ -22,7 +22,12 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from braunschweig.synthesis.locations.building_typing import assign_building_types, build_slots, recover_mfh
+from braunschweig.synthesis.locations.building_typing import (
+    assign_building_types,
+    build_slots,
+    recover_mfh,
+    residential_candidates,
+)
 from braunschweig.synthesis.locations.cell_building_signals import (
     THREE_CLASSES,
     cell_signals,
@@ -108,7 +113,10 @@ def derive_buildings_btype(
     """Derive per-building btype and mean slot size from ALKIS footprints + census cells.
 
     This mirrors what the typed home matcher does internally so the derived btype
-    matches the run's assignment when validated post-hoc.
+    matches the run's assignment when validated post-hoc. One difference remains: the
+    matcher leaves a block unrecovered when the cell's households belong to another
+    municipality than its buildings (``TypedHomeReport.n_mfh_other_municipality``),
+    which this function cannot see.
 
     Parameters
     ----------
@@ -124,7 +132,10 @@ def derive_buildings_btype(
     random_seed:
         Seed for the building-type RNG (must match the seed used during the run).
     mfh_candidates:
-        Same eligible residential building IDs as the typed matcher, or None for recovery off.
+        Building IDs the run could recover as apartment blocks
+        (:func:`building_typing.residential_candidates`, ADR-0275); needs ``height_m``
+        and ``commune_id``. Pass an empty collection for a run without recovery. With
+        ``None`` recovery is not applied and a warning says so.
 
     Returns
     -------
@@ -134,6 +145,14 @@ def derive_buildings_btype(
         assigned to that building).
     """
     rng = np.random.RandomState(int(random_seed))
+    if mfh_candidates is None:
+        logging.getLogger(__name__).warning(
+            "[home_match] No MFH recovery candidates given: recovery is not reflected in the derived "
+            "building types, so a run with braunschweig.home_recover_mfh on shows too many mismatches.")
+    elif mfh_candidates:
+        missing = [c for c in ("height_m", "commune_id") if c not in buildings.columns]
+        if missing:
+            raise ValueError(f"derive_buildings_btype: MFH recovery needs the building column(s) {missing}.")
 
     # --- compute each building's 100 m cell id ----------------------------
     buildings = buildings.copy()
@@ -186,7 +205,7 @@ def derive_buildings_btype(
         size_hist = s["size_hist"] if s is not None else []
 
         typed = assign_building_types(fps, geb, rng)
-        if mfh_candidates and ("commune_id" not in grp or grp.commune_id.nunique() == 1):
+        if mfh_candidates and grp.commune_id.nunique() == 1:
             revised = recover_mfh(typed, whg, size_hist, mfh_candidates, occ)
             if revised is not None:
                 typed = revised[0]
@@ -357,8 +376,11 @@ def main() -> None:
                         help="Buildings parquet (building_id, area_m2, geometry).")
     parser.add_argument("--cells", required=True, metavar="PARQUET",
                         help="Prepared 100 m cells parquet.")
-    parser.add_argument("--mfh-candidates", metavar="PARQUET",
-                        help="Eligible residential building_id values from the home run.")
+    parser.add_argument("--alkis", default=None, metavar="PARQUET",
+                        help="ALKIS buildings of the run (braunschweig.alkis_path). With --building-potentials "
+                             "the building types include the MFH recovery (braunschweig.home_recover_mfh).")
+    parser.add_argument("--building-potentials", default=None, metavar="GPKG",
+                        help="Classified building inventory of the run (building_potentials_path).")
     parser.add_argument("--seed", type=int, default=0, metavar="INT",
                         help="Random seed for derive_buildings_btype (default: 0).")
     parser.add_argument("--legacy", default=None, metavar="PARQUET",
@@ -368,6 +390,8 @@ def main() -> None:
     parser.add_argument("--orphans", type=int, default=0, metavar="INT",
                         help="n_zero_building_cells from TypedHomeReport (default: 0).")
     args = parser.parse_args()
+    if bool(args.alkis) != bool(args.building_potentials):
+        parser.error("--alkis and --building-potentials are only useful together")
 
     import geopandas as gpd  # only needed here for parquet with geometry
 
@@ -380,8 +404,11 @@ def main() -> None:
         buildings = pd.read_parquet(args.buildings)
 
     print("Deriving per-building btypes …")
-    candidates = (set(pd.read_parquet(args.mfh_candidates, columns=["building_id"]).building_id)
-                  if args.mfh_candidates else None)
+    candidates = None
+    if args.alkis:
+        from braunschweig.data.building_potentials import load_potentials
+        candidates = residential_candidates(
+            buildings, gpd.read_parquet(args.alkis), load_potentials(args.building_potentials))
     btype = derive_buildings_btype(buildings, cells, random_seed=args.seed, mfh_candidates=candidates)
 
     print("\n=== Home Match Report ===")

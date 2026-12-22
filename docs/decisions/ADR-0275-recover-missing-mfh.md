@@ -44,9 +44,11 @@ Decide eligibility and slot coverage using census occupancy. Only after
 this decision can extra household demand enlarge the home capacity. The
 larger split can again pass over a building that had a slot before. It then
 takes one from the building with the most slots in its class, else in the
-cell (`building_typing.recovered_slots`). Pass
-the same eligible building IDs to the validation and height sweep with
-`--mfh-candidates` (Parquet with a `building_id` column in the run's ID space).
+cell (`building_typing.recovered_slots`).
+
+The home match validation applies the same rule. It derives the eligible
+building IDs from the run's ALKIS and building potentials files (`--alkis`,
+`--building-potentials`) and warns when it runs without them.
 
 Use the ordinary slot split and household matcher. The same rule applies to
 the census-scale visit weights of ADR-0230. Switching the correction off

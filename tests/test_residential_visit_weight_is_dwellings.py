@@ -472,12 +472,24 @@ def test_block_beside_households_of_another_municipality_is_counted(mixed_cell):
     assert (report.n_recovered_mfh, report.n_mfh_other_municipality, visit.n_recovered_mfh) == (0, 1, 1)
 
 
-def test_validation_agrees_with_recovered_home_types(mixed_cell):
+def test_validation_agrees_with_recovered_home_types(mixed_cell, caplog):
     from braunschweig.analysis import home_match_validation as validation
     buildings = mixed_cell["braunschweig.data.buildings"]
     households = mixed_cell["synthesis.population.sampled"]
     cells = pd.DataFrame([_census(CELL_A, efh_buildings=3, efh_dwellings=2, mfh_dwellings=4, occupied=6)])
     placed, report = home_cell.assign_homes_typed(households, buildings, cells, random_seed=1234, mfh_candidates={1})
-    types = validation.derive_buildings_btype(buildings, cells, 1234, mfh_candidates={1})
     merged = placed.merge(households, on="household_id")
-    assert validation.home_match_metrics(merged, types)["type_match_share"] == report.type_match_rate == 1.
+
+    def share(**options):
+        types = validation.derive_buildings_btype(buildings, cells, 1234, **options)
+        return validation.home_match_metrics(merged, types)["type_match_share"]
+
+    assert share(mfh_candidates={1}) == report.type_match_rate == 1.
+    # An empty set states that the run had no recovery; without any the caller may just have forgotten it.
+    assert share(mfh_candidates=set()) == pytest.approx(1 / 3)
+    assert "not reflected" not in caplog.text
+    assert share() == pytest.approx(1 / 3)
+    assert "not reflected" in caplog.text
+    for column in ("height_m", "commune_id"):
+        with pytest.raises(ValueError, match=column):
+            validation.derive_buildings_btype(buildings.drop(columns=column), cells, 1234, mfh_candidates={1})
