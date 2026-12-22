@@ -85,6 +85,23 @@ def _donor_tables(households, people, controls, expected):
     return donors, matrix[controls.loc[district, "control_field"]]
 
 
+# The one rule per kind of setting of the step, shared by balance() and the stage's
+# early check (braunschweig.popsim.stage._check_income_balance_settings).
+SETTING_RULES = {
+    "flag": ("a boolean", lambda value: isinstance(value, bool)),
+    "weight": ("a positive finite number", lambda value: isinstance(value, (int, float))
+               and not isinstance(value, bool) and bool(np.isfinite(value)) and value > 0),
+    "limit": ("a positive integer", lambda value: type(value) is int and value > 0),
+}
+
+
+def check_setting(name, value, kind):
+    """Raise a ValueError naming ``name`` unless ``value`` obeys the rule of ``kind``."""
+    text, valid = SETTING_RULES[kind]
+    if not valid(value):
+        raise ValueError(f"{name} must be {text}, got {value!r}")
+
+
 def _validate_shares(shares):
     if (
         not np.isfinite(shares).all()
@@ -510,13 +527,10 @@ def balance(
     the MiD mix inside EUR 5600 to 7000; each penalises weight * (count - goal)**2
     / (2 * goal) against the entropy of the donor weights.
     """
-    if not all(
-        isinstance(value, (int, float)) and not isinstance(value, bool) and np.isfinite(value) and value > 0
-        for value in (srv_band_strength, fine_band_strength)
-    ):
-        raise ValueError("Both income band weights must be positive finite numbers")
-    if any(type(x) is not int or x <= 0 for x in (node_limit, maxiter)):
-        raise ValueError("Positive integer solver limits are required")
+    for name, value, kind in (("srv_band_strength", srv_band_strength, "weight"),
+                              ("fine_band_strength", fine_band_strength, "weight"),
+                              ("node_limit", node_limit, "limit"), ("maxiter", maxiter, "limit")):
+        check_setting(name, value, kind)
     _require_cells(slots)
     donors, district = _donor_tables(households, people, controls, expected)
     controlled = {name: bool(controls.expression.str.contains(rf"\bhouseholds\.{name}\b").any()) for name in REPORTED}

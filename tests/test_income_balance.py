@@ -546,7 +546,7 @@ def test_fine_mix_within_rounding_of_its_reference_does_not_stop_the_run(tmp_pat
 @pytest.mark.parametrize("weight", [0, float("inf"), True, "16"])
 @pytest.mark.parametrize("name", ["srv_band_strength", "fine_band_strength"])
 def test_band_weights_must_be_positive_finite_numbers(tmp_path, name, weight):
-    with pytest.raises(ValueError, match="weights must be positive finite numbers"):
+    with pytest.raises(ValueError, match=f"{name} must be a positive finite number"):
         income_balance.balance(**_survey_inputs(tmp_path), **{name: weight})
 
 
@@ -562,6 +562,31 @@ def test_solver_limits_must_be_positive_integers_named_by_their_key(name, value)
     with pytest.raises(ValueError, match=key.replace(".", r"\.") + ".*positive integer"):
         stage._balance_placement(SimpleNamespace(config=config.__getitem__), pd.DataFrame(), None, {},
                                  None, None, controls, None, 1234, False)
+
+
+@pytest.mark.parametrize(("name", "value"), [
+    ("KEY_INCOME_BALANCE", "false"), ("KEY_INCOME_NODE_LIMIT", 25000.0), ("KEY_INCOME_LP_ITERATIONS", 0),
+    ("KEY_INCOME_SRV_BAND_STRENGTH", 0), ("KEY_INCOME_FINE_BAND_STRENGTH", float("inf"))])
+def test_income_balance_settings_are_checked_by_key_before_any_batch(name, value):
+    # These values used to pass until after the whole PopulationSim solve.
+    import inspect
+    import re
+    from braunschweig.popsim import stage
+
+    key = getattr(stage, name)
+    valid = {stage.KEY_INCOME_BALANCE: True, stage.KEY_INCOME_SRV_BAND_STRENGTH: 16.0,
+             stage.KEY_INCOME_FINE_BAND_STRENGTH: 4.0, stage.KEY_INCOME_NODE_LIMIT: 20000,
+             stage.KEY_INCOME_LP_ITERATIONS: 100000}
+    controls = pd.DataFrame({"control_field": ["economic_status_1"]})
+    check = stage._check_income_balance_settings
+    assert check(SimpleNamespace(config=valid.__getitem__), False, controls) is True
+    # Switched off, the step reads neither its other settings nor the controls.
+    assert check(SimpleNamespace(config={stage.KEY_INCOME_BALANCE: False}.__getitem__), False, None) is False
+    with pytest.raises(ValueError, match=re.escape(key)):
+        check(SimpleNamespace(config={**valid, key: value}.__getitem__), False, controls)
+    # execute() runs the check before it prepares the PopulationSim batches.
+    source = inspect.getsource(stage.execute)
+    assert -1 < source.find("_check_income_balance_settings(") < source.find("_prepare_batch_runner(")
 
 
 def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_households():

@@ -4289,6 +4289,26 @@ def _attach_joint_plausibility_report(persons: pd.DataFrame) -> None:
     persons.attrs["joint_plausibility"] = _plausibility.check_joint_plausibility(persons)
 
 
+def _check_income_balance_settings(context, stratified, controls):
+    """Check the settings of the income balance by key; return whether the step runs.
+
+    The flag must be a boolean. The two solver limits and the two weights are checked
+    only when the step runs (flag on, common MiD seed with district status controls),
+    with the rules of ``income_balance.SETTING_RULES``. execute() calls this before any
+    batch is written, so an invalid value no longer costs the PopulationSim solve;
+    _balance_placement calls it again for direct callers.
+    """
+    from braunschweig.popsim import income_balance
+    enabled = context.config(KEY_INCOME_BALANCE)
+    income_balance.check_setting(KEY_INCOME_BALANCE, enabled, "flag")
+    if not enabled or stratified or not controls.control_field.str.startswith("economic_status_").any():
+        return False
+    for key, kind in ((KEY_INCOME_NODE_LIMIT, "limit"), (KEY_INCOME_LP_ITERATIONS, "limit"),
+                      (KEY_INCOME_SRV_BAND_STRENGTH, "weight"), (KEY_INCOME_FINE_BAND_STRENGTH, "weight")):
+        income_balance.check_setting(key, context.config(key), kind)
+    return True
+
+
 def _balance_placement(context, combined, ars5, diagnostics, seed_households, seed_persons,
                        controls, expected, random_seed, stratified):
     """Refine the L2 assignment without changing any fitted control margin.
@@ -4296,17 +4316,10 @@ def _balance_placement(context, combined, ars5, diagnostics, seed_households, se
     The district placement target mean stays a reported quantity: the refit does not
     enforce it, and ``kreis_target_gap`` records the realised mean minus the target.
     """
-    enabled = context.config(KEY_INCOME_BALANCE)
-    if not isinstance(enabled, bool):
-        raise ValueError(f"{KEY_INCOME_BALANCE} must be a boolean")
-    if not enabled:
+    if not _check_income_balance_settings(context, stratified, controls):
+        if context.config(KEY_INCOME_BALANCE):
+            logger.info("[income_balance] inactive outside the common MiD seed with district status controls")
         return combined, diagnostics
-    if stratified or not controls.control_field.str.startswith("economic_status_").any():
-        logger.info("[income_balance] inactive outside the common MiD seed with district status controls")
-        return combined, diagnostics
-    for key in (KEY_INCOME_NODE_LIMIT, KEY_INCOME_LP_ITERATIONS):
-        if type(context.config(key)) is not int or context.config(key) <= 0:
-            raise ValueError(f"{key} must be a positive integer, got {context.config(key)!r}")
     from braunschweig.popsim import income_balance
     assignment, report = income_balance.balance(
         slots=combined.assign(ars5=ars5), households=seed_households, people=seed_persons,
@@ -4577,9 +4590,8 @@ def execute(context) -> pd.DataFrame:
         complete_members=complete_members, source_name=source_name)
 
     placement_income_on = _resolve_placement_income_flag(context, source_name)
-    if (placement_income_on and not stratify_regiostar
-            and context.config(KEY_INCOME_BALANCE)
-            and controls_df.control_field.str.startswith("economic_status_").any()):
+    # The income balance runs only after every batch: check its settings and inputs now.
+    if placement_income_on and _check_income_balance_settings(context, stratify_regiostar, controls_df):
         from braunschweig.popsim import income_balance
         income_balance.validate_inputs(cells, derive_geo_kreis_from_ars(cells[mid._ARS_COLUMN]),
                                        context.config("data_path"))
