@@ -1,0 +1,53 @@
+dataset: srv2023_outbound_commute_share
+title: SrV 2023 share of commuters working outside the study region per home Kreis (committed aggregate)
+provider: derived in-repo from the SrV 2023 Braunschweig + RGB scientific-use file (TU Dresden)
+vintage: 2023 survey year (Tue-Thu reporting days)
+geography: |
+  Homes in the 44 SrV sample municipalities (seven of the eight ZGB Kreise); one row per home Kreis and denominator,
+  one region row of the seven surveyed Kreise. Wolfsburg (03103) is a destination only: its rows are marked
+  not_surveyed and carry no values.
+crs: null
+roles:
+- validation_reference
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/extract_srv_outbound_commute_share.py --raw <srv2023_raw dir>
+    --out-dir eqasim-data/data/braunschweig/srv --generated-on <YYYY-MM-DD>
+    (options --school-weight-factors, --n-bootstrap, --seed, --max-distance-km, --max-unknown-share).
+    Reads SrV2023_Wege.csv, SrV2023_Personen.csv and SrV2023_Haushalte.csv. The raw microdata is local-only
+    (data record srv2023_raw) and never committed. Last written by commit d918c08bd.
+  script: scripts/extract_srv_outbound_commute_share.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_outbound_commute_share_by_kreis.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B31
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule). tests/test_srv_outbound_commute.py checks
+    the definitions on tiny frames (selections, denominators, unknown destinations, Wolfsburg row, seeded
+    household bootstrap); the header of the file carries the exclusion counts of the run. The figures are read from
+    the file and compared with the register and the model in the run manifest srv-distance-reference-prep-2026-12-22.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: derived aggregate of a scientific-use file; no microdata
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Definitions (selections gis_valid and any_length, weightings plain and school_corrected, denominators, the
+  treatment of unknown destinations) are in the header of the committed file and the docstring of
+  braunschweig/calibration/srv_outbound_commute.py; the 100 km limit of the survey's routed length, which makes
+  gis_valid biased low and any_length the selection to read, is stated there with its counts.
+
+  Few municipalities stand behind a Kreis (one each in Braunschweig and Salzgitter); the household-bootstrap
+  intervals are conditional on the sampled municipalities, so the true uncertainty is larger. Wolfsburg is not
+  surveyed. Persons without a destination municipality are left out of the share and counted; the upper value
+  counts them as working outside. Cells below the person floor of 200 (ADR-0103) are reported, not hidden. Reporting
+  days are Tuesday to Thursday only.
+notes: |
+  Measured survey aggregate, no validation of the model. Issues #357 and #245 (commuting out of the region). Results
+  and the comparison with the register and the model: run manifest srv-distance-reference-prep-2026-12-22.
