@@ -105,7 +105,11 @@ def _entropy_weights(rows, slots, hard, totals, soft, strength, prior=None):
     return x
 
 
-class _InfeasibleSwitches(ValueError):
+class _NoSwitches(ValueError):
+    """No integer switches found that meet the protected margins."""
+
+
+class _InfeasibleSwitches(_NoSwitches):
     """The proposed switches cannot jointly meet the protected margins."""
 
 
@@ -116,7 +120,7 @@ def _repair(changes, missing, tolerance, *, node_limit=20000, maxiter=100000):
     rank = np.argsort(cost / count, kind="stable")
     rank = rank[(vectors[rank] != 0).any(axis=1)]
     if not len(rank):
-        raise ValueError("No feasible household switches for rounding")
+        raise _NoSwitches("No feasible household switches for rounding")
     lp = linprog(
         cost[rank],
         A_eq=sparse.csc_matrix(vectors[rank].T),
@@ -150,7 +154,7 @@ def _repair(changes, missing, tolerance, *, node_limit=20000, maxiter=100000):
         if len(ix) == len(rank):
             break
         logger.warning("[income_balance] expanding %d/%d switches: %s", len(ix), len(rank), sol.message)
-    error = _InfeasibleSwitches if sol.status == 2 else ValueError
+    error = _InfeasibleSwitches if sol.status == 2 else _NoSwitches
     raise error(f"Cannot round household counts within the control margins: {sol.message}")
 
 
@@ -260,120 +264,112 @@ def select(rows, slots, hard, totals, *, seed, tolerance, soft=None, strength=No
     return selected
 
 
+def _closest_replacements(ids, start, donors, margins, *, cap, seed):
+    """Offer each repeated slot a donor of its profile with similar fixed margins.
+
+    A replacement changes fewer margins the closer both donors are, so it
+    needs fewer compensating moves. Serve donors above the limit first, then
+    sort by squared distance, by the copies of the replaced donor and by the
+    survey weight of the new one (equal weights in seeded order). Each slot
+    and each unused donor occurs once. A represented donor occurs at most as
+    often as the limit allows.
+    """
+    copies = ids.value_counts()
+    profile = donors.groupby(["grid", "size_h"]).ngroup()
+    profile = profile[profile.isin(profile.loc[copies.index[copies > 1]])]
+    profile = profile.sample(frac=1, random_state=seed)
+    x = margins.loc[profile.index].to_numpy(dtype=np.float32)
+    total = start.reindex(profile.index, fill_value=0).to_numpy()
+    weight = donors.prior.loc[profile.index].to_numpy()
+    extra = copies.reindex(profile.index, fill_value=0).to_numpy() - 1
+    room = np.where(total == 0, 1, cap - total)
+    norm = np.square(x).sum(axis=1)
+    old, new, distance = [], [], []
+    for members in profile.reset_index(drop=True).groupby(profile.to_numpy()).indices.values():
+        # Heaviest first, so the stable sort by distance keeps that order.
+        members = members[np.argsort(-weight[members], kind="stable")]
+        sources, targets = members[extra[members] > 0], members[room[members] > 0]
+        close = x[targets].T
+        for block in np.array_split(sources, len(sources) // 500 + 1):
+            gaps = norm[block, None] + norm[targets] - 2 * (x[block] @ close)
+            for source, gap in zip(block, gaps):
+                # A few spare offers, since close sources compete for the same donor.
+                nearest = np.argsort(gap, kind="stable")[: max(extra[source], 10) + 1]
+                nearest = nearest[targets[nearest] != source]
+                old.append(np.full(len(nearest), source))
+                new.append(targets[nearest])
+                distance.append(gap[nearest])
+    if not old:
+        return pd.DataFrame(columns=["slot", "donor", "H_ID", "distance", "add"])
+    old, new, distance = np.concatenate(old), np.concatenate(new), np.concatenate(distance)
+    order = np.lexsort([-weight[new], -total[old], distance, total[old] <= cap])
+    pair = pd.DataFrame({"donor": profile.index[old[order]], "H_ID": profile.index[new[order]],
+                         "distance": distance[order], "add": total[new[order]] == 0})
+    pair = pair[pair.groupby("H_ID").cumcount().to_numpy() < room[new[order]]]
+    slots = ids[ids.duplicated(keep="first")].rename("donor").rename_axis("slot").reset_index()
+    slots["rank"] = slots.groupby("donor").cumcount()
+    pair = pair.assign(rank=pair.groupby("donor").cumcount())
+    return pair.merge(slots, on=["donor", "rank"], validate="1:1")
+
+
 def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed,
                   node_limit=20000, maxiter=100000):
-    """Replace duplicates to guard diversity without changing any fine income count.
+    """Meet the donor-count and copy limits with few household replacements.
 
-    Each candidate slot is used once at most. Each unused donor can enter once.
-    Spare capacity on represented donors permits compensating district moves.
+    Replace one copy per missing donor or copy above the limit. A removed
+    surplus copy makes room for a missing donor where possible. Then restore
+    all district and fine income counts with the cheapest compensating moves.
+    Size and grid profile of every slot stay the same.
+
+    The limits guard diversity and are no controls. If the offers or the
+    solver limits give no solution, warn with the shortfall and return the
+    given assignment, whose margins are already verified.
     """
     start = pd.concat([ids, frozen]).value_counts()
-    if len(start) >= minimum and start.max() <= cap:
-        return ids
-    high = start[start > cap]
-    extra = ids[ids.duplicated(keep="first")]
-    unused = donors.index.difference(start.index)
-    # Match first on income. Use remaining repeated households for balancing moves.
-    a = extra.reset_index()
-    a.columns = ["slot", "donor"]
-    a = a.join(donors[["grid", "size_h", "y"]], on="donor")
-    a["freq"] = a.donor.map(start)
-    a = a.sort_values("freq", ascending=False, kind="stable")
-    b = (
-        donors.loc[unused, ["grid", "size_h", "y"]]
-        .rename_axis("H_ID")
-        .sample(frac=1, random_state=seed)
-        .reset_index()
-    )
-    strata = ["grid", "size_h"]
-
-    def pair_on(df, offers, keys):
-        return df.assign(rank=df.groupby(keys).cumcount()).merge(
-            offers.assign(rank=offers.groupby(keys).cumcount()),
-            on=keys + ["rank"],
-            suffixes=("_from", "_to"),
-        )
-
-    primary = pair_on(a, b, strata + ["y"])
-    rest = a[~a.slot.isin(primary.slot)]
-    # Match other slots to one alternative per unused household and to spare
-    # copies of already represented donors, excluding those at the cap.
-    other = pair_on(rest, b[~b.H_ID.isin(primary.H_ID)], strata)
-    rest = rest[~rest.slot.isin(other.slot)]
-    spare = start[start < cap]
-    count = np.minimum(cap - spare.values, spare.values)
-    opts = (
-        donors.loc[np.repeat(spare.index.values, count), strata]
-        .rename_axis("H_ID")
-        .sample(frac=1, random_state=seed)
-        .reset_index()
-    )
-    balance = pair_on(rest, opts, strata)
-    pair = pd.concat([primary.assign(add=1), other.assign(add=1), balance.assign(add=0)], ignore_index=True)
-    pair = pair[pair.donor != pair.H_ID].reset_index(drop=True)
-    if pair.empty or not pair.slot.is_unique or not pair.loc[pair["add"] == 1, "H_ID"].is_unique:
-        raise ValueError("Invalid replacement candidates for the donor diversity guard")
-    old = pair.donor.values
-    new = pair.H_ID.values
-    # Compare district contributions and all fine income classes.
-    midpoint = np.sort(donors.y.unique())
-
-    def features(ident):
-        return np.column_stack(
-            [
-                district.loc[ident].values,
-                np.eye(len(midpoint), dtype=int)[np.searchsorted(midpoint, donors.y.loc[ident].to_numpy())],
-            ]
-        )
-
-    gain = features(new) - features(old)
-    # Prefer removing copies from the most frequently repeated donors.
+    excess = (start - cap).clip(lower=0)
     min_new = max(0, minimum - len(start))
-    # A conservative reward for reducing the number of repeated pairs.
-    removals = pair.groupby("donor").cumcount()
-    additions = pair.groupby("H_ID").cumcount()
-    weights = (pair["freq"] - removals - pair.H_ID.map(start).fillna(0) - additions - 1).to_numpy(dtype=float)
-    M = sparse.csc_matrix(gain.T)
-    A = sparse.vstack(
-        [
-            M,
-            sparse.csr_matrix(pair["add"].to_numpy()[None, :]),
-            sparse.csr_matrix((old[:, None] == high.index.values).T.astype(float)),
-        ],
-        format="csc",
-    )
-    lb = np.r_[np.zeros(M.shape[0]), min_new, high.values - cap]
-    ub = np.r_[np.zeros(M.shape[0]), min_new, np.full(len(high), np.inf)]
-    Aineq = A[M.shape[0] + 1 :]
-    lp = linprog(
-        -weights,
-        A_eq=A[: M.shape[0] + 1],
-        b_eq=lb[: M.shape[0] + 1],
-        A_ub=-Aineq,
-        b_ub=-lb[M.shape[0] + 1 :],
-        bounds=(0, 1),
-        options={"maxiter": maxiter},
-    )
-    _log_solver("diversity relaxation", lp)
-    if not lp.success:
-        raise ValueError(f"No continuous donor diversity solution: {lp.message}")
-    reduced = np.union1d(np.where(lp.x > 1e-8)[0], np.argsort(lp.lower.marginals, kind="stable")[:5000])
-    sol = milp(
-        -weights[reduced],
-        integrality=1,
-        bounds=Bounds(0, 1),
-        constraints=LinearConstraint(A[:, reduced], lb, ub),
-        options={"node_limit": node_limit, "mip_rel_gap": 0.02},
-    )
-    _log_solver("diversity repair", sol)
-    if sol.x is None:
-        raise ValueError(f"No integer donor diversity solution: {sol.message}")
-    mask = reduced[sol.x > 0.5]
-    logger.info("[income_balance] diversity switches=%d", len(mask))
-    if gain[mask].sum(axis=0).any():
+    if not min_new and not excess.any():
+        return ids
+
+    def keep(reason):
+        logger.warning(
+            "[income_balance] kept the preceding assignment, %d donors short of %d and %d copies above "
+            "the limit of %d: %s", min_new, minimum, excess.sum(), cap, reason)
+        return ids
+
+    # District contributions plus one count per fine income class. The last class
+    # follows from the others: _repair leaves the last margin out of the move cost.
+    margins = district.join(pd.get_dummies(donors.y).astype(int))
+    pair = _closest_replacements(ids, start, donors, margins, cap=cap, seed=seed)
+    surplus, absent = excess.to_dict(), min_new
+    chosen = np.zeros(len(pair), dtype=bool)
+    # A missing donor first replaces a surplus copy, which meets both limits at once.
+    for add_only, surplus_only in ((True, True), (False, True), (True, False)):
+        for i, (donor, add) in enumerate(zip(pair.donor, pair["add"])):
+            if (chosen[i] or (add_only and not (add and absent))
+                    or (surplus_only and not surplus.get(donor))):
+                continue
+            chosen[i] = True
+            surplus[donor] = max(0, surplus.get(donor, 0) - 1)
+            absent = max(0, absent - add)
+    if absent or any(surplus.values()):
+        return keep("too few replacement candidates in the grid profiles")
+    gain = margins.loc[pair.H_ID].to_numpy() - margins.loc[pair.donor].to_numpy()
+    needed = int(chosen.sum())
+    residual = -gain[chosen].sum(axis=0)
+    if residual.any():
+        others = np.flatnonzero(~chosen)
+        try:
+            moves = _repair(gain[others], residual, np.zeros(len(residual)), node_limit=node_limit, maxiter=maxiter)
+        except _NoSwitches as error:
+            return keep(error)
+        chosen[others[moves]] = True
+    logger.info("[income_balance] diversity: %d replacements for %d missing donors and %d surplus copies, "
+                "%d compensating moves", needed, min_new, excess.sum(), chosen.sum() - needed)
+    if gain[chosen].sum(axis=0).any():
         raise ValueError("Donor diversity repair changed district controls or income classes")
     result = ids.copy()
-    result.loc[pair.slot.values[mask]] = new[mask]
+    result.loc[pair.slot[chosen]] = pair.H_ID[chosen].to_numpy()
     end = pd.concat([result, frozen]).value_counts()
     if end.max() > cap or len(end) < minimum:
         raise ValueError("Donor diversity repair missed the baseline donor count or copy cap")

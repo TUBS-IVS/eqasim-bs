@@ -58,9 +58,9 @@ applies before the seeded within-bracket draw.
    across its five shares below that of the archived assignment while
    respecting the copy limits. For the seven surveyed districts,
    hold the count from EUR 3600 to below 4000 at its five-band fit to avoid
-   increasing the peak there. Check the fine-band distance and preserve at
-   least the preceding fit's district donor diversity and its maximum copy
-   limit. For Wolfsburg the preceding fit is the mean-only solution.
+   increasing the peak there. Check the fine-band distance. Guard the number
+   of distinct donors and the maximum copies of the preceding fit (below).
+   For Wolfsburg the preceding fit is the mean-only solution.
 
 Use H_GEW as the prior within each profile, including profiles with no
 remaining margin to fit. Donor probabilities can still change with the
@@ -77,7 +77,19 @@ linear relaxation uses `income_lp_iterations` (100000). Both keys have the
 `braunschweig.population.popsim.` prefix. Log the solver status, gap and
 switch count. A limited incumbent still has to pass every count check.
 Compare donor counts and maximum copies to L2 in `income_balance.json`.
-The diversity guard itself compares to the preceding fit, as described above.
+
+The diversity guard compares to the preceding fit. Replace one copy per
+missing donor or surplus copy, one replacement serving both where possible.
+Then restore every district and fine income count with the cheapest
+compensating moves found. The total is not proven minimal. Offer each repeated
+slot the closest donors of its own profile, measured by these counts. At equal
+distance prefer removals from the most copied donors and additions with a high
+H_GEW. The guard is no control: if the offers or the solver limits give no
+solution, keep the preceding fit, warn, and report the missing donors and
+surplus copies. Its margins are verified and still have to pass every check.
+Rejected: maximising the number of broken-up copies once a limit is missed.
+One surplus copy then replaced thousands of households without regard to
+their survey weights in a synthetic district.
 
 Solve for continuous household weights, round inside each profile and repair
 the residual with integer switches. A missing switch for a rare control can

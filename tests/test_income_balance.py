@@ -194,12 +194,49 @@ def test_limited_feasible_solution_is_visible(monkeypatch, caplog):
 
 
 def test_diversity_guard_replaces_repeats_without_losing_margins():
-    donors = pd.DataFrame({"grid": [1, 1, 1, 1], "size_h": 2, "y": 1200.})
+    donors = pd.DataFrame({"grid": [1, 1, 1, 1], "size_h": 2, "y": 1200., "prior": 1.})
     district = pd.DataFrame({"school": [1, 0, 0, 1]})
     ids = pd.Series([0, 0, 1, 1])
     out = income_selection.spread_copies(ids, ids.iloc[:0], donors, district, minimum=4, cap=1, seed=3)
     assert sorted(out) == [0, 1, 2, 3]
     assert district.loc[out].school.sum() == district.loc[ids].school.sum()
+
+
+@pytest.mark.parametrize(("missing", "above"), [(0, 1), (3, 0), (2, 3)])
+def test_diversity_guard_changes_only_the_households_the_limits_need(missing, above):
+    # Donors 0 to 19 fill 1050 slots with 5 to 100 copies, donor 0 most often. Donors 20 to 79
+    # are free. The survey weight rises with the donor ID. All donors are exchangeable.
+    donors = pd.DataFrame({"grid": 1, "size_h": 2, "y": 1200., "prior": np.arange(1, 81)})
+    district = pd.DataFrame({"school": np.ones(80, int)})
+    ids = pd.Series(np.repeat(np.arange(20), np.r_[100, np.arange(5, 100, 5)]))
+    out = income_selection.spread_copies(
+        ids, ids.iloc[:0], donors, district, minimum=20 + missing, cap=100 - above, seed=3)
+    changed = out != ids
+    assert changed.sum() == max(missing, above)
+    # The most copied donor gives way to the heaviest free donors.
+    assert set(ids[changed]) == {0}
+    assert set(out[changed]) == set(range(80 - max(missing, above), 80))
+
+
+@pytest.mark.parametrize("cause", ["solver limit", "no compensating donor"])
+def test_diversity_shortfall_keeps_the_verified_assignment(cause, monkeypatch, caplog):
+    # The surplus copy of donor 0 can only move to donor 2, which costs a school place.
+    # Only the replacement of donor 1 by donor 3 in the other grid profile returns it.
+    donors = pd.DataFrame({"grid": [1, 2, 1, 2], "size_h": 2, "y": 1200., "prior": 1.})
+    district = pd.DataFrame({"school": [1, 0, 0, 1]})
+    ids = pd.Series([0, 0, 0, 1, 1])
+
+    def spread():
+        return income_selection.spread_copies(ids, ids.iloc[:0], donors, district, minimum=2, cap=2, seed=3)
+
+    assert sorted(spread()) == [0, 0, 1, 2, 3]
+    if cause == "solver limit":
+        stopped = SimpleNamespace(x=None, status=1, message="Iteration limit reached", mip_gap=None)
+        monkeypatch.setattr(income_selection, "milp", lambda *args, **kwargs: stopped)
+    else:
+        district.loc[3, "school"] = 0
+    pd.testing.assert_series_equal(spread(), ids)
+    assert any("1 copies above the limit of 2" in r.message for r in caplog.records if r.levelname == "WARNING")
 
 
 def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_households():
