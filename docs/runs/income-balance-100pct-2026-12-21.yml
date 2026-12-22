@@ -4,6 +4,8 @@ repository:
   commit: 033c83a2baf47adb58ac534450df37d92754b6b0
   branch: codex/bs-income-spread
   notes: >-
+    Record of the exact district mean that ADR-0277 dropped on 2026-12-22. replay.py of
+    this run works at the commit above only, because the stage keys changed with the rule.
     The historical 033c83a2 comparison predates solver changes d4f1d6cb4 and f5df0389a.
     See review_districts.csv for updated pre-draw results on the archived seed.
     Executable files checked against this commit, based on cfbf888ad.
@@ -114,7 +116,9 @@ validation:
     review_districts.csv. The committed replay.py does not write it.
     Its figures predate the later corrections of the diversity step, the
     size-based cap below EUR 1500 and the neighbour swap. They do not describe
-    the current code and must be re-run.
+    the current code. ADR-0277 dropped the exact district mean of this run on
+    2026-12-22; income-balance-soft-bands-100pct-2026-12-22 replays the rule
+    that replaced it.
     The node limit of 512 differs from the default of 20000. The reason was
     not recorded.
   artifact: docs/runs/artifacts/income-balance-100pct-2026-12-21/review_districts.csv

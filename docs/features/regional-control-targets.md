@@ -234,8 +234,10 @@ same-profile swaps. The district file `income_balance.json` reports copy
 counts, status-1 household sizes, any shortfall of the donor diversity limits
 and selected donor attributes alongside the L2 values. Each attribute states
 whether a fitted control reads it. Only one without a control, normally the
-donor's own RegioStaR 7 type, can show the effect of the survey weights. The income targets use expected monthly amounts. The seeded draw within the
-selected donor's own class follows, so the resulting mean can differ slightly.
+donor's own RegioStaR 7 type, can show the effect of the survey weights. The step
+does not fit the district mean: it reports the placement target next to the expected
+mean before and after. All amounts are expected monthly values of the donors' own
+classes; the seeded draw within the class follows.
 See [ADR-0277](../decisions/ADR-0277-balance-household-incomes-after-placement.md)
 for the SrV bands, the Wolfsburg substitute and the scope of the comparison.
 

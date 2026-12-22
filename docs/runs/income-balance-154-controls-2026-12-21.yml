@@ -4,6 +4,7 @@ repository:
   commit: f5df0389a6e538219193e60755ca80313627e64a
   branch: codex/bs-income-spread
   notes: >-
+    Record of the exact district mean that ADR-0277 dropped on 2026-12-22.
     The original figures are from the pre-review solver.
     See review_districts.csv for updated pre-draw results on the archived seed.
     Temporary integration with 60bb817f7 and cd59bf906 on ca94041e8. The
@@ -86,7 +87,9 @@ validation:
     review_districts.csv.
     Its figures predate the later corrections of the diversity step, the
     size-based cap below EUR 1500 and the neighbour swap. They do not describe
-    the current code and must be re-run.
+    the current code. ADR-0277 dropped the exact district mean of this run on
+    2026-12-22; income-balance-soft-bands-100pct-2026-12-22 replays the rule
+    that replaced it.
   artifact: docs/runs/artifacts/income-balance-154-controls-2026-12-21/review_districts.csv
 artifacts:
 - docs/runs/artifacts/income-balance-154-controls-2026-12-21/review_districts.csv
