@@ -1,0 +1,193 @@
+"""SrV 2023 school distances by municipality type, with the support of each cell (issue #357, #279).
+
+A measured survey aggregate, not a validation of the model. The committed education target table already
+holds one ``rs7`` row per RegioStaR-7 type and education level; what it lacks is how many people, households
+and municipalities stand behind such a row, and the pools of neighbouring types. This module adds that, so
+that a later fit can see which cells can carry it.
+
+Definitions
+-----------
+* Universe: the persons that :func:`braunschweig.calibration.srv_distance_targets.select_person_observations`
+  selects for the education purposes (one observation per person), whose (purpose, age) maps to one of the
+  five comparable levels (:data:`~braunschweig.calibration.srv_distance_targets.COMPARABLE_LEVELS`) through
+  ``education_level``. Persons without a level are not in the education table either.
+* Type: the column ``REGIOSTAR7`` of the survey (the observation column ``regiostar7``), the RegioStaR-7
+  municipality type 71 to 77 of the person's home. It is NOT ``REGIOSTAR_GEM7``; the slopes of the model read
+  ``REGIOSTAR7``. This module checks the code range (72 to 77 occur in the region) but could not check the
+  codes against the official RegioStaR reference table, which is not available locally.
+* Groups (:data:`TYPE_GROUPS`): the six single types and the pools :data:`TYPE_POOLS` (73+74, 72+73+74,
+  75+76+77). A person belongs to every group that lists its type; pools overlap with the single types by
+  design.
+* Unknown type: the code -1 (the survey field is empty) is left out of every cell and counted with its rate,
+  in the log and in ``table.attrs["diagnostics"]``. Any other code outside 72 to 77 raises ``ValueError``, so a
+  person cannot drop out of a pool unnoticed.
+* Support per cell: ``n_persons``, ``n_households`` and ``n_municipalities`` (distinct household AGS) are
+  unweighted counts; ``largest_municipality_share`` is the unweighted share of the cell's persons who live in
+  the one municipality with the most of them; ``n_effective_kish`` is ``(sum w)^2 / sum w^2``.
+* ``meets_person_floor`` is true from ``min_persons`` persons (200, the person floor of ADR-0103). A cell below
+  the floor is reported, not hidden, but does not carry a fit on its own.
+
+Values per cell
+---------------
+``mean_km``, ``median_km``, the raw band shares ``share_<band>`` and ``emd_noise_95`` are computed exactly as
+the ``rs7`` rows of ``build_education_table`` (same functions, the plain weight of the observations, the same
+bootstrap size and the same seed for every cell), so the single-type rows equal those rows. There is no
+shrinkage here. A cell with no person has 0 persons and no values (not a zero share).
+
+Weight: the module takes whatever weight the observations carry. This module has no synpp dependency.
+"""
+from __future__ import annotations
+
+import logging
+import os
+
+import numpy as np
+import pandas as pd
+
+from braunschweig.calibration.srv_distance_targets import (
+    COMPARABLE_LEVELS, EDUCATION_BAND_EDGES_KM, EDUCATION_BAND_LABELS, _ags8, bootstrap_emd_noise_floor,
+    education_level, weighted_band_shares, weighted_quantiles)
+
+logger = logging.getLogger(__name__)
+_LOG_TAG = "[srv_education_municipality_type]"
+
+SINGLE_TYPES = (72, 73, 74, 75, 76, 77)
+TYPE_POOLS = {"73_74": (73, 74), "72_73_74": (72, 73, 74), "75_76_77": (75, 76, 77)}
+TYPE_GROUPS = {**{str(code): (code,) for code in SINGLE_TYPES}, **TYPE_POOLS}
+TYPE_UNKNOWN = -1               # `select_person_observations` writes -1 for an empty REGIOSTAR7
+
+DEFAULT_MIN_PERSONS = 200       # person floor of ADR-0103
+DEFAULT_N_BOOTSTRAP = 500       # as build_education_table
+DEFAULT_SEED = 0                # as build_education_table
+# Share of the persons with an unknown type above which the read counts as broken (the survey has none or a
+# handful); a high share means the type column was misread, not that the survey is incomplete.
+DEFAULT_MAX_UNKNOWN_TYPE_SHARE = 0.05
+
+MUNICIPALITY_TYPE_TABLE = "srv2023_education_distance_by_municipality_type.csv"
+COLUMNS = (["education_level", "type_group", "n_persons", "n_households", "n_municipalities",
+            "largest_municipality_share", "n_effective_kish", "mean_km", "median_km"]
+           + [f"share_{label}" for label in EDUCATION_BAND_LABELS] + ["emd_noise_95", "meets_person_floor"])
+_REQUIRED_OBSERVATION_COLUMNS = ("hhnr", "regiostar7", "purpose_code", "age", "distance_km", "weight")
+
+
+def _validate(obs, household_ags, min_persons, max_unknown_type_share):
+    """Fail early on input that would silently change a cell."""
+    if min_persons < 1:
+        raise ValueError(f"min_persons must be >= 1 (got {min_persons})")
+    if not 0.0 <= max_unknown_type_share <= 1.0:
+        raise ValueError(f"max_unknown_type_share must be within [0, 1] (got {max_unknown_type_share})")
+    absent = [column for column in _REQUIRED_OBSERVATION_COLUMNS if column not in obs.columns]
+    if absent:
+        raise ValueError(f"observations lack the columns {absent}")
+    if obs.empty:
+        raise ValueError("no education observations")
+    if not household_ags.index.is_unique:
+        raise ValueError("household_ags has duplicated household numbers")
+    weight = pd.to_numeric(obs["weight"], errors="coerce").to_numpy(dtype=float)
+    if not np.isfinite(weight).all() or (weight < 0).any():
+        raise ValueError("weights must be finite and >= 0")
+    n_without_household = int((~obs["hhnr"].isin(household_ags.index)).sum())
+    if n_without_household:
+        raise ValueError(f"{n_without_household} persons belong to a household that has no AGS in household_ags")
+
+
+def _home_municipality(obs, household_ags):
+    """The 8-digit household AGS of each person (the home municipality), as a Series on the index of ``obs``."""
+    home = _ags8(pd.Series(household_ags.reindex(obs["hhnr"].to_numpy()).to_numpy(), index=obs.index))
+    if home.isna().any():
+        raise ValueError(f"{int(home.isna().sum())} persons live in a household with a missing or invalid AGS")
+    return home
+
+
+def _cell_row(level, group, sub, n_bootstrap, seed, min_persons):
+    """One cell: the support of ``sub`` and its band shares, mean, median and noise as the education table has them."""
+    row = {column: np.nan for column in COLUMNS}
+    row.update(education_level=level, type_group=group, n_persons=int(len(sub)),
+               n_households=int(sub["hhnr"].nunique()), n_municipalities=int(sub["home"].nunique()),
+               meets_person_floor=bool(len(sub) >= min_persons))
+    if sub.empty:
+        return row
+    distance, weight = sub["distance_km"].to_numpy(dtype=float), sub["weight"].to_numpy(dtype=float)
+    squares = float((weight ** 2).sum())
+    row["largest_municipality_share"] = float(sub["home"].value_counts().iloc[0] / len(sub))
+    row["n_effective_kish"] = float(weight.sum() ** 2 / squares) if squares > 0 else np.nan
+    if weight.sum() > 0:
+        row["mean_km"] = float(np.average(distance, weights=weight))
+        row["median_km"] = float(weighted_quantiles(distance, weight, [0.5])[0])
+    shares = weighted_band_shares(distance, weight, EDUCATION_BAND_EDGES_KM)
+    row.update({f"share_{label}": float(share) for label, share in zip(EDUCATION_BAND_LABELS, shares)})
+    row["emd_noise_95"] = bootstrap_emd_noise_floor(distance, weight, EDUCATION_BAND_EDGES_KM,
+                                                    n_bootstrap=n_bootstrap, seed=seed)
+    return row
+
+
+def build_municipality_type_table(obs_edu, household_ags, min_persons=DEFAULT_MIN_PERSONS,
+                                  n_bootstrap=DEFAULT_N_BOOTSTRAP, seed=DEFAULT_SEED,
+                                  max_unknown_type_share=DEFAULT_MAX_UNKNOWN_TYPE_SHARE):
+    """Support and raw distance distribution of every (education level, municipality-type group) cell.
+
+    ``obs_edu`` is the observation frame of ``select_person_observations`` for the education purposes (columns
+    ``hhnr``, ``regiostar7``, ``purpose_code``, ``age``, ``distance_km``, ``weight`` are read);
+    ``household_ags`` is indexed by the household number and holds the household AGS. Returns one row per
+    comparable level and group of :data:`TYPE_GROUPS` (single types first, then the pools), with the columns
+    :data:`COLUMNS`; the module docstring defines them. ``table.attrs["diagnostics"]`` holds the persons of
+    the universe, the persons with an unknown type and the same per level.
+
+    Raises ``ValueError`` for an invalid option, a person whose household has no valid AGS, a negative or
+    non-finite weight, a type code that is neither -1 nor one of 72 to 77, or more than
+    ``max_unknown_type_share`` of the persons with an unknown type.
+    """
+    _validate(obs_edu, household_ags, min_persons, max_unknown_type_share)
+    obs = obs_edu.copy()
+    obs["level"] = [education_level(purpose, age) for purpose, age in zip(obs["purpose_code"], obs["age"])]
+    n_without_level = int(obs["level"].isna().sum())
+    obs = obs[obs["level"].notna()]
+    if obs.empty:
+        raise ValueError("no observation has a comparable education level")
+    logger.info("%s %d/%d persons without a comparable level (%.1f%%) left out, as in the education table",
+                _LOG_TAG, n_without_level, len(obs_edu), 100.0 * n_without_level / len(obs_edu))
+
+    codes = pd.to_numeric(obs["regiostar7"], errors="coerce")
+    invalid = sorted(set(codes[~codes.isin(SINGLE_TYPES + (TYPE_UNKNOWN,))].fillna(-999).astype(int)))
+    if invalid:
+        raise ValueError(f"REGIOSTAR7 codes {invalid} are neither {TYPE_UNKNOWN} (unknown) nor one of "
+                         f"{SINGLE_TYPES}; a person with such a code would fall out of every pool "
+                         "(a code of REGIOSTAR_GEM7 or a misread column?)")
+    unknown = codes == TYPE_UNKNOWN
+    n_unknown, share_unknown = int(unknown.sum()), float(unknown.mean())
+    per_level = {level: {"n_persons_with_level": int((obs["level"] == level).sum()),
+                         "n_type_unknown": int(((obs["level"] == level) & unknown).sum())}
+                 for level in COMPARABLE_LEVELS}
+    logger.info("%s type known (primary) %d/%d persons (%.2f%%), type unknown (-1, left out of every cell, "
+                "counted) %d (%.2f%%)", _LOG_TAG, len(obs) - n_unknown, len(obs), 100.0 * (1.0 - share_unknown),
+                n_unknown, 100.0 * share_unknown)
+    if share_unknown > max_unknown_type_share:
+        raise ValueError(f"{n_unknown} of {len(obs)} persons ({100.0 * share_unknown:.1f}%) have an unknown "
+                         f"municipality type, above the limit of {100.0 * max_unknown_type_share:.1f}%; the "
+                         "REGIOSTAR7 column is probably misread")
+    obs = obs[~unknown].assign(regiostar7=codes[~unknown].astype(int))
+    obs["home"] = _home_municipality(obs, household_ags)
+
+    rows = []
+    for level in COMPARABLE_LEVELS:
+        sel = obs[obs["level"] == level]
+        for group, types in TYPE_GROUPS.items():
+            rows.append(_cell_row(level, group, sel[sel["regiostar7"].isin(types)], n_bootstrap, seed, min_persons))
+    table = pd.DataFrame(rows, columns=COLUMNS)
+    table.attrs["diagnostics"] = {
+        "n_persons_selected": int(len(obs_edu)), "n_persons_with_level": int(len(obs) + n_unknown),
+        "n_type_unknown": n_unknown, "share_type_unknown": share_unknown, "per_level": per_level}
+    n_small = int(((table["n_persons"] > 0) & ~table["meets_person_floor"]).sum())
+    logger.info("%s table: %d rows, %d cells below the %d-person floor (reported, not hidden), %d bootstrap "
+                "replicates, seed %d", _LOG_TAG, len(table), n_small, min_persons, n_bootstrap, seed)
+    return table
+
+
+def load_municipality_type_table(srv_dir):
+    """Read the committed table back (``type_group`` stays a string)."""
+    path = os.path.join(str(srv_dir), MUNICIPALITY_TYPE_TABLE)
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"Committed SrV table missing: {path}. Regenerate with "
+            "scripts/extract_srv_education_distance_by_municipality_type.py (needs the local-only SrV raw data).")
+    return pd.read_csv(path, comment="#", dtype={"type_group": str})
