@@ -472,3 +472,25 @@ def test_suite_adds_no_control_entry_for_an_empty_list_of_empty_values(tmp_path,
     summary = _run_both_validations(tmp_path, monkeypatch, report, report)
     names = [e["analysis"] for e in summary["failed"] + summary["skipped"]]
     assert not [n for n in names if n.endswith(".controls")]
+
+
+def test_suite_lists_a_control_with_empty_values_only_where_it_was_measured(tmp_path, monkeypatch):
+    # household_type has no rows (all hh_type5 empty): it is named as not measured, not as measured with empty values.
+    coverage = {
+        "measured": 10, "expected": 11, "share": 10 / 11,
+        "not_measured": [{"control": "household_type", "reason": "no usable realised values"}],
+        "empty_values": [{"control": "household_type", "persons": 5, "share": 1.0},
+                         {"control": "employed", "persons": 1, "share": 0.2}],
+        "empty_values_not_checked": []}
+    report = {"control_coverage": coverage}
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    text = {f["analysis"]: f["error"] for f in summary["failed"]}["popsim_validation.controls"]
+    assert "controls measured with empty values: employed (1 persons, 20.0 %)" in text
+    assert text.count("household_type") == 1
+
+
+def test_suite_adds_no_control_entry_when_empty_values_were_only_not_checked(tmp_path, monkeypatch):
+    report = {"control_coverage": {**_FULL_COVERAGE, "empty_values": [], "empty_values_not_checked": ["tenure"]}}
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    names = [e["analysis"] for e in summary["failed"] + summary["skipped"]]
+    assert not [n for n in names if n.endswith(".controls")]

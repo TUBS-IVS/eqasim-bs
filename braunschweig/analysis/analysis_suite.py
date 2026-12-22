@@ -273,9 +273,10 @@ def _run(summary, name, enabled, ready, reason_if_not_ready, fn):
 def _control_gap_text(report):
     """Text naming the controls a validation report could not measure or measured with empty values, or None.
 
-    Reads report["control_coverage"] (ADR-0283): ``not_measured``, and ``empty_values`` (a control with rows that
-    still has persons with an empty value in a column it reads). A runner that returns None, or a report without
-    the key or without ``empty_values``, yields None for the part it lacks: the suite never aborts for a coverage gap.
+    Reads report["control_coverage"] (ADR-0283): ``not_measured``, and ``empty_values`` for the controls that WERE
+    measured (a control with rows that still has persons with an empty value in a column it reads; an unmeasured
+    control is named once, as not measured). ``empty_values_not_checked`` is no gap. A runner that returns None, or a
+    report without the keys, yields None for the part it lacks: the suite never aborts for a coverage gap.
     """
     coverage = report.get("control_coverage") if isinstance(report, dict) else None
     coverage = coverage or {}
@@ -284,7 +285,8 @@ def _control_gap_text(report):
     if missing:
         details = ", ".join(f"{m['control']} ({m['reason']})" for m in missing)
         parts.append(f"{len(missing)} of {coverage['expected']} controls not measured: {details}")
-    empty = coverage.get("empty_values") or []
+    unmeasured = {m["control"] for m in missing}
+    empty = [e for e in coverage.get("empty_values") or [] if e["control"] not in unmeasured]
     if empty:
         details = ", ".join(f"{e['control']} ({e['persons']} persons, {100 * e['share']:.1f} %)" for e in empty)
         parts.append(f"controls measured with empty values: {details}")

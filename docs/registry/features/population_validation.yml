@@ -58,7 +58,8 @@ notes: |
   default true); household size and tenure come from households.csv. A run without the table names those
   controls as not measured. The analysis suite lists them: popsim_validation.controls under failed,
   population_validation.controls under skipped. A control measured although persons have an empty value in a
-  column it reads is named too (empty_values). Shown on existing 100 % populations, figures in
+  column it reads is named too (empty_values); that count exists for the controls that declare their columns (all
+  PopulationSim controls), those of the general validation are reported as not checked. Shown on existing 100 % populations, figures in
   docs/runs/population-check-table-i771-2026-12-22.yml. Whether the suite measures every control unattended in a complete 100 % run is unproven
   until the next such run.
   SUPPORTED ROUTE FOR A POPULATION-ONLY CACHE (issue #327). The CLI needs the home

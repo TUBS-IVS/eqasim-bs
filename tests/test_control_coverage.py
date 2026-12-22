@@ -7,6 +7,8 @@ guard that every declared column reaches the validator from a real run output, a
 from __future__ import annotations
 
 import dataclasses
+import io
+import logging
 import sys
 from pathlib import Path
 
@@ -20,6 +22,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from braunschweig.analysis.population_validation import control_validation as CV  # noqa: E402
+from braunschweig.analysis.population_validation import controls as GENERAL  # noqa: E402
 from braunschweig.analysis.population_validation.controls import Control  # noqa: E402
 from braunschweig.analysis.population_validation.population_source import PopulationFrames  # noqa: E402
 from braunschweig.analysis.population_validation.run_population_validation import (  # noqa: E402
@@ -153,6 +156,8 @@ def test_run_reports_measured_share_and_reasons(tmp_path, monkeypatch):
     assert (report["control_coverage"]["measured"], report["control_coverage"]["expected"]) == (11, 11)
     assert report["control_coverage"]["not_measured"] == []
     assert report["control_coverage"]["empty_values"] == []
+    # Every PopulationSim control declares its columns, so the empty-value count is checked for all of them.
+    assert report["control_coverage"]["empty_values_not_checked"] == []
     assert "Controls measured: 11 of 11 (100.0 %)" in (out / "summary.md").read_text(encoding="utf-8")
 
 
@@ -206,6 +211,7 @@ def test_nothing_measurable_still_reports_zero():
     assert [row["reason"] for row in report["not_measured"]] == [
         "missing column(s): hh_type5", "no usable realised values (required columns not declared)"]
     assert report["empty_values"] == []
+    assert report["empty_values_not_checked"] == ["two"]
     assert "Controls measured: 0 of 2 (0.0 %)" in "\n".join(CV.coverage_markdown(coverage, len(persons)))
 
     # Descriptive controls (no target) are not expected: with only those, there is no share.
@@ -213,3 +219,34 @@ def test_nothing_measurable_still_reports_zero():
     assert (descriptive["measured"], descriptive["expected"], descriptive["share"]) == (0, 0, None)
     assert descriptive["not_measured"] == []
     assert CV.coverage_markdown(CV.control_coverage([], nothing, persons), len(persons))
+
+
+def test_controls_without_declared_columns_are_not_checked_for_empty_values(caplog):
+    # The general registry declares no columns: a count of 0 there would claim a check that never happened.
+    persons = _persons()
+    registry = [control for control in GENERAL.build_registry("eqasim-data/data") if control.target is not None]
+    assert registry and not any(control.required_person_columns for control in registry)
+    coverage = CV.control_coverage(registry, pd.DataFrame(), persons)
+    assert coverage["persons_with_empty_values"].isna().all()
+    report = CV.coverage_report(coverage, len(persons))
+    assert report["empty_values"] == []
+    assert report["empty_values_not_checked"] == list(coverage["control"])
+    lines = CV.coverage_markdown(coverage, len(persons))
+    assert f"- empty values not checked: {len(registry)} control(s) without declared columns" in lines
+    with caplog.at_level(logging.INFO):
+        CV.log_coverage({**report, "measured": report["expected"], "not_measured": []}, "test")
+    message = caplog.records[-1].getMessage()
+    assert f"empty values: not checked for {len(registry)} of {len(registry)} controls" in message
+    assert "empty values in: none" not in message
+    # Not checked alone is no reason to warn.
+    assert caplog.records[-1].levelno == logging.INFO
+
+    # A declaring control with a clean column is checked and gets a 0; a blank cell stays blank in the CSV.
+    mixed = CV.control_coverage([_control("declared", target=_uniform_target("a"), required=("age",)),
+                                 _control("undeclared", target=_uniform_target("a"))], pd.DataFrame(), persons)
+    buffer = io.StringIO()
+    mixed.to_csv(buffer, index=False)
+    assert buffer.getvalue().splitlines()[1:] == [
+        "declared,census,False,no usable realised values,0",
+        "undeclared,census,False,no usable realised values (required columns not declared),"]
+    assert pd.read_csv(io.StringIO(buffer.getvalue()))["persons_with_empty_values"].isna().tolist() == [False, True]

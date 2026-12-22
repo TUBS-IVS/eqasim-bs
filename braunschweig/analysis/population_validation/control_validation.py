@@ -148,10 +148,11 @@ def control_coverage(registry, long: pd.DataFrame, persons: pd.DataFrame) -> pd.
     ``" (required columns not declared)"``. A control without a target is descriptive, never expected to produce a
     deviation, and has no row.
 
-    ``persons_with_empty_values`` counts the persons with an empty value in at least one declared column that exists
-    (0 when none is declared). A control with empty values can still be measured, because an extractor may class an
-    empty value into a category (``_realized_employed`` counts an empty ``P_TAET`` as not employed); the count makes
-    that visible without changing what "measured" means.
+    ``persons_with_empty_values`` (nullable integer) counts the persons with an empty value in at least one declared
+    column that exists. A control that declares no columns (the general population validation) has no count at all
+    (missing, blank in the CSV): "not checked" is not "0 empty values". A control with empty values can still be
+    measured, because an extractor may class an empty value into a category (``_realized_employed`` counts an empty
+    ``P_TAET`` as not employed); the count makes that visible without changing what "measured" means.
     """
     measured_names = set(long["control"]) if "control" in long.columns else set()
     rows = []
@@ -168,8 +169,10 @@ def control_coverage(registry, long: pd.DataFrame, persons: pd.DataFrame) -> pd.
             else:
                 reason = REASON_NO_USABLE_VALUES if declared else REASON_COLUMNS_NOT_DECLARED
         rows.append({"control": control.name, "family": control.family, "measured": measured, "reason": reason,
-                     "persons_with_empty_values": _persons_with_empty_values(persons, declared)})
-    return pd.DataFrame(rows, columns=list(COVERAGE_COLUMNS))
+                     "persons_with_empty_values": _persons_with_empty_values(persons, declared) if declared else None})
+    table = pd.DataFrame(rows, columns=list(COVERAGE_COLUMNS))
+    table["persons_with_empty_values"] = table["persons_with_empty_values"].astype("Int64")
+    return table
 
 
 def coverage_report(coverage: pd.DataFrame, n_persons: int) -> dict:
@@ -177,12 +180,14 @@ def coverage_report(coverage: pd.DataFrame, n_persons: int) -> dict:
 
     ``share`` is measured / expected as a fraction, ``None`` when no control is expected (no division by zero).
     ``empty_values`` lists every control with persons that have an empty value in a declared column, with their
-    number and their share of all ``n_persons`` persons.
+    number and their share of all ``n_persons`` persons. ``empty_values_not_checked`` names the controls that
+    declare no columns, for which the empty-value count does not exist (none for the PopulationSim controls).
     """
     expected = int(len(coverage))
     measured = int(coverage["measured"].sum()) if expected else 0
     not_measured = coverage[~coverage["measured"].astype(bool)]
-    with_empty = coverage[coverage["persons_with_empty_values"] > 0]
+    counts = coverage["persons_with_empty_values"]
+    with_empty = coverage[counts.fillna(0) > 0]
     return {
         "measured": measured,
         "expected": expected,
@@ -191,12 +196,13 @@ def coverage_report(coverage: pd.DataFrame, n_persons: int) -> dict:
         "empty_values": [{"control": row.control, "persons": int(row.persons_with_empty_values),
                           "share": int(row.persons_with_empty_values) / n_persons}
                          for row in with_empty.itertuples()],
+        "empty_values_not_checked": [str(name) for name in coverage.loc[counts.isna(), "control"]],
     }
 
 
 def coverage_markdown(coverage: pd.DataFrame, n_persons: int) -> list[str]:
-    """The ``summary.md`` section of :func:`coverage_report`: the measured share, each unmeasured control and each
-    control with empty values."""
+    """The ``summary.md`` section of :func:`coverage_report`: the measured share, each unmeasured control, each
+    control with empty values and the number of controls whose empty values were not checked."""
     report = coverage_report(coverage, n_persons)
     if report["expected"]:
         headline = (f"Controls measured: {report['measured']} of {report['expected']} "
@@ -207,20 +213,34 @@ def coverage_markdown(coverage: pd.DataFrame, n_persons: int) -> list[str]:
     lines += [f"- not measured: `{row['control']}` ({row['reason']})" for row in report["not_measured"]]
     lines += [f"- empty values: `{row['control']}` ({row['persons']} of {n_persons} persons, "
               f"{100 * row['share']:.1f} %)" for row in report["empty_values"]]
-    if report["not_measured"] or report["empty_values"]:
+    not_checked = len(report["empty_values_not_checked"])
+    if not_checked:
+        lines.append(f"- empty values not checked: {not_checked} control(s) without declared columns")
+    if len(lines) > 4:
         lines.append("")
     return lines
 
 
 def log_coverage(report: dict, label: str) -> None:
-    """Log the coverage as an explicit rate: WARNING below 100 % or when a control has empty values, else INFO."""
+    """Log the coverage as an explicit rate: WARNING below 100 % or when a control has empty values, else INFO.
+
+    Controls whose empty values were not checked (no declared columns) are counted, never reported as "none"; they
+    are no reason to warn.
+    """
     if not report["expected"]:
         LOGGER.info("[%s] control coverage: 0 of 0 controls expected (none with a target)", label)
         return
     empty = report.get("empty_values") or []
+    not_checked = len(report.get("empty_values_not_checked") or [])
     level = logging.INFO if report["measured"] == report["expected"] and not empty else logging.WARNING
-    LOGGER.log(level, "[%s] control coverage: measured %d of %d (%.1f %%); not measured: %s; empty values in: %s",
-               label, report["measured"], report["expected"], 100 * report["share"],
+    if not_checked == report["expected"]:
+        empty_text = f"empty values: not checked for {not_checked} of {report['expected']} controls"
+    else:
+        empty_text = "empty values in: " + ("; ".join(
+            f"{row['control']} ({row['persons']} persons, {100 * row['share']:.1f} %)" for row in empty) or "none")
+        if not_checked:
+            empty_text += f" (not checked for {not_checked} of {report['expected']} controls)"
+    LOGGER.log(level, "[%s] control coverage: measured %d of %d (%.1f %%); not measured: %s; %s", label,
+               report["measured"], report["expected"], 100 * report["share"],
                "; ".join(f"{row['control']} ({row['reason']})" for row in report["not_measured"]) or "none",
-               "; ".join(f"{row['control']} ({row['persons']} persons, {100 * row['share']:.1f} %)"
-                         for row in empty) or "none")
+               empty_text)
