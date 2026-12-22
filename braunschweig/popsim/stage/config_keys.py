@@ -10,6 +10,7 @@ partial-initialisation ordering problem.
 """
 
 import math
+from pathlib import Path
 
 
 def require_positive(key: str, value):
@@ -724,6 +725,87 @@ DEFAULT_EXCLUDE_RBW_LEGS = True
 # and plan count different days again.
 KEY_DROP_LEADING_ARRIVE_HOME_LEG = "braunschweig.population.popsim.drop_leading_arrive_home_leg"
 DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG = True
+# The repairs of the MiD Wege table that stop invented home-to-home trips (issue #375; rules:
+# braunschweig.popsim.mid.leg_repairs, reasons: ADR-0279). They act inside mid.donor.load_mid_wege, so EVERY stage
+# that loads the table must declare them through configure_mid_leg_repairs and pass mid_leg_repair_options --
+# otherwise seed, plan and distance pools read different diaries. Default OFF (the delivery as is);
+# configs/base_bs.yml sets all five switches to true. The two bounds apply only while their switch is on.
+KEY_INFER_DAY_START_AWAY = "braunschweig.population.popsim.infer_day_start_away"
+KEY_DAY_START_AWAY_BEFORE_HOUR = "braunschweig.population.popsim.day_start_away_before_hour"
+KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN = "braunschweig.population.popsim.return_legs_to_previous_origin"
+KEY_DROP_INSERTED_HOME_COPIES = "braunschweig.population.popsim.drop_inserted_home_copies"
+KEY_MERGE_HOME_STAGES = "braunschweig.population.popsim.merge_home_stages"
+KEY_HOME_STAGE_MAX_GAP_MINUTES = "braunschweig.population.popsim.home_stage_max_gap_minutes"
+KEY_INSERT_MISSING_OUTBOUND_LEGS = "braunschweig.population.popsim.insert_missing_outbound_legs"
+MID_LEG_REPAIR_SWITCHES = (KEY_INFER_DAY_START_AWAY, KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN,
+                           KEY_DROP_INSERTED_HOME_COPIES, KEY_MERGE_HOME_STAGES, KEY_INSERT_MISSING_OUTBOUND_LEGS)
+# ASSUMPTION: a cut in a gradual decline. More than half of the first legs before 02:00 lead home, about one in
+# a hundred later in the day; from this hour on the share is close to that level (measured: ADR-0279).
+DEFAULT_DAY_START_AWAY_BEFORE_HOUR = 4
+# ASSUMPTION: a cut in a smooth decline, not a break in the data. The share of mode changes between two legs
+# home falls steadily with the gap up to one hour (measured: ADR-0279); longer waits for public transport exist.
+DEFAULT_HOME_STAGE_MAX_GAP_MINUTES = 10
+# switch -> (its bound, default, exclusive upper limit); hours of the day / minutes
+_MID_LEG_REPAIR_BOUNDS = {
+    KEY_INFER_DAY_START_AWAY: (KEY_DAY_START_AWAY_BEFORE_HOUR, DEFAULT_DAY_START_AWAY_BEFORE_HOUR, 24),
+    KEY_MERGE_HOME_STAGES: (KEY_HOME_STAGE_MAX_GAP_MINUTES, DEFAULT_HOME_STAGE_MAX_GAP_MINUTES, 720),
+}
+
+
+def _boolean_switch(key: str, value) -> bool:
+    """``value`` as a boolean (unset is off); text raises, because ``"off"`` and ``"false"`` would count as on."""
+    if isinstance(value, str):
+        raise ValueError(f"{key} must be true or false, got the text {value!r}")
+    return bool(value)
+
+
+def require_kept_times_for_inserted_legs(insert_missing_outbound_legs: bool, time_imputation_mode: str) -> None:
+    """Refuse inserted ways out with ``whole_chain``: an inserted leg has no clock times, and that mode redraws
+    every reported time of a diary with an unanswered one."""
+    if insert_missing_outbound_legs and time_imputation_mode == "whole_chain":
+        raise ValueError(f"{KEY_INSERT_MISSING_OUTBOUND_LEGS} needs {KEY_TIME_IMPUTATION_MODE}: keep_readable, got "
+                         f"{time_imputation_mode!r}, which redraws the reported times of every diary with an "
+                         "unanswered one; set the switch to false for this run.")
+
+
+def configure_mid_leg_repairs(context, *, source: str = "mid") -> None:
+    """Declare the MiD leg repairs in a stage's ``configure``; refuse them for another donor source."""
+    active = sorted(key for key in MID_LEG_REPAIR_SWITCHES if _boolean_switch(key, context.config(key, False)))
+    for bound, default, _limit in _MID_LEG_REPAIR_BOUNDS.values():
+        context.config(bound, default)
+    if source != "mid" and active:
+        raise ValueError(f"{active} repair the MiD Wege table and cannot apply to the donor source {source!r}; "
+                         "set them to false for this run.")
+    if KEY_INSERT_MISSING_OUTBOUND_LEGS in active:
+        require_kept_times_for_inserted_legs(
+            True, context.config(KEY_TIME_IMPUTATION_MODE, DEFAULT_TIME_IMPUTATION_MODE))
+
+
+#: Written into ``context.path()`` of every stage that loads the repaired table: the counts of each rule.
+MID_LEG_REPAIRS_REPORT_FILE = "mid_leg_repairs_report.json"
+
+
+def mid_leg_repair_options(context, *, write_report: bool = True) -> dict:
+    """The switched-on repairs as keyword arguments of ``mid.donor.load_mid_wege`` (empty when all are off).
+
+    ``write_report=False`` is for scripts whose context has no stage directory.
+    """
+    options = {}
+    for key in MID_LEG_REPAIR_SWITCHES:
+        if not _boolean_switch(key, context.config(key)):
+            continue
+        options[key.rsplit(".", 1)[-1]] = True
+        if key in _MID_LEG_REPAIR_BOUNDS:
+            bound, _default, limit = _MID_LEG_REPAIR_BOUNDS[key]
+            value = float(context.config(bound))
+            if not 0 <= value < limit:
+                raise ValueError(f"{bound}={value} is outside [0, {limit})")
+            options[bound.rsplit(".", 1)[-1]] = value
+    if options and write_report:
+        options["report_file"] = str(Path(context.path()) / MID_LEG_REPAIRS_REPORT_FILE)
+    return options
+
+
 # Keep the day OPEN (no invented return-home trip) for MiD donors who report an
 # overnight trip on the reporting day (P_STREISE; decision in
 # braunschweig.popsim.overnight_open_end). Default ON (project rule: new features
@@ -1127,6 +1209,7 @@ ENTD_REJECTED_KEYS: dict[str, object] = {
     KEY_DONOR_MATCH_EDUCATION_ROLE: False,
     KEY_EXCLUDE_RBW_LEGS: False,
     KEY_DROP_LEADING_ARRIVE_HOME_LEG: False,
+    **{key: False for key in MID_LEG_REPAIR_SWITCHES},
     KEY_CLOSURE_DWELL_MODEL: "fixed_1h",
     KEY_W_ZWECK_10_AS_LEISURE: False,
     KEY_ESCORT_PASSIVE_FROM_ADULT: False,

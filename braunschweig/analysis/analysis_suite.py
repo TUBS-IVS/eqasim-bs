@@ -155,6 +155,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.mid.control_cells",
     "braunschweig.popsim.mid.csv_format",
     "braunschweig.popsim.mid.donor",
+    "braunschweig.popsim.mid.leg_repairs",
     "braunschweig.popsim.mid.kreis_controls",
     "braunschweig.popsim.mid.participation",
     "braunschweig.popsim.mid_p9",

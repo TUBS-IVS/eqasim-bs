@@ -177,6 +177,7 @@ from braunschweig.popsim.mid import csv_format as _mid_csv_format
 from braunschweig.popsim.mid import donor as _mid_donor
 from braunschweig.popsim.mid import donor_stratification as _mid_donor_stratification
 from braunschweig.popsim.mid import kreis_controls as _mid_kreis_controls
+from braunschweig.popsim.mid import leg_repairs as _mid_leg_repairs
 from braunschweig.popsim.mid import participation as _mid_participation
 from braunschweig.popsim.mid import seed_loading as _mid_seed_loading
 
@@ -391,6 +392,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     DEFAULT_ASSEMBLE_BATCHES_ONLY,
     KEY_SOLVER_FALLBACK_ERROR_RATE,
     KEY_SOURCE,
+    configure_mid_leg_repairs,
+    mid_leg_repair_options,
     KEY_STATUS_KREIS_CONTROL,
     KEY_STATUS_KREIS_SHRINKAGE_N,
     KEY_STRATIFY,
@@ -493,6 +496,7 @@ _HELPER_MODULES = (
     _mid_donor,
     _mid_donor_stratification,
     _mid_kreis_controls,
+    _mid_leg_repairs,
     _mid_participation,
     _mid_seed_loading,
     # the braunschweig.popsim.sources donor-adapter package: __init__ + its
@@ -1302,6 +1306,8 @@ def configure(context):
     context.config(KEY_DIARY_PLAN_MATCH, True)
     context.config(KEY_TRIP_CLASS_SEED_COUNTS_CLOSURE, True)
     context.config(KEY_DROP_LEADING_ARRIVE_HOME_LEG, True)
+    # Repairs of the MiD Wege table (issue #375): the seed reads the diary the trip build reads.
+    configure_mid_leg_repairs(context, source=context.config(KEY_SOURCE, "mid"))
     # Overnight open day end (decision: braunschweig.popsim.overnight_open_end): the
     # trip_class seed counts +0 for a kept-open donor. Must equal the value
     # trips_stage and home_office_donors_stage read (see the key's comment).
@@ -3063,7 +3069,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
         passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         seed_fill_rng=None, resolve_binary_sex: bool = False,
         resolve_tenure_building_type: bool = False, time_imputation_mode: str | None = None,
-        mid_day_placement: str | None = None):
+        mid_day_placement: str | None = None, leg_repairs: dict | None = None):
     """Build the PopulationSim seed through the active donor source.
 
     ``time_imputation_mode`` (config key ``braunschweig.population.popsim.time_imputation_mode``) reaches both seed
@@ -3241,6 +3247,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             time_imputation_mode=time_imputation_mode,
             mid_day_placement=mid_day_placement,
             overnight_flags=overnight_flags,
+            leg_repairs=leg_repairs,
         )
         # Surface the build reports on THIS run too (so they are present even when
         # the completed_donor stage was served from cache and its execute did not run).
@@ -3269,6 +3276,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             education_flag_drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
             time_imputation_mode=time_imputation_mode,
             mid_day_placement=mid_day_placement,
+            leg_repairs=leg_repairs,
         )
     context.set_info("seed_completeness_rate", report.completeness_rate)
     return (
@@ -4572,6 +4580,7 @@ def execute(context) -> pd.DataFrame:
             context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE)),
         time_imputation_mode=str(context.config(KEY_TIME_IMPUTATION_MODE)),
         mid_day_placement=str(context.config(KEY_MID_DAY_PLACEMENT)),
+        leg_repairs=mid_leg_repair_options(context),
     )
     _write_work_time_class_seed_report(
         context, seed_persons, active_entries,

@@ -45,6 +45,7 @@ from braunschweig.popsim import trips as _popsim_trips
 from braunschweig.popsim import trips_stage as _trips_stage
 from braunschweig.popsim.mid import csv_format as _mid_csv_format
 from braunschweig.popsim.mid import donor as _mid_donor
+from braunschweig.popsim.mid import leg_repairs as _leg_repairs
 from braunschweig.popsim.mid.csv_format import detect_csv_separator
 from braunschweig.popsim.mid.donor import MID_WEGE_REQUIRED_COLS
 from braunschweig.popsim.trips_stage import CONTRACT
@@ -186,7 +187,7 @@ TRIP_COLUMNS = tuple("donor_id" if column == "person_id" else column for column 
 #: silently serves a stale pool.
 _HELPER_MODULES = (_donor_pool, _popsim_trips, _plan_validation, _trips_stage, _closure_dwell,
                    _diary_facts, _diary_plan_match, _escort_pairing, _mid_csv_format,
-                   _mid_donor,
+                   _mid_donor, _leg_repairs,
                    # decides which donor days stay open (issue #694); execute() calls it
                    _overnight_open_end)
 #: Modules hashed by NAME because they are imported inside ``configure()``/``execute()`` rather
@@ -240,6 +241,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 
 def configure(context):
     from braunschweig.popsim.stage.config_keys import (
+        configure_mid_leg_repairs,
         DEFAULT_CLOSURE_DWELL_MODEL, DEFAULT_DIARY_PLAN_MATCH,
         DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG, DEFAULT_ESCORT_PASSIVE_FROM_ADULT,
         DEFAULT_EXCLUDE_HOLIDAY_PLAN_SOURCES, DEFAULT_EXCLUDE_RBW_LEGS,
@@ -261,6 +263,7 @@ def configure(context):
     context.config(KEY_EXPLICIT_ROUND_TRIP_PURPOSES, DEFAULT_EXPLICIT_ROUND_TRIP_PURPOSES)
     context.config(KEY_EXCLUDE_RBW_LEGS, DEFAULT_EXCLUDE_RBW_LEGS)
     context.config(KEY_DROP_LEADING_ARRIVE_HOME_LEG, DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG)
+    configure_mid_leg_repairs(context)
     context.config(KEY_CLOSURE_DWELL_MODEL, DEFAULT_CLOSURE_DWELL_MODEL)
     context.config(KEY_CLOSURE_DWELL_MIN_OBS, _trips_stage.DEFAULT_CLOSURE_DWELL_MIN_OBS)
     context.config(KEY_W_ZWECK_10_AS_LEISURE, DEFAULT_W_ZWECK_10_AS_LEISURE)
@@ -427,6 +430,7 @@ def execute(context):
     delivery carries no ``P_GEW``).
     """
     from braunschweig.popsim.stage.config_keys import (
+        mid_leg_repair_options,
         KEY_CLOSURE_DWELL_MIN_OBS, KEY_CLOSURE_DWELL_MODEL, KEY_DIARY_PLAN_MATCH,
         KEY_DROP_LEADING_ARRIVE_HOME_LEG, KEY_ESCORT_PASSIVE_FROM_ADULT,
         KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES, KEY_EXCLUDE_RBW_LEGS, KEY_KEEP_OVERNIGHT_OPEN_ENDS,
@@ -454,7 +458,9 @@ def execute(context):
     mid_dir = context.config(KEY_MID_DIR)
     logger.info("%s reading the raw MiD delivery from %s", _LOG_TAG, mid_dir)
     persons = _read_persons(mid_dir)
-    wege = _read_columns(mid_dir, WEGE_FILE, WEGE_COLUMNS)
+    leg_repairs = mid_leg_repair_options(context)
+    wege = _leg_repairs.repair_reported_legs(
+        _read_columns(mid_dir, WEGE_FILE, WEGE_COLUMNS + (("MODE", "W_SO2") if leg_repairs else ())), **leg_repairs)
     households = _read_columns(mid_dir, HOUSEHOLDS_FILE, HOUSEHOLD_COLUMNS)
     logger.info("%s read %d persons, %d trips, %d households", _LOG_TAG,
                 len(persons), len(wege), len(households))

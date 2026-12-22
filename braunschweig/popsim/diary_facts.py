@@ -89,6 +89,11 @@ _FILL = {"n_direct_legs": 0, "n_rbw_legs": 0, "rbw_distance_km": 0.0, "first_so1
          "starts_arriving_home": False}
 
 
+#: Fact present only when the loader repaired the table (``mid.leg_repairs``): how many legs of the reported
+#: trip count the diary no longer has, net of inserted ones (can be negative).
+LEGS_REMOVED = "n_legs_removed"
+
+
 def private_car_driver_diary_keys(
     wege: pd.DataFrame, *, exclude_rbw_legs: bool, drop_leading_arrive_home_leg: bool,
 ) -> pd.MultiIndex:
@@ -120,7 +125,8 @@ def compute_diary_facts(wege, *, household_id="H_ID", person_id="P_ID", trip_id=
 
     Returns:
         A frame indexed by ``(household_id, person_id)`` for every person with
-        >= 1 Wege row, columns ``FACT_COLUMNS``. See the module docstring's
+        >= 1 Wege row, columns ``FACT_COLUMNS`` (plus ``LEGS_REMOVED`` when the
+        loader repaired the table). See the module docstring's
         consumers for how these facts are used downstream.
 
     Raises:
@@ -183,6 +189,8 @@ def compute_diary_facts(wege, *, household_id="H_ID", person_id="P_ID", trip_id=
     facts["ends_at_home"] = facts["last_direct_zweck"].isin(HOME_ZWECK) & (facts["n_direct_legs"] > 0)
     facts["starts_arriving_home"] = (facts["first_so1"] == 2) & facts["first_direct_zweck"].isin(HOME_ZWECK)
     facts = facts[list(FACT_COLUMNS)]
+    if LEGS_REMOVED in wege.columns:
+        facts[LEGS_REMOVED] = wege.groupby(keys)[LEGS_REMOVED].first().astype(int)
     n = len(facts)
     n_denom = max(n, 1)  # guard against ZeroDivisionError / NaN% on an empty frame
     n_rbw_legs_total = int(facts["n_rbw_legs"].sum())
@@ -251,6 +259,8 @@ def attach_plan_source_facts(persons, facts, *, source_household_id="source_H_ID
         else:
             series = series.astype(float)
         out[f"src_{col}"] = series
+    if LEGS_REMOVED in aligned.columns:
+        out[f"src_{LEGS_REMOVED}"] = aligned[LEGS_REMOVED].fillna(0).astype(int).to_numpy()
     n_no_wege = int((out["src_n_direct_legs"] + out["src_n_rbw_legs"] == 0).sum())
     logger.info("[diary_facts] attached plan-source facts to %d persons; %d (%.2f%%) sources have no Wege row",
                 len(out), n_no_wege, 100.0 * n_no_wege / max(len(out), 1))
