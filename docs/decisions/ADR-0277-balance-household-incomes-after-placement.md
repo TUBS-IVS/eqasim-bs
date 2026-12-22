@@ -31,12 +31,18 @@ applies before the seeded within-bracket draw.
    districts cap the under-EUR-1500 target at the number of very-low-status
    places left after profiles forced to earn at least EUR 1500. This bound
    requires every donor under EUR 1500 to have status 1. Check that premise.
-   If this bound would bind, use the MiD share below EUR 1500 among status-1
-   donors by household size, weighted by H_GEW and mixed using the L2 size
-   distribution of status-1 households. Add frozen low-income households.
-   Respect the structural maximum, unavoidable low incomes and pinned under-900
-   counts. This estimate is an assumption about the district mix. It avoids
-   excluding higher-income donors solely because of their very low status.
+   Always take the smaller of this maximum and a size-based count: the MiD
+   share below EUR 1500 among status-1 donors by household size, weighted by
+   H_GEW and mixed using the L2 size distribution of status-1 households, plus
+   frozen low-income households. Unavoidable low incomes and pinned under-900
+   counts are its lower limit. This estimate is an assumption about the
+   district mix. It avoids excluding higher-income donors solely because of
+   their very low status. An SrV target below the cap is met.
+   Owner's decision of 2026-12-22: the cap follows the MiD share below EUR 1500
+   given very low status and household size, also for a target just below the
+   structural maximum. The price is that a district whose SrV target exceeds
+   the cap misses that target. Rejected: removing donors, and a soft lowest
+   band.
    Report the realised size mix since it is not itself a hard margin.
    Divide the remaining count discrepancy equally among the three middle
    bands before largest-remainder rounding. These are adjusted model targets.

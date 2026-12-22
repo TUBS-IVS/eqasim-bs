@@ -187,11 +187,12 @@ def _fit_distribution(
     unavoidable = d.st.eq(1) & d.y.ge(1500)
     fixed = unavoidable.groupby(d.row).all()
     capacity = int(current.st.eq(1).sum() - slots[fixed.to_numpy()].sum() + frozen.y.lt(1500).sum())
-    # A binding structural maximum would erase all higher-income status-1
-    # donors in flexible profiles. Reserve their weighted share by household
-    # size, while respecting the pinned under-900 counts and forced profiles.
+    # An SrV target near this maximum would erase the higher-income status-1
+    # donors in flexible profiles. Cap it at the MiD share below EUR 1500 by
+    # household size, but not below pinned under-900 counts and forced
+    # profiles. A target below the cap is still met (ADR-0277).
     structural = capacity
-    if city != WOLFSBURG and round(shares[0] * size) >= capacity:
+    if city != WOLFSBURG:
         low = donors[donors.st.eq(1)]
         below = low.prior.where(low.y < 1500, 0).groupby(low.size_h).sum()
         ratios = below / low.prior.groupby(low.size_h).sum()

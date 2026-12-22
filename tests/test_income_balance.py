@@ -239,6 +239,60 @@ def test_diversity_shortfall_keeps_the_verified_assignment(cause, monkeypatch, c
     assert any("1 copies above the limit of 2" in r.message for r in caplog.records if r.levelname == "WARNING")
 
 
+def _survey_inputs(tmp_path, srv_low_count=150):
+    """One grid profile per household size (1 and 4) and 4000 slots, 500 of very low status.
+
+    80 % of the weight of the very-low-status donors of size 1 lies below EUR 1500,
+    20 % for size 4: 200 and 300 slots give 0.8 * 200 + 0.2 * 300 = 220 households.
+    Each donor has a twin from another settlement type with a ninth of its weight.
+    """
+    rows = [(size, 1, y, w) for size, low in ((1, 0.8), (4, 0.2))
+            for y, w in ((700, low / 2), (1200, low / 2), (1750, (1 - low) / 2), (2300, (1 - low) / 2))]
+    rows += [(size, 2, y, 1.) for size in (1, 4)
+             for y in (1750, 2300, 2800, 3300, 3800, 4300, 5300, 5800, 6300, 6800, 9000)]
+    hh = pd.DataFrame(rows, columns=["H_GR", "oek_status", "y", "H_GEW"])
+    hh = pd.concat([hh.assign(RegioStaR7=72, H_GEW=hh.H_GEW * 0.9), hh.assign(RegioStaR7=73, H_GEW=hh.H_GEW * 0.1)],
+                   ignore_index=True).rename_axis("H_ID").reset_index()
+    hh["number_of_cars"] = (hh.y > 3000).astype(int)
+    controls = pd.DataFrame(
+        [("ZENSUS100m", "households", f"size_{n}", f"households.H_GR == {n}") for n in (1, 4)]
+        + [("KREIS", "households", "economic_status_1", "households.oek_status == 1"),
+           ("KREIS", "households", "number_of_cars_1", "households.number_of_cars == 1")],
+        columns=["geography", "seed_table", "control_field", "expression"])
+    ids = []
+    for (size, status), pool in hh.groupby(["H_GR", "oek_status"]):
+        low = {1: 200, 4: 300}[size]
+        # L2 ignores the settlement type: both twins are equally frequent.
+        weight = pool.groupby("y").H_GEW.transform("sum")
+        ids.append(np.random.RandomState(5).choice(
+            pool.H_ID, low if status == 1 else 2000 - low, p=weight / weight.sum()))
+    ids = np.concatenate(ids)
+    expected = hh.set_index("H_ID").y.astype(float)
+    shares = np.bincount(np.searchsorted([1500, 2600, 3600, 5600], expected.loc[ids], side="right")) / 4000
+    shares[1:] *= (1 - srv_low_count / 4000) / shares[1:].sum()
+    shares[0] = srv_low_count / 4000
+    table = tmp_path / income_balance.SRV_TABLE
+    table.parent.mkdir(parents=True)
+    pd.DataFrame([["kreis", "03151", *shares]], columns=["level", "code", *income_balance.BANDS]).to_csv(
+        table, index=False)
+    slots = pd.DataFrame({"H_ID": ids, "KREIS": 3151, "ars5": "03151", "RegioStaR7": 72,
+                          "ZENSUS100m": np.arange(4000) // 20})
+    return dict(slots=slots, households=hh.drop(columns="y"), controls=controls, expected=expected,
+                people=hh.loc[hh.index.repeat(hh.H_GR), ["H_ID"]], seed=1234, data_path=tmp_path,
+                targets={"03151": expected.loc[ids].mean()})
+
+
+@pytest.mark.parametrize(("srv_low_count", "households"), [(150, 150), (499, 220), (500, 220), (501, 220)])
+def test_low_income_count_follows_the_size_based_cap_on_both_sides_of_the_status_limit(
+        tmp_path, srv_low_count, households):
+    # 500 places of very low status are the structural maximum below EUR 1500.
+    inputs = _survey_inputs(tmp_path, srv_low_count)
+    selected, report = income_balance.balance(**inputs)
+    report = report["03151"]
+    assert report["under_1500_structural_max"] == 500
+    assert (inputs["expected"].loc[selected] < 1500).sum() == report["band_counts"][0] == households
+
+
 def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_households():
     from braunschweig.popsim import stage
     from braunschweig.popsim.control_groups import evaluate_expression
