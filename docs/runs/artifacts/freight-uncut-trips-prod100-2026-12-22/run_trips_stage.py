@@ -12,8 +12,9 @@ import resource
 import sys
 import time
 
-import pandas as pd
 import geopandas as gpd
+import numpy as np
+import pandas as pd
 import shapely
 
 sys.path.append(os.getcwd())
@@ -53,6 +54,20 @@ end = removed["trip_type"].map({"incoming": "origin", "outgoing": "destination"}
 x = removed["origin_x"].where(end == "origin", removed["destination_x"])
 y = removed["origin_y"].where(end == "origin", removed["destination_y"])
 removed["uncut_end_outside_study_area_m"] = shapely.distance(study_area, shapely.points(x, y)).round(1)
+
+# How far the cut ends lie from the boundary-link midpoints, and how far correct ones lie outside the study area.
+midpoints, _ = trips.boundary_link_midpoints(network_path, study_area, trips.FREIGHT_CRS)
+midpoint_m = {"kept": [], "removed": []}
+kept_outside_m = []
+for category, ends in trips.CUT_ENDS.items():
+    for column in ends:
+        for name, frame in (("kept", kept), ("removed", removed)):
+            rows = frame[frame["trip_type"] == category]
+            if len(rows):
+                midpoint_m[name].append(trips.midpoint_distance_m(rows, column, midpoints))
+                if name == "kept":
+                    kept_outside_m.append(shapely.distance(
+                        study_area, shapely.points(rows[column + "_x"], rows[column + "_y"])))
 removed.sort_values("uncut_end_outside_study_area_m").to_csv("%s/removed_trips.csv" % output_dir, sep=";", index=False)
 comparison = {
     "extraction_cache": os.path.basename(extraction_dir),
@@ -62,6 +77,9 @@ comparison = {
     "uncut_end_outside_study_area_m": {
         "min": float(removed["uncut_end_outside_study_area_m"].min()),
         "max": float(removed["uncut_end_outside_study_area_m"].max())},
+    "kept_cut_ends_max_distance_to_midpoint_m": float(np.concatenate(midpoint_m["kept"]).max()),
+    "removed_cut_ends_min_distance_to_midpoint_m": round(float(np.concatenate(midpoint_m["removed"]).min()), 1),
+    "kept_cut_ends_max_distance_outside_study_area_m": round(float(np.concatenate(kept_outside_m).max()), 1),
     "stage_runtime_s": round(runtime_s, 1),
     "peak_memory_mib": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024),
 }

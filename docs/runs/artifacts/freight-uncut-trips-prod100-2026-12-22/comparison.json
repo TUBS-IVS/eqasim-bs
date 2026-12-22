@@ -12,6 +12,9 @@
     "min": 1240.3,
     "max": 388407.9
   },
-  "stage_runtime_s": 52.5,
-  "peak_memory_mib": 1507
+  "kept_cut_ends_max_distance_to_midpoint_m": 0.0,
+  "removed_cut_ends_min_distance_to_midpoint_m": 1805.6,
+  "kept_cut_ends_max_distance_outside_study_area_m": 468.3,
+  "stage_runtime_s": 54.3,
+  "peak_memory_mib": 1535
 }

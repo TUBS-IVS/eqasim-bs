@@ -1,27 +1,36 @@
 {
+  "freight_network_links": 1295586,
   "boundary_links": 83,
   "categories": {
     "internal": {
       "persons_read": 6416,
       "persons_with_too_few_activities_skipped": 0,
+      "persons_reduced_to_first_and_last_activity": 0,
+      "trips_with_missing_end_time_set_to_0": 0,
       "uncut_trips_removed": 0,
       "trips_kept": 6416
     },
     "incoming": {
       "persons_read": 8625,
       "persons_with_too_few_activities_skipped": 0,
+      "persons_reduced_to_first_and_last_activity": 0,
+      "trips_with_missing_end_time_set_to_0": 0,
       "uncut_trips_removed": 20,
       "trips_kept": 8605
     },
     "outgoing": {
       "persons_read": 9531,
       "persons_with_too_few_activities_skipped": 0,
+      "persons_reduced_to_first_and_last_activity": 0,
+      "trips_with_missing_end_time_set_to_0": 0,
       "uncut_trips_removed": 22,
       "trips_kept": 9509
     },
     "transit": {
       "persons_read": 31792,
       "persons_with_too_few_activities_skipped": 0,
+      "persons_reduced_to_first_and_last_activity": 0,
+      "trips_with_missing_end_time_set_to_0": 0,
       "uncut_trips_removed": 0,
       "trips_kept": 31792
     }

@@ -1,7 +1,7 @@
 id: freight-uncut-trips-prod100-2026-12-22
 date: '2026-12-22'
 repository:
-  commit: 919425232d63c6054cc7e5f918d750d989d221f4
+  commit: 8224336c7b9250dd518559c6335438b2d68ebfb3
   branch: fix/freight-uncut-boundary-trips
   notes: >-
     The commit is the code of the stage under test. The two input runs were made with the commits in their own
@@ -32,14 +32,16 @@ validation:
   result: >-
     42 of 56,364 trips removed, 20 of 8,625 incoming and 22 of 9,531 outgoing (0.23 % each), 0 of 31,792 transit.
     Their uncut end lies 1.2 to 388.4 km outside the study area. The other 56,322 rows equal the previous stage
-    output. 83 of 1,295,586 links of the freight network cross the boundary. The stage took 52.5 s, with a peak of
-    1,507 MiB.
+    output. No other person was skipped or repaired. 83 of 1,295,586 links of the freight network cross the boundary.
+    Every kept cut end lies exactly on the midpoint of such a link, the closest removed one 1,805.6 m from any. Kept cut
+    ends lie up to 468.3 m outside the study area. The stage took 54.3 s, with a peak of 1,535 MiB.
   artifact: docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/comparison.json
 - metric: access and egress walks of the freight agents in prod100_cold_20261205 (simulated before the fix)
   reference: 'none; model output only'
   result: >-
     All 11 freight agents stuck at the end of the simulation and all 34 with a planned walk over 1 km are among the
-    42 removed trips. The longest walk is 496.2 km among the removed and 0.35 km among the kept trips.
+    42 removed trips. The walks of the 11 stuck agents are 146.3 to 496.2 km long and take 32.5 to 110.3 h. The
+    longest walk among the kept trips is 0.35 km.
   artifact: docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/long_access_walks.json
 features:
 - freight_longhaul_v3
@@ -51,7 +53,7 @@ artifacts:
 - docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/long_access_walks.py
 - docs/runs/artifacts/freight-uncut-trips-prod100-2026-12-22/long_access_walks.json
 decisions:
-- ADR-0280
+- ADR-0281
 source: >-
   python run_trips_stage.py <cache of prod100_i748_joint_20261211b> <german-wide-freight v3 network> <output>, and
   python long_access_walks.py <matsim_output of prod100_cold_20261205> <its stuck_agents.csv> <the stage report>.
