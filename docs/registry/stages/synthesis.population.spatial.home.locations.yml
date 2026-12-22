@@ -36,5 +36,7 @@ decisions:
 - ADR-0278
 - ADR-0275
 notes: >-
-  With MFH recovery enabled the typed stage writes home_cell_report.json in its
-  stage directory. Its counts and weights describe matching before residual moves.
+  The typed stage always writes home_cell_report.json in its stage directory, also without
+  MFH recovery. Its top-level counts and weights describe matching before residual moves. The
+  key residuals describes the moves after them (households, persons, distances, sites, errors
+  before and after) or lists every reason why the correction was skipped.

@@ -80,6 +80,7 @@ logger = logging.getLogger(__name__)
 KEY_HOME_MATCHING = "braunschweig.home_matching"
 KEY_RECOVER_MFH = "braunschweig.home_recover_mfh"
 KEY_HOME_RESIDUALS = "braunschweig.home_residuals"
+# Reporting bounds of the residual moves (meaning and basis: configs/base_bs.yml); they limit no move.
 KEY_LONG_MOVE_M = "braunschweig.home_residuals_long_move_m"
 KEY_CELL_ONLY_WARN_SHARE = "braunschweig.home_residuals_cell_only_warn_share"
 KEY_ALLOW_1KM_OVERSHOOT = "braunschweig.home_residuals_allow_1km_overshoot"
@@ -1243,6 +1244,19 @@ def mfh_candidates(context, buildings):
                                       context.stage("braunschweig.data.building_potentials"))
 
 
+def _residual_skip_reasons(enabled, mode, sampling_rate, move_persons):
+    """Why the residual correction (ADR-0278) does not run, one text per reason; empty when it runs."""
+    if not enabled:
+        return [f"{KEY_HOME_RESIDUALS} is false"]
+    conditions = [
+        (mode == "typed", f"{KEY_HOME_MATCHING} is {mode!r}, not 'typed'"),
+        (sampling_rate == 1.0, f"sampling_rate is {sampling_rate:g}, but only the full population "
+                               "is comparable to the census person counts"),
+        (move_persons, f"{KEY_MOVE_PERSONS} is false"),
+    ]
+    return [reason for met, reason in conditions if not met]
+
+
 def configure(context):
     context.stage("braunschweig.data.buildings")
     context.stage("synthesis.population.sampled")
@@ -1259,11 +1273,11 @@ def configure(context):
     residuals = context.config(KEY_HOME_RESIDUALS, True)
     context.config(KEY_ALLOW_1KM_OVERSHOOT, True)
     context.config(KEY_LONG_MOVE_M, 10000.)
-    context.config(KEY_CELL_ONLY_WARN_SHARE, 0.05)
+    context.config(KEY_CELL_ONLY_WARN_SHARE, 0.7)
     move_persons = context.config(KEY_MOVE_PERSONS, False)
     context.config(KEY_RESIDUAL_THRESHOLD, 20.0)
     recover = context.config(KEY_RECOVER_MFH, True)
-    correct = sampling_rate == 1.0 and mode == "typed" and residuals and move_persons
+    correct = not _residual_skip_reasons(residuals, mode, sampling_rate, move_persons)
     if correct or (mode == "typed" and recover):
         context.stage("braunschweig.data.alkis")
         context.stage("braunschweig.data.building_potentials")
@@ -1293,6 +1307,11 @@ def execute(context):
     # NOT accept a default argument -- only the PrepareContext does), so read by key only.
     mode = context.config(KEY_HOME_MATCHING)
     batch_coordinates = bool(context.config(KEY_HOME_BATCH_COORDINATES))
+    sampling_rate = float(context.config("sampling_rate"))
+    skip_reasons = _residual_skip_reasons(
+        context.config(KEY_HOME_RESIDUALS), mode, sampling_rate, context.config(KEY_MOVE_PERSONS))
+    for reason in skip_reasons:
+        logger.info("[home_residuals] Correction skipped: %s", reason)
     if mode == "legacy":
         households = (
             df_sampled[["household_id", "ZENSUS100m", "commune_id"]]
@@ -1323,7 +1342,6 @@ def execute(context):
         load_home_signal_cells(cells_path, households["ZENSUS100m"])
         if batch_coordinates else load_prepared_cells(cells_path)
     )
-    sampling_rate = float(context.config("sampling_rate"))
     full_by_cell_type = None
     if sampling_rate < 1.0:
         # The population before sampling gives each cell's full household-type mix.
@@ -1338,8 +1356,7 @@ def execute(context):
         keep = needed + (["weight"] if "weight" in df_full.columns else [])
         full_by_cell_type = full_households_per_cell_type(df_full[keep])
     candidates = mfh_candidates(context, buildings)
-    correct = (sampling_rate == 1.0 and context.config(KEY_HOME_RESIDUALS)
-               and context.config(KEY_MOVE_PERSONS))
+    correct = not skip_reasons
     planning_points = {} if correct and candidates else None
     result, report = assign_homes_typed(
         households, buildings, cells, random_seed=context.config("random_seed"),
@@ -1349,11 +1366,7 @@ def execute(context):
         mfh_candidates=candidates,
         planning_points=planning_points,
     )
-    residual_report = {}
-    if context.config(KEY_HOME_RESIDUALS) and not correct:
-        reason = "sampling_rate below 1" if sampling_rate < 1 else "household-less cell moves disabled"
-        logger.info("[home_residuals] Skipping correction: %s", reason)
-        residual_report["skipped"] = reason
+    residual_report = {} if correct else {"skipped": skip_reasons}
     # Only the full population is comparable to the census person counts.
     # Keep the solver's control cells intact. Correct the final home points only.
     if correct:
@@ -1369,10 +1382,7 @@ def execute(context):
             report=residual_report, long_move_m=float(context.config(KEY_LONG_MOVE_M)),
             cell_only_warn_share=float(context.config(KEY_CELL_ONLY_WARN_SHARE)),
             threshold=context.config(KEY_RESIDUAL_THRESHOLD))
-    if candidates is not None or correct:
-        summary = asdict(report) if report is not None else {}
-        if residual_report:
-            summary["residuals"] = residual_report
-        (Path(context.path()) / "home_cell_report.json").write_text(
-            json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
+    # Top level: the first assignment. "residuals": the moves after it, or why there are none.
+    (Path(context.path()) / "home_cell_report.json").write_text(
+        json.dumps({**asdict(report), "residuals": residual_report}, indent=2, sort_keys=True), encoding="utf-8")
     return result[["household_id", "commune_id", "home_location_id", "geometry"]]

@@ -93,7 +93,11 @@ containing the actual point. A point outside the destination fails the run.
 
 Store displacement in metres in `home_cell_report.json` after verification.
 Distances are straight lines between the original and final UTM points, one
-per moved household. Warn on moves above `braunschweig.home_residuals_long_move_m`
-(default 10000 m) and when the share of moved people with only an estimated
-cell point exceeds `braunschweig.home_residuals_cell_only_warn_share` (default
-0.05). Both thresholds are monitoring assumptions. Neither limits the moves.
+per moved household. Count the moves above `braunschweig.home_residuals_long_move_m`
+without a warning, because long moves are accepted. Warn when the share of moved
+people with only an estimated cell point exceeds
+`braunschweig.home_residuals_cell_only_warn_share`. Both bounds are monitoring
+assumptions and limit no move. Their values and basis are in `configs/base_bs.yml`.
+
+If the correction does not run, the log and the report name every reason. At
+full sampling a run without any residual cell warns.

@@ -54,6 +54,9 @@ evidence:
       The [home_residuals] logs separate people in housing, care sites and cell-only
       draws, count unlinked building points, missing floor evidence and local density,
       and report moved households, empty cells and population errors on both grids.
+      They name every reason to skip the correction and warn when no residual cell is found at full sampling
+      or the cell-only share exceeds braunschweig.home_residuals_cell_only_warn_share. The key residuals of
+      home_cell_report.json stores these figures.
       The typed path (home_cell.assign_homes_typed) counts its census-signal fallbacks per household in the TypedHomeReport fallback fields (log marker '[home_typed] census-signal fallback households') and warns above home_cell.FALLBACK_WARN_RATE.
       The typed path also thins its slots per building type to the sampled households when the config key sampling_rate is below 1 (home_cell._thin_slots_by_type; log marker '[home_typed] slot thinning at sampling_rate'); the type routing uses the full-population household-type mix per cell read from data.census.filtered (home_cell.full_households_per_cell_type), with the sampled mix as a counted fallback (log marker '[home_typed] slot thinning type routing').
   reference:

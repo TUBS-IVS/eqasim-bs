@@ -1,5 +1,7 @@
 """Whole-household corrections of residual census cells at full sampling."""
+import json
 import logging
+from types import SimpleNamespace
 
 import geopandas as gpd
 import pandas as pd
@@ -184,22 +186,51 @@ def test_same_municipality_code_does_not_override_physical_boundary():
     pd.testing.assert_frame_equal(repair(homes, persons, buildings, grid, extra), homes)
 
 
-def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatch, caplog):
-    from types import SimpleNamespace
-
-    homes, persons, buildings, grid = fixture_frames()
+def stage_context(tmp_path, monkeypatch, homes, persons, buildings, **config):
+    """The home stage on given first assignments; ``config`` overrides the full-sampling defaults."""
     persons["household_size"] = persons.groupby("household_id").household_id.transform("size")
     persons["commune_id"] = persons.household_id.map(homes.set_index("household_id").commune_id)
-    path = tmp_path / "cells.parquet"
     cfg = {home_cell.KEY_HOME_MATCHING: "typed", home_cell.KEY_HOME_BATCH_COORDINATES: True,
-           home_cell.KEY_HOME_RESIDUALS: False, home_cell.KEY_MOVE_PERSONS: True,
-           home_cell.KEY_RECOVER_MFH: False,
-           home_cell.KEY_RESIDUAL_THRESHOLD: 20., home_cell.KEY_CELLS_100M: path,
-           "sampling_rate": 1.0, "random_seed": 1234}
-    stages = {"synthesis.population.sampled": persons, "braunschweig.data.buildings": buildings}
-    context = SimpleNamespace(config=cfg.__getitem__, stage=stages.__getitem__, path=lambda: tmp_path)
+           home_cell.KEY_HOME_RESIDUALS: True, home_cell.KEY_MOVE_PERSONS: True,
+           home_cell.KEY_RECOVER_MFH: False, home_cell.KEY_ALLOW_1KM_OVERSHOOT: True,
+           home_cell.KEY_LONG_MOVE_M: 100., home_cell.KEY_CELL_ONLY_WARN_SHARE: 0.1,
+           home_cell.KEY_RESIDUAL_THRESHOLD: 20., home_cell.KEY_CELLS_100M: tmp_path / "cells.parquet",
+           "sampling_rate": 1.0, "random_seed": 1234, **config}
+    stages = {"synthesis.population.sampled": persons, "data.census.filtered": persons,
+              "braunschweig.data.buildings": buildings}
+    first = home_cell.TypedHomeReport(4, 1., 1., 0, 0, 0, 0, 0.)
     monkeypatch.setattr(home_cell, "load_home_signal_cells", lambda *_: None)
-    monkeypatch.setattr(home_cell, "assign_homes_typed", lambda *a, **k: (homes, None))
+    monkeypatch.setattr(home_cell, "assign_homes_typed", lambda *a, **k: (homes, first))
+    monkeypatch.setattr(home_cell, "assign_homes_to_cell_buildings", lambda *a, **k: (homes, None))
+    return SimpleNamespace(config=cfg.__getitem__, stage=stages.__getitem__, path=lambda: tmp_path), cfg, stages
+
+
+@pytest.mark.parametrize("config, keys", [
+    ({home_cell.KEY_HOME_RESIDUALS: False}, [home_cell.KEY_HOME_RESIDUALS]),
+    ({home_cell.KEY_MOVE_PERSONS: False}, [home_cell.KEY_MOVE_PERSONS]),
+    ({"sampling_rate": .5}, ["sampling_rate"]),
+    ({"sampling_rate": .5, home_cell.KEY_MOVE_PERSONS: False}, ["sampling_rate", home_cell.KEY_MOVE_PERSONS]),
+    ({home_cell.KEY_HOME_MATCHING: "legacy"}, [home_cell.KEY_HOME_MATCHING])])
+def test_every_reason_to_skip_the_correction_is_logged_and_stored(tmp_path, monkeypatch, caplog, config, keys):
+    """MFH recovery is off here: the report file must not depend on it."""
+    homes, persons, buildings, _ = fixture_frames()
+    context, _, _ = stage_context(tmp_path, monkeypatch, homes, persons, buildings, **config)
+    with caplog.at_level(logging.INFO):
+        pd.testing.assert_frame_equal(home_cell.execute(context), homes)
+    logged = [r.message for r in caplog.records if "[home_residuals]" in r.message]
+    assert len(logged) == len(keys) and all(key in line for key, line in zip(keys, logged))
+    if home_cell.KEY_HOME_MATCHING not in config:  # The legacy draw has no typed report.
+        report = json.loads((tmp_path / "home_cell_report.json").read_text(encoding="utf-8"))
+        skipped = report["residuals"]["skipped"]
+        assert len(skipped) == len(keys) and all(key in reason for key, reason in zip(keys, skipped))
+        assert report["n_households"] == 4
+
+
+def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatch):
+    homes, persons, buildings, grid = fixture_frames()
+    context, cfg, stages = stage_context(
+        tmp_path, monkeypatch, homes, persons, buildings, **{home_cell.KEY_HOME_RESIDUALS: False})
+    path = cfg[home_cell.KEY_CELLS_100M]
     # OFF must not even open the residual grid.
     off = home_cell.execute(context)
     pd.testing.assert_frame_equal(off, homes)
@@ -216,8 +247,6 @@ def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatc
     cfg[home_cell.KEY_HOME_RESIDUALS] = True
     stages.update(layers(buildings))
     cfg["braunschweig.home_residuals_allow_1km_overshoot"] = False
-    cfg["braunschweig.home_residuals_long_move_m"] = 100.
-    cfg["braunschweig.home_residuals_cell_only_warn_share"] = 0.1
     strict = home_cell.execute(context)
     expected = homes.copy()
     expected["home_location_id"] = expected.home_location_id.astype(object)
@@ -228,18 +257,8 @@ def test_stage_switch_preserves_original_addresses_when_off(tmp_path, monkeypatc
     cfg["braunschweig.home_residuals_allow_1km_overshoot"] = True
     assert home_cell.execute(context).home_location_id.tolist() == [40, 32, 40, 31]
 
-    import json
-    metrics = json.loads((tmp_path / "home_cell_report.json").read_text())["residuals"]
+    metrics = json.loads((tmp_path / "home_cell_report.json").read_text(encoding="utf-8"))["residuals"]
     assert metrics["long_moves"] == 2 and metrics["long_move_m"] == 100.
-    stages["data.census.filtered"] = persons
-    with caplog.at_level(logging.INFO):
-        cfg["sampling_rate"] = 0.5
-        home_cell.execute(context)
-        assert "sampling_rate" in caplog.text
-        cfg["sampling_rate"] = 1.
-        cfg[home_cell.KEY_MOVE_PERSONS] = False
-        home_cell.execute(context)
-        assert "household-less" in caplog.text
 
 
 @pytest.mark.parametrize("dx,dy", [(0, 50), (100, 50), (50, 0), (50, 100)])
@@ -306,7 +325,14 @@ def test_long_move_warning_and_person_share(caplog):
     assert report["long_moves"] == 2 and report["cell_only_share"] == 1.
     assert report["median_move_m"] == pytest.approx(distances.median())
     assert report["max_move_m"] == pytest.approx(distances.max())
-    assert "12000" in caplog.text and "100.0%" in caplog.text
+    [line] = [r for r in caplog.records if "household distance" in r.message]
+    assert line.levelno == logging.WARNING and "12000" in line.message and "100.0%" in line.message
+    # Long moves are accepted (ADR-0278): below the share threshold they are reported without a warning.
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        repair(homes, persons, buildings, grid, extra, report=report, long_move_m=12000., cell_only_warn_share=1.)
+    [line] = [r for r in caplog.records if "household distance" in r.message]
+    assert report["long_moves"] == 2 and line.levelno == logging.INFO
 
 
 def test_no_targets_warns(caplog):

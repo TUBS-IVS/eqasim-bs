@@ -251,8 +251,12 @@ def _addresses(result, moves, size, stock, areas, alkis, grid, rng):
 
 def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, zones, random_seed,
              allow_1km_overshoot=True, planning_points=None, report=None,
-             long_move_m=10000., cell_only_warn_share=0.05):
-    """Improve actual person counts first, then refine the addresses (ADR-0278)."""
+             long_move_m=10000., cell_only_warn_share=0.7):
+    """Improve actual person counts first, then refine the addresses (ADR-0278).
+
+    ``report`` receives the figures of the moves. ``long_move_m`` only counts moves above it,
+    ``cell_only_warn_share`` only sets the log level. Neither limits a move.
+    """
     if any(frame.crs.to_epsg() != 25832 for frame in (homes, buildings, alkis, classified, zones)):
         raise ValueError("Home relocation requires EPSG:25832")
     if not homes.index.is_unique or not homes.household_id.is_unique or not buildings.building_id.is_unique:
@@ -328,8 +332,8 @@ def relocate(homes, persons, buildings, grid, *, threshold, alkis, classified, z
                   cell_only_share=stats["cell"] / persons_moved,
                   error_100m_before=float(balance.abs().sum()), error_100m_after=float(final.abs().sum()),
                   error_1km_before=float(square.abs().sum()), error_1km_after=float(after.abs().sum()))
-    warn = report["long_moves"] or report["cell_only_share"] > cell_only_warn_share
-    (logger.warning if warn else logger.info)(
+    # Long moves are accepted (ADR-0278), so they are reported without raising the level.
+    (logger.warning if report["cell_only_share"] > cell_only_warn_share else logger.info)(
         "[home_residuals] household distance median %.1f m, maximum %.1f m, %d above %.1f m. "
         "Cell-only persons %.1f%% (warning above %.1f%%)", report["median_move_m"],
         report["max_move_m"], report["long_moves"], long_move_m,
