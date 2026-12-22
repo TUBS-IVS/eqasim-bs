@@ -81,8 +81,8 @@ output/writer field list (verified: `matsim.scenario.population.PERSON_FIELDS` a
 ## Population check table (issue #771, ADR-0283)
 
 `<prefix>population_check_attributes.parquet` beside `persons.csv` holds `person_id`, `household_id` and the
-PopulationSim attributes `persons.csv` lacks (`hh_type5`, `building_type_3class`, `P_TAET`, `bildung1`, `bildung2`,
-`RegionalSchlussel_ARS`). These are MiD answer codes (the internal persons frame carries them too), but no
+PopulationSim attributes `persons.csv` lacks (`CHECK_ATTRIBUTE_COLUMNS` in
+`braunschweig.population.check_attributes`). These are MiD answer codes (the internal persons frame carries them too), but no
 `H_ID` / `P_ID` and no `source_*` column. Keep the table in the run archive and leave it out when a population is
 handed on. It is written by the `popsim_mid` production writer only; the `popsim_open` output does not write it.
 

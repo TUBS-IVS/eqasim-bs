@@ -52,14 +52,14 @@ assessment:
 notes: |
   CONTROL COVERAGE AND THE CHECK TABLE (issue #771, ADR-0283). Every validation reports which controls
   it could measure: report.json key control_coverage, control_coverage.csv and a line under the header of
-  summary.md. The attributes persons.csv lacks (household type, building type, activity status, degrees,
-  regional key) come from <prefix>population_check_attributes.parquet beside the run output, written by the
+  summary.md. The attributes persons.csv lacks (CHECK_ATTRIBUTE_COLUMNS in
+  braunschweig.population.check_attributes) come from <prefix>population_check_attributes.parquet beside the run output, written by the
   production writer braunschweig.synthesis.commute_day.output_day (key braunschweig.population_check_table.enabled,
   default true); household size and tenure come from households.csv. A run without the table names those
   controls as not measured. The analysis suite lists them: popsim_validation.controls under failed,
-  population_validation.controls under skipped. Shown on two existing 100 % populations
-  (docs/runs/population-check-table-i771-2026-12-22.yml): 6 of 11 PopulationSim controls without the table,
-  11 of 11 with it. Whether the suite measures every control unattended in a complete 100 % run is unproven
+  population_validation.controls under skipped. A control measured although persons have an empty value in a
+  column it reads is named too (empty_values). Shown on existing 100 % populations, figures in
+  docs/runs/population-check-table-i771-2026-12-22.yml. Whether the suite measures every control unattended in a complete 100 % run is unproven
   until the next such run.
   SUPPORTED ROUTE FOR A POPULATION-ONLY CACHE (issue #327). The CLI needs the home
   geometry: run_population_validation loads <prefix>homes.gpkg and derives every
