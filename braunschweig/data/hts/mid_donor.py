@@ -58,6 +58,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.trips",
     "braunschweig.popsim.sources.mid",
     "braunschweig.popsim.mid.donor",
+    "braunschweig.popsim.mid.leg_repairs",
     # The donor household income draw (ADR-0191, attach_donor_household).
     "braunschweig.popsim.placement_income",
     # The donor household size / consumption units and the donor draw attributes.
@@ -516,6 +517,7 @@ def configure(context):
     context.config(KEY_MID, DEFAULT_MID_RAW_PATH)
     context.config("random_seed")
     context.config(KEY_DEMOGRAPHICS, True)
+    _popsim_config_keys.configure_mid_leg_repairs(context)
     # Day placement of the reported MiD times (issue #709 cleanup, ADR-0220): the shared key of every MiD trip build.
     context.config(_popsim_config_keys.KEY_MID_DAY_PLACEMENT, _popsim_config_keys.DEFAULT_MID_DAY_PLACEMENT)
     context.config(_popsim_config_keys.KEY_MID_DAY_PLACEMENT_INCONSISTENT_WARN_SHARE,
@@ -540,7 +542,8 @@ def execute(context):
     # config does not set mid_raw_path explicitly. (ExecuteContext.config() takes the
     # key alone; passing a default here would crash the stage at runtime.)
     mid_dir = context.config(KEY_MID)
-    households, persons, wege = MidSource().load_donor(mid_dir)
+    households, persons, wege = MidSource().load_donor(
+        mid_dir, leg_repairs=_popsim_config_keys.mid_leg_repair_options(context))
     random_seed = int(context.config("random_seed"))
     households_out, persons_out, trips = build_mid_donor_frames(
         households, persons, wege, np.random.RandomState(random_seed),

@@ -189,6 +189,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # time_imputation reads the MiD next-day rule (mid_next_day_offsets) from work_time_classes (issue #709).
     "braunschweig.calibration.work_time_classes",
     "braunschweig.popsim.mid.donor",
+    "braunschweig.popsim.mid.leg_repairs",
     "braunschweig.popsim.purpose_subtype",
     "braunschweig.popsim.seed",
     "braunschweig.popsim.shop_subtype",
@@ -1616,7 +1617,7 @@ def configure(context):
         DEFAULT_SECONDARY_DISTANCE_REGION_FACTORS, KEY_SECONDARY_DISTANCE_REGION_FACTOR_MIN_LEGS,
         KEY_SECONDARY_DISTANCE_REGION_FACTOR_MODES, KEY_SECONDARY_DISTANCE_REGION_FACTORS,
         DEFAULT_SECONDARY_DISTANCE_CLASS_REFINEMENT,
-        require_loop_free_estimate_prerequisites, require_positive,
+        configure_mid_leg_repairs, require_loop_free_estimate_prerequisites, require_positive,
     )
     context.config("braunschweig.population.popsim.mid_dir")
     # random_seed is not consumed here (the default stage also does not use one)
@@ -1745,6 +1746,7 @@ def configure(context):
     # distance pool still includes every leg regardless of these two flags' value.
     context.config(KEY_EXCLUDE_RBW_LEGS, DEFAULT_EXCLUDE_RBW_LEGS)
     context.config(KEY_DROP_LEADING_ARRIVE_HOME_LEG, DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG)
+    configure_mid_leg_repairs(context)
     # The WEEKDAY DIARY estimation universe (issue #373, ADR-0116). Same shared-key reasoning
     # as the codeplan sentinels and the fifth leisure subtype above:
     # braunschweig.synthesis.locations.secondary_chainsolvers declares this identical key for
@@ -1781,6 +1783,7 @@ def execute(context):
     """
     from braunschweig.popsim.mid import donor as mid_donor
     from braunschweig.popsim.stage.config_keys import (
+        mid_leg_repair_options,
         KEY_DROP_LEADING_ARRIVE_HOME_LEG, KEY_ESCORT_PASSIVE_FROM_ADULT,
         KEY_EXCLUDE_RBW_LEGS, KEY_LEISURE_UNSPECIFIED_SUBTYPE,
         KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS, KEY_PASSIVE_PAIR_MAX_GAP_MINUTES,
@@ -1834,7 +1837,7 @@ def execute(context):
     logger.info(
         "[popsim.distance_distributions] loading MiD Wege from %s", mid_dir
     )
-    mid_wege = mid_donor.load_mid_wege(mid_dir)
+    mid_wege = mid_donor.load_mid_wege(mid_dir, **mid_leg_repair_options(context))
     logger.info(
         "[popsim.distance_distributions] loaded %d MiD trips", len(mid_wege)
     )

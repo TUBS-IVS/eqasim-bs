@@ -710,6 +710,35 @@ DEFAULT_EXCLUDE_RBW_LEGS = True
 # and plan count different days again.
 KEY_DROP_LEADING_ARRIVE_HOME_LEG = "braunschweig.population.popsim.drop_leading_arrive_home_leg"
 DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG = True
+# The two repairs of the MiD Wege table that stop invented home-to-home trips (issue #375; rules and
+# evidence: braunschweig.popsim.mid.leg_repairs and its decision record). They act inside
+# mid.donor.load_mid_wege, so EVERY stage that loads the table must declare both through
+# configure_mid_leg_repairs and pass mid_leg_repair_options -- otherwise seed, plan and distance pools read
+# different diaries. Default OFF (the delivery as is); configs/base_bs.yml sets both to true.
+KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN = "braunschweig.population.popsim.return_legs_to_previous_origin"
+DEFAULT_RETURN_LEGS_TO_PREVIOUS_ORIGIN = False
+KEY_DROP_INSERTED_HOME_COPIES = "braunschweig.population.popsim.drop_inserted_home_copies"
+DEFAULT_DROP_INSERTED_HOME_COPIES = False
+
+
+def configure_mid_leg_repairs(context, *, source: str = "mid") -> None:
+    """Declare both MiD leg repairs in a stage's ``configure``; refuse them for another donor source."""
+    values = {key: context.config(key, default) for key, default in (
+        (KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN, DEFAULT_RETURN_LEGS_TO_PREVIOUS_ORIGIN),
+        (KEY_DROP_INSERTED_HOME_COPIES, DEFAULT_DROP_INSERTED_HOME_COPIES))}
+    active = sorted(key for key, value in values.items() if value)
+    if source != "mid" and active:
+        raise ValueError(f"{active} repair the MiD Wege table and cannot apply to the donor source {source!r}; "
+                         "set them to false for this run.")
+
+
+def mid_leg_repair_options(context) -> dict:
+    """The switched-on repairs as keyword arguments of ``mid.donor.load_mid_wege`` (empty when both are off)."""
+    values = {"return_legs_to_previous_origin": context.config(KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN),
+              "drop_inserted_home_copies": context.config(KEY_DROP_INSERTED_HOME_COPIES)}
+    return {name: True for name, value in values.items() if value}
+
+
 # Keep the day OPEN (no invented return-home trip) for MiD donors who report an
 # overnight trip on the reporting day (P_STREISE; decision in
 # braunschweig.popsim.overnight_open_end). Default ON (project rule: new features
@@ -1113,6 +1142,8 @@ ENTD_REJECTED_KEYS: dict[str, object] = {
     KEY_DONOR_MATCH_EDUCATION_ROLE: False,
     KEY_EXCLUDE_RBW_LEGS: False,
     KEY_DROP_LEADING_ARRIVE_HOME_LEG: False,
+    KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN: False,
+    KEY_DROP_INSERTED_HOME_COPIES: False,
     KEY_CLOSURE_DWELL_MODEL: "fixed_1h",
     KEY_W_ZWECK_10_AS_LEISURE: False,
     KEY_ESCORT_PASSIVE_FROM_ADULT: False,

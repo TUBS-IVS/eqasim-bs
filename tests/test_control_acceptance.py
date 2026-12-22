@@ -429,7 +429,7 @@ def _wege():
         "H_ID": [1, 1, 3, 3], "P_ID": [1, 1, 1, 1], "W_ID": [1, 2, 1, 2], "W_ZWECK": [1, 8, 2, 8],
         "hvm_imp": 1, "wegkm_imp": 5.0, "wegmin_imp1": 20, "W_RBW": 0, "W_SO1": 1,
         "W_SZS": [13, 22, 5, 14], "W_SZM": [30, 0, 30, 0], "W_AZS": [14, 22, 6, 14], "W_AZM": [0, 30, 0, 30],
-        "W_FOLGETAG": 0, "HP_ALTER": 40})
+        "W_FOLGETAG": 0, "HP_ALTER": 40, "MODE": 4})
 
 
 _DERIVE = dict(exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, min_donor_match_share=0.5, name="t",
@@ -1325,7 +1325,7 @@ def _mode_sensitive_wege():
         "H_ID": h_ids, "P_ID": 1, "W_ID": [1, 2, 3] + [1, 2] * 4, "W_ZWECK": [1, 8, 4] + [1, 8] * 4, "hvm_imp": 1,
         "wegkm_imp": 5.0, "wegmin_imp1": 30.0, "W_RBW": 0, "W_SO1": 1, "W_SZS": [5, 14, 18] + [5, 14] * 4,
         "W_SZM": [30, 0, 0] + [30, 0] * 4, "W_AZS": [6, 14, 99] + [6, 14] * 4, "W_AZM": [0, 30, 99] + [0, 30] * 4,
-        "W_FOLGETAG": 0, "HP_ALTER": 40})
+        "W_FOLGETAG": 0, "HP_ALTER": 40, "MODE": 4})
 
 
 @pytest.mark.parametrize("mode, expected", [("whole_chain", "other"), ("keep_readable", "early")])

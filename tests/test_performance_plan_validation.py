@@ -464,6 +464,8 @@ def test_mid_source_and_trips_execute_forward_off_switch(monkeypatch):
                 "escort_passive_education": False,
                 "braunschweig.population.popsim.exclude_rbw_legs": False,
                 "braunschweig.population.popsim.drop_leading_arrive_home_leg": False,
+                "braunschweig.population.popsim.return_legs_to_previous_origin": False,
+                "braunschweig.population.popsim.drop_inserted_home_copies": False,
                 "braunschweig.population.popsim.closure_dwell_model": "fixed_1h",
                 "braunschweig.population.popsim.closure_dwell_min_obs": 30,
                 "w_zweck_10_as_leisure": False,

@@ -414,6 +414,8 @@ def test_completed_donor_execute_forwards_matching_performance_flag(
             "braunschweig.population.popsim.exclude_holiday_plan_sources": True,
             "braunschweig.population.popsim.exclude_rbw_legs": True,
             "braunschweig.population.popsim.drop_leading_arrive_home_leg": True,
+            "braunschweig.population.popsim.return_legs_to_previous_origin": False,
+            "braunschweig.population.popsim.drop_inserted_home_copies": False,
             "braunschweig.population.popsim.diary_match_hard_employment": True,
             "braunschweig.population.popsim.donor_match_fine_child_age_bands": True,
             "braunschweig.population.popsim.donor_match_passenger_access": True,

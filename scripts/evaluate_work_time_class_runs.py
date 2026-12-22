@@ -132,6 +132,7 @@ from braunschweig.popsim import kreis_attribute_control as kac  # noqa: E402
 from braunschweig.popsim.mid import load_kreis_control_table  # noqa: E402
 from braunschweig.popsim.mid.csv_format import detect_csv_separator  # noqa: E402
 from braunschweig.popsim.mid.donor import MID_WEGE_REQUIRED_COLS  # noqa: E402
+from braunschweig.popsim.mid.leg_repairs import repair_reported_legs  # noqa: E402
 from braunschweig.popsim.mid.participation import (  # noqa: E402
     derive_work_time_class_seed, map_category_from_plan_source)
 from braunschweig.popsim.stage import config_keys as ck  # noqa: E402
@@ -214,6 +215,8 @@ class _ConfigView:
                           ck.KEY_CONTROLS_SOURCE: ck.DEFAULT_CONTROLS_SOURCE,
                           ck.KEY_EXCLUDE_RBW_LEGS: ck.DEFAULT_EXCLUDE_RBW_LEGS,
                           ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG: ck.DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG,
+                          ck.KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN: ck.DEFAULT_RETURN_LEGS_TO_PREVIOUS_ORIGIN,
+                          ck.KEY_DROP_INSERTED_HOME_COPIES: ck.DEFAULT_DROP_INSERTED_HOME_COPIES,
                           ck.KEY_TIME_IMPUTATION_MODE: ck.DEFAULT_TIME_IMPUTATION_MODE,
                           ck.KEY_MID_DAY_PLACEMENT: ck.DEFAULT_MID_DAY_PLACEMENT,
                           ck.KEY_STUDENT_EDUCATION_ROLE_SPLIT: ck.DEFAULT_STUDENT_EDUCATION_ROLE_SPLIT,
@@ -733,6 +736,8 @@ def main(argv=None) -> int:
         missing = [c for c in MID_WEGE_REQUIRED_COLS if c not in wege.columns]
         if missing:
             raise ValueError(f"the Wege file lacks required columns {missing}")
+        # The diary the two runs read (issue #375); both share this view, like every key below.
+        wege = repair_reported_legs(wege, **ck.mid_leg_repair_options(config_on))
     exclude_rbw = _parse_bool(config_on.config(ck.KEY_EXCLUDE_RBW_LEGS))
     drop_leading = _parse_bool(config_on.config(ck.KEY_DROP_LEADING_ARRIVE_HOME_LEG))
     # The stage-A mode of the two runs (stage default, then the yml, then --set, like every key here; both runs

@@ -588,6 +588,12 @@ config:
   # elsewhere, so today's "the first trip leaves from home" assumption fabricated a
   # degenerate home->home trip (2.1 % of persons in i329). ADR-0108.
   braunschweig.population.popsim.drop_leading_arrive_home_leg: true
+  # Read MiD purpose 9 ("way back from the previous trip") as a return to where the previous leg
+  # started (work -> business -> back to work), not as an arrival at home (issue #375, ADR-0279).
+  braunschweig.population.popsim.return_legs_to_previous_origin: true
+  # Drop return-home legs infas inserted into paper diaries although the person was already home:
+  # only exact copies (length and mode) of the preceding home leg (issue #375, ADR-0279).
+  braunschweig.population.popsim.drop_inserted_home_copies: true
   # Dwell before the synthesised return-home trip: "empirical" draws it (seeded) from
   # the observed duration distribution of the same purpose x arrival band in the
   # directly closed MiD weekday chains; "fixed_1h" reproduces the previous hard-coded

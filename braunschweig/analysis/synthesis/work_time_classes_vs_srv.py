@@ -280,6 +280,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.member_completion",
     "braunschweig.popsim.merge",
     "braunschweig.popsim.mid.csv_format",
+    "braunschweig.popsim.mid.leg_repairs",
     "braunschweig.popsim.mid_day_placement",
     "braunschweig.popsim.minor_child_targets",
     "braunschweig.popsim.missing",
@@ -335,6 +336,7 @@ def configure(context):
     context.config(KEY_SUBDIR, DEFAULT_SUBDIR)
     context.config(KEY_MID_DIR)
     context.config(KEY_SOURCE, DEFAULT_SOURCE)
+    _config_keys.configure_mid_leg_repairs(context)
     for key, default in SEED_FLAG_KEYS:
         context.config(key, default)
     # The removed days are read from the stages the reporting-day stage reads, only while their switch is on.
@@ -1174,13 +1176,13 @@ def read_incommuter_shift_report(directory: str) -> dict:
     return report["shift_classes"]
 
 
-def read_mid_wege(mid_dir, source: str) -> pd.DataFrame:
+def read_mid_wege(mid_dir, source: str, **leg_repairs) -> pd.DataFrame:
     """The MiD Wege the trip build reads (``mid.donor.load_mid_wege``); another donor source is refused, because the
     class as counted is defined on MiD legs only."""
     if source != DEFAULT_SOURCE:
         raise ValueError("%s %s=%r: the class as PopulationSim counted it is derived from the MiD Wege only"
                          % (_LOG_TAG, KEY_SOURCE, source))
-    return _mid_donor.load_mid_wege(mid_dir)
+    return _mid_donor.load_mid_wege(mid_dir, **leg_repairs)
 
 
 # --------------------------------------------------------------------------- report
@@ -1311,7 +1313,8 @@ def execute(context):
     states = context.stage(STATE_STAGE)["states"] if switches[KEY_COMMUTE_DAY_STATE_ENABLED] else None
     absence = context.stage(ABSENCE_STAGE)["absence"] if switches[KEY_DAY_ABSENCE_ENABLED] else None
 
-    wege = read_mid_wege(context.config(KEY_MID_DIR), context.config(KEY_SOURCE))
+    wege = read_mid_wege(context.config(KEY_MID_DIR), context.config(KEY_SOURCE),
+                         **_config_keys.mid_leg_repair_options(context))
     counted, counted_counts = counted_classes(
         sampled, wege, exclude_rbw_legs=flags[_config_keys.KEY_EXCLUDE_RBW_LEGS],
         drop_leading_arrive_home_leg=flags[_config_keys.KEY_DROP_LEADING_ARRIVE_HOME_LEG],

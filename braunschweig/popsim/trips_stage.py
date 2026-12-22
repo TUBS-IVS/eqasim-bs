@@ -197,6 +197,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.member_completion",
     "braunschweig.popsim.mid.csv_format",
     "braunschweig.popsim.mid.donor",
+    "braunschweig.popsim.mid.leg_repairs",
     "braunschweig.popsim.passenger_availability",
     "braunschweig.popsim.sampling",
     "braunschweig.popsim.sources.entd_attributes",
@@ -1065,6 +1066,7 @@ def configure(context):
         DEFAULT_CLOSURE_DWELL_MODEL, DEFAULT_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS,
         DEFAULT_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
         DEFAULT_DONOR_MATCH_EDUCATION_ROLE, ENTD_REJECTED_KEYS, KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_SOURCE,
+        configure_mid_leg_repairs,
         DEFAULT_DEPARTURE_TIME_MIN_MODEL_N, DEFAULT_DEPARTURE_TIME_MIN_REFERENCE_N,
         DEFAULT_DEPARTURE_TIME_MODEL, DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG,
         DEFAULT_ESCORT_PASSIVE_EDUCATION, DEFAULT_ESCORT_PASSIVE_FROM_ADULT,
@@ -1223,6 +1225,7 @@ def configure(context):
     # Donor source identifier: must match the value configured in popsim.stage
     # (default "mid" -> MidSource -> mid.load_mid_wege + trips_stage.run, byte-identical).
     source_name = context.config(KEY_SOURCE, "mid")
+    configure_mid_leg_repairs(context, source=source_name)
     context.config(
         KEY_DONOR_MATCH_EDUCATION_ROLE,
         ENTD_REJECTED_KEYS[KEY_DONOR_MATCH_EDUCATION_ROLE] if source_name == "entd"
@@ -1241,7 +1244,7 @@ def execute(context):
     from braunschweig.popsim.stage.config_keys import (
         KEY_DEPARTURE_TIME_KEEP_WORK_TIME_CLASS, KEY_DEPARTURE_TIME_MAX_MEDIAN_SHIFT_HOURS,
         KEY_DEPARTURE_TIME_MIN_MODEL_N, KEY_DEPARTURE_TIME_MIN_REFERENCE_N,
-        KEY_DEPARTURE_TIME_MODEL, KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_SOURCE,
+        KEY_DEPARTURE_TIME_MODEL, KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_SOURCE, mid_leg_repair_options,
     )
 
     # Resolved FIRST, before any upstream stage output is pulled in: a misconfigured
@@ -1283,10 +1286,12 @@ def execute(context):
             mid_dir, injected=(hts_hh, hts_persons, hts_trips)
         )
     else:
+        leg_repairs = mid_leg_repair_options(context)
         # popsim_mid (default): reads MiD CSV files directly; households and
         # persons tables are not needed here (trips only), so they are released now
         # instead of being held through the whole trip build.
-        _donor_households, _donor_persons, donor_trips = source.load_donor(mid_dir)
+        _donor_households, _donor_persons, donor_trips = source.load_donor(
+            mid_dir, **({"leg_repairs": leg_repairs} if leg_repairs else {}))
         del _donor_households, _donor_persons
         # ADR-0138: prune unused and raw-only MiD Wege columns before the persons x Wege
         # join copies each column once per synthetic trip. Rebinding also releases the

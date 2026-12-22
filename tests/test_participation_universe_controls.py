@@ -1316,6 +1316,8 @@ def test_execute_forwards_the_purpose_correctness_flags_to_build_populationsim_s
         popsim_stage.KEY_TRIP_CLASS_SEED_COUNTS_CLOSURE: False,
         popsim_stage.KEY_DIARY_PLAN_MATCH: False,
         popsim_stage.KEY_DROP_LEADING_ARRIVE_HOME_LEG: False,
+        "braunschweig.population.popsim.return_legs_to_previous_origin": False,
+        "braunschweig.population.popsim.drop_inserted_home_copies": False,
         popsim_stage.KEY_KEEP_OVERNIGHT_OPEN_ENDS: False,
         popsim_stage.KEY_OVERNIGHT_OPEN_END_MAX_NO_ANSWER_SHARE: 0.20,
         popsim_stage.KEY_ESCORT_PASSIVE_EDUCATION: False,
