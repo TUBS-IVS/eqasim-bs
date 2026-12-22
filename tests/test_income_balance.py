@@ -295,6 +295,33 @@ def test_low_income_count_follows_the_size_based_cap_on_both_sides_of_the_status
     assert (inputs["expected"].loc[selected] < 1500).sum() == report["band_counts"][0] == households
 
 
+def test_survey_weights_reach_the_selection_and_show_in_an_uncontrolled_attribute(tmp_path):
+    inputs = _survey_inputs(tmp_path)
+    selected, report = income_balance.balance(**inputs)
+    types = inputs["households"].set_index("H_ID").RegioStaR7
+    share = types.loc[selected].eq(72).mean()
+    assert types.loc[inputs["slots"].H_ID].eq(72).mean() == pytest.approx(0.5, abs=0.03)
+    assert share == pytest.approx(0.9, abs=0.02)
+    before, after = (report["03151"][key]["attributes"] for key in ("l2", "balanced"))
+    assert not after["RegioStaR7"]["controlled"]
+    assert after["RegioStaR7"]["shares"] == pytest.approx({"72": share, "73": 1 - share})
+    # A fitted control stays where it was and says so.
+    assert before["number_of_cars"] == after["number_of_cars"]
+    assert after["number_of_cars"]["controlled"]
+
+
+def test_unrepaired_diversity_is_reported_per_district(tmp_path, monkeypatch, caplog):
+    # Stand in for a repair without a solution: donors 30 to 59 give way to their twins,
+    # which keeps every margin but leaves too few donors with too many copies.
+    monkeypatch.setattr(income_selection, "spread_copies", lambda ids, *args, **kwargs: ids % 30)
+    selected, report = income_balance.balance(**_survey_inputs(tmp_path))
+    report = report["03151"]
+    copies = selected.value_counts()
+    assert report["missing_donors"] == report["min_donors"] - len(copies) > 0
+    assert report["copies_above_limit"] == (copies - report["max_copies_allowed"]).clip(lower=0).sum() > 0
+    assert any("0/1 districts" in r.getMessage() for r in caplog.records if r.levelname == "WARNING")
+
+
 def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_households():
     from braunschweig.popsim import stage
     from braunschweig.popsim.control_groups import evaluate_expression

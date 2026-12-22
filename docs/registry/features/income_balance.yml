@@ -42,6 +42,9 @@ evidence:
       The only regional substitute is Wolfsburg. Log the number of local and
       region references and record the source per district. Missing district
       observations elsewhere, incomplete donors or failed margin checks raise.
+      If the donor diversity repair finds no solution, the preceding verified
+      assignment stays. Log the districts affected and record missing_donors
+      and copies_above_limit per district.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/srv/srv2023_income5_by_kreis.csv

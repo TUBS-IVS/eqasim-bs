@@ -26,6 +26,8 @@ FINE = ["5600_6000", "6000_6600", "6600_7000"]
 # tried slot, so the next repeat sees others. Without this bound the time grows
 # with the square of the slots of a profile that one donor dominates.
 SWAP_CANDIDATES = 200
+# Donor attributes in the district report, each labelled as fitted control or not.
+REPORTED = ["RegioStaR7", "number_of_cars", "number_of_bicycles", "has_ebike"]
 
 
 def _donor_tables(households, people, controls, expected):
@@ -253,8 +255,9 @@ def _fit_distribution(
     if abs(after / after.sum() - reference).sum() > abs(previous / previous.sum() - reference).sum():
         raise ValueError("The fine-band fit worsened the MiD distribution")
     guard_counts = pd.concat([pd.Series(baseline), frozen.H_ID]).value_counts()
+    fitted = pd.Series(result, index=current.index).sort_index()
     result = income_selection.spread_copies(
-        pd.Series(result, index=current.index).sort_index(),
+        fitted,
         frozen.H_ID,
         donors,
         district,
@@ -262,7 +265,10 @@ def _fit_distribution(
         cap=int(guard_counts.max()),
         seed=seed + 3,
         **limits,
-    ).reindex(current.index)
+    )
+    replaced = int((result != fitted).sum())
+    result = result.reindex(current.index)
+    copies = pd.concat([result, frozen.H_ID]).value_counts()
     full = pd.concat([donors.y.loc[result], frozen.y])
     achieved = np.bincount(_bands(full), minlength=5)
     if achieved[-1] != counts[-1] or (city != WOLFSBURG and not np.array_equal(achieved, counts)):
@@ -277,6 +283,9 @@ def _fit_distribution(
         "strength": strength,
         "min_donors": len(guard_counts),
         "max_copies_allowed": int(guard_counts.max()),
+        "diversity_replacements": replaced,
+        "missing_donors": max(0, len(guard_counts) - len(copies)),
+        "copies_above_limit": int((copies - guard_counts.max()).clip(lower=0).sum()),
         "under_1500_capacity": capacity,
         "under_1500_structural_max": structural,
     }
@@ -325,7 +334,8 @@ def _separate_neighbours(ids, current, frozen, *, seed):
 
 
 def _district(
-    city, homes, donors, district, target_mean, households, data_path, seed, strength, tolerance_eur, limits
+    city, homes, donors, district, target_mean, households, data_path, seed, strength, tolerance_eur, limits,
+    controlled,
 ):
     interior = homes.solve_ars5.eq(city)
     current, frozen = homes[interior], homes[~interior]
@@ -392,10 +402,16 @@ def _district(
         low = selected[selected.st.eq(1)]
         by_size = {str(int(n)): {"total": len(group), "under_1500": int(group.y.lt(1500).sum())}
                    for n, group in low.groupby("size_h")}
-        attributes = {name: float(survey.loc[chosen, name].mean())
-                      for name in ("number_of_cars", "number_of_bicycles", "has_ebike")
-                      if name in survey}
-        return {"status1_by_size": by_size, "attribute_means": attributes}
+        # Controls fix the ownership counts, so only an attribute without a control
+        # (normally the donor's own settlement type) can show the survey weights.
+        types = survey.loc[chosen, "RegioStaR7"].value_counts(normalize=True).sort_index()
+        attributes = {"RegioStaR7": {"shares": {str(int(k)): float(v) for k, v in types.items()}}}
+        for name in REPORTED[1:]:
+            if name in survey:
+                attributes[name] = {"mean": float(survey.loc[chosen, name].mean())}
+        for name, values in attributes.items():
+            values["controlled"] = controlled[name]
+        return {"status1_by_size": by_size, "attributes": attributes}
 
     report.update(
         distinct_l2=len(l2), max_copies_l2=int(l2.max()),
@@ -438,6 +454,7 @@ def balance(
         raise ValueError("Positive integer solver limits are required")
     _require_cells(slots)
     donors, district = _donor_tables(households, people, controls, expected)
+    controlled = {name: bool(controls.expression.str.contains(rf"\bhouseholds\.{name}\b").any()) for name in REPORTED}
     homes = slots.reset_index(drop=True).join(donors, on="H_ID", validate="m:1")
     homes["solve_ars5"] = homes.KREIS.astype(str).str.zfill(5)
     if (
@@ -466,6 +483,7 @@ def balance(
                 wolfsburg_strength if city == WOLFSBURG else strength,
                 tolerance_eur,
                 {"node_limit": node_limit, "maxiter": maxiter},
+                controlled,
             )
         except ValueError as exc:
             raise ValueError(f"[income_balance] {city}: {exc}") from exc
@@ -478,4 +496,8 @@ def balance(
         int(WOLFSBURG in reports),
         len(reports),
     )
+    kept = sum(bool(report["missing_donors"] or report["copies_above_limit"]) for report in reports.values())
+    log = logger.warning if kept else logger.info
+    log("[income_balance] donor diversity limits met in %d/%d districts, preceding assignment kept in %d",
+        len(reports) - kept, len(reports), kept)
     return result, reports

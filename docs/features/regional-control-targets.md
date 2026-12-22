@@ -231,8 +231,10 @@ slot's grid contributions and size and checks the district control counts.
 The entropy fit starts from the MiD household weights. The stage permutes
 draws within each grid profile and reduces duplicate donors in a cell by
 same-profile swaps. The district file `income_balance.json` reports copy
-counts, status-1 household sizes and selected mobility attributes alongside
-the L2 values. The income targets use expected monthly amounts. The seeded draw within the
+counts, status-1 household sizes, any shortfall of the donor diversity limits
+and selected donor attributes alongside the L2 values. Each attribute states
+whether a fitted control reads it. Only one without a control, normally the
+donor's own RegioStaR 7 type, can show the effect of the survey weights. The income targets use expected monthly amounts. The seeded draw within the
 selected donor's own class follows, so the resulting mean can differ slightly.
 See [ADR-0277](../decisions/ADR-0277-balance-household-incomes-after-placement.md)
 for the SrV bands, the Wolfsburg substitute and the scope of the comparison.
