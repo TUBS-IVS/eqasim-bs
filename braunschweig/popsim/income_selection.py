@@ -293,6 +293,17 @@ def _row_classes(matrix):
     return pd.factorize(matrix.view(f"S{matrix.strides[0]}").ravel())[0]
 
 
+def _by_source(rows):
+    """Yield source class, slots, donors and copy levels of ``rows`` per class, keeping their order."""
+    if rows.empty:
+        return
+    source = rows.source.to_numpy()
+    columns = rows.slot.to_numpy(), rows.donor.to_numpy(), rows.level.to_numpy()
+    order = np.argsort(source, kind="stable")
+    for part in np.split(order, np.flatnonzero(np.diff(source[order])) + 1):
+        yield (source[part[0]], *(column[part] for column in columns))
+
+
 class _ReplacementPool:
     """Repeated slots and replacement donors in the profiles that hold repeated donors.
 
@@ -340,7 +351,11 @@ class _ReplacementPool:
         self.t_vector = vectors[first.row.to_numpy()]
         self.t_norm = np.square(self.t_vector).sum(axis=1)
         self.t_top = first.weight.to_numpy()
-        self.p_targets = pd.Series(np.arange(len(first))).groupby(first.profile.to_numpy()).indices
+        # Target classes per profile: all of them, and the unused ones for passes that add donors.
+        # groupby().indices returns positions, which equal class numbers only for all classes.
+        profiles, unused = first.profile.to_numpy(), np.flatnonzero(self.t_add)
+        self.p_targets = {False: pd.Series(profiles).groupby(profiles).indices,
+                          True: {p: unused[i] for p, i in pd.Series(profiles[unused]).groupby(profiles[unused]).indices.items()}}
         # Repeated slots, the most copied donors first (copies left at that removal).
         repeated = ids[ids.duplicated(keep="first")]
         info = frame.loc[repeated.to_numpy()]
@@ -364,35 +379,39 @@ class _ReplacementPool:
         order = np.lexsort([-self.t_top[classes], gap])
         return classes[order], gap[order]
 
-    def _targets(self, source):
-        return self.p_targets.get(self.s_profile[source], np.zeros(0, dtype=int))
+    def _targets(self, source, add_only):
+        return self.p_targets[add_only].get(self.s_profile[source], np.zeros(0, dtype=int))
 
-    def _prepare(self, sources):
-        """Shortlist the nearest target classes of every source class that has none yet."""
-        todo = pd.Series([s for s in sources if s not in self.offers], dtype=int)
+    def _prepare(self, sources, add_only):
+        """Shortlist the nearest target classes of every source class that has none yet.
+
+        ``add_only`` keeps a separate shortlist of unused donors only.
+        """
+        todo = pd.Series([s for s in sources if (s, add_only) not in self.offers], dtype=int)
         for _, group in todo.groupby(self.s_profile[todo.to_numpy()]):
-            classes = self._targets(group.iloc[0])
+            classes = self._targets(group.iloc[0], add_only)
             for block in np.array_split(group.to_numpy(), len(group) // DISTANCE_BLOCK + 1):
                 x = self.s_vector[block]
                 gaps = np.square(x).sum(axis=1)[:, None] + self.t_norm[classes] - 2 * (x @ self.t_vector[classes].T)
                 for source, gap in zip(block, gaps):
-                    self.offers[source] = (*self._shortlist(gap, classes, OFFERS_PER_SOURCE), OFFERS_PER_SOURCE)
+                    self.offers[source, add_only] = (
+                        *self._shortlist(gap, classes, OFFERS_PER_SOURCE), OFFERS_PER_SOURCE)
 
-    def _extend(self, source):
-        """Double the shortlist of ``source``; False once it holds every target class of its profile."""
-        classes, gap, k = self.offers[source]
-        every = self._targets(source)
+    def _extend(self, source, add_only):
+        """Double a shortlist of ``source``; False once it holds every target class it may use."""
+        classes, gap, k = self.offers[source, add_only]
+        every = self._targets(source, add_only)
         if len(classes) == len(every):
             return False
         x = self.s_vector[source]
         more, more_gap = self._shortlist(x @ x + self.t_norm[every] - 2 * (self.t_vector[every] @ x), every, 2 * k)
         # Every class beyond the old shortlist is farther than all of it, so appending keeps the order.
         fresh = ~np.isin(more, classes)
-        self.offers[source] = (np.r_[classes, more[fresh]], np.r_[gap, more_gap[fresh]], 2 * k)
+        self.offers[source, add_only] = (np.r_[classes, more[fresh]], np.r_[gap, more_gap[fresh]], 2 * k)
         return True
 
-    def _open(self, target, add_only):
-        return self.t_next[target] < self.t_end[target] and (self.t_add[target] or not add_only)
+    def _open(self, target):
+        return self.t_next[target] < self.t_end[target]
 
     def _take(self, target):
         i = self.t_next[target]
@@ -404,14 +423,14 @@ class _ReplacementPool:
     def _candidate(self, source, pointer, add_only):
         """Nearest open target class of ``source`` from its pass pointer on, or None."""
         while True:
-            classes, gap, _ = self.offers[source]
+            classes, gap, _ = self.offers[source, add_only]
             i = pointer.get(source, 0)
-            while i < len(classes) and not self._open(classes[i], add_only):
+            while i < len(classes) and not self._open(classes[i]):
                 i += 1
             pointer[source] = i
             if i < len(classes):
                 return classes[i], gap[i]
-            if not self._extend(source):
+            if not self._extend(source, add_only):
                 return None
 
     def assign(self, rows, *, add_only, absent, until_added):
@@ -422,9 +441,8 @@ class _ReplacementPool:
         donor is missing. Returns (slot, old donor, new donor) triples and the donors
         still missing.
         """
-        queues = {source: deque(zip(group.slot, group.donor, group.level))
-                  for source, group in rows.groupby("source", sort=False)}
-        self._prepare(list(queues))
+        queues = {source: deque(zip(slots, donors, levels)) for source, slots, donors, levels in _by_source(rows)}
+        self._prepare(list(queues), add_only)
         pointer, heap, pairs = {}, [], []
 
         def key(source):
@@ -446,7 +464,7 @@ class _ReplacementPool:
             if fresh != stale:
                 heapq.heappush(heap, (fresh, source))
                 continue
-            target = self.offers[source][0][pointer[source]]
+            target = self.offers[source, add_only][0][pointer[source]]
             slot, donor, _ = queues[source].popleft()
             pairs.append((slot, donor, self._take(target)))
             absent = max(0, absent - int(self.t_add[target]))
@@ -463,15 +481,15 @@ class _ReplacementPool:
         any subset of the offers is admissible. Nearest offers first.
         """
         rows = self.slots[~self.slots.used]
-        self._prepare(rows.source.unique())
+        self._prepare(rows.source.unique(), False)
         offers = []
-        for source, group in rows.groupby("source", sort=False):
-            classes, gap, _ = self.offers[source]
+        for source, slots, donors, _ in _by_source(rows):
+            classes, gap, _ = self.offers[source, False]
             usable = classes[gap > 0]
-            for n, (slot, donor) in enumerate(zip(group.slot, group.donor)):
+            for n, (slot, donor) in enumerate(zip(slots, donors)):
                 for step in range(len(usable)):
                     target = usable[(n + step) % len(usable)]
-                    if self._open(target, False):
+                    if self._open(target):
                         offers.append((gap[classes == target][0], slot, donor, self._take(target)))
                         break
                 else:
