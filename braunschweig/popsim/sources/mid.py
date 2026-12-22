@@ -18,7 +18,7 @@ from typing import Optional, Tuple, Union
 import pandas as pd
 
 from braunschweig.popsim.mid import donor as mid_donor
-from braunschweig.popsim.mid.leg_repairs import DROPPED_COPIES_COLUMN
+from braunschweig.popsim.mid.leg_repairs import LEGS_REMOVED_COLUMN
 from braunschweig.popsim import trips_stage
 from braunschweig.popsim.assembly import map_mid_person_attributes
 from braunschweig.popsim.passenger_availability import attach_car_passenger_diary_evidence
@@ -79,8 +79,8 @@ class MidSource:
             include_driver_preference=include_driver_preference,
         )
         trips = mid_donor.load_mid_wege(data_dir, **(leg_repairs or {}))
-        # The count of dropped legs only corrects the trip-count seed, which loads the table itself.
-        trips = trips.drop(columns=DROPPED_COPIES_COLUMN, errors="ignore")
+        # The count of removed legs only corrects the trip-count seed, which loads the table itself.
+        trips = trips.drop(columns=LEGS_REMOVED_COLUMN, errors="ignore")
         if include_passenger_availability:
             persons = attach_car_passenger_diary_evidence(persons, trips)
         logger.info(

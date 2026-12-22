@@ -477,7 +477,7 @@ def _derive_trip_class_seed_column(
     forbid_no_diary_sources: bool = False,
     drop_leading_arrive_home_leg: bool = False,
     overnight_flags: Optional[pd.Series] = None,
-    drop_inserted_home_copies: bool = False,
+    leg_repairs_active: bool = False,
 ) -> pd.DataFrame:
     """Derive the person-level ``trip_class`` KREIS control seed column.
 
@@ -526,7 +526,7 @@ def _derive_trip_class_seed_column(
             forbid_no_diary_sources=forbid_no_diary_sources,
             drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
             keep_overnight_open_ends=keep_open,
-            drop_inserted_home_copies=drop_inserted_home_copies)
+            leg_repairs_active=leg_repairs_active)
         persons = derived.drop(columns=["src_keeps_open_end"]) if keep_open else derived
     return persons
 
@@ -1418,7 +1418,7 @@ def project_completed_seed(
         forbid_no_diary_sources=forbid_no_diary_sources,
         drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
         overnight_flags=overnight_flags,
-        drop_inserted_home_copies=bool((leg_repairs or {}).get("drop_inserted_home_copies")),
+        leg_repairs_active=bool(leg_repairs),
     )
     persons = _derive_pt_ticket_group_seed_column(
         persons,

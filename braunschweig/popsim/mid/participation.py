@@ -75,7 +75,7 @@ def derive_trip_class_seed(persons, *, rng, household_id="H_ID", person_id="P_ID
                             counts_closure: bool = False, forbid_no_diary_sources: bool = False,
                             drop_leading_arrive_home_leg: bool = False,
                             keep_overnight_open_ends: bool = False,
-                            drop_inserted_home_copies: bool = False):
+                            leg_repairs_active: bool = False):
     """Derive the ``trip_class`` control seed from each person's REALISED weekday plan.
 
     A synthetic person executes the MiD plan identified by ``(source_H_ID, source_P_ID)``.
@@ -178,10 +178,10 @@ def derive_trip_class_seed(persons, *, rng, household_id="H_ID", person_id="P_ID
             realised day has no closing leg to count. Requires ``src_keeps_open_end``
             (raises ``KeyError`` naming it -- no silent no-op). Ignored when
             ``counts_closure`` is False. Default False (byte-identical).
-        drop_inserted_home_copies: when True AND ``counts_closure`` is True, subtract the
-            return-home copies the loader dropped from the plan source's diary
-            (``src_n_dropped_home_copies``, ``mid.leg_repairs``): ``anzwege1`` still counts
-            them, the plan does not have them. Raises ``KeyError`` without that column.
+        leg_repairs_active: when True AND ``counts_closure`` is True, subtract the legs the
+            loader removed from the plan source's diary, net of the inserted ones
+            (``src_n_legs_removed``, ``mid.leg_repairs``): ``anzwege1`` is the reported count,
+            the plan follows the repaired diary. Raises ``KeyError`` without that column.
             Ignored when ``counts_closure`` is False. Default False (byte-identical).
     """
     has_source = "source_H_ID" in persons.columns and "source_P_ID" in persons.columns
@@ -321,17 +321,19 @@ def derive_trip_class_seed(persons, *, rng, household_id="H_ID", person_id="P_ID
                 "[popsim.mid] trip_class seed subtracts the dropped leading arrive-home leg: "
                 "%d/%d (%.1f%%) sources get -1.",
                 int(dropped_lead.sum()), len(persons), 100.0 * dropped_lead.mean())
-        if drop_inserted_home_copies:
-            if "src_n_dropped_home_copies" not in persons.columns:
+        if leg_repairs_active:
+            if "src_n_legs_removed" not in persons.columns:
                 raise KeyError(
-                    "derive_trip_class_seed(counts_closure=True, drop_inserted_home_copies=True) requires "
-                    "'src_n_dropped_home_copies' from diary_facts.attach_plan_source_facts; absent from the "
+                    "derive_trip_class_seed(counts_closure=True, leg_repairs_active=True) requires "
+                    "'src_n_legs_removed' from diary_facts.attach_plan_source_facts; absent from the "
                     f"person frame (has {list(persons.columns)}).")
-            copies = persons["src_n_dropped_home_copies"].where(~codes, 0)
-            mapped = (mapped - copies).where(copies > 0, mapped).clip(lower=0)
+            removed = persons["src_n_legs_removed"].where(~codes, 0)
+            mapped = (mapped - removed).where(removed != 0, mapped).clip(lower=0)
             logger.info(
-                "[popsim.mid] trip_class seed subtracts the dropped return-home copies: %d/%d (%.1f%%) sources, "
-                "%d legs.", int((copies > 0).sum()), len(persons), 100.0 * (copies > 0).mean(), int(copies.sum()))
+                "[popsim.mid] trip_class seed follows the leg repairs: %d/%d (%.1f%%) sources get fewer trips, "
+                "%d (%.1f%%) more; net change %d.", int((removed > 0).sum()), len(persons),
+                100.0 * (removed > 0).mean(), int((removed < 0).sum()), 100.0 * (removed < 0).mean(),
+                -int(removed.sum()))
 
     persons = persons.copy()
     persons["_plan_source_anzwege1"] = mapped.to_numpy()

@@ -20,6 +20,8 @@ from braunschweig.popsim.mid.participation import derive_trip_class_seed
 
 REPO = Path(__file__).resolve().parents[1]
 RETURN, COPIES = {"return_legs_to_previous_origin": True}, {"drop_inserted_home_copies": True}
+AWAY = {"infer_day_start_away": True, "day_start_away_before_hour": 4}
+STAGES = {"merge_home_stages": True, "home_stage_max_gap_minutes": 10}
 
 
 def _load(tmp_path, legs, *, so1=1, mode=3, shuffle=False, **options):
@@ -63,7 +65,7 @@ def test_return_leg_ignores_business_round_records_and_an_unrecorded_start(tmp_p
     # An rbW summary record is not a movement between places, so it is no origin to return from.
     assert _codes(_load(tmp_path, [(1, 5.0), (4, 2.0), (2, 9.0, 4, 1), (9, 2.0), (8, 5.0)], **RETURN)) == [1, 4, 2, 1, 8]
     # The day began elsewhere and the diary does not say where: the code stays, nothing is guessed.
-    assert _codes(_load(tmp_path, [(4, 5.0), (9, 5.0), (8, 7.0)], so1=2, **RETURN)) == [4, 9, 8]
+    assert _codes(_load(tmp_path, [(4, 5.0), (9, 5.0), (7, 7.0)], so1=2, **RETURN)) == [4, 9, 7]
 
 
 @pytest.mark.parametrize("legs, mode, kept_ids", [
@@ -80,7 +82,7 @@ def test_only_exact_paper_copies_are_dropped(tmp_path, legs, mode, kept_ids):
     wege = _load(tmp_path, legs, mode=mode, **RETURN, **COPIES)
     assert wege["W_ID"].tolist() == kept_ids
     facts = diary_facts.compute_diary_facts(wege)
-    assert facts["n_dropped_home_copies"].tolist() == [len(legs) - len(kept_ids)]
+    assert facts["n_legs_removed"].tolist() == [len(legs) - len(kept_ids)]
 
 
 def test_switches_off_leave_the_delivery_untouched(tmp_path):
@@ -106,9 +108,9 @@ def test_trip_count_seed_subtracts_the_dropped_copies(tmp_path):
     persons = diary_facts.attach_plan_source_facts(persons, diary_facts.compute_diary_facts(wege))
     kwargs = dict(rng=np.random.RandomState(0), counts_closure=True)
     assert derive_trip_class_seed(persons, **kwargs)["trip_class"].tolist() == [3]
-    assert derive_trip_class_seed(persons, drop_inserted_home_copies=True, **kwargs)["trip_class"].tolist() == [2]
-    with pytest.raises(KeyError, match="src_n_dropped_home_copies"):
-        derive_trip_class_seed(persons.drop(columns="src_n_dropped_home_copies"), drop_inserted_home_copies=True, **kwargs)
+    assert derive_trip_class_seed(persons, leg_repairs_active=True, **kwargs)["trip_class"].tolist() == [2]
+    with pytest.raises(KeyError, match="src_n_legs_removed"):
+        derive_trip_class_seed(persons.drop(columns="src_n_legs_removed"), leg_repairs_active=True, **kwargs)
 
 
 def test_every_model_reader_of_the_trip_table_passes_the_switches():
@@ -130,3 +132,125 @@ def test_every_model_reader_of_the_trip_table_passes_the_switches():
                 bare.append(f"{path.relative_to(REPO)}:{node.lineno}")
     assert calls >= 8, "the scan no longer finds the known readers"
     assert not bare
+
+
+# ---- the home-to-home trips that remain after the two rules above -------------------------------
+
+def _timed(tmp_path, legs, *, so1=1, so2=811, mode=4, **options):
+    """Like ``_load`` with clock times. ``legs``: (W_ZWECK, km, hvm, departure, arrival) in minutes, None = no answer."""
+    rows = []
+    for number, (zweck, km, hvm, departure, arrival) in enumerate(legs, start=1):
+        row = {column: 1 for column in MID_WEGE_REQUIRED_COLS}
+        clock = [99] * 4 if departure is None else [departure // 60, departure % 60, arrival // 60 % 24, arrival % 60]
+        row.update(H_ID=10, P_ID=1, W_ID=number, W_ZWECK=zweck, wegkm_imp=km, HP_ALTER=40, hvm_imp=hvm, W_RBW=2,
+                   W_FOLGETAG=int((arrival or 0) >= 1440), W_SO1=so1 if number == 1 else 809, W_SO2=so2 if number == 1 else 809,
+                   MODE=mode, wegmin_imp1=20 if departure is None else arrival - departure, W_ZWD=7704)
+        row.update(zip(("W_SZS", "W_SZM", "W_AZS", "W_AZM"), clock))
+        rows.append(row)
+    pd.DataFrame(rows).to_csv(tmp_path / "MiD2023_Wege.csv", index=False)
+    return load_mid_wege(tmp_path, **options).sort_values("W_ID").reset_index(drop=True)
+
+
+@pytest.mark.parametrize("untimed", [1, 2])
+def test_the_untimed_one_of_two_paper_home_legs_is_dropped(tmp_path, untimed):
+    """The institute gave its inserted leg the clock times and the length of the way out; the respondent's own
+    row has no times. Either order occurs, and the timed row carries the information."""
+    legs = [(4, 3.0, 4, 600, 620), (8, 3.0, 4, 700, 720), (8, 3.0, 4, 700, 720)]
+    legs[untimed] = (8, 8.0, 4, None, None)
+    wege = _timed(tmp_path, legs, mode=3, **COPIES)
+    assert wege[["W_ZWECK", "wegkm_imp", "W_SZS"]].values.tolist() == [[4, 3.0, 10], [8, 3.0, 11]]
+    assert wege["n_legs_removed"].tolist() == [1, 1]
+    assert len(_timed(tmp_path, legs, mode=4, **COPIES)) == 3, "nothing was inserted into online diaries"
+
+
+@pytest.mark.parametrize("so1, so2, departure, away", [
+    (1, 811, 90, True),       # comes home at half past one in the night
+    (1, 811, 240, False),     # 04:00: an early trip of the day
+    (810, 2, 700, True),      # the day began abroad (W_SO2)
+    (810, 1, 700, False),
+])
+def test_a_day_that_starts_with_a_night_or_foreign_arrival_did_not_start_at_home(tmp_path, so1, so2, departure, away):
+    wege = _timed(tmp_path, [(8, 5.0, 4, departure, departure + 20), (4, 2.0, 1, 900, 920), (8, 2.0, 1, 950, 970)],
+                  so1=so1, so2=so2, **AWAY)
+    kept = trips.legs_kept_by_the_trip_build(wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
+    assert kept["W_ZWECK"].tolist() == ([4, 8] if away else [8, 4, 8])
+
+
+def test_a_night_departure_to_an_activity_still_starts_at_home(tmp_path):
+    assert _timed(tmp_path, [(1, 5.0, 4, 200, 220)], **AWAY)["W_SO1"].tolist() == [1]
+
+
+def test_the_first_arrival_home_after_a_return_to_an_unrecorded_start_is_dropped(tmp_path):
+    """The model starts every day at home, so [start elsewhere -> shop -> back -> home] would end home -> home."""
+    legs = [(4, 2.0, 1, 600, 620), (9, 2.0, 1, 650, 670), (8, 30.0, 4, 900, 940), (7, 1.0, 1, 1000, 1010)]
+    wege = _timed(tmp_path, legs, so1=2, **RETURN)
+    assert wege["W_ZWECK"].tolist() == [4, 9, 7]
+    assert wege["n_legs_removed"].tolist() == [1, 1, 1]
+
+
+def test_stages_of_one_way_home_become_one_trip(tmp_path):
+    """MiD counts a change of vehicle as one trip: bus, five minutes of waiting, then the walk."""
+    legs = [(1, 9.0, 4, 480, 500), (8, 8.0, 5, 1000, 1030), (8, 0.5, 1, 1035, 1042), (8, 0.2, 1, 1042, 1045),
+            (7, 1.0, 1, 1100, 1110)]
+    wege = _timed(tmp_path, legs, **STAGES)
+    assert wege["W_ZWECK"].tolist() == [1, 8, 7]
+    home = wege.iloc[1]
+    assert (home.wegkm_imp, home.hvm_imp, home.wegmin_imp1) == (pytest.approx(8.7), 5, 45)
+    assert (home.W_SZS * 60 + home.W_SZM, home.W_AZS * 60 + home.W_AZM) == (1000, 1045)
+    assert wege["n_legs_removed"].tolist() == [2, 2, 2]
+
+
+@pytest.mark.parametrize("second", [(8, 0.5, 1, 1041, 1050), (8, 0.5, 1, 1025, 1040), (8, 0.5, 1, None, None)])
+def test_a_later_overlapping_or_untimed_home_leg_is_no_stage(tmp_path, second):
+    legs = [(1, 9.0, 4, 480, 500), (8, 8.0, 5, 1000, 1030), second]
+    assert len(_timed(tmp_path, legs, **STAGES)) == 3
+
+
+def test_a_missing_way_out_is_inserted_with_unknown_purpose_and_time(tmp_path):
+    legs = [(8, 4.0, 4, 600, 620), (1, 9.0, 4, 700, 720), (8, 9.0, 4, 1000, 1020), (8, 1.5, 1, 1100, 1120)]
+    wege = _timed(tmp_path, legs, insert_missing_outbound_legs=True)
+    assert wege["W_ZWECK"].tolist() == [99, 8, 1, 8, 99, 8]
+    assert wege["W_ID"].tolist() == [1, 2, 3, 4, 5, 6]
+    assert wege["wegkm_imp"].tolist() == [4.0, 4.0, 9.0, 9.0, 1.5, 1.5]
+    assert wege["hvm_imp"].tolist() == [4, 4, 4, 4, 1, 1]
+    assert wege.loc[[0, 4], ["W_SZS", "W_SZM", "W_AZS", "W_AZM"]].eq(99).all().all()
+    assert wege["W_SO1"].tolist() == [1, 809, 809, 809, 809, 809]
+    assert wege["n_legs_removed"].eq(-2).all()
+    assert wege.loc[[0, 4], "W_ZWD"].eq(7705).all()
+
+
+@pytest.mark.parametrize("legs", [
+    [(4, 2.0, 1, 600, 620), (8, 2.0, 1, 640, 660), (8, 2.0, 1, 689, 709)],   # 29 min at home < 20 min way + 2 x 5 min
+    [(8, 2.0, 1, 24, 44)],                                                   # the way out would lie before midnight
+    [(4, 2.0, 1, 600, 620), (8, 2.0, 1, 640, 660), (8, 2.0, 1, 900, 920), (4, 2.0, 1, 860, 880)],  # disordered day
+])
+def test_no_way_out_is_invented_where_the_reported_times_leave_no_room(tmp_path, legs):
+    wege = _timed(tmp_path, legs, insert_missing_outbound_legs=True)
+    assert 99 not in wege["W_ZWECK"].tolist()
+
+
+def test_the_inserted_way_out_reaches_the_trip_build_without_moving_a_reported_time(tmp_path):
+    """End to end with the production time imputation: no home-to-home trip and every reported clock kept."""
+    legs = [(1, 9.0, 4, 480, 500), (8, 9.0, 4, 960, 980), (8, 1.5, 1, 1100, 1120)]
+    # A second, complete diary gives the time imputation observed stays to draw from.
+    other = _timed(tmp_path, [(5, 2.0, 4, 540, 550), (8, 2.0, 4, 600, 610), (5, 2.0, 4, 700, 710), (8, 2.0, 4, 730, 740)])
+    wege = _timed(tmp_path, legs, insert_missing_outbound_legs=True)
+    wege = pd.concat([wege, other.assign(H_ID=11)], ignore_index=True)
+    persons = pd.DataFrame({"person_id": [1, 2], "source_H_ID": [10, 11], "source_P_ID": [1, 1]})
+    table, _report = trips.build_validated_trip_table(
+        persons, wege, random_seed=1, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True,
+        resample=True, time_imputation_mode="keep_readable", mid_day_placement="next_day_flag")
+    table = table[table["person_id"] == 1].sort_values("trip_index")
+    assert table["following_purpose"].tolist() == ["work", "home", "other", "home"]
+    assert table["departure_time"].tolist()[:2] + table["departure_time"].tolist()[3:] == [480 * 60, 960 * 60, 1100 * 60]
+    assert 980 * 60 < table["departure_time"].iloc[2] < table["arrival_time"].iloc[2] < 1100 * 60
+
+
+def test_trip_count_seed_follows_every_repair(tmp_path):
+    """2 reported legs, both home-to-home: with the two ways out the plan has 4 trips."""
+    wege = _timed(tmp_path, [(8, 4.0, 4, 600, 620), (8, 1.5, 1, 1100, 1120)], insert_missing_outbound_legs=True)
+    persons = pd.DataFrame({"H_ID": [10], "P_ID": [1], "source_H_ID": [10], "source_P_ID": [1],
+                            "member_imputed": [False], "anzwege1": [2], "alter_gr1": [3]})
+    persons = diary_facts.attach_plan_source_facts(persons, diary_facts.compute_diary_facts(wege))
+    out = derive_trip_class_seed(persons, rng=np.random.RandomState(0), counts_closure=True, leg_repairs_active=True)
+    assert out["trip_class"].tolist() == [2]

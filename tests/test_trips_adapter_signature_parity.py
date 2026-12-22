@@ -154,12 +154,12 @@ def test_composed_config_resolves_the_same_diary_switch_in_both_stages(source, o
     from braunschweig.config_compose import compose
     from braunschweig.popsim import completed_donor
     from braunschweig.popsim.stage.config_keys import (
-        KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_DROP_INSERTED_HOME_COPIES, KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN, KEY_SOURCE)
+        KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_SOURCE, MID_LEG_REPAIR_SWITCHES)
 
     config = compose("configs/base_bs.yml", "configs/overlays/test_100pct.yml")["config"]
     config[KEY_SOURCE] = source
     if source == "entd":  # base_bs switches the MiD table repairs on; both stages refuse them for ENTD
-        config.update({KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN: False, KEY_DROP_INSERTED_HOME_COPIES: False})
+        config.update({key: False for key in MID_LEG_REPAIR_SWITCHES})
     if override is not None:
         config[KEY_DONOR_MATCH_EDUCATION_ROLE] = override
     for stage in (completed_donor, trips_stage):

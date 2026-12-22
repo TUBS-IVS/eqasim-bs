@@ -460,7 +460,7 @@ def execute(context):
     persons = _read_persons(mid_dir)
     leg_repairs = mid_leg_repair_options(context)
     wege = _leg_repairs.repair_reported_legs(
-        _read_columns(mid_dir, WEGE_FILE, WEGE_COLUMNS + (("MODE",) if leg_repairs else ())), **leg_repairs)
+        _read_columns(mid_dir, WEGE_FILE, WEGE_COLUMNS + (("MODE", "W_SO2") if leg_repairs else ())), **leg_repairs)
     households = _read_columns(mid_dir, HOUSEHOLDS_FILE, HOUSEHOLD_COLUMNS)
     logger.info("%s read %d persons, %d trips, %d households", _LOG_TAG,
                 len(persons), len(wege), len(households))

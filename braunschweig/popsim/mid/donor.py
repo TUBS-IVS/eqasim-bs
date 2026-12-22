@@ -349,9 +349,7 @@ def load_completed_donor(
 
 def load_mid_wege(
     mid_dir: Union[str, Path],
-    *,
-    return_legs_to_previous_origin: bool = False,
-    drop_inserted_home_copies: bool = False,
+    **leg_repairs,
 ) -> pd.DataFrame:
     """Load the MiD 2023 Wege (trip) table for the trips_stage.
 
@@ -368,10 +366,10 @@ def load_mid_wege(
     ----------
     mid_dir:
         Directory containing ``MiD2023_Wege.csv``.
-    return_legs_to_previous_origin, drop_inserted_home_copies:
-        The two leg repairs of ``braunschweig.popsim.mid.leg_repairs`` (issue #375). A stage
-        passes ``**config_keys.mid_leg_repair_options(context)``, never a value of its own.
-        Both False (default) returns the delivery as read.
+    leg_repairs:
+        The options of ``braunschweig.popsim.mid.leg_repairs.repair_reported_legs`` (issue #375).
+        A stage passes ``**config_keys.mid_leg_repair_options(context)``, never a value of its own.
+        None (default) returns the delivery as read.
 
     Returns
     -------
@@ -392,6 +390,4 @@ def load_mid_wege(
             f"MiD Wege file {wege_path} is missing required columns: {missing}. "
             f"Available columns: {list(df.columns[:20])} ..."
         )
-    return repair_reported_legs(
-        df, return_legs_to_previous_origin=return_legs_to_previous_origin,
-        drop_inserted_home_copies=drop_inserted_home_copies)
+    return repair_reported_legs(df, **leg_repairs)

@@ -2,14 +2,18 @@
 """Measure the home-to-home trips of the MiD weekday diaries, with and without the leg repairs (issue #375).
 
 Reads the LOCAL raw MiD 2023 delivery and writes only aggregated counts (no survey record leaves the
-machine). For each arm (delivery as is, return legs resolved, both repairs) the diaries go through
-the functions the model uses: ``load_mid_wege``, ``trips.restrict_to_weekday_diary_legs``,
-``trips.legs_kept_by_the_trip_build`` and ``trips.map_purpose``. A trip is home-to-home when it leads
-home and starts at home, the first trip of a day starting at home as in the trip build.
+machine). Arm by arm one more repair of ``mid.leg_repairs`` is switched on, in the order they run, with the
+default bounds of ``popsim.stage.config_keys``. The diaries go through the functions the model uses:
+``leg_repairs.repair_reported_legs``, ``trips.restrict_to_weekday_diary_legs``,
+``trips.legs_kept_by_the_trip_build`` and ``trips.map_purpose``. A trip is home-to-home when it leads home
+and starts at home, the first trip of a day starting at home as in the trip build.
 
-A second table holds the two checks behind the repairs: whether the way home after a resolved return
-leg is as long as the leg that had reached the place it returns to (against the leg directly before
-the return), and how often an exact copy of a home leg occurs per survey mode.
+A second table holds the checks behind the repairs: whether the way home after a resolved return leg is as
+long as the leg that had reached the place it returns to (against the leg directly before the return); how
+often an exact copy of a home leg occurs per survey mode; whether the timed one of two paper legs home copies
+the way out; how many first legs lead home by hour of departure; how often the mode changes between two legs
+home by the gap between them; and the length and duration of the legs that lack a way out against ordinary
+ways out.
 
 This counts SURVEY diaries weighted with ``W_GEW``, not the synthetic population, which re-weights
 and re-draws them.
@@ -28,14 +32,24 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from braunschweig.popsim import diary_facts, trips  # noqa: E402
-from braunschweig.popsim.mid.donor import load_mid_wege  # noqa: E402
-from braunschweig.popsim.mid.leg_repairs import HOME_CODE, RETURN_CODE  # noqa: E402
+from braunschweig.popsim.mid.csv_format import detect_csv_separator  # noqa: E402
+from braunschweig.popsim.mid.leg_repairs import (  # noqa: E402
+    HOME_CODE, LEGS_REMOVED_COLUMN, PAPER_MODE, RETURN_CODE, repair_reported_legs)
+from braunschweig.popsim.stage import config_keys  # noqa: E402
 
-ARMS = {
-    "delivery_as_is": {},
-    "return_legs_resolved": {"return_legs_to_previous_origin": True},
-    "both_repairs": {"return_legs_to_previous_origin": True, "drop_inserted_home_copies": True},
-}
+STEPS = (       # (arm, repairs added in this arm), in the order the repairs run
+    ("delivery_as_is", {}),
+    ("day_start_away", {"infer_day_start_away": True,
+                        "day_start_away_before_hour": config_keys.DEFAULT_DAY_START_AWAY_BEFORE_HOUR}),
+    ("return_legs_resolved", {"return_legs_to_previous_origin": True}),
+    ("doubled_home_legs_dropped", {"drop_inserted_home_copies": True}),
+    ("home_stages_merged", {"merge_home_stages": True,
+                            "home_stage_max_gap_minutes": config_keys.DEFAULT_HOME_STAGE_MAX_GAP_MINUTES}),
+    ("missing_ways_out_inserted", {"insert_missing_outbound_legs": True}),
+)
+#: The columns read (the delivery has about 190; the rest only costs memory).
+COLUMNS = ("H_ID", "P_ID", "W_ID", "W_GEW", "MODE", "W_RBW", "kernwo", "W_SO1", "W_SO2", "W_SZS", "W_SZM", "W_AZS",
+           "W_AZM", "W_FOLGETAG", "W_ZWECK", "wegkm_imp", "wegmin_imp1", "hvm_imp")
 
 
 def measure(wege: pd.DataFrame) -> dict:
@@ -67,6 +81,55 @@ SAME_LENGTH = (0.8, 1.25)
 def _movement_legs(wege: pd.DataFrame) -> pd.DataFrame:
     kept = trips.legs_kept_by_the_trip_build(wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
     return kept.sort_values(["H_ID", "P_ID", "W_ID"]).reset_index(drop=True)
+
+
+def later_evidence(legs: pd.DataFrame, doubled_dropped: pd.DataFrame, merged: pd.DataFrame) -> pd.DataFrame:
+    """The checks behind the rules on day start, untimed doubles, stages and missing ways out, as in ``evidence``."""
+    person, home = ["H_ID", "P_ID"], [HOME_CODE, RETURN_CODE]
+    rows = []
+
+    def prepared(table):
+        table = _movement_legs(table)
+        for name, hour, minute in (("departure", "W_SZS", "W_SZM"), ("arrival", "W_AZS", "W_AZM")):
+            table[name] = trips.mid_time_seconds(table, hour, minute).astype(float) / 60
+        table["home"], table["first"] = table["W_ZWECK"].isin(home), ~table.duplicated(person)
+        day = table.groupby(person, sort=False)
+        for column in ("home", "wegkm_imp", "hvm_imp", "arrival"):
+            table[f"{column}_1"], table[f"{column}_2"] = day[column].shift(1), day[column].shift(2)
+        return table
+
+    first = prepared(legs)
+    first = first[first["first"] & first["W_SO1"].eq(1)]
+    for low, high in ((0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 24)):
+        hour = first[first["departure"].between(60 * low, 60 * high, inclusive="left")]
+        rows.append(("first_leg_of_a_day_started_at_home_leads_home", f"hour_{low}_to_{high}", len(hour), hour["home"].mean()))
+
+    paper = prepared(legs)
+    paper = paper[paper["MODE"].eq(PAPER_MODE) & paper["home"] & paper["home_1"].eq(True) & paper["home_2"].eq(False)]
+    timed, timed_1 = paper["arrival"].notna(), paper["arrival_1"].notna()
+    for group, chosen, suffix in (("second_untimed", timed_1 & ~timed, "_1"), ("first_untimed", timed & ~timed_1, "")):
+        pair = paper[chosen]
+        for name, other in (("timed_leg", suffix), ("untimed_leg", "" if suffix else "_1")):
+            same = pair["wegkm_imp" + other].eq(pair["wegkm_imp_2"]) & pair["hvm_imp" + other].eq(pair["hvm_imp_2"])
+            rows.append((f"{name}_of_two_paper_home_legs_copies_the_way_out", group, len(pair), same.mean()))
+
+    stage = prepared(doubled_dropped)
+    stage = stage[stage["home"] & stage["home_1"].eq(True)]
+    gap = stage["departure"] - stage["arrival_1"]
+    for low, high in ((0, 1), (1, 6), (6, 11), (11, 21), (21, 31), (31, 61), (61, 1440)):
+        near = stage[gap.between(low, high, inclusive="left")]
+        rows.append(("mode_changes_between_two_home_legs", f"gap_{low}_to_{high - 1}_min", len(near),
+                     near["hvm_imp"].ne(near["hvm_imp_1"]).mean()))
+
+    left = prepared(merged)
+    lacking = left["home"] & (left["first"] | left["home_1"].eq(True))
+    ordinary = ~left["home"] & left["first"]
+    for mode in sorted(left["hvm_imp"].unique()):
+        for name, chosen in (("lacks_way_out", lacking), ("ordinary_first_way_out", ordinary)):
+            group = left[chosen & left["hvm_imp"].eq(mode)]
+            for column in ("wegkm_imp", "wegmin_imp1"):
+                rows.append((f"median_{column}_of_{name}", f"hvm_{mode}", len(group), group[column].median()))
+    return pd.DataFrame(rows, columns=["check", "group", "n", "value"])
 
 
 def evidence(raw: pd.DataFrame, resolved: pd.DataFrame) -> pd.DataFrame:
@@ -117,11 +180,20 @@ def main(argv=None) -> int:
     parser.add_argument("--out-dir", required=True, type=Path, help="folder for the two CSVs (aggregates only)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    loaded = {arm: load_mid_wege(args.raw, **options) for arm, options in ARMS.items()}
+    path = args.raw / "MiD2023_Wege.csv"
+    wege = pd.read_csv(path, sep=detect_csv_separator(path), usecols=list(COLUMNS))
+    results, tables = [], {}
+    for arm, added in STEPS:
+        # One step after the other gives the table all steps give together: this IS their order.
+        wege = repair_reported_legs(wege, **added).drop(columns=LEGS_REMOVED_COLUMN, errors="ignore")
+        results.append({"arm": arm, **measure(wege)})
+        tables[arm] = wege
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    _write(pd.DataFrame([{"arm": arm, **measure(wege)} for arm, wege in loaded.items()]),
-           args.out_dir / "home_to_home_trips.csv", "Weekday diaries; unweighted except *_weighted (W_GEW).")
-    _write(evidence(loaded["delivery_as_is"], loaded["return_legs_resolved"]),
+    _write(pd.DataFrame(results), args.out_dir / "home_to_home_trips.csv",
+           "Weekday diaries; each arm adds one repair to the arm above; unweighted except *_weighted (W_GEW).")
+    checks = [evidence(tables["delivery_as_is"], tables["return_legs_resolved"]),
+              later_evidence(tables["delivery_as_is"], tables["doubled_home_legs_dropped"], tables["home_stages_merged"])]
+    _write(pd.concat(checks, ignore_index=True),
            args.out_dir / "leg_repair_evidence.csv", "All reporting days without rbW records, unweighted.")
     return 0
 
