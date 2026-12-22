@@ -1,0 +1,73 @@
+feature: income_balance
+title: District household income balance after placement
+area: attributes
+description: >-
+  Refine the L2 assignment of complete MiD households under fixed grid and
+  district counts. SrV household bands are goals: the count below EUR 1500
+  exact in a surveyed district, the other bands soft; all five soft from the
+  SrV region total for Wolfsburg under ADR-0269. Fit the finer upper mix
+  against comparable MiD settlement types. The placement target mean is
+  reported, not enforced. Weights: braunschweig.population.popsim.income_srv_band_strength
+  and .income_fine_band_strength.
+stages:
+- data.census.filtered
+pipelines:
+  popsim_mid: active
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - braunschweig.population.popsim.income_balance
+introduced:
+  issue: '#108'
+  pr: null
+  adr: ADR-0277
+detail_doc: docs/features/regional-control-targets.md
+code_paths:
+- braunschweig/popsim/income_balance.py
+- braunschweig/popsim/income_selection.py
+- braunschweig/popsim/stage/__init__.py
+evidence:
+  tests:
+  - tests/test_income_balance.py
+  - tests/test_placement_income_stage.py
+  - tests/test_popsim_stage_validate_token.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_placement_income_stage.py::test_balance_off_preserves_assignment_and_diagnostics_bytes
+    note: The stage returns identical serialized L2 assignments and diagnostics without consuming random draws.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[income_balance] SrV district references'
+    note: >-
+      The only regional substitute is Wolfsburg. Log the number of local and
+      region references and record the source per district. Missing district
+      observations elsewhere, incomplete donors or failed margin checks raise.
+      If the donor diversity repair finds no solution, the preceding verified
+      assignment stays. Log the districts affected and record missing_donors
+      and copies_above_limit per district.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/srv/srv2023_income5_by_kreis.csv
+    note: >-
+      Seven surveyed districts and one region total. Fine bands rely on
+      restricted MiD data. District means are compared with the INKAR
+      placement targets, not fitted to them.
+validation:
+  state: measured_vs_reference
+  runs:
+  - income-balance-soft-bands-100pct-2026-12-22
+  - income-balance-variants-2026-12-22
+  metric: District income shares against SrV, classes inside the bands, changed control counts
+  note: >-
+    In-sample comparison on the December 15 catalogue, one seed, archived MiD attributes.
+    The district means are reported against the placement targets, not fitted. The two
+    replays of 2026-12-21 record the earlier rule with an exact district mean.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Downstream travel behaviour has not been evaluated.
+  source: ADR-0277

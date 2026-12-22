@@ -1677,6 +1677,23 @@ config:
   # income_spatial_tilt above (each override is logged). Stated here so this file names the method
   # that runs; false falls back to the per-Kreis redraw + tilt.
   braunschweig.population.popsim.placement_income: true
+  # After placement, refit district income distributions with whole MiD households.
+  # Preserve grid contributions and district totals. The placement target mean is
+  # reported, not enforced. False restores L2 alone.
+  braunschweig.population.popsim.income_balance: true
+  # Both weights: positive finite, no unit; penalty weight x (count - goal)^2 / (2 x goal)
+  # against the entropy of the donor weights (ADR-0277).
+  # ASSUMPTION: modelling choice for the SrV household bands that are soft goals
+  # (four above EUR 1500 in a surveyed district, all five in Wolfsburg).
+  braunschweig.population.popsim.income_srv_band_strength: 16.0
+  # ASSUMPTION: modelling choice for the fine mix in every district
+  # (same-type MiD households between EUR 5600 and 7000, H_GEW-weighted).
+  braunschweig.population.popsim.income_fine_band_strength: 4.0
+  # Positive integer: branch-and-bound nodes per integer repair (HiGHS node_limit). A repair
+  # at the limit keeps its best solution, which must still meet every count.
+  braunschweig.population.popsim.income_node_limit: 20000
+  # Positive integer: iterations per linear relaxation (linprog maxiter) of a repair.
+  braunschweig.population.popsim.income_lp_iterations: 100000
 
 # --- Aliases (popsim_mid producer + cordon injection writers) ---
 aliases:
