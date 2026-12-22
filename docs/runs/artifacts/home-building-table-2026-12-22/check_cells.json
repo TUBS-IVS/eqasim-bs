@@ -1,0 +1,365 @@
+{
+  "passed": false,
+  "checks": {
+    "1_rows": {
+      "passed": true,
+      "conditions": {
+        "row count as expected": true,
+        "same ids in the same order": true,
+        "ids are unique": true
+      },
+      "rows_old": 3148482,
+      "rows_new": 3148482
+    },
+    "2_columns": {
+      "passed": true,
+      "conditions": {
+        "column count of the current file": true,
+        "current columns first, in the same order": true,
+        "exactly one new column": true,
+        "same data types": true
+      },
+      "columns_old": 576,
+      "columns_new": 577,
+      "new_columns": [
+        "Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse_100m-Gitter_adj"
+      ],
+      "type_of_new_column": "float",
+      "columns_with_other_type": []
+    },
+    "3_unchanged_columns": {
+      "passed": true,
+      "conditions": {
+        "all other columns are bitwise equal": true,
+        "all columns but the ten types compared": true
+      },
+      "columns_compared": 566,
+      "values_compared": 1782040812,
+      "empty_values_in_current_file": 6301677,
+      "differing_values": 0,
+      "columns_with_differences": {}
+    },
+    "4_types_and_total": {
+      "passed": true,
+      "conditions": {
+        "types are finite": true,
+        "types are not negative": true,
+        "adjusted total is finite and not negative": true,
+        "types add up to the adjusted total": true,
+        "cells without a 1 km square keep their published total": true
+      },
+      "largest_deviation": 5.960457002629482e-06,
+      "limit": 0.01,
+      "cells_without_1km_square": 45,
+      "of_these_with_buildings": 4,
+      "buildings_in_these_cells": 13.0,
+      "largest_deviation_in_these_cells": 1.4901161193847656e-08
+    },
+    "5_types_per_1km": {
+      "passed": true,
+      "conditions": {
+        "100 m cells add up to the 1 km types": true,
+        "1 km squares are unique": true,
+        "no cell flagged as without a square has one": true
+      },
+      "largest_deviation": 9.894371032714844e-06,
+      "limit": 0.1,
+      "squares_compared": 211444,
+      "deviations_above_0_01": 0,
+      "squares_without_100m_cells": 1314,
+      "buildings_in_these_squares": 3444.1466668351954,
+      "largest_deviation_of_1km_types_from_1km_total": 5.427966993920563e-05
+    },
+    "6_total_against_heating_table": {
+      "passed": true,
+      "conditions": {
+        "adjusted total equals the one of the heating table": true,
+        "regional keys have 12 digits or are marked as missing": true,
+        "sum of the eight districts": true,
+        "sum of Germany": true
+      },
+      "largest_deviation": 0.0,
+      "limit": 1.0,
+      "sum_eight_districts": 305884.78099268675,
+      "expected_eight_districts": [
+        305885,
+        1
+      ],
+      "cells_eight_districts": 43598,
+      "cells_without_regional_key": 258,
+      "sum_germany": 19953857.852658212,
+      "expected_germany": [
+        19953858,
+        20
+      ]
+    },
+    "7_no_building_without_type": {
+      "passed": false,
+      "conditions": {
+        "count in the current file as expected": true,
+        "no cell with adjusted buildings and no type": true,
+        "no cell with published buildings and no type": false
+      },
+      "cells_without_type_before": 379443,
+      "cells_without_type_after": 636,
+      "cells_with_published_but_no_adjusted_buildings": {
+        "cells": 636,
+        "published_buildings": 1942.0,
+        "in_1km_squares_published_with_zero_buildings": 636,
+        "adjusted_total_of_the_heating_table_is_zero_too": 636,
+        "had_types_before": 367,
+        "sum_types_before": 1142.0,
+        "cells_eight_districts": 9,
+        "published_buildings_eight_districts": 27.0
+      },
+      "cells_with_adjusted_but_no_published_buildings": 66639,
+      "sum_published": 19116274.0,
+      "sum_types_before": 17524331.0,
+      "sum_types_after": 19953857.854022004,
+      "eight_districts": {
+        "sum_published": 299056.0,
+        "sum_types_before": 278324.0,
+        "sum_types_after": 305884.78087934677
+      },
+      "sums_by_type": {
+        "FreiEFH": {
+          "before": 7635217.0,
+          "after": 8663183.448126966
+        },
+        "EFH_DHH": {
+          "before": 2047845.0,
+          "after": 2202420.4406063263
+        },
+        "EFH_Reihenhaus": {
+          "before": 2031267.0,
+          "after": 2141947.4821228944
+        },
+        "Freist_ZFH": {
+          "before": 1734680.0,
+          "after": 2123127.9815017595
+        },
+        "ZFH_DHH": {
+          "before": 256133.0,
+          "after": 305786.06106391695
+        },
+        "ZFH_Reihenhaus": {
+          "before": 234864.0,
+          "after": 268809.356559958
+        },
+        "MFH_3bis6Wohnungen": {
+          "before": 1990665.0,
+          "after": 2286993.464382801
+        },
+        "MFH_7bis12Wohnungen": {
+          "before": 836482.0,
+          "after": 921712.1729102118
+        },
+        "MFH_13undmehrWohnungen": {
+          "before": 200910.0,
+          "after": 237532.60847149295
+        },
+        "AndererGebaeudetyp": {
+          "before": 556268.0,
+          "after": 802344.8382756843
+        }
+      }
+    },
+    "8_pilot": {
+      "passed": true,
+      "conditions": {
+        "pilot has the expected cells": true,
+        "every pilot cell is in the new file": true,
+        "types equal the pilot": true,
+        "adjusted total equals the pilot": true
+      },
+      "cells": 7206,
+      "limit": 0.05,
+      "largest_deviation_types": 1.7602455457677024e-06,
+      "largest_deviation_total": 1.77991434213709e-06,
+      "deviations_above_0_01": 0,
+      "pilot_cells_without_1km_square": 0
+    },
+    "9_1km_file": {
+      "passed": true,
+      "conditions": {
+        "same ids in the same order": true,
+        "current columns first, in the same order": true,
+        "exactly one new column": true,
+        "no difference but empty values that became 0": true,
+        "types are finite and not negative": true
+      },
+      "rows": 212758,
+      "columns_old": 331,
+      "columns_new": 332,
+      "columns_compared": 321,
+      "empty_values_that_became_0": 0,
+      "columns_with_such_values": 0,
+      "other_differences": {},
+      "columns_with_other_type": {},
+      "sums_by_type": {
+        "FreiEFH": {
+          "before": 8630248.0,
+          "after": 8665516.081820589
+        },
+        "EFH_DHH": {
+          "before": 2199133.0,
+          "after": 2202643.5740453247
+        },
+        "EFH_Reihenhaus": {
+          "before": 2140501.0,
+          "after": 2142075.7661814927
+        },
+        "Freist_ZFH": {
+          "before": 2110839.0,
+          "after": 2123374.389853844
+        },
+        "ZFH_DHH": {
+          "before": 304703.0,
+          "after": 305813.01114838896
+        },
+        "ZFH_Reihenhaus": {
+          "before": 268410.0,
+          "after": 268829.4433136006
+        },
+        "MFH_3bis6Wohnungen": {
+          "before": 2281066.0,
+          "after": 2287160.550106132
+        },
+        "MFH_7bis12Wohnungen": {
+          "before": 920822.0,
+          "after": 921756.0275981526
+        },
+        "MFH_13undmehrWohnungen": {
+          "before": 236906.0,
+          "after": 237542.61301704939
+        },
+        "AndererGebaeudetyp": {
+          "before": 792040.0,
+          "after": 802577.5432466546
+        }
+      },
+      "empty_values_that_became_0_by_column": {}
+    },
+    "production_files_untouched": {
+      "passed": true,
+      "conditions": {
+        "same size and modification time": true
+      },
+      "before": {
+        "zensus2022_grid_100m_de_prepared.parquet": {
+          "bytes": 8559972160,
+          "mtime_ns": 1781646842264903964
+        },
+        "zensus2022_grid_1km_de_binned.parquet": {
+          "bytes": 397635295,
+          "mtime_ns": 1781646906275452519
+        }
+      },
+      "after": {
+        "zensus2022_grid_100m_de_prepared.parquet": {
+          "bytes": 8559972160,
+          "mtime_ns": 1781646842264903964
+        },
+        "zensus2022_grid_1km_de_binned.parquet": {
+          "bytes": 397635295,
+          "mtime_ns": 1781646906275452519
+        }
+      }
+    }
+  },
+  "files": {
+    "old_100m": {
+      "file": "zensus2022_grid_100m_de_prepared.parquet",
+      "bytes": 8559972160,
+      "rows": 3148482,
+      "columns": 576,
+      "sha256": "31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177"
+    },
+    "new_100m": {
+      "file": "zensus2022_grid_100m_de_v3_midctrl_geb.parquet",
+      "bytes": 8703106023,
+      "rows": 3148482,
+      "columns": 577,
+      "sha256": "4106040e545ce3584ba609f0be67912130680d1d12338638467d0f7dcc1e730d"
+    },
+    "old_1km": {
+      "file": "zensus2022_grid_1km_de_binned.parquet",
+      "bytes": 397635295,
+      "rows": 212758,
+      "columns": 331,
+      "sha256": "07063407b2665617e92bbb5506b3c0a24655a97f9b0664054168104f307258d1"
+    },
+    "new_1km": {
+      "file": "zensus2022_grid_1km_de_v3_midctrl_geb.parquet",
+      "bytes": 409562030,
+      "rows": 212758,
+      "columns": 332,
+      "sha256": "f502ebca1f726e011cdf0710f02f91d8141f86df280dbb581dfa90dbcb133104"
+    },
+    "pilot": {
+      "file": "pilot_stock_cells.parquet",
+      "bytes": 19399184,
+      "rows": 7206,
+      "columns": 578,
+      "sha256": "3524d5a27974e8cdb1b72c23b7ae10cd90b2ac2584ddb7c686da3c0fc71bb516"
+    }
+  },
+  "build": {
+    "cleancensus_commit": "f2246cf7d77aff86e4ec1728322734a693926c69",
+    "make_10km": {
+      "exit_status": 0,
+      "elapsed": "0:03.28",
+      "peak_memory_all_processes_kib": 139119,
+      "peak_memory_largest_process_kib": 179244
+    },
+    "build": {
+      "exit_status": 0,
+      "elapsed": "2:54.93",
+      "peak_memory_all_processes_kib": 26169708,
+      "peak_memory_largest_process_kib": 26358700
+    },
+    "cleancensus_manifest": {
+      "cleancensus_version": "1.0.0",
+      "git_sha": "unknown",
+      "config_file": "config_building_types.toml",
+      "config_resolved": {
+        "version_tag": "v3_midctrl_geb",
+        "topics": [
+          "Geb_Gebaeudetyp"
+        ],
+        "derived_tenure": false,
+        "mode": "national",
+        "ars_prefixes": [],
+        "sanity": "fail",
+        "stages": {
+          "merge": false,
+          "totals": false,
+          "ages": false,
+          "gemeinde": false,
+          "gender": false,
+          "topics8": false,
+          "aggs": false,
+          "regiostar": false,
+          "extend": true
+        }
+      },
+      "started_utc": "2026-12-22T19:19:46.377308+00:00",
+      "finished_utc": "2026-12-22T19:22:40.547455+00:00",
+      "timings_seconds": {
+        "extend_1km": 10.1,
+        "extend_100m": 162.6,
+        "sanity": 1.5
+      },
+      "sanity_failures": 0,
+      "outputs": {
+        "zensus2022_grid_1km_de_v3_midctrl_geb.parquet": 409562030,
+        "zensus2022_grid_100m_de_v3_midctrl_geb.parquet": 8703106023
+      }
+    }
+  },
+  "versions": {
+    "pandas": "2.3.3",
+    "pyarrow": "22.0.0",
+    "numpy": "2.3.4"
+  }
+}
