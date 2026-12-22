@@ -21,7 +21,9 @@ region = region[region[ARS].astype(str).str.zfill(12).str[:5].isin(KREISE)][KEY]
 def read(kind, columns):
     frame = pd.read_parquet(paths[kind], columns=[KEY] + columns).set_index(KEY)
     assert frame.index.is_unique, kind
-    return frame.reindex(region)
+    frame = frame.reindex(region)
+    flags = frame.columns[frame.dtypes == bool]
+    return frame.astype({c: float for c in flags})  # flags cannot be subtracted
 
 
 rows, columns = [], [c for c in names["production"] if c != KEY]

@@ -28,7 +28,7 @@ BLOCKS = ("ZENSUS100m", "ZENSUS1km", "KREIS")
 GROUPS = {  # judged groups; the two sexes of a band are summed first
     "tenure": lambda n: "Tenure" in n, "building_type": lambda n: n.startswith("building_type"),
     "household_size": lambda n: "Groesse_des_privaten_Haushalts" in n and "Insgesamt" not in n,
-    "age": lambda n: "_AGE_" in n, "employed": lambda n: n.startswith("EMPLOYED_")}
+    "age": lambda n: "AGE_" in n, "employed": lambda n: n.startswith("EMPLOYED_")}
 
 
 def one(paths):
