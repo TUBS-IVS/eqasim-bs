@@ -3,9 +3,12 @@ date: '2026-12-21'
 repository:
   commit: 171d00ba40e2ee86aeda840e8d81bb9f71512021
   notes: >-
-    The historical comparison used private scripts and cached inputs.
-    The repository alone cannot reproduce those numbers. This comparison
-    predates the grid-line and census occupancy corrections in PR 857.
+    This manifest holds a historical comparison and one later entry, the review
+    replay. The commit, hashes and settings below describe the comparison only.
+    It used private scripts and cached inputs, so the repository alone cannot
+    reproduce those numbers, and it predates the grid-line and census occupancy
+    corrections in PR 857. The review replay was made with these corrections.
+    Its own limits are stated in the entry.
     Original production cache. The first treatment used home_residuals
     (SHA256 9fc66c3b9f359893f8787aaa5e105faa3d1eb9f7937d358c08f43c9e1ac1960f).
     The two-pass treatment used SHA256 fbbb25c49cffbc0c88056b3b2b558de826860d4829c129330ef392c2e7af4649.
@@ -129,6 +132,9 @@ validation:
     from 27927.06 to 22426.06 at 1 km. Raw floor-based error totals from prior
     runs use a different classification. The in-memory check took 434 s
     including input loading and used 4.42 GiB peak RSS. No transport rerun.
+    This entry names no commit of the revised code and no script. It predates the later change in
+    PR 857 that keeps a slot for every building when homes need more slots than
+    the census reports (ADR-0275). It must be re-run.
 decisions: [ADR-0204, ADR-0278]
 notes: >-
   The original solver keys and the demographic attributes are unchanged.

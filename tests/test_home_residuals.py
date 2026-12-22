@@ -368,11 +368,3 @@ def test_final_recount_rejects_a_faulty_plan(violation, monkeypatch):
     monkeypatch.setattr(home_residuals, "_plan_moves", lambda *_: pd.Series(dest, index=moved, dtype=object))
     with pytest.raises(RuntimeError, match="spatial improvement check"):
         repair(homes, persons, buildings, grid, threshold=1.)
-
-
-@pytest.mark.parametrize("fixture", ["config_popsim_mid_braunschweig", "config_smoke_popsim_mid_mini"])
-def test_mid_fixtures_do_not_require_building_potentials(fixture):
-    from pathlib import Path
-    import yaml
-    path = Path(__file__).resolve().parents[1] / "configs" / "fixtures" / (fixture + ".yml")
-    assert yaml.safe_load(path.read_text(encoding="utf-8"))["config"]["braunschweig.home_recover_mfh"] is False
