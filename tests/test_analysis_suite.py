@@ -414,3 +414,40 @@ def test_an_education_gate_error_is_a_failed_entry_and_the_suite_runs_on(tmp_pat
     errors = {f["analysis"]: f["error"] for f in summary["failed"]}
     assert "education_validation" in errors
     assert "missing_config.yml" in errors["education_validation"]
+
+
+_PARTIAL_COVERAGE = {
+    "measured": 10, "expected": 11, "share": 10 / 11,
+    "not_measured": [{"control": "tenure", "reason": "missing column(s): housing_tenure"}],
+}
+_FULL_COVERAGE = {"measured": 11, "expected": 11, "share": 1.0, "not_measured": []}
+
+
+def _run_both_validations(tmp_path, monkeypatch, pop_report, popsim_report):
+    PV = pytest.importorskip("braunschweig.analysis.popsim_validation.run_popsim_control_validation")
+    _write_min_output(tmp_path)
+    import braunschweig.analysis.population_validation.run_population_validation as R
+    monkeypatch.setattr(R, "_parse_args", lambda argv: {"argv": argv})
+    monkeypatch.setattr(R, "run", lambda ns: pop_report)
+    monkeypatch.setattr(PV, "_parse_args", lambda argv: {"argv": argv})
+    monkeypatch.setattr(PV, "run", lambda ns: popsim_report)
+    ctx = _execute_context(tmp_path, **{"braunschweig.population.method": "popsim_mid"})
+    AS.execute(ctx)
+    return json.loads((tmp_path / "analysis" / "analysis_suite_summary.json").read_text())
+
+
+def test_suite_names_controls_that_were_not_measured(tmp_path, monkeypatch):
+    report = {"control_coverage": _PARTIAL_COVERAGE}
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    failed = {f["analysis"]: f["error"] for f in summary["failed"]}
+    skipped = {s["analysis"]: s["reason"] for s in summary["skipped"]}
+    for text in (failed["popsim_validation.controls"], skipped["population_validation.controls"]):
+        assert "1 of 11" in text and "tenure" in text and "missing column(s): housing_tenure" in text
+    assert {"population_validation", "popsim_validation"} <= set(summary["ran"])
+
+
+@pytest.mark.parametrize("report", [{"control_coverage": _FULL_COVERAGE}, None, {}])
+def test_suite_adds_no_control_entry_without_a_gap(tmp_path, monkeypatch, report):
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    names = [e["analysis"] for e in summary["failed"] + summary["skipped"]]
+    assert not [n for n in names if n.endswith(".controls")]

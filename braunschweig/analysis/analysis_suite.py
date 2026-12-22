@@ -270,6 +270,20 @@ def _run(summary, name, enabled, ready, reason_if_not_ready, fn):
         summary["failed"].append({"analysis": name, "error": str(exc)})
 
 
+def _unmeasured_controls_text(report):
+    """Text naming the controls a validation report could not measure, or None.
+
+    Reads report["control_coverage"] (ADR-0283). A runner that returns None, or a report
+    without the key, yields None: the suite never aborts for a coverage gap.
+    """
+    coverage = report.get("control_coverage") if isinstance(report, dict) else None
+    missing = (coverage or {}).get("not_measured") or []
+    if not missing:
+        return None
+    details = ", ".join(f"{m['control']} ({m['reason']})" for m in missing)
+    return f"{len(missing)} of {coverage['expected']} controls not measured: {details}"
+
+
 def execute(context):
     if not context.config(KEY_ENABLED):
         LOGGER.info("[analysis_suite] disabled (%s=False)", KEY_ENABLED)
@@ -358,6 +372,11 @@ def execute(context):
                           "education_18plus_kept_without_steering)")
             LOGGER.error("[analysis_suite] population_validation.student_fit: FAILED: %s", error)
             summary["failed"].append({"analysis": "population_validation.student_fit", "error": error})
+        # The general validation has source-dependent gaps, so an unmeasured control is a named skip.
+        gap = _unmeasured_controls_text(report)
+        if gap:
+            LOGGER.warning("[analysis_suite] population_validation.controls: %s", gap)
+            summary["skipped"].append({"analysis": "population_validation.controls", "reason": gap})
     _run(summary, "population_validation",
          context.config(KEY_POPULATION_VALIDATION), True, "", _pop)
 
@@ -394,7 +413,12 @@ def execute(context):
         argv.append("--tenure-owner-limited-to-dwellings"
                     if context.config(KEY_TENURE_OWNER_LIMITED)
                     else "--no-tenure-owner-limited-to-dwellings")
-        R.run(R._parse_args(argv))
+        report = R.run(R._parse_args(argv))
+        # PopulationSim runs are expected to measure every control of the registry: a gap is a failure.
+        gap = _unmeasured_controls_text(report)
+        if gap:
+            LOGGER.error("[analysis_suite] popsim_validation.controls: %s", gap)
+            summary["failed"].append({"analysis": "popsim_validation.controls", "error": gap})
     _run(summary, "popsim_validation",
          context.config(KEY_POPSIM_VALIDATION), is_popsim, "not a popsim run", _popsim)
 

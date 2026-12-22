@@ -29,7 +29,7 @@ description: 'Writes the unified population/trips/locations output (CSV/parquet 
   columns is_loop_stroll and loop_trip_diary_distance_km, and the writer appends both to trips.csv, per trip the
   values of its destination activity (synthesis.output.attach_trip_loop_columns); the analyses of trip distances
   read them. Without the columns trips.csv keeps its bytes. Meaning and users: docs/codebase/notes/leisure-loops.md,
-  section "Loop lengths for analyses". While braunschweig.regular_locations.enabled is true (issue #203, ADR-0223) it additionally requests braunschweig.synthesis.regular_locations.stage and, after every other writer, writes the register files and report CSVs; with the flag false the stage is not requested and nothing changes (feature record regular_work_locations).'
+  section "Loop lengths for analyses". While braunschweig.regular_locations.enabled is true (issue #203, ADR-0223) it additionally requests braunschweig.synthesis.regular_locations.stage and, after every other writer, writes the register files and report CSVs; with the flag false the stage is not requested and nothing changes (feature record regular_work_locations). In the production writer it also writes the population check table <prefix>population_check_attributes.parquet beside persons.csv (issue #771, ADR-0283; key braunschweig.population_check_table.enabled, default true; false writes nothing and leaves every other output byte-identical): the PopulationSim attributes persons.csv lacks, read by the PopulationSim validation, which reports the controls it could not measure in control_coverage.csv. A table left in the output folder by an earlier run is deleted before the writers run. The popsim_open output (synthesis.output) does not write it.'
 lineage:
   type: overridden
   upstream: synthesis.output
@@ -63,3 +63,4 @@ decisions:
 - ADR-0141
 - ADR-0145
 - ADR-0223
+- ADR-0283

@@ -47,6 +47,15 @@ assessment:
     ADR-0031 documents the decision to build this package; no owner verdict exists, and the underlying Zensus/DESTATIS reference tables are not committed (see reference.note).
   source: ADR-0031
 notes: |
+  CONTROL COVERAGE AND THE CHECK TABLE (issue #771, ADR-0283). Every validation reports which controls
+  it could measure: report.json key control_coverage, control_coverage.csv and a line under the header of
+  summary.md. The attributes persons.csv lacks (household type, building type, activity status, degrees,
+  regional key) come from <prefix>population_check_attributes.parquet beside the run output, written by the
+  production writer braunschweig.synthesis.commute_day.output_day (key braunschweig.population_check_table.enabled,
+  default true); household size and tenure come from households.csv. A run without the table names those
+  controls as not measured. The analysis suite lists them: popsim_validation.controls under failed,
+  population_validation.controls under skipped. Whether the suite measures every control unattended in a
+  complete 100 % run is unproven until the next such run.
   SUPPORTED ROUTE FOR A POPULATION-ONLY CACHE (issue #327). The CLI needs the home
   geometry: run_population_validation loads <prefix>homes.gpkg and derives every
   geography-keyed check from those points (spatial.assign_geographies). A synpp cache or
