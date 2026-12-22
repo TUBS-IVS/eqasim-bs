@@ -16,7 +16,8 @@
 #     the commute table's `inter` scope: the gap between the two measures how much
 #     `inter` is diluted by destinations leaving the polygon (the 'polygon-external
 #     destinations' caveat). Persons with an unknown destination AGS are excluded from
-#     both the numerator and denominator of this variant (see the run log).
+#     the band shares (numerator and denominator); the logged exclusion rate is relative
+#     to all inter persons (see the run log).
 #   all_gis_fallback: every person of the gis_or_self_reported selection (distance =
 #     GIS_LAENGE where GIS_LAENGE_GUELTIG > 0, else the self-reported V_LAENGE where
 #     V_LAENGE > 0; a trip with neither is excluded, n_excluded_no_length below). This
