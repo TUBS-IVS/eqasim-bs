@@ -1,7 +1,7 @@
 id: income-balance-soft-bands-100pct-2026-12-22
 date: '2026-12-22'
 repository:
-  commit: f9bb07421fd889f5c4ee4dc56d42295e7f086a0c
+  commit: 0e5e03110a81316cb294664fb1e953c01467eda6
   branch: codex/bs-income-spread
   notes: >-
     Replay of the income step as rebuilt on 2026-12-22 (ADR-0277): no forced district
@@ -30,7 +30,7 @@ classification:
 - ab_test
 status:
   execution: completed
-  notes: 132.1 s on one thread. The log holds no warning.
+  notes: 148.5 s on one thread. The log holds no warning.
 environment: Linux run server, locked eqasim environment, one numerical thread
 source: >-
   Archived 2026-12-15 treatment caches and batch inputs and the committed SrV income table
@@ -68,9 +68,9 @@ validation:
 - metric: Donor variety
   reference: The archived L2 population and the forced mean at 7dd401809
   result: >-
-    Distinct donors summed over the districts: 307376, against 276256 for the input and
+    Distinct donors summed over the districts: 307377, against 276256 for the input and
     276492 for the forced mean. Additional copies of a donor inside a 100 m cell: 323,
-    447 and 445. Equal neighbours in slot order inside a grid profile: 117189, 114861
+    447 and 445. Equal neighbours in slot order inside a grid profile: 117187, 114861
     and 140154. The diversity limits of the band-only fit are met in all eight
     districts after 0 to 83 replacements. With the forced mean Braunschweig and
     Wolfsburg stayed 725 and 783 donors short of their limits. Among very-low-status
@@ -90,13 +90,15 @@ decisions:
 - ADR-0269
 - ADR-0277
 notes: |
-  Reproduce at the root of a checkout of the commit above, in the locked environment
-  with one numerical thread and PYTHONPATH set to the checkout: prepare.py of
-  income-balance-variants-2026-12-22 on the archived treatment directory, then
-  python -B replay.py <prepared directory> <output directory>. The forced-mean file
-  comes from the same two commands at 7dd401809, where the replay took 263.2 s.
+  Reproduce in the locked environment with one numerical thread and PYTHONPATH set
+  to the checkout. First run prepare.py of income-balance-variants-2026-12-22 at the
+  commit of that run: it checks the donor attributes against the archived seed, which
+  predates the donor region fix of PR 855, and therefore stops on later code. Then, at
+  the root of a checkout of the commit above, python -B replay.py <prepared directory>
+  <output directory>. The forced-mean file comes from replay.py at 7dd401809 on the
+  same prepared inputs, where the replay took 263.2 s.
   assignment_ids.npy and the prepared inputs hold survey microdata and stay on the
   run server. Only aggregates are committed.
-  The archived seed predates the donor region fix of PR 855. The SrV and MiD figures
+  The SrV and MiD figures
   are the fitted inputs: nothing here is a validation, and no travel behaviour was
   measured. A new PopulationSim solve with the corrected seed is still to come.
