@@ -1,0 +1,64 @@
+feature: mid_leg_repairs
+title: 'MiD return legs lead to the previous origin; inserted return-home copies are dropped (#375)'
+area: behavior
+description: 'Two repairs of the MiD Wege table, applied where it is loaded (mid.donor.load_mid_wege), so every stage
+  reads the same diary. Rules, reasons and limits: ADR-0279.'
+stages:
+- synthesis.population.trips
+- data.census.filtered
+- braunschweig.popsim.completed_donor
+- synthesis.population.spatial.secondary.distance_distributions
+- synthesis.population.spatial.secondary.locations
+- braunschweig.synthesis.commute_day.home_office_donors_stage
+- braunschweig.data.hts.mid_donor
+pipelines:
+  popsim_mid: active
+  popsim_open: inactive
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - braunschweig.population.popsim.return_legs_to_previous_origin
+  - braunschweig.population.popsim.drop_inserted_home_copies
+introduced:
+  issue: '#375'
+  pr: null
+  adr: ADR-0279
+detail_doc: docs/decisions/ADR-0279-mid-return-legs-lead-to-the-previous-origin-and-inserted-home-copies-are-dropped.md
+code_paths:
+- braunschweig/popsim/mid/leg_repairs.py
+- braunschweig/popsim/mid/donor.py
+- braunschweig/popsim/mid/participation.py
+- braunschweig/popsim/diary_facts.py
+- braunschweig/popsim/stage/config_keys.py
+- scripts/measure_home_to_home_trips.py
+evidence:
+  tests:
+  - tests/test_mid_leg_repairs.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_mid_leg_repairs.py::test_switches_off_leave_the_delivery_untouched
+    note: With both switches off the loader returns the delivery as read and the diary facts keep their columns.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[popsim.mid] return legs (W_ZWECK 9):'
+    note: Primary = the return leg gets a recorded origin; fallback = the day started elsewhere, the leg stays home.
+      Warns above leg_repairs.UNKNOWN_ORIGIN_WARN_SHARE. Dropped copies are logged too; none found warns.
+  reference:
+    kind: none
+    note: No observed share of home-to-home trips is committed. The rule is checked inside the survey (run manifest).
+validation:
+  state: unvalidated
+  runs:
+  - mid-home-to-home-legs-2026-12-22
+  metric: null
+  note: Measured on the MiD diaries only. No PopulationSim or MATSim run has used the repairs.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: The owner has not assessed the repairs; a production-state run with both switches on is missing.
+  source: ADR-0279
+notes: Both keys are MiD-only (config_keys.ENTD_REJECTED_KEYS); a stage that loads the MiD trip table must use
+  config_keys.configure_mid_leg_repairs and mid_leg_repair_options, which tests/test_mid_leg_repairs.py enforces.

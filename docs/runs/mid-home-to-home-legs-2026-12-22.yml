@@ -1,0 +1,45 @@
+id: mid-home-to-home-legs-2026-12-22
+date: '2026-12-22'
+repository:
+  commit: eaf32c8bb92f31d97de2a52892a5d6b9789a6635
+  branch: fix/i375-home-to-home-legs
+configuration:
+  base: configs/base_bs.yml
+  overlays: []
+  notes: >-
+    Only the two leg-repair switches vary (ADR-0279); rbW records and a leading arrive-home leg are
+    dropped in every arm, as in production.
+sampling:
+  rate: null
+  scope: >-
+    MiD 2023 B1 survey diaries, not a synthetic population. home_to_home_trips.csv: weekday diaries.
+    leg_repair_evidence.csv: all reporting days.
+pipeline:
+  targets: []
+  notes: >-
+    python scripts/measure_home_to_home_trips.py --raw <mid2023_raw> --out-dir <folder>. No
+    PopulationSim solve and no MATSim run.
+classification:
+- validation
+status:
+  execution: completed
+  notes: Survey measurement only. The effect on the synthetic population is not measured.
+source: MiD 2023 B1 Wege (local raw delivery, restricted; only aggregates are committed).
+environment: Windows workstation, eqasim Python 3.10.
+validation:
+- metric: Home-to-home trips in the weekday diaries
+  reference: none, the delivery read as before is the comparison arm
+  result: >-
+    20,015 as delivered, 14,294 with the return legs resolved, 9,908 with both repairs. Weighted share
+    of trips 2.95%, 2.15%, 1.59%.
+  artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/home_to_home_trips.csv
+- metric: Does a return leg lead to the previous origin?
+  reference: Length of the way home that follows, within the diary (ratio 0.8 to 1.25)
+  result: >-
+    59.9% of 6,978 ways home are as long as the leg that had reached the previous origin, 19.7% as long
+    as the leg directly before the return. None of 21,459 return legs is the last leg of its day.
+  artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/leg_repair_evidence.csv
+- metric: Exact copies of a home leg by survey mode
+  reference: Online diaries (MODE 4), into which no legs were inserted
+  result: 1.77% of the paper legs against 0.09% of the online legs.
+  artifact: docs/runs/artifacts/mid-home-to-home-legs-2026-12-22/leg_repair_evidence.csv
