@@ -27,7 +27,5 @@ licensing:
   license: dl-de/zero-2-0
   restricted: false
   redistribution: allowed
-limitations: >-
-  Joined to the ALKIS footprints by OI, so the ALKIS parquet must carry that column. The stage runs
-  without the file and only warns; the input check (entry C4) refuses the launch.
+limitations: null
 notes: Volume-weighted dwelling capacity + MFH typing (ADR-0009).
