@@ -12,8 +12,9 @@ What the step leaves alone:
 - Households only trade places, so the number of households in each cell stays the same.
 
 The search is a local one: it stops when hardly any household finds a better place, or after a
-fixed number of passes. That is not necessarily the best possible assignment. The result depends on the random generator (order of the
-households, drawn candidates) and is reproducible for the same generator state.
+fixed number of passes. That is not necessarily the best possible assignment. The result depends on
+the random generator (order of the households, drawn candidates) and is reproducible for the same
+generator state.
 
 The columns of the objective come from the 100 m controls PopulationSim was given:
 :func:`build_objective` derives what each household contributes, the targets and the weights.
@@ -44,7 +45,8 @@ STOP_SHARE = 0.002
 MIN_IMPROVEMENT = 1e-9
 
 # Weight of one unit of deviation (one household or one person) per group of columns.
-# ASSUMPTION: chosen, not estimated from data.
+# ASSUMPTION: chosen, not estimated. The approved design fixes the values; they were tested, together
+# with the denoised targets, on an archived 100 % run. The reason belongs to the ADR of the swap.
 WEIGHTS = {"size": 3.0, "age": 1.4, "persons": 1.0, "employed": 1.4, "tenure": 2.0, "building": 2.0}
 # Groups without which the objective is refused; "persons" is the sum of the age bands.
 REQUIRED_GROUPS = ("size", "age")
@@ -173,7 +175,8 @@ def _checked_inputs(contributions, cell, targets, weights):
             f"cell numbers must lie between 0 and {len(targets) - 1}, got {cell.min()} to {cell.max()}")
     for name, values in (("contributions", contributions), ("targets", targets), ("weights", weights)):
         if not np.isfinite(values).all():
-            raise ValueError(f"{name} must be finite, got {np.count_nonzero(~np.isfinite(values))} missing or infinite values")
+            raise ValueError(
+                f"{name} must be finite, got {np.count_nonzero(~np.isfinite(values))} missing or infinite values")
     return contributions, cell, targets, weights
 
 

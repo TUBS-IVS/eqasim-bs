@@ -9,7 +9,7 @@ import pytest
 
 from braunschweig.popsim import stage
 from braunschweig.popsim.household_swap import (
-    MAX_CANDIDATES, MAX_PASSES, STOP_SHARE, WEIGHTS, build_objective, group_objective, swap_group)
+    MAX_CANDIDATES, MAX_PASSES, MIN_IMPROVEMENT, STOP_SHARE, WEIGHTS, build_objective, group_objective, swap_group)
 from tests import popsim_control_build_fixture as control_build
 
 # Group sizes in this file stay below MAX_CANDIDATES, so the default compares each household with
@@ -123,6 +123,29 @@ def test_same_seed_same_result(max_candidates):
     c, cell, t, w = random_group(1)
     a, b = (swap_group(c, cell, t, w, np.random.default_rng(5), max_candidates=max_candidates) for _ in range(2))
     np.testing.assert_array_equal(a, b)
+
+
+def test_search_parameters_are_pinned():
+    # A changed value gives a different population for the same seed, so it must be a visible decision.
+    assert (MAX_CANDIDATES, MAX_PASSES, STOP_SHARE, MIN_IMPROVEMENT) == (500, 14, 0.002, 1e-9)
+
+
+def test_group_as_large_as_the_limit_is_compared_in_full():
+    # Golden assignment: with exactly max_candidates households nothing is drawn. A limit read as
+    # "smaller than", or any other draw from the generator, gives a different one.
+    c, cell, t, w = random_group(7, households=12, cells=3)
+    new = swap_group(c, cell, np.rint(t), w, np.random.default_rng(7), max_candidates=12)
+    np.testing.assert_array_equal(cell, [0, 1, 1, 0, 2, 0, 0, 0, 2, 2, 2, 0])
+    np.testing.assert_array_equal(new, [1, 2, 2, 0, 0, 0, 2, 0, 0, 2, 0, 1])
+
+
+def test_stop_share_ends_the_search_before_the_last_pass():
+    c, cell, t, w = random_group(0, households=60, cells=6)
+    stopped, one_pass, default = (
+        swap_group(c, cell, t, w, np.random.default_rng(0), **options)
+        for options in ({"stop_share": 1.0}, {"max_passes": 1}, {}))
+    np.testing.assert_array_equal(stopped, one_pass)
+    assert (stopped != default).any()
 
 
 @pytest.mark.parametrize("change, message", [
