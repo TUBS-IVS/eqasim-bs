@@ -22,6 +22,11 @@ DWELLING_COUNT_COLS = {
             f"MFH_13undmehrWohnungen_Wohnung_Gebaeudetyp_Groesse{_S}"),
     "sonst": (f"AndererGebaeudetyp_Wohnung_Gebaeudetyp_Groesse{_S}",),
 }
+# Published building total of a cell: the adjusted column is preferred, the first one
+# present in the file counts. It is only used to report cells whose type columns do not
+# add up to it; it never enters the home assignment.
+BUILDING_TOTAL_COLS = (f"Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse{_S}_adj",
+                       f"Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse{_S}")
 OCCUPIED_COL = f"BewohntWhg_Leerstand{_S}"
 _SIZE_DEF = [("unter30", 25.0), ("30bis39", 35.0), ("40bis49", 45.0), ("50bis59", 55.0),
              ("60bis69", 65.0), ("70bis79", 75.0), ("80bis89", 85.0), ("90bis99", 95.0),
@@ -34,7 +39,7 @@ HOME_SIGNAL_COLUMNS = tuple(dict.fromkeys(
     column
     for columns in (*BUILDING_COUNT_COLS.values(), *DWELLING_COUNT_COLS.values())
     for column in columns
-)) + (OCCUPIED_COL,) + SIZE_BIN_COLS
+)) + BUILDING_TOTAL_COLS + (OCCUPIED_COL,) + SIZE_BIN_COLS
 
 
 def validate_home_signal_size_bins(cells: pd.DataFrame) -> None:
@@ -83,6 +88,10 @@ def cell_signals(cells: pd.DataFrame) -> pd.DataFrame:
     for cls in THREE_CLASSES:
         out[f"geb_{cls}"] = _sum(cells, BUILDING_COUNT_COLS[cls]).to_numpy()
         out[f"whg_{cls}"] = _sum(cells, DWELLING_COUNT_COLS[cls]).to_numpy()
+    # Published building total (empty values 0); NaN when the file has no total column.
+    total_col = next((c for c in BUILDING_TOTAL_COLS if c in cells.columns), None)
+    out["geb_total"] = (cells[total_col].fillna(0).to_numpy()
+                        if total_col is not None else float("nan"))
     out["occupied"] = (cells[OCCUPIED_COL].fillna(0).to_numpy()
                        if OCCUPIED_COL in cells.columns else 0.0)
     mids = SIZE_BIN_MIDPOINTS

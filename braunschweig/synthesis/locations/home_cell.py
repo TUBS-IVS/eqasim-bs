@@ -529,6 +529,9 @@ class TypedHomeReport:
         Blocks the census supports but homes leave as they were, because a household
         of the cell belongs to another municipality than its buildings (ADR-0275).
         ``dwelling_slots`` knows no household and does recover these blocks.
+    n_geb_types_missing_hh, n_geb_types_incomplete_hh:
+        In-cell households in cells with buildings whose type columns are all zero, or
+        sum to at least 0.5 below the published building total. Reporting only.
     """
 
     n_households: int
@@ -552,6 +555,8 @@ class TypedHomeReport:
     n_recovered_mfh: int = 0
     recovered_mfh_weight: float = 0.0
     n_mfh_other_municipality: int = 0
+    n_geb_types_missing_hh: int = 0
+    n_geb_types_incomplete_hh: int = 0
     # Fallback households (in-cell only; ``*_rate`` = count / n_households):
     #   n_signal_missing_hh      cell absent from the signal table (no census signal at all).
     #   n_geb_counts_zero_hh     signal present but all census building counts zero, so the
@@ -560,6 +565,12 @@ class TypedHomeReport:
     #                            slot shares come from the typed footprint counts.
     #   n_slot_reapportioned_hh  a census class with dwellings had no typed footprint, so its
     #                            slots were redistributed over the classes that have one.
+    # Reporting only (same in-cell households as n_geb_counts_zero_hh; no home changes):
+    #   n_geb_types_missing_hh     the cell publishes buildings (total > 0) but its type
+    #                              columns sum to zero.
+    #   n_geb_types_incomplete_hh  the type columns sum to > 0 but at least 0.5 below the
+    #                              published total. Both stay 0 when the cell file has no
+    #                              building-total column.
 
 
 def _batch_home_points_for_cells(
@@ -997,6 +1008,7 @@ def assign_homes_typed(
     n_match = n_zero = n_over = n_in_cell = n_neighbour = 0
     n_zero_building_random = n_empty_slots_random = n_neighbour_rng_discarded = 0
     n_signal_missing = n_geb_zero = n_whg_zero = n_reapportioned = 0
+    n_types_missing = n_types_incomplete = 0
     dwelling_weight = reapportioned_weight = recovered_mfh_weight = 0.0
     n_recovered_mfh = n_mfh_other_municipality = 0
     n_cells_thinned = n_thin_before = n_thin_after = n_thin_without_full = 0
@@ -1050,6 +1062,13 @@ def assign_homes_typed(
                 n_geb_zero += len(grp)
             if sum(whg.values()) <= 0:
                 n_whg_zero += len(grp)
+            geb_total = float(s.get("geb_total", float("nan")))
+            if not math.isnan(geb_total):
+                type_sum = sum(geb.values())
+                if geb_total > 0 and type_sum <= 0:
+                    n_types_missing += len(grp)
+                elif type_sum > 0 and geb_total - type_sum >= 0.5:
+                    n_types_incomplete += len(grp)
         typed = bt.assign_building_types(fps[["building_id", "area_m2", "height_m"]], geb, rng)
         # Households the slot set must seat: the cell's FULL population when the run is
         # sampled and the full table knows the cell, else the households at hand.
@@ -1167,6 +1186,8 @@ def assign_homes_typed(
         n_recovered_mfh=n_recovered_mfh,
         recovered_mfh_weight=recovered_mfh_weight,
         n_mfh_other_municipality=n_mfh_other_municipality,
+        n_geb_types_missing_hh=n_types_missing,
+        n_geb_types_incomplete_hh=n_types_incomplete,
     )
     weight_rate = reapportioned_weight / dwelling_weight if dwelling_weight else 0.
     (logger.warning if weight_rate > FALLBACK_WARN_RATE else logger.info)(
@@ -1192,6 +1213,20 @@ def assign_homes_typed(
         (f" -- a fallback rate exceeds {FALLBACK_WARN_RATE:.0%}: the census-calibrated "
          "primary method is not carrying these cells") if high_fallback else "",
     )
+    # Reporting only: census cells that publish buildings but not (all) of their types.
+    # A cell file with the harmonized building table has neither.
+    types_rate = (n_types_missing + n_types_incomplete) / n if n else 0.0
+    if not any(c in signal_cells.columns for c in cbs.BUILDING_TOTAL_COLS):
+        types_text = "not counted (no building-total column in the cell file)"
+    else:
+        types_text = (
+            f"{n_types_missing} with buildings but no types ({n_types_missing / n * 100 if n else 0.0:.1f}%), "
+            f"{n_types_incomplete} with types below the building total "
+            f"({n_types_incomplete / n * 100 if n else 0.0:.1f}%)")
+    (logger.warning if types_rate > FALLBACK_WARN_RATE else logger.info)(
+        "[home_typed] census building-type gaps, households (of %d): %s%s", n, types_text,
+        (f" -- together above {FALLBACK_WARN_RATE:.0%}: a cell file with the harmonized "
+         "building table has neither") if types_rate > FALLBACK_WARN_RATE else "")
     log = logger.warning if (n_zero or n_over or btype_default_rate > BTYPE_DEFAULT_WARN_RATE) else logger.info
     n_random_emitted = n_zero_building_random + n_empty_slots_random
     n_random_calls = n_random_emitted + n_neighbour_rng_discarded
