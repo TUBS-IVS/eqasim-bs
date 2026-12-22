@@ -15,7 +15,8 @@ rejected alternatives are in ADR-0279. In the order they run:
    after an arrival at home it leads to the place that way home had started from. When the
    place is the unrecorded start of a day that began elsewhere, the model has it at home; the arrival at
    the real home that follows is then dropped, for the reason ``trips.leading_arrive_home_leg_index`` drops
-   a first leg from elsewhere to home.
+   a first leg from elsewhere to home. Straight after such a first leg the person really is at home, so
+   the leg back to the unrecorded start is a way out with purpose "no answer" (99).
 3. ``drop_inserted_home_copies``: for paper questionnaires (``MODE`` 3) infas inserts return-home
    legs, some although the diary already had the way home. Of two arrivals home in a row, the one without
    clock times is dropped when the other has them (the inserted leg carries the times and the length of
@@ -112,6 +113,17 @@ def _remove(wege: pd.DataFrame, positions) -> pd.DataFrame:
     return wege[keep]
 
 
+def _set_no_answer_details(legs: pd.DataFrame, rows: np.ndarray) -> None:
+    """Give the legs at the positions ``rows`` the detail columns of a purpose "no answer", in place."""
+    paper = pd.to_numeric(legs["MODE"]).to_numpy()[rows] == PAPER_MODE
+    for prefix, (on_paper, otherwise) in NO_ANSWER_DETAILS.items():
+        for column in legs.columns:
+            if column == prefix or (prefix != "zweck" and column.startswith(prefix)):
+                values = legs[column].to_numpy(copy=True)
+                values[rows] = np.where(paper, on_paper, otherwise)
+                legs[column] = values
+
+
 def _infer_day_start_away(wege: pd.DataFrame, before_hour: float) -> tuple[pd.DataFrame, dict]:
     legs = _with_clocks(_diary_order(wege), wege)
     legs = legs[~legs.duplicated(_PERSON)]
@@ -137,7 +149,7 @@ def _return_to_previous_origin(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     has_return = legs["code"].eq(RETURN_CODE).groupby([legs["household"], legs["person"]]).transform("any")
     legs = legs[has_return]
     is_first = ~legs.duplicated(_PERSON)
-    n_home = n_unknown = 0
+    n_home = n_unknown = n_to_start = 0
     positions, codes, arrivals = [], [], []
     # A per-day stack of the places reached since home: an outbound leg adds its place, a return leg
     # removes the place it leaves, home empties the stack. ``left_for_home`` is the place the preceding leg had
@@ -161,7 +173,9 @@ def _return_to_previous_origin(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         else:
             left = None
             if came_home_from == UNRECORDED_START:
-                base_known = False
+                # At the real home, which is where the model's day starts: a way out to a place the diary lacks.
+                places = [NO_ANSWER]
+                n_to_start += 1
             elif came_home_from is not None:
                 places = [came_home_from]
             elif places:
@@ -179,16 +193,24 @@ def _return_to_previous_origin(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
                 at_unknown_start, left_for_home = True, left
     total = len(positions) + n_home + n_unknown
     log = logger.warning if n_unknown > UNKNOWN_ORIGIN_WARN_SHARE * total else logger.info
+    n_recorded = len(positions) - n_to_start
     log("[popsim.mid] return legs (W_ZWECK 9): %d; %d (%.1f%%) lead back to a recorded place other than home and "
-        "take its purpose, %d (%.1f%%) lead home, %d (%.1f%%) have no recorded origin (day started elsewhere) "
-        "and stay home; %d arrivals home straight after those are dropped", total, len(positions),
-        100.0 * len(positions) / max(total, 1), n_home, 100.0 * n_home / max(total, 1), n_unknown,
+        "take its purpose, %d lead from home back to the unrecorded start (purpose no answer), "
+        "%d (%.1f%%) lead home, %d (%.1f%%) have no recorded origin (day started elsewhere) "
+        "and stay home; %d arrivals home straight after those are dropped", total, n_recorded,
+        100.0 * n_recorded / max(total, 1), n_to_start, n_home, 100.0 * n_home / max(total, 1), n_unknown,
         100.0 * n_unknown / max(total, 1), len(arrivals))
     values = wege["W_ZWECK"].to_numpy(copy=True)
     values[positions] = codes
-    return _remove(wege.assign(W_ZWECK=values), arrivals), {
-        "return_legs": total, "led_to_a_recorded_place": len(positions), "led_home": n_home,
-        "unrecorded_origin": n_unknown, "arrivals_dropped": len(arrivals)}
+    wege = wege.assign(W_ZWECK=values)
+    unanswered = np.asarray(positions, dtype=int)[np.asarray(codes, dtype=int) == NO_ANSWER]
+    if len(unanswered):
+        _require(wege, ["MODE"], "return_legs_to_previous_origin")
+        _set_no_answer_details(wege, unanswered)
+    return _remove(wege, arrivals), {
+        "return_legs": total, "led_to_a_recorded_place": n_recorded, "led_home": n_home,
+        "unrecorded_origin": n_unknown, "led_to_the_unrecorded_start": n_to_start,
+        "arrivals_dropped": len(arrivals)}
 
 
 def _drop_inserted_home_copies(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
@@ -305,16 +327,12 @@ def _insert_missing_outbound_legs(wege: pd.DataFrame) -> tuple[pd.DataFrame, dic
     if not accepted:
         return wege, counts
     accepted = np.sort(np.asarray(accepted, dtype=int))
-    paper = pd.to_numeric(wege["MODE"]).to_numpy()[accepted] == PAPER_MODE
     new = wege.iloc[accepted].copy()
     new["W_ZWECK"] = NO_ANSWER
     for column in MID_CLOCK_COLUMNS:
         new[column] = NO_ANSWER
     new["W_FOLGETAG"] = 0
-    for prefix, (on_paper, otherwise) in NO_ANSWER_DETAILS.items():
-        for column in new.columns:
-            if column == prefix or (prefix != "zweck" and column.startswith(prefix)):
-                new[column] = np.where(paper, on_paper, otherwise)
+    _set_no_answer_details(new, np.arange(len(new)))
     old = wege.copy()
     # The leg behind an inserted way out is never the first one of the day any more.
     for column in ("W_SO1", "W_SO2"):

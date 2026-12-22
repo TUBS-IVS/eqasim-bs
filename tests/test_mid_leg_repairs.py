@@ -73,8 +73,9 @@ def test_return_leg_ignores_business_round_records_and_an_unrecorded_start(tmp_p
     assert _codes(_load(tmp_path, [(1, 5.0), (4, 2.0), (2, 9.0, 4, 1), (9, 2.0), (8, 5.0)], **RETURN)) == [1, 4, 2, 1, 8]
     # The day began elsewhere and the diary does not say where: the code stays, nothing is guessed.
     assert _codes(_load(tmp_path, [(4, 5.0), (9, 5.0), (7, 7.0)], so1=2, **RETURN)) == [4, 9, 7]
-    # The same straight after the arrival home that began the day; the arrival after it is the model's home again.
-    assert _codes(_load(tmp_path, [(8, 5.0), (9, 6.0), (8, 7.0)], so1=2, **RETURN)) == [8, 9]
+    # Straight after the arrival home that began the day it is a way out from the real home, to an unknown place.
+    assert _codes(_load(tmp_path, [(8, 5.0), (9, 6.0), (8, 7.0), (9, 7.0)], so1=2, **RETURN)) == [8, 99, 8, 99]
+    assert _codes(_load(tmp_path, [(9, 5.0), (9, 6.0), (8, 7.0)], so1=2, **RETURN)) == [9, 99, 8]
     # Back to the unrecorded start and from there to the place just left.
     assert _codes(_load(tmp_path, [(4, 5.0), (9, 5.0), (9, 5.0), (8, 7.0)], so1=2, **RETURN)) == [4, 9, 4, 8]
 
@@ -200,7 +201,8 @@ def test_the_counts_of_every_repair_reach_the_stage_report(tmp_path):
     counts = report["repairs"]
     assert counts["infer_day_start_away"] == {"diaries": 6, "began_abroad": 0, "night_arrival_home": 1}
     assert counts["return_legs_to_previous_origin"] == {
-        "return_legs": 1, "led_to_a_recorded_place": 1, "led_home": 0, "unrecorded_origin": 0, "arrivals_dropped": 0}
+        "return_legs": 1, "led_to_a_recorded_place": 1, "led_home": 0, "unrecorded_origin": 0,
+        "led_to_the_unrecorded_start": 0, "arrivals_dropped": 0}
     assert counts["drop_inserted_home_copies"] == {
         "paper_legs": 14, "already_home": 2, "untimed_dropped": 0, "copies_dropped": 1}
     assert counts["merge_home_stages"] == {"legs_merged": 2, "ways": 1}
@@ -287,6 +289,18 @@ def test_the_first_arrival_home_after_a_return_to_an_unrecorded_start_is_dropped
     wege = _timed(tmp_path, legs, so1=2, **RETURN)
     assert wege["W_ZWECK"].tolist() == [4, 9, 7]
     assert wege["n_legs_removed"].tolist() == [1, 1, 1]
+
+
+@pytest.mark.parametrize("mode", [3, 4])
+def test_a_day_that_comes_home_from_elsewhere_and_goes_back_keeps_its_trips(tmp_path, mode):
+    """Read as a second arrival home, the way back eight minutes later was merged or dropped as a copy, the arrival
+    after it dropped, and the trip build drops the first leg: the day had no trip left."""
+    legs = [(8, 5.0, 4, 580, 600), (9, 5.0, 4, 608, 628), (8, 5.0, 4, 880, 900)]
+    wege = _timed(tmp_path, legs, so1=2, mode=mode, **AWAY, **RETURN, **COPIES, **STAGES,
+                  insert_missing_outbound_legs=True)
+    assert wege["W_ZWECK"].tolist() == [8, 99, 8]
+    assert wege["W_SZS"].tolist() == [9, 10, 14]
+    assert wege["n_legs_removed"].tolist() == [0, 0, 0]
 
 
 def test_stages_of_one_way_home_become_one_trip(tmp_path):
