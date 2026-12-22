@@ -15,27 +15,32 @@ configuration:
   - server-local overlay per arm, derived from configs/overlays/test_100pct.yml with the run list
     restricted to braunschweig.popsim.stage
   notes: >-
-    Four arms that differ in two keys (and one that follows from the file, below). arm0: cells_100m_path = file without denoising, household_swap
-    false. arm1: the same file, household_swap true. arm2: denoised file, household_swap false. arm3:
-    denoised file, household_swap true. All other keys as in configs/base_bs.yml, random_seed 1234, 750 cells
-    per batch. Both cell files are built on the run server from the same raw data with the same code;
-    config_mid_controls.toml (without) and config_denoise.toml (with denoising). The file without denoising
-    is compared with the production file (sha256 31857326c85d); arm 0 and arm 1 use the PRODUCTION file, as
-    the design asks. If the columns the stage reads differ between the two files, this is reported here and a
-    difference between the arms is not a pure effect of denoising. The swap runs after the PopulationSim
-    solves, so arm 1 reuses the solves of arm 0 and arm 3 those of arm 2 where the stage finds equal batch
-    input fingerprints.
-    Owner households, added on 2026-12-22 before arms 1 to 3: CleanCensus corrects the owner and renter columns
-    itself since TUBS-IVS/cleancensus#7, by the rule that eqasim-bs applies with
-    tenure_owner_limited_to_dwellings (ADR-0202). A file built after that change would be corrected twice (owner /
-    households x dwellings, applied again). Arms that read a NEW file (arm2, arm3, arm3e) therefore set
-    braunschweig.population.popsim.tenure_owner_limited_to_dwellings to false; arm0 and arm1 read the production
-    file and keep true. In arm 0 the switch changed 119 of 43,598 cells and moved 1,904 households from owner to
-    renter (census_filtered_report.json). This makes a third differing key.
-    Bridge: the exact targets of the new file WITHOUT denoising (switch false) are compared with those of arm 0
-    before arm 2 starts. If the 100 m targets of any group (tenure, building type, household size, age, employed)
-    differ by more than 1 % (summed absolute difference / sum, whole region), one more run without the swap uses
-    that file, so that the effect of denoising is not mixed with other changes. It is reported, not judged.
+    Four arms that differ in two keys only. arm 0: cells_100m_path = new file without denoising, household_swap
+    false. arm 1: the same file, household_swap true. arm 2: new file with denoising, household_swap false.
+    arm 3: that file, household_swap true. All other keys as in configs/base_bs.yml (random_seed 1234, 750 cells
+    per batch), except tenure_owner_limited_to_dwellings, which is false in ALL arms (next paragraph). Both files
+    are built on the run server from the same raw data with the same CleanCensus commit;
+    config_mid_controls.toml (without) and config_denoise.toml (with denoising). The swap runs after the
+    PopulationSim solves, so arm 1 reuses the solves of arm 0 and arm 3 those of arm 2 where the stage finds
+    equal batch input fingerprints.
+    Owner households: CleanCensus corrects the owner and renter columns itself since TUBS-IVS/cleancensus#7, by
+    the rule that eqasim-bs applies with braunschweig.population.popsim.tenure_owner_limited_to_dwellings
+    (ADR-0202). Applied to a file built after that change, the correction would act twice (owner / households x
+    dwellings, applied again), so it is switched off here. If the new file becomes the default, its path and this
+    switch must change in the same step.
+    CHANGE OF THE REFERENCE, made on 2026-12-22 after the first run had finished and before any other arm: the
+    first run (directory arm0) read the PRODUCTION file (sha256 31857326c85d) with the switch true and was meant
+    as arm 0. Tenure is part of the decision rule, so with that reference the rule would measure two changes at
+    once. Arm 0 is therefore run again with the new file (directory ref0). The rule keeps its wording; only the
+    figures that follow from arm 0 come from ref0. The first run stays in the report as "previous production" and
+    shows what the other CleanCensus corrections do without denoising; its results were known when this change
+    was made. In it the switch changed 119 of 43,598 cells and moved 1,904 households from owner to renter
+    (census_filtered_report.json).
+    Extra arm (arm3e), added on 2026-12-22 before arms 1 to 3: like arm 3, but the ten per-cell employment
+    controls get the PopulationSim importance 200 instead of 2000 (lower_employment_weight.patch, applied only
+    to the worktree of this arm; the Kreis control of the employed keeps 2000). ASSUMPTION: the design asks for
+    a lower weight without a value; 200 is that of the age groups. Reported, not judged: the rule has no clause
+    for it.
 sampling:
   rate: 1.0
   scope: Entire ZGB-8 population, one draw per arm
@@ -43,11 +48,6 @@ sampling:
     Wider than the design (CleanCensus design 2026-12-22, section 6.4), which asks only for the four batches of
     the earlier ladder runs: a full arm takes about 35 minutes. The rule is still judged on those four. The design's arm 4 (estimated
     households, stage 2b) is not run.
-    Extra arm (arm3e), added on 2026-12-22 before arms 1 to 3: like arm 3, but the ten per-cell employment
-    controls get the PopulationSim importance 200 instead of 2000 (lower_employment_weight.patch, applied only
-    to the worktree of this arm; the Kreis control of the employed keeps 2000). ASSUMPTION: the design asks for
-    a lower weight without a value; 200 is that of the age groups. Reported, not judged: the rule has no clause
-    for it.
 pipeline:
   targets:
   - braunschweig.popsim.stage
@@ -60,9 +60,9 @@ status:
   execution: partial
   notes: >-
     PAUSED on 2026-12-22 (20:01) by the owner: the comparison waits until all fixes in CleanCensus are done. Only
-    arm 0 was started; no cell file was built and arms 1 to 3 were not started. The CleanCensus commit named
-    above is therefore provisional and is replaced by the final one before the build. Arm 0 does not read that
-    file; whether it can be kept depends on eqasim-bs main not changing PopulationSim until then.
+    the first run (directory arm0) was made; no cell file was built and arms 1 to 3 were not started. The CleanCensus commit named
+    above is therefore provisional and is replaced by the final one before the build. That run is now the
+    previous-production comparison (configuration.notes).
     Decision rule, fixed before the runs (section 6.4 of the design). It was made precise once, on 2026-12-22,
     while arm 0 was still building its donors and before any arm had solved a batch: the first version of this
     file judged the whole region and all 60 batches; the rule belongs to the batches of the ladder.
