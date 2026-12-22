@@ -717,7 +717,7 @@ run (see Status).
 - Design: the v2 design spec of 2026-09-29 with Amendments A to I (local, gitignored under `docs/superpowers/specs/`); the
   owner decisions quoted in this record are those recorded there.
 - The server run of the arms (OFF, LEGACY, ZONES v2 with and without garages): run manifest `parking-v2-arms-2026-10-09`.
-  The comparison table planned with it was never made. A smoke is not a validation.
+  No comparison table was committed. A smoke is not a validation.
 
 ## Ruling ids cited in the code and records
 

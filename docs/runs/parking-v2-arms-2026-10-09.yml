@@ -28,9 +28,12 @@ classification:
 - ab_test
 status:
   execution: completed
-  notes: '08:40:40 to 15:02:48 server time, each arm exit 0 (~/parking_v2_arms.status); every arm reached iteration 60. Not
-    evaluated: no comparison table and no analysis of these arms is recorded in the repository, and why is unknown. The later arms
-    of v3 are in parking-v3-arms-2026-10-15. This manifest was written afterwards, on 2026-12-22, from the files on the server.'
+  notes: '08:40:40 to 15:02:48 server time, each arm exit 0 (~/parking_v2_arms.status); every arm reached iteration 60.
+    No arm met the mode-share termination criterion; all four ended at the iteration limit (car criterion in the last row of
+    eqasim_termination.csv 0.0029 to 0.0040, threshold 0.001). The arms were compared outside the repository on 2026-10-09
+    (iterations 51 to 60, according to the local work log); neither the table nor the script was committed, so no figure is quoted
+    here. The owner decided on a separate decay length for commuters the same day (ADR-0140 decision 12), which superseded the
+    configuration of these arms. The later arms of v3 are in parking-v3-arms-2026-10-15. This manifest was written afterwards, on 2026-12-22, from the files on the server.'
 environment: felix (Ubuntu, 64 cores), conda env eqasim
 features:
 - parking_cost_zones
