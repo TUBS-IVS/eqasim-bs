@@ -3,7 +3,7 @@
 Owner of the mechanics of `braunschweig/popsim/household_swap.py` and its wiring in
 `braunschweig/popsim/stage` (`_swap_households_between_cells`, `_household_swap_enabled`). The reasons,
 the rejected alternatives and the interactions with other steps are in
-[ADR-0280](../../decisions/ADR-0280-swap-whole-households-between-100-m-cells-after-populationsim.md); the
+[ADR-0282](../../decisions/ADR-0282-swap-whole-households-between-100-m-cells-after-populationsim.md); the
 state is in the feature record `household_swap`. Key meaning: `braunschweig/popsim/stage/config_keys.py`
 (`KEY_HOUSEHOLD_SWAP`), production value: `configs/base_bs.yml`.
 

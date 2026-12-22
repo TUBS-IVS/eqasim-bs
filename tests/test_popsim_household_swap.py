@@ -436,7 +436,20 @@ def without_ars(region):
     return {"cells": cells}, cells.loc[0, "ZENSUS100m"]
 
 
-@pytest.mark.parametrize("broken", [without_persons, without_cell, without_ars])
+def without_batch(region):
+    combined = region["combined"].copy()
+    combined.loc[[0, 1, 2], "source_batch"] = None
+    return {"combined": combined}, "3 household row.*source_batch"
+
+
+def without_square(region):
+    cells = region["cells"].copy()
+    cells.loc[0, "ZENSUS1km"] = None
+    return {"cells": cells}, f"{HOUSEHOLDS_PER_CELL} household row.*ZENSUS1km"
+
+
+# Without the refusal, households without a batch or square belong to no group and never swap.
+@pytest.mark.parametrize("broken", [without_persons, without_cell, without_ars, without_batch, without_square])
 def test_broken_input_is_refused_and_named(region, broken):
     change, name = broken(region)
     with pytest.raises(ValueError, match=name):

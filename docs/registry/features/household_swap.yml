@@ -8,7 +8,7 @@ description: >-
   no sex). No household is added, removed or changed; every 1 km and Kreis total stays, which the
   step checks itself. Key braunschweig.population.popsim.household_swap (meaning:
   braunschweig/popsim/stage/config_keys.py), default false. Decision, weights (an ASSUMPTION),
-  interactions and the rejected options: ADR-0280. Mechanics: the detail note.
+  interactions and the rejected options: ADR-0282. Mechanics: the detail note.
 stages:
 - data.census.filtered
 pipelines:
@@ -23,7 +23,7 @@ production:
 introduced:
   issue: null
   pr: null
-  adr: ADR-0280
+  adr: ADR-0282
 detail_doc: docs/codebase/notes/household-swap.md
 code_paths:
 - braunschweig/popsim/household_swap.py
@@ -60,14 +60,14 @@ validation:
   runs: []
   metric: null
   note: 'No comparison run is recorded. The comparison run on the server and its manifest will own the figures
-    and the decision on the production default (ADR-0280 "Why the default is off").'
+    and the decision on the production default (ADR-0282 "Why the default is off").'
 assessment:
   status: pending
   by: null
   date: null
   pending_reason: |
     Awaiting the comparison run on the server (arms with and without the swap).
-  source: ADR-0280
+  source: ADR-0282
 notes: 'Runs before the income balance (feature income_balance, ADR-0277) and before the residual home
   placement (ADR-0278). With move_persons_of_household_less_cells the swap reads the plain cell
-  targets (open point of ADR-0280).'
+  targets (open point of ADR-0282).'

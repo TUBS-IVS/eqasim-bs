@@ -53,8 +53,7 @@ STOP_SHARE = 0.002
 MIN_IMPROVEMENT = 1e-9
 
 # Weight of one unit of deviation (one household or one person) per group of columns.
-# ASSUMPTION: chosen, not estimated. The approved design fixes the values; they were tested, together
-# with the denoised targets, on an archived 100 % run. The reason: ADR-0280.
+# ASSUMPTION: the values were chosen and approved in the design of the step. ADR-0282 owns the decision.
 WEIGHTS = {"size": 3.0, "age": 1.4, "persons": 1.0, "employed": 1.4, "tenure": 2.0, "building": 2.0}
 # Groups without which the objective is refused; "persons" is the sum of the age bands.
 REQUIRED_GROUPS = ("size", "age")
@@ -407,9 +406,16 @@ def _household_cells(combined, cells):
 
 
 def _swap_groups(source_batch, cell, where):
-    """Return the row numbers of the households of each (batch, 1 km square, Kreis)."""
+    """Return the row numbers of the households of each (batch, 1 km square, Kreis).
+
+    Raises ``ValueError`` for a missing batch or square: ``groupby`` would drop these households silently.
+    """
     keys = pd.DataFrame({"batch": source_batch, "square": where["ZENSUS1km"].to_numpy()[cell],
                          "kreis": where["kreis"].to_numpy()[cell]})
+    for key, column in (("batch", "source_batch"), ("square", "ZENSUS1km")):
+        missing = int(keys[key].isna().sum())
+        if missing:
+            raise ValueError(f"{missing} household row(s) have no value in {column}, which the swap groups need")
     return dict(keys.groupby(["batch", "square", "kreis"]).indices)
 
 
