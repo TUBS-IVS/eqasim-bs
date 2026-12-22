@@ -18,6 +18,7 @@ mapping is incomplete).  Garages, sheds and other ancillary buildings
 
 from __future__ import annotations
 
+import logging
 import os
 
 import geopandas as gpd
@@ -25,6 +26,8 @@ import numpy as np
 import pandas as pd
 
 from braunschweig import synpp_tokens
+
+logger = logging.getLogger(__name__)
 
 
 # Residential GFK codes collapse to these activity labels in the
@@ -42,7 +45,7 @@ INCLUDE_LARGE_BUILDINGS = True   # the matcher uses capacity, so big MFH blocks 
 
 # Fallback-rate thresholds (CLAUDE.md "Fallback transparency"). Both building
 # imputation fallbacks are silent in the legacy code; above these shares a
-# ``WARNING`` is emitted so a degraded spatial join / data gap is surfaced
+# ``WARNING`` is logged so a degraded spatial join / data gap is surfaced
 # rather than passing unnoticed.
 #
 # (a) Commune imputation: the PRIMARY path is the direct VG250 polygon sjoin
@@ -164,7 +167,7 @@ def _log_commune_fallback_rate(primary_count: int, fallback_count: int) -> None:
     ``primary_count`` is the number of buildings whose centroid matched a
     Gemeinde polygon directly; ``fallback_count`` is the number back-filled
     from the building's own ``AGS`` attribute because the centroid landed
-    outside every polygon. A ``WARNING``-prefixed line is printed when the
+    outside every polygon. The line is logged at WARNING when the
     fallback share of all imputed buildings exceeds
     ``COMMUNE_AGS_FALLBACK_WARN_THRESHOLD``.
 
@@ -178,15 +181,15 @@ def _log_commune_fallback_rate(primary_count: int, fallback_count: int) -> None:
         "= {:.2%} fallback".format(primary_count, fallback_count, share)
     )
     if share > COMMUNE_AGS_FALLBACK_WARN_THRESHOLD:
-        print(
-            "WARNING: " + message
+        logger.warning(
+            message
             + " (exceeds {:.0%} threshold; the VG250 polygon join may be "
             "broken rather than dropping a few topology artefacts)".format(
                 COMMUNE_AGS_FALLBACK_WARN_THRESHOLD
             )
         )
     else:
-        print(message)
+        logger.info(message)
 
 
 def _log_zero_building_commune_rate(real_commune_count: int, placeholder_commune_count: int) -> None:
@@ -198,7 +201,7 @@ def _log_zero_building_commune_rate(real_commune_count: int, placeholder_commune
     ``real_commune_count`` is the number of required Gemeinden that received at
     least one real building footprint; ``placeholder_commune_count`` is the
     number filled with a single zone-centroid placeholder because they had no
-    buildings at all. A ``WARNING``-prefixed line is printed when the
+    buildings at all. The line is logged at WARNING when the
     placeholder share of all required communes exceeds
     ``ZERO_BUILDING_COMMUNE_WARN_THRESHOLD``.
 
@@ -214,14 +217,14 @@ def _log_zero_building_commune_rate(real_commune_count: int, placeholder_commune
         )
     )
     if share > ZERO_BUILDING_COMMUNE_WARN_THRESHOLD:
-        print(
-            "WARNING: " + message
+        logger.warning(
+            message
             + " (exceeds {:.0%} threshold; whole communes lack real "
             "residential footprints, an ALKIS coverage gap rather than a "
             "few tiny exclaves)".format(ZERO_BUILDING_COMMUNE_WARN_THRESHOLD)
         )
     else:
-        print(message)
+        logger.info(message)
 
 
 def join_lod2_heights(buildings, heights):
@@ -229,8 +232,10 @@ def join_lod2_heights(buildings, heights):
     and every existing column is kept; only `height_m` is added (NaN where no LoD2 match)."""
     if "OI" not in buildings.columns:
         # Fallback transparency (CLAUDE.md): without the OI key no footprint can be matched.
-        print("WARNING: [braunschweig.data.buildings] footprints carry no OI column: "
-              f"all {len(buildings):,} footprints get height_m NaN (LoD2 heights are not joined).")
+        logger.warning(
+            "[braunschweig.data.buildings] footprints carry no OI column: all %s footprints get height_m NaN "
+            "(LoD2 heights are not joined). Rebuild the ALKIS parquet with scripts/preprocess_alkis_landuse.py.",
+            f"{len(buildings):,}")
         out = buildings.copy(); out["height_m"] = float("nan"); return out
     h = heights[["OI", "height_m"]].drop_duplicates("OI")
     out = buildings.merge(h, on="OI", how="left")
@@ -241,10 +246,10 @@ def join_lod2_heights(buildings, heights):
     if len(out) and matched == 0:
         # Fallback transparency (CLAUDE.md): a join that matches no footprint is the 100 %
         # fallback (every height_m NaN); it almost always means an OI key mismatch.
-        print("WARNING: " + message + " -- no footprint matched an LoD2 OI, so every height_m "
-              "is NaN; check the OI keys of the heights file against the ALKIS footprints.")
+        logger.warning(message + " -- no footprint matched an LoD2 OI, so every height_m "
+                       "is NaN; check the OI keys of the heights file against the ALKIS footprints.")
     else:
-        print(message)
+        logger.info(message)
     return out
 
 
@@ -370,11 +375,10 @@ def execute(context) -> gpd.GeoDataFrame:
     else:
         # Fallback transparency (CLAUDE.md): no LoD2 heights at all is the 100 % fallback
         # of the height join, so it is named with the footprint count, never silent.
-        print(
-            "WARNING: [braunschweig.data.buildings] LoD2 heights file missing at "
-            f"{heights_path}: all {len(df_combined):,} footprints get height_m NaN "
-            "(building typing and home_cell then see no heights)."
-        )
+        logger.warning(
+            "[braunschweig.data.buildings] LoD2 heights file missing at %s: all %s footprints get height_m NaN "
+            "(building typing and home_cell then see no heights). Build it with "
+            "scripts/preprocess_lod2_heights.py.", heights_path, f"{len(df_combined):,}")
         df_combined["height_m"] = float("nan")
 
     return df_combined

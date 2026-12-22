@@ -51,6 +51,9 @@ class Input:
     #: Files that must lie beside ``rel_path`` for the entry to be usable (a single-file entry only): a present
     #: file with one of them absent is MISSING, and the detail names the absent one(s).
     companion_files: List[str] = field(default_factory=list)
+    #: Columns a parquet entry must hold (a single-file entry only). An older build of a file can lack a column that
+    #: a stage only warns about; such a file is MISSING, and the detail names the absent column(s).
+    required_columns: List[str] = field(default_factory=list)
 
 
 #: The request route of the three parking files that rest on sources not cleared for redistribution (data records
@@ -405,7 +408,9 @@ INPUTS: List[Input] = [
         generated=True,
         rel_path="braunschweig/preprocessed/alkis_buildings.parquet",
         source="Run python scripts/preprocess_alkis_landuse.py (raw input: braunschweig/buildings/gebaeude-ni.zip from https://opengeodata.lgln.niedersachsen.de)",
-        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/alkis.py.",
+        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/alkis.py. OI is the key of the LoD2 height join; "
+              "builds before OI was kept lack it and must be rebuilt.",
+        required_columns=["AGS", "GFK", "OI", "geometry", "area_m2", "activity"],
     ),
     Input(
         name="C2  ATKIS landuse preprocessed parquet",
@@ -420,6 +425,15 @@ INPUTS: List[Input] = [
         rel_path="braunschweig/preprocessed/osm_pois.parquet",
         source="Run python scripts/preprocess_osm_pois.py (raw input: osm/niedersachsen-latest.osm.pbf from https://download.geofabrik.de)",
         notes="ODbL 1.0 (OSM contributors). Read by braunschweig/data/osm.py.",
+    ),
+    Input(
+        name="C4  LoD2 building heights preprocessed parquet",
+        generated=True,
+        rel_path="braunschweig/preprocessed/lod2_heights.parquet",
+        source="Run python scripts/preprocess_lod2_heights.py (downloads the LoD2 tiles from https://opengeodata.lgln.niedersachsen.de)",
+        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/buildings.py, which only warns without it: every "
+              "building then has no height for the building typing and the home placement. Needs the OI column in C1.",
+        required_columns=["OI", "height_m"],
     ),
 
     # --- F: Derived TUBS-IVS deliveries -------------------------------------
@@ -779,6 +793,21 @@ def _check_glob(inp: Input, full: str) -> dict:
     return {"input": inp, "status": "OK", "size_mb": size_mb, "detail": f"{len(entries)} file(s)"}
 
 
+def _parquet_problem(path: str, required_columns: List[str]) -> str:
+    """Why a parquet cannot serve its stage (unreadable, or columns absent), or "" when it can.
+
+    Reads the footer only. pyarrow is imported here because the CI job of ``--check-urls`` does not install it.
+    """
+    import pyarrow.parquet as pq
+
+    try:
+        names = set(pq.read_schema(path).names)
+    except (OSError, ValueError) as error:  # pyarrow's ArrowInvalid is a ValueError
+        return f"unreadable parquet: {str(error).splitlines()[0]}"
+    absent = [column for column in required_columns if column not in names]
+    return "missing column(s): " + ", ".join(absent) if absent else ""
+
+
 def check(inp: Input, data_path: str) -> dict:
     full = os.path.join(data_path, inp.rel_path)
     if inp.glob:
@@ -791,6 +820,9 @@ def check(inp: Input, data_path: str) -> dict:
             if absent:
                 return {"input": inp, "status": "MISSING", "size_mb": 0.0,
                         "detail": "missing beside the file: " + ", ".join(absent)}
+            problem = _parquet_problem(p, inp.required_columns) if inp.required_columns else ""
+            if problem:
+                return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": problem}
             detail = "" if rp == inp.rel_path else f"(as {os.path.basename(rp)})"
             return {"input": inp, "status": "OK", "size_mb": os.path.getsize(p) / 1e6, "detail": detail}
     return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": "file missing"}

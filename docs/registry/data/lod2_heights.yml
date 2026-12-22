@@ -14,18 +14,20 @@ acquisition:
   source: https://opengeodata.lgln.niedersachsen.de (LoD2 tiles)
   script: scripts/preprocess_lod2_heights.py
 storage:
-  expected_path: eqasim-data/data/braunschweig/ (preprocessed into the buildings parquet)
+  expected_path: eqasim-data/data/braunschweig/preprocessed/lod2_heights.parquet
   committed: false
   local_only: true
 verification:
-  verifier_entry: null
+  verifier_entry: C4
 requirements:
-  synthesis: optional
+  synthesis: required
   matsim: not_needed
   production: required
 licensing:
   license: dl-de/zero-2-0
   restricted: false
   redistribution: allowed
-limitations: null
+limitations: >-
+  Joined to the ALKIS footprints by OI, so the ALKIS parquet must carry that column. The stage runs
+  without the file and only warns; the input check (entry C4) refuses the launch.
 notes: Volume-weighted dwelling capacity + MFH typing (ADR-0009).
