@@ -23,7 +23,7 @@ COMMITTED = REPO / "eqasim-data" / "data" / "braunschweig" / "srv"
 FACTORS = COMMITTED / "srv2023_school_weight_factors.csv"
 TABLES = ("srv2023_commute_distance_by_kreis.csv", "srv2023_education_distance_by_kreis_level.csv",
           "srv2023_commute_distance_quantiles_by_kreis.csv", "srv2023_commute_distance_sensitivity_by_kreis.csv")
-COMMUTE, EDUCATION = TABLES[0], TABLES[1]
+COMMUTE, EDUCATION, QUANTILES, SENSITIVITY = TABLES
 COMMITTED_DATE = "2026-09-04"
 
 needs_raw = pytest.mark.skipif(not all((RAW_SRV / name).is_file() for name in RAW_FILES),
@@ -45,6 +45,12 @@ def _lf(path):
 
 def _table(path):
     return pd.read_csv(path, comment="#", dtype={"code": str})
+
+
+def _differs(plain, corrected, columns):
+    """True when any value of ``columns`` differs between two tables of the same rows (NaN equals NaN)."""
+    a, b = plain[columns], corrected[columns]
+    return bool((~((a == b) | (a.isna() & b.isna()))).any().any())
 
 
 # ----------------------------------------------------------------------------- real microdata
@@ -75,22 +81,47 @@ def test_default_run_reproduces_the_committed_tables_byte_for_byte(default_run):
 @needs_raw
 def test_school_weight_changes_adults_only(corrected_run):
     # Only persons aged 20 to 69 have a factor, and the only education level with such persons is
-    # university: every other education row keeps its plain-weight values, the work table does not.
+    # university: every other education row keeps its plain-weight values, the work-based tables do not.
     plain, corrected = _table(COMMITTED / EDUCATION), _table(corrected_run / EDUCATION)
-    unchanged = plain["education_level"] != "university"
-    assert unchanged.any() and (~unchanged).any()
+    university = plain["education_level"] == "university"
+    assert university.any() and (~university).any()
     columns = [c for c in plain.columns if c.startswith(("share_", "emd_noise_95")) or c == "mean_km"]
-    pd.testing.assert_frame_equal(corrected.loc[unchanged, columns], plain.loc[unchanged, columns],
+    pd.testing.assert_frame_equal(corrected.loc[~university, columns], plain.loc[~university, columns],
                                   check_exact=True)
+    shares = [c for c in plain.columns if c.startswith("share_")]
+    assert _differs(plain[university], corrected[university], shares)
 
     plain_work, corrected_work = _table(COMMITTED / COMMUTE), _table(corrected_run / COMMUTE)
-    work_shares = [c for c in plain_work.columns if c.startswith("share_")]
-    assert (corrected_work[work_shares] != plain_work[work_shares]).any().any()
+    assert _differs(plain_work, corrected_work, [c for c in plain_work.columns if c.startswith("share_")])
+    assert _differs(plain_work, corrected_work, [c for c in plain_work.columns if c.startswith("emd_noise_95")])
+
+    plain_quantiles, corrected_quantiles = _table(COMMITTED / QUANTILES), _table(corrected_run / QUANTILES)
+    assert _differs(plain_quantiles, corrected_quantiles, ["distance_km_euclid_raw", "distance_km_euclid_shrunk"])
+
+    plain_sensitivity, corrected_sensitivity = _table(COMMITTED / SENSITIVITY), _table(corrected_run / SENSITIVITY)
+    keys = ["variant", "level_geo", "code"]
+    pd.testing.assert_frame_equal(corrected_sensitivity[keys], plain_sensitivity[keys])
+    sensitivity_shares = [c for c in plain_sensitivity.columns if c.startswith("share_")]
+    for variant in plain_sensitivity["variant"].unique():
+        rows = plain_sensitivity["variant"] == variant
+        assert _differs(plain_sensitivity[rows], corrected_sensitivity[rows], sensitivity_shares), variant
 
     for name in (COMMUTE, EDUCATION):
         counts = [c for c in _table(COMMITTED / name).columns if c.startswith("n_persons")]
         pd.testing.assert_frame_equal(_table(corrected_run / name)[counts], _table(COMMITTED / name)[counts],
                                       check_exact=True)
+
+
+@pytest.mark.parametrize("explicit_out_dir", [False, True], ids=["default_out_dir", "committed_out_dir"])
+def test_school_weight_run_refuses_the_committed_output_folder(explicit_out_dir, tmp_path, capsys):
+    # The corrected tables carry the names of the committed plain-weight ones, so the guard must fire
+    # before anything is read or written (the raw folder here is empty, which would raise another error).
+    extractor = _extractor()
+    out_dir = ["--out-dir", str(extractor.OUT_DEFAULT)] if explicit_out_dir else []
+    with pytest.raises(SystemExit) as stop:
+        extractor.main(["--raw", str(tmp_path), "--school-weight-factors", str(FACTORS), *out_dir])
+    assert stop.value.code == 2
+    assert "would overwrite the committed plain-weight tables" in capsys.readouterr().err
 
 
 # ----------------------------------------------------------------------------- synthetic raw files

@@ -29,10 +29,13 @@ Weight: by default every trip carries its plain ``GEWICHT_W_ZENSUS`` and the fou
 tables are reproduced byte for byte (``--generated-on`` pins the date in the header). Pass
 ``--school-weight-factors PATH`` (e.g. the committed ``srv2023_school_weight_factors.csv``) to
 multiply each trip's weight once by its respondent's school factor (ADR-0253) before any
-selection. Persons outside ages 20 to 69 and persons without a completed school degree keep
-their weight, so only the work-based tables (commute, quantiles, sensitivity) and the
-university rows of the education table can change. Unlike the sibling SrV extractors, the
-correction is OFF by default here, because the committed tables are the plain-weight reference.
+selection. The factor is 1 for persons outside ages 20 to 69 (a missing age included) and
+for persons whose school class is ``other`` (the rule and the V_SCHULAB codes are in
+``braunschweig.calibration.srv_school_weight``), so the education rows below university cannot
+change; the work-based tables (commute, quantiles, sensitivity) and the university rows can.
+Unlike the sibling SrV extractors, the correction is OFF by default here, and a run with the
+factors refuses to write into the committed output folder, which holds the plain-weight
+reference tables: pass a separate ``--out-dir``.
 """
 from __future__ import annotations
 
@@ -324,6 +327,10 @@ def main(argv=None) -> int:
         parser.error("--max-distance-km must be > 0 (got %r)" % args.max_distance_km)
     # srv_weight_options reads this flag: the plain weight is the default here, unlike in the sibling extractors.
     args.plain_weight = args.school_weight_factors is None
+    if not args.plain_weight and not args.bias_check and Path(args.out_dir).resolve() == OUT_DEFAULT.resolve():
+        # The committed tables are the plain-weight reference and keep their names in this folder.
+        parser.error("--school-weight-factors would overwrite the committed plain-weight tables in %s; "
+                     "pass a separate --out-dir for the corrected tables" % OUT_DEFAULT)
     generated_on = args.generated_on or dt.date.today().isoformat()
 
     raw = Path(args.raw)
