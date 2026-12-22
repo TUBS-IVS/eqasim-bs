@@ -1,0 +1,74 @@
+id: prod100-sumo-20261219
+date: '2026-12-19'
+repository:
+  commit: 171d00ba40e2ee86aeda840e8d81bb9f71512021
+  branch: detached HEAD of main
+  notes: Java worktree at deaf8ba7bb50c0fb76b8a24b1274659e8a5f3edc.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml with road_network_builder sumo
+  notes: >-
+    matsim_last_iteration 150, sumo_network_params berlin, sumo_hbs_capacity true, netconvert of the
+    SUMO 1.24.0 package. Cold cache, PopulationSim solved anew.
+sampling:
+  rate: 1.0
+  scope: Eight ZGB districts and cities, with boundary commuters and freight.
+pipeline:
+  targets:
+  - synthesis.output
+  - matsim.output
+  notes: >-
+    Main targets, the analysis targets of the full run came with them. The run stopped in
+    matsim.scenario.supply.osm. PopulationSim, the resident trips, the homes and the freight
+    extraction had finished. The placement of activities outside the home and MATSim did not start.
+classification: [production_candidate]
+status:
+  execution: partial
+  notes: >-
+    Started 07:16, stopped 11:15 with exit code 1 because netconvert ended with signal 11
+    (segmentation fault). A restart with SUMO 1.25.0 on 21 December was terminated after five
+    minutes (exit code 143) during the donor completion, before the road network. The logs do not
+    say who or what ended it. No result of this run may be used as a finished scenario.
+source: Server folder prod100_sumo_20261219 (launch log, batch logs, monitoring).
+environment: Linux, conda environment eqasim (Python 3.10.10), JDK 25.0.3.
+validation:
+- metric: Road network import
+  reference: >-
+    docs/runs/sumo-full-network-2026-12-16.yml. SUMO 1.25.0 converted the cleaned OSM file with
+    SHA-256 3c29dfec05f716edcc2d71b7575497682a274969efaaf0adb4f4ddebf0bf51f6.
+  result: >-
+    SUMO 1.24.0 crashed on the file with the same SHA-256. It had already failed on the full
+    network on 15 December.
+- metric: Parent zones whose PopulationSim sub-balancing converged (60 batches, debug lines of the batch logs)
+  reference: >-
+    The runs prod100_cold_20261205 and prod100_i748_joint_20261211b, 23 of 2465 zones each. No
+    external reference exists.
+  result: >-
+    20 of 2465 converged. Not converged were 160 of 172 KREIS, 60 of 60 STAAT and 2225 of 2233
+    ZENSUS1km zones. Of these 2445, 329 stopped at iteration 0 and the others at the limit of 1000.
+  notes: >-
+    The launch log did not mention it. The fit of three batches with twice the limit is in the
+    record of the region lookup fix (PR 855).
+- metric: Building footprints with an LoD2 height
+  reference: The model expects heights for typing and placement (ADR-0009).
+  result: >-
+    0 of 310512. The shared input folder had no lod2_heights.parquet, and its alkis_buildings.parquet
+    lacked the OI column that the join needs. The input check before the launch passed.
+  notes: The older full runs on this server used the same folder.
+- metric: Households placed in a building of their requested type
+  reference: none
+  result: 83.6 % of 558195. For 63562 households (11.4 %) the cell had no building counts to use.
+- metric: Donor persons with the region type of their household (RegioStaR7)
+  reference: All 485709 donor persons have a household with a region type.
+  result: >-
+    0 of 485709. The 30009 imputed ticket and 226 imputed employment values came from the pool of
+    all ages and regions.
+- metric: Household slots the income placement could reassign
+  reference: Warning threshold of the stage, 90 % of slots without freedom.
+  result: 17119 of 558195 (3.1 %). The sweep did not converge in 60 rounds.
+artifacts:
+- docs/codebase/notes/popsim-fallback-rates.md
+- docs/codebase/notes/sumo-road-network.md
+notes: >-
+  Technical findings up to the abort. They say nothing about agreement with observed travel.
