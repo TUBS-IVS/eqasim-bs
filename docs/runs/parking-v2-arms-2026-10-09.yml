@@ -1,0 +1,49 @@
+id: parking-v2-arms-2026-10-09
+date: '2026-10-09'
+repository:
+  commit: e2042e6b4ebbec1daa2ffbd8f57940e8f32055a0
+  branch: feature/i436-parking-cost-zones-v2
+  notes: 'Commit from the meta.json of all four arms. Java: eqasim-java-bs at 4067cd9 (branch
+    feature/i436-parking-cost-zones-v2), the commit the felix checkout held from 2026-10-08 14:43 to 2026-10-09 17:27
+    according to its reflog; all four arms have the same run jar (SHA-256
+    c117ce884663920fca8dee94e15e782f1f5cdf5a1807a8388894f8571723cd55). Whether that checkout was clean is unknown.'
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - '~/parking_v2_<arm>.yml on felix, one per arm; the resolved configurations are ~/parking_v2_<arm>_resolved.yml'
+  notes: 'Arms (<arm>: parking_zones_enabled / enable_urban_parking / parking_garage_decay_m): zones_v2: true / false /
+    396.19; off: false / false / not used; legacy: false / true / not used; zones_v2_no_garages: true / false / 0.0. Common:
+    random_seed 1234, matsim_last_iteration 60, minimum stay 15 min, campus free share 0.2, tariff snapshot 2026-09-29,
+    imputed garage monthly products on. The configuration has no separate commuter decay length yet, and 396.19 m is not the
+    current value (configs/base_bs.yml).'
+sampling:
+  rate: 1 %
+  scope: ZGB-8 full pipeline population
+pipeline:
+  targets:
+  - synthesis.output
+  - matsim.output
+  notes: 'All four arms used the working directory eqasim-data/cache_bs_1pct_allfeat_popsim, one after the other.'
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: '08:40:40 to 15:02:48 server time, each arm exit 0 (~/parking_v2_arms.status); every arm reached iteration 60. Not
+    evaluated: no comparison table and no analysis of these arms is recorded in the repository, and why is unknown. The later arms
+    of v3 are in parking-v3-arms-2026-10-15. This manifest was written afterwards, on 2026-12-22, from the files on the server.'
+environment: felix (Ubuntu, 64 cores), conda env eqasim
+features:
+- parking_cost_zones
+- urban_parking
+issues:
+- '#436'
+decisions:
+- ADR-0140
+artifacts:
+- 'felix:~/eqasim-bs/eqasim-data/output_bs_1pct_pv2_zones (local-only, like the next three)'
+- 'felix:~/eqasim-bs/eqasim-data/output_bs_1pct_pv2_off'
+- 'felix:~/eqasim-bs/eqasim-data/output_bs_1pct_pv2_legacy'
+- 'felix:~/eqasim-bs/eqasim-data/output_bs_1pct_pv2_zones_nogarage'
+source: 'Read-only on felix on 2026-12-22: status and exit files, overlays, resolved configurations, meta.json, output_config.xml
+  and the output folders of the four arms.'
+notes: 'One run per arm. A completed run is not a validation, and no direction or size of an effect is stated here.'
