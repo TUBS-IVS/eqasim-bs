@@ -1,0 +1,86 @@
+{
+  "code_commit": "55ad7eeb2dd9b4f53ca2742803f8a82b6208ff0f",
+  "environment": {
+    "geopandas": "1.0.1",
+    "numpy": "1.23.5",
+    "pandas": "1.5.3",
+    "python": "3.10.10"
+  },
+  "inputs": {
+    "braunschweig.data.alkis": {
+      "bytes": 95695997,
+      "file": "alkis_buildings.parquet",
+      "sha256": "4aac4b913c811f420a59fec1d34dd6b746cc2af08141305c950ce2149e562818"
+    },
+    "braunschweig.data.building_potentials": {
+      "bytes": 20260160,
+      "file": "braunschweig.data.building_potentials__e391cee43704288e3e7b79c09046b791.p",
+      "sha256": "19366fd112a997028f1fe6fb637763646ef6b90a009910c3b945549ea53119dc"
+    },
+    "braunschweig.data.buildings": {
+      "bytes": 83842202,
+      "file": "buildings_lod2.p",
+      "sha256": "5f4eaf30a749d341d1aafcd03d62c266c3d0bc0ead7725bb130de95610cb2774"
+    },
+    "cells_new": {
+      "bytes": 8703106023,
+      "file": "zensus2022_grid_100m_de_v3_midctrl_geb.parquet",
+      "sha256": "4106040e545ce3584ba609f0be67912130680d1d12338638467d0f7dcc1e730d"
+    },
+    "cells_today": {
+      "bytes": 8559972160,
+      "file": "zensus2022_grid_100m_de_prepared.parquet",
+      "sha256": "31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177"
+    },
+    "eqasim_common.data.spatial.iris": {
+      "bytes": 360554,
+      "file": "eqasim_common.data.spatial.iris__c04db1943ae15b4681d256f4d6eee421.p",
+      "sha256": "7a65b40fa57a0d9d4b6a9046d0146ef305f177c2f27ca30c864e2ec4c7a7d59d"
+    },
+    "synthesis.population.sampled": {
+      "bytes": 643949951,
+      "file": "synthesis.population.sampled__8d7659497134596a3f3f8065d009908d.p",
+      "sha256": "c00e54390fed102eca4ebe9ec3cf29defc0d384f495dddfebdec2d86172f3869"
+    }
+  },
+  "replay_script_sha256": "d45c302f0fd70f15fdc081fcc0669cf7215b647e55c8cfc7f17e7ba586af12a2",
+  "runs": {
+    "new": {
+      "cells_changed_in_memory": 0,
+      "peak_memory_gib": 7.49,
+      "runtime_s": 963.7,
+      "started": "2026-12-22T21:02:27+0100"
+    },
+    "new_gaps_only": {
+      "cells_changed_in_memory": 21092,
+      "peak_memory_gib": 7.47,
+      "runtime_s": 1004.4,
+      "started": "2026-12-22T21:09:14+0100"
+    },
+    "new_keep_height": {
+      "cells_changed_in_memory": 4787,
+      "peak_memory_gib": 7.1,
+      "runtime_s": 1011.8,
+      "started": "2026-12-22T21:02:27+0100"
+    },
+    "today": {
+      "cells_changed_in_memory": 0,
+      "peak_memory_gib": 10.95,
+      "runtime_s": 967.4,
+      "started": "2026-12-22T21:19:26+0100"
+    }
+  },
+  "settings": {
+    "braunschweig.home_matching": "typed",
+    "braunschweig.home_recover_mfh": true,
+    "braunschweig.home_residuals": true,
+    "braunschweig.home_residuals_allow_1km_overshoot": true,
+    "braunschweig.home_residuals_cell_only_warn_share": 0.7,
+    "braunschweig.home_residuals_long_move_m": 10000.0,
+    "braunschweig.performance.home_coordinates": true,
+    "braunschweig.population.popsim.household_less_cell_max_persons": 20.0,
+    "braunschweig.population.popsim.move_persons_of_household_less_cells": true,
+    "random_seed": 1234,
+    "sampling_rate": 1.0
+  }
+}
