@@ -99,7 +99,8 @@
         "count in the current file as expected": true,
         "no cell with adjusted buildings and no type": true,
         "every cell with published buildings and no type is in a 1 km square with total 0": true,
-        "the official 1 km table lists none of these squares": true
+        "the official 1 km table lists none of these squares": true,
+        "every square of the official 1 km table is in the 1 km file": true
       },
       "interpretation": "The adjusted building total decides, and cells whose published buildings disappear must lie in a 1 km square with total 0; this reading was fixed after the first result of the check.",
       "cells_without_type_before": 379443,
@@ -189,12 +190,27 @@
       "deviations_above_0_01": 0,
       "pilot_cells_without_1km_square": 0
     },
+    "11_main_type_kept": {
+      "passed": true,
+      "conditions": {
+        "most cells with complete published types keep their most frequent type": true
+      },
+      "limit_note": "The limits of checks 10 and 11 were fixed when the result was already known.",
+      "share": 0.964277404837861,
+      "limit": 0.87,
+      "cells": 640407,
+      "cells_kept": 617530,
+      "cells_with_one_most_frequent_type": 604786,
+      "share_among_these": 0.9649760411120628,
+      "share_eight_districts": 0.970975730559683
+    },
     "9_1km_file": {
       "passed": true,
       "conditions": {
         "same ids in the same order": true,
         "current columns first, in the same order": true,
         "exactly one new column": true,
+        "all columns but the ten types compared": true,
         "no difference but empty values that became 0": true,
         "types are finite and not negative": true
       },
@@ -249,6 +265,29 @@
         }
       },
       "empty_values_that_became_0_by_column": {}
+    },
+    "10_types_per_10km": {
+      "passed": true,
+      "conditions": {
+        "every square of the official 10 km table is in the 1 km file": true,
+        "types per 10 km square equal the official ones": true
+      },
+      "limit_note": "The limits of checks 10 and 11 were fixed when the result was already known.",
+      "largest_deviation": 1.302602767944336,
+      "limit": 2.0,
+      "largest_deviation_where_official_types_exist": 0.00015218954649753869,
+      "official_squares_with_buildings_but_no_types": 2,
+      "buildings_in_these_squares": 6.0,
+      "squares_compared": 3824,
+      "squares_in_the_official_table": 3816,
+      "deviations_above_0_01": 20,
+      "largest_deviation_without_scaling": 12.141310691833496
+    },
+    "input_10km_table": {
+      "passed": true,
+      "conditions": {
+        "national sums as expected": true
+      }
     },
     "production_files_untouched": {
       "passed": true,
@@ -316,17 +355,44 @@
   },
   "build": {
     "cleancensus_commit": "f2246cf7d77aff86e4ec1728322734a693926c69",
+    "memory_note": "The sampled peak adds up all processes of the step (proportional set size, shared pages counted once, read every 2 s). The other one is the exact peak of the largest single process (resident set size, shared and file pages in full), so it can be higher.",
     "make_10km": {
       "exit_status": 0,
       "elapsed": "0:03.28",
-      "peak_memory_all_processes_kib": 139119,
-      "peak_memory_largest_process_kib": 179244
+      "sampled_peak_pss_all_processes_kib": 139119,
+      "exact_peak_rss_largest_process_kib": 179244
     },
     "build": {
       "exit_status": 0,
       "elapsed": "2:54.93",
-      "peak_memory_all_processes_kib": 26169708,
-      "peak_memory_largest_process_kib": 26358700
+      "sampled_peak_pss_all_processes_kib": 26169708,
+      "exact_peak_rss_largest_process_kib": 26358700
+    },
+    "table_10km": {
+      "file": "zensus2022_grid_10km_de_prepared.parquet",
+      "bytes": 2028436,
+      "rows": 3824,
+      "columns": 164,
+      "sha256": "cbe31d37830e7f42ff4e9edea1f678eebd977c6bc7cb796d48cd89172d8c18a7",
+      "sums": {
+        "Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse_10km-Gitter": {
+          "sum": 19957289.0,
+          "expected": 19957289
+        },
+        "FreiEFH_Geb_Gebaeudetyp_Groesse_10km-Gitter": {
+          "sum": 8665451.0,
+          "expected": 8665451
+        },
+        "MFH_13undmehrWohnungen_Geb_Gebaeudetyp_Groesse_10km-Gitter": {
+          "sum": 237542.0,
+          "expected": 237542
+        }
+      }
+    },
+    "official_zip": {
+      "file": "Gebaeude_mit_Wohnraum_nach_Gebaeudetyp_Groesse.zip",
+      "bytes": 22088112,
+      "sha256": "fa7cf1352405ffc6ee29671ecf22cb522198adfb4d4f6d6f226fd8918c05a1f2"
     },
     "cleancensus_manifest": {
       "cleancensus_version": "1.0.0",

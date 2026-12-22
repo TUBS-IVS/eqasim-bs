@@ -3,14 +3,17 @@
 Usage:
     check_cells.py OLD_100M NEW_100M OLD_1KM NEW_1KM PILOT OUT.json [--run-dir DIR]
 
-Nine checks, each with its measured numbers, go to OUT.json. The exit status is 1 if any
-condition is violated. The result holds counts, sums and largest deviations over many cells,
-never a value or an id of a single cell. ``--run-dir`` (the folder of build_cells.sh) adds the
-record of the build and compares size and modification time of the current files with the
-state before the build, and looks up the 1 km squares of check 7 in the official table.
+Eleven checks, each with its measured numbers, go to OUT.json. The exit status is 1 if any
+condition is violated or could not be checked. The result holds counts, sums and largest
+deviations over many cells, never a value or an id of a single cell. ``--run-dir`` (the folder
+of build_cells.sh) gives access to the official table, adds the record of the build and compares
+size and modification time of the current files with the state before the build. Without it the
+conditions that need the official table are reported as not checked.
 
 Check 7 uses the adjusted building total, with a separate condition for cells whose published
 buildings disappear; this reading was fixed after the first result of the check.
+Checks 10 and 11 ask whether the buildings reach the right types. Both limits were fixed when
+the result was already known.
 """
 from __future__ import annotations
 
@@ -49,11 +52,17 @@ TOL_TYPE_SUM = 0.01
 TOL_PARENT = 0.1
 TOL_HEATING = 1.0
 TOL_PILOT = 0.05
+TOL_10KM = 2.0
+# Midway between the measured share (check_cells.json) and 0.775, the share of a file built in memory
+# in which every cell outside the pilot area gets the type mix of its 1 km square.
+MIN_SHARE_MAIN_TYPE = 0.87
 
 INTERPRETATION_CHECK_7 = (
     "The adjusted building total decides, and cells whose published buildings disappear must lie in a "
     "1 km square with total 0; this reading was fixed after the first result of the check.")
+LIMITS_CHECKS_10_11 = "The limits of checks 10 and 11 were fixed when the result was already known."
 
+NOT_CHECKED = "not checked"
 THREADS = 8
 
 
@@ -135,13 +144,16 @@ class Report:
     def __init__(self):
         self.checks: dict[str, dict] = {}
 
-    def add(self, name: str, conditions: dict[str, bool], **numbers) -> None:
-        conditions = {k: bool(v) for k, v in conditions.items()}
-        self.checks[name] = {"passed": all(conditions.values()), "conditions": conditions, **numbers}
-        print(f"[{'OK' if self.checks[name]['passed'] else 'FAIL'}] {name}")
+    def add(self, name: str, conditions: dict[str, bool | None], **numbers) -> None:
+        """Record one check. A condition that is None was not checked and does not count as passed."""
+        passed = all(conditions.values())
+        self.checks[name] = {
+            "passed": passed,
+            "conditions": {k: NOT_CHECKED if v is None else bool(v) for k, v in conditions.items()}, **numbers}
+        print(f"[{'OK' if passed else 'FAIL'}] {name}")
         for key, ok in conditions.items():
             if not ok:
-                print(f"       violated: {key}")
+                print(f"       {NOT_CHECKED if ok is None else 'violated'}: {key}")
 
     @property
     def passed(self) -> bool:
@@ -149,7 +161,7 @@ class Report:
 
 
 def check_100m(report: Report, old: Table, new: Table, old_1km: Table, new_1km: Table,
-               pilot: Table, official_squares: pa.Array | None) -> None:
+               pilot: Table, official_1km: pd.DataFrame | None) -> None:
     types, total = type_columns("100m"), total_column("100m")
     adj = total + "_adj"
 
@@ -249,7 +261,8 @@ def check_100m(report: Report, old: Table, new: Table, old_1km: Table, new_1km: 
         cells_eight_districts=int(in_kreise.sum()), cells_without_regional_key=int(without_key.sum()),
         sum_germany=sum_germany, expected_germany=list(SUM_GERMANY))
 
-    before = np.nan_to_num(old.numbers(types)).sum(axis=1)
+    types_before = np.nan_to_num(old.numbers(types))
+    before = types_before.sum(axis=1)
     after = x.sum(axis=1)
     without_before = int(((published > 0) & (before <= 0)).sum())
     # Exception: buildings published on 100 m, but the 1 km square has none. The square decides,
@@ -265,10 +278,15 @@ def check_100m(report: Report, old: Table, new: Table, old_1km: Table, new_1km: 
         "no cell with adjusted buildings and no type": not ((adjusted > 0) & (after <= 0)).any(),
         "every cell with published buildings and no type is in a 1 km square with total 0":
             (square_is_zero | ~exception).all(),
+        "the official 1 km table lists none of these squares": None,
+        "every square of the official 1 km table is in the 1 km file": None,
     }
-    if official_squares is not None:
-        listed = pc.is_in(parent, value_set=official_squares).to_numpy(zero_copy_only=False)
+    if official_1km is not None:
+        squares = pa.array(official_1km.index, type=pa.string())
+        listed = pc.is_in(parent, value_set=squares).to_numpy(zero_copy_only=False)
         conditions["the official 1 km table lists none of these squares"] = not (exception & listed).any()
+        conditions["every square of the official 1 km table is in the 1 km file"] = (
+            len(squares) > 0 and pc.all(pc.is_in(squares, value_set=parents_1km)).as_py())
 
     def describe(cells: np.ndarray) -> dict:
         return {
@@ -291,8 +309,8 @@ def check_100m(report: Report, old: Table, new: Table, old_1km: Table, new_1km: 
             "sum_published": float(published[in_kreise].sum()),
             "sum_types_before": float(before[in_kreise].sum()),
             "sum_types_after": float(after[in_kreise].sum())},
-        sums_by_type={t: {"before": float(np.nansum(b)), "after": float(a)}
-                      for t, b, a in zip(TYPES, old.numbers(types).T, x.sum(axis=0))})
+        sums_by_type={t: {"before": float(b), "after": float(a)}
+                      for t, b, a in zip(TYPES, types_before.sum(axis=0), x.sum(axis=0))})
 
     where = pc.index_in(pilot.column(CELL), value_set=ids)
     found = where.null_count == 0
@@ -311,19 +329,37 @@ def check_100m(report: Report, old: Table, new: Table, old_1km: Table, new_1km: 
                        pilot_cells_without_1km_square=int(orphan[at].sum()))
     report.add("8_pilot", conditions, cells=pilot.rows, limit=TOL_PILOT, **numbers)
 
+    # Where the published types already add up to the published total, nothing was missing, and the
+    # adjustment should keep the character of the cell. A tie counts as kept if one of the tied
+    # types stays the largest.
+    complete = (published > 0) & (before == published)
+    old_types, new_types = types_before[complete], x[complete]
+    main = new_types.argmax(axis=1)
+    kept = (new_types.max(axis=1) > 0) & (
+        old_types[np.arange(len(main)), main] == old_types.max(axis=1))
+    unique = (old_types == old_types.max(axis=1, keepdims=True)).sum(axis=1) == 1
+    share = float(kept.mean()) if kept.size else 0.0
+    report.add("11_main_type_kept", {
+        "most cells with complete published types keep their most frequent type": share >= MIN_SHARE_MAIN_TYPE,
+    }, limit_note=LIMITS_CHECKS_10_11, share=share, limit=MIN_SHARE_MAIN_TYPE, cells=int(complete.sum()),
+        cells_kept=int(kept.sum()), cells_with_one_most_frequent_type=int(unique.sum()),
+        share_among_these=float(kept[unique].mean()) if unique.any() else 0.0,
+        share_eight_districts=float(kept[in_kreise[complete]].mean()))
+
 
 def check_1km(report: Report, old: Table, new: Table) -> None:
     types, adj = type_columns("1km"), total_column("1km") + "_adj"
     n = len(old.names)
     same_ids = old.rows == new.rows and not differs_bitwise(old.column(PARENT), new.column(PARENT)).any()
     same_columns = new.names[:n] == old.names
-    filled, other, retyped = {}, {}, {}
+    filled, other, retyped, compared = {}, {}, {}, 0
     if same_ids and same_columns:
         for name in old.names:
             if name in types:
                 continue
             a, b = old.column(name), new.column(name)
             to_zero, differing = compare_values(a, b)
+            compared += 1
             if to_zero:
                 filled[name] = to_zero
             if differing:
@@ -336,15 +372,50 @@ def check_1km(report: Report, old: Table, new: Table) -> None:
         "same ids in the same order": same_ids,
         "current columns first, in the same order": same_columns,
         "exactly one new column": new.names[n:] == [adj],
+        "all columns but the ten types compared": compared == n - len(types),
         "no difference but empty values that became 0": not other,
         "types are finite and not negative": (np.isfinite(after) & (after >= 0)).all(),
-    }, rows=new.rows, columns_old=n, columns_new=len(new.names), columns_compared=n - len(types),
+    }, rows=new.rows, columns_old=n, columns_new=len(new.names), columns_compared=compared,
         empty_values_that_became_0=sum(filled.values()),
         columns_with_such_values=len(filled),
         other_differences=other, columns_with_other_type=retyped,
         sums_by_type={t: {"before": float(b), "after": float(a)}
                       for t, b, a in zip(TYPES, before, after.sum(axis=0))},
         empty_values_that_became_0_by_column=filled)
+
+
+def check_10km(report: Report, new_1km: Table, official: pd.DataFrame | None) -> None:
+    """Types of the new 1 km file, added up per 10 km square, against the official 10 km table.
+
+    The official types of a square do not add up to its official total (secrecy), so they are
+    scaled to that total first, as CleanCensus does. The official table lists only squares with
+    buildings, every other square counts as 0. Squares listed without any type also count as 0;
+    CleanCensus gives them the national mix, so their buildings show up as a deviation.
+    """
+    listed = "every square of the official 10 km table is in the 1 km file"
+    close = "types per 10 km square equal the official ones"
+    if official is None:
+        report.add("10_types_per_10km", {listed: None, close: None}, limit=TOL_10KM)
+        return
+    keys = new_1km.column("GITTER_ID_10km").to_pylist()
+    ours = pd.DataFrame(new_1km.numbers(type_columns("1km")), columns=TYPES).groupby(keys).sum()
+    found = official.index.isin(ours.index)
+    official = official.reindex(ours.index).fillna(0)
+    total, types = official["Insgesamt_Gebaeude"].to_numpy(float), official[TYPES].to_numpy(float)
+    published = types.sum(axis=1)
+    scale = np.divide(total, published, out=np.zeros_like(total), where=published > 0)
+    gap = ours.to_numpy() - types * scale[:, None]
+    untyped = (total > 0) & (published <= 0)
+    report.add("10_types_per_10km", {
+        listed: found.size > 0 and found.all(),
+        close: largest(gap) <= TOL_10KM,
+    }, limit_note=LIMITS_CHECKS_10_11, largest_deviation=largest(gap), limit=TOL_10KM,
+        largest_deviation_where_official_types_exist=largest(gap[~untyped]),
+        official_squares_with_buildings_but_no_types=int(untyped.sum()),
+        buildings_in_these_squares=float(total[untyped].sum()),
+        squares_compared=len(ours), squares_in_the_official_table=int(found.size),
+        deviations_above_0_01=int((np.abs(gap) > 0.01).sum()),
+        largest_deviation_without_scaling=largest(ours.to_numpy() - types))
 
 
 def check_production(report: Report, run_dir: Path, tables: list[Table]) -> None:
@@ -360,25 +431,47 @@ def check_production(report: Report, run_dir: Path, tables: list[Table]) -> None
                before=before, after=now)
 
 
-def read_official_squares(run_dir: Path) -> pa.Array:
-    """Ids of the 1 km squares that the official table of buildings by type lists."""
-    archive = run_dir / "cleancensus/data/raw/destatis/Gebaeude_mit_Wohnraum_nach_Gebaeudetyp_Groesse.zip"
-    with zipfile.ZipFile(archive) as z, z.open(f"Zensus2022_{TABLE}_1km-Gitter.csv") as f:
-        return pa.array(pd.read_csv(f, sep=";", dtype=str, usecols=[PARENT])[PARENT], type=pa.string())
+def official_archive(run_dir: Path) -> Path:
+    return run_dir / "cleancensus/data/raw/destatis/Gebaeude_mit_Wohnraum_nach_Gebaeudetyp_Groesse.zip"
+
+
+def read_official(run_dir: Path, level: str) -> pd.DataFrame:
+    """Official table of buildings by type, indexed by grid id. The secrecy mark counts as 0."""
+    member = f"Zensus2022_{TABLE}_{level}-Gitter.csv"
+    key, columns = f"GITTER_ID_{level}", ["Insgesamt_Gebaeude", *TYPES]
+    with zipfile.ZipFile(official_archive(run_dir)) as z, z.open(member) as f:
+        table = pd.read_csv(f, sep=";", dtype=str, keep_default_na=False, encoding="utf-8",
+                            usecols=[key, *columns]).set_index(key)
+    return table[columns].replace("\u2013", "0").apply(pd.to_numeric, errors="raise")
 
 
 def build_record(run_dir: Path) -> dict:
     logs = run_dir / "logs"
-    record = {"cleancensus_commit": (logs / "cleancensus_commit.txt").read_text().strip()}
+    record = {
+        "cleancensus_commit": (logs / "cleancensus_commit.txt").read_text().strip(),
+        "memory_note": "The sampled peak adds up all processes of the step (proportional set size, shared pages "
+                       "counted once, read every 2 s). The other one is the exact peak of the largest single "
+                       "process (resident set size, shared and file pages in full), so it can be higher."}
     for step in ("make_10km", "build"):
         lines = (line.strip().rpartition(": ") for line in (logs / f"{step}.time").read_text().splitlines())
         values = {key: value for key, _, value in lines}
         record[step] = {
             "exit_status": int(values["Exit status"]),
             "elapsed": values["Elapsed (wall clock) time (h:mm:ss or m:ss)"],
-            "peak_memory_all_processes_kib": int((logs / f"{step}.peak_kib").read_text()),
-            "peak_memory_largest_process_kib": int(values["Maximum resident set size (kbytes)"]),
+            "sampled_peak_pss_all_processes_kib": int((logs / f"{step}.peak_kib").read_text()),
+            "exact_peak_rss_largest_process_kib": int(values["Maximum resident set size (kbytes)"]),
         }
+    # Lazy, because it needs the CleanCensus environment, which a check without --run-dir does not.
+    from make_10km import EXPECTED_TOTALS
+    table = Table(run_dir / "cleancensus/data/inputs/zensus2022_grid_10km_de_prepared.parquet")
+    record["table_10km"] = {
+        "file": table.path.name, "bytes": table.path.stat().st_size, "rows": table.rows,
+        "columns": len(table.names), "sha256": sha256(table.path),
+        "sums": {name: {"sum": float(np.nansum(table.numbers([name]))), "expected": expected}
+                 for name, expected in EXPECTED_TOTALS.items()}}
+    archive = official_archive(run_dir)
+    record["official_zip"] = {
+        "file": archive.name, "bytes": archive.stat().st_size, "sha256": sha256(archive)}
     manifest, = (run_dir / "cleancensus" / "data" / "outputs").glob("run_manifest_*.json")
     record["cleancensus_manifest"] = json.loads(manifest.read_text(encoding="utf-8"))
     config = record["cleancensus_manifest"]["config_file"]
@@ -396,21 +489,25 @@ def main() -> int:
     tables = {name: Table(getattr(args, name))
               for name in ("old_100m", "new_100m", "old_1km", "new_1km", "pilot")}
     report = Report()
-    official_squares = read_official_squares(args.run_dir) if args.run_dir else None
+    official = {level: read_official(args.run_dir, level) if args.run_dir else None for level in ("1km", "10km")}
     check_100m(report, *(tables[name] for name in ("old_100m", "new_100m", "old_1km", "new_1km", "pilot")),
-               official_squares)
+               official["1km"])
     check_1km(report, tables["old_1km"], tables["new_1km"])
+    check_10km(report, tables["new_1km"], official["10km"])
     files = {name: {"file": t.path.name, "bytes": t.path.stat().st_size, "rows": t.rows,
                     "columns": len(t.names), "sha256": sha256(t.path)} for name, t in tables.items()}
     build = None
     if args.run_dir:
         build = build_record(args.run_dir)
+        report.add("input_10km_table", {
+            "national sums as expected": all(
+                v["sum"] == v["expected"] for v in build["table_10km"]["sums"].values())})
         check_production(report, args.run_dir, [tables["old_100m"], tables["old_1km"]])
 
     result = {"passed": report.passed, "checks": report.checks, "files": files, "build": build,
               "versions": {"pandas": pd.__version__, "pyarrow": pa.__version__, "numpy": np.__version__}}
     args.out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print("all checks passed" if report.passed else "AT LEAST ONE CHECK FAILED")
+    print("all checks passed" if report.passed else "AT LEAST ONE CONDITION VIOLATED OR NOT CHECKED")
     return 0 if report.passed else 1
 
 
