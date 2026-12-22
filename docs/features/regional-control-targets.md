@@ -228,7 +228,11 @@ With `braunschweig.population.popsim.income_balance` enabled, the stage refines
 the preceding L2 result before person expansion for the common MiD seed with
 district status controls. Copy counts may change. The stage preserves each
 slot's grid contributions and size and checks the district control counts.
-The income targets use expected monthly amounts. The seeded draw within the
+The entropy fit starts from the MiD household weights. The stage permutes
+draws within each grid profile and reduces duplicate donors in a cell by
+same-profile swaps. The district file `income_balance.json` reports copy
+counts, status-1 household sizes and selected mobility attributes alongside
+the L2 values. The income targets use expected monthly amounts. The seeded draw within the
 selected donor's own class follows, so the resulting mean can differ slightly.
 See [ADR-0277](../decisions/ADR-0277-balance-household-incomes-after-placement.md)
 for the SrV bands, the Wolfsburg substitute and the scope of the comparison.

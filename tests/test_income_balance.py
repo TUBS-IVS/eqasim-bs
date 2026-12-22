@@ -157,3 +157,115 @@ def test_joint_repair_rejects_fractional_solution_when_no_integer_assignment_exi
             np.array([0, 0]), np.array([1]), np.array([[0.0, 1.0], [2.0, 1.0]]),
             np.array([1.0, 1.0]), seed=27, tolerance=np.zeros(2),
         )
+
+
+def test_profile_shuffle_breaks_id_blocks_without_changing_copies():
+    def choose(seed):
+        return income_selection.select(
+            np.zeros(10, int), np.array([1000]), np.ones((10, 1)), np.array([1000.]),
+            seed=seed, tolerance=np.zeros(1))
+    ids = choose(21)
+    assert np.mean(ids[1:] == ids[:-1]) < 0.16
+    assert len(set(ids[:500])) == len(set(ids[500:])) == 10
+    np.testing.assert_array_equal(np.bincount(ids), [100] * 10)
+    np.testing.assert_array_equal(ids, choose(21))
+    assert not np.array_equal(ids, choose(22))
+
+
+@pytest.mark.parametrize("variable", [True, False])
+def test_survey_weights_are_priors_in_both_paths(variable):
+    y = np.array([1., 1., 2.]) if variable else np.array([1., 1.])
+    ids = income_selection.select(
+        np.zeros(len(y), int), np.array([1100 if variable else 1000]), y[:, None],
+        np.array([1200. if variable else 1000.]), prior=np.array([9., 1., 1.])[:len(y)],
+        seed=7, tolerance=np.zeros(1))
+    np.testing.assert_array_equal(np.bincount(ids)[:2], [900, 100])
+
+
+def test_limited_feasible_solution_is_visible(monkeypatch, caplog):
+    def limited(*args, **kwargs):
+        assert kwargs["options"]["node_limit"] == 35 and "time_limit" not in kwargs["options"]
+        return SimpleNamespace(x=np.array([1.]), status=1, message="limit", mip_gap=0.25)
+    monkeypatch.setattr(income_selection, "milp", limited)
+    changes = np.array([[1., 0.]])
+    indices = income_selection._repair(changes, changes[0], np.zeros(2), node_limit=35)
+    np.testing.assert_array_equal(indices, [0])
+    assert "status=1" in caplog.text and "0.25" in caplog.text
+
+
+def test_diversity_guard_replaces_repeats_without_losing_margins():
+    donors = pd.DataFrame({"grid": [1, 1, 1, 1], "size_h": 2, "y": 1200.})
+    district = pd.DataFrame({"school": [1, 0, 0, 1]})
+    ids = pd.Series([0, 0, 1, 1])
+    out = income_selection.spread_copies(ids, ids.iloc[:0], donors, district, minimum=4, cap=1, seed=3)
+    assert sorted(out) == [0, 1, 2, 3]
+    assert district.loc[out].school.sum() == district.loc[ids].school.sum()
+
+
+def test_stage_preserves_raw_grid_and_person_controls_and_large_low_status_households():
+    from braunschweig.popsim import stage
+    from braunschweig.popsim.control_groups import evaluate_expression
+
+    # Include the 4000-4500 bracket so the rounded mean can also move
+    # in EUR 50 increments while the 3600-4000 guard is pinned.
+    incomes = [300, 700, 1200, 1750, 2300, 2800, 3300, 3800, 4250, 5300, 5800, 6300, 6800]
+    hh = pd.DataFrame({"H_ID": np.arange(52), "H_GR": np.repeat([1, 1, 4, 4], 13),
+                       "oek_status": ([1] * 4 + [2] * 9) * 4,
+                       "RegioStaR7": 72, "H_GEW": [1, 1, 4, 6] * 13,
+                       "car": np.repeat([1, 0, 1, 0], 13)})
+    pp = hh.loc[hh.index.repeat(hh.H_GR), ["H_ID", "car"]].reset_index(drop=True)
+    pp["student"] = (pp.H_ID // 13 >= 2).astype(int)
+    controls = pd.DataFrame([
+        ("ZENSUS100m", "persons", "students", "persons.student == 1"),
+        ("ZENSUS100m", "households", "cars", "households.car == 1"),
+        ("ZENSUS1km", "persons", "passengers", "persons.car == 0"),
+        ("ZENSUS1km", "households", "large", "households.H_GR == 4"),
+        ("KREIS", "persons", "district_people", "persons.H_ID >= 0"),
+        ("KREIS", "households", "economic_status_1", "households.oek_status == 1"),
+    ], columns=["geography", "seed_table", "control_field", "expression"])
+    old = pd.DataFrame({"H_ID": np.concatenate([13 * j + np.repeat([2, 3, 5], [100, 100, 2300])
+                                                 for j in range(4)]),
+                        "KREIS": 3101, "RegioStaR7": 72, "ZENSUS100m": np.arange(10000) // 25,
+                        "ZENSUS1km": np.arange(10000) // 250})
+    code = "03101"
+    config = {stage.KEY_INCOME_BALANCE: True, stage.KEY_INCOME_BAND_STRENGTH: 4.,
+              stage.KEY_INCOME_WOLFSBURG_STRENGTH: 16., stage.KEY_INCOME_MEAN_TOLERANCE: 0.008,
+              stage.KEY_INCOME_NODE_LIMIT: 20000, stage.KEY_INCOME_LP_ITERATIONS: 100000,
+              "data_path": Path(__file__).resolve().parents[1] / "eqasim-data/data"}
+    ctx = SimpleNamespace(config=config.__getitem__, set_info=lambda *args: None)
+    diag = {"kreis_target_mean": {code: 3400.}, "kreis_realized_after": {code: 2700.}}
+    expected = pd.Series(incomes * 4, index=hh.H_ID, dtype=float)
+    out, info = stage._balance_placement(ctx, old, pd.Series(code, index=old.index), diag,
+                                        hh, pp, controls, expected, 1234, False)
+    assert info["kreis_realized_l2"] == diag["kreis_realized_after"]
+    report = info["income_balance"][code]
+    assert report["distinct_l2"] == old.H_ID.nunique()
+    assert report["max_copies_l2"] == old.H_ID.value_counts().max()
+    placed = hh.loc[out.H_ID]
+    low = placed.H_GR.eq(4) & placed.oek_status.eq(1)
+    assert 0 < (expected.loc[placed.index[low]] < 1500).mean() < 1
+    assert hh.loc[out.H_ID].H_GR.tolist() == hh.loc[old.H_ID].H_GR.tolist()
+    for row in controls.itertuples():
+        def recount(frame):
+            merged = frame.merge(pp if row.seed_table == "persons" else hh, on="H_ID")
+            return pd.Series(evaluate_expression(row.expression, merged)).groupby(merged[row.geography]).sum()
+        pd.testing.assert_series_equal(recount(old), recount(out))
+
+
+def test_preflight_validates_home_types_and_srv_coverage(tmp_path):
+    cells = pd.DataFrame({"RegioStaR7": [72]})
+    with pytest.raises(ValueError, match="RegioStaR7"):
+        income_balance.validate_inputs(cells.drop(columns="RegioStaR7"), ["03101"], tmp_path)
+    with pytest.raises(ValueError, match="SrV"):
+        income_balance.validate_inputs(cells, ["99999"], Path(__file__).resolve().parents[1] / "eqasim-data/data")
+
+
+def test_profile_swaps_remove_avoidable_repeats_and_respect_fixed_neighbours():
+    # The first and fourth slots each repeat a donor already frozen in the cell.
+    current = pd.DataFrame({"row": [0, 0, 0, 0, 1, 1], "ZENSUS100m": list("AABBCD")})
+    frozen = pd.DataFrame({"H_ID": [1, 3], "ZENSUS100m": ["A", "B"]})
+    ids = np.array([1, 2, 4, 3, 5, 5])
+    result = income_balance._separate_neighbours(ids.copy(), current, frozen, seed=121)
+    assert sorted(result[:4]) == [1, 2, 3, 4]
+    assert 1 not in result[:2] and 3 not in result[2:4]
+    np.testing.assert_array_equal(result[4:], [5, 5])

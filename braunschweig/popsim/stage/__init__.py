@@ -381,6 +381,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_INCOME_BAND_STRENGTH,
     KEY_INCOME_WOLFSBURG_STRENGTH,
     KEY_INCOME_MEAN_TOLERANCE,
+    KEY_INCOME_NODE_LIMIT,
+    KEY_INCOME_LP_ITERATIONS,
     KEY_POPSIM_VERSION,
     KEY_POPSIMPREP,
     KEY_PURPOSE_SUBTYPE_CODEPLAN_SENTINELS,
@@ -1280,6 +1282,8 @@ def configure(context):
     context.config(KEY_INCOME_BAND_STRENGTH, 4.0)
     context.config(KEY_INCOME_WOLFSBURG_STRENGTH, 16.0)
     context.config(KEY_INCOME_MEAN_TOLERANCE, 0.008)
+    context.config(KEY_INCOME_NODE_LIMIT, 20000)
+    context.config(KEY_INCOME_LP_ITERATIONS, 100000)
     # Weekend-plan match (default ON; OFF = byte-identical to pre-feature donor build).
     # Named from config_keys for the same cross-stage reason as KEY_SEED_DAY_FILTER above.
     context.config(KEY_WEEKEND_PLAN_MATCH, DEFAULT_WEEKEND_PLAN_MATCH)
@@ -4303,6 +4307,8 @@ def _balance_placement(context, combined, ars5, diagnostics, seed_households, se
         data_path=context.config("data_path"), seed=random_seed,
         strength=context.config(KEY_INCOME_BAND_STRENGTH),
         wolfsburg_strength=context.config(KEY_INCOME_WOLFSBURG_STRENGTH),
+        node_limit=context.config(KEY_INCOME_NODE_LIMIT),
+        maxiter=context.config(KEY_INCOME_LP_ITERATIONS),
         tolerance_eur=context.config(KEY_INCOME_MEAN_TOLERANCE))
     after = {code: values["realized_after_eur"] for code, values in report.items()}
     context.set_info("income_balance", report)
@@ -4562,6 +4568,14 @@ def execute(context) -> pd.DataFrame:
         mode=str(context.config(KEY_SEED_CONTRACT_MODE)),
         complete_members=complete_members, source_name=source_name)
 
+    placement_income_on = _resolve_placement_income_flag(context, source_name)
+    if (placement_income_on and not stratify_regiostar
+            and context.config(KEY_INCOME_BALANCE)
+            and controls_df.control_field.str.startswith("economic_status_").any()):
+        from braunschweig.popsim import income_balance
+        income_balance.validate_inputs(cells, derive_geo_kreis_from_ars(cells[mid._ARS_COLUMN]),
+                                       context.config("data_path"))
+
     run_one = _prepare_batch_runner(
         context, uv_path, popsimprep_dir, stratify_regiostar,
     )
@@ -4647,8 +4661,6 @@ def execute(context) -> pd.DataFrame:
         seed_households=seed_households, seed_id_col=source.seed_columns().household_id,
         fallback_rng=rng,
     )
-    placement_income_on = _resolve_placement_income_flag(context, source_name)
-
     # The donor reallocation stays INLINE: it binds ``_pi_diag`` only when
     # placement is active, and that diagnostic is consumed by the own-income
     # block further down (behind ``income_path["placement"]``, the same
@@ -4695,6 +4707,14 @@ def execute(context) -> pd.DataFrame:
             "lambda": [_pi_diag["kreis_lambda"][k] for k in _sorted_kreise],
             "clamped": [_pi_diag["kreis_clamped"][k] for k in _sorted_kreise],
         })
+        if "income_balance" in _pi_diag:
+            l2 = _pi_diag["kreis_realized_l2"]
+            _diag_rows["realized_l2_eur"] = _diag_rows.ars5.map(l2)
+            worst_l2 = (_diag_rows.realized_l2_eur - _diag_rows.target_mean_eur).abs().max()
+            context.set_info("placement_income_worst_l2_residual_pct",
+                             100.0 * worst_l2 / max(_pi_diag["region_mean"], 1.0))
+            (Path(work_dir) / "income_balance.json").write_text(
+                json.dumps(_pi_diag["income_balance"], indent=2, allow_nan=False), encoding="utf-8")
         _diag_rows.to_csv(Path(work_dir) / "placement_income_diag.csv", index=False)
         _residuals = [
             abs(_pi_diag["kreis_realized_after"].get(k, float("nan")) - v) / max(_pi_diag["region_mean"], 1.0)

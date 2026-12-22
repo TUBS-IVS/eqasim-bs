@@ -15,7 +15,13 @@ from scipy.optimize import Bounds, LinearConstraint, linprog, milp, minimize
 logger = logging.getLogger(__name__)
 
 
-def _entropy_weights(rows, slots, hard, totals, soft, strength):
+def _log_solver(name, solution):
+    log = logger.warning if solution.status else logger.info
+    log("[income_balance] %s status=%s gap=%s: %s", name, solution.status,
+        getattr(solution, "mip_gap", None), solution.message)
+
+
+def _entropy_weights(rows, slots, hard, totals, soft, strength, prior=None):
     """Solve the grouped entropy dual, optionally penalising fine-band residuals.
 
     Subtract the first donor per group to remove fixed contributions. Scaling
@@ -49,8 +55,10 @@ def _entropy_weights(rows, slots, hard, totals, soft, strength):
         delta = np.column_stack([delta, extra])
         norm = np.r_[norm, scale]
 
+    log_prior = 0. if prior is None else np.log(prior)
+
     def weights(prices):
-        scores = matrix @ prices
+        scores = matrix @ prices + log_prior
         top = np.maximum.reduceat(scores, first)
         rel = np.exp(scores - top[rows])
         den = np.add.reduceat(rel, first)
@@ -101,7 +109,7 @@ class _InfeasibleSwitches(ValueError):
     """The proposed switches cannot jointly meet the protected margins."""
 
 
-def _repair(changes, missing, tolerance):
+def _repair(changes, missing, tolerance, *, node_limit=20000, maxiter=100000):
     """Group identical switches. A continuous relaxation identifies rare essential moves."""
     vectors, which, count = np.unique(changes, axis=0, return_inverse=True, return_counts=True)
     cost = 1 + np.abs(vectors[:, :-1]).sum(axis=1)
@@ -114,11 +122,12 @@ def _repair(changes, missing, tolerance):
         A_eq=sparse.csc_matrix(vectors[rank].T),
         b_eq=missing,
         bounds=np.c_[np.zeros(len(rank)), count[rank]],
-        options={"time_limit": 20},
+        options={"maxiter": maxiter},
     )
     # If shortlisted moves are insufficient, use the full set. Never relax
     # a control. An exact continuous income equality can be infeasible even
     # when an integer solution within the specified euro tolerance exists.
+    _log_solver("rounding relaxation", lp)
     support = rank[lp.x > 1e-8] if lp.success else rank
     if not lp.success:
         logger.warning("[income_balance] using all switches, relaxation failed: %s", lp.message)
@@ -130,8 +139,9 @@ def _repair(changes, missing, tolerance):
             integrality=1,
             bounds=Bounds(0, count[ix]),
             constraints=model,
-            options={"time_limit": 12, "mip_rel_gap": 0.1},
+            options={"node_limit": node_limit, "mip_rel_gap": 0.1},
         )
+        _log_solver("integer repair", sol)
         if sol.x is not None:
             take = np.zeros(len(count), dtype=int)
             take[ix] = np.rint(sol.x).astype(int)
@@ -144,7 +154,7 @@ def _repair(changes, missing, tolerance):
     raise error(f"Cannot round household counts within the control margins: {sol.message}")
 
 
-def _joint_direction(changes, missing):
+def _joint_direction(changes, missing, maxiter):
     """Find a combination of margins that the existing offers cannot cover.
 
     Minimize absolute shortfall only to price new offers. These fractional
@@ -158,8 +168,9 @@ def _joint_direction(changes, missing):
         A_eq=sparse.hstack([sparse.csr_matrix(vectors.T), identity, -identity]),
         b_eq=missing,
         bounds=np.c_[np.zeros(len(cost)), np.r_[count, np.full(2 * len(missing), np.inf)]],
-        options={"time_limit": 20},
+        options={"maxiter": maxiter},
     )
+    _log_solver("offer pricing", diagnostic)
     if not diagnostic.success or diagnostic.fun <= 1e-7:
         return None
     return diagnostic.eqlin.marginals
@@ -198,15 +209,20 @@ def _cover_missing_switches(hard, missing, rows, group, first, weights, selected
     return changes
 
 
-def select(rows, slots, hard, totals, *, seed, tolerance, soft=None, strength=None):
+def select(rows, slots, hard, totals, *, seed, tolerance, soft=None, strength=None,
+           prior=None, node_limit=20000, maxiter=100000):
     """Systematically sample each profile, then repair counts with integer switches."""
     first = np.unique(rows, return_index=True)[1]
+    if prior is None:
+        prior = np.ones(len(rows))
+    if prior.shape != rows.shape or not np.isfinite(prior).all() or (prior <= 0).any():
+        raise ValueError("Invalid MiD household weights")
     if soft is None and np.all(hard == hard[first[rows]]):
         if np.any(np.abs(slots @ hard[first] - totals) > tolerance):
             raise ValueError("Fixed profiles cannot meet the income target")
-        x = slots[rows] / np.bincount(rows)[rows]
+        x = prior * (slots / np.add.reduceat(prior, first))[rows]
     else:
-        x = _entropy_weights(rows, slots, hard, totals, soft, strength)
+        x = _entropy_weights(rows, slots, hard, totals, soft, strength, prior)
     rng = np.random.RandomState(seed)
     cumulative = x.cumsum()
     start = slots.cumsum() - slots
@@ -215,14 +231,15 @@ def select(rows, slots, hard, totals, *, seed, tolerance, soft=None, strength=No
     proposal = np.searchsorted(cumulative, start[group] + rng.random_sample(len(group)) * slots[group])
     if not (np.array_equal(rows[selected], group) and np.array_equal(rows[proposal], group)):
         raise ValueError("Income rounding crossed a grid profile")
+    switch = []
     missing = totals - hard[selected].sum(axis=0)
     if np.any(np.abs(missing) > tolerance):
         changes = _cover_missing_switches(hard, missing, rows, group, first, x, selected, proposal)
         try:
-            switch = _repair(changes, missing, tolerance)
+            switch = _repair(changes, missing, tolerance, node_limit=node_limit, maxiter=maxiter)
         except _InfeasibleSwitches:
             # Individual margins can have enough offers that cannot be used together.
-            direction = _joint_direction(changes, missing)
+            direction = _joint_direction(changes, missing, maxiter)
             if direction is None:
                 raise
             offer = _offer_improvements(hard @ direction, rows, group, first, x, selected, proposal)
@@ -230,14 +247,21 @@ def select(rows, slots, hard, totals, *, seed, tolerance, soft=None, strength=No
                 raise
             logger.warning("[income_balance] replacing %d offers for coupled margins", offer.sum())
             changes[offer] = hard[proposal[offer]] - hard[selected[offer]]
-            switch = _repair(changes, missing, tolerance)
+            switch = _repair(changes, missing, tolerance, node_limit=node_limit, maxiter=maxiter)
         selected[switch] = proposal[switch]
     if np.any(np.abs(hard[selected].sum(axis=0) - totals) > tolerance):
         raise ValueError("Integer household selection violated a protected margin")
+    logger.info("[income_balance] rounding switches=%d", len(switch))
+    # Systematic sampling yields sorted donor IDs. Randomise the slot order
+    # independently for each profile without consuming the sampling stream.
+    for index in np.flatnonzero(slots > 1):
+        block = selected[start[index]:start[index] + slots[index]]
+        np.random.default_rng([seed, 1, int(index)]).shuffle(block)
     return selected
 
 
-def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed):
+def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed,
+                  node_limit=20000, maxiter=100000):
     """Replace duplicates to guard diversity without changing any fine income count.
 
     Each candidate slot is used once at most. Each unused donor can enter once.
@@ -328,8 +352,9 @@ def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed):
         A_ub=-Aineq,
         b_ub=-lb[M.shape[0] + 1 :],
         bounds=(0, 1),
-        options={"time_limit": 15},
+        options={"maxiter": maxiter},
     )
+    _log_solver("diversity relaxation", lp)
     if not lp.success:
         raise ValueError(f"No continuous donor diversity solution: {lp.message}")
     reduced = np.union1d(np.where(lp.x > 1e-8)[0], np.argsort(lp.lower.marginals, kind="stable")[:5000])
@@ -338,11 +363,13 @@ def spread_copies(ids, frozen, donors, district, *, minimum, cap, seed):
         integrality=1,
         bounds=Bounds(0, 1),
         constraints=LinearConstraint(A[:, reduced], lb, ub),
-        options={"time_limit": 20, "mip_rel_gap": 0.02},
+        options={"node_limit": node_limit, "mip_rel_gap": 0.02},
     )
+    _log_solver("diversity repair", sol)
     if sol.x is None:
         raise ValueError(f"No integer donor diversity solution: {sol.message}")
     mask = reduced[sol.x > 0.5]
+    logger.info("[income_balance] diversity switches=%d", len(mask))
     if gain[mask].sum(axis=0).any():
         raise ValueError("Donor diversity repair changed district controls or income classes")
     result = ids.copy()

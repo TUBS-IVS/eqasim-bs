@@ -1671,6 +1671,8 @@ config:
   braunschweig.population.popsim.income_wolfsburg_band_strength: 16.0
   # Positive rounding tolerance in EUR per household, before the seeded draw.
   braunschweig.population.popsim.income_mean_tolerance_eur: 0.008
+  braunschweig.population.popsim.income_node_limit: 20000
+  braunschweig.population.popsim.income_lp_iterations: 100000
 
 # --- Aliases (popsim_mid producer + cordon injection writers) ---
 aliases:

@@ -31,6 +31,13 @@ applies before the seeded within-bracket draw.
    districts cap the under-EUR-1500 target at the number of very-low-status
    places left after profiles forced to earn at least EUR 1500. This bound
    requires every donor under EUR 1500 to have status 1. Check that premise.
+   If this bound would bind, use the MiD share below EUR 1500 among status-1
+   donors by household size, weighted by H_GEW and mixed using the L2 size
+   distribution of status-1 households. Add frozen low-income households.
+   Respect the structural maximum, unavoidable low incomes and pinned under-900
+   counts. This estimate is an assumption about the district mix. It avoids
+   excluding higher-income donors solely because of their very low status.
+   Report the realised size mix since it is not itself a hard margin.
    Divide the remaining count discrepancy equally among the three middle
    bands before largest-remainder rounding. These are adjusted model targets.
 3. **Wolfsburg** uses the published SrV region total under
@@ -55,6 +62,23 @@ applies before the seeded within-bracket draw.
    least the preceding fit's district donor diversity and its maximum copy
    limit. For Wolfsburg the preceding fit is the mean-only solution.
 
+Use H_GEW as the prior within each profile, including profiles with no
+remaining margin to fit. Donor probabilities can still change with the
+constraints. The income random stream uses SeedSequence with the run seed,
+offset 277 and the numeric district code. Use separate substreams for the
+mean, broad bands, fine bands and diversity. Shuffle the selected donor
+copies independently inside each profile. Swap repeat occupants of a cell
+only with same-profile slots where neither incoming donor is already present.
+Keep all border slots fixed. Some repeats are unavoidable or may remain
+after this local search.
+
+The integer search uses `income_node_limit` (20000 by default) and the
+linear relaxation uses `income_lp_iterations` (100000). Both keys have the
+`braunschweig.population.popsim.` prefix. Log the solver status, gap and
+switch count. A limited incumbent still has to pass every count check.
+Compare donor counts and maximum copies to L2 in `income_balance.json`.
+The diversity guard itself compares to the preceding fit, as described above.
+
 Solve for continuous household weights, round inside each profile and repair
 the residual with integer switches. A missing switch for a rare control can
 require targeted candidates. If the full integer repair proves that the
@@ -68,6 +92,12 @@ Never relax a control to improve income. Switching off
 `braunschweig.population.popsim.income_balance` retains L2 unchanged.
 
 ## Consequences and evidence
+
+The historical Braunschweig fit left 7421 of 18705 households in the
+EUR 5600 to 7000 range in its lowest EUR 400 band (39.7%, versus a 17.1%
+reference share). L2 had 1981 households in that narrow band. The fitted
+mean and five broad bands alone cannot validate this distribution. See the
+review replay for how the weighted prior changes the remaining peak.
 
 The [100% replay](../runs/income-balance-100pct-2026-12-21.yml) compares the
 refinement against the archived L2 assignments, using the same seeds and
