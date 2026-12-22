@@ -26,3 +26,15 @@ live in one place (CLAUDE.md "Fallback transparency"; audit package D, 2026-11-1
 there. Adding a log line still edits the calling module and re-executes every stage that hashes it.
 
 The solver PATH of each batch (primary vs fallback integerizer, per geography) is gated by `braunschweig/popsim/stage/solver_path_gate.py`: see [populationsim-fork.md](populationsim-fork.md).
+
+## Sub-balancing that does not converge
+
+`braunschweig/popsim/stage/balancing_convergence.py` counts the parent zones whose balancing stopped
+without converging (tag `[popsim.sub_balancing]`, stage info `popsim_sub_balancing_convergence`).
+PopulationSim itself says so only at DEBUG in the batch log. Expect a WARNING on every full run with
+the production controls: almost no zone converges
+([numbers of the run of 19 December 2026](../../runs/prod100-sumo-20261219.yml)), and doubling the
+iteration limit did not improve the fit of three batches (record
+`docs/runs/mid-lod2-balance-2026-12-21.yml`, which comes with PR 855). The rate therefore does not judge a run on
+its own. Compare it with the previous run, and read the size of the misfit in `control_fit.csv`
+([popsim-batch-diagnostics.md](popsim-batch-diagnostics.md)).

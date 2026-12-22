@@ -410,6 +410,8 @@ def test_execute_reports_the_controlled_rounding_shares_only_for_a_controlled_ru
         stage.execute(context)
     # The totals of the gate and the solver-path table are always reported.
     assert infos["popsim_solver_path_totals"] == totals
+    # So is the convergence of the sub-balancing (no completed batch in this work directory).
+    assert infos["popsim_sub_balancing_convergence"]["batches"] == 0
     shares = {key: infos.get(key) for key in (
         "popsim_integerizer_conservation_loss_share", "popsim_integerizer_not_converged_share")}
     if reported:

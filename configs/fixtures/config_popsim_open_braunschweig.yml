@@ -83,6 +83,8 @@ config:
   # Register of regular work locations (issue #203) off: it needs the MiD producer and work_building_potentials true.
   braunschweig.regular_locations.enabled: false
   secondary_building_potentials: false
+  # The open workflow has no classified inventory to check apartment blocks.
+  braunschweig.home_recover_mfh: false
   education_building_distribution: false
 
   data_path: eqasim-data/data

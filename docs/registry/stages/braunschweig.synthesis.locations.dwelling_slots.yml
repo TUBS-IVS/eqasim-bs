@@ -24,9 +24,11 @@ features:
 - building_potentials_secondary
 decisions:
 - ADR-0230
+- ADR-0275
 notes: >-
   Requested by braunschweig.synthesis.locations.secondary_candidates only when secondary_visit_weight is
-  dwellings (its default) and leisure visits or escort are on. Reads braunschweig.data.buildings and the
+  dwellings (its default) and leisure visits or escort are on. MFH recovery also
+  uses ALKIS and the classified activity inventory. Reads braunschweig.data.buildings and the
   prepared 100 m census grid (config key braunschweig.population.popsim.cells_100m_path, the file the home
   placement reads); no population and no sampling rate, so the table is the same for every sample. Output:
   one row per building, building_id, dwelling_slots, slot_basis (census_signal or area_fallback). The rule,

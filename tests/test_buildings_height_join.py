@@ -1,4 +1,5 @@
 # tests/test_buildings_height_join.py
+import logging
 import re
 
 import pytest
@@ -61,10 +62,13 @@ def test_validate_token_follows_the_heights_file_and_marks_its_absence(tmp_path)
     assert len({absent, first, changed}) == 3              # absent / content A / content B
 
 
-def _height_warnings(printed, tmp_path):
-    """Warning lines about height_m, with the (digit-bearing) temp path removed so a count can be matched."""
-    return [line.replace(str(tmp_path), "<path>") for line in printed.splitlines()
-            if "WARNING" in line and "height_m" in line]
+def _height_warnings(caplog, tmp_path):
+    """Log records at WARNING about height_m, with the (digit-bearing) temp path removed so a count can be matched.
+
+    A printed "WARNING:" does not count: the full run of 2026-12-19 lost every height behind such a line, which no
+    search for the log level finds."""
+    return [record.getMessage().replace(str(tmp_path), "<path>") for record in caplog.records
+            if record.levelno == logging.WARNING and "height_m" in record.getMessage()]
 
 
 def _execute_inputs():
@@ -79,25 +83,37 @@ def _execute_inputs():
     return {"braunschweig.data.alkis": alkis, "eqasim_common.data.spatial.iris": zones}
 
 
-def test_execute_joins_heights_when_the_file_exists_and_warns_loudly_when_it_does_not(tmp_path, capsys):
+def test_execute_joins_heights_when_the_file_exists_and_warns_loudly_when_it_does_not(tmp_path, caplog):
     stages = _execute_inputs()
     missing = B.execute(_Ctx(tmp_path, stages))            # no heights file yet
     assert missing["height_m"].isna().all() and len(missing) == 2
-    warnings = _height_warnings(capsys.readouterr().out, tmp_path)
+    warnings = _height_warnings(caplog, tmp_path)
     assert len(warnings) == 1 and re.search(r"\b2\b", warnings[0])   # one warning, naming the footprint count
 
+    caplog.clear()
     _write_heights(tmp_path, [10.0, 20.0])                 # primary path: joined, nothing to warn about
     joined = B.execute(_Ctx(tmp_path, stages))
-    assert not _height_warnings(capsys.readouterr().out, tmp_path)
+    assert not _height_warnings(caplog, tmp_path)
     assert joined.set_index("OI")["height_m"].to_dict() == {"DENIALa": 10.0, "DENIALb": 20.0}
 
 
 @pytest.mark.parametrize("drop_oi", [True, False], ids=["no_oi_column", "no_oi_matches"])
-def test_join_warns_with_the_footprint_count_when_no_footprint_gets_a_height(capsys, tmp_path, drop_oi):
+def test_join_warns_with_the_footprint_count_when_no_footprint_gets_a_height(caplog, tmp_path, drop_oi):
     """Both 100 % fallbacks of the join warn: footprints without an OI column, and OI keys that
     match no LoD2 row (a key format mismatch would otherwise log a plain 0.0 % coverage line)."""
     buildings = _b().drop(columns=["OI"]) if drop_oi else _b()
     out = B.join_lod2_heights(buildings, pd.DataFrame({"OI": ["no-such-oi"], "height_m": [1.0]}))
     assert out["height_m"].isna().all()
-    warnings = _height_warnings(capsys.readouterr().out, tmp_path)
+    warnings = _height_warnings(caplog, tmp_path)
     assert len(warnings) == 1 and re.search(r"\b3\b", warnings[0])
+
+
+@pytest.mark.parametrize("matched, warns", [(1, True), (85, False)])
+def test_join_warns_when_most_footprints_stay_without_a_height(caplog, tmp_path, matched, warns):
+    """A partly failed tile download leaves a few heights. 85 of 100 is the coverage of the complete file."""
+    keys = [f"DENIAL{i}" for i in range(100)]
+    buildings = gpd.GeoDataFrame({"OI": keys}, geometry=[Point(i, 0) for i in range(100)], crs="EPSG:25832")
+    out = B.join_lod2_heights(buildings, pd.DataFrame({"OI": keys[:matched], "height_m": 9.0}))
+    assert out["height_m"].notna().sum() == matched
+    warnings = _height_warnings(caplog, tmp_path)
+    assert len(warnings) == warns and all(f"{matched}/100" in line for line in warnings)
