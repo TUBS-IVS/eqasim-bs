@@ -4,6 +4,8 @@ repository:
   commit: f5df0389a6e538219193e60755ca80313627e64a
   branch: codex/bs-income-spread
   notes: >-
+    The original figures are from the pre-review solver.
+    See review_districts.csv for updated pre-draw results on the archived seed.
     Temporary integration with 60bb817f7 and cd59bf906 on ca94041e8. The
     archived seed and L2 placement predate the change to MiD region lookup.
 configuration:
@@ -53,7 +55,36 @@ validation:
     After the draw, mean absolute error fell from 152.428910 to 1.850842
     and maximum absolute error from 419.767842 to 3.393428.
   artifact: docs/runs/artifacts/income-balance-154-controls-2026-12-21/errors.csv
+- metric: Review replay with the survey-weighted prior and profile shuffling
+  reference: Same archived L2 assignments, expected incomes before the own-bracket draw
+  result: >-
+    The review replay uses the selection logic of 2ab6eabc2. It uses
+    the batch_000 seed tables, completed-donor expected incomes, archived
+    district targets and the placement step only. Seed 1234, LP iteration
+    limit 100000, integer node limit 20000. The full placement and
+    independent count took 332 s on Linux.
+    Rejoin both assignments to their household and person seeds by H_ID.
+    Summing the original rendered expressions within each solver geography
+    changed zero of 1720832 counts. Expected mean absolute district error
+    was EUR 0.004876 per household per month versus EUR 153.287 for L2.
+    The mean absolute deviation of the 40 expected band shares from SrV
+    went from 1.653 to 0.851 percentage points. These figures
+    precede the income draw and are separate from the historical results.
+    Duplicate donors within the same 100 m cell (additional copies beyond
+    the first) totalled 431 versus 462 for L2. Adjacent copies in
+    the same district, grid profile and size are counted in original slot
+    order, across cell boundaries. They totalled 137908 versus 115510.
+    For status-1 households of four or more, 4751 of 5424 had
+    incomes at or above EUR 1500 versus 4627 of 5223 for L2.
+    In Braunschweig distinct donors fell from 49685 to 39019.
+    EUR 5600 to below 6000 accounted for 45.68% of EUR 5600 to below
+    7000 versus a 17.1% reference. The finer distribution remains distorted.
+    The final six columns are district means of car counts, bicycle counts
+    and e-bike availability in the seed. No new population solve, income
+    draw or travel validation was performed for this review.
+  artifact: docs/runs/artifacts/income-balance-154-controls-2026-12-21/review_districts.csv
 artifacts:
+- docs/runs/artifacts/income-balance-154-controls-2026-12-21/review_districts.csv
 - docs/runs/artifacts/income-balance-154-controls-2026-12-21/counts.csv
 - docs/runs/artifacts/income-balance-154-controls-2026-12-21/errors.csv
 issues: ['#108']
