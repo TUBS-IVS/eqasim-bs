@@ -54,6 +54,7 @@ Writes (to ``--out-dir``, default ``eqasim-data/data/braunschweig/srv``):
     srv2023_dticket_by_kreis.csv
     srv2023_ticket_groups_14plus_by_kreis.csv
     srv2023_ticket_groups4_14plus_by_kreis.csv
+    srv2023_vrb_ticket_types_14plus.csv
     srv2023_covered_municipalities.csv
 
 Usage:
@@ -747,6 +748,136 @@ def build_ticket_groups4_table(persons: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
+# VRB ticket types at 14+ (V_OEV_FK_VRB) -- issue #308
+# ---------------------------------------------------------------------------
+
+# V_OEV_FK_VRB asks for the usual ticket with the VRB's own products (codebook
+# SrV2023_Datenkodierung_SciUse.xlsx; asked in Braunschweig and the RGB only). E_OEV_FK is
+# its cross-city collapse: every season ticket except the Deutschlandticket becomes code 3.
+# That collapse merges tickets which the VRB zone fare model prices differently (ADR-0133
+# item 5): job and semester tickets ride free Germany-wide, VRB passes in the VRB only.
+#
+# V_OEV_FK_VRB code -> (E_OEV_FK code it must agree with, ticket type).
+VRB_TICKET_TYPE_BY_CODE: dict[int, tuple[int, str]] = {
+    1: (1, "single_ticket"),              # Einzelfahrschein (Kurzstrecke)
+    2: (1, "single_ticket"),              # Einzelfahrschein
+    3: (1, "multi_ride_ticket"),          # 6er-Mehrfahrtenkarte
+    4: (2, "day_ticket"),                 # Tageskarte 1 Person
+    5: (2, "day_ticket"),                 # Tageskarte 2 bis 5 Personen
+    6: (2, "day_ticket"),                 # 8er-Tageskarte
+    7: (3, "vrb_adult_pass"),             # Plus-Monatskarte/Senioren-Monatskarte
+    8: (3, "vrb_pupil_youth_pass"),       # Schueler-Monatskarte/U21-Monatskarte
+    9: (3, "vrb_adult_pass"),             # Plus-Abo/9 Uhr-Abo/Senioren-Abo
+    10: (3, "vrb_pupil_youth_pass"),      # Schueler-Jahreskarte/U21-Abo
+    11: (3, "vrb_pupil_youth_pass"),      # Sammel-Schuelerzeitkarte
+    12: (3, "job_ticket"),                # Job-Abo
+    13: (3, "semester_ticket"),           # Semesterkarte
+    50: (50, "deutschlandticket"),        # Deutschland-Ticket
+    60: (60, "free_travel_entitlement"),  # Freifahrtberechtigung
+    70: (70, "other_ticket"),             # Sonstige Fahrkarte
+    -8: (-8, "never_pt"),                 # Nicht erhoben: no PT use in the past 12 months
+}
+
+# Ticket type -> group the fare model distinguishes. occasional_ticket and never_pt keep the
+# definition of build_ticket_groups4_table; job_or_semester_ticket + vrb_pass is its
+# other_flatrate group.
+VRB_TARIFF_GROUP_BY_TYPE: dict[str, str] = {
+    "deutschlandticket": "deutschlandticket",
+    "job_ticket": "job_or_semester_ticket",
+    "semester_ticket": "job_or_semester_ticket",
+    "vrb_adult_pass": "vrb_pass",
+    "vrb_pupil_youth_pass": "vrb_pass",
+    "single_ticket": "occasional_ticket",
+    "multi_ride_ticket": "occasional_ticket",
+    "day_ticket": "occasional_ticket",
+    "free_travel_entitlement": "occasional_ticket",
+    "other_ticket": "occasional_ticket",
+    "never_pt": "never_pt",
+}
+
+BRAUNSCHWEIG_KREIS_CODE = "03101"
+REST_OF_REGION_CODE = "region_without_03101"
+
+# A share resting on fewer respondents is published but flagged (small_sample). Same size as
+# DEFAULT_MIN_CELL_TRIPS in braunschweig/calibration/srv_secondary_destinations.py.
+VRB_TICKET_SMALL_SAMPLE_BELOW = 30
+
+
+def _vrb_ticket_universe(persons: pd.DataFrame) -> pd.DataFrame:
+    """Persons 14+ with ``ticket_type`` and ``tariff_group``; raises on contradicting codes."""
+    in_age = persons[persons["V_ALTER"] >= TICKET_GROUP_MIN_AGE]
+    universe = in_age[in_age["E_OEV_FK"] != -10].copy()
+    expected_general_code = universe["V_OEV_FK_VRB"].map(
+        {code: general for code, (general, _) in VRB_TICKET_TYPE_BY_CODE.items()})
+    # An unmapped code maps to NaN and therefore counts as a contradiction as well.
+    contradicting = universe[expected_general_code != universe["E_OEV_FK"]]
+    if len(contradicting):
+        pairs = sorted(set(zip(contradicting["V_OEV_FK_VRB"], contradicting["E_OEV_FK"])))
+        raise RuntimeError(
+            f"[vrb_ticket_types] {len(contradicting)} persons carry a V_OEV_FK_VRB code that is "
+            f"unmapped or contradicts E_OEV_FK; (V_OEV_FK_VRB, E_OEV_FK) pairs: {pairs}. Extend "
+            "VRB_TICKET_TYPE_BY_CODE from the codebook; no person may be dropped silently.")
+    universe["ticket_type"] = universe["V_OEV_FK_VRB"].map(
+        {code: ticket for code, (_, ticket) in VRB_TICKET_TYPE_BY_CODE.items()})
+    universe["tariff_group"] = universe["ticket_type"].map(VRB_TARIFF_GROUP_BY_TYPE)
+    logger.info(
+        "[vrb_ticket_types] universe = %d persons aged >= %d, all with a V_OEV_FK_VRB code that "
+        "agrees with E_OEV_FK; %d excluded as implausible (E_OEV_FK -10)",
+        len(universe), TICKET_GROUP_MIN_AGE, len(in_age) - len(universe))
+    return universe
+
+
+def build_vrb_ticket_types_table(persons: pd.DataFrame) -> pd.DataFrame:
+    """Ticket shares at 14+ by VRB product, in long format (issue #308).
+
+    Same universe as :func:`build_ticket_groups4_table`. Two resolutions:
+
+    * ``tariff_group`` (five groups) for every level, plus ``level=area`` for the region
+      without Braunschweig;
+    * ``ticket_type`` (eleven types) for the whole region, Braunschweig and the region
+      without Braunschweig only, because single types rest on a handful of respondents in
+      the other Kreise.
+
+    ``n_category`` is the unweighted number of respondents behind ``share``;
+    ``small_sample`` flags fewer than ``VRB_TICKET_SMALL_SAMPLE_BELOW``.
+    """
+    universe = _vrb_ticket_universe(persons)
+    rest = universe[universe["kreis"] != BRAUNSCHWEIG_KREIS_CODE]
+    areas = list(_iter_levels(universe))
+    areas.append(("area", REST_OF_REGION_CODE, "Region ohne Braunschweig", rest))
+    fine_codes = {TOTAL_LEVEL_CODE, BRAUNSCHWEIG_KREIS_CODE, REST_OF_REGION_CODE}
+    categories = {
+        "tariff_group": list(dict.fromkeys(VRB_TARIFF_GROUP_BY_TYPE.values())),
+        "ticket_type": list(VRB_TARIFF_GROUP_BY_TYPE),
+    }
+    rows = []
+    for resolution, names in categories.items():
+        for level, code, name, group in areas:
+            if resolution == "ticket_type" and code not in fine_codes:
+                continue
+            total = float(group["GEWICHT_P_ZENSUS"].sum())
+            if total <= 0:
+                raise RuntimeError(f"[vrb_ticket_types] {level} {code}: zero total weight")
+            shares = _weighted_class_shares(group, "GEWICHT_P_ZENSUS", resolution, names)
+            counts = group[resolution].value_counts()
+            for category in names:
+                n_category = int(counts.get(category, 0))
+                rows.append({
+                    "resolution": resolution, "level": level, "code": code, "name": name,
+                    "category": category,
+                    "n_unweighted": len(group),
+                    "n_weighted": round(total, 2),
+                    "n_category": n_category,
+                    "share": round(shares[category], 4),
+                    "small_sample": n_category < VRB_TICKET_SMALL_SAMPLE_BELOW,
+                })
+    table = pd.DataFrame(rows)
+    logger.info("[vrb_ticket_types] %d of %d shares rest on fewer than %d respondents (flagged)",
+                int(table["small_sample"].sum()), len(table), VRB_TICKET_SMALL_SAMPLE_BELOW)
+    return table
+
+
+# ---------------------------------------------------------------------------
 # Table 7: covered municipalities (household sample composition)
 # ---------------------------------------------------------------------------
 
@@ -855,6 +986,7 @@ def main(argv: list[str] | None = None) -> int:
     dticket_df = build_dticket_table(persons_valid)
     ticket_groups_df = build_ticket_groups_table(persons_valid)
     ticket_groups4_df = build_ticket_groups4_table(persons_valid)
+    vrb_ticket_types_df = build_vrb_ticket_types_table(persons_valid)
     municipalities_df = build_municipalities_table(households_valid)
 
     _assert_cross_checks(cars_df, ebike_household_df, license_df, dticket_df)
@@ -971,6 +1103,23 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     write_csv(
+        vrb_ticket_types_df, args.out_dir / "srv2023_vrb_ticket_types_14plus.csv",
+        _provenance_header(
+            universe="persons aged >= 14 (V_ALTER) with a valid GEWICHT_P_ZENSUS weight "
+                     "and E_OEV_FK != -10 (Unplausibel), as in "
+                     "srv2023_ticket_groups4_14plus_by_kreis.csv. Tickets from V_OEV_FK_VRB "
+                     "(usual ticket, VRB products; code mapping: VRB_TICKET_TYPE_BY_CODE in "
+                     "the generating script). job_or_semester_ticket + vrb_pass equals "
+                     "other_flatrate of that table. never_pt is code -8 (no PT use in the "
+                     "past 12 months, ASSUMPTION-grade usage-derived skip). n_category = "
+                     "unweighted respondents behind the share; small_sample = fewer than "
+                     f"{VRB_TICKET_SMALL_SAMPLE_BELOW} of them",
+            weight_col="GEWICHT_P_ZENSUS",
+            missing_handling="only E_OEV_FK == -10 (Unplausibel) excluded; a V_OEV_FK_VRB "
+                              "code that contradicts E_OEV_FK stops the script",
+        ),
+    )
+    write_csv(
         municipalities_df, args.out_dir / "srv2023_covered_municipalities.csv",
         [
             "# Source: SrV 2023 Braunschweig + Regionalverband Grossraum Braunschweig",
@@ -986,7 +1135,7 @@ def main(argv: list[str] | None = None) -> int:
         ],
     )
 
-    logger.info("[srv-extract] wrote 10 aggregate CSVs to %s", args.out_dir)
+    logger.info("[srv-extract] wrote 11 aggregate CSVs to %s", args.out_dir)
 
     print("\n=== srv2023_cars_by_kreis.csv (level=kreis) ===")
     print(cars_df[cars_df["level"] == "kreis"].to_string(index=False))

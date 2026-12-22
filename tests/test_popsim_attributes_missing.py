@@ -424,12 +424,9 @@ def test_has_pt_subscription_requires_the_resolved_type_column():
 def test_pt_ticket_group_collapses_the_resolved_type_into_three_groups():
     """The control steers 3 groups, not the 9 P24.1 categories.
 
-    ``BraunschweigPtCostModel.calculateCost_MU`` returns 0.0 for every flatrate holder, so
-    the four flatrate TYPES are simulation-equivalent and the non-flatrate split has no
-    effect at all. Controlling all 9 categories per Kreis would spend 72 control columns on
-    mostly simulation-neutral structure; these 3 groups spend 24 and keep the
-    Deutschlandticket separately steerable (the only flatrate category with a second
-    committed survey).
+    Controlling all 9 categories per Kreis would spend 72 control columns; these 3 groups
+    spend 24 and keep the Deutschlandticket separately steerable. Reasons and the later
+    amendment: ADR-0089.
     """
     persons = pd.DataFrame({"pt_subscription_type": [
         "deutschlandticket", "monthly_or_annual_subscription", "job_or_semester_ticket",
