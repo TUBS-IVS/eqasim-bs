@@ -39,8 +39,9 @@ evidence:
     note: |
       freight_enabled is true in the base config; no byte-identity test for the OFF path is declared. The OFF path removes the injected carriers entirely, so byte-identity is meaningful and currently unproven.
   fallback_rate:
-    instrumented: false
-    note: No primary-vs-fallback rate log for the extraction and trips stages. The boundary-link step of the injection is instrumented separately (feature freight_boundary_links, ADR-0144).
+    instrumented: true
+    log_marker: 'were not cut at the study-area boundary'
+    note: The trips stage logs, reports and removes the trips for which the extraction tool fell back to an uncut end (ADR-0281; measured shares in run freight-uncut-trips-prod100-2026-12-22), and fails above freight_uncut_trip_maximum_share (0.01). The boundary-link step of the injection is instrumented separately (feature freight_boundary_links, ADR-0144).
   reference:
     kind: assumption
     note: |
@@ -50,6 +51,7 @@ validation:
   runs:
   - freight-tool-jar-1pct-2026-10-21
   - bast-count-comparison-prod100-2026-12-08
+  - freight-uncut-trips-prod100-2026-12-22
   metric: null
   note: |
     bast-count-comparison-prod100-2026-12-08 sets the heavy_truck volumes of two 100 % archives against the BASt
