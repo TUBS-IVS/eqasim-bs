@@ -21,7 +21,7 @@ production:
   flags:
   - braunschweig.population.popsim.household_swap
 introduced:
-  issue: null
+  issue: 864
   pr: null
   adr: ADR-0282
 detail_doc: docs/codebase/notes/household-swap.md
