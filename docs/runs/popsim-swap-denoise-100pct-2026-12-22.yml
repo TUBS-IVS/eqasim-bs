@@ -29,8 +29,8 @@ sampling:
   rate: 1.0
   scope: Entire ZGB-8 population, one draw per arm
   notes: >-
-    Deviation from the design (CleanCensus design 2026-12-22, section 6.4): the whole region instead of the
-    batches of the earlier ladder runs, because a full arm takes about 35 minutes. The design's extra arm
+    Wider than the design (CleanCensus design 2026-12-22, section 6.4), which asks only for the four batches of
+    the earlier ladder runs: a full arm takes about 35 minutes. The rule is still judged on those four. The design's extra arm
     (lower weight of the employment controls) and its arm 4 (estimated households, stage 2b) are not run.
 pipeline:
   targets:
@@ -43,23 +43,33 @@ classification:
 status:
   execution: running
   notes: >-
-    Decision rule, fixed before the runs (section 6.4 of the design). Arm 3 becomes the default if (1) the
-    mean-age error per cell (m1_years, row all) falls by at least 20 % against arm 0 over all batches together
-    and rises in no single batch; (2) the error in persons per household (m2_percent, row all) falls over all
-    batches together; (3) no 1 km or Kreis sum changes through the swap (judged on the realised sums of the
-    100 m controls, arm 1 against arm 0 and arm 3 against arm 2; the Kreis controls after the income balance
-    are reported, not judged, because that step draws again after the swap); (4) the 100 m deviation of tenure
-    and of building type from their targets is at most 1.25 times that of arm 0; (5) the 100 m deviation of the
-    employed persons per age band, sexes summed, from their targets is not larger than in arm 0. Deviations are
-    judged as WAPE against each arm's own targets for the whole region; city, surroundings and the distance to
-    the targets of arm 0 are reported. If the rule holds only without the swap (arm 2) or only with today's
-    targets (arm 1), only that part becomes the default. Only (1) uses a value the model is not steered towards
-    directly (ADR-0282, "What the judgement can show"); (2) is a consistency check. The bounds are the
-    owner's choice of 2026-12-22 (ASSUMPTION), not references. No bound is changed after a run. Switching a
-    default stays a decision of the owner.
+    Decision rule, fixed before the runs (section 6.4 of the design). It was made precise once, on 2026-12-22,
+    while arm 0 was still building its donors and before any arm had solved a batch: the first version of this
+    file judged the whole region and all 60 batches; the rule belongs to the batches of the ladder.
+    JUDGED ON THE LADDER: batch_000, batch_013, batch_028 and batch_032, taken as the cells of these batches in
+    arm 0. Arm 3 becomes the default if (1) the mean-age error per cell (m1_years) falls by at least 20 %
+    against arm 0 over the four batches together and rises in none of the four; (2) the error in persons per
+    household (m2_percent) falls over the four together; (3) no 1 km or Kreis sum changes through the swap
+    (realised sums of the 100 m controls, whole region, arm 1 against arm 0 and arm 3 against arm 2; the Kreis
+    controls after the income balance are reported, not judged, because that step draws again after the swap);
+    (4) the 100 m deviation of tenure and of building type is at most 1.25 times that of arm 0; (5) the 100 m
+    deviation of the employed persons per age band, sexes summed, is not larger than in arm 0 (bands added up;
+    each band is reported). (4) and (5) use the WAPE over the four batches against each arm's OWN exact,
+    unrounded targets. If the rule holds only without the swap (arm 2) or only with today's targets (arm 1),
+    only that part becomes the default.
+    All arms are scored on the same cells: those with modelled persons in every arm; their number is reported.
+    REPORTED, NOT JUDGED: the same measures for the whole region, city and surroundings, with the 20 % bound for
+    comparison; in how many of all 60 batches m1_years rises and how large these batches are (small batches can
+    rise by chance); deviations from the rounded batch targets and from the targets of arm 0. If the ladder and
+    the whole region disagree, the owner decides; the rule is not changed afterwards.
+    Only (1) uses a value the model is not steered towards directly (ADR-0282, "What the judgement can show");
+    (2) is a consistency check. The bounds are the owner's choice of 2026-12-22 (ASSUMPTION), not references.
+    Switching a default stays a decision of the owner.
 source: to be filled after the runs
 artifacts:
 - docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/evaluate_arms.py
+- docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/export_exact_targets.py
+- docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/compare_cell_files.py
 issues:
 - '#864'
 decisions:

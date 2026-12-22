@@ -2,6 +2,7 @@
 
 Run from the eqasim-bs checkout of one arm, with the experiment root as first argument:
     python -B evaluate_arms.py ROOT OUT_DIR PUBLISHED_CELLS_PARQUET ARM [ARM ...]
+ROOT/exact_targets_ARM.parquet (export_exact_targets.py) holds the unrounded 100 m targets of the arm.
 Each ARM is a directory ROOT/ARM made by scripts/isolated_run.py. Reads trusted files of these runs only:
 the pickled output of the stage braunschweig.popsim.stage (after the household swap and the income
 balance, before the home placement) and the PopulationSim batch folders. The first arm is the reference.
@@ -21,6 +22,8 @@ from braunschweig.popsim.control_groups import evaluate_expression
 
 ROOT, OUT, PUBLISHED, ARMS = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4:]
 WORK = "eqasim-bs/eqasim-data/popsim_work_allfeat_opt"
+# The decision rule is judged on these batches (the ladder); a batch means its cells in the FIRST arm.
+LADDER = (0, 13, 28, 32)
 BLOCKS = ("ZENSUS100m", "ZENSUS1km", "KREIS")
 GROUPS = {  # judged groups; the two sexes of a band are summed first
     "tenure": lambda n: "Tenure" in n, "building_type": lambda n: n.startswith("building_type"),
@@ -60,6 +63,14 @@ def both_sexes(frame):
     return frame.T.groupby(np.array(names)).sum().T
 
 
+def batch_of_cell(arm):
+    """Batch number and Kreis per 100 m cell."""
+    walks = pd.concat([pd.read_csv(b / "data/geo_cross_walk.csv", dtype=str).assign(batch=i)
+                       for i, b in enumerate(sorted((ROOT / arm / WORK).glob("batch_*")))])
+    assert walks.ZENSUS100m.is_unique
+    return walks.set_index("ZENSUS100m").assign(KREIS=lambda w: w.KREIS.str.zfill(5))
+
+
 def solver_tables(arm, output):
     """Realised counts and targets per solver zone (batch, zone) and control, for each geography."""
     batches = sorted((ROOT / arm / WORK).glob("batch_*"))
@@ -94,57 +105,81 @@ def solver_tables(arm, output):
     return result
 
 
-def group_errors(arm, against, actual, target, city):
+def group_errors(labels, actual, target, where):
+    """Summed absolute deviation per group (and per employment band) for the areas of ``where``."""
     actual, target = both_sexes(actual), both_sexes(target)
+    city = (where.KREIS == "03101").to_numpy()
+    ladder = where.batch.isin(LADDER).to_numpy()
+    everywhere = np.ones(len(where), bool)
+    areas = {"ladder": ladder, "all": everywhere, "city": city, "outside": ~city,
+             **{f"batch_{b:03d}": (where.batch == b).to_numpy() for b in LADDER}}
+    wanted = {g: [n for n in target.columns if match(n)] for g, match in GROUPS.items()}
+    assert all(wanted.values()), wanted
+    wanted.update({f"employed: {n}": [n] for n in wanted["employed"]})
     rows = []
-    for group, match in GROUPS.items():
-        names = [n for n in target.columns if match(n)]
-        assert names, group
-        for area, mask in (("all", np.ones(len(target), bool)), ("city", city), ("outside", ~city)):
+    for group, names in wanted.items():
+        for area, mask in areas.items():
             wrong = np.abs(actual.loc[mask, names].to_numpy() - target.loc[mask, names].to_numpy()).sum()
             total = target.loc[mask, names].to_numpy().sum()
-            rows.append(dict(arm=arm, targets_of=against, group=group, area=area, abs_error=wrong,
-                             target=total, wape_percent=100 * wrong / total))
+            rows.append(dict(**labels, group=group, area=area, abs_error=wrong, target=total,
+                             wape_percent=100 * wrong / total))
     return rows
+
+
+def yardstick_rows(arm, kind, persons, cells):
+    """Whole region (all, city, outside), the ladder together and every batch."""
+    table = cy.cell_yardstick_report(persons, cells).table.assign(area=lambda t: t["row"])
+    rows = [table]
+    parts = {"ladder": first.index[first.batch.isin(LADDER)],
+             **{f"batch_{b:03d}": index for b, index in first.groupby("batch").groups.items()}}
+    for area, index in parts.items():
+        part = persons[persons.cell.isin(index)]
+        assert len(part), area
+        rows.append(cy.cell_yardstick(part, cells[cells.cell.isin(index)]).iloc[[0]].assign(area=area))
+    return pd.concat(rows).drop(columns="row").assign(arm=arm, cells_used=kind)
 
 
 OUT.mkdir(parents=True, exist_ok=True)
 published = cy.load_yardstick_cells(PUBLISHED)
 published = published[published[cy.ARS_COLUMN].astype(str).str.zfill(12).str[:5].isin(cy.ZGB_KREIS_PREFIXES)]
-yard, by_batch, groups, controls_out, reports, tables = [], [], [], [], {}, {}
+first = batch_of_cell(ARMS[0])
+outputs = {arm: load_output(arm) for arm in ARMS}
+# Every arm is scored on the same cells: those with modelled persons in ALL arms (the published conditions
+# come from one file and are the same anyway).
+common = set.intersection(*(set(o.ZENSUS100m) for o in outputs.values()))
+exact = {arm: pd.read_parquet(ROOT / f"exact_targets_{arm}.parquet").set_index("ZENSUS100m") for arm in ARMS}
+yard, groups, controls_out, reports, tables, notes = [], [], [], {}, {}, {}
 for arm in ARMS:
-    output = load_output(arm)
+    output = outputs[arm]
     persons = output.rename(columns={"ZENSUS100m": "cell"})
-    report = cy.cell_yardstick_report(persons, published)
-    yard.append(report.table.assign(arm=arm, persons=report.persons, households=report.households,
-                                    unmatched_households=report.unmatched["households"]))
-    for number, part in persons.groupby("source_batch"):
-        cells = published[published.cell.isin(part.cell)]
-        row = cy.cell_yardstick(part, cells).iloc[0]
-        by_batch.append(dict(arm=arm, batch=number, **row.drop("row")))
+    yard.append(yardstick_rows(arm, "common", persons[persons.cell.isin(common)], published[published.cell.isin(common)]))
+    yard.append(yardstick_rows(arm, "own", persons, published))
     tables[arm] = solver_tables(arm, output)
     for block, (actual, target) in tables[arm].items():
         diff = (actual - target).abs()
         controls_out.append(pd.DataFrame({"arm": arm, "geography": block, "target": target.sum(),
                                           "actual": actual.sum(), "abs_error": diff.sum()}).rename_axis("control").reset_index())
-    actual, target = tables[arm]["ZENSUS100m"]
-    walks = pd.concat([pd.read_csv(b / "data/geo_cross_walk.csv", dtype=str)
-                       for b in sorted((ROOT / arm / WORK).glob("batch_*"))])
-    kreis = walks.drop_duplicates("ZENSUS100m").set_index("ZENSUS100m").KREIS.str.zfill(5)
-    city = (kreis.loc[actual.index.get_level_values(1)] == "03101").to_numpy()
-    groups += group_errors(arm, "own", actual, target, city)
-    reference = tables[ARMS[0]]["ZENSUS100m"][1]
-    if arm != ARMS[0]:  # same yardstick for every arm: the targets of the reference arm
-        by_cell = actual.groupby(level=1).sum()
-        ref_cell = reference.groupby(level=1).sum()
-        index = ref_cell.index.union(by_cell.index)
-        groups += group_errors(arm, ARMS[0], by_cell.reindex(index).fillna(0), ref_cell.reindex(index).fillna(0),
-                               (kreis.reindex(index) == "03101").to_numpy())
+    where = batch_of_cell(arm)
+    moved = where.join(first, rsuffix="_first", how="outer")
+    notes[arm] = dict(persons=len(output), households=output.household_id.nunique(), cells=output.ZENSUS100m.nunique(),
+                      common_cells=len(common), cells_in_another_batch=int((moved.batch != moved.batch_first).sum()))
+    # Same cells for every arm: the cells of the first arm's batches plus those of this arm.
+    index = where.index.union(first.index)
+    place = first.reindex(index).fillna(where.reindex(index))
+    counts = tables[arm]["ZENSUS100m"][0].groupby(level=1).sum().reindex(index).fillna(0)
+    rounded = tables[arm]["ZENSUS100m"][1].groupby(level=1).sum().reindex(index).fillna(0)
+    absent = [c for c in counts.columns if any(m(c) for m in GROUPS.values()) and c not in exact[arm].columns]
+    assert not absent, absent
+    names = [c for c in counts.columns if c in exact[arm].columns]
+    for against in dict.fromkeys([arm, ARMS[0]]):
+        target = exact[against].reindex(index)[names].fillna(0)
+        groups += group_errors(dict(arm=arm, targets_of=against, targets="exact"), counts[names], target, place)
+    groups += group_errors(dict(arm=arm, targets_of=arm, targets="rounded"), counts[names], rounded[names], place)
     stage = one((ROOT / arm / "cache").glob("braunschweig.popsim.stage__*.cache/census_filtered_report.json"))
     reports[arm] = {k: v for k, v in json.loads(stage.read_text()).items() if k in ("household_swap", "income_balance")}
 
-pd.concat(yard).to_csv(OUT / "yardstick.csv", index=False)
-pd.DataFrame(by_batch).to_csv(OUT / "yardstick_by_batch.csv", index=False)
+yard = pd.concat(yard)
+yard.to_csv(OUT / "yardstick.csv", index=False)
 pd.DataFrame(groups).to_csv(OUT / "group_errors_100m.csv", index=False)
 pd.concat(controls_out).to_csv(OUT / "control_errors.csv", index=False)
 # Sums per 1 km square and per Kreis of the swap arm against its partner without the swap.
@@ -165,7 +200,8 @@ for off, on in zip(ARMS[::2], ARMS[1::2]):
                      same_targets=tables[off]["KREIS"][1].equals(tables[on]["KREIS"][1]),
                      zones_that_differ=int((gap.max(axis=1) > 0).sum()), abs_difference=gap.sum()))
 pd.DataFrame(sums).to_csv(OUT / "swap_sums.csv", index=False)
-(OUT / "stage_reports.json").write_text(json.dumps(reports, indent=1, default=str))
-print(pd.concat(yard).to_string(index=False))
-print(pd.DataFrame(groups).query("area == 'all'").to_string(index=False))
+(OUT / "stage_reports.json").write_text(json.dumps(dict(arms=notes, **reports), indent=1, default=str))
+print(json.dumps(notes, indent=1))
+print(yard[~yard.area.str.startswith("batch_") | yard.area.isin([f"batch_{b:03d}" for b in LADDER])].to_string(index=False))
+print(pd.DataFrame(groups).query("area in ('ladder', 'all') and targets == 'exact'").to_string(index=False))
 print(pd.DataFrame(sums).to_string(index=False))
