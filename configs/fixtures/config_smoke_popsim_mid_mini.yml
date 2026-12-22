@@ -177,6 +177,7 @@ config:
   braunschweig.inkar_household_income_path: braunschweig/E_Haushaltseinkommen.xls
   braunschweig.inkar_year: latest
 
+  braunschweig.home_recover_mfh: false
   braunschweig.home_density_weighting: true
 
   osmosis_binary: C:/Users/bienzeisler/tools/osmosis/osmosis-0.49.2/bin/osmosis.bat

@@ -51,9 +51,10 @@ none exists is it placed at a random point inside its own cell; both counts are 
 
 from __future__ import annotations
 
+import json
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Optional
 
@@ -70,12 +71,19 @@ from braunschweig.popsim.prepared_cells import clean_col_name, load_prepared_cel
 from braunschweig.synthesis.locations import building_typing as bt
 from braunschweig.synthesis.locations import cell_building_signals as cbs
 from braunschweig.synthesis.locations import home_matcher as hm
+from braunschweig.synthesis.locations import home_residuals
 
 logger = logging.getLogger(__name__)
 
 # Config key selecting the home-matching mode: "typed" (ALKIS type-aware, default)
 # or "legacy" (the area-weighted cell draw, byte-identical to the prior behaviour).
 KEY_HOME_MATCHING = "braunschweig.home_matching"
+KEY_RECOVER_MFH = "braunschweig.home_recover_mfh"
+KEY_HOME_RESIDUALS = "braunschweig.home_residuals"
+# Reporting bounds of the residual moves (meaning and basis: configs/base_bs.yml); they limit no move.
+KEY_LONG_MOVE_M = "braunschweig.home_residuals_long_move_m"
+KEY_CELL_ONLY_WARN_SHARE = "braunschweig.home_residuals_cell_only_warn_share"
+KEY_ALLOW_1KM_OVERSHOOT = "braunschweig.home_residuals_allow_1km_overshoot"
 
 # Default value for the home-matching mode config key.
 _DEFAULT_HOME_MATCHING = "typed"
@@ -86,6 +94,8 @@ _DEFAULT_HOME_BATCH_COORDINATES = True
 
 # Config key for the prepared 100 m cell parquet (shared with the popsim stage).
 KEY_CELLS_100M = "braunschweig.population.popsim.cells_100m_path"
+KEY_MOVE_PERSONS = "braunschweig.population.popsim.move_persons_of_household_less_cells"
+KEY_RESIDUAL_THRESHOLD = "braunschweig.population.popsim.household_less_cell_max_persons"
 
 # MiD ``building_type_3class`` label -> the matcher's 3-class building type.
 _BTYPE_MAP = {
@@ -510,6 +520,15 @@ class TypedHomeReport:
         single-family (``efh_zfh``) preference -- see :data:`BTYPE_DEFAULT_WARN_RATE`.
     btype_default_rate:
         ``n_btype_defaulted / n_households`` (0.0 when ``n_households`` is 0).
+    dwelling_weight, reapportioned_weight:
+        Census dwelling equivalents in cells with buildings, and the part
+        whose class has no footprint. Count each cell once before rounding.
+    n_recovered_mfh, recovered_mfh_weight:
+        Additional apartment blocks and the dwelling weight they support.
+    n_mfh_other_municipality:
+        Blocks the census supports but homes leave as they were, because a household
+        of the cell belongs to another municipality than its buildings (ADR-0275).
+        ``dwelling_slots`` knows no household and does recover these blocks.
     """
 
     n_households: int
@@ -528,6 +547,11 @@ class TypedHomeReport:
     whg_counts_zero_rate: float = 0.0
     n_slot_reapportioned_hh: int = 0
     slot_reapportioned_rate: float = 0.0
+    dwelling_weight: float = 0.0
+    reapportioned_weight: float = 0.0
+    n_recovered_mfh: int = 0
+    recovered_mfh_weight: float = 0.0
+    n_mfh_other_municipality: int = 0
     # Fallback households (in-cell only; ``*_rate`` = count / n_households):
     #   n_signal_missing_hh      cell absent from the signal table (no census signal at all).
     #   n_geb_counts_zero_hh     signal present but all census building counts zero, so the
@@ -691,6 +715,8 @@ def assign_homes_typed(
     batch_coordinates: bool = True,
     sampling_rate: float = 1.0,
     full_households_by_cell_type: Optional[dict] = None,
+    mfh_candidates: Optional[set] = None,
+    planning_points: Optional[dict] = None,
 ) -> tuple[gpd.GeoDataFrame, TypedHomeReport]:
     """Place each household in a type- and size-matched building of its 100 m cell.
 
@@ -722,6 +748,12 @@ def assign_homes_typed(
         extractor reads.
     random_seed:
         Base seed; the effective seed is ``random_seed + RANDOM_SEED_OFFSET``.
+    mfh_candidates:
+        Residential building IDs eligible for the additional LoD2 check.
+        None keeps the original census typing.
+    planning_points:
+        When supplied for residual moves, collect original points by household
+        ID in recovered cells so finer addresses cannot change donor selection.
     batch_coordinates:
         When true, use the typed-home performance path: project relevant cell
         signals, match slots through indexed arrays, and batch deterministic
@@ -965,6 +997,8 @@ def assign_homes_typed(
     n_match = n_zero = n_over = n_in_cell = n_neighbour = 0
     n_zero_building_random = n_empty_slots_random = n_neighbour_rng_discarded = 0
     n_signal_missing = n_geb_zero = n_whg_zero = n_reapportioned = 0
+    dwelling_weight = reapportioned_weight = recovered_mfh_weight = 0.0
+    n_recovered_mfh = n_mfh_other_municipality = 0
     n_cells_thinned = n_thin_before = n_thin_after = n_thin_without_full = 0
     for cell_id, grp in hh.groupby(cell_col, sort=False):
         fps = fps_by_cell_df.get(str(cell_id))
@@ -1028,11 +1062,38 @@ def assign_homes_typed(
                 n_thin_without_full += len(grp)
             else:
                 n_seats = max(n_seats, int(round(sum(full_per_type.values()))))
-        apportionment = bt.slot_apportionment(typed, whg, max(occ, n_seats))
+        capacity = max(occ, n_seats)
+        apportionment = bt.slot_apportionment(typed, whg, capacity)
+        slots = slots_builder(typed, whg, capacity, size_hist, rng, apportionment=apportionment)
+        cell_hh = grp[[household_id_col, "btype", "household_size"]].rename(
+            columns={household_id_col: "household_id"})
+        if (mfh_candidates and whg["mfh"] >= bt.MFH_MIN_DWELLINGS
+                and fps["_cell_id"].iat[0] == cell_id
+                and fps["commune_id"].nunique() == 1):
+            # Decide on census occupancy, independently of extra household demand.
+            revised = bt.recover_mfh(typed, whg, size_hist, mfh_candidates, occ,
+                                     slots if capacity == occ else None)
+            if revised is not None and grp[commune_col].ne(fps["commune_id"].iat[0]).any():
+                n_mfh_other_municipality += 1
+            elif revised is not None:
+                if planning_points is not None:
+                    prior, _ = matcher(cell_hh, slots, rng)
+                    pairs = [(bid, str(cell_id)) for bid in prior.building_id]
+                    points = _batch_home_points_for_cells(pairs, geom_by_bid, buildings.crs) if _has_footprint else {}
+                    for hid, pair in zip(prior.household_id, pairs):
+                        planning_points[hid] = points.get(pair, geom_by_bid[pair[0]])
+                if capacity == occ:
+                    typed, apportionment, slots = revised
+                else:
+                    typed = revised[0]
+                    apportionment, slots = bt.recovered_slots(typed, whg, capacity, size_hist, slots)
+                n_recovered_mfh += 1
+                recovered_mfh_weight += whg["mfh"]
+        dwelling_weight += sum(whg.values())
         if s is not None and apportionment.reapportioned:
             n_reapportioned += len(grp)
-        slots = slots_builder(typed, whg, max(occ, n_seats), size_hist, rng,
-                              apportionment=apportionment)
+            present = set(typed["btype"])
+            reapportioned_weight += sum(w for kind, w in whg.items() if kind not in present)
         if sampling_rate < 1.0:
             n_before = len(slots)
             slots = _thin_slots_by_type(
@@ -1041,8 +1102,6 @@ def assign_homes_typed(
                 n_thin_before += n_before
                 n_thin_after += len(slots)
                 n_cells_thinned += 1
-        cell_hh = grp[[household_id_col, "btype", "household_size"]].rename(
-            columns={household_id_col: "household_id"})
         amap, rep = matcher(cell_hh, slots, rng)
         n_match += rep.n_type_match
         n_over += rep.n_overcapacity
@@ -1103,7 +1162,19 @@ def assign_homes_typed(
         whg_counts_zero_rate=(n_whg_zero / n if n else 0.0),
         n_slot_reapportioned_hh=n_reapportioned,
         slot_reapportioned_rate=(n_reapportioned / n if n else 0.0),
+        dwelling_weight=dwelling_weight,
+        reapportioned_weight=reapportioned_weight,
+        n_recovered_mfh=n_recovered_mfh,
+        recovered_mfh_weight=recovered_mfh_weight,
+        n_mfh_other_municipality=n_mfh_other_municipality,
     )
+    weight_rate = reapportioned_weight / dwelling_weight if dwelling_weight else 0.
+    (logger.warning if weight_rate > FALLBACK_WARN_RATE else logger.info)(
+        "[home_typed] census dwelling weight in cells with buildings: %.1f supported, "
+        "%.1f of %.1f redistributed (%.2f%%), %d recovered MFH (%.1f dwellings), "
+        "%d not recovered beside households of another municipality",
+        dwelling_weight - reapportioned_weight, reapportioned_weight, dwelling_weight,
+        weight_rate * 100, n_recovered_mfh, recovered_mfh_weight, n_mfh_other_municipality)
     fallback_rates = (report.signal_missing_rate, report.geb_counts_zero_rate,
                       report.whg_counts_zero_rate, report.slot_reapportioned_rate)
     high_fallback = any(r > FALLBACK_WARN_RATE for r in fallback_rates)
@@ -1146,7 +1217,7 @@ def assign_homes_typed(
 
 
 #: Helper modules whose sources feed this stage's cache token (see :func:`validate`).
-_HELPER_MODULES = (bt, cbs, hm, _cells, _prepared_cells)
+_HELPER_MODULES = (bt, cbs, hm, _cells, _prepared_cells, home_residuals)
 
 
 def validate(context):
@@ -1162,6 +1233,30 @@ def validate(context):
         _HELPER_MODULES, (), stage_label=__name__ + ".validate()")
 
 
+def mfh_candidates(context, buildings):
+    """Use the same residential evidence for home and visit slots."""
+    if not context.config(KEY_RECOVER_MFH):
+        return None
+    if "OI" not in buildings or "height_m" not in buildings:
+        logger.warning("[home_typed] No OI or height column, cannot recover MFH")
+        return set()
+    return bt.residential_candidates(buildings, context.stage("braunschweig.data.alkis"),
+                                      context.stage("braunschweig.data.building_potentials"))
+
+
+def _residual_skip_reasons(enabled, mode, sampling_rate, move_persons):
+    """Why the residual correction (ADR-0278) does not run, one text per reason; empty when it runs."""
+    if not enabled:
+        return [f"{KEY_HOME_RESIDUALS} is false"]
+    conditions = [
+        (mode == "typed", f"{KEY_HOME_MATCHING} is {mode!r}, not 'typed'"),
+        (sampling_rate == 1.0, f"sampling_rate is {sampling_rate:g}, but only the full population "
+                               "is comparable to the census person counts"),
+        (move_persons, f"{KEY_MOVE_PERSONS} is false"),
+    ]
+    return [reason for met, reason in conditions if not met]
+
+
 def configure(context):
     context.stage("braunschweig.data.buildings")
     context.stage("synthesis.population.sampled")
@@ -1170,10 +1265,24 @@ def configure(context):
     # home slots (see assign_homes_typed).
     # Sampled runs read the population BEFORE sampling for each cell's full household-type
     # mix (slot thinning). A 100 % run does not need it, so it adds no dependency there.
-    if float(context.config("sampling_rate")) < 1.0:
+    sampling_rate = float(context.config("sampling_rate"))
+    if sampling_rate < 1.0:
         context.stage("data.census.filtered")
     # Home-matching mode: "typed" (default, ALKIS type-aware) or "legacy".
-    context.config(KEY_HOME_MATCHING, _DEFAULT_HOME_MATCHING)
+    mode = context.config(KEY_HOME_MATCHING, _DEFAULT_HOME_MATCHING)
+    residuals = context.config(KEY_HOME_RESIDUALS, True)
+    context.config(KEY_ALLOW_1KM_OVERSHOOT, True)
+    context.config(KEY_LONG_MOVE_M, 10000.)
+    context.config(KEY_CELL_ONLY_WARN_SHARE, 0.7)
+    move_persons = context.config(KEY_MOVE_PERSONS, False)
+    context.config(KEY_RESIDUAL_THRESHOLD, 20.0)
+    recover = context.config(KEY_RECOVER_MFH, True)
+    correct = not _residual_skip_reasons(residuals, mode, sampling_rate, move_persons)
+    if correct or (mode == "typed" and recover):
+        context.stage("braunschweig.data.alkis")
+        context.stage("braunschweig.data.building_potentials")
+    if correct:
+        context.stage("eqasim_common.data.spatial.iris")
     # Batch deterministic typed-home coordinate transforms; OFF retains the scalar
     # transformation path for rollback and equivalence checks.
     context.config(KEY_HOME_BATCH_COORDINATES, _DEFAULT_HOME_BATCH_COORDINATES)
@@ -1198,6 +1307,11 @@ def execute(context):
     # NOT accept a default argument -- only the PrepareContext does), so read by key only.
     mode = context.config(KEY_HOME_MATCHING)
     batch_coordinates = bool(context.config(KEY_HOME_BATCH_COORDINATES))
+    sampling_rate = float(context.config("sampling_rate"))
+    skip_reasons = _residual_skip_reasons(
+        context.config(KEY_HOME_RESIDUALS), mode, sampling_rate, context.config(KEY_MOVE_PERSONS))
+    for reason in skip_reasons:
+        logger.info("[home_residuals] Correction skipped: %s", reason)
     if mode == "legacy":
         households = (
             df_sampled[["household_id", "ZENSUS100m", "commune_id"]]
@@ -1228,7 +1342,6 @@ def execute(context):
         load_home_signal_cells(cells_path, households["ZENSUS100m"])
         if batch_coordinates else load_prepared_cells(cells_path)
     )
-    sampling_rate = float(context.config("sampling_rate"))
     full_by_cell_type = None
     if sampling_rate < 1.0:
         # The population before sampling gives each cell's full household-type mix.
@@ -1242,10 +1355,34 @@ def execute(context):
             )
         keep = needed + (["weight"] if "weight" in df_full.columns else [])
         full_by_cell_type = full_households_per_cell_type(df_full[keep])
-    result, _ = assign_homes_typed(
+    candidates = mfh_candidates(context, buildings)
+    correct = not skip_reasons
+    planning_points = {} if correct and candidates else None
+    result, report = assign_homes_typed(
         households, buildings, cells, random_seed=context.config("random_seed"),
         batch_coordinates=batch_coordinates,
         sampling_rate=sampling_rate,
         full_households_by_cell_type=full_by_cell_type,
+        mfh_candidates=candidates,
+        planning_points=planning_points,
     )
+    residual_report = {} if correct else {"skipped": skip_reasons}
+    # Only the full population is comparable to the census person counts.
+    # Keep the solver's control cells intact. Correct the final home points only.
+    if correct:
+        zones = context.stage("eqasim_common.data.spatial.iris")
+        grid = home_residuals.read_grid(cells_path, zones["commune_id"].unique())
+        result = home_residuals.relocate(
+            result, df_sampled, buildings, grid, zones=zones,
+            planning_points=planning_points,
+            alkis=context.stage("braunschweig.data.alkis"),
+            classified=context.stage("braunschweig.data.building_potentials"),
+            allow_1km_overshoot=context.config(KEY_ALLOW_1KM_OVERSHOOT),
+            random_seed=context.config("random_seed"),
+            report=residual_report, long_move_m=float(context.config(KEY_LONG_MOVE_M)),
+            cell_only_warn_share=float(context.config(KEY_CELL_ONLY_WARN_SHARE)),
+            threshold=context.config(KEY_RESIDUAL_THRESHOLD))
+    # Top level: the first assignment. "residuals": the moves after it, or why there are none.
+    (Path(context.path()) / "home_cell_report.json").write_text(
+        json.dumps({**asdict(report), "residuals": residual_report}, indent=2, sort_keys=True), encoding="utf-8")
     return result[["household_id", "commune_id", "home_location_id", "geometry"]]

@@ -437,6 +437,21 @@ config:
   # not met (ADR-0204).
   braunschweig.population.popsim.move_persons_of_household_less_cells: true
   braunschweig.population.popsim.household_less_cell_max_persons: 20.0
+  # Recover one missing apartment block only with supporting dwelling counts,
+  # residential use and enough LoD2 floor area. Applies to home and visit slots.
+  braunschweig.home_recover_mfh: true
+  # At full sampling, correct residual cells at actual home points within the
+  # same municipality only when the 100 m fit improves and 1 km fit holds (ADR-0278).
+  braunschweig.home_residuals: true
+  # A final pass may cross a 1 km target while keeping each square at least
+  # as close to its target as before any moves. False keeps the first two passes.
+  braunschweig.home_residuals_allow_1km_overshoot: true
+  # Reporting bounds of these moves for the log and home_cell_report.json. They limit no move (ADR-0278).
+  # ASSUMPTION: a household that moves farther than this (metres) is counted as a long move.
+  braunschweig.home_residuals_long_move_m: 10000.0
+  # ASSUMPTION: warn when more than this share (0..1) of the moved persons has only an estimated point in the
+  # cell. A little above the replay share in docs/runs/home-residuals-2026-12-21.yml, so only an increase warns.
+  braunschweig.home_residuals_cell_only_warn_share: 0.7
   # "zensus_family5" = the four 100 m census family types; "none"; "minor_child_1km" = two 1 km controls of households
   # with a minor (why: ADR-0204).
   braunschweig.population.popsim.family_controls: "minor_child_1km"
@@ -1619,6 +1634,8 @@ config:
   # Set false to keep the full SUMO network. Shared streets retain all modes.
   sumo_drop_bike_only_links: true
   sumo_binary: netconvert  # Executable on PATH or explicit path.
+  # Oldest accepted netconvert, checked before the first stage runs. 1.24.0 crashes on the full cordon OSM.
+  sumo_minimum_version: "1.25.0"
   sumo_type_files: null  # List the base and urban override SUMO typemap XML files in this order.
   sumo_matsim_classpath: null  # JAR list or platform-separated classpath. Include the Berlin model for berlin.
   # Cap of the car free speed of the road network built by matsim.scenario.supply.osm, in km/h: road links

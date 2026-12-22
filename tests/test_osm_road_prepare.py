@@ -360,6 +360,7 @@ def test_native_scenario_after_cut_freight_and_export(tmp_path, builder):
         options.update(
             road_network_builder=builder, sumo_network_params="berlin", sumo_hbs_capacity=True,
             sumo_binary=os.environ.get("SUMO_BINARY", "netconvert"),
+            sumo_minimum_version="1.24.0",  # enough for this small extract
             sumo_type_files=[str(types / name) for name in ("osmNetconvert.typ.xml", "osmNetconvertUrbanDe.typ.xml")],
             sumo_matsim_classpath=os.environ["SUMO_MATSIM_CLASSPATH"],
         )

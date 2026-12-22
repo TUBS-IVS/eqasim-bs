@@ -17,6 +17,14 @@
    "braunschweig.data.locations"
   ],
   [
+   "braunschweig.data.alkis",
+   "braunschweig.synthesis.locations.dwelling_slots"
+  ],
+  [
+   "braunschweig.data.alkis",
+   "synthesis.population.spatial.home.locations"
+  ],
+  [
    "braunschweig.data.bbsr.regiostar",
    "braunschweig.synthesis.locations.education_gravity"
   ],
@@ -58,11 +66,19 @@
   ],
   [
    "braunschweig.data.building_potentials",
+   "braunschweig.synthesis.locations.dwelling_slots"
+  ],
+  [
+   "braunschweig.data.building_potentials",
    "braunschweig.synthesis.locations.secondary_candidates"
   ],
   [
    "braunschweig.data.building_potentials",
    "braunschweig.synthesis.shift_days.workplace_places_stage"
+  ],
+  [
+   "braunschweig.data.building_potentials",
+   "synthesis.population.spatial.home.locations"
   ],
   [
    "braunschweig.data.buildings",
@@ -683,6 +699,10 @@
   [
    "data.spatial.iris",
    "matsim.scenario.supply.osm"
+  ],
+  [
+   "data.spatial.iris",
+   "synthesis.population.spatial.home.locations"
   ],
   [
    "data.spatial.iris",

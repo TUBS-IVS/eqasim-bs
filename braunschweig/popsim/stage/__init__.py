@@ -411,6 +411,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     _KREIS_CONTROL_DEFAULT,
     _KREIS_CONTROL_TOGGLE_KEY,
 )
+from . import balancing_convergence
 from . import fast_path_rate
 from . import solver_path_gate
 from . import controls_builder
@@ -472,6 +473,7 @@ logger = logging.getLogger(__name__)
 _HELPER_MODULES = (
     school_age,
     # this package's submodules
+    balancing_convergence,
     batch_cache,
     cell_attributes,
     config_keys,
@@ -4640,6 +4642,10 @@ def execute(context) -> pd.DataFrame:
     # calls the fork's fast kernels answered (no silent fallback to the original kernels).
     context.set_info("popsim_fast_path_totals", fast_path_rate.check_fast_path(
         work_dir, settings_overrides[folders.FAST_PATHS_SETTING]))
+    # Also before the gate: PopulationSim itself reports a balancing that did not converge only at
+    # DEBUG in the batch log.
+    context.set_info(
+        "popsim_sub_balancing_convergence", balancing_convergence.check_convergence(work_dir))
     solver_paths, solver_path_totals = solver_path_gate.check_solver_paths(
         work_dir, context.config(KEY_SOLVER_FALLBACK_ERROR_RATE),
         expected_rounding=settings_overrides[folders.INTEGERIZER_ROUNDING_SETTING],

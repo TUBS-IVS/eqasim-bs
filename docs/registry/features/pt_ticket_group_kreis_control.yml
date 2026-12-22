@@ -12,11 +12,11 @@ description: 'Per-Kreis PopulationSim control on a collapse of the PT ticket typ
   pt_ticket_group4 INSTEAD OF pt_ticket_group -- never both, since they control the same marginal
   at different resolutions and would double-constrain it -- and on while the base
   pt_ticket_kreis_control is off raises a ValueError naming both keys (no silent half-state).
-  Three groups and not the nine MiD P24.1 categories because BraunschweigPtCostModel
-  .calculateCost_MU zeroes the fare for every flatrate holder: the four flatrate types are
-  simulation-equivalent and the non-flatrate split has no simulation effect, so 9 x 8 Kreise would
-  spend 72 control columns on mostly simulation-neutral structure against 24 (three groups) or 32
-  (four groups) here. The fourth group is therefore a REFERENCE-FIDELITY fix, not a results lever:
+  Three groups and not the nine MiD P24.1 categories: 9 x 8 Kreise would spend 72 control columns
+  against 24 (three groups) or 32 (four groups) here, and the non-flatrate split has no simulation
+  effect. The fourth group is therefore a REFERENCE-FIDELITY fix, not a results lever (the split
+  inside other_flatrate has an effect since the VRB zone fare model, ADR-0133 item 5; it is not
+  controlled and is compared with the SrV in the run i308-ticket-groups-vs-srv-2026-12-22):
   the 2026-08-20 100% run realised a spatial INVERSION inside the uncontrolled not_flatrate group
   (03101 never-PT 30.17% against a 14.00% MiD reading, +16.17pp, while Goslar under-realised),
   which is the within-group-freedom defect class of #320/#240. The group is derived from the
@@ -70,8 +70,9 @@ evidence:
       (tests/test_kreis_control_stage_wiring.py, off-path assertion), but the population is not
       byte-identical to the pre-#329 state either, because the same release renamed the nine ticket
       categories to English (the population XML attribute ptSubscriptionType now carries English
-      values). That rename is simulation-neutral: a repo-wide grep of the eqasim-java-bs fork found
-      ZERO Java readers of the string, the only Java channel being the hasPtSubscription boolean
+      values). That rename was simulation-neutral: at the time a repo-wide grep of the eqasim-java-bs
+      fork found ZERO Java readers of the string (the VRB zone fare model, ADR-0133, reads it
+      since), the only Java channel being the hasPtSubscription boolean
       (BraunschweigPredictorUtils.hasSubscription -> BraunschweigPtCostModel.calculateCost_MU).
   fallback_rate:
     instrumented: true
@@ -118,8 +119,10 @@ validation:
   - smoke-control-fit-03101-v2-2026-08-19
   - smoke-pt-never-group-03101-off-2026-08-21
   - smoke-pt-never-group-03101-on-2026-08-21
+  - i308-ticket-groups-vs-srv-2026-12-22
   metric: null
-  note: 'Two one-Kreis smokes (03101), both control FIT against the control''s own steering target
+  note: 'The i308 run compares the uncontrolled season-ticket split of the 2026-11-20 population with
+    the SrV. The others are two one-Kreis smokes (03101), both control FIT against the control''s own steering target
     and therefore never independent validation. #321 (2026-08-19): balancer converged (8/8 batches,
     integerizer 96.6% OPTIMAL), realised three-group shares within 0.26pp of the blended target in
     the v2 re-run, flatrate total 25.57% vs 30.18% in the #307 baseline, ADR-0087 invariant 0
@@ -170,6 +173,6 @@ notes: 'Two records of history, both current: ADR-0089 established the three-gro
   in four of eight Kreise (largest -0.42pp), by two independent mechanisms (a blend-rule flip where
   the never/occasional split exposes a >5pp MiD-vs-SrV disagreement the three-group collapse hid,
   and the no_answer renormalization changing the denominator where P24.1 keine_angabe is non-zero).
-  The mechanism claim is unaffected: no Java reader consumes the ticket-type string, the only Java
-  channel is the has_pt_subscription boolean. Per-Kreis delta table and both mechanisms: ADR-0099,
+  The flag still re-partitions only categories without a fare entitlement (ADR-0099, amendment).
+  Per-Kreis delta table and both mechanisms: ADR-0099,
   Consequences (one fact, one file -- not duplicated here).'

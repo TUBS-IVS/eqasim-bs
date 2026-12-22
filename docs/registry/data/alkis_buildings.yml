@@ -28,6 +28,8 @@ licensing:
   license: dl-de/zero-2-0
   restricted: false
   redistribution: allowed
-limitations: null
+limitations: >-
+  Parquet builds without the OI column cannot be joined with the LoD2 heights. The input check
+  (entry C1) refuses them; rebuild with the script above.
 notes: Preprocess once with scripts/preprocess_alkis_landuse.py; stages read only the compact
   parquet.

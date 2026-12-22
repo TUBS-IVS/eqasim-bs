@@ -146,7 +146,13 @@ by node alone. Check the remaining component after the cut before comparing rout
 
 ## Prepare the optional tools
 
-Use the project Python environment, JDK 25 and `netconvert` (tested with SUMO 1.24.0).
+Use the project Python environment, JDK 25 and `netconvert` from SUMO 1.25.0. Version 1.24.0
+converts small extracts but crashed with a segmentation fault on the full cordon OSM, on
+15 December and in the [full run of 19 December 2026](../../runs/prod100-sumo-20261219.yml).
+Version 1.25.0 converted the same file (SHA-256 in the
+[full-network manifest](../../runs/sumo-full-network-2026-12-16.yml)). `sumo_minimum_version`
+(default `"1.25.0"`) refuses an older `netconvert` before the first stage runs. Lower it only
+for small extracts. Newer versions are accepted but were not tested on the full network.
 Use the base and urban German typemaps from the same SUMO installation. Provide actual
 JAR paths in loading order. The tested MATSim set is application, SUMO and core from
 2026.0-2026w12, followed by the shaded Braunschweig 2.3.1 JAR for dependencies. Use
