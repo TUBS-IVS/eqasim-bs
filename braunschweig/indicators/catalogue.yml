@@ -330,9 +330,9 @@ indicators:
   rationale: Standard key figure of German travel surveys; comparable with MiD and SrV only after aligning day type (one working day here), trips truncated at the model border and the survey's trip definition.
   model:
     status: computed
-    method: Count of the output_trips rows of a resident with at least one real activity at an end. A plan that crosses the area border is cut there; its rows between two crossings (activity outside at both ends) are pieces of trips already counted at their real end (ADR-0221).
+    method: Count of the output_trips rows of a resident with at least one real activity at an end. A plan that crosses the area border is cut there; its rows between two crossings (activity outside at both ends) are pieces of a trip counted at its real end, or of a trip between two places beyond the border that passes through the area (ADR-0221).
     inputs: [output_trips, output_persons]
-  limitations: Trips are those of the synthetic plans after the simulation; trip definition follows the travel survey the plans come from. Trips made wholly beyond the area border are not in the simulation output and so not counted.
+  limitations: Trips are those of the synthetic plans after the simulation; trip definition follows the travel survey the plans come from. A trip made wholly beyond the area border is not counted; a trip between two places inside that leaves and re-enters the area counts twice (ADR-0221 gives the size on prod100_cold_20261205).
 
 - id: MB02
   group: travel_behaviour
@@ -367,7 +367,7 @@ indicators:
     status: computed
     method: MATSim main_mode of each trip of the residents.
     inputs: [output_trips]
-  limitations: A trip across the area border counts with the mode of its part in the area. The few trips of mode outside (a real activity beyond the border, mode unknown) are a category of their own.
+  limitations: A trip across the area border counts with the mode of its part in the area. The few trips of mode outside (from the border to an activity in the area over links that lie outside it) are a category of their own.
 
 - id: MB04
   group: travel_behaviour
@@ -455,7 +455,7 @@ indicators:
     status: computed
     method: Trips with start activity home and end activity work or education; mean of their travel times.
     inputs: [output_trips]
-  limitations: Only direct home-to-work trips; chained commutes (home, escort, work) and commutes to a place beyond the area border are not counted.
+  limitations: Only direct home-to-work trips; chained commutes (home, escort, work) and commutes that cross the area border are not counted, whether the place of work lies beyond it or the way only leads across it.
 
 - id: MB09
   group: travel_behaviour
@@ -921,7 +921,7 @@ indicators:
     status: computed
     method: Sum of the residents' trips by main mode mapped to the EU classes (indicators_eu_su1_mode_classes), scaled by 1/sample size; residents counted at their home zone.
     inputs: [output_trips, output_persons]
-  assumptions: [car_passenger counts as individual motorised; trips counted as in MB01, one across the area border with the mode of its part in the area; the few trips with main mode outside (a real activity beyond the border, mode unknown) are a separate class unknown_leaves_model, not other; residents' trips, not all trips in the area (in-commuters are cordon agents with truncated plans, through traffic is fragments).]
+  assumptions: [car_passenger counts as individual motorised; trips counted as in MB01, one across the area border with the mode of its part in the area; the few trips with main mode outside (from the border to an activity in the area over links that lie outside it) are a separate class unknown_leaves_model, not other; residents' trips, not all trips in the area (in-commuters are cordon agents with truncated plans, through traffic is fragments).]
   limitations: One average working day; the regulation does not fix the day type.
 
 - id: CI13
@@ -1310,10 +1310,10 @@ settings:
     reason: ASSUMPTION - on the 1 km grid only the whole population is reported; person groups per cell would fall below indicators_min_persons_per_cell almost everywhere.
   indicators_max_unassigned_share:
     default: 0.01
-    reason: ASSUMPTION - resident homes in no municipality polygon are counted as unassigned; above this share the stage raises, because it means a wrong polygon set or CRS (ADR-0221 D5).
+    reason: ASSUMPTION - resident homes in no municipality polygon are counted as unassigned; above this share the stage raises, because it means a wrong polygon set or CRS (ADR-0221 D5). The same bound holds for persons without a subpopulation who have no home activity - more of them mean in-commuters without their subpopulation (ADR-0182).
   indicators_eu_su1_mode_classes:
     default: {walk: walking, bicycle: cycling, car: individual_motorised, car_passenger: individual_motorised, pt: public_transport, outside: unknown_leaves_model, truck: other, other: other}
-    reason: Model modes to the classes of EU indicator SU.1 (Implementing Regulation 2026/1554); trips of mode outside have an unknown mode and form their own class (MB16).
+    reason: Model modes to the classes of EU indicator SU.1 (Implementing Regulation 2026/1554); trips of mode outside (cut plans, see MB03) have no known mode and form their own class (MB16).
   indicators_eu_ac1_peak_windows_seconds:
     default: [[25200, 28800], [57600, 61200]]
     reason: ASSUMPTION - peak windows 07-08 and 16-17 h for EU indicator AC.1; the Member State fixes them (ADR-0221 D11).

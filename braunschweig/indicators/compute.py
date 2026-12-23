@@ -448,6 +448,19 @@ def _settlement_type_counts(label: str, zones: pd.DataFrame) -> dict:
     return counts
 
 
+def check_residents_have_homes(counts: dict, limit: float) -> None:
+    """Raises when more than ``limit`` of the residents have no home in the archive.
+
+    A resident keeps the home activity when eqasim cuts the plan at the area border; the home of most
+    in-commuters lies beyond it and becomes an ``outside`` activity (77 % of them on prod100_cold_20261205, 4.5 % of all
+    residents and in-commuters). Persons without a subpopulation and without a home are thus in-commuters of an archive that did not label them (before ADR-0182), and would count as residents."""
+    without, residents = counts["residents_without_home"], counts["residents"]
+    if without > limit * residents:
+        raise ValueError(f"{without} of {residents} persons without a subpopulation have no home activity (bound "
+                         f"indicators_max_unassigned_share={limit}); the archive probably holds in-commuters without the "
+                         "subpopulation 'incommuter' (runs before ADR-0182), so its residents cannot be told apart")
+
+
 def _check_unassigned(label: str, zones: pd.DataFrame, limit: float, counts: dict) -> None:
     unassigned = int((zones["gemeinde"] == _zones.UNASSIGNED).sum())
     share = unassigned / len(zones) if len(zones) else 0.0
@@ -524,6 +537,7 @@ def execute(context):
     if counts["residents_without_home"]:
         logger.warning("%s %d residents have no home and are left out of every per-resident indicator",
                        _LOG_TAG, counts["residents_without_home"])
+    check_residents_have_homes(counts, settings["max_unassigned_share"])
     residents = residents[residents["person"].isin(set(home["person"]))].reset_index(drop=True)
     home = home.set_index("person").loc[residents["person"]].reset_index()
     home_zones = assign(home["home_x"].to_numpy(), home["home_y"].to_numpy())
@@ -537,11 +551,14 @@ def execute(context):
     cut_counts = _behaviour.cut_trip_counts(trips, legs, set(residents["person"].astype(str)))
     counts["residents_with_trip_across_border"] = int(_groups.cross_border_mask(residents).sum())
     counts.update(cut_counts)
-    logger.info("%s trips cut at the area border (%d residents): %d of %d rows count as trips; left out as pieces of a "
-                "counted trip: %d between two crossings and %d connectors of mode outside", _LOG_TAG,
+    logger.info("%s trips cut at the area border (%d residents): %d of %d rows count as trips (%d of them of mode "
+                "outside); not counted: %d pieces between two crossings (their km and time are kept) and %d connectors "
+                "of mode outside; %.0f km and %.0f h of connector legs left out of distances and times", _LOG_TAG,
                 counts["residents_with_trip_across_border"], cut_counts["resident_trips_counted"],
-                cut_counts["resident_trip_rows"], cut_counts["resident_trip_pieces_between_crossings"],
-                cut_counts["resident_outside_connectors_not_counted"])
+                cut_counts["resident_trip_rows"], cut_counts["resident_trips_of_mode_outside_counted"],
+                cut_counts["resident_trip_pieces_between_crossings"],
+                cut_counts["resident_outside_connectors_not_counted"], cut_counts["resident_outside_legs_km_left_out"],
+                cut_counts["resident_outside_legs_hours_left_out"])
     metrics = _behaviour.person_metrics(residents, trips, legs, settings["modes"])
     schedule = _tables.read_transit_schedule(archive)
     facilities = _tables.read_facilities(archive)
@@ -572,7 +589,8 @@ def execute(context):
     execution = _traffic.reconcile_c1_events(archive, fleet=fleet, allow_legacy=True)
     if execution is None:
         fleet_metrics = _traffic.fleet_person_metrics(
-            metrics["person"], metrics.get("trips_car", pd.Series(0, index=metrics.index)), fleet,
+            metrics["person"], metrics["person"].map(legs.loc[legs["mode"] == "car", "person"].value_counts()).fillna(0),
+            fleet,
             settings["low_emission_technologies"])
     else:
         expected = legs.loc[legs["mode"] == "car", "person"].value_counts()

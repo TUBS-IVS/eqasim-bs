@@ -8,13 +8,15 @@ Notes that bound the meaning of the values:
 * A plan that crosses the area border is cut there (eqasim PopulationCutter): each crossing becomes
   an ``outside`` activity, and the time beyond the border a connector of mode ``outside``. One trip
   can so fill several rows of ``output_trips``. A row COUNTS as a trip when at least one of its ends
-  is a real activity (:func:`counted_trips`); a row between two ``outside`` activities is a piece of
-  a trip already counted at its real end. Without a crossing every row counts.
+  is a real activity (:func:`counted_trips`). A row between two ``outside`` activities does not: it is a
+  piece of a trip counted at its real end, or of a trip between two places beyond the border that
+  passes through the area. A trip between two places inside that leaves and re-enters the area has two
+  real ends in two rows and counts twice. Without a crossing every row counts.
 * Distances and times add up every piece travelled in the modelled area, counted as a trip or not.
   The connector is no travel (a straight line between two crossing points) and enters neither, so
   per-capita distances and times of residents who leave the area are lower bounds.
-* A trip's mode is MATSim's ``main_mode``. The few counted trips of mode ``outside`` (a real activity
-  beyond the border) stay a category of their own in every modal split (never re-labelled).
+* A trip's mode is MATSim's ``main_mode``. The few counted trips of mode ``outside`` (from the border to an
+  activity in the area over links that lie outside it) stay a category of their own in every modal split (never re-labelled).
 * Person-km by mode use the LEG mode, so the walks to and from a stop or a parked car count as
   walking. The trip modal split by person-km would hide them.
 * ``car_occupancy_proxy`` = (car + car_passenger person-km) / car person-km of the drivers among
@@ -56,6 +58,7 @@ def cut_trip_counts(trips: pd.DataFrame, legs: pd.DataFrame, resident_ids: set) 
         "resident_trips_of_mode_outside_counted": int((counted & connector).sum()),
         "resident_outside_legs_without_distance": int(connector_legs.sum()),
         "resident_outside_legs_km_left_out": float(own_legs.loc[connector_legs, "distance"].sum() / 1000.0),
+        "resident_outside_legs_hours_left_out": float(own_legs.loc[connector_legs, "trav_time_s"].sum() / 3600.0),
     }
 
 
@@ -89,8 +92,8 @@ def person_metrics(residents: pd.DataFrame, trips: pd.DataFrame, legs: pd.DataFr
     non_motorised = own_trips[own_trips["main_mode"].isin(NON_MOTORISED_MAIN_MODES)].groupby("person").size()
     frame["trips_non_motorised"] = frame["person"].map(non_motorised).fillna(0)
 
-    commute = own_trips[(own_trips["start_activity_type"] == "home")
-                        & own_trips["end_activity_type"].isin(COMMUTE_PURPOSES)].groupby("person")
+    commute = travelled[(travelled["start_activity_type"] == "home")
+                        & travelled["end_activity_type"].isin(COMMUTE_PURPOSES)].groupby("person")
     frame["commute_trips"] = frame["person"].map(commute.size()).fillna(0)
     frame["commute_time_min"] = frame["person"].map(commute["trav_time_s"].sum() / 60.0).fillna(0)
 

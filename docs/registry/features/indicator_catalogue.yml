@@ -117,6 +117,7 @@ validation:
   - indicators-prod100-20260925-2026-12-04
   - indicators-prod100-cold-20261205-2026-12-10
   - indicators-mb18-prod100-cold-20261205-2026-12-18
+  - indicators-residents-prod100-cold-20261205-2026-12-23
   - indicators-us07-network-prod100-cold-20261205-2026-12-18
   - indicators-ts06-ts04-prod100-cold-20261205-2026-12-18
   metric: null

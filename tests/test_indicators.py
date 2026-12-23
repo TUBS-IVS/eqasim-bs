@@ -316,6 +316,17 @@ def test_a_resident_with_a_trip_across_the_border_counts_with_the_two_trips_made
     assert (counts["resident_trip_rows"], counts["resident_trips_counted"]) == (8, 6)
     assert (counts["resident_trip_pieces_between_crossings"], counts["resident_outside_connectors_not_counted"]) == (1, 1)
     assert counts["resident_outside_legs_km_left_out"] == pytest.approx(8.0)
+    assert counts["resident_outside_legs_hours_left_out"] == pytest.approx(7 / 3600)
+
+
+def test_an_archive_with_unlabelled_in_commuters_is_refused(tmp_path):
+    """Before ADR-0182 in-commuters carried no subpopulation; the cut leaves them no home activity. Counted as
+    residents they would lower every per-resident value."""
+    archive = indicators_archive.write_archive(tmp_path / "output")
+    with gzip.open(archive / "output_persons.csv.gz", "at", encoding="utf-8") as handle:
+        handle.write("p6;30;m;True;all;false;never_pt;h5;2000;true;;outside;602000;5790500\n")
+    with pytest.raises(ValueError, match="without a subpopulation have no home activity"):
+        _run_compute(tmp_path)
 
 
 def test_c1_counts_members_who_travel_outside_and_requires_their_inventory(tmp_path):

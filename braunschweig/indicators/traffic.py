@@ -93,13 +93,14 @@ def realized_fleet_person_metrics(person_ids: pd.Series, execution: CarExecution
     return flags.astype(int).rename_axis("person").reset_index()
 
 
-def fleet_person_metrics(person_ids: pd.Series, car_trips: pd.Series, fleet: pd.DataFrame,
+def fleet_person_metrics(person_ids: pd.Series, car_legs: pd.Series, fleet: pd.DataFrame,
                          low_emission_technologies: list) -> pd.DataFrame:
+    """Driver shares of an archive without C1 events: a driver is a person with at least one car leg."""
     cars = fleet[fleet["vehicle_id"].str.contains(":car:", regex=False)].copy()
     cars["person"] = cars["vehicle_id"].str.split(":car:", n=1, regex=False).str[0]
     cars = cars.drop_duplicates("person").set_index("person")
     frame = pd.DataFrame({"person": person_ids.to_numpy()})
-    drives = (car_trips.to_numpy() > 0).astype(int)
+    drives = (car_legs.to_numpy() > 0).astype(int)
     technology = frame["person"].map(cars["hbefa_technology"])
     has_fleet_vehicle = technology.notna().to_numpy()
     frame["car_drivers"] = drives

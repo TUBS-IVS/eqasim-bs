@@ -406,13 +406,17 @@ only: no simulation stage changes. Numbers: measured on prod100_cold_20261205 (1
   `outside` activity, so 86,117 of 1,129,483 residents (7.6 %; 67 % of them employed, all residents 47 %) were missing
   from every per-resident figure (US01, US03, US05, US07 to US10, US12, MB01 to MB18, CI11 to CI13, CI03, CI05).
   In-commuters, student in-commuters and freight all carry a subpopulation. An archive whose
-  in-commuters carried no subpopulation would not pass silently: their homes lie in no municipality, and the stage raises
-  above 1 % of such homes (`indicators_max_unassigned_share`).
+  in-commuters carry no subpopulation (runs before ADR-0182, e.g. prod100_20261031) is refused: the cut turns the home
+  beyond the border of most of them into an `outside` activity (on prod100_cold_20261205 77 % of the in-commuters have
+  no home left, 4.5 % of residents and in-commuters together), and the stage raises when more than 1 % of the persons without a
+  subpopulation have no home activity (`compute.check_residents_have_homes`, bound `indicators_max_unassigned_share`).
+  The former condition left such in-commuters out, together with the residents who cross the border.
   Reverse: restore the second condition of `resident_mask`.
 - **A row of `output_trips` counts as a trip when at least one end is a real activity.** The cut turns one trip into
   several rows. Compared with the uncut trips of the synthesis (3.53 per affected resident): all rows give 6.01, all
-  rows without the mode `outside` 4.46, this rule 3.39 (equal for 85.5 % of the affected residents, too many for 2.1 %,
-  too few for 12.4 %: trips made wholly beyond the border are not in the simulation output). For residents without a
+  rows without the mode `outside` 4.46, this rule 3.39 (equal for 85.5 % of the affected residents, too many for 2.1 %: a trip
+  inside that leaves and re-enters the area counts twice,
+  too few for 12.4 %; ASSUMPTION for the latter: trips made wholly beyond the border, which the cut removes). For residents without a
   crossing every rule gives the uncut number. Over all residents 3.021 against 3.032. Reverse: `behaviour.counted_trips`.
 - **Distances and times add up every piece in the area, and the connector has none.** Rows between two crossings add their
   distance and time to the figure of their mode without counting as a trip. The connector of mode `outside` is a
@@ -420,7 +424,9 @@ only: no simulation stage changes. Numbers: measured on prod100_cold_20261205 (1
   mode `outside`. Per-resident distances and times are therefore lower bounds for these residents. Reverse: drop the
   `OUTSIDE_MODE` filters in `behaviour.person_metrics`.
 - **Every exclusion is counted** in the stage report: residents with a trip across the border, trip rows, counted trips,
-  pieces between crossings, connectors, counted trips of mode `outside`, connector legs and their km.
+  pieces between crossings, connectors, counted trips of mode `outside`, connector legs with their km and hours.
+- **A car driver (CI11, CI12) is a resident with a car leg**, as in the C1 path; before, one with a trip of main mode car.
+  Reverse: `trips_car` in `compute`.
 - **The results page refuses a stage with another resident definition** (`atlas.pro.residents_ledger`) and names the
   remaining limit instead of the defect (ADR-0273 D11).
 - **Effect on outputs.** Every per-resident value changes (run manifest

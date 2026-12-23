@@ -661,7 +661,7 @@
     var rsBars = el('div', { class: 'bars' });
     paper.appendChild(rsBars);
     paper.appendChild(el('div', { class: 'caption', text: t('car.caption') }));
-    append(paper, crossBorderNote());
+    if (page.ends_at_border.indexOf(key()) >= 0) { append(paper, crossBorderNote()); }
     var map = newMap({ aria: t('car.map_label'), onEmpty: function () { st.sel = null; st.type = null; update(); } });
     var paths = drawGemeinden(map.data, function () { return TOK.palette.field; }, {
       hover: function (id) { st.hover = id; update(); },
@@ -973,7 +973,7 @@
     if (st.view === 'ind') {
       lead(paper, 'form.lead_ind');
       seriesView(paper, { keys: page.indicator_keys, series: page.indicators, formats: page.formats, st: st.ind,
-        captionKey: 'form.caption_ind', aria: t('form.map_label_ind'), crossBorderNote: true });
+        captionKey: 'form.caption_ind', aria: t('form.map_label_ind') });
       return;
     }
     lead(paper, 'form.lead');
@@ -991,7 +991,7 @@
     var ro = readout();
     paper.appendChild(ro.node);
     paper.appendChild(el('div', { class: 'caption', text: t('form.caption') }));
-    append(paper, crossBorderNote());
+    if (rel.ends_at_border) { append(paper, crossBorderNote()); }
     var xs = page.values[rel.x], ys = page.values[rel.y];
     var ids = Object.keys(xs).filter(function (id) { return ys[id] !== undefined; });
     var xv = ids.map(function (id) { return xs[id]; }), yv = ids.map(function (id) { return ys[id]; });
@@ -1069,7 +1069,6 @@
     var rsBars = el('div', { class: 'bars' });
     paper.appendChild(rsBars);
     if (cfg.captionKey) { paper.appendChild(el('div', { class: 'caption', text: t(cfg.captionKey) })); }
-    if (cfg.crossBorderNote) { append(paper, crossBorderNote()); }
     var map = newMap({ aria: cfg.aria || '', onEmpty: function () { st.sel = null; st.type = null; update(); } });
     var paths = drawGemeinden(map.data, function (g) {
       var c = choro.classes[g.id]; return c === undefined ? TOK.palette.field : classColour(c, n);

@@ -132,6 +132,11 @@ def series_rows(key: str, series: dict) -> list:
     return rows
 
 
+#: Indicators whose value is a sum of distances or times, which end at the area border for residents who cross it
+#: (ADR-0221): the pages name that limit under these figures only.
+ENDS_AT_BORDER = frozenset({"MB04", "MB05", "MB06", "MB07", "MB12", "MB13", "MB17"})
+
+
 def _rs7_values(stage, indicator_id: str, qualifier: str, decimals: int) -> dict:
     rows = stage.rows(indicator_id, qualifier, "regiostar7")
     missing = sorted(rows.loc[rows["value"].isna(), "zone_id"])
@@ -394,7 +399,8 @@ def car_page(stage, views, gemeinden) -> tuple:
         formats[key] = series_format(key, spec)
         rows.extend(series_rows(key, series))
     page = {"id": "car", "register": "outward", "headline": study["MB03:car"], "maps": maps, "rs7": rs7,
-            "study": study, "formats": formats, "series": [k for k in maps]}
+            "study": study, "formats": formats, "series": [k for k in maps],
+            "ends_at_border": [k for k in maps if k.partition(":")[0] in ENDS_AT_BORDER]}
     return page, pd.DataFrame(rows)
 
 
@@ -533,6 +539,7 @@ def form_page(stage, views, gemeinden) -> tuple:
         shown.append({"id": hypothesis_id, "x": x, "y": y, "rho": round(float(relation["spearman_rho"]), 2),
                       "n": int(relation["n_municipalities"]), "expected_sign": relation["expected_sign"],
                       "mechanism": relation["mechanism"],
+                      "ends_at_border": bool({x.partition(":")[0], y.partition(":")[0]} & ENDS_AT_BORDER),
                       "log_x": bool((views["classes"].get(x) or {}).get("axis") == "log")})
         rows.extend({"hypothesis_id": hypothesis_id, "zone_id": z, "explanatory": values[x][z], "outcome": values[y][z]}
                     for z in common)
