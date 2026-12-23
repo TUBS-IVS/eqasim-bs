@@ -17,7 +17,9 @@ not; anything else raises (the same folder twice would report that the weighting
 
 Rows with fewer than ``MIN_DISCLOSURE_HOUSEHOLDS`` persons (the ten-household rule of ``srv_participation_universe``)
 are written without their distance-derived values and marked in ``values_withheld``. The input tables carry no household
-counts, so the rule reads the persons; a row of fewer persons always has fewer households. The education rows are
+counts, so the rule reads the persons; a row of fewer persons always has fewer households. An education row whose values
+or shrunk shares are withheld in either input table (``srv_education_withheld_cells``, by households) is withheld too and
+is not compared. The education rows are
 written without their means: education levels and areas overlap, so the mean of a withheld row could be approximated
 from the means of its neighbours. The comparison itself does not need them.
 
@@ -40,6 +42,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from braunschweig.calibration import srv_distance_targets as T  # noqa: E402
+from braunschweig.calibration.srv_education_withheld_cells import WITHHELD_COLUMN  # noqa: E402
 from braunschweig.calibration.srv_participation_universe import MIN_DISCLOSURE_HOUSEHOLDS  # noqa: E402
 
 logger = logging.getLogger("compare_srv_distance_target_weights")
@@ -59,8 +62,9 @@ WEIGHT_PLAIN = "GEWICHT_W_ZENSUS"
 WEIGHT_CORRECTED = "GEWICHT_W_ZENSUS x school weight factor (school-corrected survey weight)"
 
 
-def _block(df, n_col, noise_col, raw_prefix, shrunk_prefix, labels, mean_km):
-    """One row per target cell: keys, person count, noise floor, raw and shrunk band shares."""
+def _block(df, n_col, noise_col, raw_prefix, shrunk_prefix, labels, mean_km, withheld=False):
+    """One row per target cell: keys, person count, noise floor, raw and shrunk band shares, and whether the input table
+    withholds them (``withheld``)."""
     raw_cols = [raw_prefix + lbl for lbl in labels]
     shrunk_cols = [shrunk_prefix + lbl for lbl in labels]
     return pd.DataFrame({
@@ -72,6 +76,7 @@ def _block(df, n_col, noise_col, raw_prefix, shrunk_prefix, labels, mean_km):
         "mean_km": np.asarray(mean_km, dtype=float),
         "raw": [np.asarray(r, dtype=float) for r in df[raw_cols].values],
         "shrunk": [np.asarray(r, dtype=float) for r in df[shrunk_cols].values],
+        "withheld": withheld,
     })
 
 
@@ -93,8 +98,9 @@ def _blocks(folder: Path):
         out.append(("sensitivity", variant, block, labels_work))
     education = T.load_education_targets(folder)
     for level, sub in education.groupby("education_level", sort=False):
-        block = _block(sub, "n_persons", "emd_noise_95", "share_", "share_shrunk_",
-                       T.EDUCATION_BAND_LABELS, sub["mean_km"].values)
+        without_shrunk = sub[[f"share_shrunk_{lbl}" for lbl in T.EDUCATION_BAND_LABELS]].isna().any(axis=1)
+        block = _block(sub, "n_persons", "emd_noise_95", "share_", "share_shrunk_", T.EDUCATION_BAND_LABELS,
+                       sub["mean_km"].values, withheld=(sub[WITHHELD_COLUMN].astype(bool) | without_shrunk).values)
         out.append(("education", level, block, T.EDUCATION_BAND_LABELS))
     return out
 
@@ -112,18 +118,18 @@ def _compare_block(table, scope, plain, corrected, labels):
                 f"({p.n_persons} plain, {c.n_persons} corrected); the weight must not change the sample")
         if p.source != c.source:
             raise ValueError(f"{table}/{scope} {p.level_geo} {p.code}: source differs ({p.source}, {c.source})")
+        keys = {"table": table, "scope_or_level": scope, "level_geo": p.level_geo, "code": p.code, "source": p.source,
+                "n_persons": p.n_persons}
+        if p.withheld or c.withheld:
+            rows.append({**keys, WITHHELD_COLUMN: True})       # every value stays empty
+            continue
         emd_raw = T.emd_on_shares(p.raw, c.raw) if p.n_persons > 0 else float("nan")
         emd_shrunk = T.emd_on_shares(p.shrunk, c.shrunk)
         diff = c.shrunk - p.shrunk
         i_max = int(np.argmax(np.abs(diff)))
         ratio = emd_shrunk / p.noise_95 if p.noise_95 > 0 else float("nan")
         rows.append({
-            "table": table,
-            "scope_or_level": scope,
-            "level_geo": p.level_geo,
-            "code": p.code,
-            "source": p.source,
-            "n_persons": p.n_persons,
+            **keys,
             "noise_95": p.noise_95,
             "emd_raw": emd_raw,
             "emd_shrunk": emd_shrunk,
@@ -132,6 +138,7 @@ def _compare_block(table, scope, plain, corrected, labels):
             "max_change_band": labels[i_max],
             "mean_km_plain": p.mean_km,
             "mean_km_corrected": c.mean_km,
+            WITHHELD_COLUMN: False,
         })
     return rows
 
@@ -153,7 +160,7 @@ def compare_arms(plain_dir, corrected_dir) -> pd.DataFrame:
 
     The noise floor (``noise_95``) is the plain arm's bootstrap value. Raises ValueError when the
     two arms differ in rows, in source, or in person count of any row, or when the header of a table does
-    not fit its arm.
+    not fit its arm. A row withheld in an input table has no values and ``values_withheld`` true.
     """
     _check_arm(Path(plain_dir), corrected=False)
     _check_arm(Path(corrected_dir), corrected=True)
@@ -164,23 +171,25 @@ def compare_arms(plain_dir, corrected_dir) -> pd.DataFrame:
     rows = []
     for (table, scope, plain, labels), (_, _, corrected, _) in zip(plain_blocks, corrected_blocks):
         rows.extend(_compare_block(table, scope, plain, corrected, labels))
-    result = pd.DataFrame(rows, columns=OUT_COLUMNS)
-    logger.info("[compare_srv_distance_target_weights] %d rows compared (%s)",
-                len(result), ", ".join(f"{t} {int((result['table'] == t).sum())}"
+    result = pd.DataFrame(rows, columns=OUT_COLUMNS + [WITHHELD_COLUMN])
+    logger.info("[compare_srv_distance_target_weights] %d rows, %d of them not compared because an input table withholds "
+                "them (%s)", len(result), int(result[WITHHELD_COLUMN].sum()), ", ".join(f"{t} {int((result['table'] == t).sum())}"
                                        for t in ("commute", "sensitivity", "education")))
     return result
 
 
 def withhold_small_rows(result: pd.DataFrame) -> pd.DataFrame:
-    """``result`` with the column ``values_withheld``; the rows it marks keep only :data:`KEY_COLUMNS`.
+    """``result`` with the rows below ten persons marked in ``values_withheld`` too; a marked row keeps only
+    :data:`KEY_COLUMNS`.
 
     The education rows lose :data:`MEAN_COLUMNS` whatever their size (see the module docstring)."""
-    withheld = result["n_persons"].between(1, MIN_DISCLOSURE_HOUSEHOLDS - 1)
+    small = result["n_persons"].between(1, MIN_DISCLOSURE_HOUSEHOLDS - 1)
+    withheld = small | result[WITHHELD_COLUMN]
     values = [column for column in OUT_COLUMNS if column not in KEY_COLUMNS]
     published = result.assign(**{column: result[column].mask(withheld) for column in values}, values_withheld=withheld)
     published.loc[published["table"] == "education", MEAN_COLUMNS] = np.nan
-    logger.info("[compare_srv_distance_target_weights] values withheld in %d of %d rows (fewer than %d persons)",
-                int(withheld.sum()), len(result), MIN_DISCLOSURE_HOUSEHOLDS)
+    logger.info("[compare_srv_distance_target_weights] values withheld in %d of %d rows (%d with fewer than %d persons)",
+                int(withheld.sum()), len(result), int(small.sum()), MIN_DISCLOSURE_HOUSEHOLDS)
     return published
 
 
@@ -209,10 +218,11 @@ def _header_lines(plain_dir: Path, corrected_dir: Path, result: pd.DataFrame, ru
     n_proxy = int((result["source"] != "srv").sum())
     lines.append(f"# Rows: {len(result)}; rows with 0 persons kept (emd_raw empty): {n_empty}; "
                  f"rows from the Wolfsburg proxy (source column, Wolfsburg not surveyed): {n_proxy}")
-    lines.append(f"# Withheld: {n_withheld} rows with 1 to {MIN_DISCLOSURE_HOUSEHOLDS - 1} persons (hence fewer than "
-                 f"{MIN_DISCLOSURE_HOUSEHOLDS} households) keep their keys and n_persons; every value derived from "
-                 "distances is empty and values_withheld is True. The comparison and the row counts above cover all "
-                 "rows, before the values are withheld.")
+    n_small = int(result["n_persons"].between(1, MIN_DISCLOSURE_HOUSEHOLDS - 1).sum())
+    lines.append(f"# Withheld: {n_withheld} rows keep their keys and n_persons; every value derived from distances is empty "
+                 f"and values_withheld is True: {n_small} rows with 1 to {MIN_DISCLOSURE_HOUSEHOLDS - 1} persons (hence fewer "
+                 f"than {MIN_DISCLOSURE_HOUSEHOLDS} households) and {n_withheld - n_small} further education rows whose values "
+                 f"or shrunk shares are withheld in the input table (rule in the header of {T.EDUCATION_TABLE}).")
     lines.append("# Means: mean_km_plain and mean_km_corrected are empty in every education row, because education levels "
                  "and areas overlap and the mean of a withheld row could be approximated from its neighbours.")
     return lines

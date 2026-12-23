@@ -40,7 +40,8 @@ Values per cell
 ---------------
 ``mean_km``, ``median_km``, the raw band shares ``share_<band>`` and ``emd_noise_95`` are computed exactly as
 the ``rs7`` rows of ``build_education_table`` (same functions, the same weight of the observations, the same
-bootstrap size and the same seed for every cell), so the single-type rows equal those rows. There is no
+bootstrap size and the same seed for every cell), so the published single-type rows equal those rows; that table
+withholds its small cells by the same household count (``srv_education_withheld_cells``). There is no
 shrinkage here. A cell with no person has 0 persons and no values (not a zero share).
 
 Weight: the module takes whatever weight the observations carry. This module has no synpp dependency.

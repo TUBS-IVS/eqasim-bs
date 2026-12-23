@@ -513,6 +513,11 @@ def _target_row(targets, code):
     return None if sel.empty else sel.iloc[0]
 
 
+def _is_withheld(target_row):
+    """Whether the committed table marks this target as withheld (column ``values_withheld``, education table only)."""
+    return target_row is not None and bool(target_row.get("values_withheld", False))
+
+
 def _cell(code, scope, model_km_routed, target_row, shrunk_prefix, noise_col, n_reference_col,
           edges, labels, emd_threshold, is_aggregate):
     """One comparison cell (code x scope/level): model band shares vs the SrV target.
@@ -530,7 +535,10 @@ def _cell(code, scope, model_km_routed, target_row, shrunk_prefix, noise_col, n_
     genuinely missing target row reports ``source = "none"``; a target row that exists but
     has zero reference persons IN THIS SCOPE keeps ITS OWN ``source`` (e.g. the Wolfsburg
     proxy source) so the report can still say which pool the cell would have compared
-    against. A target present with model_km_routed empty (zero MODEL persons) also yields
+    against. A target whose values are withheld in the committed table (``values_withheld``, a
+    very small survey cell) is "no_reference" too, whatever the model side holds, and keeps its
+    own ``source`` and its ``n_reference_persons``. An empty target share that is NOT marked as
+    withheld raises ``ValueError``. A target present with model_km_routed empty (zero MODEL persons) also yields
     ``emd = NaN`` for the same "no gap without an actual comparison" reason, but its
     ``classification`` is OVERRIDDEN from ``classify_cell``'s "no_reference" to
     ``"no_model"`` (Task 14 minor): "no_reference" means the REFERENCE side has no usable
@@ -558,21 +566,24 @@ def _cell(code, scope, model_km_routed, target_row, shrunk_prefix, noise_col, n_
         row.update({f"target_share_raw_{lbl}": float("nan") for lbl in labels})
     else:
         n_ref = int(target_row[n_reference_col])
-        if n_ref == 0:
-            row.update(n_reference_persons=0, emd=float("nan"), noise_floor=float("nan"),
+        if n_ref == 0 or _is_withheld(target_row):
+            row.update(n_reference_persons=n_ref, emd=float("nan"), noise_floor=float("nan"),
                       source=str(target_row["source"]))
             row.update({f"target_share_{lbl}": float("nan") for lbl in labels})
             row.update({f"target_share_raw_{lbl}": float("nan") for lbl in labels})
         else:
             target = np.array([float(target_row[f"{shrunk_prefix}_{lbl}"]) for lbl in labels])
             target_raw = np.array([float(target_row[f"{raw_prefix}_{lbl}"]) for lbl in labels])
+            if np.isnan(target).any():
+                raise ValueError(f"the target of {code} ({scope}) has {n_ref} persons and empty shares but is not marked "
+                                 "in values_withheld; regenerate the committed SrV table")
             row.update(n_reference_persons=n_ref, source=str(target_row["source"]),
                        emd=T.emd_on_shares(model_shares, target) if len(model_km_routed) else float("nan"),
                        noise_floor=float(target_row[noise_col]))
             row.update({f"target_share_{lbl}": float(t) for lbl, t in zip(labels, target)})
             row.update({f"target_share_raw_{lbl}": float(t) for lbl, t in zip(labels, target_raw)})
     row["classification"] = D.classify_cell(row["emd"], row["noise_floor"], row["n_reference_persons"], emd_threshold)
-    if row["n_model"] == 0 and row["n_reference_persons"] > 0:
+    if row["n_model"] == 0 and row["n_reference_persons"] > 0 and not _is_withheld(target_row):
         row["classification"] = "no_model"
     return row
 
@@ -645,18 +656,25 @@ def compare_education(realised, targets, detour_factor, emd_threshold, min_perso
     ``aggregate_requires_min_persons`` is passed through to
     :func:`braunschweig.calibration.decision.decide_layer` unchanged (see
     :func:`compare_work`).
+
+    A target cell withheld in the committed table is compared as "no usable reference" (see
+    :func:`_cell`). Such a cell has fewer than ten households, so it lies far below the
+    ``min_persons`` floor of the decision and was never decisive.
     """
     routed = realised["distance_km_euclid"].values * float(detour_factor)
     comparable = targets[targets["comparable"].astype(bool)]
     rows = []
     decisions = {}
+    n_withheld = 0
     for level in T.COMPARABLE_LEVELS:
         lvl_targets = comparable[comparable["education_level"] == level]
         lvl_mask = realised["level"].values == level
         level_rows = []
         for code in list(ZGB_CODES) + ["zgb"]:
             sel = lvl_mask if code == "zgb" else (lvl_mask & (realised["ars5"].values == code))
-            row = _cell(code, "education", routed[sel], _target_row(lvl_targets, code), "share_shrunk",
+            target_row = _target_row(lvl_targets, code)
+            n_withheld += int(_is_withheld(target_row))
+            row = _cell(code, "education", routed[sel], target_row, "share_shrunk",
                         "emd_noise_95", "n_persons", T.EDUCATION_BAND_EDGES_KM, T.EDUCATION_BAND_LABELS,
                         emd_threshold, code == "zgb")
             row["education_level"] = level
@@ -665,6 +683,8 @@ def compare_education(realised, targets, detour_factor, emd_threshold, min_perso
         cells_level = pd.DataFrame(level_rows)
         decisions[level] = D.decide_layer(
             cells_level[DECISION_COLUMNS], emd_threshold, min_persons, aggregate_requires_min_persons)
+    LOGGER.info("[srv_distance] education: %d of %d target cells are withheld in the committed table (very small "
+                "survey cells) and compared as no_reference", n_withheld, len(rows))
     return pd.DataFrame(rows), decisions
 
 

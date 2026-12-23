@@ -29,8 +29,10 @@ def _load():
     return module
 
 
-def _write_arm(folder, shrunk, n_persons=100, noise=0.02, corrected=False):
+def _write_arm(folder, shrunk, n_persons=100, noise=0.02, corrected=False, education_empty=None):
     """Write the four target tables of one arm; the commute ZGB row carries ``shrunk``.
+
+    ``education_empty`` empties the education row as the extractor does: "withheld" every value, "shrunk" the shrunk shares.
 
     ``corrected`` adds the provenance lines the extractor writes under the school-corrected weight."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -52,6 +54,9 @@ def _write_arm(folder, shrunk, n_persons=100, noise=0.02, corrected=False):
            "emd_noise_95": noise}
     edu.update({f"share_{lbl}": v for lbl, v in zip(edu_labels, uniform)})
     edu.update({f"share_shrunk_{lbl}": v for lbl, v in zip(edu_labels, uniform)})
+    prefixes = {None: (), "shrunk": ("share_shrunk_",), "withheld": ("share_", "mean_km", "median_km", "emd_")}
+    edu.update({key: "" for key in edu if key.startswith(prefixes[education_empty])})
+    edu["values_withheld"] = education_empty == "withheld"
     (folder / T.EDUCATION_TABLE).write_text(
         "\n".join([",".join(edu), ",".join(str(edu[k]) for k in edu)]) + "\n", encoding="utf-8")
 
@@ -126,6 +131,21 @@ def test_rows_below_ten_persons_are_withheld_and_rows_of_ten_are_published(tmp_p
         education = table[table["table"] == "education"]
         assert len(education) == 1 and education[compare.MEAN_COLUMNS].isna().all(axis=None)
         assert education["emd_shrunk"].notna().all() == (n_persons == 10)
+
+
+@pytest.mark.parametrize("education_empty", ["withheld", "shrunk"])
+def test_education_row_withheld_in_the_input_is_withheld_in_the_comparison(tmp_path, compare, education_empty):
+    # 100 persons, so the script's own person rule would publish the row; the household rule of the input decides.
+    plain, corrected, out = tmp_path / "plain", tmp_path / "corrected", tmp_path / "out.csv"
+    _write_arm(plain, (0.5, 0.3, 0.2, 0, 0, 0, 0), education_empty=education_empty)
+    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), corrected=True, education_empty=education_empty)
+    assert compare.main(["--plain-dir", str(plain), "--corrected-dir", str(corrected), "--out", str(out)]) == 0
+    table = pd.read_csv(out, comment="#")
+    values = [c for c in compare.OUT_COLUMNS if c not in compare.KEY_COLUMNS]
+    education = table["table"] == "education"
+    assert table["values_withheld"].tolist() == education.tolist()
+    assert (table.loc[education, "n_persons"] == 100).all()
+    assert table.loc[education, values].isna().all(axis=None)
 
 
 @pytest.mark.parametrize("arms", ["plain twice", "corrected twice", "swapped"])

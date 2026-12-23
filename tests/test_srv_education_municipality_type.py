@@ -186,6 +186,8 @@ def test_committed_table_ties_to_the_committed_education_table():
         for _, row in singles.iterrows():
             reference = rs7.loc[(level, row["type_group"])]
             assert row["n_persons"] == reference["n_persons"], (level, row["type_group"])
+            # the same household rule on the same persons, so both tables withhold the same single-type cells
+            assert row["values_withheld"] == reference["values_withheld"], (level, row["type_group"])
             if row["values_withheld"]:
                 continue
             n_compared += 1

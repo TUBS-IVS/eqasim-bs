@@ -13,7 +13,8 @@ tables to ``--out-dir`` (default ``eqasim-data/data/braunschweig/srv``):
 
 Definitions live in ``braunschweig.calibration.srv_distance_targets`` (person-level
 observation, GIS-routed length only, GEWICHT_W_ZENSUS, shrinkage n/(n+k), Wolfsburg =
-RS7-72 pool). Every table carries a provenance header.
+RS7-72 pool). Every table carries a provenance header. The education table is written without the distance values of
+very small cells (``braunschweig.calibration.srv_education_withheld_cells``, column ``values_withheld``).
 
 Usage (eqasim env, from a worktree; point --raw at the main checkout's raw directory):
     python scripts/extract_srv_primary_distance_targets.py \
@@ -35,7 +36,7 @@ school class is ``other`` (the rule and the V_SCHULAB codes are in ``braunschwei
 so the education rows below university cannot change; the work-based tables (commute, quantiles, sensitivity)
 and the university rows can. A ``--plain-weight`` run reproduces the data rows of the tables that were committed
 before ADR-0285 and refuses to write into the committed output folder, which holds the school-corrected tables:
-pass a separate ``--out-dir``.
+pass a separate ``--out-dir``. In the education table this holds for the published cells.
 """
 from __future__ import annotations
 
@@ -52,6 +53,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from braunschweig.calibration import srv_distance_targets as T  # noqa: E402
+from braunschweig.calibration import srv_education_withheld_cells as withheld_cells  # noqa: E402
 from braunschweig.calibration import srv_weight_options as weights  # noqa: E402
 
 RAW_DEFAULT = REPO / "eqasim-data" / "data" / "braunschweig" / "srv" / "srv2023_raw"
@@ -104,6 +106,23 @@ def _gis_invalid_assumption_note(log: dict, include_100_plus_sentence: bool) -> 
             "  >= 100 km exists in this delivery, so that band cannot be calibrated from SrV.",
         ]
     return lines
+
+
+def _withheld_note(education: pd.DataFrame) -> list[str]:
+    """Header lines on the withheld cells: the rule in short and the counts of this run."""
+    counts = education.attrs["withheld"]
+    limit = withheld_cells.MIN_DISCLOSURE_HOUSEHOLDS
+    return [
+        f"Withheld: a cell with 1 to {limit - 1} households keeps its keys, source, comparable and n_persons; every",
+        "  other value is empty and values_withheld is True. If oberstufe or bbs is that small in an area, the",
+        "  other of the two is withheld there too (upper_secondary is their sum). A published oberstufe or bbs",
+        "  row whose shrinkage pool is withheld has no shrunk shares (values_withheld False); the shrunk shares",
+        "  of the comparable levels are the targets and stay. Rule and scope:",
+        "  braunschweig.calibration.srv_education_withheld_cells.",
+        f"  Withheld here: {counts['n_small']} of {len(education)} cells for their own size, {counts['n_counterpart']} as the "
+        f"other of the two levels; {counts['n_shrunk_only']} rows",
+        "  without shrunk shares only.",
+    ]
 
 
 def _weight_sentence(school_note: list[str]) -> list[str]:
@@ -382,6 +401,7 @@ def main(argv=None) -> int:
         n_bootstrap=args.n_bootstrap, seed=args.seed))
     education = T.build_education_table(obs_edu, prior_strength=args.prior_strength,
                                         n_bootstrap=args.n_bootstrap, seed=args.seed)
+    education = withheld_cells.withhold_small_cells(education, obs_edu)
     _write(education, out / T.EDUCATION_TABLE, _header(
         T.EDUCATION_TABLE, "persons with a home<->education trip (V_ZWECK 3,4,5,6)",
         [f"Bands (routed km): {list(T.EDUCATION_BAND_EDGES_KM)} -> labels {list(T.EDUCATION_BAND_LABELS)}.",
@@ -390,10 +410,8 @@ def main(argv=None) -> int:
          "10-15; upper_secondary = code 5 or 6 age 16-19 (oberstufe + bbs pooled); university =",
          "code 6 age 20+. comparable=False rows (oberstufe, bbs) are the SrV-only split of",
          "upper_secondary and are descriptive only; (purpose, age) combinations the model cannot",
-         "produce map to no level and are excluded (rate logged, see the script's run log).",
-         "Cells with n_persons < 3 carry a degenerate emd_noise_95 of 0.0 (a single observation",
-         "  resamples to itself); their shrunk shares collapse to the pool, so they do not steer",
-         "  the Kreis targets."]
+         "produce map to no level and are excluded (rate logged, see the script's run log)."]
+        + _withheld_note(education)
         + _gis_invalid_assumption_note(log_edu, include_100_plus_sentence=False),
         log_edu, generated_on=generated_on, school_note=school_note,
         n_bootstrap=args.n_bootstrap, seed=args.seed))

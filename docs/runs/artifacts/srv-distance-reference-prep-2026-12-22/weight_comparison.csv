@@ -7,12 +7,12 @@
 # Selection: all rows of the commute (scopes all, inter, intra), sensitivity (all variants) and education tables; none excluded.
 # Input plain: srv2023_commute_distance_by_kreis.csv sha256=c1d3d92549307fab845c4a1ef4d7b13a06456d9865def28324cc8bf57e863456
 # Input plain: srv2023_commute_distance_sensitivity_by_kreis.csv sha256=50224bd986ed166cf956ee8983579b057224256783c03787f6905464a746453b
-# Input plain: srv2023_education_distance_by_kreis_level.csv sha256=b405be10492ac35e9fa6848abb5c122b049266c6b136a5375901b30b0656eeb5
+# Input plain: srv2023_education_distance_by_kreis_level.csv sha256=16f03049965039c66d88d015672a817fb67fb1df1abf9f52340cd8bfe354bd90
 # Input corrected: srv2023_commute_distance_by_kreis.csv sha256=afde91f71a1a529a674dc9d8db30adf6623ddbb265ee4897b5fad4291bdd7cd2
 # Input corrected: srv2023_commute_distance_sensitivity_by_kreis.csv sha256=a13a7f4f5b9542bcedf0a3950013a915c4a65c66e4ba006e1961685d96bc3cc1
-# Input corrected: srv2023_education_distance_by_kreis_level.csv sha256=b2757b2afaad68488e67b1db3ff307acb0c53b6e03dee7975c00e004aeb14327
+# Input corrected: srv2023_education_distance_by_kreis_level.csv sha256=00446d0c896555e18a74f37cb4cdfaa7326acbda74b69bac52db5244adf78d04
 # Rows: 193; rows with 0 persons kept (emd_raw empty): 0; rows from the Wolfsburg proxy (source column, Wolfsburg not surveyed): 13
-# Withheld: 17 rows with 1 to 9 persons (hence fewer than 10 households) keep their keys and n_persons; every value derived from distances is empty and values_withheld is True. The comparison and the row counts above cover all rows, before the values are withheld.
+# Withheld: 27 rows keep their keys and n_persons; every value derived from distances is empty and values_withheld is True: 17 rows with 1 to 9 persons (hence fewer than 10 households) and 10 further education rows whose values or shrunk shares are withheld in the input table (rule in the header of srv2023_education_distance_by_kreis_level.csv).
 # Means: mean_km_plain and mean_km_corrected are empty in every education row, because education levels and areas overlap and the mean of a withheld row could be approximated from its neighbours.
 table,scope_or_level,level_geo,code,source,n_persons,noise_95,emd_raw,emd_shrunk,emd_shrunk_over_noise,max_change_pp,max_change_band,mean_km_plain,mean_km_corrected,values_withheld
 commute,all,kreis,03101,srv,1272,0.0205243945,0.003973189876666654,0.0038494664300000128,0.18755566357877268,1.0255697599999976,10_20,12.43375637,12.32982737,False
@@ -180,25 +180,25 @@ education,university,rs7,75,srv,2,,,,,,,,,True
 education,university,rs7,76,srv,5,,,,,,,,,True
 education,university,rs7,77,srv,1,,,,,,,,,True
 education,university,zgb,zgb,srv,142,0.08310218223,0.0058515902019999995,0.0058515902019999995,0.07041439881572169,1.8720774100000004,1_2,,,False
-education,oberstufe,kreis,03101,srv,88,0.06063456149,0.0,0.0,0.0,0.0,0_1,,,False
-education,oberstufe,kreis,03102,srv,22,0.1291122909,0.0,0.0,0.0,0.0,0_1,,,False
+education,oberstufe,kreis,03101,srv,88,,,,,,,,,True
+education,oberstufe,kreis,03102,srv,22,,,,,,,,,True
 education,oberstufe,kreis,03103,proxy_rs7_72,110,0.05279219449,0.0,0.0,0.0,0.0,0_1,,,False
-education,oberstufe,kreis,03151,srv,64,0.1147796875,0.0,0.0,0.0,0.0,0_1,,,False
-education,oberstufe,kreis,03153,srv,24,0.08156713707,0.0,0.0,0.0,0.0,0_1,,,False
-education,oberstufe,kreis,03154,srv,35,0.1369559124,0.0,0.0,0.0,0.0,0_1,,,False
-education,oberstufe,kreis,03157,srv,51,0.07555416165,0.0,0.0,0.0,0.0,0_1,,,False
-education,oberstufe,kreis,03158,srv,40,0.06182466378,0.0,0.0,0.0,0.0,0_1,,,False
+education,oberstufe,kreis,03151,srv,64,,,,,,,,,True
+education,oberstufe,kreis,03153,srv,24,,,,,,,,,True
+education,oberstufe,kreis,03154,srv,35,,,,,,,,,True
+education,oberstufe,kreis,03157,srv,51,,,,,,,,,True
+education,oberstufe,kreis,03158,srv,40,,,,,,,,,True
 education,oberstufe,rs7,72,srv,110,0.05279219449,0.0,0.0,0.0,0.0,0_1,,,False
-education,oberstufe,rs7,73,srv,98,0.04689438066,0.0,0.0,0.0,0.0,0_1,,,False
+education,oberstufe,rs7,73,srv,98,,,,,,,,,True
 education,oberstufe,rs7,74,srv,88,0.06054774739,0.0,0.0,0.0,0.0,0_1,,,False
 education,oberstufe,rs7,75,srv,8,,,,,,,,,True
-education,oberstufe,rs7,76,srv,11,0.1499389617,0.0,0.0,0.0,0.0,0_1,,,False
+education,oberstufe,rs7,76,srv,11,,,,,,,,,True
 education,oberstufe,rs7,77,srv,9,,,,,,,,,True
 education,oberstufe,zgb,zgb,srv,324,0.0350999355,0.0,0.0,0.0,0.0,0_1,,,False
 education,bbs,kreis,03101,srv,4,,,,,,,,,True
 education,bbs,kreis,03102,srv,6,,,,,,,,,True
 education,bbs,kreis,03103,proxy_rs7_72,10,0.1543717354,0.0,0.0,0.0,0.0,0_1,,,False
-education,bbs,kreis,03151,srv,12,0.02546742909,0.0,0.0,0.0,0.0,0_1,,,False
+education,bbs,kreis,03151,srv,12,,,,,,,,,True
 education,bbs,kreis,03153,srv,2,,,,,,,,,True
 education,bbs,kreis,03154,srv,5,,,,,,,,,True
 education,bbs,kreis,03157,srv,6,,,,,,,,,True

@@ -99,12 +99,29 @@ def test_education_levels_and_shares(education):
     assert set(comp["education_level"]) == set(T.COMPARABLE_LEVELS)
     assert set(education[~education["comparable"]]["education_level"]) == set(T.DESCRIPTIVE_ONLY_LEVELS)
     cols = [f"share_{lbl}" for lbl in T.EDUCATION_BAND_LABELS]
-    nonempty = education[education["n_persons"] > 0]
-    assert len(nonempty) > 0
-    assert np.allclose(nonempty[cols].sum(axis=1), 1.0, atol=1e-6)
+    published = education[~education["values_withheld"]]
+    assert (education["n_persons"] > 0).all()
+    assert np.allclose(published[cols].sum(axis=1), 1.0, atol=1e-6)
     for level in T.COMPARABLE_LEVELS:
         rows = comp[(comp["education_level"] == level) & (comp["level_geo"] == "kreis")]
         assert set(rows["code"]) == set(T.ZGB_KREISE)
+
+
+def test_education_withheld_cells(education):
+    # Every cell below ten persons is certainly below ten households; the household counts themselves need the raw data
+    # (tests/test_extract_srv_primary_distance_targets.py).
+    keys = ["level_geo", "code", "source", "education_level", "comparable", "n_persons"]
+    values = [c for c in education.columns if c not in keys + ["values_withheld"]]
+    withheld = education["values_withheld"]
+    assert education.columns[-1] == "values_withheld" and withheld.dtype == bool
+    assert education.loc[withheld, values].isna().all(axis=None)
+    assert withheld[education["n_persons"] < 10].all()
+    assert int(withheld.sum()) == 25
+    # A published row is complete, except the two descriptive rows whose shrunk shares would reveal a withheld pool.
+    shrunk = [c for c in values if c.startswith("share_shrunk_")]
+    incomplete = ~withheld & education[values].isna().any(axis=1)
+    assert int(incomplete.sum()) == 2 and not education.loc[incomplete, "comparable"].any()
+    assert education.loc[incomplete, [c for c in values if c not in shrunk]].notna().all(axis=None)
 
 
 def test_education_pinned_values(education):
