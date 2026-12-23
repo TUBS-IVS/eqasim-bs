@@ -643,7 +643,7 @@ def test_joint_far_accounting_reads_the_far_set_of_initial_primary_and_forwards_
 
 # --- Issue #357: no far commuter is absent if that leaves a child under 14 alone ------------------
 
-def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch):
+def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch, tmp_path):
     """The general absences are certain here: every person of the band 75+ is away individually and every household
     of five is away as a whole. person_id = 10 * household + position."""
     monkeypatch.setattr(S, "load_absence_reference", lambda _srv_dir: D.AbsenceReference(
@@ -663,7 +663,9 @@ def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch):
     far = [61, 51, 41, 31, 22, 21, 11, 81]
     stages = {"synthesis.population.enriched": persons, S.INITIAL_PRIMARY: {"far_ids": far}}
     off = S.execute(_context(stages, _config(**{S.KEY_JOINT: True})))
-    on = S.execute(_context(stages, _config(**{S.KEY_JOINT: True, S.KEY_FAR_NO_TRAVEL: True})))
+    context = _context(stages, _config(**{S.KEY_JOINT: True, S.KEY_FAR_NO_TRAVEL: True}))
+    context.path = lambda: str(tmp_path)
+    on = S.execute(context)
 
     assert set(on["far_released_ids"]) == {11, 21, 31, 81}
     assert set(on["far_ids"]) == {22, 41, 51, 61} and len(on["far_ids"]) == 4   # hence disjoint from the released
@@ -676,6 +678,9 @@ def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch):
     assert (band["n"], band["additional_far"], band["combined_rate"]) == (10, 3, 0.5)
     assert on["diagnostics"]["joint"] == {"far": 4, "additional": 3, "combined": 10, "released_for_child": 4,
                                           "units_without_slots": 3}    # 0-5, 6-17 and 30-44, at a rate of 0
+
+    assert json.loads((tmp_path / S.REPORT_NAME).read_text(encoding="utf-8")) == {
+        "far_drawn": 8, "joint": on["diagnostics"]["joint"]}
 
     # Off: the far set and its accounting as before (the golden digests above pin the values of a larger case).
     assert set(off) == {"absence", "diagnostics", "far_ids"} and off["far_ids"] == far

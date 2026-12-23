@@ -40,6 +40,7 @@ readable by its consumers without a branch of their own.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 
@@ -210,6 +211,8 @@ DEFAULT_MAX_FAR_WITHOUT_DONOR = 0.02
 #: cover them, so a broken join of the homes would let far persons travel unseen. The default is an ASSUMPTION.
 KEY_MAX_UNKNOWN_DISTANCE = "commute_day_far_no_travel_max_unknown_distance_share"
 DEFAULT_MAX_UNKNOWN_DISTANCE = 0.01
+#: Counts of the far no-travel rule in the stage folder; written with the rule on only.
+REPORT_NAME = "state_stage_report.json"
 
 #: Below this share of workers whose DONOR class came from the primary source (a work-trip
 #: length, ADR-0104 Amendment 1) the stage warns: a majority without a donor class means most
@@ -267,8 +270,12 @@ def configure(context):
         context.config(MID_DIR)
     configure_far_no_travel(context)
     if context.config(KEY_FAR_NO_TRAVEL, False):
-        context.config(KEY_MAX_FAR_WITHOUT_DONOR, DEFAULT_MAX_FAR_WITHOUT_DONOR)
-        context.config(KEY_MAX_UNKNOWN_DISTANCE, DEFAULT_MAX_UNKNOWN_DISTANCE)
+        for key, default in ((KEY_MAX_FAR_WITHOUT_DONOR, DEFAULT_MAX_FAR_WITHOUT_DONOR),
+                             (KEY_MAX_UNKNOWN_DISTANCE, DEFAULT_MAX_UNKNOWN_DISTANCE)):
+            limit = context.config(key, default)
+            # A limit of 1 would never raise; it is a percentage typed as a share.
+            if isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 <= limit < 1:
+                raise ValueError(f"{key} must be a share from 0 to below 1, got {limit!r}")
     context.config(KEY_FAR_THRESHOLD_KM, DEFAULT_FAR_THRESHOLD_KM)
     context.config(KEY_ABSENT_SHARE_FAR, DEFAULT_ABSENT_SHARE_FAR)
     context.config(KEY_MAX_NOT_REPLACEABLE_SHARE, DEFAULT_MAX_NOT_REPLACEABLE_SHARE)
@@ -525,7 +532,8 @@ def execute(context):
     ``persons`` = ``absent`` + ``home``, ``escort_protected`` and ``released_for_child`` (kept at home by the rule),
     ``no_donor`` (absent for want of a donor), ``at_protected_shift`` (a far person with a planned shift at a shift
     place, for whom this rule wins over the shift protection), ``distance_unknown`` (workers outside the rule because
-    their commute cannot be measured; not part of ``persons``) and their own ``matching`` diagnostics. ``matching``,
+    their commute cannot be measured; not part of ``persons``) and their own ``matching`` diagnostics. The same block is
+    written to :data:`REPORT_NAME` in the stage folder. ``matching``,
     ``home_office_by_distance`` and the quota counts then describe everybody else.
     """
     df_trips = context.stage("synthesis.population.trips")
@@ -708,6 +716,8 @@ def execute(context):
             absent=int(far_final.eq("absent").sum()), home=int(far_final.eq("home").sum()),
             released_for_child=len(released_ids), no_donor=n_far_without_donor, at_protected_shift=n_far_at_shift,
             distance_unknown=n_distance_unknown, matching=far_matching_diagnostics)
+        with open(os.path.join(context.path(), REPORT_NAME), "w", encoding="utf-8") as file:
+            json.dump({"far_no_travel": diagnostics["far_no_travel"]}, file, indent=2)
         logger.info("%s far no-travel rule: %s", _LOG_TAG, {
             key: value for key, value in diagnostics["far_no_travel"].items() if key != "matching"})
         if n_distance_unknown:

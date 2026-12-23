@@ -1030,6 +1030,7 @@ def _state_digest(result, tmp_path):
 def test_far_rule_off_is_identical(tmp_path, switch):
     result = STATE.execute(_far_context(tmp_path, _far_world(tmp_path), **switch))
     assert _state_digest(result, tmp_path) == _GOLDEN_BEFORE_FAR_RULE
+    assert not (tmp_path / STATE.REPORT_NAME).exists()
     # The fixture shows what the rule changes: far persons travel here.
     far = result["states"].person_id.isin(FAR_IDS)
     assert result["states"].loc[far, "commute_day_state"].eq("at_workplace").sum() > 50
@@ -1053,6 +1054,8 @@ def test_far_rule_keeps_everyone_beyond_the_threshold_from_travelling(tmp_path):
                                          "no_donor")} == {
         "persons": 150, "absent": 150 - len(home), "home": len(home), "escort_protected": 1,
         "released_for_child": 0, "no_donor": 0}
+    assert json.loads((tmp_path / STATE.REPORT_NAME).read_text(encoding="utf-8")) == {
+        "far_no_travel": json.loads(json.dumps(counts))}
 
     # 150 near persons with a known diary; the MiD home share of the band 50_100 is 0.234 (committed table).
     report = pd.read_csv(tmp_path / "home_office_by_distance.csv")
@@ -1155,6 +1158,10 @@ def test_far_rule_requires_joint_absence():
                 module.configure(_ConfigureRecorder({**needed, FAR_SWITCH: True, key: False}))
         with pytest.raises(ValueError, match=FAR_SHARE):
             module.configure(_ConfigureRecorder({**needed, FAR_SWITCH: True, FAR_SHARE: 39.7}))
+        for key in (STATE.KEY_MAX_FAR_WITHOUT_DONOR, STATE.KEY_MAX_UNKNOWN_DISTANCE) if module is STATE else ():
+            for percent in (1, 2, -0.1):
+                with pytest.raises(ValueError, match=key):
+                    module.configure(_ConfigureRecorder({**needed, FAR_SWITCH: True, key: percent}))
         off = _ConfigureRecorder(needed)
         module.configure(off)
         assert off.config_keys[FAR_SWITCH] is False and FAR_SHARE not in off.config_keys

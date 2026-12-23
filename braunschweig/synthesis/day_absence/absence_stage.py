@@ -25,6 +25,7 @@ the code before the switch, with the inputs it had before.
 """
 from __future__ import annotations
 
+import json
 import logging
 import numbers
 import os
@@ -148,6 +149,8 @@ KEY_JOINT = "day_absence_joint_far_enabled"
 #: Far no-travel rule of the commute-day state (issue #357). It makes more far commuters absent, so this stage
 #: keeps one of them at home where a child would otherwise be left alone. Declared with the joint accounting only.
 KEY_FAR_NO_TRAVEL = "commute_day_far_no_travel_enabled"
+#: Accounting of the far commuters in the stage folder; written with that rule on only.
+REPORT_NAME = "absence_stage_report.json"
 #: Issue #419 test: adults who are not students drawn by employment status
 #: (:mod:`braunschweig.synthesis.day_absence.employment_cells`). Applies only on the cells path. Default
 #: ON (house rule for new features); configs/base_bs.yml switches it off until the owner adopts it.
@@ -327,7 +330,7 @@ def execute(context):
     :func:`~braunschweig.synthesis.day_absence.absence.release_far_guardians` leave ``far_ids`` for
     ``far_released_ids``; the accounting then counts the remaining far set and ``joint`` their number
     (``released_for_child``) and the cells or bands in which they and the whole absent households exceed the reference rate
-    (``units_without_slots``; the overshoot count of the draw is from before the release). Their absence slots stay empty, and the general absence is not redrawn.
+    (``units_without_slots``, all also in :data:`REPORT_NAME`; the overshoot count of the draw is from before the release). Their absence slots stay empty, and the general absence is not redrawn.
     """
     persons = context.stage("synthesis.population.enriched")
     for column in ("person_id", "household_id", "age"):
@@ -402,9 +405,12 @@ def execute(context):
                                 "units_without_slots": sum(
                                     entry["realised_household_rate"] * entry["n"] + entry["additional_far"]
                                     > entry["reference_rate"] * entry["n"] for entry in by_unit.values())}
+        with open(os.path.join(context.path(), REPORT_NAME), "w", encoding="utf-8") as file:
+            json.dump({"far_drawn": n_far_drawn, "joint": diagnostics["joint"]}, file, indent=2)
         logger.info("%s far commuters: %d/%d (%.2f%%) stay at home instead of being absent, because a child would "
                     "be left without a present adult; %d remain absent. In %d %ss they and the whole absent households "
-                    "still exceed the reference rate (the overshoot warnings above were written before)", _LOG_TAG, len(released_ids), n_far_drawn,
+                    "still exceed the reference rate (the overshoot warnings above were written before)",
+                    _LOG_TAG, len(released_ids), n_far_drawn,
                     100.0 * len(released_ids) / max(n_far_drawn, 1), len(far_ids),
                     diagnostics["joint"]["units_without_slots"], unit_noun)
     n_guard_hits = 0
