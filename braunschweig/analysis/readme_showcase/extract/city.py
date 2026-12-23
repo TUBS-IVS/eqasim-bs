@@ -40,7 +40,7 @@ def read_buildings(footprints, heights, box):
 
 
 def people_inside(activities, buildings):
-    """Persons per group, building and time bin."""
+    """Persons per group, building and time bin. A person counts in every bin that the activity touches."""
     places = activities[["x", "y"]].drop_duplicates().reset_index(drop=True)
     points = gpd.GeoDataFrame(places, geometry=gpd.points_from_xy(places.x, places.y), crs=buildings.crs)
     nearest = gpd.sjoin_nearest(points, buildings[["geometry"]], how="left", distance_col="distance_m")

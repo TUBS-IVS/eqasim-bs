@@ -17,11 +17,11 @@ def _film(arguments) -> None:
     region, events = build.load_table(arguments.tables, "region"), build.load_table(arguments.tables, "events")
     moves = traffic.trajectories(events, region)
     logging.getLogger("braunschweig").info(
-        "[readme_showcase] %d link movements, next movement known for %.1f %% (the rest leaves the picture at an assumed speed)",
+        "[readme_showcase] %d link movements; %.1f %% have no later event in the box and end at an assumed speed",
         len(moves.t0),
-        100 * moves.joined,
+        100 * moves.share_assumed,
     )
-    facts = {"link_movements": len(moves.t0), "share_with_known_next_movement": round(moves.joined, 3)}
+    facts = {"link_movements": len(moves.t0), "share_at_an_assumed_speed": round(moves.share_assumed, 3)}
     for name, view in compose.VIEWS.items():
         frames = os.path.join(arguments.frames, name)
         table = [os.path.join(arguments.tables, f"{part}.npz") for part in ("city", "region")]

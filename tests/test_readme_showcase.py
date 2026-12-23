@@ -7,9 +7,14 @@ import re
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-from braunschweig.analysis.readme_showcase import build, registry_figures
+import numpy as np
+import pandas as pd
+import pytest
+
+from braunschweig.analysis.readme_showcase import build, day_figures, registry_figures
 from braunschweig.analysis.readme_showcase.extract.durations import durations
-from braunschweig.documentation import schema
+from braunschweig.analysis.readme_showcase.extract.region import BINS, PURPOSES, STEP_S, trips_inside
+from braunschweig.documentation import dag, registries, schema
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "docs" / "assets" / "readme"
@@ -45,6 +50,8 @@ def test_the_readme_states_the_numbers_of_its_pictures():
         f" shopping at {peak['shop']}, for leisure at {peak['leisure']} and to home at {peak['home']}.",
         f"The departures to work peak at {peak['work']} and those to education at {peak['education']}, whereas shopping trips peak"
         f" at {peak['shop']} and leisure trips at {peak['leisure']}.",
+        "Trips with other purposes and trips to destinations outside the region are not shown. They account for"
+        f" {100 * shown['departures']['trips_not_shown'] / totals['trips on one weekday']:.0f} % of all trips.",
         f"Each moving dot represents {commuters['commuters_per_dot']} commuters.",
         f"{commuters['commuters_between_municipalities']:,} residents commute to a workplace in a different municipality",
         f"The largest flow leads from {origin} to {destination} with {largest_flow:,} commuters.",
@@ -58,6 +65,25 @@ def test_the_readme_states_the_numbers_of_its_pictures():
     ]
     readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
     assert [sentence for sentence in expected if sentence not in readme] == []
+
+
+def test_every_resident_away_from_home_is_in_an_area_of_the_activities_figure():
+    """The marked maximum once counted residents outside the region, whom no area showed."""
+    facts = {"persons": 1000, "pulse_names": PURPOSES, "pulse_step_s": STEP_S}
+    pulse, moving = np.zeros((len(PURPOSES), BINS), int), np.zeros((1, BINS), int)
+    pulse[PURPOSES.index("home")] = 1000
+    pulse[:, 144] = [300, 200, 100, 50, 50, 50, 50, 150]  # noon, in the order of PURPOSES; 50 residents travel
+    moving[0, 144] = 50
+    _, numbers = day_figures.activities({"pulse": pulse, "moving": moving}, facts)
+    assert numbers["peak_away_from_home"] == 700
+    with pytest.raises(ValueError, match="in none of the areas"):
+        day_figures.activities({"pulse": pulse, "moving": 0 * moving}, facts)
+
+
+def test_the_way_beyond_the_border_is_no_trip():
+    """The cutter splits a trip that leaves the region; 132,681 of its pieces were once counted as trips."""
+    trips = pd.DataFrame({"person_id": [1, 1, 1, 2], "mode": ["car", "outside", "car", "walk"]})
+    assert trips_inside(trips, persons=[1]).index.tolist() == [0, 2]
 
 
 def test_figures_work_as_locked_images():
@@ -82,7 +108,9 @@ def test_figures_work_as_locked_images():
 def test_registry_figures_can_be_drawn_for_every_valid_stage_record(tmp_path):
     build.build_registry_figures(str(ROOT), str(tmp_path))
     drawn = json.loads((tmp_path / build.FACTS_FILE).read_text(encoding="utf-8"))["registry"]
-    graph = json.loads((ROOT / "docs/registry/dag/production.json").read_text(encoding="utf-8"))
+    graph = dag.load_snapshot(str(ROOT), "production")
+    # documentation check D8 compares this value with the graph and the records of its own context
+    assert drawn["graph"] == dag.fingerprint(graph, registries.load_stages(str(ROOT)))
     origins = drawn["origins"]
     assert drawn["pipeline"]["stages"] == len(graph["nodes"])
     assert origins["new"] + origins["replaced_or_extended"] + origins["used_as_it_is"] == len(graph["nodes"])

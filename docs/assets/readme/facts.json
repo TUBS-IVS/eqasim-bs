@@ -1,7 +1,7 @@
 {
  "film": {
   "link_movements": 24587943,
-  "share_with_known_next_movement": 0.978,
+  "share_at_an_assumed_speed": 0.012,
   "wide": {
    "files": {
     "city-day.avif": 5482219,
@@ -47,7 +47,8 @@
     "inherited": 14,
     "overridden": 21
    }
-  }
+  },
+  "graph": "e3f728dc16df"
  },
  "run": {
   "id": "prod100_cold_20261205",
@@ -124,7 +125,7 @@
     "residents": 1129483,
     "households": 558166,
     "household cars": 687549,
-    "trips on one weekday": 3637749
+    "trips on one weekday": 3505068
    },
    "activities": {
     "residents": 1129483,
@@ -132,18 +133,19 @@
     "peak_away_minute_of_day": 675
    },
    "departures": {
-    "departures_work": 388875,
+    "departures_work": 388846,
     "peak_work_minute_of_day": 440,
-    "departures_education": 219177,
+    "departures_education": 219168,
     "peak_education_minute_of_day": 445,
-    "departures_escort": 175960,
+    "departures_escort": 175958,
     "peak_escort_minute_of_day": 460,
-    "departures_shop": 301237,
+    "departures_shop": 301217,
     "peak_shop_minute_of_day": 600,
-    "departures_leisure": 542771,
+    "departures_leisure": 542719,
     "peak_leisure_minute_of_day": 960,
     "departures_home": 1435078,
-    "peak_home_minute_of_day": 960
+    "peak_home_minute_of_day": 960,
+    "trips_not_shown": 442082
    },
    "commuters": {
     "commuters_between_municipalities": 142213,

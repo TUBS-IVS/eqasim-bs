@@ -141,6 +141,14 @@ def links(path):
     return {"l_" + k: np.array(v, types.get(k, str)) for k, v in out.items()}
 
 
+def trips_inside(trips, persons):
+    """Trips of the residents. The scenario cutter gives the way beyond the border the mode ``outside``; nobody simulates it."""
+    trips = trips[trips.person_id.isin(persons)]
+    beyond = trips["mode"] == "outside"
+    log("trip records of residents", len(trips), "of them beyond the border and not counted", int(beyond.sum()))
+    return trips[~beyond]
+
+
 def main(output, prefix, vg250):
     simulation = os.path.join(output, "matsim_output")
     paths = {
@@ -185,8 +193,7 @@ def main(output, prefix, vg250):
         sep=";",
         usecols=["person_id", "departure_time", "travel_time", "mode", "following_purpose", "routed_distance"],
     )
-    facts["trips_all_agents"] = len(trips)
-    trips = trips[trips.person_id.isin(persons)]
+    trips = trips_inside(trips, persons)
     modes = sorted(trips["mode"].unique())
     facts.update(
         trips_residents=len(trips),

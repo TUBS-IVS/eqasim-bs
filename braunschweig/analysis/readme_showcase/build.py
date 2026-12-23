@@ -11,6 +11,7 @@ import numpy as np
 import yaml
 
 from braunschweig.analysis.readme_showcase import cards, day_figures, hero, map_figures, registry_figures, strips, svgkit as kit
+from braunschweig.documentation import dag
 
 logger = logging.getLogger("braunschweig")
 
@@ -67,7 +68,7 @@ def build_registry_figures(root: str, output: str) -> None:
     for name in cards.CARDS:
         write(output, f"card-{name}.svg", cards.card(name, kit.WIDE))
         write(output, f"card-{name}-phone.svg", cards.card(name, kit.PHONE))
-    update_facts(output, "registry", numbers)
+    update_facts(output, "registry", {**numbers, "graph": dag.fingerprint(registry, registry["stages"].values())})
 
 
 def build_run_figures(root: str, manifest: str, tables: str, iterations: int, output: str) -> None:

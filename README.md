@@ -45,7 +45,7 @@ detail which parts are data.
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/numbers-phone.svg">
-    <img src="docs/assets/readme/numbers.svg" width="100%" alt="The synthetic population comprises 1,129,483 residents, 558,166 households, 687,549 household cars and 3,637,749 trips on one weekday.">
+    <img src="docs/assets/readme/numbers.svg" width="100%" alt="The synthetic population comprises 1,129,483 residents, 558,166 households, 687,549 household cars and 3,505,068 trips on one weekday.">
   </picture>
 </p>
 
@@ -69,13 +69,13 @@ The main components of the model are summarized below. Each card refers to the d
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/activities-phone.svg">
-    <img src="docs/assets/readme/activities.svg" width="100%" alt="Stacked areas over the simulated weekday with the residents at work, in education, at other activities and traveling. The maximum of 673,163 residents away from home is reached at 11:15.">
+    <img src="docs/assets/readme/activities.svg" width="100%" alt="Stacked areas over the simulated weekday with the residents at work, in education, at other activities, out of the region and traveling. The maximum of 673,163 residents away from home is reached at 11:15.">
   </picture>
   <br><b>Figure 2.</b> Residents away from home by activity over the simulated weekday.
 </p>
 
-Figure 2 shows how many residents are at work, in education, at another activity or traveling. The maximum is reached at 11:15,
-when 673,163 residents, i.e. 60 % of the population, are away from home.
+Figure 2 shows how many residents are at work, in education, at another activity, out of the region or traveling. The maximum is
+reached at 11:15, when 673,163 residents, i.e. 60 % of the population, are away from home.
 
 ### Departure times by trip purpose
 
@@ -89,6 +89,7 @@ when 673,163 residents, i.e. 60 % of the population, are away from home.
 
 The departures to work peak at 07:20 and those to education at 07:25, whereas shopping trips peak at 10:00 and leisure trips at
 16:00. Since each curve has its own scale, its height does not indicate the number of trips, which is stated below the purpose.
+Trips with other purposes and trips to destinations outside the region are not shown. They account for 13 % of all trips.
 
 ### Commuting between municipalities
 

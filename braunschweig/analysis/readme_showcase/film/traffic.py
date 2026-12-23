@@ -23,11 +23,7 @@ class Trajectories:
     xy: np.ndarray  # start and end point per link
     record: np.ndarray  # records sorted by minute: record[pointer[m]:pointer[m + 1]] drive in minute m
     pointer: np.ndarray
-
-    @property
-    def joined(self) -> float:
-        """Share of link movements whose next movement is known (primary method; the rest uses an assumed speed)."""
-        return float((self.follow >= 0).mean())
+    share_assumed: float  # fallback: movements without a later event in the box end at an assumed speed
 
 
 def trajectories(events, region) -> Trajectories:
@@ -52,7 +48,8 @@ def trajectories(events, region) -> Trajectories:
     t0 = t[moves]
     t1 = np.maximum(np.minimum(end[moves], t0 + LONGEST_LINK_TIME_S), t0 + 0.5)
     record, pointer = _by_minute(t0, t1)
-    return Trajectories(t0, t1, link[moves], follow, kind[moves] % 10 == CLASS_TRUCK, xy, record, pointer)
+    share_assumed = float((~joined[moves]).mean())
+    return Trajectories(t0, t1, link[moves], follow, kind[moves] % 10 == CLASS_TRUCK, xy, record, pointer, share_assumed)
 
 
 def _by_minute(t0: np.ndarray, t1: np.ndarray):

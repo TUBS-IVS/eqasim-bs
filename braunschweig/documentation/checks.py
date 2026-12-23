@@ -26,7 +26,6 @@ import logging
 import os
 import re
 import subprocess
-from collections import Counter
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Sequence
 
@@ -933,16 +932,12 @@ def check_readme_pictures(context: CheckContext) -> List[Finding]:
                         "missing -- the README pictures have no record of their numbers")]
     drawn = json.loads(context.read_repo_text(README_FACTS))["registry"]
     graph = context.snapshots["production"]
-    nodes = context.pipeline_nodes["popsim_mid"]
-    lineage = Counter(stage["lineage"]["type"] for stage in context.stages
-                      if stage["stage"] in nodes)
-    now = (len(graph["nodes"]), len(graph["edges"]), dict(lineage))
-    shown = (drawn["pipeline"]["stages"], drawn["pipeline"]["links"],
-             drawn["origins"]["lineage"])
-    if shown != now:
+    if drawn["graph"] != dag_module.fingerprint(graph, context.stages):
         return [Finding(README_FACTS, "D8-readme-pictures", WARN,
-                        f"the README pictures show (stages, links, origins) {shown}, the "
-                        f"production graph has {now} -- redraw them with 'python -m "
+                        f"the README pictures show {drawn['pipeline']['stages']} stages with "
+                        f"{drawn['pipeline']['links']} links, the production graph has "
+                        f"{len(graph['nodes'])} with {len(graph['edges'])}, or a link, a layer or "
+                        "a lineage type changed -- redraw them with 'python -m "
                         "braunschweig.analysis.readme_showcase registry'")]
     return [Finding(README_FACTS, "D8-readme-pictures", OK,
                     "the README pictures show the current production graph")]

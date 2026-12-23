@@ -53,10 +53,20 @@ def test_a_stale_view_warns_on_a_branch_and_fails_in_strict_mode(context, monkey
     assert {finding.severity for finding in stale} == {severity}
 
 
-def test_a_new_production_stage_only_warns_about_the_readme_pictures(context, monkeypatch):
-    # A FAIL would force every branch that touches the graph to redraw the same files.
-    graph = context.snapshots["production"]
-    monkeypatch.setitem(context.snapshots, "production", {**graph, "nodes": graph["nodes"] + ["a.new.stage"]})
+@pytest.mark.parametrize("change", ["new stage", "turned link", "other layer"])
+def test_a_changed_production_graph_only_warns_about_the_readme_pictures(context, monkeypatch, change):
+    # A FAIL would force every branch that touches the graph to redraw the same files. A turned link
+    # and another layer keep the number of stages and links, which was all the check once compared.
+    graph, stages = context.snapshots["production"], context.stages
+    (source, target), *links = graph["edges"]
+    if change == "new stage":
+        graph = {**graph, "nodes": graph["nodes"] + ["a.new.stage"]}
+    elif change == "turned link":
+        graph = {**graph, "edges": [[target, source], *links]}
+    else:
+        stages = [{**stage, "layer": "another"} if stage["stage"] == source else stage for stage in stages]
+    monkeypatch.setitem(context.snapshots, "production", graph)
+    monkeypatch.setattr(context, "stages", stages)
     assert [finding.severity for finding in checks.check_readme_pictures(context)] == [checks.WARN]
 
 

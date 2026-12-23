@@ -50,17 +50,20 @@ def activities(region, facts: dict, width: int = kit.WIDE) -> Tuple[str, Dict[st
     """Residents away from home, stacked by what they do. The clock uncovers the day from left to right."""
     names, step = facts["pulse_names"], facts["pulse_step_s"]
     state = {name: _day(region["pulse"][i], step) for i, name in enumerate(names)}
-    moving = _day(region["moving"], step)
-    on_the_way = sum(moving[i] for i, mode in enumerate(facts["modes"]) if mode != "outside")
     layers = [
         ("At work", kit.WORK, state["work"]),
         ("In education", kit.EDUCATION, state["education"]),
         ("Other activity", kit.OUT, state["shop"] + state["leisure"] + state["escort"] + state["other"]),
-        ("Traveling", kit.DRIVING, on_the_way),
+        ("Out of region", kit.OUTSIDE, state["outside"]),
+        ("Traveling", kit.DRIVING, _day(region["moving"], step).sum(0)),
     ]
+    away = facts["persons"] - state["home"]
+    missing = int(np.abs(away - sum(values for _, _, values in layers)).max())
+    if missing > facts["persons"] / 1000:
+        raise ValueError(f"Up to {missing} residents away from home are in none of the areas")
     wide = width == kit.WIDE
     top, bottom, full, margin = 40, 440 if wide else 410, 720_000, 44 if wide else 34
-    x = np.linspace(0, width, len(on_the_way))
+    x = np.linspace(0, width, len(away))
     y = lambda value: bottom - np.asarray(value) / full * (bottom - top)
     body, defs, lower, edges = [_hours(0, width, top, bottom, 3 if wide else 6)], "", np.zeros(len(x)), []
     for level in (200_000, 400_000, 600_000):  # the labels stand where nobody is on the way yet
@@ -92,13 +95,12 @@ def activities(region, facts: dict, width: int = kit.WIDE) -> Tuple[str, Dict[st
         f'<linearGradient id="beam"><stop offset="0" stop-color="{kit.TEXT}" stop-opacity="0"/><stop offset="1"'
         f' stop-color="{kit.TEXT}" stop-opacity=".22"/></linearGradient>'
     )
-    away = facts["persons"] - state["home"]
     peak = int(away.argmax())
     minute = DAY_START_HOUR * 60 + peak * step // 60
     body.append(_marked(float(x[peak]), float(y(lower[peak])), f"{int(away.max()):,} at {_clock(minute)}", kit.LABEL))
     slots = [DAY_START_HOUR + i / 2 for i in range(48)]
     at = lambda values: [f"{float(values[int((h - DAY_START_HOUR) * 3600 // step)]) / 1000:,.0f} k" for h in slots]
-    items = [("At home", kit.HOME, at(state["home"]))] + [(label, colour, at(values)) for label, colour, values in layers]
+    items = [(label, colour, at(values)) for label, colour, values in layers]
     clock = [_clock(int(h * 60)) for h in slots]
     strip_defs, css, strip, strip_height = kit.hud(
         items, clock, width, bottom + 62, SECONDS_PER_LOOP, still=clock.index(STILL_TIME)
@@ -109,8 +111,8 @@ def activities(region, facts: dict, width: int = kit.WIDE) -> Tuple[str, Dict[st
     )
     numbers = {"residents": facts["persons"], "peak_away_from_home": int(away.max()), "peak_away_minute_of_day": minute}
     description = (
-        "Stacked areas over one simulated weekday: residents at work, in education, at other activities and traveling, with a"
-        " running clock and the number of residents per activity."
+        "Stacked areas over one simulated weekday: residents at work, in education, at other activities, out of the region and"
+        " traveling, with a running clock and the number of residents per area."
     )
     return (
         kit.document(
@@ -197,5 +199,6 @@ def departures(region, facts: dict, width: int = kit.WIDE) -> Tuple[str, Dict[st
         f"@keyframes cursor{{to{{transform:translateX({right - left}px)}}}}.cursor{{animation:cursor {kit.num(seconds)}s linear"
         " infinite}"
     )
+    numbers["trips_not_shown"] = int(region["departures"].sum()) - sum(numbers[f"departures_{key}"] for _, key, _ in rows)
     description = "One curve per trip purpose shows the departures over the simulated weekday; the time of the maximum is marked."
     return kit.document(width, bottom + 66, "Departure times by trip purpose", description, css, body, defs), numbers

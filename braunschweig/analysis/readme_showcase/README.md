@@ -12,9 +12,9 @@ All persons, households and cars are synthetic. Thus, no figure shows a real per
 | Element | Based on data | Assumption for the drawing |
 |---|---|---|
 | Buildings | Outlines from the cadaster (ALKIS) and heights from the LoD2 building model | Buildings without a LoD2 height are assigned an assumed height. Roofs, walls and windows are generic. |
-| Lit windows | Number of people inside each building in steps of ten minutes, including in-commuters | The number of lit windows increases with the number of people according to a fixed rule (`city.people_light`). One window does not represent one person. |
+| Lit windows | Number of people who are inside each building during at least a part of a step of ten minutes, including in-commuters. A person who changes the building within a step counts in both. | The number of lit windows increases with the number of people according to a fixed rule (`city.people_light`). One window does not represent one person. |
 | Lights on the roads | Simulated cars and trucks on their own routes; the number of lights equals the number of vehicles driving in the picture | A light is visible for 2.5 seconds and moves slower than the clock, since a car would otherwise cross the picture within one frame. |
-| Clock and counters | People in the visible buildings and vehicles driving in the picture | Rounded to ten. |
+| Clock and counters | People in the visible buildings, counted as for the lit windows, and vehicles driving in the picture | Rounded to ten. |
 
 Buses, trams and trains are not included in the film, because the link events of the reference run do not contain them.
 
@@ -23,8 +23,9 @@ Buses, trams and trains are not included in the film, because the link events of
 | Figure | Reading aid |
 |---|---|
 | Banner | A column represents the number of residents in one square kilometer, differentiated by activity. Its height is exact at the hour that `facts.json` states for the activity. At all other hours, it follows the daily curve of the whole region. The dots on the main roads indicate direction and volume, but not single vehicles. |
-| Activities over the day | Number of residents in steps of five minutes. The outlines of the areas are slightly smoothed, whereas the counters and the maximum state exact numbers. |
-| Departure times | Each curve is smoothed and scaled to its own maximum. Therefore, the times can be compared, but not the heights. |
+| Size of the population | The trips are those of the residents on one weekday. The way beyond the border of the region is not simulated and thus not counted. |
+| Activities over the day | Number of residents in steps of five minutes. The areas add up to all residents away from home; activities outside the region are not differentiated. The outlines of the areas are slightly smoothed, whereas the counters and the maximum state exact numbers. |
+| Departure times | Each curve is smoothed and scaled to its own maximum. Therefore, the times can be compared, but not the heights. Trips with other purposes and trips to destinations outside the region are not shown. |
 | Commuters | Only the largest flows between municipalities are shown. The curved lines connect two places and do not follow a route. One moving dot represents 500 commuters, and flows below 250 commuters have no dot. The size of the white circles increases with the number of commuters who arrive. |
 | Battery-electric cars | One dot per square kilometer at the homes of the owners. The size of the dot increases with the number of cars. |
 | Stages and their origin | Production graph and stage records in `docs/registry/`. |
@@ -94,8 +95,8 @@ improvement.
 - **Two layouts:** Each figure exists as `<name>.svg` for a wide column and as `<name>-phone.svg` for a phone. The README
   switches at 600 px.
 - **Reduced motion:** With `prefers-reduced-motion`, each figure shows one complete still image.
-- **Colors:** Each color has the same meaning in all figures and in the film (`HOME`, `WORK`, `EDUCATION`, `OUT` and `DRIVING`
-  in `svgkit.py`).
+- **Colors:** Each color has the same meaning in all figures and in the film (`HOME`, `WORK`, `EDUCATION`, `OUT`,
+  `OUTSIDE` and `DRIVING` in `svgkit.py`).
 - **Labels:** Titles and labels are short noun phrases, units are given in brackets, and maps have a scale bar and a north
   arrow.
 - **Numbers:** Each figure returns the numbers it shows, and `build.py` writes them to `facts.json`.
