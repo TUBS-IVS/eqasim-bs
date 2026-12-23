@@ -1,7 +1,7 @@
 # ADR-0237 · 2026-12-13 · A model-free merge gate merges low-risk pull requests
 
 - **Status:** active
-- **Who decided what:** the owner (Felix Petre), 2026-12-13, in chat: small pull requests should merge without any
+- **Who decided what:** the owner, 2026-12-13, in chat: small pull requests should merge without any
   click, the proposed boundary is fine as a start, and waiting for the Claude review without making it a required
   check is fine. The implementing session (Claude) designed the mechanism below. Two end reviews and one outside
   review shaped decisions 2 to 6; the second end review replaced the first mechanism, a standing auto-merge request
@@ -164,7 +164,7 @@
 
 ## Amendment 2026-12-14 · tools under `scripts/` no longer make a post-simulation file manual
 
-- **Who decided what:** the owner (Felix Petre), 2026-12-14, in chat: the gate sends pull requests to a person too
+- **Who decided what:** the owner, 2026-12-14, in chat: the gate sends pull requests to a person too
   often, more automatic merges are wanted. The implementing session (Claude) measured the cause and chose the change
   below; the owner confirms it by merging this amendment's pull request.
 - **Measured cause.** The import guard of decision 2 searched `scripts/` for importers. Of the 160 Python files of

@@ -2,7 +2,7 @@
 
 - **Status:** active
 - **Numbering:** 0208 checked free across all remote branches on 2026-11-26 (highest taken: 0207 on a branch, 0205 on `main`).
-- **Owner decision (2026-11-26, Felix, in the session):** "keine Board hier ever" (no board here, ever).
+- **Owner decision (2026-11-26, in the session):** "keine Board hier ever" (no board here, ever).
 
 ## Context
 
