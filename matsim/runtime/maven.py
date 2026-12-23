@@ -1,7 +1,5 @@
 import subprocess as sp
-import os, re, shutil
-
-import matsim.runtime.java as java
+import os, shutil
 
 def configure(context):
     context.config("maven_binary", "mvn")
@@ -17,8 +15,8 @@ def build_environment(context):
     """Environment of every Maven subprocess: the process environment, with JAVA_HOME and the JDK's
     ``bin`` folder in front of PATH when ``java_home`` is configured.
 
-    ``run`` builds with it and ``validate`` and ``java_version`` ask Maven for its version in it, so
-    the check sees the JDK the build will use. Raises RuntimeError when ``java_home`` does not exist.
+    ``run`` builds with it and ``version_output`` asks Maven for its version in it, so a check of that
+    output sees the JDK the build will use. Raises RuntimeError when ``java_home`` does not exist.
     """
     build_env = dict(os.environ)
     java_home = context.config("java_home")
@@ -29,21 +27,12 @@ def build_environment(context):
         build_env["PATH"] = os.path.join(java_home, "bin") + os.pathsep + build_env.get("PATH", "")
     return build_env
 
-def _version_output(context):
+def version_output(context):
+    """Output of ``mvn -version`` in the build environment: Maven's version and the Java it runs on."""
     path = shutil.which(context.config("maven_binary"))
     if path in ["", None]:
         raise RuntimeError("Cannot find Maven binary at: %s" % context.config("maven_binary"))
     return sp.check_output([path, "-version"], stderr = sp.STDOUT, env = build_environment(context)).decode("utf-8", "replace")
-
-def java_version(context):
-    """``(major version, runtime path)`` of the Java that Maven runs on, from ``mvn -version`` in the build environment."""
-    output = _version_output(context)
-    runtime = re.search(r"^\s*Java version:.*?runtime:\s*(.+?)\s*$", output, re.MULTILINE)
-    return java.major_version(output), runtime.group(1) if runtime else "unknown (not shown by mvn -version)"
-
-def java_major_version(context):
-    """The Java that Maven runs on, as a major version."""
-    return java_version(context)[0]
 
 def run(context, arguments = [], cwd = None):
     """
@@ -77,7 +66,7 @@ def run(context, arguments = [], cwd = None):
         raise RuntimeError("Maven return code: %d" % return_code)
 
 def validate(context):
-    if not "3." in _version_output(context):
+    if not "3." in version_output(context):
         print("WARNING! Maven of at least version 3.x.x is recommended!")
 
 def execute(context):

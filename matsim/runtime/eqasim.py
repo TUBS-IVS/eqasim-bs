@@ -228,6 +228,13 @@ def java_level_from_pom(pom_path):
     return int(level.group(1))
 
 
+def _java_of_maven(context):
+    """``(major version, runtime path)`` of the Java that Maven runs on, as ``mvn -version`` states it."""
+    output = maven.version_output(context)
+    runtime = re.search(r"^\s*Java version:.*?runtime:\s*(.+?)\s*$", output, re.MULTILINE)
+    return java.major_version(output), runtime.group(1) if runtime else "unknown (not shown by mvn -version)"
+
+
 def _require_java_level(context, source_path):
     """Refuse a source build when the Java of the run or the Java of Maven is older than the pom asks.
 
@@ -244,7 +251,7 @@ def _require_java_level(context, source_path):
             "<maven.compiler.source> in %s needs at least Java %d. Put the bin folder of a JDK %d or newer "
             "first on the PATH, or set java_binary to its java executable."
             % (run_path, run_version, pom_path, level, level))
-    maven_version, maven_runtime = maven.java_version(context)
+    maven_version, maven_runtime = _java_of_maven(context)
     if maven_version < level:
         raise RuntimeError(
             "The Java of Maven is too old for eqasim_source_path: Maven runs on Java %d (%s), but "

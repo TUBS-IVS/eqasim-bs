@@ -41,9 +41,11 @@ def java_versions(monkeypatch):
     Both default to the level of the fake pom; a test changes the numbers in the returned dict.
     """
     versions = {"run": 25, "maven": 25,
-                "real_binary_version": java.binary_version, "real_java_version": maven.java_version}
+                "real_binary_version": java.binary_version, "real_version_output": maven.version_output}
     monkeypatch.setattr(java, "binary_version", lambda context: (versions["run"], "/fake/jdk-run/bin/java"))
-    monkeypatch.setattr(maven, "java_version", lambda context: (versions["maven"], "/fake/jdk-maven"))
+    monkeypatch.setattr(maven, "version_output", lambda context: (
+        "Apache Maven 3.9.9 (abc)\nMaven home: /m\n"
+        "Java version: %d.0.1, vendor: V, runtime: /fake/jdk-maven\n" % versions["maven"]))
     return versions
 
 
@@ -329,23 +331,21 @@ def test_binary_version_runs_the_configured_java_and_reports_its_path(monkeypatc
     assert calls == [["/jdk/bin/java", "-version"]]
 
 
-def test_maven_reports_the_java_it_runs_on_in_its_own_environment(monkeypatch, tmp_path, java_versions):
+def test_maven_is_asked_for_its_version_in_the_build_environment(monkeypatch, tmp_path, java_versions):
     jdk = tmp_path / "jdk-25"
     jdk.mkdir()
     seen = []
 
     def fake_output(command, **kwargs):
         seen.append((command, kwargs["env"]))
-        return (b"Apache Maven 3.9.9 (abc)\nMaven home: /m\n"
-                b"Java version: 25.0.1, vendor: V, runtime: /jdk/runtime\n")
+        return b"Apache Maven 3.9.9 (abc)\n"
     monkeypatch.setattr(maven.shutil, "which", lambda name: "/m/bin/" + name)
     monkeypatch.setattr(maven.sp, "check_output", fake_output)
 
     class _Context:
         def config(self, key):
             return {"maven_binary": "mvn", "java_home": str(jdk)}[key]
-    assert java_versions["real_java_version"](_Context()) == (25, "/jdk/runtime")
-    assert maven.java_major_version(_Context()) == java_versions["maven"]
+    assert java_versions["real_version_output"](_Context()) == "Apache Maven 3.9.9 (abc)\n"
     [(command, env)] = seen
     assert command == ["/m/bin/mvn", "-version"]
     assert env["JAVA_HOME"] == str(jdk)
