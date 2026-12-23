@@ -2,7 +2,7 @@
 
 Origin: eqasim-bavaria @ b20fbe6, file ``bavaria/data/osm/osmconvert.py``.
 Moved to ``eqasim_common`` in Phase 2.1 of the eqasim-bs refactor;
-inherited unchanged.
+inherited unchanged but for the question for the version in ``validate``.
 """
 
 import subprocess as sp
@@ -36,9 +36,10 @@ def validate(context):
     if shutil.which(context.config("osmconvert_binary")) in ["", None]:
         raise RuntimeError("Cannot find osmconvert binary at: %s" % context.config("osmconvert_binary"))
 
-    if not b"0.8." in sp.check_output([
+    # "-h" prints the version. "-v" without an input file prints an error instead, whatever the version is.
+    if not b"osmconvert 0.8." in sp.check_output([
         shutil.which(context.config("osmconvert_binary")),
-        "-v"
+        "-h"
     ], stderr = sp.STDOUT):
         print("WARNING! osmconvert of at least version 0.8.x is recommended!")
 
