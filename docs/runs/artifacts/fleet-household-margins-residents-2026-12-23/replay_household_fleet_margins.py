@@ -40,7 +40,13 @@ import pandas as pd
 
 LOG = logging.getLogger("household_margins_replay")
 
-ARMS = ("main", "off", "on")
+#: Arm -> the fleet switches it sets. ``main`` runs the code of origin/main, which knows neither of them.
+ARMS = {
+    "main": {},
+    "off": {"fleet_household_margins_enabled": False, "fleet_powertrain_first_enabled": False},
+    "on": {"fleet_household_margins_enabled": True, "fleet_powertrain_first_enabled": False},
+    "first": {"fleet_household_margins_enabled": True, "fleet_powertrain_first_enabled": True},
+}
 INVENTORY_COLUMNS = ["household_id", "owner_id", "economic_status", "kreis_ags5", "gemeinde", "raumtyp",
                      "vehicle_id"]
 DISTRICTS = ["03101", "03102", "03103", "03151", "03153", "03154", "03157", "03158"]
@@ -189,11 +195,10 @@ def run_arm(args) -> None:
     config.update(data_path=str(args.data_path), output_path=str(out), random_seed=args.seed)
     config.update(fleet_wohnmobile_age_tilt=False, fleet_electric_calibration="kreis_mix_gemeinde_bev_tilt",
                   fleet_home_parking_charging_enabled=False)
-    if args.arm == "main":
-        if "fleet_household_margins_enabled" in config:
-            raise ValueError("The code of origin/main must not know fleet_household_margins_enabled")
-    else:
-        config["fleet_household_margins_enabled"] = args.arm == "on"
+    known = sorted(set(ARMS["first"]) & set(config))
+    if args.arm == "main" and known:
+        raise ValueError(f"The code of origin/main must not know {known}")
+    config.update(ARMS[args.arm])
     cars = read_inventory(args.inventory, args.data_path / "braunschweig/kba/derived/kba_gemeinde_ev.csv",
                           normalize_gemeinde_name, args.household_modulus)
     persons = pd.DataFrame({"person_id": cars.owner_id.drop_duplicates().to_numpy()})
@@ -206,8 +211,8 @@ def run_arm(args) -> None:
                                      "braunschweig.data.bbsr.regiostar": None})
     household.configure(context)
     household.validate(context)
-    LOG.info("[arm %s] code %s, seed %d, fleet_household_margins_enabled=%s", args.arm, git_sha(code_dir),
-             args.seed, context.values.get("fleet_household_margins_enabled", "unknown to this code"))
+    LOG.info("[arm %s] code %s, seed %d, switches %s", args.arm, git_sha(code_dir), args.seed,
+             ARMS[args.arm] or "unknown to this code")
     begin = time.perf_counter()
     types, vehicles = household.execute(context)
     elapsed = time.perf_counter() - begin
@@ -229,7 +234,7 @@ def run_arm(args) -> None:
                 household_execute_seconds=round(elapsed, 3), process_seconds=round(time.perf_counter() - started, 3),
                 peak_working_set_bytes=peak, inventory_sha256=sha256_of(args.inventory),
                 python=platform.python_version(), pandas=pd.__version__, numpy=np.__version__,
-                fleet_household_margins_enabled=context.values.get("fleet_household_margins_enabled"),
+                **{switch: context.values.get(switch) for switch in ARMS["first"]},
                 overrides=dict(fleet_wohnmobile_age_tilt=False,
                                fleet_electric_calibration="kreis_mix_gemeinde_bev_tilt",
                                fleet_home_parking_charging_enabled=False))
