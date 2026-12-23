@@ -60,15 +60,13 @@ UNINCORPORATED_AGS8 = {
     ("03154", "MARIENTAL, GEMFR. GEBIET"): "03154504",
 }
 
-# Private battery-electric share of the registered cars per district in %, as given with the task
-# (check 5); the tolerance is in percentage points.
-REGISTER_PRIVATE_BEV_PERCENT = {"03101": 2.394, "03102": 1.646, "03103": 3.122, "03151": 3.452,
-                                "03153": 2.066, "03154": 2.693, "03157": 3.208, "03158": 3.033}
+# The reference of the private battery-electric share is read from kba/derived/kba_kreis_holder.csv
+# (private_bev / private_bev_base per district). The tolerance is in percentage points.
 PRIVATE_BEV_TOLERANCE_POINTS = 0.5
 
 # MiD 2023 regional tabulation Grossraum Braunschweig, version 2, table A3 (type of propulsion), rounded
 # published shares in % (hybrid, plug-in, battery-electric, other as the table names them) and cases.
-# Checked against the PDF page by the person who committed this script; see the run manifest.
+# Checked against the PDF page (see the run manifest).
 MID_A3 = {
     "03101": (65, 27, 1, 2, 4, 1, 1267), "03102": (63, 30, 0, 2, 5, 0, 1117),
     "03103": (65, 29, 2, 1, 2, 0, 677), "03151": (57, 34, 1, 1, 6, 0, 1155),
@@ -324,7 +322,7 @@ def compare_frames(left: pd.DataFrame, right: pd.DataFrame) -> dict:
     return result
 
 
-def check3(arms: dict) -> dict:
+def off_equals_main(arms: dict) -> dict:
     main, off = arms["main"], arms["off"]
     cars = compare_frames(main["cars"], off["cars"])
     types = compare_frames(main["types"], off["types"])
@@ -335,7 +333,21 @@ def check3(arms: dict) -> dict:
                 type_rows=len(main["types"]))
 
 
-def check5(arms: dict) -> pd.DataFrame:
+def register_private_bev_percent(data_path: Path) -> dict:
+    """Private battery-electric share of the registered cars per district in %, from the committed table."""
+    table = pd.read_csv(data_path / "braunschweig/kba/derived/kba_kreis_holder.csv", dtype={"kreis_ags5": str})
+    table = table.set_index("kreis_ags5")
+    missing = [code for code in DISTRICTS if code not in table.index]
+    if missing:
+        raise ValueError(f"kba_kreis_holder.csv has no row for {missing}")
+    share = 100.0 * table.loc[DISTRICTS, "private_bev"] / table.loc[DISTRICTS, "private_bev_base"]
+    if not np.isfinite(share.to_numpy(dtype=float)).all():
+        raise ValueError("Non-finite private battery-electric share in kba_kreis_holder.csv: " + str(share.to_dict()))
+    LOG.info("[register] electric_source per district: %s", table.loc[DISTRICTS, "electric_source"].to_dict())
+    return {code: float(value) for code, value in share.items()}
+
+
+def private_bev_share(arms: dict, register: dict) -> pd.DataFrame:
     rows = []
     for name, arm in arms.items():
         cars = arm["cars"]
@@ -344,10 +356,10 @@ def check5(arms: dict) -> pd.DataFrame:
             private = district[district.holder_type == "private"]
             bev = int((private.powertrain == "bev").sum())
             share = 100.0 * bev / len(private)
-            reference = REGISTER_PRIVATE_BEV_PERCENT[code]
+            reference = register[code]
             rows.append(dict(arm=name, kreis_ags5=code, cars=len(district), private_cars=len(private),
                              private_bev_cars=bev, private_bev_share_pct=round(share, 3),
-                             register_private_bev_share_pct=reference,
+                             register_private_bev_share_pct=round(reference, 3),
                              difference_points=round(share - reference, 3),
                              within_tolerance=abs(share - reference) <= PRIVATE_BEV_TOLERANCE_POINTS))
     return pd.DataFrame(rows)
@@ -494,7 +506,7 @@ def log_counts(log: str) -> dict:
 
 
 def build_tables(args) -> None:
-    code_dir = activate_code(args.code_dir)
+    activate_code(args.code_dir)
     from braunschweig.data.kba import fleet_tables
     from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
     from scripts.build_household_fleet_margins import company_shares
@@ -503,13 +515,13 @@ def build_tables(args) -> None:
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
     survey = read_survey_table(args.survey_table)
-    summary = dict(arms={n: a["meta"] for n, a in arms.items()}, branch_code_commit=git_sha(code_dir))
+    summary = dict(arms={n: a["meta"] for n, a in arms.items()})
 
-    summary["check3_off_equals_main"] = c3 = check3(arms)
-    c5 = check5(arms)
+    summary["off_equals_main"] = c3 = off_equals_main(arms)
+    c5 = private_bev_share(arms, register_private_bev_percent(args.data_path))
     c5.to_csv(out / "private_bev_share_by_kreis.csv", index=False, lineterminator="\n")
     on_rows = c5[c5.arm == "on"]
-    summary["check5_on"] = dict(passed=bool(on_rows.within_tolerance.all()),
+    summary["private_bev_share_on"] = dict(passed=bool(on_rows.within_tolerance.all()),
                                 max_abs_difference_points=float(on_rows.difference_points.abs().max()))
 
     before, after = arms["main"]["cars"], arms["on"]["cars"]
@@ -548,7 +560,8 @@ def build_tables(args) -> None:
                                           / electric[(electric.arm == name) & (electric.powertrain == power)].cars.sum())) / 100, 3))
         for name in ("off", "on") for power in ("bev", "phev")}
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=float) + "\n", encoding="utf-8")
-    LOG.info("[tables] check 3 passed: %s; check 5 passed: %s", c3["passed"], summary["check5_on"]["passed"])
+    LOG.info("[tables] off equals main: %s; private battery-electric share of arm on within tolerance: %s",
+             c3["passed"], summary["private_bev_share_on"]["passed"])
 
 
 def register_table_commands(sub):

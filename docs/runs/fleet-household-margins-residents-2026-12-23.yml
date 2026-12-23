@@ -39,7 +39,7 @@ sampling:
     c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef), drawn by an earlier code
     state. Only household, owner, economic status, district, municipality, area type and vehicle
     ID are read; drive type, Euro class, holder and age are drawn again by each arm. The
-    population predates part A of the change, so its numbers of cars per district differ from
+    population predates the car targets of #868, so its numbers of cars per district differ from
     today's targets: shares are compared, not levels. The inventory has no home coordinates and
     no owner age, hence the three inputs listed above are inactive. Municipality codes (ags8) come
     from kba_gemeinde_ev.csv for 113 municipalities; five unincorporated areas (278 cars) have no
@@ -64,29 +64,30 @@ source: |
   replay_household_fleet_margins.py: three arm runs (main, off, on), the survey command and the
   tables command. Survey shares: MiD 2023 regional tabulation Grossraum Braunschweig, version 2,
   table A3, PDF page 281 (file SHA-256 4d5502827403fd7b33941fefdcad55f7f467d617be0b80dfb1aad190dc01c9f2,
-  rounded published shares, checked against the page: all eight districts agree with the values
-  used); SrV 2023 household file (SHA-256 2bdd366abf28bce70ce498fd7835e6d1f1a4c09debfa3bb767101b1fd467ddad)
+  rounded published shares, checked against the page: all eight districts agree with the table
+  of this run); SrV 2023 household file (SHA-256 2bdd366abf28bce70ce498fd7835e6d1f1a4c09debfa3bb767101b1fd467ddad)
   aggregated per district by the script with n per district, registered cars with a known drive
-  type, weighted. The SrV counts are 20 cars lower in total (the 20 deregistered cars) than the counts
-  first read for the task. Car-level tables, the inventory and the survey records stay local.
+  type, weighted. Car-level tables, the inventory and the survey records stay local.
 environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
 validation:
-- metric: 'Check 3: switch off equals the code of origin/main'
+- metric: 'Switch off equals the code of origin/main'
   reference: Arm main, code of origin/main
   result: |
     Arm off equals arm main in every column of the car table (579501 rows, 52 columns, values
     and dtypes), in the vehicle type table (90 rows) and in household_report.json (identical text).
   artifact: docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/summary.json
-- metric: 'Check 5: private battery-electric share against the register, switch on'
-  reference: 'Private battery-electric share of the registered cars per district (task value, in % points tolerance 0.5)'
+- metric: 'Private battery-electric share against the register, switch on'
+  reference: 'Private battery-electric share of the registered cars per district, 100 * private_bev / private_bev_base of kba_kreis_holder.csv (tolerance 0.5 percentage points)'
   result: |
     Passed in all eight districts. Battery-electric share among the cars with a private holder, in %
     (register in brackets, arm main in square brackets): 03101 2.358 (2.394) [4.402],
     03102 1.726 (1.646) [1.802], 03103 3.226 (3.122) [7.781], 03151 3.398 (3.452) [3.052],
     03153 1.963 (2.066) [2.128], 03154 2.615 (2.693) [2.613], 03157 3.206 (3.208) [3.031],
     03158 2.933 (3.033) [2.982]. Largest difference 0.104 points (03103). Salzgitter (03102)
-    drew 0.080 points above the register; the draw logged once that its battery-electric
-    target is below the fixed model share.
+    drew 0.081 points above the register; the draw logged once that its battery-electric
+    target is below the fixed model share. For Wolfsburg (03103) the register figure is an estimate
+    from postcode areas (electric_source postcode), not a published district figure; the other
+    districts are published at municipality level.
   artifact: docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/private_bev_share_by_kreis.csv
 - metric: Consistency check of drive types against two surveys (no pass mark)
   reference: MiD 2023 table A3 (8 districts) and SrV 2023 (7 districts, Wolfsburg is not surveyed)
@@ -107,7 +108,13 @@ validation:
     20.5 to 24.7 %, Euro 6 48.2 to 43.5 %) and diesel (Euro 5 28.1 to 30.2 %, Euro 6 50.1 to 45.3 %).
     Cars per emission class in the region: battery-electric 24656 to 19442, petrol Euro-0
     21644 to 8484, petrol Euro-4 71120 to 85593, diesel Euro-0 882 to 2862, diesel Euro-6ab
-    49943 to 47094. The full tables are in the artifacts.
+    49943 to 47094. The full tables are in the artifacts. The rise of diesel cars without a Euro
+    class (0.5 to 1.6 % in the region) follows from the tables: the district table of Euro classes
+    (46251-03) leaves out most diesel cars without a class (0.35 % in Lower Saxony, 5450 of 1558679
+    in 45 districts), while the state table FZ 27.4 has 1.18 % (18622 of 1571851, kba_state_fuel_euro.csv,
+    columns other over total, fuel diesel). The household table counts the diesel cars of 46251-02 (state
+    sum 1571851, the same total as FZ 27.4) minus those with a class; its eight districts have 0.7 to
+    1.2 % (1.06 % pooled).
   artifact: docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/euro_class_by_fuel_group.csv
 - metric: Electric level per district against the table of the arm (no pass mark)
   reference: kba_kreis_fuel.csv (arms main and off) and kba_kreis_fuel_household.csv (arm on)
@@ -161,6 +168,6 @@ decisions: []
 notes: |
   The replay measures how the drive type and Euro class margins change the household fleet of one
   archived inventory. The survey comparison is a consistency check; the register comparison of
-  check 5 tests that the new margins reproduce the register's private battery-electric share, which
+  the register comparison tests that the new margins reproduce the register's private battery-electric share, which
   was the aim of the change. Nothing here is validated against independent observations. Engine,
   power and dated Euro matching ran on the new margins; their own results are not evaluated here.

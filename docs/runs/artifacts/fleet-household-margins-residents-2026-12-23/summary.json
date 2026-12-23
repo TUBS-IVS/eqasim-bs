@@ -64,8 +64,7 @@
       }
     }
   },
-  "branch_code_commit": "000bff888f7b6d0d69f0320ceb8d4484a3069804",
-  "check3_off_equals_main": {
+  "off_equals_main": {
     "cars": {
       "rows_equal": true,
       "columns_equal": true,
@@ -84,7 +83,7 @@
     "car_columns": 52,
     "type_rows": 90
   },
-  "check5_on": {
+  "private_bev_share_on": {
     "passed": true,
     "max_abs_difference_points": 0.104
   },
@@ -246,7 +245,7 @@
       "private_bev_cars": 705,
       "private_bev_share_pct": 1.726,
       "register_private_bev_share_pct": 1.646,
-      "difference_points": 0.08,
+      "difference_points": 0.081,
       "within_tolerance": true
     }
   ],
