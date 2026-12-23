@@ -261,8 +261,8 @@ emissions is stated.
   flow: its sub-domain depends on the buildings only (READ, `ReadGeometryAndDomains.cs`).
 - **The flow pass uses all threads.** In reproducible mode GRAL solves the wind on one thread (READ,
   `PrognosticFlowfield.cs`). The parallel solver does not repeat a field bit by bit, but the differences are of the
-  size of the storage step (MEASURED on 0.64 km2 after 100 iterations: mean 0.005 m/s in the lowest three layers, at most
-  0.07 m/s). The stored field is the fixed input of all later runs: its sha256 is checked every time it is used.
+  size of the storage step (MEASURED on 0.64 km2 after 500 iterations, one situation, lowest three layers, mean speed
+  1.22 m/s: mean 0.004 m/s between two parallel runs and 0.005 m/s, at most 0.04 m/s, against one thread). The stored field is the fixed input of all later runs: its sha256 is checked every time it is used.
   Reverse: `immission_flow_reproducible: true`.
 - **Convergence is recorded and bounded, it does not stop a run of days.** GRAL writes "Convergence not
   fullfilled" when the residual after the last iteration is ABOVE the one after iteration 100 (READ,
@@ -270,6 +270,21 @@ emissions is stated.
   situations and stops when they hold more than 5 % of the hours (ASSUMPTION,
   `immission_maximum_unconverged_hour_share`), after the flow pass and before any dispersion. Every other
   problem report, unrealistic wind speeds included, still stops the run at once.
+- **500 iterations are not enough here (MEASURED 2026-12-24, contradicts P5; the cap is still open).** Two weather
+  situations on 0.64 km2 with the real LoD2 buildings (4 m grid, 100 m border left out, placeholder emissions, so
+  only relative differences), each cap against 2,000 iterations:
+
+  | cap | residual | wind, lowest 3 layers: mean difference (mean speed) | concentration, area mean | mean cell difference |
+  |---|---|---|---|---|
+  | 500 | 0.223 / 0.204 | 0.49 (0.83) / 0.22 (0.41) m/s | -13 % / -14 % | 32 % / 28 % |
+  | 1,000 | 0.050 / 0.047 | 0.13 / 0.06 m/s | -5 % / -5 % | 16 % / 13 % |
+  | 2,000 | 0.021 / 0.020 | reference of this table, not converged either (criterion 0.012) | | |
+
+  After 500 iterations the wind near the ground is still too fast, so the concentration is too low, in both
+  situations. The cell differences include the statistical noise of the particles, the area means hardly do. GRAL's
+  own message does not show it: none of the fields was reported as not converged. The authors' compliance cases ran
+  to convergence with a cap of 10,000 (manual). Two situations on one part of the domain are a look, not the
+  convergence sample of P5. No run may be reported with the 500 default before the cap is decided.
 - **Buildings go in as `buildings.dat` only.** GRAL reads `BuildingsRaster.dat` and logs its cells, but then
   computes without buildings, with no message (READ and MEASURED).
 - **Vertical extent.** The solver covers 40 layers above the local surface (READ): about 98 m over ground, and 40
@@ -309,6 +324,10 @@ emissions is stated.
 
 ## Consequences
 
+- **Cost, first measurement (MEASURED 2026-12-23/24, 0.64 km2, 200 x 200 cells, 8 threads, laptop loaded by other
+  jobs, so times are upper bounds and scatter by a factor of 3).** Flow field: 75 to 229 s at 500 iterations, 539 s on
+  one thread, about 420 s at 2,000; dispersion of 24 groups (360,000 particles, 17,664 segments) 33 to 61 s per situation;
+  at most 0.32 GB memory; 5.9 MB per stored field. The 9 km2 run is pending.
 - **Cost (ASSUMED, extrapolated from the trial).** About 9 km2 at a 4 m grid, flow fields once per
   situation; a catalogue of several hundred situations is a run-server job of days for the flow fields.
   The exact hourly form (P3) costs about 24x the particles: at the trial's 37 to 72 s dispersion per

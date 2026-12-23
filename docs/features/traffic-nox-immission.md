@@ -38,5 +38,6 @@ as a separate program (GPL-3.0) and is not part of this repository.
   assumed roughness lengths, and GRAL's own inflow profile meets the assumed city profile at one height only.
 - Flat terrain; links are straight lines, so some cross buildings (their share of the emission is reported).
 - The flow fields stop at GRAL's recommended 500 iterations, not at convergence; the residual of each is reported.
+  Measured on two situations, that is too few: concentrations 13 to 14 % too low against 2,000 iterations (ADR-0288, "Findings while building").
 - Exposure is outdoor and at home only.
 - No validation. Two stations allow an order-of-magnitude check.
