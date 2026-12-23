@@ -387,6 +387,42 @@ def test_draw_states_guaranteed_kept_when_shares_are_equal():
     assert result.loc[0, "reason"] == "kept"
 
 
+def test_nobody_beyond_the_threshold_travels():
+    """Far no-travel rule: with a share, the donor's day no longer decides beyond the threshold. Without the rule a
+    far worker whose donor is as far, or has no distance, keeps the donor's day and travels."""
+    far = pd.DataFrame({"person_id": range(4000), "distance_km": 250.0, "assigned_distance_class": "gt200",
+                        "donor_distance_class": np.resize(np.array(["lt10", "gt200", None], dtype=object), 4000)})
+    escort = pd.DataFrame({"person_id": range(4000, 4100), "distance_km": 250.0, "assigned_distance_class": "gt200",
+                           "donor_distance_class": "lt10"})
+    near = pd.DataFrame({"person_id": range(5000, 9000), "distance_km": 60.0, "assigned_distance_class": "50_100",
+                         "donor_distance_class": np.resize(np.array(["lt10", "50_100", None], dtype=object), 4000)})
+    workers = pd.concat([near, far, escort], ignore_index=True)
+
+    def draw(share):
+        frame, diagnostics = state.draw_states(
+            workers, _synthetic_workday_location_table(), np.random.RandomState(1234), far_threshold_km=200.0,
+            absent_share_far=1.0, escort_persons=set(escort.person_id), far_no_travel_absent_share=share)
+        return frame.set_index("person_id"), diagnostics
+
+    with_rule, diagnostics = draw(0.397)
+    without_rule, diagnostics_off = draw(None)
+    states = with_rule.loc[far.person_id, "commute_day_state"]
+    assert set(states) == {"home", "absent"}
+    for donor_class in ("lt10", "gt200", None):
+        members = far.loc[far.donor_distance_class.isna() if donor_class is None
+                          else far.donor_distance_class.eq(donor_class), "person_id"]
+        assert states.loc[members].eq("absent").mean() == pytest.approx(0.397, abs=0.03), donor_class
+        # The case the rule exists for: the same persons travel without it.
+        assert without_rule.loc[members, "commute_day_state"].eq("at_workplace").any(), donor_class
+    assert with_rule.loc[escort.person_id, "commute_day_state"].eq("home").all()
+    pd.testing.assert_frame_equal(with_rule.loc[near.person_id], without_rule.loc[near.person_id])
+
+    n_absent = int(states.eq("absent").sum())
+    assert diagnostics["far_no_travel"] == {"persons": 4100, "absent": n_absent, "home": 4100 - n_absent,
+                                            "escort_protected": 100}
+    assert "far_no_travel" not in diagnostics_off
+
+
 def test_constants():
     assert state.COMMUTE_DAY_SEED_OFFSET == 7301
     assert state.STATES == ("at_workplace", "home", "absent")

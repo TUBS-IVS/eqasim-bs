@@ -100,4 +100,5 @@ notes: 'Issues #357, #359, #279, #245: the reference preparation of 2026-12-22 (
   distance targets, school distances by municipality type, outbound commuting share) adds measured survey aggregates
   beside the targets; see run manifest srv-distance-reference-prep-2026-12-22. On 2026-12-23 the owner switched the weight of
   the distance targets to the school-corrected one (ADR-0285); the measurements above were taken against the plain
-  targets. Which source stands for commuting out of the region stays open.'
+  targets. Which source governs commuting out of the region, and which scopes judge commuting inside it (intra and
+  inter_zgb): ADR-0288 (2026-12-23).'

@@ -1,5 +1,6 @@
 # ADR-0104 · 2026-09-05 · Register vs reporting-day universe of out-commuters
 - **Status:** active
+- **Amended by [ADR-0288](ADR-0288-one-source-per-question-for-commuting-distances.md) (2026-12-23, issues #357 and #359):** which source governs which commuting question. For the long band W12 is the yardstick; P13 is shown beside the register and decides nothing.
 - **Numbering:** ADR-0104 is the next free id. It was checked on 2026-09-05 across ALL local and
   remote branches (`git ls-tree docs/decisions/` for every ref, not only `main`), the highest id
   found being ADR-0103; ids are append-only, so a colliding draft on a sibling branch would be

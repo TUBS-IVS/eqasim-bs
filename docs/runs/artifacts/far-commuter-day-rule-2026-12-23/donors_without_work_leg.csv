@@ -1,0 +1,9 @@
+has_active_escort,has_children_u14,has_car,donors
+False,False,0.0,612
+False,False,1.0,4020
+False,True,0.0,52
+False,True,1.0,892
+True,False,0.0,12
+True,False,1.0,289
+True,True,0.0,42
+True,True,1.0,707
