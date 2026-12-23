@@ -2,7 +2,7 @@
 
 Moved here from ``braunschweig.synthesis.locations.building_typing`` unchanged: no production stage calls it,
 only the replay scripts of this folder do. Run the tests with ``python -m pytest test_round_types.py`` in this
-folder.
+folder, with the repository root on PYTHONPATH.
 """
 from __future__ import annotations
 

@@ -6,8 +6,9 @@ repository:
   notes: >-
     A measurement on data files, not a run of the model code. The script is
     committed together with this record in
-    docs/runs/artifacts/cell-file-fine-ages-2026-12-23/fine_age_groups.py; the
-    commit that adds it is the one it ran from.
+    docs/runs/artifacts/cell-file-fine-ages-2026-12-23/fine_age_groups.py. It ran
+    before it was committed; the committed file is identical (SHA-256 of the
+    script fbd18ad30fe1536e7a7f3cb25e349eec96ba8a72602bf023a4b47802f8d11a72).
 configuration:
   base: configs/base_bs.yml
   notes: >-
@@ -23,10 +24,15 @@ pipeline:
     No stage and no model run. The script sums the single years of age of a 100 m
     cell file over each 1 km square and compares the sums with the published fine
     age groups. No production file was changed.
-classification: [ab_test]
+classification: [wiring_proof]
 status:
   execution: completed
-  notes: Python 3.13.14, pandas 2.3.3, pyarrow 22.0.0.
+  notes: >-
+    Python 3.13.14, pandas 2.3.3, pyarrow 22.0.0. The classification
+    wiring_proof is the closest entry, because the vocabulary has none for a pure
+    measurement of a file (precedents:
+    building-potentials-release-comparison-2026-11-07 and
+    i679-stroll-loops-survey-probe-2026-11-25).
 environment: Python 3.13.14, pandas 2.3.3, pyarrow 22.0.0
 source: >-
   docs/runs/artifacts/cell-file-fine-ages-2026-12-23 (fine_age_groups.py,
@@ -38,20 +44,26 @@ validation:
     19-24, 25-39, 40-59, 60-66, 67-74, 75 and older)? Mean absolute difference
     per group and 1 km square, in persons and as percent of the published group
   reference: >-
-    The published age table at 1 km, member Zensus2022_Alter_INFR_1km-Gitter.csv
-    of Alter_in_infrastrukturellen_Altersgruppen.zip (Destatis, licence
+    Input 1: the production file zensus2022_grid_100m_de_prepared.parquet,
+    SHA-256 31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177.
+    Input 2: the published age table at 1 km, member
+    Zensus2022_Alter_INFR_1km-Gitter.csv of
+    Alter_in_infrastrukturellen_Altersgruppen.zip (Destatis, licence
     dl-de/by-2-0), SHA-256
-    2c5f18c14c53abcfb3221506ccd30905a1d11ca1a399e1244213fe35c594f666. Input 1:
-    the production file zensus2022_grid_100m_de_prepared.parquet, SHA-256
-    31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177. Input 3:
-    a file rebuilt with cleancensus from a branch that is not published yet,
-    whose source tables do not contain the fine groups.
+    2c5f18c14c53abcfb3221506ccd30905a1d11ca1a399e1244213fe35c594f666. Input 3:
+    the rebuilt file zensus2022_grid_100m_de_v5_midctrl.parquet, SHA-256
+    e860509446445afe9093ad4b6745bfd0c54514ae4b4d68fdb851b395583f0fce, built with
+    cleancensus commit ad77101 on a branch that is not published yet, from source
+    tables that do not contain the fine groups.
   result: >-
     Both files have the same distances to two decimals in every group (percent
     of the group: 0-2 12.21, 3-5 8.36, 6-9 9.63, 10-15 4.34, 16-18 9.83, 19-24
     9.19, 25-39 3.04, 40-59 0.39, 60-66 2.55, 67-74 5.41, 75 and older 3.58). The
     file rebuilt without the table of the fine groups misses it as much as the
     production file. So the production file was not fitted to this table.
+    The two result files are identical because both cell files give the same
+    sums per square, although they are different files with different
+    checksums.
   artifact: docs/runs/artifacts/cell-file-fine-ages-2026-12-23/production_file.csv
   notes: >-
     Part of the distance is the noise of the published numbers, a fitted file

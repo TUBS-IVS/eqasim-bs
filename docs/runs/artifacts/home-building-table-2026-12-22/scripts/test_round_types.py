@@ -1,4 +1,4 @@
-"""Run: python -m pytest test_round_types.py (in this folder).
+"""Run: python -m pytest test_round_types.py (in this folder, with the repository root on PYTHONPATH).
 
 Whole buildings per type and cell that keep the buildings per type of every 1 km square.
 
