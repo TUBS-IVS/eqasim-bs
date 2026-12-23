@@ -4,10 +4,8 @@
   no model result changes with it.
 - **Amends:** [ADR-0102](ADR-0102-srv-2023-as-regional-distance-reference-for-primary-activities.md): the SrV distance targets of
   the work layer stand for commuting inside the region. [ADR-0104](ADR-0104-register-vs-reporting-day-universe-of-out-commuters.md),
-  section "Decision 2026-09-06 on check 2": it confirms the regional MiD tables as the reference of the long band and closes the open
-  data question of finding (c).
-- **Numbering:** ADR-0288 was free on 2026-12-23 on all local and remote branches and in all open pull requests (ADR-0287 is taken by
-  pull request #876).
+  section "Decision 2026-09-06 on check 2": it confirms the regional MiD tables as the reference of the long band.
+- **Numbering:** ADR-0288 was free on 2026-12-23 on all local and remote branches and in all open pull requests.
 
 ## Context
 
@@ -38,12 +36,8 @@ question builds the error of that source into the model.
   "Hauptwegezweck"), so a commuter normally enters with both directions.
 - `mid2023_P13.csv`, row `Gesamt`: persons by usual distance to the workplace. It describes the first question and is shown beside
   the register, it does not replace it.
-- **P38 is not a commuting reference.** The table volume titles P38.2 "Gesamtstrecke der regelmäßigen beruflichen Wege am Stichtag"
-  and P38.4 "Überwiegend genutztes Verkehrsmittel auf regelmäßigen beruflichen Wegen am Stichtag". The base of P38.2 is employed
-  persons who made regular business trips on that day, and the variable (`P_RBW_KM`) is the distance covered at work, not the way to work. This
-  explains the contradiction with P13 that ADR-0104 left open. The file names `mid2023_P38_2_commute_distance_by_kreis.csv` and
-  `mid2023_P38_4_commute_mode_by_kreis.csv` and their use in the population validation are wrong in this respect; this record does not
-  repair them.
+- P38 is not a commuting reference: [ADR-0104](ADR-0104-register-vs-reporting-day-universe-of-out-commuters.md), section
+  "Resolution 2026-12-23".
 
 ## Rejected alternatives
 
@@ -57,7 +51,7 @@ question builds the error of that source into the model.
 - The work layer is judged on trips that stay inside the region: scope `intra` and the variant `inter_zgb` of
   `braunschweig.analysis.synthesis.commute_distance_by_kreis`. The scopes `all` and `inter` also contain commuters who leave the region; they stay in the
   output as a description.
-- The measurement waits for the repaired register flows (pull request #876) and for the next population. Both change the number of far
-  commuters.
+- The measurement waits for the next population, built with the shared-out register flows
+  ([ADR-0287](ADR-0287-pooled-commuter-flows-are-shared-out.md)). Both change the number of far commuters.
 - Limits of the MiD values: whole percents, reported or imputed distances, and no published confidence interval. The rule that calls a
   difference a gap has to be fixed before the measurement.
