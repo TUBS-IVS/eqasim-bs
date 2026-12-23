@@ -51,10 +51,15 @@ over-represents the higher school degrees and the other school-corrected SrV ref
   weight, the regeneration command and the last writing commit.
 - `srv2023_student_education_distance_by_kreis.csv` (data record [srv2023_student_reference](../registry/data/srv2023_student_reference.yml))
   stays on the plain trip weight, so its values and the university level of the education targets are weighted differently.
+- **2026-12-23, maintainer's decision:** the distance values of all cells below ten households are removed from
+  `srv2023_education_distance_by_kreis_level.csv` too; the person counts stay (commit c6191e7fe). Rule and scope: data record
+  [srv2023_primary_distance_targets](../registry/data/srv2023_primary_distance_targets.yml). A `--plain-weight` run leaves such
+  cells empty too, so it reproduces the earlier education table in the published cells only.
 - Which source stands for commuting out of the region (survey, register or model) is a separate decision and stays open.
 
 ## Evidence
 
 Run manifest `docs/runs/srv-distance-reference-prep-2026-12-22.yml` and its artifact `weight_comparison.csv` (the comparison
 of the two weights, row by row); tests `tests/test_extract_srv_primary_distance_targets.py` (the default run reproduces the committed
-tables byte for byte, a plain run reproduces the data rows of the tables at 942c885e6) and `tests/test_srv_distance_targets_pins.py`.
+tables byte for byte, a plain run reproduces the data rows of the tables at 942c885e6, the education table before its small cells
+are withheld) and `tests/test_srv_distance_targets_pins.py`.

@@ -54,7 +54,7 @@ limitations: |
   Withheld cells: a cell with fewer than ten households (MIN_DISCLOSURE_HOUSEHOLDS of
   braunschweig/calibration/srv_participation_universe.py) shows its persons and households only, and a pool that would
   reveal such a cell by subtraction is withheld too; values_withheld marks them, the header of the file counts them.
-  The rule covers this table, not srv2023_education_distance_by_kreis_level.csv.
+  srv2023_education_distance_by_kreis_level.csv withholds its small cells too (data record srv2023_primary_distance_targets).
 notes: |
   Measured survey aggregate for judging which cells can carry a fit, no validation. Issue #279 (school distances by
   municipality type). Which cells reach the floor: run manifest srv-distance-reference-prep-2026-12-22.

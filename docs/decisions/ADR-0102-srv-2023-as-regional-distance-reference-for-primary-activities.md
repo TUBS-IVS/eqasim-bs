@@ -1,6 +1,8 @@
 # ADR-0102 · 2026-09-03 · SrV 2023 as the regional distance reference for the primary activities
 - **Status:** active
 - **Amended by [ADR-0285](ADR-0285-the-srv-distance-targets-use-the-school-corrected-weight.md) (2026-12-23, issue #357):** the weight of the four target tables is `GEWICHT_W_ZENSUS` times the respondent's school factor (ADR-0253); the plain-weight line in the Decision below is the state of 2026-09-03. Every other definition stands.
+- **2026-12-23:** the statement below that thin cells are flagged "rather than hidden" no longer holds for the education table: its cells
+  below ten households are withheld ([ADR-0285](ADR-0285-the-srv-distance-targets-use-the-school-corrected-weight.md), "Consequences").
 - **Context:** The realised home->work / home->education distance distributions were only ever
   checked against MiD 2023 Pendeldistanz tables: P13 (Tabelle A P13, page 77 -- the REGIONAL
   "Grossraum Braunschweig" (infas 7555) evaluation of commute distance to the usual workplace

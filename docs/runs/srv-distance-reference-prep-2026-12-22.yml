@@ -6,10 +6,11 @@ repository:
   notes: Code and tables as committed at d9ff9236b, which are the plain-weight tables. Last commit that wrote each table - srv2023_outbound_commute_share_by_kreis.csv
     78423936e (comment lines only, after the final review); srv2023_education_distance_by_municipality_type.csv f43ce48cd (cells below
     ten households withheld, every other value unchanged); the four
-    target tables 9bcfaec40 after the weight decision of 2026-12-23 (ADR-0285), with the school-corrected weight (the
+    target tables 9bcfaec40 after the weight decision of 2026-12-23 (ADR-0285), with the school-corrected weight, and the
+    education table among them again c6191e7fe (small cells withheld, every published value unchanged) (the
     tables as of d9ff9236b are the plain ones, also at 942c885e6). The sheet files were rewritten in 78423936e and
     f43ce48cd (texts only, no figure). The comparison script and its output were
-    committed in 3f1102bf9 (weights; f43ce48cd withholds the values of rows below ten persons) and d9ff9236b (outbound sources). This manifest was first written in 942c885e6.
+    committed in 3f1102bf9 (weights; f43ce48cd withholds the values of rows below ten persons, c6191e7fe also those of the rows withheld in the education table) and d9ff9236b (outbound sources). This manifest was first written in 942c885e6.
 configuration:
   base: offline scripts, no pipeline configuration (configs/base_bs.yml not read and not changed)
   overlays: []
@@ -34,7 +35,8 @@ configuration:
     weight of (c) is the school-corrected one; the committed table was regenerated with it, its person counts did not change and
     only its university rows did, so the result stated for it below holds). The default options of (a) now
     reproduce the four committed target tables byte for byte when run with --generated-on 2026-12-23; the plain arm of (a)
-    with --plain-weight (and --generated-on 2026-09-04) reproduces the tables of d9ff9236b.
+    with --plain-weight (and --generated-on 2026-09-04) reproduces the tables of d9ff9236b, except that the small cells of the
+    education table are withheld since c6191e7fe.
 sampling:
   rate: all 18,223 persons of the SrV 2023 delivery before the table-specific selections
   scope: Braunschweig + Regionalverband Grossraum Braunschweig (ZGB), Tuesday to Thursday; Wolfsburg (03103) is not surveyed
@@ -57,7 +59,8 @@ validation:
     1.62 pp in band 0_5). Largest band move per home Kreis among the commute rows, in pp - 03101 1.62, 03102 1.01,
     03103 1.19 (Wolfsburg proxy rows), 03151 1.69, 03153 2.03 (band 30_50), 03154 1.37, 03157 0.73, 03158 1.85. The largest
     move overall is 6.86 pp in band 30_50, in the commute row of scope inter for RegioStaR-7 type 77 (140 persons).
-    These statements cover all rows; the artifact withholds the values of the rows below ten persons and the means of
+    These statements were measured on all rows, before any value was withheld; the artifact withholds the values of the rows
+    below ten persons, of the rows withheld in the education table (data record srv2023_primary_distance_targets) and the means of
     all education rows (its header states the rules, the reason and the number). Kindergarten and the school levels grundschule, sekundar_1, upper_secondary, oberstufe and bbs are unchanged
     (the factor is 1 below age 20); only university moves (up to 4.71 pp).
   artifact: docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/weight_comparison.csv
