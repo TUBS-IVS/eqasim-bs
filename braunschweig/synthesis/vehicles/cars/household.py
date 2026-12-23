@@ -700,6 +700,11 @@ def configure(context):
     # is byte-identical to the pre-plan output for every existing column.
     context.config("fleet_consistency_v2", True)
     context.config("fleet_kba_bev_only_enabled", True)
+    # ADR-0287: draw drive type and Euro class from the mix of household cars per Kreis
+    # (private cars plus the company cars households use) and tilt the electric share by the
+    # private cars per Gemeinde. False -> the mix of all registered cars, company fleets
+    # included (byte-identical to the fleet before the switch).
+    context.config("fleet_household_margins_enabled", True)
     # Task 4 (Plan-2): income->age tilt flag. When True (default) the v2 path
     # applies the economic_status -> age gradient (Feature B); False -> no tilt,
     # byte-identical to pre-Feature-B. Only active when consistency_v2 is also
@@ -739,7 +744,8 @@ def configure(context):
     # supplies the STRUCTURE while the combined share keeps supplying the LEVEL
     # (ADR-0125). The composition is rescaled so a Gemeinde's electric TOTAL is
     # untouched, and Gemeinden without a usable ratio keep factor 1.0 (counted
-    # and logged). False restores the pre-#317 behaviour byte-identically.
+    # and logged). False restores the pre-#317 behaviour byte-identically. No effect
+    # with fleet_household_margins_enabled, where BEV and PHEV have their own factor.
     context.config("fleet_gemeinde_bev_composition_tilt", True)
     # T9b: default is the new grid-tilt mode; falls back gracefully to Gemeinde-
     # only when kba_ev_grid.csv is absent.  The legacy Gemeinde-only mode
@@ -758,6 +764,8 @@ def validate(context):
     tables = []
     local_inputs = []
     if context.config("fleet_model_enabled"):
+        if context.config("fleet_household_margins_enabled"):
+            tables.extend(fleet_tables.HOUSEHOLD_MARGIN_TABLES)
         if context.config("fleet_holder_enabled"):
             tables.extend(holder.HOLDER_FILES)
         if context.config("fleet_area_age_enabled") and context.config("fleet_consistency_v2"):
@@ -793,6 +801,8 @@ def validate(context):
         override = context.config("kba_fleet_paths")
         root = Path(override if override is not None else context.config("data_path"))
         derived = root / fleet_tables.KBA_SUBDIR
+        if fleet_tables.HOUSEHOLD_FUEL_TABLE in tables:
+            fleet_tables.household_margin_paths(root)  # a missing table names its builder
         # Git may convert line endings on checkout. Local builds retain byte identity.
         token["fleet_inputs"] = {
             name: synpp_tokens.text_file_sha256(derived / name) for name in tables
@@ -945,6 +955,7 @@ def execute(context):
         df_cars, fleet_data_path, random_seed=random_seed, size_map=size_map,
         model_brands=model_brands, consistency_v2=consistency_v2,
         kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
+        household_margins=bool(context.config("fleet_household_margins_enabled")),
         age_income_coupling=age_income_coupling,
         ev_income_tilt=ev_income_tilt,
         wohnmobile_age_tilt=wohnmobile_age_tilt,

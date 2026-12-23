@@ -683,7 +683,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             site_floor_shares=None, night_days_enabled=False, morning_departure_reference=None,
                             night_min_home_stay_s=_night_return.DEFAULT_MIN_HOME_STAY_S,
                             night_max_unplaced_share=_night_return.DEFAULT_MAX_UNPLACED_SHARE,
-                            kba_bev_only=True, day_reference=None, day_seed=None,
+                            kba_bev_only=True, household_margins=False, day_reference=None, day_seed=None,
                             origin_weights=None, gate_beta=DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM,
                             gate_capacity_exponent=1.0, home_random_seed=None,
                             home_rule_only_max_share=_home_choice.DEFAULT_RULE_ONLY_MAX_SHARE,
@@ -1673,7 +1673,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     if data_path is not None:
         vehicle_types, vehicles = build_incommuter_fleet(
             person_ids, modes, orig_ars, donors["economic_status"].to_numpy(),
-            persons["age"].to_numpy(dtype=float), data_path, rng, kba_bev_only=kba_bev_only)
+            persons["age"].to_numpy(dtype=float), data_path, rng, kba_bev_only=kba_bev_only,
+            household_margins=household_margins)
     else:
         vehicle_types = pd.DataFrame(columns=["type_id", "length", "width", "mode",
                                               "hbefa_cat", "hbefa_tech", "hbefa_size",
@@ -2741,7 +2742,7 @@ def _incommuter_kreis_ags5(orig_ars):
 
 
 def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, data_path, rng,
-                           *, kba_bev_only=True):
+                           *, kba_bev_only=True, household_margins=False):
     """Draw cross-cordon in-commuter cars from the German NDS fleet (Task F6).
 
     Replaces the legacy single hardcoded ``Gazole/euro6`` row: each car-mode
@@ -2766,6 +2767,9 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     data_path : the synpp ``data_path`` (parent of ``braunschweig/kba/...``).
     rng : the in-commuter :class:`numpy.random.Generator` (seed propagated to the
         fleet draw so the whole in-commuter synthesis stays reproducible).
+    household_margins : draw drive type and Euro class from the household cars of the origin
+        Kreis instead of all its registered cars (``sample_fleet``, ADR-0287). The stage passes
+        ``fleet_household_margins_enabled``.
 
     Returns
     -------
@@ -2824,6 +2828,7 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     # distinguishable from the residents' one.
     _fleet_result = fleet.sample_fleet(
         df_cars, data_path, random_seed=fleet_seed, kba_bev_only=kba_bev_only,
+        household_margins=household_margins,
         population_label="in-commuters (origin outside ZGB)")
     if len(_fleet_result) == 3:
         df_spec, df_vehicle_types, _ = _fleet_result
@@ -3084,6 +3089,10 @@ def validate(context):
     With the home choice on, its weight table (:data:`KEY_ORIGIN_WEIGHTS_PATH`) enters ``files`` as the text digest
     ``incommuter_origin_weights``; a missing or invalid table, or one built for another ring, stops the DAG build.
     With the switch off it is neither read nor digested.
+
+    With the cordon on, ``vehicles_method`` ``household`` and ``fleet_household_margins_enabled`` on, the two tables
+    of the household cars (``fleet_tables.HOUSEHOLD_MARGIN_TABLES``, ADR-0287) enter ``files`` under their file names;
+    a missing table stops the DAG build and names its builder. The other fleet tables are not digested here.
     """
     reads_vg250 = bool(context.config("cordon_enabled")) and bool(
         context.config("cordon_incommuter_real_origin"))
@@ -3121,6 +3130,12 @@ def validate(context):
                              f"cordon_network_source_buffer_m is {context.config('cordon_network_source_buffer_m')}; "
                              f"rebuild the table, or set {KEY_HOME_CHOICE_ENABLED} false")
         token["files"]["incommuter_origin_weights"] = synpp_tokens.text_file_sha256(path)
+    if (context.config("cordon_enabled") and context.config("vehicles_method") == "household"
+            and context.config("fleet_household_margins_enabled")):
+        from braunschweig.data.kba import fleet_tables
+
+        token["files"].update({name: synpp_tokens.text_file_sha256(path) for name, path in
+                               fleet_tables.household_margin_paths(context.config("data_path")).items()})
     return token
 
 
@@ -3139,6 +3154,8 @@ def configure(context):
     # keep the legacy single default-car row (OFF-equivalence).
     context.config("vehicles_method", "default")
     context.config("fleet_kba_bev_only_enabled", True)
+    # The residents' switch: drive type and Euro class from the household cars of the origin Kreis (ADR-0287).
+    context.config("fleet_household_margins_enabled", True)
     context.config("cordon_gate_speed_kmh", 30.0)
     # PT in-commuter boarding: accessibility multiplier for one-transfer rail stations.
     # direct stations weight 1.0; transfer stations weight ``cordon_pt_transfer_penalty``.
@@ -3559,6 +3576,7 @@ def execute(context):
                    if context.config("vehicles_method") == "household"
                    else None),
         kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
+        household_margins=bool(context.config("fleet_household_margins_enabled")),
         real_origin=real_origin,
         gemeinden=gemeinden_df,
         zgb_polygon=zgb_polygon,

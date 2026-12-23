@@ -192,6 +192,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_regional_power_enabled": True,
         "fleet_strict_engine_matching_enabled": True,
         "fleet_kba_bev_only_enabled": True,
+        "fleet_household_margins_enabled": True,
         "fleet_district_parking_enabled": True,
         "fleet_socket_location_unknown_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read
@@ -542,7 +543,7 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
         *hh.holder.HOLDER_FILES, hh.age_assignment.TABLE, hh.power.PLUG_IN_POWER_FILE,
         hh.power.PLUG_IN_SUPPLEMENT, hh.power.REGIONAL_POWER_FILE,
         *hh.residential_parking.PARKING_FILES, hh.residential_parking.REGIONAL_FILE,
-        hh.residential_parking.DISTRICT_FILE,
+        hh.residential_parking.DISTRICT_FILE, *ft.HOUSEHOLD_MARGIN_TABLES,
     }
     local = [derived / name for name in (
         hh.power.POWER_TARGETS_RELATIVE_PATH.name, hh.variant_power.MODEL_TABLE,
@@ -569,6 +570,7 @@ def test_enrichment_off_uses_no_extra_inputs(tmp_path):
         "fleet_power_conditioning_enabled": False,
         "fleet_home_parking_charging_enabled": False,
         "fleet_hsn_tsn_attributes": False,
+        "fleet_household_margins_enabled": False,
     }, path=tmp_path)
     hh.configure(ctx)
     assert "synthesis.population.sampled" not in ctx.requested_stages
