@@ -438,9 +438,14 @@ def _match_far_home_days(persons_home, donors, donor_trips, random_seed, donor_r
 
     ``has_work_leg`` is the donor pool's own statement about its built chains; the check against ``donor_trips``
     afterwards stops the run if the two ever disagree, because such a day would send the person to the far workplace.
+    MiD top-codes the usual distance at 200 km, so its donors end in the class ``100_200``. For this matching both top
+    classes are one, as in the keep table (``state._GT200_TABLE_LABEL``); otherwise no far person has a donor of the
+    own class and all of them fall to the level that ignores sex, age and household size.
     """
     _require_columns(donors, ("has_work_leg",), "the donor attributes frame")
-    without_work = donors.loc[~donors["has_work_leg"].fillna(True).astype(bool)]
+    top_class = {"gt200": _state._GT200_TABLE_LABEL}
+    without_work = donors.loc[~donors["has_work_leg"].fillna(True).astype(bool)].replace({"distance_class": top_class})
+    persons_home = persons_home.replace({"assigned_distance_class": top_class})
     logger.info("%s far no-travel rule: %d/%d donors have a day without a work leg", _LOG_TAG, len(without_work),
                 len(donors))
     matches, diagnostics = match_home_office_donors(

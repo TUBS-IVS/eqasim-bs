@@ -1082,6 +1082,20 @@ def test_far_person_without_donor_is_absent_and_counted(tmp_path):
         _run_far_rule(tmp_path, stages)
 
 
+def test_far_home_day_comes_from_a_similar_person_of_the_top_distance_class(tmp_path):
+    """MiD top-codes at 200 km, so no home-office donor is ``gt200``. The donors from 100 km stand for both classes;
+    otherwise every far person falls to the level that ignores sex, age and household size."""
+    stages = _far_rule_stages(tmp_path)
+    donors = stages[DONOR_STAGE][0]
+    donors.loc[donors.distance_class.eq("gt200"), "distance_class"] = "lt10"
+    donors.loc[donors.donor_id.eq("d1"), "distance_class"] = "100_200"
+    states, _ = _run_far_rule(tmp_path, stages)
+    home = states.loc[[p for p in FAR_IDS if p != 2]].query("commute_day_state == 'home'")
+    # Level 3 is distance and sex; the age class of the small donor pool does not fit these persons.
+    assert set(home.donor_id) == {"d1"} and set(home.coarsening_level) == {3}
+    assert set(home.assigned_distance_class) == {"gt200"}
+
+
 def test_released_guardian_is_at_home(tmp_path):
     guardian = _far_rule_stages(tmp_path)[STATE.ABSENCE_STAGE]["far_ids"][0]
     stages = _far_rule_stages(tmp_path, released=[guardian])
