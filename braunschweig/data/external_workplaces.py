@@ -4,9 +4,9 @@ Rationale
 ---------
 ``braunschweig.political_prefix`` restricts the whole upstream pipeline
 (population, distance matrix, gravity model, ALKIS/OSM work locations)
-to the 8 ZGB Kreise. But the BA Pendleratlas 2025 shows that roughly
-a quarter of the employed ZGB residents have their workplace outside
-the ZGB (figures: ``docs/runs/pendler-pooled-flows-2026-12-23.yml``).  Without an external work
+to the 8 ZGB Kreise. But the BA Pendleratlas 2025 shows many employed
+ZGB residents with a workplace outside the ZGB (figures:
+``docs/runs/pendler-pooled-flows-2026-12-23.yml``).  Without an external work
 pool the synthetic population keeps every commuter inside ZGB-8, which
 is the main driver of the observed 8.7 km vs 20.7 km shortfall on
 MiD P13.

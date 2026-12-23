@@ -68,9 +68,9 @@ MAX_SHARE_WITHOUT_ROOM = 0.05
 #: which the stage warns, and above which it fails because the fit no longer decides. ASSUMPTION: guards.
 WARN_SHARE_WITHOUT_IPF_SUPPORT = 0.05
 MAX_SHARE_WITHOUT_IPF_SUPPORT = 0.5
-#: Share of the stated persons that may be missing beyond the known gaps before the stage warns. The rounding of
-#: every BA row to tens stays far below it. ASSUMPTION: a guard.
-WARN_SHARE_UNEXPLAINED = 0.01
+#: Persons missing beyond the known gaps, as a share of the pooled persons (stated minus named), above which the
+#: stage warns. It leaves room for the rounding of every BA row to tens. ASSUMPTION: a guard.
+WARN_SHARE_UNEXPLAINED = 0.10
 
 # Data columns following the 4 ID columns (unit: persons).
 NUMERIC_COLUMNS = ["total", "male", "female", "de", "foreign", "apprentice"]
@@ -319,7 +319,8 @@ def _add_pooled_flows(context, df_named, raw_ein, raw_aus, scope):
             missing = numbers["persons_not_shared_out"] - without_room
             unexplained = max(missing - mixed, -missing)
             warn = (support_gap > WARN_SHARE_WITHOUT_IPF_SUPPORT
-                    or unexplained > WARN_SHARE_UNEXPLAINED * numbers["persons_stated"])
+                    or unexplained > WARN_SHARE_UNEXPLAINED * max(numbers["persons_stated"]
+                                                                  - numbers["persons_named"], 0))
         else:
             warn = numbers["persons_not_shared_out"] > 0
         print(

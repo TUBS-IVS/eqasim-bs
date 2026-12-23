@@ -163,11 +163,12 @@ def test_more_pooled_persons_than_the_unnamed_districts_can_hold_stop_the_run(tm
         pendler.execute(_Context(tmp_path, True))
 
 
-def test_commuters_missing_from_every_row_are_warned_about(tmp_path, capsys):
+def test_pooled_persons_missing_from_their_row_are_warned_about(tmp_path, capsys):
+    """6 of 43 pooled persons get lost: a tiny share of all commuters, a large one of what the method places."""
     _render(tmp_path / "aus.csv", TRUTH, 0)
     _render(tmp_path / "ein.csv", TRUTH, 1)
-    row = '"03102";"03102";"Bundesgebiet";"00";'
-    _replace(tmp_path / "aus.csv", row + '"468"', row + '"568"')
+    row = '"03101";"03101";"Region";"140";'
+    _replace(tmp_path / "aus.csv", row + '"16"', row + '"10"')
     pendler.execute(_Context(tmp_path, True))
     warnings = [line for line in capsys.readouterr().out.splitlines() if "WARNING" in line]
     assert len(warnings) == 1 and "outbound" in warnings[0]

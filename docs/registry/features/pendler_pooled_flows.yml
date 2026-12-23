@@ -32,6 +32,7 @@ evidence:
   tests:
   - tests/test_pendler_pooled_flows.py
   - tests/test_data_loader_fallback_rates.py
+  - tests/test_external_workplaces.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_pendler_pooled_flows.py::test_switch_off_keeps_only_the_named_flows
@@ -41,7 +42,9 @@ evidence:
     log_marker: '[braunschweig.data.census.pendler]'
     note: |
       Per direction: persons stated, named, shared out, of these without IPF support (fallback), without room, not passed
-      on; the same in pendler_report.json. More than 5 % without room raises.
+      on; the same in pendler_report.json. Limits that warn or stop the run: the constants
+      MAX_SHARE_WITHOUT_ROOM, WARN_/MAX_SHARE_WITHOUT_IPF_SUPPORT and WARN_SHARE_UNEXPLAINED of the reader.
+      Dropped districts of the second stage: external_workplaces_report.json.
   reference:
     kind: none
     note: The BA totals come from the same exports as the flows (accounting check only).
