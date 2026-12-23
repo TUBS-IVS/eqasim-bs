@@ -1254,9 +1254,6 @@ def assign_homes_typed(
 #: Helper modules whose sources feed this stage's cache token (see :func:`validate`).
 _HELPER_MODULES = (bt, cbs, hm, _cells, _prepared_cells, home_residuals)
 
-#: Imported by ``building_typing`` (controlled rounding), hashed by dotted name (ADR-0136).
-_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.synthesis.locations.university_assignment",)
-
 
 def validate(context):
     """synpp validation token: structured token over the helper modules' sources.
@@ -1268,7 +1265,7 @@ def validate(context):
     Returns the structured token of ``braunschweig.synpp_tokens.source_token``.
     """
     return synpp_tokens.source_token(
-        _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES, stage_label=__name__ + ".validate()")
+        _HELPER_MODULES, (), stage_label=__name__ + ".validate()")
 
 
 def mfh_candidates(context, buildings):

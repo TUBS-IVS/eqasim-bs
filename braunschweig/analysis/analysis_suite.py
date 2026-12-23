@@ -184,7 +184,6 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.synthesis.locations.home_cell",
     "braunschweig.synthesis.locations.home_matcher",
     "braunschweig.synthesis.locations.home_residuals",
-    "braunschweig.synthesis.locations.university_assignment",
     "braunschweig.synthesis.portal_trips.config_keys",
     "braunschweig.synthesis.vehicles.power",
     "data.hts.entd.cleaned",

@@ -20,7 +20,7 @@ new_gaps_only    the new file, with the published building types and the publish
 
 today_sq, new_sq, new_gaps_only_sq
                  the variant without ``_sq``, but with the buildings per type rounded for all cells of a 1 km
-                 square together (``building_typing.round_types_by_square``) instead of cell by cell. All cells
+                 square together (``round_types.round_types_by_square``) instead of cell by cell. All cells
                  with a building centroid enter, with or without households. The seed is ``random_seed``.
 dwellings_sq     the production file, with missing building types filled from the published dwellings by building
                  type of the same cell (``fill_types.py``), then rounded by square in the same way
@@ -74,6 +74,7 @@ import pyarrow.parquet as pq
 import yaml
 
 import fill_types
+import round_types
 from braunschweig.popsim.cells import derive_1km_parent_id
 from braunschweig.popsim.prepared_cells import clean_col_name
 from braunschweig.synthesis.locations import building_typing as bt
@@ -380,7 +381,7 @@ class CellFile:
     def round_types(self, n_buildings, seed):
         """Round the types of all cells with a building centroid by 1 km square. :meth:`adjust` then uses them."""
         types = self.census_types(n_buildings.index)
-        rounded = bt.round_types_by_square(types, n_buildings, seed).set_index(CELL)
+        rounded = round_types.round_types_by_square(types, n_buildings, seed).set_index(CELL)
         with_type = types.set_index(CELL).clip(lower=0).sum(axis=1).gt(0)
         self.rounded = rounded[with_type].astype("int64")
         self.changed.update(self.rounded.index)

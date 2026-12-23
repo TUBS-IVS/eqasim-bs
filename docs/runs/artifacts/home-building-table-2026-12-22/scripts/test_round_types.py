@@ -1,4 +1,6 @@
-"""Whole buildings per type and cell that keep the buildings per type of every 1 km square.
+"""Run: python -m pytest test_round_types.py (in this folder).
+
+Whole buildings per type and cell that keep the buildings per type of every 1 km square.
 
 Defects these tests catch: a cell that gains or loses a building (float32 shares whose sum misses the number of
 buildings), a type that drifts within a square, published whole numbers that change, a result that depends on the
@@ -12,6 +14,7 @@ import pandas as pd
 import pytest
 
 from braunschweig.synthesis.locations import building_typing as bt
+from round_types import round_types_by_square
 
 COLUMNS = ["geb_efh_zfh", "geb_mfh", "geb_sonst"]
 
@@ -47,7 +50,7 @@ def test_cells_keep_their_buildings_and_squares_keep_their_types():
     assert 0 < chosen.sum() < len(cells) and len(set(square)) == 3
 
     for seed in range(20):
-        rounded = bt.round_types_by_square(cells, n_buildings, seed)
+        rounded = round_types_by_square(cells, n_buildings, seed)
 
         assert list(rounded.columns) == list(cells.columns) and rounded.index.equals(cells.index)
         result = rounded[COLUMNS].to_numpy(dtype=float)
@@ -68,7 +71,7 @@ def test_float32_counts_do_not_cost_a_building():
     n_buildings = pd.Series(1_000_003, index=cells.ZENSUS100m)
 
     for seed in range(10):
-        rounded = bt.round_types_by_square(cells, n_buildings, seed)
+        rounded = round_types_by_square(cells, n_buildings, seed)
         assert rounded[COLUMNS].sum(axis=1).eq(1_000_003).all()
 
 
@@ -78,34 +81,34 @@ def test_whole_numbers_that_add_up_to_the_buildings_stay():
     n_buildings = pd.Series({_cell(square, 0): 10, _cell(square, 1): 3, _cell(square, 2): 5})
 
     for seed in range(20):
-        rounded = bt.round_types_by_square(cells, n_buildings, seed)
+        rounded = round_types_by_square(cells, n_buildings, seed)
         assert rounded[COLUMNS].iloc[:2].to_numpy().tolist() == [[7, 2, 1], [0, 3, 0]]
 
 
 def test_a_single_cell_is_rounded():
     cell = _cell((3230, 4350), 0)
 
-    rounded = bt.round_types_by_square(_cells([[cell, 0.5, 0.25, 0.25]]), pd.Series({cell: 4}), 1234)
+    rounded = round_types_by_square(_cells([[cell, 0.5, 0.25, 0.25]]), pd.Series({cell: 4}), 1234)
 
     assert rounded.to_numpy().tolist() == [[cell, 2, 1, 1]]
 
 
 def test_order_of_the_rows_and_other_squares_do_not_matter():
     cells, n_buildings = _harmonized_cells(np.random.default_rng(2))
-    rounded = bt.round_types_by_square(cells, n_buildings, 1234)
+    rounded = round_types_by_square(cells, n_buildings, 1234)
 
     shuffled = cells.sample(frac=1.0, random_state=0)
-    again = bt.round_types_by_square(shuffled, n_buildings.sample(frac=1.0, random_state=1), 1234)
+    again = round_types_by_square(shuffled, n_buildings.sample(frac=1.0, random_state=1), 1234)
     pd.testing.assert_frame_equal(again.sort_index(), rounded)
 
     one_square = cells.iloc[60:120]
-    alone = bt.round_types_by_square(one_square, n_buildings.loc[one_square.ZENSUS100m], 1234)
+    alone = round_types_by_square(one_square, n_buildings.loc[one_square.ZENSUS100m], 1234)
     pd.testing.assert_frame_equal(alone, rounded.iloc[60:120])
 
 
 def test_assign_building_types_gives_exactly_the_rounded_numbers():
     cells, n_buildings = _harmonized_cells(np.random.default_rng(3))
-    rounded = bt.round_types_by_square(cells, n_buildings, 1234).set_index("ZENSUS100m")
+    rounded = round_types_by_square(cells, n_buildings, 1234).set_index("ZENSUS100m")
     typed_cells = 0
     for cell, counts in rounded.iterrows():
         k = int(n_buildings[cell])
@@ -127,13 +130,13 @@ def test_rounding_is_unbiased_over_seeds_and_over_squares():
     n_buildings = pd.Series({_cell(square, 0): 1, _cell(square, 1): 4, _cell(square, 2): 6})
     counts = cells[COLUMNS].to_numpy()
     real = counts / counts.sum(axis=1, keepdims=True) * np.array([[1], [4], [6]])
-    draws = np.stack([bt.round_types_by_square(cells, n_buildings, seed)[COLUMNS].to_numpy() for seed in range(400)])
+    draws = np.stack([round_types_by_square(cells, n_buildings, seed)[COLUMNS].to_numpy() for seed in range(400)])
     standard_error = draws.std(axis=0, ddof=1) / np.sqrt(len(draws))
     assert (np.abs(draws.mean(axis=0) - real) <= 4 * standard_error + 1e-12).all()
 
     # The same content in 400 squares under one seed: a seed without the location would round all of them alike.
     many = [_cell((3000 + number // 20, 4300 + number % 20), 0) for number in range(400)]
-    rounded = bt.round_types_by_square(_cells([[cell, 0.7, 0.3, 0.0] for cell in many]), pd.Series(1, index=many), 1234)
+    rounded = round_types_by_square(_cells([[cell, 0.7, 0.3, 0.0] for cell in many]), pd.Series(1, index=many), 1234)
     assert abs(rounded.geb_mfh.mean() - 0.3) <= 4 * np.sqrt(0.3 * 0.7 / 400)
 
 
@@ -145,4 +148,4 @@ def test_rounding_is_unbiased_over_seeds_and_over_squares():
 def test_invalid_input_is_refused(change, message):
     cells, n_buildings = _harmonized_cells(np.random.default_rng(4), cells_per_square=5)
     with pytest.raises(ValueError, match=message):
-        bt.round_types_by_square(*change(cells, n_buildings), 1234)
+        round_types_by_square(*change(cells, n_buildings), 1234)

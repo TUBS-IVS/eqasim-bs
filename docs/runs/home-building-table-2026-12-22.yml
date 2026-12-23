@@ -23,6 +23,8 @@ repository:
     their final version in commit 3b8fa8348. fill_types.py was edited later
     (docstrings, a grid parameter with the default 100m, a stricter filter of
     the zip member) without effect on its result for the 100 m table.
+    The rounding by square (round_types_by_square) lives in
+    scripts/round_types.py of the artifact folder, not in the production code.
 configuration:
   base: configs/base_bs.yml
   notes: >-
