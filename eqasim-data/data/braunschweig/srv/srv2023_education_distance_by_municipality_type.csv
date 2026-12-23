@@ -10,7 +10,12 @@
 #   that table (first home->purpose trip, else first purpose->home trip; business trips and 'andere
 #   Bildungseinrichtung' excluded; reporting days are Tue-Thu only). Levels: the five comparable
 #   levels of the model age banding; persons whose (purpose, age) maps to no level are not in the
-#   table. Distance: GIS_LAENGE (routed km), a person with a trip over 300 km is excluded.
+#   table. Distance: GIS_LAENGE (routed km). The survey validates no routed length above 100 km: of the 8 candidate
+#   trips with a recorded GIS_LAENGE above it, 0 are valid; the longest valid candidate trip is 95.52 km.
+#   A person whose every candidate trip is GIS-invalid drops out (ADR-0102 Assumption 2 below), so the persons
+#   with a longer trip are missing: 5 persons dropped for this reason (per level: university 5).
+#   The distances of every level with dropped persons are therefore biased LOW.
+#   The cap of 300 km excludes 0 persons here.
 # Type: the survey column REGIOSTAR7 (RegioStaR-7 of the home municipality), NOT REGIOSTAR_GEM7: the
 #   slopes of the model read REGIOSTAR7. The codes could not be checked against the official
 #   RegioStaR reference table, because that file is not available locally.

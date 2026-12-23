@@ -18,7 +18,8 @@ Register construction: "leaving the municipality" is the sum over the municipali
 out-commuters across the municipality boundary (employees file); the flows that leave the region come from the
 Kreis export. ``n_outside_named`` sums the flows to named Kreise (five-digit destination codes) outside the
 region; ``n_outside_with_pooled`` is the total of the Kreis out-commuters minus the flows to the other Kreise of
-the region, so it also holds the pooled small flows (destination codes with ``x`` and the pooled remainder).
+the region, so it also holds the pooled small flows (destination rows with ``x`` codes), differences from the
+rounding of the BA counts to tens and anything the export does not list.
 
 Dots in the BA files are German thousands separators ("38.720" is 38,720), never decimals.
 """
@@ -117,9 +118,17 @@ def read_ba_export(path):
         raise ValueError(f"{path.name}: expected exactly one header row starting with {BA_HEADER_FIRST_CELL!r}, "
                          f"found {len(header_at)}")
     records = []
-    for row in rows[header_at[0] + 1:]:
+    after_header = rows[header_at[0] + 1:]
+    for position, row in enumerate(after_header):
         if len(row) != BA_COLUMNS or not row[1].strip():
-            break                              # blank separator line before the export footer
+            # The first row that is no data row ends the data (blank separator line before the export footer). A
+            # data row after it would be dropped without notice, so the file must not hold one.
+            later = [r for r in after_header[position + 1:] if len(r) == BA_COLUMNS and r[1].strip()]
+            if later:
+                raise ValueError(f"{path.name}: {len(later)} data row(s) follow a row without {BA_COLUMNS} columns "
+                                 f"or without a code (data row {position + 1} after the header); reading would "
+                                 "silently drop them")
+            break
         records.append((row[0], row[1], row[2], row[3], parse_count(row[4], f"{path.name} {row[1]}->{row[3]}")))
     frame = pd.DataFrame(records, columns=["origin_name", "origin_code", "dest_name", "dest_code", "total"])
     if frame.empty:
@@ -138,6 +147,9 @@ def register_outbound(ba_kreis, employees, kreise=ZGB_KREISE):
 
     ``ba_kreis`` has ``origin_code``, ``dest_code``, ``total`` (see :func:`read_ba_export`); ``employees`` has
     ``kreis``, ``n_employed_residents``, ``n_out_commuters_municipality`` (see :func:`employees_by_kreis`).
+    ``n_pooled_flows`` is the REMAINDER of the Kreis total after the named flows (inside and outside the region):
+    the pooled rows (destination codes with ``x``, column ``n_pooled_rows``) plus differences from the BA rounding
+    to tens plus anything the export does not list.
     The region is ``kreise``. Each flow is counted once: the total row (destination ``0``) is the Kreis total, a
     named destination is a five-digit code, every other destination row (state or district aggregates, pooled
     ``x`` codes) is ignored for the named count and counted in ``n_aggregate_rows_ignored``. Raises when a Kreis
@@ -158,6 +170,7 @@ def register_outbound(ba_kreis, employees, kreise=ZGB_KREISE):
         inside = int(named.loc[named["dest_code"].isin(kreise), "total"].sum())
         outside_named = int(named.loc[~named["dest_code"].isin(kreise), "total"].sum())
         pooled = total - inside - outside_named
+        pooled_rows = int(own.loc[own["dest_code"].str.contains("x"), "total"].sum())
         if pooled < 0:
             raise ValueError(f"Kreis {kreis}: the named flows ({inside + outside_named}) exceed the total "
                              f"({total}); the rows are probably counted twice")
@@ -165,14 +178,16 @@ def register_outbound(ba_kreis, employees, kreise=ZGB_KREISE):
             raise ValueError(f"Kreis {kreis}: no employees row")
         rows.append({"kreis": kreis, "n_leaving_kreis": total, "n_to_other_region_kreise": inside,
                      "n_outside_named": outside_named, "n_pooled_flows": pooled,
+                     "n_pooled_rows": pooled_rows,
                      "n_outside_with_pooled": total - inside,
                      "n_leaving_municipality": int(employees.loc[kreis, "n_out_commuters_municipality"]),
                      "n_employed_residents": int(employees.loc[kreis, "n_employed_residents"]),
                      "n_municipalities_out_suppressed": int(employees.loc[kreis].get("n_municipalities_out_suppressed", 0)),
                      "n_aggregate_rows_ignored": int(len(own) - len(total_rows) - len(named))})
     result = pd.DataFrame(rows)
-    logger.info("%s register: %d Kreise, named flows outside the region %d, pooled flows %d, aggregate rows "
-                "ignored %d", _LOG_TAG, len(result), result["n_outside_named"].sum(), result["n_pooled_flows"].sum(),
+    logger.info("%s register: %d Kreise, named flows outside the region %d, pooled rows %d, remainder after the "
+                "named flows (pooled rows, rounding, unlisted) %d, aggregate rows ignored %d", _LOG_TAG, len(result),
+                result["n_outside_named"].sum(), result["n_pooled_rows"].sum(), result["n_pooled_flows"].sum(),
                 result["n_aggregate_rows_ignored"].sum())
     return result
 
@@ -357,6 +372,51 @@ def model_outbound(summary_text):
     return result
 
 
+_MODEL_UNIVERSE = re.compile(r"measured over the (\d+) of (\d+) workers with an assigned workplace")
+
+
+def model_universe_text(summary_text, n_all_reported):
+    """The model's denominator in words, read from the run summary: workers at the workplace on the simulated day.
+
+    The summary names the workers of the work comparison ("N of M workers with an assigned workplace" whose drawn
+    state on the reporting day is at_workplace). ``N`` must equal the count of scope ``all`` of the region row.
+    """
+    found = _MODEL_UNIVERSE.search(summary_text)
+    if not found:
+        raise ValueError("model summary: the sentence naming the worker universe of the work comparison "
+                         "('measured over the N of M workers with an assigned workplace') is missing")
+    n_at_workplace, n_assigned = int(found.group(1)), int(found.group(2))
+    if n_at_workplace != int(n_all_reported):
+        raise ValueError(f"model summary: the worker universe ({n_at_workplace}) differs from the count of scope "
+                         f"'all' in the region row ({int(n_all_reported)})")
+    return (f"workers at their workplace on the simulated day, {n_at_workplace:,} of the {n_assigned:,} workers with "
+            "an assigned workplace")
+
+
+def school_corrected_note(survey):
+    """One sentence with the school-corrected region values of the committed survey table (read, not typed)."""
+    def share(selection, weighting, denominator):
+        row = survey[(survey["selection"] == selection) & (survey["weighting"] == weighting)
+                     & (survey["denominator"] == denominator) & (survey["level_geo"] == O.LEVEL_REGION)
+                     & (survey["code"] == O.REGION_CODE)]
+        if len(row) != 1:
+            raise ValueError(f"survey table: expected one region row for {selection}/{weighting}/{denominator}, "
+                             f"found {len(row)}")
+        return float(row["share_outside"].iloc[0])
+
+    parts = []
+    for selection in SURVEY_SELECTIONS:
+        values = ", ".join(
+            f"{_pct(share(selection, 'school_corrected', d))} ({label}; plain {_pct(share(selection, 'plain', d))})"
+            for d, label in (("all_commuters", "all commuters"), ("leaving_municipality", "those who leave their "
+                                                                                           "municipality")))
+        parts.append(f"`{selection}`: {values}")
+    return ("The survey columns of this sheet use the plain weight. The weight of the SrV distance targets since "
+            "ADR-0285 is the school-corrected one (the plain weight times the school factor, ADR-0253); the region of "
+            "the seven surveyed Kreise reads with it as follows, in percent of the persons with a known destination - " +
+            "; ".join(parts) + ".")
+
+
 # ------------------------------------------------------------------------------------------------ dates
 def _month_key(text):
     """(year, month) of "Juni 2025" or "30.06.2025"; raises on anything else."""
@@ -477,13 +537,15 @@ def _cell(share, n_out=None, n_den=None):
     return f"{text} ({int(n_out):,} of {int(n_den):,})" if n_out is not None else text
 
 
-def _markdown_tables(sheet):
+def _markdown_tables(sheet, model_universe):
+    """``model_universe`` is the sentence part that names the model's workers (see :func:`model_universe_text`)."""
     parts = []
     titles = {"all_commuters": "Denominator: every commuter (survey: persons with a known destination; register: "
-                               "employees living in the area; model: workers with an assigned workplace)",
+                               f"employees living in the area; model: {model_universe})",
               "leaving_municipality": "Denominator: those who leave their municipality (survey: persons whose "
                                       "workplace is in another municipality; register: out-commuters across the "
-                                      "municipality boundary; model: scope inter)"}
+                                      "municipality boundary; model: scope inter, the workers of that day whose "
+                                      "workplace is in another municipality)"}
     for denominator in DENOMINATORS:
         part = sheet[sheet["denominator"] == denominator]
         lines = [f"### {titles[denominator]}", "",
@@ -530,8 +592,8 @@ def _provenance(inputs, run_date, stats, dates_text):
     lines = [f"Script: {SCRIPT_NAME}", f"Date: {run_date}",
              "Purpose: shares of commuters who leave the study region from survey, register and model side by "
              "side; a comparison of definitions and sources, not a validation and no recommendation of a source.",
-             "Own calculations from data of the Statistik der Bundesagentur fuer Arbeit (register columns) and "
-             "from SrV 2023 (survey columns); the model column is read as reported.",
+             "Own calculations from data of the Statistik der Bundesagentur fuer Arbeit (https://statistik.arbeitsagentur.de; "
+             "register columns) and from SrV 2023 (survey columns); the model column is read as reported.",
              f"Selection: survey {', '.join(SURVEY_SELECTIONS)}; register named destinations and incl. pooled "
              "flows; model scope inter minus inter_zgb.",
              f"Weight: survey {SURVEY_WEIGHTING} (GEWICHT_W_ZENSUS); register and model are counts of persons.",
@@ -553,10 +615,11 @@ or not they travel to work on a given day.
 - **Model:** workers at their workplace on the simulated day, from the run of 20 November 2026."""
 
 
-def _markdown(sheet, header_lines, dates_text, run_date, model_reported_note):
+def _markdown(sheet, header_lines, dates_text, run_date, model_reported_note, model_universe, weight_note):
     survey_note = ("The main survey figure is `any_length`. `gis_valid` stands beside it for this reason: the "
                    "survey marks every trip above 100 km as invalid, so `gis_valid` drops commuters who travel "
-                   "far, many of whom work outside the region; the counts are in the header of the survey table.")
+                   "far, many of whom work outside the region; the counts are in the header of the survey table. "
+                   + weight_note)
     return "\n".join([
         "# Share of commuters who leave the study region: survey, register and model", "",
         *[f"- {line}" for line in header_lines], "",
@@ -565,12 +628,13 @@ def _markdown(sheet, header_lines, dates_text, run_date, model_reported_note):
         "The register's \"leaving the municipality\" for a Kreis is the sum, over its municipalities, of all "
         "out-commuters across the municipality boundary (employees file). The flows that leave the region come "
         "from the Kreis export: *named destinations* sum the flows to Kreise outside the region; *incl. pooled "
-        "flows* is the Kreis total of out-commuters minus the flows to the other Kreise of the region, so it also "
-        "holds the small flows the BA pools. " + dates_text, "",
+        "flows* is the Kreis total of out-commuters minus the flows to the other Kreise of the region (total minus "
+        "flows within the region), so it also holds the small flows the BA pools, differences from the rounding of "
+        "the BA counts to tens and anything the export does not list. " + dates_text, "",
         "## Survey, model and the register", "", survey_note, "",
         "The model reads its commuting flows from the same BA source, so its closeness to the register follows from "
         "that construction and is no evidence for or against the register. " + model_reported_note, "",
-        "## Shares", "", _markdown_tables(sheet), "",
+        "## Shares", "", _markdown_tables(sheet, model_universe), "",
         "The sources answer different questions (see \"Who is counted\"). This sheet places the figures side by "
         "side and states no preference between them.", ""])
 
@@ -590,6 +654,8 @@ def run(ba_kreis_path, employees_path, ba_gemeinde_path, srv_dir, model_summary_
     region = model[model["code"] == O.REGION_CODE]
     if len(region) != 1:
         raise ValueError("model summary: no single region (zgb) row")
+    model_universe = model_universe_text(summary_text, region.iloc[0]["n_all"])
+    weight_note = school_corrected_note(survey)
     shares = gemeinde_table_shares(ba_gemeinde, set(covered["ags"]))
     names = dict(zip(ba_kreis["origin_code"], ba_kreis["origin_name"]))
     sheet = build_sheet(survey, register, model.set_index("code").drop(index=O.REGION_CODE).reset_index(), shares,
@@ -603,8 +669,12 @@ def run(ba_kreis_path, employees_path, ba_gemeinde_path, srv_dir, model_summary_
                                    & ba_kreis["dest_code"].str.fullmatch(r"031x+")]["total"].sum())
     stats = (f"register rows read for the eight Kreise {int(ba_kreis['origin_code'].isin(ZGB_KREISE).sum())}, "
              f"state or district aggregate rows ignored {int(register['n_aggregate_rows_ignored'].sum())}, pooled "
-             f"flows {int(register['n_pooled_flows'].sum())} persons (of which pooled flows within the statistical "
-             f"region Braunschweig, which may partly be inside the region: {pooled_in_state}); survey persons with "
+             f"rows (destination codes with x) {int(register['n_pooled_rows'].sum())} persons (of which pooled rows "
+             f"within the statistical region Braunschweig, which may partly be inside the region: {pooled_in_state}), "
+             f"remainder of the Kreis totals after the named destinations {int(register['n_pooled_flows'].sum())} "
+             "persons (the pooled rows, differences from the rounding of the BA counts to tens and anything the "
+             "export does not list; the column incl. pooled flows exceeds the column named destinations by this "
+             "remainder); survey persons with "
              "an unknown destination: see the survey_*_n_destination_unknown columns; Gemeinde table out-commuters "
              f"without a destination row (left out of both sides): {shares['all']['n_without_destination']:,} of "
              f"{shares['all']['n_known_destination'] + shares['all']['n_without_destination']:,} "
@@ -632,7 +702,8 @@ def run(ba_kreis_path, employees_path, ba_gemeinde_path, srv_dir, model_summary_
     with open(csv_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("".join(f"# {line}\n" for line in provenance))
         sheet.to_csv(handle, index=False, lineterminator="\n", float_format="%.10g")
-    md_path.write_text(_markdown(sheet, provenance, dates_text, run_date, note), encoding="utf-8", newline="\n")
+    md_path.write_text(_markdown(sheet, provenance, dates_text, run_date, note, model_universe, weight_note),
+                       encoding="utf-8", newline="\n")
     logger.info("%s wrote %s and %s (%d rows)", _LOG_TAG, csv_path.name, md_path.name, len(sheet))
     return sheet
 

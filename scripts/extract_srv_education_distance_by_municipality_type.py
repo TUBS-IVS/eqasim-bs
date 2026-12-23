@@ -42,6 +42,7 @@ if str(REPO) not in sys.path:
 
 from braunschweig.calibration import srv_distance_targets as T  # noqa: E402
 from braunschweig.calibration import srv_education_municipality_type as M  # noqa: E402
+from braunschweig.calibration import srv_outbound_commute as O  # noqa: E402
 from braunschweig.calibration import srv_weight_options as weights  # noqa: E402
 
 RAW_DEFAULT = REPO / "eqasim-data" / "data" / "braunschweig" / "srv" / "srv2023_raw"
@@ -78,11 +79,18 @@ def _weight_sentence(school_note: list[str]) -> list[str]:
 
 
 def _header(table: pd.DataFrame, log: dict, *, generated_on: str, school_note: list[str], min_persons: int,
-            n_bootstrap: int, seed: int, max_distance_km: float, max_unknown_type_share: float) -> list[str]:
+            n_bootstrap: int, seed: int, max_distance_km: float, max_unknown_type_share: float,
+            dropouts: dict) -> list[str]:
     """Provenance header: definitions, the type column, the weight, the floor, the exclusion counts.
 
-    ``school_note`` is the school-correction provenance (empty under ``--plain-weight``)."""
+    ``school_note`` is the school-correction provenance (empty under ``--plain-weight``). ``dropouts`` is
+    ``srv_education_municipality_type.length_limit_dropouts`` of the raw trips of this run, so the statement about
+    the 100 km limit of the survey follows the delivery."""
     diagnostics = table.attrs["diagnostics"]
+    limit = O.SURVEY_GIS_LIMIT_KM
+    by_level = dropouts["n_persons_dropped_beyond_limit_by_level"]
+    n_dropped = sum(by_level.values())
+    per_level = ", ".join(f"{level} {count}" for level, count in by_level.items()) or "none"
     pools = ", ".join(f"{group} = types {' + '.join(str(t) for t in types)}" for group, types in M.TYPE_POOLS.items())
     lines = [
         "# Source: SrV 2023 Braunschweig + Regionalverband Grossraum Braunschweig scientific-use",
@@ -97,7 +105,14 @@ def _header(table: pd.DataFrame, log: dict, *, generated_on: str, school_note: l
         "#   that table (first home->purpose trip, else first purpose->home trip; business trips and 'andere",
         "#   Bildungseinrichtung' excluded; reporting days are Tue-Thu only). Levels: the five comparable",
         "#   levels of the model age banding; persons whose (purpose, age) maps to no level are not in the",
-        f"#   table. Distance: GIS_LAENGE (routed km), a person with a trip over {max_distance_km:g} km is excluded.",
+        "#   table. Distance: GIS_LAENGE (routed km). The survey validates no routed length above "
+        f"{limit:g} km: of the {dropouts['n_trips_beyond_limit']} candidate",
+        f"#   trips with a recorded GIS_LAENGE above it, {dropouts['n_valid_beyond_limit']} are valid; the longest valid "
+        f"candidate trip is {dropouts['longest_valid_km']:.2f} km.",
+        "#   A person whose every candidate trip is GIS-invalid drops out (ADR-0102 Assumption 2 below), so the persons",
+        f"#   with a longer trip are missing: {n_dropped} persons dropped for this reason (per level: {per_level}).",
+        "#   The distances of every level with dropped persons are therefore biased LOW.",
+        f"#   The cap of {max_distance_km:g} km excludes {log['n_excluded_over_cap']} persons here.",
         "# Type: the survey column REGIOSTAR7 (RegioStaR-7 of the home municipality), NOT REGIOSTAR_GEM7: the",
         "#   slopes of the model read REGIOSTAR7. The codes could not be checked against the official",
         "#   RegioStaR reference table, because that file is not available locally.",
@@ -228,6 +243,8 @@ def main(argv=None) -> int:
     if found != expected:
         raise ValueError(f"Expected the 7 surveyed ZGB Kreise {expected}, found {found} (education)")
     household_ags = households.set_index("HHNR", verify_integrity=True)["AGS"]
+    dropouts = M.length_limit_dropouts(trips, persons, T.EDUCATION_PURPOSES, O.SURVEY_GIS_LIMIT_KM)
+    logger.info("survey length limit %g km: %s", O.SURVEY_GIS_LIMIT_KM, dropouts)
 
     table = M.build_municipality_type_table(
         obs, household_ags, min_persons=args.min_persons, n_bootstrap=args.n_bootstrap, seed=args.seed,
@@ -236,7 +253,7 @@ def main(argv=None) -> int:
     _write(table, Path(args.out_dir) / M.MUNICIPALITY_TYPE_TABLE, _header(
         table, log, generated_on=generated_on, school_note=school_note, min_persons=args.min_persons,
         n_bootstrap=args.n_bootstrap, seed=args.seed, max_distance_km=args.max_distance_km,
-        max_unknown_type_share=args.max_unknown_type_share))
+        max_unknown_type_share=args.max_unknown_type_share, dropouts=dropouts))
     return 0
 
 

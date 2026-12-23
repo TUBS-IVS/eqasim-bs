@@ -25,13 +25,14 @@
 #     unknown destination: 1); 26 of them are not in gis_valid.
 #     any_length covers every commuter with a work trip: it is the selection to read for the share of all
 #     commuters, for instance against the register.
-# Further differences between the selections (counted once on this delivery against the raw trips, not
-#   recomputed by this script): under any_length a person can be represented by another trip than under
-#   gis_valid, because the first home->work trip is taken whatever its length (24 persons; for one of them
-#   the destination is known under gis_valid and unknown under any_length). A trip without a municipality
-#   code counts as unknown even when the survey records a foreign country as its destination (1 person).
-#   Classed by their known destination and as outside, the two would move the four any_length region shares
-#   by 0.03 percentage points or less (0.033 in the largest case).
+# Further differences between the selections (not recomputed by this script; the numbers, counted once on
+#   this delivery, are in the run manifest docs/runs/srv-distance-reference-prep-2026-12-22.yml): under
+#   any_length a person can be represented by another trip than under gis_valid, because the first
+#   home->work trip is taken whatever its length; the destination of such a person can be known under
+#   gis_valid and unknown under any_length. A trip without a municipality code counts as unknown even when
+#   the survey records a foreign country as its destination. Classed by their known destination and as
+#   outside, these persons would move the four any_length region shares only marginally (figure in the
+#   manifest).
 # Weightings (column `weighting`):
 #   plain: GEWICHT_W_ZENSUS >= 0 (expansion to Zensus 2022) of the selected trip.
 #   school_corrected: the same weight times the respondent's school factor, applied once to every trip

@@ -45,7 +45,8 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.calibration.srv_distance_targets import (
-    COMPARABLE_LEVELS, EDUCATION_BAND_EDGES_KM, EDUCATION_BAND_LABELS, _ags8, bootstrap_emd_noise_floor,
+    COMPARABLE_LEVELS, DEST_AT_OWN_HOME, EDUCATION_BAND_EDGES_KM, EDUCATION_BAND_LABELS, START_AT_OWN_HOME, _ags8,
+    bootstrap_emd_noise_floor,
     education_level, weighted_band_shares, weighted_quantiles)
 
 logger = logging.getLogger(__name__)
@@ -181,6 +182,40 @@ def build_municipality_type_table(obs_edu, household_ags, min_persons=DEFAULT_MI
     logger.info("%s table: %d rows, %d cells below the %d-person floor (reported, not hidden), %d bootstrap "
                 "replicates, seed %d", _LOG_TAG, len(table), n_small, min_persons, n_bootstrap, seed)
     return table
+
+
+def length_limit_dropouts(trips, persons, purpose_codes, limit_km):
+    """Who drops out of the education selection because the survey validates no routed length above ``limit_km``.
+
+    ``trips`` is the raw trip frame, ``persons`` the person frame with ``V_ALTER``. The candidate trips are those of
+    ``select_person_observations`` (home->purpose or purpose->home for ``purpose_codes``). Returns
+    ``n_trips_beyond_limit`` (candidate trips with ``GIS_LAENGE`` above the limit), ``n_valid_beyond_limit`` (of them
+    with ``GIS_LAENGE_GUELTIG > 0``; 0 if the survey validates none), ``longest_valid_km`` (longest validated
+    candidate trip, NaN if none) and ``n_persons_dropped_beyond_limit_by_level``: the persons for whom EVERY
+    candidate trip is GIS-invalid and at least one has a recorded length above the limit, counted per education
+    level of that trip's purpose and the person's age (``no_level`` if they map to none).
+    """
+    purpose_codes = tuple(int(c) for c in purpose_codes)
+    t = trips.reset_index(drop=True)
+    outbound = (t["V_START_LAGE"] == START_AT_OWN_HOME) & t["V_ZWECK"].isin(purpose_codes)
+    inbound = (t["V_ZIEL_LAGE"] == DEST_AT_OWN_HOME) & t["E_START_ZWECK"].isin(purpose_codes)
+    cand = t[outbound | inbound][["HHNR", "PNR"]].copy()
+    cand["purpose_code"] = np.where(outbound[cand.index], t.loc[cand.index, "V_ZWECK"],
+                                    t.loc[cand.index, "E_START_ZWECK"])
+    length = pd.to_numeric(t.loc[cand.index, "GIS_LAENGE"], errors="coerce")
+    cand["valid"] = pd.to_numeric(t.loc[cand.index, "GIS_LAENGE_GUELTIG"], errors="coerce") > 0
+    cand["beyond"] = length > limit_km
+    per_person = cand.groupby(["HHNR", "PNR"]).agg(any_valid=("valid", "any"), any_beyond=("beyond", "any"))
+    dropped = per_person[~per_person["any_valid"] & per_person["any_beyond"]].reset_index()
+    first_beyond = cand[cand["beyond"]].drop_duplicates(["HHNR", "PNR"])[["HHNR", "PNR", "purpose_code"]]
+    dropped = dropped.merge(first_beyond, on=["HHNR", "PNR"], how="left", validate="1:1").merge(
+        persons[["HHNR", "PNR", "V_ALTER"]], on=["HHNR", "PNR"], how="left", validate="m:1")
+    levels = [education_level(p, a) or "no_level" for p, a in zip(dropped["purpose_code"], dropped["V_ALTER"])]
+    by_level = pd.Series(levels, dtype=object).value_counts().to_dict()
+    return {"n_trips_beyond_limit": int(cand["beyond"].sum()),
+            "n_valid_beyond_limit": int((cand["beyond"] & cand["valid"]).sum()),
+            "longest_valid_km": float(length[cand["valid"]].max()) if cand["valid"].any() else float("nan"),
+            "n_persons_dropped_beyond_limit_by_level": {k: int(v) for k, v in sorted(by_level.items())}}
 
 
 def load_municipality_type_table(srv_dir):

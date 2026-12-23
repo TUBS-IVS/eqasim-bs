@@ -3,18 +3,18 @@
 - Script: scripts/compare_outbound_commute_sources.py
 - Date: 2026-12-22
 - Purpose: shares of commuters who leave the study region from survey, register and model side by side; a comparison of definitions and sources, not a validation and no recommendation of a source.
-- Own calculations from data of the Statistik der Bundesagentur fuer Arbeit (register columns) and from SrV 2023 (survey columns); the model column is read as reported.
+- Own calculations from data of the Statistik der Bundesagentur fuer Arbeit (https://statistik.arbeitsagentur.de; register columns) and from SrV 2023 (survey columns); the model column is read as reported.
 - Selection: survey any_length, gis_valid; register named destinations and incl. pooled flows; model scope inter minus inter_zgb.
 - Weight: survey plain (GEWICHT_W_ZENSUS); register and model are counts of persons.
 - Seed: none (no random draw in this script); the survey intervals are those of the committed survey table (household bootstrap).
-- Exclusion counts: register rows read for the eight Kreise 1416, state or district aggregate rows ignored 596, pooled flows 6100 persons (of which pooled flows within the statistical region Braunschweig, which may partly be inside the region: 10); survey persons with an unknown destination: see the survey_*_n_destination_unknown columns; Gemeinde table out-commuters without a destination row (left out of both sides): 18,240 of 257,600 (7.1%), surveyed municipalities 11,320; employees file: out-commuters suppressed ('*') in 2 municipalities, left out of the sums, not counted as zero
+- Exclusion counts: register rows read for the eight Kreise 1416, state or district aggregate rows ignored 596, pooled rows (destination codes with x) 5150 persons (of which pooled rows within the statistical region Braunschweig, which may partly be inside the region: 10), remainder of the Kreis totals after the named destinations 6100 persons (the pooled rows, differences from the rounding of the BA counts to tens and anything the export does not list; the column incl. pooled flows exceeds the column named destinations by this remainder); survey persons with an unknown destination: see the survey_*_n_destination_unknown columns; Gemeinde table out-commuters without a destination row (left out of both sides): 18,240 of 257,600 (7.1%), surveyed municipalities 11,320; employees file: out-commuters suppressed ('*') in 2 municipalities, left out of the sums, not counted as zero
 - Dates: The three BA inputs describe the same reference month (Kreis export (Berichtsmonat): Juni 2025; Gemeinde table (Berichtsmonat): Juni 2025; employees file (reference date): 30.06.2025).
 - Inputs (file name, SHA256; local-only files are not committed):
 -   - BA Kreis export (local-only): statistik_pendler_2026042493430.csv, 3baeda5663d2272e7d9b84e9e6afa0a6e8e2132eab0ba9244a6ab1840b931347
 -   - BA Gemeinde employees (local-only): gemband-dlk-0-202506-xlsx.xlsx, 76201dd9124e9c0e45ca180aa7b3c2de1dbc423618ab7cd94802be70f5d54081
 -   - BA Gemeinde commuter table: statistik_pendler_20261218152443.csv, c39aca696f2c202d47264aef6fcedf9f9abccec3cdb3cfd8c9e1f2b26a23f7ae
 -   - covered municipalities: srv2023_covered_municipalities.csv, 1abc45da7f3172767461a973f042054cb2d828e54beb9d55faa22535c9d8cdf1
--   - survey table: srv2023_outbound_commute_share_by_kreis.csv, 8215b73975b9ebaa8d8c71e2cd44e0d098f102cd7873d29ec1114757d138f307
+-   - survey table: srv2023_outbound_commute_share_by_kreis.csv, 002da4d33f89bdacc940b992fec7f6f0f756671f40f338534785da58762967c0
 -   - model summary of 20 Nov 2026: srv_distance_summary.md, 6a2989017789babde442d6cd35d4495fc7b1559ad989449a736f96510d6c32c9
 
 ## Who is counted
@@ -25,17 +25,17 @@
 
 ## How the register figures are built
 
-The register's "leaving the municipality" for a Kreis is the sum, over its municipalities, of all out-commuters across the municipality boundary (employees file). The flows that leave the region come from the Kreis export: *named destinations* sum the flows to Kreise outside the region; *incl. pooled flows* is the Kreis total of out-commuters minus the flows to the other Kreise of the region, so it also holds the small flows the BA pools. The three BA inputs describe the same reference month (Kreis export (Berichtsmonat): Juni 2025; Gemeinde table (Berichtsmonat): Juni 2025; employees file (reference date): 30.06.2025).
+The register's "leaving the municipality" for a Kreis is the sum, over its municipalities, of all out-commuters across the municipality boundary (employees file). The flows that leave the region come from the Kreis export: *named destinations* sum the flows to Kreise outside the region; *incl. pooled flows* is the Kreis total of out-commuters minus the flows to the other Kreise of the region (total minus flows within the region), so it also holds the small flows the BA pools, differences from the rounding of the BA counts to tens and anything the export does not list. The three BA inputs describe the same reference month (Kreis export (Berichtsmonat): Juni 2025; Gemeinde table (Berichtsmonat): Juni 2025; employees file (reference date): 30.06.2025).
 
 ## Survey, model and the register
 
-The main survey figure is `any_length`. `gis_valid` stands beside it for this reason: the survey marks every trip above 100 km as invalid, so `gis_valid` drops commuters who travel far, many of whom work outside the region; the counts are in the header of the survey table.
+The main survey figure is `any_length`. `gis_valid` stands beside it for this reason: the survey marks every trip above 100 km as invalid, so `gis_valid` drops commuters who travel far, many of whom work outside the region; the counts are in the header of the survey table. The survey columns of this sheet use the plain weight. The weight of the SrV distance targets since ADR-0285 is the school-corrected one (the plain weight times the school factor, ADR-0253); the region of the seven surveyed Kreise reads with it as follows, in percent of the persons with a known destination - `any_length`: 7.0 (all commuters; plain 7.0), 14.3 (those who leave their municipality; plain 14.0); `gis_valid`: 6.7 (all commuters; plain 6.6), 13.6 (those who leave their municipality; plain 13.2).
 
 The model reads its commuting flows from the same BA source, so its closeness to the register follows from that construction and is no evidence for or against the register. The model column is dated 20 November 2026, before the later population changes, and is compared as it was reported, not re-run. The region of the seven surveyed Kreise is the sum of their seven rows. The reported region row (used for all eight Kreise) holds one more worker, whose home Kreis is unresolved, so it is not the sum of the eight Kreis rows.
 
 ## Shares
 
-### Denominator: every commuter (survey: persons with a known destination; register: employees living in the area; model: workers with an assigned workplace)
+### Denominator: every commuter (survey: persons with a known destination; register: employees living in the area; model: workers at their workplace on the simulated day, 381,638 of the 394,425 workers with an assigned workplace)
 
 Share working outside the region, in percent (numerator and denominator in persons).
 
@@ -52,7 +52,7 @@ Share working outside the region, in percent (numerator and denominator in perso
 | Region, seven surveyed Kreise | 7.0 [6.0-8.0] (5,344) | 6.6 [5.6-7.7] (4,542) | 13.8 (57,160 of 413,161) | 15.1 (62,550 of 413,161) | 11.7 (39,762 of 338,972) |
 | Region, all eight Kreise | not surveyed | not surveyed | 13.1 (61,160 of 466,176) | 14.4 (67,260 of 466,176) | 11.1 (42,310 of 381,638) |
 
-### Denominator: those who leave their municipality (survey: persons whose workplace is in another municipality; register: out-commuters across the municipality boundary; model: scope inter)
+### Denominator: those who leave their municipality (survey: persons whose workplace is in another municipality; register: out-commuters across the municipality boundary; model: scope inter, the workers of that day whose workplace is in another municipality)
 
 Share working outside the region, in percent (numerator and denominator in persons).
 

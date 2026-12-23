@@ -36,6 +36,15 @@ def _write_ba(path, rows, extra_meta=()):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
 
 
+def test_ba_export_raises_on_a_data_row_after_a_row_that_ends_the_data(tmp_path):
+    # A row without a code ends the data; the row after it would be dropped without notice.
+    path = tmp_path / "ba.csv"
+    _write_ba(path, [("Braunschweig", "03101", "Insgesamt", "0", "10"), ("", "", "", "", "0"),
+                     ("Braunschweig", "03101", "Salzgitter", "03102", "7")])
+    with pytest.raises(ValueError, match="follow a row"):
+        C.read_ba_export(path)
+
+
 def test_ba_export_reads_dots_as_thousands_separators(tmp_path):
     path = tmp_path / "ba.csv"
     _write_ba(path, [("Braunschweig, Stadt", "03101", "Auspendler insgesamt", "0", "38.720"),
@@ -81,7 +90,8 @@ def test_register_named_leaves_pooled_out_and_with_pooled_contains_it():
     assert out.loc["03102", "n_outside_with_pooled"] == 50 - 20
     assert out.loc["03103", "n_outside_named"] == 0 and out.loc["03103", "n_outside_with_pooled"] == 0
     assert out.loc["03101", "n_leaving_municipality"] == 150 and out.loc["03101", "n_employed_residents"] == 1000
-    assert out.loc["03101", "n_pooled_flows"] == 20
+    assert out.loc["03101", "n_pooled_flows"] == 20       # remainder after the named flows: 15 + 5
+    assert out.loc["03101", "n_pooled_rows"] == 15        # only the destination row with an x code
 
 
 def test_register_raises_when_flows_exceed_the_total():
@@ -160,3 +170,44 @@ def test_gemeinde_table_counts_pooled_small_flows_of_a_known_kreis_and_leaves_th
     bad = pd.concat([flows, _flows([("03101000", "09162", 1)])], ignore_index=True)
     with pytest.raises(ValueError, match="unknown shape"):
         C.gemeinde_table_shares(bad, covered_ags=set(), **kwargs)
+
+
+def test_sheet_divides_each_source_by_its_own_denominator_for_both_denominators():
+    # Per Kreis the denominators differ in every source, so a swap of the two changes every share below. All eight
+    # Kreise carry the same hand-picked counts; the reported region row of the model is distinct again.
+    kreise = list(C.ZGB_KREISE)
+    register = pd.DataFrame({"kreis": kreise, "n_employed_residents": 1000, "n_leaving_municipality": 400,
+                             "n_outside_named": 40, "n_outside_with_pooled": 60})
+    model = pd.DataFrame({"code": kreise, "n_all": 800, "n_inter": 300, "n_outbound": 30})
+    region_reported = pd.Series({"n_all": 7000, "n_inter": 2000, "n_outbound": 100})
+    survey_rows = []
+    for selection in C.SURVEY_SELECTIONS:
+        for denominator, share in (("all_commuters", 0.05), ("leaving_municipality", 0.2)):
+            for level_geo, code in [(C.O.LEVEL_KREIS, k) for k in kreise] + [(C.O.LEVEL_REGION, C.O.REGION_CODE)]:
+                survey_rows.append({
+                    "selection": selection, "weighting": C.SURVEY_WEIGHTING, "denominator": denominator,
+                    "level_geo": level_geo, "code": code,
+                    "source": C.O.SOURCE_SURVEYED if code != C.WOLFSBURG_KREIS else "not_surveyed", "n_persons": 50,
+                    "n_destination_unknown": 1, "share_outside": share, "ci95_low": share / 2, "ci95_high": share * 2})
+    gemeinde = {label: {"n_outside": 1, "n_known_destination": 10, "n_without_destination": 2}
+                for label in ("all", "surveyed_municipalities")}
+    sheet = C.build_sheet(pd.DataFrame(survey_rows), register, model, gemeinde, {}, region_reported)
+    sheet = sheet.set_index(["denominator", "code"])
+
+    first = kreise[0]
+    all_row, leaving_row = sheet.loc[("all_commuters", first)], sheet.loc[("leaving_municipality", first)]
+    assert (all_row["survey_any_length_share"], leaving_row["survey_any_length_share"]) == (0.05, 0.2)
+    assert (all_row["register_share_named"], leaving_row["register_share_named"]) == (pytest.approx(40 / 1000),
+                                                                                       pytest.approx(40 / 400))
+    assert (all_row["register_share_with_pooled"], leaving_row["register_share_with_pooled"]) == (
+        pytest.approx(60 / 1000), pytest.approx(60 / 400))
+    assert (all_row["model_share"], leaving_row["model_share"]) == (pytest.approx(30 / 800), pytest.approx(30 / 300))
+    # the two regions: the seven surveyed Kreise are sums of their rows, the eight-Kreise row is the reported one
+    seven = "zgb_without_wolfsburg"
+    assert sheet.loc[("all_commuters", seven), "register_n_denominator"] == 7 * 1000
+    assert sheet.loc[("leaving_municipality", seven), "register_n_denominator"] == 7 * 400
+    assert sheet.loc[("all_commuters", seven), "model_n_denominator"] == 7 * 800
+    assert sheet.loc[("leaving_municipality", seven), "model_n_denominator"] == 7 * 300
+    eight = "zgb_with_wolfsburg"
+    assert sheet.loc[("all_commuters", eight), "model_share"] == pytest.approx(100 / 7000)
+    assert sheet.loc[("leaving_municipality", eight), "model_share"] == pytest.approx(100 / 2000)

@@ -88,7 +88,7 @@ def test_compare_arms_rejects_arms_with_different_person_counts(tmp_path, compar
     plain, corrected = tmp_path / "plain", tmp_path / "corrected"
     _write_arm(plain, (0.5, 0.3, 0.2, 0, 0, 0, 0), n_persons=100)
     _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), n_persons=90)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="person counts differ between arms"):
         compare.compare_arms(plain, corrected)
 
 
