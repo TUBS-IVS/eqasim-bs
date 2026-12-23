@@ -114,10 +114,10 @@
     "columns": 1579,
     "people_in_the_fullest_cell": 15755,
     "hour_of_exact_height": {
-     "at home": 3,
-     "at work": 11,
-     "learning": 10,
-     "out and about": 17
+     "At home": 3,
+     "At work": 11,
+     "In education": 10,
+     "Other activity": 17
     }
    },
    "numbers": {
@@ -126,7 +126,7 @@
     "household cars": 687549,
     "trips on one weekday": 3637749
    },
-   "pulse": {
+   "activities": {
     "residents": 1129483,
     "peak_away_from_home": 673163,
     "peak_away_minute_of_day": 675
@@ -149,6 +149,7 @@
     "commuters_between_municipalities": 142213,
     "flows_drawn": 150,
     "share_of_commuters_drawn": 0.727,
+    "commuters_per_dot": 500,
     "largest_flows": [
      [
       "Braunschweig",

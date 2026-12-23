@@ -27,11 +27,11 @@ LIFE, DRIVEN_S, TRAIL = 50, 0.75, 6
 HEADLIGHT, TAILLIGHT = np.array([1.0, 0.86, 0.62]), np.array([1.0, 0.085, 0.05])
 COUNTER_EVERY = 5  # frames between two updates of the counters
 LABELS = (
-    ("at home", kit.HOME),
-    ("at work", kit.WORK),
-    ("learning", kit.EDUCATION),
-    ("out and about", kit.OUT),
-    ("driving", kit.DRIVING),
+    ("At home", kit.HOME),
+    ("At work", kit.WORK),
+    ("In education", kit.EDUCATION),
+    ("Other activity", kit.OUT),
+    ("Vehicles", kit.DRIVING),
 )
 
 

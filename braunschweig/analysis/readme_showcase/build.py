@@ -82,7 +82,7 @@ def build_run_figures(root: str, manifest: str, tables: str, iterations: int, ou
         {
             "hero": lambda width: hero.hero(region, events, width),
             "numbers": lambda width: strips.numbers(facts, width),
-            "pulse": lambda width: day_figures.pulse(region, facts, width),
+            "activities": lambda width: day_figures.activities(region, facts, width),
             "departures": lambda width: day_figures.departures(region, facts, width),
             "commuters": lambda width: map_figures.commuters(region, facts, width),
             "electric-cars": lambda width: map_figures.electric_cars(region, facts, width),

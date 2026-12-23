@@ -1,186 +1,204 @@
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/hero-phone.svg">
-    <img src="docs/assets/readme/hero.svg" width="100%" alt="eqasim-bs: Greater Braunschweig, simulated person by person. Columns of light show how many residents are at home, at work, learning or out and about during one weekday; dots of light on the main roads show the traffic.">
+    <img src="docs/assets/readme/hero.svg" width="100%" alt="eqasim-bs, a MATSim model for the Braunschweig region. Animated view of the region: columns show how many residents are at home, at work, in education or at another activity during one weekday, and moving dots show the traffic on the main roads.">
   </picture>
 </p>
 
 <p align="center">
-  <a href="#quickstart"><kbd>&nbsp;Run it&nbsp;</kbd></a>&nbsp;
-  <a href="#data-setup"><kbd>&nbsp;Get the data&nbsp;</kbd></a>&nbsp;
-  <a href="#how-it-works"><kbd>&nbsp;How it works&nbsp;</kbd></a>&nbsp;
-  <a href="docs/generated/RUNS.md"><kbd>&nbsp;Runs&nbsp;</kbd></a>&nbsp;
-  <a href="#contributing"><kbd>&nbsp;Contribute&nbsp;</kbd></a>
+  <a href="#quick-start"><kbd>&nbsp;Quick start&nbsp;</kbd></a>&nbsp;
+  <a href="#data-setup"><kbd>&nbsp;Data setup&nbsp;</kbd></a>&nbsp;
+  <a href="#model-structure"><kbd>&nbsp;Model structure&nbsp;</kbd></a>&nbsp;
+  <a href="docs/generated/RUNS.md"><kbd>&nbsp;Simulation runs&nbsp;</kbd></a>&nbsp;
+  <a href="#contributing"><kbd>&nbsp;Contributing&nbsp;</kbd></a>
 </p>
 
-**eqasim-bs puts a whole region through one weekday.** It builds a synthetic population of Greater Braunschweig,
-1.13 million residents with homes, jobs, schools, cars and daily plans, and [MATSim](https://matsim.org) then sends all
-of them through the same 24 hours.
+eqasim-bs is an agent-based transport model of the Braunschweig region in Germany. Based on census, survey and registration
+data, we generate a synthetic population of 1.13 million residents with their homes, workplaces, schools, cars and daily
+plans. Subsequently, one weekday of this population is simulated with [MATSim](https://matsim.org).
 
 > [!IMPORTANT]
-> This is research software under active development, not released yet. It already simulates the whole region, but treat
-> results as preliminary and pin a commit hash: interfaces, configuration keys and parameters can still change. The
-> pictures on this page show the simulated output of one run. They are **not validated**, and there is no calibrated
-> modal split yet: [read this before you use results](#read-this-before-you-use-results).
+> eqasim-bs is research software under active development and has not been released yet. The whole region can already be
+> simulated. However, interfaces, configuration keys and parameters can still change, so that results are preliminary and
+> should be stated together with the commit hash. The results shown on this page originate from a single simulation run. They
+> are **not validated**, and a calibrated modal split does not exist yet (see [Validation status](#validation-status)).
 
-## One day in Braunschweig
+## Simulated weekday
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px) and (prefers-reduced-motion: no-preference)" type="image/avif" srcset="docs/assets/readme/city-day-phone.avif">
     <source media="(max-width: 600px)" srcset="docs/assets/readme/city-day-phone.webp">
     <source media="(prefers-reduced-motion: no-preference)" type="image/avif" srcset="docs/assets/readme/city-day.avif">
-    <img src="docs/assets/readme/city-day.webp" width="100%" alt="Film of central Braunschweig over one simulated weekday. Windows light up where people are, amber at home, blue at work, green in schools and universities, pink elsewhere, while the lights of cars and trucks move through the streets and a clock runs from 03:00 to 03:00.">
+    <img src="docs/assets/readme/city-day.webp" width="100%" alt="Film of the center of Braunschweig over one simulated weekday. The windows of the buildings light up amber for people at home, blue for people at work, green for education and pink for other activities, while the lights of cars and trucks move along the roads and a clock runs from 03:00 to 03:00.">
   </picture>
+  <br><b>Figure 1.</b> Simulated weekday in the center of Braunschweig.
 </p>
 
-**24 hours in 24 seconds.** The buildings stand where they stand in the real city. Windows light up with the people the
-simulation puts inside: amber at home, blue at work, green in schools and universities, pink everywhere else. The lights
-in the streets are simulated cars and trucks on their own routes.
-[What is data and what is drawn](braunschweig/analysis/readme_showcase/README.md#what-is-data-and-what-is-drawn)
+Figure 1 shows the center of Braunschweig from 03:00 to 03:00 of the following day. The windows of a building light up
+according to the number of people inside, amber at home, blue at work, green in education and pink at other activities. In
+addition, the lights on the roads represent the simulated cars and trucks on their routes. The outlines and heights of the
+buildings are based on official geodata, whereas their windows and roofs are generic. The
+[documentation of the figures](braunschweig/analysis/readme_showcase/README.md#what-is-data-and-what-is-drawn) describes in
+detail which parts are data.
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/numbers-phone.svg">
-    <img src="docs/assets/readme/numbers.svg" width="100%" alt="1,129,483 residents, 558,166 households, 687,549 household cars and 3,637,749 trips on one weekday.">
+    <img src="docs/assets/readme/numbers.svg" width="100%" alt="The synthetic population comprises 1,129,483 residents, 558,166 households, 687,549 household cars and 3,637,749 trips on one weekday.">
   </picture>
 </p>
 
-## What is in the model
+## Model components
+
+The main components of the model are summarized below. Each card refers to the documentation of the respective method.
 
 <p align="center">
-  <a href="docs/decisions/ADR-0002-three-population-synthesis-workflows-population-method.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-people-phone.svg"><img src="docs/assets/readme/card-people.svg" alt="Every resident: survey households, fitted to census cells of 100 m."></picture></a>
-  <a href="docs/decisions/ADR-0008-alkis-typed-capacity-aware-home-matching.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-homes-phone.svg"><img src="docs/assets/readme/card-homes.svg" alt="Real homes: addresses in mapped houses and apartment blocks."></picture></a>
-  <a href="docs/features/gravity.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-work-phone.svg"><img src="docs/assets/readme/card-work.svg" alt="Real workplaces: fitted to the commuter flows between districts."></picture></a>
-  <a href="docs/features/education-gravity.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-learning-phone.svg"><img src="docs/assets/readme/card-learning.svg" alt="Real schools: day care, schools and universities that exist."></picture></a>
-  <a href="docs/features/secondary-distances.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-errands-phone.svg"><img src="docs/assets/readme/card-errands.svg" alt="Shops and leisure: places at the distances people report in surveys."></picture></a>
-  <a href="docs/decisions/ADR-0108-plans-start-and-end-at-home-with-an-observed-closure-dwell.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-day-phone.svg"><img src="docs/assets/readme/card-day.svg" alt="The whole day: a full weekday for everyone, from the travel survey."></picture></a>
-  <a href="docs/decisions/ADR-0019-household-vehicle-fleet-vs-eqasim-default-car.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-cars-phone.svg"><img src="docs/assets/readme/card-cars.svg" alt="Every car: brand, fuel, age and power from registration data."></picture></a>
-  <a href="docs/decisions/ADR-0028-cordon-external-demand-model-targeted-crossing-agents-with.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-border-phone.svg"><img src="docs/assets/readme/card-border.svg" alt="Across the border: commuters, students and trucks from outside join in."></picture></a>
+  <a href="docs/decisions/ADR-0002-three-population-synthesis-workflows-population-method.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-people-phone.svg"><img src="docs/assets/readme/card-people.svg" alt="Population: survey households fitted to census cells of 100 m."></picture></a>
+  <a href="docs/decisions/ADR-0008-alkis-typed-capacity-aware-home-matching.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-homes-phone.svg"><img src="docs/assets/readme/card-homes.svg" alt="Home locations: addresses in mapped residential buildings."></picture></a>
+  <a href="docs/features/gravity.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-work-phone.svg"><img src="docs/assets/readme/card-work.svg" alt="Workplaces: gravity model fitted to commuter flows."></picture></a>
+  <a href="docs/features/education-gravity.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-learning-phone.svg"><img src="docs/assets/readme/card-learning.svg" alt="Education: day care centers, schools and universities."></picture></a>
+  <a href="docs/features/secondary-distances.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-errands-phone.svg"><img src="docs/assets/readme/card-errands.svg" alt="Other activities: shopping and leisure based on surveyed trip distances."></picture></a>
+  <a href="docs/decisions/ADR-0108-plans-start-and-end-at-home-with-an-observed-closure-dwell.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-day-phone.svg"><img src="docs/assets/readme/card-day.svg" alt="Daily plans: activity chains from the travel survey."></picture></a>
+  <a href="docs/decisions/ADR-0019-household-vehicle-fleet-vs-eqasim-default-car.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-cars-phone.svg"><img src="docs/assets/readme/card-cars.svg" alt="Household cars: brand, fuel, age and power from registration data."></picture></a>
+  <a href="docs/decisions/ADR-0028-cordon-external-demand-model-targeted-crossing-agents-with.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-border-phone.svg"><img src="docs/assets/readme/card-border.svg" alt="External traffic: commuters, students and trucks from outside."></picture></a>
 </p>
 
-### At 11:15, 60 % of the residents are away from home
+### Activities over the day
 
 <p align="center">
   <picture>
-    <source media="(max-width: 600px)" srcset="docs/assets/readme/pulse-phone.svg">
-    <img src="docs/assets/readme/pulse.svg" width="100%" alt="Stacked areas over one simulated weekday show how many residents are at work, learning, out and about or on the way. The peak is 673,163 people away from home at 11:15.">
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/activities-phone.svg">
+    <img src="docs/assets/readme/activities.svg" width="100%" alt="Stacked areas over the simulated weekday with the residents at work, in education, at other activities and traveling. The maximum of 673,163 residents away from home is reached at 11:15.">
   </picture>
+  <br><b>Figure 2.</b> Residents away from home by activity over the simulated weekday.
 </p>
 
-This is the peak of the simulated day: 673,163 people are at work, learning, out and about or on the way.
+Figure 2 shows how many residents are at work, in education, at another activity or traveling. The maximum is reached at 11:15,
+when 673,163 residents, i.e. 60 % of the population, are away from home.
 
-### Every purpose has its hour
+### Departure times by trip purpose
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/departures-phone.svg">
-    <img src="docs/assets/readme/departures.svg" width="100%" alt="One curve per purpose shows when people set off. Trips to work peak at 07:20, to learn at 07:25, to bring someone at 07:40, to shop at 10:00, for leisure at 16:00 and back home at 16:00.">
+    <img src="docs/assets/readme/departures.svg" width="100%" alt="One curve per trip purpose over the simulated weekday. Departures to work peak at 07:20, to education at 07:25, for escorting at 07:40, for shopping at 10:00, for leisure at 16:00 and to home at 16:00.">
   </picture>
+  <br><b>Figure 3.</b> Departure times differentiated by trip purpose. Each curve is scaled to its own maximum.
 </p>
 
-Trips to work peak at 07:20, trips to learn at 07:25, shopping at 10:00 and leisure at 16:00. Each curve has its own scale:
-it shows when people set off, not how many.
+The departures to work peak at 07:20 and those to education at 07:25, whereas shopping trips peak at 10:00 and leisure trips at
+16:00. Since each curve has its own scale, its height does not indicate the number of trips, which is stated below the purpose.
 
-### Wolfsburg and Braunschweig pull the commuters
+### Commuting between municipalities
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/commuters-phone.svg">
-    <img src="docs/assets/readme/commuters.svg" width="100%" alt="Map of the commuters between municipalities, from home in amber to work in blue. 142,213 people work in another municipality than the one they live in. The largest flow is Braunschweig to Wolfsburg with 8,113 people.">
+    <img src="docs/assets/readme/commuters.svg" width="100%" alt="Map of the Braunschweig region with curved lines from the municipality of residence, in amber, to the municipality of work, in blue. The strongest flows connect Braunschweig, Wolfsburg and Salzgitter.">
   </picture>
+  <br><b>Figure 4.</b> Commuting between the municipalities of the region. Each moving dot represents 500 commuters.
 </p>
 
-Light flows from home (amber) to work (blue). The map draws the 150 largest flows between municipalities, 73 % of these commuters.
+On the simulated weekday, 142,213 residents commute to a workplace in a different municipality of the region. The largest flow
+leads from Braunschweig to Wolfsburg with 8,113 commuters. Figure 4 shows the 150 largest flows, which cover 73 % of these
+commuters.
 
-### Wolfsburg leads in electric cars
+### Battery-electric cars
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/electric-cars-phone.svg">
-    <img src="docs/assets/readme/electric-cars.svg" width="100%" alt="Map of the battery-electric cars at their owners' homes with a ranking by district. 28,942 of 687,549 household cars are battery-electric; Wolfsburg leads with 8.3 %, Salzgitter is last with 2.3 %.">
+    <img src="docs/assets/readme/electric-cars.svg" width="100%" alt="Map of the battery-electric cars at the homes of their owners and bar chart of their share of the household cars per district, from 8.3 % in Wolfsburg to 2.3 % in Salzgitter.">
   </picture>
+  <br><b>Figure 5.</b> Battery-electric cars at the homes of their owners. The larger the dot, the more of these cars per square kilometer.
 </p>
 
-Every household car has a segment, a brand, a fuel and an age, fitted to registration data. A dot is one square kilometre:
-the bigger it is, the more battery-electric cars live there.
+The household cars are synthesized with their segment, brand, fuel and age based on registration data. Of 687,549 household
+cars, 28,942 are battery-electric. Their share is highest in Wolfsburg with 8.3 % and lowest in Salzgitter with 2.3 %.
 
-## How it works
+## Model structure
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/pipeline-phone.svg">
-    <img src="docs/assets/readme/pipeline.svg" width="100%" alt="The dependency graph of a production run. Every dot is a stage, every line a dependency; light runs through input data, people, places, daily plans, simulation and checks in the order in which they are computed.">
+    <img src="docs/assets/readme/pipeline.svg" width="100%" alt="Dependency graph of a production run. Every dot is a stage and every line a dependency; light runs through the stages of the population, the locations, the external traffic, the daily plans, the simulation and the evaluation in the order of their computation.">
   </picture>
+  <br><b>Figure 6.</b> Stages of a production run in the order of their computation.
 </p>
 
-The whole model is one graph of [synpp](https://github.com/eqasim-org/synpp) stages, from raw data to the finished analysis.
-Every dot is a stage of a production run, and light runs through them in the order in which they are computed. Change one
-stage, and only what depends on it is computed again. It produces:
+The model is implemented as a graph of [synpp](https://github.com/eqasim-org/synpp) stages, which leads from the raw data to the
+analysis of the results. Each dot in Figure 6 represents a stage, and each line represents a dependency. As a result, only the
+dependent stages have to be computed again if a single stage changes. A model run generates the following output:
 
-1. A **synthetic population** (households, persons, daily activity chains, trips) of the Zweckverband Großraum
-   Braunschweig at 1–100 % sampling.
-2. A **MATSim scenario** (network, transit schedule, vehicles, plans) run by the project's own
-   [`eqasim-java-bs`](#repository-ecosystem) fork.
-3. **Analysis & validation output** (MiD validation report, population control fit,
+1. A **synthetic population** (households, persons, daily activity chains and trips) of the Zweckverband Großraum Braunschweig
+   with a sampling rate of 1 – 100 %.
+2. A **MATSim scenario** (network, transit schedule, vehicles and plans), which is simulated with the project's own fork
+   [`eqasim-java-bs`](#repository-ecosystem).
+3. **Analysis and validation output** (MiD validation report, fit of the population controls and
    [SimWrapper](https://simwrapper.github.io/) dashboards).
 
-Read [`docs/MODEL_OVERVIEW.md`](docs/MODEL_OVERVIEW.md) for the scientific idea in 10 minutes and
-[`docs/generated/STATUS.md`](docs/generated/STATUS.md) for what is active in the current production configuration.
+The scientific approach is described in the [model overview](docs/MODEL_OVERVIEW.md). In addition, the
+[status page](docs/generated/STATUS.md) lists the features that are active in the current production configuration.
 
-## Built on eqasim
+## Relation to eqasim
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/origins-phone.svg">
-    <img src="docs/assets/readme/origins.svg" width="100%" alt="One tile per stage of a production run, coloured by origin: stages of eqasim used as they are, stages replaced or extended for Braunschweig, and new stages.">
+    <img src="docs/assets/readme/origins.svg" width="100%" alt="One tile per stage of a production run, colored by its origin: stages of eqasim that are used without changes, stages that are replaced or extended for Braunschweig, and new stages.">
   </picture>
+  <br><b>Figure 7.</b> Origin of the stages of a production run.
 </p>
 
-eqasim-bs is a regional fork of the [eqasim](https://github.com/eqasim-org) pipeline, built directly on
-[`eqasim-org/eqasim-bavaria`](https://github.com/eqasim-org/eqasim-bavaria) (forked @ `b20fbe6`, 2025-10-06, ADR-0000). It
-reuses the [synpp](https://github.com/eqasim-org/synpp) DAG, the stage structure and the MATSim scenario builder. The
-Bavarian data loaders are replaced by equivalents for Niedersachsen and Braunschweig, and a large body of data-driven
-realism was added on top. If you know eqasim, you already know how this pipeline is wired:
-[`docs/generated/LINEAGE.md`](docs/generated/LINEAGE.md) says which stages are inherited, configured, extended, overridden
-or new, and [`docs/UPSTREAM_DELTA.md`](docs/UPSTREAM_DELTA.md) holds the pinned fork delta.
+eqasim-bs is a regional fork of the [eqasim](https://github.com/eqasim-org) pipeline and is based on
+[`eqasim-org/eqasim-bavaria`](https://github.com/eqasim-org/eqasim-bavaria) (forked at `b20fbe6`, 2025-10-06, ADR-0000). The
+[synpp](https://github.com/eqasim-org/synpp) pipeline, the structure of the stages and the MATSim scenario builder were adopted.
+However, the Bavarian data loaders were replaced by equivalents for Lower Saxony and Braunschweig, and further data-driven
+components were added. The [lineage page](docs/generated/LINEAGE.md) states for each stage whether it is inherited, configured,
+extended, overridden or new, and [`docs/UPSTREAM_DELTA.md`](docs/UPSTREAM_DELTA.md) documents the differences from the fork
+point.
 
-## Quickstart
+## Quick start
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/terminal-phone.svg">
-    <img src="docs/assets/readme/terminal.svg" width="100%" alt="A terminal types the command of a full run and lists its longest steps with their run times, from preparing the survey donors to the analysis. Simulating the day 58 times takes 34 h 06 min.">
+    <img src="docs/assets/readme/terminal.svg" width="100%" alt="Command of a complete model run and the longest stages with their run times, from the preparation of the survey data to the analysis of the results.">
   </picture>
+  <br><b>Figure 8.</b> Command of a complete model run and its longest stages.
 </p>
 
-Shown are the longest steps of [the run behind the pictures](docs/runs/prod100_cold_20261205.yml). It used its own copy of
-the 100 % settings.
+The run times in Figure 8 refer to the [reference run](docs/runs/prod100_cold_20261205.yml), which used its own copy of the
+settings for the full population. The simulation with 58 iterations took 34 h 06 min.
 
-1. **Install** the environment and the Java fork: [requirements](#requirements), [installation](#installation).
-2. **Get the data.** Most inputs are open. The production model also needs the restricted travel survey MiD 2023, and building
-   and parking data that you can request from TUBS-IVS. [Data setup](#data-setup) lists every file, and
-   `python scripts/verify_braunschweig_inputs.py --matsim` tells you what is still missing.
-3. **Start small:** build the population of a 1 % sample. This needs neither the survey nor a file from us, only public downloads.
-   Put the paths of your own osmosis and osmconvert into the file first:
+1. **Installation:** The environment and the Java fork are installed first (see [Requirements](#requirements) and
+   [Installation](#installation)).
+2. **Data:** Most of the input data are openly available. However, the production model also requires the travel survey MiD
+   2023, whose access is restricted, and building and parking data, which are available from TUBS-IVS on request. All files are
+   listed in [Data setup](#data-setup), and `python scripts/verify_braunschweig_inputs.py --matsim` reports the missing ones.
+3. **Small example:** The population of a 1 % sample can be generated from public downloads only, i.e. without the travel survey
+   and without files from TUBS-IVS. For this purpose, the paths of the local osmosis and osmconvert installations have to be
+   entered in the configuration file before the start:
    `python scripts/run_synpp.py configs/fixtures/config_smoke_simple_ipf.yml`
-4. **Run the whole region** with the command in the picture. [Running the model](#running-the-model) explains scales and
-   settings.
+4. **Complete model:** The command in Figure 8 runs the model for the whole region. The sampling rates and settings are
+   described in [Running the model](#running-the-model).
 
-## Read this before you use results
+## Validation status
 
-The eqasim `mode_choice` key is `false` in the committed configurations; the production configuration instead assigns each
-agent's modes once before iteration 0 (`braunschweig.initial_mode_choice`, ADR-0178, which replaces ADR-0155's
-first-replanning strategy) and the simulation then replans with the discrete mode choice. No calibrated modal split exists
-yet, so simulated mode shares are **not behaviourally validated**, and mode-share convergence (the eqasim termination
-criterion) is stability, not validation. Validation evidence lives in the run manifests
+In the committed configurations, the eqasim key `mode_choice` is set to `false`. Instead, the production configuration assigns
+the modes of each agent once before iteration 0 (`braunschweig.initial_mode_choice`, ADR-0178, which replaces the
+first-replanning strategy of ADR-0155). Subsequently, the simulation replans with the discrete mode choice. However, a calibrated
+modal split does not exist yet. Therefore, the simulated mode shares are **not behaviorally validated**. The convergence of the
+mode shares, which is the termination criterion of eqasim, indicates stability and must not be interpreted as validation. The
+validation results of the individual runs are documented in their run manifests
 ([`docs/generated/RUNS.md`](docs/generated/RUNS.md)).
 
-## About the pictures
+## Data sources of the figures
 
-[Code in this repository](braunschweig/analysis/readme_showcase/README.md) draws every picture on this page. The data comes
-from one run, [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml), and from the
-[stage registry](docs/generated/STAGES.md). [`facts.json`](docs/assets/readme/facts.json) lists the numbers shown.
+All figures on this page were drawn with [code from this repository](braunschweig/analysis/readme_showcase/README.md). They are
+based on one simulation run, [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml), and on the
+[stage registry](docs/generated/STAGES.md). The numbers shown are listed in [`facts.json`](docs/assets/readme/facts.json).
 
 Buildings: LGLN (ALKIS, LoD2), [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0). Roads:
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. District borders:

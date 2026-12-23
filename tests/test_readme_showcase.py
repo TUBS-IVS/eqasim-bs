@@ -23,12 +23,12 @@ def test_the_readme_states_the_numbers_of_its_pictures():
     """A new reference run redraws the pictures; this lists every sentence that still tells the numbers of the old one."""
     run = json.loads((ASSETS / build.FACTS_FILE).read_text(encoding="utf-8"))["run"]
     shown = run["figures"]
-    totals, pulse, commuters, cars = (shown[name] for name in ("numbers", "pulse", "commuters", "electric-cars"))
+    totals, day, commuters, cars = (shown[name] for name in ("numbers", "activities", "commuters", "electric-cars"))
     peak = {
         purpose: _clock(shown["departures"][f"peak_{purpose}_minute_of_day"])
         for purpose in ("work", "education", "escort", "shop", "leisure", "home")
     }
-    away, away_at = f"{pulse['peak_away_from_home']:,}", _clock(pulse["peak_away_minute_of_day"])
+    away, away_at = f"{day['peak_away_from_home']:,} residents", _clock(day["peak_away_minute_of_day"])
     origin, destination, largest_flow = commuters["largest_flows"][0]
     share = cars["battery_electric_share_by_district"]
     first, last = max(share, key=share.get), min(share, key=share.get)
@@ -38,22 +38,23 @@ def test_the_readme_states_the_numbers_of_its_pictures():
         f"{totals['residents'] / 1e6:.2f} million residents",
         f"{totals['residents']:,} residents, {totals['households']:,} households, {totals['household cars']:,} household cars"
         f" and {totals['trips on one weekday']:,} trips",
-        f"At {away_at}, {100 * pulse['peak_away_from_home'] / pulse['residents']:.0f} % of the residents are away from home",
-        f"{away} people away from home at {away_at}",
-        f"the peak of the simulated day: {away} people",
-        f"Trips to work peak at {peak['work']}, to learn at {peak['education']}, to bring someone at {peak['escort']}, to shop at"
-        f" {peak['shop']}, for leisure at {peak['leisure']} and back home at {peak['home']}.",
-        f"Trips to work peak at {peak['work']}, trips to learn at {peak['education']}, shopping at {peak['shop']} and leisure at"
-        f" {peak['leisure']}.",
-        f"{commuters['commuters_between_municipalities']:,} people work in another municipality",
-        f"The largest flow is {origin} to {destination} with {largest_flow:,} people",
-        f"the {commuters['flows_drawn']} largest flows between municipalities, {100 * commuters['share_of_commuters_drawn']:.0f} %"
-        " of these commuters",
-        f"{first} leads in electric cars",
-        f"{cars['battery_electric_cars']:,} of {cars['household_cars']:,} household cars are battery-electric; {first} leads with"
-        f" {100 * share[first]:.1f} %, {last} is last with {100 * share[last]:.1f} %",
-        f"Simulating the day {shown['terminal']['iterations']} times takes {simulation_minutes // 60} h"
-        f" {simulation_minutes % 60:02d} min",
+        f"The maximum of {away} away from home is reached at {away_at}.",
+        f"The maximum is reached at {away_at}, when {away}, i.e. {100 * day['peak_away_from_home'] / day['residents']:.0f} % of the"
+        " population, are away from home.",
+        f"Departures to work peak at {peak['work']}, to education at {peak['education']}, for escorting at {peak['escort']}, for"
+        f" shopping at {peak['shop']}, for leisure at {peak['leisure']} and to home at {peak['home']}.",
+        f"The departures to work peak at {peak['work']} and those to education at {peak['education']}, whereas shopping trips peak"
+        f" at {peak['shop']} and leisure trips at {peak['leisure']}.",
+        f"Each moving dot represents {commuters['commuters_per_dot']} commuters.",
+        f"{commuters['commuters_between_municipalities']:,} residents commute to a workplace in a different municipality",
+        f"The largest flow leads from {origin} to {destination} with {largest_flow:,} commuters.",
+        f"the {commuters['flows_drawn']} largest flows, which cover {100 * commuters['share_of_commuters_drawn']:.0f} % of these"
+        " commuters",
+        f"from {100 * share[first]:.1f} % in {first} to {100 * share[last]:.1f} % in {last}",
+        f"Of {cars['household_cars']:,} household cars, {cars['battery_electric_cars']:,} are battery-electric. Their share is"
+        f" highest in {first} with {100 * share[first]:.1f} % and lowest in {last} with {100 * share[last]:.1f} %.",
+        f"The simulation with {shown['terminal']['iterations']} iterations took {simulation_minutes // 60} h"
+        f" {simulation_minutes % 60:02d} min.",
     ]
     readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
     assert [sentence for sentence in expected if sentence not in readme] == []

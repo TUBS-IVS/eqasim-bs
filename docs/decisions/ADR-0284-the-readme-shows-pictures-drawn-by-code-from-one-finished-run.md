@@ -2,7 +2,8 @@
 
 - **Status:** active
 - **Who decided what:** the owner asked on 2026-12-22 for an animated README that impresses at first sight. The implementing
-  session (Claude) chose the pictures, the formats and the rules below.
+  session (Claude) chose the pictures, the formats and the rules below. On 2026-12-23 the owner chose the dark neon style, kept
+  all animations and asked for texts in the style of scientific papers.
 - **Numbering:** ADR-0284 is the next free id. Checked on 2026-12-22 across all local and remote branches: `main` ends at
   ADR-0282, a local branch holds ADR-0283.
 - **Related:** [ADR-0077](ADR-0077-model-registry-and-documentation-system.md) (one owner per fact),
@@ -32,6 +33,8 @@ for anything better: it shows an SVG as a locked image (no scripts, fonts, linke
 
 ## Rejected
 
+- **The house colours of TU Braunschweig on the background of the page:** drawn for comparison; the owner preferred the dark
+  neon style.
 - **Animated GIF:** 256 colours are too few for the lit city.
 - **A video uploaded to GitHub:** it needs a click to play, a person has to upload it by hand, and it is not versioned with the
   code that made it.

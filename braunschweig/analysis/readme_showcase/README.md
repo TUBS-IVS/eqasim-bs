@@ -1,49 +1,49 @@
-# README showcase
+# Figures of the README
 
-This package draws every picture of the repository [README](../../../README.md) from the output of one finished run. The
-pictures are presentation graphics: they show what the model computed, they validate nothing.
+This package draws all figures of the repository [README](../../../README.md) from the output of one finished simulation run.
+The figures present the output of the model. They do not validate it.
 
 ## What is data and what is drawn
 
-All people, households and cars are synthetic. No picture shows a real person.
+All persons, households and cars are synthetic. Thus, no figure shows a real person.
 
-### The city film
+### Film of the city center
 
-| In the picture | From data | Drawn for the eye |
+| Element | Based on data | Assumption for the drawing |
 |---|---|---|
-| Buildings | Outlines from the cadastre (ALKIS), heights from the LoD2 building model | A building without a LoD2 height gets an assumed one. Roofs, walls and windows are generic. |
-| Lit windows | The people inside each building, every ten minutes, in-commuters included | More people light more windows by a fixed rule (`city.people_light`). One window is not one person. |
-| Lights in the streets | Simulated cars and trucks on their own routes; there are as many lights as vehicles driving in the picture | A light lives for 2.5 seconds and drives slower than the clock runs. At the speed of the clock a car would cross the picture within one frame. |
+| Buildings | Outlines from the cadastre (ALKIS) and heights from the LoD2 building model | Buildings without a LoD2 height are assigned an assumed height. Roofs, walls and windows are generic. |
+| Lit windows | Number of people inside each building in steps of ten minutes, including in-commuters | The number of lit windows increases with the number of people according to a fixed rule (`city.people_light`). One window does not represent one person. |
+| Lights on the roads | Simulated cars and trucks on their own routes; the number of lights equals the number of vehicles driving in the picture | A light is visible for 2.5 seconds and moves slower than the clock, since a car would otherwise cross the picture within one frame. |
 | Clock and counters | People in the visible buildings and vehicles driving in the picture | Rounded to ten. |
 
-Buses, trams and trains are missing in the film, because the link events of the reference run contain none.
+Buses, trams and trains are not included in the film, because the link events of the reference run do not contain them.
 
-### The other pictures
+### Other figures
 
-| Picture | How to read it |
+| Figure | Reading aid |
 |---|---|
-| Banner | A column is the number of people in one square kilometre, split by what they do. Its height is exact at the hour that `facts.json` names for the group; at other hours it follows the daily curve of the whole region. The dots on the main roads show direction and volume, not single vehicles. |
-| Pulse of the day | Exact counts of residents, every five minutes. |
-| Departures | Every curve has its own vertical scale. Compare the hours, not the heights. |
-| Commuters | Only the largest flows between municipalities. The curved lines connect places, they are not routes. |
-| Electric cars | One dot per square kilometre, at the homes of the owners. The bigger the dot, the more battery-electric cars. |
-| Pipeline and origins | The production graph and the stage records in `docs/registry/`. |
-| Terminal | Real run times. The run used its own copy of the overlay that the command names. |
-| Overview cards | Illustrations without data. |
+| Banner | A column represents the number of residents in one square kilometer, differentiated by activity. Its height is exact at the hour that `facts.json` states for the activity. At all other hours, it follows the daily curve of the whole region. The dots on the main roads indicate direction and volume, but not single vehicles. |
+| Activities over the day | Number of residents in steps of five minutes. The outlines of the areas are slightly smoothed, whereas the counters and the maximum state exact numbers. |
+| Departure times | Each curve is smoothed and scaled to its own maximum. Therefore, the times can be compared, but not the heights. |
+| Commuters | Only the largest flows between municipalities are shown. The curved lines connect two places and do not follow a route. One moving dot represents 500 commuters, and flows below 250 commuters have no dot. The size of the white circles increases with the number of commuters who arrive. |
+| Battery-electric cars | One dot per square kilometer at the homes of the owners. The size of the dot increases with the number of cars. |
+| Stages and their origin | Production graph and stage records in `docs/registry/`. |
+| Run times | Measured run times of the reference run, which used its own copy of the overlay named in the command. |
+| Cards of the model components | Illustrations without data. |
 
-## Draw the pictures again
+## Drawing the figures again
 
-**When the production graph changed** (check `D8-readme-pictures` of `python -m braunschweig.documentation check` warns; no run
-needed, a few seconds):
+**After a change of the production graph** (the check `D8-readme-pictures` of `python -m braunschweig.documentation check` warns).
+This takes a few seconds and does not require a simulation run:
 
 ```bash
 python -m braunschweig.analysis.readme_showcase registry
 ```
 
-**When a newer run becomes the reference:**
+**For a new reference run:**
 
-1. Collect the tables on the machine that holds the run. The scripts in `extract/` only read; each writes one `.npz` file to
-   standard output and explains its arguments in its docstring.
+1. The tables are collected on the machine that holds the run. The scripts in `extract/` only read the output of the run. Each
+   script writes one `.npz` file to the standard output and describes its arguments in its docstring.
 
    ```bash
    cd braunschweig/analysis/readme_showcase/extract
@@ -53,48 +53,52 @@ python -m braunschweig.analysis.readme_showcase registry
    python -I - <log of the first launch> [<log of the next launch>]    < durations.py > durations.npz
    ```
 
-   The film is cut for the box `604000 5791500 3200` (EPSG:25832, metres).
+   The film covers the box `604000 5791500 3200` (EPSG:25832, meters).
 
-2. Draw the figures and render the film:
+2. The figures are drawn and the film is rendered:
 
    ```bash
    python -m braunschweig.analysis.readme_showcase run --manifest docs/runs/<run id>.yml --iterations <n> --tables <directory>
    python -m braunschweig.analysis.readme_showcase film --tables <directory> --frames <empty directory>
    ```
 
-   The film needs a Pillow build that writes AVIF. The locked `eqasim` environment has none, so use a separate environment for
-   this one command.
+   The film requires a Pillow build that writes AVIF, which the locked `eqasim` environment does not include. Therefore, this
+   command needs a separate environment.
 
-3. Update the sentences of the README. `tests/test_readme_showcase.py` lists every sentence that no longer matches
-   `docs/assets/readme/facts.json`.
+3. The sentences of the README are updated. `tests/test_readme_showcase.py` lists all sentences that do not match
+   `docs/assets/readme/facts.json` anymore.
 
-Render the film only for a new reference run or a visible improvement: every version stays in the git history.
+Since every version of the film remains in the git history, it should only be rendered for a new reference run or a visible
+improvement.
 
 ## Files
 
-| File | What it does |
+| File | Content |
 |---|---|
-| `__main__.py`, `build.py` | The command line; writes the pictures and `facts.json`. |
-| `svgkit.py` | Text as outlines, colours, motion and the two layouts of every figure. |
-| `hero.py`, `network.py` | The banner; joins the links of the road network to long strokes for the moving dots. |
-| `day_figures.py` | Pulse of the day and departures. |
-| `map_figures.py` | Commuters and electric cars. |
-| `registry_figures.py` | Pipeline and origins. |
-| `strips.py`, `cards.py` | Number strip and terminal; overview cards. |
-| `extract/events.py`, `extract/region.py`, `extract/city.py`, `extract/durations.py` | Condense the run, one `.npz` file each. |
-| `film/scene.py`, `film/light.py` | Draw the geometry once per camera; add the light of every frame. |
-| `film/city.py`, `film/traffic.py` | Buildings with their people and windows; vehicles on their routes. |
-| `film/compose.py`, `film/encode.py` | Put a frame together with clock and counters; write the animation and the still. |
+| `__main__.py`, `build.py` | Command line; output of the figures and of `facts.json` |
+| `svgkit.py` | Text as outlines, colors, motion and the two layouts of each figure |
+| `hero.py`, `network.py` | Banner; links of the road network joined to long lines for the moving dots |
+| `day_figures.py` | Activities over the day and departure times |
+| `map_figures.py` | Commuters and battery-electric cars |
+| `registry_figures.py` | Stages of a production run and their origin |
+| `strips.py`, `cards.py` | Size of the population and run times; cards of the model components |
+| `extract/events.py`, `extract/region.py`, `extract/city.py`, `extract/durations.py` | Tables of the simulation run, one `.npz` file each |
+| `film/scene.py`, `film/light.py` | Geometry per camera; light per frame |
+| `film/city.py`, `film/traffic.py` | Buildings with their people and windows; vehicles on their routes |
+| `film/compose.py`, `film/encode.py` | Frames with clock and counters; animation and still image |
 
 ## Rules for the figures
 
-- **GitHub shows an SVG as a locked image.** Scripts, web fonts, linked files and embedded photos do not work there. Text is
-  therefore stored as outlines (`svgkit.text`), and all motion is CSS.
-- **Every figure has two layouts:** `<name>.svg` for a wide column and `<name>-phone.svg` for a phone. The README switches at
-  600 px.
-- **Every figure stands still on request.** With `prefers-reduced-motion` it shows one complete picture.
-- **One meaning per colour**, in all figures and in the film: `HOME`, `WORK`, `EDUCATION`, `OUT` and `DRIVING` in `svgkit.py`.
-- **Numbers come from code.** Each figure returns the numbers it shows, and `build.py` writes them to `facts.json`.
+- **Static images:** GitHub displays an SVG without scripts, web fonts, linked files and embedded photos. Therefore, text is
+  stored as outlines (`svgkit.text`), and all motion is based on CSS.
+- **Two layouts:** Each figure exists as `<name>.svg` for a wide column and as `<name>-phone.svg` for a phone. The README
+  switches at 600 px.
+- **Reduced motion:** With `prefers-reduced-motion`, each figure shows one complete still image.
+- **Colors:** Each color has the same meaning in all figures and in the film (`HOME`, `WORK`, `EDUCATION`, `OUT` and `DRIVING`
+  in `svgkit.py`).
+- **Labels:** Titles and labels are short noun phrases, units are given in brackets, and maps have a scale bar and a north
+  arrow.
+- **Numbers:** Each figure returns the numbers it shows, and `build.py` writes them to `facts.json`.
 
 ## Sources and licences
 
@@ -104,3 +108,6 @@ Render the film only for a new reference run or a visible improvement: every ver
 | [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 | roads |
 | [BKG](https://www.bkg.bund.de) (2026), VG250-EW, borders simplified | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | district borders |
 | Barlow typeface, `fonts/` | SIL Open Font License 1.1 | text |
+
+The figures were revised according to the design guide [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky
+(CC BY 4.0). No part of the guide is included in this repository.

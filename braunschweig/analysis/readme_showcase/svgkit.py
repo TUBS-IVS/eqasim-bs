@@ -22,11 +22,12 @@ from fontTools.ttLib import TTFont
 
 FONT_DIRECTORY = os.path.join(os.path.dirname(__file__), "fonts")
 
-BACKGROUND, PANEL, LINE = "#070b16", "#0b1122", "#1c2643"
-TEXT, MUTED, FAINT = "#eef1f8", "#98a3bd", "#55607d"
+BACKGROUND, PANEL, LINE = "#070b16", "#0e1630", "#27335a"
+TEXT, MUTED = "#eef1f8", "#98a3bd"
 HOME, WORK, EDUCATION, OUT, DRIVING = "#ffab3d", "#3fb2ff", "#7dea7a", "#ff5fa8", "#f4f1e6"
 OUTSIDE = "#8b7dff"
 WIDE, PHONE = 1280, 720  # width of the drawing area
+SMALL, LABEL = 24, 28  # type sizes: axes and notes, values
 
 
 def num(value: float, digits: int = 1) -> str:
@@ -78,6 +79,12 @@ def text(
     return f'<path fill="{fill}" {extra}d="{pen.getCommands()}"/>'
 
 
+def label(content: str, x: float, y: float, size: float, weight: int = 500, anchor: str = "start") -> str:
+    """Text on top of lines: an outline in the background colour keeps it readable."""
+    outline = f'stroke="{BACKGROUND}" stroke-width="7" stroke-linejoin="round" '
+    return text(content, x, y, size, BACKGROUND, weight, anchor, extra=outline) + text(content, x, y, size, TEXT, weight, anchor)
+
+
 def digits(prefix: str, size: float, weight: int = 400) -> str:
     """Definitions ``<prefix>0`` ... ``<prefix>9`` plus comma, colon, point, k and %, drawn at the origin and reused with <use>."""
     _, glyphs, cmap, em = _face(weight)
@@ -93,12 +100,10 @@ def digits(prefix: str, size: float, weight: int = 400) -> str:
 def counter(prefix: str, value: str, x: float, y: float, cell: float, narrow: float) -> str:
     out = []
     for char in value:
-        width = narrow if char in ",:." else cell
-        if char == " ":
-            x += narrow * 0.7
-            continue
-        key = {",": "c", ":": "k", ".": "p", "k": "t", "%": "q"}.get(char, char)
-        out.append(f'<use href="#{prefix}{key}" x="{num(x + width / 2)}" y="{num(y)}"/>')
+        width = narrow if char in ",:. " else cell
+        if char != " ":
+            key = {",": "c", ":": "k", ".": "p", "k": "t", "%": "q"}.get(char, char)
+            out.append(f'<use href="#{prefix}{key}" x="{num(x + width / 2)}" y="{num(y)}"/>')
         x += width
     return "".join(out)
 
@@ -171,8 +176,8 @@ def strip_layout(width: int, items: int) -> Tuple[float, Tuple[float, float], Li
     One row on a wide figure, a grid of two columns with the clock in the first cell on a phone.
     """
     if width == WIDE:
-        step = (width - 358) / items
-        return 120.0, (44.0, 92.0), [(352 + k * step, 27.0) for k in range(items)]
+        step = (width - 332) / items
+        return 120.0, (44.0, 92.0), [(326 + k * step, 27.0) for k in range(items)]
     step, row = (width - 36) / 2, 104.0
     return 124.0 + items // 2 * row, (34.0, 92.0), [(36 + (k + 1) % 2 * step, 27.0 + (k + 1) // 2 * row) for k in range(items)]
 

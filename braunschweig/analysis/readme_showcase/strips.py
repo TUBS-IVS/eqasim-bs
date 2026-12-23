@@ -17,14 +17,14 @@ MONOSPACE_FONT = os.path.join(os.path.dirname(__file__), "..", "poster", "fonts"
 COMMAND = ("$ python scripts/run_synpp.py configs/base_bs.yml \\", "      configs/overlays/test_100pct.yml")
 PHONE_COMMAND = ("$ python scripts/run_synpp.py \\", "    configs/base_bs.yml \\", "    configs/overlays/test_100pct.yml")
 STEPS = (
-    ("braunschweig.popsim.completed_donor", "prepare the survey donors"),
-    ("braunschweig.popsim.stage", "synthesise the population"),
-    ("braunschweig.popsim.trips_stage", "give everyone a day"),
-    ("braunschweig.freight.extraction", "cut out the freight"),
-    ("braunschweig.synthesis.incommuters", "add the in-commuters"),
-    ("braunschweig.matsim.simulation.prepare", "route the first plans"),
-    ("matsim.simulation.run", "simulate the day {iterations} times"),
-    ("braunschweig.analysis.analysis_suite", "analyse the result"),
+    ("braunschweig.popsim.completed_donor", "Preparation of the survey data"),
+    ("braunschweig.popsim.stage", "Population synthesis"),
+    ("braunschweig.popsim.trips_stage", "Assignment of daily plans"),
+    ("braunschweig.freight.extraction", "Extraction of freight traffic"),
+    ("braunschweig.synthesis.incommuters", "Synthesis of the in-commuters"),
+    ("braunschweig.matsim.simulation.prepare", "Routing of the initial plans"),
+    ("matsim.simulation.run", "Simulation, {iterations} iterations"),
+    ("braunschweig.analysis.analysis_suite", "Analysis of the results"),
 )
 
 
@@ -75,7 +75,7 @@ def numbers(facts: dict, width: int = kit.WIDE) -> Tuple[str, Dict[str, int]]:
         body.append(kit.text(label, column * step + step / 2, line + 52, 28, kit.MUTED, anchor="middle"))
     description = ", ".join(f"{value:,} {label}" for value, label in items)
     return (
-        kit.document(width, height, "One simulated region in numbers", description, css, body, kit.digits("n", size, 500)),
+        kit.document(width, height, "Size of the synthetic population", description, css, body, kit.digits("n", size, 500)),
         {label: value for value, label in items},
     )
 
@@ -176,10 +176,10 @@ def terminal(stage_seconds: Dict[str, float], iterations: int, width: int = kit.
         y += lead
     height = round(y - lead + 44)
     description = (
-        "A terminal types the command of a full run and lists the longest steps of the reference run with their run times: "
+        "Command of a complete model run and the longest stages of the reference run with their run times: "
         + "; ".join(f"{words}, {duration_text(seconds)}" for _, words, seconds in steps)
     )
-    return kit.document(width, height, "A full run", description, css, body, pen.definitions()), {
+    return kit.document(width, height, "Run times of the model", description, css, body, pen.definitions()), {
         "stages": len(stage_seconds),
         "seconds_per_stage": {stage: round(seconds) for stage, _, seconds in steps},
         "iterations": iterations,

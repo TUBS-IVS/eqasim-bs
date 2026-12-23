@@ -16,17 +16,17 @@ from braunschweig.analysis.readme_showcase import svgkit as kit
 CYCLE_SECONDS = 12.0
 # registry layer -> family shown in the figure
 FAMILIES = [
-    ("people", kit.HOME, ("population", "attributes", "home", "fleet")),
-    ("places", kit.WORK, ("spatial", "infrastructure", "work", "education", "secondary")),
-    ("traffic from outside", kit.OUTSIDE, ("cordon", "freight")),
-    ("daily plans", kit.OUT, ("behavior",)),
-    ("simulation", "#ffffff", ("matsim",)),
-    ("checks", kit.EDUCATION, ("validation", "analysis")),
+    ("Population", kit.HOME, ("population", "attributes", "home", "fleet")),
+    ("Locations", kit.WORK, ("spatial", "infrastructure", "work", "education", "secondary")),
+    ("External traffic", kit.OUTSIDE, ("cordon", "freight")),
+    ("Daily plans", kit.OUT, ("behavior",)),
+    ("Simulation", "#ffffff", ("matsim",)),
+    ("Evaluation", kit.EDUCATION, ("validation", "analysis")),
 ]
 ORIGINS = [
     ("new", ("braunschweig_new",), kit.WORK),
     ("replaced or extended", ("overridden", "extended"), kit.HOME),
-    ("used as it is", ("inherited", "configured", "upstream_port"), "#7f8bab"),
+    ("used without changes", ("inherited", "configured", "upstream_port"), "#7f8bab"),
 ]
 
 
@@ -167,10 +167,10 @@ def pipeline(registry, width: int = kit.WIDE) -> Tuple[str, Dict[str, float]]:
             at += 24 + kit.text_width(name, 26) + 44
         k += entries
     description = (
-        "The dependency graph of a production run: input data, people, places, daily plans, simulation and checks light up in the"
-        " order in which they are computed."
+        "The dependency graph of a production run. The stages of the population, the locations, the external traffic, the daily"
+        " plans, the simulation and the evaluation light up in the order of their computation."
     )
-    return kit.document(width, height, "The pipeline", description, css, body), {
+    return kit.document(width, height, "Stages of a production run", description, css, body), {
         "stages": len(nodes),
         "links": len(edges),
         "longest_chain": last + 1,
@@ -219,10 +219,10 @@ def origins(registry, width: int = kit.WIDE) -> Tuple[str, Dict[str, float]]:
             line += 62
     height = 400 if wide else line - 62 + 38
     description = (
-        f"{len(nodes)} tiles, one per stage of a production run: {counts[2]} stages of eqasim are used as they are, {counts[1]} are"
-        f" replaced or extended and {counts[0]} are new."
+        f"{len(nodes)} tiles, one per stage of a production run: {counts[2]} stages of eqasim are used without changes, {counts[1]}"
+        f" are replaced or extended and {counts[0]} are new."
     )
-    return kit.document(width, height, "Built on eqasim", description, css, body), {
+    return kit.document(width, height, "Origin of the stages", description, css, body), {
         "stages": len(nodes),
         "new": counts[0],
         "replaced_or_extended": counts[1],

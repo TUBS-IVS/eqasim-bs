@@ -1,4 +1,4 @@
-"""The banner: the region as a landscape of light. Columns are the people present, dots are the traffic on the main roads."""
+"""The banner: the region seen from the south. Columns are the residents present, dots are the traffic on the main roads."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ FRAMES_PER_SECOND = 20
 SMALLEST_COLUMN_PX = 1.4
 STILL_HOUR = 11  # shown when motion is switched off
 BRIGHT = ("#fff0d2", "#e2f3ff", "#ecffe9", "#ffe3f0")
-GROUPS = [("at home", kit.HOME), ("at work", kit.WORK), ("learning", kit.EDUCATION), ("out and about", kit.OUT)]
+GROUPS = [("At home", kit.HOME), ("At work", kit.WORK), ("In education", kit.EDUCATION), ("Other activity", kit.OUT)]
 ROAD_LIGHT = "#fff6e4"
 
 
@@ -65,7 +65,7 @@ LAYOUTS = {
         10600.0,
         (48, 124),
         106,
-        (("Greater Braunschweig, simulated person by person", 180),),
+        (("A MATSim model for the Braunschweig region", 180),),
         (1010, 122),
         (5,),
     ),
@@ -78,7 +78,7 @@ LAYOUTS = {
         13000.0,
         (34, 124),
         122,
-        (("Greater Braunschweig,", 182), ("simulated person by person", 226)),
+        (("A MATSim model for the", 182), ("Braunschweig region", 226)),
         (34, 334),
         (3, 2),
     ),
@@ -232,7 +232,7 @@ def _clock(left: float, line: float) -> Tuple[str, str]:
 
 def _legend(view: Layout) -> str:
     entries, out, k = (
-        GROUPS + [("on the road", ROAD_LIGHT)],
+        GROUPS + [("Traffic on main roads", ROAD_LIGHT)],
         [f'<rect y="{view.floor}" width="{view.width}" height="{view.height - view.floor}" fill="{kit.PANEL}"/>'],
         0,
     )
@@ -265,7 +265,7 @@ def hero(region, counts, width: int = kit.WIDE) -> Tuple[str, Dict[str, object]]
         *rows,
         kit.text("eqasim-bs", *view.name_at, view.name_size, kit.TEXT, 500),
     ]
-    body += [kit.text(line, view.name_at[0] + 4, y, 35, kit.TEXT, 300) for line, y in view.claim]
+    body += [kit.text(line, view.name_at[0] + 4, y, 35, kit.TEXT, 400) for line, y in view.claim]
     body += [clock, _legend(view)]
     defs = (
         people_defs
@@ -277,8 +277,8 @@ def hero(region, counts, width: int = kit.WIDE) -> Tuple[str, Dict[str, object]]
         ' stop-opacity="0"/></radialGradient>'
     )
     description = (
-        "Animated view over Greater Braunschweig on one simulated weekday: columns show how many residents are at home, at work,"
-        " learning or out and about in each grid cell, and lights run along the main roads with the hourly traffic."
+        "Animated view of the Braunschweig region on one simulated weekday: columns show how many residents are at home, at work,"
+        " in education or at another activity in each grid cell, and dots move along the main roads with the hourly traffic."
     )
     return (
         kit.document(

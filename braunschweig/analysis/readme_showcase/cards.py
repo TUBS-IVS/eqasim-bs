@@ -168,14 +168,14 @@ def border() -> Tuple[str, str]:
 
 
 CARDS: Dict[str, Tuple[Callable[[], Tuple[str, str]], str, str]] = {
-    "people": (people, "Every resident", "Survey households, fitted to census cells of 100 m"),
-    "homes": (homes, "Real homes", "Addresses in mapped houses and apartment blocks"),
-    "work": (work, "Real workplaces", "Fitted to the commuter flows between districts"),
-    "learning": (learning, "Real schools", "Day care, schools and universities that exist"),
-    "errands": (errands, "Shops and leisure", "Places at the distances people report in surveys"),
-    "day": (day, "The whole day", "A full weekday for everyone, from the travel survey"),
-    "cars": (cars, "Every car", "Brand, fuel, age and power from registration data"),
-    "border": (border, "Across the border", "Commuters, students and trucks from outside join in"),
+    "people": (people, "Population", "Survey households fitted to census cells of 100 m"),
+    "homes": (homes, "Home locations", "Addresses in mapped residential buildings"),
+    "work": (work, "Workplaces", "Gravity model fitted to commuter flows"),
+    "learning": (learning, "Education", "Day care centers, schools and universities"),
+    "errands": (errands, "Other activities", "Shopping and leisure based on surveyed trip distances"),
+    "day": (day, "Daily plans", "Activity chains from the travel survey"),
+    "cars": (cars, "Household cars", "Brand, fuel, age and power from registration data"),
+    "border": (border, "External traffic", "Commuters, students and trucks from outside"),
 }
 
 
