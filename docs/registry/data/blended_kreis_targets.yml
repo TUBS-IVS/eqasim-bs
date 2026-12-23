@@ -1,7 +1,7 @@
 dataset: blended_kreis_targets
 title: Blended per-Kreis target tables (target2026_*)
 inventory_id: K1
-provider: derived in-repo from MiD x SrV x LSN
+provider: derived in-repo from MiD x SrV x LSN; cars in three districts also from KBA registrations (kba_private_cars_per_household)
 vintage: null
 geography: null
 crs: null
@@ -29,5 +29,5 @@ licensing:
   license: derived (source restrictions apply)
   restricted: false
   redistribution: restricted
-limitations: 'The tables of scripts/build_blended_kreis_targets.py do not all follow the same rule: number_of_cars and number_of_bicycles always mix both surveys (ADR-0286), has_ebike is not blended (ADR-0205), the others follow the 5-point rule (docs/features/regional-control-targets.md).'
+limitations: 'The tables of scripts/build_blended_kreis_targets.py do not all follow the same rule: number_of_cars and number_of_bicycles always mix both surveys, and number_of_cars then moves toward the KBA registrations in Goslar, Helmstedt and Wolfenbüttel, where they are no independent check any more (ADR-0286), has_ebike is not blended (ADR-0205), the others follow the 5-point rule (docs/features/regional-control-targets.md).'
 notes: 'Wolfsburg (03103) is not surveyed by SrV; the substitute per quantity, with its owning symbol and ADR, is listed in docs/codebase/notes/wolfsburg-substitute-rules.md (decision order: ADR-0269).'

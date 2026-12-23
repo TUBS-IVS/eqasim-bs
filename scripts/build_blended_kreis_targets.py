@@ -1,6 +1,6 @@
 """
 Build the blended per-Kreis control target tables (target2026_*) from the
-committed MiD / SrV / LSN reference tables, per the 2026-07-08
+committed MiD / SrV / LSN / KBA reference tables, per the 2026-07-08
 control-sourcing rules (docs/superpowers/specs/, gitignored).
 
 Attributes built:

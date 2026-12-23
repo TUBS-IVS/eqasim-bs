@@ -1,7 +1,7 @@
-# Blended regional control targets (MiD x SrV 2023 x LSN)
+# Blended regional control targets (MiD x SrV 2023 x LSN, KBA for cars)
 
 Per-Kreis PopulationSim control targets that combine, per attribute AND per
-Kreis, the most defensible of three sources:
+Kreis, the most defensible of these sources:
 
 - **MiD 2023 Grossraum Braunschweig** regional tables (all 8 ZGB Kreise,
   committed under `eqasim-data/data/braunschweig/mid/`),
@@ -10,7 +10,9 @@ Kreis, the most defensible of three sources:
   municipalities -> per-Kreis rows are assumption-grade),
 - **LSN income-tax register** (A9170102) as a full-count ORDERING arbiter
   (`.../lsn/lsn2022_income_tax_by_kreis.csv`; taxable income != net income,
-  levels are never used).
+  levels are never used),
+- **KBA private-car registrations** per census household, for the mean number of
+  cars in three rural districts only (dataset `kba_private_cars_per_household`).
 
 Decision rule per Kreis (`braunschweig/popsim/blended_targets.py`, applied by
 `scripts/build_blended_kreis_targets.py`): agreement within 5 pp per

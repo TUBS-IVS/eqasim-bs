@@ -146,6 +146,21 @@ def test_mix_lies_between_the_two_surveys_in_every_category(which):
     assert ((mix <= pd.concat([mid, srv]).groupby(level=0).max() + 1e-4).all().all())
 
 
+def test_car_shares_outside_both_surveys_are_exactly_those_named_in_adr_0286():
+    # Only the register step can leave the range of the surveys. The ADR lists where it does, so a
+    # new entry here has to be added there.
+    mid, srv = _normalised_survey_tables(
+        "mid2023_H7_cars_by_kreis.csv", "srv2023_cars_by_kreis.csv", ["0", "1", "2", "3"], CAR_CATS)
+    target = load("target2026_number_of_cars_by_kreis.csv").set_index("ars5").loc[srv.index, CAR_CATS]
+    target.columns = range(len(CAR_CATS))
+    surveys = pd.concat([mid, srv]).groupby(level=0)
+    # 1e-4: the committed shares are rounded
+    outside = (target < surveys.min() - 1e-4) | (target > surveys.max() + 1e-4)
+    assert {(ars5, CAR_CATS[i]) for ars5 in outside.index for i in outside.columns
+            if outside.loc[ars5, i]} == {
+        ("03153", "cars_1"), ("03154", "cars_1"), ("03154", "cars_3plus"), ("03158", "cars_1")}
+
+
 def test_register_districts_are_the_rural_districts_where_the_surveys_differ_by_over_5_pp():
     mid, srv = _normalised_survey_tables(
         "mid2023_H7_cars_by_kreis.csv", "srv2023_cars_by_kreis.csv", ["0", "1", "2", "3"], CAR_CATS)
