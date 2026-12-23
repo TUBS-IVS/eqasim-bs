@@ -15,7 +15,7 @@ acquisition:
   script: null
 storage:
   expected_path: eqasim-data/data/braunschweig/buildings/bosserhof_class_to_{purpose,location_category}.csv
-  committed: false
+  committed: true
   local_only: false
 verification:
   verifier_entry: null

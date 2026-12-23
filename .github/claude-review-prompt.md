@@ -34,15 +34,21 @@ Look for, in this order:
    primary/fallback rate logging, or a test that only exercises the fallback.
 3. Invented reference values, or convergence reported as validation.
 4. Tests that miss the primary path of the new behaviour.
-5. Documentation governance: hand-edited docs/generated/*.md, one fact copied into two
+5. Records: docs/registry/ holds one record per feature, stage and dataset. Read each record
+   this diff edits as a whole, not only its changed lines, and compare it with the code
+   change. Report a sentence the change makes untrue, and a new setting, module, output,
+   report section, rule, fallback, test or run that the record leaves out although it lists
+   others of its kind. When the diff changes what a feature does and edits no record, name
+   the record that needs the change. A refactoring, a log line or a speed-up needs none.
+6. Documentation governance: hand-edited docs/generated/*.md, one fact copied into two
    files, code referenced by line number.
 
 Rules for findings: report only what you are confident about, each with a concrete
 failure scenario (input or state -> wrong outcome). No style nits, no praise, no
-restating the diff. On the light tier keep it short and stop after categories 1-3. On the
-deep tier the change restructures the repository or is large: also read beyond the diff,
-for the callers of a moved, renamed or removed file or symbol, the code that reads a changed
-config key, and wiring the diff alone does not show. When a
+restating the diff. On the light tier keep it short: categories 1-3, and category 5 for the
+records the diff edits. On the deep tier the change restructures the repository or is large:
+also read beyond the diff, for the callers of a moved, renamed or removed file or symbol, the
+code that reads a changed config key, and wiring the diff alone does not show. When a
 finding is one instance of a class (the same mistake in several places), say so in the
 body and name the other places, so one fix covers all of them. Set `scope` to
 `introduced` when this PR adds or changes the defective code, and to `pre-existing` when

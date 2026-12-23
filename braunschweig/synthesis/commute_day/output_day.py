@@ -43,6 +43,15 @@ Aliased to ``synthesis.output``. Two things distinguish it from the vendored
    ``<output_path>/analysis/regular_locations/`` through ``...output.write_reports``. Adult course visits use the same finished
    activities as the synthesis export. With the
    flag false the stage is not requested and nothing of the register is written.
+7. **The population check table** (issue #771). With ``braunschweig.population_check_table.enabled`` true the stage
+   writes ``<prefix>population_check_attributes.parquet`` right after the vendored writer, from the same enriched
+   persons frame, through ``braunschweig.population.check_attributes.write_check_table``: the PopulationSim attributes
+   that ``persons.csv`` does not carry (see that module), read back by the PopulationSim validation. The frame handed
+   to the vendored writer is not changed, so with the flag false (or a producer without these columns) every output is
+   byte-identical to the run without it. Before any writer runs the stage deletes the one file of that name that an
+   earlier run left in the output folder, whatever the flag says (``remove_leftover_check_table``): ids are row
+   numbers, so an old table would match the new ``persons.csv`` by id and attach the old attributes unnoticed. The
+   folder then holds this run's table or none, also when a writer fails.
 
 The eqasim writer itself is NOT re-implemented: ``configure`` and ``execute`` are the vendored
 ones, run through the proxies of :mod:`braunschweig.synthesis.commute_day.day_view`.
@@ -63,6 +72,7 @@ import geopandas as gpd
 import synthesis.output as base
 
 from braunschweig import synpp_tokens
+from braunschweig.population import check_attributes as _check_attributes
 from braunschweig.synthesis.commute_day import day_view as _day_view
 from braunschweig.synthesis.commute_day.day_view import (
     ConfigureDayViewContext,
@@ -115,7 +125,9 @@ ABSENCE_STATE_COLUMN = "day_absence_state"
 #: ``_portal_config_keys`` carries the flag default, the pre-portal stage name and the file stem this stage declares
 #: and writes with (eqasim-bs#442).
 #: ``_regular_output`` is the writer of the register of regular work locations (issue #203).
-_HELPER_MODULES = (_day_view, base, _portal_config_keys, _regular_output)
+#: ``_check_attributes`` carries the flag default, the column list and the writer of the population check table
+#: (issue #771).
+_HELPER_MODULES = (_day_view, base, _portal_config_keys, _regular_output, _check_attributes)
 
 #: Register of regular work locations (issue #203): the switch and the sink stage it requests. Same key and default
 #: as ``braunschweig.synthesis.regular_locations.stage.KEY_ENABLED`` (tested).
@@ -181,6 +193,9 @@ def configure(context):
         context.stage(_portal_config_keys.PRE_PORTAL_TRIPS_STAGE)
         context.stage(PRIMARY_LOCATIONS_STAGE)
         context.stage(HOME_LOCATIONS_STAGE)
+    # issue #771: the check table needs no stage of its own (it is written from the enriched persons this stage
+    # already reads), so only the switch is declared.
+    context.config(_check_attributes.KEY_ENABLED, _check_attributes.DEFAULT_ENABLED)
     # issue #203: the register is a sink requested only here; with the flag off it is not in the DAG at all.
     context.config(KEY_REGULAR_LOCATIONS_ENABLED, DEFAULT_REGULAR_LOCATIONS_ENABLED)
     if context.config(KEY_REGULAR_LOCATIONS_ENABLED):
@@ -423,6 +438,10 @@ def execute(context):
         logger.info("%s %s is false -- the persons output has no day_absence_state column.",
                     _LOG_TAG, KEY_DAY_ABSENCE_ENABLED)
 
+    # issue #771: before ANY writer, whatever the switch says -- ids are row numbers, so a check table left in a
+    # re-used output folder would match the new persons.csv by id and attach the old run's attributes unnoticed.
+    _check_attributes.remove_leftover_check_table(context.config("output_path"), context.config("output_prefix"))
+
     result = base.execute(StageOverrideContext(context, {
         TRIPS_STAGE: day_trips,
         ACTIVITIES_STAGE: day_activities,
@@ -430,6 +449,13 @@ def execute(context):
     }))
 
     # After the vendored writer, whose validate() has already required the output directory to exist.
+    # issue #771: written from the same enriched frame the vendored writer was handed (the frame is not changed); the
+    # vendored persons.csv selects its own columns, so the six check columns do not reach it.
+    if bool(context.config(_check_attributes.KEY_ENABLED)):
+        _check_attributes.write_check_table(persons, context.config("output_path"), context.config("output_prefix"))
+    else:
+        logger.info("%s %s is false -- no population check table is written.", _LOG_TAG,
+                    _check_attributes.KEY_ENABLED)
     if bool(context.config(_portal_config_keys.KEY_ENABLED)):
         write_pre_portal_trips(context.stage(_portal_config_keys.PRE_PORTAL_TRIPS_STAGE),
                                context.config("output_path"), context.config("output_prefix"),
