@@ -4,14 +4,17 @@ Covers ``scripts/compare_srv_distance_target_weights.py``. Each test writes two 
 target folders with hand-picked shrunk shares, so the expected EMD and band movement are
 computed by hand. The real local-only SrV tables are compared by the script's own run, not here.
 """
+import argparse
 import importlib.util
 import math
 import sys
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from braunschweig.calibration import srv_distance_targets as T
+from braunschweig.calibration import srv_weight_options as weights
 
 REPO = Path(__file__).resolve().parents[1]
 SCOPES = ("all", "inter", "intra")
@@ -26,8 +29,10 @@ def _load():
     return module
 
 
-def _write_arm(folder, shrunk, n_persons=100, noise=0.02):
-    """Write the four target tables of one arm; the commute ZGB row carries ``shrunk``."""
+def _write_arm(folder, shrunk, n_persons=100, noise=0.02, corrected=False):
+    """Write the four target tables of one arm; the commute ZGB row carries ``shrunk``.
+
+    ``corrected`` adds the provenance lines the extractor writes under the school-corrected weight."""
     folder.mkdir(parents=True, exist_ok=True)
     labels = T.WORK_BAND_LABELS
     row = {"level_geo": "zgb", "code": "zgb", "source": "srv", "n_persons": n_persons,
@@ -59,6 +64,10 @@ def _write_arm(folder, shrunk, n_persons=100, noise=0.02):
 
     quant = "level_geo,code,source,n_persons,percentile,distance_km_euclid_raw,distance_km_euclid_shrunk\n"
     (folder / T.QUANTILE_TABLE).write_text(quant, encoding="utf-8")
+    note = weights.provenance(argparse.Namespace(plain_weight=not corrected, school_weight_factors=weights.DEFAULT_FACTORS))
+    for name in (T.COMMUTE_TABLE, T.EDUCATION_TABLE, T.SENSITIVITY_TABLE, T.QUANTILE_TABLE):
+        text = (folder / name).read_text(encoding="utf-8")
+        (folder / name).write_text("".join(f"{line}\n" for line in ["# Weight: ...", *note]) + text, encoding="utf-8")
 
 
 @pytest.fixture(scope="module")
@@ -76,7 +85,7 @@ def _commute_all_zgb(result):
 def test_compare_arms_measures_emd_and_largest_band_move(tmp_path, compare):
     plain, corrected = tmp_path / "plain", tmp_path / "corrected"
     _write_arm(plain, (0.5, 0.3, 0.2, 0, 0, 0, 0))
-    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0))
+    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), corrected=True)
     row = _commute_all_zgb(compare.compare_arms(plain, corrected))
     # Cumulative difference is 0.1 up to the first band and 0 afterwards: EMD = 0.1 / (7 - 1).
     assert row["emd_shrunk"] == pytest.approx(0.1 / 6)
@@ -87,7 +96,7 @@ def test_compare_arms_measures_emd_and_largest_band_move(tmp_path, compare):
 def test_compare_arms_rejects_arms_with_different_person_counts(tmp_path, compare):
     plain, corrected = tmp_path / "plain", tmp_path / "corrected"
     _write_arm(plain, (0.5, 0.3, 0.2, 0, 0, 0, 0), n_persons=100)
-    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), n_persons=90)
+    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), n_persons=90, corrected=True)
     with pytest.raises(ValueError, match="person counts differ between arms"):
         compare.compare_arms(plain, corrected)
 
@@ -95,6 +104,32 @@ def test_compare_arms_rejects_arms_with_different_person_counts(tmp_path, compar
 def test_zero_noise_gives_an_empty_ratio_not_infinity(tmp_path, compare):
     plain, corrected = tmp_path / "plain", tmp_path / "corrected"
     _write_arm(plain, (0.5, 0.3, 0.2, 0, 0, 0, 0), noise=0.0)
-    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), noise=0.0)
+    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), noise=0.0, corrected=True)
     row = _commute_all_zgb(compare.compare_arms(plain, corrected))
     assert math.isnan(row["emd_shrunk_over_noise"])
+
+
+def test_rows_below_ten_persons_are_withheld_and_rows_of_ten_are_published(tmp_path, compare):
+    plain, corrected, out = tmp_path / "plain", tmp_path / "corrected", tmp_path / "out.csv"
+    values = [c for c in compare.OUT_COLUMNS
+              if c not in ("table", "scope_or_level", "level_geo", "code", "source", "n_persons")]
+    for n_persons in (9, 10):
+        _write_arm(plain, (0.5, 0.3, 0.2, 0, 0, 0, 0), n_persons=n_persons)
+        _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), n_persons=n_persons, corrected=True)
+        assert compare.main(["--plain-dir", str(plain), "--corrected-dir", str(corrected), "--out", str(out)]) == 0
+        table = pd.read_csv(out, comment="#")
+        assert (table["n_persons"] == n_persons).all() and len(table) == 5       # rows and counts stay
+        assert (table["values_withheld"] == (n_persons == 9)).all()
+        row = _commute_all_zgb(table)
+        assert row[values].isna().all() if n_persons == 9 else row[values].notna().all()
+
+
+@pytest.mark.parametrize("arms", ["plain twice", "corrected twice", "swapped"])
+def test_folders_that_do_not_hold_the_arm_they_are_passed_as_raise(tmp_path, compare, arms):
+    # The same folder twice would report that the weighting changes nothing.
+    plain, corrected = tmp_path / "plain", tmp_path / "corrected"
+    _write_arm(plain, (0.5, 0.3, 0.2, 0, 0, 0, 0))
+    _write_arm(corrected, (0.4, 0.4, 0.2, 0, 0, 0, 0), corrected=True)
+    pair = {"plain twice": (plain, plain), "corrected twice": (corrected, corrected), "swapped": (corrected, plain)}[arms]
+    with pytest.raises(ValueError, match="school factor"):
+        compare.compare_arms(*pair)

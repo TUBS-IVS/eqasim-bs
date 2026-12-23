@@ -6,9 +6,10 @@ eight Kreise of the study region (``srv_distance_targets.ZGB_KREISE``) from thre
 * survey: SrV 2023 (the committed table of ``srv_outbound_commute``), selection ``any_length`` beside
   ``gis_valid``, plain weight;
 * register: own calculation from data of the Statistik der Bundesagentur fuer Arbeit (BA), employees subject to
-  social insurance, counted at the place of residence (reference date June 2025): the flows that leave the
+  social insurance, counted at the place of residence (reference date read from the files): the flows that leave the
   region from the Kreis export, the denominators from the Gemeinde employees file;
-* model: persons of the run of 20 November 2026, read from its ``srv_distance_summary.md`` as reported, not re-run.
+* model: persons of one model run, read from its ``srv_distance_summary.md`` as reported, not re-run; the date of
+  the model column is the ``Generated at:`` line of that summary.
 
 Two denominators are given for each source: every commuter (survey: persons with a known destination,
 register: employees living in the area) and those who leave their municipality. The sheet states the three
@@ -31,7 +32,7 @@ import hashlib
 import logging
 import re
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import numpy as np
@@ -68,6 +69,9 @@ MAX_HEADER_ROWS = 30
 MODEL_SCOPES = ("all", "inter", "inter_zgb")
 _MONTHS = {"januar": 1, "februar": 2, "maerz": 3, "märz": 3, "april": 4, "mai": 5, "juni": 6, "juli": 7,
            "august": 8, "september": 9, "oktober": 10, "november": 11, "dezember": 12}
+# English month names for the texts, spelled out because strftime("%B") follows the locale of the machine.
+_ENGLISH_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+                   "November", "December")
 
 DENOMINATORS = O.DENOMINATORS        # all_commuters, leaving_municipality
 SURVEY_SELECTIONS = ("any_length", "gis_valid")
@@ -393,6 +397,36 @@ def model_universe_text(summary_text, n_all_reported):
             "an assigned workplace")
 
 
+_GENERATED_AT = re.compile(r"^Generated at:(.*)$", re.MULTILINE)
+
+
+def model_date(summary_text):
+    """The day the run summary was written, from its line ``Generated at: <ISO timestamp>`` (as written, UTC)."""
+    found = _GENERATED_AT.findall(summary_text)
+    if len(found) != 1:
+        raise ValueError(f"model summary: expected exactly one line 'Generated at: <ISO timestamp>', found {len(found)}")
+    try:
+        return datetime.fromisoformat(found[0].strip()).date()
+    except ValueError:
+        raise ValueError(f"model summary: cannot read the date of the line 'Generated at:{found[0]}' "
+                         "(expected an ISO timestamp)") from None
+
+
+def region_row_note(model):
+    """One sentence on the reported region row against the sum of the eight Kreis rows (workers, scope ``all``).
+
+    ``model`` is the frame of :func:`model_outbound`. Raises when the region holds fewer workers than its Kreise."""
+    counts = model.set_index("code")["n_all"]
+    difference = int(counts[O.REGION_CODE]) - int(counts[list(ZGB_KREISE)].sum())
+    if difference < 0:
+        raise ValueError(f"model summary: the region row holds {-difference} workers fewer than its eight Kreis rows")
+    if difference == 0:
+        return "The reported region row (used for all eight Kreise) equals the sum of the eight Kreis rows."
+    return (f"The reported region row (used for all eight Kreise) holds {difference:,} more "
+            f"worker{'' if difference == 1 else 's'} than the sum of the eight Kreis rows: it also counts persons whose "
+            "home Kreis could not be resolved (see the note in the run summary).")
+
+
 def school_corrected_note(survey):
     """One sentence with the school-corrected region values of the committed survey table (read, not typed)."""
     def share(selection, weighting, denominator):
@@ -428,6 +462,22 @@ def _month_key(text):
     if match and match.group(1) in _MONTHS:
         return int(match.group(2)), _MONTHS[match.group(1)]
     raise ValueError(f"cannot read the reference date {text!r}")
+
+
+def register_date(stichtag):
+    """The reference date of the employees file (``attrs["stichtag"]``, "30.06.2025") as a date; raises if missing."""
+    try:
+        return datetime.strptime(str(stichtag).strip(), "%d.%m.%Y").date()
+    except ValueError:
+        raise ValueError(f"employees file: no readable reference date (got {stichtag!r}, expected dd.mm.yyyy)") from None
+
+
+def _long_date(day):
+    return f"{day.day} {_ENGLISH_MONTHS[day.month - 1]} {day.year}"
+
+
+def _short_date(day):
+    return f"{day.day} {_ENGLISH_MONTHS[day.month - 1][:3]} {day.year}"
 
 
 def dates_statement(dates):
@@ -537,8 +587,9 @@ def _cell(share, n_out=None, n_den=None):
     return f"{text} ({int(n_out):,} of {int(n_den):,})" if n_out is not None else text
 
 
-def _markdown_tables(sheet, model_universe):
-    """``model_universe`` is the sentence part that names the model's workers (see :func:`model_universe_text`)."""
+def _markdown_tables(sheet, model_universe, model_day):
+    """``model_universe`` is the sentence part that names the model's workers (see :func:`model_universe_text`);
+    ``model_day`` is the date of the run summary (see :func:`model_date`)."""
     parts = []
     titles = {"all_commuters": "Denominator: every commuter (survey: persons with a known destination; register: "
                                f"employees living in the area; model: {model_universe})",
@@ -551,7 +602,7 @@ def _markdown_tables(sheet, model_universe):
         lines = [f"### {titles[denominator]}", "",
                  "Share working outside the region, in percent (numerator and denominator in persons).", "",
                  "| area | survey, any length (persons) | survey, gis_valid (persons) | register, named "
-                 "destinations | register, incl. pooled flows | model of 20 Nov 2026 |",
+                 f"destinations | register, incl. pooled flows | model of {_short_date(model_day)} |",
                  "|---|---|---|---|---|---|"]
         for r in part.itertuples(index=False):
             survey = []
@@ -588,12 +639,13 @@ def _markdown_tables(sheet, model_universe):
     return "\n\n".join(parts)
 
 
-def _provenance(inputs, run_date, stats, dates_text):
+def _provenance(inputs, run_date, stats, dates_text, model_day):
     lines = [f"Script: {SCRIPT_NAME}", f"Date: {run_date}",
              "Purpose: shares of commuters who leave the study region from survey, register and model side by "
              "side; a comparison of definitions and sources, not a validation and no recommendation of a source.",
              "Own calculations from data of the Statistik der Bundesagentur fuer Arbeit (https://statistik.arbeitsagentur.de; "
-             "register columns) and from SrV 2023 (survey columns); the model column is read as reported.",
+             "register columns) and from SrV 2023 (survey columns); the model column is read as reported in the run "
+             f"summary of {_short_date(model_day)}.",
              f"Selection: survey {', '.join(SURVEY_SELECTIONS)}; register named destinations and incl. pooled "
              "flows; model scope inter minus inter_zgb.",
              f"Weight: survey {SURVEY_WEIGHTING} (GEWICHT_W_ZENSUS); register and model are counts of persons.",
@@ -606,16 +658,17 @@ def _provenance(inputs, run_date, stats, dates_text):
     return lines
 
 
-WHO_IS_COUNTED = """\
+def _who_is_counted(register_day, model_day):
+    return f"""\
 - **Survey (SrV 2023):** persons who travel to their workplace on a reporting day (Tuesday to Thursday), all kinds \
 of employment. Weekly commuters who are away from home on those days can be missing; this is an assumption, not \
 measured. Persons without a destination municipality are left out of both sides of the share and counted in the CSV.
-- **Register (BA):** employees subject to social insurance on 30 June 2025, by their registered workplace, whether \
+- **Register (BA):** employees subject to social insurance on {_long_date(register_day)}, by their registered workplace, whether \
 or not they travel to work on a given day.
-- **Model:** workers at their workplace on the simulated day, from the run of 20 November 2026."""
+- **Model:** workers at their workplace on the simulated day, from the run summary of {_long_date(model_day)}."""
 
 
-def _markdown(sheet, header_lines, dates_text, run_date, model_reported_note, model_universe, weight_note):
+def _markdown(sheet, header_lines, dates_text, model_reported_note, model_universe, weight_note, register_day, model_day):
     survey_note = ("The main survey figure is `any_length`. `gis_valid` stands beside it for this reason: the "
                    "survey marks every trip above 100 km as invalid, so `gis_valid` drops commuters who travel "
                    "far, many of whom work outside the region; the counts are in the header of the survey table. "
@@ -623,7 +676,7 @@ def _markdown(sheet, header_lines, dates_text, run_date, model_reported_note, mo
     return "\n".join([
         "# Share of commuters who leave the study region: survey, register and model", "",
         *[f"- {line}" for line in header_lines], "",
-        "## Who is counted", "", WHO_IS_COUNTED, "",
+        "## Who is counted", "", _who_is_counted(register_day, model_day), "",
         "## How the register figures are built", "",
         "The register's \"leaving the municipality\" for a Kreis is the sum, over its municipalities, of all "
         "out-commuters across the municipality boundary (employees file). The flows that leave the region come "
@@ -634,7 +687,7 @@ def _markdown(sheet, header_lines, dates_text, run_date, model_reported_note, mo
         "## Survey, model and the register", "", survey_note, "",
         "The model reads its commuting flows from the same BA source, so its closeness to the register follows from "
         "that construction and is no evidence for or against the register. " + model_reported_note, "",
-        "## Shares", "", _markdown_tables(sheet, model_universe), "",
+        "## Shares", "", _markdown_tables(sheet, model_universe, model_day), "",
         "The sources answer different questions (see \"Who is counted\"). This sheet places the figures side by "
         "side and states no preference between them.", ""])
 
@@ -648,6 +701,10 @@ def run(ba_kreis_path, employees_path, ba_gemeinde_path, srv_dir, model_summary_
     covered = pd.read_csv(srv_dir / COVERED_FILE, comment="#", dtype=str)
     survey = O.load_outbound_shares(srv_dir)
     summary_text = Path(model_summary_path).read_text(encoding="utf-8")
+
+    model_day, register_day = model_date(summary_text), register_date(employees.attrs.get("stichtag"))
+    logger.info("%s model column: run summary of %s; register: reference date %s", _LOG_TAG, _short_date(model_day),
+                _short_date(register_day))
 
     register = register_outbound(ba_kreis, employees_by_kreis(employees))
     model = model_outbound(summary_text)
@@ -689,20 +746,19 @@ def run(ba_kreis_path, employees_path, ba_gemeinde_path, srv_dir, model_summary_
             ("BA Gemeinde commuter table", ba_gemeinde_path, False, True),
             ("covered municipalities", srv_dir / COVERED_FILE, False, True),
             ("survey table", srv_dir / O.OUTBOUND_TABLE, False, True),
-            ("model summary of 20 Nov 2026", model_summary_path, False, True)):
+            (f"model summary of {_short_date(model_day)}", model_summary_path, False, True)):
         inputs.append((label, Path(path).name, _sha256(path, text)))
-    provenance = _provenance(inputs, run_date, stats, dates_text)
-    note = ("The model column is dated 20 November 2026, before the later population changes, and is compared as "
-            "it was reported, not re-run. The region of the seven surveyed Kreise is the sum of their seven rows. "
-            "The reported region row (used for all eight Kreise) holds one more worker, whose home Kreis is "
-            "unresolved, so it is not the sum of the eight Kreis rows.")
+    provenance = _provenance(inputs, run_date, stats, dates_text, model_day)
+    note = (f"The model column is dated {_long_date(model_day)} (the run summary) and is compared as it was reported, "
+            "not re-run. The region of the seven surveyed Kreise is the sum of their seven rows. " + region_row_note(model))
 
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path, md_path = out_dir / f"{OUT_STEM}.csv", out_dir / f"{OUT_STEM}.md"
     with open(csv_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("".join(f"# {line}\n" for line in provenance))
         sheet.to_csv(handle, index=False, lineterminator="\n", float_format="%.10g")
-    md_path.write_text(_markdown(sheet, provenance, dates_text, run_date, note, model_universe, weight_note),
+    md_path.write_text(_markdown(sheet, provenance, dates_text, note, model_universe, weight_note, register_day,
+                                 model_day),
                        encoding="utf-8", newline="\n")
     logger.info("%s wrote %s and %s (%d rows)", _LOG_TAG, csv_path.name, md_path.name, len(sheet))
     return sheet

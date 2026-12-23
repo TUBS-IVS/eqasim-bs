@@ -28,9 +28,10 @@ RAW_SRV = DATA / "srv" / "srv2023_raw"
 RAW_FILES = ("SrV2023_Personen.csv", "SrV2023_Wege.csv", "SrV2023_Haushalte.csv")
 COMMITTED = REPO / "eqasim-data" / "data" / "braunschweig" / "srv"
 
-# SHA256 of the data rows (comment lines excluded, LF) of the table at commit 942c885e6, written with the plain weight
-# (ADR-0285): a --plain-weight run must still produce exactly these rows.
-PLAIN_DATA_ROWS_SHA256 = "d1e7873ad7c36a2543133ddbb4132f83ae456f48fb92d9c7d787ce04c15c1480"
+# SHA256 of the data rows (comment lines excluded, LF) of a plain-weight run: the rows of the table at commit 942c885e6,
+# with the cells below ten households withheld and the column values_withheld added
+# (ADR-0285); every other value is the one of that commit.
+PLAIN_DATA_ROWS_SHA256 = "962a14b66a993e2dab48c89a87a3d75c24e476f6a184fd342c88f445b7d1b250"
 
 GRUNDSCHULE_PURPOSE, GRUNDSCHULE_AGE = 4, 7
 MUNICIPALITY_A, MUNICIPALITY_B = 3151009, 3151002
@@ -68,7 +69,49 @@ def _cell(table, group, level="grundschule"):
     return selected.iloc[0]
 
 
-def test_pool_holds_exactly_the_persons_of_its_types():
+def _publish_every_cell(monkeypatch):
+    """Switch the ten-household rule off for a test of the arithmetic on a handful of households."""
+    monkeypatch.setattr(M, "MIN_DISCLOSURE_HOUSEHOLDS", 1)
+
+
+def _type_rows(households_per_type, persons_per_household=1):
+    """One observation per person: ``households_per_type`` maps a type code to its number of households."""
+    rows = []
+    for code, count in households_per_type.items():
+        for h in range(count):
+            rows += [(code * 1000 + h, code, 1.0 + h % 7, 1.0)] * persons_per_household
+    return rows
+
+
+def test_cell_below_ten_households_keeps_its_counts_and_withholds_every_value():
+    # type 72: 9 households with 18 persons; type 75: 10 households with 20 persons
+    table = _table(_obs(_type_rows({72: 9, 75: 10}, persons_per_household=2)))
+    counts = ["education_level", "type_group", "n_persons", "n_households", "meets_person_floor", "values_withheld"]
+    values = [column for column in M.COLUMNS if column not in counts]
+
+    withheld = _cell(table, "72")
+    assert (withheld["n_persons"], withheld["n_households"], withheld["values_withheld"]) == (18, 9, True)
+    assert withheld[values].isna().all()
+    published = _cell(table, "75")
+    assert (published["n_persons"], published["n_households"], published["values_withheld"]) == (20, 10, False)
+    assert published[values].notna().all()
+    # no respondents is another state than withheld
+    empty = _cell(table, "73")
+    assert (empty["n_persons"], empty["values_withheld"]) == (0, False)
+
+
+def test_pool_that_would_reveal_a_withheld_type_is_withheld_too():
+    # 73 (9 households) is small; 73_74 minus 74 and 72_73_74 minus 72 minus 74 would each give it back.
+    # 75 and 77 are small, but 75_76_77 minus 76 leaves both together (16 households), which reveals neither.
+    table = _table(_obs(_type_rows({72: 20, 73: 9, 74: 20, 75: 8, 76: 12, 77: 8})))
+    withheld = set(table.loc[(table["education_level"] == "grundschule") & table["values_withheld"], "type_group"])
+    assert withheld == {"73", "73_74", "72_73_74", "75", "77"}
+    assert table.attrs["diagnostics"]["n_cells_withheld_small"] == 3
+    assert table.attrs["diagnostics"]["n_pools_withheld_recoverable"] == 2
+
+
+def test_pool_holds_exactly_the_persons_of_its_types(monkeypatch):
+    _publish_every_cell(monkeypatch)
     # persons per type 72..77: 3, 2, 4, 1, 5, 2 with distinct distances and weights
     rows, hhnr = [], 0
     for code, count in zip(range(72, 78), (3, 2, 4, 1, 5, 2)):
@@ -99,7 +142,8 @@ def test_floor_is_met_at_200_persons_and_not_at_199():
         _table(_obs([(1, 72, 1.0, 1.0)]), min_persons=0)
 
 
-def test_largest_municipality_share_is_unweighted():
+def test_largest_municipality_share_is_unweighted(monkeypatch):
+    _publish_every_cell(monkeypatch)
     # three persons live in municipality A (one with a huge weight), one in B: 3/4 of the persons, not of the weight
     rows = [(1, 73, 1.0, 1.0), (2, 73, 2.0, 1.0), (3, 73, 3.0, 1.0), (4, 73, 4.0, 1000.0)]
     obs = _obs(rows)
@@ -136,11 +180,15 @@ def test_committed_table_ties_to_the_committed_education_table():
     assert list(table.columns) == M.COLUMNS
     assert table.groupby("education_level").size().to_dict() == {level: 9 for level in T.COMPARABLE_LEVELS}
     rs7 = education[(education["level_geo"] == "rs7")].set_index(["education_level", "code"])
+    n_compared = 0
     for level in T.COMPARABLE_LEVELS:
         singles = table[(table["education_level"] == level) & table["type_group"].isin([str(t) for t in range(72, 78)])]
         for _, row in singles.iterrows():
             reference = rs7.loc[(level, row["type_group"])]
             assert row["n_persons"] == reference["n_persons"], (level, row["type_group"])
+            if row["values_withheld"]:
+                continue
+            n_compared += 1
             for column in ["mean_km", "median_km", "emd_noise_95"] + [f"share_{b}" for b in T.EDUCATION_BAND_LABELS]:
                 assert row[column] == pytest.approx(reference[column], rel=1e-9), (level, row["type_group"], column)
         # the pools add up over their types
@@ -148,6 +196,12 @@ def test_committed_table_ties_to_the_committed_education_table():
         for group, types in M.TYPE_POOLS.items():
             pool = table[(table["education_level"] == level) & (table["type_group"] == group)].iloc[0]
             assert pool["n_persons"] == sum(persons[str(t)] for t in types)
+    assert n_compared == 25                # of the 30 single-type cells
+    small = table["n_households"].between(1, M.MIN_DISCLOSURE_HOUSEHOLDS - 1)
+    assert (table["values_withheld"] == small).all() and int(small.sum()) == 6
+    value_columns = M.COLUMNS[M.COLUMNS.index("n_municipalities"):M.COLUMNS.index("meets_person_floor")]
+    assert table.loc[small, value_columns].isna().all(axis=None)
+    assert table.loc[~small, value_columns].notna().all(axis=None)
     assert (table["meets_person_floor"] == (table["n_persons"] >= M.DEFAULT_MIN_PERSONS)).all()
     assert table["largest_municipality_share"].dropna().between(0, 1).all()
 

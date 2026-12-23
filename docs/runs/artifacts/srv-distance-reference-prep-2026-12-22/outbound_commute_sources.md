@@ -3,7 +3,7 @@
 - Script: scripts/compare_outbound_commute_sources.py
 - Date: 2026-12-22
 - Purpose: shares of commuters who leave the study region from survey, register and model side by side; a comparison of definitions and sources, not a validation and no recommendation of a source.
-- Own calculations from data of the Statistik der Bundesagentur fuer Arbeit (https://statistik.arbeitsagentur.de; register columns) and from SrV 2023 (survey columns); the model column is read as reported.
+- Own calculations from data of the Statistik der Bundesagentur fuer Arbeit (https://statistik.arbeitsagentur.de; register columns) and from SrV 2023 (survey columns); the model column is read as reported in the run summary of 20 Nov 2026.
 - Selection: survey any_length, gis_valid; register named destinations and incl. pooled flows; model scope inter minus inter_zgb.
 - Weight: survey plain (GEWICHT_W_ZENSUS); register and model are counts of persons.
 - Seed: none (no random draw in this script); the survey intervals are those of the committed survey table (household bootstrap).
@@ -21,7 +21,7 @@
 
 - **Survey (SrV 2023):** persons who travel to their workplace on a reporting day (Tuesday to Thursday), all kinds of employment. Weekly commuters who are away from home on those days can be missing; this is an assumption, not measured. Persons without a destination municipality are left out of both sides of the share and counted in the CSV.
 - **Register (BA):** employees subject to social insurance on 30 June 2025, by their registered workplace, whether or not they travel to work on a given day.
-- **Model:** workers at their workplace on the simulated day, from the run of 20 November 2026.
+- **Model:** workers at their workplace on the simulated day, from the run summary of 20 November 2026.
 
 ## How the register figures are built
 
@@ -31,7 +31,7 @@ The register's "leaving the municipality" for a Kreis is the sum, over its munic
 
 The main survey figure is `any_length`. `gis_valid` stands beside it for this reason: the survey marks every trip above 100 km as invalid, so `gis_valid` drops commuters who travel far, many of whom work outside the region; the counts are in the header of the survey table. The survey columns of this sheet use the plain weight. The weight of the SrV distance targets since ADR-0285 is the school-corrected one (the plain weight times the school factor, ADR-0253); the region of the seven surveyed Kreise reads with it as follows, in percent of the persons with a known destination - `any_length`: 7.0 (all commuters; plain 7.0), 14.3 (those who leave their municipality; plain 14.0); `gis_valid`: 6.7 (all commuters; plain 6.6), 13.6 (those who leave their municipality; plain 13.2).
 
-The model reads its commuting flows from the same BA source, so its closeness to the register follows from that construction and is no evidence for or against the register. The model column is dated 20 November 2026, before the later population changes, and is compared as it was reported, not re-run. The region of the seven surveyed Kreise is the sum of their seven rows. The reported region row (used for all eight Kreise) holds one more worker, whose home Kreis is unresolved, so it is not the sum of the eight Kreis rows.
+The model reads its commuting flows from the same BA source, so its closeness to the register follows from that construction and is no evidence for or against the register. The model column is dated 20 November 2026 (the run summary) and is compared as it was reported, not re-run. The region of the seven surveyed Kreise is the sum of their seven rows. The reported region row (used for all eight Kreise) holds 1 more worker than the sum of the eight Kreis rows: it also counts persons whose home Kreis could not be resolved (see the note in the run summary).
 
 ## Shares
 

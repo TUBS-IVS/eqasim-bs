@@ -27,6 +27,15 @@ Definitions
 * ``meets_person_floor`` is true from ``min_persons`` persons (200, the person floor of ADR-0103). A cell below
   the floor is reported, not hidden, but does not carry a fit on its own.
 
+Withheld cells
+--------------
+A cell with at least one but fewer than ``MIN_DISCLOSURE_HOUSEHOLDS`` households (the ten-household rule of
+``srv_participation_universe``) keeps its keys, ``n_persons``, ``n_households`` and ``meets_person_floor``; every
+other value is empty and ``values_withheld`` is true. A cell without respondents has 0 persons and
+``values_withheld`` false. A pool is withheld too when subtracting published groups inside it would leave a remainder
+of fewer than that many households, because the remainder could then be calculated back
+(:func:`_recoverable_pools`).
+
 Values per cell
 ---------------
 ``mean_km``, ``median_km``, the raw band shares ``share_<band>`` and ``emd_noise_95`` are computed exactly as
@@ -40,6 +49,7 @@ from __future__ import annotations
 
 import logging
 import os
+from itertools import combinations
 
 import numpy as np
 import pandas as pd
@@ -48,6 +58,7 @@ from braunschweig.calibration.srv_distance_targets import (
     COMPARABLE_LEVELS, DEST_AT_OWN_HOME, EDUCATION_BAND_EDGES_KM, EDUCATION_BAND_LABELS, START_AT_OWN_HOME, _ags8,
     bootstrap_emd_noise_floor,
     education_level, weighted_band_shares, weighted_quantiles)
+from braunschweig.calibration.srv_participation_universe import MIN_DISCLOSURE_HOUSEHOLDS
 
 logger = logging.getLogger(__name__)
 _LOG_TAG = "[srv_education_municipality_type]"
@@ -67,7 +78,9 @@ DEFAULT_MAX_UNKNOWN_TYPE_SHARE = 0.05
 MUNICIPALITY_TYPE_TABLE = "srv2023_education_distance_by_municipality_type.csv"
 COLUMNS = (["education_level", "type_group", "n_persons", "n_households", "n_municipalities",
             "largest_municipality_share", "n_effective_kish", "mean_km", "median_km"]
-           + [f"share_{label}" for label in EDUCATION_BAND_LABELS] + ["emd_noise_95", "meets_person_floor"])
+           + [f"share_{label}" for label in EDUCATION_BAND_LABELS] + ["emd_noise_95", "meets_person_floor", "values_withheld"])
+# What a withheld cell still shows.
+_ALWAYS_PUBLISHED = ("education_level", "type_group", "n_persons", "n_households", "meets_person_floor", "values_withheld")
 _REQUIRED_OBSERVATION_COLUMNS = ("hhnr", "regiostar7", "purpose_code", "age", "distance_km", "weight")
 
 
@@ -100,12 +113,44 @@ def _home_municipality(obs, household_ags):
     return home
 
 
+def _recoverable_pools(households_by_type, withheld):
+    """The pools to withhold so that no withheld group can be calculated from the published ones.
+
+    ``households_by_type`` maps a type code to its number of households in one level, ``withheld`` holds the groups
+    withheld for their own size. A published pool minus any disjoint published groups inside it gives the values of the
+    remaining types; if these types together have at least one but fewer than ``MIN_DISCLOSURE_HOUSEHOLDS``
+    households, the pool is withheld. Repeated until nothing changes, as a withheld pool changes what is published.
+    """
+    recoverable = set()
+    changed = True
+    while changed:
+        changed = False
+        published = {g: set(types) for g, types in TYPE_GROUPS.items() if g not in withheld | recoverable}
+        for pool in [g for g in TYPE_POOLS if g in published]:
+            inside = [types for g, types in published.items() if types < published[pool]]
+            for size in range(1, len(inside) + 1):
+                for parts in combinations(inside, size):
+                    covered = set().union(*parts)
+                    if len(covered) != sum(len(part) for part in parts):
+                        continue                                    # overlapping groups cannot be subtracted together
+                    rest = sum(households_by_type[t] for t in published[pool] - covered)
+                    if 0 < rest < MIN_DISCLOSURE_HOUSEHOLDS:
+                        recoverable.add(pool)
+                        changed = True
+    return recoverable
+
+
+def _withhold(row):
+    """``row`` with every value outside :data:`_ALWAYS_PUBLISHED` empty and marked as withheld."""
+    return {**{c: value if c in _ALWAYS_PUBLISHED else np.nan for c, value in row.items()}, "values_withheld": True}
+
+
 def _cell_row(level, group, sub, n_bootstrap, seed, min_persons):
     """One cell: the support of ``sub`` and its band shares, mean, median and noise as the education table has them."""
     row = {column: np.nan for column in COLUMNS}
     row.update(education_level=level, type_group=group, n_persons=int(len(sub)),
                n_households=int(sub["hhnr"].nunique()), n_municipalities=int(sub["home"].nunique()),
-               meets_person_floor=bool(len(sub) >= min_persons))
+               meets_person_floor=bool(len(sub) >= min_persons), values_withheld=False)
     if sub.empty:
         return row
     distance, weight = sub["distance_km"].to_numpy(dtype=float), sub["weight"].to_numpy(dtype=float)
@@ -132,7 +177,8 @@ def build_municipality_type_table(obs_edu, household_ags, min_persons=DEFAULT_MI
     ``household_ags`` is indexed by the household number and holds the household AGS. Returns one row per
     comparable level and group of :data:`TYPE_GROUPS` (single types first, then the pools), with the columns
     :data:`COLUMNS`; the module docstring defines them. ``table.attrs["diagnostics"]`` holds the persons of
-    the universe, the persons with an unknown type and the same per level.
+    the universe, the persons with an unknown type and the same per level, and the numbers of withheld cells (see
+    "Withheld cells" in the module docstring).
 
     Raises ``ValueError`` for an invalid option, a person whose household has no valid AGS, a negative or
     non-finite weight, a type code that is neither -1 nor one of 72 to 77, or more than
@@ -170,17 +216,26 @@ def build_municipality_type_table(obs_edu, household_ags, min_persons=DEFAULT_MI
     obs["home"] = _home_municipality(obs, household_ags)
 
     rows = []
+    n_small_cells = n_recoverable = 0
     for level in COMPARABLE_LEVELS:
         sel = obs[obs["level"] == level]
-        for group, types in TYPE_GROUPS.items():
-            rows.append(_cell_row(level, group, sel[sel["regiostar7"].isin(types)], n_bootstrap, seed, min_persons))
-    table = pd.DataFrame(rows, columns=COLUMNS)
+        cells = {group: _cell_row(level, group, sel[sel["regiostar7"].isin(types)], n_bootstrap, seed, min_persons)
+                 for group, types in TYPE_GROUPS.items()}
+        small = {group for group, row in cells.items() if 0 < row["n_households"] < MIN_DISCLOSURE_HOUSEHOLDS}
+        recoverable = _recoverable_pools({t: cells[str(t)]["n_households"] for t in SINGLE_TYPES}, small)
+        n_small_cells += len(small)
+        n_recoverable += len(recoverable)
+        rows.extend(_withhold(row) if group in small | recoverable else row for group, row in cells.items())
+    table = pd.DataFrame(rows, columns=COLUMNS).astype({"n_municipalities": "Int64"})    # empty where withheld
     table.attrs["diagnostics"] = {
         "n_persons_selected": int(len(obs_edu)), "n_persons_with_level": int(len(obs) + n_unknown),
-        "n_type_unknown": n_unknown, "share_type_unknown": share_unknown, "per_level": per_level}
+        "n_type_unknown": n_unknown, "share_type_unknown": share_unknown, "per_level": per_level,
+        "n_cells_withheld_small": n_small_cells, "n_pools_withheld_recoverable": n_recoverable}
     n_small = int(((table["n_persons"] > 0) & ~table["meets_person_floor"]).sum())
     logger.info("%s table: %d rows, %d cells below the %d-person floor (reported, not hidden), %d bootstrap "
                 "replicates, seed %d", _LOG_TAG, len(table), n_small, min_persons, n_bootstrap, seed)
+    logger.info("%s withheld: %d of %d cells have fewer than %d households (counts kept, values empty), %d further pools "
+                "would reveal such a cell", _LOG_TAG, n_small_cells, len(table), MIN_DISCLOSURE_HOUSEHOLDS, n_recoverable)
     return table
 
 
@@ -219,10 +274,10 @@ def length_limit_dropouts(trips, persons, purpose_codes, limit_km):
 
 
 def load_municipality_type_table(srv_dir):
-    """Read the committed table back (``type_group`` stays a string)."""
+    """Read the committed table back (``type_group`` stays a string; ``values_withheld`` marks the empty cells)."""
     path = os.path.join(str(srv_dir), MUNICIPALITY_TYPE_TABLE)
     if not os.path.exists(path):
         raise FileNotFoundError(
             f"Committed SrV table missing: {path}. Regenerate with "
             "scripts/extract_srv_education_distance_by_municipality_type.py (needs the local-only SrV raw data).")
-    return pd.read_csv(path, comment="#", dtype={"type_group": str})
+    return pd.read_csv(path, comment="#", dtype={"type_group": str, "n_municipalities": "Int64"})

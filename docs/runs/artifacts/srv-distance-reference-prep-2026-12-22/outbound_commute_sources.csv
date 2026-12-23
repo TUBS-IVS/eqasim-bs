@@ -1,7 +1,7 @@
 # Script: scripts/compare_outbound_commute_sources.py
 # Date: 2026-12-22
 # Purpose: shares of commuters who leave the study region from survey, register and model side by side; a comparison of definitions and sources, not a validation and no recommendation of a source.
-# Own calculations from data of the Statistik der Bundesagentur fuer Arbeit (https://statistik.arbeitsagentur.de; register columns) and from SrV 2023 (survey columns); the model column is read as reported.
+# Own calculations from data of the Statistik der Bundesagentur fuer Arbeit (https://statistik.arbeitsagentur.de; register columns) and from SrV 2023 (survey columns); the model column is read as reported in the run summary of 20 Nov 2026.
 # Selection: survey any_length, gis_valid; register named destinations and incl. pooled flows; model scope inter minus inter_zgb.
 # Weight: survey plain (GEWICHT_W_ZENSUS); register and model are counts of persons.
 # Seed: none (no random draw in this script); the survey intervals are those of the committed survey table (household bootstrap).

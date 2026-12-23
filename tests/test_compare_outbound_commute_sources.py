@@ -153,6 +153,67 @@ def test_employees_are_read_by_header_text_not_by_position(tmp_path):
     assert by_municipality.attrs["stichtag"] == "30.06.2025"
 
 
+# The committed run summary with another date; the run itself (persons per Kreis) stays the committed one.
+SUMMARY_TEXT = C.DEFAULT_MODEL_SUMMARY.read_text(encoding="utf-8")
+
+
+def _summary_with(generated_at_line):
+    lines = SUMMARY_TEXT.splitlines()
+    at = [i for i, line in enumerate(lines) if line.startswith("Generated at:")]
+    assert len(at) == 1
+    lines[at[0]] = generated_at_line
+    return "\n".join(lines) + "\n"
+
+
+def test_sheet_takes_every_date_from_its_inputs(tmp_path):
+    # A typed date would survive another run summary or another employees file and misdate the columns.
+    ba_kreis, employees, summary = tmp_path / "ba.csv", tmp_path / "gemband.xlsx", tmp_path / "summary.md"
+    flows = []
+    for kreis in C.ZGB_KREISE:
+        flows += [(f"Kreis {kreis}", kreis, "Insgesamt", "0", "40"), (f"Kreis {kreis}", kreis, "Hannover", "03241", "30")]
+    _write_ba(ba_kreis, flows)
+    header = [[None, None, "Beschäftigte am 31.12.2024", None], ["Schl. Nr.", "Gemeinde", "Wohnort", "Aus-"]]
+    rows = [[f"{kreis}000", "Gemeinde", 100, 50] for kreis in C.ZGB_KREISE]
+    with pd.ExcelWriter(employees) as writer:
+        pd.DataFrame(header + rows).to_excel(writer, sheet_name="Gemeindedaten", header=False, index=False)
+    summary.write_text(_summary_with("Generated at: 2027-03-05T08:00:00+00:00"), encoding="utf-8")
+    C.run(ba_kreis, employees, C.DEFAULT_BA_GEMEINDE, C.DEFAULT_SRV_DIR, summary, tmp_path / "out", "2027-04-01")
+
+    markdown = (tmp_path / "out" / f"{C.OUT_STEM}.md").read_text(encoding="utf-8")
+    table = (tmp_path / "out" / f"{C.OUT_STEM}.csv").read_text(encoding="utf-8")
+    assert markdown.count("| model of 5 Mar 2027 |") == 2                      # the column of both share tables
+    for section in ("- **Model:**", "The model column is dated", "model summary of"):
+        line = next(line for line in markdown.splitlines() if section in line)
+        assert "5 March 2027" in line or "5 Mar 2027" in line, section
+    assert "5 Mar 2027" in table
+    assert "social insurance on 31 December 2024" in markdown
+    for text in (markdown, table):
+        assert "20 Nov" not in text and "30 June 2025" not in text
+
+
+@pytest.mark.parametrize("line", ["", "Generated at: yesterday", "Generated at:"])
+def test_model_summary_without_a_readable_date_raises(line):
+    with pytest.raises(ValueError, match="Generated at"):
+        C.model_date(_summary_with(line))
+
+
+def test_register_date_raises_when_missing():
+    with pytest.raises(ValueError, match="reference date"):
+        C.register_date(None)
+
+
+def test_region_row_sentence_follows_the_counts():
+    kreise = list(C.ZGB_KREISE)
+    model = pd.DataFrame({"code": kreise + ["zgb"], "n_all": [100] * 8 + [800]})
+    assert "equals the sum of the eight Kreis rows" in C.region_row_note(model)
+    model.loc[8, "n_all"] = 803
+    note = C.region_row_note(model)
+    assert "3 more workers" in note and "equals" not in note
+    model.loc[8, "n_all"] = 799                                    # a region smaller than its parts is a broken read
+    with pytest.raises(ValueError, match="fewer"):
+        C.region_row_note(model)
+
+
 def test_gemeinde_table_counts_pooled_small_flows_of_a_known_kreis_and_leaves_the_unassigned_out():
     flows = _flows([
         ("03101000", "0", 100), ("03101000", "03102000", 60), ("03101000", "09162000", 20),

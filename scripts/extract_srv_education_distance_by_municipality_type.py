@@ -99,7 +99,7 @@ def _header(table: pd.DataFrame, log: dict, *, generated_on: str, school_note: l
         f"# Table: {M.MUNICIPALITY_TYPE_TABLE}",
         "# Role: MEASURED school distances by RegioStaR-7 municipality type with the support of each cell",
         "#   (persons, households, municipalities). A survey aggregate for judging which cells can carry a",
-        "#   fit, not a validation. The single-type rows equal the rs7 rows of",
+        "#   fit, not a validation. The published single-type rows equal the rs7 rows of",
         f"#   {T.EDUCATION_TABLE} in persons, raw shares, mean, median and noise.",
         "# Universe: persons with a home<->education trip (V_ZWECK 3,4,5,6), one observation per person as in",
         "#   that table (first home->purpose trip, else first purpose->home trip; business trips and 'andere",
@@ -129,6 +129,12 @@ def _header(table: pd.DataFrame, log: dict, *, generated_on: str, school_note: l
         "#   municipality; n_effective_kish = (sum w)^2 / sum w^2; share_<band> = raw weighted share of the",
         f"#   bands (routed km) {list(T.EDUCATION_BAND_EDGES_KM)} -> labels {list(T.EDUCATION_BAND_LABELS)}, no",
         "#   shrinkage; mean_km and median_km weighted. A cell with no person has 0 persons and no values.",
+        f"# Withheld: a cell with 1 to {M.MIN_DISCLOSURE_HOUSEHOLDS - 1} households keeps n_persons, n_households and "
+        "meets_person_floor; every other",
+        "#   value is empty and values_withheld is True (False with 0 persons: no respondents). A pool is withheld too",
+        f"#   if subtracting published groups inside it would leave fewer than {M.MIN_DISCLOSURE_HOUSEHOLDS} households. "
+        f"Withheld here: {diagnostics['n_cells_withheld_small']} of",
+        f"#   {len(table)} cells for their own size, {diagnostics['n_pools_withheld_recoverable']} further pools.",
         f"# Noise floor: emd_noise_95 = 95th percentile of the bootstrap EMD (n_bootstrap={n_bootstrap}, seed={seed}),",
         "#   persons resampled with their weights, exactly as in the education table; a cell with fewer than 2",
         "#   persons has 0.0.",
@@ -173,6 +179,10 @@ def _iso_date(text: str) -> str:
 def _log_cells(table: pd.DataFrame) -> None:
     """One line per cell, so that the run log shows the support next to the level."""
     for _, row in table.iterrows():
+        if row["values_withheld"]:
+            logger.info("%s type %s: %d persons, %d households, values withheld", row["education_level"],
+                        row["type_group"], row["n_persons"], row["n_households"])
+            continue
         logger.info("%s type %s: %d persons, %d municipalities, largest share %s, effective size %s, floor %s",
                     row["education_level"], row["type_group"], row["n_persons"], row["n_municipalities"],
                     "n/a" if pd.isna(row["largest_municipality_share"]) else f"{row['largest_municipality_share']:.2f}",

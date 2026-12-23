@@ -12,6 +12,13 @@ moves the band shares:
 - ``max_change_pp`` / ``max_change_band``: the largest shrunk-share change in percentage points
   and the band where it occurs.
 
+The header of every input table must fit its arm: a corrected table names the school factor file, a plain one does
+not; anything else raises (the same folder twice would report that the weighting changes nothing).
+
+Rows with fewer than ``MIN_DISCLOSURE_HOUSEHOLDS`` persons (the ten-household rule of ``srv_participation_universe``)
+are written without their distance-derived values and marked in ``values_withheld``. The input tables carry no household
+counts, so the rule reads the persons; a row of fewer persons always has fewer households.
+
 This is a measurement of a weighting choice. It is not a validation of the targets.
 """
 from __future__ import annotations
@@ -31,6 +38,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from braunschweig.calibration import srv_distance_targets as T  # noqa: E402
+from braunschweig.calibration.srv_participation_universe import MIN_DISCLOSURE_HOUSEHOLDS  # noqa: E402
 
 logger = logging.getLogger("compare_srv_distance_target_weights")
 
@@ -40,6 +48,10 @@ OUT_COLUMNS = [
     "emd_raw", "emd_shrunk", "emd_shrunk_over_noise", "max_change_pp", "max_change_band",
     "mean_km_plain", "mean_km_corrected",
 ]
+KEY_COLUMNS = ("table", "scope_or_level", "level_geo", "code", "source", "n_persons")    # shown in every row
+COMPARED_TABLES = (T.COMMUTE_TABLE, T.SENSITIVITY_TABLE, T.EDUCATION_TABLE)
+# Header line of a table written with the school factor (srv_weight_options.provenance); absent under --plain-weight.
+SCHOOL_FACTOR_HEADER = "# Factors: "
 WEIGHT_PLAIN = "GEWICHT_W_ZENSUS"
 WEIGHT_CORRECTED = "GEWICHT_W_ZENSUS x school weight factor (school-corrected survey weight)"
 
@@ -121,12 +133,27 @@ def _compare_block(table, scope, plain, corrected, labels):
     return rows
 
 
+def _check_arm(folder: Path, corrected: bool):
+    """Raise unless the header of every compared table in ``folder`` fits the arm it is passed as."""
+    for name in COMPARED_TABLES:
+        with open(folder / name, encoding="utf-8") as handle:
+            names_factors = any(line.startswith(SCHOOL_FACTOR_HEADER) for line in handle)
+        if names_factors != corrected:
+            raise ValueError(
+                f"{name} in the {'--corrected-dir' if corrected else '--plain-dir'} folder "
+                f"{'names a' if names_factors else 'does not name the'} school factor file in its header; the plain arm "
+                "is written with --plain-weight, the corrected arm without it (same folder twice, or swapped?)")
+
+
 def compare_arms(plain_dir, corrected_dir) -> pd.DataFrame:
     """Compare the commute, sensitivity and education tables of two target folders row by row.
 
     The noise floor (``noise_95``) is the plain arm's bootstrap value. Raises ValueError when the
-    two arms differ in rows, in source, or in person count of any row.
+    two arms differ in rows, in source, or in person count of any row, or when the header of a table does
+    not fit its arm.
     """
+    _check_arm(Path(plain_dir), corrected=False)
+    _check_arm(Path(corrected_dir), corrected=True)
     plain_blocks = _blocks(Path(plain_dir))
     corrected_blocks = _blocks(Path(corrected_dir))
     if [b[:2] for b in plain_blocks] != [b[:2] for b in corrected_blocks]:
@@ -139,6 +166,16 @@ def compare_arms(plain_dir, corrected_dir) -> pd.DataFrame:
                 len(result), ", ".join(f"{t} {int((result['table'] == t).sum())}"
                                        for t in ("commute", "sensitivity", "education")))
     return result
+
+
+def withhold_small_rows(result: pd.DataFrame) -> pd.DataFrame:
+    """``result`` with the column ``values_withheld``; the rows it marks keep only :data:`KEY_COLUMNS`."""
+    withheld = result["n_persons"].between(1, MIN_DISCLOSURE_HOUSEHOLDS - 1)
+    values = [column for column in OUT_COLUMNS if column not in KEY_COLUMNS]
+    published = result.assign(**{column: result[column].mask(withheld) for column in values}, values_withheld=withheld)
+    logger.info("[compare_srv_distance_target_weights] values withheld in %d of %d rows (fewer than %d persons)",
+                int(withheld.sum()), len(result), MIN_DISCLOSURE_HOUSEHOLDS)
+    return published
 
 
 def _sha256(path: Path) -> str:
@@ -159,12 +196,17 @@ def _header_lines(plain_dir: Path, corrected_dir: Path, result: pd.DataFrame, ru
         "and education tables; none excluded.",
     ]
     for label, folder in (("plain", plain_dir), ("corrected", corrected_dir)):
-        for name in (T.COMMUTE_TABLE, T.SENSITIVITY_TABLE, T.EDUCATION_TABLE):
+        for name in COMPARED_TABLES:
             lines.append(f"# Input {label}: {name} sha256={_sha256(folder / name)}")
+    n_withheld = int(result["values_withheld"].sum())
     n_empty = int((result["n_persons"] == 0).sum())
     n_proxy = int((result["source"] != "srv").sum())
     lines.append(f"# Rows: {len(result)}; rows with 0 persons kept (emd_raw empty): {n_empty}; "
                  f"rows from the Wolfsburg proxy (source column, Wolfsburg not surveyed): {n_proxy}")
+    lines.append(f"# Withheld: {n_withheld} rows with 1 to {MIN_DISCLOSURE_HOUSEHOLDS - 1} persons (hence fewer than "
+                 f"{MIN_DISCLOSURE_HOUSEHOLDS} households) keep their keys and n_persons; every value derived from "
+                 "distances is empty and values_withheld is True. The comparison and the row counts above cover all "
+                 "rows, before the values are withheld.")
     return lines
 
 
@@ -176,7 +218,7 @@ def main(argv=None) -> int:
     parser.add_argument("--date", default=date.today().isoformat(), help="ISO date written in the header")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    result = compare_arms(args.plain_dir, args.corrected_dir)
+    result = withhold_small_rows(compare_arms(args.plain_dir, args.corrected_dir))
     header = _header_lines(args.plain_dir, args.corrected_dir, result, args.date)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with open(args.out, "w", encoding="utf-8", newline="") as fh:
