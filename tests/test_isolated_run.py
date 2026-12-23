@@ -145,6 +145,7 @@ class FakeMachine:
         self.uv_on_path = uv_on_path  # what shutil.which("uv") answers
         self.uv_check_returncode = uv_check_returncode  # forces the check's exit (an old uv without --check)
         self.uv_calls = []  # (argv, cwd) of every uv call
+        self.envs = []  # (argv, env) of every call that got an environment
         self.launch_prefix = launch_prefix  # sys.prefix the launch script's conda env resolves to
         self.env_facts = matching_facts() if env_facts is None else env_facts
         self.calls = []
@@ -163,18 +164,21 @@ class FakeMachine:
         proc_root = root / "proc"
         proc_root.mkdir(exist_ok=True)
         return tool.Host(run=self.run, popen=self.popen, proc_root=proc_root, disk_free=lambda path: free_bytes,
-                         now=lambda: NOW, sleep=lambda seconds: None, which=lambda name: self.uv_on_path)
+                         now=lambda: NOW, sleep=lambda seconds: None,
+                         which=lambda name, path=None: self.uv_on_path)
 
     def run(self, argv, cwd=None, env=None):
         argv = [str(item) for item in argv]
         self.calls.append(argv)
+        if env is not None:
+            self.envs.append((argv, env))
         if argv[0] == "git":
             return self._git(argv)
         if argv[0] == "cp":
             assert argv[1] == "-a"
             shutil.copytree(argv[-2], argv[-1], symlinks=True)
             return subprocess.CompletedProcess(argv, 0, "", "")
-        if Path(argv[0]).name == "uv":
+        if Path(argv[0]).stem == "uv":
             self.uv_calls.append((argv[1:], str(cwd)))
             if argv[1:] == list(tool.UV_SYNC_CHECK_ARGS) and self.uv_check_returncode is not None:
                 return subprocess.CompletedProcess(argv, self.uv_check_returncode, "", "error: unexpected argument")
@@ -494,7 +498,62 @@ def test_gate_syncs_the_popsim_uv_environment_when_popsim_may_run(root, capsys, 
         if entry["synced"]:
             assert commands[-1] == list(tool.UV_SYNC_CHECK_ARGS), "the sync is checked again afterwards"
             assert Path(entry["sync_log"]).is_file()
-        assert entry["uv"] == ("uv" if situation == "fresh-env-uv-bare-name-on-path" else str(root / "bin" / "uv"))
+        # a bare name is replaced by the file that was found, so uv starts from there
+        assert entry["uv"] == str(root / "bin" / "uv")
+
+
+def _gate_popsim_run(root, machine, uv_path="uv"):
+    """A run whose popsim stage may recompute, with the uv_path of the test; the host looks files up for real."""
+    run_dir, source = make_run_dir(root)
+    host = machine.host(root)
+    host.which = shutil.which
+    assert tool.main(["overlay", str(run_dir), "--from", str(source)], host=host) == 0
+    edit_run_yml(run_dir, lambda doc: doc["config"].update(
+        {tool.POPSIM_WORK_DIR_KEY: "../popsim_work", tool.POPSIM_UV_KEY: uv_path}))
+    return run_dir, host
+
+
+@pytest.fixture
+def launch_home(root, monkeypatch):
+    """A home folder for the launch PATH lookup, and an empty PATH of the gate itself."""
+    home = root / "home"
+    (home / ".local" / "bin").mkdir(parents=True)
+    for variable in ("HOME", "USERPROFILE"):  # Path.home() follows HOME on Linux, USERPROFILE on Windows
+        monkeypatch.setenv(variable, str(home))
+    monkeypatch.setenv("PATH", "")
+    return home
+
+
+def test_gate_looks_for_the_tools_where_the_launch_does(root, launch_home):
+    # The launch script puts $JAVA_HOME/bin and $HOME/.local/bin in front of the PATH. The gate runs the same
+    # start checks (the explain run validates every stage), so it uses that PATH, and uv from where it is found.
+    uv = launch_home / ".local" / "bin" / ("uv.exe" if os.name == "nt" else "uv")
+    uv.write_text("fake uv\n", encoding="utf-8")
+    uv.chmod(0o755)
+    machine = FakeMachine(explain_text=explain_report("STALE"))
+    run_dir, host = _gate_popsim_run(root, machine)
+    java_home = root / "jdk-not-installed"  # the gate does not refuse a missing JDK folder; launch does
+
+    assert tool.main(["gate", str(run_dir), "--allow-popsim", "--write", "--java-home", str(java_home)], host=host) == 0
+
+    assert Path(load_record(run_dir)["gate"]["popsim_environment"]["uv"]).samefile(uv)  # Windows adds PATHEXT's case
+    assert [argv for argv, _ in machine.uv_calls[:1]] == [list(tool.UV_SYNC_CHECK_ARGS)]
+    explain_envs = [env for argv, env in machine.envs if argv[1].endswith("explain_stale_stages.py")]
+    [env] = explain_envs
+    assert env["PATH"].split(os.pathsep)[:2] == [str(java_home / "bin"), str(launch_home / ".local" / "bin")]
+    assert env["JAVA_HOME"] == str(java_home) and env["PYTHONUTF8"] == "1"
+    assert all(env["PATH"] == explain_envs[0]["PATH"] for _, env in machine.envs), "every command of the gate"
+
+
+def test_gate_refuses_a_uv_that_neither_the_path_nor_the_launch_folder_holds(root, launch_home, capsys):
+    machine = FakeMachine(explain_text=explain_report("STALE"))
+    run_dir, host = _gate_popsim_run(root, machine)
+
+    assert tool.main(["gate", str(run_dir), "--allow-popsim", "--write"], host=host) == 1
+
+    error = capsys.readouterr().err
+    assert "'uv'" in error and "~/.local/bin" in error
+    assert tool.GATE_KEY not in load_yaml(run_dir / tool.RUN_YML)["config"]
 
 
 def test_gate_passes_a_matching_environment_and_prints_the_rate(root, capsys):

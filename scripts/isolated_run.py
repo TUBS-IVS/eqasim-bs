@@ -20,7 +20,7 @@ Every subcommand works on one run directory:
     python scripts/isolated_run.py setup RUN_DIR --bs REF [--bs-bundle FILE] --java REF
                                          [--java-bundle FILE] [--cache-from DIR] [--dry-run]
     python scripts/isolated_run.py overlay RUN_DIR --from OVERLAY.yml [--prefix PREFIX]
-    python scripts/isolated_run.py gate RUN_DIR [--write] [--allow-popsim]
+    python scripts/isolated_run.py gate RUN_DIR [--write] [--allow-popsim] [--java-home DIR]
     python scripts/isolated_run.py launch RUN_DIR [--java-home DIR] [--force-no-gate]
     python scripts/isolated_run.py status RUN_DIR
 
@@ -28,7 +28,9 @@ Exit codes: 0 done; 1 refused or failed, the message says why and what to do; 2 
 a PopulationSim recompute. Run the tool with the eqasim conda env's interpreter: `gate` runs the
 run's own scripts/explain_stale_stages.py and scripts/verify_braunschweig_inputs.py with it, and
 `gate --write` runs `uv sync --frozen` in the run's PopulationSim project when PopulationSim may
-run and its environment differs from uv.lock. The shared checkouts are only fetched, never switched, reset or pulled. Why each rule exists:
+run and its environment differs from uv.lock. Those commands run in the environment of the launch
+(tool_environment: the JDK of --java-home and ~/.local/bin in front of the PATH), because the explain
+run executes the start checks of every stage, which look for java, mvn, uv and the like on the PATH. The shared checkouts are only fetched, never switched, reset or pulled. Why each rule exists:
 docs/codebase/notes/isolated-server-runs.md.
 """
 from __future__ import annotations
@@ -161,11 +163,24 @@ class Host:
     disk_free: Callable = lambda path: shutil.disk_usage(path).free
     now: Callable = lambda: datetime.datetime.now().astimezone()
     sleep: Callable = time.sleep
-    which: Callable = shutil.which
+    which: Callable = shutil.which  # which(name, path=...)
 
 
 # ---------------------------------------------------------------------------------------------
 # small helpers
+
+def tool_environment(java_home: Path) -> dict:
+    """The process environment with what the launch script gives its run: PYTHONUTF8=1, JAVA_HOME, and
+    ``<java_home>/bin`` then ``~/.local/bin`` in front of the PATH (the order of build_launch_script).
+
+    The gate's commands run in it, so the start checks of the stages find the same tools and the same
+    Java as the launched run. Whether the JDK folder exists is not asked here; ``launch`` refuses that.
+    """
+    environment = dict(os.environ, PYTHONUTF8="1", JAVA_HOME=str(java_home))
+    folders = [str(java_home / "bin"), str(Path.home() / ".local" / "bin"), os.environ.get("PATH", "")]
+    environment["PATH"] = os.pathsep.join(folder for folder in folders if folder)
+    return environment
+
 
 def _expand(value) -> Path:
     return Path(value).expanduser().resolve()
@@ -723,15 +738,14 @@ def _environment_gate(args, host: Host, bs_dir: Path, env: dict) -> dict:
     return entry
 
 
-def _find_uv(run_dir: Path, doc: dict, host: Host) -> Tuple[Optional[str], str]:
-    """The uv command the popsim stage will start, or (None, reason) when that start would fail.
+def _find_uv(run_dir: Path, doc: dict, host: Host, env: dict) -> Tuple[Optional[str], str]:
+    """The uv file the popsim stage will start, or (None, reason) when that start would fail.
 
-    The stage hands ``str(config uv_path)`` to subprocess as it is (braunschweig.popsim.tool_version,
-    installed_tool_report): no ``~`` expansion, no search beyond what the OS does, which for a bare name
-    is a PATH lookup. The gate takes exactly that value. A bare name is looked up on the GATE's PATH,
-    not on the launch script's (build_launch_script activates the conda env and prepends
-    $JAVA_HOME/bin and $HOME/.local/bin), so it may resolve differently in the stage; this errs toward
-    refusing, and an absolute uv_path (the base config's) avoids the difference.
+    The stage takes ``str(config uv_path)`` as it is (braunschweig.popsim.tool_version): no ``~``
+    expansion, and a bare name is a PATH lookup. A bare name is looked up on the PATH of ``env``, the
+    environment of the launch (tool_environment), and the file found there is returned, so uv starts
+    from that file. A conda activation of the launch script may add folders in front of that PATH; a
+    uv that only lives there is refused here, and an absolute uv_path avoids the difference.
     """
     configured = _effective_config_value(run_dir, doc, POPSIM_UV_KEY)
     if not configured:
@@ -743,9 +757,12 @@ def _find_uv(run_dir: Path, doc: dict, host: Host) -> Tuple[Optional[str], str]:
             return command, f"config.{POPSIM_UV_KEY}"
         return None, (f"config.{POPSIM_UV_KEY} = {command!r} is no file (the popsim stage would fail on it too; "
                       "it does not expand ~)")
-    if host.which(command):
-        return command, f"config.{POPSIM_UV_KEY} (found on PATH)"
-    return None, f"config.{POPSIM_UV_KEY} = {command!r} is not on PATH (the popsim stage would fail on it too)"
+    found = host.which(command, path=env.get("PATH"))
+    if found:
+        return str(found), f"config.{POPSIM_UV_KEY} (found on the launch PATH)"
+    return None, (f"config.{POPSIM_UV_KEY} = {command!r} is on neither the PATH nor ~/.local/bin "
+                  f"({Path.home() / '.local' / 'bin'}) of the launch, so the popsim stage would fail on it too; "
+                  "install uv into ~/.local/bin")
 
 
 def _popsim_environment_gate(args, host: Host, run_dir: Path, doc: dict, popsim_status: Optional[str],
@@ -773,7 +790,7 @@ def _popsim_environment_gate(args, host: Host, run_dir: Path, doc: dict, popsim_
     sync_command = f"cd {shlex.quote(str(project_dir))} && uv sync --frozen"
     if not project_dir.is_dir():
         raise IsolatedRunError(f"config.{POPSIM_PROJECT_DIR_KEY} resolves to {project_dir}, which is no directory")
-    uv, uv_source = _find_uv(run_dir, doc, host)
+    uv, uv_source = _find_uv(run_dir, doc, host, env)
     if uv is None:
         raise IsolatedRunError(f"{POPSIM_STAGE} is {popsim_status}, so the run needs the PopulationSim uv "
                                f"environment in {project_dir}, but uv cannot be started: {uv_source}. Set "
@@ -828,11 +845,11 @@ def cmd_gate(args, host: Host) -> int:
         raise IsolatedRunError(f"{run_yml} is running: the gate list of a running launch stays as it is")
     logs.mkdir(exist_ok=True)
     stamp = _stamp(host)
-    utf8 = dict(os.environ, PYTHONUTF8="1")
-    environment = _environment_gate(args, host, bs_dir, utf8)
+    launch_env = tool_environment(_expand(args.java_home))
+    environment = _environment_gate(args, host, bs_dir, launch_env)
 
     explain_log = logs / f"explain_{stamp}.log"
-    result = host.run([args.python, EXPLAIN_SCRIPT, BASE_CONFIG, str(run_yml)], cwd=bs_dir, env=utf8)
+    result = host.run([args.python, EXPLAIN_SCRIPT, BASE_CONFIG, str(run_yml)], cwd=bs_dir, env=launch_env)
     explain_log.write_text(result.stdout + (result.stderr or ""), encoding="utf-8")
     if result.returncode != 0:
         raise IsolatedRunError(f"{EXPLAIN_SCRIPT} failed (exit {result.returncode}), log {explain_log}:\n"
@@ -848,7 +865,7 @@ def cmd_gate(args, host: Host) -> int:
     else:
         with_matsim = any(stage.startswith(("matsim.", "braunschweig.matsim.")) for stage in report.statuses)
         inputs_log = logs / f"inputs_{stamp}.log"
-        result = host.run([args.python, INPUTS_SCRIPT] + (["--matsim"] if with_matsim else []), cwd=bs_dir, env=utf8)
+        result = host.run([args.python, INPUTS_SCRIPT] + (["--matsim"] if with_matsim else []), cwd=bs_dir, env=launch_env)
         inputs_log.write_text(result.stdout + (result.stderr or ""), encoding="utf-8")
         inputs_ok = result.returncode == 0
         if inputs_ok:
@@ -865,7 +882,7 @@ def cmd_gate(args, host: Host) -> int:
         return EXIT_GATE
     if not inputs_ok:
         return EXIT_REFUSED
-    popsim_environment = _popsim_environment_gate(args, host, run_dir, doc, verdict.status, stamp, utf8)
+    popsim_environment = _popsim_environment_gate(args, host, run_dir, doc, verdict.status, stamp, launch_env)
     if not args.write:
         print("check only: run.yml unchanged (pass --write to store the gate list)")
         return EXIT_OK
@@ -1705,6 +1722,8 @@ def build_parser() -> argparse.ArgumentParser:
                       help="downgrade a mismatch between the env and the commit's environment snapshot to a "
                            "warning recorded in run.json")
     gate.add_argument("--python", default=sys.executable, help="interpreter of the eqasim env (default: this one)")
+    gate.add_argument("--java-home", default=DEFAULT_JAVA_HOME,
+                      help="JDK of the launch, first on the PATH of the gate's commands (default %(default)s)")
     gate.set_defaults(handler=cmd_gate)
 
     launch = commands.add_parser("launch", help="start the gated run detached (setsid nohup)")
