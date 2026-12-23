@@ -1,4 +1,5 @@
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 from shapely.geometry import Point, Polygon
 from braunschweig.data.education import student_incommuter_counts as sic
@@ -54,3 +55,13 @@ def test_negative_count_floored_to_zero():
     })
     out = sic.compute_incommuter_counts(_facilities(), _municipalities(), resident, 0.5)
     assert out.set_index("commune_ars5").loc["03101", "in_commuters"] == 0
+
+
+def test_curve_weight_of_a_matrix_equals_the_single_values():
+    # curve_basis stacks columns: a matrix passed through it unflattened gives a wrong result without an error.
+    weights = {"short": 1.0, "middle": 1.0, "long": 0.3, "max_commute_km": 100.0}
+    km = np.array([[5.0, 37.5, 75.0], [99.0, 100.0, 140.0]])
+    single = [[float(sic.curve_weight(np.array([v]), weights)[0]) for v in row] for row in km]
+    np.testing.assert_array_equal(sic.curve_weight(km, weights), single)
+    np.testing.assert_allclose(sic.curve_weight(km, weights)[0], [1.0, 1.0, 0.3])
+    np.testing.assert_allclose(sic.curve_weight(km, weights)[1], [0.012, 0.0, 0.0])
