@@ -41,7 +41,10 @@ decisions:
 - ADR-0102
 - ADR-0103
 - ADR-0104
-notes: 'WORKER UNIVERSE (ADR-0104 ruling R5, fix wave A after the 2026-09-05 proof run): with
+notes: 'WITHHELD EDUCATION TARGETS (#357): a target cell marked shrunk_withheld in the committed
+  education table is reported as "no_reference" although n_reference_persons is above 0 (counted in
+  the log); an empty target share without that marker raises ValueError. Rule: data record
+  srv2023_primary_distance_targets, "Withheld cells". WORKER UNIVERSE (ADR-0104 ruling R5, fix wave A after the 2026-09-05 proof run): with
   commute_day_state_enabled true the work comparison (commute_by_kreis.csv, the quantile curve
   and the sensitivity variants) is measured over the workers whose drawn reporting-day state is
   at_workplace -- the universe the SrV bands are defined on (persons with a work trip on the

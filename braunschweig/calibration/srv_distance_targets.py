@@ -20,7 +20,9 @@ Conventions:
 - observation unit = person: first home->purpose trip, else first purpose->home trip;
 - distance = GIS-routed km (``GIS_LAENGE``) where ``GIS_LAENGE_GUELTIG > 0``; invalid rows
   are excluded and their share is reported;
-- weight = ``GEWICHT_W_ZENSUS`` (expansion weight), rows with negative weight dropped;
+- weight = ``GEWICHT_W_ZENSUS`` (expansion weight), rows with negative weight dropped; the
+  committed tables carry this weight times the respondent's school factor, applied by the
+  extractor before the selection (ADR-0285), so ``weight`` here is the corrected weight;
 - levels follow the model's AGE banding because the model's education output has no
   level column (oberstufe and bbs are pooled into ``upper_secondary``).
 """

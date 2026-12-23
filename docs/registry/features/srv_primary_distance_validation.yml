@@ -25,6 +25,10 @@ code_paths:
 - braunschweig/calibration/srv_distance_targets.py
 - braunschweig/calibration/decision.py
 - scripts/extract_srv_primary_distance_targets.py
+- scripts/compare_srv_distance_target_weights.py
+- scripts/extract_srv_education_distance_by_municipality_type.py
+- scripts/extract_srv_outbound_commute_share.py
+- scripts/compare_outbound_commute_sources.py
 evidence:
   tests:
   - tests/test_srv_distance_targets.py
@@ -32,6 +36,11 @@ evidence:
   - tests/test_srv_distance_decision.py
   - tests/test_srv_commute_distance_reference_stage.py
   - tests/test_commute_distance_by_kreis.py
+  - tests/test_extract_srv_primary_distance_targets.py
+  - tests/test_compare_srv_distance_target_weights.py
+  - tests/test_srv_education_municipality_type.py
+  - tests/test_srv_outbound_commute.py
+  - tests/test_compare_outbound_commute_sources.py
   off_path_byte_identical:
     claimed: not_applicable
     note: Analysis-only stages; they read cached synthesis stages and write a report, no pipeline output changes.
@@ -87,3 +96,8 @@ assessment:
   note: |
     2026-09-05: srv_distance_targets.kreis_from_ags made public (alias kept), no behaviour
     change; assessment unchanged.
+notes: 'Issues #357, #359, #279, #245: the reference preparation of 2026-12-22 (optional school-corrected weight of the
+  distance targets, school distances by municipality type, outbound commuting share) adds measured survey aggregates
+  beside the targets; see run manifest srv-distance-reference-prep-2026-12-22. On 2026-12-23 the owner switched the weight of
+  the distance targets to the school-corrected one (ADR-0285); the measurements above were taken against the plain
+  targets. Which source stands for commuting out of the region stays open.'

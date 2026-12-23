@@ -69,7 +69,11 @@ limitations: |
   Coverage caveat inherited from every SrV table: stratified PSU design over the covered
   municipalities, so per-Kreis rows are ASSUMPTION-grade for the full Kreis. The distance
   table is weighted with the trip weight GEWICHT_W_ZENSUS that select_person_observations
-  returns (the convention of the committed SrV distance tables); all other tables with the
+  returns, without the school factor; the SrV distance targets of the primary activities carry that
+  factor (ADR-0285). The comment lines of the committed distance table still call the plain weight
+  the convention of the SrV distance tables: they predate ADR-0285 and stay until the next
+  extraction, because braunschweig.analysis.synthesis.student_flows hashes the whole file in
+  validate(); the extractor already writes the corrected text. All other tables are weighted with the
   person weight GEWICHT_P_ZENSUS (ADR-0055). For student work and education leg shares,
   the education-leg status and role tables, and student mode shares, multiply this base
   by the school correction (ADR-0253). This includes both control-definition headers,
