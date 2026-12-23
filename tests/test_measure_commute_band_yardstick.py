@@ -7,7 +7,8 @@ import pandas as pd
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("yardstick", REPO / "scripts" / "measure_commute_band_yardstick.py")
+ARTIFACTS = REPO / "docs/runs/artifacts/commute-band-yardstick-2026-12-23"
+_spec = importlib.util.spec_from_file_location("yardstick", ARTIFACTS / "measure_commute_band_yardstick.py")
 Y = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(Y)
 
@@ -67,7 +68,7 @@ def test_business_trips_are_dropped_and_an_invalid_length_raises():
 
 
 def test_committed_table_reproduces_the_committed_srv_target():
-    table = pd.read_csv(REPO / "docs/runs/artifacts/commute-band-yardstick-2026-12-23/commute_band_shares.csv", comment="#")
+    table = pd.read_csv(ARTIFACTS / "commute_band_shares.csv", comment="#")
     target = pd.read_csv(REPO / "eqasim-data/data/braunschweig/srv/srv2023_commute_distance_by_kreis.csv", comment="#")
     row = table[(table.measure == "srv_person_home_to_work") & (table.band == "50_100")].iloc[0]
     region = target[target.code == "zgb"].iloc[0]

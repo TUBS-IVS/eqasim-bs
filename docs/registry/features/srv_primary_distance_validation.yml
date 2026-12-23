@@ -29,7 +29,6 @@ code_paths:
 - scripts/extract_srv_education_distance_by_municipality_type.py
 - scripts/extract_srv_outbound_commute_share.py
 - scripts/compare_outbound_commute_sources.py
-- scripts/measure_commute_band_yardstick.py
 evidence:
   tests:
   - tests/test_srv_distance_targets.py

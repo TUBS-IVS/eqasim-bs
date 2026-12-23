@@ -4,12 +4,13 @@ repository:
   commit: 9422f7e34
   branch: docs/i357-far-commuter-yardstick
   notes: The commit that added the script and its output. The run itself was made from the uncommitted script on b6da1150f; only the
-    output format changed afterwards (see configuration).
+    output format changed afterwards (see configuration). The script was then moved from scripts/ to the artifact folder, without a
+    change of its calculation.
 configuration:
   base: offline script, no pipeline configuration (configs/base_bs.yml not read and not changed)
   overlays: []
   notes: >-
-    python scripts/measure_commute_band_yardstick.py --srv-raw <srv2023_raw dir> --mid-raw <MiD 2023 B1 CSV dir>
+    python docs/runs/artifacts/commute-band-yardstick-2026-12-23/measure_commute_band_yardstick.py --srv-raw <srv2023_raw dir> --mid-raw <MiD 2023 B1 CSV dir>
     --out docs/runs/artifacts/commute-band-yardstick-2026-12-23/commute_band_shares.csv --generated-on 2026-12-23.
     Definitions of the measures are in the docstring of the script, options and assumptions in the header of the output.
     After the run the column n_records_in_band was rewritten from decimal to whole numbers, as the script now does; no value changed.
@@ -43,5 +44,6 @@ features:
   note: Prepares the comparison of srv_primary_distance_validation; no feature state changed.
 artifacts:
 - docs/runs/artifacts/commute-band-yardstick-2026-12-23/commute_band_shares.csv
+- docs/runs/artifacts/commute-band-yardstick-2026-12-23/measure_commute_band_yardstick.py
 issues:
 - '#357'
