@@ -19,6 +19,11 @@ Two modes over the same ``INPUTS`` catalog:
     cannot be asked on a runner that has no data, but "did a portal move or rename
     our source" can. See ``docs/codebase/notes/ci-data-availability-checks.md``.
 
+What OK means for an entry: the file exists and is not zero bytes (a glob entry's required_files likewise), a
+``.gz`` file starts with the gzip magic bytes, and where columns are required (``required_columns`` plus
+``column_source()``) the parquet footer or the CSV header holds them and the file has at least one row. A column
+source that fails (any import or attribute error) makes the entry MISSING with the reason, never OK.
+
 Always update this file *and* the data record (``docs/registry/data/``) together when
 adding or replacing pipeline inputs.
 """
@@ -27,7 +32,7 @@ import argparse
 import os
 import sys
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Callable, List, Optional, Sequence
 
 
 @dataclass
@@ -51,6 +56,25 @@ class Input:
     #: Files that must lie beside ``rel_path`` for the entry to be usable (a single-file entry only): a present
     #: file with one of them absent is MISSING, and the detail names the absent one(s).
     companion_files: List[str] = field(default_factory=list)
+    #: Columns a parquet entry must hold (a single-file entry only). An older build of a file can lack a column that
+    #: a stage only warns about; such a file is MISSING, and the detail names the absent column(s).
+    #: A file without any row is MISSING too.
+    required_columns: List[str] = field(default_factory=list)
+    #: Extra required columns, resolved lazily when the entry is checked (so a stage module is imported only then).
+    #: Checked together with ``required_columns``; if it raises, the entry is MISSING with the reason.
+    column_source: Optional[Callable[[], Sequence[str]]] = None
+    #: Compare the column names of the file after ``braunschweig.popsim.prepared_cells.clean_col_name`` (parquet and CSV).
+    clean_names: bool = False
+    #: Columns a stage reads by their exact name in the file, compared without the cleaning of ``clean_names``.
+    raw_columns: List[str] = field(default_factory=list)
+    #: Suffixes of columns the file must hold, one column per suffix (a CSV or parquet entry): for a file whose id
+    #: column is named differently per delivery (``*_verb_zell_id``).
+    required_column_suffixes: List[str] = field(default_factory=list)
+    #: Members a zip file must hold, resolved lazily like ``column_source``. A present file that is no zip, or lacks
+    #: one of them, is MISSING.
+    zip_members: Optional[Callable[[], Sequence[str]]] = None
+    #: A directory entry (``glob=True``) is OK only if it holds a non-empty file with one of these name endings.
+    file_suffixes: List[str] = field(default_factory=list)
 
 
 #: The request route of the three parking files that rest on sources not cleared for redistribution (data records
@@ -60,6 +84,316 @@ RESTRICTED_PARKING_SOURCE = (
     "an issue in TUBS-IVS/eqasim-bs. Verify a received copy against the SHA-256 in the record (storage.notes); "
     "nothing to download."
 )
+
+
+# --------------------------------------------------------------------------- #
+# Column sources of the census cell files (H1a, H1b) and the Kreis control tables (H2a-c)
+#
+# Lazy imports of the consuming modules (the --check-urls mode needs none of them); a failing import makes the
+# entry MISSING with the reason. Which columns production reads depends on popsim switches, kept in
+# production_popsim_flags(); tests/test_verify_braunschweig_inputs.py compares them with the composed config.
+# A column that is computed at run time (EMPLOYED_*_agg, OWN_*_agg, HH_MINOR_*_agg, the derived building_type_*)
+# is never required. Readers of the files that only diagnose (analysis.popsim_validation, control_fit_smoke,
+# population_validation) are not covered: the analysis suite records a failed sub-analysis and goes on.
+# --------------------------------------------------------------------------- #
+
+#: Columns ``braunschweig.synthesis.locations.home_residuals.read_grid`` reads by their exact name in the file: a file
+#: with already cleaned names would serve the popsim stage and fail there. The function names them inside its body, so
+#: they cannot be imported; a test records its request and compares.
+HOME_RESIDUAL_GRID_COLUMNS = (
+    "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter",
+    "GITTER_ID_100m",
+    "RegionalSchl\u00fcssel_ARS",
+    "POP_TOTAL_100m_adj",
+    "Insgesamt_Haushalte_Groesse_des_privaten_Haushalts_100m-Gitter_adj",
+)
+
+#: Key column of the Kreis control tables (``mid.kreis_controls.merge_kreis_control_tables``, parameter ``key``).
+KREIS_KEY_COLUMN = "ARS_kreis"
+
+#: The 100 m cell id: the loaders take the first column of the file (``mid.control_cells.load_control_cells``,
+#: ``home_cell.load_home_signal_cells``), ``home_residuals.read_grid`` and the validation read it by this name.
+CELL_ID_COLUMN = "GITTER_ID_100m"
+
+#: Topic prefix of the census columns in each Kreis table (cleancensus naming; control_spec tier 3 and the
+#: employment level of the grid use ERWERBSTAT_, SCHULABS_ and BERUFABS_ columns of exactly one table each).
+_KREIS_TABLE_PREFIX = {
+    "kreis_erwerbsstatus": "ERWERBSTAT_",
+    "kreis_schulabschluss": "SCHULABS_",
+    "kreis_berufl_abschluss": "BERUFABS_",
+}
+
+
+def production_popsim_flags() -> dict:
+    """The popsim settings of the production run that choose which census columns are read.
+
+    Production is ``configs/base_bs.yml`` composed with ``configs/overlays/test_100pct.yml``. A toggle of a KREIS
+    attribute control that is not listed here is unset in that config and takes its code default
+    (``config_keys._KREIS_CONTROL_DEFAULT``), as in the stage. The donor source is the stage default ``"mid"``.
+    """
+    add_repo_root_to_path()
+    from braunschweig.popsim.stage import config_keys as ck
+
+    return {
+        ck.KEY_CONTROLS_SOURCE: "catalog",
+        ck.KEY_CONTROL_TIERS: "tier0,tier1,tier2,tier3",
+        ck.KEY_EMPLOYMENT_GRID: "on",
+        ck.KEY_OWNERSHIP_GRID: "on",
+        ck.KEY_FINE_TEEN_AGE_BANDS: "on",
+        ck.KEY_FAMILY_CONTROLS: "minor_child_1km",
+        ck.KEY_KREIS_BATCH_APPORTIONMENT: "universe",
+        ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: True,
+        ck.KEY_SCHOOL_AGE: True,
+        ck.KEY_PLACEMENT_INCOME: True,
+        ck.KEY_INCOME_TILT: True,
+        ck.KEY_PT_TICKET_KREIS_CONTROL: "on",
+        ck.KEY_PT_TICKET_NEVER_GROUP: "on",
+        ck.KEY_WORK_BY_EMPLOYMENT_CONTROL: "on",
+        ck.KEY_WORK_PARTICIPATION_CONTROL: "off",
+        ck.KEY_OWN_WORK_BY_STATUS_CONTROL: "on",
+        ck.KEY_WORK_TIME_CLASS_CONTROL: "on",
+        ck.KEY_EDUCATION_BY_AGE_CONTROL: "on",
+        ck.KEY_EDUCATION_PARTICIPATION_CONTROL: "off",
+        ck.KEY_STUDENT_EDUCATION_CONTROL: "on",
+        ck.KEY_STUDENT_WORK_LEG_CONTROL: "on",
+        ck.KEY_STUDENT_SEASON_TICKET_CONTROL: "on",
+        ck.KEY_STUDENT_EDUCATION_ROLE_SPLIT: True,
+        ck.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT: True,
+        ck.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES: True,
+    }
+
+
+class _PopsimFlags:
+    """``context.config(key)`` of the stage helpers, answered from ``flags``, else by the toggle's code default.
+
+    An unknown key raises, so a setting the helpers start to read shows as a MISSING entry, never as a guess.
+    """
+
+    def __init__(self, flags: dict):
+        from braunschweig.popsim.stage import config_keys as ck
+
+        self._values = {ck._KREIS_CONTROL_TOGGLE_KEY[name]: default
+                        for name, default in ck._KREIS_CONTROL_DEFAULT.items()}
+        self._values.update(flags)
+
+    def config(self, key):
+        if key not in self._values:
+            raise KeyError(f"popsim setting {key!r} is not among production_popsim_flags() of the preflight")
+        return self._values[key]
+
+
+def census_cell_columns(flags: Optional[dict] = None) -> List[str]:
+    """Cleaned names of the columns production reads from the prepared 100 m cell file (H1a).
+
+    The union of what ``popsim.stage._resolve_cell_load_columns`` requests with the production arguments and what
+    the other readers take from the file: ``mid.control_cells._EXTRA_CELL_COLUMNS``, the home matching signals,
+    the residual-correction grid, the cell id. The income-tilt columns count only while the tilt is effective
+    (placement_income overrides it). ``flags`` replaces ``production_popsim_flags()`` (tests).
+    """
+    add_repo_root_to_path()
+    from braunschweig.popsim import control_spec, employment_grid, ownership_grid, school_age
+    from braunschweig.popsim.mid import control_cells
+    from braunschweig.popsim.stage import _tenure_control_active, controls_builder, tilt_columns
+    from braunschweig.popsim.stage import config_keys as ck
+    from braunschweig.popsim.stage.source_resolution import active_kreis_entries
+    from braunschweig.synthesis.locations import cell_building_signals
+
+    flags = production_popsim_flags() if flags is None else flags
+    source = "mid"
+    controls_source = flags[ck.KEY_CONTROLS_SOURCE]
+    tiers = tuple(tier.strip() for tier in flags[ck.KEY_CONTROL_TIERS].split(",") if tier.strip())
+    active = active_kreis_entries(_PopsimFlags(flags), source)
+
+    columns = list(controls_builder.build_source_columns(
+        controls_source=controls_source, seed=source, tiers=tiers,
+        fine_teen_age_bands=flags[ck.KEY_FINE_TEEN_AGE_BANDS] == "on", family_controls=flags[ck.KEY_FAMILY_CONTROLS]))
+    if flags[ck.KEY_EMPLOYMENT_GRID] == "on":
+        # the grid sums single-year ages from MIN_EMPLOYMENT_AGE up; the loader skips an absent year without a word
+        columns += [f"{sex}_AGE_{year}" for sex in "MF"
+                    for year in range(employment_grid.MIN_EMPLOYMENT_AGE, controls_builder.SINGLE_YEAR_MAX_AGE + 1)]
+    if flags[ck.KEY_OWNERSHIP_GRID] == "on":
+        columns += ownership_grid.DWELLING_INPUT_COLUMNS
+    columns += controls_builder.universe_age_census_columns(active)
+    if flags[ck.KEY_KREIS_BATCH_APPORTIONMENT] == "universe":
+        tier3 = [c for c in control_spec.tier3_controls() if c.expression_for(source) is not None]
+        names = list(controls_builder._kreis_controls_map(tier3))
+        if flags[ck.KEY_SCHOOL_AGE]:
+            names += list(controls_builder._kreis_controls_map(school_age.controls()))
+        years = sorted({
+            year for lower, upper in controls_builder.apportion_universes(active, names)
+            for year in range(int(lower), (controls_builder.SINGLE_YEAR_MAX_AGE if upper is None else int(upper)) + 1)})
+        columns += [f"{sex}_AGE_{year}" for sex in "MF" for year in years]
+    if flags[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS] and _tenure_control_active(controls_source, source, tiers):
+        columns.append(control_spec.OWNER_QUOTE_DWELLING_COLUMN)
+    if flags[ck.KEY_INCOME_TILT] and not flags[ck.KEY_PLACEMENT_INCOME]:
+        columns += [tilt_columns._TILT_RENT_COL, tilt_columns._TILT_QUOTE_COL, tilt_columns._TILT_HH_COL]
+    columns += [*control_cells._EXTRA_CELL_COLUMNS, *cell_building_signals.HOME_SIGNAL_COLUMNS, CELL_ID_COLUMN]
+    return list(dict.fromkeys(columns))
+
+
+def minor_child_square_columns() -> List[str]:
+    """Cleaned names of the columns of the 1 km square file that ``stage._add_minor_child_targets`` reads (H1b)."""
+    add_repo_root_to_path()
+    from braunschweig.popsim import minor_child_targets
+    from braunschweig.popsim.stage import config_keys as ck
+
+    if production_popsim_flags()[ck.KEY_FAMILY_CONTROLS] != "minor_child_1km":
+        return []
+    return list(minor_child_targets.SQUARE_COLUMNS)
+
+
+def kreis_table_columns(table: str) -> List[str]:
+    """Columns production reads from one cleancensus Kreis table (H2a-c): the Kreis key and its topic's sources.
+
+    The sources are the census columns of the tier-3 controls (``control_spec.tier3_controls``), plus, for the
+    employment table while the employment grid is on, the per-sex employed level the grid is rescaled to.
+    A source of a topic prefix that no table owns raises: the assignment would otherwise drop it silently.
+    """
+    add_repo_root_to_path()
+    from braunschweig.popsim import control_spec, employment_grid
+    from braunschweig.popsim.mid import kreis_controls
+    from braunschweig.popsim.stage import config_keys as ck
+
+    stems = [name[: -len(".parquet")] for name in kreis_controls._KREIS_CONTROL_FILES]
+    if sorted(stems) != sorted(_KREIS_TABLE_PREFIX):
+        raise ValueError(f"the Kreis control files are {stems}, the preflight knows {sorted(_KREIS_TABLE_PREFIX)}")
+    flags = production_popsim_flags()
+    tiers = flags[ck.KEY_CONTROL_TIERS].split(",")
+    sources = [column for control in (control_spec.tier3_controls() if "tier3" in tiers else [])
+               if control.expression_for("mid") is not None for column in control.census_source]
+    unowned = [c for c in sources if not c.startswith(tuple(_KREIS_TABLE_PREFIX.values()))]
+    if unowned:
+        raise ValueError(f"tier-3 census column(s) {unowned} belong to no known Kreis table")
+    columns = [KREIS_KEY_COLUMN, *(c for c in sources if c.startswith(_KREIS_TABLE_PREFIX[table]))]
+    if table == "kreis_erwerbsstatus" and flags[ck.KEY_EMPLOYMENT_GRID] == "on":
+        columns += [level_column for _sex, level_column in employment_grid._SEX]
+    return list(dict.fromkeys(columns))
+
+
+# --------------------------------------------------------------------------- #
+# Column sources of the raw MiD 2023 delivery (H3a-c)
+#
+# The constants of the readers are imported; a column a reader names only inside a function is listed here with the
+# reader. A test records and compares the request of home_targets.read_answers only: whoever adds a raw MiD column to
+# another reader adds it here too. A column is
+# required only while the production switch that makes a stage read it is on (production_mid_flags()); a column that
+# the loader renames or derives after reading is not a raw column and never required. Columns that the readers load
+# only "when present" (M_HOFF in the donor stage) are not required, except where a stage reads them by name
+# (home_targets.read_answers). bildung1 and bildung2 follow the tier-3 control flag (control_tiers).
+# --------------------------------------------------------------------------- #
+
+def production_mid_flags() -> dict:
+    """The switches of the production run (``configs/base_bs.yml`` composed with ``configs/overlays/test_100pct.yml``)
+    that choose which raw MiD columns are read. A key that is unset in that config takes its code default, listed in
+    ``mid_flags_at_code_default()``; tests compare both with the composed config."""
+    add_repo_root_to_path()
+    from braunschweig.popsim.stage import config_keys as ck
+
+    return {
+        ck.KEY_DIARY_PLAN_MATCH: True,
+        ck.KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES: True,
+        ck.KEY_MID_PASSENGER_AVAILABILITY: True,
+        ck.KEY_HOUSEHOLD_DRIVER_PREFERENCE: False,
+        ck.KEY_KEEP_OVERNIGHT_OPEN_ENDS: True,
+        ck.KEY_SECONDARY_MID_WEEKDAY_LEGS_ONLY: True,
+        ck.KEY_SECONDARY_DISTANCE_REGION_FACTORS: True,
+        "secondary_shop_daily_split": True,
+        "commute_day_state_enabled": True,
+        "commute_day_home_habits_enabled": True,
+        "commute_day_prefer_day_profile": True,
+        "braunschweig.regular_locations.enabled": True,
+        "braunschweig.regular_locations.fixed_workplace_source": "mid",
+        "cordon_enabled": True,
+        **{key: True for key in ck.MID_LEG_REPAIR_SWITCHES},
+        # unset in the config: the code default
+        **mid_flags_at_code_default(),
+    }
+
+
+def mid_flags_at_code_default() -> dict:
+    """The switches of ``production_mid_flags`` that the production config leaves unset, with their code default."""
+    add_repo_root_to_path()
+    from braunschweig.popsim.stage import config_keys as ck
+
+    return {ck.KEY_DONOR_MATCH_EDUCATION_ROLE: ck.DEFAULT_DONOR_MATCH_EDUCATION_ROLE}
+
+
+def mid_household_columns() -> List[str]:
+    """Columns of ``MiD2023_Haushalte.csv`` (H3a)."""
+    add_repo_root_to_path()
+    from braunschweig.popsim.mid import donor
+
+    flags = production_mid_flags()
+    columns = list(donor.MID_HOUSEHOLD_ATTR_COLS)
+    if flags["cordon_enabled"]:
+        # data.hts.mid_donor (in-commuter donor of the cordon stages): household income inputs and the member ages
+        from braunschweig.data.hts import mid_donor
+        columns += mid_donor.DONOR_HOUSEHOLD_INCOME_COLUMNS
+    return list(dict.fromkeys(columns))
+
+
+def mid_person_columns() -> List[str]:
+    """Columns of ``MiD2023_Personen.csv`` (H3b)."""
+    add_repo_root_to_path()
+    from braunschweig.popsim.mid import donor
+    from braunschweig.popsim.stage import config_keys as ck
+    from braunschweig.synthesis.commute_day import home_office_donors_stage as donors_stage
+    from braunschweig.synthesis.regular_locations import fixed_workplace
+
+    flags = production_mid_flags()
+    columns = list(donor.MID_PERSON_ATTR_COLS)
+    tiers = production_popsim_flags()[ck.KEY_CONTROL_TIERS].split(",")
+    if "tier3" in tiers:
+        columns += ["bildung1", "bildung2"]  # control_spec._TIER3_ENTRIES evaluate them on the seed persons
+    if flags[ck.KEY_MID_PASSENGER_AVAILABILITY]:
+        columns.append("P_VAUTO")  # donor.load_mid_attributes raises without it
+    if flags[ck.KEY_HOUSEHOLD_DRIVER_PREFERENCE]:
+        columns += ["P_NUTZ_AUTO", "P_FS_PKW"]
+    if flags[ck.KEY_DIARY_PLAN_MATCH]:
+        columns.append("mobil")  # completed_donor: required whenever the diary plan match runs
+        if flags[ck.KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES]:
+            columns.append("feiertag")
+    if flags[ck.KEY_KEEP_OVERNIGHT_OPEN_ENDS]:
+        columns.append("P_STREISE")  # overnight_open_end.load_overnight_answers
+    if flags["commute_day_state_enabled"]:
+        active = {"exclude_no_diary": flags[ck.KEY_DIARY_PLAN_MATCH],
+                  "exclude_holidays": flags[ck.KEY_DIARY_PLAN_MATCH] and flags[ck.KEY_EXCLUDE_HOLIDAY_PLAN_SOURCES]}
+        columns += donors_stage.PERSON_REQUIRED_COLUMNS
+        columns += [c for name, needed in donors_stage.DONOR_FILTER_REQUIRED_COLUMNS if active.get(name) for c in needed]
+        # synthesis.commute_day.home_targets.read_answers names its columns inside the function
+        columns += ["P_ARB_ENTF", "arbwo", "M_HOFF", "P_STARB1", "starb2"]
+        if flags["commute_day_home_habits_enabled"]:
+            columns.append("hoff1_diff")
+        if flags["commute_day_prefer_day_profile"]:
+            columns += ["ST_WOTAG", "P_BKAT"]
+    if flags["braunschweig.regular_locations.enabled"] and \
+            flags["braunschweig.regular_locations.fixed_workplace_source"] == "mid":
+        columns += fixed_workplace.MID_PERSON_COLUMNS
+    return list(dict.fromkeys(columns))
+
+
+def mid_wege_columns() -> List[str]:
+    """Columns of ``MiD2023_Wege.csv`` (H3c)."""
+    add_repo_root_to_path()
+    from braunschweig.popsim import distance_distributions
+    from braunschweig.popsim.mid import donor
+    from braunschweig.popsim.stage import config_keys as ck
+
+    flags = production_mid_flags()
+    columns = list(donor.MID_WEGE_REQUIRED_COLS) + list(distance_distributions.REQUIRED_COLUMNS)
+    if any(flags[key] for key in ck.MID_LEG_REPAIR_SWITCHES):
+        columns += ["MODE", "W_SO2"]  # mid.leg_repairs._require and the repairs' own reads
+    if flags[ck.KEY_DONOR_MATCH_EDUCATION_ROLE]:
+        columns += ["P_TAET", "pkw_fmf"]  # popsim.trips: diary compatibility (education role, private-car driver)
+    if flags["commute_day_state_enabled"]:
+        columns.append("wegkm")  # home_office_donors_stage.WEGE_COLUMNS
+    if flags[ck.KEY_SECONDARY_MID_WEEKDAY_LEGS_ONLY]:
+        columns.append("kernwo")  # popsim.trips._weekday_and_rbw_masks
+    if flags[ck.KEY_SECONDARY_DISTANCE_REGION_FACTORS]:
+        columns.append(distance_distributions.REGION_TYPE_COLUMN)
+    if flags["secondary_shop_daily_split"]:
+        columns.append("W_ZWD")  # secondary_chainsolvers.deciders indexes it for the shop subtype estimate
+    return list(dict.fromkeys(columns))
 
 
 INPUTS: List[Input] = [
@@ -130,16 +464,16 @@ INPUTS: List[Input] = [
         notes="Employees by Wirtschaftsabteilung x Gemeinde. Read via braunschweig.employment_gemband_path.",
     ),
     Input(
-        name="B5a BA Pendleratlas - Einpendler ZGB (CSV)",
+        name="B5a BA Pendleratlas - Einpendler, all German Kreise (CSV)",
         rel_path="braunschweig/statistik_pendler_2026042493412.csv",
         source="https://statistik.arbeitsagentur.de/SiteGlobals/Forms/Suche/Einzelheftsuche_Formular.html?topic_f=beschaeftigung-sozbe-krpend",
-        notes="Read via braunschweig.pendler_ein_path. Filename contains export timestamp - rename in config if re-exported.",
+        notes="Request for ALL German Kreise (ADR-0287). Read via braunschweig.pendler_ein_path. Filename contains export timestamp - rename in config if re-exported.",
     ),
     Input(
-        name="B5b BA Pendleratlas - Auspendler ZGB (CSV)",
+        name="B5b BA Pendleratlas - Auspendler, all German Kreise (CSV)",
         rel_path="braunschweig/statistik_pendler_2026042493430.csv",
         source="https://statistik.arbeitsagentur.de/SiteGlobals/Forms/Suche/Einzelheftsuche_Formular.html?topic_f=beschaeftigung-sozbe-krpend",
-        notes="Read via braunschweig.pendler_aus_path.",
+        notes="Request for ALL German Kreise (ADR-0287). Read via braunschweig.pendler_aus_path.",
     ),
     # B6 removed: braunschweig.work_flow_path is dead config on the BS DAG
     # (the upstream eqasim census-employees stage is replaced by braunschweig.data.census.employees).
@@ -313,7 +647,6 @@ INPUTS: List[Input] = [
         source="Run python scripts/build_mid_power.py --mid-path <MiD B1 CSV directory> locally.",
         notes="Required for the production household fleet when power conditioning and HSN/TSN are enabled.",
         generated=True,
-        optional=True,
     ),
 
     Input(
@@ -362,7 +695,6 @@ INPUTS: List[Input] = [
         source="Run python scripts/build_fleet_variant_power.py --mid-path PATH --fz6 XLSX --sv42 PDF.",
         notes="Replaces B25 when fleet_model_age_matching_enabled is on. "
               "Rebuild older files to include the drive and age margins.",
-        optional=True,
     ),
 
     Input(
@@ -378,7 +710,6 @@ INPUTS: List[Input] = [
         rel_path="braunschweig/kba/derived/adac_catalogue.json",
         source="Run python scripts/build_adac_catalogue.py using the public source list.",
         notes="Required when fleet_adac_catalogue_enabled and age-aware model matching are active.",
-        optional=True,
     ),
 
     Input(
@@ -386,7 +717,6 @@ INPUTS: List[Input] = [
         rel_path="braunschweig/kba/derived/fleet_emissions.json",
         source="Run python scripts/build_fleet_emissions.py with the reviewed KBA SV 2.2.1 and SV 1 PDFs.",
         notes="Required when fleet_kba_emissions_enabled and age-aware model matching are active.",
-        optional=True,
     ),
 
     Input(
@@ -398,6 +728,32 @@ INPUTS: List[Input] = [
               "while braunschweig.incommuters.home_by_workplace_distance_enabled is on; the stage raises if it is "
               "missing or was built for another ring width.",
     ),
+    Input(
+        name="B31 SrV 2023 share of commuters working outside the study region (committed)",
+        rel_path="braunschweig/srv/srv2023_outbound_commute_share_by_kreis.csv",
+        source=(
+            "Committed with the repository (docs/registry/data/srv2023_outbound_commute_share.yml); "
+            "regenerate with python scripts/extract_srv_outbound_commute_share.py from the local SrV raw files."
+        ),
+        notes=(
+            "Measured survey aggregate for the comparison with the register and the model (issues #357, #245); "
+            "read by no pipeline stage."
+        ),
+        optional=True,
+    ),
+    Input(
+        name="B32 SrV 2023 school distances by RegioStaR-7 municipality type (committed)",
+        rel_path="braunschweig/srv/srv2023_education_distance_by_municipality_type.csv",
+        source=(
+            "Committed with the repository (docs/registry/data/srv2023_education_distance_by_municipality_type.yml); "
+            "regenerate with python scripts/extract_srv_education_distance_by_municipality_type.py from the local "
+            "SrV raw files."
+        ),
+        notes=(
+            "Measured survey aggregate with the support of each cell (issue #279); read by no pipeline stage."
+        ),
+        optional=True,
+    ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
@@ -405,7 +761,9 @@ INPUTS: List[Input] = [
         generated=True,
         rel_path="braunschweig/preprocessed/alkis_buildings.parquet",
         source="Run python scripts/preprocess_alkis_landuse.py (raw input: braunschweig/buildings/gebaeude-ni.zip from https://opengeodata.lgln.niedersachsen.de)",
-        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/alkis.py.",
+        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/alkis.py. OI is the key of the LoD2 height join; "
+              "builds before OI was kept lack it and must be rebuilt.",
+        required_columns=["AGS", "GFK", "OI", "geometry", "area_m2", "activity"],
     ),
     Input(
         name="C2  ATKIS landuse preprocessed parquet",
@@ -420,6 +778,15 @@ INPUTS: List[Input] = [
         rel_path="braunschweig/preprocessed/osm_pois.parquet",
         source="Run python scripts/preprocess_osm_pois.py (raw input: osm/niedersachsen-latest.osm.pbf from https://download.geofabrik.de)",
         notes="ODbL 1.0 (OSM contributors). Read by braunschweig/data/osm.py.",
+    ),
+    Input(
+        name="C4  LoD2 building heights preprocessed parquet",
+        generated=True,
+        rel_path="braunschweig/preprocessed/lod2_heights.parquet",
+        source="Run python scripts/preprocess_lod2_heights.py (downloads the LoD2 tiles from https://opengeodata.lgln.niedersachsen.de)",
+        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/buildings.py, which only warns without it: every "
+              "building then has no height for the building typing and the home placement. Needs the OI column in C1.",
+        required_columns=["OI", "height_m"],
     ),
 
     # --- F: Derived TUBS-IVS deliveries -------------------------------------
@@ -494,11 +861,13 @@ INPUTS: List[Input] = [
     ),
     Input(
         name="D2  GTFS feed (Delfi or ZGB)",
-        rel_path="gtfs",
+        rel_path="gtfs_cordon",
         source="https://www.opendata-oepnv.de/ht/de/organisation/delfi/startseite or https://www.zgb.de",
-        notes="ZIP placed under eqasim-data/data/gtfs/. Pre-filter to ZGB bbox before use.",
+        notes="Config key gtfs_path (gtfs_cordon in configs/base_bs.yml). data.gtfs.cleaned.get_input_files reads every "
+              ".zip of the folder.",
         matsim_only=True,
         glob=True,
+        file_suffixes=[".zip"],
     ),
     Input(
         name="D4  VRB tariff zone polygons (Regionalverband Grossraum Braunschweig ArcGIS REST)",
@@ -756,7 +1125,198 @@ INPUTS: List[Input] = [
         ),
         matsim_only=True,
     ),
+    # --- H: prepared census cell files and Kreis control tables (cleancensus), issue #686 --------------------
+    # One entry per physical file. The columns are the ones production reads (column sources above); the files
+    # are replaced from time to time, so a launch must refuse a missing, empty or incomplete one.
+    Input(
+        name="H1a Zensus 2022 prepared 100 m cell file (cleancensus)",
+        rel_path="braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet",
+        source="Generated by the cleancensus repository (https://github.com/TUBS-IVS/cleancensus); see the data "
+               "record zensus2022_grid_cells. Copy the file unchanged to this path.",
+        notes="Config key braunschweig.population.popsim.cells_100m_path. Read by braunschweig.popsim.stage "
+              "(control cells), the home matching and the residual correction (home_cell, dwelling_slots, "
+              "home_residuals); columns: census_cell_columns() in this script.",
+        generated=True,
+        clean_names=True,
+        raw_columns=list(HOME_RESIDUAL_GRID_COLUMNS),
+        column_source=census_cell_columns,
+    ),
+    Input(
+        name="H1b Zensus 2022 binned 1 km square file (cleancensus)",
+        rel_path="braunschweig/popsim/cells/zensus2022_grid_1km_de_binned.parquet",
+        source="Generated by the cleancensus repository (https://github.com/TUBS-IVS/cleancensus); see the data "
+               "record zensus2022_grid_cells. Copy the file unchanged to this path.",
+        notes="Config key braunschweig.population.popsim.cells_1km_path. Read by braunschweig.popsim.stage "
+              "(_add_minor_child_targets) while family_controls is minor_child_1km; columns: "
+              "minor_child_targets.SQUARE_COLUMNS.",
+        generated=True,
+        clean_names=True,
+        column_source=minor_child_square_columns,
+    ),
+    *[
+        Input(
+            name=f"H2{letter} cleancensus Kreis control table {table}",
+            rel_path=f"braunschweig/popsim/kreis_controls/{table}.parquet",
+            source="Generated by the cleancensus repository (https://github.com/TUBS-IVS/cleancensus); see the data "
+                   "record cleancensus_kreis_controls. Copy the file unchanged to this path.",
+            notes="Config key braunschweig.population.popsim.kreis_controls_dir. Read by "
+                  "braunschweig.popsim.mid.kreis_controls.load_kreis_control_table (tier-3 controls)"
+                  + (" and by the employment grid (per-sex employed level)." if table == "kreis_erwerbsstatus" else "."),
+            generated=True,
+            column_source=lambda table=table: kreis_table_columns(table),
+        )
+        for letter, table in (("a", "kreis_erwerbsstatus"), ("b", "kreis_schulabschluss"),
+                              ("c", "kreis_berufl_abschluss"))
+    ],
+    # --- H3-H12: the remaining production datasets, issue #686 ----------------------------------------------
+    *[
+        Input(
+            name=f"H3{letter} MiD 2023 B1 raw delivery {table} (restricted)",
+            rel_path=f"braunschweig/popsim/mid2023_raw/MiD2023_{table}.csv",
+            source="Restricted scientific-use delivery of MiD 2023 (data record mid2023_b1); not redistributed. "
+                   "Obtain it under the usage agreement and copy the file unchanged to this path.",
+            notes="Config keys braunschweig.population.popsim.mid_dir and mid_raw_path. Columns: "
+                  f"{columns.__name__}() in this script (the constants of popsim.mid.donor plus the columns of "
+                  "the production switches).",
+            restricted=True,
+            column_source=columns,
+        )
+        for letter, table, columns in (("a", "Haushalte", mid_household_columns), ("b", "Personen", mid_person_columns),
+                                       ("c", "Wege", mid_wege_columns))
+    ],
+    Input(
+        name="H4a VerBindungen Verkehrszellen shapefile zip",
+        rel_path="verbindungen/Shapefiles_VerBindungen_Zellen.zip",
+        source="https://mobilithek.info (fetch with python scripts/download_verbindungen.py)",
+        notes="Read by braunschweig.data.verbindungen.zones (config key braunschweig.verbindungen_path); the zip "
+              "must hold the layer file that zones.LAYER names.",
+        zip_members=lambda: _verbindungen_zip_members(),
+    ),
+    Input(
+        name="H4b VerBindungen commuter relations between Verkehrszellen",
+        rel_path="verbindungen/QZM-Berufspendler-VerBindungen-Verkehrszellen.csv",
+        source="https://mobilithek.info (fetch with python scripts/download_verbindungen.py)",
+        notes="Read by braunschweig.data.verbindungen.work_od.read_qzm_csv.",
+        required_columns=["wo_zell_id", "ao_zell_id", "gesamtpendler"],
+    ),
+    *[
+        Input(
+            name=f"H4{letter} VerBindungen workers {what} per Verkehrszelle",
+            rel_path=f"verbindungen/SvBaGeB_Statisch_{code}_Verkehrszellen.csv",
+            source="https://mobilithek.info (fetch with python scripts/download_verbindungen.py)",
+            notes="Read by braunschweig.data.verbindungen.margins.read_statisch_csv; the id column is the one "
+                  "column ending in _verb_zell_id (its prefix differs per file).",
+            required_columns=["SvB_aGeB"],
+            required_column_suffixes=["_verb_zell_id"],
+        )
+        for letter, what, code in (("c", "at home", "WO"), ("d", "at the workplace", "AO"))
+    ],
+    # Columns of the extract: the reader build_facilities_frame names them inside the function.
+    Input(
+        name="H5  NDS schools of the ZGB (generated)",
+        rel_path="braunschweig/schools/nds_schools_zgb.csv",
+        source="Run python scripts/extract_nds_schools.py; it writes this file.",
+        notes="Config key nds_schools_path. Read by braunschweig.data.schools.facilities (build_facilities_frame).",
+        generated=True,
+        required_columns=["school_id", "level", "capacity", "ags8", "x", "y"],
+    ),
+    # Columns of the extract: kita_facilities reads lsn_code and plaetze, and _check_supplements raises without
+    # einrichtungen (the committed supplement table always has rows).
+    Input(
+        name="H6  NDS kindergartens of the ZGB (generated)",
+        rel_path="braunschweig/schools/nds_kitas_zgb.csv",
+        source="Run python scripts/extract_nds_kitas.py; it writes this file.",
+        notes="Config key nds_kitas_path. Read by braunschweig.data.schools.kita_facilities.",
+        generated=True,
+        required_columns=["lsn_code", "plaetze", "einrichtungen"],
+    ),
+    Input(
+        name="H7  KBA HSN/TSN lookup (generated)",
+        rel_path="braunschweig/kba/hsn_tsn_lookup.csv",
+        source="Run python scripts/scrape_hsn_tsn.py; it writes this file.",
+        notes="Read by braunschweig.data.kba.hsn_tsn; columns: hsn_tsn.REQUIRED_COLUMNS.",
+        generated=True,
+        column_source=lambda: _hsn_tsn_columns(),
+    ),
+    Input(
+        name="H8a OSM road ring of the cordon region, config osm_network_path (generated)",
+        rel_path="osm/germany-latest.zgb_ring.osm.pbf",
+        source="Run python scripts/clip_osm_to_cordon_ring.py; it writes this file (and the one of H8b).",
+        notes="Config key osm_network_path. ODbL 1.0 (OpenStreetMap contributors).",
+        generated=True,
+        matsim_only=True,
+    ),
+    Input(
+        name="H8b OSM road ring in the cordon folder, config osm_path (generated)",
+        rel_path="osm/cordon",
+        source="Run python scripts/clip_osm_to_cordon_ring.py --out osm/cordon/germany-latest.zgb_ring.osm.pbf.",
+        notes="Config key osm_path. data.osm.cleaned.get_input_files reads every *.osm.pbf and *.osm.xml of the "
+              "folder, so one non-empty file of that kind suffices. ODbL 1.0 (OpenStreetMap contributors).",
+        generated=True,
+        matsim_only=True,
+        glob=True,
+        file_suffixes=[".osm.pbf", ".osm.xml"],
+    ),
+    *[
+        Input(
+            name=f"H9{letter} german-wide-freight v3 {what}",
+            rel_path=f"braunschweig/freight/german-wide-freight-v3/{file}",
+            source="https://svn.vsp.tu-berlin.de/repos/public-svn/matsim/scenarios/countries/de/german-wide-freight/v3/ "
+                   "(fetch with python scripts/download_german_wide_freight.py)",
+            notes=f"Config key {key}; read by braunschweig.data.freight.german_wide. Several hundred MB.",
+            matsim_only=True,
+        )
+        for letter, what, file, key in (
+            ("a", "plans", "german_freight.100pct.plans.xml.gz", "freight_plans_path"),
+            ("b", "network", "germany-europe-network.xml.gz", "freight_network_path"))
+    ],
+    Input(
+        name="H10 Buildings with households of the ZGB (optional)",
+        rel_path="braunschweig/popsim/buildings/buildings_with_households_zgb.parquet",
+        source="Preprocessing step 5 of the separate popsimprep repository; see the data record "
+               "buildings_with_households.",
+        notes="No stage reads this file.",
+        optional=True,
+    ),
+    Input(
+        name="H11 NDS universities and colleges (optional)",
+        rel_path="braunschweig/schools/nds_hochschulen.csv",
+        source="Run python scripts/seed_nds_hochschulen.py; it writes this file.",
+        notes="Read only with braunschweig.students.flows_enabled false (the production config sets it true).",
+        optional=True,
+    ),
+    # Committed tables, read by braunschweig.data.mikrozensus.reference; columns as that module names them.
+    *[
+        Input(
+            name=f"H12{letter} Mikrozensus/MiD commuter reference {file}",
+            rel_path=f"braunschweig/mikrozensus/{file}",
+            source="Committed with the repository (docs/registry/data/mikrozensus_pendler_modes.yml); "
+                   "nothing to download.",
+            notes="Read by braunschweig.data.mikrozensus.reference for the in-commuter mode reference.",
+            required_columns=columns,
+        )
+        for letter, file, columns in (
+            ("a", "mid2023_commute_mode_by_distance_de.csv", ["distance_band", "mode", "probability"]),
+            ("b", "mid2023_commute_distance_de.csv", ["distance_band", "share"]),
+            ("c", "mid_mode_margin_by_bundesland.csv", ["bundesland", "mode", "share"]),
+            ("d", "mid_distance_margin_by_bundesland.csv", ["bundesland", "coarse_band", "share"]))
+    ],
 ]
+
+
+def _verbindungen_zip_members() -> List[str]:
+    """The layer ``data.verbindungen.zones`` reads from the zip: geometry, index, attributes and the checked CRS."""
+    add_repo_root_to_path()
+    from braunschweig.data.verbindungen import zones
+
+    return [f"{zones.LAYER}.{suffix}" for suffix in ("shp", "shx", "dbf", "prj")]
+
+
+def _hsn_tsn_columns() -> List[str]:
+    add_repo_root_to_path()
+    from braunschweig.data.kba import hsn_tsn
+
+    return list(hsn_tsn.REQUIRED_COLUMNS)
 
 
 def _check_glob(inp: Input, full: str) -> dict:
@@ -766,17 +1326,126 @@ def _check_glob(inp: Input, full: str) -> dict:
         missing = [f for f in inp.required_files if not os.path.isfile(os.path.join(full, f))]
         if missing:
             return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": "missing: " + ", ".join(missing)}
+        empty = [f for f in inp.required_files if os.path.getsize(os.path.join(full, f)) == 0]
+        if empty:
+            return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": "file empty: " + ", ".join(empty)}
         size_mb = sum(os.path.getsize(os.path.join(full, f)) for f in inp.required_files) / 1e6
         return {"input": inp, "status": "OK", "size_mb": size_mb, "detail": f"{len(inp.required_files)} file(s)"}
     entries = [f for f in os.listdir(full) if not f.startswith(".")]
     if not entries:
         return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": "directory empty"}
+    if inp.file_suffixes:
+        usable = [f for f in entries if f.endswith(tuple(inp.file_suffixes))
+                  and os.path.isfile(os.path.join(full, f)) and os.path.getsize(os.path.join(full, f)) > 0]
+        if not usable:
+            return {"input": inp, "status": "MISSING", "size_mb": 0.0,
+                    "detail": "no non-empty file ending in " + " or ".join(inp.file_suffixes)}
+        size_mb = sum(os.path.getsize(os.path.join(full, f)) for f in usable) / 1e6
+        return {"input": inp, "status": "OK", "size_mb": size_mb, "detail": f"{len(usable)} file(s)"}
     size_mb = sum(
         os.path.getsize(os.path.join(full, f))
         for f in entries
         if os.path.isfile(os.path.join(full, f))
     ) / 1e6
     return {"input": inp, "status": "OK", "size_mb": size_mb, "detail": f"{len(entries)} file(s)"}
+
+
+def add_repo_root_to_path() -> str:
+    """Put the repository root on ``sys.path`` (idempotent) and return it.
+
+    For column sources that import ``braunschweig...`` when this script is run as a file, where only ``scripts/``
+    is on the path.
+    """
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir))
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    return root
+
+
+def _column_problem(names: Sequence[str], inp: Input) -> str:
+    """"missing column(s): ..." when a required column is absent from ``names``, else "". Raises if the source does."""
+    required = list(inp.required_columns) + (list(inp.column_source()) if inp.column_source else [])
+    raw_names = set(names)
+    if inp.clean_names:
+        add_repo_root_to_path()
+        from braunschweig.popsim.prepared_cells import clean_col_name
+        names = [clean_col_name(n) for n in names]
+    present = set(names)
+    absent = [column for column in required if column not in present]
+    absent += [f"{column} (exact name)" for column in inp.raw_columns if column not in raw_names]
+    absent += [f"*{suffix}" for suffix in inp.required_column_suffixes
+               if not any(name.endswith(suffix) for name in names)]
+    return "missing column(s): " + ", ".join(absent) if absent else ""
+
+
+def _parquet_problem(path: str, inp: Input) -> str:
+    """Why a parquet cannot serve its stage (unreadable, columns absent, or no rows), or "" when it can.
+
+    Reads the footer only. pyarrow is imported here because the CI job of ``--check-urls`` does not install it.
+    """
+    import pyarrow.parquet as pq
+
+    try:
+        metadata = pq.read_metadata(path)
+        names = list(metadata.schema.to_arrow_schema().names)
+    except (OSError, ValueError) as error:  # pyarrow's ArrowInvalid is a ValueError
+        return f"unreadable parquet: {str(error).splitlines()[0]}"
+    return _column_problem(names, inp) or ("" if metadata.num_rows else "no rows")
+
+
+def _csv_problem(path: str, inp: Input) -> str:
+    """Header and one data row of a CSV (``,`` or ``;`` from the header line; ``#`` comment lines skipped)."""
+    import gzip
+
+    opener = gzip.open if path.endswith(".gz") else open
+    try:
+        with opener(path, "rt", encoding="utf-8-sig", newline="") as handle:
+            lines = (line.rstrip("\r\n") for line in handle)
+            lines = (line for line in lines if line.strip() and not line.startswith("#"))
+            header = next(lines, None)
+            if header is None:
+                return "no rows"
+            delimiter = ";" if header.count(";") > header.count(",") else ","
+            names = [n.strip().strip('"') for n in header.split(delimiter)]
+            problem = _column_problem(names, inp)
+            if problem:
+                return problem
+            return "" if next(lines, None) is not None else "no rows"
+    except (OSError, ValueError, EOFError) as error:  # UnicodeDecodeError and gzip.BadGzipFile are covered
+        return f"unreadable csv: {str(error).splitlines()[0] if str(error) else type(error).__name__}"
+
+
+def _zip_problem(path: str, inp: Input) -> str:
+    """"unreadable zip" or the members of ``inp.zip_members`` that the archive lacks, "" when it holds them all."""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(path) as archive:
+            present = set(archive.namelist())
+    except (OSError, zipfile.BadZipFile) as error:
+        return f"unreadable zip: {str(error).splitlines()[0] if str(error) else type(error).__name__}"
+    absent = [member for member in inp.zip_members() if member not in present]
+    return "missing in the zip: " + ", ".join(absent) if absent else ""
+
+
+def _file_problem(path: str, inp: Input) -> str:
+    """Zero bytes, a bad gzip header, then the column/row check of a parquet or CSV; "" when the file is usable."""
+    if os.path.getsize(path) == 0:
+        return "file empty"
+    if path.endswith(".gz"):
+        with open(path, "rb") as handle:
+            if handle.read(2) != b"\x1f\x8b":
+                return "unreadable gzip: bad magic bytes"
+    try:
+        if inp.zip_members:
+            return _zip_problem(path, inp)
+        if not (inp.required_columns or inp.column_source or inp.required_column_suffixes or inp.raw_columns):
+            return ""
+        if path.endswith((".csv", ".csv.gz")):
+            return _csv_problem(path, inp)
+        return _parquet_problem(path, inp)
+    except Exception as error:  # a failing column source must never read as OK
+        return f"column check failed: {type(error).__name__}: {error}"
 
 
 def check(inp: Input, data_path: str) -> dict:
@@ -791,6 +1460,9 @@ def check(inp: Input, data_path: str) -> dict:
             if absent:
                 return {"input": inp, "status": "MISSING", "size_mb": 0.0,
                         "detail": "missing beside the file: " + ", ".join(absent)}
+            problem = _file_problem(p, inp)
+            if problem:
+                return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": problem}
             detail = "" if rp == inp.rel_path else f"(as {os.path.basename(rp)})"
             return {"input": inp, "status": "OK", "size_mb": os.path.getsize(p) / 1e6, "detail": detail}
     return {"input": inp, "status": "MISSING", "size_mb": 0.0, "detail": "file missing"}

@@ -19,10 +19,11 @@ synthetic GeoDataFrames (no real shapefile IO) and assert that:
     zero-building Gemeinde -> 1 placeholder),
   * the imputation is OUTPUT-PRESERVING -- a building that matched a polygon
     keeps its commune, and only NaN rows with an AGS are changed,
-  * the explicit rate is logged, with a ``WARNING: `` prefix above threshold.
+  * the explicit rate is logged, at level WARNING above the threshold and INFO below it.
 """
 from __future__ import annotations
 
+import logging
 import pathlib
 import sys
 
@@ -97,7 +98,7 @@ def test_building_outside_polygons_with_ags_maps_to_zone_vocabulary():
     assert list(out["iris_id"]) == ["031010000000", "0315499900000000", "031010000000"]
 
 
-def test_building_ags_not_in_zone_lookup_is_dropped():
+def test_building_ags_not_in_zone_lookup_is_dropped(caplog):
     # An AGS with no matching zone (e.g. an out-of-scope / stale code) must
     # stay NaN so the caller's notna() filter drops it -- never a dead-weight
     # building in the wrong vocabulary.
@@ -112,6 +113,9 @@ def test_building_ags_not_in_zone_lookup_is_dropped():
     assert primary == 1
     assert fallback == 0
     assert pd.isna(out["commune_id"].iloc[1])
+    # The dropped building is in neither count, so only this warning shows it.
+    level, message = _logged(caplog)
+    assert level == logging.WARNING and "09999999" in message
 
 
 def test_building_outside_polygons_without_ags_stays_nan():
@@ -149,21 +153,29 @@ def test_categorical_commune_column_is_handled():
     assert list(out["commune_id"]) == ["031010000000", "031549990000"]
 
 
-def test_commune_fallback_rate_logged_without_warning(capsys):
-    # Below-threshold fallback share -> plain info line, no WARNING prefix.
+def _logged(caplog):
+    """Level and text of the one record the rate helper logged."""
+    record, = caplog.records
+    return record.levelno, record.getMessage()
+
+
+def test_commune_fallback_rate_logged_without_warning(caplog):
+    # Below-threshold fallback share -> plain info line, level INFO.
+    caplog.set_level(logging.INFO)
     buildings._log_commune_fallback_rate(primary_count=1000, fallback_count=2)
-    out = capsys.readouterr().out
+    level, out = _logged(caplog)
     assert "commune imputation" in out
     assert "1,000 primary" in out
     assert "2 fallback" in out
-    assert "WARNING: " not in out
+    assert level == logging.INFO
 
 
-def test_commune_fallback_rate_warns_above_threshold(capsys):
-    # 20 % fallback share is well above the 1 % threshold -> WARNING prefix.
+def test_commune_fallback_rate_warns_above_threshold(caplog):
+    # 20 % fallback share is well above the 1 % threshold -> level WARNING.
+    caplog.set_level(logging.INFO)
     buildings._log_commune_fallback_rate(primary_count=80, fallback_count=20)
-    out = capsys.readouterr().out
-    assert out.startswith("WARNING: ")
+    level, out = _logged(caplog)
+    assert level == logging.WARNING
     assert "20.00% fallback" in out
 
 
@@ -188,33 +200,36 @@ def test_zero_building_commune_counts_match_required_zones():
     assert missing == {"03103000"}
 
 
-def test_zero_building_commune_rate_logged_without_warning(capsys):
+def test_zero_building_commune_rate_logged_without_warning(caplog):
+    caplog.set_level(logging.INFO)
     buildings._log_zero_building_commune_rate(
         real_commune_count=200, placeholder_commune_count=1
     )
-    out = capsys.readouterr().out
+    level, out = _logged(caplog)
     assert "commune coverage" in out
     assert "200 with real buildings" in out
     assert "1 zero-building centroid placeholders" in out
-    assert "WARNING: " not in out
+    assert level == logging.INFO
 
 
-def test_zero_building_commune_rate_warns_above_threshold(capsys):
-    # 10 % placeholder share is above the 1 % threshold -> WARNING prefix.
+def test_zero_building_commune_rate_warns_above_threshold(caplog):
+    # 10 % placeholder share is above the 1 % threshold -> level WARNING.
+    caplog.set_level(logging.INFO)
     buildings._log_zero_building_commune_rate(
         real_commune_count=90, placeholder_commune_count=10
     )
-    out = capsys.readouterr().out
-    assert out.startswith("WARNING: ")
+    level, out = _logged(caplog)
+    assert level == logging.WARNING
     assert "10.00% placeholder" in out
 
 
-def test_zero_building_rate_no_division_by_zero(capsys):
+def test_zero_building_rate_no_division_by_zero(caplog):
     # Degenerate empty-input case must not raise.
+    caplog.set_level(logging.INFO)
     buildings._log_zero_building_commune_rate(0, 0)
-    out = capsys.readouterr().out
+    level, out = _logged(caplog)
     assert "0.00% placeholder" in out
-    assert "WARNING: " not in out
+    assert level == logging.INFO
 
 
 # --------------------------------------------------------------------------- #

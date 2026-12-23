@@ -2,13 +2,15 @@ stage: braunschweig.data.census.pendler
 title: BA Pendleratlas commuter flows
 layer: cordon
 description: Reads the BA Pendleratlas Ein-/Auspendler Kreis-OD flows -- gravity calibration target
-  and the volume frame of the cordon in-commuter injection.
+  and the volume frame of the cordon in-commuter injection. Shares out the pooled small flows (feature
+  pendler_pooled_flows) and writes pendler_report.json.
 lineage:
   type: braunschweig_new
   upstream: null
   notes: null
 code:
 - braunschweig/data/census/pendler.py
+- braunschweig/data/census/pendler_pooled.py
 pipelines:
   popsim_mid: active
   popsim_open: active
@@ -18,3 +20,4 @@ inputs:
 - ba_pendleratlas
 features:
 - einpendler_injection
+- pendler_pooled_flows

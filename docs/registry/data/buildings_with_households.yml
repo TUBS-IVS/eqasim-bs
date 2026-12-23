@@ -17,14 +17,14 @@ storage:
   committed: false
   local_only: true
 verification:
-  verifier_entry: null
+  verifier_entry: H10
 requirements:
   synthesis: optional
   matsim: not_needed
-  production: required
+  production: optional
 licensing:
   license: derived from dl-de/zero-2-0
   restricted: false
   redistribution: restricted
 limitations: null
-notes: Cell-accurate home placement candidate set for the popsim workflows.
+notes: Cell-accurate home placement candidate set for the popsim workflows. No stage reads this file (checked 2026-12-22, issue #686), so production does not need it.

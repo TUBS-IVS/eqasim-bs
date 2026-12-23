@@ -156,6 +156,10 @@ artifacts:
 - 'eqasim-data/data/braunschweig/calibration/srv_distance_baseline_2026-09-03/ (commute_by_kreis.csv,
   commute_quantiles_model.csv, education_by_kreis_level.csv, decisions.json, provenance.json,
   summary.md, work_all.png, work_inter.png, work_intra.png, education.png, run_log.txt)'
+- 'Changed after the run: in education_by_kreis_level.csv the survey shares (target_share_*) of three rows
+  were emptied (#357), following the rule for very small survey cells in data record
+  srv2023_primary_distance_targets ("Withheld cells"). All other columns and every other file are as the run
+  wrote them; no decision of the run depends on these rows.'
 - 'Plot reproduction commands (documentation.plots.srv_commute_distance, run from repository root):
   python -c "import sys; sys.path.insert(0, ''.''); D=''eqasim-data/data/braunschweig/calibration/srv_distance_baseline_2026-09-03''; from documentation.plots import srv_commute_distance as P; P.plot_work_bands(D + ''/commute_by_kreis.csv'', D + ''/work_all.png'', scope=''all'')";
   python -c "import sys; sys.path.insert(0, ''.''); D=''eqasim-data/data/braunschweig/calibration/srv_distance_baseline_2026-09-03''; from documentation.plots import srv_commute_distance as P; P.plot_work_bands(D + ''/commute_by_kreis.csv'', D + ''/work_inter.png'', scope=''inter'')";

@@ -429,7 +429,7 @@ def _wege():
         "H_ID": [1, 1, 3, 3], "P_ID": [1, 1, 1, 1], "W_ID": [1, 2, 1, 2], "W_ZWECK": [1, 8, 2, 8],
         "hvm_imp": 1, "wegkm_imp": 5.0, "wegmin_imp1": 20, "W_RBW": 0, "W_SO1": 1,
         "W_SZS": [13, 22, 5, 14], "W_SZM": [30, 0, 30, 0], "W_AZS": [14, 22, 6, 14], "W_AZM": [0, 30, 0, 30],
-        "W_FOLGETAG": 0, "HP_ALTER": 40})
+        "W_FOLGETAG": 0, "HP_ALTER": 40, "MODE": 4})
 
 
 _DERIVE = dict(exclude_rbw_legs=True, drop_leading_arrive_home_leg=True, min_donor_match_share=0.5, name="t",
@@ -1325,7 +1325,7 @@ def _mode_sensitive_wege():
         "H_ID": h_ids, "P_ID": 1, "W_ID": [1, 2, 3] + [1, 2] * 4, "W_ZWECK": [1, 8, 4] + [1, 8] * 4, "hvm_imp": 1,
         "wegkm_imp": 5.0, "wegmin_imp1": 30.0, "W_RBW": 0, "W_SO1": 1, "W_SZS": [5, 14, 18] + [5, 14] * 4,
         "W_SZM": [30, 0, 0] + [30, 0] * 4, "W_AZS": [6, 14, 99] + [6, 14] * 4, "W_AZM": [0, 30, 99] + [0, 30] * 4,
-        "W_FOLGETAG": 0, "HP_ALTER": 40})
+        "W_FOLGETAG": 0, "HP_ALTER": 40, "MODE": 4})
 
 
 @pytest.mark.parametrize("mode, expected", [("whole_chain", "other"), ("keep_readable", "early")])
@@ -1346,17 +1346,25 @@ def test_the_derived_class_follows_the_runs_imputation_mode(mode, expected):
 def test_the_script_records_the_imputation_mode_and_refuses_an_unknown_one(tmp_path, cli_inputs):
     """The evaluation resolves the stage-A mode like its other settings (--set over the yml over the stage
     default), writes it into summary.md, and raises on a value the stage does not know and on a pair the stages
-    refuse: whole_chain with the default day placement next_day_flag (ADR-0220); whole_chain with clock_order runs."""
+    refuse: whole_chain with the default day placement next_day_flag (ADR-0220) or with inserted ways out (ADR-0279,
+    on in the default yml); whole_chain with clock_order and without them runs."""
     common, stages, work_dirs = cli_inputs
+    no_insertion = ["--set", "braunschweig.population.popsim.insert_missing_outbound_legs=false"]
     key = "braunschweig.population.popsim.time_imputation_mode"
     placement = "braunschweig.population.popsim.mid_day_placement"
-    with pytest.raises(ValueError, match="whole_chain"):
-        script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=whole_chain"])
+    with pytest.raises(ValueError, match="clock_order"):
+        script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=whole_chain",
+                                                              *no_insertion])
+    with pytest.raises(ValueError, match="insert_missing_outbound_legs"):
+        script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=whole_chain",
+                                                              "--set", f"{placement}=clock_order"])
     assert script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set",
                                                                   f"{key}=whole_chain", "--set",
-                                                                  f"{placement}=clock_order"]) == 0
-    assert "time_imputation_mode (class derivation): whole_chain" in (tmp_path / "out" / "summary.md").read_text(
-        encoding="utf-8")
+                                                                  f"{placement}=clock_order", *no_insertion]) == 0
+    summary = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    assert "time_imputation_mode (class derivation): whole_chain" in summary
+    repairs = next(line for line in summary.splitlines() if "MiD leg repairs (class derivation)" in line)
+    assert "merge_home_stages=True" in repairs and "insert_missing_outbound_legs" not in repairs
     with pytest.raises(ValueError, match="time_imputation_mode"):
         script.main(_pair_args(stages, work_dirs) + common + ["--diagnostics-only", "--set", f"{key}=sometimes"])
 

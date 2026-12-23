@@ -1,0 +1,59 @@
+dataset: srv2023_vrb_ticket_types_14plus
+title: SrV 2023 PT-ticket shares by VRB product, 14+ (committed aggregate, reporting reference)
+provider: derived in-repo from SrV 2023 Braunschweig + RGB scientific-use microdata
+vintage: 2023 survey year
+geography: Braunschweig + Regionalverband Grossraum Braunschweig; rows for the region, the 7
+  covered Kreise, the 8 strata and the region without Braunschweig. Wolfsburg (03103) is not part
+  of this survey and never appears.
+crs: null
+roles:
+- validation_reference
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/extract_srv_kreis_tables.py [--raw <dir>] [--out-dir <dir>],
+    whose build_vrb_ticket_types_table writes this table. Reads SrV2023_Personen.csv (V_ALTER,
+    V_OEV_FK_VRB, E_OEV_FK, GEWICHT_P_ZENSUS) joined to the household file for the Kreis; the raw
+    microdata is local-only and never committed. The code-to-ticket mapping
+    (VRB_TICKET_TYPE_BY_CODE there) follows the codebook SrV2023_Datenkodierung_SciUse.xlsx.
+  script: scripts/extract_srv_kreis_tables.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_vrb_ticket_types_14plus.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: the file ships committed and no pipeline
+    stage reads it; scripts/compare_pt_ticket_groups_with_srv.py does. tests/test_srv_kreis_tables.py
+    checks the builder on synthetic persons and that the committed table refines the committed
+    srv2023_ticket_groups4_14plus_by_kreis (the two season-ticket groups add up to its
+    other_flatrate, the other groups are equal).
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: optional
+licensing:
+  license: aggregate values
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Long format, two resolutions. tariff_group: the four groups of
+  srv2023_ticket_groups4_14plus_by_kreis with the season tickets other than the Deutschlandticket
+  split into job_or_semester_ticket and vrb_pass, the split the VRB zone fare model prices
+  (ADR-0133 item 5); every level. ticket_type: eleven products, only for the region, Braunschweig
+  and the region without Braunschweig, because single products rest on a handful of respondents in
+  the other Kreise.
+  n_category is the unweighted number of respondents behind a share; small_sample flags fewer than
+  30 (a precision flag, not a suppression rule).
+  Universe, the reading of code -8 as never_pt, and the coverage caveat of the region and Kreis
+  rows are those of srv2023_ticket_groups4_14plus_by_kreis.
+  The region row is weighted by the sampled municipalities and over-represents Braunschweig; a
+  comparison with a population must weight the Kreis rows with that population.
+  The survey year 2023 precedes the Germany-wide semester ticket (ADR-0133 item 5): the semester
+  and job tickets are recorded as VRB products here.
+notes: |
+  Created for issue #308. Compared with a synthetic population in the run manifest
+  docs/runs/i308-ticket-groups-vs-srv-2026-12-22.yml. It steers nothing.

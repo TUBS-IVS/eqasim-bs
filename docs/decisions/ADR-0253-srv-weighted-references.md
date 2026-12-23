@@ -1,5 +1,7 @@
 # ADR-0253 · 2026-12-15 · Use school-corrected SrV weights for four sets of estimates
 
+- **Amended by [ADR-0285](ADR-0285-the-srv-distance-targets-use-the-school-corrected-weight.md) (2026-12-23, issue #357):** the corrected weight also applies to the SrV distance targets (four tables) and to the school distances by municipality type. The four sets of this record are those of 2026-12-15.
+
 ## Decision
 
 Use the respondent factors from ADR-0219 once, at extraction time. Join on the

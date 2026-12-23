@@ -1,7 +1,7 @@
-# Blended regional control targets (MiD x SrV 2023 x LSN)
+# Blended regional control targets (MiD x SrV 2023 x LSN, KBA for cars)
 
 Per-Kreis PopulationSim control targets that combine, per attribute AND per
-Kreis, the most defensible of three sources:
+Kreis, the most defensible of these sources:
 
 - **MiD 2023 Grossraum Braunschweig** regional tables (all 8 ZGB Kreise,
   committed under `eqasim-data/data/braunschweig/mid/`),
@@ -10,15 +10,20 @@ Kreis, the most defensible of three sources:
   municipalities -> per-Kreis rows are assumption-grade),
 - **LSN income-tax register** (A9170102) as a full-count ORDERING arbiter
   (`.../lsn/lsn2022_income_tax_by_kreis.csv`; taxable income != net income,
-  levels are never used).
+  levels are never used),
+- **KBA private-car registrations** per census household, for the mean number of
+  cars in three rural districts only (dataset `kba_private_cars_per_household`).
 
 Decision rule per Kreis (`braunschweig/popsim/blended_targets.py`, applied by
 `scripts/build_blended_kreis_targets.py`): agreement within 5 pp per
 category -> precision-weighted blend; disagreement with an arbiter -> the
 survey whose Kreis rank matches the register rank better; disagreement
 without arbiter -> MiD shrunk toward the region aggregate (lambda 0.3);
-Wolfsburg and Gesamt always MiD. Every output row carries `source` and
-`n_effective`.
+Wolfsburg and Gesamt always MiD. Exception: the number-of-cars and
+number-of-bicycles tables always mix both surveys by sample size, and three rural
+districts move the car mean half way to the KBA private-car register
+([ADR-0286](../decisions/ADR-0286-car-and-bicycle-targets-from-both-surveys.md)).
+Every output row carries `source` and `n_effective`.
 
 Outputs (committed, `eqasim-data/data/braunschweig/targets/`):
 `target2026_{economic_status,number_of_cars,has_ebike,number_of_bicycles}_by_kreis.csv`.
@@ -221,6 +226,25 @@ mean more exactly (+0.8%/+0.5%) while placement only approaches it
 Entry points: `braunschweig/popsim/placement_income.py`, `popsim/stage/`;
 gate harness `scripts/gate_placement_income.py`. See ADR-0069 in
 `docs/decisions/` (the design spec was local and gitignored).
+
+## District income balance after placement (ADR-0277)
+
+With `braunschweig.population.popsim.income_balance` enabled, the stage refines
+the preceding L2 result before person expansion for the common MiD seed with
+district status controls. Copy counts may change. The stage preserves each
+slot's grid contributions and size and checks the district control counts.
+The entropy fit starts from the MiD household weights. The stage permutes
+draws within each grid profile and reduces duplicate donors in a cell by
+same-profile swaps. The district file `income_balance.json` reports copy
+counts, status-1 household sizes, any shortfall of the donor diversity limits
+and selected donor attributes alongside the L2 values. Each attribute states
+whether a fitted control reads it. Only one without a control, normally the
+donor's own RegioStaR 7 type, can show the effect of the survey weights. The step
+does not fit the district mean: it reports the placement target next to the expected
+mean before and after. All amounts are expected monthly values of the donors' own
+classes; the seeded draw within the class follows.
+See [ADR-0277](../decisions/ADR-0277-balance-household-incomes-after-placement.md)
+for the SrV bands, the Wolfsburg substitute and the scope of the comparison.
 
 ## SrV-anchored trip-participation controls (#224, MERGED — PR #225)
 

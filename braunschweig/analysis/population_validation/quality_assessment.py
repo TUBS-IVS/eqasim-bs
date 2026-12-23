@@ -41,6 +41,19 @@ CAUSE_HINTS = {
         "14.00%), so a residual delta of roughly that 1.7pp gap on never_pt is "
         "EXPECTED by construction -- it is neither an error nor drift, but the "
         "distance between the blend and its MiD half (ADR-0099)."),
+    "cars_per_hh": (
+        "The control follows target2026_number_of_cars_by_kreis.csv, the mix of MiD H7 "
+        "and SrV 2023 by sample size (in three districts additionally moved half way to "
+        "the KBA private registrations), while this metric scores against MiD H7 alone. "
+        "A residual of the size of the distance between the target and its MiD half is "
+        "therefore EXPECTED by construction: it is neither an error nor drift, and a "
+        "perfect fit to the control does not reach 'very good' here (ADR-0286)."),
+    "bicycles_per_hh": (
+        "The control follows target2026_number_of_bicycles_by_kreis.csv, the mix of MiD "
+        "H12.3 and SrV 2023 by sample size, while this metric scores against MiD H12.3 "
+        "alone. A residual of the size of the distance between the target and its MiD "
+        "half is therefore EXPECTED by construction: it is neither an error nor drift, "
+        "and a perfect fit to the control does not reach 'very good' here (ADR-0286)."),
     "employment": (
         "The synthetic employment rate is anchored to OFFICIAL statistics, not "
         "to MiD P9 (popsim_mid: Zensus 2022 kreis_erwerbsstatus levels + the "

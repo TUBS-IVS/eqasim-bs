@@ -1,0 +1,106 @@
+id: income-balance-soft-bands-100pct-2026-12-22
+date: '2026-12-22'
+repository:
+  commit: 9f8d3015f665979a910458c072b44b3f0c2387bd
+  branch: codex/bs-income-spread
+  notes: >-
+    Replay of the income step as rebuilt on 2026-12-22 (ADR-0277): no forced district
+    mean, soft SrV bands. The comparison file districts_forced_mean_7dd401809.csv is the
+    same replay at 7dd401809, the last commit with the forced mean and with the review
+    corrections of the donor diversity repair and the cap below EUR 1500.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: >-
+    Same archived inputs as income-balance-variants-2026-12-22. Seed 1234, the weights
+    and solver limits of the base configuration at the commit.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population of 558187 households, one seed
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  notes: >-
+    replay.py calls the stage function _balance_placement on the archived L2 placement.
+    All incomes are the expected values of the donors' own MiD classes before the
+    within-class draw. No PopulationSim batch, no person expansion, no income draw, no
+    trip generation and no MATSim run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: 135.2 s on one thread. The log holds no warning.
+environment: Linux run server, locked eqasim environment, one numerical thread
+source: >-
+  Archived 2026-12-15 treatment caches and batch inputs and the committed SrV income table
+validation:
+- metric: Changed PopulationSim control counts
+  reference: The archived L2 population, every rendered control on its own geography
+  result: No count changed among 1720696 comparisons.
+  artifact: docs/runs/artifacts/income-balance-soft-bands-100pct-2026-12-22/control_check.csv
+- metric: Distribution over the 15 MiD income classes inside the SrV bands
+  reference: >-
+    ASSUMPTION: the SrV 2023 band shares of the district, spread inside each band like
+    the H_GEW-weighted MiD households of the district's RegioStaR 7 types. Built from the
+    two fitted sources, so it is no independent observation.
+  result: >-
+    Household-weighted misplaced_within_bands_share over the eight districts: 3.90%,
+    against 2.83% for the input and 13.74% for the forced mean. Braunschweig has 0.397%
+    of its households under EUR 500 (input 0.416%, forced mean 3.147%), 6.958% from
+    EUR 7000 (6.733%, 1.954%) and 17.21% of the EUR 5600 to 7000 range in its lowest
+    class (16.66%, 48.12%). The definitions are in income-balance-variants-2026-12-22.
+  artifact: docs/runs/artifacts/income-balance-soft-bands-100pct-2026-12-22/income_classes.csv
+- metric: SrV band shares and district means
+  reference: >-
+    SrV 2023 band shares per district, the region total for Wolfsburg (ADR-0269), and
+    the placement targets of ADR-0069, which are reported and not fitted
+  result: >-
+    District average of the mean absolute deviation from the SrV shares: 0.909
+    percentage points, against 1.655 for the input and 0.862 for the forced mean. The
+    count under EUR 1500 equals its goal in the seven surveyed districts. The cap on
+    that goal binds in five of them (Braunschweig, Salzgitter, Gifhorn, Peine and
+    Wolfenbuettel), the floor in none. The
+    district means differ from the placement targets by +364.9 (Braunschweig), -24.9
+    (Salzgitter), -398.4 (Wolfsburg), -181.4 (Gifhorn), -11.3 (Goslar), -172.1
+    (Helmstedt), -14.8 (Peine) and +1.7 EUR (Wolfenbuettel). The regional mean is
+    3693.66 EUR against 3693.63 EUR for the input. Peine stays farthest from SrV with
+    2.224 points, because the cap leaves it 5.564 points short under EUR 1500.
+  artifact: docs/runs/artifacts/income-balance-soft-bands-100pct-2026-12-22/districts.csv
+- metric: Donor variety
+  reference: The archived L2 population and the forced mean at 7dd401809
+  result: >-
+    Distinct donors summed over the districts: 307377, against 276256 for the input and
+    276492 for the forced mean. Additional copies of a donor inside a 100 m cell: 323,
+    447 and 445. Equal neighbours in slot order inside a grid profile: 117187, 114861
+    and 140154. The diversity limits of the band-only fit are met in all eight
+    districts after 0 to 83 replacements. With the forced mean Braunschweig and
+    Wolfsburg stayed 725 and 783 donors short of their limits. Among very-low-status
+    households of four or more persons 4683 of 5223 have at least EUR 1500 (input 4684
+    of 5225).
+  artifact: docs/runs/artifacts/income-balance-soft-bands-100pct-2026-12-22/districts_forced_mean_7dd401809.csv
+artifacts:
+- docs/runs/artifacts/income-balance-soft-bands-100pct-2026-12-22/replay.py
+- docs/runs/artifacts/income-balance-soft-bands-100pct-2026-12-22/districts.csv
+- docs/runs/artifacts/income-balance-soft-bands-100pct-2026-12-22/income_classes.csv
+- docs/runs/artifacts/income-balance-soft-bands-100pct-2026-12-22/control_check.csv
+- docs/runs/artifacts/income-balance-soft-bands-100pct-2026-12-22/districts_forced_mean_7dd401809.csv
+issues:
+- '#108'
+decisions:
+- ADR-0069
+- ADR-0269
+- ADR-0277
+notes: |
+  Reproduce in the locked environment with one numerical thread and PYTHONPATH set
+  to the checkout. First run prepare.py of income-balance-variants-2026-12-22 at the
+  commit of that run: it checks the donor attributes against the archived seed, which
+  predates the donor region fix of PR 855, and therefore stops on later code. Then, at
+  the root of a checkout of the commit above, python -B replay.py <prepared directory>
+  <output directory>. The forced-mean file comes from replay.py at 7dd401809 on the
+  same prepared inputs, where the replay took 263.2 s.
+  assignment_ids.npy and the prepared inputs hold survey microdata and stay on the
+  run server. Only aggregates are committed.
+  The SrV and MiD figures
+  are the fitted inputs: nothing here is a validation, and no travel behaviour was
+  measured. A new PopulationSim solve with the corrected seed is still to come.

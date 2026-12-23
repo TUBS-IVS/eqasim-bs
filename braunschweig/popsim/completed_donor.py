@@ -107,6 +107,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.day_type",
     "braunschweig.popsim.escort_pairing",
     "braunschweig.popsim.mid.csv_format",
+    "braunschweig.popsim.mid.leg_repairs",
     "braunschweig.popsim.missing",
     "braunschweig.popsim.plan_validation",
     "braunschweig.popsim.sampling",
@@ -201,6 +202,7 @@ def build_completed_donor(
     donor_match_student_status: bool = False,
     donor_match_education_role: bool = False,
     student_fallback_warn_share: Optional[float] = None,
+    leg_repairs: Optional[dict] = None,
 ) -> CompletedDonor:
     """Build the completed MiD donor frames (member completion + weekend match +
     diary plan match), and attach the plan-source diary facts.
@@ -248,6 +250,9 @@ def build_completed_donor(
         arrive-home leg when counting direct legs, and remap a plan source whose
         diary becomes empty after the drop. Ignored when ``diary_plan_match_on``
         is False.
+    leg_repairs:
+        ``config_keys.mid_leg_repair_options(context)``: the repairs the loader applies to
+        the MiD Wege table (issue #375). None (default) reads the delivery as is.
     diary_match_hard_employment:
         When True (default) and ``diary_plan_match_on``, the ``employed`` match key
         is NEVER relaxed while re-drawing a plan source, so a person can only
@@ -374,7 +379,7 @@ def build_completed_donor(
 
     # Load Wege before the weekend pass only when its matching inputs require them.
     use_diary_compatibility = donor_match_education_role and (weekend_plan_match_on or diary_plan_match_on)
-    wege = mid_donor.load_mid_wege(mid_dir) if lift_free_never or use_diary_compatibility else None
+    wege = mid_donor.load_mid_wege(mid_dir, **(leg_repairs or {})) if lift_free_never or use_diary_compatibility else None
     facts = None
     compatibility_kwargs = {}
     if use_diary_compatibility:
@@ -426,7 +431,7 @@ def build_completed_donor(
     # for the diary plan match below AND for the src_* fact columns attached
     # unconditionally further down -- see the docstring Notes).
     if wege is None:
-        wege = mid_donor.load_mid_wege(mid_dir)
+        wege = mid_donor.load_mid_wege(mid_dir, **(leg_repairs or {}))
     if facts is None:
         facts = diary_facts.compute_diary_facts(wege)
 
@@ -620,6 +625,7 @@ def configure(context):
     from braunschweig.popsim.stage.config_keys import (
         DEFAULT_DIARY_MATCH_HARD_EMPLOYMENT, DEFAULT_DIARY_PLAN_MATCH,
         DEFAULT_DONOR_MATCH_EDUCATION_ROLE, ENTD_REJECTED_KEYS, KEY_DONOR_MATCH_EDUCATION_ROLE, KEY_SOURCE,
+        configure_mid_leg_repairs,
         DEFAULT_DONOR_MATCH_FINE_CHILD_AGE_BANDS, DEFAULT_DONOR_MATCH_PASSENGER_ACCESS,
         KEY_DONOR_MATCH_PASSENGER_ACCESS, DEFAULT_DONOR_MATCH_LIFT_FREE_NEVER_PASSENGER,
         KEY_DONOR_MATCH_LIFT_FREE_NEVER_PASSENGER,
@@ -630,6 +636,7 @@ def configure(context):
     )
     context.config(KEY_MID)
     source_name = context.config(KEY_SOURCE, "mid")
+    configure_mid_leg_repairs(context, source=source_name)
     context.config(
         KEY_DONOR_MATCH_EDUCATION_ROLE,
         ENTD_REJECTED_KEYS[KEY_DONOR_MATCH_EDUCATION_ROLE] if source_name == "entd"
@@ -707,7 +714,7 @@ def execute(context) -> CompletedDonor:
     passenger_availability_enabled = bool(context.config(KEY_MID_PASSENGER_AVAILABILITY))
     from braunschweig.popsim.stage.config_keys import (
         KEY_DONOR_MATCH_LIFT_FREE_NEVER_PASSENGER, KEY_DONOR_MATCH_PASSENGER_ACCESS,
-        KEY_DONOR_MATCH_STUDENT_FALLBACK_WARN_SHARE, KEY_DONOR_MATCH_STUDENT_STATUS,
+        KEY_DONOR_MATCH_STUDENT_FALLBACK_WARN_SHARE, KEY_DONOR_MATCH_STUDENT_STATUS, mid_leg_repair_options,
     )
     donor_match_passenger_access = bool(context.config(KEY_DONOR_MATCH_PASSENGER_ACCESS))
     donor_match_lift_free_never_passenger = bool(context.config(KEY_DONOR_MATCH_LIFT_FREE_NEVER_PASSENGER))
@@ -738,6 +745,7 @@ def execute(context) -> CompletedDonor:
         donor_match_student_status=donor_match_student_status,
         student_fallback_warn_share=student_fallback_warn_share,
         donor_match_education_role=donor_match_education_role,
+        leg_repairs=mid_leg_repair_options(context),
     )
 
     # Surface the build reports as run info (also set on the consumer in popsim.stage

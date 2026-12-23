@@ -102,6 +102,7 @@ change.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import os
@@ -149,6 +150,7 @@ from braunschweig.popsim import assembly
 from braunschweig.popsim import attributes
 from braunschweig.popsim import folders
 from braunschweig.popsim import batch
+from braunschweig.popsim import household_swap
 from braunschweig.popsim import input_consistency_guard as _icg
 from braunschweig.popsim import income as _income
 from braunschweig.popsim import income_kreis_control as _kic
@@ -177,6 +179,7 @@ from braunschweig.popsim.mid import csv_format as _mid_csv_format
 from braunschweig.popsim.mid import donor as _mid_donor
 from braunschweig.popsim.mid import donor_stratification as _mid_donor_stratification
 from braunschweig.popsim.mid import kreis_controls as _mid_kreis_controls
+from braunschweig.popsim.mid import leg_repairs as _mid_leg_repairs
 from braunschweig.popsim.mid import participation as _mid_participation
 from braunschweig.popsim.mid import seed_loading as _mid_seed_loading
 
@@ -282,6 +285,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT,
     FAMILY_CONTROLS_DEFAULT,
     validate_household_universe_keys,
+    KEY_HOUSEHOLD_SWAP,
+    HOUSEHOLD_SWAP_DEFAULT,
     KEY_TENURE_MIN_HOUSEHOLDS_OUTSIDE_DWELLINGS,
     KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS,
     KEY_SEED_CONTRACT_MODE,
@@ -377,6 +382,11 @@ from .config_keys import (  # noqa: F401  (re-exports)
     KEY_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
     KEY_PASSIVE_PAIR_MAX_GAP_MINUTES,
     KEY_PLACEMENT_INCOME,
+    KEY_INCOME_BALANCE,
+    KEY_INCOME_SRV_BAND_STRENGTH,
+    KEY_INCOME_FINE_BAND_STRENGTH,
+    KEY_INCOME_NODE_LIMIT,
+    KEY_INCOME_LP_ITERATIONS,
     KEY_POPSIM_VERSION,
     KEY_POPSIMPREP,
     KEY_PURPOSE_SUBTYPE_CODEPLAN_SENTINELS,
@@ -386,6 +396,8 @@ from .config_keys import (  # noqa: F401  (re-exports)
     DEFAULT_ASSEMBLE_BATCHES_ONLY,
     KEY_SOLVER_FALLBACK_ERROR_RATE,
     KEY_SOURCE,
+    configure_mid_leg_repairs,
+    mid_leg_repair_options,
     KEY_STATUS_KREIS_CONTROL,
     KEY_STATUS_KREIS_SHRINKAGE_N,
     KEY_STRATIFY,
@@ -406,6 +418,7 @@ from .config_keys import (  # noqa: F401  (re-exports)
     _KREIS_CONTROL_DEFAULT,
     _KREIS_CONTROL_TOGGLE_KEY,
 )
+from . import balancing_convergence
 from . import fast_path_rate
 from . import solver_path_gate
 from . import controls_builder
@@ -467,6 +480,7 @@ logger = logging.getLogger(__name__)
 _HELPER_MODULES = (
     school_age,
     # this package's submodules
+    balancing_convergence,
     batch_cache,
     cell_attributes,
     config_keys,
@@ -486,6 +500,7 @@ _HELPER_MODULES = (
     _mid_donor,
     _mid_donor_stratification,
     _mid_kreis_controls,
+    _mid_leg_repairs,
     _mid_participation,
     _mid_seed_loading,
     # the braunschweig.popsim.sources donor-adapter package: __init__ + its
@@ -512,6 +527,7 @@ _HELPER_MODULES = (
     _ist,
     _plausibility,
     _passenger_availability,
+    household_swap,
     prepared_cells,
     _seed_contract,
     _icg,
@@ -642,6 +658,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.minor_child_targets",
     "braunschweig.popsim.ownership_grid",
     "braunschweig.popsim.placement_income",
+    "braunschweig.popsim.income_balance",
+    "braunschweig.popsim.income_selection",
     # The student level table of A2 (ADR-0211): reader, schema and grid-group mapping.
     "braunschweig.popsim.student_level",
     # The student KREIS targets of A3 (ADR-0211), imported inside
@@ -938,6 +956,10 @@ def validate(context):
         KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: context.config(KEY_STUDENT_EDUCATION_ROLE_MIX_PATH)}
     if context.config(KEY_SCHOOL_AGE):
         configured_files[KEY_SCHOOL_AGE] = school_age.RELATIVE_PATH
+    if (context.config(KEY_SOURCE) == "mid" and context.config(KEY_PLACEMENT_INCOME)
+            and context.config(KEY_INCOME_BALANCE)):
+        from braunschweig.popsim import income_balance
+        configured_files[KEY_INCOME_BALANCE] = income_balance.SRV_TABLE
     own_work = (context.config(KEY_SOURCE) == "mid"
                 and str(context.config(KEY_OWN_WORK_BY_STATUS_CONTROL)).strip().lower() == "on")
     if own_work and own_work_weekday_split_on(context):
@@ -1266,6 +1288,11 @@ def configure(context):
     # income_kreis_control and income_spatial_tilt (logged); OFF is byte-identical.
     # MiD-only (needs the hheink_gr1 donor income); inactive for source="entd".
     context.config(KEY_PLACEMENT_INCOME, True)
+    context.config(KEY_INCOME_BALANCE, True)
+    context.config(KEY_INCOME_SRV_BAND_STRENGTH, 16.0)
+    context.config(KEY_INCOME_FINE_BAND_STRENGTH, 4.0)
+    context.config(KEY_INCOME_NODE_LIMIT, 20000)
+    context.config(KEY_INCOME_LP_ITERATIONS, 100000)
     # Weekend-plan match (default ON; OFF = byte-identical to pre-feature donor build).
     # Named from config_keys for the same cross-stage reason as KEY_SEED_DAY_FILTER above.
     context.config(KEY_WEEKEND_PLAN_MATCH, DEFAULT_WEEKEND_PLAN_MATCH)
@@ -1284,6 +1311,8 @@ def configure(context):
     context.config(KEY_DIARY_PLAN_MATCH, True)
     context.config(KEY_TRIP_CLASS_SEED_COUNTS_CLOSURE, True)
     context.config(KEY_DROP_LEADING_ARRIVE_HOME_LEG, True)
+    # Repairs of the MiD Wege table (issue #375): the seed reads the diary the trip build reads.
+    configure_mid_leg_repairs(context, source=context.config(KEY_SOURCE, "mid"))
     # Overnight open day end (decision: braunschweig.popsim.overnight_open_end): the
     # trip_class seed counts +0 for a kept-open donor. Must equal the value
     # trips_stage and home_office_donors_stage read (see the key's comment).
@@ -1357,6 +1386,8 @@ def configure(context):
 
     source_name = context.config(KEY_SOURCE, "mid")
     _require_family_controls_source(family_controls, source_name)
+    # Household swap after PopulationSim (meaning: config_keys). Default False in code.
+    _household_swap_enabled(context.config(KEY_HOUSEHOLD_SWAP, HOUSEHOLD_SWAP_DEFAULT), source_name)
     # Member completion (D3) runs for the MiD source only. When active, the donor
     # build (member completion + weekend-plan match) is delegated to the cached
     # braunschweig.popsim.completed_donor stage so it runs ONCE across all runs
@@ -2116,6 +2147,23 @@ def _require_family_controls_source(family_controls: str, source_name: str) -> N
             "carries. Use family_controls 'zensus_family5' or 'none' with this source.")
 
 
+def _household_swap_enabled(value, source_name: str) -> bool:
+    """Return the value of ``household_swap``, or refuse it where the swap cannot run.
+
+    Called in ``configure()``, so a wrong value stops at DAG-build time, and in ``execute()``.
+
+    Raises:
+        ValueError: the value is not a bool, or it is true with a seed source other than "mid" (the
+            objective of the swap reads the MiD seed columns).
+    """
+    if not isinstance(value, bool):
+        raise ValueError(f"{KEY_HOUSEHOLD_SWAP} must be true or false, got {value!r}")
+    if value and source_name != "mid":
+        raise ValueError(f"{KEY_HOUSEHOLD_SWAP} is on but {KEY_SOURCE} is {source_name!r}: the swap "
+                         "evaluates the controls on the MiD seed and runs with the source 'mid' only.")
+    return value
+
+
 def _read_household_universe_config(context) -> HouseholdUniverseSettings:
     """Read the three #659 keys in ``execute()`` (one-argument ``context.config``; declared in configure)."""
     from braunschweig.popsim import control_spec as _cs
@@ -2231,6 +2279,7 @@ def _update_stage_report(context, key: str, entry) -> Path:
     ``_write_consistency_report`` and ``_write_work_time_class_seed_report``, key
     ``work_time_class_seed``; ``_write_immobile_participation_report``, key
     ``immobile_participation_correction``) run in every execution, so no entry of an earlier run survives.
+    ``household_swap`` is written only while the swap is on.
     Written as strict JSON (NaN / infinity become null).
     """
     path = Path(context.path()) / CENSUS_FILTERED_REPORT_FILE
@@ -3045,7 +3094,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
         passive_pair_adult_min_age_years: int = DEFAULT_PASSIVE_PAIR_ADULT_MIN_AGE_YEARS,
         seed_fill_rng=None, resolve_binary_sex: bool = False,
         resolve_tenure_building_type: bool = False, time_imputation_mode: str | None = None,
-        mid_day_placement: str | None = None):
+        mid_day_placement: str | None = None, leg_repairs: dict | None = None):
     """Build the PopulationSim seed through the active donor source.
 
     ``time_imputation_mode`` (config key ``braunschweig.population.popsim.time_imputation_mode``) reaches both seed
@@ -3223,6 +3272,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             time_imputation_mode=time_imputation_mode,
             mid_day_placement=mid_day_placement,
             overnight_flags=overnight_flags,
+            leg_repairs=leg_repairs,
         )
         # Surface the build reports on THIS run too (so they are present even when
         # the completed_donor stage was served from cache and its execute did not run).
@@ -3251,6 +3301,7 @@ def _build_populationsim_seed(context, source, source_name: str, mid_dir, comple
             education_flag_drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
             time_imputation_mode=time_imputation_mode,
             mid_day_placement=mid_day_placement,
+            leg_repairs=leg_repairs,
         )
     context.set_info("seed_completeness_rate", report.completeness_rate)
     return (
@@ -3795,6 +3846,23 @@ def _join_cell_attributes_onto_merged_output(merge_report, cells: pd.DataFrame) 
     return combined
 
 
+def _swap_households_between_cells(context, merge_report, cells: pd.DataFrame, controls_df: pd.DataFrame,
+        seed_households: pd.DataFrame, seed_persons: pd.DataFrame, random_seed: int, num_workers: int):
+    """Swap whole households between 100 m cells of the merged output (``household_swap``).
+
+    Returns: ``merge_report`` with the swapped household table; its counts stay valid, because no
+    household and no occupied cell is added or lost.
+    Mutates: nothing in place; writes the stage report entry ``household_swap`` and the run info.
+    Draws from no generator of this stage (the swap seeds its own from ``random_seed``).
+    """
+    combined, report = household_swap.swap_households(
+        merge_report.combined, cells, controls_df, seed_households, seed_persons,
+        random_seed=random_seed, num_workers=num_workers)
+    _update_stage_report(context, "household_swap", report)
+    context.set_info("popsim_household_swap", report)
+    return dataclasses.replace(merge_report, combined=combined)
+
+
 def _load_donor_tables(context, source, source_name: str, mid_dir, complete_members: bool,
         completed_donor_households, completed_donor_persons,
         passenger_availability_enabled: bool = False, seed_households=None, seed_id_col=None,
@@ -4271,6 +4339,57 @@ def _attach_joint_plausibility_report(persons: pd.DataFrame) -> None:
     persons.attrs["joint_plausibility"] = _plausibility.check_joint_plausibility(persons)
 
 
+def _check_income_balance_settings(context, stratified, controls):
+    """Check the settings of the income balance by key; return whether the step runs.
+
+    The flag must be a boolean. The two solver limits and the two weights are checked
+    only when the step runs (flag on, common MiD seed with district status controls),
+    with the rules of ``income_balance.SETTING_RULES``. execute() calls this before any
+    batch is written, so an invalid value no longer costs the PopulationSim solve;
+    _balance_placement calls it again for direct callers.
+    """
+    from braunschweig.popsim import income_balance
+    enabled = context.config(KEY_INCOME_BALANCE)
+    income_balance.check_setting(KEY_INCOME_BALANCE, enabled, "flag")
+    if not enabled or stratified or not controls.control_field.str.startswith("economic_status_").any():
+        return False
+    for key, kind in ((KEY_INCOME_NODE_LIMIT, "limit"), (KEY_INCOME_LP_ITERATIONS, "limit"),
+                      (KEY_INCOME_SRV_BAND_STRENGTH, "weight"), (KEY_INCOME_FINE_BAND_STRENGTH, "weight")):
+        income_balance.check_setting(key, context.config(key), kind)
+    return True
+
+
+def _balance_placement(context, combined, ars5, diagnostics, seed_households, seed_persons,
+                       controls, expected, random_seed, stratified):
+    """Refine the L2 assignment without changing any fitted control margin.
+
+    The district placement target mean stays a reported quantity: the refit does not
+    enforce it, and ``kreis_target_gap`` records the realised mean minus the target.
+    """
+    if not _check_income_balance_settings(context, stratified, controls):
+        if context.config(KEY_INCOME_BALANCE):
+            logger.info("[income_balance] inactive outside the common MiD seed with district status controls")
+        return combined, diagnostics
+    from braunschweig.popsim import income_balance
+    assignment, report = income_balance.balance(
+        slots=combined.assign(ars5=ars5), households=seed_households, people=seed_persons,
+        controls=controls, expected=expected, targets=diagnostics["kreis_target_mean"],
+        data_path=context.config("data_path"), seed=random_seed,
+        srv_band_strength=context.config(KEY_INCOME_SRV_BAND_STRENGTH),
+        fine_band_strength=context.config(KEY_INCOME_FINE_BAND_STRENGTH),
+        node_limit=context.config(KEY_INCOME_NODE_LIMIT),
+        maxiter=context.config(KEY_INCOME_LP_ITERATIONS))
+    after = {code: values["realized_after_eur"] for code, values in report.items()}
+    gap = {code: values["target_gap_eur"] for code, values in report.items()}
+    context.set_info("income_balance", report)
+    # Share of households whose donor changed (copy gains), not of moved slots.
+    context.set_info("income_balance_replaced_share",
+                     sum(values["replaced_households"] for values in report.values()) / len(combined))
+    return combined.assign(H_ID=assignment), {
+        **diagnostics, "kreis_realized_l2": diagnostics["kreis_realized_after"],
+        "kreis_realized_after": after, "kreis_target_gap": gap, "income_balance": report}
+
+
 def execute(context) -> pd.DataFrame:
     """Run popsim_mid and return the merged expanded-household table."""
     (
@@ -4360,6 +4479,7 @@ def execute(context) -> pd.DataFrame:
                 statuses=("in_ausbildung",)))
         logger.info("[popsim.stage] Own-workplace weekday split on (#419 rule b): factors %s",
                     own_work_weekday_factors)
+    household_swap_on = _household_swap_enabled(context.config(KEY_HOUSEHOLD_SWAP), source_name)
     school_age_on = context.config(KEY_SCHOOL_AGE)
     if not isinstance(school_age_on, bool):
         raise ValueError(f"{KEY_SCHOOL_AGE} must be a boolean")
@@ -4376,6 +4496,9 @@ def execute(context) -> pd.DataFrame:
         ], ignore_index=True)
         logger.info("[popsim.stage] School by age: %d controls in %d districts",
                     len(extra_controls), len(kreis_table))
+    if household_swap_on:
+        # A 100 m control the swap has no rule for stops here, not after all batches.
+        household_swap.check_controls(controls_df)
     # Refuse keys this run cannot honour now, before the cell load and the seed build: a KREIS table
     # exists when the Tier-3 KREIS controls are loaded or a KREIS attribute control is active
     # (_derive_kreis_attribute_control_targets merges one table per active entry).
@@ -4503,6 +4626,7 @@ def execute(context) -> pd.DataFrame:
             context.config(KEY_SEED_RESOLVE_TENURE_BUILDING_TYPE)),
         time_imputation_mode=str(context.config(KEY_TIME_IMPUTATION_MODE)),
         mid_day_placement=str(context.config(KEY_MID_DAY_PLACEMENT)),
+        leg_repairs=mid_leg_repair_options(context),
     )
     _write_work_time_class_seed_report(
         context, seed_persons, active_entries,
@@ -4519,6 +4643,13 @@ def execute(context) -> pd.DataFrame:
         cells, kreis_col=folders.GEO_KREIS, ars_col=mid._ARS_COLUMN,
         mode=str(context.config(KEY_SEED_CONTRACT_MODE)),
         complete_members=complete_members, source_name=source_name)
+
+    placement_income_on = _resolve_placement_income_flag(context, source_name)
+    # The income balance runs only after every batch: check its settings and inputs now.
+    if placement_income_on and _check_income_balance_settings(context, stratify_regiostar, controls_df):
+        from braunschweig.popsim import income_balance
+        income_balance.validate_inputs(cells, derive_geo_kreis_from_ars(cells[mid._ARS_COLUMN]),
+                                       context.config("data_path"))
 
     run_one = _prepare_batch_runner(
         context, uv_path, popsimprep_dir, stratify_regiostar,
@@ -4582,6 +4713,10 @@ def execute(context) -> pd.DataFrame:
     # calls the fork's fast kernels answered (no silent fallback to the original kernels).
     context.set_info("popsim_fast_path_totals", fast_path_rate.check_fast_path(
         work_dir, settings_overrides[folders.FAST_PATHS_SETTING]))
+    # Also before the gate: PopulationSim itself reports a balancing that did not converge only at
+    # DEBUG in the batch log.
+    context.set_info(
+        "popsim_sub_balancing_convergence", balancing_convergence.check_convergence(work_dir))
     solver_paths, solver_path_totals = solver_path_gate.check_solver_paths(
         work_dir, context.config(KEY_SOLVER_FALLBACK_ERROR_RATE),
         expected_rounding=settings_overrides[folders.INTEGERIZER_ROUNDING_SETTING],
@@ -4596,6 +4731,12 @@ def execute(context) -> pd.DataFrame:
         context.set_info(
             "popsim_integerizer_not_converged_share", solver_path_totals["not_converged_share"])
     inkar_income = _load_inkar_income_scale(context)
+    if household_swap_on:
+        # Before the join: the ARS and RegioStaR7 joined next belong to the cell, so they must be those of
+        # the final cell. The household ids (cell + occurrence) and the income reallocation are also
+        # derived from the cells after this point. The plain ``cells``: the swap needs no universe weights.
+        merge_report = _swap_households_between_cells(
+            context, merge_report, cells, controls_df, seed_households, seed_persons, random_seed, num_workers)
     combined = _join_cell_attributes_onto_merged_output(merge_report, cells)
     donor_households, donor_persons = _load_donor_tables(
         context, source, source_name, mid_dir, complete_members,
@@ -4605,8 +4746,6 @@ def execute(context) -> pd.DataFrame:
         seed_households=seed_households, seed_id_col=source.seed_columns().household_id,
         fallback_rng=rng,
     )
-    placement_income_on = _resolve_placement_income_flag(context, source_name)
-
     # The donor reallocation stays INLINE: it binds ``_pi_diag`` only when
     # placement is active, and that diagnostic is consumed by the own-income
     # block further down (behind ``income_path["placement"]``, the same
@@ -4637,9 +4776,13 @@ def execute(context) -> pd.DataFrame:
         _assignment, _pi_diag = _pi.reallocate_slots(
             _slots, signatures=_signatures, expected_income_eur=_expected, target_factor=_rf)
         combined = combined.assign(H_ID=_assignment.to_numpy())
+        combined, _pi_diag = _balance_placement(
+            context, combined, _ars5, _pi_diag, seed_households, seed_persons,
+            controls_df, _expected, random_seed, stratify_regiostar)
         # Traceable per-run diagnostic (research-reporting rule): one row per Kreis.
-        # "converged" (in _pi_diag) refers ONLY to the continuous lambda solve; the
-        # achieved per-Kreis fit is realized_after vs target_mean (never call this
+        # "converged" (in _pi_diag) refers ONLY to the continuous lambda solve. With
+        # income_balance on, realized_after is the refit's expected mean, which does not
+        # enforce target_mean: target_gap_eur reports the difference (never call this
         # "calibrated to INKAR" -- convergence is not validation).
         _sorted_kreise = sorted(_pi_diag["kreis_target_mean"])
         _diag_rows = pd.DataFrame({
@@ -4650,6 +4793,15 @@ def execute(context) -> pd.DataFrame:
             "lambda": [_pi_diag["kreis_lambda"][k] for k in _sorted_kreise],
             "clamped": [_pi_diag["kreis_clamped"][k] for k in _sorted_kreise],
         })
+        if "income_balance" in _pi_diag:
+            l2 = _pi_diag["kreis_realized_l2"]
+            _diag_rows["realized_l2_eur"] = _diag_rows.ars5.map(l2)
+            _diag_rows["target_gap_eur"] = _diag_rows.ars5.map(_pi_diag["kreis_target_gap"])
+            worst_l2 = (_diag_rows.realized_l2_eur - _diag_rows.target_mean_eur).abs().max()
+            context.set_info("placement_income_worst_l2_residual_pct",
+                             100.0 * worst_l2 / max(_pi_diag["region_mean"], 1.0))
+            (Path(work_dir) / "income_balance.json").write_text(
+                json.dumps(_pi_diag["income_balance"], indent=2, allow_nan=False), encoding="utf-8")
         _diag_rows.to_csv(Path(work_dir) / "placement_income_diag.csv", index=False)
         _residuals = [
             abs(_pi_diag["kreis_realized_after"].get(k, float("nan")) - v) / max(_pi_diag["region_mean"], 1.0)

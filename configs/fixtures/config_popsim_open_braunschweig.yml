@@ -83,6 +83,8 @@ config:
   # Register of regular work locations (issue #203) off: it needs the MiD producer and work_building_potentials true.
   braunschweig.regular_locations.enabled: false
   secondary_building_potentials: false
+  # The open workflow has no classified inventory to check apartment blocks.
+  braunschweig.home_recover_mfh: false
   education_building_distribution: false
 
   data_path: eqasim-data/data
@@ -338,6 +340,11 @@ config:
   # ENTD seed branch ignores both values and stays byte-identical.
   braunschweig.population.popsim.exclude_rbw_legs: false
   braunschweig.population.popsim.drop_leading_arrive_home_leg: false
+  braunschweig.population.popsim.return_legs_to_previous_origin: false
+  braunschweig.population.popsim.drop_inserted_home_copies: false
+  braunschweig.population.popsim.infer_day_start_away: false
+  braunschweig.population.popsim.merge_home_stages: false
+  braunschweig.population.popsim.insert_missing_outbound_legs: false
   braunschweig.population.popsim.closure_dwell_model: fixed_1h
   braunschweig.population.popsim.keep_overnight_open_ends: false
   w_zweck_10_as_leisure: false

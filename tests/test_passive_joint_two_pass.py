@@ -478,6 +478,11 @@ def _execute_stage_values(df_persons):
 _EXECUTE_CONFIG = {
     # Portal trips (eqasim-bs#442) OFF: no portal anchors stage is read, behaviour unchanged.
     "braunschweig.portal.enabled": False,
+    "braunschweig.population.popsim.return_legs_to_previous_origin": False,
+    "braunschweig.population.popsim.drop_inserted_home_copies": False,
+    "braunschweig.population.popsim.infer_day_start_away": False,
+    "braunschweig.population.popsim.merge_home_stages": False,
+    "braunschweig.population.popsim.insert_missing_outbound_legs": False,
     "escort_household_link": False,
     "escort_distance_by_type": False,
     "escort_purpose": False,
@@ -948,6 +953,11 @@ def test_shared_state_picks_the_fallback_frame_by_the_building_potentials_flag(m
     }
     config = {
         "random_seed": 0, "leisure_correction_factor": 1.0,
+        "braunschweig.population.popsim.return_legs_to_previous_origin": False,
+        "braunschweig.population.popsim.drop_inserted_home_copies": False,
+        "braunschweig.population.popsim.infer_day_start_away": False,
+        "braunschweig.population.popsim.merge_home_stages": False,
+        "braunschweig.population.popsim.insert_missing_outbound_legs": False,
         "secondary_fixed_anchor_distances": True, "secondary_distance_legacy_mode_factors": False,
         "secondary_distance_by_purpose": False,
         "secondary_chain_repair": "off", "secondary_chain_repair_max_draws": 1000,

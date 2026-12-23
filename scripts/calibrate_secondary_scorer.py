@@ -679,7 +679,8 @@ def prepare_inputs(context, *, sample_share: float = 1.0, sample_seed: int = 0) 
     df_trips["travel_time"] = df_trips["arrival_time"] - df_trips["departure_time"]
     df_trips_original = df_trips
     loop_enabled = bool(context.config(sc.loops.KEY_ENABLED))
-    mid_wege_loader = sc._shared_mid_wege_loader()
+    from braunschweig.popsim.stage.config_keys import mid_leg_repair_options
+    mid_wege_loader = sc._shared_mid_wege_loader(mid_leg_repair_options(context, write_report=False))
     if loop_enabled:
         _is_stroll, is_loop, _loop_flag_stats = sc._flag_loop_trips(context, df_trips_original, mid_wege_loader)
     df_trips, linked_location_rows, activity_anchors = sc._apply_escort_household_link(context, df_trips)

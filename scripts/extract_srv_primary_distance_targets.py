@@ -13,17 +13,30 @@ tables to ``--out-dir`` (default ``eqasim-data/data/braunschweig/srv``):
 
 Definitions live in ``braunschweig.calibration.srv_distance_targets`` (person-level
 observation, GIS-routed length only, GEWICHT_W_ZENSUS, shrinkage n/(n+k), Wolfsburg =
-RS7-72 pool). Every table carries a provenance header.
+RS7-72 pool). Every table carries a provenance header. The education table is written without the distance values of
+very small cells (``braunschweig.calibration.srv_education_withheld_cells``, columns ``values_withheld`` and ``shrunk_withheld``).
 
 Usage (eqasim env, from a worktree; point --raw at the main checkout's raw directory):
     python scripts/extract_srv_primary_distance_targets.py \
-        --raw C:/Users/bienzeisler/Documents/GitHub/eqasim-bs/eqasim-data/data/braunschweig/srv/srv2023_raw \
-        --out-dir eqasim-data/data/braunschweig/srv
+        --raw <main checkout>/eqasim-data/data/braunschweig/srv/srv2023_raw \
+        --out-dir eqasim-data/data/braunschweig/srv --generated-on <YYYY-MM-DD>
 
 Pass ``--bias-check`` (ruling R25) to instead compute and log the GIS-validity bias check
 (``braunschweig.calibration.srv_distance_targets.gis_validity_bias_check``) for home-based
 work candidate trips and exit 0 WITHOUT writing any of the four tables -- the numbers behind
 ADR-0102 Assumption 2 are reproduced this way, not hard-coded in this script.
+
+Weight: by default every trip's ``GEWICHT_W_ZENSUS`` is multiplied once by its respondent's school factor
+(ADR-0253; the decision for these targets is ADR-0285) before any selection, and the four committed tables are
+reproduced byte for byte (``--generated-on`` pins the date in the header). The options are those of the sibling
+SrV extractors (``braunschweig.calibration.srv_weight_options``): ``--school-weight-factors PATH`` names the
+factor file and defaults to the committed ``srv2023_school_weight_factors.csv``; ``--plain-weight`` switches the
+correction off. The factor is 1 for persons outside ages 20 to 69 (a missing age included) and for persons whose
+school class is ``other`` (the rule and the V_SCHULAB codes are in ``braunschweig.calibration.srv_school_weight``),
+so the education rows below university cannot change; the work-based tables (commute, quantiles, sensitivity)
+and the university rows can. A ``--plain-weight`` run reproduces the data rows of the tables that were committed
+before ADR-0285 and refuses to write into the committed output folder, which holds the school-corrected tables:
+pass a separate ``--out-dir``. In the education table this holds for the published cells.
 """
 from __future__ import annotations
 
@@ -40,6 +53,8 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from braunschweig.calibration import srv_distance_targets as T  # noqa: E402
+from braunschweig.calibration import srv_education_withheld_cells as withheld_cells  # noqa: E402
+from braunschweig.calibration import srv_weight_options as weights  # noqa: E402
 
 RAW_DEFAULT = REPO / "eqasim-data" / "data" / "braunschweig" / "srv" / "srv2023_raw"
 OUT_DEFAULT = REPO / "eqasim-data" / "data" / "braunschweig" / "srv"
@@ -93,10 +108,45 @@ def _gis_invalid_assumption_note(log: dict, include_100_plus_sentence: bool) -> 
     return lines
 
 
-def _header(table_name: str, universe: str, extra: list[str], logs: dict, *,
-            quantile_table: bool = False, n_bootstrap: int | None = None, seed: int | None = None) -> list[str]:
+def _withheld_note(education: pd.DataFrame) -> list[str]:
+    """Header lines on the withheld cells: the rule in short and the counts of this run."""
+    counts = education.attrs["withheld"]
+    limit = withheld_cells.MIN_DISCLOSURE_HOUSEHOLDS
+    return [
+        f"Withheld: a cell with 1 to {limit - 1} households keeps its keys, source, comparable and n_persons; every",
+        "  other value is empty and values_withheld is True. If oberstufe or bbs is that small in an area, the",
+        "  other of the two is withheld there too (upper_secondary is their sum). A published Kreis row whose",
+        "  shrinkage pool is withheld has no shrunk shares, its other values stay. shrunk_withheld is True for",
+        "  every row without shrunk shares. Rule and scope: braunschweig.calibration.srv_education_withheld_cells.",
+        f"  Withheld here: {counts['n_small']} of {len(education)} cells for their own size, {counts['n_counterpart']} as the "
+        f"other of the two levels; {counts['n_shrunk_only']} rows",
+        "  without shrunk shares only.",
+    ]
+
+
+def _weight_sentence(school_note: list[str]) -> list[str]:
+    """The "Weight:" header sentence: when ``school_note`` (the ``srv_weight_options.provenance`` lines) is
+    non-empty, one that names the school factor, so that a corrected table never carries the plain-weight claim;
+    else the plain-weight one, unchanged from the tables written before ADR-0285."""
+    if school_note:
+        return [
+            "# Weight: GEWICHT_W_ZENSUS >= 0 (expansion to Zensus 2022) times the respondent's school factor",
+            "#   (ADR-0253; factor file at the end of this header). The stratum-internal GEWICHT_W must not",
+            "#   be used across strata; GEWICHT_W_WERKTAG is undefined here.",
+        ]
+    return [
+        "# Weight: GEWICHT_W_ZENSUS >= 0 (expansion to Zensus 2022; the stratum-internal",
+        "#   GEWICHT_W must not be used across strata; GEWICHT_W_WERKTAG is undefined here).",
+    ]
+
+
+def _header(table_name: str, universe: str, extra: list[str], logs: dict, *, generated_on: str,
+            school_note: list[str], quantile_table: bool = False, n_bootstrap: int | None = None,
+            seed: int | None = None) -> list[str]:
     """Build the provenance header shared by all three tables.
 
+    ``generated_on`` is the ISO date written into the header; ``school_note`` is the school-correction
+    provenance (empty under ``--plain-weight``).
     ``quantile_table`` selects the shrinkage sentence (the quantile table has no
     ``share_*_shrunk`` columns, it has ``distance_km_euclid_shrunk``). ``n_bootstrap`` /
     ``seed`` gate the "Noise floor" block on/off: the commute and education tables both
@@ -107,7 +157,7 @@ def _header(table_name: str, universe: str, extra: list[str], logs: dict, *,
     lines = [
         "# Source: SrV 2023 Braunschweig + Regionalverband Grossraum Braunschweig scientific-use",
         "#   microdata (local-only, see srv2023_raw/README.md), generated by",
-        f"#   scripts/extract_srv_primary_distance_targets.py on {dt.date.today().isoformat()}.",
+        f"#   scripts/extract_srv_primary_distance_targets.py on {generated_on}.",
         f"# Table: {table_name}",
         f"# Universe: {universe}",
         "# Observation unit: PERSON -- first home->purpose trip (V_START_LAGE == 1), else first",
@@ -116,8 +166,7 @@ def _header(table_name: str, universe: str, extra: list[str], logs: dict, *,
         "# Distance: GIS_LAENGE (routed km) where GIS_LAENGE_GUELTIG > 0; GIS-invalid trips fall",
         "#   back to the other direction (R5); a negative weight or an over-cap distance on the",
         "#   SELECTED trip excludes the person (R6, no fallback -- see the module docstring).",
-        "# Weight: GEWICHT_W_ZENSUS >= 0 (expansion to Zensus 2022; the stratum-internal",
-        "#   GEWICHT_W must not be used across strata; GEWICHT_W_WERKTAG is undefined here).",
+        *_weight_sentence(school_note),
         "# Kreis: first 5 digits of the household AGS. Wolfsburg (03103) is NOT surveyed: its row",
         "#   is the RegioStaR-7 type-72 pool (Braunschweig + Salzgitter), source = proxy_rs7_72",
         "#   -- an ASSUMPTION recorded in the reference ADR. Per R11, the Wolfsburg proxy row",
@@ -148,11 +197,11 @@ def _header(table_name: str, universe: str, extra: list[str], logs: dict, *,
         ]
     lines += [f"# {line}" for line in extra]
     lines.append("# Exclusions: " + ", ".join(f"{k}={v}" for k, v in logs.items()) + " " + _EXCLUSIONS_UNITS_NOTE)
-    return lines
+    return lines + school_note
 
 
-def _sensitivity_header(log_work_gis: dict, log_work_fallback: dict, *,
-                        n_bootstrap: int, seed: int) -> list[str]:
+def _sensitivity_header(log_work_gis: dict, log_work_fallback: dict, *, generated_on: str,
+                        school_note: list[str], n_bootstrap: int, seed: int) -> list[str]:
     """Provenance header for the SENSITIVITY table (addendum Task 15, item 3) -- NOT a
     calibration target. Documents each variant precisely and carries BOTH selection-log
     dicts (the GIS-only selection that feeds ``inter_zgb``, and the
@@ -163,12 +212,12 @@ def _sensitivity_header(log_work_gis: dict, log_work_fallback: dict, *,
     earlier version hardcoded "n_bootstrap=500, seed=0" in the header text, which would
     silently go stale the moment ``main`` was invoked with different ``--n-bootstrap``/
     ``--seed`` values, exactly as ``_header`` above already guards against for the other
-    three tables).
+    three tables). ``generated_on`` and ``school_note`` are as in :func:`_header`.
     """
     lines = [
         "# Source: SrV 2023 Braunschweig + Regionalverband Grossraum Braunschweig scientific-use",
         "#   microdata (local-only, see srv2023_raw/README.md), generated by",
-        f"#   scripts/extract_srv_primary_distance_targets.py on {dt.date.today().isoformat()}.",
+        f"#   scripts/extract_srv_primary_distance_targets.py on {generated_on}.",
         f"# Table: {T.SENSITIVITY_TABLE}",
         "# THIS TABLE IS A SENSITIVITY MEASUREMENT, NOT A CALIBRATION TARGET (addendum Task 15,",
         "#   item 3). It quantifies how much two known caveats of",
@@ -227,7 +276,7 @@ def _sensitivity_header(log_work_gis: dict, log_work_fallback: dict, *,
         "#   n_excluded_no_length / n_persons_dropped_no_length are the gis_or_self_reported",
         "#   analogues of n_excluded_gis_invalid / n_persons_dropped_gis_invalid).",
     ]
-    return lines
+    return lines + school_note
 
 
 def _write(df: pd.DataFrame, path: Path, header: list[str]) -> None:
@@ -247,13 +296,22 @@ def _write(df: pd.DataFrame, path: Path, header: list[str]) -> None:
     logger.info("wrote %s (%d rows)", path, len(df))
 
 
+def _iso_date(text: str) -> str:
+    """argparse type for ``--generated-on``: a calendar date written as YYYY-MM-DD, returned as that string."""
+    try:
+        return dt.datetime.strptime(text, "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a date as YYYY-MM-DD, got {text!r}") from None
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--raw", default=str(RAW_DEFAULT),
                          help="SrV raw directory (local-only; must contain SrV2023_Wege.csv, "
                               "SrV2023_Personen.csv, SrV2023_Haushalte.csv)")
     parser.add_argument("--out-dir", default=str(OUT_DEFAULT),
-                         help="Directory to write the four committed tables into")
+                         help="Directory to write the four committed tables into (a --plain-weight run needs "
+                              "another one)")
     parser.add_argument("--prior-strength", type=float, default=T.DEFAULT_PRIOR_STRENGTH,
                          help="Shrinkage strength k in n/(n+k) toward the pool, in persons (>= 0)")
     parser.add_argument("--max-distance-km", type=float, default=T.DEFAULT_MAX_DISTANCE_KM,
@@ -265,6 +323,10 @@ def main(argv=None) -> int:
                          help="Number of bootstrap resamples for the EMD noise floor (>= 1)")
     parser.add_argument("--seed", type=int, default=0,
                          help="Random seed for the bootstrap noise floor (reproducibility)")
+    weights.add_arguments(parser)
+    parser.add_argument("--generated-on", type=_iso_date, default=None,
+                         help="Date (YYYY-MM-DD) written into the table headers; default today. Pin it to "
+                              "regenerate a committed table byte for byte")
     parser.add_argument("--bias-check", action="store_true",
                          help="Ruling R25: compute and log the GIS-validity bias check "
                               "(braunschweig.calibration.srv_distance_targets.gis_validity_bias_check) "
@@ -279,8 +341,15 @@ def main(argv=None) -> int:
         parser.error("--detour-factor must be > 0 (got %r)" % args.detour_factor)
     if args.max_distance_km <= 0:
         parser.error("--max-distance-km must be > 0 (got %r)" % args.max_distance_km)
+    if args.plain_weight and not args.bias_check and Path(args.out_dir).resolve() == OUT_DEFAULT.resolve():
+        # The committed tables are the school-corrected targets and keep their names in this folder.
+        parser.error("--plain-weight would overwrite the committed school-corrected tables in %s; "
+                     "pass a separate --out-dir for the plain-weight tables" % OUT_DEFAULT.relative_to(REPO).as_posix())
+    generated_on = args.generated_on or dt.date.today().isoformat()
 
     raw = Path(args.raw)
+    if not args.plain_weight and not args.school_weight_factors.is_file():
+        raise FileNotFoundError(f"School-weight factor file missing: {args.school_weight_factors}")
     for name in ("SrV2023_Wege.csv", "SrV2023_Personen.csv", "SrV2023_Haushalte.csv"):
         if not (raw / name).exists():
             raise FileNotFoundError(f"SrV raw file missing: {raw / name}")
@@ -295,8 +364,17 @@ def main(argv=None) -> int:
         # Ruling R25: a pure diagnostic run -- logs the result and exits without touching
         # the committed tables, so it can be re-run at any time to check whether ADR-0102
         # Assumption 2's missing-at-random reasoning still holds on a refreshed extract.
+        logger.info("--bias-check compares distances only and uses no weight; the weight options are ignored")
         T.gis_validity_bias_check(trips)
         return 0
+
+    # The school factor is a property of the respondent, so it is matched once per trip record here, before any
+    # selection: the person-level pick then carries the corrected weight of exactly the trip it selects.
+    trips = weights.reweight(trips, raw, args, "GEWICHT_W_ZENSUS")
+    logger.info("trip weight: %s",
+                "plain GEWICHT_W_ZENSUS" if args.plain_weight
+                else f"GEWICHT_W_ZENSUS times the school factor of {args.school_weight_factors.name}")
+    school_note = weights.provenance(args)
 
     obs_work, log_work = T.select_person_observations(trips, persons, households, (T.PURPOSE_WORK,),
                                                       max_distance_km=args.max_distance_km)
@@ -318,9 +396,11 @@ def main(argv=None) -> int:
         [f"Bands (routed km): {list(T.WORK_BAND_EDGES_KM)} -> labels {list(T.WORK_BAND_LABELS)}; scopes all / inter / intra",
          "(intra = start AGS == destination AGS, i.e. same Gemeinde)."]
         + _gis_invalid_assumption_note(log_work, include_100_plus_sentence=True),
-        log_work, n_bootstrap=args.n_bootstrap, seed=args.seed))
+        log_work, generated_on=generated_on, school_note=school_note,
+        n_bootstrap=args.n_bootstrap, seed=args.seed))
     education = T.build_education_table(obs_edu, prior_strength=args.prior_strength,
                                         n_bootstrap=args.n_bootstrap, seed=args.seed)
+    education = withheld_cells.withhold_small_cells(education, obs_edu)
     _write(education, out / T.EDUCATION_TABLE, _header(
         T.EDUCATION_TABLE, "persons with a home<->education trip (V_ZWECK 3,4,5,6)",
         [f"Bands (routed km): {list(T.EDUCATION_BAND_EDGES_KM)} -> labels {list(T.EDUCATION_BAND_LABELS)}.",
@@ -329,19 +409,18 @@ def main(argv=None) -> int:
          "10-15; upper_secondary = code 5 or 6 age 16-19 (oberstufe + bbs pooled); university =",
          "code 6 age 20+. comparable=False rows (oberstufe, bbs) are the SrV-only split of",
          "upper_secondary and are descriptive only; (purpose, age) combinations the model cannot",
-         "produce map to no level and are excluded (rate logged, see the script's run log).",
-         "Cells with n_persons < 3 carry a degenerate emd_noise_95 of 0.0 (a single observation",
-         "  resamples to itself); their shrunk shares collapse to the pool, so they do not steer",
-         "  the Kreis targets."]
+         "produce map to no level and are excluded (rate logged, see the script's run log)."]
+        + _withheld_note(education)
         + _gis_invalid_assumption_note(log_edu, include_100_plus_sentence=False),
-        log_edu, n_bootstrap=args.n_bootstrap, seed=args.seed))
+        log_edu, generated_on=generated_on, school_note=school_note,
+        n_bootstrap=args.n_bootstrap, seed=args.seed))
     quantiles = T.build_quantile_table(obs_work, detour_factor=args.detour_factor,
                                        prior_strength=args.prior_strength)
     _write(quantiles, out / T.QUANTILE_TABLE, _header(
         T.QUANTILE_TABLE, "persons with a home<->own-workplace trip (V_ZWECK 1)",
         [f"distance_km_euclid_* = GIS routed km / {args.detour_factor} (euclidean-equivalent, the unit of",
          "synthesis.population.spatial.commute_distance targets). Percentiles 1..99, long format."],
-        log_work, quantile_table=True))
+        log_work, generated_on=generated_on, school_note=school_note, quantile_table=True))
 
     # Task 15 (addendum, item 3, reference side): a SENSITIVITY measurement, not a target --
     # obs_work_fallback reruns the SAME work selection with the self-reported length as a
@@ -360,8 +439,8 @@ def main(argv=None) -> int:
         obs_work, obs_work_fallback, prior_strength=args.prior_strength,
         n_bootstrap=args.n_bootstrap, seed=args.seed)
     _write(sensitivity, out / T.SENSITIVITY_TABLE,
-          _sensitivity_header(log_work, log_work_fallback,
-                              n_bootstrap=args.n_bootstrap, seed=args.seed))
+          _sensitivity_header(log_work, log_work_fallback, generated_on=generated_on,
+                              school_note=school_note, n_bootstrap=args.n_bootstrap, seed=args.seed))
     return 0
 
 

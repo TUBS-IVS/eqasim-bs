@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 
-from braunschweig.popsim.blended_targets import BlendConfig, blend_kreis_target
+from braunschweig.popsim.blended_targets import BlendConfig, blend_kreis_target, tilt_to_mean
 
 CATS = ["a", "b", "c"]
 
@@ -182,3 +182,44 @@ def test_non_positive_row_sum_raises():
     ])
     with pytest.raises(ValueError):
         blend_kreis_target(mid, srv_frame(), CATS)
+
+
+def test_always_blend_mixes_by_sample_size_whatever_the_difference():
+    # 03102 differs by 20 pp (a: 0.1 vs 0.3) -> the 5-point rule would shrink MiD. SrV has twice
+    # the MiD sample (1600 against 800), so the mean is weighted, not the midpoint:
+    # a = (0.1 * 800 + 0.3 * 1600) / 2400.
+    srv = srv_frame()
+    srv.loc[srv["code"] == "03102", "n_unweighted"] = 1600
+    out = blend_kreis_target(mid_frame(), srv, CATS,
+                             config=BlendConfig(always_blend=True)).set_index("ars5")
+    assert out.loc["03102", "source"] == "blend"
+    assert out.loc["03102", "a"] == pytest.approx((0.1 * 800 + 0.3 * 1600) / 2400, abs=1e-9)
+    assert out.loc["03102", "n_effective"] == 2400
+    assert out.loc["03103", "source"] == "mid"  # no SrV coverage stays MiD
+    assert out.loc["Gesamt", "source"] == "mid"
+
+
+def test_always_blend_with_an_arbiter_raises():
+    with pytest.raises(ValueError, match="always_blend"):
+        blend_kreis_target(mid_frame(), srv_frame(), CATS,
+                           arbiter=pd.Series({"03101": 1.0, "03102": 2.0}),
+                           rank_score_columns=["a"], config=BlendConfig(always_blend=True))
+
+
+def test_tilt_to_mean_hits_the_mean_and_keeps_the_odds_ratio():
+    shares, values = (0.25, 0.5, 0.25), (0, 1, 2)
+    p = tilt_to_mean(shares, values, 1.2)
+    assert p.sum() == pytest.approx(1.0, abs=1e-12)
+    assert float(p @ values) == pytest.approx(1.2, abs=1e-9)
+    # the exponential tilt scales p_i by exp(lambda * v_i): p0 * p2 / p1^2 is invariant
+    assert p[0] * p[2] / p[1] ** 2 == pytest.approx(0.25, abs=1e-9)
+    assert tilt_to_mean(shares, values, 1.0) == pytest.approx(shares, abs=1e-9)
+    for unreachable in (0.0, 2.0):
+        with pytest.raises(ValueError, match="mean"):
+            tilt_to_mean(shares, values, unreachable)
+
+
+def test_tilt_to_mean_ignores_values_without_share():
+    # value 3 has no share, so a mean of 2.5 is out of reach even though 3 is listed
+    with pytest.raises(ValueError, match="mean"):
+        tilt_to_mean((0.5, 0.5, 0.0), (0, 2, 3), 2.5)

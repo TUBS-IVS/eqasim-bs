@@ -1846,7 +1846,7 @@ def test_shared_mid_wege_loader_reads_once_and_deciders_are_identical(
     monkeypatch.setattr(mid_donor, "load_mid_wege", _counting_load)
     ctx = _FakeContext({**overrides, "secondary_distance_min_obs": 30,
                         "braunschweig.population.popsim.mid_dir": "unused_dummy_dir"})
-    loader = sc._shared_mid_wege_loader()
+    loader = sc._shared_mid_wege_loader({})
     shared = [[decide(mode, tt) for mode, tt in _DECIDER_CALLS]
               for decide in (build(ctx, random_seed=7, mid_wege_loader=loader)
                              for build in builders)]

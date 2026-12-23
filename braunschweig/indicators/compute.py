@@ -27,8 +27,22 @@ for resident homes and links the counts inside a unit, outside every unit and un
 also the share of car vehicle-km on links starting inside a unit). Off, every output has the same
 content as a run without the option (the gzip files carry their write time, so bytes differ).
 
+Optional US07 qualifier ``network`` (walking distance on an OSM walk network, ``walk_network``): off
+by default. With ``indicators_pt_walk_network_enabled`` the stage reads the OSM extract, adds the rows
+``US07`` / ``network`` and the report block ``walk_network`` (extract identity and data date, snap
+counts, the three US07 qualifiers side by side). Off, nothing new is read and every output keeps its
+content.
+
 The stage refuses to finish when an indicator the catalogue marks ``computed`` was not produced,
 or when it produced an id the catalogue does not hold: the catalogue and the code cannot drift.
+
+Event-based indicators (``traffic_events``; one extra streaming pass over ``output_events``), each
+behind its own switch, both on by default: ``TS06`` road vehicle-km per zone by relation to the zone
+(``indicators_ts06_enabled``) and ``TS04`` transit occupancy per mode (``indicators_ts04_enabled``;
+also needs ``output_transitVehicles``, else TS04 is skipped with a warning). On, the report gains the
+blocks ``ts06`` (trips, vehicles and trip ends per endpoint rule, kilometres after the day end, the
+conservation check against TS01) and ``ts04`` (passenger-, capacity- and vehicle-km per mode). Off, no
+pass runs and the long table has the same content as before the switches existed.
 
 Climate indicators that need emission factors are computed by ``braunschweig.indicators.climate``
 on top of this stage and ``braunschweig.emissions.summary``.
@@ -57,6 +71,8 @@ from braunschweig.indicators import groups as _groups
 from braunschweig.indicators import relations as _relations
 from braunschweig.indicators import structure as _structure
 from braunschweig.indicators import traffic as _traffic
+from braunschweig.indicators import traffic_events as _traffic_events
+from braunschweig.indicators import walk_network as _walk_network
 from braunschweig.indicators import zones as _zones
 
 logger = logging.getLogger(__name__)
@@ -98,6 +114,11 @@ DEFAULTS = {
         "outside": "unknown_leaves_model", "truck": "other", "other": "other",
     },
     "indicators_eu_ac1_peak_windows_seconds": [[25200, 28800], [57600, 61200]],
+    # Event-based indicators (traffic_events): one streaming pass over output_events when either is on.
+    "indicators_ts06_enabled": True,
+    "indicators_ts04_enabled": True,
+    # Bound on |TS06 - TS01| / TS01 of the study-area vehicle-km per mode (a share, not %).
+    "indicators_ts06_max_conservation_difference_share": 0.01,
     **{  # the optional settlement_type zone system; SETTLEMENT_UNIT_KEYS
         "indicators_settlement_units_path": None,
         "indicators_settlement_units_layer_name": None,
@@ -105,6 +126,12 @@ DEFAULTS = {
         "indicators_settlement_units_version": None,
         "indicators_settlement_units_max_home_outside_share": 0.1,
         "indicators_settlement_units_min_link_inside_share": 0.1,
+    },
+    **{  # the optional walk-network qualifier "network" of US07; WALK_NETWORK_KEYS
+        "indicators_pt_walk_network_enabled": False,
+        "indicators_pt_walk_network_osm_path": None,
+        "indicators_pt_walk_network_max_snap_meters": 100.0,
+        "indicators_pt_walk_network_max_far_snap_share": 0.05,
     },
 }
 
@@ -120,10 +147,24 @@ SETTLEMENT_UNIT_KEYS = (
     "indicators_settlement_units_min_link_inside_share",
 )
 
+#: Keys of the optional walk-network qualifier ``network`` of US07 (issue 834). Like the settlement
+#: unit keys they are read by read_walk_network_settings and reported (report block ``walk_network``)
+#: only when the qualifier is on; off, nothing new is read and every output keeps its content.
+WALK_NETWORK_KEYS = (
+    "indicators_pt_walk_network_enabled",
+    "indicators_pt_walk_network_osm_path",
+    "indicators_pt_walk_network_max_snap_meters",
+    "indicators_pt_walk_network_max_far_snap_share",
+)
+#: Without indicators_pt_walk_network_osm_path the walk network comes from <data_path>/<osm_network_path>,
+#: the OSM extract the pipeline builds the road network from; this is the default of that key in
+#: eqasim_common.data.osm.chunked (production sets it in configs/base_bs.yml).
+OSM_NETWORK_PATH_DEFAULT = "osm/niedersachsen-latest.osm.pbf"
+
 #: Own and imported helpers whose source shapes this stage's output (hashed by validate()).
 #: matsim_archive and emissions.inputs give the archive path, sample size and identity.
 _HELPER_MODULES = (_aggregate, _tables, _behaviour, _catalogue, _eu_umi, _groups, _relations, _structure, _traffic,
-                   _zones, _matsim_archive, _emissions_inputs)
+                   _traffic_events, _walk_network, _zones, _matsim_archive, _emissions_inputs)
 #: Import closure of the helpers (ADR-0136): zones uses the ARS->AGS key of the RegioStaR stage
 #: module; emissions.inputs imports the rest of the emission view code.
 _DEFERRED_HELPER_MODULE_NAMES = (
@@ -147,6 +188,10 @@ def validate(context):
     if layer_path:
         # The layer is a read input: a changed file must re-run the stage.
         token["files"]["settlement_units"] = layer_sha256(layer_path)
+    walk = read_walk_network_settings(context)
+    if walk is not None:
+        # The OSM extract is a read input when the network qualifier is on.
+        token["files"]["walk_network_osm"] = synpp_tokens.file_sha256(walk["osm_path"])
     return token
 
 
@@ -154,12 +199,16 @@ def configure(context):
     context.stage(MUNICIPALITIES_STAGE)
     context.stage(REGIOSTAR_STAGE)
     context.config("output_path")
-    for key, default in DEFAULTS.items():
-        context.config(key, default)
+    values = {key: context.config(key, default) for key, default in DEFAULTS.items()}
+    if values["indicators_pt_walk_network_enabled"] and not values["indicators_pt_walk_network_osm_path"]:
+        # Only then the walk network comes from the pipeline's OSM extract: off, no new key is declared.
+        context.config("data_path")
+        context.config("osm_network_path", OSM_NETWORK_PATH_DEFAULT)
 
 
 def read_settings(context) -> dict:
-    settings = {key[len("indicators_"):]: context.config(key) for key in DEFAULTS if key not in SETTLEMENT_UNIT_KEYS}
+    settings = {key[len("indicators_"):]: context.config(key) for key in DEFAULTS
+                if key not in SETTLEMENT_UNIT_KEYS and key not in WALK_NETWORK_KEYS}
     for key in ("pt_bus_access_meters", "pt_rail_access_meters", "proximity_threshold_meters",
                 "jobs_radius_meters", "pt_detour_factor"):
         if not isinstance(settings[key], (int, float)) or settings[key] <= 0:
@@ -173,7 +222,65 @@ def read_settings(context) -> dict:
     unknown = set(settings["grid_group_dimensions"]) - set(_groups.GROUP_DIMENSIONS)
     if unknown:
         raise ValueError(f"indicators_grid_group_dimensions holds unknown dimensions {sorted(unknown)}")
+    for key in ("ts06_enabled", "ts04_enabled"):
+        if not isinstance(settings[key], bool):
+            raise ValueError(f"indicators_{key} must be true or false, got {settings[key]!r}")
+    share = settings["ts06_max_conservation_difference_share"]
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
+        raise ValueError(f"indicators_ts06_max_conservation_difference_share must lie in [0, 1], got {share!r}")
     return settings
+
+
+def event_indicators(archive, settings: dict, links: pd.DataFrame, link_zones: pd.DataFrame, zone_systems: list,
+                     persons: pd.DataFrame, schedule: dict, scale: float, ts01_rows: list, optional: set) -> tuple:
+    """TS06 and TS04 rows and report blocks from one pass over output_events (``traffic_events``).
+
+    An indicator whose switch is off, or TS04 without ``output_transitVehicles``, goes into
+    ``optional`` (the coverage check then does not expect it) and gets no row and no report block.
+    """
+    rows, blocks = [], {}
+    ts06_on = settings["ts06_enabled"]
+    ts04_on = settings["ts04_enabled"]
+    if not ts06_on:
+        logger.info("%s TS06 off (indicators_ts06_enabled=false)", _LOG_TAG)
+        optional.add("TS06")
+    if not ts04_on:
+        logger.info("%s TS04 off (indicators_ts04_enabled=false)", _LOG_TAG)
+        optional.add("TS04")
+    elif not (Path(archive) / _tables.TRANSIT_VEHICLES_FILE).exists():
+        logger.warning("%s %s is missing from the archive: TS04 is not computed", _LOG_TAG,
+                       Path(archive) / _tables.TRANSIT_VEHICLES_FILE)
+        optional.add("TS04")
+        ts04_on = False
+    if not (ts06_on or ts04_on):
+        return rows, blocks
+    started = time.monotonic()
+    scheduled = {vehicle for ids in schedule["routes"]["vehicle_ids"] for vehicle in ids}
+    codes = _traffic_events.zone_codes(link_zones, zone_systems) if ts06_on else None
+    offered, route_modes = None, None
+    if ts04_on:
+        offered = _traffic_events.offered_capacity_km(schedule, _tables.read_transit_vehicles(archive),
+                                                      links.set_index("link")["length"].astype(float))
+        routes = schedule["routes"]
+        route_modes = dict(zip(zip(routes["line_id"], routes["route_id"]), routes["transport_mode"]))
+    scan = _traffic_events.scan_events(
+        Path(archive) / "output_events.xml.gz", links["link"].tolist(), links["length"].astype(float).to_numpy(),
+        persons=set(persons["person"]), codes=codes, scheduled_vehicles=scheduled, route_modes=route_modes)
+    seconds = time.monotonic() - started
+    logger.info("%s event pass for%s%s in %.0f s", _LOG_TAG, " TS06" if ts06_on else "", " TS04" if ts04_on else "",
+                seconds)
+    if ts06_on:
+        ts06_rows = _traffic_events.relation_rows(scan, codes, scale)
+        _traffic_events.log_endpoint_rules(scan.ts06_counts)
+        conservation = _traffic_events.conservation_check(
+            ts06_rows, ts01_rows, settings["ts06_max_conservation_difference_share"])
+        blocks["ts06"] = {**scan.ts06_counts, "conservation_check_against_ts01": conservation,
+                          "event_pass_seconds": seconds}
+        rows.extend(ts06_rows)
+    if ts04_on:
+        rows.extend(_traffic_events.occupancy_rows(scan, offered, scale))
+        blocks["ts04"] = {**_traffic_events.ts04_report(scan, offered, scale), "event_pass_seconds": seconds}
+    return rows, blocks
 
 
 def read_settlement_unit_settings(context):
@@ -195,6 +302,65 @@ def read_settlement_unit_settings(context):
         if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
             raise ValueError(f"indicators_settlement_units_{key} must lie in [0, 1], got {share!r}")
     return settings
+
+
+def read_walk_network_settings(context):
+    """Settings of the walk-network qualifier ``network`` of US07, or ``None`` when it is off.
+
+    On, the OSM extract is ``indicators_pt_walk_network_osm_path`` or, without it,
+    ``<data_path>/<osm_network_path>`` (the pipeline's road-network source); it must exist. The snap
+    bound is a positive number of metres, the bound on the share of homes beyond it lies in [0, 1].
+    """
+    enabled = context.config("indicators_pt_walk_network_enabled")
+    if not isinstance(enabled, bool):
+        raise ValueError(f"indicators_pt_walk_network_enabled must be true or false, got {enabled!r}")
+    if not enabled:
+        return None
+    settings = {key[len("indicators_pt_walk_network_"):]: context.config(key) for key in WALK_NETWORK_KEYS}
+    if settings["osm_path"]:
+        settings["osm_path_source"] = "indicators_pt_walk_network_osm_path"
+    else:
+        settings["osm_path"] = os.path.join(context.config("data_path"), context.config("osm_network_path"))
+        settings["osm_path_source"] = "data_path/osm_network_path"
+    if not Path(settings["osm_path"]).is_file():
+        raise FileNotFoundError(f"walk network: the OSM extract {settings['osm_path']} ({settings['osm_path_source']}) "
+                                "does not exist; set indicators_pt_walk_network_osm_path or switch "
+                                "indicators_pt_walk_network_enabled off")
+    snap = settings["max_snap_meters"]
+    if isinstance(snap, bool) or not isinstance(snap, (int, float)) or snap <= 0:
+        raise ValueError(f"indicators_pt_walk_network_max_snap_meters must be a positive number of metres, got {snap!r}")
+    share = settings["max_far_snap_share"]
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
+        raise ValueError(f"indicators_pt_walk_network_max_far_snap_share must lie in [0, 1], got {share!r}")
+    return settings
+
+
+def us07_comparison(long: pd.DataFrame, zone_systems: list) -> dict:
+    """US07 straight line, detour and network side by side per zone (group ``all``), and their range.
+
+    For the report; the 1 km grid is left out (too many cells to read). Per zone system: the values
+    of every zone, and minimum and maximum over the zones that are not low-sample.
+    """
+    names = {"": "straight_line", "detour": "detour", "network": "network"}
+    rows = long[(long["indicator_id"] == "US07") & (long["group_dimension"] == "all")
+                & long["qualifier"].isin(list(names)) & (long["zone_id"] != _zones.UNASSIGNED)]
+    comparison = {}
+    for system in zone_systems:
+        if system == "grid_1km":
+            continue
+        part = rows[rows["zone_system"] == system]
+        table = part.pivot(index="zone_id", columns="qualifier", values="value").rename(columns=names)
+        reliable = part[~part["low_sample"].astype(bool)].pivot(
+            index="zone_id", columns="qualifier", values="value").rename(columns=names)
+        comparison[system] = {
+            "unit": "%",
+            "zones": {str(zone): {name: float(value) for name, value in values.items()}
+                      for zone, values in table.to_dict(orient="index").items()},
+            "range_over_zones_not_low_sample": {
+                name: {"min": float(reliable[name].min()), "max": float(reliable[name].max())}
+                for name in reliable.columns} if len(reliable) else {},
+        }
+    return comparison
 
 
 def layer_sha256(path) -> str:
@@ -374,6 +540,26 @@ def execute(context):
     stops = _structure.stop_service(schedule)
     workplaces = activities[activities["activity_type"] == "work"].drop_duplicates(["person", "facility_id"])
     structure_metrics = _structure.person_metrics(home, stops, facilities, settings, workplaces, scale)
+    walk = read_walk_network_settings(context)
+    walk_report = None
+    if walk is not None:
+        walk_report = {key: walk[key] for key in ("osm_path", "osm_path_source", "max_snap_meters",
+                                                  "max_far_snap_share")}
+        walk_report["source"] = _walk_network.source_record(walk["osm_path"])
+        logger.info("%s walk network on: %s (%s), data date %s", _LOG_TAG, walk["osm_path"], walk["osm_path_source"],
+                    walk_report["source"]["osmosis_replication_timestamp"])
+        # A walk of length D stays within D of the home: the box widened by the largest access distance is exact.
+        margin = max(settings["pt_bus_access_meters"], settings["pt_rail_access_meters"])
+        graph, walk_report["read"] = _walk_network.read_osm_walk_graph(
+            walk["osm_path"], _walk_network.bounding_box(home["home_x"], home["home_y"], margin), _zones.MODEL_CRS)
+        access, walk_report["access"] = _walk_network.network_access(
+            graph, home["home_x"].to_numpy(), home["home_y"].to_numpy(), stops,
+            bus_distance_meters=settings["pt_bus_access_meters"],
+            rail_distance_meters=settings["pt_rail_access_meters"],
+            min_departures_per_day=settings["pt_min_departures_per_day"], max_snap_meters=walk["max_snap_meters"],
+            straight_line_access=structure_metrics["transit_access"].to_numpy())
+        _walk_network.check_far_snap_share(walk_report["access"], walk["max_far_snap_share"], walk["osm_path"])
+        structure_metrics["transit_access_network"] = access
     fleet = _tables.read_vehicle_fleet(archive)
     execution = _traffic.reconcile_c1_events(archive, fleet=fleet, allow_legacy=True)
     if execution is None:
@@ -405,7 +591,8 @@ def execute(context):
         structure_metrics.drop(columns="person").reset_index(drop=True),
         fleet_metrics.drop(columns="person").reset_index(drop=True),
     ], axis=1)
-    ratios = [*_behaviour.ratios(settings["modes"]), *_structure.ratios(settings), *_traffic.fleet_ratios()]
+    ratios = [*_behaviour.ratios(settings["modes"]), *_structure.ratios(settings, network=walk is not None),
+              *_traffic.fleet_ratios()]
     metric_columns = sorted({column for ratio in ratios for column in (ratio.numerator, ratio.denominator)})
     sums = _aggregate.cell_sums(person_frame, metric_columns, zone_systems,
                                 list(_groups.GROUP_DIMENSIONS), list(settings["grid_group_dimensions"]))
@@ -430,12 +617,13 @@ def execute(context):
     node_zones = assign(nodes["x"].to_numpy(), nodes["y"].to_numpy())
     lane_frame = link_zones.copy()
     lane_frame["lane_km"] = _traffic.lane_km(links)
+    ts01_rows = _traffic.road_vehicle_km(links, link_zones, scale, zone_systems)
     total_rows = [
         *_structure.zone_totals(residents_zones=home_zones, workplaces_zones=workplace_zones,
                                 facility_zones=facility_zones, node_zones=node_zones, lane_km_zones=lane_frame,
                                 areas=areas, scale=scale, mix_types=list(settings["mix_activity_types"]),
                                 zone_systems=zone_systems),
-        *_traffic.road_vehicle_km(links, link_zones, scale, zone_systems),
+        *ts01_rows,
         *_traffic.transit_vehicle_km(schedule, links),
         *_eu_umi.su1_rows(person_frame, settings["eu_su1_mode_classes"], [*settings["modes"], "other"], scale,
                           zone_systems),
@@ -453,10 +641,14 @@ def execute(context):
     else:
         logger.warning("%s %s is missing: TS03 is not computed for this archive", _LOG_TAG, congestion_file)
     counts["ts03_source_present"] = congestion_file.exists()
+    optional = {"TS03"}
+    # Last, so that with both switches off every earlier row keeps its place in the long table.
+    event_rows, event_blocks = event_indicators(archive, settings, links, link_zones, zone_systems, persons, schedule,
+                                                scale, ts01_rows, optional)
+    total_rows.extend(event_rows)
 
     long = pd.concat([person_rows, _aggregate.totals_to_long(total_rows)], ignore_index=True)
     produced = set(long["indicator_id"])
-    optional = {"TS03"}
     if fleet_counts["fleet_cars_of_residents"] == 0:
         # An archive without household-fleet cars (fleet model off: ids <person>:car, default_car)
         # has no CI13; that is a property of the archive, not a drift of the catalogue.
@@ -490,12 +682,17 @@ def execute(context):
         "low_sample_rows": int(long["low_sample"].sum()),
         "crs": {"model": _zones.MODEL_CRS, "grid": _zones.GRID_CRS},
     }
+    report.update(event_blocks)
     if settlement_report is not None:
         # Only when on: a run without the zone system keeps the report content unchanged.
         if settlement_report["points_in_several_units"]:
             logger.warning("%s %d assigned points lie in more than one settlement unit (overlapping units); each took "
                            "the first unit of the layer", _LOG_TAG, settlement_report["points_in_several_units"])
         report["settlement_units"] = settlement_report
+    if walk_report is not None:
+        # Only when on: a run without the qualifier keeps the report content unchanged.
+        walk_report["us07_comparison"] = us07_comparison(long, zone_systems)
+        report["walk_network"] = walk_report
     with open(stage_dir / REPORT_FILE_NAME, "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True, default=_json_default)
     logger.info("%s %d rows, %d indicators, %d residents in %.0f s; report %s", _LOG_TAG, len(long), len(produced),

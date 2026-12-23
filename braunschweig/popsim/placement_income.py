@@ -156,20 +156,21 @@ def donor_expected_income_eur(
     return out
 
 
-def donor_control_signatures(
+def donor_control_matrix(
     controls: Sequence,
     seed_households: pd.DataFrame,
     seed_persons: pd.DataFrame,
     *,
     seed: str = "mid",
     donor_col: str = "H_ID",
-) -> pd.Series:
-    """Per-donor exact control signature: one integer per active control.
+) -> tuple[np.ndarray, pd.Index, list[str]]:
+    """Per-donor contribution to every control as an integer matrix.
 
-    Household controls contribute the 0/1 indicator of the donor household; person
-    controls contribute the COUNT of matching members. Two donors with equal
-    signatures contribute identically to every control at every geography, so
-    swapping their slots provably preserves all control aggregates.
+    Returns ``(matrix, donors, names)``: ``matrix`` has shape (households, controls) in
+    the row order of ``seed_households``, ``donors`` holds the household ids of the rows
+    and ``names`` the control names of the columns. Household controls contribute the 0/1
+    indicator of the donor household; person controls contribute the COUNT of matching
+    members (0 for a household without matching members).
 
     Expressions are the trusted repo-authored CatalogControl strings (the same ones
     PopulationSim evaluates); they are evaluated with plain eval over the seed frames
@@ -181,6 +182,7 @@ def donor_control_signatures(
     donors = pd.Index(hh[donor_col].to_numpy(), name=donor_col)
     namespace = {"households": hh, "persons": pp, "np": np}
     columns: list[np.ndarray] = []
+    names: list[str] = []
     for control in controls:
         expr = control.expression_for(seed)
         if expr is None:
@@ -220,12 +222,34 @@ def donor_control_signatures(
                 f"[placement_income] control {control.name!r} has unknown seed_table "
                 f"{control.seed_table!r} (expected 'households' or 'persons')."
             )
+        names.append(control.name)
     matrix = np.column_stack(columns) if columns else np.zeros((len(donors), 0), dtype=np.int64)
+    return matrix, donors, names
+
+
+def donor_control_signatures(
+    controls: Sequence,
+    seed_households: pd.DataFrame,
+    seed_persons: pd.DataFrame,
+    *,
+    seed: str = "mid",
+    donor_col: str = "H_ID",
+) -> pd.Series:
+    """Per-donor exact control signature: one integer per active control.
+
+    Household controls contribute the 0/1 indicator of the donor household; person
+    controls contribute the COUNT of matching members (see ``donor_control_matrix``).
+    Two donors with equal signatures contribute identically to every control at every
+    geography, so swapping their slots provably preserves all control aggregates.
+    """
+    matrix, donors, names = donor_control_matrix(
+        controls, seed_households, seed_persons, seed=seed, donor_col=donor_col,
+    )
     signature = pd.Series([tuple(row) for row in matrix], index=donors)
     n_groups = signature.nunique()
     logger.info(
         "[placement_income] signatures: %d donors, %d controls, %d distinct signature groups.",
-        len(donors), len(columns), n_groups,
+        len(donors), len(names), n_groups,
     )
     return signature
 

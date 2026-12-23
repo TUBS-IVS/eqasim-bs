@@ -477,6 +477,7 @@ def _derive_trip_class_seed_column(
     forbid_no_diary_sources: bool = False,
     drop_leading_arrive_home_leg: bool = False,
     overnight_flags: Optional[pd.Series] = None,
+    leg_repairs_active: bool = False,
 ) -> pd.DataFrame:
     """Derive the person-level ``trip_class`` KREIS control seed column.
 
@@ -524,7 +525,8 @@ def _derive_trip_class_seed_column(
             counts_closure=trip_class_counts_closure,
             forbid_no_diary_sources=forbid_no_diary_sources,
             drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
-            keep_overnight_open_ends=keep_open)
+            keep_overnight_open_ends=keep_open,
+            leg_repairs_active=leg_repairs_active)
         persons = derived.drop(columns=["src_keeps_open_end"]) if keep_open else derived
     return persons
 
@@ -691,6 +693,7 @@ def _derive_participation_seed_columns(
     mid_day_placement: str | None = None,
     student_education_role_split: bool = False,
     own_work_weekday_split: dict | bool = False,
+    leg_repairs: Optional[dict] = None,
 ) -> pd.DataFrame:
     """Derive the participation seed columns for ``load_mid_seed``.
 
@@ -758,7 +761,7 @@ def _derive_participation_seed_columns(
     work_time_class_seeded = None
     immobile_corrected = None
     if _active_participation_purposes or _needs_universe:
-        wege = load_mid_wege(mid_dir)
+        wege = load_mid_wege(mid_dir, **(leg_repairs or {}))
         for purpose in _active_participation_purposes:
             persons = derive_participation_seed(
                 persons, wege, purpose, rng=kreis_seed_rng,
@@ -898,6 +901,7 @@ def _derive_projected_participation_seed_columns(
     mid_day_placement: str | None = None,
     student_education_role_split: bool = False,
     own_work_weekday_split: dict | bool = False,
+    leg_repairs: Optional[dict] = None,
 ) -> pd.DataFrame:
     """Derive the participation seed columns for ``project_completed_seed``.
 
@@ -968,7 +972,7 @@ def _derive_projected_participation_seed_columns(
                 f"{_wege_demanded_by} is active but mid_dir is not set; cannot "
                 f"load the MiD Wege table to derive participation flags for {_wege_demanded_by} (no silent fallback)."
             )
-        wege = load_mid_wege(mid_dir)
+        wege = load_mid_wege(mid_dir, **(leg_repairs or {}))
         for purpose in _active_participation_purposes:
             persons = derive_participation_seed(
                 persons, wege, purpose, rng=kreis_seed_rng,
@@ -1069,6 +1073,7 @@ def load_mid_seed(
     education_flag_drop_leading_arrive_home_leg: bool = False,
     time_imputation_mode: str | None = None,
     mid_day_placement: str | None = None,
+    leg_repairs: Optional[dict] = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, seedmod.CompletenessReport]:
     """Load the consistent MiD seed (complete-household filtered) -- performant.
 
@@ -1230,6 +1235,7 @@ def load_mid_seed(
         mid_day_placement=mid_day_placement,
         student_education_role_split=_role_split_of_entries(effective_kreis_entries),
         own_work_weekday_split=_own_work_weekday_split_of_entries(effective_kreis_entries),
+        leg_repairs=leg_repairs,
     )
     households = _join_hh_type5_column(households, persons, columns)
     _hh_extra, _person_extra = _split_kreis_entries_by_level(effective_kreis_entries)
@@ -1265,6 +1271,7 @@ def project_completed_seed(
     time_imputation_mode: str | None = None,
     mid_day_placement: str | None = None,
     overnight_flags: Optional[pd.Series] = None,
+    leg_repairs: Optional[dict] = None,
 ):
     """Project completed-donor frames onto the PopulationSim seed, deriving the
     Tier-1 household_type column ``hh_type5`` exactly like :func:`load_mid_seed`.
@@ -1376,6 +1383,8 @@ def project_completed_seed(
             ``keep_overnight_open_ends`` feature is ON (threaded from ``popsim.stage``),
             else None. Only the trip_class seed reads it: kept-open plan sources count +0
             instead of +1 for the closing trip. None keeps the seed byte-identical.
+        leg_repairs: ``config_keys.mid_leg_repair_options(context)``, the repairs the loader applies
+            to the Wege table (issue #375). None reads the delivery as is.
     """
     effective_kreis_entries, active_kreis_entry_names = _resolve_effective_kreis_entries(
         kreis_control_entries, include_status_seed_col,
@@ -1409,6 +1418,7 @@ def project_completed_seed(
         forbid_no_diary_sources=forbid_no_diary_sources,
         drop_leading_arrive_home_leg=drop_leading_arrive_home_leg,
         overnight_flags=overnight_flags,
+        leg_repairs_active=bool(leg_repairs),
     )
     persons = _derive_pt_ticket_group_seed_column(
         persons,
@@ -1436,6 +1446,7 @@ def project_completed_seed(
         mid_day_placement=mid_day_placement,
         student_education_role_split=_role_split_of_entries(effective_kreis_entries),
         own_work_weekday_split=_own_work_weekday_split_of_entries(effective_kreis_entries),
+        leg_repairs=leg_repairs,
     )
 
     households = _join_hh_type5_column(households, persons, columns)
