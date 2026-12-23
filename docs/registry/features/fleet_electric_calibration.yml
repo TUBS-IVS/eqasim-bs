@@ -4,7 +4,7 @@ area: fleet
 description: Calibrates the electric-vehicle share per Kreis/Gemeinde against KBA FZ registrations
   with a Gemeinde-level BEV tilt (ADR-0019). This record describes fleet_household_margins_enabled off.
   With it on (production) the district level is the household cars and the municipal factors come from
-  the private cars of FZ 27.17 (feature fleet_household_margins, ADR-0287).
+  the private cars of FZ 27.17 (feature fleet_household_margins, ADR-0290).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

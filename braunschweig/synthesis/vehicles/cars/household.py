@@ -700,7 +700,7 @@ def configure(context):
     # is byte-identical to the pre-plan output for every existing column.
     context.config("fleet_consistency_v2", True)
     context.config("fleet_kba_bev_only_enabled", True)
-    # ADR-0287: draw drive type and Euro class from the mix of household cars per Kreis
+    # ADR-0290: draw drive type and Euro class from the mix of household cars per Kreis
     # (private cars plus the company cars households use) and tilt the electric share by the
     # private cars per Gemeinde. False -> the mix of all registered cars, company fleets
     # included (byte-identical to the fleet before the switch).

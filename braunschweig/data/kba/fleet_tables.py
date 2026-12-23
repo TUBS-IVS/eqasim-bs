@@ -43,7 +43,7 @@ REGISTERED_FUEL_TABLE = "kba_kreis_fuel.csv"
 REGISTERED_EURO_TABLE = "kba_kreis_euro.csv"
 
 #: The same two tables for household cars (private cars plus the company cars households use),
-#: read with ``household=True`` (ADR-0287). They have the registered columns plus ``source``.
+#: read with ``household=True`` (ADR-0290). They have the registered columns plus ``source``.
 HOUSEHOLD_FUEL_TABLE = "kba_kreis_fuel_household.csv"
 HOUSEHOLD_EURO_TABLE = "kba_kreis_euro_household.csv"
 HOUSEHOLD_MARGIN_TABLES: tuple[str, ...] = (HOUSEHOLD_FUEL_TABLE, HOUSEHOLD_EURO_TABLE)
@@ -609,7 +609,7 @@ def load_kreis_fuel(data_path: str, household: bool = False) -> pd.DataFrame:
 
     ``household=True`` reads ``kba_kreis_fuel_household.csv`` instead: the household cars per
     Kreis, derived from the registered table by ``scripts/build_household_fleet_margins.py``
-    (ADR-0287), with the same checks and the additional column ``source``. If it is missing,
+    (ADR-0290), with the same checks and the additional column ``source``. If it is missing,
     ``FileNotFoundError`` names that script.
     """
     filename = HOUSEHOLD_FUEL_TABLE if household else REGISTERED_FUEL_TABLE
@@ -644,7 +644,7 @@ def load_kreis_euro(data_path: str, household: bool = False) -> pd.DataFrame:
     so the per-Kreis powertrain rake and age-euro joint keep working unchanged
     on pre-B4 data.
 
-    ``household=True`` reads ``kba_kreis_euro_household.csv`` instead (ADR-0287, see
+    ``household=True`` reads ``kba_kreis_euro_household.csv`` instead (ADR-0290, see
     :func:`load_kreis_fuel`), with the same checks and the additional column ``source``.
     There ``all`` is the diesel group plus the petrol group (petrol, gas, other) and
     contains NO electric cars and NO hybrids. The three substage columns are required there:

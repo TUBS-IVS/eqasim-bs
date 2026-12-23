@@ -32,7 +32,7 @@ limitations: |
   ASSUMPTION: pooled company shares hold in every district; Braunschweig and Wolfsburg take the pooled
   Euro classes of the other six districts; Wolfsburg's drive types outside its published electric cars
   take the pooled mix of those districts; four thresholds of the builder. Reasons and the other limits:
-  ADR-0287. Six districts keep their registered row (source registered, logged by reason).
+  ADR-0290. Six districts keep their registered row (source registered, logged by reason).
 notes: |
   Read with fleet_household_margins_enabled (feature record fleet_household_margins). A missing table
   raises and names the builder. Inputs of the builder: kba_kreis_fuel.csv, kba_kreis_euro.csv,

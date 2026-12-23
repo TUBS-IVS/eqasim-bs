@@ -18,7 +18,7 @@ The draw order (spec component 4) is:
    income->segment->powertrain path carries the income correlation of the
    electric share; the rake + tilt enforce the LOCAL electric share. See
    :class:`PowertrainModel`. With ``household_margins`` (config key
-   ``fleet_household_margins_enabled``, ADR-0287) the per-Kreis totals and the
+   ``fleet_household_margins_enabled``, ADR-0290) the per-Kreis totals and the
    Euro classes of petrol and diesel cars are those of HOUSEHOLD cars instead of
    all registered cars, and the Gemeinde factors come from private cars alone.
 3. **euro_class** from ``P(euro | powertrain)`` (KBA FZ 27.4, NDS).
@@ -399,7 +399,7 @@ class PowertrainModel:
     # single combined factor.
     gemeinde_bev_composition_tilt: bool = True
     # True when the BEV and the PHEV factor of a Gemeinde both come from its private cars
-    # (household margins, ADR-0287): the split is then in the factors, the composition map is
+    # (household margins, ADR-0290): the split is then in the factors, the composition map is
     # empty and ``gemeinde_bev_composition_tilt`` has nothing to act on.
     private_electric_split: bool = False
     # Electric powertrain -> Gemeinden with and without their own factor (logged per draw).
@@ -452,7 +452,7 @@ class PowertrainModel:
           existing FZ 27.15 + NDS petrol:diesel split path is used unchanged.
           A log message records which source was actually used.
 
-        ``household_margins=True`` (ADR-0287) reads the household cars per Kreis from
+        ``household_margins=True`` (ADR-0290) reads the household cars per Kreis from
         ``kba_kreis_fuel_household.csv`` and has NO fallback: a missing table raises and
         names its builder script.
 
@@ -2074,7 +2074,7 @@ def _euro_given_kreis_powertrain(
     Returns a dict keyed by ``(kreis_ags5, powertrain)`` -> normalised euro pmf,
     or ``None`` if ``kba_kreis_euro.csv`` is absent (caller falls back to the
     national FZ 27.4 pmf). ``household_margins=True`` reads the household cars from
-    ``kba_kreis_euro_household.csv`` (ADR-0287) and raises if that table is absent.
+    ``kba_kreis_euro_household.csv`` (ADR-0290) and raises if that table is absent.
 
     **Assumptions (46251-03 coverage):**
 
@@ -2479,7 +2479,7 @@ def _euro6_substage_given_kreis(
     dict rather than stored as a degenerate 0/0 pmf (no-silent-fallback rule):
     a missing key is the caller's signal to fall back to the national pmf.
 
-    ``household_margins=True`` reads ``kba_kreis_euro_household.csv`` (ADR-0287) and raises
+    ``household_margins=True`` reads ``kba_kreis_euro_household.csv`` (ADR-0290) and raises
     if that table is absent.
     """
     substages = list(ft.EURO6_SUBSTAGE_LABELS)
@@ -2974,7 +2974,7 @@ class FleetSampler:
     #: in that state when its flag is ON (absence of a committed file is a
     #: checkout/wiring defect, never a normal state; ADR-0093).
     wohnmobile_age_tilt: Optional[WohnmobileHolderAgeTilt] = None
-    #: ADR-0287: True when the per-Kreis drive type and Euro class margins are those of
+    #: ADR-0290: True when the per-Kreis drive type and Euro class margins are those of
     #: household cars. :func:`sample_fleet` refuses a sampler built with the other setting.
     household_margins: bool = False
     #: With ``household_margins``: table -> Kreis -> ``source`` of its row (logged per draw).
@@ -3369,7 +3369,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         a missing table raises) and the Gemeinde electric factors the private cars; when
         ``False`` (default) all registered cars. A ``sampler`` built with the other setting
         raises ``ValueError``. Both stages pass the config key
-        ``fleet_household_margins_enabled`` (default on; ADR-0287).
+        ``fleet_household_margins_enabled`` (default on; ADR-0290).
     consistency_v2 : when ``True`` (default), vehicles whose segment draw lands on
         ``"sonstige"`` are redistributed: a replacement segment is redrawn from
         the KBA segment marginal restricted to the modelled (model-bearing)

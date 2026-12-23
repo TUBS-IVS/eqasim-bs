@@ -805,7 +805,7 @@ def bev_share_target(data_path: str) -> pd.DataFrame:
     """Per-Kreis BEV vs non-BEV target: the household cars of the eight ZGB Kreise.
 
     Uses the household table of :func:`braunschweig.data.kba.fleet_tables.load_kreis_fuel`
-    (``household=True``, ADR-0287): private cars plus the company cars households use, derived
+    (``household=True``, ADR-0290): private cars plus the company cars households use, derived
     from KBA and survey data. It is the margin the fleet draw is raked to with
     ``fleet_household_margins_enabled``. A fleet drawn from ALL registrations (the switch off, or
     a run from before the switch) deviates from this target BY CONSTRUCTION, most in Kreise with
@@ -858,7 +858,7 @@ def build_registry(data_path: str) -> list[Control]:
     * employment_status -> MiD 2023 P9 seven-class detail (Kreis), same 14+
       base; registered independent (Phase 0 cross-check, not a popsim control).
     * bev_share -> household cars per Kreis (kba_kreis_fuel_household.csv,
-      ADR-0287) -- lazy target loader; a missing fleet file does not break
+      ADR-0290) -- lazy target loader; a missing fleet file does not break
       registry construction (it only fails if a comparison is run).
 
     The attributes ``economic_status``, ``housing_tenure`` and ``income_class``
@@ -961,7 +961,7 @@ def build_registry(data_path: str) -> list[Control]:
         _EMPLOYMENT_STATUS_CATEGORIES, employment_status_target,
         age_min=14, age_max=None, independence="partially_independent"))
 
-    # --- Fleet BEV share (household cars per Kreis, ADR-0287) ----------------
+    # --- Fleet BEV share (household cars per Kreis, ADR-0290) ----------------
     # The target loader is lazy: a missing fleet file does
     # not break registry construction (it only fails if a comparison is run).
     reg.append(categorical_vehicle_control(

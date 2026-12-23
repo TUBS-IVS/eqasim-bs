@@ -1,5 +1,5 @@
 """The switch ``fleet_household_margins_enabled``: household cars and the cars of in-commuters draw drive type and
-Euro class from the mix of household cars per district instead of the mix of all registered cars (#869, ADR-0287).
+Euro class from the mix of household cars per district instead of the mix of all registered cars (#869, ADR-0290).
 
 The expected values come from the committed tables; the pinned numbers were computed by hand from
 ``kba_gemeinde_private_bev.csv`` and ``kba_kreis_euro_household.csv``.

@@ -6,7 +6,7 @@ description: |
   tables of household cars (private cars plus the company cars that households use)
   instead of the tables of all registered cars, and the municipal electric factors
   follow the private cars of FZ 27.17 for battery-electric and plug-in cars apart.
-  Setting: fleet_household_margins_enabled. Rule, assumptions and limits: ADR-0287.
+  Setting: fleet_household_margins_enabled. Rule, assumptions and limits: ADR-0290.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 - braunschweig.synthesis.incommuters
@@ -22,7 +22,7 @@ production:
 introduced:
   issue: 869
   pr: null
-  adr: ADR-0287
+  adr: ADR-0290
 detail_doc: null
 code_paths:
 - scripts/build_household_fleet_margins.py
@@ -67,5 +67,5 @@ assessment:
   by: null
   date: null
   pending_reason: |
-    No owner verdict on the realised fleet; the company shares are pooled survey values (ADR-0287).
-  source: ADR-0287
+    No owner verdict on the realised fleet; the company shares are pooled survey values (ADR-0290).
+  source: ADR-0290

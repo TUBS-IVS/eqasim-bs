@@ -3,7 +3,7 @@ title: Household fleet (vs default car)
 area: fleet
 description: 'Instantiates per-household vehicle fleets (vehicles_method: household) instead of
   eqasim''s single default car per person (ADR-0019). Drive type and Euro class follow the household
-  cars of each district since ADR-0287 (feature fleet_household_margins).'
+  cars of each district since ADR-0290 (feature fleet_household_margins).'
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 - synthesis.vehicles.vehicles

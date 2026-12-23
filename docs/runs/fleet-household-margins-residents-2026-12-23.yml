@@ -201,7 +201,7 @@ artifacts:
 issues:
 - '#869'
 decisions:
-- ADR-0287
+- ADR-0290
 notes: |
   The replay measures how the drive type and Euro class margins change the household fleet of one
   archived inventory. The survey comparison is a consistency check; the register comparison tests that the

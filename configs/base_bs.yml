@@ -1123,7 +1123,7 @@ config:
   # Only BEV if the KBA BEV count equals the complete model-series stock.
   fleet_kba_bev_only_enabled: true
   # Drive type and Euro class of household and in-commuter cars from the household cars per district (private cars plus
-  # the company cars households use) and the electric tilt per municipality from its private cars (ADR-0287).
+  # the company cars households use) and the electric tilt per municipality from its private cars (ADR-0290).
   # false: all registered cars, company fleets included.
   fleet_household_margins_enabled: true
   fleet_hsn_tsn_attributes: true
@@ -1177,7 +1177,7 @@ config:
   # the spatial BEV-vs-PHEV structure from the FZ 27.17 composition while the
   # combined share keeps supplying the level. Rescaled per Gemeinde so the
   # electric TOTAL is untouched. No effect with fleet_household_margins_enabled:
-  # there BEV and PHEV have their own factor from the private cars (ADR-0287).
+  # there BEV and PHEV have their own factor from the private cars (ADR-0290).
   fleet_gemeinde_bev_composition_tilt: true
   # Grid mode adds the sub-communal 5 km EV tilt on top of the Gemeinde tilt; its
   # input kba_ev_grid.csv (714 cells) is committed since #277. Falls back to

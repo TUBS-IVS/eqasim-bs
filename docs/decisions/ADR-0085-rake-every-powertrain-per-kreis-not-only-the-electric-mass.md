@@ -1,7 +1,7 @@
 # ADR-0085 · 2026-08-17 · Rake every powertrain per Kreis, not only the electric mass (issue #277)
 
 - **Status:** active
-- **Pointer 2026-12-23:** the per-district margin that the rake targets is the registered one described here. With `fleet_household_margins_enabled` on (production) it is the household cars of [ADR-0287](ADR-0287-household-fleet-margins.md); this record describes the switch off.
+- **Pointer 2026-12-23:** the per-district margin that the rake targets is the registered one described here. With `fleet_household_margins_enabled` on (production) it is the household cars of [ADR-0290](ADR-0290-household-fleet-margins.md); this record describes the switch off.
 - **Context:** The v2 powertrain chain works in two stages. `PowertrainModel`
   biproportionally rakes `P(powertrain | segment)` onto the per-Kreis KBA marginal
   (Destatis 46251-02 since ADR-0081), so the per-car pmf matches the reference

@@ -8,7 +8,7 @@ description: Regionalises the household fleet's powertrain and Euro-class refere
   The shared draw constrains model series with exactly 100% registered BEVs
   before the district rake, including brands absent from HSN/TSN (ADR-0085).
   This record describes fleet_household_margins_enabled off. With it on (production) the district fuel
-  and Euro margins are the household cars and the municipal factors follow the private cars (ADR-0287).
+  and Euro margins are the household cars and the municipal factors follow the private cars (ADR-0290).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 - braunschweig.synthesis.incommuters

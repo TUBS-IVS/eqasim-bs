@@ -2766,7 +2766,7 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     rng : the in-commuter :class:`numpy.random.Generator` (seed propagated to the
         fleet draw so the whole in-commuter synthesis stays reproducible).
     household_margins : draw drive type and Euro class from the household cars of the origin
-        Kreis instead of all its registered cars (``sample_fleet``, ADR-0287). The stage passes
+        Kreis instead of all its registered cars (``sample_fleet``, ADR-0290). The stage passes
         ``fleet_household_margins_enabled``.
 
     Returns
@@ -3089,7 +3089,7 @@ def validate(context):
     With the switch off it is neither read nor digested.
 
     With the cordon on, ``vehicles_method`` ``household`` and ``fleet_household_margins_enabled`` on, the two tables
-    of the household cars (``fleet_tables.HOUSEHOLD_MARGIN_TABLES``, ADR-0287) enter ``files`` under their file names;
+    of the household cars (``fleet_tables.HOUSEHOLD_MARGIN_TABLES``, ADR-0290) enter ``files`` under their file names;
     a missing table stops the DAG build and names its builder. The other fleet tables are not digested here.
     """
     reads_vg250 = bool(context.config("cordon_enabled")) and bool(
@@ -3152,7 +3152,7 @@ def configure(context):
     # keep the legacy single default-car row (OFF-equivalence).
     context.config("vehicles_method", "default")
     context.config("fleet_kba_bev_only_enabled", True)
-    # The residents' switch: drive type and Euro class from the household cars of the origin Kreis (ADR-0287).
+    # The residents' switch: drive type and Euro class from the household cars of the origin Kreis (ADR-0290).
     context.config("fleet_household_margins_enabled", True)
     context.config("cordon_gate_speed_kmh", 30.0)
     # PT in-commuter boarding: accessibility multiplier for one-transfer rail stations.
