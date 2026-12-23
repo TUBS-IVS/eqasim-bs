@@ -27,8 +27,8 @@ Assumptions (none of them validated):
   cars, have the pooled drive type mix of the same six districts. As an estimate it can exceed the
   registered cars of a rare drive type; such cells stay in the table and are logged as a warning, up
   to ``MAX_POOLED_EXCESS_SHARE``.
-- ASSUMPTION: the thresholds ``USABLE_TOTAL_TOLERANCE``, ``MIN_ELECTRIC_COVERAGE`` and
-  ``MAX_POOLED_EXCESS_SHARE``.
+- ASSUMPTION: the thresholds ``USABLE_TOTAL_TOLERANCE``, ``MIN_ELECTRIC_COVERAGE``,
+  ``MAX_POOLED_EXCESS_SHARE`` and ``MAX_REGISTERED_DISTRICT_SHARE``.
 - ASSUMPTION: within a state, the hybrids of every district have the state's Euro mix, and Euro 6e
   has the state's ratio to Euro 6d.
 
@@ -65,6 +65,8 @@ LOG = logging.getLogger("build_household_fleet_margins")
 DRIVE_TYPES = ["petrol", "diesel", "gas", "bev", "phev", "hybrid", "other"]
 ELECTRIC = ["bev", "phev"]
 HOLDERS = ["private", "commercial"]
+#: Fuel rows of ``kba_state_fuel_euro.csv`` per state.
+STATE_FUELS = ["petrol", "diesel", "gas", "bev", "hybrid_total", "phev", "other"]
 
 #: Drive types per fuel group of the Euro table; the district table splits off diesel only.
 FUEL_GROUPS = {"petrol": ["petrol", "gas", "other"], "diesel": ["diesel"]}
@@ -91,6 +93,9 @@ MIN_ELECTRIC_COVERAGE = 0.9
 #: ASSUMPTION: the pooled drive types of Wolfsburg may exceed its registered cars by at most this
 #: share of its private cars, summed over the drive types. A larger excess means a broken pool.
 MAX_POOLED_EXCESS_SHARE = 0.01
+#: ASSUMPTION: at most this share of all districts may keep their registered cars. A few cities and
+#: districts have no comparable private total; more of them means that district codes do not match.
+MAX_REGISTERED_DISTRICT_SHARE = 0.05
 
 IPF_TOLERANCE = 1e-9
 IPF_MAX_ITERATIONS = 10_000
@@ -101,6 +106,11 @@ SOURCE_WOLFSBURG = "postcode_and_pooled_split"
 SOURCE_REGISTERED = "registered"
 SOURCE_OWN = "own_district"
 SOURCE_POOLED = "pooled_six_districts"
+
+#: Why a district keeps its registered cars.
+NO_HOLDER_ROW = "no row in kba_kreis_holder.csv"
+UNUSABLE_TOTAL = (f"private plus commercial cars more than {USABLE_TOTAL_TOLERANCE:.0%} off the "
+                  f"registered total")
 
 
 # --------------------------------------------------------------------------- #
@@ -128,9 +138,19 @@ def _read_counts(folder: Path, name: str, key: list[str], counts: list[str]) -> 
     if frame.empty or frame[key].isna().any(axis=None) or frame.duplicated(key).any():
         raise ValueError(f"{name}: empty table, or missing or duplicate keys {key}.")
     values = frame[counts].to_numpy(dtype=float)
-    if not (np.isfinite(values) & (values >= 0)).all():
-        raise ValueError(f"{name}: a count in {counts} is missing or negative.")
+    invalid = np.argwhere(~(np.isfinite(values) & (values >= 0)))
+    if len(invalid):
+        row, column = invalid[0]
+        raise ValueError(f"{name}: {len(invalid)} missing or negative counts, the first is "
+                         f"{counts[column]} of {frame[key].iloc[row].tolist()}.")
     return frame
+
+
+def _require_keys(frame: pd.DataFrame, name: str, key: list[str], expected: set[tuple[str, str]]) -> None:
+    """Raise if a row is missing, naming the file and the missing keys."""
+    missing = sorted(expected - set(frame[key].itertuples(index=False, name=None)))
+    if missing:
+        raise ValueError(f"{name}: {len(missing)} missing rows {key}: {missing}.")
 
 
 def read_inputs(data_path: Path) -> Inputs:
@@ -156,6 +176,11 @@ def read_inputs(data_path: Path) -> Inputs:
     if set(zip(inputs.kreis_euro["kreis_ags5"], inputs.kreis_euro["teil"])) != expected:
         raise ValueError("kba_kreis_euro.csv: not exactly one row 'all' and 'diesel' for each "
                          "district of kba_kreis_fuel.csv.")
+    states = {code[:2] for code in districts}
+    _require_keys(inputs.state_holder_fuel, "kba_state_holder_fuel.csv", ["state_ags2", "holder"],
+                  {(state, holder) for state in states for holder in HOLDERS})
+    _require_keys(inputs.state_fuel_euro, "kba_state_fuel_euro.csv", ["state_ags2", "fuel"],
+                  {(state, fuel) for state in states for fuel in STATE_FUELS})
     if not np.allclose(inputs.kreis_fuel[DRIVE_TYPES].sum(axis=1), inputs.kreis_fuel["total"]):
         raise ValueError("kba_kreis_fuel.csv: the drive types do not add up to 'total'.")
     if not np.allclose(inputs.kreis_euro[EURO6_STAGES].sum(axis=1), inputs.kreis_euro["euro6"]):
@@ -271,9 +296,6 @@ def _pooled_wolfsburg_cars(private: pd.DataFrame, registered: pd.DataFrame, priv
     The mix is an estimate, so a drive type may exceed its registered cars: that is logged as a
     warning, and raises above ``MAX_POOLED_EXCESS_SHARE`` of the private cars.
     """
-    unusable = [code for code in SIX_DISTRICTS if code not in private.index]
-    if unusable:
-        raise ValueError(f"District {WOLFSBURG}: no private cars for {unusable}, which its pooled split needs.")
     others = [drive for drive in DRIVE_TYPES if drive not in ELECTRIC]
     pooled = private.loc[SIX_DISTRICTS, others].sum()
     cars = (private_total - private.loc[WOLFSBURG, ELECTRIC].sum()) * pooled / pooled.sum()
@@ -287,24 +309,50 @@ def _pooled_wolfsburg_cars(private: pd.DataFrame, registered: pd.DataFrame, priv
     return cars
 
 
+def _check_registered_fallback(reasons: Mapping[str, str], districts: pd.Index) -> None:
+    """Log the districts that keep their registered cars by reason, and raise if they are too many.
+
+    ``reasons`` maps each of them to its reason. No district of the region may be among them or
+    missing in ``districts``, and at most ``MAX_REGISTERED_DISTRICT_SHARE`` of all districts.
+    """
+    district_count = len(districts)
+    for reason in sorted(set(reasons.values())):
+        affected = [district for district, given in reasons.items() if given == reason]
+        LOG.warning("[drive type] fallback in %d of %d districts (%.1f%%), the mix of all registered "
+                    "cars stays: %s: %s", len(affected), district_count,
+                    100 * len(affected) / district_count, reason, affected)
+    region = {district: reasons.get(district, "no row in kba_kreis_fuel.csv") for district in ZGB_KREISE_AGS5
+              if district in reasons or district not in districts}
+    if region:
+        raise ValueError(f"No usable private cars for district(s) of the region: {region}.")
+    if len(reasons) > MAX_REGISTERED_DISTRICT_SHARE * district_count:
+        raise ValueError(f"{len(reasons)} of {district_count} districts have no usable private total, above "
+                         f"the limit of {MAX_REGISTERED_DISTRICT_SHARE:.0%}. Check the district codes of "
+                         f"kba_kreis_fuel.csv and kba_kreis_holder.csv.")
+
+
 def _private_cars(registered: pd.DataFrame, holder: pd.DataFrame,
                   state_holder_fuel: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     """Private cars per drive type and the source per district.
 
-    A district without a usable private total has no row in the first result.
+    A district without a usable private total has no row in the first result; see
+    :func:`_check_registered_fallback`.
     """
     seeds = state_holder_fuel.set_index(["state_ags2", "holder"])[DRIVE_TYPES]
     private: dict[str, pd.Series] = {}
     source: dict[str, str] = {}
+    reasons: dict[str, str] = {}
     for district, cars in registered.iterrows():
         source[district] = SOURCE_REGISTERED
         if district not in holder.index:
+            reasons[district] = NO_HOLDER_ROW
             continue
         row = holder.loc[district]
         registered_total = cars.sum()
         # The commercial cars miss hidden municipalities, so they serve this check only.
         gap = abs(row["private_total"] + row["commercial_total"] - registered_total)
         if gap > USABLE_TOTAL_TOLERANCE * registered_total:
+            reasons[district] = UNUSABLE_TOTAL
             continue
         if row["private_total"] > registered_total:
             raise ValueError(f"District {district}: {row['private_total']} private, but only "
@@ -327,6 +375,8 @@ def _private_cars(registered: pd.DataFrame, holder: pd.DataFrame,
         private[district] = pd.Series(split, index=DRIVE_TYPES)
         source[district] = SOURCE_IPF if electric is None else SOURCE_PUBLISHED
 
+    _check_registered_fallback(reasons, registered.index)
+
     # Wolfsburg has only its published electric cars here (the rest is NaN), so this check covers
     # exactly the cells that come from register figures.
     result = pd.DataFrame(private).T.reindex(columns=DRIVE_TYPES)
@@ -345,7 +395,8 @@ def household_fuel(kreis_fuel: pd.DataFrame, kreis_holder: pd.DataFrame,
 
     Household cars are the private cars divided by ``1 - company share`` of their drive type
     (``shares`` from :func:`company_shares`). A district without a usable private total keeps its
-    registered row (``source = registered``); these districts are logged.
+    registered row (``source = registered``); these districts are logged by reason. Raises if one of
+    them belongs to the region or if they are more than ``MAX_REGISTERED_DISTRICT_SHARE``.
     """
     registered = kreis_fuel.set_index("kreis_ags5")[DRIVE_TYPES]
     private, source = _private_cars(registered, kreis_holder.set_index("kreis_ags5"), state_holder_fuel)
@@ -358,11 +409,6 @@ def household_fuel(kreis_fuel: pd.DataFrame, kreis_holder: pd.DataFrame,
     LOG.info("[drive type] own private figures in %d of %d districts (%.1f%%): %s; company share "
              "from SrV in %d, from MiD in %d", len(private), len(source),
              100 * len(private) / len(source), counts.to_dict(), in_srv.sum(), (~in_srv).sum())
-    fallback = list(source.index[source == SOURCE_REGISTERED])
-    if fallback:
-        LOG.warning("[drive type] fallback in %d of %d districts (%.1f%%): no usable private total, "
-                    "the mix of all registered cars stays: %s", len(fallback), len(source),
-                    100 * len(fallback) / len(source), fallback)
 
     table = kreis_fuel[["kreis_ags5", "kreis_name", "stichtag"]].copy()
     table[DRIVE_TYPES] = household.to_numpy()

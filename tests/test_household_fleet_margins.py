@@ -4,6 +4,7 @@ The percentages and counts pinned here are own calculations from the committed K
 tables, made before the builder existed. They guard the accounting; they validate nothing.
 """
 
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +45,29 @@ def euro():
 @pytest.fixture(scope="module")
 def inputs():
     return builder.read_inputs(DATA)
+
+
+# --------------------------------------------------------------------------- #
+# Input checks
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("name, edit, message", [
+    ("kba_state_fuel_euro.csv",
+     lambda table: table[(table["state_ags2"] != "03") | (table["fuel"] != "petrol")], "'03', 'petrol'"),
+    ("kba_state_holder_fuel.csv",
+     lambda table: table[(table["state_ags2"] != "03") | (table["holder"] != "private")], "'03', 'private'"),
+    ("kba_kreis_holder.csv",
+     lambda table: table.assign(private_bev=table["private_bev"].mask(table["kreis_ags5"] == "03102")),
+     "private_bev.*03102"),
+], ids=["missing_fuel_row", "missing_holder_row", "hidden_count"])
+def test_incomplete_inputs_raise_and_name_file_and_gap(tmp_path, name, edit, message):
+    folder = tmp_path / "kba/derived"
+    folder.mkdir(parents=True)
+    for source in ("kba_kreis_fuel.csv", "kba_kreis_euro.csv", "kba_kreis_holder.csv", "kba_state_holder_fuel.csv",
+                   "kba_state_fuel_euro.csv", "srv2023_holder.json", "mid2023_holder.csv"):
+        shutil.copy(DERIVED / source, folder / source)
+    edit(pd.read_csv(folder / name, dtype=str)).to_csv(folder / name, index=False)
+    with pytest.raises(ValueError, match=f"{name}.*{message}"):
+        builder.read_inputs(tmp_path)
 
 
 # --------------------------------------------------------------------------- #
@@ -158,13 +182,22 @@ def test_private_cars_inside_the_table_equal_the_published_register(fuel, inputs
     # The pooled mix on 123,000 private cars exceeds the registered diesel cars by thousands.
     ("03103", {"private_total": 123000.0, "commercial_total": 0.0, "private_bev_base": 123000.0,
                "private_phev_base": 123000.0}, "District 03103.*pooled"),
+    # A district of the region must not fall back to its registered cars: 54,407 private of 57,636
+    # registered cars and no commercial ones, then a district without a row in the holder table.
+    ("03154", {"commercial_total": 0.0}, "03154.*registered total"),
+    ("03102", None, r"03102.*kba_kreis_holder\.csv"),
+    # Hannover city never has a holder row; it is one of only nine districts here, above 5 %.
+    ("03241001", None, "1 of 9 districts"),
 ])
-def test_more_private_than_registered_cars_raise_with_the_district(inputs, district, changed, message):
-    region = inputs.kreis_fuel[inputs.kreis_fuel["kreis_ags5"].isin(ZGB_KREISE_AGS5)]
+def test_unusable_private_figures_raise_and_name_the_district(inputs, district, changed, message):
+    tested = inputs.kreis_fuel[inputs.kreis_fuel["kreis_ags5"].isin({*ZGB_KREISE_AGS5, district})]
     holder = inputs.kreis_holder.copy()
-    holder.loc[holder["kreis_ags5"] == district, list(changed)] = list(changed.values())
+    if changed is None:
+        holder = holder[holder["kreis_ags5"] != district]
+    else:
+        holder.loc[holder["kreis_ags5"] == district, list(changed)] = list(changed.values())
     with pytest.raises(ValueError, match=message):
-        builder.household_fuel(region, holder, inputs.state_holder_fuel,
+        builder.household_fuel(tested, holder, inputs.state_holder_fuel,
                                builder.company_shares(inputs.srv_holder, inputs.mid_holder))
 
 
@@ -216,6 +249,34 @@ def test_corrected_classes_of_lower_saxony_close_against_the_state_table(inputs)
                                    atol=0.1)
 
 
+def test_corrected_classes_never_go_below_zero(caplog):
+    """One invented district in which both floors and the cap of the Euro 6e move act.
+
+    Its 40 hybrids take 20 cars out of Euro 5, 8 out of 6a to 6c, 4 out of 6d-temp and 8 out of 6d.
+    Petrol group: Euro 5 is 30 - 15 - 20 = -5, so 0. 6d is 36 - 8 - 8 = 20 and wants 20 * 15/10 = 30
+    Euro 6e cars, but 6a to 6c holds only 35 - 12 - 8 = 15. Diesel: 8 * 5/10 = 4 cars move, and the
+    51 cars with a class exceed the 50 registered ones.
+    """
+    fuel = pd.DataFrame([dict(kreis_ags5="99001", petrol=80.0, diesel=50.0, gas=15.0, bev=5.0, phev=10.0,
+                              hybrid=30.0, other=5.0)])
+    none = dict(euro1=0.0, euro2=0.0, euro3=0.0)
+    district = pd.DataFrame([
+        dict(none, kreis_ags5="99001", teil="all", euro4=50.0, euro5=30.0, euro6ab=35.0, euro6dtemp=20.0, euro6d=36.0),
+        dict(none, kreis_ags5="99001", teil="diesel", euro4=10.0, euro5=15.0, euro6ab=12.0, euro6dtemp=6.0,
+             euro6d=8.0)])
+    empty = dict(none, state_ags2="99", euro4=0.0, euro5=0.0, euro6=0.0, euro6dtemp=0.0, euro6d=0.0, euro6e=0.0,
+                 total=100.0)
+    state = pd.DataFrame([
+        dict(empty, fuel="petrol", euro6d=8.0, euro6e=10.0), dict(empty, fuel="gas", euro6d=2.0, euro6e=5.0),
+        dict(empty, fuel="other"), dict(empty, fuel="diesel", euro6d=10.0, euro6e=5.0),
+        dict(empty, fuel="hybrid_total", euro5=50.0, euro6=50.0, euro6dtemp=10.0, euro6d=20.0, euro6e=5.0)])
+    corrected = builder.corrected_euro(fuel, district, state)[DISJOINT_CLASSES]
+    assert corrected.loc[("99001", "petrol")].tolist() == pytest.approx([0, 0, 0, 40, 0, 0, 10, 35, 15])
+    assert corrected.loc[("99001", "diesel")].tolist() == pytest.approx([0, 0, 0, 10, 15, 8, 6, 12, 0])
+    # Each floor reports itself; neither adds cars silently.
+    assert [record.levelname for record in caplog.records].count("WARNING") == 2
+
+
 def test_at_most_three_percent_of_the_petrol_group_have_no_euro_class(euro):
     region = euro["petrol"].loc[list(ZGB_KREISE_AGS5)]
     assert (region["other"] / region.sum(axis=1)).max() <= 0.03
@@ -256,6 +317,11 @@ def test_a_rebuild_reproduces_the_committed_tables(tmp_path, caplog):
     # in the table, but never silently.
     warnings = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
     assert len([text for text in warnings if "03103 gas" in text and "03103 other" in text]) == 1
+    # The two reasons to keep the registered cars are reported apart.
+    no_holder_row, unusable_total = ["03241001", "05334002", "07235", "10041100"], ["03357", "07211"]
+    for districts, others in ((no_holder_row, unusable_total), (unusable_total, no_holder_row)):
+        assert len([text for text in warnings if all(code in text for code in districts)
+                    and not any(code in text for code in others)]) == 1
     for name in ("kba_kreis_fuel_household.csv", "kba_kreis_euro_household.csv"):
         rebuilt, committed = _read(tmp_path, name), _read(DERIVED, name)
         assert list(rebuilt.columns) == list(committed.columns)
