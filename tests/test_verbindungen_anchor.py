@@ -794,14 +794,23 @@ def test_apply_inner_anchor_logs_join_coverage(capsys):
     assert "WARNING" in cov_bad[0]
 
 
-def test_p38_band_shares_edges():
-    from braunschweig.calibration.anchor_holdout import p38_band_shares
-    shares = p38_band_shares(np.array([3.0, 7.0, 250.0]),
-                             np.array([1.0, 1.0, 2.0]))
-    assert math.isclose(shares[0], 0.25)   # <5 km
-    assert math.isclose(shares[1], 0.25)   # 5-10
-    assert math.isclose(shares[7], 0.50)   # 200-300
-    assert math.isclose(shares.sum(), 1.0)
+def test_kreis_distance_emd_compares_each_home_kreis_and_the_region():
+    from braunschweig.calibration.anchor_holdout import kreis_distance_emd
+    od = pd.DataFrame({
+        "origin_id": ["031010000000", "031010000000", "031510001001", "031010000000"],
+        "flow": [1.0, 1.0, 2.0, 9.0],
+        "km": [3.0, 7.0, 250.0, np.nan],   # the pair without a distance must not count
+    })
+    targets = {"03101": np.array([1.0, 0, 0, 0, 0, 0, 0]),
+               "03ZGB": np.array([0.5, 0.5, 0, 0, 0, 0, 0])}
+    frame, skipped = kreis_distance_emd(od, targets)
+    emd = frame.set_index("region")["emd_vs_mid"]
+    # Kreis 03101: half the flow sits one band too far, 0.5 / 6 bands.
+    assert math.isclose(emd["03101"], 0.5 / 6)
+    # Region: shares .25 / .25 / .5 (100 km and more); summed CDF gap .25 + 5 x .5, over 6 bands.
+    assert math.isclose(emd["03ZGB"], 2.75 / 6)
+    # A Kreis without a target is reported, not dropped silently.
+    assert skipped == ["03151"]
 
 
 def test_verdict_pre_registered_rule_v2():

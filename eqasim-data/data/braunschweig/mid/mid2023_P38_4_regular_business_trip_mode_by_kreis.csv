@@ -1,4 +1,4 @@
-# Source: MiD 2023 Grossraum Braunschweig (infas 7555), Tabelle A P38.4 (pages 209+211 / 0-indexed 208+210). Row% of predominantly used transport mode on regular commute trips.
+# Source: MiD 2023 Grossraum Braunschweig (infas 7555), Tabelle A P38.4 (pages 209+211 / 0-indexed 208+210), "Überwiegend genutztes Verkehrsmittel auf regelmäßigen beruflichen Wegen am Stichtag". Regular business trips are made as part of the job (e.g. by postal workers, taxi drivers, craftspeople), NOT commuting: the distance to the workplace is Tabelle A P13. Base: employed persons aged 16+ who made such trips on the reporting day, no proxy interviews. Row% of the mode used most.
 region,zu_fuss,elektrofahrrad_pedelec,fahrrad,moped_mofa,privater_pkw,gewerblicher_pkw,lkw_bis_3_5t,lkw_ueber_3_5t,sattelzug_zugmaschine,kleinbus_max_9_sitze,bus_ueber_9_sitze,bahn_strassenbahn_sbahn,flugzeug,anderes_verkehrsmittel,keine_angabe
 Gesamt,18,3,4,1,36,22,3,1,1,3,2,4,0,1,2
 Braunschweig,20,10,9,0,20,20,3,0,0,5,3,5,0,3,1

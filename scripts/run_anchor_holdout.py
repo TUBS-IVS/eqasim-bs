@@ -27,13 +27,13 @@ sys.path.insert(0, REPO_ROOT)
 
 from braunschweig.calibration.anchor_holdout import (            # noqa: E402
     assign_folds, heldout_conditional_tvd,
-    p38_band_shares, verdict,
+    kreis_distance_emd, verdict,
 )
 from braunschweig.calibration.metrics import (                    # noqa: E402
     apply_detour, band_shares, emd_on_bands,
 )
 from braunschweig.calibration.targets import (                    # noqa: E402
-    load_p13_band_shares_by_rs7,
+    load_p13_band_shares, load_p13_band_shares_by_rs7,
 )
 from braunschweig.data.verbindungen.zones import (                # noqa: E402
     build_comparison_zones, build_zones_frames,
@@ -217,74 +217,29 @@ def main() -> int:
 
     p13_base, p13_anch = p13_emds(baseline), p13_emds(anchored)
 
-    # P38.2 per-Kreis vs the MiD 2023 reference (#193 Task 8 decision 3):
-    # reuses the TESTED loader p38_2_band_target (drops the
-    # d_unplausibel_keine_angabe nonresponse column, renormalises per region;
-    # ars5-keyed incl. the "03ZGB" scope aggregate). P38_2_BANDS' band order
-    # equals P38_BAND_EDGES_KM's, so emd_on_bands compares aligned vectors.
-    # DIRECTIONAL evidence only (thin n per Kreis -- robust-references rule),
-    # never a gate in verdict(); a missing reference file is a LOUD warning
-    # (the axis is then absent from this run), not a crash.
-    from braunschweig.analysis.population_validation.trip_coherence import (  # noqa: PLC0415
-        P38_2_BANDS, p38_2_band_target,
+    # P13 per home Kreis (#193 Task 8 decision 3): DIRECTIONAL evidence only (126 to
+    # 356 respondents per Kreis -- robust-references rule), never a gate in verdict().
+    kreis_targets = load_p13_band_shares(
+        os.path.join(cfg["data_path"], "braunschweig", "mid"))
+    kreis_frames, kreise_without_target = [], []
+    for label, df in (("baseline", baseline), ("anchored", anchored)):
+        d = df.copy()
+        d["km"] = apply_detour(pd.Series(
+            [dist.get((o, dd), np.nan)
+             for o, dd in zip(d["origin_id"], d["destination_id"])]).to_numpy())
+        frame, kreise_without_target = kreis_distance_emd(d, kreis_targets)
+        kreis_frames.append(frame.assign(variant=label))
+    kreis_df = pd.concat(kreis_frames, ignore_index=True)
+    kreis_df.to_csv(os.path.join(args.out, "p13_per_kreis_vs_mid.csv"), index=False)
+    pivot = kreis_df.pivot(index="region", columns="variant", values="emd_vs_mid")
+    n_improved = int((pivot["anchored"] < pivot["baseline"]).sum())
+    kreis_verdict_line = (
+        "- P13 per home Kreis vs MiD (DIRECTIONAL, thin n -- never a gate): "
+        f"EMD improved in {n_improved}/{len(pivot)} regions; 03ZGB "
+        f"{pivot.loc['03ZGB', 'baseline']:.4f} -> {pivot.loc['03ZGB', 'anchored']:.4f}; "
+        f"home Kreise without a P13 row: {kreise_without_target or 'none'}"
     )
-    p38_verdict_line = None
-    try:
-        p38_ref_shares, _p38_ref_means = p38_2_band_target(cfg["data_path"])
-    except (FileNotFoundError, ValueError) as exc:
-        p38_ref_shares = None
-        print(
-            "[run_anchor_holdout] WARNING: P38.2 MiD reference unavailable -- "
-            f"directional axis missing from this run: {exc}"
-        )
-    if p38_ref_shares is not None:
-        band_cols = [col for col, _, _ in P38_2_BANDS]
-        p38_rows, p38_regions_without_ref = [], set()
-        for label, df in (("baseline", baseline), ("anchored", anchored)):
-            d = df.copy()
-            d["km"] = apply_detour(pd.Series(
-                [dist.get((o, dd), np.nan)
-                 for o, dd in zip(d["origin_id"], d["destination_id"])]).to_numpy())
-            d = d.dropna(subset=["km"])
-            d["kreis"] = d["origin_id"].astype(str).str[:5]
-            groups = list(d.groupby("kreis")) + [("03ZGB", d)]
-            for kr, grp in groups:
-                if kr not in p38_ref_shares:
-                    p38_regions_without_ref.add(kr)
-                    continue
-                model_shares = p38_band_shares(grp["km"].to_numpy(),
-                                               grp["flow"].to_numpy())
-                ref_vec = np.array([p38_ref_shares[kr][c] for c in band_cols])
-                p38_rows.append({
-                    "variant": label, "region": kr,
-                    "emd_vs_mid": float(emd_on_bands(model_shares, ref_vec)),
-                    **{f"model_{c}": s for c, s in zip(band_cols, model_shares)},
-                    **{f"mid_{c}": r for c, r in zip(band_cols, ref_vec)},
-                })
-        p38_df = pd.DataFrame(p38_rows)
-        p38_df.to_csv(os.path.join(args.out, "p38_per_kreis_vs_mid.csv"),
-                      index=False)
-        pivot = p38_df.pivot(index="region", columns="variant",
-                             values="emd_vs_mid")
-        n_improved = int((pivot["anchored"] < pivot["baseline"]).sum())
-        zgb_note = (
-            f"; 03ZGB {pivot.loc['03ZGB', 'baseline']:.4f} -> "
-            f"{pivot.loc['03ZGB', 'anchored']:.4f}"
-            if "03ZGB" in pivot.index else ""
-        )
-        skipped_note = (
-            f"; {len(p38_regions_without_ref)} model region(s) without a MiD "
-            f"P38.2 row skipped: {sorted(p38_regions_without_ref)[:5]}"
-            if p38_regions_without_ref else ""
-        )
-        print(
-            "[run_anchor_holdout] P38.2 vs MiD (directional, thin n): EMD "
-            f"improved in {n_improved}/{len(pivot)} regions{zgb_note}{skipped_note}"
-        )
-        p38_verdict_line = (
-            "- P38.2 vs MiD reference (DIRECTIONAL, thin n -- never a gate): "
-            f"EMD improved in {n_improved}/{len(pivot)} regions{zgb_note}{skipped_note}"
-        )
+    print(f"[run_anchor_holdout] {kreis_verdict_line[2:]}")
 
     # --- (4) k-fold CV -------------------------------------------------------
     folds = assign_folds(rows, k=args.folds, seed=args.seed)
@@ -414,9 +369,7 @@ def main() -> int:
         f"- (ii) P13-by-RS7 EMD baseline {p13_base} -> anchored {p13_anch} "
         f"(per-class fold noise {p13_noise_str}; regressions: "
         f"{v['p13_regressions']})",
-        (p38_verdict_line if p38_verdict_line is not None else
-         "- P38.2 vs MiD reference: UNAVAILABLE in this run (see the WARNING "
-         "in the log) -- the directional axis is missing, not silently fine"),
+        kreis_verdict_line,
         f"- censored-bound (data-quality context; anchor-INVARIANT, cannot "
         f"discriminate): mass share {censored_summary['censored_mass_share']:.4f}, "
         f">1x {censored_summary['share_ratio_gt_1']:.4f}, "

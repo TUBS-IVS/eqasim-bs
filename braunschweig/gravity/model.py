@@ -344,17 +344,13 @@ def configure(context):
     # output when ON relative to OFF (the OFF work OD is the plain calibrated one).
     # Default ON since 2026-07-17 (ADR-0068, HUMAN OVERRIDE of the
     # pre-registered gate v2 whose verdict was default_flip_supported=False):
-    # evidence judged net-positive -- 5/6 P13-by-RS7 classes and the P38.2
-    # ZGB aggregate improve; the AO axis is neutral within fold noise; the
-    # single class-72 shift (+0.0036 EMD) is a small systematic shortening
+    # evidence judged net-positive -- 5/6 P13-by-RS7 classes improve; the AO
+    # axis is neutral within fold noise; the single class-72 shift
+    # (+0.0036 EMD) is a small systematic shortening
     # toward the LOCALLY OBSERVED 2019 QZM destination structure (diagnosed
-    # in scripts/diagnose_anchor_p13.py, 2026-07-17). Checked against BOTH
-    # reference flavours: the NATIONAL MiD RS7-72 class AND the REGIONAL
-    # per-Kreis P38.2 tables -- the three cities also worsen slightly vs
-    # their own regional refs (+0.002..+0.005, thin-n directional range)
-    # while all five Landkreise improve (up to -0.026) and the ZGB aggregate
-    # improves; the trade is documented in ADR-0068. Set False per config to
-    # disable; requires the verbindungen raw data when ON.
+    # in scripts/diagnose_anchor_p13.py, 2026-07-17). The per-Kreis evidence
+    # of that day is withdrawn (note of 2026-12-23 in ADR-0068). Set False per
+    # config to disable; requires the verbindungen raw data when ON.
     context.config("braunschweig.gravity.verbindungen_anchor_enabled", True)
     if context.config("braunschweig.gravity.verbindungen_anchor_enabled", True):
         # Reference stages only required when the anchor is ON, so the OFF
