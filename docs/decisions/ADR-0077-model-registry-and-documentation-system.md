@@ -60,3 +60,31 @@
   `docs/archive/PROJECT_{STATUS,BACKLOG}_2026-08-13.md`; the overhaul branch
   `docs/model-registry-overhaul` (this change set);
   `docs/DOCUMENTATION_GOVERNANCE.md` (ownership model + old→new mapping).
+
+## Amendment 2026-12-23 · a new module or setting needs a record or a note (check R9)
+
+- **Who decided what:** the owner, 2026-12-23, in chat: every pull request shall complete the feature record and
+  the other records where that is needed. The implementing session (Claude) measured where records fall behind and
+  chose the two measures below; the owner confirms them by merging this amendment's pull request.
+- **Measured cause.** The 149 pull requests merged from 2026-11-11 to 2026-12-22 (`main` up to `24967c55a`, without
+  the bot's views) added 170 modules and 227 settings of `configs/base_bs.yml`. At their own head commit, 10
+  modules (6 pull requests) and 63 settings (14 pull requests) were named in no registry record, note or package
+  README; 19 pull requests had such a gap. On `main`, 92 of 488 settings are named nowhere. Of the 22 findings in
+  which the pull request review called a feature or stage record stale or incomplete, 18 were about records the
+  pull request had edited itself.
+- **Decision.** (1) Check `R9-new-parts` (`check_new_parts` in `braunschweig/documentation/checks.py`) compares the
+  branch with `origin/main` and FAILs for each added module and each added setting that no record, note or package
+  README names. It runs with the other checks: before a push and on every pull request. Settings and modules that
+  are already on `main` only count in one WARN line. (2) The review compares each edited record as a whole with the
+  code change (`.github/claude-review-prompt.md`, item 5), because a program cannot judge whether a sentence is
+  still true.
+- **Rejected: an answer for every untouched record whose own code changed** (own code: a file that only this
+  feature lists in `code_paths`). It would have asked in 60 of 150 pull requests, for up to 15 records at once. A
+  random sample of 14 such records (seed 1, from 112 cases) held none that the change had made wrong or
+  incomplete. The sample was judged by one agent and two of its verdicts were read again; it is small, so a rate
+  of up to about 19 % (95 % upper bound for 0 of 14) stays possible.
+- **What counts as named.** A module: its path, its import name, or its path below a folder that the text names (a
+  README is about its own folder). A setting: its full name or a shorter ending of it (`a.b.c_d` as `b.c_d` or
+  `c_d`). A group such as `a.b.*` does not count, and neither does a decision record.
+- **Limits.** The check sees that a part is named, not that its description is right or complete. An equally named
+  setting of another feature can hide a gap. Without `origin/main` the check reports SKIP.

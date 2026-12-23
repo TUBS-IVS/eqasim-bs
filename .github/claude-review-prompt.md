@@ -34,7 +34,13 @@ Look for, in this order:
    primary/fallback rate logging, or a test that only exercises the fallback.
 3. Invented reference values, or convergence reported as validation.
 4. Tests that miss the primary path of the new behaviour.
-5. Documentation governance: hand-edited docs/generated/*.md, one fact copied into two
+5. Records: docs/registry/ holds one record per feature, stage and dataset. Read each record
+   this diff edits as a whole, not only its changed lines, and compare it with the code
+   change. Report a sentence the change makes untrue, and a new setting, module, output,
+   report section, rule, fallback, test or run that the record leaves out although it lists
+   others of its kind. When the diff changes what a feature does and edits no record, name
+   the record that needs the change. A refactoring, a log line or a speed-up needs none.
+6. Documentation governance: hand-edited docs/generated/*.md, one fact copied into two
    files, code referenced by line number.
 
 Rules for findings: report only what you are confident about, each with a concrete
