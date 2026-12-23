@@ -17,11 +17,11 @@ ported from another eqasim project), `retired`.
 
 | Lineage | Stages |
 |---|---|
-| inherited | 20 |
+| inherited | 21 |
 | configured | 5 |
-| extended | 8 |
+| extended | 7 |
 | overridden | 25 |
-| braunschweig_new | 93 |
+| braunschweig_new | 92 |
 | upstream_port | 0 |
 | retired | 0 |
 
@@ -70,4 +70,4 @@ ported from another eqasim project), `retired`.
 - **Secondary locations**: `braunschweig.data.bosserhof_location_category`, `braunschweig.data.bosserhof_purpose`, `braunschweig.data.external_secondary_points`, `braunschweig.data.locations`, `braunschweig.synthesis.locations.dwelling_slots`, `braunschweig.synthesis.locations.secondary_candidates`
 - **Spatial base data**: `braunschweig.data.alkis`, `braunschweig.data.bbsr.regiostar`, `braunschweig.data.landuse`, `braunschweig.data.osm`, `braunschweig.data.spatial.taz`, `braunschweig.data.verbindungen.zones`
 - **Validation**: `braunschweig.analysis.cordon_validation`, `braunschweig.analysis.reference.srv.commute_distance`, `braunschweig.analysis.synthesis.commute_distance_by_kreis`, `braunschweig.analysis.synthesis.work_participation_by_kreis`, `braunschweig.analysis.verbindungen_validation`, `braunschweig.data.mid.references`, `braunschweig.data.verbindungen.margins`
-- **Work locations**: `braunschweig.data.building_potentials`, `braunschweig.data.census.employees`, `braunschweig.data.external_workplaces`, `braunschweig.data.verbindungen.work_od`, `braunschweig.gravity.distance_matrix_taz`, `braunschweig.locations.synthesis.initial_primary`, `braunschweig.locations.work`
+- **Work locations**: `braunschweig.data.building_potentials`, `braunschweig.data.census.employees`, `braunschweig.data.external_workplaces`, `braunschweig.data.verbindungen.work_od`, `braunschweig.gravity.distance_matrix_taz`, `braunschweig.locations.work`
