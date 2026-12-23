@@ -49,6 +49,8 @@ over-represents the higher school degrees and the other school-corrected SrV ref
 - The data records [srv2023_primary_distance_targets](../registry/data/srv2023_primary_distance_targets.yml) and
   [srv2023_education_distance_by_municipality_type](../registry/data/srv2023_education_distance_by_municipality_type.yml) state the
   weight, the regeneration command and the last writing commit.
+- `srv2023_student_education_distance_by_kreis.csv` (data record [srv2023_student_reference](../registry/data/srv2023_student_reference.yml))
+  stays on the plain trip weight, so its values and the university level of the education targets are weighted differently.
 - Which source stands for commuting out of the region (survey, register or model) is a separate decision and stays open.
 
 ## Evidence

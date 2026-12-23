@@ -16,7 +16,8 @@ acquisition:
     (options --min-persons, --n-bootstrap, --seed, --max-distance-km, --max-unknown-type-share, --school-weight-factors,
     --plain-weight). Reads SrV2023_Wege.csv, SrV2023_Personen.csv and SrV2023_Haushalte.csv and the committed
     srv2023_school_weight_factors.csv. The raw microdata is local-only (data record srv2023_raw) and never committed.
-    Last written by commit 78423936e with --generated-on 2026-12-23 (comment lines only; the header now states the dropped persons beyond the 100 km limit of the survey).
+    Last written by commit f43ce48cd with --generated-on 2026-12-23 (cells below ten households withheld, column
+    values_withheld added; every other value unchanged).
   script: scripts/extract_srv_education_distance_by_municipality_type.py
 storage:
   expected_path: eqasim-data/data/braunschweig/srv/srv2023_education_distance_by_municipality_type.csv
@@ -26,15 +27,15 @@ verification:
   verifier_entry: B32
   notes: |
     Committed with the checkout (git add -f past the eqasim-data/* rule). tests/test_srv_education_municipality_type.py
-    checks the pooling, the person floor, the unknown-type rule, that the committed table ties to
-    srv2023_education_distance_by_kreis_level.csv and that it is reproduced from the raw files (data-gated), also that a
-    --plain-weight run reproduces the SHA256 of the data rows of the earlier plain table (data-gated).
+    checks the pooling, the person floor, the unknown-type rule, the withheld cells, that the published single-type
+    cells tie to srv2023_education_distance_by_kreis_level.csv and that it is reproduced from the raw files (data-gated), also that a
+    --plain-weight run reproduces the pinned SHA256 of the plain data rows (data-gated).
 requirements:
   synthesis: not_needed
   matsim: not_needed
   production: not_needed
 licensing:
-  license: derived aggregate of a scientific-use file; no microdata
+  license: derived aggregate of a scientific-use file; values of cells below ten households withheld (see limitations)
   restricted: false
   redistribution: allowed
 limitations: |
@@ -44,11 +45,16 @@ limitations: |
   official reference table, which is not available locally.
 
   Few municipalities stand behind the rural types (n_municipalities and largest_municipality_share are in every row:
-  a cell dominated by one municipality measures that municipality). Cells below 200 persons are reported, not hidden;
+  a cell dominated by one municipality measures that municipality). Cells below 200 persons are reported;
   meets_person_floor marks them. Pools overlap with the single types. Wolfsburg is not surveyed. Weight: GEWICHT_W_ZENSUS
   times the respondent's school factor (ADR-0253, decision ADR-0285), the weight of srv2023_education_distance_by_kreis_level.csv;
   the factor is 1 below age 20, so only the university rows differ from the plain weight, which --plain-weight restores.
   Reporting days are Tuesday to Thursday only.
+
+  Withheld cells: a cell with fewer than ten households (MIN_DISCLOSURE_HOUSEHOLDS of
+  braunschweig/calibration/srv_participation_universe.py) shows its persons and households only, and a pool that would
+  reveal such a cell by subtraction is withheld too; values_withheld marks them, the header of the file counts them.
+  The rule covers this table, not srv2023_education_distance_by_kreis_level.csv.
 notes: |
   Measured survey aggregate for judging which cells can carry a fit, no validation. Issue #279 (school distances by
   municipality type). Which cells reach the floor: run manifest srv-distance-reference-prep-2026-12-22.
