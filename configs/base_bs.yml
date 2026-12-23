@@ -946,6 +946,12 @@ config:
   braunschweig.employees_max_unexplained_residual_share: 0.01
   braunschweig.pendler_ein_path: braunschweig/statistik_pendler_2026042493412.csv
   braunschweig.pendler_aus_path: braunschweig/statistik_pendler_2026042493430.csv
+  # Share out the commuters the register pools as "Uebrige" (flows below 10 persons) among the unnamed districts (ADR-0287).
+  # false = only the named flows; the pooled commuters are lost and count as working in their own district.
+  braunschweig.pendler_share_out_pooled_flows: true
+  # Smallest number of out-commuters of the whole region (persons, >= 1) for an external district to become a workplace.
+  # 1 = every district. A higher bound moves the commuters to other destinations instead of removing them (ADR-0287).
+  braunschweig.external_work_min_flow: 1
   braunschweig.zensus_households_path: braunschweig/5000H-2001_de_flat.csv
   braunschweig.inkar_household_income_path: braunschweig/E_Haushaltseinkommen.xls
   braunschweig.inkar_year: latest
