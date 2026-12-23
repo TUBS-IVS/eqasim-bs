@@ -130,7 +130,7 @@ KEY_WRITE_DATA_DICTIONARY = "braunschweig.population.popsim.write_data_dictionar
 # Tracked PopulationSim integerizer options (the group's fork, version 0.10.0+bs.1, issue
 # #645). Each is written into every batch settings.yaml as a PopulationSim setting
 # (braunschweig.popsim.folders.apply_populationsim_overrides, always, also with the
-# neutral value) and fails the run when the server-local settings file already sets the
+# neutral value) and fails the run when the settings file already sets the
 # same key to another value. The code defaults are the upstream behaviour; configs/base_bs.yml
 # states the production values. None is volatile: each can change the synthetic
 # population, and each enters the work-dir batch signature (batch_cache).
@@ -332,8 +332,8 @@ KEY_SEED_CONTRACT_MODE = "braunschweig.population.popsim.seed_contract_mode"
 KEY_MID_PASSENGER_AVAILABILITY = "mid_passenger_availability"
 # Restricted MiD usual-use comparison. No empirical effect has been approved.
 KEY_HOUSEHOLD_DRIVER_PREFERENCE = "household_driver_preference_enabled"
-# Controls source: "csv" (default, byte-identical, reads the external hand-edited
-# file at KEY_CONTROLS) or "catalog" (renders from the typed control catalog via
+# Controls source: "csv" (default, byte-identical, reads the hand-edited file at KEY_CONTROLS, the
+# committed environments/populationsim/configs/controls_open.csv) or "catalog" (renders from the typed control catalog via
 # control_spec; Task 5 of the control-catalog plan).
 KEY_CONTROLS_SOURCE = "braunschweig.population.popsim.controls_source"
 # Control tiers: comma-separated tier names included when controls_source="catalog".

@@ -44,6 +44,7 @@ import inspect
 import pkgutil
 import re
 import shutil
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -169,13 +170,19 @@ _DATA_ROOT = tool_version.REPO_ROOT / "eqasim-data" / "data"
 
 
 _SETTINGS = Path(__file__).resolve().parent / "data" / "popsim_validate_token" / "settings.yaml"
+_POPSIM_CONFIGS = tool_version.REPO_ROOT / "environments" / "populationsim" / "configs"
+_LOGGING = _POPSIM_CONFIGS / "logging.yaml"
+_CONTROLS = _POPSIM_CONFIGS / "controls_open.csv"
+# Any executable file passes ``shutil.which``: the tests need no installed ``uv``.
+_FAKE_UV = sys.executable
 
 
 def _context(data_path=_DATA_ROOT, popsimprep_dir="environments/populationsim",
              settings_path=_SETTINGS, school_age=True, own_work="on", source="mid", own_work_split=False,
-             own_work_split_apprentices=False, income_balance=True):
-    """The keys ``validate()`` reads: the project dir, ``data_path``, the settings file and the role
-    mix table of the student education role split (ADR-0228)."""
+             own_work_split_apprentices=False, income_balance=True, logging_path=_LOGGING,
+             controls_path=_CONTROLS, controls_source="csv", uv_path=_FAKE_UV):
+    """The keys ``validate()`` reads: the project dir, ``data_path``, the settings, logging and controls
+    files, the ``uv`` executable and the role mix table of the student education role split (ADR-0228)."""
     values = {stage.KEY_POPSIMPREP: str(popsimprep_dir), "data_path": str(data_path),
               stage.KEY_SCHOOL_AGE: school_age,
               stage.KEY_PLACEMENT_INCOME: True,
@@ -185,6 +192,10 @@ def _context(data_path=_DATA_ROOT, popsimprep_dir="environments/populationsim",
               stage.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT: own_work_split,
               stage.KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES: own_work_split_apprentices,
               stage.KEY_SETTINGS: str(settings_path),
+              stage.KEY_LOGGING: None if logging_path is None else str(logging_path),
+              stage.KEY_CONTROLS: None if controls_path is None else str(controls_path),
+              stage.KEY_CONTROLS_SOURCE: controls_source,
+              stage.KEY_UV: uv_path,
               stage.KEY_STUDENT_EDUCATION_ROLE_MIX_PATH: stage.DEFAULT_STUDENT_EDUCATION_ROLE_MIX_PATH}
     return SimpleNamespace(config=lambda key: values[key])
 
@@ -764,3 +775,34 @@ def test_validate_token_follows_the_popsim_settings_file(tmp_path, baseline_toke
     settings.unlink()
     with pytest.raises(RuntimeError, match="settings.yaml"):
         stage.validate(_context(settings_path=settings))
+
+
+def test_validate_token_follows_the_controls_file_only_under_csv(tmp_path, baseline_token):
+    """The controls file is a committed input the stage reads under ``csv``: an edit under the same path
+    must devalidate a warm cache. Under ``catalog`` the file is never read, so it needs no path and no entry."""
+    controls = tmp_path / "controls.csv"
+    controls.write_bytes(_CONTROLS.read_bytes())
+    baseline = stage.validate(_context(controls_path=controls))
+    assert baseline == baseline_token and "controls_file" in baseline
+
+    controls.write_bytes(_CONTROLS.read_bytes() + b"extra,1\n")
+    assert stage.validate(_context(controls_path=controls)) != baseline
+
+    catalog = stage.validate(_context(controls_source="catalog", controls_path=None))
+    assert "controls_file" not in catalog
+
+
+def test_validate_refuses_csv_without_a_controls_path():
+    with pytest.raises(RuntimeError, match="controls_path"):
+        stage.validate(_context(controls_path=None))
+
+
+def test_validate_refuses_a_missing_logging_file(tmp_path):
+    with pytest.raises(RuntimeError, match="logging_path"):
+        stage.validate(_context(logging_path=tmp_path / "logging.yaml"))
+
+
+def test_validate_refuses_a_uv_that_is_not_on_the_path():
+    with pytest.raises(RuntimeError) as excinfo:
+        stage.validate(_context(uv_path="no-such-uv-executable"))
+    assert "uv_path" in str(excinfo.value) and "no-such-uv-executable" in str(excinfo.value)
