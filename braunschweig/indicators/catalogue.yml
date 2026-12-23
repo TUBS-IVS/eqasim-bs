@@ -367,7 +367,7 @@ indicators:
     status: computed
     method: MATSim main_mode of each trip of the residents.
     inputs: [output_trips]
-  limitations: A trip across the area border counts with the mode of its part in the area. The few trips of mode outside (from the border to an activity in the area over links that lie outside it) are a category of their own.
+  limitations: A trip across the area border counts with the mode of its part in the area. The few trips of mode outside (between the border and an activity in the area over links that lie outside it) are a category of their own.
 
 - id: MB04
   group: travel_behaviour
@@ -881,8 +881,8 @@ indicators:
   rationale: Global Mobility Report 'low emission vehicle share'; by income it shows who drives the clean fleet.
   model:
     status: computed
-    method: Vehicle id <person>:car:<n> of output_vehicles -> HbefaTechnology of its type, in indicators_low_emission_technologies (default electricity, plug-in hybrid petrol/electricity).
-    inputs: [output_vehicles, output_trips]
+    method: A driver is a resident with a car leg. Vehicle id <person>:car:<n> of output_vehicles -> HbefaTechnology of its type, in indicators_low_emission_technologies (default electricity, plug-in hybrid petrol/electricity).
+    inputs: [output_vehicles, output_legs]
   qualifiers: "'' (all configured low-emission technologies), bev, phev"
   limitations: Share of drivers, not of vehicle-km or of the registered fleet (a vehicle-km weighted share needs the per-vehicle emission events or the link events); drivers of default_car are left out (CI12). In the status quo the value is largely inherited from the fleet input (household fleet assignment), not a behavioural result of the simulation; it becomes a lever in scenarios that change the fleet.
 
@@ -900,8 +900,8 @@ indicators:
   rationale: Quality indicator of the fleet link; it bounds how far CI11 and every fleet-based emission can be trusted.
   model:
     status: computed
-    method: Car-driving residents without a <person>:car vehicle over all car-driving residents.
-    inputs: [output_vehicles, output_trips]
+    method: A driver is a resident with a car leg. Car-driving residents without a <person>:car vehicle over all car-driving residents.
+    inputs: [output_vehicles, output_legs]
 
 - id: MB16
   group: travel_behaviour
@@ -921,7 +921,7 @@ indicators:
     status: computed
     method: Sum of the residents' trips by main mode mapped to the EU classes (indicators_eu_su1_mode_classes), scaled by 1/sample size; residents counted at their home zone.
     inputs: [output_trips, output_persons]
-  assumptions: [car_passenger counts as individual motorised; trips counted as in MB01, one across the area border with the mode of its part in the area; the few trips with main mode outside (from the border to an activity in the area over links that lie outside it) are a separate class unknown_leaves_model, not other; residents' trips, not all trips in the area (in-commuters are cordon agents with truncated plans, through traffic is fragments).]
+  assumptions: [car_passenger counts as individual motorised; trips counted as in MB01, one across the area border with the mode of its part in the area; the few trips with main mode outside (between the border and an activity in the area over links that lie outside it) are a separate class unknown_leaves_model, not other; residents' trips, not all trips in the area (in-commuters are cordon agents with truncated plans, through traffic is fragments).]
   limitations: One average working day; the regulation does not fix the day type.
 
 - id: CI13

@@ -42,6 +42,12 @@ validation:
   artifact: 'felix:~/felix_emissions/i842-results-page/truth_probe.py (read-only on the archive)'
   notes: 'ASSUMPTION, not checked trip by trip: the missing trips are those made wholly beyond the border, which the cut
     removes from the plans.'
+- metric: homes left in the cut plans, per group (basis of the check for unlabelled in-commuters)
+  reference: none
+  result: 'Persons with a home activity: residents 1,129,483 of 1,129,483; incommuter 14,845 of 68,630 and
+    student_incommuter 99 of 827. So 54,513 of 69,457 in-commuters (78 %) have none; without their subpopulation they
+    would be 4.5 % of all persons without one, above the bound of 1 %.'
+  artifact: 'felix:~/felix_emissions/i842-results-page/probe3.py (read-only on the archive)'
 - metric: difference to the run with the former resident definition
   reference: 'run indicators-mb18-prod100-cold-20261205-2026-12-18 (same archive)'
   result: 'Study area, former to new: residents 1,043,366 to 1,129,483; trips per resident 2.991 to 3.021; person-km 24.9

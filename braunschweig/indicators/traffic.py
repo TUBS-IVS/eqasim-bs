@@ -14,7 +14,7 @@
   catalogue.
 * Low-emission cars (``CI11``) and default cars (``CI12``): C1 counts each resident driver
   once per technology used in traffic, regardless of distance. Legacy archives retain
-  the assigned-car proxy based on ``<person>:car:<n>`` and main-mode car trips.
+  the assigned-car proxy based on ``<person>:car:<n>`` and car legs.
 """
 from __future__ import annotations
 

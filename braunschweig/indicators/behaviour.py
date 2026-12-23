@@ -15,8 +15,8 @@ Notes that bound the meaning of the values:
 * Distances and times add up every piece travelled in the modelled area, counted as a trip or not.
   The connector is no travel (a straight line between two crossing points) and enters neither, so
   per-capita distances and times of residents who leave the area are lower bounds.
-* A trip's mode is MATSim's ``main_mode``. The few counted trips of mode ``outside`` (from the border to an
-  activity in the area over links that lie outside it) stay a category of their own in every modal split (never re-labelled).
+* A trip's mode is MATSim's ``main_mode``. The few counted trips of mode ``outside`` (between the border and
+  an activity in the area over links that lie outside it) stay a category of their own in every modal split (never re-labelled).
 * Person-km by mode use the LEG mode, so the walks to and from a stop or a parked car count as
   walking. The trip modal split by person-km would hide them.
 * ``car_occupancy_proxy`` = (car + car_passenger person-km) / car person-km of the drivers among

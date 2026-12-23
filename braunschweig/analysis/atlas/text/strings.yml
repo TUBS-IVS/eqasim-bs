@@ -718,7 +718,7 @@
 "pro.counts.stuck_links": {de: "Die {shown} Abschnitte mit den meisten Fällen, von {total} verschiedenen."}
 "pro.subpop.unknown": {de: "unbekannt"}
 "pro.caption.verbindungen_independent": {de: "Kennzahlen der Analyse, wie sie sie schreibt. Die Datei nennt die Rolle: unabhängig, die Pendlerziele wurden nicht an VerBindungen ausgerichtet."}
-"common.cross_border_note": {de: "{n} Einwohner haben eine Fahrt über die Gebietsgrenze. Ihre Entfernungen und Zeiten zählen nur bis zur Grenze; Entfernung und Zeit je Einwohner sind dadurch zu niedrig, die Zahl der Wege kaum.", en: "{n} residents have a trip across the area border. Their distances and times count only up to the border, so distance and time per resident are too low; the number of trips hardly is."}
+"common.cross_border_note": {de: "{n} Einwohner haben eine Fahrt über die Gebietsgrenze. Ihre Entfernungen und Zeiten zählen nur bis zur Grenze; Entfernung und Zeit je Einwohner sind dadurch zu niedrig.", en: "{n} residents have a trip across the area border. Their distances and times count only up to the border, so distance and time per resident are too low."}
 "pro.ledger.checked_build": {de: "vom Build nachgerechnet"}
 "pro.ledger.checked_code": {de: "Definition laut Code (gelesen am 18.12.2026), nicht vom Build geprüft"}
 "pro.ledger.checked_events": {de: "Definition laut Code, für diesen Lauf aus den Ereignissen nachgezählt ({manifest}); nicht vom Build geprüft"}

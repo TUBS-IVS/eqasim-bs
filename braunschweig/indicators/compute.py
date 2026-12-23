@@ -452,7 +452,7 @@ def check_residents_have_homes(counts: dict, limit: float) -> None:
     """Raises when more than ``limit`` of the residents have no home in the archive.
 
     A resident keeps the home activity when eqasim cuts the plan at the area border; the home of most
-    in-commuters lies beyond it and becomes an ``outside`` activity (77 % of them on prod100_cold_20261205, 4.5 % of all
+    in-commuters lies beyond it and becomes an ``outside`` activity (78 % of them on prod100_cold_20261205, 4.5 % of all
     residents and in-commuters). Persons without a subpopulation and without a home are thus in-commuters of an archive that did not label them (before ADR-0182), and would count as residents."""
     without, residents = counts["residents_without_home"], counts["residents"]
     if without > limit * residents:

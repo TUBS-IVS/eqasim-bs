@@ -406,8 +406,8 @@ only: no simulation stage changes. Numbers: measured on prod100_cold_20261205 (1
   `outside` activity, so 86,117 of 1,129,483 residents (7.6 %; 67 % of them employed, all residents 47 %) were missing
   from every per-resident figure (US01, US03, US05, US07 to US10, US12, MB01 to MB18, CI11 to CI13, CI03, CI05).
   In-commuters, student in-commuters and freight all carry a subpopulation. An archive whose
-  in-commuters carry no subpopulation (runs before ADR-0182, e.g. prod100_20261031) is refused: the cut turns the home
-  beyond the border of most of them into an `outside` activity (on prod100_cold_20261205 77 % of the in-commuters have
+  in-commuters carry no subpopulation (runs before ADR-0182, e.g. prod100_20261031; not tried) is refused: the cut turns the home
+  beyond the border of most of them into an `outside` activity (on prod100_cold_20261205 78 % of the in-commuters have
   no home left, 4.5 % of residents and in-commuters together), and the stage raises when more than 1 % of the persons without a
   subpopulation have no home activity (`compute.check_residents_have_homes`, bound `indicators_max_unassigned_share`).
   The former condition left such in-commuters out, together with the residents who cross the border.
