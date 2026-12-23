@@ -514,8 +514,8 @@ def _target_row(targets, code):
 
 
 def _is_withheld(target_row):
-    """Whether the committed table marks this target as withheld (column ``values_withheld``, education table only)."""
-    return target_row is not None and bool(target_row.get("values_withheld", False))
+    """Whether the committed table withholds the shrunk target (column ``shrunk_withheld``, education table only)."""
+    return target_row is not None and bool(target_row.get("shrunk_withheld", False))
 
 
 def _cell(code, scope, model_km_routed, target_row, shrunk_prefix, noise_col, n_reference_col,
@@ -535,10 +535,10 @@ def _cell(code, scope, model_km_routed, target_row, shrunk_prefix, noise_col, n_
     genuinely missing target row reports ``source = "none"``; a target row that exists but
     has zero reference persons IN THIS SCOPE keeps ITS OWN ``source`` (e.g. the Wolfsburg
     proxy source) so the report can still say which pool the cell would have compared
-    against. A target whose values are withheld in the committed table (``values_withheld``, a
-    very small survey cell) is "no_reference" too, whatever the model side holds, and keeps its
-    own ``source`` and its ``n_reference_persons``. An empty target share that is NOT marked as
-    withheld raises ``ValueError``. A target present with model_km_routed empty (zero MODEL persons) also yields
+    against. A target whose shrunk shares are withheld in the committed table
+    (``shrunk_withheld``) is "no_reference" too, whatever the model side holds, and keeps its
+    own ``source``, its ``n_reference_persons`` and its raw target shares where they are
+    published. An empty shrunk share that is NOT marked as withheld raises ``ValueError``. A target present with model_km_routed empty (zero MODEL persons) also yields
     ``emd = NaN`` for the same "no gap without an actual comparison" reason, but its
     ``classification`` is OVERRIDDEN from ``classify_cell``'s "no_reference" to
     ``"no_model"`` (Task 14 minor): "no_reference" means the REFERENCE side has no usable
@@ -570,13 +570,14 @@ def _cell(code, scope, model_km_routed, target_row, shrunk_prefix, noise_col, n_
             row.update(n_reference_persons=n_ref, emd=float("nan"), noise_floor=float("nan"),
                       source=str(target_row["source"]))
             row.update({f"target_share_{lbl}": float("nan") for lbl in labels})
-            row.update({f"target_share_raw_{lbl}": float("nan") for lbl in labels})
+            row.update({f"target_share_raw_{lbl}": float(target_row[f"{raw_prefix}_{lbl}"]) if n_ref else float("nan")
+                        for lbl in labels})
         else:
             target = np.array([float(target_row[f"{shrunk_prefix}_{lbl}"]) for lbl in labels])
             target_raw = np.array([float(target_row[f"{raw_prefix}_{lbl}"]) for lbl in labels])
             if np.isnan(target).any():
                 raise ValueError(f"the target of {code} ({scope}) has {n_ref} persons and empty shares but is not marked "
-                                 "in values_withheld; regenerate the committed SrV table")
+                                 "in shrunk_withheld; regenerate the committed SrV table")
             row.update(n_reference_persons=n_ref, source=str(target_row["source"]),
                        emd=T.emd_on_shares(model_shares, target) if len(model_km_routed) else float("nan"),
                        noise_floor=float(target_row[noise_col]))
@@ -657,15 +658,15 @@ def compare_education(realised, targets, detour_factor, emd_threshold, min_perso
     :func:`braunschweig.calibration.decision.decide_layer` unchanged (see
     :func:`compare_work`).
 
-    A target cell withheld in the committed table is compared as "no usable reference" (see
-    :func:`_cell`). Such a cell has fewer than ten households, so it lies far below the
-    ``min_persons`` floor of the decision and was never decisive.
+    A target cell whose shrunk shares are withheld in the committed table is compared as "no usable
+    reference" (see :func:`_cell`). In the committed table all such cells lie far below the
+    ``min_persons`` floor of the decision and were never decisive; the log line counts those that do not.
     """
     routed = realised["distance_km_euclid"].values * float(detour_factor)
     comparable = targets[targets["comparable"].astype(bool)]
     rows = []
     decisions = {}
-    n_withheld = 0
+    n_withheld = n_withheld_decisive = 0
     for level in T.COMPARABLE_LEVELS:
         lvl_targets = comparable[comparable["education_level"] == level]
         lvl_mask = realised["level"].values == level
@@ -673,7 +674,9 @@ def compare_education(realised, targets, detour_factor, emd_threshold, min_perso
         for code in list(ZGB_CODES) + ["zgb"]:
             sel = lvl_mask if code == "zgb" else (lvl_mask & (realised["ars5"].values == code))
             target_row = _target_row(lvl_targets, code)
-            n_withheld += int(_is_withheld(target_row))
+            if _is_withheld(target_row):
+                n_withheld += 1
+                n_withheld_decisive += int(target_row["n_persons"] >= min_persons)
             row = _cell(code, "education", routed[sel], target_row, "share_shrunk",
                         "emd_noise_95", "n_persons", T.EDUCATION_BAND_EDGES_KM, T.EDUCATION_BAND_LABELS,
                         emd_threshold, code == "zgb")
@@ -683,8 +686,9 @@ def compare_education(realised, targets, detour_factor, emd_threshold, min_perso
         cells_level = pd.DataFrame(level_rows)
         decisions[level] = D.decide_layer(
             cells_level[DECISION_COLUMNS], emd_threshold, min_persons, aggregate_requires_min_persons)
-    LOGGER.info("[srv_distance] education: %d of %d target cells are withheld in the committed table (very small "
-                "survey cells) and compared as no_reference", n_withheld, len(rows))
+    LOGGER.info("[srv_distance] education: %d of %d target cells have no shrunk shares in the committed table (withheld) "
+                "and are compared as no_reference; %d of them reach the person floor of %d", n_withheld, len(rows),
+                n_withheld_decisive, min_persons)
     return pd.DataFrame(rows), decisions
 
 

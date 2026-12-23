@@ -111,17 +111,18 @@ def test_education_withheld_cells(education):
     # Every cell below ten persons is certainly below ten households; the household counts themselves need the raw data
     # (tests/test_extract_srv_primary_distance_targets.py).
     keys = ["level_geo", "code", "source", "education_level", "comparable", "n_persons"]
-    values = [c for c in education.columns if c not in keys + ["values_withheld"]]
-    withheld = education["values_withheld"]
-    assert education.columns[-1] == "values_withheld" and withheld.dtype == bool
+    values = [c for c in education.columns if c not in keys + ["values_withheld", "shrunk_withheld"]]
+    withheld, without_shrunk = education["values_withheld"], education["shrunk_withheld"]
+    assert withheld.dtype == bool and without_shrunk.dtype == bool
     assert education.loc[withheld, values].isna().all(axis=None)
     assert withheld[education["n_persons"] < 10].all()
     assert int(withheld.sum()) == 25
-    # A published row is complete, except the two descriptive rows whose shrunk shares would reveal a withheld pool.
+    # Three published rows lack their shrunk shares (their pool is withheld); every other value of a published row is there.
     shrunk = [c for c in values if c.startswith("share_shrunk_")]
-    incomplete = ~withheld & education[values].isna().any(axis=1)
-    assert int(incomplete.sum()) == 2 and not education.loc[incomplete, "comparable"].any()
-    assert education.loc[incomplete, [c for c in values if c not in shrunk]].notna().all(axis=None)
+    assert without_shrunk[withheld].all() and int((without_shrunk & ~withheld).sum()) == 3
+    assert (education[shrunk].isna().all(axis=1) == without_shrunk).all()
+    assert (education[shrunk].notna().all(axis=1) == ~without_shrunk).all()
+    assert education.loc[~withheld, [c for c in values if c not in shrunk]].notna().all(axis=None)
 
 
 def test_education_pinned_values(education):

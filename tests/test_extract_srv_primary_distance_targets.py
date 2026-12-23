@@ -43,6 +43,7 @@ PLAIN_DATA_ROWS_SHA256 = {
 
 BEFORE_WITHHOLDING = "education_before_withholding.csv"
 EDUCATION_KEPT = ["level_geo", "code", "source", "education_level", "comparable", "n_persons"]    # shown in every row
+EDUCATION_MARKERS = ["values_withheld", "shrunk_withheld"]
 
 needs_raw = pytest.mark.skipif(not all((RAW_SRV / name).is_file() for name in RAW_FILES),
                                reason="the SrV raw microdata is local-only (set EQASIM_BS_SHIFT_DAYS_DATA_DIR)")
@@ -139,7 +140,7 @@ def test_withholding_only_empties_cells_of_the_education_table(run, request):
     out = request.getfixturevalue(run)
     before, after = (pd.read_csv(out / name, comment="#", dtype=str, keep_default_na=False)
                      for name in (BEFORE_WITHHOLDING, EDUCATION))
-    marked = after.pop("values_withheld") == "True"
+    marked, without_shrunk = (after.pop(marker) == "True" for marker in EDUCATION_MARKERS)
     pd.testing.assert_frame_equal(after[EDUCATION_KEPT], before[EDUCATION_KEPT])
     values = [c for c in before.columns if c not in EDUCATION_KEPT]
     shrunk = [c for c in values if c.startswith("share_shrunk_")]
@@ -147,18 +148,17 @@ def test_withholding_only_empties_cells_of_the_education_table(run, request):
     same = after[values] == before[values]
     assert (after.loc[marked, values] == "").all(axis=None)
     assert same.loc[~marked, [c for c in values if c not in shrunk]].all(axis=None)
-    # an unmarked row lacks its shrunk shares completely or not at all, and never in a comparable level
-    without_shrunk = ~marked & (after[shrunk] == "").all(axis=1)
-    assert same.loc[~marked & ~without_shrunk, shrunk].all(axis=None)
-    assert (before.loc[without_shrunk, "comparable"] == "False").all()
-    assert (int(marked.sum()), int(without_shrunk.sum())) == (25, 2)
+    assert (after.loc[without_shrunk, shrunk] == "").all(axis=None)
+    assert same.loc[~without_shrunk, shrunk].all(axis=None)
+    assert without_shrunk[marked].all()
+    assert (int(marked.sum()), int(without_shrunk.sum())) == (25, 28)
 
 
 @needs_raw
 def test_no_committed_education_value_rests_on_fewer_than_ten_households(default_run_and_observations):
     observations = default_run_and_observations[1]
     table = _table(COMMITTED / EDUCATION)
-    values = [c for c in table.columns if c not in EDUCATION_KEPT + ["values_withheld"]]
+    values = [c for c in table.columns if c not in EDUCATION_KEPT + EDUCATION_MARKERS]
     levels = [T.education_level_descriptive(p, a) for p, a in zip(observations["purpose_code"], observations["age"])]
     level = pd.Series(levels, index=observations.index)
     for row in table[table[values].notna().any(axis=1)].itertuples():
@@ -238,7 +238,8 @@ def _withheld_table(groups):
     before = T.build_education_table(observations, n_bootstrap=5)
     keys = ["level_geo", "code", "education_level"]
     after = withheld_cells.withhold_small_cells(before, observations)
-    assert list(after.columns) == list(before.columns) + ["values_withheld"]
+    assert list(after.columns) == list(before.columns) + EDUCATION_MARKERS
+    assert after.loc[after["values_withheld"], "shrunk_withheld"].all()
     return before.set_index(keys), after.set_index(keys), after.attrs["withheld"]
 
 
@@ -259,7 +260,7 @@ def test_cell_of_nine_households_loses_its_values_and_a_cell_of_ten_keeps_them()
     assert (small["n_persons"], small["source"], small["comparable"], small["values_withheld"]) == (18, "srv", True, True)
     assert small[VALUES].isna().all()
     for key in (("kreis", "03153", level), ("rs7", "75", level), ("kreis", "03103", level), ("zgb", "zgb", level)):
-        assert not after.loc[key, "values_withheld"]
+        assert not after.loc[key, "values_withheld"] and not after.loc[key, "shrunk_withheld"]
         assert after.loc[key, VALUES].tolist() == before.loc[key, VALUES].tolist()
     assert set(after.index[after["values_withheld"]]) == {
         ("kreis", "03151", level), ("rs7", "73", level), ("kreis", "03101", level), ("kreis", "03102", level)}
@@ -285,26 +286,24 @@ def test_the_other_half_of_upper_secondary_is_withheld_with_a_small_half():
     assert (counts["n_small"], counts["n_counterpart"]) == (4, 4)         # Kreis and type row each
 
 
-def test_shrunk_shares_that_reveal_a_withheld_pool_go_only_in_a_descriptive_level(caplog):
+def test_published_row_with_a_withheld_pool_has_no_shrunk_shares_in_any_level():
     # The dominant type of Kreis 03151 is 73 (its kindergarten persons), but its older persons live in type 74, so its
     # rows are large while the pool 73 they are shrunk toward is small in bbs (hence withheld in oberstufe too) and in
-    # sekundar_1. The shrunk shares of a comparable level are targets: they stay, and the case is counted and logged.
-    with caplog.at_level("WARNING"):
-        before, after, counts = _withheld_table([
-            ("03151", 73, KINDERGARTEN, 40, 1), ("03151", 74, OBERSTUFE, 12, 1), ("03151", 74, BBS, 12, 1),
-            ("03151", 74, SEKUNDAR_1, 12, 1), ("03154", 73, OBERSTUFE, 12, 1), ("03154", 73, BBS, 9, 1),
-            ("03154", 73, SEKUNDAR_1, 9, 1)])
-    for level in ("oberstufe", "bbs"):
+    # the comparable level sekundar_1.
+    before, after, counts = _withheld_table([
+        ("03151", 73, KINDERGARTEN, 40, 1), ("03151", 74, OBERSTUFE, 12, 1), ("03151", 74, BBS, 12, 1),
+        ("03151", 74, SEKUNDAR_1, 12, 1), ("03154", 73, OBERSTUFE, 12, 1), ("03154", 73, BBS, 9, 1),
+        ("03154", 73, SEKUNDAR_1, 9, 1)])
+    for level in ("oberstufe", "bbs", "sekundar_1"):
         assert after.loc[("rs7", "73", level), "values_withheld"]
         row = after.loc[("kreis", "03151", level)]
-        assert not row["values_withheld"] and row[SHRUNK].isna().all()
+        assert not row["values_withheld"] and row["shrunk_withheld"] and row[SHRUNK].isna().all()
         assert row[RAW].tolist() == before.loc[("kreis", "03151", level), RAW].tolist()
     # the pool of upper_secondary (21 households) is published, so its shrunk shares stay
-    for level in ("upper_secondary", "sekundar_1"):
-        assert after.loc[("kreis", "03151", level), VALUES].tolist() == before.loc[("kreis", "03151", level), VALUES].tolist()
-    assert counts["n_shrunk_only"] == 2
-    assert counts["n_comparable_shrunk_kept"] == 1
-    assert "sekundar_1" in caplog.text
+    key = ("kreis", "03151", "upper_secondary")
+    assert not after.loc[key, "shrunk_withheld"]
+    assert after.loc[key, VALUES].tolist() == before.loc[key, VALUES].tolist()
+    assert counts["n_shrunk_only"] == 3
 
 
 def test_observations_that_do_not_fit_the_table_raise():

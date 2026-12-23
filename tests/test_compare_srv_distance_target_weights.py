@@ -56,7 +56,7 @@ def _write_arm(folder, shrunk, n_persons=100, noise=0.02, corrected=False, educa
     edu.update({f"share_shrunk_{lbl}": v for lbl, v in zip(edu_labels, uniform)})
     prefixes = {None: (), "shrunk": ("share_shrunk_",), "withheld": ("share_", "mean_km", "median_km", "emd_")}
     edu.update({key: "" for key in edu if key.startswith(prefixes[education_empty])})
-    edu["values_withheld"] = education_empty == "withheld"
+    edu["values_withheld"], edu["shrunk_withheld"] = education_empty == "withheld", education_empty is not None
     (folder / T.EDUCATION_TABLE).write_text(
         "\n".join([",".join(edu), ",".join(str(edu[k]) for k in edu)]) + "\n", encoding="utf-8")
 

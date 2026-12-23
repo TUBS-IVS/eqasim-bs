@@ -321,18 +321,21 @@ def test_compare_education_ignores_non_comparable_rows():
     assert set(cells["scope"]) == {"education"}
 
 
-def test_compare_education_treats_a_withheld_target_as_no_reference_without_changing_the_decision(caplog):
+@pytest.mark.parametrize("raw_published", [False, True], ids=["all_values_withheld", "only_shrunk_withheld"])
+def test_compare_education_treats_a_withheld_target_as_no_reference_without_changing_the_decision(raw_published, caplog):
     # person 11 (home 03101, 1.3 km) against a target with 0.4 in the first band: a gap in every cell with a model person
     edu = S.realised_education_frame(_homes(), _education(), _persons())
-    targets = _education_targets(n_persons=300).assign(values_withheld=False)
+    targets = _education_targets(n_persons=300).assign(values_withheld=False, shrunk_withheld=False)
     cell = (targets["education_level"] == "grundschule") & targets["code"].isin(["03101", "03151"])
     targets.loc[cell, "n_persons"] = 12                      # below the person floor of 200, never decisive
     targets.loc[cell, "source"] = "some_source"
     _, decisions_published = S.compare_education(edu, targets, 1.3, 0.08, 200)
 
     withheld = targets.copy()
-    withheld.loc[cell, "values_withheld"] = True
-    withheld.loc[cell, [c for c in targets.columns if c.startswith(("share_", "emd_noise"))]] = np.nan
+    withheld.loc[cell, "shrunk_withheld"] = True
+    withheld.loc[cell, "values_withheld"] = not raw_published
+    emptied = ("share_shrunk_",) if raw_published else ("share_", "emd_noise")
+    withheld.loc[cell, [c for c in targets.columns if c.startswith(emptied)]] = np.nan
     with caplog.at_level(logging.INFO, logger="braunschweig.analysis.synthesis.commute_distance_by_kreis"):
         cells, decisions = S.compare_education(edu, withheld, 1.3, 0.08, 200)
 
@@ -341,6 +344,9 @@ def test_compare_education_treats_a_withheld_target_as_no_reference_without_chan
     assert (rows["classification"] == "no_reference").all()
     assert rows[["emd", "noise_floor"]].isna().all(axis=None)
     assert (rows["n_reference_persons"] == 12).all() and (rows["source"] == "some_source").all()
+    assert rows[[f"target_share_{b}" for b in T.EDUCATION_BAND_LABELS]].isna().all(axis=None)
+    raw = rows[[f"target_share_raw_{b}" for b in T.EDUCATION_BAND_LABELS]]
+    assert (raw == [0.4, 0.3, 0.3, 0, 0, 0]).all(axis=None) if raw_published else raw.isna().all(axis=None)
     messages = [r.getMessage() for r in caplog.records if "withheld" in r.getMessage()]
     assert len(messages) == 1 and "2" in messages[0]
     for level, decision in decisions.items():
@@ -351,9 +357,9 @@ def test_compare_education_treats_a_withheld_target_as_no_reference_without_chan
 
 def test_compare_education_raises_on_an_empty_target_that_is_not_marked_as_withheld():
     edu = S.realised_education_frame(_homes(), _education(), _persons())
-    targets = _education_targets().assign(values_withheld=False)
+    targets = _education_targets().assign(values_withheld=False, shrunk_withheld=False)
     targets.loc[targets["code"] == "03101", "share_shrunk_0_1"] = np.nan
-    with pytest.raises(ValueError, match="values_withheld"):
+    with pytest.raises(ValueError, match="shrunk_withheld"):
         S.compare_education(edu, targets, 1.3, 0.08, 200)
 
 

@@ -12,9 +12,11 @@ Rule, per cell (``level_geo``, ``code``, ``education_level``)
 * Counterpart: ``upper_secondary`` is the sum of the descriptive levels ``oberstufe`` and ``bbs``. If one of the two is
   small in an area, the other one is withheld there too; ``upper_secondary`` itself stays.
 * Shrunk shares: a Kreis row mixes its own shares with those of its RegioStaR-7 pool. If the row is published but the cell
-  of the pool is withheld, the shrunk shares of the row are empty in a descriptive level; its other values stay and
-  ``values_withheld`` is false. In a comparable level the shrunk shares are the targets of the calibration: they stay, and
-  the rows are counted and logged.
+  of the pool is withheld, the shrunk shares of the row are empty, in every level; its other values stay and
+  ``values_withheld`` is false.
+
+``shrunk_withheld`` is true for every row without shrunk shares: the withheld rows and those of the last rule. It is the one
+marker for "no shrunk target"; a reader need not infer it from empty values.
 
 The rule looks at single cells and these two relations, not at sums over several withheld cells. This module has no
 synpp dependency.
@@ -35,6 +37,7 @@ _LOG_TAG = "[srv_education_withheld_cells]"
 
 KEPT_COLUMNS = ("level_geo", "code", "source", "education_level", "comparable", "n_persons")
 WITHHELD_COLUMN = "values_withheld"
+SHRUNK_WITHHELD_COLUMN = "shrunk_withheld"
 SHRUNK_PREFIX = "share_shrunk_"
 ZGB = "zgb"
 
@@ -75,12 +78,13 @@ def _pool_of(row, dominant_type, cells):
 
 
 def withhold_small_cells(table: pd.DataFrame, obs_edu: pd.DataFrame) -> pd.DataFrame:
-    """``table`` with the small cells emptied (rule in the module docstring) and the new last column ``values_withheld``.
+    """``table`` with the small cells emptied (rule in the module docstring) and the new last columns ``values_withheld``
+    and ``shrunk_withheld``.
 
     ``table`` is the result of ``build_education_table`` for the observations ``obs_edu`` (columns ``hhnr``, ``kreis``,
     ``regiostar7``, ``purpose_code``, ``age``, ``weight`` are read). Published values are not changed.
-    ``attrs["withheld"]`` counts the rows: ``n_small``, ``n_counterpart``, ``n_shrunk_only`` and
-    ``n_comparable_shrunk_kept`` (comparable rows whose shrunk shares stay although their pool is withheld).
+    ``attrs["withheld"]`` counts the rows: ``n_small``, ``n_counterpart`` and ``n_shrunk_only`` (published rows without
+    shrunk shares).
     """
     observations = obs_edu.assign(
         level=[education_level(p, a) for p, a in zip(obs_edu["purpose_code"], obs_edu["age"])],
@@ -97,25 +101,20 @@ def withhold_small_cells(table: pd.DataFrame, obs_edu: pd.DataFrame) -> pd.DataF
     withheld = small | counterparts
 
     dominant_type = dominant_rs7_by_kreis(observations)
-    marked, shrunk_only, comparable_kept = [], [], []
+    marked, without_shrunk = [], []
     for row in table.itertuples(index=False):
         is_withheld = (row.level_geo, row.code, row.education_level) in withheld
-        reveals_pool = not is_withheld and _pool_of(row, dominant_type, cells) in withheld
         marked.append(is_withheld)
-        shrunk_only.append(reveals_pool and not row.comparable)
-        comparable_kept.append(reveals_pool and bool(row.comparable))
+        without_shrunk.append(is_withheld or _pool_of(row, dominant_type, cells) in withheld)
+    n_shrunk_only = sum(without_shrunk) - sum(marked)
 
     result = table.copy()
     result.loc[marked, [c for c in table.columns if c not in KEPT_COLUMNS]] = np.nan
-    result.loc[shrunk_only, [c for c in table.columns if c.startswith(SHRUNK_PREFIX)]] = np.nan
+    result.loc[without_shrunk, [c for c in table.columns if c.startswith(SHRUNK_PREFIX)]] = np.nan
     result[WITHHELD_COLUMN] = marked
-    result.attrs["withheld"] = {"n_small": len(small), "n_counterpart": len(counterparts),
-                                "n_shrunk_only": sum(shrunk_only), "n_comparable_shrunk_kept": sum(comparable_kept)}
+    result[SHRUNK_WITHHELD_COLUMN] = without_shrunk
+    result.attrs["withheld"] = {"n_small": len(small), "n_counterpart": len(counterparts), "n_shrunk_only": n_shrunk_only}
     logger.info("%s %d of %d cells have fewer than %d households, %d more are the counterpart of such a cell (counts kept, "
-                "values empty); %d published descriptive rows without shrunk shares", _LOG_TAG, len(small), len(table),
-                MIN_DISCLOSURE_HOUSEHOLDS, len(counterparts), sum(shrunk_only))
-    if any(comparable_kept):
-        logger.warning("%s %d published rows of comparable levels (%s) keep their shrunk shares, the calibration targets, "
-                       "although their pool is withheld", _LOG_TAG, sum(comparable_kept),
-                       ", ".join(sorted(set(table.loc[comparable_kept, "education_level"]))))
+                "values empty); %d published rows have no shrunk shares because their pool is withheld", _LOG_TAG, len(small),
+                len(table), MIN_DISCLOSURE_HOUSEHOLDS, len(counterparts), n_shrunk_only)
     return result

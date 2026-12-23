@@ -7,12 +7,12 @@
 # Selection: all rows of the commute (scopes all, inter, intra), sensitivity (all variants) and education tables; none excluded.
 # Input plain: srv2023_commute_distance_by_kreis.csv sha256=c1d3d92549307fab845c4a1ef4d7b13a06456d9865def28324cc8bf57e863456
 # Input plain: srv2023_commute_distance_sensitivity_by_kreis.csv sha256=50224bd986ed166cf956ee8983579b057224256783c03787f6905464a746453b
-# Input plain: srv2023_education_distance_by_kreis_level.csv sha256=16f03049965039c66d88d015672a817fb67fb1df1abf9f52340cd8bfe354bd90
+# Input plain: srv2023_education_distance_by_kreis_level.csv sha256=3e87d1d46874bedab67becf663734876d85f8a5ace0ed2557af1eed147f2e83c
 # Input corrected: srv2023_commute_distance_by_kreis.csv sha256=afde91f71a1a529a674dc9d8db30adf6623ddbb265ee4897b5fad4291bdd7cd2
 # Input corrected: srv2023_commute_distance_sensitivity_by_kreis.csv sha256=a13a7f4f5b9542bcedf0a3950013a915c4a65c66e4ba006e1961685d96bc3cc1
-# Input corrected: srv2023_education_distance_by_kreis_level.csv sha256=00446d0c896555e18a74f37cb4cdfaa7326acbda74b69bac52db5244adf78d04
+# Input corrected: srv2023_education_distance_by_kreis_level.csv sha256=db3e6d557eaea13e576c26362700c0bb3fc6f6a1e3a990505d26eaed5ba8cce4
 # Rows: 193; rows with 0 persons kept (emd_raw empty): 0; rows from the Wolfsburg proxy (source column, Wolfsburg not surveyed): 13
-# Withheld: 27 rows keep their keys and n_persons; every value derived from distances is empty and values_withheld is True: 17 rows with 1 to 9 persons (hence fewer than 10 households) and 10 further education rows whose values or shrunk shares are withheld in the input table (rule in the header of srv2023_education_distance_by_kreis_level.csv).
+# Withheld: 28 rows keep their keys and n_persons; every value derived from distances is empty and values_withheld is True: 17 rows with 1 to 9 persons (hence fewer than 10 households) and 11 further education rows whose values or shrunk shares are withheld in the input table (rule in the header of srv2023_education_distance_by_kreis_level.csv).
 # Means: mean_km_plain and mean_km_corrected are empty in every education row, because education levels and areas overlap and the mean of a withheld row could be approximated from its neighbours.
 table,scope_or_level,level_geo,code,source,n_persons,noise_95,emd_raw,emd_shrunk,emd_shrunk_over_noise,max_change_pp,max_change_band,mean_km_plain,mean_km_corrected,values_withheld
 commute,all,kreis,03101,srv,1272,0.0205243945,0.003973189876666654,0.0038494664300000128,0.18755566357877268,1.0255697599999976,10_20,12.43375637,12.32982737,False
@@ -154,7 +154,7 @@ education,upper_secondary,kreis,03101,srv,92,0.05671024379,0.0,0.0,0.0,0.0,0_1,,
 education,upper_secondary,kreis,03102,srv,28,0.1086187079,0.0,0.0,0.0,0.0,0_1,,,False
 education,upper_secondary,kreis,03103,proxy_rs7_72,120,0.05348569187,0.0,0.0,0.0,0.0,0_1,,,False
 education,upper_secondary,kreis,03151,srv,76,0.1014205858,0.0,0.0,0.0,0.0,0_1,,,False
-education,upper_secondary,kreis,03153,srv,26,0.0804362654,0.0,0.0,0.0,0.0,0_1,,,False
+education,upper_secondary,kreis,03153,srv,26,,,,,,,,,True
 education,upper_secondary,kreis,03154,srv,40,0.1341843175,0.0,0.0,0.0,0.0,0_1,,,False
 education,upper_secondary,kreis,03157,srv,57,0.07293660377,0.0,0.0,0.0,0.0,0_1,,,False
 education,upper_secondary,kreis,03158,srv,41,0.06282250687,0.0,0.0,0.0,0.0,0_1,,,False

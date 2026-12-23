@@ -14,7 +14,7 @@ tables to ``--out-dir`` (default ``eqasim-data/data/braunschweig/srv``):
 Definitions live in ``braunschweig.calibration.srv_distance_targets`` (person-level
 observation, GIS-routed length only, GEWICHT_W_ZENSUS, shrinkage n/(n+k), Wolfsburg =
 RS7-72 pool). Every table carries a provenance header. The education table is written without the distance values of
-very small cells (``braunschweig.calibration.srv_education_withheld_cells``, column ``values_withheld``).
+very small cells (``braunschweig.calibration.srv_education_withheld_cells``, columns ``values_withheld`` and ``shrunk_withheld``).
 
 Usage (eqasim env, from a worktree; point --raw at the main checkout's raw directory):
     python scripts/extract_srv_primary_distance_targets.py \
@@ -115,10 +115,9 @@ def _withheld_note(education: pd.DataFrame) -> list[str]:
     return [
         f"Withheld: a cell with 1 to {limit - 1} households keeps its keys, source, comparable and n_persons; every",
         "  other value is empty and values_withheld is True. If oberstufe or bbs is that small in an area, the",
-        "  other of the two is withheld there too (upper_secondary is their sum). A published oberstufe or bbs",
-        "  row whose shrinkage pool is withheld has no shrunk shares (values_withheld False); the shrunk shares",
-        "  of the comparable levels are the targets and stay. Rule and scope:",
-        "  braunschweig.calibration.srv_education_withheld_cells.",
+        "  other of the two is withheld there too (upper_secondary is their sum). A published Kreis row whose",
+        "  shrinkage pool is withheld has no shrunk shares, its other values stay. shrunk_withheld is True for",
+        "  every row without shrunk shares. Rule and scope: braunschweig.calibration.srv_education_withheld_cells.",
         f"  Withheld here: {counts['n_small']} of {len(education)} cells for their own size, {counts['n_counterpart']} as the "
         f"other of the two levels; {counts['n_shrunk_only']} rows",
         "  without shrunk shares only.",

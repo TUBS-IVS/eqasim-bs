@@ -17,9 +17,9 @@ not; anything else raises (the same folder twice would report that the weighting
 
 Rows with fewer than ``MIN_DISCLOSURE_HOUSEHOLDS`` persons (the ten-household rule of ``srv_participation_universe``)
 are written without their distance-derived values and marked in ``values_withheld``. The input tables carry no household
-counts, so the rule reads the persons; a row of fewer persons always has fewer households. An education row whose values
-or shrunk shares are withheld in either input table (``srv_education_withheld_cells``, by households) is withheld too and
-is not compared. The education rows are
+counts, so the rule reads the persons; a row of fewer persons always has fewer households. An education row marked
+``shrunk_withheld`` in either input table (``srv_education_withheld_cells``, by households) is withheld too and is not
+compared. The education rows are
 written without their means: education levels and areas overlap, so the mean of a withheld row could be approximated
 from the means of its neighbours. The comparison itself does not need them.
 
@@ -42,7 +42,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from braunschweig.calibration import srv_distance_targets as T  # noqa: E402
-from braunschweig.calibration.srv_education_withheld_cells import WITHHELD_COLUMN  # noqa: E402
+from braunschweig.calibration.srv_education_withheld_cells import SHRUNK_WITHHELD_COLUMN, WITHHELD_COLUMN  # noqa: E402
 from braunschweig.calibration.srv_participation_universe import MIN_DISCLOSURE_HOUSEHOLDS  # noqa: E402
 
 logger = logging.getLogger("compare_srv_distance_target_weights")
@@ -98,9 +98,8 @@ def _blocks(folder: Path):
         out.append(("sensitivity", variant, block, labels_work))
     education = T.load_education_targets(folder)
     for level, sub in education.groupby("education_level", sort=False):
-        without_shrunk = sub[[f"share_shrunk_{lbl}" for lbl in T.EDUCATION_BAND_LABELS]].isna().any(axis=1)
         block = _block(sub, "n_persons", "emd_noise_95", "share_", "share_shrunk_", T.EDUCATION_BAND_LABELS,
-                       sub["mean_km"].values, withheld=(sub[WITHHELD_COLUMN].astype(bool) | without_shrunk).values)
+                       sub["mean_km"].values, withheld=sub[SHRUNK_WITHHELD_COLUMN].astype(bool).values)
         out.append(("education", level, block, T.EDUCATION_BAND_LABELS))
     return out
 
