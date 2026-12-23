@@ -88,7 +88,7 @@ reached at 11:15, when 673,163 residents, i.e. 60 % of the population, are away 
 </p>
 
 The departures to work peak at 07:20 and those to education at 07:25, whereas shopping trips peak at 10:00 and leisure trips at
-16:00. Since each curve has its own scale, its height does not indicate the number of trips, which is stated below the purpose.
+16:00. Since each curve has its own scale, its height does not indicate the number of trips, which is stated for each purpose.
 Trips with other purposes and trips to destinations outside the region are not shown. They account for 13 % of all trips.
 
 ### Commuting between municipalities
