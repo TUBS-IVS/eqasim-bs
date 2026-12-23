@@ -6,7 +6,7 @@
   and [ADR-0262](ADR-0262-drivers-from-outside-depart-by-the-direct-way.md), whose text stays as it is.
 - **Scope:** `braunschweig.synthesis.student_incommuters` with `braunschweig.students.flows_enabled` on (the default).
   The older path of the stage, the worker in-commuters, counts, origins and the mode table are not touched.
-- **Numbering:** 0289 because two open branches hold 0287.
+- **Numbering:** 0289 because two other branches had taken 0287 on 2026-12-23; 0288 stays free for the second of them.
 
 ## Context
 
