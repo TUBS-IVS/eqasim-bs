@@ -3,6 +3,8 @@
 Usage:
     check_cells.py OLD_100M NEW_100M OLD_1KM NEW_1KM PILOT OUT.json [--run-dir DIR]
 
+PILOT: the pilot cells, an independent earlier harmonization used only to compare numbers (see the run record).
+
 Eleven checks, each with its measured numbers, go to OUT.json. The exit status is 1 if any
 condition is violated or could not be checked. The result holds counts, sums and largest
 deviations over many cells, never a value or an id of a single cell. ``--run-dir`` (the folder

@@ -70,7 +70,10 @@ validation:
     (100 m and 1 km, Germany)
   reference: >-
     Current prepared files, the official census tables for buildings, dwellings
-    and heating, the 10 km tables and the pilot cells
+    and heating, the 10 km tables and the pilot cells (7,206 cells of the city
+    of Braunschweig whose building types were harmonized before, independently,
+    with a separate pilot script of the same project; used only to compare the
+    numbers)
   result: >-
     All checks passed and the production files were untouched. Rows, ids and all
     columns but the ten building types are unchanged. The types add up to the

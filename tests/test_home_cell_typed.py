@@ -271,7 +271,8 @@ def test_f2_fallback_counters_are_reported():
             rep.n_whg_counts_zero_hh, rep.n_slot_reapportioned_hh) == (0, 0, 0, 0)
 
 
-def test_households_in_cells_with_missing_building_types_are_reported():
+def test_households_in_cells_with_missing_building_types_are_reported(caplog):
+    import logging
     from geopandas.testing import assert_geodataframe_equal
     east = [4337000, 4337100, 4337200, 4337300]
     buildings = _geo([(i, 80.0 + i, 2689100, e) for i, e in enumerate(east)])
@@ -298,16 +299,31 @@ def test_households_in_cells_with_missing_building_types_are_reported():
          for k, (n, e) in enumerate(zip([1, 2, 3, 1], east))],
         ignore_index=True)
 
-    homes, report = home_cell.assign_homes_typed(households, buildings, cells, random_seed=1)
+    def gap_lines():
+        return [r for r in caplog.records if "census building-type gaps" in r.getMessage()]
+
+    with caplog.at_level(logging.INFO, logger=home_cell.logger.name):
+        homes, report = home_cell.assign_homes_typed(households, buildings, cells, random_seed=1)
+    (counted,) = gap_lines()
+    caplog.clear()
     without_totals = cells.drop(columns=[adj, published])
-    homes_without, report_without = home_cell.assign_homes_typed(
-        households, buildings, without_totals, random_seed=1)
+    with caplog.at_level(logging.INFO, logger=home_cell.logger.name):
+        homes_without, report_without = home_cell.assign_homes_typed(
+            households, buildings, without_totals, random_seed=1)
+    (not_counted,) = gap_lines()
 
     assert report.n_geb_types_missing_hh == 1
     assert report.n_geb_types_incomplete_hh == 2
     assert_geodataframe_equal(homes, homes_without)   # the counters change no home
     assert report_without.n_geb_types_missing_hh == 0
     assert report_without.n_geb_types_incomplete_hh == 0
+    # 3 of 7 households are in a cell with a gap, far above the warn rate: a warning
+    assert (report.n_geb_types_missing_hh + report.n_geb_types_incomplete_hh) / len(households) \
+        > home_cell.FALLBACK_WARN_RATE
+    assert counted.levelno == logging.WARNING
+    # a file without a total says so instead of reporting zero gaps
+    assert "not counted (no building-total column in the cell file)" in not_counted.getMessage()
+    assert not_counted.levelno == logging.INFO
 
 
 def test_home_signal_loader_keeps_building_totals_and_loads_files_without_them(tmp_path):

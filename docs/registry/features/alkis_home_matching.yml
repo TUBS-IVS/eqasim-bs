@@ -45,6 +45,11 @@ evidence:
       rescue, over-capacity and defaulted household types. The initial typed
       report distinguishes households in affected cells from the dwelling
       weight redistributed there. High fallback shares trigger warnings.
+      A second line, 'census building-type gaps', counts households in cells
+      that publish buildings but no types (n_geb_types_missing_hh) or fewer
+      typed buildings than the total (n_geb_types_incomplete_hh). It is a
+      warning above the fallback warn rate and says 'not counted' for a cell
+      file without a building total.
   reference:
     kind: none
     note: |
