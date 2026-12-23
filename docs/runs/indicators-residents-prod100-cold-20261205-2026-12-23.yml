@@ -1,9 +1,9 @@
 id: indicators-residents-prod100-cold-20261205-2026-12-23
 date: '2026-12-23'
 repository:
-  commit: 67ef544e
+  commit: c1f6b0ed
   branch: fix/resident-definition
-  notes: 'Code = commit 67ef544e (residents = persons without a subpopulation, trips cut at the area border counted at
+  notes: 'Code = commit c1f6b0ed (residents = persons without a subpopulation, trips cut at the area border counted at
     their real ends; ADR-0221, decisions of 2026-12-23), fetched from a git bundle into a clean clone on the run server
     (felix:~/felix_emissions/i842-results-page/repo_rd). The stage was called outside synpp through the driver of run
     indicators-ts06-ts04-prod100-cold-20261205-2026-12-18 (felix:~/felix_emissions/r2-tiers/prod100/driver.py, sha256
@@ -30,7 +30,7 @@ status:
   execution: completed
   notes: 'A first run of commit aaf86af4 the same day (before the review; kept in indicators_rd_v1) differs in 568 rows of
     CI11 and CI12 only (drivers counted by car legs), none of them the study-area value at the shown precision. Recorded
-    run on 2026-12-23, runtime 356 s (driver output). 381,100 rows, 41,922 of them low_sample.'
+    run on 2026-12-23, runtime 363 s (driver output). 381,100 rows, 41,922 of them low_sample.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
 validation:
 - metric: trip counting rule against the uncut trips of the synthesis (consistency, not validation)
@@ -57,8 +57,8 @@ validation:
     crossings and 132,540 connectors not counted; 141 counted trips of mode outside; 330,892 km and
     84 h of connector legs left out of distances and times. MB13 has no row for mode outside any more (5,562 rows fewer).'
   artifact: 'felix:~/felix_emissions/i842-results-page/indicators_rd/stage/indicators_long.csv.gz (sha256
-    6e780179045a06440e2278e167d62db816ab987dd59be4397fef5512617b574f); indicators_report.json (sha256
-    854fdb2baba925c9b6d5fc63e1b93778206a8dfa8ff866139411cd58c688ce08); indicator_relations_gemeinde.csv (sha256
+    a8022dd97381f459c6d51b0394377d2845926f24000ec02b560ca2a781dcc58f); indicators_report.json (sha256
+    66b9c7e4fc9d557558292ada944fb645050c34c825c2eb991859a811abeb5ae6); indicator_relations_gemeinde.csv (sha256
     fc4e8ea32b729cb7841a3c0537e2d9e428efd36148be3d20991689753b6fac34); zone_areas.csv (sha256
     1776d1b688bdc030eacc7d3df59af384abf91e5c38b0a429c62d95ac25a74e4f)'
   notes: 'Comparison script: felix:~/felix_emissions/i842-results-page/cmp_rd.py. Model output, compared to no observed

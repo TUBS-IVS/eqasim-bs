@@ -1,9 +1,9 @@
 id: climate-residents-prod100-cold-20261205-2026-12-23
 date: '2026-12-23'
 repository:
-  commit: 67ef544e
+  commit: c1f6b0ed
   branch: fix/resident-definition
-  notes: 'Stage code braunschweig/indicators/climate.py as of commit 67ef544e (unchanged against main 236a39d4), in a clean
+  notes: 'Stage code braunschweig/indicators/climate.py as of commit c1f6b0ed (unchanged against main 236a39d4), in a clean
     clone on the run server (felix:~/felix_emissions/i842-results-page/repo_rd). Called outside synpp by driver
     felix:~/felix_emissions/i842-results-page/climate_driver_v4.py (sha256
     13ea20f5f369624465df534bb0f5888ea4c0ac386eab68398a7a88f2f627f55b): the driver of run
