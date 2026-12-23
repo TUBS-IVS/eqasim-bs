@@ -390,7 +390,7 @@
 "eu.individual_motorised": {de: "motorisierter Individualverkehr", en: "individual motorised"}
 "eu.public_transport": {de: "Bus und Bahn", en: "public transport"}
 "eu.other": {de: "sonstige", en: "other"}
-"eu.unknown_leaves_model": {de: "verlassen das Modellgebiet (Verkehrsmittel unbekannt)", en: "leave the model area (mode unknown)"}
+"eu.unknown_leaves_model": {de: "an der Gebietsgrenze (Verkehrsmittel unbekannt)", en: "at the area border (mode unknown)"}
 
 # --- v2: groups -----------------------------------------------------------------------------------
 "groups.lead": {de: "Wie verschiedene Gruppen der Einwohner unterwegs sind: nach Einkommen, Alter, Geschlecht, Erwerbstätigkeit, Pkw-Verfügbarkeit und Fahrkarte. Ein Klick auf eine Gruppe hebt sie in Balken, Tabelle und Bild hervor.", en: "How different groups of residents travel: by income, age, sex, employment, car availability and ticket. Click a group to highlight it in the bars, the table and the picture."}
