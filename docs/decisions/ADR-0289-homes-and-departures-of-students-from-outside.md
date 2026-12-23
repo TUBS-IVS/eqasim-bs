@@ -39,11 +39,12 @@
    `gate_time_model: network_free_flow` and `cordon_incommuter_real_origin`, otherwise the flat speed stays with one log
    line. Both off: the student frames equal those of `origin/main`.
 5. **Fallbacks are counted** and written to `student_incommuters_report.json`: `home_choice` for the home draw,
-   `direct_time` for the direct time, and the stage's other replacement counts (timetable check, day bound, donor draw,
-   source of the commute length). Above `braunschweig.incommuters.gate_time_max_fallback_share` the stage stops, but only
-   from 100 drivers with a home in the ring on (`incommuters.FALLBACK_RAISE_MIN_AGENTS`): in a small sample a single home
-   exceeds the share. Below that number the fallback is only a WARNING, and the report says so (`limit_applies`). The
-   employees' check has no such minimum.
+   `direct_time` for the direct time, and the counts of the timetable check, the day bound, the donor draw, the home branch
+   and the source of the commute length. Imputed donor times and excluded donors are only logged. Above `braunschweig.incommuters.gate_time_max_fallback_share` the stage stops, but only
+   from 100 drivers with a home in the ring on (`incommuters.FALLBACK_RAISE_MIN_AGENTS`). ASSUMPTION: the stage's
+   existing minimum for stopping on a fallback share is reused, so that a small sample does not stop because of a few homes.
+   Below it even a broken network search only gives a WARNING: compare `fallback_share` with `max_fallback_share` in the
+   report (`limit_applies` is false there). The employees' check has no such minimum.
 
 ## Rejected options
 

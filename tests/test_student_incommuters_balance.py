@@ -446,7 +446,7 @@ def test_flows_output_is_frame_equal_to_the_output_before_the_home_and_departure
     assert set(persons["hts_id"]) == {10, 11, 12} and set(persons["car_availability"]) == {"all", "none"}
     _assert_golden_frames(frames, FLOWS_GOLDEN)
     with open(os.path.join(ctx.path(), si.REPORT_FILE), encoding="utf-8") as handle:
-        assert set(json.load(handle)) == {"day_bound", "donor_draw", "commute_length_source"}   # neither rule ran
+        assert set(json.load(handle)) == {"day_bound", "donor_draw", "home_branch", "commute_length_source"}   # neither rule ran
 
 
 def _home_points(frames):
@@ -493,7 +493,8 @@ def test_the_home_follows_the_site_and_gives_the_commute_length(monkeypatch, tmp
 
     with open(os.path.join(ctx.path(), si.REPORT_FILE), encoding="utf-8") as handle:
         report = json.load(handle)
-    assert set(report) == {"home_choice", "direct_time", "day_bound", "donor_draw", "commute_length_source"}
+    assert set(report) == {"home_choice", "direct_time", "day_bound", "donor_draw", "home_branch", "commute_length_source"}
+    assert report["home_branch"] == {si.HOME_BRANCH_IN_RING: in_ring.sum(), si.HOME_BRANCH_GATE: (~in_ring).sum()}
     assert report["day_bound"] == frames["day_bound"] and report["donor_draw"]["n_agents"] == len(persons)
     assert report["commute_length_source"] == {sic.COMMUTE_HOME_COMMUNE: in_ring.sum(),
                                                sic.COMMUTE_COMMUNE_CURVE: (~in_ring).sum()}

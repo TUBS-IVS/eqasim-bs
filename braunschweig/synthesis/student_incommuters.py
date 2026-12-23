@@ -49,8 +49,8 @@ window and the mode band use the length of that home, and for an agent without o
 way to the campus, as the worker in-commuters do (:func:`_direct_times`, ADR-0289; switch :data:`KEY_DIRECT_TIME`);
 everybody else, and every driver with the switch off, by the straight line at ``cordon_gate_speed_kmh``. No day-absence
 draw: the count already carries ``f_eff``. The residents' placement (``synthesis.population.spatial.primary.locations``)
-is declared and read on the OFF path only. The counts of the home draw and of the direct times go to
-``student_incommuters_report.json`` (:data:`REPORT_FILE`).
+is declared and read on the OFF path only. The counts of the steps named at
+:data:`REPORT_FILE` go to ``student_incommuters_report.json``.
 """
 from __future__ import annotations
 
@@ -146,10 +146,13 @@ HOME_CHOICE_SEED_OFFSET = 200261
 #: ``network_free_flow`` and ``cordon_incommuter_real_origin``, like the workers' switch. False: the flat speed.
 KEY_DIRECT_TIME = "braunschweig.student_incommuters.direct_home_education_time_enabled"
 DEFAULT_DIRECT_TIME = True
-#: The stage's report file in ``context.path()``: the counts of every step that replaces or falls back, one block per
-#: step that ran (:data:`_REPORT_BLOCKS`, the entries of the stage's result) plus ``commute_length_source``.
+#: The stage's report file in ``context.path()``: the entries of the stage's result in :data:`_REPORT_BLOCKS` that the run
+#: has, and with the flows on the students per home branch and per source of the commute length
+#: (:data:`_REPORT_PERSON_COLUMNS`). Only logged, not in the file: donor times imputed by
+#: ``plans.impute_incommuter_times``, donors excluded as not eligible, and the older path's home and commute fallbacks.
 REPORT_FILE = "student_incommuters_report.json"
 _REPORT_BLOCKS = ("home_choice", "direct_time", "pt_connection", "day_bound", "donor_draw")
+_REPORT_PERSON_COLUMNS = ("home_branch", "commute_length_source")
 _FLOWS_TAG = "[student_incommuters:flows]"
 #: ``home_branch`` of an ON agent: a home point in a commune of the ring around the region, or the nearest gate.
 HOME_BRANCH_IN_RING = "in_ring"
@@ -580,11 +583,11 @@ def execute(context):
 
 def _write_report(context, frames) -> None:
     """Write the blocks of :data:`_REPORT_BLOCKS` present in ``frames`` to :data:`REPORT_FILE`, with the students per
-    source of the commute length (``persons["commute_length_source"]``, ON path only)."""
+    value of :data:`_REPORT_PERSON_COLUMNS` (ON path only)."""
     report = {name: frames[name] for name in _REPORT_BLOCKS if name in frames}
-    if "commute_length_source" in frames["persons"]:
-        sources = frames["persons"]["commute_length_source"].value_counts()
-        report["commute_length_source"] = {str(source): int(n) for source, n in sources.items()}
+    for column in _REPORT_PERSON_COLUMNS:
+        if column in frames["persons"]:
+            report[column] = {str(value): int(n) for value, n in frames["persons"][column].value_counts().items()}
     with open(os.path.join(context.path(), REPORT_FILE), "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True, default=lambda value: value.item())   # numpy scalars
 
@@ -925,7 +928,7 @@ def _direct_time_report(context, direct, modes, is_in_ring, depart_home, arrive_
     """The ``direct_time`` block of the report, on the final modes and times.
 
     The counts of ``incommuters.check_gate_time_fallback`` over the drivers with a home in the ring. Its limit stops the
-    run only from ``incommuters.FALLBACK_RAISE_MIN_AGENTS`` drivers on: in a small sample a single home exceeds it.
+    run only from ``incommuters.FALLBACK_RAISE_MIN_AGENTS`` drivers on (ASSUMPTION, ADR-0289, decision 5).
     ``mean_direct_minutes`` and ``mean_flat_minutes``: mean time from departure to arrival of the drivers with a direct
     time, by the direct way and by the flat speed over their own distance (also where the donor's times were imputed),
     both cut at a departure at 0:00 (None without such a driver).
