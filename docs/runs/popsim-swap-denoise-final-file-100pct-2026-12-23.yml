@@ -1,0 +1,43 @@
+id: popsim-swap-denoise-final-file-100pct-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: 55ad7eeb2
+  branch: main
+  notes: >-
+    PRE-REGISTRATION, written before the cell file exists. The commit is that of the comparison
+    popsim-swap-denoise-100pct-2026-12-22, so that its arms can serve as reference; later changes of the
+    PopulationSim controls on main (for example the car and bicycle targets, #868) are not in this run. The
+    CleanCensus commit is named here before the build.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - server-local overlay per arm, as in popsim-swap-denoise-100pct-2026-12-22
+  notes: >-
+    Two arms with the denoised cell file of the last CleanCensus state: fin2 without and fin3 with the household
+    swap. All other keys as in arms 2 and 3 of the comparison (tenure_owner_limited_to_dwellings false). fin3
+    reuses the solved batches of fin2; fin2 is needed to check that the swap changes no sum.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per arm
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: unknown
+  notes: >-
+    Not started: waits for the last CleanCensus state. Purpose: the comparison was made with CleanCensus ad77101;
+    the last state changes age and tenure targets, so the gain has to be confirmed before the defaults change.
+    Check, fixed before the run: (a) the five conditions of the decision rule of the comparison, with fin3 in the
+    place of arm 3, against its arm 0 (directory ref0, not run again), condition 3 against fin2; (b) m1_years
+    of fin3 over the whole region at most 3 % above arm 3 of the comparison (2.462 years, so at most 2.536). The 3 %
+    are an ASSUMPTION; for scale, arm 3 and the extra arm of the comparison differ by 0.6 %. Scored on the
+    cells with modelled persons in ref0, arm1, fin2 and fin3. If a condition fails, no default is changed and the
+    owner decides.
+source: to be filled after the run
+issues:
+- '#864'
+decisions:
+- ADR-0282

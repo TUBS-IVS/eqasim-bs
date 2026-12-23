@@ -125,7 +125,9 @@ validation:
     Zensus 2022, published mean age per 100 m cell (perturbed values); it is no control of PopulationSim and no
     input of the denoising, but the age bands derived from the same census are targets. The CleanCensus design
     chose the denoising method partly by this measure on prototype areas of the same region, so the gain of arms 2
-    and 3 is not fully out of sample
+    and 3 is not fully out of sample here. For the TARGETS alone it also holds elsewhere (independent_check.txt,
+    section 6): outside Lower Saxony their mean-age error falls from 2.110 to 1.409 years (-33.2 %), in all 355
+    Kreise there with more than 200 valid cells; no population was synthesised for these areas
   result: >-
     Ladder batches together: arm 0 3.130, arm 1 2.454 (-21.6 %), arm 2 2.726 (-12.9 %), arm 3 1.973 (-37.0 %).
     Batches 000 / 013 / 028 / 032: arm 0 5.807 / 5.321 / 1.771 / 3.109, arm 3 3.973 / 2.749 / 1.262 / 1.977;
@@ -135,7 +137,7 @@ validation:
     the region is below 20 %, and on the ladder only batch_013 (-32.5 %) exceeds 20 % (the others -18.9, -14.4 and
     -18.0 %). Scored on the same 38,483 cells with modelled persons in arms 0 to 3; 37,877 of them (2,494 on the ladder)
     meet the published conditions of the measure. Spatial uncertainty (1 km squares drawn 2,000 times with
-    replacement, computed independently by the planning session, code not committed; 95 % range): ladder arm 1
+    replacement, independent_check.txt, section 2a; 95 % range): ladder arm 1
     -28.8 to -15.0 %, arm 2 -16.5 to -9.2 %, arm 3 -44.3 to -30.3 %; region arm 3 -36.2 to -34.3 %. This is not the
     spread between two draws.
   artifact: docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/yardstick.csv
@@ -150,9 +152,10 @@ validation:
   result: >-
     No sum differs (arm 1 against arm 0, arm 3 against arm 2). Reported: the Kreis controls after the income
     balance differ, because that step draws again (it is seen in the run log only, not in the artifacts; summed absolute difference 8,248 and 7,992); the summed
-    deviation from the Kreis targets is 235,201 in arm 0 and 236,658 in arm 3 (+0.6 %). The planning session also found
-    that the output field employed moves by 252 (arm 1) and 221 persons (arm 3), summed over 1 km squares; the
-    income balance is the suspected cause, not checked.
+    deviation from the Kreis targets is 235,201 in arm 0 and 236,658 in arm 3 (+0.6 %). The output field employed moves by 252
+    (arm 1) and 221 persons (arm 3), summed over 1 km squares. For arm 1 this was traced (section 4 of
+    independent_check.txt): 66 survey persons without an answer on employment get a random draw per copy
+    (popsim.attributes.map_employed), and the draws fall differently after the swap; the income balance explains 2.
   artifact: docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/swap_sums.csv, docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/control_errors.csv
 - metric: 100 m deviation from each arm's own exact targets, WAPE on the ladder (conditions 4 and 5)
   reference: 'none -- the targets of the arm itself, not observed data'
@@ -177,7 +180,7 @@ validation:
     m1_years 2.970 on the ladder and 3.707 in the region, better than arm 0 (3.130 and 3.801); tenure 4.97 against
     6.27 % (each against its own targets), m2_percent 6.69 against 7.44; in batch_013 m1_years 4.50 against 5.32. So without
     denoising and swap the new file fits worse. The two runs differ in the file, the owner switch and the draw.
-    The planning session compared cell groups (code not committed): between the two target sets tenure (62,329
+    Comparison of cell groups (independent_check.txt, section 5): between the two target sets tenure (62,329
     households, 11.2 %) and building type (93,353, 16.7 %) change, the others by at most 0.1 %, and m1_years rises
     most where both changed by more than 10 points (+0.31 years, against +0.04 where neither did). Reading: the
     changed targets per cell compete with the age targets in the solver; no run changed only one of them.
@@ -191,6 +194,8 @@ validation:
   artifact: docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/perfect_population.csv
 artifacts:
 - docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/evaluate_arms.py
+- docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/independent_check.py
+- docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/independent_check.txt
 - docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/export_exact_targets.py
 - docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/compare_cell_files.py
 - docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/lower_employment_weight.patch
@@ -208,7 +213,9 @@ issues:
 decisions:
 - ADR-0282
 notes: >-
-  Limits: one random draw per arm, so the spread between draws is unknown; the reference values are perturbed
+  Limits: one random draw per arm, so the spread between two draws of the whole region is not measured. The 60
+  batches are separate solves: arm 3 is at least 26.5 % below arm 0 in each of them, arm 1 at least 20 % below in 8
+  (independent_check.txt, section 2b); the reference values are perturbed
   census values. No trips and no MATSim were run. The file without denoising has sha256 e860509446445afe9093ad4b6745bfd0c54514ae4b4d68fdb851b395583f0fce,
   the denoised one b85f810ed359739c082c84f593493a7fd1dcfa12fc7a02aedac91d50d7b28ae9 (100 m, on the run server). The
   denoised file also changes household type and senior status per 100 m cell; neither is a target here. The
@@ -220,4 +227,5 @@ notes: >-
   environments of the new checkouts were missing; they were installed and the queue was resumed.
 source: >-
   run_queue.sh on the run server, then evaluate_arms.py with the arms ref0 arm1 arm2 arm3 arm3e arm0 and the
-  production 100 m file (sha256 31857326c85d) for the published values.
+  production 100 m file (sha256 31857326c85d) for the published values. independent_check.py was written by another
+  session without the code of the evaluation; its main figures agree with the tables here.

@@ -1,0 +1,79 @@
+1. Error of the mean age per cell (years) / persons per household (%)
+                   ref0          arm1           arm2          arm3         arm3e           arm0  cells
+ladder     3.130 / 7.44  2.454 / 4.14   2.726 / 6.39  1.973 / 3.64  1.966 / 3.72   2.970 / 6.69   2494
+region     3.801 / 8.21  3.157 / 4.92   3.181 / 6.85  2.462 / 4.64  2.448 / 4.70   3.707 / 7.87  37877
+city       2.414 / 6.45  2.011 / 3.83   1.989 / 5.37  1.562 / 3.41  1.538 / 3.46   2.286 / 6.09   4651
+outside    4.206 / 9.06  3.491 / 5.46   3.526 / 7.58  2.723 / 5.23  2.712 / 5.30   4.121 / 8.74  33226
+batch 0   5.807 / 10.84  4.710 / 7.34  4.811 / 10.73  3.973 / 8.08  4.135 / 8.42  5.761 / 10.93    515
+batch 13  5.321 / 16.16  3.592 / 5.78  4.975 / 15.85  2.749 / 5.27  2.756 / 5.26  4.500 / 10.84    623
+batch 28   1.771 / 5.52  1.516 / 3.31   1.579 / 4.44  1.262 / 2.64  1.214 / 2.74   1.735 / 5.27    681
+batch 32   3.109 / 6.86  2.548 / 4.30   2.523 / 5.27  1.977 / 3.78  1.974 / 3.80   3.097 / 6.73    675
+
+2a. Change of the age error against ref0, 95 % range, 1 km squares drawn 2,000 times with replacement
+   ladder  arm1 against ref0 -21.6 % [-28.8; -15.0], 131 squares
+   ladder  arm2 against ref0 -12.9 % [-16.5; -9.2], 131 squares
+   ladder  arm3 against ref0 -37.0 % [-44.3; -30.3], 131 squares
+   ladder  arm0 against ref0 -5.1 % [-11.3; +0.4], 131 squares
+   ladder  arm3 against arm0 -33.6 % [-38.1; -29.2], 131 squares
+   region  arm1 against ref0 -16.9 % [-17.9; -16.0], 2132 squares
+   region  arm2 against ref0 -16.3 % [-17.3; -15.4], 2132 squares
+   region  arm3 against ref0 -35.2 % [-36.2; -34.3], 2132 squares
+   region  arm0 against ref0 -2.5 % [-3.5; -1.5], 2132 squares
+   region  arm3 against arm0 -33.6 % [-34.4; -32.7], 2132 squares
+
+2b. The same change per batch; every batch is a solve of its own
+   arm1 lower in 60 of 60, at least 20 % lower in 8, change from -8.6 to -32.5 %, mean -16.9, standard error 0.5
+   arm2 lower in 60 of 60, at least 20 % lower in 14, change from -6.5 to -26.1 %, mean -16.1, standard error 0.6
+   arm3 lower in 60 of 60, at least 20 % lower in 60, change from -26.5 to -48.3 %, mean -35.0, standard error 0.5
+
+3. Sums with and without the swap: columns that differ (summed absolute difference)
+   ref0 -> arm1 per square {'employed': 252}
+   ref0 -> arm1 per Kreis {'employed': 36}
+   arm2 -> arm3 per square {'employed': 221}
+   arm2 -> arm3 per Kreis {'employed': 37}
+
+4. Where the difference in the employed comes from (ref0, arm1)
+   survey households that differ per square: 2629 of 558192
+   survey households that differ per Kreis: 0 of 558192
+   difference in the employed per square with ONE flag per survey person: 2
+   difference in the employed per Kreis with ONE flag per survey person: 0
+   survey persons whose flag differs between their copies: 66 of 226521, without an answer (P_TAET 99): 66
+   employed in total: {'ref0': 528571, 'arm1': 528565}
+   Persons without an answer get a random draw per copy (popsim.attributes.map_employed). The draws fall differently
+   once the copies stand in other cells. The exchange of households by the income balance explains almost nothing.
+
+5. Why ref0 (new file) fits the age worse than arm0 (production file)
+   target households     summed change       0 = 0.0 %
+   target sizes          summed change       0 = 0.0 %
+   target sex x age band summed change    1212 = 0.1 %
+   target tenure         summed change   62329 = 11.2 %
+   target building type  summed change   93353 = 16.7 %
+   target employed       summed change     645 = 0.1 %
+                                    arm0   ref0   arm1   arm3   loss  cells
+tenure changed / building changed  6.210  6.516  5.378  4.202  0.306   3697
+tenure changed / building same     3.001  3.199  2.609  2.073  0.198   2192
+tenure same / building changed     4.763  4.897  4.085  3.175  0.134  15360
+tenure same / building same        3.014  3.055  2.538  1.978  0.041  16628
+   changed = share moved by more than 10 points; a comparison of groups of cells, not a run of its own
+
+6. Age targets against the published mean age, all of Germany (targets only, no PopulationSim)
+                        area   cells  plain  denoised  change %
+                study region   37884  2.492     1.568     -37.1
+Germany without Lower Saxony 2196196  2.110     1.409     -33.2
+                     Land 01  108550  2.710     1.769     -34.7
+                     Land 02   26867  1.178     0.783     -33.5
+                     Land 03  280293  2.962     1.959     -33.9
+                     Land 04   11514  1.419     0.871     -38.6
+                     Land 05  451730  1.899     1.233     -35.0
+                     Land 06  168250  1.944     1.301     -33.1
+                     Land 07  140404  2.444     1.606     -34.3
+                     Land 08  295416  1.949     1.293     -33.7
+                     Land 09  446580  2.343     1.633     -30.3
+                     Land 10   35258  2.472     1.633     -34.0
+                     Land 11   38609  0.863     0.582     -32.5
+                     Land 12  109938  2.965     1.996     -32.7
+                     Land 13   64433  2.843     1.972     -30.6
+                     Land 14  139539  2.494     1.639     -34.3
+                     Land 15   83276  2.747     1.823     -33.6
+                     Land 16   75674  2.503     1.699     -32.1
+   Kreise outside Lower Saxony with more than 200 valid cells: 355, better in 355, change from -17.6 to -41.1 %, median -33.5
