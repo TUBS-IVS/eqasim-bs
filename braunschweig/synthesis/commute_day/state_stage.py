@@ -23,6 +23,12 @@ matching finds no donor at any coarsening level is DOWNGRADED to ``at_workplace`
 a donor pool that cannot serve most of the cohort makes the drawn state shares meaningless rather
 than merely sparse (CLAUDE.md "Fallback transparency").
 
+Far no-travel rule (``commute_day_far_no_travel_enabled``, issue #357): nobody whose assigned workplace lies beyond
+the far threshold travels there on the reporting day. These persons take no part in the home-office quota. Those at
+home get a donor of their own, from the donors whose day has no ``work`` leg, because the model sends every ``work``
+leg, a business trip included, to the assigned workplace. Without such a donor they become ``absent``
+(``far_absent_no_donor``), never ``at_workplace``; see :func:`_settle_far_home_days` for the limits of that fallback.
+
 Output: ``{"states": DataFrame, "diagnostics": dict}``. ``states`` carries EXACTLY one row per
 worker (asserted) -- including the workers whose household has no home geometry, whom
 ``state.assigned_distance_class`` drops and who are recorded as ``at_workplace`` with
@@ -57,10 +63,17 @@ from braunschweig.synthesis.commute_day import state as _state
 from braunschweig.synthesis.commute_day.matching import match_home_office_donors
 from braunschweig.synthesis.commute_day.state import (
     COMMUTE_DAY_SEED_OFFSET,
+    REASON_FAR_ABSENT_NO_DONOR,
+    REASON_FAR_HOME_CHILD,
+    WORK_FOLLOWING_PURPOSE,
     assigned_distance_class,
+    configure_far_no_travel,
     donor_distance_class_from_trips,
     draw_states,
+    far_no_travel_absent_share,
+    is_far_commute,
 )
+from braunschweig.synthesis.day_absence import absence as _absence
 
 logger = logging.getLogger(__name__)
 
@@ -76,8 +89,9 @@ _LOG_TAG = "[commute day state]"
 # _escort_duty owns the escort-leg definition this stage's escort protection reads (#425).
 # _overnight_open_end / _mid_csv_format: reached through trips_stage's open-day-end decision
 # (issue #694); this stage runs that code, so an edit to either must rebuild its cache.
+# _absence owns the child rule the far home days without a donor are checked against (#357).
 _HELPER_MODULES = (_state, _matching, _home_targets, _state_reference, _constants, _chain_matching, _escort_duty,
-                   _overnight_open_end, _mid_csv_format)
+                   _overnight_open_end, _mid_csv_format, _absence)
 
 #: Hashed by dotted NAME: the rest of this stage's import closure, i.e. the modules its helpers
 #: import, whose code this stage runs without importing it itself. The gate in
@@ -119,6 +133,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.calibration.srv_distance_targets",
     "braunschweig.calibration.srv_plan_structure",
     "braunschweig.gravity.friction",
+    # day_absence.absence reads the SrV absence bands and age bounds from srv_absence (#357).
+    "braunschweig.calibration.srv_absence",
     "braunschweig.popsim.departure_time_model",
     "braunschweig.popsim.sources",
     "braunschweig.popsim.sources.base",
@@ -182,6 +198,13 @@ REASON_NO_HOME_GEOMETRY = "no_home_geometry"
 #: ``reason`` value on the OFF path.
 REASON_DISABLED = "disabled"
 
+#: Offset on ``random_seed`` for the donor draw of the far home persons (far no-travel rule), a stream of its own,
+#: so their number does not shift the donors of everybody else.
+FAR_HOME_SEED_OFFSET = 7919
+#: Above this share of the far home persons without a donor the stage raises: they all become absent, on top of the
+#: absent share of the rule, so more than a few would change that share. ASSUMPTION.
+MAX_FAR_HOME_WITHOUT_DONOR_SHARE = 0.02
+
 #: Below this share of workers whose DONOR class came from the primary source (a work-trip
 #: length, ADR-0104 Amendment 1) the stage warns: a majority without a donor class means most
 #: workers can never be re-drawn at all, which is a broken join far more often than a real
@@ -236,6 +259,7 @@ def configure(context):
         context.stage(PLACES_STAGE)
         context.stage(ABSENCE_STAGE)
         context.config(MID_DIR)
+    configure_far_no_travel(context)
     context.config(KEY_FAR_THRESHOLD_KM, DEFAULT_FAR_THRESHOLD_KM)
     context.config(KEY_ABSENT_SHARE_FAR, DEFAULT_ABSENT_SHARE_FAR)
     context.config(KEY_MAX_NOT_REPLACEABLE_SHARE, DEFAULT_MAX_NOT_REPLACEABLE_SHARE)
@@ -405,6 +429,66 @@ def _placeholder_states(worker_ids, reason):
     })[list(STATE_COLUMNS)]
 
 
+def _match_far_home_days(persons_home, donors, donor_trips, random_seed, donor_restrictions):
+    """Donors for the far home persons, only from donors whose day has no ``work`` leg on either trip end.
+
+    ``has_work_leg`` is the donor pool's own statement about its built chains; the check against ``donor_trips``
+    afterwards stops the run if the two ever disagree, because such a day would send the person to the far workplace.
+    """
+    _require_columns(donors, ("has_work_leg",), "the donor attributes frame")
+    without_work = donors.loc[~donors["has_work_leg"].fillna(True).astype(bool)]
+    logger.info("%s far no-travel rule: %d/%d donors have a day without a work leg", _LOG_TAG, len(without_work),
+                len(donors))
+    matches, diagnostics = match_home_office_donors(
+        persons_home, without_work, np.random.RandomState(random_seed + FAR_HOME_SEED_OFFSET), **donor_restrictions)
+    has_work_end = (donor_trips["preceding_purpose"].eq(WORK_FOLLOWING_PURPOSE)
+                    | donor_trips["following_purpose"].eq(WORK_FOLLOWING_PURPOSE))
+    if matches["donor_id"].isin(donor_trips.loc[has_work_end, "donor_id"]).any():
+        raise RuntimeError("A home-office day with a work leg was given to a person beyond the far threshold")
+    return matches, diagnostics
+
+
+def _settle_far_home_days(states, far_person_ids, released_ids, escort_persons, persons, absence):
+    """Make the far home persons without a donor absent; returns ``(states, number of them)``.
+
+    Everybody else falls back to ``at_workplace`` without a donor (:data:`REASON_NOT_REPLACEABLE`); a far person must
+    not travel. The fallback raises where the rule keeps a person at home: a released guardian, a person with escort
+    duty, or an adult whose absence would leave a child alone after all (the day-absence stage has settled that
+    question before this absence exists). It also raises above :data:`MAX_FAR_HOME_WITHOUT_DONOR_SHARE`.
+    """
+    far_home = states["person_id"].isin(far_person_ids) & states["commute_day_state"].eq("home")
+    without_donor = far_home & states["donor_id"].isna()
+    n_home, n_without = int(far_home.sum()), int(without_donor.sum())
+    share = n_without / max(n_home, 1)
+    logger.log(logging.WARNING if n_without else logging.INFO,
+               "%s far no-travel rule: donor found for %d/%d far home persons (%.2f%%), %d (%.2f%%) without a donor "
+               "become absent", _LOG_TAG, n_home - n_without, n_home, 100.0 * (n_home - n_without) / max(n_home, 1),
+               n_without, 100.0 * share)
+    if not n_without:
+        return states, 0
+
+    ids = states.loc[without_donor, "person_id"]
+    generally_absent = _absence.absent_person_ids(absence)
+    kept_home = ids[(ids.isin(released_ids) | ids.isin(escort_persons)) & ~ids.isin(generally_absent)]
+    away = states.loc[states["commute_day_state"].eq("absent") | without_donor, "person_id"]
+    lonely = _absence.release_far_guardians(persons, absence, away)
+    if len(kept_home) or lonely:
+        raise RuntimeError(
+            f"{_LOG_TAG} {n_without} far home persons have no donor without a work leg and would become absent, but "
+            f"{len(kept_home)} of them (released for a child, or with escort duty) must stay at home and "
+            f"{len(lonely)} household(s) would leave a child without a present adult. Check the donor pool for the "
+            "hard matching criteria (has_active_escort, has_children_u14, has_car, education leg).")
+    if share > MAX_FAR_HOME_WITHOUT_DONOR_SHARE:
+        raise RuntimeError(
+            f"{_LOG_TAG} {n_without}/{n_home} far home persons ({100.0 * share:.1f}%) are left without a home-office "
+            f"day, above {100.0 * MAX_FAR_HOME_WITHOUT_DONOR_SHARE:.0f}%; the absent share of the far no-travel rule "
+            "would then follow the gaps of the donor pool.")
+    states = states.copy()
+    states.loc[without_donor, "commute_day_state"] = "absent"
+    states.loc[without_donor, "reason"] = REASON_FAR_ABSENT_NO_DONOR
+    return states, n_without
+
+
 def execute(context):
     """Draw the reporting-day state of every worker.
 
@@ -421,6 +505,12 @@ def execute(context):
     :func:`_donor_source_by_assigned_class`); ``share_donor_source_primary`` (the same rate over
     all workers); and ``final_state_counts`` (state counts AFTER the downgrade -- the drawn counts
     in ``n_at_workplace`` / ``n_home`` / ``n_absent`` are the draw's own, before it).
+
+    With the far no-travel rule ``far_no_travel`` holds the FINAL counts of the persons beyond the threshold:
+    ``persons`` = ``absent`` + ``home``, ``escort_protected`` and ``released_for_child`` (kept at home by the rule),
+    ``no_donor`` (absent for want of a donor), ``at_protected_shift`` (a far person with a planned shift at a shift
+    place, for whom this rule wins over the shift protection) and their own ``matching`` diagnostics. ``matching``,
+    ``home_office_by_distance`` and the quota counts then describe everybody else.
     """
     df_trips = context.stage("synthesis.population.trips")
     df_persons = context.stage("synthesis.population.enriched")
@@ -441,6 +531,8 @@ def execute(context):
     detour_factor = float(context.config(KEY_DETOUR))
     far_threshold_km = float(context.config(KEY_FAR_THRESHOLD_KM))
     absent_share_far = float(context.config(KEY_ABSENT_SHARE_FAR))
+    far_no_travel_share = far_no_travel_absent_share(context)
+    far_rule = far_no_travel_share is not None
     max_not_replaceable_share = float(context.config(KEY_MAX_NOT_REPLACEABLE_SHARE))
     random_seed = int(context.config("random_seed"))
     data_path = context.config("data_path")
@@ -449,6 +541,9 @@ def execute(context):
         "max_not_replaceable_share=%.3f, random_seed=%d (+%d offset)", _LOG_TAG, detour_factor,
         far_threshold_km, absent_share_far, max_not_replaceable_share, random_seed,
         COMMUTE_DAY_SEED_OFFSET)
+    if far_rule:
+        logger.info("%s far no-travel rule: nobody beyond %.1f km travels, absent share %.3f (absent_share_far is "
+                    "unused)", _LOG_TAG, far_threshold_km, far_no_travel_share)
 
     table = load_workday_location_table(os.path.join(str(data_path), *MID_REFERENCE_SUBDIR))
     escort_persons = _escort_person_ids(df_trips, donor_attributes)
@@ -491,7 +586,11 @@ def execute(context):
     rng = np.random.RandomState(random_seed + COMMUTE_DAY_SEED_OFFSET)
     states, diagnostics = draw_states(workers, table, rng, far_threshold_km=far_threshold_km,
                                       absent_share_far=absent_share_far,
-                                      escort_persons=escort_persons)
+                                      escort_persons=escort_persons,
+                                      far_no_travel_absent_share=far_no_travel_share)
+    # The persons the far no-travel rule decides about; they stay outside the home-office quota below.
+    far_person_ids = (workers.loc[is_far_commute(workers["distance_km"], far_threshold_km), "person_id"] if far_rule
+                      else workers["person_id"].iloc[:0])
 
     # Ruling R7: the EDUCATION half of synthesis.population.spatial.primary.locations names every
     # person who can anchor an education activity. A donor chain containing one may only be
@@ -509,10 +608,13 @@ def execute(context):
         shift_diaries = _home_targets.shift_days(donor_trips.rename(columns={"donor_id": "person_id"}))
         donor_restrictions = {"shift_site_workers": shift_sites, "shift_diaries": shift_diaries}
         decisions = context.stage(ABSENCE_STAGE)
-        if "far_ids" in decisions:
+        if far_rule or "far_ids" in decisions:
             far = states.loc[states.commute_day_state.eq("absent"), "person_id"]
-            if set(far) != set(decisions["far_ids"]):
+            released_ids = decisions["far_released_ids"] if far_rule else []
+            if set(far) != set(decisions["far_ids"]).union(released_ids):
                 raise ValueError("The far commuter set changed after workplace exchange")
+            states.loc[states.person_id.isin(released_ids), ["commute_day_state", "reason"]] = [
+                "home", REASON_FAR_HOME_CHILD]
         absence = decisions["absence"]
         absent = absence.loc[absence["day_absence_state"].ne("present"), "person_id"]
         use_habits = context.config(KEY_HOME_HABITS)
@@ -524,6 +626,12 @@ def execute(context):
             deprioritise_single_no=single_no, raw=raw)
         candidates = _persons_home_frame(states["person_id"], workers, df_persons,
                                          escort_persons, education_person_ids)
+        # Set the far persons aside before the quota: allocate would first return them to the workplace. They leave
+        # the diaries (observed) as well, because a person without a state is counted there by the DIARY distance.
+        far_states = states[states.person_id.isin(far_person_ids)]
+        states = states[~states.person_id.isin(far_person_ids)]
+        observed = observed[~observed.index.isin(far_person_ids)]
+        quota_workers = workers[~workers.person_id.isin(far_person_ids)]
         on_site = candidates.person_id.isin(shift_sites)
         non_shift_diaries = donor_attributes.loc[~donor_attributes.donor_id.isin(shift_diaries)]
         matchable = pd.concat([_home_targets.matchable_workers(candidates[on_site], non_shift_diaries),
@@ -532,15 +640,17 @@ def execute(context):
         employed = df_persons.loc[df_persons["employed"], "person_id"]
         recipients = set(own_work).intersection(employed)
         recipients.update(states.loc[states.commute_day_state.eq("home"), "person_id"])
-        eligible = matchable[matchable.isin(recipients)]
+        eligible = matchable[matchable.isin(recipients) & ~matchable.isin(far_person_ids)]
         legacy_home = states.loc[states.commute_day_state.eq("home") & ~states.person_id.isin(absent),
                                  "person_id"]
         diagnostics["protected_shift_home_before"] = int(legacy_home.isin(protected).sum())
         diagnostics["comparable_employed_diaries"] = len(observed)
         diagnostics["employed_residents"] = int(df_persons.employed.sum())
         states, quota_report = _home_targets.allocate(
-            states, workers, observed, absent, protected, eligible, table, rng, habits=habits,
+            states, quota_workers, observed, absent, protected, eligible, table, rng, habits=habits,
             deprioritise_single_no=single_no)
+        if far_rule:
+            states = pd.concat([states, far_states], ignore_index=True)
         if habits is not None and not quota_report.empty:
             diagnostics["home_habit_coverage"] = _home_targets.habit_coverage(quota_report, {
                 "mid_comparable": context.config(KEY_HABITS_WARN),
@@ -556,13 +666,35 @@ def execute(context):
         home_person_ids = states.loc[states["commute_day_state"] == "home", "person_id"]
         persons_home = _persons_home_frame(home_person_ids, workers, df_persons, escort_persons,
                                            education_person_ids)
+    is_far_home = persons_home["person_id"].isin(far_person_ids)
     matches, matching_diagnostics = match_home_office_donors(
-        persons_home, donor_attributes, rng, **donor_restrictions)
+        persons_home[~is_far_home], donor_attributes, rng, **donor_restrictions)
+    if far_rule:
+        far_matches, far_matching_diagnostics = _match_far_home_days(
+            persons_home[is_far_home], donor_attributes, donor_trips, random_seed, donor_restrictions)
+        # An empty matches frame carries object columns, which must not reach the join below.
+        filled = [frame for frame in (matches, far_matches) if len(frame)]
+        matches = pd.concat(filled, ignore_index=True) if filled else matches
 
     states = states.merge(matches, on="person_id", how="left")
     states = states.merge(workers[["person_id", "assigned_distance_class",
                                    "donor_distance_class", "distance_km"]],
                           on="person_id", how="left")
+    if far_rule:
+        states, n_far_without_donor = _settle_far_home_days(
+            states, far_person_ids, released_ids, escort_persons, df_persons, absence)
+        far_final = states.loc[states.person_id.isin(far_person_ids), "commute_day_state"]
+        n_far_at_shift = int(far_person_ids.isin(protected).sum())
+        diagnostics["far_no_travel"].update(
+            absent=int(far_final.eq("absent").sum()), home=int(far_final.eq("home").sum()),
+            released_for_child=len(released_ids), no_donor=n_far_without_donor, at_protected_shift=n_far_at_shift,
+            matching=far_matching_diagnostics)
+        logger.info("%s far no-travel rule: %s", _LOG_TAG, {
+            key: value for key, value in diagnostics["far_no_travel"].items() if key != "matching"})
+        if n_far_at_shift:
+            logger.warning("%s %d persons beyond the far threshold have a planned shift at a shift place; they do not "
+                           "travel either. Shift places lie inside the region, so check the threshold (%.1f km).",
+                           _LOG_TAG, n_far_at_shift, far_threshold_km)
 
     # ADR-0104's documented default for a home person the donor pool cannot serve: downgrade to
     # at_workplace, counted and reported -- never silently left as a 'home' person whose day was
@@ -573,8 +705,8 @@ def execute(context):
     if quota_report is not None:
         if (is_not_replaceable & ~states.person_id.isin(absent)).any():
             raise RuntimeError("The home-office quota includes a worker without a compatible donor")
-        final_home = states.loc[states.commute_day_state.eq("home") & ~states.person_id.isin(absent),
-                                "person_id"]
+        final_home = states.loc[states.commute_day_state.eq("home") & ~states.person_id.isin(absent)
+                                & ~states.person_id.isin(far_person_ids), "person_id"]
         if final_home.isin(protected).any():
             raise RuntimeError("A protected shift received a home-office diary")
         diagnostics["protected_shift_home_after"] = 0

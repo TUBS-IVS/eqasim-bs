@@ -23,6 +23,8 @@ Four building blocks, in the order a caller uses them:
 None of this module reads a file, calls a synpp stage, or touches raw MiD data; it operates
 purely on DataFrames/GeoDataFrames passed in by the caller (the synpp stage
 :mod:`state_stage`) and is exercised in ``tests/test_commute_day_state.py`` on synthetic frames only.
+The one exception is the config of the far no-travel rule (:func:`configure_far_no_travel`,
+:func:`far_no_travel_absent_share`): two stages draw the far set and must read it identically.
 """
 from __future__ import annotations
 
@@ -63,6 +65,18 @@ WORK_FOLLOWING_PURPOSE = "work"
 #: MiD top-codes ``P_ARB_ENTF`` at 200 km, so the survey cannot resolve anything beyond it. A
 #: class of ``gt200`` therefore reads the ``100_200`` row instead (ADR-0104 "Decision").
 _GT200_TABLE_LABEL = "100_200"
+
+#: Switch of the far no-travel rule (issue #357, see :func:`draw_states`). Code default false.
+KEY_FAR_NO_TRAVEL = "commute_day_far_no_travel_enabled"
+#: Share (0 to 1) of the persons beyond the far threshold who are absent under that rule; the others are at home.
+#: Default: MiD 2023, ``mid2023_workday_location_by_commute_distance.csv``, row ``100_200``, at the workplace plus
+#: elsewhere. ASSUMPTION: the row also holds beyond 200 km, and who works there that day stays there overnight.
+KEY_FAR_NO_TRAVEL_ABSENT_SHARE = "commute_day_far_no_travel_absent_share"
+DEFAULT_FAR_NO_TRAVEL_ABSENT_SHARE = 0.397
+#: Switches the rule depends on, with the defaults their stages declare: the state draw itself, the home-office
+#: quota the far persons are taken out of, and the far set that the day absence and the child rule share.
+_FAR_NO_TRAVEL_REQUIRES = (("commute_day_state_enabled", True), ("commute_day_shift_home_targets_enabled", False),
+                           ("day_absence_joint_far_enabled", False))
 
 #: ``reason`` values of the far no-travel rule (see :func:`draw_states`). The draw writes the first two; the
 #: state stage writes the other two, for a guardian the day-absence stage released from the far absences and
@@ -307,6 +321,26 @@ def is_far_commute(distance_km, far_threshold_km: float) -> np.ndarray:
     this one definition instead of re-typing the comparison.
     """
     return np.asarray(distance_km, dtype=float) > float(far_threshold_km)
+
+
+def configure_far_no_travel(context) -> None:
+    """Declare the far no-travel rule in a stage's ``configure``: the switch always, the share only with it on.
+
+    Raises ``ValueError`` naming the key when a switch the rule depends on is off or the share is not in [0, 1].
+    """
+    if not context.config(KEY_FAR_NO_TRAVEL, False):
+        return
+    for key, default in _FAR_NO_TRAVEL_REQUIRES:
+        if not context.config(key, default):
+            raise ValueError(f"{KEY_FAR_NO_TRAVEL} requires {key}: true")
+    share = context.config(KEY_FAR_NO_TRAVEL_ABSENT_SHARE, DEFAULT_FAR_NO_TRAVEL_ABSENT_SHARE)
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0 <= share <= 1:
+        raise ValueError(f"{KEY_FAR_NO_TRAVEL_ABSENT_SHARE} must be a share in [0, 1], got {share!r}")
+
+
+def far_no_travel_absent_share(context) -> float | None:
+    """The configured share for :func:`draw_states`; ``None`` with the rule off."""
+    return float(context.config(KEY_FAR_NO_TRAVEL_ABSENT_SHARE)) if context.config(KEY_FAR_NO_TRAVEL) else None
 
 
 def draw_states(workers: pd.DataFrame, table: pd.DataFrame, rng: np.random.RandomState, *,

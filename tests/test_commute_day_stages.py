@@ -19,6 +19,7 @@ distance at all, a far worker and an escort-protected far worker.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -274,6 +275,7 @@ def _state_stage_config(enabled=True, max_not_replaceable_share=0.5):
         "random_seed": STATE_DRAW_SEED,
         STATE.KEY_ENABLED: enabled,
         STATE.KEY_HOME_TARGETS: False,
+        "commute_day_far_no_travel_enabled": False,
         STATE.KEY_FAR_THRESHOLD_KM: STATE.DEFAULT_FAR_THRESHOLD_KM,
         STATE.KEY_ABSENT_SHARE_FAR: STATE.DEFAULT_ABSENT_SHARE_FAR,
         STATE.KEY_MAX_NOT_REPLACEABLE_SHARE: max_not_replaceable_share,
@@ -922,6 +924,216 @@ def test_state_stage_fits_home_days_with_planned_shifts_and_general_absence(tmp_
         STATE.execute(context)
 
 
+# --------------------------------------------------------------------------- far no-travel rule (#357)
+
+FAR_SWITCH = "commute_day_far_no_travel_enabled"
+FAR_SHARE = "commute_day_far_no_travel_absent_share"
+JOINT_FAR = "day_absence_joint_far_enabled"
+#: Persons 1 to 150 of :func:`_far_world` work 260 km away, persons 151 to 300 work 60 km away.
+FAR_IDS, NEAR_IDS = range(1, 151), range(151, 301)
+
+
+def _far_world(tmp_path):
+    """Input stages of the state stage for 300 employed persons, one per household.
+
+    Every diary reports a usual commute of 60 km, so a far person who stays in the quota is counted in the band of
+    the near persons. Every second far worker has a donor as far as the workplace, so the donor's day would send
+    them there. Far person 2 has escort duty, and near person 151 is away for a general reason. Donor ``b1`` fits the
+    far persons best but makes a business trip on the home-office day: the model sends that leg to the assigned
+    workplace.
+    """
+    ids = [*FAR_IDS, *NEAR_IDS]
+    people = pd.DataFrame({"person_id": ids, "household_id": ids, "H_ID": ids, "P_ID": 1, "source_H_ID": ids,
+                           "source_P_ID": 1, "attribute_source_H_ID": ids, "attribute_source_P_ID": 1,
+                           "sex": "male", "age": 40, "household_size": 2, "number_of_cars": 1, "employed": True,
+                           "employment_status": "vollzeit"})
+    rows = []
+    for person_id in ids:
+        km = 250.0 if person_id in FAR_IDS and person_id % 2 else 5.0
+        first = "escort" if person_id == 2 else "home"
+        if person_id == 2:
+            rows.append(_trip(2, 0, "home", "escort", 1.0, 27000, 27600, False))
+        offset = int(person_id == 2)
+        rows.append(_trip(person_id, offset, first, "work", km, 28800, 30000, False))
+        rows.append(_trip(person_id, offset + 1, "work", "home", km, 57600, 58800, True))
+    work = gpd.GeoDataFrame({"person_id": ids, "location_id": [f"work_{p}" for p in ids]},
+                            geometry=[Point(200_000.0 if p in FAR_IDS else 46_153.85, 0.0) for p in ids], crs=CRS)
+    homes = gpd.GeoDataFrame({"household_id": ids}, geometry=[Point(0.0, 0.0)] * len(ids), crs=CRS)
+    donors = _donor_attributes()
+    business = donors.iloc[[0]].assign(donor_id="b1", distance_class="gt200", has_work_leg=True)
+    trips = _donor_trips()
+    business_trips = trips.loc[trips.donor_id.eq("d1")].assign(
+        donor_id="b1", preceding_purpose=["home", "work"], following_purpose=["work", "home"])
+    donors = pd.concat([donors, business], ignore_index=True)
+    donors = donors.assign(H_ID=range(1, len(donors) + 1), P_ID=1)
+    people[["H_ID", "P_ID"]].assign(arbwo=1, M_HOFF=1, P_STARB1=1, starb2=2, P_ARB_ENTF=60, ST_WOTAG=3, P_BKAT=1,
+                                    hoff1_diff=1).to_csv(tmp_path / DONORS.PERSONS_FILE, index=False)
+    absence = pd.DataFrame({"person_id": ids, "day_absence_state": "present"})
+    absence.loc[absence.person_id.eq(151), "day_absence_state"] = "absent_individual"
+    return {
+        "synthesis.population.trips": pd.DataFrame(rows).assign(is_synthetic_closure=False),
+        "synthesis.population.enriched": people,
+        "synthesis.population.spatial.home.locations": homes,
+        "synthesis.population.spatial.primary.locations": (work, _education_points(())),
+        DONOR_STAGE: (donors, pd.concat([trips, business_trips], ignore_index=True), {"enabled": True}),
+        STATE.PLACES_STAGE: work[["location_id"]].assign(is_shift_place=False),
+        STATE.ABSENCE_STAGE: {"absence": absence},
+    }
+
+
+def _far_context(tmp_path, stages, **config):
+    """The state stage's context; a key that ``config`` leaves out takes the default the stage declares."""
+    values = _state_stage_config()
+    del values[FAR_SWITCH]
+    values.update({STATE.KEY_HOME_TARGETS: True, STATE.MID_DIR: str(tmp_path), STATE.KEY_HOME_HABITS: True,
+                   STATE.KEY_SINGLE_NO: True, STATE.KEY_DAY_PROFILE: True, JOINT_FAR: True, **config})
+    recorder = _ConfigureRecorder(values)
+    STATE.configure(recorder)
+    context = _StubContext(recorder, stages, {**recorder.config_keys, **values})
+    context.path = lambda: str(tmp_path)
+    return context
+
+
+def _far_rule_stages(tmp_path, released=()):
+    """:func:`_far_world` with the far set as ``initial_primary`` draws it under the rule; ``released`` of them stay
+    at home for a child."""
+    from braunschweig.locations.synthesis import initial_primary
+    stages = _far_world(tmp_path)
+    context = _far_context(tmp_path, stages, **{FAR_SWITCH: True})
+    drawn = initial_primary.far_commuters(context, stages["synthesis.population.spatial.primary.locations"][0])
+    stages[STATE.ABSENCE_STAGE].update(far_ids=[p for p in drawn if p not in released],
+                                       far_released_ids=list(released))
+    return stages
+
+
+def _run_far_rule(tmp_path, stages):
+    result = STATE.execute(_far_context(tmp_path, stages, **{FAR_SWITCH: True}))
+    return result["states"].set_index("person_id"), result["diagnostics"]
+
+
+#: sha256 of the states, the diagnostics and the quota report on :func:`_far_world`, computed offline by running the
+#: state stage of commit 236a39d4f, the code before the switch.
+_GOLDEN_BEFORE_FAR_RULE = "44174931b7f7fab06014783fc166257c32cfbbba3a8e504d0d7a6592af6456b4"
+
+
+def _state_digest(result, tmp_path):
+    states = result["states"]
+    payload = (states.to_csv(index=False, lineterminator="\n") + repr([dtype.kind for dtype in states.dtypes])
+               + json.dumps(result["diagnostics"], default=str)
+               + (tmp_path / "home_office_by_distance.csv").read_text())
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+@pytest.mark.parametrize("switch", [{}, {FAR_SWITCH: False}], ids=["switch_absent", "switch_false"])
+def test_far_rule_off_is_identical(tmp_path, switch):
+    result = STATE.execute(_far_context(tmp_path, _far_world(tmp_path), **switch))
+    assert _state_digest(result, tmp_path) == _GOLDEN_BEFORE_FAR_RULE
+    # The fixture shows what the rule changes: far persons travel here.
+    far = result["states"].person_id.isin(FAR_IDS)
+    assert result["states"].loc[far, "commute_day_state"].eq("at_workplace").sum() > 50
+
+
+def test_far_rule_keeps_everyone_beyond_the_threshold_from_travelling(tmp_path):
+    """Far persons are absent or have a home-office day without a work leg, and they are outside the home-office
+    quota, which the near persons still meet exactly. The far set is the one ``initial_primary`` draws."""
+    stages = _far_rule_stages(tmp_path)
+    states, diagnostics = _run_far_rule(tmp_path, stages)
+
+    assert states.index.tolist() == [*FAR_IDS, *NEAR_IDS]
+    far = states.loc[FAR_IDS]
+    home = far[far.commute_day_state.eq("home")]
+    assert set(far.commute_day_state) == {"home", "absent"}
+    assert set(far.index[far.commute_day_state.eq("absent")]) == set(stages[STATE.ABSENCE_STAGE]["far_ids"])
+    assert set(home.donor_id) <= {"d1", "d2", "d3", "d4"}               # not b1, the best fit with a work leg
+    assert states.loc[2, ["commute_day_state", "donor_id"]].tolist() == ["home", "d3"]    # escort duty
+    counts = diagnostics["far_no_travel"]
+    assert {key: counts[key] for key in ("persons", "absent", "home", "escort_protected", "released_for_child",
+                                         "no_donor")} == {
+        "persons": 150, "absent": 150 - len(home), "home": len(home), "escort_protected": 1,
+        "released_for_child": 0, "no_donor": 0}
+
+    # 150 near persons with a known diary; the MiD home share of the band 50_100 is 0.234 (committed table).
+    report = pd.read_csv(tmp_path / "home_office_by_distance.csv")
+    assert report[["cohort", "distance_class", "persons", "target", "final_home"]].values.tolist() == [
+        ["mid_comparable", "50_100", 150, 35, 35]]
+    present_near = states.loc[NEAR_IDS].drop(151)
+    assert present_near.commute_day_state.eq("home").sum() == 35
+    assert not present_near.commute_day_state.eq("absent").any()
+
+
+def test_far_person_without_donor_is_absent_and_counted(tmp_path):
+    """No donor of the pool lives without a car, so a far person without one has no home-office day to take over."""
+    stages = _far_rule_stages(tmp_path)
+    people = stages["synthesis.population.enriched"]
+    states, _ = _run_far_rule(tmp_path, stages)
+    at_home = [p for p in FAR_IDS if states.at[p, "commute_day_state"] == "home" and p != 2]
+
+    people.loc[people.person_id.eq(at_home[0]), "number_of_cars"] = 0
+    states, diagnostics = _run_far_rule(tmp_path, stages)
+    assert states.loc[at_home[0], ["commute_day_state", "reason"]].tolist() == ["absent", "far_absent_no_donor"]
+    assert pd.isna(states.at[at_home[0], "donor_id"])
+    assert diagnostics["far_no_travel"]["no_donor"] == 1
+    assert diagnostics["far_no_travel"]["home"] == states.loc[FAR_IDS, "commute_day_state"].eq("home").sum()
+
+    people.loc[people.person_id.isin(at_home[:4]), "number_of_cars"] = 0      # 4 of about 90: above 2 %
+    with pytest.raises(RuntimeError, match="without a home-office day"):
+        _run_far_rule(tmp_path, stages)
+
+
+def test_released_guardian_is_at_home(tmp_path):
+    guardian = _far_rule_stages(tmp_path)[STATE.ABSENCE_STAGE]["far_ids"][0]
+    stages = _far_rule_stages(tmp_path, released=[guardian])
+    states, diagnostics = _run_far_rule(tmp_path, stages)
+    assert states.loc[guardian, ["commute_day_state", "reason"]].tolist() == ["home", "far_home_child"]
+    assert states.at[guardian, "donor_id"] in {"d1", "d2", "d4"}
+    assert diagnostics["far_no_travel"]["released_for_child"] == 1
+
+    # The drawn far set is far_ids plus the released persons; a person missing from both stops the run.
+    stages[STATE.ABSENCE_STAGE]["far_released_ids"] = []
+    with pytest.raises(ValueError, match="far commuter set changed"):
+        _run_far_rule(tmp_path, stages)
+    stages[STATE.ABSENCE_STAGE]["far_released_ids"] = [guardian]
+    stages["synthesis.population.enriched"].loc[lambda p: p.person_id.eq(guardian), "number_of_cars"] = 0
+    with pytest.raises(RuntimeError, match="must stay at home"):
+        _run_far_rule(tmp_path, stages)
+
+
+@pytest.mark.parametrize("case", ["escort_duty", "only_adult_of_a_child"])
+def test_missing_donor_never_makes_a_person_absent_whom_the_rule_keeps_at_home(tmp_path, case):
+    """The absence for want of a donor comes after the child rule of the day-absence stage, so it must not undo it."""
+    stages = _far_rule_stages(tmp_path)
+    people = stages["synthesis.population.enriched"]
+    states, _ = _run_far_rule(tmp_path, stages)
+    person = 2
+    if case == "only_adult_of_a_child":
+        person = next(p for p in FAR_IDS if states.at[p, "commute_day_state"] == "home" and p != 2)
+        child = people.loc[people.person_id.eq(person)].assign(person_id=999, age=8, employed=False)
+        stages["synthesis.population.enriched"] = people = pd.concat([people, child], ignore_index=True)
+        absence = stages[STATE.ABSENCE_STAGE]
+        absence["absence"] = pd.concat([absence["absence"], pd.DataFrame(
+            {"person_id": [999], "day_absence_state": ["present"]})], ignore_index=True)
+    people.loc[people.person_id.eq(person), "number_of_cars"] = 0
+    with pytest.raises(RuntimeError, match="must stay at home"):
+        _run_far_rule(tmp_path, stages)
+
+
+def test_far_rule_requires_joint_absence():
+    from braunschweig.locations.synthesis import initial_primary
+    needed = {STATE.KEY_ENABLED: True, STATE.KEY_HOME_TARGETS: True, JOINT_FAR: True}
+    for module in (STATE, initial_primary):
+        recorder = _ConfigureRecorder({**needed, FAR_SWITCH: True})
+        module.configure(recorder)
+        assert recorder.config_keys[FAR_SHARE] == 0.397
+        for key in needed:
+            with pytest.raises(ValueError, match=key):
+                module.configure(_ConfigureRecorder({**needed, FAR_SWITCH: True, key: False}))
+        with pytest.raises(ValueError, match=FAR_SHARE):
+            module.configure(_ConfigureRecorder({**needed, FAR_SWITCH: True, FAR_SHARE: 39.7}))
+        off = _ConfigureRecorder(needed)
+        module.configure(off)
+        assert off.config_keys[FAR_SWITCH] is False and FAR_SHARE not in off.config_keys
+
+
 def test_state_stage_is_reproducible_under_the_same_seed():
     first = STATE.execute(_context(STATE, stages=_state_stage_stages(),
                                    config=_state_stage_config()))["states"]
@@ -1538,6 +1750,7 @@ def test_far_commuters_of_initial_primary_are_the_workers_the_state_stage_draws_
         def config(self, name):
             return {"cds_detour_factor": STATE.DEFAULT_DETOUR_FACTOR, "commute_day_far_threshold_km":
                     STATE.DEFAULT_FAR_THRESHOLD_KM, "commute_day_absent_share_far": STATE.DEFAULT_ABSENT_SHARE_FAR,
+                    "commute_day_far_no_travel_enabled": False,
                     "data_path": DATA_PATH, "random_seed": STATE_DRAW_SEED}[name]
 
     work, _ = stages["synthesis.population.spatial.primary.locations"]
