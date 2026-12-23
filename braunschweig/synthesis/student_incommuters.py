@@ -40,14 +40,21 @@ list above is the OFF path. ON, the counts and origins come from the outside row
 ``f_eff`` x sampling rate x T per origin Kreis and site, rounded with every margin within one person
 (``student_incommuter_counts.balance_incommuter_counts``; ``f_eff`` from :func:`effective_day_factor_of_run`, with
 the away shares the run's day absence applies). Every agent carries its site (``destination_id``) and an education
-building of that site drawn by capacity. The home rule is unchanged, its branches counted per origin Kreis. The donor
-window and the mode band use the commute length T implies (``student_incommuter_counts.commute_length_km``), not the
-home point's; the mode comes from the students' own table (``student_mode_reference``). No day-absence draw: the
-count already carries ``f_eff``. The residents' placement (``synthesis.population.spatial.primary.locations``) is
-declared and read on the OFF path only.
+building of that site drawn by capacity. An agent whose origin Kreis reaches into the ring draws its home by population
+and distance to the site (:func:`_homes_by_site_distance`, ADR-0289; switch :data:`KEY_HOME_BY_SITE_DISTANCE`, off: the
+home rule of the list above), the others keep the nearest gate; both branches are counted per origin Kreis. The donor
+window and the mode band use the length of that home, and for an agent without one the commute length T implies
+(``student_incommuter_counts.commute_length_km``); the mode comes from the students' own table
+(``student_mode_reference``). A driver with a home in the ring leaves home by the free-flow network time of its direct
+way to the campus, as the worker in-commuters do (:func:`_direct_times`, ADR-0289; switch :data:`KEY_DIRECT_TIME`);
+everybody else, and every driver with the switch off, by the straight line at ``cordon_gate_speed_kmh``. No day-absence
+draw: the count already carries ``f_eff``. The residents' placement (``synthesis.population.spatial.primary.locations``)
+is declared and read on the OFF path only. The counts of the steps named at
+:data:`REPORT_FILE` go to ``student_incommuters_report.json``.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 
@@ -128,6 +135,24 @@ DEFAULT_MODE_BAND_MIN_PERSONS = 30   # ASSUMPTION: not from a table; the MiD tab
 #: positive weight) above which a WARNING is logged.
 KEY_COMMUTE_FALLBACK_WARN_SHARE = "braunschweig.student_incommuters.commute_length_fallback_warn_share"
 DEFAULT_COMMUTE_FALLBACK_WARN_SHARE = 0.05   # ASSUMPTION: T names only Kreise with a commune in reach, so ~0 expected
+#: Home Gemeinde by population x T's weight curve of the distance to the site, and the commute length of that home
+#: (ADR-0289). False: the home by population alone and a separately drawn length.
+KEY_HOME_BY_SITE_DISTANCE = "braunschweig.student_incommuters.home_by_site_distance_enabled"
+DEFAULT_HOME_BY_SITE_DISTANCE = True
+#: The home draw has its own generator, ``default_rng([random_seed, HOME_CHOICE_SEED_OFFSET])``.
+HOME_CHOICE_SEED_OFFSET = 200261
+#: Drivers with a home in the ring depart by the free-flow network time of their direct way home -> campus (ADR-0289),
+#: with the parameters of the worker in-commuters (``incommuters.configure_gate_time``). Acts only with
+#: ``network_free_flow`` and ``cordon_incommuter_real_origin``, like the workers' switch. False: the flat speed.
+KEY_DIRECT_TIME = "braunschweig.student_incommuters.direct_home_education_time_enabled"
+DEFAULT_DIRECT_TIME = True
+#: The stage's report file in ``context.path()``: the entries of the stage's result in :data:`_REPORT_BLOCKS` that the run
+#: has, and with the flows on the students per home branch and per source of the commute length
+#: (:data:`_REPORT_PERSON_COLUMNS`). Only logged, not in the file: donor times imputed by
+#: ``plans.impute_incommuter_times``, donors excluded as not eligible, and the older path's home and commute fallbacks.
+REPORT_FILE = "student_incommuters_report.json"
+_REPORT_BLOCKS = ("home_choice", "direct_time", "pt_connection", "day_bound", "donor_draw")
+_REPORT_PERSON_COLUMNS = ("home_branch", "commute_length_source")
 _FLOWS_TAG = "[student_incommuters:flows]"
 #: ``home_branch`` of an ON agent: a home point in a commune of the ring around the region, or the nearest gate.
 HOME_BRANCH_IN_RING = "in_ring"
@@ -216,7 +241,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.mid_day_placement",
     "braunschweig.synthesis.incommuters",
     "braunschweig.synthesis.external_worker_days",
-    # Imported by incommuters for the homes of the worker in-commuters (ADR-0261); no student path runs it.
+    # The home draw by the distance to the site (ADR-0289); incommuters draws the worker homes with it (ADR-0261).
     "braunschweig.data.cordon.incommuter_home_choice",
     # Reached through incommuters._high_income (ADR-0191).
     "braunschweig.popsim.income",
@@ -251,8 +276,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
     "braunschweig.data.census.population",
     "braunschweig.data.cordon.external_points",
-    # Imported by braunschweig.synthesis.incommuters for the network gate time of the worker in-commuters (ADR-0217);
-    # this stage does not run them (closure audit).
+    # Run through incommuters._gate_time_lookup for the direct way of the drivers (ADR-0289): the gate entry links of
+    # the lookup and the network times.
     "braunschweig.data.cordon.gate_facility_links",
     "braunschweig.data.cordon.network_times",
     "braunschweig.data.spatial.cordon",
@@ -493,6 +518,12 @@ def _configure_flows(context):
     warn_share = context.config(KEY_COMMUTE_FALLBACK_WARN_SHARE, DEFAULT_COMMUTE_FALLBACK_WARN_SHARE)
     if isinstance(warn_share, bool) or not isinstance(warn_share, (int, float)) or not 0.0 <= warn_share <= 1.0:
         raise ValueError(f"{KEY_COMMUTE_FALLBACK_WARN_SHARE} must be a share in [0, 1], got {warn_share!r}")
+    context.config(KEY_HOME_BY_SITE_DISTANCE, DEFAULT_HOME_BY_SITE_DISTANCE)
+    if context.config(KEY_DIRECT_TIME, DEFAULT_DIRECT_TIME):
+        from braunschweig.synthesis import incommuters
+
+        context.config("cordon_incommuter_real_origin", True)   # the workers' key and default, read by the next call
+        incommuters.configure_gate_time(context)
     day_absence_enabled = context.config(KEY_DAY_ABSENCE_ENABLED, DEFAULT_DAY_ABSENCE_ENABLED)
     cells_enabled = None
     if day_absence_enabled:
@@ -545,7 +576,20 @@ def _home_branch_by_origin(orig_ars5, is_in_ring) -> pd.DataFrame:
 def execute(context):
     if not _active(context):
         return _empty_frames()
-    return _inject(context)
+    frames = _inject(context)
+    _write_report(context, frames)
+    return frames
+
+
+def _write_report(context, frames) -> None:
+    """Write the blocks of :data:`_REPORT_BLOCKS` present in ``frames`` to :data:`REPORT_FILE`, with the students per
+    value of :data:`_REPORT_PERSON_COLUMNS` (ON path only)."""
+    report = {name: frames[name] for name in _REPORT_BLOCKS if name in frames}
+    for column in _REPORT_PERSON_COLUMNS:
+        if column in frames["persons"]:
+            report[column] = {str(value): int(n) for value, n in frames["persons"][column].value_counts().items()}
+    with open(os.path.join(context.path(), REPORT_FILE), "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, sort_keys=True, default=lambda value: value.item())   # numpy scalars
 
 
 def _nearest_gate_xy(orig_ars5, kreis_xy, gates_gdf):
@@ -773,11 +817,33 @@ def _site_points(path) -> dict:
     return dict(zip(points["destination_id"], zip(points["x"].astype(float), points["y"].astype(float))))
 
 
-def _flows_commute_lengths(origins, site_x, site_y, gemeinden, weights, rng, detour_factor, warn_share):
+def _homes_by_site_distance(orig_ars5, site_x, site_y, gemeinden, zgb_polygon, source_buffer_m, od_weights,
+                            random_seed):
+    """Home point per agent by population x T's weight curve of the distance to its site (ADR-0289).
+
+    Returns ``(home_x, home_y, site_km, is_in_ring, report)``: the first four as
+    ``incommuter_home_choice.draw_homes_by_distance`` gives them (NaN and False for an agent whose Kreis has no
+    Gemeinde in the ring), ``report`` its counts plus ``mean_home_site_km``, the mean straight line home to site of the
+    agents in the ring (None without any).
+    """
+    from braunschweig.data.cordon.incommuter_home_choice import draw_homes_by_distance
+    from braunschweig.data.education.student_incommuter_counts import curve_weight
+
+    home_x, home_y, site_km, is_in_ring, counts = draw_homes_by_distance(
+        orig_ars5, site_x, site_y, gemeinden, zgb_polygon, source_buffer_m, lambda km: curve_weight(km, od_weights),
+        np.random.default_rng([int(random_seed), HOME_CHOICE_SEED_OFFSET]))
+    mean_km = float(site_km[is_in_ring].mean()) if is_in_ring.any() else None
+    return home_x, home_y, site_km, is_in_ring, dict(counts, mean_home_site_km=mean_km)
+
+
+def _flows_commute_lengths(origins, site_x, site_y, gemeinden, weights, rng, detour_factor, warn_share,
+                           n_from_home=0):
     """Routed commute length (km) and its branch per agent (``student_incommuter_counts.commute_length_km``).
 
     The ``od_cell`` fallback is counted and logged as a primary/fallback rate, overall and per origin Kreis; a share
-    above ``warn_share`` (``braunschweig.student_incommuters.commute_length_fallback_warn_share``) is a WARNING.
+    above ``warn_share`` (``braunschweig.student_incommuters.commute_length_fallback_warn_share``) is a WARNING. The
+    rate refers to all in-commuters: ``n_from_home`` is the number of those not in ``origins`` because their length is
+    the one of their home. ``origins`` must not be empty.
     """
     from braunschweig.data.education import student_incommuter_counts as sic
 
@@ -792,13 +858,101 @@ def _flows_commute_lengths(origins, site_x, site_y, gemeinden, weights, rng, det
             od_distance_km=cell_km, detour_factor=detour_factor)
     fallback = sources == sic.COMMUTE_OD_CELL
     n_fallback = int(fallback.sum())
+    n_all = n + n_from_home
     per_kreis = (pd.Series(fallback).groupby(origins["orig_ars5"].to_numpy()).agg(["sum", "size"]))
-    message = (f"{_FLOWS_TAG} commute length: primary {n - n_fallback}/{n} ({100.0 * (n - n_fallback) / n:.1f}%) "
-               f"from a commune drawn by population x T's weight curve, fallback {n_fallback} "
-               f"({100.0 * n_fallback / n:.1f}%) on the distance of T's cell; fallback per origin Kreis "
+    message = (f"{_FLOWS_TAG} commute length: primary {n_all - n_fallback}/{n_all} "
+               f"({100.0 * (n_all - n_fallback) / n_all:.1f}%) from a commune drawn by population x T's weight curve "
+               f"({n_from_home} of them the commune of the home), fallback {n_fallback} "
+               f"({100.0 * n_fallback / n_all:.1f}%) on the distance of T's cell; fallback per origin Kreis "
                f"{ {k: int(v) for k, v in per_kreis['sum'].items() if v} or 'none' }")
-    (_log.warning if n_fallback / n > warn_share else _log.info)(message)
+    (_log.warning if n_fallback / n_all > warn_share else _log.info)(message)
     return lengths, sources
+
+
+def _direct_times(context, gates, home_x, home_y, dest_x, dest_y, is_in_ring):
+    """The free-flow network times of the direct way home -> campus of the students with a home in the ring (ADR-0289).
+
+    Returns ``None`` when the rule does not act (switch off, or no network times or no real homes in this run: one INFO
+    line), else ``(reason, travel, source)``: per student the ``reason`` of ``GateTimeLookup.evaluate_direct`` (None
+    without a home in the ring), the arguments of ``incommuters.home_departure_s`` that describe the way, and the
+    source block of ``incommuters._gate_time_lookup``.
+    """
+    from braunschweig.synthesis import incommuters
+
+    if not context.config(KEY_DIRECT_TIME):
+        return None
+    model = context.config(incommuters.KEY_GATE_TIME_MODEL)
+    real_origin = bool(context.config("cordon_incommuter_real_origin"))
+    if model != incommuters.GATE_TIME_MODEL_NETWORK or not real_origin:
+        _log.info("%s %s has no effect with %s %s and cordon_incommuter_real_origin %s: every student departs by the "
+                  "flat speed", _FLOWS_TAG, KEY_DIRECT_TIME, incommuters.KEY_GATE_TIME_MODEL, model, real_origin)
+        return None
+    lookup, source = incommuters._gate_time_lookup(context, gates)
+    n = len(home_x)
+    details = pd.DataFrame({"time_s": np.full(n, np.nan), "reason": np.full(n, None, dtype=object),
+                            "home_gap_m": np.full(n, np.nan), "work_gap_m": np.full(n, np.nan)})
+    in_ring = np.flatnonzero(is_in_ring)
+    if len(in_ring):
+        found = lookup.evaluate_direct(home_x[in_ring], home_y[in_ring], dest_x[in_ring], dest_y[in_ring])
+        for column in details.columns:
+            details.loc[in_ring, column] = found[column].to_numpy()
+    factor = incommuters.validate_gate_time_factor(context.config(incommuters.KEY_GATE_TIME_FACTOR))
+    # The whole way is the inside part, the outside part takes 0 s, and each keeps its access gap (home_departure_s).
+    travel = dict(
+        inside_time_s=factor * details["time_s"].to_numpy(dtype=float), outside_time_s=np.zeros(n),
+        inside_gap_km=details["work_gap_m"].to_numpy(dtype=float) / 1000.0,
+        inside_gap_speed_kmh=source["work_gap_speed_kmh"],
+        outside_gap_km=details["home_gap_m"].to_numpy(dtype=float) / 1000.0,
+        outside_gap_speed_kmh=source["home_gap_speed_kmh"],
+        hourly_factors=incommuters.validate_gate_time_hourly_factors(
+            context.config(incommuters.KEY_GATE_TIME_HOURLY_FACTORS)))
+    return details["reason"].to_numpy(dtype=object), travel, source
+
+
+def _depart_by_direct_way(direct, drivers, depart_home, arrive_mid, dist_km, gate_speed_kmh):
+    """``depart_home`` with the departure of the ``drivers`` (mask) that have a direct time replaced by their arrival
+    minus the direct way; the others are unchanged. ``direct`` as :func:`_direct_times` returns it (None: no change)."""
+    from braunschweig.constants import ROUTED_DETOUR_FACTOR
+    from braunschweig.data.cordon.network_times import OK
+    from braunschweig.synthesis.incommuters import home_departure_s
+
+    if direct is None:
+        return depart_home
+    reason, travel, _source = direct
+    return np.where(np.asarray(drivers, dtype=bool) & (reason == OK),
+                    home_departure_s(arrive_mid, dist_km, np.zeros(len(reason)), gate_speed_kmh, ROUTED_DETOUR_FACTOR,
+                                     **travel), depart_home)
+
+
+def _direct_time_report(context, direct, modes, is_in_ring, depart_home, arrive_mid, flat_travel_s) -> dict:
+    """The ``direct_time`` block of the report, on the final modes and times.
+
+    The counts of ``incommuters.check_gate_time_fallback`` over the drivers with a home in the ring. Its limit stops the
+    run only from ``incommuters.FALLBACK_RAISE_MIN_AGENTS`` drivers on (ASSUMPTION, ADR-0289, decision 5).
+    ``mean_direct_minutes`` and ``mean_flat_minutes``: mean time from departure to arrival of the drivers with a direct
+    time, by the direct way and by the flat speed over their own distance (also where the donor's times were imputed),
+    both cut at a departure at 0:00 (None without such a driver).
+    ``n_departure_at_0``: how many of them depart at 0:00.
+    ``max_fallback_share`` is the configured limit, ``limit_applies`` whether there were enough drivers for it to act.
+    """
+    from braunschweig.data.cordon.network_times import OK
+    from braunschweig.synthesis import incommuters
+
+    reason, _travel, source = direct
+    drivers = (np.asarray(modes) == "car") & is_in_ring
+    limit = float(context.config(incommuters.KEY_GATE_TIME_MAX_FALLBACK_SHARE))
+    limit_applies = bool(drivers.sum() >= incommuters.FALLBACK_RAISE_MIN_AGENTS)
+    report = incommuters.check_gate_time_fallback(
+        modes, reason, limit if limit_applies else 1.0, among=is_in_ring, part="departure of driving students with a home in the ring",
+        methods=("direct way", "flat speed"))
+    timed = drivers & (reason == OK)
+    any_timed = bool(timed.any())
+    return dict(
+        report, max_fallback_share=limit, limit_applies=limit_applies,
+        limit_min_drivers=incommuters.FALLBACK_RAISE_MIN_AGENTS, factor=float(context.config(incommuters.KEY_GATE_TIME_FACTOR)), source=source,
+        mean_direct_minutes=float((arrive_mid - depart_home)[timed].mean() / 60.0) if any_timed else None,
+        mean_flat_minutes=float(np.minimum(arrive_mid, flat_travel_s)[timed].mean() / 60.0) if any_timed else None,
+        n_departure_at_0=int((depart_home[timed] <= 0.0).sum()))
 
 
 def _inject(context):
@@ -914,6 +1068,13 @@ def _inject(context):
         # 4 (ON). One agent per person of the balance, carrying its site of T (two sites in one Kreis stay apart) and
         # the site's Kreis as ``dest_commune`` (the key the OD analysis reads, as on the OFF path).
         origins = _agents_of_balance(balance, od, set(kreis_xy["ars5"]))
+        # The site point per agent, the point T was built with (not the education building drawn below).
+        missing_sites = sorted(set(origins["destination_id"]) - set(site_xy))
+        if missing_sites:
+            raise ValueError(f"{_FLOWS_TAG} sites of T without a point in {KEY_DESTINATION_POINTS_PATH}: "
+                             f"{missing_sites}")
+        site_x = np.array([site_xy[d][0] for d in origins["destination_id"]], dtype=float)
+        site_y = np.array([site_xy[d][1] for d in origins["destination_id"]], dtype=float)
     else:
         slope = float(context.config("education_university_slope"))
         max_radius_km = float(context.config("education_university_max_radius_km"))
@@ -930,20 +1091,27 @@ def _inject(context):
             "(check the 18-29 population table) -- nothing injected")
         return _empty_frames()
 
-    # 5. Home points: real population-weighted origin point when the source
-    #    Kreis has an in-ring Gemeinde (shared helper, also used by the SvB
-    #    stage); far agents (no in-ring Gemeinde) fall back to the nearest
+    # 5. Home points: a Gemeinde point of the origin Kreis when the Kreis has an
+    #    in-ring Gemeinde, drawn by population and distance to the site (ON path,
+    #    KEY_HOME_BY_SITE_DISTANCE) or by population alone (shared helper, also
+    #    used by the SvB stage); far agents (no in-ring Gemeinde) fall back to the nearest
     #    cordon gate so home coordinates are NEVER left NaN
     #    (CLAUDE.md no-silent-fallbacks).
     zgb_polygon = municipalities.geometry.union_all()
     source_buffer_m = float(context.config("cordon_network_source_buffer_m"))
-    inbound_by_kreis = (
-        origins.groupby("orig_ars5").size().reset_index(name="flow")
-        .rename(columns={"orig_ars5": "ars5"}))
     gemeinden_for_homes = gem[["ars5", "gem_ags", "ewz", "geometry"]].copy()
-    home_x, home_y, is_in_ring = incommuter_origin_homes(
-        origins["orig_ars5"].tolist(), inbound_by_kreis, gemeinden_for_homes,
-        zgb_polygon, source_buffer_m, rng)
+    home_by_site_distance = flows_enabled and bool(context.config(KEY_HOME_BY_SITE_DISTANCE))
+    if home_by_site_distance:
+        home_x, home_y, home_site_km, is_in_ring, home_choice = _homes_by_site_distance(
+            origins["orig_ars5"].to_numpy(), site_x, site_y, gemeinden_for_homes, zgb_polygon, source_buffer_m,
+            od_weights, context.config("random_seed"))
+    else:
+        inbound_by_kreis = (
+            origins.groupby("orig_ars5").size().reset_index(name="flow")
+            .rename(columns={"orig_ars5": "ars5"}))
+        home_x, home_y, is_in_ring = incommuter_origin_homes(
+            origins["orig_ars5"].tolist(), inbound_by_kreis, gemeinden_for_homes,
+            zgb_polygon, source_buffer_m, rng)
 
     n_far = int((~is_in_ring).sum())
     if n_far > 0:
@@ -1004,18 +1172,22 @@ def _inject(context):
     # decisions 3 to 5), as for the worker in-commuters. The sampler logs its own primary/fallback rates; only the
     # agent distance fallback is logged here.
     if flows_enabled:
-        # 8 (ON). The commute length T implies (a commune of the origin Kreis drawn by population x T's weight curve,
-        # measured to the site point T was built with), not the one of the home point: it sets the donor window AND
-        # the mode band. The home point and the education building stay.
-        missing_sites = sorted(set(origins["destination_id"]) - set(site_xy))
-        if missing_sites:
-            raise ValueError(f"{_FLOWS_TAG} sites of T without a point in {KEY_DESTINATION_POINTS_PATH}: "
-                             f"{missing_sites}")
-        site_x = np.array([site_xy[d][0] for d in origins["destination_id"]], dtype=float)
-        site_y = np.array([site_xy[d][1] for d in origins["destination_id"]], dtype=float)
-        commute_km, commute_source = _flows_commute_lengths(
-            origins, site_x, site_y, gem, od_weights, rng, ROUTED_DETOUR_FACTOR,
-            float(context.config(KEY_COMMUTE_FALLBACK_WARN_SHARE)))
+        # 8 (ON). The commute length sets the donor window AND the mode band: the one of the home drawn by its distance
+        # to the site, else (a home at the gate, or the switch off) the one T implies, a commune of the origin Kreis
+        # drawn by population x T's weight curve. Both are measured to the site point.
+        has_home_length = is_in_ring if home_by_site_distance else np.zeros(n, dtype=bool)
+        commute_km = np.empty(n, dtype=float)
+        commute_source = np.empty(n, dtype=object)
+        if has_home_length.any():
+            commute_km[has_home_length] = home_site_km[has_home_length] * ROUTED_DETOUR_FACTOR
+            commute_source[has_home_length] = sic.COMMUTE_HOME_COMMUNE
+        separate = ~has_home_length
+        if separate.any():
+            commute_km[separate], commute_source[separate] = _flows_commute_lengths(
+                origins[separate], site_x[separate], site_y[separate], gem, od_weights, rng, ROUTED_DETOUR_FACTOR,
+                float(context.config(KEY_COMMUTE_FALLBACK_WARN_SHARE)), n_from_home=int(has_home_length.sum()))
+        else:
+            _log.info("%s commute length: primary %d/%d (100.0%%), all from the commune of the home", _FLOWS_TAG, n, n)
     else:
         commute_km, n_commute_fallback = incommuters._agent_commute_km(
             home_x, home_y, dest_x, dest_y, has_real_home=is_in_ring, orig_ars=origins["orig_ars5"].to_numpy(),
@@ -1064,39 +1236,8 @@ def _inject(context):
         _log.warning("[student_incommuters] no INKAR frame supplied: %d in-commuters are drawn without the "
                      "origin-Kreis income tilt", n)
 
-    # Distance-consistent home-departure seed (mirrors the SvB path's _agent_times):
-    # the RAW donor depart_home comes from an HTS trip whose length is unrelated to
-    # this agent's synthetic home->campus distance, so for a far agent (home = nearest
-    # gate, campus inside ZGB) it can imply an absurd travel speed in the seed plan.
-    # Re-seed depart_home = arrive_mid - (routed home->campus distance / gate speed) so
-    # the initial schedule is speed-consistent; arrive_mid (donor arrival at education)
-    # stays the anchor and the return leg keeps the donor timing, exactly as the SvB
-    # stage does. MATSim re-times the simulated leg over the iterations regardless; this
-    # only fixes the seed plan (see docs/features/student-incommuters.md timing note).
-    travel_s = (dist_km * ROUTED_DETOUR_FACTOR / gate_speed_kmh) * 3600.0
-    depart_home = np.maximum(0.0, arrive_mid - travel_s)
-
-    # The re-draw above sees the chain ends BEFORE imputation (a NaN end counts as fitting); the shift below sees
-    # them AFTER imputation (D1 design). Last resort for days no re-draw fitted: impute missing donor times, then
-    # move a day that still ends after the bound earlier as a whole (as the commuter builder does; never drops an
-    # agent), counted and logged.
-    depart_home, arrive_mid, depart_mid, arrive_home = plans.impute_incommuter_times(
-        depart_home, arrive_mid, depart_mid, arrive_home, middle_purpose="education",
-        repair_chronology=context.config("cordon_incommuter_time_chronology"))
-    move_s, _late, unresolved = day_end_margin.late_day_shift_s(
-        depart_home, arrive_home, target_s=time_bound_s)
-    depart_home, arrive_mid, depart_mid, arrive_home = (
-        depart_home - move_s, arrive_mid - move_s, depart_mid - move_s, arrive_home - move_s)
-    n_days_moved = int((move_s > 0).sum())
-    n_still_late = int(unresolved.sum())
-    shift_message = (f"[student_incommuters] day bound {time_bound_s:.0f} s: {n_days_moved}/{n} days moved "
-                     f"earlier as a whole ({100.0 * n_days_moved / n:.1f}%), {n_still_late} still late")
-    if n_days_moved / n > 0.05 or n_still_late:
-        _log.warning(shift_message)
-    else:
-        _log.info(shift_message)
-    day_bound = dict(redraw_stats, bound_s=float(time_bound_s), n_days_moved=n_days_moved,
-                     n_still_late=n_still_late)
+    # The mode is drawn before the departure, which depends on it. Nothing from here to the timetable check draws from
+    # ``rng``: the imputation below has its own generator.
     if flows_enabled:
         # Mode (ON): car or pt from the STUDENTS' mode by band of the routed commute length (design B6).
         from braunschweig.data.education.student_mode_reference import (
@@ -1112,6 +1253,48 @@ def _inject(context):
             d, detour_factor=ROUTED_DETOUR_FACTOR, edges=MID_DISTANCE_EDGES)
         modes = list(plans.assign_fixed_mode(dist_km, reference, band_fn, rng))
 
+    # Distance-consistent home-departure seed (mirrors the SvB path's _agent_times):
+    # the RAW donor depart_home comes from an HTS trip whose length is unrelated to
+    # this agent's synthetic home->campus distance, so for a far agent (home = nearest
+    # gate, campus inside ZGB) it can imply an absurd travel speed in the seed plan.
+    # Re-seed depart_home = arrive_mid - (routed home->campus distance / gate speed) so
+    # the initial schedule is speed-consistent; arrive_mid (donor arrival at education)
+    # stays the anchor and the return leg keeps the donor timing, exactly as the SvB
+    # stage does. MATSim re-times the simulated leg over the iterations regardless; this
+    # only fixes the seed plan (see docs/features/student-incommuters.md timing note). The drivers with a direct time
+    # get their own departure after the imputation below.
+    travel_s = (dist_km * ROUTED_DETOUR_FACTOR / gate_speed_kmh) * 3600.0
+    depart_home = np.maximum(0.0, arrive_mid - travel_s)
+
+    # The re-draw above sees the chain ends BEFORE imputation (a NaN end counts as fitting); the shift below sees
+    # them AFTER imputation (D1 design). Last resort for days no re-draw fitted: impute missing donor times, then
+    # move a day that still ends after the bound earlier as a whole (as the commuter builder does; never drops an
+    # agent), counted and logged.
+    depart_home, arrive_mid, depart_mid, arrive_home = plans.impute_incommuter_times(
+        depart_home, arrive_mid, depart_mid, arrive_home, middle_purpose="education",
+        repair_chronology=context.config("cordon_incommuter_time_chronology"))
+    # The drivers with a home in the ring depart by their direct way (ADR-0289), after the imputation as in the worker
+    # stage: network times in its duration pool would change the departures of the others. Looked up for the transit
+    # users too, because the timetable check may switch them to the car.
+    direct = (_direct_times(context, gate_frames["gates"], home_x, home_y, dest_x, dest_y, is_in_ring)
+              if flows_enabled else None)
+    depart_home = _depart_by_direct_way(
+        direct, np.asarray(modes) == "car", depart_home, arrive_mid, dist_km, gate_speed_kmh)
+    move_s, _late, unresolved = day_end_margin.late_day_shift_s(
+        depart_home, arrive_home, target_s=time_bound_s)
+    depart_home, arrive_mid, depart_mid, arrive_home = (
+        depart_home - move_s, arrive_mid - move_s, depart_mid - move_s, arrive_home - move_s)
+    n_days_moved = int((move_s > 0).sum())
+    n_still_late = int(unresolved.sum())
+    shift_message = (f"[student_incommuters] day bound {time_bound_s:.0f} s: {n_days_moved}/{n} days moved "
+                     f"earlier as a whole ({100.0 * n_days_moved / n:.1f}%), {n_still_late} still late")
+    if n_days_moved / n > 0.05 or n_still_late:
+        _log.warning(shift_message)
+    else:
+        _log.info(shift_message)
+    day_bound = dict(redraw_stats, bound_s=float(time_bound_s), n_days_moved=n_days_moved,
+                     n_still_late=n_still_late)
+
     # 8a. Timetable check of the pt days (#528): the #488 chain of the commuter stage, day shift first, then car.
     # Students board at no drawn entry station (their home is a real in-ring point or the nearest road gate), so the
     # station re-draw has nothing to try, and a student switched to car drives from the home it already has.
@@ -1125,6 +1308,9 @@ def _inject(context):
         modes, pt_report = list(checked.modes), checked.report
         depart_home, arrive_mid, depart_mid, arrive_home = (
             checked.depart_home_s, checked.arrive_mid_s, checked.depart_mid_s, checked.arrive_home_s)
+        depart_home = _depart_by_direct_way(
+            direct, checked.resolution.actions == pt_connections.ACTION_TO_CAR, depart_home, arrive_mid, dist_km,
+            gate_speed_kmh)
 
     # 9. Shared core frames (DRY: same helper the SvB stage uses).
     core = assemble_incommuter_core_frames(
@@ -1151,12 +1337,13 @@ def _inject(context):
     persons["dest_commune"] = origins["dest_commune"].to_numpy()
     if flows_enabled:
         # ON: the site of T, the education building drawn for it and the commute length with its source (routed km;
-        # ``commune_curve`` or the counted fallback ``od_cell``), for the acceptance table and the diagnostics.
+        # ``home_commune``, ``commune_curve`` or the counted fallback ``od_cell``), for the acceptance table and the
+        # diagnostics.
         persons["destination_id"] = origins["destination_id"].to_numpy(dtype=object)
         persons["education_building_id"] = building_ids
         persons["commute_length_km"] = commute_km
         persons["commute_length_source"] = commute_source
-        # The home rule's branch per agent: a population-weighted point in the ring, or the nearest cordon gate.
+        # The home rule's branch per agent: a Gemeinde point in the ring, or the nearest cordon gate.
         persons["home_branch"] = np.where(is_in_ring, HOME_BRANCH_IN_RING, HOME_BRANCH_GATE).astype(object)
 
     # 10b. Vehicles (2026-07-18 Task 5 review fix). Every in-commuter -- resident,
@@ -1195,6 +1382,11 @@ def _inject(context):
         "day_bound": day_bound,
         "donor_draw": donor_report,
     }
+    if home_by_site_distance:
+        frames["home_choice"] = home_choice
+    if direct is not None:
+        frames["direct_time"] = _direct_time_report(
+            context, direct, modes, is_in_ring, depart_home, arrive_mid, travel_s)
     if pt_report is not None:
         frames["pt_connection"] = pt_report   # the counts of the #528 check, as the commuter stage reports them
     return frames
