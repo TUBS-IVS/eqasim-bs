@@ -45,3 +45,5 @@ notes: |
   one to three fully observed active cars for the latter. The JSON stores
   coverage, disjoint residual targets, registration rates, household counts
   and the support and holdout diagnostics described in ADR-0250.
+  The company shares are also an input of scripts/build_household_fleet_margins.py (ADR-0287). Through its
+  tables (kba_household_fleet_margins) they reach braunschweig.synthesis.incommuters as well.
