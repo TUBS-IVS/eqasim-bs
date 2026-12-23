@@ -40,15 +40,16 @@ evidence:
     kind: committed
     path: eqasim-data/data/braunschweig/mid/mid2023_P13_commute_distance_by_rs7.csv
     note: |
-      Also draws on the committed mid2023_P38_2_commute_distance_by_kreis.csv. The VerBindungen QZM "fit reference once ON" is NOT committed (same local raw-data gap as ADR-0068 notes).
+      Also draws on the committed mid2023_P13.csv (per home Kreis, directional). The VerBindungen QZM "fit reference once ON" is NOT committed (same local raw-data gap as ADR-0068 notes).
 validation:
   state: measured_vs_reference
   runs:
   - anchor-holdout-2026-07-17
   metric: labelled-fit TVD 0.1136 -> 0.0809; P13-by-RS7 EMD improves 5/6 classes (class 72 flagged);
     holdout gate verdict default_flip_supported=False
-  note: Pre-registered k-fold holdout vs VerBindungen QZM + MiD P13/P38.2; ADR-0068 records the
-    human override that set the default ON despite the neutral gate.
+  note: Pre-registered k-fold holdout vs VerBindungen QZM + MiD P13; ADR-0068 records the human
+    override that set the default ON despite the neutral gate, and in its note of 2026-12-23 the
+    withdrawal of the P38.2 figures (regular business trips, not commuting).
 assessment:
   status: pending
   by: null

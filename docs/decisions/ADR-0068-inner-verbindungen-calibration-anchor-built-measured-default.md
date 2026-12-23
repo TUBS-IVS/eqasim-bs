@@ -1,5 +1,12 @@
 # ADR-0068 — Inner VerBindungen calibration anchor: built, measured, default ON by HUMAN OVERRIDE of the pre-registered gate (#193) (2026-07-17)
 
+- **Note 2026-12-23, P38.2 figures withdrawn:** every P38.2 figure below ("6/9 regions", 03ZGB .2287 -> .2245, the three
+  cities, the five Landkreise) compares commuting with the daily distance of regular business trips. The table had been
+  committed under a wrong name ([ADR-0104](ADR-0104-register-vs-reporting-day-universe-of-out-commuters.md), "Resolution
+  2026-12-23"). The pre-registered gate never used these figures, so its verdict stands, and so do the P13-by-RS7 figures.
+  The human override loses this one argument; whether the default needs a new look is open to the maintainer. The figures
+  could not be recomputed against P13 per Kreis: the July output is no longer at the path named below.
+  `scripts/run_anchor_holdout.py` writes that comparison from the next run on (`p13_per_kreis_vs_mid.csv`).
 - **Context:** #193 built a flag-gated inner calibration level that transfers the VerBindungen 2019
   within-Kreis-pair ROW-CONDITIONAL destination shares into the calibrated work OD (comparison-zone
   level, 41 zones; Kreis-pair block totals conserved to 1e-9, asserted; censoring rule A; every

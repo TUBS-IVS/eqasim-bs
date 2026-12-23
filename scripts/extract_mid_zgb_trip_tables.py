@@ -1,8 +1,12 @@
 """
-Extract regional commute tables from the MiD 2023 Grossraum Braunschweig PDF.
+Extract regional trip tables from the MiD 2023 Grossraum Braunschweig PDF.
 
 Source: Ergebnistabellen_MiD2023_Version2_infas_7555_Grossraum_Braunschweig.pdf
         (infas 7555, non-public)
+
+None of these tables describes the way to work. P38 covers "regelmaessige berufliche Wege": trips made AS
+PART OF the job (question P_RBW names postal workers, taxi drivers and craftspeople). The distance to the
+workplace is Tabelle A P13 (scripts/extract_mid_tables.py).
 
 Tables extracted (all Tabelle A, regional breakdown):
 
@@ -11,12 +15,12 @@ Tables extracted (all Tabelle A, regional breakdown):
          Pages 209 + 211 (1-based), i.e. 0-indexed 208 + 210.  The table
          spans two pages (15 mode columns total, 8 on part 1/2 and 7 on
          part 2/2).  We concatenate the mode columns.
-         Output: mid2023zgb_P38_4_commute_mode.csv
+         Output: mid2023zgb_P38_4_regular_business_trip_mode.csv
 
   P38.2  Gesamtstrecke der regelmaessigen beruflichen Wege am Stichtag
          Page 205 (1-based), 0-indexed 204.
          10 distance-band percentage columns + arithmetic mean column.
-         Output: mid2023zgb_P38_2_commute_distance.csv
+         Output: mid2023zgb_P38_2_regular_business_trip_distance.csv
 
   W12    Wegelaenge by Hauptwegezweck
          Page 275 (1-based), 0-indexed 274.
@@ -225,8 +229,20 @@ def _canonical(label: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# P38.4 commute mode (pages 208 + 210, 0-indexed)
+# P38.4 mode of regular business trips (pages 208 + 210, 0-indexed)
 # ---------------------------------------------------------------------------
+
+_P38_BASE = (
+    "Regular business trips are made as part of the job (e.g. by postal workers, taxi drivers, craftspeople), "
+    "NOT commuting: the distance to the workplace is Tabelle A P13. Base: employed persons aged 16+ who made "
+    "such trips on the reporting day, no proxy interviews."
+)
+
+P38_4_HEADER = (
+    "Source: MiD 2023 Grossraum Braunschweig (infas 7555), Tabelle A P38.4 (pages 209+211 / 0-indexed 208+210), "
+    "\"Überwiegend genutztes Verkehrsmittel auf regelmäßigen beruflichen Wegen am Stichtag\". "
+    + _P38_BASE + " Row% of the mode used most."
+)
 
 # Part 1/2: 8 mode columns.
 P38_4_PART1_MODES = [
@@ -253,7 +269,7 @@ P38_4_PART2_MODES = [
 
 
 def extract_p38_4(pdf) -> pd.DataFrame:
-    """Extract P38.4 commute mode table (both page halves)."""
+    """Extract the P38.4 table on the mode of regular business trips (both page halves)."""
     rows_part1: dict[str, list[int]] = {}
     rows_part2: dict[str, list[int]] = {}
 
@@ -293,8 +309,14 @@ def extract_p38_4(pdf) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
-# P38.2 commute distance (page 204, 0-indexed)
+# P38.2 daily distance of regular business trips (page 204, 0-indexed)
 # ---------------------------------------------------------------------------
+
+P38_2_HEADER = (
+    "Source: MiD 2023 Grossraum Braunschweig (infas 7555), Tabelle A P38.2 (page 205 / 0-indexed 204), "
+    "\"Gesamtstrecke der regelmäßigen beruflichen Wege am Stichtag\". "
+    + _P38_BASE + " Row% of the total distance of the day + arithmetic mean (km)."
+)
 
 P38_2_BANDS = [
     "d_unter_5km",
@@ -311,7 +333,7 @@ P38_2_BANDS = [
 
 
 def extract_p38_2(pdf) -> pd.DataFrame:
-    """Extract P38.2 commute total-distance table (page index 204)."""
+    """Extract the P38.2 table on the daily distance of regular business trips (page index 204)."""
     lines = _lines(pdf, 204)
     records = []
     all_labels = ["Gesamt", "Braunschweig", "Wolfsburg", "Salzgitter",
@@ -397,28 +419,16 @@ def main() -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     with pdfplumber.open(str(PDF)) as pdf:
-        # --- P38.4 commute mode ---
+        # --- P38.4 mode of regular business trips ---
         df_mode = extract_p38_4(pdf)
-        out_mode = OUT_DIR / "mid2023zgb_P38_4_commute_mode.csv"
-        _write_csv(
-            df_mode,
-            out_mode,
-            "Source: MiD 2023 Grossraum Braunschweig (infas 7555), "
-            "Tabelle A P38.4 (pages 209+211 / 0-indexed 208+210). "
-            "Row% of predominantly used transport mode on regular commute trips.",
-        )
+        out_mode = OUT_DIR / "mid2023zgb_P38_4_regular_business_trip_mode.csv"
+        _write_csv(df_mode, out_mode, P38_4_HEADER)
         print(f"[extract-zgb] P38.4 -> {out_mode.name}  ({len(df_mode)} rows)")
 
-        # --- P38.2 commute distance ---
+        # --- P38.2 daily distance of regular business trips ---
         df_dist = extract_p38_2(pdf)
-        out_dist = OUT_DIR / "mid2023zgb_P38_2_commute_distance.csv"
-        _write_csv(
-            df_dist,
-            out_dist,
-            "Source: MiD 2023 Grossraum Braunschweig (infas 7555), "
-            "Tabelle A P38.2 (page 205 / 0-indexed 204). "
-            "Row% of total commute distance bands + arithmetic mean (km).",
-        )
+        out_dist = OUT_DIR / "mid2023zgb_P38_2_regular_business_trip_distance.csv"
+        _write_csv(df_dist, out_dist, P38_2_HEADER)
         print(f"[extract-zgb] P38.2 -> {out_dist.name}  ({len(df_dist)} rows)")
 
         # --- W12 trip length by purpose ---

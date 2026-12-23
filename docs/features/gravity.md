@@ -108,30 +108,24 @@ in-sample anchor -- the anchor never touches held-out flows, see
 (i') the zone-level AO-margin share srmse improves beyond its measured fold
 noise (the anchor never fits destination margins -- corroboration on a
 non-fitted axis) AND (ii) no P13-by-RS7 EMD regresses beyond its class's
-measured fold noise. P38.2 per-Kreis vs the MiD reference (via the tested
-`p38_2_band_target` loader) is directional evidence only; the held-out CV is
-retained purely as a harness-leak detector (equality is the designed
-expectation).
+measured fold noise. P13 per home Kreis (`kreis_distance_emd`) is directional
+evidence only; the held-out CV is retained purely as a harness-leak detector
+(equality is the designed expectation).
 
 MEASURED VERDICT (2026-07-17, 100pct cache, seeds 20260716 + 42, identical
 gates -> seed-stable): `default_flip_supported = False`. Fit axis (LABELLED
-FIT) improves 0.114 -> 0.081; P13 EMD improves in 5/6 RS7 classes and P38.2
-in 6/9 regions (03ZGB 0.229 -> 0.225), BUT (i') fails (AO srmse 0.1300 ->
-0.1316, a slight worsening beyond fold noise ~0.003) and (ii) flags class 72
-(0.1724 -> 0.1760 > noise). Per the gate alone the default would have stayed
-OFF; ADR-0068 (2026-07-17) records the HUMAN OVERRIDE to default ON: the AO
+FIT) improves 0.114 -> 0.081; P13 EMD improves in 5/6 RS7 classes, BUT (i')
+fails (AO srmse 0.1300 -> 0.1316, a slight worsening beyond fold noise ~0.003)
+and (ii) flags class 72 (0.1724 -> 0.1760 > noise). Per the gate alone the
+default would have stayed OFF; ADR-0068 (2026-07-17) records the HUMAN OVERRIDE to default ON: the AO
 axis is neutral-within-noise (not a worsening), and the class-72 shift was
 diagnosed (`scripts/diagnose_anchor_p13.py`) as a small systematic shortening
-toward the LOCALLY OBSERVED 2019 QZM destination structure. Checked against
-BOTH reference flavours: vs the NATIONAL MiD RS7-72 class (whose mid-band gap,
-model 0.109 vs target 0.191 at 30-50km, pre-exists the anchor and is 10x the
-shift) AND vs the REGIONAL per-Kreis P38.2 tables, where the three cities
-also worsen slightly against their own references (03101 +0.0019, 03102
-+0.0045, 03103 +0.0029 -- within the thin-n directional range) while ALL
-FIVE Landkreise improve (03153 -0.0263, 03157 -0.0131, 03154 -0.0061, 03151
--0.0044, 03158 -0.0014) and the 03ZGB aggregate improves. The accepted trade:
-a small, consistent city-side distance cost for larger Landkreis-side gains
-and a net regional improvement. KNOWN LIMITATION of the distance axes as
+toward the LOCALLY OBSERVED 2019 QZM destination structure; the mid-band gap of
+the NATIONAL MiD RS7-72 class (model 0.109 vs target 0.191 at 30-50km)
+pre-exists the anchor and is 10x the shift. The per-Kreis comparison of that day
+used a table that does not describe commuting and is withdrawn (note of
+2026-12-23 in ADR-0068); `p13_per_kreis_vs_mid.csv` of the CLI replaces it for
+later runs. KNOWN LIMITATION of the distance axes as
 absolute measures: the holdout OD is INTERNAL (ZGB-to-ZGB, before
 `_append_outbound_flows`) while the MiD references cover ALL commutes of
 residents incl. out-of-region destinations (~13% cross-cordon), which land
@@ -139,7 +133,7 @@ mostly in the 30km+ bands -- absolute EMD levels vs MiD are therefore partly
 a study-area-truncation artifact; both variants share the truncation, so
 only the A/B deltas are interpreted. Artefacts:
 `~/wt/verbindungen-anchor/holdout_out_seed*/`
-on the run server (verdict.md, coverage, censored-bound, intra-Kreis, P38
+on the run server (verdict.md, coverage, censored-bound, intra-Kreis, per-Kreis
 tables). Design notes: local, gitignored (not in the repo); issue #193. Entry points:
 `braunschweig/gravity/verbindungen_anchor.py` (anchor + diagnostics),
 `braunschweig/calibration/anchor_holdout.py` + `scripts/run_anchor_holdout.py`
