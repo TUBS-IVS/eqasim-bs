@@ -15,7 +15,7 @@ import pytest
 from shapely.geometry import Point, Polygon, box
 
 from braunschweig.data.cordon.incommuter_home_choice import (
-    OriginWeights, draw_gates, draw_homes, load_weights)
+    OriginWeights, draw_gates, draw_homes, draw_homes_by_distance, load_weights)
 
 RING_M = 45000.0
 REGION = box(0, 0, 1000, 1000)
@@ -68,6 +68,21 @@ def test_kreis_outside_the_table_uses_population_times_rule():
     assert in_ring.all()
     assert abs(np.mean(x == 10000) - w10 / (w10 + w40)) < 0.02
     assert counts == {"official": 0, "fitted": 0, "rule_only": n, "far": 0}
+
+
+def test_the_worker_homes_are_those_before_the_shared_draw():
+    """The expected homes and the generator state after them are those of commit 29094a140, before draw_homes shared its
+    distance draw with the students (#875): two home Kreise, two workplaces, table rows for one pair only."""
+    gemeinden = _gemeinden([_gem("03155", "03155001", 9000, -20000), _gem("03155", "03155002", 3000, 5000),
+                            _gem("03155", "03155003", 12000, 30000), _gem("03241", "03241001", 4000, -35000),
+                            _gem("03241", "03241002", 8000, -10000)])
+    weights = _weights([("03103000", "03241001", 0.6, "official"), ("03103000", "03241002", 0.4, "official")])
+    rng = np.random.default_rng(7)
+    x, _, _, counts = draw_homes(["03155", "03241"] * 8, ["03101000"] * 8 + ["03103000"] * 8,
+                                 np.array([500.0, 20000.0] * 8), np.full(16, 500.0), gemeinden, REGION, RING_M, weights, rng)
+    assert (x / 1000).tolist() == [5, -10, 5, -10, -20, -10, 5, -10, 5, -10, 5, -10, 5, -10, 5, -35]
+    assert counts == {"official": 4, "fitted": 0, "rule_only": 12, "far": 0}
+    assert rng.random() == 0.9955002834343927
 
 
 def test_far_kreis_stays_far_and_other_persons_are_unaffected():
@@ -225,3 +240,64 @@ def test_the_limit_spares_small_samples_and_home_kreise_the_table_cannot_cover(c
     assert len(_warnings(caplog)) == 1                          # spared from the error, still reported
     with pytest.raises(RuntimeError, match="200/300"):
         _draw_with_rule_only(100, 200, **{**spared, "kreise_without_rows": {"03103"}})
+
+
+# -- the distance draw shared with the student stage ---------------------------------------------------------------------
+
+
+def _by_distance(ars, dest_x, dest_y, gemeinden, distance_weight, seed=0):
+    return draw_homes_by_distance(ars, np.asarray(dest_x, float), np.asarray(dest_y, float), gemeinden, REGION, RING_M,
+                                  distance_weight, np.random.default_rng(seed))
+
+
+def test_homes_by_distance_follow_population_times_the_given_weight():
+    # Equal population, weights 3 : 1 by distance (10 km and 40 km from the site point): 75 % in the near Gemeinde.
+    gemeinden = _gemeinden([_gem("03155", "03155001", 5000, 10000), _gem("03155", "03155002", 5000, 40000)])
+    n = 20000
+    x, _, km, in_ring, counts = _by_distance(["03155"] * n, [0.0] * n, [500.0] * n, gemeinden,
+                                             lambda d: np.where(d < 20.0, 3.0, 1.0))
+    assert in_ring.all()
+    assert abs(np.mean(x == 10000) - 0.75) < 0.02
+    assert counts["distance_rule"] == n and counts["population_only"] == 0 and counts["far"] == 0
+    assert counts["weight_share_outside_ring"] == 0.0
+
+
+def test_the_drawn_km_is_the_distance_of_the_drawn_home():
+    gemeinden = _gemeinden([_gem("03155", "03155001", 1000, 10000), _gem("03155", "03155002", 1000, 40000),
+                            _gem("15999", "15999001", 1000, 1.0e6)])
+    n = 300
+    dest_x = np.linspace(-5000.0, 5000.0, n)
+    dest_y = np.linspace(0.0, 2000.0, n)
+    ars = ["03155"] * (n - 10) + ["15999"] * 10
+    x, y, km, in_ring, counts = _by_distance(ars, dest_x, dest_y, gemeinden, lambda d: np.ones_like(d))
+    ring = in_ring
+    assert ring.sum() == n - 10 and counts["far"] == 10
+    np.testing.assert_allclose(km[ring], np.hypot(x[ring] - dest_x[ring], y[ring] - dest_y[ring]) / 1000.0)
+    assert np.isnan(km[~ring]).all() and np.isnan(x[~ring]).all() and np.isnan(y[~ring]).all()
+
+
+def test_a_gemeinde_outside_the_ring_is_never_drawn_and_its_weight_is_reported():
+    gemeinden = _gemeinden([_gem("03155", "03155001", 1000, 10000), _gem("03155", "03155002", 1000, 1.0e6)])
+    n = 500
+    x, _, _, in_ring, counts = _by_distance(["03155"] * n, [0.0] * n, [500.0] * n, gemeinden, lambda d: np.ones_like(d))
+    assert in_ring.all() and (x == 10000).all()
+    assert counts["weight_share_outside_ring"] == pytest.approx(0.5)
+
+
+def test_only_zero_weights_fall_back_to_population_and_are_counted(caplog):
+    gemeinden = _gemeinden([_gem("03155", "03155001", 1000, 10000), _gem("03155", "03155002", 3000, 20000)])
+    n = 20000
+    with caplog.at_level("INFO"):
+        x, _, _, in_ring, counts = _by_distance(["03155"] * n, [0.0] * n, [500.0] * n, gemeinden,
+                                                lambda d: np.zeros_like(d))
+    assert in_ring.all()
+    assert counts["population_only"] == n and counts["distance_rule"] == 0
+    assert abs(np.mean(x == 10000) - 0.25) < 0.02
+    assert any(r.levelname == "WARNING" and "[incommuter_homes]" in r.getMessage() for r in caplog.records)
+
+
+def test_homes_by_distance_on_no_persons():
+    gemeinden = _gemeinden([_gem("03155", "03155001", 1000, 10000)])
+    x, y, km, in_ring, counts = _by_distance([], [], [], gemeinden, lambda d: np.ones_like(d))
+    assert len(x) == len(y) == len(km) == len(in_ring) == 0
+    assert counts == {"distance_rule": 0, "population_only": 0, "far": 0, "weight_share_outside_ring": None}
