@@ -74,7 +74,8 @@ notes: 'Writes six files (seven with the reporting-day state model on, see the c
   scope of its own so those workers are never folded into internal, which would assert something
   unknown about them; all = the exact union of the other three),
   ext_destination_distances.csv (home_ars5, dest_ars5, n_model, model_km_median, model_km_p10,
-  model_km_p90, centroid_km, class_model_median, class_centroid, same_class, ba_flow),
+  model_km_p90, centroid_km, class_model_median, class_centroid, same_class, ba_flow,
+  ba_flow_is_estimate),
   assigned_class_by_person.csv (person_id, assigned_distance_class, distance_km,
   destination_is_external, home_ars5, destination_ars5 -- controller ruling R1: Task 6 joins it
   with the donor MiD commute distance on the run server, where the raw microdata lives),
@@ -109,8 +110,8 @@ notes: 'Writes six files (seven with the reporting-day state model on, see the c
   cannot be matched to a home Kreis -- a fail-early choice over a per-Kreis comparison that
   would be meaningless for that share of the cohort; a missing committed SrV table likewise
   raises (load_srv_work_participation), and a Kreis pair without a VG250 centroid or without a
-  BA flow keeps NaN rather than an approximated value (the BA export suppresses small cells, so
-  an absent flow is unknown, not zero). The measurement states a difference against a reference;
+  BA flow keeps NaN rather than an approximated value (meaning of a missing flow and of
+  ba_flow_is_estimate: docstring of ext_destination_distances). The measurement states a difference against a reference;
   it is not a validation against observed behaviour and decides nothing (no pre-registered rule
   is attached in Phase A). PHASE B (ADR-0104, issue #244): the trips read are the REPORTING-DAY
   view (synthesis.population.trips.final) -- "employed persons with a work trip today" is a

@@ -232,7 +232,12 @@ validation:
     own comment -- `taz_work_location_choice: false`, intended to fix intra-city commute distances
     at sub-commune resolution, kept OFF because the required RVB VISUM Verkehrszellen data is
     local-only and absent. Even on the median (9.11 km model vs an implied ~25-28 km from the MiD
-    bands) the gap survives the tail argument.'
+    bands) the gap survives the tail argument. CORRECTION 2026-12-23: the reference named here is not a
+    commute distance but the daily distance of regular business trips (ADR-0104, "Resolution
+    2026-12-23"; file renamed). The reading that the model commutes substantially shorter is withdrawn.
+    Against mid2023_P13.csv (Gesamt row, renormalised over its distance bands: <5 20.4 | 5-10 17.2 |
+    10-20 21.5 | 20-30 17.2 | 30-50 17.2 | 50-100 4.3 | 100+ 2.2) the same euclidean bands show more
+    short commutes and about twice the share from 100 km on (4.55).'
 - metric: 'desired (MiD) vs realised distances per trip purpose -- the #257 question, answered at
     100% scale; measured by pooling the cached distance_distributions stage (MiD sample + weights)
     against euclidean consecutive-activity distances in activities.gpkg (UTM32N) -- outside the
@@ -256,7 +261,9 @@ validation:
     disagree with each other because they measure different things (MiD Wege work-leg pooling: mean
     11.80 km; mid2023_P38_2''s reported home-work commute question: mean 66.1 km); the model sits
     between them (work legs 19.32 km mean; commute relations 25.13 km mean) and the two references
-    are not comparable to each other, so neither is picked as "the" target.'
+    are not comparable to each other, so neither is picked as "the" target. CORRECTION 2026-12-23: the
+    mean of 66.1 km belongs to regular business trips, not to a commute question (see the correction
+    above); the regional mean commute distance is 20.7 km (mid2023_P13.csv).'
 - metric: 'the participation/mobility deficit: donor-vs-instrument decomposition (deep-dive answer
     to "should we add a control?"); measured on the raw MiD donor file
     eqasim-data/.../popsim/mid2023_raw/MiD2023_Personen.csv (420,979 rows, comma-separated, dot

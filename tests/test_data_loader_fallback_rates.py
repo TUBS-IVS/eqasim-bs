@@ -38,8 +38,14 @@ def test_pendler_primary_path_reports_zero_suppressed_and_dedup(tmp_path, capsys
     ])
 
     class Ctx:
+        def path(self):
+            return str(tmp_path)
+
         def config(self, key, default=None):
             return {
+                # Named flows only: sharing out the pooled ones needs every German Kreis
+                # (tests/test_pendler_pooled_flows.py).
+                "braunschweig.pendler_share_out_pooled_flows": False,
                 "data_path": str(tmp_path),
                 "braunschweig.pendler_ein_path": "ein.csv",
                 "braunschweig.pendler_aus_path": "aus.csv",
@@ -105,8 +111,12 @@ def _run_pendler(tmp_path, ein_rows, aus_rows):
     _write_pendler(tmp_path / "aus.csv", aus_rows)
 
     class Ctx:
+        def path(self):
+            return str(tmp_path)
+
         def config(self, key):
             return {
+                "braunschweig.pendler_share_out_pooled_flows": False,
                 "data_path": str(tmp_path),
                 "braunschweig.pendler_ein_path": "ein.csv",
                 "braunschweig.pendler_aus_path": "aus.csv",
