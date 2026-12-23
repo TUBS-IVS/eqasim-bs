@@ -41,9 +41,13 @@ where the first two numeric tokens are base counts (dropped) and the
 trailing ``n_value_cols`` tokens are the percentage (or decimal mean)
 columns.  Suppressed cells (``/``, ``*``, ``-``) become 0.
 
-All three CSVs are sanity/documentation artefacts committed alongside the
-code so another researcher can verify the extraction without the PDF.
-They are NOT consumed by the mode-reference builder (which relies on
+The three output files are ignored by Git. The committed tables are
+mid2023_P38_2_regular_business_trip_distance_by_kreis.csv,
+mid2023_P38_4_regular_business_trip_mode_by_kreis.csv and
+mid2023_W12_triplength_by_purpose.csv under eqasim-data/data/braunschweig/mid/:
+compare the output with them, or copy it over them. A clean ``git status``
+after a run says nothing about the committed tables.
+The outputs are NOT consumed by the mode-reference builder (which relies on
 national MiD data from mikrozensus files).
 """
 

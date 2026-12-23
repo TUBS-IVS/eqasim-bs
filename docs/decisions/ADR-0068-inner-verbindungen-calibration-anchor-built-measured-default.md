@@ -9,10 +9,12 @@
      region's own survey (.1724 -> .1760), and the regression cannot be played down as a move from a national average toward
      local structure.
 
-  What stands: the verdict of the pre-registered gate (`default_flip_supported = False`), which used neither argument, the P13 figures
-  (five of six classes improve) and the neutral AO axis. Whether these grounds carry the default ON is open to the maintainer. The
-  P38.2 figures could not be recomputed against P13 per Kreis: the July output is no longer at the path named below.
-  `scripts/run_anchor_holdout.py` writes that comparison from the next run on (`p13_per_kreis_vs_mid.csv`).
+  What stands: the verdict of the pre-registered gate (`default_flip_supported = False`), which used neither argument; the P13 figures
+  (five of six classes improve); the neutral AO axis; the size of the class-72 regression (+0.0036) and its direction toward the
+  observed 2019 QZM structure, where only the "national" starting point is withdrawn; and the judgement that the gate was too
+  strict. Whether these grounds carry the default ON is open to the maintainer. The P38.2 figures could not be recomputed
+  against P13 per Kreis: the July output is no longer at the path named below. `scripts/run_anchor_holdout.py` writes that
+  comparison from the next run on (`p13_per_kreis_vs_mid.csv`).
 - **Context:** #193 built a flag-gated inner calibration level that transfers the VerBindungen 2019
   within-Kreis-pair ROW-CONDITIONAL destination shares into the calibrated work OD (comparison-zone
   level, 41 zones; Kreis-pair block totals conserved to 1e-9, asserted; censoring rule A; every
