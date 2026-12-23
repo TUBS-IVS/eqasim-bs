@@ -4,10 +4,10 @@ repository:
   commit: 61e287f067e323c0703de6d2f815816fe9b53899
   branch: analysis/building-table-replay
   notes: >-
-    Two measurements in one record. The replays of the first (variants today,
-    new, new_keep_height, new_gaps_only) ran on commit
-    55ad7eeb2dd9b4f53ca2742803f8a82b6208ff0f, the replays of the second
-    (today_sq, new_sq, new_gaps_only_sq, dwellings_sq) on the commit above. The
+    Two measurements in one record. The replays of new, new_keep_height and
+    new_gaps_only ran on commit 55ad7eeb2dd9b4f53ca2742803f8a82b6208ff0f, the
+    replays of today, today_sq, new_sq, new_gaps_only_sq and dwellings_sq on the
+    commit above. The
     commit, script hash and runtime of every replay are in
     docs/runs/artifacts/home-building-table-2026-12-22/replay_inputs.json. That
     file also holds the checksums of all inputs and the settings. The new 100 m
@@ -48,7 +48,7 @@ status:
     Runtime and memory per replay are in replay_inputs.json. The measurements
     use the archived population and the cell file of that run. Since then
     cleancensus corrected the dwellings by building type, owners and renters,
-    and the vacancy. PopulationSim is not read by the building table.
+    and the vacancy. PopulationSim itself does not read the building table.
 environment: Locked eqasim environment, versions in replay_inputs.json
 source: >-
   docs/runs/artifacts/home-building-table-2026-12-22 (recommendation.md,
@@ -114,10 +114,10 @@ validation:
     municipality.
   result: >-
     No variant is recommended, the production file stays. All four variants fail
-    the height point. dwellings_sq comes closest: matching households 93.13 %
-    against 88.22 % for today_sq, distance to the municipal table after the
-    placement 950 buildings for multi-family and 2382 for other types against
-    1941 and 3638, height separation 0.8587 against 0.8604 for today_sq.
+    the height point. dwellings_sq comes closest. Against today it has 93.13 %
+    matching households (today 88.24 %), a distance to the municipal table after
+    the placement of 950 buildings for multi-family and 2382 for other types
+    (today 1938 and 3641), and a height separation of 0.8587 (today 0.8608).
     Rounding by square keeps the buildings of the file, which the rounding of
     single cells did not, but the added multi-family buildings are smaller than
     the present ones.
@@ -138,8 +138,8 @@ notes: >-
   height takes part in the typing of every variant, so the height point is not
   independent of it. (4) In cells with complete published types the
   harmonization changes published values. (5) The count of matching houses
-  holds for the archived population. New PopulationSim runs may differ, the
-  building table itself does not read PopulationSim. (6) Check 11 of the new
+  holds for the archived population. New PopulationSim runs may differ, but
+  PopulationSim itself does not read the building table. (6) Check 11 of the new
   files covers only cells with complete published types, see the validation
   entry. (7) The replays use one seed of the rounding, only the height and
   distance yardsticks of the second rule use ten. Rule for the next
