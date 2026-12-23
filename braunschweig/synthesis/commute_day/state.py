@@ -64,6 +64,14 @@ WORK_FOLLOWING_PURPOSE = "work"
 #: class of ``gt200`` therefore reads the ``100_200`` row instead (ADR-0104 "Decision").
 _GT200_TABLE_LABEL = "100_200"
 
+#: ``reason`` values of the far no-travel rule (see :func:`draw_states`). The draw writes the first two; the
+#: state stage writes the other two, for a guardian the day-absence stage released from the far absences and
+#: for a home day the donor pool cannot serve.
+REASON_FAR_ABSENT = "far_absent"
+REASON_FAR_HOME = "far_home"
+REASON_FAR_HOME_CHILD = "far_home_child"
+REASON_FAR_ABSENT_NO_DONOR = "far_absent_no_donor"
+
 
 def _require_columns(frame: pd.DataFrame, columns, what: str) -> None:
     missing = [column for column in columns if column not in frame.columns]
@@ -302,7 +310,8 @@ def is_far_commute(distance_km, far_threshold_km: float) -> np.ndarray:
 
 
 def draw_states(workers: pd.DataFrame, table: pd.DataFrame, rng: np.random.RandomState, *,
-                far_threshold_km: float, absent_share_far: float, escort_persons) -> tuple:
+                far_threshold_km: float, absent_share_far: float, escort_persons,
+                far_no_travel_absent_share: float | None = None) -> tuple:
     """Seeded reporting-day state draw over a population of workers.
 
     ``workers`` -- one row per worker: ``person_id``, ``distance_km`` (assigned, km),
@@ -328,6 +337,14 @@ def draw_states(workers: pd.DataFrame, table: pd.DataFrame, rng: np.random.Rando
        ``"home_escort_protected"`` (never absent, by construction). Every other not-kept person
        gets ``"home"``, reason ``"home_redraw"``.
 
+    ``far_no_travel_absent_share`` (share, 0 to 1; ``None`` = the rule above for everyone) switches on the far
+    no-travel rule: nobody beyond the threshold (:func:`is_far_commute`) travels to work that day, whatever the
+    donor's distance. A far person without escort duty is ``absent`` (reason ``"far_absent"``) if ``u2`` lies
+    below the share; every other far person is ``home`` (``"far_home"``). ``absent_share_far`` is then unused.
+    ``u`` and ``u2`` are drawn as before, so everybody within the threshold keeps their row. Far rows carry
+    ``p_keep = 0.0`` and ``redraw_eligible = True`` (their day is always re-drawn). The far states depend on the
+    distance only through the side of the threshold, which the shift workplace exchange preserves.
+
     Returns ``(frame, diagnostics)``. ``frame`` columns: ``person_id``, ``commute_day_state``,
     ``p_keep``, ``redraw_eligible`` (bool -- True whenever ``CLASS_RANK[assigned] >
     CLASS_RANK[donor]``, i.e. the person WAS RE-DRAWN AT ALL, regardless of whether the draw
@@ -335,13 +352,18 @@ def draw_states(workers: pd.DataFrame, table: pd.DataFrame, rng: np.random.Rando
     ``commute_day_state == "at_workplace"``), ``reason``. ``diagnostics``: ``n_workers``,
     ``n_redraw_eligible``, ``n_donor_class_missing``, ``n_at_workplace``, ``n_home``,
     ``n_absent``, ``n_escort_protected`` (far, escort-protected, not-kept persons -- i.e. where
-    escort protection changed the outcome from what would otherwise have been ``absent``), and
+    escort protection changed the outcome from what would otherwise have been ``absent``; with the
+    far no-travel rule every far person with escort duty), with that rule only ``far_no_travel``
+    (``persons``, ``absent``, ``home``, ``escort_protected`` of the far persons), and
     ``by_assigned_class`` (dict, assigned class -> ``{"at_workplace": n, "home": n, "absent":
     n}``; an assigned class of ``None``/``NaN`` is keyed as the literal string ``"unknown"`` so
     the diagnostics can always be serialised to JSON without a null key).
     """
     _require_columns(workers, ("person_id", "distance_km", "assigned_distance_class",
                               "donor_distance_class"), "workers frame")
+    if far_no_travel_absent_share is not None and not 0.0 <= far_no_travel_absent_share <= 1.0:
+        raise ValueError(f"{_LOG_TAG} far_no_travel_absent_share must be a share in [0, 1], "
+                         f"got {far_no_travel_absent_share!r}")
     workers = workers.sort_values("person_id").reset_index(drop=True)
     n = len(workers)
 
@@ -368,6 +390,11 @@ def draw_states(workers: pd.DataFrame, table: pd.DataFrame, rng: np.random.Rando
 
     is_escort = workers["person_id"].isin(escort_persons).to_numpy()
     is_far = is_far_commute(workers["distance_km"], far_threshold_km)
+    if far_no_travel_absent_share is not None:
+        # Nobody far is kept at the workplace; the far branch below then splits them by u2 alone.
+        eligible = eligible | is_far
+        p_keep = p_keep.where(~is_far, 0.0)
+        absent_share_far = far_no_travel_absent_share
 
     kept = eligible & (u < p_keep.to_numpy())
     not_kept_eligible = eligible & ~kept
@@ -387,6 +414,8 @@ def draw_states(workers: pd.DataFrame, table: pd.DataFrame, rng: np.random.Rando
     reason_values[escort_protected_condition] = "home_escort_protected"
     state_values[home_redraw_condition] = "home"
     reason_values[home_redraw_condition] = "home_redraw"
+    if far_no_travel_absent_share is not None:
+        reason_values[is_far] = np.where(state_values[is_far] == "absent", REASON_FAR_ABSENT, REASON_FAR_HOME)
 
     result = pd.DataFrame({
         "person_id": workers["person_id"].to_numpy(),
@@ -417,6 +446,11 @@ def draw_states(workers: pd.DataFrame, table: pd.DataFrame, rng: np.random.Rando
         "n_escort_protected": int(escort_protected_condition.sum()),
         "by_assigned_class": by_assigned_class,
     }
+    if far_no_travel_absent_share is not None:
+        n_far = int(is_far.sum())
+        n_far_absent = int((state_values[is_far] == "absent").sum())
+        diagnostics["far_no_travel"] = {"persons": n_far, "absent": n_far_absent, "home": n_far - n_far_absent,
+                                        "escort_protected": int((is_far & is_escort).sum())}
 
     logger.info(
         "%s state draw: %d workers, %d eligible for re-draw (%.1f%%), %d donor class missing "
