@@ -159,7 +159,8 @@ def _check_plain(doc: Mapping[str, Any], source_file: str) -> None:
             raise SchemaError(
                 f"{source_file}: {key} must be a non-empty string, and plain_title and "
                 "plain_text must be given together")
-    title, text = doc["plain_title"], doc["plain_text"]
+    # A ">" block scalar ends with a newline: judge the value without outer whitespace.
+    title, text = doc["plain_title"].strip(), doc["plain_text"].strip()
     if len(title) > PLAIN_TITLE_MAX_CHARS or title.endswith("."):
         raise SchemaError(
             f"{source_file}: plain_title must have at most {PLAIN_TITLE_MAX_CHARS} "

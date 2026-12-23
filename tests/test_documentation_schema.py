@@ -320,7 +320,15 @@ def test_plain_fields_come_together(parse, record, file):
         parse(record(plain_text=PLAIN["plain_text"]), file)
 
 
+@pytest.mark.parametrize("parse, record, file", KINDS)
+def test_plain_fields_accept_their_limits_and_a_block_scalar(parse, record, file):
+    # exactly 60 and 240 characters; a ">" block ends its text with a newline
+    limits = {"plain_title": "x" * 60, "plain_text": "x" * 239 + ".\n"}
+    assert parse(record(**limits), file)["plain_text"] == limits["plain_text"]
+
+
 @pytest.mark.parametrize("field, value", [("plain_title", "x" * 61), ("plain_title", "Holder."),
+                                          ("plain_title", "Holder. "), ("plain_text", "No period\n"),
                                           ("plain_title", 7), ("plain_text", "No period"),
                                           ("plain_text", "x" * 240 + "."), ("plain_text", 7)])
 def test_plain_fields_keep_their_form(field, value):
