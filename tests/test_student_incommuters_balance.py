@@ -2,12 +2,13 @@
 
 What the ON path of ``braunschweig.synthesis.student_incommuters`` can get wrong: the balance (every site, every
 origin Kreis and the total within one person of f_eff x sampling rate x T, no site without its outside rows), the
-commute length T implies (a far origin must not be shortened to its gate point; the fallback counted), the effective
-day factor per day-absence mode, the stage wiring (inputs per switch state, the refusal, the residents' placement left
+commute length T implies (a far origin must not be shortened to its gate point; the fallback counted), the home drawn
+by its distance to the site and the length taken from it, the effective day factor per day-absence mode, the stage wiring (inputs per switch state, the refusal, the residents' placement left
 unread) and the byte-identical OFF path against the output of the code before the switch.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -127,21 +128,24 @@ class _ConfigureContext:
     def __init__(self, overrides=None):
         self.overrides = overrides or {}
         self.stages = []
+        self.keys = []
 
     def config(self, key, default=None, **kwargs):
+        self.keys.append(key)
         return self.overrides.get(key, {"cordon_enabled": True}.get(key, default))
 
     def stage(self, name, **kwargs):
         self.stages.append(name)
 
 
-def test_configure_declares_the_residents_placement_only_off_and_refuses_cells_off():
+def test_configure_declares_the_inputs_of_each_path_and_refuses_cells_off():
     on, off = _ConfigureContext(), _ConfigureContext({flows_inputs.KEY_FLOWS_ENABLED: False})
     si.configure(on)
     si.configure(off)
     placement = "synthesis.population.spatial.primary.locations"
     assert placement not in on.stages and placement in off.stages
     assert set(off.stages) - {placement} == set(on.stages)
+    assert si.KEY_HOME_BY_SITE_DISTANCE in on.keys and si.KEY_HOME_BY_SITE_DISTANCE not in off.keys
     with pytest.raises(ValueError, match=si.KEY_DAY_ABSENCE_STUDENT_CELLS):
         si.configure(_ConfigureContext({si.KEY_DAY_ABSENCE_STUDENT_CELLS: False}))
 
@@ -171,7 +175,7 @@ def _flows_ctx(monkeypatch, tmp_path, outside_heads=(("03402", 70.0, 1000.0),), 
     """The mocked stage of ``tests/test_student_incommuters_stage.py`` with the flows on: the committed level, SrV and
     student mode tables, a toy T with the outside origins ``outside_heads`` (Kreis, distance in km, heads; by default
     only the mocked commune 70 km away, Kreis 03402), and the facilities of the ON path (two buildings of the TU). The
-    residents' placement is removed: reading it fails."""
+    residents' placement is removed: reading it fails. The stage directory (``context.path()``) is ``tmp_path/stage``."""
     for relative in (si.DEFAULT_LEVEL_TABLE_PATH,
                      os.path.join("braunschweig", "srv", flows_inputs.PARAMETERS_TABLE),
                      os.path.join("braunschweig", "srv", flows_inputs.PARAMETERS_BY_AREA_TABLE),
@@ -205,7 +209,10 @@ def _flows_ctx(monkeypatch, tmp_path, outside_heads=(("03402", 70.0, 1000.0),), 
                      flows_inputs.KEY_HOME_AREA_KREISE: flows_inputs.default_home_area_kreise(),
                      si.KEY_DAY_ABSENCE_ENABLED: True, si.KEY_DAY_ABSENCE_STUDENT_CELLS: True,
                      si.KEY_MODE_BAND_MIN_PERSONS: si.DEFAULT_MODE_BAND_MIN_PERSONS,
-                     si.KEY_COMMUTE_FALLBACK_WARN_SHARE: si.DEFAULT_COMMUTE_FALLBACK_WARN_SHARE})
+                     si.KEY_COMMUTE_FALLBACK_WARN_SHARE: si.DEFAULT_COMMUTE_FALLBACK_WARN_SHARE,
+                     si.KEY_HOME_BY_SITE_DISTANCE: si.DEFAULT_HOME_BY_SITE_DISTANCE})
+    os.makedirs(tmp_path / "stage", exist_ok=True)
+    ctx.path = lambda: str(tmp_path / "stage")
     return ctx
 
 
@@ -343,12 +350,66 @@ def _assert_golden_frames(frames, directory):
 def test_flows_output_is_frame_equal_to_the_output_before_the_home_and_departure_rules(monkeypatch, tmp_path):
     """The flows on, homes by population alone, a separately drawn commute length and the flat departure speed (issue
     #875): the frames commit 29094a140 wrote on :func:`_ring_flows_ctx`, stored in ``tests/fixtures``."""
-    frames = si.execute(_ring_flows_ctx(monkeypatch, tmp_path))
+    ctx = _ring_flows_ctx(monkeypatch, tmp_path)
+    ctx._cfg[si.KEY_HOME_BY_SITE_DISTANCE] = False
+    frames = si.execute(ctx)
     persons = frames["persons"]
     # The fixture separates what the rules change: both home branches, all three donors, car and pt.
     assert set(persons["home_branch"]) == {si.HOME_BRANCH_IN_RING, si.HOME_BRANCH_GATE}
     assert set(persons["hts_id"]) == {10, 11, 12} and set(persons["car_availability"]) == {"all", "none"}
     _assert_golden_frames(frames, FLOWS_GOLDEN)
+    assert os.listdir(ctx.path()) == []   # no rule on, no report file
+
+
+def _home_points(frames):
+    locations = frames["locations"]
+    home = locations[locations["activity_index"] == 0].set_index("person_id").geometry
+    return home.loc[frames["persons"]["person_id"]]
+
+
+def test_the_home_follows_the_site_and_gives_the_commute_length(monkeypatch, tmp_path):
+    """The homes of the ring follow population x T's weight curve, and each length is the one of the agent's own home
+    (not a second draw); the student of the far Kreis keeps the gate and the separate length; nobody moves between
+    Kreise or sites; the report on disk accounts for everybody."""
+    ctx = _ring_flows_ctx(monkeypatch, tmp_path)
+    ctx._cfg["sampling_rate"] = 1.0
+    ctx._cfg[si.KEY_HOME_BY_SITE_DISTANCE] = False
+    without = si.execute(ctx)["persons"]
+    ctx._cfg[si.KEY_HOME_BY_SITE_DISTANCE] = True
+    frames = si.execute(ctx)
+    persons, home = frames["persons"], _home_points(frames)
+    pair = ["orig_ars5", "destination_id"]
+    pd.testing.assert_series_equal(persons.groupby(pair).size(), without.groupby(pair).size())
+
+    in_ring = (persons["orig_ars5"] == "03402").to_numpy()
+    assert in_ring.any() and (~in_ring).any()
+    assert (persons["home_branch"] == np.where(in_ring, si.HOME_BRANCH_IN_RING, si.HOME_BRANCH_GATE)).all()
+    site_km = np.hypot(home.x.to_numpy() - _SITE_POINT[0], home.y.to_numpy() - _SITE_POINT[1]) / 1000.0
+    length_km = persons["commute_length_km"].to_numpy()
+    np.testing.assert_allclose(length_km[in_ring], ROUTED_DETOUR_FACTOR * site_km[in_ring], rtol=0, atol=1e-9)
+    assert (persons["commute_length_source"][in_ring] == sic.COMMUTE_HOME_COMMUNE).all()
+
+    # The far Kreis: the only gate (0, 0) as home, the length to its only commune (50 km, 50 km).
+    assert set(zip(home.x[~in_ring], home.y[~in_ring])) == {(0.0, 0.0)}
+    assert (persons["commute_length_source"][~in_ring] == sic.COMMUTE_COMMUNE_CURVE).all()
+    far_km = np.hypot(50_000.0 - _SITE_POINT[0], 50_000.0 - _SITE_POINT[1]) / 1000.0
+    np.testing.assert_allclose(length_km[~in_ring], ROUTED_DETOUR_FACTOR * far_km)
+
+    # Population x curve by hand, weights 1/0.3/0.1 at the anchors 17.5, 37.5 and 75 km: 1 at 15 km,
+    # 1 - 0.7 x 12.5/20 at 30 km, 0.3 - 0.2 x 6.5/37.5 at 44 km. Population alone would give 1.2, 24.7 and 74.1 %.
+    weight = np.array([1_000.0 * 1.0, 20_000.0 * 0.5625, 60_000.0 * (0.3 - 0.2 * 6.5 / 37.5)])
+    expected = weight / weight.sum()
+    realised = np.array([np.isclose(site_km[in_ring], km).mean() for km in (15.0, 30.0, 44.0)])
+    assert realised.sum() == pytest.approx(1.0)
+    assert (np.abs(realised - expected) < 3 * np.sqrt(expected * (1 - expected) / in_ring.sum())).all()
+
+    with open(os.path.join(ctx.path(), si.REPORT_FILE), encoding="utf-8") as handle:
+        report = json.load(handle)
+    assert set(report) == {"home_choice"}
+    counts = report["home_choice"]
+    assert (counts["distance_rule"], counts["population_only"], counts["far"]) == (in_ring.sum(), 0, (~in_ring).sum())
+    assert counts["weight_share_outside_ring"] == 0.0
+    assert counts["mean_home_site_km"] == pytest.approx(site_km[in_ring].mean())
 
 
 def test_off_path_output_is_frame_equal_to_the_pre_change_output(monkeypatch):

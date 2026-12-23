@@ -17,8 +17,9 @@ ON path (issue #140, Phase 4, design B6 and section 5a): the in-commuters are th
 outside rows of the origin-destination table T (heads of every origin Kreis outside the
 region at every site), turned into persons of the simulated day by the effective day
 factor and the sampling rate and rounded with the margins kept
-(:func:`balance_incommuter_counts`); each agent's commute length is the one T implies
-(:func:`commute_length_km`), not the one of its home point.
+(:func:`balance_incommuter_counts`). An agent's commute length is the one of its home
+(:data:`COMMUTE_HOME_COMMUNE`) or, where the stage has no such home, the one T implies
+(:func:`commute_length_km`).
 """
 from __future__ import annotations
 
@@ -34,6 +35,9 @@ _log = logging.getLogger(__name__)
 COMMUTE_COMMUNE_CURVE = "commune_curve"
 #: ``commute_length_km`` branch (counted fallback): the ``distance_km`` of the cell of T.
 COMMUTE_OD_CELL = "od_cell"
+#: The length of a home the in-commuter stage drew by its distance to the site (ADR-0287); no branch of
+#: ``commute_length_km``.
+COMMUTE_HOME_COMMUNE = "home_commune"
 _BALANCE_COLUMNS = ["orig_ars5", "destination_id", "n"]
 
 # Local facilities carry ids prefixed "uni_loc_"; surrounding campuses "uni_sur_".

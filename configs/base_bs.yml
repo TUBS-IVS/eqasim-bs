@@ -1557,6 +1557,8 @@ config:
   # ASSUMPTION: the table T names only Kreise with a commune in reach, so almost no in-commuter should
   # fall back to the cell distance of T; above this share a WARNING is logged.
   braunschweig.student_incommuters.commute_length_fallback_warn_share: 0.05
+  # ADR-0287: home of a student from outside by population x distance to the site; false = by population alone.
+  braunschweig.student_incommuters.home_by_site_distance_enabled: true
   # ADR-0212: day-absence cells (students by home area, other adults by age band). false = the age-band
   # rates of ADR-0110 for everyone; the flows refuse this setting while the day absence is on.
   day_absence_student_cells_enabled: true
