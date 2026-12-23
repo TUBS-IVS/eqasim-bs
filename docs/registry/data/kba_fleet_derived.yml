@@ -67,9 +67,9 @@ limitations: |
     factor.
   KBA counts vehicles REGISTERED in a Kreis (company cars at the business seat), the synthesis
   produces HOUSEHOLD cars: spatial patterns are comparable, exact levels are not. For drive type and
-  Euro class the two household tables of the dataset kba_household_fleet_margins (ADR-0287) close this
-  gap with the switch fleet_household_margins_enabled on (production); the registered tables here are
-  their input and the margins of the switch off.
+  Euro class the two household tables of the dataset kba_household_fleet_margins (ADR-0287) estimate
+  the household cars instead and are the margins with fleet_household_margins_enabled on (production);
+  the registered tables here are their input and the margins of the switch off.
 notes: |
   Powertrain and Euro class per Kreis (kba_kreis_fuel.csv 403 Kreise, kba_kreis_euro.csv),
   Euro-6 substage split (kba_fuel_euro6_substage_nds.csv), segment x powertrain, brand x powertrain,
