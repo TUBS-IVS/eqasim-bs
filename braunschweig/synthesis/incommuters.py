@@ -164,8 +164,9 @@ AGENT_COMMUTE_FALLBACK_WARN_PERCENT = 5.0
 #: ASSUMPTION: a raise bound, not a reference value.
 AGENT_COMMUTE_FALLBACK_RAISE_SHARE = 0.5
 
-#: Fewest agents for which the two raise bounds on a fallback share (:data:`AGENT_COMMUTE_FALLBACK_RAISE_SHARE`,
-#: ``donor_draw.KREIS_SCALE_FALLBACK_RAISE_SHARE``) apply. ASSUMPTION: below this a share is not a signal (one or
+#: Fewest agents for which the raise bounds on a fallback share (:data:`AGENT_COMMUTE_FALLBACK_RAISE_SHARE`,
+#: ``donor_draw.KREIS_SCALE_FALLBACK_RAISE_SHARE`` and, for the direct way of the student in-commuters only,
+#: :data:`KEY_GATE_TIME_MAX_FALLBACK_SHARE`, ADR-0289) apply. ASSUMPTION: below this a share is not a signal (one or
 #: two agents of an edge Kreis can legitimately all fall back); the warning stays. Not a reference value.
 FALLBACK_RAISE_MIN_AGENTS = 100
 

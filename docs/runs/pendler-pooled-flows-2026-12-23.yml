@@ -1,0 +1,68 @@
+id: pendler-pooled-flows-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: unknown
+  branch: fix/pendler-pooled-flows
+  notes: Working tree of the branch on top of main 29094a140, before its first commit; the measured code is the one of this pull request.
+configuration:
+  base: offline script, no pipeline run; reads no config file
+  overlays: []
+  notes: >-
+    Command: python scripts/measure_pendler_pooled_flows.py --data-path <eqasim-data/data>
+    --out-dir docs/runs/artifacts/pendler-pooled-flows-2026-12-23 --generated-on 2026-12-23. Arms: before (switch off,
+    threshold 50), reader_only (switch on, threshold 50), after (switch on, threshold 1). Input hashes in the artifact headers.
+sampling:
+  rate: 1.0
+  scope: the eight ZGB Kreise as home and as workplace; commuters of the register, June 2025
+pipeline:
+  targets: []
+  notes: >-
+    The real stage functions of braunschweig.data.census.pendler and braunschweig.data.census.employment and the gravity
+    function _synthesise_intra_kreis, called directly. No population, gravity or MATSim run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Offline measurement of the register frame.
+environment: local
+validation:
+- metric: persons per direction, stated by the BA against passed on by the reader
+  reference: >-
+    BA totals per Kreis in the same two exports (local-only). They come from the same source as the flows, so this is an
+    accounting check and no independent validation.
+  result: >-
+    Out-commuters: stated 222,500; passed on 216,400 before and 222,822 after (+322, 0.14 %). In-commuters from Germany:
+    stated 229,460; passed on 223,870 before and 229,787 after (+327, 0.14 %). Per Kreis the difference after the change is at
+    most 103 persons. Where the lost out-commuters stood: pooled Kreis rows 5,110, regions printed as a total only 1,250,
+    pooled regions 40, pooled states 30. In-commuters: 3,480, 2,250, 200, and 150 in the row that mixes small states and
+    countries, not shared out. The rest is rounding: named and pooled out-commuter rows add up to 222,830. 8 out-commuters
+    and 13 in-commuters found no room below 10 persons per pair. 1,180 in-commuters live abroad and are not read.
+  artifact: docs/runs/artifacts/pendler-pooled-flows-2026-12-23/flows_by_kreis.csv
+- metric: people working in their own Kreis, workers with a destination outside the region, in-commuters from outside
+  reference: none (paired comparison of the arms)
+  result: >-
+    Working in the own Kreis 249,776 before and 243,354 after (-6,422, -2.6 %; largest in Wolfenbuettel -5.5 % and Helmstedt
+    -5.3 %). Working outside the region 61,160 before and 67,582 after. Of these without a destination because of the
+    threshold: 1,600 before, 4,840 with the reader change alone, 0 after. In-commuters from outside 68,630 before and
+    74,547 after (+8.6 %).
+  artifact: docs/runs/artifacts/pendler-pooled-flows-2026-12-23/flows_by_kreis.csv
+- metric: hold-out error of three ways to share out, mean absolute error in persons per pair
+  reference: published flows of 10 to 20, 40 and 90 persons of the same exports, pooled artificially
+  result: >-
+    Homes in the region, flows up to 40 persons (477 pairs): both exports 4.29, equal 6.61, by size of the work district
+    8.25. The order of the first place is the same for all three upper limits and for all of Germany.
+  artifact: docs/runs/artifacts/pendler-pooled-flows-2026-12-23/method_comparison.csv
+  notes: The held-out flows are larger than the pooled ones, whose true values are not published. The ranking is evidence, the error size is not transferable.
+features:
+  note: Evidence of feature pendler_pooled_flows.
+artifacts:
+- docs/runs/artifacts/pendler-pooled-flows-2026-12-23/flows_by_kreis.csv
+- docs/runs/artifacts/pendler-pooled-flows-2026-12-23/method_comparison.csv
+issues: []
+decisions:
+- ADR-0287
+source: session pendler-pooled-flows, 2026-12-23
+notes: >-
+  Switch off: the flow table equals the one of main 29094a140 on the real exports (compared once with
+  pandas.testing.assert_frame_equal). Only the next 100 % population can show: the realised share of commuters leaving the
+  region, commute distances, how many of the added far commuters travel on the simulated day, and the effect on the gates.

@@ -15,7 +15,9 @@ Fallbacks, counted and logged as primary and fallback rates:
 
 - table draw (primary) versus distance rule only (``rule_only``): the workplace Gemeinde or the home Kreis has no rows;
   a high share raises (:data:`KEY_RULE_ONLY_MAX_SHARE`);
-- in-ring home (primary) versus ``far``: the Kreis has no Gemeinde in the ring, the caller must place those persons.
+- in-ring home (primary) versus ``far``: the Kreis has no Gemeinde in the ring, the caller must place those persons;
+- :func:`draw_homes_by_distance` (students, a caller-given weight): distance rule (primary) versus population alone
+  (``population_only``): every candidate of a person had weight 0.
 """
 from __future__ import annotations
 
@@ -160,6 +162,56 @@ def _table_groups(weights: OriginWeights, gem: pd.DataFrame) -> dict[tuple[str, 
     return groups
 
 
+def _draw_by_distance(gem: pd.DataFrame, pos: np.ndarray, x, y, uniform: np.ndarray,
+                      log_weight) -> tuple[np.ndarray, np.ndarray]:
+    """Draw one candidate Gemeinde per person from its log weight, in chunks of at most ``_MAX_MATRIX_CELLS`` cells.
+
+    The one place where homes are drawn by population and a distance rule, for the employees (:func:`draw_homes`) and
+    the students (:func:`draw_homes_by_distance`).
+
+    Args:
+        gem: result of :func:`_prepare_gemeinden`.
+        pos: rows of ``gem`` that are the candidates (at least one).
+        x, y: the point each person's distance is measured to (EPSG:25832, m), one per person.
+        uniform: one uniform draw per person, from the caller's generator.
+        log_weight: ``log_weight(log_population, km)`` -> the full log weight of every person (row) and candidate
+            (column); ``log_population`` has one value per candidate, ``km`` the straight line in km, persons x
+            candidates. The caller owns the whole expression so that its order of floating-point operations, and with
+            it the bits of the draw, stay its own.
+
+    Returns:
+        ``(drawn, population_only)``: the row of ``gem`` drawn per person, and the mask of the persons whose candidates
+        all had weight 0 (``-inf`` log weight) and who were drawn by population alone instead, the only way left.
+    """
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    drawn = np.empty(len(uniform), dtype=int)
+    population_only = np.zeros(len(uniform), dtype=bool)
+    with np.errstate(divide="ignore"):
+        log_population = np.log(gem["ewz"].to_numpy()[pos])
+    step = max(1, _MAX_MATRIX_CELLS // len(pos))
+    for start in range(0, len(uniform), step):
+        chunk = slice(start, start + step)
+        km = _km(gem["x"].to_numpy()[pos][None, :], gem["y"].to_numpy()[pos][None, :], x[chunk][:, None],
+                 y[chunk][:, None])
+        with np.errstate(divide="ignore"):
+            weight = log_weight(log_population, km)
+        no_weight = np.isneginf(weight.max(axis=1))
+        if no_weight.any():
+            weight = np.where(no_weight[:, None], log_population[None, :], weight)
+        drawn[chunk] = pos[_row_draw(weight, uniform[chunk])]
+        population_only[chunk] = no_weight
+    return drawn, population_only
+
+
+def _employee_log_weight(weights: OriginWeights):
+    """The distance rule fitted to the employees as a ``log_weight`` of :func:`_draw_by_distance`."""
+    def log_weight(log_population: np.ndarray, km: np.ndarray) -> np.ndarray:
+        distance = np.maximum(km, weights.floor_km)
+        return log_population[None, :] - weights.exp_slope_per_km * distance - weights.power_exponent * np.log(distance)
+    return log_weight
+
+
 def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, zgb_polygon, source_buffer_m: float,
                weights: OriginWeights, rng: np.random.Generator, *,
                warn_rule_only_share: float = RULE_ONLY_WARN_SHARE, max_rule_only_share: float | None = None,
@@ -242,19 +294,13 @@ def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, 
 
     for kreis, parts in sorted(rule_rows.items()):
         rows = np.concatenate(parts)
-        pos = candidates[kreis]
         uniform = rng.random(len(rows))
-        step = max(1, _MAX_MATRIX_CELLS // len(pos))
-        for start in range(0, len(rows), step):
-            chunk = slice(start, start + step)
-            r = rows[chunk]
-            distance = np.maximum(_km(gem["x"].to_numpy()[pos][None, :], gem["y"].to_numpy()[pos][None, :],
-                                      work_x[r][:, None], work_y[r][:, None]), weights.floor_km)
-            with np.errstate(divide="ignore"):
-                log_weight = (np.log(gem["ewz"].to_numpy()[pos])[None, :] - weights.exp_slope_per_km * distance
-                              - weights.power_exponent * np.log(distance))
-            drawn = pos[_row_draw(log_weight, uniform[chunk])]
-            home_x[r], home_y[r] = gem["x"].to_numpy()[drawn], gem["y"].to_numpy()[drawn]
+        drawn, population_only = _draw_by_distance(gem, candidates[kreis], work_x[rows], work_y[rows], uniform,
+                                                   _employee_log_weight(weights))
+        if population_only.any():
+            raise RuntimeError("[incommuter_homes] the distance rule gave weight 0 to every Gemeinde of a home Kreis; "
+                               "it never does for a populated Gemeinde")
+        home_x[rows], home_y[rows] = gem["x"].to_numpy()[drawn], gem["y"].to_numpy()[drawn]
         is_in_ring[rows] = True
         counts["rule_only"] += len(rows)
 
@@ -265,6 +311,124 @@ def draw_homes(orig_ars, work_ags, work_x, work_y, gemeinden: gpd.GeoDataFrame, 
         is_rule_only[np.concatenate(parts)] = True
     _check_rule_only_share(int((is_rule_only & limited).sum()), int(limited.sum()), max_rule_only_share)
     return home_x, home_y, is_in_ring, counts
+
+
+def draw_homes_by_distance(orig_ars, dest_x, dest_y, gemeinden: gpd.GeoDataFrame, zgb_polygon, source_buffer_m: float,
+                           distance_weight, rng: np.random.Generator):
+    """Draw one in-ring home point per person by population times a weight of the distance to the destination.
+
+    For persons whose destination is known but whose home Gemeinde is not, the students from outside: a Gemeinde of
+    the home Kreis inside the ring (``source_buffer_m`` around ``zgb_polygon``) is drawn with probability proportional
+    to ``ewz * distance_weight(km)``, ``km`` being the straight line from the Gemeinde's representative point to the
+    person's destination. A Kreis without a Gemeinde in the ring gives ``far`` persons (NaN), as in
+    :func:`draw_homes`.
+
+    Fallback, counted and logged as primary and fallback rate: a person for whom every candidate has weight 0 is drawn
+    by population alone (``population_only``). ``weight_share_outside_ring`` reports how much of the weight the ring
+    cuts off; the Gemeinden beyond it are never drawn.
+
+    Args:
+        orig_ars: 5-digit home Kreis per person.
+        dest_x, dest_y: destination coordinates per person (EPSG:25832, m).
+        gemeinden: GeoDataFrame ``[ars5, gem_ags, ewz, geometry]`` of the external Gemeinden (EPSG:25832).
+        zgb_polygon: region polygon, buffered by ``source_buffer_m`` for the ring test.
+        source_buffer_m: ring width in m.
+        distance_weight: ``distance_weight(km)`` -> weights >= 0 of the same shape; called with matrices.
+        rng: seeded generator; one ``rng.random`` call per home Kreis with persons in the ring, in sorted Kreis order.
+
+    Returns:
+        ``(home_x, home_y, km, is_in_ring, counts)``. ``km`` is the straight line from the drawn point to the
+        destination, NaN for persons without a Gemeinde in the ring. ``counts``: ``distance_rule``,
+        ``population_only`` and ``far`` (persons by outcome, summing to the persons) and ``weight_share_outside_ring``,
+        the mean over the persons in the ring with a positive weight of the share of their Kreis's weight that lies on
+        Gemeinden beyond the ring (``None`` without such persons).
+
+    Raises:
+        ValueError: invalid input, or ``distance_weight`` gives a negative or non-finite weight.
+    """
+    n = _check_equal_length(orig_ars=orig_ars, dest_x=dest_x, dest_y=dest_y)
+    dest_x = np.asarray(dest_x, dtype=float)
+    dest_y = np.asarray(dest_y, dtype=float)
+    if not (np.isfinite(dest_x).all() and np.isfinite(dest_y).all()):
+        raise ValueError("destination coordinates must be finite")
+    gem = _prepare_gemeinden(gemeinden, zgb_polygon, source_buffer_m)
+
+    home_x = np.full(n, np.nan)
+    home_y = np.full(n, np.nan)
+    km = np.full(n, np.nan)
+    is_in_ring = np.zeros(n, dtype=bool)
+    counts = {"distance_rule": 0, "population_only": 0, "far": 0, "weight_share_outside_ring": None}
+    if n == 0:
+        return home_x, home_y, km, is_in_ring, counts
+
+    def checked_weight(distance_km: np.ndarray) -> np.ndarray:
+        weight = np.asarray(distance_weight(distance_km), dtype=float)
+        if weight.shape != distance_km.shape or not np.isfinite(weight).all() or (weight < 0).any():
+            raise ValueError("distance_weight must give a finite weight >= 0 for every distance")
+        return weight
+
+    def log_weight(log_population: np.ndarray, distance_km: np.ndarray) -> np.ndarray:
+        return log_population[None, :] + np.log(checked_weight(distance_km))
+
+    kreis_of_person = pd.Series(orig_ars).astype(str).str.zfill(5).to_numpy()
+    in_ring = gem["in_ring"].to_numpy()
+    share_sum, share_n = 0.0, 0
+    for kreis, rows in sorted(pd.Series(np.arange(n)).groupby(kreis_of_person).indices.items()):
+        own = gem["kreis"].to_numpy() == kreis
+        pos = np.flatnonzero(own & in_ring)
+        if len(pos) == 0:
+            counts["far"] += len(rows)
+            continue
+        uniform = rng.random(len(rows))
+        drawn, population_only = _draw_by_distance(gem, pos, dest_x[rows], dest_y[rows], uniform, log_weight)
+        home_x[rows], home_y[rows] = gem["x"].to_numpy()[drawn], gem["y"].to_numpy()[drawn]
+        km[rows] = _km(home_x[rows], home_y[rows], dest_x[rows], dest_y[rows])
+        is_in_ring[rows] = True
+        counts["population_only"] += int(population_only.sum())
+        counts["distance_rule"] += int((~population_only).sum())
+        part_sum, part_n = _weight_share_outside_ring(gem, np.flatnonzero(own), in_ring[own], dest_x[rows],
+                                                      dest_y[rows], checked_weight)
+        share_sum, share_n = share_sum + part_sum, share_n + part_n
+    if share_n:
+        counts["weight_share_outside_ring"] = share_sum / share_n
+    _log_distance_rates(counts, n)
+    return home_x, home_y, km, is_in_ring, counts
+
+
+def _weight_share_outside_ring(gem: pd.DataFrame, pos: np.ndarray, pos_in_ring: np.ndarray, x: np.ndarray,
+                               y: np.ndarray, weight_of_km) -> tuple[float, int]:
+    """Sum and number of the per-person shares of the Kreis's weight (``ewz`` times the distance weight) on the
+    Gemeinden ``pos`` that lie beyond the ring (``pos_in_ring`` False). Persons whose total weight is 0 are left out."""
+    total_sum, total_n = 0.0, 0
+    step = max(1, _MAX_MATRIX_CELLS // len(pos))
+    for start in range(0, len(x), step):
+        chunk = slice(start, start + step)
+        km = _km(gem["x"].to_numpy()[pos][None, :], gem["y"].to_numpy()[pos][None, :], x[chunk][:, None],
+                 y[chunk][:, None])
+        weight = gem["ewz"].to_numpy()[pos][None, :] * weight_of_km(km)
+        total = weight.sum(axis=1)
+        beyond = weight[:, ~pos_in_ring].sum(axis=1)
+        positive = total > 0
+        total_sum += float((beyond[positive] / total[positive]).sum())
+        total_n += int(positive.sum())
+    return total_sum, total_n
+
+
+def _log_distance_rates(counts: dict, n: int) -> None:
+    """Primary (distance rule) versus fallback (population only) among the persons with a Gemeinde in the ring, and the
+    far persons among all, CLAUDE.md "Fallback transparency"."""
+    n_ring = counts["distance_rule"] + counts["population_only"]
+    if n_ring:
+        level = logging.WARNING if counts["population_only"] else logging.INFO
+        _log.log(level, "[incommuter_homes] home with a Gemeinde in the ring: distance rule primary %d/%d (%.1f%%), "
+                 "population only (fallback, every candidate had weight 0) %d/%d (%.1f%%)", counts["distance_rule"],
+                 n_ring, 100.0 * counts["distance_rule"] / n_ring, counts["population_only"], n_ring,
+                 100.0 * counts["population_only"] / n_ring)
+    _log.info("[incommuter_homes] far, no Gemeinde in the ring (caller fallback) %d/%d (%.1f%%)", counts["far"], n,
+              100.0 * counts["far"] / n)
+    if counts["weight_share_outside_ring"] is not None:
+        _log.info("[incommuter_homes] share of the Kreis weight beyond the ring, never drawn: %.1f%% on average",
+                  100.0 * counts["weight_share_outside_ring"])
 
 
 def _log_rates(counts: dict, n: int, n_uncovered_draws: int, missing_ags: list[str],

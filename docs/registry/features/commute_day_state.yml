@@ -363,13 +363,12 @@ assessment:
     and the employment definition. The December #419 audit now supplies the attribution
     and its remaining uncertainty. It does not redefine the check. The original follow-ups
     also concern the 37,705 workers with an
-    assigned workplace whom the population does not flag employed, and (added by the second
-    maintainer decision) resolving whether mid2023_P13.csv and
-    mid2023_P38_2_commute_distance_by_kreis.csv measure the same variable/universe before either
-    is used as a bound.
+    assigned workplace whom the population does not flag employed. The question whether MiD
+    P13 and P38.2 measure the same thing is closed: they do not (ADR-0104, resolution of
+    2026-12-23).
     The status is "reviewed" and not "assessed" precisely because those remain open; validation
     stays measured_vs_reference and NOT behaviourally_validated.'
-notes: 'Depends on the raw MiD 2023 B1 delivery at run time (mid2023_b1, restricted, server-only)
+notes: 'Which MiD table judges the long band since 2026-12-23: ADR-0288. Depends on the raw MiD 2023 B1 delivery at run time (mid2023_b1, restricted, server-only)
   via the home-office donor pool (data record mid2023_home_office_day_donors) and directly via the
   persons file when the state stage fits home-office targets. The stage also uses the committed
   MiD reference table (data record mid2023_workday_location) for the keep-probability ratio.

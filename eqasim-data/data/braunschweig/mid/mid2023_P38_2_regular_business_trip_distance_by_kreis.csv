@@ -1,4 +1,4 @@
-# Source: MiD 2023 Grossraum Braunschweig (infas 7555), Tabelle A P38.2 (page 205 / 0-indexed 204). Row% of total commute distance bands + arithmetic mean (km).
+# Source: MiD 2023 Grossraum Braunschweig (infas 7555), Tabelle A P38.2 (page 205 / 0-indexed 204), "Gesamtstrecke der regelmäßigen beruflichen Wege am Stichtag". Regular business trips are made as part of the job (e.g. by postal workers, taxi drivers, craftspeople), NOT commuting: the distance to the workplace is Tabelle A P13. Base: employed persons aged 16+ who made such trips on the reporting day, no proxy interviews. Row% of the total distance of the day + arithmetic mean (km).
 region,d_unter_5km,d_5_10km,d_10_20km,d_20_30km,d_30_50km,d_50_100km,d_100_200km,d_200_300km,d_300km_plus,d_unplausibel_keine_angabe,mittel_km
 Gesamt,14,10,13,11,13,14,6,4,3,13,66.1
 Braunschweig,22,3,11,25,6,15,6,2,2,7,48.8

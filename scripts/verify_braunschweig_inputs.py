@@ -464,16 +464,16 @@ INPUTS: List[Input] = [
         notes="Employees by Wirtschaftsabteilung x Gemeinde. Read via braunschweig.employment_gemband_path.",
     ),
     Input(
-        name="B5a BA Pendleratlas - Einpendler ZGB (CSV)",
+        name="B5a BA Pendleratlas - Einpendler, all German Kreise (CSV)",
         rel_path="braunschweig/statistik_pendler_2026042493412.csv",
         source="https://statistik.arbeitsagentur.de/SiteGlobals/Forms/Suche/Einzelheftsuche_Formular.html?topic_f=beschaeftigung-sozbe-krpend",
-        notes="Read via braunschweig.pendler_ein_path. Filename contains export timestamp - rename in config if re-exported.",
+        notes="Request for ALL German Kreise (ADR-0287). Read via braunschweig.pendler_ein_path. Filename contains export timestamp - rename in config if re-exported.",
     ),
     Input(
-        name="B5b BA Pendleratlas - Auspendler ZGB (CSV)",
+        name="B5b BA Pendleratlas - Auspendler, all German Kreise (CSV)",
         rel_path="braunschweig/statistik_pendler_2026042493430.csv",
         source="https://statistik.arbeitsagentur.de/SiteGlobals/Forms/Suche/Einzelheftsuche_Formular.html?topic_f=beschaeftigung-sozbe-krpend",
-        notes="Read via braunschweig.pendler_aus_path.",
+        notes="Request for ALL German Kreise (ADR-0287). Read via braunschweig.pendler_aus_path.",
     ),
     # B6 removed: braunschweig.work_flow_path is dead config on the BS DAG
     # (the upstream eqasim census-employees stage is replaced by braunschweig.data.census.employees).
