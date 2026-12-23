@@ -1,9 +1,9 @@
 """Tests for the reader of the Zensus 2022 table 1000A-3082 (persons by Gemeinde, age, sex and household size).
 
 The table has its own eleven age classes (0-2, 3-5, 6-14, ...) and codes women as ``GESW``. Until
-2026-12-23 the reader expected other codes, and its filter dropped every row it did not know: three of the
-eleven age classes and only men were left, i.e. 15.7 % of the persons (issue #874, ADR-0078). The codes
-below are written out as the published flat file has them, not taken from the reader.
+2026-12-23 the reader expected other codes, and its filter dropped every row it did not know (issue #874;
+ADR-0078, amendment of that day). The codes below are written out as the published flat file has them, not
+taken from the reader.
 """
 from __future__ import annotations
 

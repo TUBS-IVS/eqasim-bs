@@ -142,11 +142,10 @@ notes: >-
   default applies again (braunschweig.resources.popsim_worker_memory_gb).
 
 
-  FILES AND PROGRAMS OF POPULATIONSIM (ADR-0070, amendment of 2026-12-23): the settings, the logging
-  and, with controls_source csv, the controls file are committed in environments/populationsim/configs;
-  a relative path is resolved against the repository root, and uv is looked up on the PATH.
-  validate() refuses a missing one before the first stage of a run. The content of the settings file
-  and, with csv, of the controls file is part of the stage token; the logging file is not.
+  FILES AND PROGRAMS OF POPULATIONSIM (ADR-0070, amendment of 2026-12-23): the files are committed in
+  environments/populationsim/configs (README there; the controls file is read only with controls_source
+  csv), and uv is looked up on the PATH. validate() refuses a missing one before the first stage of a run;
+  its docstring says which files are part of the stage token.
 
 
   SETTINGS/GEOGRAPHY FAIL-FAST: before any batch folder is written or any PopulationSim

@@ -27,9 +27,9 @@ intended change is entered there as well.
 |---|---|---|
 | `settings_tier3_mef100_intseed_numba.yaml` | production (`configs/base_bs.yml`) and the two `popsim_mid` fixtures | balancing on the levels WELT, STAAT, KREIS, ZENSUS1km and ZENSUS100m; the file of the reference run `prod100_cold_20261205` |
 | `settings_four_levels_mef100_intseed_numba.yaml` | the two `popsim_open` fixtures | the same balancing without the level KREIS, because this workflow has no district controls |
-| `controls_open.csv` | the two `popsim_open` fixtures (`controls_source: csv`) | 44 controls, i.e. the same 22 per 100 m cell and per 1 km cell; from `popsim/configs/_prep3_controls.csv` of the public repository [popsimprep](https://github.com/TUBS-IVS/popsimprep). Production renders its controls from the catalog and reads no controls file |
+| `controls_open.csv` | the two `popsim_open` fixtures (`controls_source: csv`) | the same controls per 100 m cell and per 1 km cell; from `popsim/configs/_prep3_controls.csv` of the public repository [popsimprep](https://github.com/TUBS-IVS/popsimprep). Production renders its controls from the catalog and reads no controls file |
 | `logging.yaml` | all of them | log output of PopulationSim, without influence on the results |
 
-Both settings files use the only permitted balancing: integer seed weights, numba and an expansion factor of at most 100
+Both settings files use the only balancing regime that is permitted
 ([ADR-0056](../../docs/decisions/ADR-0056-full-pool-populationsim-runs-use-integer-sub-balance-seeds.md),
 [ADR-0070](../../docs/decisions/ADR-0070-composed-run-configs-fixed-base-per-scale-overlay-int-seed.md)).

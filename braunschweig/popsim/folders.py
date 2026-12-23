@@ -56,8 +56,9 @@ def validate_settings_geographies(settings_yaml: str, controls_df) -> None:
     """Fail fast when the PopulationSim settings do not declare every control geography.
 
     The settings file is a tracked file of this repository (``environments/populationsim/configs``;
-    the config key names which one) and is copied into every batch folder as raw text, so nothing used to relate it to the
-    control set this run actually renders. PopulationSim itself DOES catch the mismatch --
+    the config key names which one) and is copied into every batch folder as raw text, so nothing
+    used to relate it to the control set this run actually renders. PopulationSim itself DOES catch
+    the mismatch --
     ``populationsim.steps.setup_data_structures`` raises ``RuntimeError("unknown geography
     column '<geo>' in control file")`` -- so this check does not prevent a silently wrong
     population; a mismatched pair always crashed. What it changes is WHEN and HOW: the

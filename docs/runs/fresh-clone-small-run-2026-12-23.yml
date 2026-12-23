@@ -32,9 +32,9 @@ status:
     the first example ended with exit code 0 after 2029 s, the second one after 654 s. The list comes from an earlier run of
     each example, whose opened files were recorded (first example on 530d352c4, exit code 0 after 2214 s; second
     example on 0ec24704d, exit code 0 after 691 s). The first attempt of the first example (0ec24704d) stopped after 72 s in
-    braunschweig.data.census.population, because the reader of the census table 1000A-3082 kept 15.7 % of the persons. This is
-    corrected in 530d352c4 (ADR-0078, amendment of 2026-12-23). The run times were measured with a low priority (nice 10) on a
-    machine that also computed other work.
+    braunschweig.data.census.population, because the reader of the census table 1000A-3082 dropped most of the persons (counts
+    under validation). This is corrected in 530d352c4 (ADR-0078, amendment of 2026-12-23). The run times were measured with a low
+    priority (nice 10) on a machine that also computed other work.
 source: logs of the isolated run folders on the run server (i874_fresh_20261223, i874_ipf_20261223, i874_proof_20261223,
   i874_prod_20261223)
 environment: >-

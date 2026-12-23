@@ -54,7 +54,7 @@ HH_SIZE_BINS: tuple[str, ...] = ("1", "2", "3", "4", "5", "6+")
 
 # Default coarse age-group lower boundaries. The implied groups are
 # [0,15) [15,30) [30,40) [40,50) [50,65) [65,inf). All edges are native
-# 1000A-3082 ALTKL2 band edges (0,3,6,15,18,25,30,40,50,65,75), so aggregating
+# 1000A-3082 ALTKL2 band edges (households_size_age.ALTKL2_AGE_BOUNDS), so aggregating
 # the Zensus joint to groups never splits a band. The middle band is refined at
 # 40 and 50 so the IPF cannot put a near-65 adult into a family-size cell, which
 # the age-aware chunking could otherwise only resolve with an implausibly large

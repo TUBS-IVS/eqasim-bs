@@ -29,9 +29,8 @@ a PopulationSim recompute. Run the tool with the eqasim conda env's interpreter:
 run's own scripts/explain_stale_stages.py and scripts/verify_braunschweig_inputs.py with it, and
 `gate --write` runs `uv sync --frozen` in the run's PopulationSim project when PopulationSim may
 run and its environment differs from uv.lock. Those commands run in the environment of the launch
-(tool_environment: the JDK of --java-home and ~/.local/bin in front of the PATH), because the explain
-run executes the start checks of every stage, which look for java, mvn, uv and the like on the PATH. The shared checkouts are only fetched, never switched, reset or pulled. Why each rule exists:
-docs/codebase/notes/isolated-server-runs.md.
+(tool_environment). The shared checkouts are only fetched, never switched, reset or pulled. Why each
+rule exists: docs/codebase/notes/isolated-server-runs.md.
 """
 from __future__ import annotations
 

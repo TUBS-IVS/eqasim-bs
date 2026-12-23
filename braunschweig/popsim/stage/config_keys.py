@@ -333,8 +333,8 @@ KEY_MID_PASSENGER_AVAILABILITY = "mid_passenger_availability"
 # Restricted MiD usual-use comparison. No empirical effect has been approved.
 KEY_HOUSEHOLD_DRIVER_PREFERENCE = "household_driver_preference_enabled"
 # Controls source: "csv" (default, byte-identical, reads the hand-edited file at KEY_CONTROLS, the
-# committed environments/populationsim/configs/controls_open.csv) or "catalog" (renders from the typed control catalog via
-# control_spec; Task 5 of the control-catalog plan).
+# committed environments/populationsim/configs/controls_open.csv) or "catalog" (renders from the
+# typed control catalog via control_spec; Task 5 of the control-catalog plan).
 KEY_CONTROLS_SOURCE = "braunschweig.population.popsim.controls_source"
 # Control tiers: comma-separated tier names included when controls_source="catalog".
 # Default "tier0" = byte-identical to the pre-Task-7 baseline.
