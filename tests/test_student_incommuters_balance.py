@@ -29,6 +29,8 @@ DATA = os.path.join("eqasim-data", "data")
 T_PATH = os.path.join(DATA, "braunschweig", "schools", "student_od_table.csv")
 ART_ACADEMY = "Hochsch. f. Bildende Künste Braunschweig | 03101000"
 GOLDEN = os.path.join("tests", "fixtures", "student_incommuters_off_golden")
+FLOWS_GOLDEN = os.path.join("tests", "fixtures", "student_incommuters_flows_golden")
+GOLDEN_FRAMES = ("persons", "households", "trips", "activities", "locations", "vehicles")
 TU = "TU Braunschweig | 03101000"
 
 
@@ -165,10 +167,11 @@ _TOY_T_HEADER = (
     "# Weights: short=1 middle=1 long=0.3\n")
 
 
-def _flows_ctx(monkeypatch, tmp_path):
+def _flows_ctx(monkeypatch, tmp_path, outside_heads=(("03402", 70.0, 1000.0),), header=_TOY_T_HEADER):
     """The mocked stage of ``tests/test_student_incommuters_stage.py`` with the flows on: the committed level, SrV and
-    student mode tables, a toy T whose only outside origin is the mocked commune 70 km away (Kreis 03402), and the
-    facilities of the ON path (one building of the TU). The residents' placement is removed: reading it fails."""
+    student mode tables, a toy T with the outside origins ``outside_heads`` (Kreis, distance in km, heads; by default
+    only the mocked commune 70 km away, Kreis 03402), and the facilities of the ON path (two buildings of the TU). The
+    residents' placement is removed: reading it fails."""
     for relative in (si.DEFAULT_LEVEL_TABLE_PATH,
                      os.path.join("braunschweig", "srv", flows_inputs.PARAMETERS_TABLE),
                      os.path.join("braunschweig", "srv", flows_inputs.PARAMETERS_BY_AREA_TABLE),
@@ -181,10 +184,10 @@ def _flows_ctx(monkeypatch, tmp_path):
         "coeff_short": 0, "coeff_middle": 0, "coeff_long": 0, "origin_persons_scaled": heads,
         "upper_bound_persons_scaled": heads, "weight": 1, "students_persons": heads, "movers_persons": 0,
         "cell_kind": "local" if home == "03101" else "commuter"} for home, km, heads in
-        (("03101", 0.0, 200.0), ("03402", 70.0, 1000.0))])
+        (("03101", 0.0, 200.0), *outside_heads)])
     os.makedirs(tmp_path / "braunschweig" / "schools", exist_ok=True)
     with open(tmp_path / si.DEFAULT_OD_TABLE_PATH, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(_TOY_T_HEADER)
+        handle.write(header)
         t.to_csv(handle, index=False)
     # The site point of T lies 9.5 km east of the buildings, so a length measured to a building differs from it.
     pd.DataFrame({"destination_id": [TU], "x": [_SITE_POINT[0]], "y": [_SITE_POINT[1]]}).to_csv(
@@ -203,6 +206,39 @@ def _flows_ctx(monkeypatch, tmp_path):
                      si.KEY_DAY_ABSENCE_ENABLED: True, si.KEY_DAY_ABSENCE_STUDENT_CELLS: True,
                      si.KEY_MODE_BAND_MIN_PERSONS: si.DEFAULT_MODE_BAND_MIN_PERSONS,
                      si.KEY_COMMUTE_FALLBACK_WARN_SHARE: si.DEFAULT_COMMUTE_FALLBACK_WARN_SHARE})
+    return ctx
+
+
+#: ``[ars5, gem_ags, ewz, x, y]``: Kreis 03402 with three communes in the 45 km ring, 15, 30 and 44 km from the site
+#: point, and Kreis 03403 with one commune outside the ring.
+_RING_COMMUNES = (("03402", "03402001", 1_000.0, 25_000.0, 500.0), ("03402", "03402002", 20_000.0, 10_000.0, 30_500.0),
+                  ("03402", "03402003", 60_000.0, -34_000.0, 500.0), ("03403", "03403001", 9_000.0, 50_000.0, 50_000.0))
+#: Steeper weights than the toy T's: over 15 to 44 km the curve then separates the communes from population alone.
+_RING_T_HEADER = _TOY_T_HEADER.replace("short=1 middle=1 long=0.3", "short=1 middle=0.3 long=0.1")
+
+
+def _ring_flows_ctx(monkeypatch, tmp_path):
+    """:func:`_flows_ctx` with the communes ``_RING_COMMUNES`` and three donors 20, 45 and 80 km from their education,
+    so home, commute length, donor and mode differ between the students."""
+    from tests.test_student_incommuters_stage import _student_donor_frame
+
+    ctx = _flows_ctx(monkeypatch, tmp_path, outside_heads=(("03402", 35.0, 1000.0), ("03403", 64.0, 100.0)),
+                     header=_RING_T_HEADER)
+    ars5, gem_ags, ewz, x, y = zip(*_RING_COMMUNES)
+    ctx._stages["_fake_gemeinden"] = gpd.GeoDataFrame(
+        {"ars5": ars5, "gem_ags": gem_ags, "ewz": ewz}, geometry=gpd.points_from_xy(x, y), crs="EPSG:25832")
+    _patch_mocked_geodata(monkeypatch, ctx)
+    ctx._stages["braunschweig.data.inkar.household_income"] = pd.DataFrame(
+        {"ars5": ["03402", "03403"], "scale": [1.0, 1.0]})
+    donors = {10: (20.0, 32_000.0, 55_000.0), 11: (45.0, 36_000.0, 50_000.0), 12: (80.0, 39_000.0, 64_000.0)}
+    ctx._stages["hts"] = (
+        None,
+        _student_donor_frame(*({"person_id": donor, "education_distance_km": km} for donor, (km, *_) in donors.items())),
+        pd.DataFrame([{"person_id": donor, "departure_time": departure, "arrival_time": departure + 2_000.0,
+                       "preceding_purpose": preceding, "following_purpose": following}
+                      for donor, (_km, arrive_mid, depart_mid) in donors.items()
+                      for departure, preceding, following in ((arrive_mid - 2_000.0, "home", "education"),
+                                                              (depart_mid, "education", "home"))]))
     return ctx
 
 
@@ -290,25 +326,40 @@ def test_validate_names_a_missing_destination_points_file(tmp_path):
         si.validate(_Ctx(values))
 
 
+def _normalised(frame):
+    """Geometries as WKT and ``int32`` as ``int64`` (the platform's default integer under numpy 1.x)."""
+    frame = pd.DataFrame(frame).copy()
+    if "geometry" in frame.columns:
+        frame["geometry"] = frame["geometry"].map(lambda g: g if g is None or isinstance(g, str) else g.wkt)
+    return frame.astype({c: "int64" for c, t in frame.dtypes.items() if str(t) == "int32"})
+
+
+def _assert_golden_frames(frames, directory):
+    for name in GOLDEN_FRAMES:
+        expected = pd.read_pickle(os.path.join(directory, f"{name}.pkl.gz"), compression="gzip")
+        pd.testing.assert_frame_equal(_normalised(frames[name]), _normalised(expected), obj=name)
+
+
+def test_flows_output_is_frame_equal_to_the_output_before_the_home_and_departure_rules(monkeypatch, tmp_path):
+    """The flows on, homes by population alone, a separately drawn commute length and the flat departure speed (issue
+    #875): the frames commit 29094a140 wrote on :func:`_ring_flows_ctx`, stored in ``tests/fixtures``."""
+    frames = si.execute(_ring_flows_ctx(monkeypatch, tmp_path))
+    persons = frames["persons"]
+    # The fixture separates what the rules change: both home branches, all three donors, car and pt.
+    assert set(persons["home_branch"]) == {si.HOME_BRANCH_IN_RING, si.HOME_BRANCH_GATE}
+    assert set(persons["hts_id"]) == {10, 11, 12} and set(persons["car_availability"]) == {"all", "none"}
+    _assert_golden_frames(frames, FLOWS_GOLDEN)
+
+
 def test_off_path_output_is_frame_equal_to_the_pre_change_output(monkeypatch):
     """The OFF output on the mocked fixture of ``tests/test_student_incommuters_stage.py`` against the frames the
-    code before the switch (commit 9f2441bd) wrote on the same fixture, stored in ``tests/fixtures``. Geometries are
-    compared as WKT. ``int32`` is read as ``int64`` on both sides: ``np.where(..., 1, 0)`` gives the platform's
-    default integer under numpy 1.x (int32 on Windows, where the golden was written; int64 on Linux)."""
+    code before the switch (commit 9f2441bd) wrote on the same fixture, stored in ``tests/fixtures``."""
     ctx = _mocked_full_ctx()
     _patch_mocked_geodata(monkeypatch, ctx)
     ctx._cfg[flows_inputs.KEY_FLOWS_ENABLED] = False
     frames = si.execute(ctx)
 
-    def normalised(frame):
-        frame = pd.DataFrame(frame).copy()
-        if "geometry" in frame.columns:
-            frame["geometry"] = frame["geometry"].map(lambda g: g if g is None or isinstance(g, str) else g.wkt)
-        return frame.astype({c: "int64" for c, t in frame.dtypes.items() if str(t) == "int32"})
-
-    for name in ("persons", "households", "trips", "activities", "locations", "vehicles"):
-        expected = pd.read_pickle(os.path.join(GOLDEN, f"{name}.pkl.gz"), compression="gzip")
-        pd.testing.assert_frame_equal(normalised(frames[name]), normalised(expected), obj=name)
+    _assert_golden_frames(frames, GOLDEN)
     assert frames["vehicle_types"].empty
     assert frames["day_bound"] == {"n": 498, "n_redrawn": 0, "n_attempts_max": 0, "n_unfit": 0, "bound_s": 104400.0,
                                    "n_days_moved": 0, "n_still_late": 0}
