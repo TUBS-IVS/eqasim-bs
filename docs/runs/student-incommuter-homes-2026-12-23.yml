@@ -1,0 +1,138 @@
+id: student-incommuter-homes-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: 37e978346f028f60c2d397773fad26d1ff9d2fc0
+  branch: fix/i875-student-incommuter-homes
+  notes: >-
+    Arm main ran the commit 29094a140ba24d36b31800a3632da59dda5c8592 (origin/main, the commit this branch starts from).
+    The arms off, home and both ran the commit 37e978346f028f60c2d397773fad26d1ff9d2fc0, which was not pushed at the time
+    of the run. Later commits of the branch only change comments and config notes (the ADR number, 0287 to 0289) and add
+    the results and the records; they change the code hash of the stage, so the stage ids of the later commits are not
+    those below. The host, its address and its user are not recorded in tracked files.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - the run overlay of the archived run prod100_i748_joint_20261211b (docs/runs/prod100_i748_joint_20261211b.yml)
+  config:
+    arm_main: no switches (the code of origin/main has none)
+    arm_off: braunschweig.student_incommuters.home_by_site_distance_enabled false and braunschweig.student_incommuters.direct_home_education_time_enabled false
+    arm_home: home_by_site_distance_enabled true, direct_home_education_time_enabled false
+    arm_both: both true (production default)
+    seed: 1234
+    java_memory: 40G
+  notes: >-
+    The arms differ only in the two switches, set with --set on the replay script. Java side: the archived eqasim-java
+    jar of the archived run (eqasim-java-bs commit 8f0d5d75d6cff51204a2c4c6e1a8ba665648e955).
+sampling:
+  rate: 1.0
+  scope: >-
+    The stage braunschweig.synthesis.student_incommuters alone, on the cached inputs of the archived 100 % run
+    prod100_i748_joint_20261211b (docs/runs/prod100_i748_joint_20261211b.yml), seed 1234: 817 students from outside per
+    model day. Nothing downstream of the stage was run. No PopulationSim stage was needed.
+  notes: >-
+    Upstream stage ids changed since the archived run for some stages. Each of the 10 upstream inputs was matched by its
+    exact id (2) or by its stage name (8) and linked under the id the checkout asks for; the match is the same for all
+    four arms (checked by the comparison script) and is listed in result/inputs_both.json.
+pipeline:
+  targets:
+  - braunschweig.synthesis.student_incommuters
+  notes: >-
+    Run on 2026-12-23, 14:24 to 14:32 Europe/Berlin, on a Linux server, the four arms one after the other
+    (scripts/run_arms.sh, scripts/replay_stage.py), then scripts/compare_student_arms.py. Stage ids (synpp): main
+    6b9d5b19ba85fef9dcb37ba1ef409c53, off 76e412703e8207c5aa4a6f3f19d70fa3, home 30126ab1cc7a9a9c446fba38691f566a, both
+    68347608b0fa81c12d0a91aa75d3dbcd. Scripts: docs/runs/artifacts/student-incommuter-homes-2026-12-23/scripts/.
+    Outputs: docs/runs/artifacts/student-incommuter-homes-2026-12-23/result/ (arms.csv, criteria.csv, homes_by_kreis.csv,
+    inputs_both.json, student_incommuters_report_both.json).
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    A model-internal A/B comparison of one stage, not a validation. No MATSim run, no observed home locations of
+    students from outside and no observed departure times; the travel times are free-flow model times of the network
+    with the factors of the external employees (ADR-0217, ADR-0262), no congestion. The criteria below were fixed in the
+    plan of 2026-12-23 before the run (the plan is local and gitignored); the comparison script with the same criteria
+    was committed in 37e978346 before the run, which is the commit evidence. They are consistency checks of the code
+    against its own design, not real-world targets.
+validation:
+- metric: >-
+    Eight criteria of the plan, fixed before the run (result/criteria.csv): (1) arm off equals arm main in all frames and
+    report entries; (2) students per origin Kreis and site are the same in all arms; (3) and (4) the commute length is
+    1.3 times the distance of the home to the site point for every student with a home in the ring, within 1e-6 km, in
+    the arms home and both; (5) the mean distance home to site of arm home lies within three standard errors of the
+    value calculated from table, population and curve for the drawn Kreis and site counts; (6) at least 95 % of the
+    drivers with a home in the ring are on the direct way in arm both; (7) their departure is the arrival minus their own
+    travel time within 1 s, except departures at 0:00; (8) days still ending too late: not more in both than in off.
+  reference: >-
+    Arm main is the code before the change; the expected values of criteria 5 and 7 are recomputed by the comparison
+    script from the committed table, the Gemeinde layer and the stage's network inputs, not read from the stage. They
+    are expectations of the rule (ASSUMPTION: the weight curve of the table is the owner's weight, not an observed
+    distribution), not observed values.
+  result: >-
+    All eight criteria are met (result/criteria.csv). Values: differing frame or report entries off against main 0;
+    students per Kreis and site differing from main 0 cells; largest deviation of the commute length from 1.3 times the
+    distance 0.0 km in both arms; mean home-site distance of arm home minus its expectation -0.947 standard errors;
+    share of the drivers with a home in the ring on the direct way 1.0; largest deviation of the departure from the
+    expectation 0.0 s; days still late both minus off 0.
+  artifact: docs/runs/artifacts/student-incommuter-homes-2026-12-23/result/criteria.csv
+- metric: >-
+    Figures without a criterion, per arm: students, students with a home in the ring, car and public transport shares,
+    drivers with a home in the ring, their mean travel time and departure hour, mean distance home to site.
+  reference: >-
+    Arm main (the code before the change). No observed value is compared.
+  result: >-
+    From result/arms.csv. 817 students in every arm, of whom 816 have a home in the ring (the other student has a home
+    Kreis without a Gemeinde in the ring and keeps the nearest gate). Mean straight line home to site of the students
+    with a home in the ring: 54.63 km in arm main and arm off, 51.70 km in arms home and both. Car share of all students
+    0.4296 (main, off) and 0.4113 (home, both), public transport share 0.5704 and 0.5887. Drivers with a home in the
+    ring: 350 (main, off) and 335 (home, both). Mean travel time of these drivers, arrival at the campus minus departure
+    from home: 143.7 min (main, off), 139.3 min (home), 51.2 min (both). Mean departure hour of these drivers: 6.54
+    (main, off), 6.77 (home), 8.24 (both). Departures at 0:00 among them: 0 in every arm. Days still ending too late: 0
+    in every arm. The drivers in the ring of arms home and both include the public transport days that the timetable
+    check switched to the car; from the log of arm both (not in the committed files): 36 of 517 public transport days.
+  artifact: docs/runs/artifacts/student-incommuter-homes-2026-12-23/result/arms.csv
+- metric: >-
+    Report of the stage in arm both (blocks home_choice and direct_time of student_incommuters_report.json): the counts
+    of the primary and fallback paths.
+  reference: >-
+    The stage's own counters; the limit on the share of drivers without a direct time is
+    braunschweig.incommuters.gate_time_max_fallback_share (0.05).
+  result: >-
+    From result/student_incommuters_report_both.json. Home draw: 816 students by the distance rule, 1 without a Gemeinde
+    in the ring (far), 0 by population alone; the weight_share_outside_ring entry is 0.0194 (the report's measure of the
+    curve weight that the ring cuts off). Direct time: 335 driving students with a home in the ring, 335 on the direct way,
+    0 on the flat speed, 0 without a car link near the home, 0 unreachable, fallback share 0.0; mean direct travel time
+    51.19 min against 139.25 min at the flat speed of the same drivers (flat figure from the report; the 139.3 min of
+    arms.csv, arm home, is measured on the frames). 2 of 47 gates have no feeding link (unresolved share 0.0426, limit
+    0.5), as counted by the gate-time code shared with the external employees.
+  artifact: docs/runs/artifacts/student-incommuter-homes-2026-12-23/result/student_incommuters_report_both.json
+- metric: >-
+    Homes that differ between arm off and arm home, per origin Kreis, and the curve weight outside the ring.
+  reference: >-
+    Arm off (equal to arm main, criterion 1).
+  result: >-
+    From result/homes_by_kreis.csv. The home differs between arm off and arm home for 645 of the 816 students
+    with a home in the ring (the 817th has none); the share is 0.93 for Kreis 03155, 0.72 for 03241, 0.87 for 03254 and
+    0.90 for 15085, and 0 where the Kreis has only one Gemeinde in the ring (15003). The count includes homes that differ
+    only because the home draw now uses its own random generator (HOME_CHOICE_SEED_OFFSET); it is not the number of
+    students for whom the rule changes the distribution. The share of curve weight that lies outside the ring (mean over the students of the Kreis, Gemeinden that the draw cannot reach) is 0.66 for Kreis 03252, 0.59 for 03257, 0.50 for 03358 and 1.0 for 03256,
+    below 0.05 for the other Kreise.
+  artifact: docs/runs/artifacts/student-incommuter-homes-2026-12-23/result/homes_by_kreis.csv
+issues:
+- '#875'
+decisions:
+- ADR-0289
+- ADR-0213
+- ADR-0261
+- ADR-0262
+notes: >-
+  Not shown: any MATSim run on these agents; any comparison with observed home locations or departure times of students
+  from outside (none are available to this repository); congestion on the access roads; the effect on the worker stage
+  (its frames are unchanged by design, and were not part of this replay). The student stage and the analysis stage
+  student_flows change their cache tokens because they import the two edited helpers; no PopulationSim stage was needed.
+  A replay of one stage is not a validation. Values named ASSUMPTION are designer-set choices, not sourced thresholds.
+source: >-
+  braunschweig.synthesis.student_incommuters replayed by
+  docs/runs/artifacts/student-incommuter-homes-2026-12-23/scripts/replay_stage.py on the cache of
+  prod100_i748_joint_20261211b, measured by compare_student_arms.py; outputs committed under
+  docs/runs/artifacts/student-incommuter-homes-2026-12-23/result/.

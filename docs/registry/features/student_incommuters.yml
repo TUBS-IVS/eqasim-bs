@@ -61,3 +61,5 @@ notes: |-
   the residents placed, the reverse decay). With the switch on (default) the count, the origin, the commute
   length and the mode come from the origin-destination table T; see the feature record student_flows,
   ADR-0213 and the detail doc.
+  The home of a student with a home in the ring, its commute length and the departure of the drivers follow
+  ADR-0289 (feature student_incommuter_homes); run manifest student-incommuter-homes-2026-12-23.

@@ -34,15 +34,18 @@ outside the region.
 - **Site and building.** Each agent carries the destination of T it belongs to and a building of that site
   drawn in proportion to capacity (the facilities per destination are built by
   `braunschweig.data.schools.university_facilities`, ADR-0213 Decision 2).
-- **Home.** The existing rule: a population-weighted point of a commune of the origin Kreis inside the ring
-  around the region, else the nearest cordon gate. The branch of each agent is recorded in `home_branch`,
-  and the stage logs both branches per origin Kreis.
-- **Commute length.** The length T implies, not the one of the home point (a gate lies at the edge of the
-  region and understates a far origin): the agent draws a commune of its origin Kreis by population times
-  the weight curve T was built with (`student_geometry.curve_basis`); the straight line from that commune to
-  the site point of `student_destination_points.csv`, times `braunschweig.constants.ROUTED_DETOUR_FACTOR`,
-  is the commute length for the donor window and the mode band. Where the commune layer is missing or no commune of the
-  Kreis has a positive weight, the distance of the cell of T is used and counted as the fallback
+- **Home.** A student whose origin Kreis reaches into the ring draws a commune of that Kreis inside the ring by
+  population times the weight curve T was built with (`student_geometry.curve_basis`) of the distance to the site
+  point (`incommuter_home_choice.draw_homes_by_distance`, ADR-0289; switch
+  `braunschweig.student_incommuters.home_by_site_distance_enabled`). The others, and every student with the switch off,
+  keep the older rule: a population-weighted commune inside the ring, else the nearest cordon gate. The branch of each
+  agent is recorded in `home_branch`, and the stage logs both branches per origin Kreis.
+- **Commute length.** For a student with a home in the ring, the straight line from that home to the site point of
+  `student_destination_points.csv` times `braunschweig.constants.ROUTED_DETOUR_FACTOR` (ADR-0289); the home and the
+  length are one draw. A student without such a home (a gate lies at the edge of the region and understates a far origin)
+  and every student with the switch off draw a commune of the origin Kreis by population times the same weight curve;
+  its distance to the site gives the length for the donor window and the mode band. Where the commune layer is missing or
+  no commune of the Kreis has a positive weight, the distance of the cell of T is used and counted as the fallback
   (`student_incommuter_counts.commute_length_km`).
 - **Plan and times.** Unchanged: the draw among adult student donors within a window around the agent's
   commute length (`donor_min_effective_pool`), the timing and the timetable check below.
@@ -229,6 +232,14 @@ door-to-door speed. MATSim re-times the simulated leg over the iterations; this
 only fixes the initial plan. Verified by
 `tests/test_student_incommuters_stage.py::test_injection_seeds_distance_consistent_departure`
 (implied outbound speed is the constant `gate_speed_kmh / detour` for all agents).
+
+With `braunschweig.students.flows_enabled` on, a driver with a home in the ring departs instead by the free-flow
+network time of the direct way home to campus, with the factor, hourly factors, access gaps and limits of the external
+employees (ADR-0289, ADR-0262; switch `braunschweig.student_incommuters.direct_home_education_time_enabled`, acting
+only with `gate_time_model: network_free_flow` and `cordon_incommuter_real_origin`). Everyone else, and public transport
+days, keep the flat speed above. The counts of the home draw and of the direct time are in
+`student_incommuters_report.json` (blocks `home_choice` and `direct_time`). Figures: the
+[run manifest](../runs/student-incommuter-homes-2026-12-23.yml); unvalidated against observed data.
 
 ### Timetable check of the pt days (ADR-0173, #528)
 

@@ -1,0 +1,71 @@
+feature: student_incommuter_homes
+title: Homes of students from outside follow their site, drivers depart by the direct way
+area: cordon
+description: >-
+  A student from outside draws the home Gemeinde inside the ring by population times the weight curve of the
+  origin-destination table and the distance to the site; the commute length is that of this home; a driver with such a
+  home departs by the free-flow network time of the direct way to the campus. Two switches, both on by default. Rule,
+  rejected options and limits are owned by ADR-0289; the figures by the run manifest.
+stages:
+- braunschweig.synthesis.student_incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - braunschweig.student_incommuters.home_by_site_distance_enabled
+  - braunschweig.student_incommuters.direct_home_education_time_enabled
+introduced:
+  issue: 875
+  pr: null
+  adr: ADR-0289
+detail_doc: docs/features/student-incommuters.md
+code_paths:
+- braunschweig/synthesis/student_incommuters.py
+- braunschweig/data/cordon/incommuter_home_choice.py
+- braunschweig/data/education/student_incommuter_counts.py
+evidence:
+  tests:
+  - tests/test_student_incommuters_balance.py
+  - tests/test_incommuter_home_choice.py
+  - tests/test_student_incommuter_counts.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_student_incommuters_balance.py::test_off_path_output_is_frame_equal_to_the_pre_change_output
+    note: |
+      That test pins the older path (flows off). The identity with both switches off is shown by the paired replay on
+      the cached inputs of an archived run (run manifest, criterion off against main), not by a unit test.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[student_incommuters:flows]'
+    note: |
+      The home draw counts the distance rule against population alone and the students without a Gemeinde in the ring;
+      the direct time counts the direct way against the flat speed and the reasons. Both go to
+      student_incommuters_report.json (blocks home_choice and direct_time); the direct-time share is limited by
+      braunschweig.incommuters.gate_time_max_fallback_share.
+  reference:
+    kind: none
+    note: |
+      No observed home locations or departure times of students from outside are available; the weight curve of the
+      table is the owner's weight, not an observed distribution.
+validation:
+  state: unvalidated
+  runs:
+  - student-incommuter-homes-2026-12-23
+  metric: null
+  note: |
+    A paired replay of the stage compares the arms with each other and with expectations of the design, not with
+    observed data. No MATSim run.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Default on in configs/base_bs.yml (ADR-0289); the paired replay is done; the owner's merge review is open.
+  source: ADR-0289
+notes: |
+  Applies the rules of the external employees (ADR-0261, ADR-0262) to the student stage; the stage declares the same
+  gate-time keys (incommuters.configure_gate_time). Part of the student in-commuter work (feature student_incommuters).

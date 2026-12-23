@@ -48,6 +48,7 @@ features:
 - student_flows
 - incommuter_donor_demographics
 - incommuter_time_chronology
+- student_incommuter_homes
 decisions:
 - ADR-0120
 - ADR-0146
@@ -57,6 +58,7 @@ decisions:
 - ADR-0185
 - ADR-0196
 - ADR-0213
+- ADR-0289
 notes: |-
   ON path of braunschweig.students.flows_enabled: the effective day factor is the level-weighted mean of the
   residents' factors, read from the level table and the committed SrV tables (never typed into the
@@ -64,3 +66,13 @@ notes: |-
   (check_flow_settings). Config keys: the student flows block of configs/base_bs.yml. Rate logs under the
   [student_incommuters:flows] tag: the commute length (primary: commune curve; fallback: the distance of the
   cell of T) and the home rule per origin Kreis.
+  Homes and departure (ADR-0289, feature student_incommuter_homes): with the flows on, a student whose origin Kreis
+  reaches into the ring draws the home by population times the weight curve of the distance to the site, and the
+  commute length is that home's; a driver with such a home departs by the free-flow network time of the direct way.
+  Keys: braunschweig.student_incommuters.home_by_site_distance_enabled and
+  braunschweig.student_incommuters.direct_home_education_time_enabled (both default on; the second acts only with
+  gate_time_model network_free_flow and cordon_incommuter_real_origin). The stage writes
+  student_incommuters_report.json (blocks home_choice and direct_time). The stage also declares the gate-time keys of
+  the external employees through incommuters.configure_gate_time; only with the timetable check switched off does the
+  direct-time switch add matsim.scenario.supply.processed as an input (with the check on, the stage already
+  requests it). Figures: run manifest student-incommuter-homes-2026-12-23.
