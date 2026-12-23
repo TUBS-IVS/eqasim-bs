@@ -13,14 +13,15 @@ Output schema::
 
     commune_id : str   (12-digit ARS, matches braunschweig.data.census.population)
     sex        : str   ("male" / "female")
-    lower_age  : int   ALTKL2 lower bound (0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75)
-    upper_age  : int   ALTKL2 upper bound exclusive (5, 10, …, 150)
+    lower_age  : int   ALTKL2 lower bound (0, 3, 6, 15, 18, 25, 30, 40, 50, 65, 75)
+    upper_age  : int   ALTKL2 upper bound exclusive (3, 6, …, 150)
     hh_size    : str   "1" / "2" / "3" / "4" / "5" / "6+"
     weight     : float persons in that cell (suppressed cells = 0)
 
 Cells whose ``value`` is non-numeric (literal ``-`` / ``.``) are interpreted
 as zero. Cells flagged ``value_q == 'e'`` keep their numeric value (see
-``_parse_value``).
+``_parse_value``). A table with other codes than the ones below stops the stage
+(see ``_require_the_known_codes``).
 """
 
 from __future__ import annotations
@@ -32,19 +33,19 @@ import numpy as np
 import pandas as pd
 
 
-# ALTKL2 (11 Altersklassen) → (lower, upper) with upper exclusive.
+# ALTKL2 (11 Altersklassen) → (lower, upper) with upper exclusive, as in the published flat file.
 ALTKL2_AGE_BOUNDS: dict[str, tuple[int, int]] = {
-    "ALT000B005": (0, 5),
-    "ALT005B009": (5, 10),
-    "ALT010B014": (10, 15),
-    "ALT015B019": (15, 20),
-    "ALT020B024": (20, 25),
+    "ALT000B002": (0, 3),
+    "ALT003B005": (3, 6),
+    "ALT006B014": (6, 15),
+    "ALT015B017": (15, 18),
+    "ALT018B024": (18, 25),
     "ALT025B029": (25, 30),
     "ALT030B039": (30, 40),
     "ALT040B049": (40, 50),
-    "ALT050B059": (50, 60),
-    "ALT060B074": (60, 75),
-    "ALT075UM":   (75, 150),
+    "ALT050B064": (50, 65),
+    "ALT065B074": (65, 75),
+    "ALT075BXXX": (75, 150),
 }
 
 # HSHGR2 → canonical hh_size bin (matches the 6 bins used downstream).
@@ -57,7 +58,7 @@ HSHGR2_SIZE: dict[str, str] = {
     "PERSON06UM": "6+",
 }
 
-GESCH1_SEX: dict[str, str] = {"GESM": "male", "GESF": "female"}
+GESCH1_SEX: dict[str, str] = {"GESM": "male", "GESW": "female"}
 
 
 def configure(context):
@@ -111,6 +112,22 @@ def _parse_value(series_value: pd.Series, series_q: pd.Series) -> pd.Series:
     return raw.fillna(0.0).astype(float)
 
 
+def _require_the_known_codes(df: pd.DataFrame, path: str) -> None:
+    """Refuse a table whose codes are not exactly the ones this reader knows.
+
+    A row with an unknown code has no age class, sex or household size here. A filter would drop its
+    persons without a word, and the shares and margins built on the rest would still look complete.
+    """
+    for column, known in (("altkl2", ALTKL2_AGE_BOUNDS), ("gesch1", GESCH1_SEX), ("hshgr2", HSHGR2_SIZE)):
+        found = set(df[column])
+        if found != set(known):
+            raise RuntimeError(
+                f"The codes of {column.upper()} in {path} are not the ones this reader knows: unknown "
+                f"{sorted(found - set(known))}, missing {sorted(set(known) - found)}. Download table "
+                "1000A-3082 again as flat CSV; if Destatis changed its classes, change the code tables here."
+            )
+
+
 def execute(context) -> pd.DataFrame:
     path = _resolve_path(context)
     df = _read_csv_from_zip(path)
@@ -126,10 +143,7 @@ def execute(context) -> pd.DataFrame:
     # variables (``Insgesamt`` rows have NaN attribute codes in 1000A flat
     # files). We need fully-classified cells only.
     df = df.dropna(subset=["commune_id", "altkl2", "gesch1", "hshgr2"])
-
-    df = df[df["altkl2"].isin(ALTKL2_AGE_BOUNDS)]
-    df = df[df["gesch1"].isin(GESCH1_SEX)]
-    df = df[df["hshgr2"].isin(HSHGR2_SIZE)]
+    _require_the_known_codes(df, path)
 
     df["weight"] = _parse_value(df["value"], df["value_q"])
 

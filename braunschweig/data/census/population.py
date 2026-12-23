@@ -60,18 +60,18 @@ DESTATIS_TO_URBISTAT_AGE: dict[int, int] = {
 }
 
 # Zensus 2022 1000A-3082 ALTKL2 band lower bounds (11 bands).
-ZENSUS_AGES: list[int] = [0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 75]
+ZENSUS_AGES: list[int] = [0, 3, 6, 15, 18, 25, 30, 40, 50, 65, 75]
 
-# Map each DESTATIS age class to the Zensus 1000A-3082 band that CONTAINS its
-# lower bound. The Zensus band edges (5/10/15/20/25/30/40/50/60/75) align with
-# the DESTATIS edges far better than urbistat's coarse Italian bands: in
-# particular DESTATIS 10 (ages 10-14) maps to the native Zensus 10-15 band
-# instead of urbistat's 12-17, removing the school-age spatial smear flagged in
-# the model review (item #5).
+# Map each DESTATIS age class to the Zensus 1000A-3082 band that CONTAINS it.
+# Every Zensus band edge (3/6/15/18/25/30/40/50/65/75) is also a DESTATIS edge,
+# so each class lies completely in one band and none is split. DESTATIS 10 (ages
+# 10-14), for example, belongs to the band 6-14, while urbistat's coarse Italian
+# bands put it into 12-17: the school-age spatial smear flagged in the model
+# review (item #5).
 DESTATIS_TO_ZENSUS_AGE: dict[int, int] = {
-    0: 0, 3: 0, 6: 5, 10: 10, 15: 15, 18: 15, 20: 20,
+    0: 0, 3: 3, 6: 6, 10: 6, 15: 15, 18: 18, 20: 18,
     25: 25, 30: 30, 35: 30, 40: 40, 45: 40, 50: 50,
-    55: 50, 60: 60, 65: 60, 75: 75,
+    55: 50, 60: 50, 65: 65, 75: 75,
 }
 
 
