@@ -12,8 +12,8 @@ is the main driver of the observed 8.7 km vs 20.7 km shortfall on
 MiD P13.
 
 This stage produces **one synthetic workplace entry per Gemeinde** of
-each external Kreis that has an outbound flow from ZGB above a
-configurable threshold (default 50 SvB).  The Kreis-level outbound SvB
+each external Kreis that has an outbound flow from ZGB of at least
+``braunschweig.external_work_min_flow`` SvB (default 1: every Kreis, ADR-0287).  The Kreis-level outbound SvB
 is split across the Kreis' Gemeinden in proportion to population (EWZ)
 using the largest-remainder method (exact integer apportionment), so
 each Gemeinde receives an integer employee count and the sum equals the
@@ -64,9 +64,11 @@ _HELPER_MODULES = (_external_points,)
 _DEFERRED_HELPER_MODULE_NAMES = ()
 
 # Default lower bound: Kreise that attract fewer than this many SvB
-# commuters from the whole ZGB are dropped.  Keeps the synthetic
-# workplace list short enough to inspect manually.
-DEFAULT_MIN_FLOW = 50
+# commuters from the whole ZGB are dropped. 1 keeps every Kreis. A higher
+# bound does not remove the commuters: the gravity stage has no destination
+# for them and spreads them over the remaining ones, mostly near home
+# (ADR-0287). The former default was 50.
+DEFAULT_MIN_FLOW = 1
 
 
 def build_external_workplaces(
@@ -221,7 +223,15 @@ def execute(context) -> gpd.GeoDataFrame:
     )
     # Apply threshold before passing to build_external_workplaces so the
     # Kreis list is consistent for the zero-Gemeinde check below.
-    outbound = outbound[outbound["employees"] >= min_flow].copy()
+    below = outbound["employees"] < min_flow
+    n_dropped = int(outbound.loc[below, "employees"].sum())
+    print(
+        f"[braunschweig.data.external_workplaces] {'WARNING ' if n_dropped else ''}"
+        f"{int(below.sum())} of {len(outbound)} external Kreise with {n_dropped:,} of "
+        f"{int(outbound['employees'].sum()):,} outbound SvB lie below the threshold and are dropped "
+        f"(their commuters get other destinations in the gravity stage)"
+    )
+    outbound = outbound[~below].copy()
 
     if outbound.empty:
         raise RuntimeError(

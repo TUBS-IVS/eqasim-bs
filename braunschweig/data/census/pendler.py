@@ -2,13 +2,11 @@
 
 Source
 ------
-``statistik.arbeitsagentur.de`` — two CSV exports requested for the eight
-ZGB Kreise:
+``statistik.arbeitsagentur.de`` — two CSV exports, each requested for ALL
+German Kreise:
 
-    * ``statistik_pendler_*412.csv`` — *Einpendler* (workplace inside ZGB,
-      residence anywhere).
-    * ``statistik_pendler_*430.csv`` — *Auspendler* (residence inside ZGB,
-      workplace anywhere).
+    * ``statistik_pendler_*412.csv`` — *Einpendler* (own side = workplace).
+    * ``statistik_pendler_*430.csv`` — *Auspendler* (own side = residence).
     * Gebietsstand June 2025, Datenstand January 2026.
     * Unit: ``sozialversicherungspflichtig Beschäftigte`` (SvB), counted
       at the workplace.
@@ -20,6 +18,13 @@ A long ``DataFrame`` with one row per ordered Kreis pair::
     orig_ars  str  5-digit ARS of the residence Kreis
     dest_ars  str  5-digit ARS of the workplace Kreis
     flow      int  SvB commuter count
+
+A flow below 10 persons is not published per Kreis: the BA pools it as
+"Übrige" into the next higher level. ``braunschweig.pendler_share_out_pooled_flows``
+(default on) shares these persons out among the unnamed Kreise (module
+``pendler_pooled``, ADR-0287) for every pair with a side in the region, so a
+flow below 10 in the output is an ESTIMATE. Off: only the named flows, and the
+pooled persons are lost.
 
 The Kreis level is chosen because the BA does not publish a
 Gemeinde-to-Gemeinde matrix (privacy / small-cell suppression).
@@ -33,18 +38,32 @@ Downstream consumers
 * Workplace-sampling weights for synthetic commuters crossing the ZGB
   boundary (e.g. external inbound to Hannover).
 
-The two source files overlap on ZGB↔ZGB pairs — the same pair appears
-once in each export. Deduplication keeps the larger of the two flows
+The two source files name the same pairs, once in each export. Deduplication keeps the larger of the two flows
 (see ``execute``); self-loops are dropped.
 """
 
 from __future__ import annotations
 
+import json
 import os
 
 import numpy as np
 import pandas as pd
 
+from braunschweig import synpp_tokens
+from braunschweig.data.census import pendler_pooled as _pendler_pooled
+
+# Helpers whose code this stage runs: synpp hashes only this module's source, so their
+# source goes into the stage token (audit C2, ADR-0136).
+_HELPER_MODULES = (_pendler_pooled,)
+_DEFERRED_HELPER_MODULE_NAMES = ()
+
+#: Persons stated, named, shared out and lost per direction, written into the stage directory.
+REPORT_FILE_NAME = "pendler_report.json"
+KEY_SHARE_OUT_POOLED_FLOWS = "braunschweig.pendler_share_out_pooled_flows"
+#: Share of the pooled persons without room in any unnamed Kreis above which the stage fails: the exports then
+#: contradict the BA rule (fewer than 10 per unnamed Kreis). ASSUMPTION: a guard, not a reference value.
+MAX_SHARE_WITHOUT_ROOM = 0.05
 
 # Data columns following the 4 ID columns (unit: persons).
 NUMERIC_COLUMNS = ["total", "male", "female", "de", "foreign", "apprentice"]
@@ -55,11 +74,11 @@ NUMERIC_COLUMNS = ["total", "male", "female", "de", "foreign", "apprentice"]
 FALLBACK_WARN_FRACTION: float = 0.05
 
 
-def _read_one(path: str, orientation: str) -> pd.DataFrame:
-    """Read one BA Pendler CSV.
+def _read_raw(path: str, orientation: str) -> pd.DataFrame:
+    """Read every row of one BA Pendler CSV as text, columns named by origin and destination.
 
-    orientation == 'ein'  => destination side = ZGB, origin side = rest
-    orientation == 'aus'  => origin side = ZGB, destination side = rest
+    orientation == 'ein'  => own side = destination (workplace)
+    orientation == 'aus'  => own side = origin (residence)
     """
     raw = pd.read_csv(
         path,
@@ -88,11 +107,21 @@ def _read_one(path: str, orientation: str) -> pd.DataFrame:
         ] + NUMERIC_COLUMNS
     else:
         raise ValueError(orientation)
+    return raw
 
-    # Drop aggregate rows. The BA export mixes real Kreis codes (5-digit
-    # numeric ARS) with Bundesland/Regierungsbezirk aggregates that share
-    # the same string length — e.g. "031xx", "030xx", "Übrige Kreise" — so
-    # a plain length filter is not sufficient. We require all-digit ARS.
+
+def _read_one(path: str, orientation: str) -> pd.DataFrame:
+    """The NAMED Kreis-to-Kreis flows of one BA Pendler CSV (see :func:`_read_raw`)."""
+    return _named_flows(_read_raw(path, orientation), path, orientation)
+
+
+def _named_flows(raw: pd.DataFrame, path: str, orientation: str) -> pd.DataFrame:
+    """Rows between two named Kreise, with the rate of the rows left out."""
+    # The other rows are of two kinds: totals of a Bundesland or
+    # Regierungsbezirk, which would count people twice, and pooled remainders
+    # ("031xx", "Übrige Kreise"), which hold people no named row contains
+    # (shared out in ``pendler_pooled``). Both can have five characters, so a
+    # plain length filter is not sufficient. We require all-digit ARS.
     kreis_mask = (
         raw["orig_ars"].str.fullmatch(r"\d{5}", na=False)
         & raw["dest_ars"].str.fullmatch(r"\d{5}", na=False)
@@ -143,6 +172,7 @@ def configure(context):
         "braunschweig/statistik_pendler_2026042493430.csv",
     )
     context.config("braunschweig.political_prefix")
+    context.config(KEY_SHARE_OUT_POOLED_FLOWS, True)
 
 
 def _paths(context) -> tuple[str, str]:
@@ -156,8 +186,10 @@ def _paths(context) -> tuple[str, str]:
 def execute(context) -> pd.DataFrame:
     path_ein, path_aus = _paths(context)
 
-    df_ein = _read_one(path_ein, "ein")
-    df_aus = _read_one(path_aus, "aus")
+    raw_ein = _read_raw(path_ein, "ein")
+    raw_aus = _read_raw(path_aus, "aus")
+    df_ein = _named_flows(raw_ein, path_ein, "ein")
+    df_aus = _named_flows(raw_aus, path_aus, "aus")
 
     # Concatenate. The two files overlap on ZGB↔ZGB pairs — the same pair
     # appears once in the *Einpendler* export (workplace-side view) and
@@ -213,6 +245,7 @@ def execute(context) -> pd.DataFrame:
     # Diagnostics: print inbound / outbound / intra-ZGB SvB totals against
     # the configured ZGB Kreis scope (``braunschweig.political_prefix``).
     scope = [str(p) for p in context.config("braunschweig.political_prefix")]
+    df = _add_pooled_flows(context, df, raw_ein, raw_aus, scope)
     total_in = df.loc[df["dest_ars"].isin(scope), "flow"].sum()
     total_out = df.loc[df["orig_ars"].isin(scope), "flow"].sum()
     total_internal = df.loc[
@@ -233,11 +266,73 @@ def execute(context) -> pd.DataFrame:
     return df[["orig_ars", "dest_ars", "flow"]]
 
 
+def _add_pooled_flows(context, df_named, raw_ein, raw_aus, scope):
+    """Append the shared-out pooled flows (switch on); log and report persons stated, named, shared out and missing."""
+    share_out = bool(context.config(KEY_SHARE_OUT_POOLED_FLOWS))
+    raw_ein = raw_ein.rename(columns={"orig_name": "other_name"})
+    raw_aus = raw_aus.rename(columns={"dest_name": "other_name"})
+    df, stats = df_named, {}
+    if share_out:
+        df_pooled, stats = _pendler_pooled.share_out_pooled_flows(raw_ein, raw_aus, scope)
+        df = (pd.concat([df_named, df_pooled], ignore_index=True)
+              .sort_values(["orig_ars", "dest_ars"]).reset_index(drop=True))
+
+    report = {"share_out_pooled_flows": share_out,
+              "ipf": {k: v for k, v in stats.items() if k.startswith("ipf_")}}
+    failure = None
+    for side, raw, own, other in (("outbound", raw_aus, "orig_ars", "dest_ars"),
+                                  ("inbound", raw_ein, "dest_ars", "orig_ars")):
+        totals = _pendler_pooled.stated_totals(raw, own, other).reindex(scope).fillna(0)
+        by_kreis = pd.DataFrame({
+            "stated": totals["stated"],
+            "named": df_named.groupby(own)["flow"].sum().reindex(scope),
+            "passed_on": df.groupby(own)["flow"].sum().reindex(scope),
+        }).fillna(0).astype(int)
+        persons = by_kreis.sum()
+        detail = stats.get(side, {})
+        # Persons of the BA total that reach no flow. A small difference of either sign is the rounding of every
+        # BA row to tens on its own.
+        report[side] = {
+            "persons_stated": int(persons["stated"]),
+            "persons_named": int(persons["named"]),
+            "persons_shared_out": int(persons["passed_on"] - persons["named"]),
+            "persons_not_shared_out": int(persons["stated"] - persons["passed_on"]),
+            "persons_abroad": int(totals["abroad"].sum()),
+            **detail,
+            "by_kreis": by_kreis.to_dict(orient="index"),
+        }
+        numbers = report[side]
+        without_room = detail.get("persons_without_room", 0)
+        lost = not share_out and numbers["persons_not_shared_out"] > 0
+        print(
+            "[braunschweig.data.census.pendler] {}{}: {:,} persons stated by the BA, {:,} kept in named flows, {:,} "
+            "pooled persons shared out ({:,} of them without IPF support), {:,} without room, {:,} not passed on "
+            "(difference to the BA total){}".format(
+                "WARNING " if lost else "", side, numbers["persons_stated"], numbers["persons_named"],
+                numbers["persons_shared_out"], detail.get("persons_placed_without_ipf_support", 0), without_room,
+                numbers["persons_not_shared_out"], "" if share_out else "; sharing out is switched off"))
+        mixed = detail.get("persons_other_states_or_countries", 0)
+        if mixed:
+            print("[braunschweig.data.census.pendler] {}: {:,} persons of the row that mixes small German states and "
+                  "countries are not shared out".format(side, mixed))
+        if without_room > MAX_SHARE_WITHOUT_ROOM * detail.get("persons_unnamed", 0):
+            failure = (f"[braunschweig.data.census.pendler] {without_room} of {detail['persons_unnamed']} pooled {side} "
+                       "persons fit into no unnamed Kreis with fewer than 10 persons each: the exports do not follow "
+                       "the BA pooling rule.")
+    if share_out and not stats["ipf_converged"]:
+        print("[braunschweig.data.census.pendler] WARNING IPF of the pooled flows stopped after {} iterations, last "
+              "change {:.3f} persons".format(stats["ipf_iterations"], stats["ipf_last_change_persons"]))
+    with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, sort_keys=True)
+    if failure:
+        raise RuntimeError(failure)
+    return df
+
+
 def validate(context):
-    path_ein, path_aus = _paths(context)
-    size = 0
-    for p in (path_ein, path_aus):
-        if not os.path.exists(p):
-            raise RuntimeError(f"Missing Pendler file: {p}")
-        size += os.path.getsize(p)
-    return size
+    token = synpp_tokens.source_token(
+        _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
+        stage_label=__name__ + ".validate()")
+    token["files"] = {name: synpp_tokens.input_file_sha256(path, "Pendler file")
+                      for name, path in zip(("ein", "aus"), _paths(context))}
+    return token

@@ -1,7 +1,7 @@
 stage: braunschweig.data.external_workplaces
 title: External workplace pool
 layer: work
-description: One synthetic workplace per external Kreis weighted by BA Pendleratlas outbound flows,
+description: One synthetic workplace per Gemeinde of each external Kreis, sized by BA Pendleratlas outbound flows,
   so ZGB out-commuters are not artificially kept inside the region.
 lineage:
   type: braunschweig_new
@@ -17,3 +17,5 @@ production: true
 inputs:
 - ba_pendleratlas
 - vg250_ew
+features:
+- pendler_pooled_flows

@@ -66,6 +66,13 @@ def test_build_external_workplaces_kreis_below_min_flow_dropped():
     assert len(df) == 0
 
 
+def test_by_default_a_kreis_with_a_single_commuter_is_a_destination():
+    """A dropped Kreis does not remove its commuters, it sends them elsewhere (ADR-0287)."""
+    gem = gpd.GeoDataFrame([_g("09162", "09162000", 50000, 0)], crs="EPSG:25832")
+    df = build_external_workplaces(pd.DataFrame({"ars5": ["09162"], "employees": [1]}), gem)
+    assert df["employees"].tolist() == [1]
+
+
 def test_build_external_workplaces_exactly_at_min_flow_kept():
     """Kreise with outbound == min_flow (boundary, inclusive) are kept."""
     gem = gpd.GeoDataFrame(
