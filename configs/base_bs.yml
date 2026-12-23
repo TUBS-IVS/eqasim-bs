@@ -14,9 +14,7 @@
 ##   2. eqasim-data/data synced (incl. braunschweig/popsim/{cells,mid2023_raw} +
 ##      braunschweig/freight/german-wide-freight-v3 + osm/cordon ring + gtfs_cordon)
 ##      via scripts/sync_data_to_server.ps1
-##   3. popsimprep repo cloned at /home/felix/popsimprep
-##   4. uv installed at /home/felix/.local/bin/uv
-##   5. sibling Java project at ~/eqasim-java-bs (eqasim_source_path)
+##   3. sibling Java project at ~/eqasim-java-bs (eqasim_source_path)
 
 config:
   # --- Resource-adaptive configuration (ADR-0126) -------------------------
@@ -800,26 +798,28 @@ config:
   # for two stage families; they point at the same directory.
   braunschweig.population.popsim.mid_raw_path: eqasim-data/data/braunschweig/popsim/mid2023_raw
   braunschweig.population.popsim.mid_dir: eqasim-data/data/braunschweig/popsim/mid2023_raw
-  # popsimprep + uv live OUTSIDE the repo on the server (absolute Linux paths).
-  braunschweig.population.popsim.controls_path: /home/felix/popsimprep/popsim/configs/_prep3_controls.csv
-  # settings_tier3_mef100_intseed_numba.yaml adds the KREIS geography (superset of
-  # settings.yaml; required for the tier3 Kreis controls) AND pins the validated
-  # ADR-0056 balancing regime: SUB_BALANCE_WITH_FLOAT_SEED_WEIGHTS=false +
-  # USE_NUMBA=true + max_expansion_factor=100. The float-seed regime (~20x slower,
-  # non-converging sub-balancing; #155) must never be wired into a run config again.
-  braunschweig.population.popsim.settings_path: /home/felix/popsimprep/popsim/configs/settings_tier3_mef100_intseed_numba.yaml
-  braunschweig.population.popsim.logging_path: /home/felix/popsimprep/popsim/configs/logging.yaml
+  # The PopulationSim settings and logging files are committed in environments/populationsim/configs
+  # (environments/populationsim/README.md), named relative to the repository root.
+  # controls_path is not set: controls_source catalog (above) never reads it.
+  # settings_tier3_mef100_intseed_numba.yaml declares the KREIS geography (required for the
+  # tier3 Kreis controls) AND pins the validated ADR-0056 balancing regime:
+  # SUB_BALANCE_WITH_FLOAT_SEED_WEIGHTS=false + USE_NUMBA=true + max_expansion_factor=100.
+  # The float-seed regime (~20x slower, non-converging sub-balancing; #155) must never be wired
+  # into a run config again.
+  braunschweig.population.popsim.settings_path: environments/populationsim/configs/settings_tier3_mef100_intseed_numba.yaml
+  braunschweig.population.popsim.logging_path: environments/populationsim/configs/logging.yaml
   # The uv project whose environment runs PopulationSim (cwd of `uv run --no-sync populationsim`):
   # the tracked project that pins the PopulationSim fork (environments/populationsim/README.md;
   # `uv sync --frozen` there once per checkout). Relative to the repository root like the other
-  # relative paths of this file; the settings, controls and logging files above stay server-local.
+  # relative paths of this file.
   braunschweig.population.popsim.popsimprep_dir: environments/populationsim
-  braunschweig.population.popsim.uv_path: /home/felix/.local/bin/uv
+  # uv is found on the PATH (see "External tools" below).
+  braunschweig.population.popsim.uv_path: uv
   # Required PopulationSim version (meaning and format: KEY_POPSIM_VERSION in config_keys.py).
   braunschweig.population.popsim.populationsim_version: "0.10.0+bs.3"
   # Tracked PopulationSim integerizer options (meaning: KEY_KEEP_FRACTIONAL_SAMPLE_WEIGHTS,
   # KEY_INTEGERIZER_DRAW, KEY_INTEGERIZER_TIMEOUT_S in config_keys.py); written into every
-  # batch settings.yaml, so the server-local settings file must not set them. Evidence for the
+  # batch settings.yaml, so the settings file must not set them. Evidence for the
   # first two: run manifest popsim-ladder-arm1-2026-11-17. keep_fractional_sample_weights is NOT the
   # float-seed sub-balancing regime SUB_BALANCE_WITH_FLOAT_SEED_WEIGHTS of ADR-0056, which
   # stays false. Timeout 7200 s: owner decision 2026-11-16 (the baseline arms used 7200).
@@ -1680,11 +1680,6 @@ config:
   # the German advisory motorway speed (ADR-0218).
   car_max_freespeed_kmh: 130.0
   eqasim_source_path: ../eqasim-java-bs
-  # The eqasim-java fork targets Java 25; the felix system default is JDK 21. Point the
-  # Maven build (java_home) and the MATSim run (java_binary) at the JDK 25 installed
-  # under ~/tools. See docs/archive/UPGRADE_SYNPP_AND_JAVA.md.
-  java_home: /home/felix/tools/jdk-25.0.3+9
-  java_binary: /home/felix/tools/jdk-25.0.3+9/bin/java
 
   # Hang watchdog for every Java subprocess (issue #330). A JVM that stays alive
   # without accumulating CPU time is terminated, so a hung process fails the run
@@ -1696,9 +1691,9 @@ config:
   java_hang_timeout_s: 900
   java_hang_min_cpu_seconds: 1.0
 
-  # External toolchain (Linux paths).
-  osmosis_binary: /usr/bin/osmosis
-  osmconvert_binary: /usr/bin/osmconvert
+  # External tools. java, mvn, osmosis, osmconvert and uv are found on the PATH (README, "Requirements").
+  # Another installation is named with the keys java_home, java_binary, maven_binary, osmosis_binary,
+  # osmconvert_binary and braunschweig.population.popsim.uv_path in an own overlay, never in this file.
 
   # --- Spatial income tilt + Kreis-Income-Control ---
   braunschweig.population.popsim.income_spatial_tilt: true

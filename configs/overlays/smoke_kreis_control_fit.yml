@@ -18,10 +18,9 @@
 ## tests/test_config_run_targets.py). No location synthesis, no trips, no MATSim: those are
 ## unaffected by a control change and dominate the runtime.
 ##
-## Machine paths (popsimprep_dir / uv_path / settings_path / controls_path) are deliberately
-## NOT set here -- they come from configs/base_bs.yml, which carries the run-server values.
-## On a different machine, override them on the command line or in a local config; do not
-## edit them into this overlay, or every checkout will fight over them.
+## The PopulationSim keys (popsimprep_dir / uv_path / settings_path / logging_path) are deliberately
+## NOT set here -- they come from configs/base_bs.yml: repository files and tools on the PATH.
+## A different installation is named in an own overlay; do not edit it into this overlay.
 ##
 ## Usage (conda env eqasim, from the repository root):
 ##   python scripts/run_synpp.py configs/base_bs.yml configs/overlays/smoke_kreis_control_fit.yml
