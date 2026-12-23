@@ -161,8 +161,9 @@ the 100 % settings.
 2. **Get the data.** Most inputs are open. The production model also needs the restricted travel survey MiD 2023, and building
    and parking data that you can request from TUBS-IVS. [Data setup](#data-setup) lists every file, and
    `python scripts/verify_braunschweig_inputs.py --matsim` tells you what is still missing.
-3. **Start small** with a 1 % sample. Put the paths of your own tools (Java, Maven, osmosis) into the file first:
-   `python scripts/run_synpp.py configs/fixtures/config_local_braunschweig.yml`
+3. **Start small:** build the population of a 1 % sample. This needs neither the survey nor a file from us, only public downloads.
+   Put the paths of your own osmosis and osmconvert into the file first:
+   `python scripts/run_synpp.py configs/fixtures/config_smoke_simple_ipf.yml`
 4. **Run the whole region** with the command in the picture. [Running the model](#running-the-model) explains scales and
    settings.
 
@@ -438,10 +439,13 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 
 </details>
 
-Without the restricted MiD B1 package, use the `popsim_open` or `simple_ipf_open`
-workflow and set `fleet_model_enabled: false`: the vehicle fleet model reads tables
-that are built from MiD B1. The committed MiD/SrV aggregate tables keep all
-reference comparisons working.
+Without the restricted MiD B1 package, start with
+`configs/fixtures/config_smoke_simple_ipf.yml` or
+`configs/fixtures/config_smoke_popsim_open_mini.yml`: they read neither MiD B1 nor a
+file on request. The larger open-data configs need more: the building potentials or the
+parking zones (on request) and, with `fleet_model_enabled` or `cordon_enabled` on, MiD B1
+or tables built from it. The committed MiD/SrV aggregate tables keep all reference
+comparisons working.
 
 ### Derived / preprocessed inputs (generated locally)
 
@@ -811,11 +815,13 @@ for the mechanism, the two call sites and why the older `dep_hour_share_*` rows 
 
 </details>
 
-**Local smokes** with a population from open data (without MiD B1, also set `fleet_model_enabled: false`):
+**Local smokes** with a population from open data. The first two only build the population; the third also simulates the
+day and needs the building potentials (on request):
 
 ```powershell
-python scripts/run_synpp.py configs/fixtures/config_local_braunschweig.yml     # 1 % IPF
-python scripts/run_synpp.py configs/fixtures/config_smoke_popsim_open_mini.yml # popsim_open mini
+python scripts/run_synpp.py configs/fixtures/config_smoke_simple_ipf.yml       # 1 % IPF, population only
+python scripts/run_synpp.py configs/fixtures/config_smoke_popsim_open_mini.yml # popsim_open mini, population only
+python scripts/run_synpp.py configs/fixtures/config_local_braunschweig.yml     # 1 % IPF with MATSim
 ```
 
 Always launch the pipeline through `scripts/run_synpp.py`. Besides logging, provenance and
