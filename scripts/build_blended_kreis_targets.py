@@ -6,8 +6,17 @@ control-sourcing rules (docs/superpowers/specs/, gitignored).
 Attributes built:
 - economic_status: MiD H4 x SrV rebuilt status, LSN mean-GdE register arbiter
   (rank agreement on high+very_high).
-- number_of_cars {0,1,2,3+}: MiD H7 x SrV cars; no arbiter (KBA is
-  registration-by-holder, directional only) -> disagreement shrinks MiD.
+- number_of_cars {0,1,2,3+}: MiD H7 x SrV cars, ALWAYS mixed by sample size whatever
+  their difference (ADR-0286; source "blend"); Wolfsburg and Gesamt are MiD. In the
+  rural districts REGISTER_DISTRICTS (those where a car category of the two surveys
+  differs by more than 5 points) the mean number of cars of the mix is then moved by
+  REGISTER_WEIGHT of the way to the KBA private cars per census household
+  (kba/derived/kba_private_cars_per_household.csv, column cars_per_household; "3 or
+  more" counts as 3 cars in the mix, the register ratio and the tilt). Only the shares
+  change (exponential tilt, tilt_to_mean), n_effective stays the sum of both samples;
+  source "blend_register". ASSUMPTION: REGISTER_WEIGHT = 0.5 is a judgement, not
+  estimated; the register ratio carries the state-wide conversion factor of the KBA table
+  (private registrations are not the same as cars of households).
   ASSUMPTION: H7 carries no per-Kreis n; MiD precision weight uses the H4
   n_unweighted of the same Kreis (same survey households).
 - has_ebike {yes,no}: SrV for the seven surveyed Kreise and the Gesamt row, no
@@ -16,7 +25,8 @@ Attributes built:
   (mid2023_H12_1.csv, households with at least one e-bike/pedelec,
   keine_angabe renormalized out; ADR-0205). It used the plain SrV region share
   before.
-- number_of_bicycles {0..4+}: MiD H12.3 x SrV bikes; no arbiter.
+- number_of_bicycles {0..4+}: MiD H12.3 x SrV bikes, always mixed by sample size
+  (ADR-0286); no register step.
 - pt_ticket_group {deutschlandticket,other_flatrate,not_flatrate}: MiD P24.1 x SrV
   E_OEV_FK on a matched 14+ universe (issue #321); no arbiter -> disagreement shrinks
   MiD. The SrV half is srv2023_ticket_groups_14plus_by_kreis.csv, extracted at 14+ for
@@ -44,16 +54,18 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import logging
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from braunschweig.popsim.attributes import EMPLOYMENT_STATUS_BY_P_BKAT  # noqa: E402
 from braunschweig.popsim.blended_targets import (  # noqa: E402
-    BlendConfig, blend_kreis_target, leave_one_out, odds_transfer)
+    BlendConfig, blend_kreis_target, leave_one_out, odds_transfer, tilt_to_mean)
 from braunschweig.popsim.mid_p9 import mid_p9_employment_status_by_kreis  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -69,6 +81,15 @@ STATUS_CATS = ["very_low", "low", "medium", "high", "very_high"]
 # erwerbstaetig_unspec, in_ausbildung, nicht_erwerbstaetig (P_BKAT code order).
 EMPLOYMENT_STATUS_CATS = list(EMPLOYMENT_STATUS_BY_P_BKAT.values())
 
+# Districts whose mean number of cars is moved toward the KBA registrations (ADR-0286): the
+# rural districts (code from 03151) in which a car category of MiD H7 and SrV differs by more
+# than 5 points; a test recomputes this set from the committed survey tables.
+REGISTER_DISTRICTS = ("03153", "03154", "03158")
+# ASSUMPTION: half way between the survey mix and the register ratio; a judgement, not estimated.
+REGISTER_WEIGHT = 0.5
+CAR_COUNT_VALUES = (0, 1, 2, 3)  # "3 or more" counts as 3 cars
+KBA_CARS_PER_HOUSEHOLD = Path("kba") / "derived" / "kba_private_cars_per_household.csv"
+
 HEADER_COMMON = """\
 # Blended per-Kreis control target, built by scripts/build_blended_kreis_targets.py
 # from COMMITTED reference tables only (no raw microdata). Rules: two-survey
@@ -77,6 +98,35 @@ HEADER_COMMON = """\
 # MiD shrunk toward Gesamt (lambda = {lam}); Wolfsburg (03103) and Gesamt
 # always MiD{ebike_note}. Column `source` records the rule per row;
 # shares are fractions summing to 1.
+# CONSUMER NOTE: FINAL target - use with kreis_attribute_control prior_n = 0.
+# ASSUMPTION (SrV side): stratified PSU design over selected municipalities;
+# per-Kreis SrV inputs are assumption-grade (see srv2023_* headers).
+"""
+
+HEADER_CARS = f"""\
+# Per-Kreis control target for the number of cars per household, built by
+# scripts/build_blended_kreis_targets.py from COMMITTED reference tables only (no raw
+# microdata). Rules (ADR-0286): MiD H7 and SrV 2023 are ALWAYS mixed by sample size,
+# whatever their difference (source `blend`, n_effective = n_mid + n_srv); Wolfsburg (03103)
+# and Gesamt are MiD. In {", ".join(REGISTER_DISTRICTS)} (rural districts where a car
+# category of the two surveys differs by more than 5 points) the mean number of cars of the
+# mix is moved by {REGISTER_WEIGHT} of the way to the KBA private cars per census household
+# (kba_private_cars_per_household.csv, column cars_per_household; "3 or more" counts as 3
+# cars) and the shares are tilted to that mean (source `blend_register`; n_effective unchanged).
+# ASSUMPTION: the weight {REGISTER_WEIGHT} is a judgement, not estimated; the register ratio
+# carries one state-wide conversion factor from private registrations to household cars.
+# Shares are fractions summing to 1.
+# CONSUMER NOTE: FINAL target - use with kreis_attribute_control prior_n = 0.
+# ASSUMPTION (SrV side): stratified PSU design over selected municipalities;
+# per-Kreis SrV inputs are assumption-grade (see srv2023_* headers).
+"""
+
+HEADER_BICYCLES = """\
+# Per-Kreis control target for the number of bicycles per household, built by
+# scripts/build_blended_kreis_targets.py from COMMITTED reference tables only (no raw
+# microdata). Rule (ADR-0286): MiD H12.3 and SrV 2023 are ALWAYS mixed by sample size,
+# whatever their difference (source `blend`, n_effective = n_mid + n_srv); Wolfsburg (03103)
+# and Gesamt are MiD. No register step. Shares are fractions summing to 1.
 # CONSUMER NOTE: FINAL target - use with kreis_attribute_control prior_n = 0.
 # ASSUMPTION (SrV side): stratified PSU design over selected municipalities;
 # per-Kreis SrV inputs are assumption-grade (see srv2023_* headers).
@@ -113,7 +163,8 @@ def build_economic_status(data: Path, config: BlendConfig) -> pd.DataFrame:
         rank_score_columns=["high", "very_high"], config=config)
 
 
-def build_number_of_cars(data: Path, config: BlendConfig) -> pd.DataFrame:
+def number_of_cars_mix(data: Path, config: BlendConfig) -> pd.DataFrame:
+    """MiD H7 x SrV cars mixed by sample size, before the register step (ADR-0286)."""
     cats = ["cars_0", "cars_1", "cars_2", "cars_3plus"]
     mid = read_csv(data / "mid" / "mid2023_H7_cars_by_kreis.csv",
                    dtype={"ars5": str}).rename(
@@ -126,10 +177,46 @@ def build_number_of_cars(data: Path, config: BlendConfig) -> pd.DataFrame:
     srv = srv_kreis_rows(data / "srv" / "srv2023_cars_by_kreis.csv", {})
     return blend_kreis_target(mid[["ars5", "n_unweighted", *cats]],
                               srv[["code", "n_unweighted", *cats]],
-                              cats, config=config)
+                              cats, config=dataclasses.replace(config, always_blend=True))
+
+
+def build_number_of_cars(data: Path, config: BlendConfig,
+                         register_districts: tuple = REGISTER_DISTRICTS,
+                         register_weight: float = REGISTER_WEIGHT) -> pd.DataFrame:
+    """Number-of-cars target: both surveys mixed, then the register step (ADR-0286).
+
+    In each register district the mean number of cars of the mix (3+ counted as 3) is moved
+    by ``register_weight`` of the way to the KBA private cars per census household; the shares
+    are tilted to the new mean (``tilt_to_mean``). Only the shares change: ``n_effective``
+    keeps the sum of both samples. A register district without a row in the register table
+    raises ``ValueError``: there is no fallback to the mix.
+    """
+    cats = ["cars_0", "cars_1", "cars_2", "cars_3plus"]
+    frame = number_of_cars_mix(data, config)
+    register = read_csv(data / KBA_CARS_PER_HOUSEHOLD, dtype={"ars5": str}).set_index("ars5")
+    frame = frame.set_index("ars5")
+    for ars5 in register_districts:
+        if ars5 not in register.index:
+            raise ValueError(f"{KBA_CARS_PER_HOUSEHOLD} has no row for register district "
+                             f"{ars5}; rebuild it from the KBA workbook.")
+        if ars5 not in frame.index:
+            raise ValueError(f"number_of_cars mix has no row for register district {ars5}.")
+        shares = frame.loc[ars5, cats].to_numpy(dtype=float)
+        mix_mean = float(shares @ np.asarray(CAR_COUNT_VALUES, dtype=float))
+        register_mean = float(register.loc[ars5, "cars_per_household"])
+        target_mean = (1.0 - register_weight) * mix_mean + register_weight * register_mean
+        frame.loc[ars5, cats] = tilt_to_mean(shares, CAR_COUNT_VALUES, target_mean)
+        frame.loc[ars5, "source"] = "blend_register"
+        log.info("number_of_cars register step %s: mix mean %.4f cars, register %.4f, "
+                 "result %.4f (weight %.2f)", ars5, mix_mean, register_mean, target_mean,
+                 register_weight)
+    log.info("number_of_cars register step: %d of %d districts moved (%s)",
+             len(register_districts), len(frame) - 1, ", ".join(register_districts))
+    return frame.reset_index()
 
 
 def build_number_of_bicycles(data: Path, config: BlendConfig) -> pd.DataFrame:
+    """Number-of-bicycles target: MiD H12.3 x SrV bikes always mixed by sample size (ADR-0286)."""
     cats = ["bikes_0", "bikes_1", "bikes_2", "bikes_3", "bikes_4plus"]
     mid = read_csv(data / "mid" / "mid2023_H12_3_bikes_by_kreis.csv",
                    dtype={"ars5": str}).rename(
@@ -142,7 +229,7 @@ def build_number_of_bicycles(data: Path, config: BlendConfig) -> pd.DataFrame:
     srv = srv_kreis_rows(data / "srv" / "srv2023_bikes_incl_ebikes_by_kreis.csv", {})
     return blend_kreis_target(mid[["ars5", "n_unweighted", *cats]],
                               srv[["code", "n_unweighted", *cats]],
-                              cats, config=config)
+                              cats, config=dataclasses.replace(config, always_blend=True))
 
 
 def build_employment_status(data: Path, config: BlendConfig) -> pd.DataFrame:
@@ -352,7 +439,7 @@ def build_pt_ticket_group4(data: Path, config: BlendConfig) -> pd.DataFrame:
 
 
 def write_target(df: pd.DataFrame, out_path: Path, config: BlendConfig,
-                 ebike: bool = False, note: str = "") -> None:
+                 ebike: bool = False, note: str = "", header: str = HEADER_COMMON) -> None:
     """Write one target table. ``note`` records a per-file exception to the common
     blending rules in the header, so a single-source file cannot be mistaken for a
     blended one (``ebike`` is the pre-existing shorthand for its own exception)."""
@@ -362,9 +449,9 @@ def write_target(df: pd.DataFrame, out_path: Path, config: BlendConfig,
                 "MiD H12.1 odds ratio of Wolfsburg to the MiD region without "
                 "Wolfsburg (households with at least one e-bike/pedelec, keine_angabe "
                 "renormalized out; ADR-0205)")
-    header = HEADER_COMMON.format(tol=config.tolerance_pp,
-                                  lam=config.disagreement_shrink_lambda,
-                                  ebike_note=note)
+    header = header.format(tol=config.tolerance_pp,
+                           lam=config.disagreement_shrink_lambda,
+                           ebike_note=note)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w", encoding="utf-8", newline="") as f:
         f.write(header)
@@ -386,12 +473,14 @@ def main(argv=None) -> int:
     write_target(build_economic_status(args.data, config),
                  args.out_dir / "target2026_economic_status_by_kreis.csv", config)
     write_target(build_number_of_cars(args.data, config),
-                 args.out_dir / "target2026_number_of_cars_by_kreis.csv", config)
+                 args.out_dir / "target2026_number_of_cars_by_kreis.csv", config,
+                 header=HEADER_CARS)
     write_target(build_has_ebike(args.data),
                  args.out_dir / "target2026_has_ebike_by_kreis.csv", config,
                  ebike=True)
     write_target(build_number_of_bicycles(args.data, config),
-                 args.out_dir / "target2026_number_of_bicycles_by_kreis.csv", config)
+                 args.out_dir / "target2026_number_of_bicycles_by_kreis.csv", config,
+                 header=HEADER_BICYCLES)
     write_target(build_pt_ticket_group(args.data, config),
                  args.out_dir / "target2026_pt_ticket_group_by_kreis.csv", config,
                  note=("; NOTE this file: the SrV half is "

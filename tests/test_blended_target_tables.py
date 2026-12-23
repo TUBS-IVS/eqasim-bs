@@ -2,6 +2,7 @@
 `source` values below are the worked-through outcome of the 2026-07-08
 decision rules on the committed inputs — if a pin fails after an input table
 changed, re-derive the expectation, do not blindly update it."""
+import shutil
 import sys
 from pathlib import Path
 
@@ -11,12 +12,17 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from scripts.build_blended_kreis_targets import (  # noqa: E402
-    BlendConfig, build_has_ebike, build_pt_ticket_group, build_pt_ticket_group4)
+    REGISTER_DISTRICTS, BlendConfig, build_has_ebike, build_number_of_bicycles,
+    build_number_of_cars, build_pt_ticket_group, build_pt_ticket_group4, main,
+    number_of_cars_mix)
 
 TARGETS = (Path(__file__).resolve().parents[1] / "eqasim-data" / "data"
            / "braunschweig" / "targets")
+DATA = TARGETS.parent
 ALL_KREISE = {"03101", "03102", "03103", "03151", "03153", "03154",
               "03157", "03158"}
+CAR_CATS = ["cars_0", "cars_1", "cars_2", "cars_3plus"]
+BIKE_CATS = ["bikes_0", "bikes_1", "bikes_2", "bikes_3", "bikes_4plus"]
 
 
 def load(name: str) -> pd.DataFrame:
@@ -59,15 +65,121 @@ def test_status_salzgitter_is_srv_arbitrated():
     assert t.loc["03101", "source"] == "blend"
 
 
-def test_cars_sources():
+# Hand-checked 2026-12-23 (ADR-0286): MiD H7 / SrV cars mixed by sample size, e.g. 03101 cars_0
+# = (1105 x 0.25 + 2079 x 0.215) / 3184 = 0.2272; in the register districts the mean number of
+# cars (3+ counted as 3) is then moved half way to the KBA registrations per household.
+CARS_PINNED = {
+    "03101": ("blend", 3184, (.2272, .5651, .1826, .0252)),
+    "03102": ("blend", 1583, (.1215, .5653, .2482, .0650)),
+    "03153": ("blend_register", 2064, (.1821, .5304, .2394, .0481)),
+    "03154": ("blend_register", 1444, (.1079, .5394, .2849, .0678)),
+    "03158": ("blend_register", 1349, (.1046, .5567, .2730, .0657)),
+}
+BIKES_PINNED = {
+    "03101": (3176, (.1533, .2765, .2532, .1263, .1908)),
+    "03102": (1581, (.2565, .2292, .2504, .1065, .1574)),
+    "03153": (2061, (.3216, .2312, .1972, .0889, .1612)),
+    "03154": (1444, (.2387, .1896, .2789, .1341, .1587)),
+    "03157": (1670, (.1329, .2034, .2792, .1657, .2188)),
+    "03158": (1349, (.1886, .2586, .2315, .1220, .1993)),
+}
+
+
+def test_cars_table_mixes_both_surveys_and_moves_three_districts_to_the_register():
     t = load("target2026_number_of_cars_by_kreis.csv").set_index("ars5")
-    # Gifhorn + Peine agree within 5pp -> blend; Goslar diverges, no arbiter
-    # for cars -> MiD shrunk toward Gesamt.
-    assert t.loc["03151", "source"] == "blend"
-    assert t.loc["03157", "source"] == "blend"
-    assert t.loc["03153", "source"] == "mid_shrunk"
-    # shrunk Goslar 0-car: 0.7*0.22 + 0.3*0.15 = 0.199
-    assert t.loc["03153", "cars_0"] == pytest.approx(0.199, abs=0.005)
+    for ars5, (source, n, shares) in CARS_PINNED.items():
+        assert t.loc[ars5, "source"] == source, ars5
+        assert t.loc[ars5, "n_effective"] == n, ars5
+        assert t.loc[ars5, CAR_CATS].to_numpy(dtype=float) == pytest.approx(shares, abs=1e-4), ars5
+    # unchanged rows: Wolfsburg and Gesamt are MiD, Gifhorn and Peine agreed within 5 pp before
+    assert t.loc["03103", "source"] == "mid"
+    assert t.loc["Gesamt", "source"] == "mid"
+    assert (t.loc["03151", "source"], t.loc["03151", "n_effective"]) == ("blend", 2227)
+    assert (t.loc["03157", "source"], t.loc["03157", "n_effective"]) == ("blend", 1671)
+    assert t.loc["03151", CAR_CATS].to_numpy(dtype=float) == pytest.approx(
+        (.0431, .5296, .3427, .0846), abs=1e-4)
+    assert t.loc["03157", CAR_CATS].to_numpy(dtype=float) == pytest.approx(
+        (.0709, .4517, .3889, .0886), abs=1e-4)
+    assert set(t.index[t["source"] == "blend_register"]) == set(REGISTER_DISTRICTS)
+
+
+def test_bicycles_table_mixes_both_surveys_in_every_covered_district():
+    t = load("target2026_number_of_bicycles_by_kreis.csv").set_index("ars5")
+    for ars5, (n, shares) in BIKES_PINNED.items():
+        assert t.loc[ars5, "source"] == "blend", ars5
+        assert t.loc[ars5, "n_effective"] == n, ars5
+        assert t.loc[ars5, BIKE_CATS].to_numpy(dtype=float) == pytest.approx(shares, abs=1e-4), ars5
+    assert (t.loc["03151", "source"], t.loc["03151", "n_effective"]) == ("blend", 2227)
+    assert t.loc["03103", "source"] == "mid"
+    assert t.loc["Gesamt", "source"] == "mid"
+
+
+def _normalised_survey_tables(mid_name, srv_name, mid_cols, srv_cols):
+    mid = pd.read_csv(DATA / "mid" / mid_name, comment="#", dtype={"ars5": str}).set_index("ars5")
+    mid = mid[mid_cols]
+    srv = pd.read_csv(DATA / "srv" / srv_name, comment="#", dtype={"code": str})
+    srv = srv[srv["level"] == "kreis"].set_index("code")[srv_cols]
+    mid.columns = srv.columns = range(len(mid_cols))
+    mid = mid.loc[srv.index]
+    return mid.div(mid.sum(axis=1), axis=0), srv.div(srv.sum(axis=1), axis=0)
+
+
+@pytest.mark.parametrize("which", ["cars", "bicycles"])
+def test_mix_lies_between_the_two_surveys_in_every_category(which):
+    if which == "cars":
+        mid, srv = _normalised_survey_tables(
+            "mid2023_H7_cars_by_kreis.csv", "srv2023_cars_by_kreis.csv",
+            ["0", "1", "2", "3"], CAR_CATS)
+        mix = number_of_cars_mix(DATA, BlendConfig())
+        cats = CAR_CATS
+    else:
+        mid, srv = _normalised_survey_tables(
+            "mid2023_H12_3_bikes_by_kreis.csv", "srv2023_bikes_incl_ebikes_by_kreis.csv",
+            ["0", "1", "2", "3", "4"], BIKE_CATS)
+        mix = build_number_of_bicycles(DATA, BlendConfig())
+        cats = BIKE_CATS
+    mix = mix.set_index("ars5").loc[srv.index, cats]
+    mix.columns = range(len(cats))
+    assert len(mix) == 7
+    # 1e-4: the committed survey shares are rounded
+    assert ((mix >= pd.concat([mid, srv]).groupby(level=0).min() - 1e-4).all().all())
+    assert ((mix <= pd.concat([mid, srv]).groupby(level=0).max() + 1e-4).all().all())
+
+
+def test_register_districts_are_the_rural_districts_where_the_surveys_differ_by_over_5_pp():
+    mid, srv = _normalised_survey_tables(
+        "mid2023_H7_cars_by_kreis.csv", "srv2023_cars_by_kreis.csv", ["0", "1", "2", "3"], CAR_CATS)
+    gap_pp = (mid - srv).abs().max(axis=1) * 100.0
+    rural = [k for k in gap_pp.index if k >= "03151"]
+    assert tuple(sorted(k for k in rural if gap_pp[k] > 5.0)) == tuple(REGISTER_DISTRICTS)
+
+
+def test_register_district_without_a_register_row_raises(tmp_path):
+    for sub in ("mid", "srv"):
+        shutil.copytree(DATA / sub, tmp_path / sub,
+                        ignore=shutil.ignore_patterns("education_calibration", "*.png"))
+    (tmp_path / "kba" / "derived").mkdir(parents=True)
+    register = (DATA / "kba" / "derived" / "kba_private_cars_per_household.csv").read_text(
+        encoding="utf-8").splitlines()
+    kept = [line for line in register if not line.startswith("03154,")]
+    assert len(kept) == len(register) - 1
+    (tmp_path / "kba" / "derived" / "kba_private_cars_per_household.csv").write_text(
+        "\n".join(kept) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="03154"):
+        build_number_of_cars(tmp_path, BlendConfig())
+
+
+def test_main_reproduces_all_seven_committed_tables(tmp_path):
+    # Runs the whole builder on the committed inputs (a few seconds: seven tables, no cheaper
+    # way to prove that the committed files are exactly what the code writes).
+    assert main(["--out-dir", str(tmp_path)]) == 0
+    committed = [f"target2026_{t}_by_kreis.csv" for t in (
+        "economic_status", "number_of_cars", "has_ebike", "number_of_bicycles",
+        "pt_ticket_group", "employment_status", "pt_ticket_group4")]
+    for name in committed:
+        # text mode: a Windows checkout may hold CRLF, the builder writes LF
+        assert (tmp_path / name).read_text(encoding="utf-8") == \
+            (TARGETS / name).read_text(encoding="utf-8"), name
 
 
 def test_pt_ticket_group_blends_mid_and_srv_on_a_matched_universe():
