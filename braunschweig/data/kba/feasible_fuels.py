@@ -8,7 +8,10 @@ a *petrol* engine. :class:`FeasibleFuels` closes that gap: for a given
 ``(canonical brand, model family)`` it returns the SET of powertrains that
 marque+family can plausibly carry, so the sampler can MASK the powertrain pmf to
 the feasible set *after* drawing the model (which is why the sampler reorders the
-model draw to BEFORE the powertrain draw in the ``consistency_v2`` path).
+model draw to BEFORE the powertrain draw in the ``consistency_v2`` path). With
+``powertrain_first`` (ADR-0291, production) the powertrain comes first and the
+same sets limit the series drawn for it
+(:mod:`braunschweig.synthesis.vehicles.model_given_powertrain`).
 
 Data source -- HSN/TSN ONLY
 ---------------------------

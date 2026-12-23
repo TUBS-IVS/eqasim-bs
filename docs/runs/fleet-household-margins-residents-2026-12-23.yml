@@ -56,7 +56,9 @@ pipeline:
     default car is added. The replay script has two parts: arm runs one arm, tables builds every
     table from the saved arms without a new draw (the survey table has its own command). The
     tables of the electric-only model series and of the municipalities were added later, from
-    the same saved arms.
+    the same saved arms. The script was extended after this run for
+    fleet-powertrain-first-residents-2026-12-23 (comparison order) and still writes the tables of
+    this run (comparison margins) without a change.
 classification:
 - ab_test
 status:
@@ -155,7 +157,8 @@ validation:
     and arm on: 03151 0.38 and 0.38, 03153 0.28 and 0.03, 03154 0.36 and 0.37, 03157 0.67 and 0.41,
     03158 0.47 and 0.42 (1 would mean that the differences arrive in full).
     National shares, district counts and slopes are in summary.json, the shares per municipality in
-    bev_share_by_gemeinde.csv.
+    bev_share_by_gemeinde.csv. ADR-0291 changed the order of the draw for this reason; its effect is
+    measured in fleet-powertrain-first-residents-2026-12-23.
   artifact: docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/electric_only_series_by_kreis.csv
 - metric: Company-held cars in arm on against the shares behind the household tables (no pass mark)
   reference: |

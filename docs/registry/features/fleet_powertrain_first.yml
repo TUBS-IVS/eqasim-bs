@@ -1,0 +1,68 @@
+feature: fleet_powertrain_first
+title: Drive type of a car drawn before its model series
+area: fleet
+description: |
+  The drive type of a household car or an in-commuter's car is drawn from the shares of its place and
+  household, and the model series afterwards from the national stock of its segment and drive type.
+  Before, the series came first and restricted the drive type, so series that exist only as
+  battery-electric cars had the same share of the cars everywhere.
+  Setting: fleet_powertrain_first_enabled. Rule, assumptions and limits: ADR-0291.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_powertrain_first_enabled
+introduced:
+  issue: 869
+  pr: null
+  adr: ADR-0291
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/vehicles/model_given_powertrain.py
+- braunschweig/synthesis/vehicles/fleet_sampling_de.py
+- braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/incommuters.py
+evidence:
+  tests:
+  - tests/test_fleet_powertrain_first.py
+  - tests/test_fleet_household_margins.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_fleet_sampling_de.py::test_age_income_off_unchanged
+    note: |
+      The switch off is the default of sample_fleet; the test compares its draw with a fleet drawn before the
+      switch existed. The run manifest fleet-powertrain-first-residents-2026-12-23 does the same for the full
+      household fleet.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'drive type before model series'
+    note: |
+      Each draw logs how the type catalogue knew the series of its cars (family, brand, none, contradicted)
+      and the cars without a series; the line [model_given_powertrain] gives the same shares for the national
+      stock and the registered drive types the catalogue does not list. A missing series table raises.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/kba/derived/kba_model_fuel.csv
+    note: Together with kba_segment_model.csv; data record kba_fleet_derived.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-powertrain-first-residents-2026-12-23
+  metric: null
+  note: |
+    The run manifest is a measurement on one archived inventory. It shows how far districts, municipalities,
+    incomes and segments follow their tables in both orders. It does not show that the tables are right.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    No owner verdict on the realised fleet; the mix of model series is national (ADR-0291).
+  source: ADR-0291

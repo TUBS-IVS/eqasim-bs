@@ -1,0 +1,13 @@
+survey,drive_type,districts,mean_abs_diff_before_points,mean_abs_diff_after_points
+MiD2023,petrol,8,2.317,2.41
+MiD2023,diesel,8,2.506,2.494
+MiD2023,hybrid,8,1.631,1.647
+MiD2023,phev,8,0.607,0.611
+MiD2023,bev,8,1.461,1.465
+MiD2023,other,8,0.585,0.569
+SrV2023,petrol,7,3.137,3.273
+SrV2023,diesel,7,3.044,3.093
+SrV2023,hybrid,7,1.821,1.846
+SrV2023,phev,7,0.39,0.367
+SrV2023,bev,7,1.294,1.28
+SrV2023,other,7,0.31,0.287

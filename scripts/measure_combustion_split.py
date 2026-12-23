@@ -3,6 +3,8 @@
 Reproduces the evidence of ADR-0085. It measures against the REGISTERED cars of all holders
 (``kba_kreis_fuel.csv``), so it describes the setting ``fleet_household_margins_enabled: false``;
 the production fleet draws from the household cars (ADR-0290, ``kba_kreis_fuel_household.csv``).
+It draws the model series first (``fleet_powertrain_first_enabled: false``), because the mask and the
+weights it compares act only in that order (ADR-0291).
 The synthetic fleet's powertrain
 distribution must match the committed per-Kreis reference (Destatis
 Regionalstatistik 46251-02, ``kba_kreis_fuel.csv``); the realised-margin

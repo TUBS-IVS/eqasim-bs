@@ -4,6 +4,10 @@
 
 Enabled in [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
 
+Pointer 2026-12-23: with `fleet_powertrain_first_enabled` on (production) the drive type is
+allocated before the model series ([ADR-0291](ADR-0291-drive-type-before-model-series.md));
+the matching below is the same in both orders.
+
 ## Context
 
 The fleet samples a model before allocating drive and age. The household stage

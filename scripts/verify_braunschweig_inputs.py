@@ -765,6 +765,16 @@ INPUTS: List[Input] = [
         optional=True,
         companion_files=["kba_kreis_euro_household.csv"],
     ),
+    Input(
+        name="B34 National cars per model series by segment and by drive type",
+        rel_path="braunschweig/kba/derived/kba_model_fuel.csv",
+        source="Committed with the repository (docs/registry/data/kba_fleet_derived.yml); regenerate with "
+               "python scripts/extract_kba_fleet.py from the local KBA raw files.",
+        notes="Required when fleet_powertrain_first_enabled is on (ADR-0291): the fleet stage and the in-commuter "
+              "stage raise if one of the two tables is missing.",
+        optional=True,
+        companion_files=["kba_segment_model.csv"],
+    ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(

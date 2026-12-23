@@ -1,0 +1,13 @@
+powertrain,economic_status,cars,mid2023_germany_pct,share_before_pct,share_after_pct
+bev,very_low,37956,1.04,2.8,1.12
+bev,low,74410,1.27,2.54,1.23
+bev,medium,178752,2.12,2.85,2.12
+bev,high,220210,4.13,3.72,4.09
+bev,very_high,68173,8.27,4.68,7.96
+bev,all,579501,3.96,3.35,3.38
+phev,very_low,37956,0.34,0.48,0.38
+phev,low,74410,0.73,0.68,0.69
+phev,medium,178752,1.08,1.16,1.1
+phev,high,220210,2.26,2.21,2.24
+phev,very_high,68173,4.18,4.3,4.37
+phev,all,579501,2.07,1.82,1.82

@@ -27,7 +27,8 @@ storage:
   committed: true
   local_only: false
 verification:
-  verifier_entry: null
+  verifier_entry: B34
+  notes: B34 covers the two tables of model series only (kba_model_fuel.csv, kba_segment_model.csv).
 requirements:
   synthesis: optional
   matsim: not_needed
@@ -74,7 +75,8 @@ notes: |
   Powertrain and Euro class per Kreis (kba_kreis_fuel.csv 403 Kreise, kba_kreis_euro.csv),
   Euro-6 substage split (kba_fuel_euro6_substage_nds.csv), segment x powertrain, brand x powertrain,
   segment -> model series and per-model fuel weights (kba_segment_model.csv / kba_model_fuel.csv,
-  658 series), per-Gemeinde EV 2026 and the 5 km EV grid (kba_gemeinde_ev.csv, kba_ev_grid.csv),
+  658 series; with fleet_powertrain_first_enabled on (production, ADR-0291) the source of the model series
+  of a car by segment and drive type), per-Gemeinde EV 2026 and the 5 km EV grid (kba_gemeinde_ev.csv, kba_ev_grid.csv),
   the FZ 27.17 private BEV/PHEV sheet (kba_gemeinde_private_bev.csv, the Kreis-mean denominator
   weight source AND, since issue #317 / ADR-0125, the per-Gemeinde BEV:PHEV composition source;
   with fleet_household_margins_enabled on (production, ADR-0290) it is the source of the municipal

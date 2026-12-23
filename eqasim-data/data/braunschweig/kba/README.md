@@ -60,7 +60,7 @@ files to run.  Re-running `scripts/extract_kba_fleet.py` regenerates them identi
 | `kba_kreis_euro.csv` | 2025-01-01 | Destatis Regionalstatistik 46251-03 | Per-Kreis Pkw counts and shares by Euro emission group (euro1–euro6, other); two rows per Kreis (teil=all / teil=diesel); ALL German Kreise (~400 rows), ZGB a required subset. Additive Euro-6 substage count/share columns (`euro6ab`, `euro6dtemp`, `euro6d`) partition the euro6 group for the conditional Euro-6 substage draw (Task B4) |
 | `kba_age_national.csv` | 2026-01-01 | KBA / Statista ID 3438 | National Pkw age-band distribution (6 bands) as share_pct; VALIDATION ANCHOR only — not used as an IPF control; file is prepended with a `# mean_age_years=10.9 source=KBA/Statista ID3438 stichtag=2026-01-01` comment line |
 | `kba_gemeinde_ev.csv` | 2026-04-01 | KBA per-Gemeinde EV timeseries | Per-Gemeinde EV/BEV/PHEV/fuel-cell shares (fractions); latest period only; ZGB Gemeinden only |
-| `kba_model_fuel.csv` | 2026-01-01 | KBA Modellreihen Bestand 01.01.2026 | Per-model-series fuel shares (petrol, diesel, hybrid, phev, bev); used by fleet_sampling_de to regionalise model-specific powertrain mix |
+| `kba_model_fuel.csv` | 2026-01-01 | KBA Modellreihen Bestand 01.01.2026 | Per-model-series fuel shares (petrol, diesel, hybrid, phev, bev); with `kba_segment_model.csv` the national cars per series, segment and drive type, from which the draw takes the series of a car (ADR-0291) |
 | `kba_ev_grid.csv` | 2026-04-01 | KBA 5 km EV grid (April 2026) | Per-cell EV share (fraction), cell bounding box in EPSG:3857 (minx/miny/maxx/maxy), suppression flag; ZGB bbox clip applied |
 | `kba_ev_regiostar7.csv` | latest reporting period | KBA per-RegioStaR7 EV timeseries | National EV share (fraction) per RegioStaR-7 code (71–77); LOGGING-ONLY cross-check (Task B6), not an IPF control; consumed by `fleet_validation.crosscheck_ev_by_regiostar7` |
 | `kba_fuel_euro6_substage_nds.csv` | 2025-01-01 | KBA FZ 27.4 (Niedersachsen) | National/NDS fuel × Euro-6 substage (`euro6ab`, `euro6dtemp`, `euro6d`) shares within each fuel's euro6 group; supplies the fuel-conditioned prior for the Euro-6 substage draw where a Kreis lacks its own 46251-03 substage columns (Task B4). Zero-euro6 fuels are guarded to share 0.0 (no NaN) |
@@ -94,7 +94,7 @@ The household tables are read with `fleet_household_margins_enabled` (default on
 | `kba_fuel_euro_nds.csv` | FZ 27.4, Stichtag 01.01.2025 | Niedersachsen fuel × Euro class |
 | `kba_age_fuel.csv` | FZ 27.7, Stichtag 01.01.2025 | National age band × fuel |
 | `kba_brand_powertrain.csv` | FZ 27.11, Stichtag 01.01.2025 | National brand × powertrain |
-| `kba_segment_model.csv` | KBA Modellreihen 01.01.2026 (replacing FZ 12.1) | Segment × model share |
+| `kba_segment_model.csv` | KBA Modellreihen 01.01.2026 (replacing FZ 12.1) | Cars per segment and model series, with the share in the segment |
 | `mid2023_segment_by_status_bundesland.csv` | MiD 2023 | Segment × economic status by Bundesland |
 | `mid2023_segment_by_status_raumtyp.csv` | MiD 2023 | Segment × economic status by RegioStaR Raumtyp |
 | `mid2023_age_by_segment_status.csv` | MiD 2023 | Age band × segment × economic status |

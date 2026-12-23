@@ -1,6 +1,8 @@
-"""Measure the household fleet before and after the household margins (#869, ADR-0290).
+"""Measure the household fleet before and after two changes of the draw (#869).
 
-Two parts, no local path inside:
+The household margins (ADR-0290) and the drive type before the model series (ADR-0291). Each comparison has its own
+run manifest: ``fleet-household-margins-residents-2026-12-23`` and ``fleet-powertrain-first-residents-2026-12-23``.
+The parts, no local path inside:
 
 ``arm``     Replay the whole household vehicle stage (``household.execute``) of one code state on an
             archived inventory of household cars. The inventory replaces
@@ -9,16 +11,16 @@ Two parts, no local path inside:
             with the code of that state first in ``sys.path``. Writes the finished cars, the vehicle
             types and ``household_report.json`` for part two.
 ``survey``  Drive type shares per district from the SrV 2023 household file (aggregates only).
-``tables``  Build every aggregate table from the saved arms, without a new draw.
+``tables``  Build every aggregate table of one comparison from the saved arms, without a new draw.
+``districts``  Battery-electric share of in-commuter cars in all German districts, for both orders of the draw.
 
-Arms: ``main`` (code of origin/main, which does not know the switch), ``off`` and ``on`` (the branch,
-``fleet_household_margins_enabled`` false and true).
+Arms: see ``ARMS``. ``on_again`` is the folder of arm ``on`` replayed with the code that knows the second switch.
 
 Switched off in every arm because the inventory lacks the input: the motorhome age tilt (owner age),
 the 5 km electric grid (home coordinates) and home parking and charging (housing type).
 
 The inventory holds restricted records. Nothing written by ``arm`` leaves the local scratch folder;
-only the output of ``survey`` and ``tables`` (aggregates) is meant to be committed.
+only the output of ``survey``, ``tables`` and ``districts`` (aggregates) is meant to be committed.
 """
 
 from __future__ import annotations
@@ -47,6 +49,11 @@ ARMS = {
     "on": {"fleet_household_margins_enabled": True, "fleet_powertrain_first_enabled": False},
     "first": {"fleet_household_margins_enabled": True, "fleet_powertrain_first_enabled": True},
 }
+#: Comparison -> the two folders that must hold the same cars, the arms in the tables, the states before and after.
+COMPARISONS = {
+    "margins": dict(same=("main", "off"), shown=("main", "off", "on"), before="main", after="on"),
+    "order": dict(same=("on", "on_again"), shown=("on", "first"), before="on", after="first"),
+}
 INVENTORY_COLUMNS = ["household_id", "owner_id", "economic_status", "kreis_ags5", "gemeinde", "raumtyp",
                      "vehicle_id"]
 DISTRICTS = ["03101", "03102", "03103", "03151", "03153", "03154", "03157", "03158"]
@@ -72,6 +79,10 @@ PRIVATE_BEV_TOLERANCE_POINTS = 0.5
 
 # Smaller municipalities have too few battery-electric cars for a comparison of shares.
 MIN_MUNICIPALITY_CARS = 1000
+
+# Classes of districts by the battery-electric share of their household table, in %. The electric-only model series have
+# 2.0 % of the national stock.
+DISTRICT_CLASSES = [0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 100.0]
 
 # MiD 2023 regional tabulation Grossraum Braunschweig, version 2, table A3 (type of propulsion), rounded
 # published shares in % (hybrid, plug-in, battery-electric, other as the table names them) and cases.
@@ -330,15 +341,14 @@ def compare_frames(left: pd.DataFrame, right: pd.DataFrame) -> dict:
     return result
 
 
-def off_equals_main(arms: dict) -> dict:
-    main, off = arms["main"], arms["off"]
-    cars = compare_frames(main["cars"], off["cars"])
-    types = compare_frames(main["types"], off["types"])
-    report = main["report"] == off["report"]
+def same_fleet(left: dict, right: dict) -> dict:
+    cars = compare_frames(left["cars"], right["cars"])
+    types = compare_frames(left["types"], right["types"])
+    report = left["report"] == right["report"]
     return dict(cars=cars, types=types, household_report_identical=report,
                 passed=bool(cars["equals"] and types["equals"] and report),
-                cars_rows=len(main["cars"]), car_columns=len(main["cars"].columns),
-                type_rows=len(main["types"]))
+                cars_rows=len(left["cars"]), car_columns=len(left["cars"].columns),
+                type_rows=len(left["types"]))
 
 
 def register_private_bev_percent(data_path: Path) -> dict:
@@ -436,8 +446,8 @@ def electric_level_table(arms: dict, models: dict, tables: dict, normalise, cros
     The third result holds per arm the cars and the shares the model asks for by district, segment and municipality.
     """
     rows, uncovered, asked = [], {}, {}
-    for name in ("off", "on"):
-        cars, model = arms[name]["cars"], models[name]
+    for name, model in models.items():
+        cars = arms[name]["cars"]
         groups = cars.groupby(["kreis_ags5", "segment", "gemeinde"], dropna=False).size().rename("n").reset_index()
         for power in ("bev", "phev"):
             idx = model.powertrains.index(power)
@@ -529,6 +539,125 @@ def municipal_bev_table(arms: dict, asked: dict) -> tuple[pd.DataFrame, dict]:
     return pd.concat(tables, ignore_index=True), slopes
 
 
+def expected_municipal_bev(cars: pd.DataFrame, data_path: Path) -> pd.Series:
+    """Battery-electric share expected per district and municipality with the drive type first: the draw without its noise.
+
+    It differs from the share asked for because the income factor is neutral for a district, not for a municipality.
+    """
+    from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
+    from braunschweig.synthesis.vehicles.model_given_powertrain import ModelGivenPowertrain
+
+    sampler = fleet.FleetSampler.from_data_path(str(data_path), household_margins=True)
+    series = ModelGivenPowertrain.from_data_path(str(data_path), sampler.feasible_fuels)
+    segments, index = sampler.segment_model.segments, {name: i for i, name in enumerate(fleet.POWERTRAINS)}
+    groups = cars.groupby(["kreis_ags5", "gemeinde", "economic_status", "segment"]).size().rename("n").reset_index()
+    expected = []
+    for kreis, rows in groups.groupby("kreis_ags5"):
+        homes = {home: i for i, home in enumerate(dict.fromkeys(zip(rows.gemeinde, rows.economic_status)))}
+        shares, asked = fleet._shares_by_home_and_segment(
+            [(kreis, gemeinde, None, None, status) for gemeinde, status in homes], segments, sampler.powertrain_model,
+            sampler.ev_income_tilt, series)
+        cells = [homes[home] for home in zip(rows.gemeinde, rows.economic_status)], [segments.index(s) for s in rows.segment]
+        target = dict(zip(index, np.average(asked[cells], axis=0, weights=rows.n)))
+        factors, _ = fleet._powertrain_rake_factors(shares[cells], target, index, kreis=kreis, weights=rows.n.to_numpy())
+        given = shares[cells] * factors
+        expected.append(rows.assign(bev=rows.n * given[:, index["bev"]] / given.sum(axis=1)))
+    sums = pd.concat(expected).groupby(["kreis_ags5", "gemeinde"])[["n", "bev"]].sum()
+    return sums.bev / sums.n
+
+
+def level_table(arms: dict, models: dict) -> pd.DataFrame:
+    """Share the places ask for and share drawn, of EVERY drive type, per district and in the region.
+
+    Asked for is the mean over the cars of the shares of their municipality in their segment, without the income factor,
+    which the rake takes back for the district as a whole.
+    """
+    rows = []
+    for name, model in models.items():
+        cars = arms[name]["cars"]
+        keys = ["segment", "kreis_ags5", "gemeinde"]
+        groups = cars.groupby(keys, dropna=False).size().rename("n").reset_index()
+        asked = np.array([model.powertrain_probabilities(*place) for place in groups[keys].itertuples(index=False)])
+        for scope, district in with_region(cars):
+            part = groups.index if scope == "region" else groups.index[groups.kreis_ags5 == scope]
+            shares = np.average(asked[part], axis=0, weights=groups.n[part])
+            for powertrain, share in zip(model.powertrains, shares):
+                gap, error = (district.powertrain == powertrain).mean() - share, math.sqrt(share * (1 - share) / len(district))
+                rows.append(dict(arm=name, scope=scope, drive_type=powertrain, cars=len(district), asked_share_pct=pct(share, 3),
+                                 drawn_share_pct=pct(share + gap, 3), difference_points=round(100 * gap, 3),
+                                 difference_in_standard_errors=round(gap / error, 1) if error else 0.0))
+    return pd.DataFrame(rows)
+
+
+def segment_table(before: pd.DataFrame, after: pd.DataFrame, asked: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
+    """Diesel share of the petrol and diesel cars and battery-electric share, per segment.
+
+    ``series`` is the national stock (cars and drive type shares per model series), ``asked`` the shares the drive type
+    model asks for in the districts and municipalities of the cars ``after``.
+    """
+    def drawn(cars):
+        counts = pd.crosstab(cars.segment, cars.powertrain)
+        return counts.diesel / (counts.diesel + counts.petrol), counts.bev / counts.sum(axis=1)
+
+    stock = series[["petrol_share", "diesel_share"]].mul(series["count"], axis=0).groupby(series.segment).sum()
+    (diesel_before, bev_before), (diesel_after, bev_after) = drawn(before), drawn(after)
+    asked_bev = (asked.with_bev * asked.n).groupby(asked.segment).sum() / asked.n.groupby(asked.segment).sum()
+    return pd.DataFrame(dict(
+        cars_after=after.groupby("segment").size(),
+        diesel_of_petrol_and_diesel_stock_pct=pct(stock.diesel_share / stock.sum(axis=1)),
+        diesel_of_petrol_and_diesel_before_pct=pct(diesel_before), diesel_of_petrol_and_diesel_after_pct=pct(diesel_after),
+        asked_bev_share_pct=pct(asked_bev), bev_share_before_pct=pct(bev_before), bev_share_after_pct=pct(bev_after),
+    )).rename_axis("segment").reset_index()
+
+
+def status_table(before: pd.DataFrame, after: pd.DataFrame, survey: pd.DataFrame) -> pd.DataFrame:
+    """Battery-electric and plug-in share per economic status of the household: MiD 2023 (Germany), before, after."""
+    rows = []
+    for power in ("bev", "phev"):
+        germany = survey[survey.powertrain == power].set_index("status").share
+        for status in ["very_low", "low", "medium", "high", "very_high", "all"]:
+            old, new = (cars if status == "all" else cars[cars.economic_status == status] for cars in (before, after))
+            rows.append(dict(powertrain=power, economic_status=status, cars=len(new), mid2023_germany_pct=pct(germany[status]),
+                             share_before_pct=pct((old.powertrain == power).mean()),
+                             share_after_pct=pct((new.powertrain == power).mean())))
+    return pd.DataFrame(rows)
+
+
+def build_district_table(args) -> None:
+    """In-commuter cars of synthetic owners in every German district, drawn in both orders, by class of the district.
+
+    ``build_incommuter_fleet`` is the function of the in-commuter stage. The owners are spread evenly over the economic
+    status, so the income gradient leaves the share of a district alone.
+    """
+    activate_code(args.code_dir)
+    from braunschweig.data.kba import fleet_tables
+    from braunschweig.synthesis.incommuters import build_incommuter_fleet
+
+    table = fleet_tables.load_kreis_fuel(str(args.data_path), household=True).assign(
+        kreis_ags5=lambda d: d.kreis_ags5.astype(str), asked=lambda d: d.bev / d.total)
+    table = table[table.kreis_ags5.str.len() == 5].set_index("kreis_ags5")
+    districts = np.repeat(table.index.to_numpy(), args.cars_per_district)
+    number = len(districts)
+    for column, first in (("before", False), ("after", True)):
+        _types, cars = build_incommuter_fleet(
+            np.arange(number), np.full(number, "car"), districts, np.resize(list(fleet_tables.STATUS_LABELS), number),
+            np.full(number, 45.0), str(args.data_path), np.random.default_rng(args.seed), household_margins=True,
+            powertrain_first=first)
+        table[column] = (cars.powertrain == "bev").groupby(districts).mean()
+    share_class = pd.cut(100 * table.asked, DISTRICT_CLASSES, right=False)
+    rows = table.groupby(share_class, observed=True)[["asked", "before", "after"]].mean().apply(pct, digits=3)
+    rows.insert(0, "districts", table.groupby(share_class, observed=True).size())
+    rows.insert(1, "cars", rows.districts * args.cars_per_district)
+    rows.columns = ["districts", "cars", "table_bev_share_pct", "drawn_before_pct", "drawn_after_pct"]
+    rows.index = [f"{c.left:g} to {c.right:g}" for c in rows.index]
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    rows.rename_axis("table_bev_share_class_pct").to_csv(args.output, lineterminator="\n")
+    LOG.info("[districts] mean absolute difference of a district, before %.3f and after %.3f points; binomial noise of "
+             "%d cars at 3 %%: %.3f points", *(100 * (table[c] - table.asked).abs().mean() for c in ("before", "after")),
+             args.cars_per_district, 100 * math.sqrt(2 / math.pi * 0.03 * 0.97 / args.cars_per_district))
+    print(rows.to_string())
+
+
 def company_table(cars: pd.DataFrame, assumed: dict) -> pd.DataFrame:
     rows = []
     for scope, frame in with_region(cars):
@@ -580,20 +709,23 @@ def build_tables(args) -> None:
     from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
     from scripts.build_household_fleet_margins import company_shares
 
-    arms = {name: load_arm(args.arms_dir / name, args.arms_dir / f"{name}.log") for name in ARMS}
+    same, shown, name_before, name_after = COMPARISONS[args.comparison].values()
+    arms = {name: load_arm(args.arms_dir / name, args.arms_dir / f"{name}.log") for name in dict.fromkeys(same + shown)}
     out = args.output_dir
     out.mkdir(parents=True, exist_ok=True)
     survey = read_survey_table(args.survey_table)
     summary = dict(arms={n: a["meta"] for n, a in arms.items()})
 
-    summary["off_equals_main"] = c3 = off_equals_main(arms)
+    summary[f"{same[1]}_equals_{same[0]}"] = c3 = same_fleet(arms[same[0]], arms[same[1]])
+    arms = {name: arms[name] for name in shown}
     c5 = private_bev_share(arms, register_private_bev_percent(args.data_path))
     c5.to_csv(out / "private_bev_share_by_kreis.csv", index=False, lineterminator="\n")
-    on_rows = c5[c5.arm == "on"]
-    summary["private_bev_share_on"] = dict(passed=bool(on_rows.within_tolerance.all()),
-                                max_abs_difference_points=float(on_rows.difference_points.abs().max()))
+    rows_after = c5[c5.arm == name_after]
+    summary[f"private_bev_share_{name_after}"] = c5_after = dict(
+        passed=bool(rows_after.within_tolerance.all()),
+        max_abs_difference_points=float(rows_after.difference_points.abs().max()))
 
-    before, after = arms["main"]["cars"], arms["on"]["cars"]
+    before, after = arms[name_before]["cars"], arms[name_after]["cars"]
     drive, mad = drive_type_tables(before, after, survey)
     drive.to_csv(out / "drive_type_by_kreis.csv", index=False, lineterminator="\n")
     mad.to_csv(out / "drive_type_survey_mean_abs_difference.csv", index=False, lineterminator="\n")
@@ -603,10 +735,11 @@ def build_tables(args) -> None:
 
     data_path = args.data_path
     segments = fleet.SegmentModel.from_data_path(str(data_path)).segments
-    models = {name: fleet.PowertrainModel.from_data_path(str(data_path), segments, household_margins=on)
-              for name, on in (("off", False), ("on", True))}
-    fuel = {name: fleet_tables.load_kreis_fuel(str(data_path), household=on).assign(
-        kreis_ags5=lambda d: d.kreis_ags5.astype(str)) for name, on in (("off", False), ("on", True))}
+    margins = {name: ARMS[name]["fleet_household_margins_enabled"] for name in shown if ARMS[name]}
+    models = {name: fleet.PowertrainModel.from_data_path(str(data_path), segments, household_margins=household)
+              for name, household in margins.items()}
+    fuel = {name: fleet_tables.load_kreis_fuel(str(data_path), household=household).assign(
+        kreis_ags5=lambda d: d.kreis_ags5.astype(str)) for name, household in margins.items()}
     electric, uncovered, asked = electric_level_table(arms, models, fuel, fleet.normalize_gemeinde_name,
                                                       fleet.apply_gebietsstand_crosswalk)
     electric.to_csv(out / "electric_level_by_kreis.csv", index=False, lineterminator="\n")
@@ -616,10 +749,13 @@ def build_tables(args) -> None:
     electric_only.to_csv(out / "electric_only_series_by_kreis.csv", index=False, lineterminator="\n")
     municipal, slopes = municipal_bev_table(arms, asked)
     municipal.to_csv(out / "bev_share_by_gemeinde.csv", index=False, lineterminator="\n")
-    of_cars, of_bev = national_electric_only_shares(fleet_tables.load_segment_model(str(data_path)), model_fuel,
+    segment_model = fleet_tables.load_segment_model(str(data_path))
+    of_cars, of_bev = national_electric_only_shares(segment_model, model_fuel,
                                                     fleet_tables.load_segment_powertrain(str(data_path)))
     # Three cities have a second row with an eight-digit code inside their district.
-    districts = {name: table[table.kreis_ags5.str.len() == 5] for name, table in fuel.items()}
+    drawn_from = {"household" if household else "registered": fuel[name] for name, household in margins.items()}
+    districts = {name: drawn_from[name][drawn_from[name].kreis_ags5.str.len() == 5]
+                 for name in ("household", "registered") if name in drawn_from}
 
     derived = data_path / "braunschweig/kba/derived"
     assumed = company_shares(json.loads((derived / "srv2023_holder.json").read_text(encoding="utf-8")),
@@ -633,27 +769,51 @@ def build_tables(args) -> None:
     summary["salzgitter_private_bev"] = c5[c5.kreis_ags5 == "03102"].to_dict("records")
     summary["electric_only_series"] = dict(
         national_share_of_cars_pct=pct(of_cars, 3), national_share_of_bev_cars_pct=pct(of_bev, 2),
-        districts=len(districts["on"]),
+        districts=len(districts["household"]),
         districts_below_national_share={
-            table: int((districts[name].bev / districts[name].total < of_cars).sum())
-            for table, name in (("household", "on"), ("registered", "off"))},
+            name: int((table.bev / table.total < of_cars).sum()) for name, table in districts.items()},
         region_districts_below_national_share={
-            table: [k for k, share in zip(districts[name].kreis_ags5, districts[name].bev / districts[name].total)
-                    if k in DISTRICTS and share < of_cars]
-            for table, name in (("household", "on"), ("registered", "off"))})
+            name: [k for k, share in zip(table.kreis_ags5, table.bev / table.total) if k in DISTRICTS and share < of_cars]
+            for name, table in districts.items()})
     summary["municipal_bev_share"] = dict(
-        municipalities=int((municipal.arm == "on").sum()), min_cars=MIN_MUNICIPALITY_CARS,
+        municipalities=int((municipal.arm == name_after).sum()), min_cars=MIN_MUNICIPALITY_CARS,
         slope_drawn_on_asked=slopes)
+    if args.comparison == "order":
+        share, rows_after = municipal.asked_bev_share_pct / 100, municipal.arm == name_after
+        missed = (municipal.drawn_bev_share_pct - municipal.asked_bev_share_pct).abs()
+        noise = 100 * np.sqrt(2 / math.pi * share * (1 - share) / municipal.cars)  # mean absolute error of one draw
+        expected = expected_municipal_bev(after, data_path)
+        municipal["expected_bev_share_pct"] = [
+            pct(expected[kreis, gemeinde], 3) if arm == name_after else None
+            for arm, kreis, gemeinde in zip(municipal.arm, municipal.kreis_ags5, municipal.gemeinde)]
+        municipal.to_csv(out / "bev_share_by_gemeinde.csv", index=False, lineterminator="\n")
+        shift = (municipal.expected_bev_share_pct.astype(float) - municipal.asked_bev_share_pct)[rows_after].abs()
+        for key, points in (("mean_abs_difference_points", missed), ("mean_abs_noise_of_one_draw_points", noise)):
+            summary["municipal_bev_share"][key] = {
+                name: round(float(np.average(points[rows.index], weights=rows.cars)), 3)
+                for name, rows in municipal.groupby("arm", sort=False)}
+        summary["municipal_bev_share"][f"expected_minus_asked_points_{name_after}"] = dict(
+            mean_abs=round(float(np.average(shift, weights=municipal.cars[rows_after])), 3), largest=round(float(shift.max()), 3))
+        level_table(arms, models).to_csv(out / "drive_type_level.csv", index=False, lineterminator="\n")
+        series = segment_model.merge(model_fuel, on=["segment", "model"], validate="one_to_one")
+        segment_table(before, after, asked[name_after], series).to_csv(
+            out / "drive_type_by_segment.csv", index=False, lineterminator="\n")
+        status_table(before, after, fleet_tables.load_mid_antrieb_by_status(str(data_path))).to_csv(
+            out / "bev_share_by_economic_status.csv", index=False, lineterminator="\n")
+        reports = {name: json.loads(arm["report"]) for name, arm in arms.items()}
+        summary["later_steps"] = {name: dict(
+            engine_match_tiers=report["engines"]["tiers"], model_age_conflicts=report["model_age"]["conflicts"],
+            conflicts_after_joint_step=report["joint_age_power_euro"]["conflicts_after"]) for name, report in reports.items()}
     summary["electric_level_overall"] = {
         f"{name}_{power}": dict(
             drawn_pct=pct(float((arms[name]["cars"].powertrain == power).mean()), 3),
             table_weighted_pct=pct(float((electric[(electric.arm == name) & (electric.powertrain == power)]
                                           .eval("table_share_pct * cars").sum()
                                           / electric[(electric.arm == name) & (electric.powertrain == power)].cars.sum())) / 100, 3))
-        for name in ("off", "on") for power in ("bev", "phev")}
+        for name in margins for power in ("bev", "phev")}
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=float) + "\n", encoding="utf-8")
-    LOG.info("[tables] off equals main: %s; private battery-electric share of arm on within tolerance: %s",
-             c3["passed"], summary["private_bev_share_on"]["passed"])
+    LOG.info("[tables] %s equals %s: %s; private battery-electric share of arm %s within tolerance: %s",
+             same[1], same[0], c3["passed"], name_after, c5_after["passed"])
 
 
 def register_table_commands(sub):
@@ -664,12 +824,20 @@ def register_table_commands(sub):
     survey.add_argument("--output", type=Path, required=True)
     survey.set_defaults(run=build_survey_table)
     tables = sub.add_parser("tables", help="build all tables from the saved arms (no new draw)")
+    tables.add_argument("--comparison", choices=COMPARISONS, required=True)
     tables.add_argument("--code-dir", type=Path, required=True, help="Repository root of the branch")
-    tables.add_argument("--arms-dir", type=Path, required=True, help="Folder with main/, off/, on/ and <arm>.log")
+    tables.add_argument("--arms-dir", type=Path, required=True, help="Folder with one folder and one <arm>.log per arm")
     tables.add_argument("--survey-table", type=Path, required=True)
     tables.add_argument("--data-path", type=Path, required=True)
     tables.add_argument("--output-dir", type=Path, required=True)
     tables.set_defaults(run=build_tables)
+    districts = sub.add_parser("districts", help="in-commuter cars in all German districts, both orders of the draw")
+    districts.add_argument("--code-dir", type=Path, required=True, help="Repository root of the branch")
+    districts.add_argument("--data-path", type=Path, required=True)
+    districts.add_argument("--cars-per-district", type=int, default=500)
+    districts.add_argument("--seed", type=int, default=1234)
+    districts.add_argument("--output", type=Path, required=True)
+    districts.set_defaults(run=build_district_table)
 
 
 def main(argv=None) -> None:
