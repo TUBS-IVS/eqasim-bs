@@ -29,7 +29,7 @@ SWITCH = "fleet_household_margins_enabled"
 FUEL_TABLE, EURO_TABLE = "kba_kreis_fuel_household.csv", "kba_kreis_euro_household.csv"
 BUILDER = "scripts/build_household_fleet_margins.py"
 DRIVE_TYPES = ["petrol", "diesel", "gas", "bev", "phev", "hybrid", "other"]
-HANNOVER = "03241"
+HANNOVER, WIESBADEN = "03241", "06414"
 
 
 @pytest.fixture(scope="module")
@@ -63,8 +63,10 @@ def _factor(model, drive_type, kreis, gemeinde):
 def test_drive_type_margins_equal_the_table_of_the_setting(household_sampler, committed_fleet_sampler, setting, table):
     model = (household_sampler if setting == "household" else committed_fleet_sampler).powertrain_model
     segment_share = ft.load_segment_powertrain(DATA_PATH).set_index("segment").segment_share.reindex(model.segments)
-    counts = _table(table).set_index("kreis_ags5")[DRIVE_TYPES]
-    for kreis in ft.ZGB_KREISE_AGS5:
+    # Every district of Germany, because in-commuters draw from the row of their own. Hidden cells count as 0.
+    counts = _table(table).set_index("kreis_ags5")[DRIVE_TYPES].fillna(0.0)
+    assert len(counts) == 403 and counts.index.is_unique
+    for kreis in counts.index:
         margin = pd.Series(segment_share.to_numpy() @ model.kreis_segment_powertrain[kreis], model.powertrains)
         expected = counts.loc[kreis] / counts.loc[kreis].sum()
         assert np.allclose(margin[DRIVE_TYPES], expected, atol=1e-6), kreis
@@ -171,15 +173,24 @@ def test_a_draw_of_in_commuters_realises_the_battery_electric_margin_of_their_di
         return summaries[-1]
 
     monkeypatch.setattr(fleet_validation, "validate_realised_margins", spy)
-    n = 1000  # enough to tell the household mix of Wolfsburg from the registered one, 5 percentage points above it
+    models = []
+    log_rate = fs.PowertrainModel.log_fallback_rate
+    monkeypatch.setattr(fs.PowertrainModel, "log_fallback_rate",
+                        lambda model, *args: (models.append(model), log_rate(model, *args))[1])
+    # Enough to tell the household mix of Wolfsburg and Wiesbaden from the registered one, 5 percentage points above
+    # it. The two shares of Hannover are too close for that; Wiesbaden is the outside district that shows it.
+    n = 1000
     # Mixed ages: with one age for all, the separate holder-age check of motorhomes fails under either setting.
-    ages = np.random.default_rng(1).integers(20, 80, size=9 * n).astype(float)
-    origins = np.resize([HANNOVER, *ft.ZGB_KREISE_AGS5], 9 * n)
+    ages = np.random.default_rng(1).integers(20, 80, size=10 * n).astype(float)
+    origins = np.resize([HANNOVER, WIESBADEN, *ft.ZGB_KREISE_AGS5], 10 * n)
     _, vehicles = incommuters.build_incommuter_fleet(
-        np.arange(9 * n), np.full(9 * n, "car"), origins, np.full(9 * n, "medium"), ages,
+        np.arange(10 * n), np.full(10 * n, "car"), origins, np.full(10 * n, "medium"), ages,
         DATA_PATH, np.random.default_rng(5), household_margins=True)
     _assert_bev_margin(vehicles.assign(kreis_ags5=origins))
     assert [summary["any_flagged"] for summary in summaries] == [False]
+    # Every car took the drive type margin of its own district, none the national one.
+    assert [model._kreis_fallback for model in models] == [0]
+    assert models[0]._kreis_primary >= 10 * n
 
 
 def test_off_draws_the_same_cars_with_and_without_the_household_tables(tmp_path, committed_fleet_sampler):
@@ -203,6 +214,16 @@ def test_on_a_missing_household_table_raises_and_names_the_builder(tmp_path, mis
         with pytest.raises(FileNotFoundError) as error:
             read()
         assert missing in str(error.value) and BUILDER in str(error.value)
+
+
+def test_a_household_euro_table_without_the_euro_6_stages_raises_and_names_the_builder(tmp_path):
+    # The builder always writes the stages. The registered table may lack them (test_fleet_tables_46251.py).
+    derived = tmp_path / ft.KBA_SUBDIR
+    derived.mkdir(parents=True)
+    _table(EURO_TABLE).drop(columns=list(ft.EURO6_SUBSTAGE_COLUMNS)).to_csv(derived / EURO_TABLE, index=False)
+    with pytest.raises(RuntimeError) as error:
+        ft.load_kreis_euro(str(tmp_path), household=True)
+    assert "euro6dtemp" in str(error.value) and BUILDER in str(error.value)
 
 
 def test_a_sampler_of_the_other_setting_is_refused(household_sampler, committed_fleet_sampler):

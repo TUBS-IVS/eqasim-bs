@@ -95,7 +95,8 @@ EURO6_SUBSTAGE_LABELS: tuple[str, ...] = ("euro6ab", "euro6dtemp", "euro6d")
 EURO6_SUBSTAGE_NOT_APPLICABLE: str = "not_applicable"
 
 #: The three additive Euro-6 substage COUNT columns on ``kba_kreis_euro.csv``
-#: (Task B4). OPTIONAL for backward compatibility -- see :func:`load_kreis_euro`.
+#: (Task B4). OPTIONAL there for backward compatibility, required on the household
+#: table -- see :func:`load_kreis_euro`.
 EURO6_SUBSTAGE_COLUMNS: tuple[str, ...] = ("euro6d", "euro6dtemp", "euro6ab")
 
 #: Canonical vehicle-age band labels (FZ 27.7).
@@ -646,14 +647,16 @@ def load_kreis_euro(data_path: str, household: bool = False) -> pd.DataFrame:
     ``household=True`` reads ``kba_kreis_euro_household.csv`` instead (ADR-0287, see
     :func:`load_kreis_fuel`), with the same checks and the additional column ``source``.
     There ``all`` is the diesel group plus the petrol group (petrol, gas, other) and
-    contains NO electric cars and NO hybrids.
+    contains NO electric cars and NO hybrids. The three substage columns are required there:
+    the builder always writes them, so a household table without them is broken and raises
+    ``RuntimeError`` with the name of the builder instead of taking the fallback above.
     """
     filename = HOUSEHOLD_EURO_TABLE if household else REGISTERED_EURO_TABLE
     df = _read(data_path, filename)
     _require_columns(
         df, ["kreis_ags5", "kreis_name", "stichtag", "teil",
              "euro1", "euro2", "euro3", "euro4", "euro5", "euro6", "other",
-             "total", *(["source"] if household else [])], filename)
+             "total", *([*EURO6_SUBSTAGE_COLUMNS, "source"] if household else [])], filename)
     _require_zgb_subset(df.loc[df["teil"] == "all", "kreis_ags5"], filename)
     unexpected = set(df["teil"]) - {"all", "diesel"}
     if unexpected:

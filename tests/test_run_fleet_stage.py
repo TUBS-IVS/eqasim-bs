@@ -635,9 +635,12 @@ def test_stage_execute_produces_valid_fleet(default_run):
 # 2. The produced frames write a valid MATSim vehicles file (stage -> writer).
 # --------------------------------------------------------------------------- #
 @_needs_hsn_tsn_lookup
-def test_legacy_consistency_path_skips_b29_even_with_electric_cars(tmp_path):
-    # Seed 5 draws an electric car from the mix of all registered cars, hence the switch off.
-    config = {"fleet_consistency_v2": False, "random_seed": 5, "fleet_household_margins_enabled": False}
+@pytest.mark.parametrize("household_margins, seed", [(False, 5), (True, 12)])
+def test_legacy_consistency_path_skips_b29_even_with_electric_cars(tmp_path, household_margins, seed):
+    # Each seed draws an electric car with the tables of its setting. Two stage runs per setting (a few seconds
+    # each) are the comparison itself.
+    config = {"fleet_consistency_v2": False, "random_seed": seed,
+              "fleet_household_margins_enabled": household_margins}
     ctx = _stub(config, path=tmp_path)
     assert "fleet_emissions.json" not in hh.validate(ctx)["fleet_inputs"]
     expected = hh.execute(_stub({**config, "fleet_kba_emissions_enabled": False}, path=tmp_path))
