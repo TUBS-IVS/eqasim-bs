@@ -24,11 +24,12 @@ The draw order (spec component 4) is:
 3. **euro_class** from ``P(euro | powertrain)`` (KBA FZ 27.4, NDS).
 4. **age band** from ``P(age | powertrain)`` (KBA FZ 27.7), kept consistent with
    the Euro class (newer age <=> higher Euro; see :func:`_age_consistent_with_euro`).
-5. **brand + model** from ``P(model | segment)`` (KBA FZ 12.1; the model implies
-   the brand), reconciled with ``P(brand | powertrain)`` (KBA FZ 27.11) where
-   feasible. Brand/model are ADDITIVE (not HBEFA-critical) attributes; they are
-   sampled in an isolated, fully guarded step with its own fallback so a parsing
-   or edge issue there can never break the emissions-relevant chain.
+5. **brand + model** (KBA model series; the model implies the brand). With
+   ``powertrain_first`` (config key ``fleet_powertrain_first_enabled``, ADR-0291)
+   from ``P(model | segment, powertrain)``, right after the powertrain
+   (:mod:`braunschweig.synthesis.vehicles.model_given_powertrain`). Without it from
+   ``P(model | segment)``: under ``consistency_v2`` before the powertrain, which the
+   model then restricts; in the legacy draw last and without any link to it.
 6. The ``(powertrain, euro_class, segment)`` triple is mapped to a canonical
    HBEFA :class:`VehicleType` (:mod:`braunschweig.synthesis.vehicles.hbefa`).
 
@@ -60,6 +61,7 @@ from braunschweig.data.kba.hsn_tsn import canonical_brand, model_family
 from braunschweig.ipf.joint_age_size import rake_2d
 from braunschweig.synthesis.vehicles import hbefa
 from braunschweig.synthesis.vehicles.age_income import AgeIncomeModel
+from braunschweig.synthesis.vehicles.model_given_powertrain import ModelGivenPowertrain
 from braunschweig.synthesis.vehicles.wohnmobile_age import (
     WOHNMOBILE_SEGMENT, WohnmobileHolderAgeTilt)
 from braunschweig.synthesis.vehicles.segment import SegmentModel
@@ -3338,6 +3340,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  population_label: str = "",
                  kba_bev_only: bool = True, *,
                  household_margins: bool = False,
+                 powertrain_first: bool = False,
                  ) -> "tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict]":
     """Draw a full vehicle specification for every household car.
 
@@ -3370,6 +3373,15 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         ``False`` (default) all registered cars. A ``sampler`` built with the other setting
         raises ``ValueError``. Both stages pass the config key
         ``fleet_household_margins_enabled`` (default on; ADR-0290).
+    powertrain_first : when ``True`` AND ``consistency_v2=True``, the drive type is drawn from
+        the shares of the place and the household, and the model series afterwards from the
+        national stock of its segment and drive type
+        (:class:`~braunschweig.synthesis.vehicles.model_given_powertrain.ModelGivenPowertrain`;
+        a missing series table raises). ``kba_bev_only`` then has no effect: a series that is
+        only registered as a battery-electric car cannot be drawn for another drive type. When
+        ``False`` (default) the series comes first and restricts the drive type
+        (byte-identical to the draw before the switch). Both stages pass the config key
+        ``fleet_powertrain_first_enabled`` (default on; ADR-0291).
     consistency_v2 : when ``True`` (default), vehicles whose segment draw lands on
         ``"sonstige"`` are redistributed: a replacement segment is redrawn from
         the KBA segment marginal restricted to the modelled (model-bearing)
@@ -3555,6 +3567,11 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # brand_source_list: per-row marker ("kba_model" | "sonstige_redistributed").
     # Task 8 hook: promoted to a df_spec column in the v2 assembly block.
     brand_source_list: list[str] = ["kba_model"] * n
+
+    # ADR-0291: with powertrain_first PASS 1 draws no model series; PASS 2 takes it from here.
+    series_model: Optional[ModelGivenPowertrain] = None
+    if consistency_v2 and powertrain_first:
+        series_model = ModelGivenPowertrain.from_data_path(data_path, sampler.feasible_fuels)
 
     # Feature B (Task 3): income-age tilt model — built once per call, used only
     # in the v2 age draw when age_income_coupling=True.
@@ -3782,7 +3799,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                 sonstige_redistributed_count += 1
 
             # 2. brand + model <- P(model | segment) (isolated, guarded, additive).
-            if model_brands:
+            # With powertrain_first they follow the drive type in PASS 2.
+            if model_brands and series_model is None:
                 brand, model = _draw_brand_model(rng, sampler, segment)
                 if not model:
                     brand_model_fallback += 1
@@ -3872,6 +3890,9 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                     # No overlap (even with binary mask): keep the UNMASKED pmf.
                     _feasibility_fallback += 1
                     powertrain_feasibility_list[i] = "segment_fallback"
+            if series_model is not None:
+                # The rake target (unmasked_pmf) stays the pmf of the place.
+                pt_pmf = series_model.condition(segment, pt_pmf)
             # Normalise so the stored pmf is a proper distribution for the rake.
             s = pt_pmf.sum()
             pt_pmf = (pt_pmf / s) if s > 0 else (
@@ -3962,6 +3983,12 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         for i in range(n):
             pmf = car_pmf[i] * kreis_factors[car_kreis[i]]
             powertrain = _draw_categorical(rng, list(POWERTRAINS), pmf)
+            if series_model is not None:
+                car_brand[i], car_model[i] = series_model.draw(rng, car_segment[i], powertrain)
+                if car_model[i]:
+                    powertrain_feasibility_list[i] = "model_constrained"
+                else:
+                    brand_model_fallback += 1
             # Draw (age, euro) JOINTLY from the per-fuel IPF joint so BOTH KBA
             # marginals (age|fuel, euro|fuel) are honoured on the Euro-age
             # consistency support -- this fixes the euro-first age collapse that
@@ -4110,7 +4137,9 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # rising Tier1 -> Tier2 drift (the HSN/TSN lookup losing family-level
     # resolution for more of the fleet) is observable, not hidden inside a
     # single combined count.
-    if consistency_v2 and (_feasible_fuels is not None or bev_only_count):
+    if series_model is not None:
+        series_model.log_draw(_log_tag)
+    elif consistency_v2 and (_feasible_fuels is not None or bev_only_count):
         n_constrained = sum(
             1 for s in powertrain_feasibility_list if s == "model_constrained")
         c_rate = n_constrained / n if n else 0.0

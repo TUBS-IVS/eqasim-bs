@@ -48,6 +48,11 @@ HOUSEHOLD_FUEL_TABLE = "kba_kreis_fuel_household.csv"
 HOUSEHOLD_EURO_TABLE = "kba_kreis_euro_household.csv"
 HOUSEHOLD_MARGIN_TABLES: tuple[str, ...] = (HOUSEHOLD_FUEL_TABLE, HOUSEHOLD_EURO_TABLE)
 
+#: The national stock of model series: the cars of every series by segment, and their drive types.
+SEGMENT_MODEL_TABLE = "kba_segment_model.csv"
+MODEL_FUEL_TABLE = "kba_model_fuel.csv"
+MODEL_SERIES_TABLES: tuple[str, ...] = (SEGMENT_MODEL_TABLE, MODEL_FUEL_TABLE)
+
 #: The scripts that write the derived tables, named in the error messages.
 _EXTRACTOR = "scripts/extract_kba_fleet.py"
 _HOUSEHOLD_BUILDER = "scripts/build_household_fleet_margins.py"
@@ -171,12 +176,12 @@ def _existing_path(data_path: str, filename: str) -> str:
     return path
 
 
-def household_margin_paths(data_path: str) -> dict[str, str]:
-    """File name -> path of the two household tables, for the cache tokens of the fleet stages.
+def existing_paths(data_path: str, filenames: Iterable[str]) -> dict[str, str]:
+    """File name -> path of derived tables, for the cache tokens of the fleet stages.
 
     Raises ``FileNotFoundError`` with the message of the loaders if one is missing.
     """
-    return {filename: _existing_path(data_path, filename) for filename in HOUSEHOLD_MARGIN_TABLES}
+    return {filename: _existing_path(data_path, filename) for filename in filenames}
 
 
 def _read(data_path: str, filename: str) -> pd.DataFrame:
@@ -418,7 +423,7 @@ def load_segment_model(data_path: str) -> pd.DataFrame:
     Provides ``P(model | segment)`` (model implies brand) for the additive
     brand/model attributes.
     """
-    filename = "kba_segment_model.csv"
+    filename = SEGMENT_MODEL_TABLE
     df = _read(data_path, filename)
     _require_columns(df, ["segment", "model", "count", "share"], filename)
     _require_labels(df["segment"], SEGMENT_LABELS, "segment", filename)
@@ -450,7 +455,7 @@ def load_model_fuel(data_path: str) -> pd.DataFrame:
         RuntimeError: If required columns are missing or any ``segment`` label
             is outside ``SEGMENT_LABELS``.
     """
-    filename = "kba_model_fuel.csv"
+    filename = MODEL_FUEL_TABLE
     df = _read(data_path, filename)
     _require_columns(
         df,

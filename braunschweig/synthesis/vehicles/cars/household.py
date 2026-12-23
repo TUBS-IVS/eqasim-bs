@@ -112,6 +112,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.synthesis.vehicles.age_income",
     "braunschweig.synthesis.vehicles.fleet_validation",
     "braunschweig.synthesis.vehicles.hbefa",
+    "braunschweig.synthesis.vehicles.model_given_powertrain",
     "braunschweig.synthesis.vehicles.segment",
     "braunschweig.synthesis.vehicles.wohnmobile_age",
 )
@@ -705,6 +706,11 @@ def configure(context):
     # private cars per Gemeinde. False -> the mix of all registered cars, company fleets
     # included (byte-identical to the fleet before the switch).
     context.config("fleet_household_margins_enabled", True)
+    # ADR-0291: draw the drive type from the shares of the place and the household first, then the
+    # model series from the national stock of its segment and drive type. False -> the series first,
+    # which then restricts the drive type (byte-identical to the fleet before the switch). Only
+    # active with fleet_consistency_v2 and fleet_model_brands.
+    context.config("fleet_powertrain_first_enabled", True)
     # Task 4 (Plan-2): income->age tilt flag. When True (default) the v2 path
     # applies the economic_status -> age gradient (Feature B); False -> no tilt,
     # byte-identical to pre-Feature-B. Only active when consistency_v2 is also
@@ -766,6 +772,9 @@ def validate(context):
     if context.config("fleet_model_enabled"):
         if context.config("fleet_household_margins_enabled"):
             tables.extend(fleet_tables.HOUSEHOLD_MARGIN_TABLES)
+        if (context.config("fleet_powertrain_first_enabled") and context.config("fleet_consistency_v2")
+                and context.config("fleet_model_brands")):
+            tables.extend(fleet_tables.MODEL_SERIES_TABLES)
         if context.config("fleet_holder_enabled"):
             tables.extend(holder.HOLDER_FILES)
         if context.config("fleet_area_age_enabled") and context.config("fleet_consistency_v2"):
@@ -801,8 +810,9 @@ def validate(context):
         override = context.config("kba_fleet_paths")
         root = Path(override if override is not None else context.config("data_path"))
         derived = root / fleet_tables.KBA_SUBDIR
-        if fleet_tables.HOUSEHOLD_FUEL_TABLE in tables:
-            fleet_tables.household_margin_paths(root)  # a missing table names its builder
+        # A missing table of the two fleet switches names the script that writes it.
+        switched = {*fleet_tables.HOUSEHOLD_MARGIN_TABLES, *fleet_tables.MODEL_SERIES_TABLES}
+        fleet_tables.existing_paths(root, switched.intersection(tables))
         # Git may convert line endings on checkout. Local builds retain byte identity.
         token["fleet_inputs"] = {
             name: synpp_tokens.text_file_sha256(derived / name) for name in tables
@@ -956,6 +966,7 @@ def execute(context):
         model_brands=model_brands, consistency_v2=consistency_v2,
         kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
         household_margins=bool(context.config("fleet_household_margins_enabled")),
+        powertrain_first=bool(context.config("fleet_powertrain_first_enabled")),
         age_income_coupling=age_income_coupling,
         ev_income_tilt=ev_income_tilt,
         wohnmobile_age_tilt=wohnmobile_age_tilt,

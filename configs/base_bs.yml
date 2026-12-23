@@ -1120,12 +1120,16 @@ config:
   vehicles_method: household
   fleet_model_enabled: true
   fleet_model_brands: true
-  # Only BEV if the KBA BEV count equals the complete model-series stock.
+  # Only BEV if the KBA BEV count equals the complete model-series stock. No effect with
+  # fleet_powertrain_first_enabled, where such a series is never drawn for another drive type.
   fleet_kba_bev_only_enabled: true
   # Drive type and Euro class of household and in-commuter cars from the household cars per district (private cars plus
   # the company cars households use) and the electric tilt per municipality from its private cars (ADR-0290).
   # false: all registered cars, company fleets included.
   fleet_household_margins_enabled: true
+  # The drive type of a car comes first, from the shares of its place and household; the model series follows from the
+  # national stock of its segment and drive type (ADR-0291). false: series first, which then restricts the drive type.
+  fleet_powertrain_first_enabled: true
   fleet_hsn_tsn_attributes: true
   # Fleet realism upgrade (issue #277, ADR-0081..ADR-0086). Stated explicitly here
   # even though configure() registers the same defaults: the resolved canonical

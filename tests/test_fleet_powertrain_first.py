@@ -1,0 +1,168 @@
+"""The switch ``fleet_powertrain_first_enabled``: the drive type of a car is drawn before its model series (ADR-0291).
+
+Regression tests of the defect behind it. The series came first, from the national stock, which knows no place. A
+series that exists only as a battery-electric car then fixed the drive type, so these series had the same share of the
+cars everywhere, and differences between districts, municipalities and incomes arrived only in part.
+"""
+from __future__ import annotations
+
+import copy
+import shutil
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from braunschweig.data.kba import fleet_tables as ft
+from braunschweig.data.kba.feasible_fuels import FeasibleFuels
+from braunschweig.synthesis.vehicles import fleet_sampling_de as fs
+from braunschweig.synthesis.vehicles.model_given_powertrain import ModelGivenPowertrain
+from tests.fleet_frames import make_fleet_cars
+
+DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
+DERIVED = Path(DATA_PATH) / ft.KBA_SUBDIR
+INDEX = {name: i for i, name in enumerate(fs.POWERTRAINS)}
+COUNTED = ["petrol", "diesel", "hybrid", "phev", "bev"]  # drive types the KBA counts per model series
+
+# Battery-electric share each place asks for. The last one lies below the national share of the electric-only series.
+ASKED = {("03151", "MANY"): 0.40, ("03151", "FEW"): 0.10, ("03102", "HARDLY ANY"): 0.005}
+CARS_PER_PLACE = 1000
+
+
+@pytest.fixture(scope="module")
+def drawn(committed_fleet_sampler):
+    """The same cars drawn in both orders (about 3 s each: the smallest share needs 1000 cars per place)."""
+    sampler = copy.copy(committed_fleet_sampler)
+    sampler.powertrain_model = copy.copy(sampler.powertrain_model)
+
+    def shares_of_the_place(_segment, kreis, gemeinde, **_grid):
+        pmf, bev = np.zeros(len(fs.POWERTRAINS)), ASKED[kreis, gemeinde]
+        pmf[INDEX["petrol"]], pmf[INDEX["diesel"]], pmf[INDEX["bev"]] = 0.7 * (1 - bev), 0.3 * (1 - bev), bev
+        return pmf
+
+    sampler.powertrain_model.powertrain_probabilities = shares_of_the_place
+    cars = pd.concat([make_fleet_cars(CARS_PER_PLACE, kreise=[kreis]).assign(gemeinde=gemeinde)
+                      for kreis, gemeinde in ASKED], ignore_index=True)
+    return {first: fs.sample_fleet(cars, DATA_PATH, random_seed=1, sampler=sampler, powertrain_first=first,
+                                   ev_income_tilt=False, gemeinde_bev_composition_tilt=False)[0]
+            for first in (True, False)}
+
+
+def _share(cars, rows):
+    return {place: rows[(cars.kreis_ags5 == place[0]) & (cars.gemeinde == place[1])].mean() for place in ASKED}
+
+
+def _standard_error(share):
+    return np.sqrt(share * (1 - share) / CARS_PER_PLACE)
+
+
+def test_every_place_gets_the_electric_share_it_asks_for(drawn):
+    realised = {first: _share(cars, cars.powertrain.eq("bev")) for first, cars in drawn.items()}
+    for place, share in ASKED.items():
+        assert abs(realised[True][place] - share) < 4 * _standard_error(share), place
+    # The order before cannot get below the electric-only series, whatever the place asks for.
+    lowest = min(ASKED, key=ASKED.get)
+    assert realised[False][lowest] - ASKED[lowest] > 4 * _standard_error(ASKED[lowest])
+
+
+def test_electric_only_series_are_as_frequent_as_the_place_is_electric(drawn):
+    fuel = ft.load_model_fuel(DATA_PATH)
+    electric_only = set(fuel.model[fuel.bev_share == 1.0])
+    many, few, hardly_any = _share(drawn[True], drawn[True].model.isin(electric_only)).values()
+    assert many > 2.5 * few and few > 5 * hardly_any  # asked for: 4 and 20 times as many
+    many, few, hardly_any = _share(drawn[False], drawn[False].model.isin(electric_only)).values()
+    assert max(many, few, hardly_any) < 2 * min(many, few, hardly_any)  # the order before: the same everywhere
+
+
+def test_petrol_and_diesel_stay_typical_of_the_segment(drawn):
+    # The shares of the place split petrol and diesel alike in every segment (0.7 to 0.3 here). In the national stock
+    # diesel is 6 % of the petrol and diesel cars among superminis and 76 % among utilities.
+    cars = drawn[True][drawn[True].powertrain.isin(["petrol", "diesel"])]
+    diesel = cars.powertrain.eq("diesel").groupby(cars.segment).mean()
+    assert diesel["kleinwagen"] < 0.15 and diesel["utilities"] > 0.6
+    assert abs(cars.powertrain.eq("diesel").mean() - 0.3) < 4 * np.sqrt(0.3 * 0.7 / len(cars))
+
+
+def test_a_car_only_gets_a_drive_type_registered_for_its_series(drawn):
+    stock = ft.load_model_fuel(DATA_PATH).melt(["segment", "model"], [f"{name}_share" for name in COUNTED], "powertrain", "stock")
+    stock["powertrain"] = stock.powertrain.str.removesuffix("_share")
+    cars = drawn[True].merge(stock, on=["segment", "model", "powertrain"], how="left", validate="many_to_one")
+    assert cars.brand.ne("").all()
+    assert (cars.stock > 0).all()
+
+
+def _tables():
+    """One segment whose joint distribution is easy to work out by hand; 100, 60, 40 and 20 cars, 20 without a brand."""
+    rows = [("GOLF", 100, 0.6, 0.4, 0.0), ("ID.3", 60, 0.0, 0.0, 1.0), ("PASSAT", 40, 0.1, 0.8, 0.1)]
+    model = pd.DataFrame([dict(segment="kompaktklasse", model=f"VW {name}", count=float(count))
+                          for name, count, *_ in rows] + [dict(segment="suv", model="NOBODY ONE", count=200.0)])
+    fuel = pd.DataFrame([dict(segment="kompaktklasse", model=f"VW {name}", petrol_share=petrol, diesel_share=diesel,
+                              bev_share=bev, phev_share=0.0, hybrid_share=0.0)
+                         for name, _, petrol, diesel, bev in rows]
+                        + [dict(segment="suv", model="NOBODY ONE", petrol_share=0.9, diesel_share=0.1, bev_share=0.0,
+                                phev_share=0.0, hybrid_share=0.0)])
+    return model, fuel
+
+
+def _shares(series, segment, powertrain, cars=20000):
+    rng = np.random.default_rng(3)
+    return pd.Series([series.draw(rng, segment, powertrain)[1] for _ in range(cars)]).value_counts(normalize=True).to_dict()
+
+
+def _catalogue(**fuels):
+    return FeasibleFuels.from_frame(pd.DataFrame(
+        [dict(brand="VW", model=f"VW {name.replace('ID3', 'ID.3')}", fuel=fuel) for name, rows in fuels.items() for fuel in rows]))
+
+
+def test_series_follow_the_national_stock_of_segment_and_drive_type():
+    series = ModelGivenPowertrain.from_tables(*_tables(), None)
+    # Cars per series: petrol 60 + 4, diesel 40 + 32, battery-electric 60 + 4.
+    assert _shares(series, "kompaktklasse", "petrol") == pytest.approx({"VW GOLF": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
+    assert _shares(series, "kompaktklasse", "diesel") == pytest.approx({"VW GOLF": 40 / 72, "VW PASSAT": 32 / 72}, abs=0.015)
+    assert _shares(series, "kompaktklasse", "bev") == pytest.approx({"VW ID.3": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
+    # The KBA counts no gas cars per series; they are part of its petrol column. So never a series without petrol.
+    assert _shares(series, "kompaktklasse", "gas") == pytest.approx({"VW GOLF": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
+
+
+def test_the_segment_moves_petrol_and_diesel_and_nothing_else():
+    series = ModelGivenPowertrain.from_tables(*_tables(), None)
+    asked = np.array([0.6, 0.2, 0.05, 0.1, 0.0, 0.05, 0.0, 0.0])
+    # Diesel to petrol: 72 to 64 cars in the segment, 92 to 244 in both segments. Odds asked for: 1 to 3.
+    odds = (72 / 64) / (92 / 244) / 3
+    given = series.condition("kompaktklasse", asked)
+    assert given[INDEX["diesel"]] / given[INDEX["petrol"]] == pytest.approx(odds)
+    assert given[INDEX["diesel"]] + given[INDEX["petrol"]] == pytest.approx(0.8)
+    # No series of the segment is a hybrid, so that share has no car to go to; the others keep what was asked for.
+    assert given[INDEX["hybrid"]] == 0.0
+    assert given[[INDEX["gas"], INDEX["bev"]]] == pytest.approx([0.05, 0.1])
+
+
+def test_the_type_catalogue_cuts_drive_types_but_no_cars_of_a_series():
+    # No diesel Golf, an ID.3 that is on record with petrol only (another car of that name), nothing about NOBODY.
+    catalogue = _catalogue(GOLF=["Benzin", "Benzin/Autogas"], ID3=["Benzin"], PASSAT=["Benzin", "Diesel", "Elektro"])
+    series = ModelGivenPowertrain.from_tables(*_tables(), catalogue)
+    assert _shares(series, "kompaktklasse", "petrol") == pytest.approx({"VW GOLF": 100 / 104, "VW PASSAT": 4 / 104}, abs=0.01)
+    assert _shares(series, "kompaktklasse", "diesel") == {"VW PASSAT": 1.0}
+    assert _shares(series, "kompaktklasse", "bev") == pytest.approx({"VW ID.3": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
+    assert _shares(series, "kompaktklasse", "gas") == {"VW GOLF": 1.0}
+    assert _shares(series, "suv", "diesel") == {"NOBODY ONE": 1.0}
+
+
+@pytest.mark.parametrize("defect, message", [
+    (lambda model, fuel: (model, fuel[fuel.model != "VW GOLF"]), "VW GOLF"),
+    (lambda model, fuel: (model, fuel.assign(diesel_share=fuel.diesel_share.where(fuel.model != "VW PASSAT", -0.1))), "VW PASSAT"),
+    (lambda model, fuel: (model.assign(count=model["count"].where(model.model != "VW ID.3")), fuel), "VW ID.3"),
+])
+def test_a_series_without_usable_numbers_stops_the_draw(defect, message):
+    with pytest.raises(ValueError, match=message):
+        ModelGivenPowertrain.from_tables(*defect(*_tables()), None)
+
+
+def test_a_missing_series_table_raises(tmp_path, committed_fleet_sampler):
+    # Without the switch the draw does without the fuel table; with it there is no fallback to the order before.
+    derived = tmp_path / ft.KBA_SUBDIR
+    shutil.copytree(DERIVED, derived, ignore=shutil.ignore_patterns("kba_model_fuel.csv"))
+    with pytest.raises(FileNotFoundError, match="kba_model_fuel.csv"):
+        fs.sample_fleet(make_fleet_cars(1), str(tmp_path), random_seed=8, sampler=committed_fleet_sampler,
+                        powertrain_first=True)

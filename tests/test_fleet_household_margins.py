@@ -28,6 +28,10 @@ DERIVED = Path(DATA_PATH) / ft.KBA_SUBDIR
 SWITCH = "fleet_household_margins_enabled"
 FUEL_TABLE, EURO_TABLE = "kba_kreis_fuel_household.csv", "kba_kreis_euro_household.csv"
 BUILDER = "scripts/build_household_fleet_margins.py"
+#: Switch -> keyword of ``sample_fleet``, the tables it reads and the script that writes them. The second one draws the
+#: drive type before the model series (ADR-0291, test_fleet_powertrain_first.py) and reaches the draw the same way.
+SWITCHES = {SWITCH: ("household_margins", (FUEL_TABLE, EURO_TABLE), BUILDER),
+            "fleet_powertrain_first_enabled": ("powertrain_first", ft.MODEL_SERIES_TABLES, "extract_kba_fleet.py")}
 DRIVE_TYPES = ["petrol", "diesel", "gas", "bev", "phev", "hybrid", "other"]
 HANNOVER, WIESBADEN = "03241", "06414"
 
@@ -236,27 +240,28 @@ class _Drawn(Exception):
     """Stops a stage at the fleet draw."""
 
 
-def _run_stage(stage, tmp_path, monkeypatch, enabled):
+def _run_stage(stage, tmp_path, monkeypatch, **config):
     if stage == "household":
         from tests.test_run_fleet_stage import _stub
-        return household.execute(_stub({SWITCH: enabled}, path=tmp_path))
+        return household.execute(_stub(config, path=tmp_path))
     from tests.test_incommuter_stage_wiring import _execute
-    return _execute(tmp_path, monkeypatch, enabled=False, vehicles_method="household", **{SWITCH: enabled})
+    return _execute(tmp_path, monkeypatch, enabled=False, vehicles_method="household", **config)
 
 
-@pytest.mark.parametrize("enabled", [True, False])
+@pytest.mark.parametrize("on", SWITCHES)
 @pytest.mark.parametrize("stage", ["household", "in-commuters"])
-def test_both_stages_pass_the_switch_to_the_draw(tmp_path, monkeypatch, stage, enabled):
+def test_both_stages_pass_each_switch_to_the_draw(tmp_path, monkeypatch, stage, on):
     received = []
 
-    def draw(*_args, household_margins, **_kwargs):
-        received.append(household_margins)
+    def draw(*_args, **kwargs):
+        received.append({switch: kwargs[keyword] for switch, (keyword, *_) in SWITCHES.items()})
         raise _Drawn
 
     monkeypatch.setattr(fs, "sample_fleet", draw)
+    config = {switch: switch == on for switch in SWITCHES}
     with pytest.raises(_Drawn):
-        _run_stage(stage, tmp_path, monkeypatch, enabled)
-    assert received == [enabled]
+        _run_stage(stage, tmp_path, monkeypatch, **config)
+    assert received == [config]
 
 
 def _stage_context(stage, data_path, **config):
@@ -272,27 +277,30 @@ def _stage_context(stage, data_path, **config):
     return _context(data_path, **{_SWITCH: False, "vehicles_method": "household", **config})
 
 
+@pytest.mark.parametrize("switch", SWITCHES)
 @pytest.mark.parametrize("stage, module", [("household", household), ("in-commuters", incommuters)])
-def test_the_household_tables_enter_the_token_only_with_the_switch(tmp_path, monkeypatch, stage, module):
+def test_the_tables_of_a_switch_enter_the_token_only_with_it(tmp_path, monkeypatch, stage, module, switch):
     from braunschweig import synpp_tokens
 
+    _, tables, builder = SWITCHES[switch]
+    others_off = {other: False for other in SWITCHES if other != switch}
     monkeypatch.setattr(synpp_tokens, "input_file_sha256", lambda *_args: "archive")
     monkeypatch.setattr(synpp_tokens, "source_token", lambda *_args, **_kwargs: {"modules": {}})
     derived = tmp_path / ft.KBA_SUBDIR
     derived.mkdir(parents=True)
-    on = _stage_context(stage, tmp_path)
-    assert on.cfg[SWITCH] is True  # a new feature is on by default
-    off = [_stage_context(stage, tmp_path, **{SWITCH: False})]
+    on = _stage_context(stage, tmp_path, **others_off)
+    assert on.cfg[switch] is True  # a new feature is on by default
+    off = [_stage_context(stage, tmp_path, **others_off, **{switch: False})]
     if stage == "in-commuters":  # the default vehicle method draws no fleet, so the tables are not read
         off.append(_stage_context(stage, tmp_path, vehicles_method="default"))
     without_tables = [module.validate(context) for context in off]
-    with pytest.raises(FileNotFoundError, match=BUILDER):
+    with pytest.raises(FileNotFoundError, match=builder):
         module.validate(on)
 
-    for name in (FUEL_TABLE, EURO_TABLE):
+    for name in tables:
         shutil.copy(DERIVED / name, derived)
     first = module.validate(on)
-    for name in (FUEL_TABLE, EURO_TABLE):
+    for name in tables:
         with open(derived / name, "a", encoding="utf-8") as table:
             table.write("# changed\n")
         changed = module.validate(on)
