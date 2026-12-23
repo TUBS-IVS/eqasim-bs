@@ -1,0 +1,61 @@
+dataset: srv2023_education_distance_by_municipality_type
+title: SrV 2023 school distances by RegioStaR-7 municipality type with the support of each cell (committed aggregate)
+provider: derived in-repo from the SrV 2023 Braunschweig + RGB scientific-use file (TU Dresden)
+vintage: 2023 survey year (Tue-Thu reporting days)
+geography: |
+  Homes in the 44 SrV sample municipalities; one row per education level and type group (the single RegioStaR-7
+  types 72 to 77 and the pools 73+74, 72+73+74 and 75+76+77).
+crs: null
+roles:
+- validation_reference
+acquisition:
+  method: committed
+  source: |
+    Regenerate with: python scripts/extract_srv_education_distance_by_municipality_type.py --raw <srv2023_raw dir>
+    --out-dir eqasim-data/data/braunschweig/srv --generated-on <YYYY-MM-DD>
+    (options --min-persons, --n-bootstrap, --seed, --max-distance-km, --max-unknown-type-share, --school-weight-factors,
+    --plain-weight). Reads SrV2023_Wege.csv, SrV2023_Personen.csv and SrV2023_Haushalte.csv and the committed
+    srv2023_school_weight_factors.csv. The raw microdata is local-only (data record srv2023_raw) and never committed.
+    Last written by commit f43ce48cd with --generated-on 2026-12-23 (cells below ten households withheld, column
+    values_withheld added; every other value unchanged).
+  script: scripts/extract_srv_education_distance_by_municipality_type.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/srv/srv2023_education_distance_by_municipality_type.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B32
+  notes: |
+    Committed with the checkout (git add -f past the eqasim-data/* rule). tests/test_srv_education_municipality_type.py
+    checks the pooling, the person floor, the unknown-type rule, the withheld cells, that the published single-type
+    cells tie to srv2023_education_distance_by_kreis_level.csv and that it is reproduced from the raw files (data-gated), also that a
+    --plain-weight run reproduces the pinned SHA256 of the plain data rows (data-gated).
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: derived aggregate of a scientific-use file; values of cells below ten households withheld (see limitations)
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Definitions (type column REGIOSTAR7, not REGIOSTAR_GEM7; pools; unknown type; person floor of 200 from ADR-0103)
+  are in the header of the committed file and the docstring of
+  braunschweig/calibration/srv_education_municipality_type.py. The RegioStaR codes could not be checked against the
+  official reference table, which is not available locally.
+
+  Few municipalities stand behind the rural types (n_municipalities and largest_municipality_share are in every row:
+  a cell dominated by one municipality measures that municipality). Cells below 200 persons are reported;
+  meets_person_floor marks them. Pools overlap with the single types. Wolfsburg is not surveyed. Weight: GEWICHT_W_ZENSUS
+  times the respondent's school factor (ADR-0253, decision ADR-0285), the weight of srv2023_education_distance_by_kreis_level.csv;
+  the factor is 1 below age 20, so only the university rows differ from the plain weight, which --plain-weight restores.
+  Reporting days are Tuesday to Thursday only.
+
+  Withheld cells: a cell with fewer than ten households (MIN_DISCLOSURE_HOUSEHOLDS of
+  braunschweig/calibration/srv_participation_universe.py) shows its persons and households only, and a pool that would
+  reveal such a cell by subtraction is withheld too; values_withheld marks them, the header of the file counts them.
+  srv2023_education_distance_by_kreis_level.csv withholds its small cells too (data record srv2023_primary_distance_targets);
+  the "Limit" named there holds for both tables together.
+notes: |
+  Measured survey aggregate for judging which cells can carry a fit, no validation. Issue #279 (school distances by
+  municipality type). Which cells reach the floor: run manifest srv-distance-reference-prep-2026-12-22.
