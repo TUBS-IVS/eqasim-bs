@@ -164,3 +164,15 @@ def test_every_link_and_picture_of_the_page_exists(page):
             broken.append(target)
     assert broken == []
     assert [image for image in re.findall(r"<img [^>]*>", text) if not re.search(r'alt="[^"]{15,}"', image)] == []
+
+
+@pytest.mark.parametrize("yaml_text, lost", [
+    ("notes: fixed in PR #871 and later\n", [(1, "#871 and later")]),
+    ("notes:\n  - see issue #12\n", [(2, "#12")]),
+    ('notes: "fixed in PR #871"\n', []),
+    ("notes: >\n  fixed in PR #871\n", []),
+    ("value: 3  # chosen by hand\n", []),
+    ("notes: fixed in PR (#871)\n", []),
+])
+def test_cut_texts_finds_what_yaml_drops(yaml_text, lost):
+    assert checks.cut_texts(yaml_text) == lost

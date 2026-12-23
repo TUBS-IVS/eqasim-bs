@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime
 import fnmatch
+import glob
 import json
 import logging
 import os
@@ -480,6 +481,51 @@ def check_new_parts(context: CheckContext) -> List[Finding]:
         findings.append(Finding("(new parts)", "R9-new-parts", WARN if unnamed else OK,
                                 f"every new module and setting is named in a record or a note; {len(unnamed)} of "
                                 f"{len(settings)} settings are older and still named nowhere"))
+    return findings
+
+
+# --------------------------------------------------------------------------- #
+# R -- record texts
+# --------------------------------------------------------------------------- #
+
+_CUT_AT_ISSUE_NUMBER = re.compile(r"\s+(#\d.*)$")
+_RECORD_TEXT_GLOBS = ("docs/registry/**/*.yml", "docs/runs/*.yml")
+
+
+def cut_texts(yaml_text: str) -> List[tuple]:
+    """Texts that YAML drops: an unquoted value followed by " #<digit>" ends there, the rest is a comment.
+
+    Returns (line, lost text) pairs, lines counted from 1. Quoted and block scalars keep the text and
+    a genuine comment (" # chosen by hand") is not reported: only "#" directly followed by a digit is
+    taken for the start of an issue or PR number.
+    """
+    lines = yaml_text.splitlines()
+    lost = []
+    for event in yaml.parse(yaml_text, Loader=yaml.SafeLoader):
+        if not isinstance(event, yaml.ScalarEvent) or event.style is not None:
+            continue
+        line = event.end_mark.line
+        match = _CUT_AT_ISSUE_NUMBER.match(lines[line][event.end_mark.column:])
+        if match:
+            lost.append((line + 1, match.group(1)))
+    return lost
+
+
+def check_cut_texts(context: CheckContext) -> List[Finding]:
+    """No record text is cut off at an issue number (YAML reads " #871" as the start of a comment)."""
+    findings = []
+    paths = sorted(
+        os.path.relpath(path, context.repo_root).replace(os.sep, "/")
+        for pattern in _RECORD_TEXT_GLOBS
+        for path in glob.glob(os.path.join(context.repo_root, pattern), recursive=True))
+    for path in paths:
+        for line, rest in cut_texts(context.read_repo_text(path)):
+            findings.append(Finding(path, "R10-cut-text", FAIL,
+                                    f'{path}, line {line}: YAML drops "{rest}". '
+                                    "Put the text in double quotes or in a folded block (>)."))
+    if not findings:
+        findings.append(Finding("(records)", "R10-cut-text", OK,
+                                f"no text of {len(paths)} records is cut off at an issue number"))
     return findings
 
 
@@ -982,6 +1028,7 @@ ALL_CHECKS = (
     check_paths_and_tests,
     check_stage_coverage,
     check_new_parts,
+    check_cut_texts,
     check_flags_resolve,
     check_production_state,
     check_pipeline_reachability,

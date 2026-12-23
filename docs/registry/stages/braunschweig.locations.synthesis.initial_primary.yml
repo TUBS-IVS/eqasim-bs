@@ -1,5 +1,5 @@
 stage: braunschweig.locations.synthesis.initial_primary
-title: Primary locations with the #419 switches (joint far-commuter set, VerBindungen external Gemeinde)
+title: "Primary locations with the #419 switches (joint far-commuter set, VerBindungen external Gemeinde)"
 layer: work
 description: 'Runs the upstream primary-location step and, with day_absence_joint_far_enabled, draws the far
   commuters (workplace beyond commute_day_far_threshold_km, the commute-day state draw of
