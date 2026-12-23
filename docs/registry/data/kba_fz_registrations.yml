@@ -28,4 +28,4 @@ licensing:
   redistribution: restricted
 limitations: null
 notes: Raw sources of the committed kba/derived tables (fleet segment/brand mix, powertrains,
-  Gemeinde BEV shares).
+  Gemeinde BEV shares, private cars per district, state tables by holder and by Euro class).

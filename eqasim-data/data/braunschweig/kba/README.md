@@ -3,8 +3,9 @@
 This directory holds raw KBA and MiD source files (local-only, not committed to git)
 and the derived tidy CSVs that **are** committed and consumed by the fleet synthesis.
 
-All derived CSVs are produced by `scripts/extract_kba_fleet.py` (idempotent; re-run
-to regenerate from the raw files).  Do **not** hand-edit the derived CSVs.
+The derived CSVs are produced by `scripts/extract_kba_fleet.py` (idempotent; re-run
+to regenerate from the raw files), except the MiD tables, the register table of the car target
+and the two household tables, each of which names its builder below.  Do **not** hand-edit the derived CSVs.
 
 ---
 
@@ -70,6 +71,18 @@ files to run.  Re-running `scripts/extract_kba_fleet.py` regenerates them identi
 | File | Source | Content | Builder |
 |------|--------|---------|---------|
 | `kba_private_cars_per_household.csv` | FZ 27.17 and FZ 27.5, Stichtag 01.01.2025; census households 2022; MiD 2023 | Private cars per census household for the eight ZGB districts and Lower Saxony, with the state-wide conversion factor; input of the car target in three districts (ADR-0286) | `scripts/build_private_cars_per_household.py` (needs the KBA workbook, the census table and the MiD household records, all local) |
+
+### Household cars for drive type and Euro class (2026-12)
+
+| File | Source | Content | Builder |
+|------|--------|---------|---------|
+| `kba_kreis_holder.csv` | FZ 27.17 and FZ 27.16, Stichtag 01.01.2025 | Private and commercial cars per district (all German districts), published private battery-electric and plug-in cars with the cars of the municipalities that publish them; Wolfsburg's electric cars from its postcodes | `scripts/extract_kba_fleet.py` |
+| `kba_state_holder_fuel.csv` | FZ 27.5, Stichtag 01.01.2025 | Cars per state, holder (private, commercial) and drive type; seed of the split by holder | `scripts/extract_kba_fleet.py` |
+| `kba_state_fuel_euro.csv` | FZ 27.4, Stichtag 01.01.2025 | Cars per state, fuel and Euro class (all states, with Euro 6e) | `scripts/extract_kba_fleet.py` |
+| `kba_kreis_fuel_household.csv` | The three tables above, `kba_kreis_fuel.csv`, `srv2023_holder.json`, `mid2023_holder.csv` | Household cars per district and drive type, in the schema of `kba_kreis_fuel.csv` plus `source` (private cars plus the company cars that households use; ADR-0287) | `scripts/build_household_fleet_margins.py` (committed inputs only) |
+| `kba_kreis_euro_household.csv` | The same inputs and `kba_kreis_euro.csv` | Household cars per district and Euro class, in the schema of `kba_kreis_euro.csv` plus `source`, per fuel group, without the two booking errors of the registered table | `scripts/build_household_fleet_margins.py` |
+
+The household tables are read with `fleet_household_margins_enabled` (default on); the registered tables above stay the margins of the switch off.
 
 ### Legacy outputs (present before 2026-07-02)
 

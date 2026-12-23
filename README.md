@@ -308,6 +308,7 @@ tables keep all reference comparisons working.
 | KBA fuel and emission codes by type and kW (#316) | Build B29 from the two [reviewed KBA PDFs](docs/registry/data/fleet_emissions.yml) with `python scripts/build_fleet_emissions.py --sv221 SV221.pdf --sv1 SV1.pdf --output eqasim-data/data/braunschweig/kba/derived/fleet_emissions.json`. Set `fleet_kba_emissions_enabled: false` for the preceding fleet without this input. | `braunschweig/kba/derived/fleet_emissions.json` (local) |
 | District parking and offline holder comparison (#316) | Committed [A8 and A6 rows](docs/registry/data/mid2023_regional_district_cars.yml) | `braunschweig/kba/derived/mid2023_regional_district_cars.csv` |
 | KBA derived fleet tables (committed) | `python scripts/extract_kba_fleet.py` | `braunschweig/kba/derived/*.csv` |
+| Household cars per district by drive type and Euro class (#869, committed) | `python scripts/build_household_fleet_margins.py` (committed inputs only) | `braunschweig/kba/derived/kba_kreis_{fuel,euro}_household.csv` |
 | MiD fleet cross tables (committed) | `python scripts/build_mid_age_by_segment_status.py` and `python scripts/build_mid_antrieb_by_status.py` (both accept `--mid-path`) | `braunschweig/kba/derived/mid2023_{age_by_segment_status,antrieb_by_status}.csv` |
 | MiD ownership cross tables (committed) | `python scripts/extract_mid_ownership_by_rs7_haustyp.py` (accepts `--raw` / `--out-dir`) | `braunschweig/mid/mid2023_cars_by_rs7_haustyp.csv`, `braunschweig/mid/mid2023_bikes_by_rs7_haustyp.csv` |
 | SrV primary-distance targets (committed) | `python scripts/extract_srv_primary_distance_targets.py --raw <srv2023_raw dir> --out-dir eqasim-data/data/braunschweig/srv` (raw SciUse microdata local-only) | `braunschweig/srv/srv2023_commute_distance_by_kreis.csv`, `braunschweig/srv/srv2023_education_distance_by_kreis_level.csv`, `braunschweig/srv/srv2023_commute_distance_quantiles_by_kreis.csv`, `braunschweig/srv/srv2023_commute_distance_sensitivity_by_kreis.csv` (sensitivity variants, not a target) |
@@ -337,7 +338,7 @@ Three diagnostics check the synthesised fleet against those committed references
 (they read data only and write nothing):
 
 ```bash
-python scripts/measure_combustion_split.py          # realised petrol/diesel vs 46251-02 (ZGB)
+python scripts/measure_combustion_split.py          # realised petrol/diesel vs the registered cars of 46251-02 (ZGB; not the household tables of fleet_household_margins_enabled)
 python scripts/measure_gemeinde_join_coverage.py    # Gemeinde-name join coverage of the EV tilt
 python scripts/measure_gemeinde_bev_composition.py  # per-Gemeinde BEV:PHEV composition vs FZ 27.17
 ```

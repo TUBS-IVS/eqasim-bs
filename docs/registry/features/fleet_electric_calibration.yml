@@ -2,7 +2,9 @@ feature: fleet_electric_calibration
 title: BEV/electric calibration
 area: fleet
 description: Calibrates the electric-vehicle share per Kreis/Gemeinde against KBA FZ registrations
-  with a Gemeinde-level BEV tilt (ADR-0019).
+  with a Gemeinde-level BEV tilt (ADR-0019). This record describes fleet_household_margins_enabled off.
+  With it on (production) the district level is the household cars and the municipal factors come from
+  the private cars of FZ 27.17 (feature fleet_household_margins, ADR-0287).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:
@@ -31,7 +33,7 @@ evidence:
     instrumented: true
     log_marker: 'powertrain Kreis lookup: primary %d/%d'
     note: |
-      PowertrainModel.log_fallback_rate() logs Kreis- and Gemeinde-level primary-vs-fallback rates, escalating to a warning above a 5% Kreis-fallback share. A per-population label distinguishes residents from in-commuters, since in-commuters legitimately hit ~100% Kreis fallback (their origin Kreis lies outside the ZGB KBA tables).
+      PowertrainModel.log_fallback_rate() logs Kreis- and Gemeinde-level primary-vs-fallback rates, escalating to a warning above a 5% Kreis-fallback share. A per-population label distinguishes residents from in-commuters, since the Kreis tables hold all German districts (ADR-0081) but the Gemeinde tables only the ZGB, so an in-commuter from outside it has no Gemeinde-level tilt and is counted as not applicable (docs/codebase/notes/fallback-counter-states.md).
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/kba_kreis_powertrain.csv

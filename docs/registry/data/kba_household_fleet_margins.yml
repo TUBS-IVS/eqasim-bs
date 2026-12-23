@@ -1,0 +1,41 @@
+dataset: kba_household_fleet_margins
+title: Household cars per district by drive type and Euro class (kba/derived)
+provider: derived in-repo from KBA FZ 27 and Regionalstatistik 46251, SrV 2023 and MiD 2023 company shares
+vintage: 'KBA and Destatis 2025-01-01, SrV and MiD 2023'
+geography: All German districts (403 rows, three cities have a second row with an eight-digit code)
+crs: null
+roles:
+- derived_input
+- calibration_target
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+acquisition:
+  method: derived
+  source: scripts/build_household_fleet_margins.py (committed inputs only; the row source says how each row arose)
+  script: scripts/build_household_fleet_margins.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/{kba_kreis_fuel_household.csv,kba_kreis_euro_household.csv}
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B31
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: aggregate values
+  restricted: false
+  redistribution: allowed
+limitations: |
+  ASSUMPTION: pooled company shares hold in every district; Braunschweig and Wolfsburg take the pooled
+  Euro classes of the other six districts; Wolfsburg's drive types outside its published electric cars
+  take the pooled mix of those districts; four thresholds of the builder. Reasons and the other limits:
+  ADR-0287. Six districts keep their registered row (source registered, logged by reason).
+notes: |
+  Read with fleet_household_margins_enabled (feature record fleet_household_margins). A missing table
+  raises and names the builder. Inputs of the builder: kba_kreis_fuel.csv, kba_kreis_euro.csv,
+  kba_kreis_holder.csv, kba_state_holder_fuel.csv, kba_state_fuel_euro.csv (all in kba_fleet_derived),
+  srv2023_holder.json and mid2023_holder.csv (company shares). Results per district: the two tables and
+  the run manifest fleet-household-margins-residents-2026-12-23.

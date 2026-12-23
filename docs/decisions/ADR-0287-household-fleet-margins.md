@@ -1,0 +1,63 @@
+# ADR-0287 · 2026-12-23 · Household cars draw drive type and Euro class from tables of household cars
+
+- **Status:** accepted (2026-12-23). No validation result is stated; the comparison with the surveys is a consistency check.
+- **Amends:** [ADR-0082](ADR-0082-fleet-realism-round-2-review-fixes-and-three-data-enhancements.md) (finding 3, source of the municipal electric factors), [ADR-0086](ADR-0086-gemeinde-ev-tilt-uses-the-combined-electric-share-when-the-source-has-no-split.md) (combined factor), [ADR-0125](ADR-0125-gemeinde-bev-phev-composition-from-fz2717-level-from-the-2026-share.md) (composition). Each of them describes the setting `fleet_household_margins_enabled: false` and keeps its text.
+- **Related:** [ADR-0081](ADR-0081-fleet-data-regionalization-ceiling-and-multi-vintage-provenance.md) (the district tables hold all German districts), [ADR-0085](ADR-0085-rake-every-powertrain-per-kreis-not-only-the-electric-mass.md) (the rake reads these margins), [ADR-0250](ADR-0250-household-car-holder-and-registration-exposure.md) (holder step, company shares), [ADR-0269](ADR-0269-wolfsburg-substitute-rules-follow-one-decision-order.md) (item 3, Wolfsburg), [ADR-0286](ADR-0286-car-and-bicycle-targets-from-both-surveys.md) (the number of cars per household). Issue [#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869). State: feature record `fleet_household_margins`, data record `kba_household_fleet_margins`, run manifest [fleet-household-margins-residents-2026-12-23](../runs/fleet-household-margins-residents-2026-12-23.yml). Code: `scripts/build_household_fleet_margins.py`, `braunschweig.data.kba.fleet_tables`, `braunschweig.synthesis.vehicles.fleet_sampling_de`.
+
+## Context
+
+The fleet step draws the drive type and the Euro class of every household car so that each district matches the registered cars of its district (Regionalstatistik 46251-02 and -03, 1 January 2025). Those tables count the cars of all holders. Households own the private ones and use some company cars (ADR-0250), so the register is not the fleet of households. Where company fleets are large the difference is large: Braunschweig and Wolfsburg. There the draw gave too many battery-electric cars and too many new Euro classes, and the Euro classes described company fleets. Issue #869 names the defect.
+
+The tables of the registered cars also count two things wrongly for this purpose, whatever the holder: the district table of Euro classes has no Euro class for battery-electric cars, so the cars without a class include all of them and the model drew them as Euro 0; and it does not name Euro 6e, so the oldest Euro 6 stage contains it.
+
+## Decision
+
+With `fleet_household_margins_enabled` on (default, production) two tables of household cars replace the two registered tables as margins. Both are committed and built offline by `scripts/build_household_fleet_margins.py` from committed inputs; the tables hold one row per district and a column `source` that says how the row arose. The values per district live in the tables and the run manifest, not here.
+
+1. **Household cars by drive type.** Household cars = private cars divided by `1 - company share` of the drive type. The company shares are the ones of the holder step: level `pooled` of `srv2023_holder.json` for the seven districts SrV surveyed, `mid2023_holder.csv` (powertrain level) everywhere else, Wolfsburg included.
+2. **Private cars by drive type.** The published private totals per district are the base (FZ 27.17 and 27.16, `kba_kreis_holder.csv`). Battery-electric and plug-in cars are taken as published where the municipalities that publish them hold at least `MIN_ELECTRIC_COVERAGE` (0.9) of the district's private cars, and scaled to all private cars. The other drive types follow from an IPF of the state table by holder (FZ 27.5) to the registered cars per drive type and to the private total. Without published electric cars the IPF fits all drive types (`source` `ipf`).
+3. **Wolfsburg.** The postcode table of the same workbook gives its private battery-electric and plug-in cars. The other drive types take the pooled drive type mix of the six districts other than Braunschweig and Wolfsburg (`source` `postcode_and_pooled_split`).
+4. **Euro class by fuel group.** Classes are booked per fuel group: the group's registered cars minus its cars with a class are the cars without a class, so electric cars leave the count. Hybrids leave the petrol group with the Euro mix of the state's hybrids (FZ 27.4). Euro 6e moves from the oldest Euro 6 stage to Euro 6d with the state's ratio of 6e to 6d in the fuel group. The classes of a district are then scaled to its household cars of the group.
+5. **Braunschweig and Wolfsburg** take the pooled Euro classes per fuel group of the six other districts, because their own registrations describe company fleets.
+6. **Districts without a usable private total** keep the registered row (`source` `registered`), counted and logged by reason. A district is usable if private plus commercial cars differ from the registered total by at most `USABLE_TOTAL_TOLERANCE` (0.02). All German districts get a row, because in-commuters draw from the same tables. No district of the region may keep its registered row, and no more than `MAX_REGISTERED_DISTRICT_SHARE` (0.05) of all districts may: the builder raises.
+7. **Municipal electric factors** come from the private cars of the same table (`kba_gemeinde_private_bev.csv`), battery-electric and plug-in cars each with their own factor. The 2026 series over all registrations is the fallback, with a warning. With the switch on, the composition step of ADR-0125 is only reached on that fallback.
+8. **A missing household table raises** and names the builder. There is no fallback to the registered tables; the switch off is the way back, and it draws the same cars as before.
+9. **Accounting of cars without a Euro class.** Registered diesel cars (`kba_kreis_fuel.csv`) minus diesel cars with a class (`kba_kreis_euro.csv`, `teil` = diesel, Euro 1 to Euro 6, five-digit district codes only, because Hannover city has a second row inside its district) equal the column `other` of `kba_state_fuel_euro.csv` (fuel diesel) to the car in all 16 states. The column `other` of 46251-03 itself is far lower: that table leaves out most diesel cars without a class. The booking therefore follows the state table.
+
+## Assumptions
+
+All of these are assumptions; none is validated. The constants of the builder own the values.
+
+- **ASSUMPTION: pooled company shares hold in every district.** The shares of SrV (pooled over its districts) and MiD (Germany) apply to each district alike; no district has its own leasing figure.
+- **ASSUMPTION: pooled Euro classes of Braunschweig and Wolfsburg.** The other six districts' mix per fuel group stands for the cars of the two cities.
+- **ASSUMPTION: Wolfsburg's drive types.** Without its battery-electric and plug-in cars, Wolfsburg's private cars have the pooled drive type mix of the six districts. Because that is an estimate, a drive type can exceed its registered cars. It does so in two rare types (gas and other, 91.5 private cars, 0.16 % of the private cars). The cells stay in the table; the builder warns and raises above `MAX_POOLED_EXCESS_SHARE` (0.01).
+- **ASSUMPTION: the four thresholds** `USABLE_TOTAL_TOLERANCE`, `MIN_ELECTRIC_COVERAGE`, `MAX_POOLED_EXCESS_SHARE` and `MAX_REGISTERED_DISTRICT_SHARE`. Each separates "the data describe the same cars" from "something does not match" (hidden municipalities, another territory, a broken pool, wrong district codes). They are judgements, not estimates.
+- **ASSUMPTION: within a state** the hybrids of every district have the state's Euro mix, and Euro 6e has the state's ratio to Euro 6d.
+
+## Rejected
+
+1. **A regional MiD value as the target for drive types.** The regional tabulation holds 677 cars in Wolfsburg, its field year is 2023, and surveys over-report electric cars. It stays as a comparison (run manifest).
+2. **Neighbouring districts for Wolfsburg's electric cars.** It discards Wolfsburg's own published private electric figures. The pool of the six districts is used only for the drive types without one.
+3. **Company share from the gap between registrations and private cars.** For Braunschweig and Wolfsburg this would give 5 to 6 % battery-electric cars and contradicts both surveys (figure from the design work, not recomputable from committed files).
+4. **A Euro estimate from all German districts.** It misses Wolfsburg per fuel by 11 points (design work, not committed). The pool of the six other districts replaces it.
+5. **Capping Wolfsburg's two cells and spreading the excess.** It moves the share of gas cars from 0.84 % (the household table) to about 0.69 % (trial calculation, not kept) and changes the method for a difference far below the uncertainty of the split.
+
+## Limits
+
+- **Company shares.** The holder step and the tables take their shares from the same two files, but the steps are not identical: the holder step uses SrV in the 44 sampled municipalities and MiD elsewhere, the tables use SrV for a whole district. The effect is measured in the run manifest (`company_holder_by_kreis.csv`): per district the holder step and the tables agree on the share of all cars, but among battery-electric cars the holder step puts in more company cars than the tables assume.
+- **SrV hybrids rest on 128 cars** (`srv2023_holder.json`, level `pooled`), and their company share is far lower than MiD's. MiD shares for all drive types in the seven SrV districts would move hybrids by 0.16 to 0.24 points and battery-electric cars by 0.13 to 0.27 points (recomputed with the builder).
+- **Rotenburg (03357)**, outside the region, publishes all private cars, but ten municipalities hide the commercial ones. The total misses the `USABLE_TOTAL_TOLERANCE` check and the registered mix stays. This concerns in-commuters only. `commercial_total` in `kba_kreis_holder.csv` is a lower bound, because of the hidden values, and serves this check only.
+- **The 5 km electric grid** still describes all registered cars. `household.gemeinde_grid_mean` divides each cell by the mean over the households of the same municipality, so the factor averages to 1 there: the grid moves electric cars between the cells of one municipality, not the level of a municipality or district. The replay of the run manifest has no home coordinates and cannot show this.
+- **Municipal factors** use the private cars of 2025 instead of all registrations of 2026. One year of vintage is lost.
+- **Euro classes of other cities with large company fleets** stay their own. Only Braunschweig and Wolfsburg are pooled.
+- **The Euro draw puts about 1.5 times the table's share of diesel cars into the class without a Euro norm**, with the switch on and off alike (compare `euro_class_by_fuel_group.csv` of the run manifest with the two tables). This was so before and is not changed here.
+- **Diesel does not come closer to the surveys.** Private registrations hold slightly less diesel than all registrations, but households also use company cars, and the company share is far higher for diesel than for petrol (SrV, level `pooled`). Adding them lifts diesel above the registered share in the six districts without a large company fleet. In Wolfsburg the pooled split replaces the city's own. SrV reports less diesel in most districts, so the distance to SrV grows; Wolfsburg has no SrV value and plays no part in that.
+- **More diesel cars without a Euro class, fewer petrol cars without one.** The reason for diesel is decision 9. For petrol, battery-electric cars were booked there before.
+- **Consistency check, no validation.** The company shares come from the same two surveys that the tables are compared with. The comparison and the comparison with the register are in the run manifest.
+
+## Consequences
+
+- The next fleet run draws fewer battery-electric cars and fewer cars of new Euro classes in Braunschweig and Wolfsburg; elsewhere the changes are smaller. Only the fleet step is recomputed; population and routing inputs are unchanged. Every result that reads the fleet changes.
+- With the switch off the fleet is identical to the one before this decision (test `test_off_draws_the_same_cars_with_and_without_the_household_tables` and the run manifest).
+- The check of the realised battery-electric share and the validation of the realised margins follow the household tables by themselves.
+- Rebuild: `python scripts/build_household_fleet_margins.py` (committed inputs only). The two tables have to be rebuilt whenever one of their inputs changes.

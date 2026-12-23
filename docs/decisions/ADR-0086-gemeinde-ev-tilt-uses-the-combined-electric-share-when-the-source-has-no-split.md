@@ -1,6 +1,7 @@
 # ADR-0086 · 2026-08-17 · The Gemeinde EV tilt uses the combined electric share when the source publishes no BEV/PHEV split (issue #277)
 
 - **Status:** active
+- **Amendment 2026-12-23:** the combined factor describes the switch `fleet_household_margins_enabled` off. With it on (production) battery-electric and plug-in cars have their own factor from the private cars of FZ 27.17, see [ADR-0287](ADR-0287-household-fleet-margins.md).
 - **Context:** ADR-0082 finding 3 moved the per-Gemeinde EV tilt from the KBA
   FZ 27.17 private-car sheet (Stichtag 2025-01-01, real `private_bev_share` /
   `private_phev_share` columns) to the newer per-Gemeinde EV time series

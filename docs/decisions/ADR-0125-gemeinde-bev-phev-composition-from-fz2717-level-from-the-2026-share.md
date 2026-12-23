@@ -1,6 +1,7 @@
 # ADR-0125 · 2026-09-16 · The per-Gemeinde BEV:PHEV composition comes from FZ 27.17 while the level stays with the 2026 combined share (issue #317)
 
 - **Status:** active
+- **Amendment 2026-12-23:** this record describes the switch `fleet_household_margins_enabled` off. With it on (production) the composition step is only reached on the fallback to the 2026 series, because both factors already come from the private cars, see [ADR-0287](ADR-0287-household-fleet-margins.md).
 - **Context:** ADR-0086 had to tilt BOTH electric powertrains by ONE factor,
   because the 2026.04 edition of the KBA per-Gemeinde EV export publishes a
   literal `0` in every BEV / plug-in-hybrid / fuel-cell column and only the

@@ -3,7 +3,8 @@ title: Household fleet synthesis
 layer: fleet
 description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, HSN/TSN engine
   attributes, electric-share calibration, consistency v2 (ADR-0019/0020/0021), and the fleet realism
-  upgrade -- per-Kreis fuel/euro references for all German Kreise, a within-Kreis EV-income tilt, a
+  upgrade -- per-Kreis fuel/euro references for all German Kreise (the registered cars, or with
+  fleet_household_margins_enabled on, the default, the household cars of ADR-0287), a within-Kreis EV-income tilt, a
   conditional Euro-6 substage in its own column, and an all-powertrain per-Kreis rake
   (ADR-0081/0082/0083/0084/0085/0086). Survey tables condition holder, intact age and emission
   packets, compatible engines, residential parking and household charging access.
@@ -55,6 +56,7 @@ pipelines:
 production: true
 inputs:
 - kba_fleet_derived
+- kba_household_fleet_margins
 - hsn_tsn_lookup
 - mid2023_b1
 - kba_wohnmobile_holder_age
@@ -79,6 +81,7 @@ features:
 - fleet_consistency_v2
 - fleet_electric_calibration
 - fleet_gemeinde_bev_composition_tilt
+- fleet_household_margins
 - fleet_hsn_tsn_attributes
 - fleet_realism_upgrade
 - fleet_segment_brand_mix
@@ -106,6 +109,7 @@ decisions:
 - ADR-0085
 - ADR-0086
 - ADR-0125
+- ADR-0287
 - ADR-0093
 - ADR-0250
 - ADR-0238

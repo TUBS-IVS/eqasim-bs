@@ -729,6 +729,17 @@ INPUTS: List[Input] = [
               "missing or was built for another ring width.",
     ),
 
+    Input(
+        name="B31 Household cars per district by drive type and by Euro class",
+        rel_path="braunschweig/kba/derived/kba_kreis_fuel_household.csv",
+        source="Committed with the repository (docs/registry/data/kba_household_fleet_margins.yml); regenerate with "
+               "python scripts/build_household_fleet_margins.py (committed inputs only).",
+        notes="Required when fleet_household_margins_enabled is on (ADR-0287): the fleet stage and the in-commuter "
+              "stage raise if one of the two tables is missing.",
+        optional=True,
+        companion_files=["kba_kreis_euro_household.csv"],
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",

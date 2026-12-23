@@ -164,10 +164,11 @@ artifacts:
 - braunschweig/synthesis/vehicles/cars/household.py
 issues:
 - '#869'
-decisions: []
+decisions:
+- ADR-0287
 notes: |
   The replay measures how the drive type and Euro class margins change the household fleet of one
-  archived inventory. The survey comparison is a consistency check; the register comparison of
-  the register comparison tests that the new margins reproduce the register's private battery-electric share, which
+  archived inventory. The survey comparison is a consistency check; the register comparison tests that the
+  new margins reproduce the register's private battery-electric share, which
   was the aim of the change. Nothing here is validated against independent observations. Engine,
   power and dated Euro matching ran on the new margins; their own results are not evaluated here.
