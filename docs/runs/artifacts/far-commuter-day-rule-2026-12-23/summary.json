@@ -11,6 +11,10 @@
     "braunschweig.synthesis.day_absence.absence_stage": "braunschweig.synthesis.day_absence.absence_stage__b1e9475bc504b6bd2a370326135ab99f",
     "braunschweig.synthesis.commute_day.state_stage": "braunschweig.synthesis.commute_day.state_stage__d99d6d825166ba2cc2ff88b0da8e031c"
   },
+  "rows_equal_to_archived_run": {
+    "absence": 1129451,
+    "states": 382329
+  },
   "settings_changed": {
     "day_absence_employment_cells_enabled": true
   },
@@ -30,7 +34,8 @@
     },
     "commute_day_far_no_travel_absent_share": 0.397,
     "day_absence_employment_cells_max_unknown_share": 0.05,
-    "commute_day_far_no_travel_max_without_donor_share": 0.02
+    "commute_day_far_no_travel_max_without_donor_share": 0.02,
+    "commute_day_far_no_travel_max_unknown_distance_share": 0.01
   },
   "arms": {
     "archived": {
@@ -143,323 +148,6 @@
           "n_donors_with_education_leg": 47,
           "n_persons_without_education_location": 8519,
           "n_persons_education_restricted": 8507,
-          "donor_pool_size_by_hard_cell": [
-            {
-              "distance_class": "100_200",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": false,
-              "n_donors": 20
-            },
-            {
-              "distance_class": "100_200",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 139
-            },
-            {
-              "distance_class": "100_200",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 2
-            },
-            {
-              "distance_class": "100_200",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 31
-            },
-            {
-              "distance_class": "100_200",
-              "has_active_escort": true,
-              "has_children_u14": false,
-              "has_car": false,
-              "n_donors": 4
-            },
-            {
-              "distance_class": "100_200",
-              "has_active_escort": true,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 6
-            },
-            {
-              "distance_class": "100_200",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 30
-            },
-            {
-              "distance_class": "10_25",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": false,
-              "n_donors": 107
-            },
-            {
-              "distance_class": "10_25",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 969
-            },
-            {
-              "distance_class": "10_25",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 8
-            },
-            {
-              "distance_class": "10_25",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 266
-            },
-            {
-              "distance_class": "10_25",
-              "has_active_escort": true,
-              "has_children_u14": false,
-              "has_car": false,
-              "n_donors": 1
-            },
-            {
-              "distance_class": "10_25",
-              "has_active_escort": true,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 71
-            },
-            {
-              "distance_class": "10_25",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 8
-            },
-            {
-              "distance_class": "10_25",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 193
-            },
-            {
-              "distance_class": "25_50",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": false,
-              "n_donors": 43
-            },
-            {
-              "distance_class": "25_50",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 775
-            },
-            {
-              "distance_class": "25_50",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 1
-            },
-            {
-              "distance_class": "25_50",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 202
-            },
-            {
-              "distance_class": "25_50",
-              "has_active_escort": true,
-              "has_children_u14": false,
-              "has_car": false,
-              "n_donors": 1
-            },
-            {
-              "distance_class": "25_50",
-              "has_active_escort": true,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 54
-            },
-            {
-              "distance_class": "25_50",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 3
-            },
-            {
-              "distance_class": "25_50",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 161
-            },
-            {
-              "distance_class": "50_100",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": false,
-              "n_donors": 23
-            },
-            {
-              "distance_class": "50_100",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 384
-            },
-            {
-              "distance_class": "50_100",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 3
-            },
-            {
-              "distance_class": "50_100",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 65
-            },
-            {
-              "distance_class": "50_100",
-              "has_active_escort": true,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 37
-            },
-            {
-              "distance_class": "50_100",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 4
-            },
-            {
-              "distance_class": "50_100",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 71
-            },
-            {
-              "distance_class": "lt10",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": false,
-              "n_donors": 249
-            },
-            {
-              "distance_class": "lt10",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 855
-            },
-            {
-              "distance_class": "lt10",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 22
-            },
-            {
-              "distance_class": "lt10",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 161
-            },
-            {
-              "distance_class": "lt10",
-              "has_active_escort": true,
-              "has_children_u14": false,
-              "has_car": false,
-              "n_donors": 6
-            },
-            {
-              "distance_class": "lt10",
-              "has_active_escort": true,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 48
-            },
-            {
-              "distance_class": "lt10",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 20
-            },
-            {
-              "distance_class": "lt10",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 151
-            },
-            {
-              "distance_class": "unknown",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": false,
-              "n_donors": 170
-            },
-            {
-              "distance_class": "unknown",
-              "has_active_escort": false,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 898
-            },
-            {
-              "distance_class": "unknown",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 16
-            },
-            {
-              "distance_class": "unknown",
-              "has_active_escort": false,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 167
-            },
-            {
-              "distance_class": "unknown",
-              "has_active_escort": true,
-              "has_children_u14": false,
-              "has_car": true,
-              "n_donors": 73
-            },
-            {
-              "distance_class": "unknown",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": false,
-              "n_donors": 7
-            },
-            {
-              "distance_class": "unknown",
-              "has_active_escort": true,
-              "has_children_u14": true,
-              "has_car": true,
-              "n_donors": 101
-            }
-          ],
           "matched_cell_size_by_level": {
             "0": {
               "n_persons": 6249,
@@ -509,14 +197,16 @@
             "distinct_donors": 233,
             "maximum_reuse": 330
           }
-        }
+        },
+        "distinct_donors": 233,
+        "most_uses_of_a_donor": 330
       },
       "absence_joint": {
         "far": 5132,
         "additional": 4977,
         "combined": 55705,
         "released_for_child": 94,
-        "units_over_reference": 11
+        "units_without_slots": 1
       }
     }
   }

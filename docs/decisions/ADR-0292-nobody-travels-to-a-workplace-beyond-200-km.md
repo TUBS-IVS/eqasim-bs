@@ -10,7 +10,7 @@ The BA register says where an employee is registered, not how often they go ther
 - A person is only re-drawn if the donor of their diary works nearer than they do. If the donor also works far away, the person travels every time.
 - Only persons with a work trip in their diary get a workplace, so the register's far share is applied to people who travel on that day.
 
-In a full population of December 2026, 3.75 % of the day's commuters travel 100 km or more. The regional MiD (W12, work trips) prints 1 %, which leaves a range of 0.1 to 2.3 %.
+In a full population of December 2026 the share of commuters who travel 100 km or more is several times the 1 % that the regional MiD prints (table W12, work trips, whole numbers).
 
 ## Decision
 
@@ -21,11 +21,7 @@ In a full population of December 2026, 3.75 % of the day's commuters travel 100 
 
 ## Result of the replay
 
-[Run manifest](../runs/far-commuter-day-rule-2026-12-23.yml), population of December 2026, rule off and on:
-
-- Travellers beyond 200 km: 9,205 to 0. Commuters from 100 km: 3.76 % to 1.32 % (MiD W12: 1 %, range 0.1 to 2.3 %).
-- 0.97 % of the employed are absent for the distance (check value below: about 1 %).
-- Children under 14 without a present adult because of far commuters: 122 to 0.
+On a full population of December 2026 nobody travels beyond 200 km any more, the share of commuters from 100 km comes close to the printed MiD value, and no child is left alone because of a far commuter. All figures, the arms and the limits are in the [run manifest](../runs/far-commuter-day-rule-2026-12-23.yml).
 
 ## Why 200 km, why 40 %
 
@@ -35,26 +31,26 @@ In a full population of December 2026, 3.75 % of the day's commuters travel 100 
 
 ## Assumptions
 
-- The MiD row of 100 km and more also holds beyond 200 km. The top code alone has an effective sample of about 46.
+- The MiD row of 100 km and more also holds beyond 200 km. Only 202 persons in it report the top code.
 - Who works there that day stays there overnight.
 - A home-office day also stands for a day off.
 - The figures of 2007 and 2008 still hold. No newer ones were found.
 
 ## Rejected
 
-1. **Two thirds absent, one third at home.** It counts people who did not work that day as away. In a first-order test it needs more absences of full-time workers than SrV has in total.
-2. **An own MiD row for 200 km and more, or a probability that falls with distance.** MiD shows the same share at the workplace as for 100 to 200 km. A continuous distance would also break the far set, because the shift exchange keeps only the side of the threshold.
+1. **Two thirds absent, one third at home.** It counts people who did not work that day as away. In a first-order test (own evaluation, not archived) they and the wholly absent households exceeded the SrV absences of full-time workers.
+2. **An own MiD row for 200 km and more, or a probability that falls with distance.** In an own evaluation of the MiD microdata (not archived) the persons at the top code are not at the workplace less often than those from 100 to 200 km. A continuous distance would also break the far set, because the shift exchange keeps only the side of the threshold.
 3. **Fitting the group from 100 km to the regional 1 %.** One more fitted parameter for about the same result.
-4. **The in-commuter share of ADR-0256 for residents.** Gives about 2.2 % from 100 km.
+4. **The in-commuter share of ADR-0256 for residents.** Leaves some residents travelling daily beyond 200 km.
 
 ## Consequences
 
-- **The band of 100 to 200 km changes a little.** The quota used to pool both groups. Without the far persons, fewer people of this band are drawn to home (2,196 to 1,638), so more of them travel (3,936 to 4,522 of 6,421).
+- **The band of 100 to 200 km changes too: about 15 % more of these persons travel.** The quota used to pool both groups. Without the far persons, fewer people of this band are drawn to home, so more of them travel.
 - Far absences take slots from the general absence (ADR-0270). More far workplaces (ADR-0287) take more; the absence stage reports cells above their SrV rate.
 - **The factors of ADR-0272 have to be measured again** with the rule on and both weekday splits off, before the final solve of the next population.
 - In-commuters keep ADR-0256. Beyond 200 km the two directions differ.
-- The home-office days come from few MiD donors, because MiD has no class beyond 200 km and the donors from 100 km stand in: 19.6 % of these persons drew from a cell with a single donor.
-- Workers without a measurable distance are outside the rule and are counted (`distance_unknown`).
+- The home-office days come from few MiD donors, because MiD has no class beyond 200 km and the donors from 100 km stand in.
+- Workers without a measurable distance are outside the rule. They are counted, and above `commute_day_far_no_travel_max_unknown_distance_share` the stage raises.
 
 ## Not solved
 
