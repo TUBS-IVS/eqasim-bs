@@ -1,0 +1,139 @@
+id: srv-distance-reference-prep-2026-12-22
+date: '2026-12-22'
+repository:
+  commit: d9ff9236b
+  branch: analysis/i357-srv-distance-reference-prep
+  notes: Code and tables as committed at d9ff9236b, which are the plain-weight tables. Last commit that wrote each table - srv2023_outbound_commute_share_by_kreis.csv
+    78423936e (comment lines only, after the final review); srv2023_education_distance_by_municipality_type.csv f43ce48cd (cells below
+    ten households withheld, every other value unchanged); the four
+    target tables 9bcfaec40 after the weight decision of 2026-12-23 (ADR-0285), with the school-corrected weight, and the
+    education table among them again 040bc5341 (small cells withheld since c6191e7fe, every published value unchanged) (the
+    tables as of d9ff9236b are the plain ones, also at 942c885e6). The sheet files were rewritten in 78423936e and
+    f43ce48cd (texts only, no figure). The comparison script and its output were
+    committed in 3f1102bf9 (weights; f43ce48cd withholds the values of rows below ten persons, c6191e7fe and 040bc5341 also those of the education rows without shrunk shares in the education table) and d9ff9236b (outbound sources). This manifest was first written in 942c885e6.
+configuration:
+  base: offline scripts, no pipeline configuration (configs/base_bs.yml not read and not changed)
+  overlays: []
+  notes: >-
+    No population built, no fit, no pipeline run, no change of configs/base_bs.yml, no model result changed. Inputs are
+    the local-only SrV 2023 Braunschweig + RGB files SrV2023_Personen.csv, SrV2023_Wege.csv and SrV2023_Haushalte.csv, the
+    committed school factor table srv2023_school_weight_factors.csv (ADR-0253) and, for the sheet of sources, the BA files
+    named with their hashes in the header of the artifact. The model column of the sheet is the summary of the run of
+    20 November 2026, read as reported and not re-run.
+    Commands (placeholders, no local paths):
+    (a) build both weight arms into two scratch folders with python scripts/extract_srv_primary_distance_targets.py --raw <srv2023_raw dir>
+    --out-dir <plain dir> --plain-weight --generated-on 2026-09-04 (the hashes in the header of the artifact depend on the date)
+    and again with --out-dir <corrected dir> --generated-on 2026-09-04 (the default weight: the school factors of
+    eqasim-data/data/braunschweig/srv/srv2023_school_weight_factors.csv), then
+    python scripts/compare_srv_distance_target_weights.py --plain-dir <plain dir> --corrected-dir <corrected dir>
+    --out docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/weight_comparison.csv --date 2026-12-22;
+    (b) python scripts/extract_srv_outbound_commute_share.py --raw <srv2023_raw dir> --out-dir eqasim-data/data/braunschweig/srv
+    --generated-on 2026-12-22 and python scripts/compare_outbound_commute_sources.py --ba-kreis <BA Kreis export>
+    --ba-gemeinde-employees <BA Gemeinde employees file> --generated-on 2026-12-22;
+    (c) python scripts/extract_srv_education_distance_by_municipality_type.py --raw <srv2023_raw dir>
+    --out-dir eqasim-data/data/braunschweig/srv --generated-on 2026-12-23 (the date in the committed header; since the weight decision of 2026-12-23 the default
+    weight of (c) is the school-corrected one; the committed table was regenerated with it, its person counts did not change and
+    only its university rows did, so the result stated for it below holds). The default options of (a) now
+    reproduce the four committed target tables byte for byte when run with --generated-on 2026-12-23; the plain arm of (a)
+    with --plain-weight (and --generated-on 2026-09-04) reproduces the tables of d9ff9236b, except for the values
+    withheld in the education table since c6191e7fe and 040bc5341.
+sampling:
+  rate: all 18,223 persons of the SrV 2023 delivery before the table-specific selections
+  scope: Braunschweig + Regionalverband Grossraum Braunschweig (ZGB), Tuesday to Thursday; Wolfsburg (03103) is not surveyed
+pipeline:
+  targets: []
+  notes: analysis only; no stage executed
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Offline measurement, no run of the model.
+environment: local
+validation:
+- metric: per row of the commute, sensitivity and education target tables, earth mover's distance between the plain and the
+    school-corrected weight against the bootstrap noise floor of the plain arm, and the largest band move in percentage points
+  reference: none (a comparison of two weightings of the same SrV persons, no observed reference)
+  result: >-
+    193 rows compared (commute 45, sensitivity 45, education 103). No row lies above its sampling noise; the largest ratio
+    of the shrunk distance to the noise is 0.569, in the commute row of scope intra for Braunschweig (03101, 919 persons,
+    1.62 pp in band 0_5). Largest band move per home Kreis among the commute rows, in pp - 03101 1.62, 03102 1.01,
+    03103 1.19 (Wolfsburg proxy rows), 03151 1.69, 03153 2.03 (band 30_50), 03154 1.37, 03157 0.73, 03158 1.85. The largest
+    move overall is 6.86 pp in band 30_50, in the commute row of scope inter for RegioStaR-7 type 77 (140 persons).
+    These statements were measured on all rows, before any value was withheld; the artifact withholds the values of the rows
+    below ten persons, of the education rows without shrunk shares (data record srv2023_primary_distance_targets) and the means of
+    all education rows (its header states the rules, the reason and the number). Kindergarten and the school levels grundschule, sekundar_1, upper_secondary, oberstufe and bbs are unchanged
+    (the factor is 1 below age 20); only university moves (up to 4.71 pp).
+  artifact: docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/weight_comparison.csv
+  notes: >-
+    Measured weighting choice, not a validation of the targets. The weight of the distance targets was decided by the owner on
+    2026-12-23 (ADR-0285); this comparison is its evidence and stays as it is. Inputs are named with their hashes in the header
+    of the artifact.
+- metric: share of commuters whose workplace lies outside the eight ZGB Kreise, region of the seven surveyed Kreise,
+    selections any_length and gis_valid, denominators all commuters and those who leave their municipality, plain weight
+  reference: none (survey aggregate; register and model are placed beside it, not used as a reference)
+  result: >-
+    Region, share in percent [95 % interval] (persons). all commuters - any_length 6.95 [5.98-8.01] (5,344), gis_valid 6.64
+    [5.61-7.74] (4,542). Leaving the municipality - any_length 13.96 [12.03-15.93] (3,033), gis_valid 13.22 [11.11-15.36]
+    (2,592). The survey validates no routed length above 100 km (all 353 trips above it carry flag -7), so gis_valid drops
+    commuters who travel far and is biased low; any_length is the figure to read against the register. Persons with an
+    unknown destination are left out and counted (any_length 34 of 5,378, gis_valid 1 of 4,543). The school-corrected
+    weight moves these four shares by less than 0.5 pp (committed table). Region line of the sheet (seven surveyed Kreise, any_length
+    survey against register named destinations / incl. pooled flows and model of 20 Nov 2026) - all commuters 6.95 against 13.8 / 15.1
+    and 11.7, leaving the municipality 13.96 against 22.2 / 24.3 and 21.0.
+  artifact: docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/outbound_commute_sources.md
+  notes: >-
+    The sheet (and its CSV outbound_commute_sources.csv) holds every Kreis row, both selections, the register and model
+    counts, the inputs with their hashes and who is counted in each source; it states no preference between the sources. The
+    survey table is srv2023_outbound_commute_share_by_kreis.csv (data record srv2023_outbound_commute_share). The model
+    column is dated 20 November 2026 and was not re-run.
+- metric: school distances by RegioStaR-7 type group, support of each cell (persons, municipalities, person floor 200 of ADR-0103)
+  reference: none (survey aggregate of cell support; no comparison made)
+  result: >-
+    Primary school (grundschule) reaches 200 persons in the single type 72 (exactly 200, two municipalities, the largest
+    holds 71.5 %) and in the pools 73+74 (311) and 72+73+74 (511); types 73 (160) and 74 (151) stay below. Types 75, 76 and 77
+    stay below the floor on every level, even pooled as 75+76+77 (at most 82 persons, sekundar_1; 60 in grundschule).
+  artifact: eqasim-data/data/braunschweig/srv/srv2023_education_distance_by_municipality_type.csv
+  notes: >-
+    The table is the committed aggregate itself (data record srv2023_education_distance_by_municipality_type); every row
+    carries its persons and the column meets_person_floor. Published single-type rows equal the rs7
+    rows of srv2023_education_distance_by_kreis_level.csv in persons, shares, mean, median and noise; the values of cells
+    below ten households are withheld (rule in the data record).
+features:
+  note: Prepares the reference for srv_primary_distance_validation and the commuting-out-of-the-region question; no feature state changed. Since the weight decision of 2026-12-23 (ADR-0285) the targets of that feature carry the school-corrected weight.
+artifacts:
+- docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/weight_comparison.csv
+- docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/outbound_commute_sources.md
+- docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/outbound_commute_sources.csv
+issues:
+- '#357'
+- '#359'
+- '#279'
+- '#245'
+decisions:
+- ADR-0102
+- ADR-0103
+- ADR-0253
+- ADR-0285
+source: session i357-srv-distance-reference-prep, 2026-12-22
+notes: >-
+  Limits. Few municipalities stand behind a Kreis (one each in Braunschweig and Salzgitter); the intervals are conditional on
+  the sampled municipalities, so the true uncertainty is larger. Wolfsburg is not surveyed. Some destinations are unknown
+  (left out, counted). Cells below 200 persons are reported; values of cells below ten households are withheld. Reporting days are Tuesday to Thursday only. The
+  model column of the sheet is dated 20 November 2026, before later population changes.
+  Counted once on this delivery, not recomputed by any committed code (the header of the outbound table refers here):
+  under any_length 24 persons are represented by another trip than under gis_valid (the first home->work trip is taken
+  whatever its length); for 1 of them the destination is known under gis_valid and unknown under any_length. 1 person's
+  trip has no municipality code although the survey records a foreign country as destination; the trip counts
+  as unknown. Classed by their known destination and as outside, these persons would move the four any_length region shares
+  by 0.03 percentage points or less (0.033 in the largest case; the review's figure, not recounted in the fix wave; the
+  24, the 1 and the 1 were recounted on the raw trips on 2026-12-23). Register side of the sheet: the pooled rows
+  (destination codes with x) of the eight Kreise sum to 5,150 persons; the remainder of the Kreis totals after the named
+  destinations is 6,100 (the figure of the exclusion counts in the sheet), which also holds differences from the rounding
+  of the BA counts to tens and anything the export does not list. Education table: of the 8 education trips with a
+  recorded GIS_LAENGE above 100 km none is valid (longest valid 95.52 km), and 5 persons drop out because of it, all at
+  university, none at school or kindergarten, so the university rows are biased low (the header of the table states these
+  counts, computed by the extractor).
+  Owner decisions - (1) which weight the distance targets use (plain GEWICHT_W_ZENSUS or the school-corrected weight; the
+  comparison above is the evidence): decided on 2026-12-23 for the school-corrected weight, [ADR-0285](../decisions/ADR-0285-the-srv-distance-targets-use-the-school-corrected-weight.md);
+  every measurement taken with the tables as they were before commit 9bcfaec40 used the plain targets (the ADR names them). (2) which source stands for commuting out of the region (survey, register or model; the
+  sheet places them side by side): open, no recommendation.

@@ -204,8 +204,8 @@ def _distance_header(observation_diagnostics: dict, selection_log: dict,
         "#   under %d or without a valid age are counted as n_observations_students_not_adult."
         % L.MIN_ADULT_AGE,
         "# Weight of THIS table: GEWICHT_W_ZENSUS of the selected trip, as",
-        "#   select_person_observations returns it (the convention of the committed SrV",
-        "#   distance tables).",
+        "#   select_person_observations returns it, WITHOUT the school factor; the SrV distance",
+        "#   targets of the primary activities carry it (ADR-0285).",
         "# Bands: km edges %s, LEFT-inclusive, labels %s."
         % (list(L.STUDENT_DISTANCE_EDGES_KM), list(L.STUDENT_DISTANCE_LABELS)),
         "# emd_noise_95: 95th percentile of the band EMD between a bootstrap resample of the",
