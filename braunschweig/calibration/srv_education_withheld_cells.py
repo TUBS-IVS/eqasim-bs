@@ -18,8 +18,8 @@ Rule, per cell (``level_geo``, ``code``, ``education_level``)
 ``shrunk_withheld`` is true for every row without shrunk shares: the withheld rows and those of the last rule. It is the one
 marker for "no shrunk target"; a reader need not infer it from empty values.
 
-The rule looks at single cells and these two relations, not at sums over several withheld cells. This module has no
-synpp dependency.
+Limit: the rule judges single cells and these two relations. It is not a complete disclosure control: overlaps between
+areas and between this table and other published tables are not checked. This module has no synpp dependency.
 """
 from __future__ import annotations
 

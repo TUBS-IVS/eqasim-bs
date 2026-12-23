@@ -113,7 +113,7 @@ limitations: |
   values_withheld is true. A small oberstufe or bbs cell takes the other of the two with it, and a published
   Kreis row has no shrunk shares if its pool is withheld, in every level; its other values stay. shrunk_withheld is true for
   every row without shrunk shares. Rule: docstring of braunschweig/calibration/srv_education_withheld_cells.py; the header of the file counts the
-  cells. The rule looks at single cells and these two relations, not at sums over several withheld cells.
+  cells. The rule is not a complete disclosure control; what it does not check is in the same docstring ("Limit").
   The comparison stage reads a target without shrunk shares as "no_reference".
 notes: |
   Reference for the SrV distance-distribution calibration of the primary activities (issue #357,
