@@ -107,6 +107,28 @@ def test_the_rake_leaves_every_drive_type_at_the_level_its_places_ask_for(commit
         assert given[name] == pytest.approx(share, abs=0.032 if name in ("petrol", "diesel") else 0.0005), name
 
 
+def test_the_rake_counts_the_cars_of_every_home(committed_fleet_sampler):
+    # One municipality: 180 cars of poor households in a grid cell with 5 % battery-electric cars, 20 of rich ones in a
+    # cell with 50 %. Half of the segments drawn are "sonstige" and drawn again, so the 90 % of that segment count nowhere.
+    sampler = copy.copy(committed_fleet_sampler)
+    sampler.powertrain_model, sampler.segment_model = copy.copy(sampler.powertrain_model), copy.copy(sampler.segment_model)
+    chances = np.where(np.isin(sampler.segment_model.segments, ["suv", "sonstige"]), 0.5, 0.0)
+
+    def shares_of_the_cell(segment, _kreis, _gemeinde, grid_ev_share, **_grid):
+        pmf, bev = np.zeros(len(fs.POWERTRAINS)), 0.9 if segment == "sonstige" else grid_ev_share
+        pmf[[INDEX["petrol"], INDEX["bev"]]] = 1 - bev, bev
+        return pmf
+
+    sampler.powertrain_model.powertrain_probabilities = shares_of_the_cell
+    sampler.segment_model.segment_probabilities = lambda *_household: chances.copy()
+    cars = make_fleet_cars(200, kreise=["03151"]).assign(gemeinde="Gifhorn", gemeinde_grid_mean=0.095)
+    poor = cars.index < 180
+    cars = cars.assign(economic_status=np.where(poor, "very_low", "very_high"), grid_ev_share=np.where(poor, 0.05, 0.5))
+    summary = fs.sample_fleet(cars, DATA_PATH, random_seed=1, sampler=sampler, powertrain_first=True)[2]
+    # 0.9 * 5 % + 0.1 * 50 %, without noise: no share depends on the segment a car keeps.
+    assert summary["dimensions"]["powertrain"]["expected"]["bev"] == pytest.approx(0.095, abs=1e-6)
+
+
 def test_a_district_with_one_car_keeps_the_shares_of_the_segment(committed_fleet_sampler):
     # In-commuters come from many districts with a few cars each. Here 300 districts with one car, a supermini in four
     # of five cases and else a utility. 5 % of the superminis and 35 % of the utilities are to be battery-electric, and
