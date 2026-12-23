@@ -101,7 +101,7 @@ def survey_cars_per_household(path: Path, state: int = 3) -> tuple[float, int]:
     no_answer = cars.eq(NO_ANSWER_CODE)
     if not cars[~no_answer].isin(CAR_COUNTS).all():
         raise ValueError(f"{path.name}: unexpected H_ANZAUTO code in state {state}")
-    # The file description gives a decimal comma; the file itself may use a point.
+    # The MiD 2023 file writes a decimal point; a decimal comma is accepted as well.
     weight = frame.H_HOCH.str.replace(",", ".", regex=False).astype(float)
     kept = ~no_answer
     if not kept.any() or not (np.isfinite(weight[kept]) & (weight[kept] > 0)).all():
