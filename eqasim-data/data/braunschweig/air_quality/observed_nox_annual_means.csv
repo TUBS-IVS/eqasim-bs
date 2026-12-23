@@ -1,0 +1,5 @@
+station_code,station_name,station_type,x,y,year,pollutant,annual_mean_ug_m3,source
+DENI075,"Braunschweig, Altewiekring",urban traffic,605127,5791823,2024,NOx,35,"LUEN annual report 2024 (as of 2025-10-27), table B2 p. 34, coordinates table 2.1 p. 14"
+DENI011,"Braunschweig, Broitzem",suburban background,600651,5787303,2024,NOx,10,"LUEN annual report 2024 (as of 2025-10-27), table B2 p. 34, coordinates table 2.1 p. 15"
+DENI075,"Braunschweig, Altewiekring",urban traffic,605127,5791823,2024,NO2,19,"LUEN annual report 2024 (as of 2025-10-27), table B2 p. 34, coordinates table 2.1 p. 14"
+DENI011,"Braunschweig, Broitzem",suburban background,600651,5787303,2024,NO2,9,"LUEN annual report 2024 (as of 2025-10-27), table B2 p. 34, coordinates table 2.1 p. 15"
