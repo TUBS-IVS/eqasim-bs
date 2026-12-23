@@ -45,9 +45,6 @@ re-derived here; this file records what the current branch actually shows.
   the `eqasim` conda env (reference BLAS); the synpp pipeline runs, but GLM-based
   calibration scripts (`scripts/calibrate_gravity_per_rs7.py`) do not (user-memory
   `eqasim-env-lapack-broken.md`). Affects calibration reproducibility on that env.
-- **Per-machine absolute Windows binary paths** baked into the config
-  (`osmosis_binary`, `osmconvert_binary` under `C:/Users/<user>/tools/...`) —
-  not portable to other contributors/CI without editing.
 
 ## Large files / performance
 

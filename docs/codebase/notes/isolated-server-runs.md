@@ -170,14 +170,20 @@ run whose popsim recomputes failed at that check about 30 minutes in, after the 
 (`PackageNotFoundError: ... populationsim`; hit on 2026-12-05 and 2026-12-11). Whenever
 `braunschweig.popsim.stage` is anything but `HIT` or absent, `gate` therefore asks the stage's
 own question first (`uv sync --frozen --check --offline` in that directory), with the uv the stage
-starts: `braunschweig.population.popsim.uv_path` exactly as configured (no `~` expansion; a bare
-name is looked up on the gate's own `PATH`, which lacks what the launch script adds, the conda
-env and `~/.local/bin`, so keep `uv_path` absolute as the base config does), so an unset or unstartable value is
+starts: `braunschweig.population.popsim.uv_path` as configured (no `~` expansion; a bare name is
+looked up on the launch's `PATH`, see the next rule), so an unset or unstartable value is
 refused here instead of half an hour into the run. If the environment differs, `gate --write` runs `uv sync --frozen` there, logs it to
 `RUN_DIR/logs/popsim_uv_sync_<timestamp>.log`, checks again and records the result in `run.json`
 under `gate.popsim_environment`; a check-only `gate` only says that it would. The gate refuses
 (exit 1) when uv cannot be started, the check cannot run, the sync fails, or the project directory
 lies outside the run (a shared environment is synced only by hand).
+
+**The gate looks for the tools where the launch will.** The configurations name `java`, `mvn`,
+`osmosis`, `osmconvert` and `uv` without a path (ADR-0070, amendment of 2026-12-23), and the
+explain run executes the start checks of every stage. `gate` therefore runs its commands with the
+JDK of `--java-home` (same default as `launch`) and then `~/.local/bin` in front of the `PATH`,
+which is the order of the launch script (`tool_environment`). Pass the same `--java-home` to both.
+Not covered: a tool that only the conda activation of the launch script brings.
 
 **Inputs are checked before launch.** `gate` runs `scripts/verify_braunschweig_inputs.py` in
 the worktree, with `--matsim` when MATSim stages are in the stage graph, and refuses missing

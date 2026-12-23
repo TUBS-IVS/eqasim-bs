@@ -88,20 +88,19 @@ unpinned import in a `scripts/` geocoder).
   `DEFAULT_EQASIM_VERSION` / `DEFAULT_EQASIM_BRANCH` / `DEFAULT_EQASIM_COMMIT` in
   `matsim/runtime/eqasim.py` are the fallback when the pom cannot be
   read (logged), and also the defaults of the prebuilt-jar and legacy-clone paths and of the
-  `eqasim_branch` / `eqasim_commit` config keys, so an edit is not log-only; do not copy a version number into prose. The Java build needs **JDK 25**
-  (the run configs point `java_home` / `java_binary` at it).
-  The Maven runtime honours a new `java_home` config key
-  (`matsim/runtime/maven.py`) that exports JAVA_HOME for the build subprocess.
+  `eqasim_branch` / `eqasim_commit` config keys, so an edit is not log-only; do not copy a version number into prose. The Java build and
+  the simulation need the Java level of the same pom (**JDK 25**): `matsim.runtime.eqasim` checks both before the first
+  stage. The optional `java_home` config key (`matsim/runtime/maven.py`) exports JAVA_HOME for the Maven subprocess.
 - The Python regression CI does not install Java/Maven or run real-data pipeline
   tests. Explicit pipeline checks require JDK 25, Maven and the input preflight;
   they are separate from the regression gate.
 - The Java MATSim package is `org.eqasim.braunschweig.*` in the fork (renamed from
   `bavaria`); the entry-point class paths in `matsim/simulation/run.py` and
   `matsim/simulation/prepare.py` use it.
-- External binaries configured per-machine in the config:
-  `osmosis_binary`, `osmconvert_binary` (Windows paths in
-  `configs/fixtures/config_local_braunschweig.yml`; Linux paths in
-  `configs/base_bs.yml`).
+- External programs (`java`, `mvn`, `osmosis`, `osmconvert`, `uv`) are found on the PATH; no committed configuration
+  names a path of one machine
+  ([ADR-0070](../decisions/ADR-0070-composed-run-configs-fixed-base-per-scale-overlay-int-seed.md), amendment of
+  2026-12-23). The keys for another installation: README "Requirements".
 
 ## Evidence
 

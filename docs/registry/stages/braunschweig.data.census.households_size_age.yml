@@ -3,7 +3,8 @@ title: Zensus joint age x household-size margin
 layer: population
 description: Reads Zensus 2022 1000A-3082 (persons by age, sex and household size per Gemeinde)
   and supplies the joint age x hh_size table that braunschweig.ipf.prepare rakes into the IPF's
-  sixth margin. Also the source of the open-data Gemeinde population shares.
+  sixth margin. Also the source of the open-data Gemeinde population shares. A table with other
+  codes than the published ones stops the run (ADR-0078, amendment of 2026-12-23).
 lineage:
   type: braunschweig_new
   upstream: null
