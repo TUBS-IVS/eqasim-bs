@@ -201,3 +201,544 @@ def test_an_unreadable_parquet_is_missing_with_a_reason(tmp_path):
     path.write_bytes(b"PAR1 truncated")
     result = verify.check(entry, str(tmp_path))
     assert result["status"] == "MISSING" and "unreadable" in result["detail"]
+
+
+def _csv_entry(verify, name="data.csv", **kwargs):
+    return verify.Input(name="X", rel_path=name, source="prose", **kwargs)
+
+
+def _check_bytes(verify, tmp_path, content, **kwargs):
+    entry = _csv_entry(verify, **kwargs)
+    (tmp_path / entry.rel_path).write_bytes(content)
+    return verify.check(entry, str(tmp_path))
+
+
+@pytest.mark.parametrize("content", [
+    b"a,b\n1,2\n",
+    b"a;b\n1;2\n",
+    b"\xef\xbb\xbfa;b\n1;2\n",
+    b"# comment\n# another\na,b\n1,2\n",
+])
+def test_csv_with_either_delimiter_bom_and_comments_is_ok(tmp_path, content):
+    verify = _load_script()
+    assert _check_bytes(verify, tmp_path, content, required_columns=["a", "b"])["status"] == "OK"
+
+
+@pytest.mark.parametrize("content,fragment", [
+    (b"a;c\n1;2\n", "missing column(s): b"),
+    (b"a;b\n", "no rows"),
+    (b"", "file empty"),
+    (b"\xff\xfe\x00\x80broken\n1\n", "unreadable"),
+])
+def test_csv_problems_are_missing_with_a_reason(tmp_path, content, fragment):
+    verify = _load_script()
+    result = _check_bytes(verify, tmp_path, content, required_columns=["a", "b"])
+    assert result["status"] == "MISSING" and fragment in result["detail"]
+
+
+def test_zero_byte_file_is_missing_for_any_entry_and_for_glob_required_files(tmp_path):
+    verify = _load_script()
+    plain = verify.Input(name="X", rel_path="x.bin", source="prose")
+    (tmp_path / "x.bin").write_bytes(b"")
+    assert verify.check(plain, str(tmp_path)) == {
+        **verify.check(plain, str(tmp_path)), "status": "MISSING", "detail": "file empty"}
+    folder = verify.Input(name="Y", rel_path="d", source="prose", glob=True, required_files=["f.txt"])
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "f.txt").write_bytes(b"")
+    result = verify.check(folder, str(tmp_path))
+    assert result["status"] == "MISSING" and "empty" in result["detail"] and "f.txt" in result["detail"]
+
+
+def test_gz_without_gzip_magic_is_missing_and_real_gz_is_ok(tmp_path):
+    import gzip
+    verify = _load_script()
+    entry = _csv_entry(verify, "data.csv.gz", required_columns=["a"])
+    (tmp_path / "data.csv.gz").write_bytes(b"a\n1\n")
+    assert verify.check(entry, str(tmp_path))["status"] == "MISSING"
+    (tmp_path / "data.csv.gz").write_bytes(gzip.compress(b"a;b\n1;2\n"))
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    other = verify.Input(name="Z", rel_path="o.xml.gz", source="prose")
+    (tmp_path / "o.xml.gz").write_bytes(b"<xml/>")
+    assert verify.check(other, str(tmp_path))["status"] == "MISSING"
+
+
+def test_column_source_adds_columns_and_a_failing_source_is_missing_not_ok(tmp_path):
+    verify = _load_script()
+    (tmp_path / "data.csv").write_bytes(b"a,b\n1,2\n")
+
+    def raises():
+        raise ImportError("no module named nothing")
+
+    bad = verify.check(_csv_entry(verify, column_source=raises), str(tmp_path))
+    assert bad["status"] == "MISSING" and "no module named nothing" in bad["detail"]
+    ok = verify.check(_csv_entry(verify, required_columns=["a"], column_source=lambda: ["b"]), str(tmp_path))
+    assert ok["status"] == "OK"
+    gap = verify.check(_csv_entry(verify, required_columns=["a"], column_source=lambda: ["z"]), str(tmp_path))
+    assert gap["status"] == "MISSING" and gap["detail"] == "missing column(s): z"
+
+
+def test_clean_names_compares_cleaned_file_names_for_csv_and_parquet(tmp_path):
+    verify = _load_script()
+    (tmp_path / "data.csv").write_bytes("Größe m;Anteil-x\n1;2\n".encode("utf-8"))
+    pd.DataFrame({"Größe m": [1], "Anteil-x": [2]}).to_parquet(tmp_path / "data.parquet")
+    for name in ("data.csv", "data.parquet"):
+        entry = _csv_entry(verify, name, required_columns=["Grossem", "Anteil_x"], clean_names=True)
+        assert verify.check(entry, str(tmp_path))["status"] == "OK", name
+        raw = _csv_entry(verify, name, required_columns=["Anteil_x"])
+        assert verify.check(raw, str(tmp_path))["status"] == "MISSING", name
+
+
+def test_repo_root_helper_puts_the_repo_root_on_sys_path():
+    import sys
+    verify = _load_script()
+    root = verify.add_repo_root_to_path()
+    assert os.path.isdir(os.path.join(root, "braunschweig")) and root in sys.path
+
+
+# --------------------------------------------------------------------------- #
+# H1a, H1b, H2a-c: the prepared census cell files and the Kreis control tables
+# --------------------------------------------------------------------------- #
+
+_CENSUS_ENTRIES = ("H1a", "H1b", "H2a", "H2b", "H2c")
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
+
+
+def _entry(verify, name):
+    return next(inp for inp in verify.INPUTS if inp.name.split()[0] == name)
+
+
+def _required(entry):
+    return list(entry.required_columns) + list(entry.column_source() if entry.column_source else [])
+
+
+def _file_columns(entry):
+    """The names a correct file carries: the exact ones where a stage reads by exact name, else the required ones."""
+    from braunschweig.popsim.prepared_cells import clean_col_name
+    exact = {clean_col_name(column): column for column in entry.raw_columns}
+    return list(dict.fromkeys([exact.get(column, column) for column in _required(entry)] + list(entry.raw_columns)))
+
+
+def _write_columns(tmp_path, entry, columns, n_rows=1):
+    path = tmp_path / entry.rel_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({column: [1.0] * n_rows for column in columns}).to_parquet(path)
+
+
+def test_census_entries_are_blocking_generated_and_name_the_cleancensus_source():
+    verify = _load_script()
+    paths = {
+        "H1a": "braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet",
+        "H1b": "braunschweig/popsim/cells/zensus2022_grid_1km_de_binned.parquet",
+        "H2a": "braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet",
+        "H2b": "braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet",
+        "H2c": "braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet",
+    }
+    for name, rel_path in paths.items():
+        entry = _entry(verify, name)
+        assert entry.rel_path == rel_path
+        assert entry.generated and not entry.optional and not entry.matsim_only and not entry.restricted
+        assert "https://github.com/TUBS-IVS/cleancensus" in entry.source
+    # only the cell files compare cleaned names (the raw ones carry umlauts and hyphens)
+    assert {name for name in paths if _entry(verify, name).clean_names} == {"H1a", "H1b"}
+
+
+@pytest.mark.parametrize("name", _CENSUS_ENTRIES)
+def test_census_entry_needs_the_file_its_rows_and_every_required_column(tmp_path, name):
+    verify = _load_script()
+    entry = _entry(verify, name)
+    columns = _file_columns(entry)
+    assert verify.check(entry, str(tmp_path))["detail"] == "file missing"
+    _write_columns(tmp_path, entry, columns, n_rows=0)
+    assert "no rows" in verify.check(entry, str(tmp_path))["detail"]
+    (tmp_path / entry.rel_path).write_bytes(b"")
+    assert verify.check(entry, str(tmp_path))["detail"] == "file empty"
+    _write_columns(tmp_path, entry, columns)
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    for dropped in {columns[0], columns[len(columns) // 2], columns[-1], *entry.raw_columns}:
+        _write_columns(tmp_path, entry, [column for column in columns if column != dropped])
+        result = verify.check(entry, str(tmp_path))
+        assert result["status"] == "MISSING" and result["detail"].startswith("missing column(s): "), dropped
+
+
+def test_a_cell_file_with_cleaned_names_fails_because_home_residuals_reads_the_exact_ones(tmp_path):
+    from braunschweig.popsim.prepared_cells import clean_col_name
+    verify = _load_script()
+    entry = _entry(verify, "H1a")
+    _write_columns(tmp_path, entry, list(dict.fromkeys(clean_col_name(c) for c in _file_columns(entry))))
+    result = verify.check(entry, str(tmp_path))
+    assert result["status"] == "MISSING" and "RegionalSchl\u00fcssel_ARS (exact name)" in result["detail"]
+
+
+def test_census_cell_entries_accept_the_raw_names_of_the_cleancensus_files(tmp_path):
+    """The real files carry umlauts and hyphens (read by name with the cleaned form); a file with the raw names of
+    the columns that production reads must pass, so the check cannot raise a false alarm on a correct file."""
+    verify = _load_script()
+    entry = _entry(verify, "H1a")
+    raw_by_clean = {"RegionalSchlussel_ARS": "RegionalSchl\u00fcssel_ARS",
+                    "POP_TOTAL_100m_adj": "POP_TOTAL_100m_adj"}
+    columns = [raw_by_clean.get(c, c.replace("_100m_Gitter", "_100m-Gitter")) for c in _file_columns(entry)]
+    _write_columns(tmp_path, entry, columns)
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+
+
+def test_the_flags_the_column_sources_use_are_those_of_the_production_config():
+    """configs/base_bs.yml composed with configs/overlays/test_100pct.yml is the production state. The column
+    sources hard-code the popsim switches that choose the census columns (so that they need no config at the
+    preflight); every one must equal the composed value, and a toggle of a KREIS attribute control that the
+    dictionary leaves out must be unset in the config, so that the stage's code default is what production uses."""
+    from braunschweig.config_compose import compose
+    from braunschweig.popsim.stage import config_keys as ck
+
+    verify = _load_script()
+    config = compose(os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
+                     os.path.join(_REPO_ROOT, "configs", "overlays", "test_100pct.yml"))["config"]
+    flags = verify.production_popsim_flags()
+
+    def same(left, right):
+        return str(left).strip().lower() == str(right).strip().lower()
+
+    assert flags, "no flags"
+    for key, value in flags.items():
+        assert key in config and same(config[key], value), (key, config.get(key), value)
+    toggles = set(ck._KREIS_CONTROL_TOGGLE_KEY.values())
+    assert not [key for key in toggles - set(flags) if key in config], "a toggle set in the config is not a flag"
+    # the donor source is the stage default (not set in the config), as the column sources assume
+    assert config.get(ck.KEY_SOURCE, "mid") == "mid"
+
+
+def _production_stage_inputs():
+    """Arguments of ``stage._resolve_cell_load_columns`` as ``execute`` builds them from the composed config."""
+    from braunschweig.config_compose import compose
+    from braunschweig.popsim import school_age
+    from braunschweig.popsim.stage import config_keys as ck
+    from braunschweig.popsim.stage import controls_builder
+    from braunschweig.popsim.stage.source_resolution import active_kreis_entries
+
+    config = compose(os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
+                     os.path.join(_REPO_ROOT, "configs", "overlays", "test_100pct.yml"))["config"]
+    defaults = {ck._KREIS_CONTROL_TOGGLE_KEY[name]: value for name, value in ck._KREIS_CONTROL_DEFAULT.items()}
+
+    class Context:
+        @staticmethod
+        def config(key):
+            return config[key] if key in config else defaults[key]
+
+    from braunschweig.popsim import control_spec
+    tier3 = [c for c in control_spec.tier3_controls() if c.expression_for("mid") is not None]
+    tier3_names = list(controls_builder._kreis_controls_map(tier3))
+    tier3_names += list(controls_builder._kreis_controls_map(school_age.controls()))
+    return Context, config, active_kreis_entries(Context, "mid"), tier3_names
+
+
+def test_h1a_equals_what_the_stage_requests_plus_the_other_readers_of_the_file(tmp_path, monkeypatch):
+    """The stage's own resolver, run with the production arguments on a file that holds every candidate column,
+    gives the columns the popsim stage reads; H1a adds only what the loader and the later stages read besides
+    (``_EXTRA_CELL_COLUMNS``, the home matching signals, the residual-correction grid, the cell id). The income-tilt
+    columns the resolver also asks for are not read in production: placement_income overrides the tilt."""
+    from braunschweig.popsim import control_spec, ownership_grid
+    from braunschweig.popsim.mid import control_cells
+    from braunschweig.popsim.stage import _resolve_cell_load_columns, config_keys as ck, controls_builder, tilt_columns
+    from braunschweig.synthesis.locations import cell_building_signals
+
+    verify = _load_script()
+    context, config, active, tier3_names = _production_stage_inputs()
+    candidates = [f"{sex}_AGE_{year}" for sex in "MF" for year in range(controls_builder.SINGLE_YEAR_MAX_AGE + 1)]
+    cells_path = tmp_path / "cells.parquet"
+    pd.DataFrame({c: [1.0] for c in [*candidates, *ownership_grid.DWELLING_INPUT_COLUMNS]}).to_parquet(cells_path)
+    asked = _resolve_cell_load_columns(
+        context, config[ck.KEY_CONTROLS_SOURCE], "mid", tuple(config[ck.KEY_CONTROL_TIERS].split(",")), [],
+        True, cells_path, active, fine_teen_age_bands=True, ownership_grid_on=True,
+        kreis_batch_apportionment=config[ck.KEY_KREIS_BATCH_APPORTIONMENT], tier3_control_names=tier3_names,
+        tenure_owner_limited_to_dwellings=bool(config[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS]),
+        family_controls=config[ck.KEY_FAMILY_CONTROLS])
+    # the household total of the tilt is a control column of every run; rent and owner quote are tilt-only
+    tilt = {tilt_columns._TILT_RENT_COL, tilt_columns._TILT_QUOTE_COL}
+    assert tilt <= set(asked) and config[ck.KEY_PLACEMENT_INCOME] is True
+    expected = (set(asked) - tilt | set(control_cells._EXTRA_CELL_COLUMNS)
+                | set(cell_building_signals.HOME_SIGNAL_COLUMNS) | {"GITTER_ID_100m"})
+    assert control_spec.OWNER_QUOTE_DWELLING_COLUMN in asked
+    assert set(_required(_entry(verify, "H1a"))) == expected
+    # an effective income tilt (placement_income off) makes its three columns required
+    off = verify.census_cell_columns({**verify.production_popsim_flags(), ck.KEY_PLACEMENT_INCOME: False})
+    assert tilt <= set(off) and not tilt & set(verify.census_cell_columns())
+
+
+def test_h1b_holds_the_minor_child_square_table_columns():
+    from braunschweig.popsim import minor_child_targets
+    verify = _load_script()
+    assert set(_required(_entry(verify, "H1b"))) == set(minor_child_targets.SQUARE_COLUMNS)
+
+
+def test_residual_grid_columns_are_those_home_residuals_reads_by_raw_name(monkeypatch):
+    """``home_residuals.read_grid`` names its columns inside the function, so a change of the reader that the list of
+    the preflight misses fails here."""
+    from braunschweig.synthesis.locations import home_residuals
+    verify = _load_script()
+    asked = []
+
+    def record(path, columns=None, **_):
+        asked.extend(columns)
+        raise RuntimeError("recorded")
+
+    monkeypatch.setattr(pd, "read_parquet", record)
+    with pytest.raises(RuntimeError, match="recorded"):
+        home_residuals.read_grid("unused.parquet", [])
+    assert sorted(asked) == sorted(verify.HOME_RESIDUAL_GRID_COLUMNS)
+    assert _entry(verify, "H1a").raw_columns == list(verify.HOME_RESIDUAL_GRID_COLUMNS)
+
+
+def test_the_kita_table_needs_the_column_the_supplement_check_raises_without():
+    from braunschweig.data.schools import kita_facilities
+    required = _required(_entry(_load_script(), "H6"))
+    supplements = pd.DataFrame({"lsn_code": ["1"], "establishment": ["a"], "x_25832": [0.0], "y_25832": [0.0],
+                                "places": [1]})
+    table = pd.DataFrame({column: ["1"] for column in required if column != "einrichtungen"})
+    with pytest.raises(ValueError, match="einrichtungen"):
+        kita_facilities._check_supplements(supplements, table, {"1": 1.0})
+    assert "einrichtungen" in required
+
+
+def test_the_fleet_tables_production_switches_on_block_and_the_gtfs_folder_is_the_configured_one(tmp_path):
+    from braunschweig.config_compose import compose
+    verify = _load_script()
+    config = compose(os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
+                     os.path.join(_REPO_ROOT, "configs", "overlays", "test_100pct.yml"))["config"]
+    for name, key in (("B20", "fleet_power_conditioning_enabled"), ("B26", "fleet_model_age_matching_enabled"),
+                      ("B28", "fleet_adac_catalogue_enabled"), ("B29", "fleet_kba_emissions_enabled")):
+        assert config[key] is True and not _entry(verify, name).optional, name
+    gtfs = _entry(verify, "D2")
+    assert gtfs.rel_path == config["gtfs_path"]
+    folder = tmp_path / gtfs.rel_path
+    folder.mkdir()
+    (folder / "readme.txt").write_text("x")
+    assert verify.check(gtfs, str(tmp_path))["status"] == "MISSING"
+    (folder / "feed.zip").write_bytes(b"x")
+    assert verify.check(gtfs, str(tmp_path))["status"] == "OK"
+
+
+def test_kreis_tables_hold_the_columns_of_their_topic_and_together_all_tier_three_sources():
+    from braunschweig.popsim import control_spec
+    verify = _load_script()
+    expected = {
+        "H2a": {"ARS_kreis", "ERWERBSTAT_KURZ_STP__11", "ERWERBSTAT_KURZ_STP__11_M", "ERWERBSTAT_KURZ_STP__11_W"},
+        "H2b": {"ARS_kreis", "SCHULABS_STP__21", "SCHULABS_STP__22", "SCHULABS_STP__23", "SCHULABS_STP__24"},
+        "H2c": {"ARS_kreis", *(f"BERUFABS_AUSF_STP__{n}" for n in (2, 11, 12, 13, 14, 15, 16, 17))},
+    }
+    assert {name: set(_required(_entry(verify, name))) for name in expected} == expected
+    sources = {column for control in control_spec.tier3_controls() for column in control.census_source}
+    assert sources <= set().union(*expected.values())
+
+
+def test_the_registry_records_point_to_their_first_entry():
+    import yaml
+    for record, entry in (
+            ("zensus2022_grid_cells", "H1a"), ("cleancensus_kreis_controls", "H2a"), ("mid2023_b1", "H3a"),
+            ("mid2023_home_office_day_donors", "H3b"), ("verbindungen", "H4a"), ("lsn_schools", "H5"),
+            ("lsn_kitas", "H6"), ("hsn_tsn_lookup", "H7"), ("osm_cordon_ring", "H8a"),
+            ("german_wide_freight_v3", "H9a"), ("buildings_with_households", "H10"), ("lsn_universities", "H11"),
+            ("mikrozensus_pendler_modes", "H12a")):
+        with open(os.path.join(_REPO_ROOT, "docs", "registry", "data", record + ".yml"), encoding="utf-8") as handle:
+            assert yaml.safe_load(handle)["verification"]["verifier_entry"] == entry
+
+
+# --------------------------------------------------------------------------- #
+# H3 to H12: the remaining production datasets
+# --------------------------------------------------------------------------- #
+
+_CSV_ENTRIES = ("H3a", "H3b", "H3c", "H4b", "H4c", "H4d", "H5", "H6", "H7", "H12a", "H12b", "H12c", "H12d")
+
+
+def _write_csv_with(tmp_path, entry, columns, rows=1, sep=","):
+    path = tmp_path / entry.rel_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    columns = list(columns) + [f"x{c}" for c in entry.required_column_suffixes]
+    pd.DataFrame({c: ["1"] * rows for c in columns}).to_csv(path, index=False, sep=sep)
+
+
+def _csv_columns(entry):
+    return _required(entry) or []
+
+
+def test_flags_blocking_and_where_each_remaining_entry_lives():
+    verify = _load_script()
+    flags = {"H3a": "restricted", "H3b": "restricted", "H3c": "restricted", "H8a": "matsim_only",
+             "H8b": "matsim_only", "H9a": "matsim_only", "H9b": "matsim_only"}
+    for name in ("H3a", "H3b", "H3c", "H4a", "H4b", "H4c", "H4d", "H5", "H6", "H7", "H8a", "H8b", "H9a", "H9b",
+                 "H10", "H11", "H12a", "H12b", "H12c", "H12d"):
+        entry = _entry(verify, name)
+        assert entry.restricted == (flags.get(name) == "restricted"), name
+        assert entry.matsim_only == (flags.get(name) == "matsim_only"), name
+        assert entry.optional == (name in ("H10", "H11")), name
+        assert entry.generated == (name in ("H5", "H6", "H7", "H8a", "H8b")), name
+
+
+@pytest.mark.parametrize("name", _CSV_ENTRIES)
+def test_csv_entries_need_the_file_a_row_and_every_required_column(tmp_path, name):
+    verify = _load_script()
+    entry = _entry(verify, name)
+    columns = _csv_columns(entry)
+    assert verify.check(entry, str(tmp_path))["detail"] == "file missing"
+    _write_csv_with(tmp_path, entry, columns, rows=0)
+    assert "no rows" in verify.check(entry, str(tmp_path))["detail"]
+    _write_csv_with(tmp_path, entry, columns)
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    if columns:
+        _write_csv_with(tmp_path, entry, columns[:-1])
+        result = verify.check(entry, str(tmp_path))
+        assert result["status"] == "MISSING" and result["detail"] == f"missing column(s): {columns[-1]}"
+    if entry.required_column_suffixes:
+        path = tmp_path / entry.rel_path
+        pd.DataFrame({c: ["1"] for c in columns}).to_csv(path, index=False)
+        assert "missing column(s): *_verb_zell_id" in verify.check(entry, str(tmp_path))["detail"]
+
+
+def test_margin_csv_accepts_the_semicolon_file_with_an_index_column_and_either_id_prefix(tmp_path):
+    verify = _load_script()
+    entry = _entry(verify, "H4c")
+    path = tmp_path / entry.rel_path
+    path.parent.mkdir(parents=True)
+    path.write_text(";wo_verb_zell_id;SvB_aGeB\n1;vg250-1;12\n", encoding="utf-8")
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    path.write_text(";ao_verb_zell_id;SvB_aGeB\n1;vg250-1;*\n", encoding="utf-8")
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+
+
+def test_shapefile_zip_must_be_a_zip_holding_the_layer_file(tmp_path):
+    import zipfile
+    verify = _load_script()
+    entry = _entry(verify, "H4a")
+    path = tmp_path / entry.rel_path
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"not a zip")
+    assert verify.check(entry, str(tmp_path))["detail"].startswith("unreadable zip")
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("other.shp", b"x")
+    assert verify.check(entry, str(tmp_path))["detail"].startswith("missing in the zip: verbindungen-verkehrszellen.shp")
+    with zipfile.ZipFile(path, "w") as archive:
+        for suffix in ("shp", "shx", "dbf", "prj"):
+            archive.writestr(f"verbindungen-verkehrszellen.{suffix}", b"x")
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    path.write_bytes(b"")
+    assert verify.check(entry, str(tmp_path))["detail"] == "file empty"
+
+
+def test_cordon_osm_folder_needs_one_non_empty_file_of_the_kind_the_reader_globs(tmp_path):
+    verify = _load_script()
+    entry = _entry(verify, "H8b")
+    folder = tmp_path / entry.rel_path
+    assert verify.check(entry, str(tmp_path))["detail"] == "directory missing"
+    folder.mkdir(parents=True)
+    (folder / ".clip_signature").write_text("{}")
+    assert verify.check(entry, str(tmp_path))["detail"] == "directory empty"
+    (folder / "ring.osm.pbf").write_bytes(b"")
+    (folder / "notes.txt").write_text("x")
+    assert verify.check(entry, str(tmp_path))["status"] == "MISSING"
+    # the reader (data.osm.cleaned.get_input_files) takes any name: not only the one the clip script writes
+    (folder / "any-name.osm.pbf").write_bytes(b"x")
+    assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    assert _entry(verify, "H8a").rel_path == "osm/germany-latest.zgb_ring.osm.pbf"
+
+
+def test_freight_files_and_optional_files_need_content(tmp_path):
+    import gzip
+    verify = _load_script()
+    for name in ("H9a", "H9b"):
+        entry = _entry(verify, name)
+        path = tmp_path / entry.rel_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"plain text")
+        assert verify.check(entry, str(tmp_path))["detail"] == "unreadable gzip: bad magic bytes"
+        path.write_bytes(gzip.compress(b"<plans/>"))
+        assert verify.check(entry, str(tmp_path))["status"] == "OK"
+    for name in ("H10", "H11"):
+        entry = _entry(verify, name)
+        path = tmp_path / entry.rel_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        assert verify.check(entry, str(tmp_path))["detail"] == "file missing"
+        path.write_bytes(b"")
+        assert verify.check(entry, str(tmp_path))["detail"] == "file empty"
+        path.write_bytes(b"x")
+        assert verify.check(entry, str(tmp_path))["status"] == "OK"
+
+
+def test_paths_of_the_entries_are_those_the_reading_modules_name():
+    from braunschweig.data.freight import german_wide
+    from braunschweig.data.verbindungen import margins, work_od, zones
+    verify = _load_script()
+    assert _entry(verify, "H4a").rel_path == f"verbindungen/{zones.SHAPE_ZIP}"
+    assert _entry(verify, "H4b").rel_path == f"verbindungen/{work_od.QZM_NAME}"
+    assert _entry(verify, "H4c").rel_path == f"verbindungen/{margins.WO_NAME}"
+    assert _entry(verify, "H4d").rel_path == f"verbindungen/{margins.AO_NAME}"
+    assert _entry(verify, "H9a").rel_path == german_wide.DEFAULT_PLANS_PATH
+    assert _entry(verify, "H9b").rel_path == german_wide.DEFAULT_NETWORK_PATH
+    assert _required(_entry(verify, "H4b")) == ["wo_zell_id", "ao_zell_id", "gesamtpendler"]
+
+
+def test_the_mid_flags_are_those_of_the_production_config():
+    """Like the census flags: composed production config, or (for a key it leaves unset) the code default."""
+    from braunschweig.config_compose import compose
+    verify = _load_script()
+    config = compose(os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
+                     os.path.join(_REPO_ROOT, "configs", "overlays", "test_100pct.yml"))["config"]
+    at_default = verify.mid_flags_at_code_default()
+    flags = verify.production_mid_flags()
+    assert at_default and set(at_default) <= set(flags)
+    for key, value in flags.items():
+        if key in at_default:
+            assert key not in config and at_default[key] == value, key
+        else:
+            assert key in config and str(config[key]).strip().lower() == str(value).strip().lower(), key
+
+
+def test_mid_columns_follow_the_production_switches_and_name_the_derived_ones_never():
+    from braunschweig.popsim.mid import donor
+    verify = _load_script()
+    households = set(_required(_entry(verify, "H3a")))
+    persons = set(_required(_entry(verify, "H3b")))
+    wege = set(_required(_entry(verify, "H3c")))
+    assert set(donor.MID_HOUSEHOLD_ATTR_COLS) <= households and {"HP_ALTER_1", "HP_ALTER_6"} <= households
+    assert set(donor.MID_PERSON_ATTR_COLS) <= persons
+    assert {"P_VAUTO", "mobil", "feiertag", "P_STREISE", "P_ARB_ENTF", "P_ARB_VM2_G", "kernwo", "arbwo",
+            "hoff1_diff", "ST_WOTAG"} <= persons
+    # tier 3 is on in production: its control expressions evaluate bildung1/bildung2 on the seed, and the seed loader
+    # drops them silently when the file lacks them
+    assert {"bildung1", "bildung2"} <= persons
+    assert set(donor.MID_WEGE_REQUIRED_COLS) <= wege
+    assert {"MODE", "W_SO2", "P_TAET", "pkw_fmf", "wegkm", "kernwo", "RegioStaR7", "W_GEW", "W_ZWD"} <= wege
+    # switched off in production, or derived after loading: never required
+    assert not {"P_NUTZ_AUTO", "P_FS_PKW", "PROXY_01", "mobil_diff"} & persons
+    derived = {"trip_class", "hh_type5", "pt_ticket_group", "has_ebike", "number_of_bicycles", "source_H_ID"}
+    assert not derived & (households | persons | wege)
+
+
+def test_home_targets_columns_are_those_the_reader_requests(tmp_path, monkeypatch):
+    """``home_targets.read_answers`` names its columns inside the function; H3b lists them, so a change of the
+    reader that the list misses fails here."""
+    from braunschweig.synthesis.commute_day import home_targets
+    verify = _load_script()
+    asked = []
+
+    def record(path, **kwargs):
+        asked.extend(kwargs["usecols"])
+        return pd.DataFrame()
+
+    persons = tmp_path / home_targets.MID_PERSONS_FILE
+    persons.write_text("H_ID;P_ID\n1;1\n", encoding="utf-8")
+    monkeypatch.setattr(pd, "read_csv", record)
+    monkeypatch.setattr(home_targets, "detect_csv_separator", lambda path: ";")
+    home_targets.read_answers(str(tmp_path), True, True)
+    assert set(asked) <= set(_required(_entry(verify, "H3b")))
+
+
+def test_the_committed_mikrozensus_tables_pass_and_load(tmp_path):
+    """H12 has no generator: the files of this checkout must pass the check, and the reader must accept them."""
+    from braunschweig.data.mikrozensus import reference
+    verify = _load_script()
+    data_path = os.path.join(_REPO_ROOT, "eqasim-data", "data")
+    for name in ("H12a", "H12b", "H12c", "H12d"):
+        result = verify.check(_entry(verify, name), data_path)
+        assert result["status"] == "OK", (name, result["detail"])
+    assert reference.load_commute_mode_by_distance(data_path)
+    assert len(reference.load_national_distance(data_path))
+    assert reference.load_bundesland_mode_margins(data_path)
+    assert reference.load_bundesland_distance_margins(data_path)
