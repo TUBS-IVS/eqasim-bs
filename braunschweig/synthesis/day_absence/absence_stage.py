@@ -41,8 +41,9 @@ from braunschweig.synthesis.day_absence import absence as _absence
 from braunschweig.synthesis.day_absence import cells
 from braunschweig.synthesis.day_absence import employment_cells
 from braunschweig.synthesis.day_absence.absence import (ABSENCE_COLUMNS, DAY_ABSENCE_SEED_OFFSET,
-                                                          REASON_DISABLED, STATE_PRESENT, draw_absence,
-                                                          load_absence_reference)
+                                                          REASON_DISABLED, STATE_PRESENT, count_far_absences,
+                                                          draw_absence, load_absence_reference,
+                                                          release_far_guardians)
 
 logger = logging.getLogger(__name__)
 _LOG_TAG = "[day absence]"
@@ -144,6 +145,9 @@ _CELLS_TABLES = (
 #: Subdirectory of ``data_path`` holding the committed SrV reference tables.
 SRV_SUBDIR = ("braunschweig", "srv")
 KEY_JOINT = "day_absence_joint_far_enabled"
+#: Far no-travel rule of the commute-day state (issue #357). It makes more far commuters absent, so this stage
+#: keeps one of them at home where a child would otherwise be left alone. Declared with the joint accounting only.
+KEY_FAR_NO_TRAVEL = "commute_day_far_no_travel_enabled"
 #: Issue #419 test: adults who are not students drawn by employment status
 #: (:mod:`braunschweig.synthesis.day_absence.employment_cells`). Applies only on the cells path. Default
 #: ON (house rule for new features); configs/base_bs.yml switches it off until the owner adopts it.
@@ -213,6 +217,7 @@ def configure(context):
         if not context.config(KEY_ENABLED):
             raise ValueError("Joint far accounting requires general day absence")
         context.stage(INITIAL_PRIMARY)
+        context.config(KEY_FAR_NO_TRAVEL, False)
     context.config(KEY_HOUSEHOLD_STAGE, DEFAULT_HOUSEHOLD_STAGE)
     context.config(KEY_MAX_BAND_DEVIATION_PP, DEFAULT_MAX_BAND_DEVIATION_PP)
     context.config(KEY_INDIVIDUAL_STAGE_MIN_HOUSEHOLD_SIZE, DEFAULT_INDIVIDUAL_STAGE_MIN_HOUSEHOLD_SIZE)
@@ -315,6 +320,13 @@ def execute(context):
     ``share_adults_unreadable_p_taet`` (adults of unknown status, drawn in ``<band>`` at the band's
     rate of all persons). A population without ``P_TAET`` is refused naming the key, and a household
     without a home zone raises (a broken join, no fallback).
+
+    Far commuters (``day_absence_joint_far_enabled``): the result carries ``far_ids``, the commuters who are away
+    without being in the absence frame, and the diagnostics their accounting (``joint``, ``combined_rate``,
+    ``additional_far``). With ``commute_day_far_no_travel_enabled`` the persons of
+    :func:`~braunschweig.synthesis.day_absence.absence.release_far_guardians` leave ``far_ids`` for
+    ``far_released_ids``; the accounting then counts the remaining far set and ``joint`` their number
+    (``released_for_child``). Their absence slots stay empty, and the general absence is not redrawn.
     """
     persons = context.stage("synthesis.population.enriched")
     for column in ("person_id", "household_id", "age"):
@@ -379,6 +391,16 @@ def execute(context):
         f"{_LOG_TAG} the absence frame must carry exactly one row per person")
     # The deviation guard runs over the units the draw targets: the cells, or the age bands.
     unit_noun, by_unit = ("cell", diagnostics["by_cell"]) if student_cells else ("band", diagnostics["by_band"])
+    released_ids = None
+    if far_ids is not None and context.config(KEY_FAR_NO_TRAVEL):
+        released_ids = release_far_guardians(persons, absence, far_ids)
+        n_far_drawn, released = len(far_ids), set(released_ids)
+        far_ids = [person_id for person_id in far_ids if person_id not in released]
+        diagnostics["joint"] = {**count_far_absences(absence, by_unit, far_ids),
+                                "released_for_child": len(released_ids)}
+        logger.info("%s far commuters: %d/%d (%.2f%%) stay at home instead of being absent, because a child would "
+                    "be left without a present adult; %d remain absent", _LOG_TAG, len(released_ids), n_far_drawn,
+                    100.0 * len(released_ids) / max(n_far_drawn, 1), len(far_ids))
     n_guard_hits = 0
     for band, cell in by_unit.items():
         # Compact per-band line (final-review fix wave, MINOR finding 5): includes
@@ -448,6 +470,8 @@ def execute(context):
     result = {"absence": absence, "diagnostics": diagnostics}
     if far_ids is not None:
         result["far_ids"] = far_ids
+    if released_ids is not None:
+        result["far_released_ids"] = released_ids
     return result
 
 

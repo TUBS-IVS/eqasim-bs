@@ -91,7 +91,9 @@ def _config(**overrides):
             # Issue #419: the employment cells are passed OFF explicitly; their own tests switch them on.
             S.KEY_EMPLOYMENT_CELLS: False,
             # The joint far-commuter accounting of test state F is declared on every path; off here.
-            S.KEY_JOINT: False}
+            S.KEY_JOINT: False,
+            # Declared with the joint accounting only (#357).
+            S.KEY_FAR_NO_TRAVEL: False}
     base.update(overrides); return base
 
 
@@ -637,3 +639,43 @@ def test_joint_far_accounting_reads_the_far_set_of_initial_primary_and_forwards_
     assert S.INITIAL_PRIMARY in recorder.stages
     with pytest.raises(ValueError, match="requires general day absence"):
         S.configure(_ConfigureRecorder(config=_config(**{S.KEY_JOINT: True, S.KEY_ENABLED: False})))
+
+
+# --- Issue #357: no far commuter is absent if that leaves a child under 14 alone ------------------
+
+def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch):
+    """The general absences are certain here: every person of the band 75+ is away individually and every household
+    of five is away as a whole. person_id = 10 * household + position."""
+    monkeypatch.setattr(S, "load_absence_reference", lambda _srv_dir: D.AbsenceReference(
+        p_absent_by_band={band: float(band == "75+") for band in D.AGE_BAND_LABELS},
+        p_all_absent_by_size={size: float(size == 5) for size in range(1, 6)},
+        p_absent_person_by_size={size: float("nan") for size in range(1, 6)}))
+    ages = {11: 35, 12: 8,                                 # single parent far: released
+            22: 40, 21: 38, 23: 10,                        # both adults far: only the lower person_id is released
+            31: 36, 32: 80, 33: 5,                         # the other adult is away individually: released
+            41: 36, 42: 40, 43: 5,                         # the other adult is present: not released
+            51: 36, 52: 40, 53: 9, 54: 7, 55: 3,           # the whole household is away: not released
+            61: 36, 62: 14,                                # the youngest child is 14: not released
+            71: 80, 72: 6,                                 # child alone without a far person: untouched
+            81: 36, 82: 17, 83: 5}                         # a 17-year-old is no adult: released
+    persons = pd.DataFrame({"person_id": list(ages), "age": list(ages.values())})
+    persons["household_id"] = persons.person_id // 10
+    far = [61, 51, 41, 31, 22, 21, 11, 81]
+    stages = {"synthesis.population.enriched": persons, S.INITIAL_PRIMARY: {"far_ids": far}}
+    off = S.execute(_context(stages, _config(**{S.KEY_JOINT: True})))
+    on = S.execute(_context(stages, _config(**{S.KEY_JOINT: True, S.KEY_FAR_NO_TRAVEL: True})))
+
+    assert set(on["far_released_ids"]) == {11, 21, 31, 81}
+    assert set(on["far_ids"]) == {22, 41, 51, 61} and len(on["far_ids"]) == 4   # hence disjoint from the released
+    # The general absence is not redrawn: the released slots are not refilled.
+    pd.testing.assert_frame_equal(on["absence"], off["absence"])
+    away = off["absence"].loc[off["absence"].day_absence_state.ne(D.STATE_PRESENT), "person_id"]
+    assert set(away) == {32, 71, 51, 52, 53, 54, 55}
+    # Ten persons are 30 to 44; 51 and 52 are away in general, the far persons 22, 41 and 61 come on top.
+    band = on["diagnostics"]["by_band"]["30-44"]
+    assert (band["n"], band["additional_far"], band["combined_rate"]) == (10, 3, 0.5)
+    assert on["diagnostics"]["joint"] == {"far": 4, "additional": 3, "combined": 10, "released_for_child": 4}
+
+    # Off: the far set and its accounting as before (the golden digests above pin the values of a larger case).
+    assert set(off) == {"absence", "diagnostics", "far_ids"} and off["far_ids"] == far
+    assert off["diagnostics"]["joint"] == {"far": 8, "additional": 7, "combined": 14}
