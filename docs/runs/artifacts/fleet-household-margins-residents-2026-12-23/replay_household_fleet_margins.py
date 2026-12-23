@@ -64,6 +64,9 @@ UNINCORPORATED_AGS8 = {
 # (private_bev / private_bev_base per district). The tolerance is in percentage points.
 PRIVATE_BEV_TOLERANCE_POINTS = 0.5
 
+# Smaller municipalities have too few battery-electric cars for a comparison of shares.
+MIN_MUNICIPALITY_CARS = 1000
+
 # MiD 2023 regional tabulation Grossraum Braunschweig, version 2, table A3 (type of propulsion), rounded
 # published shares in % (hybrid, plug-in, battery-electric, other as the table names them) and cases.
 # Checked against the PDF page (see the run manifest).
@@ -422,9 +425,12 @@ def euro_tables(before: pd.DataFrame, after: pd.DataFrame):
     return euro, emission.reset_index()
 
 
-def electric_level_table(arms: dict, models: dict, tables: dict, normalise, crosswalk) -> tuple[pd.DataFrame, dict]:
-    """Share in the table of the arm, share drawn, and the mean municipal factor over the arm's cars."""
-    rows, uncovered = [], {}
+def electric_level_table(arms: dict, models: dict, tables: dict, normalise, crosswalk) -> tuple[pd.DataFrame, dict, dict]:
+    """Share in the table of the arm, share drawn, and the mean municipal factor over the arm's cars.
+
+    The third result holds per arm the cars and the shares the model asks for by district, segment and municipality.
+    """
+    rows, uncovered, asked = [], {}, {}
     for name in ("off", "on"):
         cars, model = arms[name]["cars"], models[name]
         groups = cars.groupby(["kreis_ags5", "segment", "gemeinde"], dropna=False).size().rename("n").reset_index()
@@ -435,6 +441,7 @@ def electric_level_table(arms: dict, models: dict, tables: dict, normalise, cros
                 with_m.append(model.powertrain_probabilities(segment, kreis, gemeinde)[idx])
                 without_m.append(model.powertrain_probabilities(segment, kreis, None)[idx])
             groups[f"with_{power}"], groups[f"without_{power}"] = with_m, without_m
+        asked[name] = groups
         keys = groups.gemeinde.map(normalise)
         keys = pd.Series([f"{k}/{crosswalk(k, g)}" for k, g in zip(groups.kreis_ags5, keys)], index=groups.index)
         for power in ("bev", "phev"):
@@ -457,7 +464,64 @@ def electric_level_table(arms: dict, models: dict, tables: dict, normalise, cros
                     binomial_se_points=round(100 * math.sqrt(share_table * (1 - share_table) / len(district)), 3),
                     expected_with_municipality_pct=pct(with_p, 3), expected_without_municipality_pct=pct(without_p, 3),
                     mean_municipal_factor=round(with_p / without_p, 4)))
-    return pd.DataFrame(rows), uncovered
+    return pd.DataFrame(rows), uncovered, asked
+
+
+def national_electric_only_shares(segment_model: pd.DataFrame, model_fuel: pd.DataFrame,
+                                  segment_powertrain: pd.DataFrame) -> tuple[float, float]:
+    """Electric-only model series in the national stock (all holders): share of all cars, share of the
+    battery-electric cars. Weight of a series = share of its segment times its share within the segment."""
+    series = segment_model.merge(model_fuel[["segment", "model", "bev_share"]], on=["segment", "model"], how="left",
+                                 validate="one_to_one")
+    series = series.merge(segment_powertrain[["segment", "segment_share"]], on="segment", how="left",
+                          validate="many_to_one")
+    if series[["share", "bev_share", "segment_share"]].isna().any().any():
+        raise ValueError("A model series has no share, no battery-electric share or no segment share")
+    weight = series.share * series.segment_share
+    electric_only = float(weight[series.bev_share == 1.0].sum())
+    return electric_only / float(weight.sum()), electric_only / float((weight * series.bev_share).sum())
+
+
+def electric_only_table(arms: dict, electric_only_series: set) -> pd.DataFrame:
+    """Battery-electric cars per arm and district, split into electric-only model series and all others."""
+    rows = []
+    for name, arm in arms.items():
+        for scope, frame in with_region(arm["cars"]):
+            bev = frame.powertrain == "bev"
+            fixed = frame.model.isin(electric_only_series)
+            if (fixed & ~bev).any():
+                raise ValueError(f"Arm {name}, {scope}: a car of an electric-only series has another drive type")
+            rows.append(dict(arm=name, scope=scope, cars=len(frame), bev_cars=int(bev.sum()),
+                             bev_cars_electric_only_series=int(fixed.sum()),
+                             bev_cars_other_series=int((bev & ~fixed).sum()),
+                             electric_only_share_of_bev_cars_pct=pct(fixed.sum() / bev.sum()),
+                             electric_only_share_of_all_cars_pct=pct(fixed.mean())))
+    return pd.DataFrame(rows)
+
+
+def municipal_bev_table(arms: dict, asked: dict) -> tuple[pd.DataFrame, dict]:
+    """Battery-electric share asked for by the drive type model and share drawn, per municipality.
+
+    Only districts with several municipalities, and municipalities with ``MIN_MUNICIPALITY_CARS`` or more cars.
+    The second result is the slope of drawn on asked per arm and district (least squares, weighted with the cars).
+    """
+    tables, slopes = [], {}
+    for name, groups in asked.items():
+        part = groups.assign(asked=groups.with_bev * groups.n)
+        table = part.groupby(["kreis_ags5", "gemeinde"])[["n", "asked"]].sum()
+        table["asked"] /= table.n
+        cars = arms[name]["cars"]
+        table["drawn"] = (cars.powertrain == "bev").groupby([cars.kreis_ags5, cars.gemeinde]).mean()
+        table = table[table.groupby("kreis_ags5").n.transform("size") > 1]
+        table = table[table.n >= MIN_MUNICIPALITY_CARS].reset_index()
+        slopes[name] = {}
+        for kreis, rows in table.groupby("kreis_ags5"):
+            x, y = (rows[c] - np.average(rows[c], weights=rows.n) for c in ("asked", "drawn"))
+            slopes[name][kreis] = round(float((rows.n * x * y).sum() / (rows.n * x * x).sum()), 3)
+        tables.append(pd.DataFrame(dict(
+            arm=name, kreis_ags5=table.kreis_ags5, gemeinde=table.gemeinde, cars=table.n,
+            asked_bev_share_pct=pct(table.asked, 3), drawn_bev_share_pct=pct(table.drawn, 3))))
+    return pd.concat(tables, ignore_index=True), slopes
 
 
 def company_table(cars: pd.DataFrame, assumed: dict) -> pd.DataFrame:
@@ -538,9 +602,19 @@ def build_tables(args) -> None:
               for name, on in (("off", False), ("on", True))}
     fuel = {name: fleet_tables.load_kreis_fuel(str(data_path), household=on).assign(
         kreis_ags5=lambda d: d.kreis_ags5.astype(str)) for name, on in (("off", False), ("on", True))}
-    electric, uncovered = electric_level_table(arms, models, fuel, fleet.normalize_gemeinde_name,
-                                               fleet.apply_gebietsstand_crosswalk)
+    electric, uncovered, asked = electric_level_table(arms, models, fuel, fleet.normalize_gemeinde_name,
+                                                      fleet.apply_gebietsstand_crosswalk)
     electric.to_csv(out / "electric_level_by_kreis.csv", index=False, lineterminator="\n")
+
+    model_fuel = fleet_tables.load_model_fuel(str(data_path))
+    electric_only = electric_only_table(arms, set(model_fuel.model[model_fuel.bev_share == 1.0]))
+    electric_only.to_csv(out / "electric_only_series_by_kreis.csv", index=False, lineterminator="\n")
+    municipal, slopes = municipal_bev_table(arms, asked)
+    municipal.to_csv(out / "bev_share_by_gemeinde.csv", index=False, lineterminator="\n")
+    of_cars, of_bev = national_electric_only_shares(fleet_tables.load_segment_model(str(data_path)), model_fuel,
+                                                    fleet_tables.load_segment_powertrain(str(data_path)))
+    # Three cities have a second row with an eight-digit code inside their district.
+    districts = {name: table[table.kreis_ags5.str.len() == 5] for name, table in fuel.items()}
 
     derived = data_path / "braunschweig/kba/derived"
     assumed = company_shares(json.loads((derived / "srv2023_holder.json").read_text(encoding="utf-8")),
@@ -552,6 +626,19 @@ def build_tables(args) -> None:
     summary["cars_without_municipal_electric_factor"] = uncovered
     summary["drive_type_survey_mean_abs_difference"] = mad.to_dict("records")
     summary["salzgitter_private_bev"] = c5[c5.kreis_ags5 == "03102"].to_dict("records")
+    summary["electric_only_series"] = dict(
+        national_share_of_cars_pct=pct(of_cars, 3), national_share_of_bev_cars_pct=pct(of_bev, 2),
+        districts=len(districts["on"]),
+        districts_below_national_share={
+            table: int((districts[name].bev / districts[name].total < of_cars).sum())
+            for table, name in (("household", "on"), ("registered", "off"))},
+        region_districts_below_national_share={
+            table: [k for k, share in zip(districts[name].kreis_ags5, districts[name].bev / districts[name].total)
+                    if k in DISTRICTS and share < of_cars]
+            for table, name in (("household", "on"), ("registered", "off"))})
+    summary["municipal_bev_share"] = dict(
+        municipalities=int((municipal.arm == "on").sum()), min_cars=MIN_MUNICIPALITY_CARS,
+        slope_drawn_on_asked=slopes)
     summary["electric_level_overall"] = {
         f"{name}_{power}": dict(
             drawn_pct=pct(float((arms[name]["cars"].powertrain == power).mean()), 3),

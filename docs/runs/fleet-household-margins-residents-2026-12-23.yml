@@ -25,12 +25,13 @@ configuration:
     fleet_emissions.json 81f437a85d0c22e167957858faf0e4740618ffb856672fffb9352e331ff2c966,
     fleet_model_age.json a991d10bdaad745fc63429336cc864d1149294544bcfccc8fbd2a00af404dbdb,
     mid2023_power.csv d2de7b6cbed411af894c2700bb64fa78b6f54e01d11ba08ab0be9bc479ed6aba.
-    Tables of the two margin variants: kba_kreis_fuel.csv
-    17a75f9bc09946d0fc7de29f5b5ee3808a03a13cc2b831b3ccf9e45bb9887d49, kba_kreis_euro.csv
-    e3046d7620ab472f8879ae56e7adac379e52b0f60dd1dff3682b293e4a269221,
+    Tables of the two margin variants, by SHA-256 of the committed content (line ends LF, so a
+    Windows working copy can differ): kba_kreis_fuel.csv
+    84738978c8d9c112168516ab4a4136b72887116883731c356eccd5cb0363a48d, kba_kreis_euro.csv
+    4bca2a3be1b89603c0e48dc18f0042752ab67e6f2c68734d97cc74c0aec098ff,
     kba_kreis_fuel_household.csv f1833d1da365910ad93bea7eabdaa9ba0c5c21a3c65438e6b0503614e0bb3ed1,
     kba_kreis_euro_household.csv dc5012f24542fbd771ce39e62a404ccc9a8520c351c9dfe47ba96fc285a419c3,
-    kba_gemeinde_private_bev.csv b830bd5984839a091f8e7cf99e5f534e107d3b4d367ca079492edd0c4e8a7d19.
+    kba_gemeinde_private_bev.csv 0e06286d378dd15fc2908c13142a086fd1fb350645d635dcd253470bc25e6dc8.
 sampling:
   rate: 1.0
   scope: 579501 household cars of 427625 households in all eight districts of Grossraum Braunschweig
@@ -53,7 +54,9 @@ pipeline:
     household.execute of each code state with the archived cars in place of
     build_household_car_frame, one process per arm. Persons are one row per owner, so no routing
     default car is added. The replay script has two parts: arm runs one arm, tables builds every
-    table from the saved arms without a new draw (the survey table has its own command).
+    table from the saved arms without a new draw (the survey table has its own command). The
+    tables of the electric-only model series and of the municipalities were added later, from
+    the same saved arms.
 classification:
 - ab_test
 status:
@@ -122,17 +125,48 @@ validation:
     Share drawn minus share in the table, battery-electric, in points: arm off between -0.040 and
     0.161, arm on between 0.009 and 0.157; the binomial standard error is 0.06 to 0.12 points (off)
     and 0.05 to 0.08 (on). The mean municipal factor over the cars is 0.994 to 1.000 for
-    battery-electric in arm off and 0.988 to 1.000 in arm on (1.000 where a district is a single municipality), so the
-    uneven spread of the synthetic cars over the municipalities shifts the level by at most 1.2 %.
+    battery-electric in arm off and 0.993 to 1.000 in arm on (1.000 where a district is a single municipality), so the
+    uneven spread of the synthetic cars over the municipalities shifts the level by at most 0.7 %.
     Plug-in hybrids: difference -0.091 to 0.070 (on).
   artifact: docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/electric_level_by_kreis.csv
+- metric: Battery-electric cars of electric-only model series and per municipality (no pass mark)
+  reference: |
+    Electric-only model series have only battery-electric cars in the national stock (bev_share 1.0 in
+    kba_model_fuel.csv; mechanism in ADR-0085, amendment 2026-12-13). Their share in the national stock
+    of all holders on 2026-01-01 (kba_segment_model.csv, kba_model_fuel.csv and the segment shares of
+    kba_segment_powertrain.csv) is a comparison and no target: 2.00 % of all cars, 50.0 % of the
+    battery-electric cars.
+  result: |
+    The number of cars of electric-only series does not depend on the district or its table: 1.94 to
+    2.06 % of the cars in every district, 11725 cars in the region, the same in every arm. The fall
+    of the battery-electric cars from arm main to arm on (24656 to 19442) therefore lies entirely in
+    series that also exist with other drive types (12931 to 7717). The electric-only series make up
+    47.6 % of the battery-electric cars in arm main and 60.3 % in arm on (Braunschweig 38.6 to 68.6 %,
+    Wolfsburg 22.4 to 50.8 %).
+    A district whose table asks for a smaller battery-electric share than these series have cannot
+    reach its table. Below the 2.00 % of the national stock are 76 of the 400 districts with a
+    five-digit code in the household table and 56 in the registered table. In the region this is
+    only Salzgitter, in the household table; all others concern in-commuters only. The count is an approximation: the
+    draw also has cars of other series that are left with the battery-electric drive alone, so its
+    warning for Salzgitter names 2.12 %.
+    Only a part of the differences between municipalities reaches the fleet, with the switch off as
+    well. Slope of the share drawn on the share the drive type model asks for, over the 61 municipalities with at
+    least 1000 cars in the five districts with several municipalities, weighted with the cars, arm off
+    and arm on: 03151 0.38 and 0.38, 03153 0.28 and 0.03, 03154 0.36 and 0.37, 03157 0.67 and 0.41,
+    03158 0.47 and 0.42 (1 would mean that the differences arrive in full).
+    National shares, district counts and slopes are in summary.json, the shares per municipality in
+    bev_share_by_gemeinde.csv.
+  artifact: docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/electric_only_series_by_kreis.csv
 - metric: Company-held cars in arm on against the shares behind the household tables (no pass mark)
-  reference: Pooled company shares per drive type of SrV 2023 (seven districts) and MiD 2023 (Wolfsburg)
+  reference: |
+    Pooled company shares per drive type of SrV 2023 (seven districts); for Wolfsburg all cars that are
+    not private in MiD 2023, so its drawn share is the column non_private_share_pct
   result: |
     Company-held share of all cars per district in %, drawn (assumed): 03101 7.29 (7.17),
-    03102 7.08 (7.21), 03103 8.37 (8.86), 03151 8.51 (8.22), 03153 7.61 (7.38), 03154 7.82 (7.67),
+    03102 7.08 (7.21), 03151 8.51 (8.22), 03153 7.61 (7.38), 03154 7.82 (7.67),
     03157 7.85 (7.71), 03158 7.87 (7.52). Battery-electric cars: 22.8 to 27.1 % are company held
-    against 22.4 % assumed from SrV (Wolfsburg 26.5 against 28.1 from MiD). Region: 7.82 % of all
+    against 22.4 % assumed from SrV. Wolfsburg, all cars that are not private: 8.91 (8.86) of all cars and
+    27.65 (28.14) of the battery-electric cars. Region: 7.82 % of all
     cars and 24.34 % of battery-electric cars are company held; battery-electric cars are 10.4 %
     of the company cars.
   artifact: docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/company_holder_by_kreis.csv
@@ -160,6 +194,8 @@ artifacts:
 - docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/emission_class_cars_region.csv
 - docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/electric_level_by_kreis.csv
 - docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/company_holder_by_kreis.csv
+- docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/electric_only_series_by_kreis.csv
+- docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/bev_share_by_gemeinde.csv
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/cars/household.py
 issues:

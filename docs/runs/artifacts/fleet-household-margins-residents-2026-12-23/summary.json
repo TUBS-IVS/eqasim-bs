@@ -249,6 +249,41 @@
       "within_tolerance": true
     }
   ],
+  "electric_only_series": {
+    "national_share_of_cars_pct": 2.004,
+    "national_share_of_bev_cars_pct": 49.98,
+    "districts": 400,
+    "districts_below_national_share": {
+      "household": 76,
+      "registered": 56
+    },
+    "region_districts_below_national_share": {
+      "household": [
+        "03102"
+      ],
+      "registered": []
+    }
+  },
+  "municipal_bev_share": {
+    "municipalities": 61,
+    "min_cars": 1000,
+    "slope_drawn_on_asked": {
+      "off": {
+        "03151": 0.376,
+        "03153": 0.284,
+        "03154": 0.356,
+        "03157": 0.668,
+        "03158": 0.474
+      },
+      "on": {
+        "03151": 0.382,
+        "03153": 0.026,
+        "03154": 0.368,
+        "03157": 0.407,
+        "03158": 0.419
+      }
+    }
+  },
   "electric_level_overall": {
     "off_bev": {
       "drawn_pct": 4.255,
