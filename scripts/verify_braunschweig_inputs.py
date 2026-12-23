@@ -728,6 +728,32 @@ INPUTS: List[Input] = [
               "while braunschweig.incommuters.home_by_workplace_distance_enabled is on; the stage raises if it is "
               "missing or was built for another ring width.",
     ),
+    Input(
+        name="B31 SrV 2023 share of commuters working outside the study region (committed)",
+        rel_path="braunschweig/srv/srv2023_outbound_commute_share_by_kreis.csv",
+        source=(
+            "Committed with the repository (docs/registry/data/srv2023_outbound_commute_share.yml); "
+            "regenerate with python scripts/extract_srv_outbound_commute_share.py from the local SrV raw files."
+        ),
+        notes=(
+            "Measured survey aggregate for the comparison with the register and the model (issues #357, #245); "
+            "read by no pipeline stage."
+        ),
+        optional=True,
+    ),
+    Input(
+        name="B32 SrV 2023 school distances by RegioStaR-7 municipality type (committed)",
+        rel_path="braunschweig/srv/srv2023_education_distance_by_municipality_type.csv",
+        source=(
+            "Committed with the repository (docs/registry/data/srv2023_education_distance_by_municipality_type.yml); "
+            "regenerate with python scripts/extract_srv_education_distance_by_municipality_type.py from the local "
+            "SrV raw files."
+        ),
+        notes=(
+            "Measured survey aggregate with the support of each cell (issue #279); read by no pipeline stage."
+        ),
+        optional=True,
+    ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(

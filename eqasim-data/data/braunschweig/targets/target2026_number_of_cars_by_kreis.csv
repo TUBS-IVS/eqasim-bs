@@ -1,20 +1,25 @@
-# Blended per-Kreis control target, built by scripts/build_blended_kreis_targets.py
-# from COMMITTED reference tables only (no raw microdata). Rules: two-survey
-# agreement (<= 5.0 pp per category) -> precision blend; disagreement with a
-# register arbiter -> rank-agreement pick; disagreement without arbiter ->
-# MiD shrunk toward Gesamt (lambda = 0.3); Wolfsburg (03103) and Gesamt
-# always MiD. Column `source` records the rule per row;
-# shares are fractions summing to 1.
+# Per-Kreis control target for the number of cars per household, built by
+# scripts/build_blended_kreis_targets.py from COMMITTED reference tables only (no raw
+# microdata). Rules (ADR-0286): MiD H7 and SrV 2023 are ALWAYS mixed by sample size,
+# whatever their difference (source `blend`, n_effective = n_mid + n_srv); Wolfsburg (03103)
+# and Gesamt are MiD. In 03153, 03154, 03158 (rural districts where a car
+# category of the two surveys differs by more than 5 points) the mean number of cars of the
+# mix is moved by 0.5 of the way to the KBA private cars per census household
+# (kba_private_cars_per_household.csv, column cars_per_household; "3 or more" counts as 3
+# cars) and the shares are tilted to that mean (source `blend_register`; n_effective unchanged).
+# ASSUMPTION: the weight 0.5 is a judgement, not estimated; the register ratio
+# carries one state-wide conversion factor from private registrations to household cars.
+# Shares are fractions summing to 1.
 # CONSUMER NOTE: FINAL target - use with kreis_attribute_control prior_n = 0.
 # ASSUMPTION (SrV side): stratified PSU design over selected municipalities;
 # per-Kreis SrV inputs are assumption-grade (see srv2023_* headers).
 ars5,source,n_effective,cars_0,cars_1,cars_2,cars_3plus
-03101,mid_shrunk,1105,0.22,0.53,0.218,0.032
-03102,mid_shrunk,792,0.115,0.593,0.232,0.06
+03101,blend,3184,0.2272,0.5651,0.1826,0.0252
+03102,blend,1583,0.1215,0.5653,0.2482,0.065
 03103,mid,508,0.17,0.57,0.22,0.04
 03151,blend,2227,0.0431,0.5296,0.3427,0.0846
-03153,mid_shrunk,990,0.199,0.53,0.225,0.046
-03154,mid_shrunk,644,0.143,0.523,0.267,0.067
+03153,blend_register,2064,0.1821,0.5304,0.2394,0.0481
+03154,blend_register,1444,0.1079,0.5394,0.2849,0.0678
 03157,blend,1671,0.0709,0.4517,0.3889,0.0886
-03158,mid_shrunk,510,0.136,0.551,0.232,0.081
+03158,blend_register,1349,0.1046,0.5567,0.273,0.0657
 Gesamt,mid,0,0.15,0.53,0.26,0.06
