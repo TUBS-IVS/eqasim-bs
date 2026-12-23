@@ -2,8 +2,9 @@
 
 - **Status:** accepted (owner's decision of 2026-12-23, issues #357 and #359). It sets references only: no parameter, no switch and
   no model result changes with it.
-- **Amends:** [ADR-0102](ADR-0102-srv-2023-as-regional-distance-reference-for-primary-activities.md): the SrV distance targets of
-  the work layer stand for commuting inside the region. [ADR-0104](ADR-0104-register-vs-reporting-day-universe-of-out-commuters.md),
+- **Amends:** [ADR-0102](ADR-0102-srv-2023-as-regional-distance-reference-for-primary-activities.md): the SrV work targets
+  stand for commuting inside the region only in scope `intra` and variant `inter_zgb`; `all` and `inter` also contain commuters who
+  leave the region. [ADR-0103](ADR-0103-decision-per-layer-after-srv-distance-baseline.md): the "build" verdict of layer 1. [ADR-0104](ADR-0104-register-vs-reporting-day-universe-of-out-commuters.md),
   section "Decision 2026-09-06 on check 2": it narrows the reference of the long band to table W12; P13 is shown beside the register and
   decides nothing.
 - **Numbering:** ADR-0288 was free on 2026-12-23 on all local and remote branches and in all open pull requests.
@@ -57,7 +58,7 @@ question builds the error of that source into the model.
   [September](../runs/srv-primary-distance-baseline-2026-09-04.yml) and
   [November](../runs/artifacts/popsim-full-rerun-20261120/srv/new/srv_distance_summary.md) were known, no gap in either.
 - The scopes `all` and `inter` also contain commuters who leave the region. The stage still computes their verdicts, but they no longer
-  trigger a calibration. This replaces the "build" verdict of ADR-0103 for layer 1 (#359), which rests on `inter`, until the next
+  trigger a calibration. This replaces the "build" verdict of ADR-0103 for layer 1 (#359), which rests on `inter` and `all`, until the next
   measurement.
 - The measurement waits for the next population, built with the shared-out register flows
   ([ADR-0287](ADR-0287-pooled-commuter-flows-are-shared-out.md)). Both change the number of far commuters.
