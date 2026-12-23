@@ -13,9 +13,10 @@ acquisition:
   source: |
     Regenerate with: python scripts/extract_srv_education_distance_by_municipality_type.py --raw <srv2023_raw dir>
     --out-dir eqasim-data/data/braunschweig/srv --generated-on <YYYY-MM-DD>
-    (options --min-persons, --n-bootstrap, --seed, --max-distance-km, --max-unknown-type-share).
-    Reads SrV2023_Wege.csv, SrV2023_Personen.csv and SrV2023_Haushalte.csv. The raw microdata is local-only
-    (data record srv2023_raw) and never committed. Last written by commit 13d5c4c5b.
+    (options --min-persons, --n-bootstrap, --seed, --max-distance-km, --max-unknown-type-share, --school-weight-factors,
+    --plain-weight). Reads SrV2023_Wege.csv, SrV2023_Personen.csv and SrV2023_Haushalte.csv and the committed
+    srv2023_school_weight_factors.csv. The raw microdata is local-only (data record srv2023_raw) and never committed.
+    Last written by commit 9bcfaec40 with --generated-on 2026-12-23.
   script: scripts/extract_srv_education_distance_by_municipality_type.py
 storage:
   expected_path: eqasim-data/data/braunschweig/srv/srv2023_education_distance_by_municipality_type.csv
@@ -26,7 +27,8 @@ verification:
   notes: |
     Committed with the checkout (git add -f past the eqasim-data/* rule). tests/test_srv_education_municipality_type.py
     checks the pooling, the person floor, the unknown-type rule, that the committed table ties to
-    srv2023_education_distance_by_kreis_level.csv and that it is reproduced from the raw files (data-gated).
+    srv2023_education_distance_by_kreis_level.csv and that it is reproduced from the raw files (data-gated), also that a
+    --plain-weight run reproduces the SHA256 of the data rows of the earlier plain table (data-gated).
 requirements:
   synthesis: not_needed
   matsim: not_needed
@@ -43,8 +45,10 @@ limitations: |
 
   Few municipalities stand behind the rural types (n_municipalities and largest_municipality_share are in every row:
   a cell dominated by one municipality measures that municipality). Cells below 200 persons are reported, not hidden;
-  meets_person_floor marks them. Pools overlap with the single types. Wolfsburg is not surveyed. Plain weight only;
-  the school correction does not apply below age 20. Reporting days are Tuesday to Thursday only.
+  meets_person_floor marks them. Pools overlap with the single types. Wolfsburg is not surveyed. Weight: GEWICHT_W_ZENSUS
+  times the respondent's school factor (ADR-0253, decision ADR-0285), the weight of srv2023_education_distance_by_kreis_level.csv;
+  the factor is 1 below age 20, so only the university rows differ from the plain weight, which --plain-weight restores.
+  Reporting days are Tuesday to Thursday only.
 notes: |
   Measured survey aggregate for judging which cells can carry a fit, no validation. Issue #279 (school distances by
   municipality type). Which cells reach the floor: run manifest srv-distance-reference-prep-2026-12-22.

@@ -3,9 +3,11 @@ date: '2026-12-22'
 repository:
   commit: d9ff9236b
   branch: analysis/i357-srv-distance-reference-prep
-  notes: Code and tables as committed at d9ff9236b. Last commit that wrote each table - srv2023_outbound_commute_share_by_kreis.csv
-    d918c08bd, srv2023_education_distance_by_municipality_type.csv 13d5c4c5b. The comparison script and its output were
-    committed in 3f1102bf9 (weights) and d9ff9236b (outbound sources). This manifest follows in the next commit.
+  notes: Code and tables as committed at d9ff9236b, which are the plain-weight tables. Last commit that wrote each table - srv2023_outbound_commute_share_by_kreis.csv
+    d918c08bd; after the weight decision of 2026-12-23 (ADR-0285) the four target tables and
+    srv2023_education_distance_by_municipality_type.csv were written by 9bcfaec40 with the school-corrected weight (the
+    tables as of d9ff9236b are the plain ones, also at 942c885e6). The comparison script and its output were
+    committed in 3f1102bf9 (weights) and d9ff9236b (outbound sources). This manifest was first written in 942c885e6.
 configuration:
   base: offline scripts, no pipeline configuration (configs/base_bs.yml not read and not changed)
   overlays: []
@@ -17,16 +19,21 @@ configuration:
     20 November 2026, read as reported and not re-run.
     Commands (placeholders, no local paths):
     (a) build both weight arms into two scratch folders with python scripts/extract_srv_primary_distance_targets.py --raw <srv2023_raw dir>
-    --out-dir <plain dir> --generated-on 2026-12-22 and again with --school-weight-factors
-    eqasim-data/data/braunschweig/srv/srv2023_school_weight_factors.csv --out-dir <corrected dir>, then
+    --out-dir <plain dir> --generated-on 2026-09-04 (both compared arms were written with --generated-on 2026-09-04; the hashes
+    in the header of the artifact depend on the date; after the weight decision of 2026-12-23 the plain arm needs --plain-weight)
+    and again with --out-dir <corrected dir> --generated-on 2026-09-04 (the default weight: the school factors of
+    eqasim-data/data/braunschweig/srv/srv2023_school_weight_factors.csv), then
     python scripts/compare_srv_distance_target_weights.py --plain-dir <plain dir> --corrected-dir <corrected dir>
     --out docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/weight_comparison.csv --date 2026-12-22;
     (b) python scripts/extract_srv_outbound_commute_share.py --raw <srv2023_raw dir> --out-dir eqasim-data/data/braunschweig/srv
     --generated-on 2026-12-22 and python scripts/compare_outbound_commute_sources.py --ba-kreis <BA Kreis export>
     --ba-gemeinde-employees <BA Gemeinde employees file> --generated-on 2026-12-22;
     (c) python scripts/extract_srv_education_distance_by_municipality_type.py --raw <srv2023_raw dir>
-    --out-dir eqasim-data/data/braunschweig/srv --generated-on 2026-12-22. The default options of (a) reproduce the four
-    committed target tables byte for byte.
+    --out-dir eqasim-data/data/braunschweig/srv --generated-on 2026-12-22 (since the weight decision of 2026-12-23 the default
+    weight of (c) is the school-corrected one; the committed table was regenerated with it, its person counts did not change and
+    only its university rows did, so the result stated for it below holds). The default options of (a) now
+    reproduce the four committed target tables byte for byte when run with --generated-on 2026-12-23; the plain arm of (a)
+    with --plain-weight (and --generated-on 2026-09-04) reproduces the tables of d9ff9236b.
 sampling:
   rate: all 18,223 persons of the SrV 2023 delivery before the table-specific selections
   scope: Braunschweig + Regionalverband Grossraum Braunschweig (ZGB), Tuesday to Thursday; Wolfsburg (03103) is not surveyed
@@ -54,8 +61,9 @@ validation:
     (the factor is 1 below age 20); only university moves (up to 4.71 pp).
   artifact: docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/weight_comparison.csv
   notes: >-
-    Measured weighting choice, not a validation of the targets. The weight of the distance targets stays an open owner
-    decision (below). Inputs are named with their hashes in the header of the artifact.
+    Measured weighting choice, not a validation of the targets. The weight of the distance targets was decided by the owner on
+    2026-12-23 (ADR-0285); this comparison is its evidence and stays as it is. Inputs are named with their hashes in the header
+    of the artifact.
 - metric: share of commuters whose workplace lies outside the eight ZGB Kreise, region of the seven surveyed Kreise,
     selections any_length and gis_valid, denominators all commuters and those who leave their municipality, plain weight
   reference: none (survey aggregate; register and model are placed beside it, not used as a reference)
@@ -86,7 +94,7 @@ validation:
     carries its persons and the column meets_person_floor. Single-type rows equal the rs7 rows of
     srv2023_education_distance_by_kreis_level.csv in persons, shares, mean, median and noise.
 features:
-  note: Prepares the reference for srv_primary_distance_validation and the commuting-out-of-the-region question; no feature state changed.
+  note: Prepares the reference for srv_primary_distance_validation and the commuting-out-of-the-region question; no feature state changed. Since the weight decision of 2026-12-23 (ADR-0285) the targets of that feature carry the school-corrected weight.
 artifacts:
 - docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/weight_comparison.csv
 - docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/outbound_commute_sources.md
@@ -100,12 +108,14 @@ decisions:
 - ADR-0102
 - ADR-0103
 - ADR-0253
+- ADR-0285
 source: session i357-srv-distance-reference-prep, 2026-12-22
 notes: >-
   Limits. Few municipalities stand behind a Kreis (one each in Braunschweig and Salzgitter); the intervals are conditional on
   the sampled municipalities, so the true uncertainty is larger. Wolfsburg is not surveyed. Some destinations are unknown
   (left out, counted). Cells below 200 persons are reported, not hidden. Reporting days are Tuesday to Thursday only. The
   model column of the sheet is dated 20 November 2026, before later population changes.
-  Open owner decisions, no recommendation - (1) which weight the distance targets use (plain GEWICHT_W_ZENSUS or the
-  school-corrected weight; the comparison above is the evidence); (2) which source stands for commuting out of the region
-  (survey, register or model; the sheet places them side by side).
+  Owner decisions - (1) which weight the distance targets use (plain GEWICHT_W_ZENSUS or the school-corrected weight; the
+  comparison above is the evidence): decided on 2026-12-23 for the school-corrected weight, [ADR-0285](../decisions/ADR-0285-the-srv-distance-targets-use-the-school-corrected-weight.md);
+  every measurement of the model up to and including 20 November 2026 was taken against the plain targets. (2) which source stands for commuting out of the region (survey, register or model; the
+  sheet places them side by side): open, no recommendation.
