@@ -8,7 +8,8 @@ description: |-
   stays at home if a child under 14 would otherwise have no present adult (far_released_ids of the absence stage).
   Far persons take no part in the home-office quota (ADR-0255), which also changes the home share of the 100 to
   200 km band. A home person without a matching donor becomes absent; above
-  commute_day_far_no_travel_max_without_donor_share the state stage raises.
+  commute_day_far_no_travel_max_without_donor_share the state stage raises, and so it does above
+  commute_day_far_no_travel_max_unknown_distance_share of the workers without a measurable distance.
 stages:
 - braunschweig.synthesis.commute_day.state_stage
 - braunschweig.synthesis.day_absence.absence_stage

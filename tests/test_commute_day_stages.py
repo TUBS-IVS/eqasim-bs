@@ -1120,6 +1120,9 @@ def test_worker_without_a_measurable_distance_is_counted_outside_the_rule(tmp_pa
     assert states.at[300, "reason"] == "no_home_geometry"
     assert (diagnostics["far_no_travel"]["distance_unknown"], diagnostics["far_no_travel"]["persons"]) == (1, 150)
 
+    with pytest.raises(RuntimeError, match="4/300 workers have no measurable commute distance"):   # 1.3 %, above 1 %
+        _run_far_rule(tmp_path, _far_rule_stages(tmp_path, without_home=[297, 298, 299, 300]))
+
 
 @pytest.mark.parametrize("case", ["escort_duty", "only_adult_of_a_child"])
 def test_missing_donor_never_makes_a_person_absent_whom_the_rule_keeps_at_home(tmp_path, case):

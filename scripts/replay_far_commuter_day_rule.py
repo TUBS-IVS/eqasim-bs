@@ -189,7 +189,12 @@ def summarise(results, persons, far_threshold_km):
     far_absent = far.person_id[far.commute_day_state.eq("absent")]
     full_time = day[day.employment_status.eq("vollzeit")]
     employed = int(persons.employed.sum())
-    diagnostics = results[STATE_MODULE]["diagnostics"]
+    rule = results[STATE_MODULE]["diagnostics"].get("far_no_travel")
+    if rule is not None:
+        # No survey counts per matching cell: some cells hold only a few MiD persons.
+        matching = {key: value for key, value in rule["matching"].items() if key != "donor_pool_size_by_hard_cell"}
+        uses = results[STATE_MODULE]["states"].loc[lambda s: s.person_id.isin(far.person_id), "donor_id"].value_counts()
+        rule = {**rule, "matching": matching, "distinct_donors": len(uses), "most_uses_of_a_donor": int(uses.max())}
     return {
         "persons_with_workplace": len(day), "employed_residents": employed, "travellers": len(travels),
         "share_of_travellers_from_km": {str(km): float((travels.distance_km >= km).mean()) for km in SHARE_BOUNDS_KM},
@@ -200,7 +205,7 @@ def summarise(results, persons, far_threshold_km):
         "children_without_present_adult": children_alone(persons, absence["absence"], far_absent),
         "children_without_present_adult_ignoring_far_absences": children_alone(persons, absence["absence"], []),
         "full_time_not_at_workplace_share": float(full_time.day.ne("at_workplace").mean()),
-        "far_no_travel": diagnostics.get("far_no_travel"),
+        "far_no_travel": rule,
         "absence_joint": absence["diagnostics"].get("joint"),
     }
 
@@ -274,7 +279,9 @@ def main(argv=None):
         arguments.out_dir / "day_by_distance.csv", index=False)
     pd.concat([absence_by_cell(result, arm) for arm, result in arms.items()]).to_csv(
         arguments.out_dir / "absence_by_cell.csv", index=False)
-    summary = {"archived_stages": keys, "settings_changed": changed, "settings_not_archived": {**defaulted, **defaulted_on},
+    reproduced = {part: len(archived[name][part]) for name, part in
+                  ((state_stage.ABSENCE_STAGE, "absence"), (STATE_MODULE, "states"))}
+    summary = {"archived_stages": keys, "rows_equal_to_archived_run": reproduced, "settings_changed": changed, "settings_not_archived": {**defaulted, **defaulted_on},
                "arms": {arm: summarise(result, persons, far_threshold_km) for arm, result in arms.items()}}
     (arguments.out_dir / "summary.json").write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8")
     logger.info("Wrote %s", arguments.out_dir)

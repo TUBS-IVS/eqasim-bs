@@ -206,6 +206,10 @@ FAR_HOME_SEED_OFFSET = 7919
 #: of the absent share of the rule, so more than a few would change that share. The default is an ASSUMPTION.
 KEY_MAX_FAR_WITHOUT_DONOR = "commute_day_far_no_travel_max_without_donor_share"
 DEFAULT_MAX_FAR_WITHOUT_DONOR = 0.02
+#: Above this share (0 to 1) of the workers without a measurable commute distance the stage raises: the rule does not
+#: cover them, so a broken join of the homes would let far persons travel unseen. The default is an ASSUMPTION.
+KEY_MAX_UNKNOWN_DISTANCE = "commute_day_far_no_travel_max_unknown_distance_share"
+DEFAULT_MAX_UNKNOWN_DISTANCE = 0.01
 
 #: Below this share of workers whose DONOR class came from the primary source (a work-trip
 #: length, ADR-0104 Amendment 1) the stage warns: a majority without a donor class means most
@@ -264,6 +268,7 @@ def configure(context):
     configure_far_no_travel(context)
     if context.config(KEY_FAR_NO_TRAVEL, False):
         context.config(KEY_MAX_FAR_WITHOUT_DONOR, DEFAULT_MAX_FAR_WITHOUT_DONOR)
+        context.config(KEY_MAX_UNKNOWN_DISTANCE, DEFAULT_MAX_UNKNOWN_DISTANCE)
     context.config(KEY_FAR_THRESHOLD_KM, DEFAULT_FAR_THRESHOLD_KM)
     context.config(KEY_ABSENT_SHARE_FAR, DEFAULT_ABSENT_SHARE_FAR)
     context.config(KEY_MAX_NOT_REPLACEABLE_SHARE, DEFAULT_MAX_NOT_REPLACEABLE_SHARE)
@@ -708,6 +713,12 @@ def execute(context):
         if n_distance_unknown:
             logger.warning("%s far no-travel rule: %d workers have no measurable commute distance, so the rule does not "
                            "cover them and they may travel.", _LOG_TAG, n_distance_unknown)
+        max_unknown = float(context.config(KEY_MAX_UNKNOWN_DISTANCE))
+        n_all_workers = len(workers) + n_workers_without_home_geometry
+        if n_distance_unknown > max_unknown * n_all_workers:
+            raise RuntimeError(f"{_LOG_TAG} {n_distance_unknown}/{n_all_workers} workers have no measurable commute "
+                               f"distance, above {KEY_MAX_UNKNOWN_DISTANCE} = {max_unknown:.3f}. Check the join of the "
+                               "home and work locations.")
         if n_far_at_shift:
             logger.warning("%s %d persons beyond the far threshold have a planned shift at a shift place; they do not "
                            "travel either. Shift places lie inside the region, so check the threshold (%.1f km).",

@@ -308,6 +308,9 @@ config:
   # Guard (share of those at home, 0..1): without a matching home-office day a person becomes absent and is
   # counted; above this share the state stage raises. ASSUMPTION.
   commute_day_far_no_travel_max_without_donor_share: 0.02
+  # Guard (share of the workers, 0..1): the rule does not cover workers without a measurable distance; above this
+  # share the state stage raises. ASSUMPTION.
+  commute_day_far_no_travel_max_unknown_distance_share: 0.01
   # Guard (share of the 'home' cohort, 0..1): a 'home' person for whom the donor
   # pool holds no day at any coarsening level is downgraded to at_workplace and
   # counted; above this share the state stage RAISES, because the drawn home

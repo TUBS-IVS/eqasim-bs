@@ -69,8 +69,7 @@ _GT200_TABLE_LABEL = "100_200"
 #: Switch of the far no-travel rule (issue #357, see :func:`draw_states`). Code default false.
 KEY_FAR_NO_TRAVEL = "commute_day_far_no_travel_enabled"
 #: Share (0 to 1) of the persons beyond the far threshold who are absent under that rule; the others are at home.
-#: Default: MiD 2023, ``mid2023_workday_location_by_commute_distance.csv``, row ``100_200``, at the workplace plus
-#: elsewhere. ASSUMPTION: the row also holds beyond 200 km, and who works there that day stays there overnight.
+#: Source and assumptions of the default: ADR-0292.
 KEY_FAR_NO_TRAVEL_ABSENT_SHARE = "commute_day_far_no_travel_absent_share"
 DEFAULT_FAR_NO_TRAVEL_ABSENT_SHARE = 0.397
 #: Switches the rule depends on, with the defaults their stages declare: the state draw itself, the home-office
