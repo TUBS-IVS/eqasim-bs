@@ -29,7 +29,17 @@ height_separation_cells_without_type
 height_separation_filled_cells
     The same in those of the other cells where both the new file and the filled types have a type. No variant that
     fills the gaps uses the height rule there, so ``new_sq`` and ``dwellings_sq`` can be compared.
-``*_unrecovered`` leaves out the recovery of missing blocks. That step uses the building height.
+height_separation_without_recovered_blocks
+    ``height_separation`` without the ``recovered_blocks_left_out`` buildings. A recovered block is a building that
+    ``recover_mfh`` turns into a multi-family building, for which it uses the height. Every building that is one in
+    ANY variant and seed is left out of both groups, so all variants are measured on the same buildings.
+height_separation_types_shuffled
+    ``height_separation`` without any use of the height in the typing: the types before the recovery of missing
+    blocks, shuffled among the buildings of each cell. Mean of ``SHUFFLES`` fixed draws, the same for all variants.
+    ``assign_building_types`` gives the multi-family type to the largest area x storeys first, so a part of
+    ``height_separation`` comes from the typing itself. The shuffle leaves only the buildings per type and cell.
+recovered_blocks
+    Recovered blocks of this variant and seed in all cells.
 
 One row per variant and seed (``seed`` is empty without a rounding by square), then the rows ``mean``, ``min`` and
 ``max`` over the seeds. A distance is computed per seed and then averaged.
@@ -48,8 +58,7 @@ from municipal_check import official_ranges
 
 VARIANTS = ("today", "new", "new_gaps_only", "today_sq", "new_sq", "new_gaps_only_sq", "dwellings_sq")
 TYPES = ("efh_zfh", "mfh", "sonst")
-YARDSTICKS = ("distance_multi_family", "distance_other_type", "municipalities_outside_range", "height_separation",
-              "height_separation_cells_without_type", "height_separation_filled_cells")
+SHUFFLES = 10
 
 logger = logging.getLogger("yardsticks")
 
@@ -107,6 +116,40 @@ def separation(high, low):
     return (ranks.iloc[:len(high)].sum() - len(high) * (len(high) + 1) / 2) / (len(high) * len(low))
 
 
+def shuffles_within_cells(cells):
+    """Per shuffle, the position of the building whose type each building gets. Both stand in the same cell."""
+    codes = pd.factorize(cells)[0]
+    by_cell, shuffles = np.argsort(codes, kind="stable"), []
+    for seed in range(SHUFFLES):
+        source = np.empty(len(codes), dtype=int)
+        source[by_cell] = np.lexsort((np.random.default_rng(seed).random(len(codes)), codes))
+        if not np.array_equal(codes[source], codes):
+            raise RuntimeError("a type was moved to another cell")
+        shuffles.append(source)
+    return shuffles
+
+
+def height_columns(before, btype, all_recovered, height, groups, shuffles):
+    """The columns of one variant and seed that need the single buildings. ``height`` 0 is an unknown height.
+
+    ``before`` and ``btype`` are the types before and after the recovery of missing blocks.
+    """
+    def measure_types(types, chosen):
+        return separation(*(height[chosen & (types == kind)] for kind in ("mfh", "efh_zfh")))
+
+    chosen = {name: rows & height.gt(0) for name, rows in groups.items()}
+    published = chosen["published_type"]
+    return {
+        "height_separation": measure_types(btype, published),
+        "height_separation_cells_without_type": measure_types(btype, chosen["no_published_type"]),
+        "height_separation_filled_cells": measure_types(btype, chosen["filled"]),
+        "height_separation_without_recovered_blocks": measure_types(btype, published & ~all_recovered),
+        "height_separation_types_shuffled": np.mean([measure_types(before[source], published) for source in shuffles]),
+        "recovered_blocks": int((before != btype).sum()),
+        "recovered_blocks_left_out": int((published & all_recovered).sum()),
+    }
+
+
 def count_types(args):
     import replay
     from replay import CELL, GEB_COLUMNS, PRODUCTION_LOADER, ROUNDED_VARIANTS, CellFile, cbs, require
@@ -124,7 +167,7 @@ def count_types(args):
     groups = {"published_type": has_type["today"], "no_published_type": ~has_type["today"],
               "filled": ~has_type["today"] & has_type["new"] & has_type["dwellings"]}
 
-    counts, heights = [], []
+    counts, results = [], []
     for variant, cell_file in cell_files.items():
         cells = cell_file.mix(PRODUCTION_LOADER(cell_file.path, list(place.cells)))
         frame = cbs.cell_signals(cells)
@@ -141,24 +184,23 @@ def count_types(args):
                 **census, **{cell: tuple(map(float, row)) for cell, *row in cell_file.rounded.itertuples()}}))
         for name, seed, geb in runs:
             before, after = place.types(signals, geb, known)
-            result = typed[["building_id", "commune_id", "height_m"]].assign(btype=after, unrecovered=before)
+            result = typed[["building_id", "commune_id"]].assign(btype=after)
+            results.append((name, seed, before, after))
             finished = args.check_runs and (args.check_runs / name / "manifest.json").exists()
             if finished and seed in ("", args.first_seed):
                 stored = pd.read_parquet(args.check_runs / name / "buildings.parquet").set_index("building_id").btype
                 require(stored.notna().sum() == len(result) and
                         (result.building_id.map(stored) == result.btype).all(), f"{name}: types of the replay")
                 logger.info("[yardsticks] %s: all %d types equal to the replay", name, len(result))
-            for column in ("btype", "unrecovered"):
-                table = result.groupby(["commune_id", column]).size().rename("buildings").reset_index()
-                counts.append(table.rename(columns={column: "btype"}).assign(
-                    variant=name, seed=seed, recovery="yes" if column == "btype" else "no"))
-                high = result.height_m.gt(0)
-                for group, rows in groups.items():
-                    mfh, small = (result.height_m[high & rows & result[column].eq(kind)] for kind in ("mfh", "efh_zfh"))
-                    heights.append({"variant": name, "seed": seed, "recovery": "yes" if column == "btype" else "no",
-                                    "cells": group, "n_mfh": len(mfh), "n_efh_zfh": len(small),
-                                    "separation": separation(mfh, small)})
+            table = result.groupby(["commune_id", "btype"]).size().rename("buildings").reset_index()
+            counts.append(table.assign(variant=name, seed=seed))
             logger.info("[yardsticks] %s %s: %s", name, seed, result.btype.value_counts().to_dict())
+    all_recovered = np.logical_or.reduce([before != after for *_, before, after in results])
+    logger.info("[yardsticks] %d buildings are a recovered block in any run", all_recovered.sum())
+    shuffles = shuffles_within_cells(typed._cell_id)
+    heights = [{"variant": name, "seed": seed,
+                **height_columns(before, after, all_recovered, typed.height_m, groups, shuffles)}
+               for name, seed, before, after in results]
     pd.concat(counts).to_csv(args.out / "yardstick_types.csv", index=False, lineterminator="\n")
     pd.DataFrame(heights).to_csv(args.out / "yardstick_heights.csv", index=False, lineterminator="\n")
 
@@ -168,7 +210,7 @@ def count_types(args):
 # ---------------------------------------------------------------------------
 
 def measure(types, heights, ranges):
-    """All columns of ``rounding.csv`` for one variant, seed and recovery."""
+    """All columns of ``rounding.csv`` for one variant and seed."""
     table = types.pivot_table(index="commune_id", columns="btype", values="buildings", aggfunc="sum", fill_value=0)
     table = table.reindex(columns=TYPES, fill_value=0)
     out = {f"buildings_{kind}": int(table[kind].sum()) for kind in TYPES}
@@ -185,27 +227,19 @@ def measure(types, heights, ranges):
         out[name] = distance.sum()
         if kind == "mfh":
             out["municipalities_outside_range"] = int(distance.gt(0).sum())
-    separation_by_cells = heights.set_index("cells").separation
-    out["height_separation"] = separation_by_cells["published_type"]
-    out["height_separation_cells_without_type"] = separation_by_cells["no_published_type"]
-    out["height_separation_filled_cells"] = separation_by_cells["filled"]
-    return out
+    return {**out, **heights}
 
 
 def compare(folder, workbook):
     types = pd.read_csv(folder / "yardstick_types.csv", dtype={"commune_id": str, "seed": str}, keep_default_na=False)
     heights = pd.read_csv(folder / "yardstick_heights.csv", dtype={"seed": str}, keep_default_na=False)
     ranges = {name: part.set_index("commune_id") for name, part in official_ranges(workbook).groupby("measure")}
-    rows, keys = [], ["variant", "seed", "recovery"]
-    heights = dict(list(heights.groupby(keys)))
+    rows, keys = [], ["variant", "seed"]
+    heights = heights.set_index(keys).to_dict("index")
     measured = {key: measure(part, heights[key], ranges) for key, part in types.groupby(keys)}
     for variant in VARIANTS:
-        seeds = sorted(seed for name, seed, recovery in measured if name == variant and recovery == "yes")
-        runs = []
-        for seed in seeds:
-            without = measured[(variant, seed, "no")]
-            runs.append({**measured[(variant, seed, "yes")],
-                         **{f"{name}_unrecovered": without[name] for name in ("buildings_mfh", *YARDSTICKS)}})
+        seeds = sorted(seed for name, seed in measured if name == variant)
+        runs = [measured[(variant, seed)] for seed in seeds]
         rows += [{"variant": variant, "seed": seed, **run} for seed, run in zip(seeds, runs)]
         if len(seeds) > 1:
             rows += [{"variant": variant, "seed": name, **getattr(pd.DataFrame(runs), name)()}

@@ -53,7 +53,8 @@ def test_official_file_is_read_with_its_gaps(tmp_path):
     lines = [header, "A;1;2;5;4" + ";–" * 9 + ";", "B;1;2;3" + ";–" * 10 + ";KLAMMERN", "C;1;2;9" + ";3" * 10 + ";"]
     with zipfile.ZipFile(tmp_path / "table.zip", "w") as archive:
         archive.writestr("Zensus2022_Gebaeude_100m-Gitter.csv", "\n".join(lines))
-        archive.writestr("Zensus2022_Gebaeude_1km-Gitter.csv", header)
+        archive.writestr("Zensus2022_Gebaeude_1km-Gitter.csv", "\n".join([header, "A;1;2;50" + ";5" * 10 + ";"]))
     table = read_official(tmp_path / "table.zip", ["A", "B"])
     assert table.index.tolist() == ["A", "B"] and table.total.tolist() == [5, 3]
     assert table.loc["A", "FreiEFH"] == 4 and table[TYPES].isna().sum(axis=1).tolist() == [9, 10]
+    assert read_official(tmp_path / "table.zip", ["A", "B"], grid="1km").total.to_dict() == {"A": 50}

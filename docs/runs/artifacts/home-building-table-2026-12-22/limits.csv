@@ -1,6 +1,10 @@
 check,group,n,value
 types_add_up_to_more_than_the_buildings,published_types,10960,126528.0
 types_add_up_to_more_than_the_buildings,published_total,10960,98207.0
+building_total_only_all_cells,published_buildings,906,3129.0
+building_total_only_placement_cells,published_buildings,764,2680.0
+building_total_only_placement_cells,registry_buildings,764,2510.0
+building_total_only_placement_cells,multi_family_by_the_height_rule,764,376.0
 smallest_published_multi_family_building,median_height_m,690,9.932
 correlation_with_height_today_geb,partial,9926,0.6469
 correlation_with_height_within_square_today_geb,partial,9926,0.488

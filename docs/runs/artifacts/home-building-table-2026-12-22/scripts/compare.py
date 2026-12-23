@@ -244,8 +244,8 @@ def plain(value):
 
 
 def published_dwellings(runs, path):
-    """Per household cell and type: does the official table show dwellings, and does it show any type at all?"""
-    cells = runs["today"]["households"][CELL].unique()
+    """Published dwellings per cell and type, 0 where the official table shows none."""
+    cells = runs["today"]["cells"][CELL]
     official = fill_types.read_official(path, cells)
     require(sha256(path) == runs["dwellings_sq"]["manifest"]["inputs"]["official_dwellings"]["sha256"],
             "the dwellings table of the replay")
@@ -350,8 +350,13 @@ def type_changes(runs, classes):
     return table
 
 
-def limits(runs, classes):
-    """Numbers that show what the yardsticks can and cannot tell. Classes come from the published types."""
+def limits(runs, classes, dwellings):
+    """Numbers that show what the yardsticks can and cannot tell. Classes come from the published types.
+
+    ``building_total_only``: cells with a published building total, but neither buildings nor dwellings by type.
+    ``dwellings_sq`` counts all buildings there as one- or two-family buildings. ``n`` are the cells, ``value`` the
+    buildings. ``placement_cells`` have a household and a registry building, only there a type matters.
+    """
     rows = []
     cells = runs["today"]["cells"].set_index(CELL)
     total = cells.building_total_published.fillna(0)
@@ -359,9 +364,22 @@ def limits(runs, classes):
     for name, column in (("published_types", cells.building_type_sum), ("published_total", total)):
         rows.append(("types_add_up_to_more_than_the_buildings", name, int(above.sum()), column[above].sum()))
 
-    # Published numbers only, no new type: how high is the smallest multi-family building of a cell?
     buildings = runs["today"]["buildings"]
     buildings = buildings[buildings.btype.notna()].reset_index(drop=True)
+    no_type = cells.building_type_sum.fillna(0).le(0) & dwellings.sum(axis=1).reindex(cells.index).le(0)
+    total_only = total.gt(0) & no_type
+    placed = total_only & cells.households.gt(0) & cells.n_registry_buildings.gt(0)
+    there = buildings[buildings.centroid_cell.map(placed)]
+    require(len(there) == cells.n_registry_buildings[placed].sum(), "every building of these cells is typed")
+    # Without a type in the cell, the height rule gives the type in ``today``.
+    by_height = there.btype.eq("mfh") & ~there.recovered_mfh
+    rows += [("building_total_only_all_cells", "published_buildings", int(total_only.sum()), total[total_only].sum()),
+             ("building_total_only_placement_cells", "published_buildings", int(placed.sum()), total[placed].sum()),
+             ("building_total_only_placement_cells", "registry_buildings", int(placed.sum()), len(there)),
+             ("building_total_only_placement_cells", "multi_family_by_the_height_rule", int(placed.sum()),
+              by_height.sum())]
+
+    # Published numbers only, no new type: how high is the smallest multi-family building of a cell?
     buildings["volume"] = [bt.building_volume(a, h) for a, h in zip(buildings.area_m2, buildings.height_m)]
     fits = buildings.centroid_cell.map(classes.eq("complete") & (cells.building_type_sum - total).abs().lt(0.01))
     is_mfh = buildings.btype.eq("mfh") & ~buildings.recovered_mfh
@@ -428,11 +446,11 @@ def main():
     classes = cell_classes(cells.building_total_published, cells.building_type_sum)
     check_types(runs, classes)
     check_rounding(runs)
-    backed = backed_matches(runs, published_dwellings(runs, args.official_dwellings))
-    table = pd.concat([comparison(runs, classes), backed])
+    dwellings = published_dwellings(runs, args.official_dwellings)
+    table = pd.concat([comparison(runs, classes), backed_matches(runs, dwellings)])
     table.to_csv(args.out / "comparison.csv", index=False, lineterminator="\n")
     type_changes(runs, classes).to_csv(args.out / "type_changes.csv", index=False, lineterminator="\n")
-    limits(runs, classes).to_csv(args.out / "limits.csv", index=False, lineterminator="\n")
+    limits(runs, classes, dwellings).to_csv(args.out / "limits.csv", index=False, lineterminator="\n")
     (args.out / "replay_inputs.json").write_text(json.dumps(replay_inputs(runs), indent=2, sort_keys=True) + "\n",
                                                  encoding="utf-8")
 

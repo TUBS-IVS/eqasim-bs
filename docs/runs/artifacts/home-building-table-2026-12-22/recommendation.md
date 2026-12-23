@@ -1,10 +1,8 @@
 # Building types for the home placement: outcome of the decision rules
 
-**One decision is open, until then the production file stays.** Three of the four variants with the rounding by 1 km
-square fail the rule however it is read. The fourth, `dwellings_sq`, meets points 1 to 3. Point 4, the building
-height, fails by 0.0020 when the buildings count that the model turns into multi-family buildings because of their
-height, and is met by 0.0006 when they do not count. The rule does not say which of the two applies. In the first case
-no variant is recommended, in the second `dwellings_sq` (see "The open point").
+**No variant is recommended, the production file stays.** Every variant with the rounding by 1 km square fails point 4,
+the building height. `dwellings_sq` comes closest: it meets points 1 to 3, and the height separates its types only a
+little worse than those of today (0.8587 against 0.8608).
 
 The variants, measures and checks are defined in the module texts of `scripts/replay.py`, `scripts/yardsticks.py`,
 `scripts/compare.py`, `scripts/municipal_check.py` and `scripts/fill_types.py`. In short: `today` is the production
@@ -30,28 +28,19 @@ over ten seeds of the rounding. `new` and `new_gaps_only` are shown for comparis
 | **3. Both distances to the official municipal table after the placement fall** | | not met | met | **not met** | **met** | **met** | **met** |
 | multi-family buildings | 1,938 | 424 | 583 | 1,941 | 436 | 576 | 950 |
 | other building types | 3,641 | 4,871 | 3,570 | 3,638 | 854 | 1,647 | 2,382 |
-| **4. The building height separates the types no worse** | | not met | not met | **not met** | **not met** | **not met** | **open** |
-| with recovered blocks | 0.8608 | 0.8343 | 0.8514 | 0.8604 | 0.8179 | 0.8457 | 0.8587 |
-| without recovered blocks | 0.8576 | 0.8328 | 0.8494 | 0.8572 | 0.8165 | 0.8437 | 0.8582 |
+| **4. The building height separates the types no worse** | | not met | not met | **not met** | **not met** | **not met** | **not met** |
+| height separation | 0.8608 | 0.8343 | 0.8514 | 0.8604 | 0.8179 | 0.8457 | 0.8587 |
+| for information: without recovered blocks | 0.8590 | 0.8318 | 0.8492 | 0.8586 | 0.8153 | 0.8436 | 0.8565 |
 | Buildings typed multi-family / other | 46,750 / 7,457 | 43,884 / 6,196 | 44,698 / 7,493 | 46,758 / 7,456 | 46,636 / 10,222 | 45,728 / 9,418 | 46,060 / 8,672 |
 
 The distances are sums over 113 municipalities, in buildings. Point 4 is the probability that a random multi-family
 building is higher than a random one- or two-family building.
 
-### The open point
-
-Where a cell has dwellings in multi-family buildings but no building of that type, the home placement turns its
-largest building into one if it has at least four storeys (a "recovered block"). There the height itself gives the
-type, so counting these blocks favours the variant that has more of them: 692 in `today`, about 180 in
-`dwellings_sq`, which already knows most of these buildings from the dwellings. Leaving them out changes the outcome
-of point 4 for `dwellings_sq` in all ten seeds (0.8577 to 0.8586 against 0.8576), and for no other variant.
-
-- For counting them: they are part of the building types the model works with, and all other numbers of the table
-  include them.
-- Against: the rule leaves out cells without a published type for the same reason, because the height gives the type
-  there.
-
-Both differences are small. The question came up only after the numbers were known.
+Recovered blocks count in point 4. Where a cell has dwellings in multi-family buildings but no building of that type,
+the home placement turns its largest building into one if it has at least four storeys. The rule names the buildings it
+leaves out (no height, or a cell without a published type), and these blocks are not among them. The yardstick counted
+them before its first result was known. Without every building that is such a block in any variant (837 buildings) the
+outcome is the same.
 
 ### When the rule was fixed
 
@@ -75,11 +64,11 @@ therefore match a type that the census does not show in that cell.
 | Share with a matching house where the wanted type is published | 93.30 % | 95.90 % | 95.41 % | 93.29 % | 95.79 % | 95.45 % | 98.77 % |
 
 - About half of the gain of `new` and `new_sq` is not backed by published dwellings.
-- "Not backed" is no proof of an error. A published 0 can hide 1 or 2 dwellings of a one-family, two-family or other
-  type. For multi-family buildings it can hide only a house with 3 or 4 dwellings, because the noise in the census
-  shifts a number by at most 4.
+- "Not backed" is no proof of an error. A published 0 can hide up to 4 dwellings of a building type, because the noise
+  in the census shifts a number by at most 4. For multi-family buildings that is a single house with 3 or 4 dwellings.
 - **Point 1 is no independent evidence for `dwellings_sq`.** Its types come from the same dwellings table as the
-  wanted types of the households, so its matches are backed by construction. Points 3 and 4 are independent of it.
+  wanted types of the households, so its matches are backed by construction. Points 3 and 4 are independent of the
+  types the households want, but each has a limit of its own (see "Limits").
 - Point 2 cannot tell the variants apart. The placement offers at least as many dwellings as a cell has households,
   so `n_overcapacity` is always 0. The person error before the moves is the same in all variants, and the moves
   hardly depend on the building types.
@@ -95,8 +84,10 @@ therefore match a type that the census does not show in that cell.
   39,337.0 multi-family buildings remain).
 - **More municipalities leave the official range for multi-family buildings with `dwellings_sq`,** although the total
   distance halves: 61 of 113 instead of 49 (`new_sq` 47, `new` 17).
-- **In cells without a published type, `dwellings_sq` follows the height better than the new file.** Where both have
-  a type, the separation is 0.763 against 0.746 for `new_sq`. This has no influence on the rule.
+- **In cells without a published type, the height separates the types of `dwellings_sq` as well as those of `new`:**
+  0.763 against 0.762 where both have a type (`new_sq`: 0.746). The shares per cell differ, though. Within a 1 km square
+  the share of multi-family buildings follows the building height with a correlation of 0.36 in `dwellings_sq` and of
+  0.01 in `new`. None of this counts in the rule.
 
 ## Outcome of the first rule
 
@@ -147,13 +138,19 @@ corrected after a review.
 
 - The type of a building is a model value. No observed type per building exists to compare with.
 - The municipal table checks sums only, not whether the right building gets the type. It comes from the same census
-  as the cells. The building height comes from another source.
+  as the cells. `dwellings_sq` is even closer to it: its numbers of dwellings per building come from the 1 km tables of
+  the same region and census.
+- **The building height comes from another source, but it takes part in the typing of every variant.** The buildings
+  with the largest area x storeys of a cell become multi-family first, and recovered blocks need four storeys. With the
+  numbers of buildings per type and cell alone (types shuffled inside each cell, no recovered blocks), the separation
+  of point 4 is 0.785 in `today` and 0.764 in `dwellings_sq`. The difference to the table comes from the typing.
 - **In cells without a published type the new file does not know where the multi-family buildings are.** Inside a
-  1 km square its shares do not follow the building height there (correlation 0.01, against 0.52 for the published
-  shares in complete cells). Which of these cells gets a multi-family building is close to chance. With the shares of
-  `dwellings_sq` the correlation is 0.36.
+  1 km square its shares do not follow the building height there (see "What stands out"), while the published shares in
+  complete cells do (correlation 0.52). Which of these cells gets a multi-family building is close to chance.
 - `dwellings_sq` counts the part of a building total that no table explains as one- or two-family buildings. This is
-  an assumption.
+  an assumption. In 906 cells it decides all types, because they have a building total but neither buildings nor
+  dwellings by type. The placement uses 764 of them, with 2,510 buildings. The height rule of `today` makes 376 of these
+  multi-family, the assumption none (a few become multi-family later as recovered blocks).
 - 14.4 % of the buildings have no height. They are not part of any height comparison.
 - The replays use one seed of the rounding. Only the yardsticks of points 3 and 4 were computed for ten.
 
@@ -162,10 +159,11 @@ corrected after a review.
 | Numbers | File |
 |---|---|
 | Matching households, person errors, buildings per type of the replays | `comparison.csv` |
-| Points 3 and 4 of the rule for the rounding by square, ten seeds, municipalities outside the range | `rounding.csv` |
+| Points 3 and 4 of the rule for the rounding by square, ten seeds, municipalities outside the range, recovered blocks, shuffled types | `rounding.csv` |
 | Point 4 of the first rule, scaled types | `municipal_check.csv`, rows `sum` |
 | Point 5 of the first rule, heights and storeys (`published_type`: cells with published types) | `type_changes.csv` |
-| Cells with too many types, smallest published multi-family building, correlation with the height | `limits.csv` |
+| Cells with too many types or a building total only, smallest published multi-family building, correlation with the height | `limits.csv` |
+| Dwellings per building behind `dwellings_sq` | computed by `scripts/dwellings_per_building.py` from the official 1 km tables |
 | Code commits, settings, checksums, runtimes | `replay_inputs.json` |
 
 Official table: census 2022, regional table "Gebaeude und Wohnungen", SHA256
