@@ -52,7 +52,8 @@ over-represents the higher school degrees and the other school-corrected SrV ref
 - `srv2023_student_education_distance_by_kreis.csv` (data record [srv2023_student_reference](../registry/data/srv2023_student_reference.yml))
   stays on the plain trip weight, so its values and the university level of the education targets are weighted differently.
 - **2026-12-23, maintainer's decision:** the distance values of all cells below ten households are removed from
-  `srv2023_education_distance_by_kreis_level.csv` too; the person counts stay (commit c6191e7fe). Rule and scope: data record
+  `srv2023_education_distance_by_kreis_level.csv` too; the person counts stay (commit c6191e7fe). A published row whose
+  shrinkage pool is withheld loses its shrunk shares, in the comparable levels too (commit 040bc5341). Rule and scope: data record
   [srv2023_primary_distance_targets](../registry/data/srv2023_primary_distance_targets.yml). A `--plain-weight` run leaves such
   cells empty too, so it reproduces the earlier education table in the published cells only.
 - Which source stands for commuting out of the region (survey, register or model) is a separate decision and stays open.
