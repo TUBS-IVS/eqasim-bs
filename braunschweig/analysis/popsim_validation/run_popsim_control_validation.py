@@ -17,6 +17,7 @@ default; a run made with other values needs the matching --building-type-target-
 Output files (in --analysis-out or <source>/analysis/popsim_validation/):
     controls_long.csv       -- per-(control, geo, category) deviations
     controls_summary.csv    -- per-(control, category) summary statistics
+    control_coverage.csv    -- per control with a target: measured or not, and the reason if not
     quality_summary.csv     -- per-control fit measures + grade
     quality_by_family.csv   -- headline roll-up by family (backbone/hh/reference)
     cell_yardstick.csv      -- mean age / household size per 100 m cell vs published census, and
@@ -149,6 +150,8 @@ def run(ns) -> dict:
     frames = PS.load_population(
         run_output_dir=ns.run_output_dir, sim_cache=ns.sim_cache, prefix=ns.prefix
     )
+    # persons.csv lacks the attributes of several controls; the check table beside it holds them (issue #771).
+    frames = PS.with_check_attributes(frames)
     source_path = Path(frames.source_path)
     out = (
         Path(ns.analysis_out)
@@ -182,7 +185,11 @@ def run(ns) -> dict:
     summary = CV.summarize(long)
     quality = QA.assess(long)
     fam = QA.family_scores(quality)
+    coverage = CV.control_coverage(registry, long, frames.persons)
+    coverage_json = CV.coverage_report(coverage, len(frames.persons))
+    CV.log_coverage(coverage_json, "popsim_validation")
 
+    coverage.to_csv(out / "control_coverage.csv", index=False)
     long.to_csv(out / "controls_long.csv", index=False)
     summary.to_csv(out / "controls_summary.csv", index=False)
     quality.to_csv(out / "quality_summary.csv", index=False)
@@ -201,6 +208,7 @@ def run(ns) -> dict:
         "sampling_rate": ns.sampling_rate,
         "n_persons": int(len(frames.persons)),
         "n_households": int(len(frames.households)),
+        "control_coverage": coverage_json,
         "family_scores": fam.to_dict(orient="records"),
         "quality": quality.to_dict(orient="records"),
     }
@@ -219,6 +227,7 @@ def run(ns) -> dict:
         f"- building_type target basis: {basis}",
         f"- tenure target: owner households limited to dwellings: {tenure_limited}",
         f"- Persons: {report['n_persons']:,} | Households: {report['n_households']:,}", "",
+        *CV.coverage_markdown(coverage, len(frames.persons)),
         "## Headline quality by family", "",
         fam.to_string(index=False) if not fam.empty else "_no targets_", "",
         "## Interpretation", "",
