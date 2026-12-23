@@ -422,14 +422,15 @@ def test_run_warns_not_info_when_universe_fit_is_entirely_empty(tmp_path, monkey
 # ---------------------------------------------------------------------------
 
 
-def _student_run(tmp_path, monkeypatch, name, extra_args, *, drop_person_columns=()):
+def _student_run(tmp_path, monkeypatch, name, extra_args, *, drop_person_columns=(), source_path="x",
+                 geo=False):
     base = _e2e_frames()
     persons = base.persons.assign(
         employment_status=["nicht_erwerbstaetig"] * 4, age=[20, 25, 40, 50],
         P_TAET=[10, 2, 10, 2], has_pt_subscription=[True, False, False, False])
     persons = persons.drop(columns=list(drop_person_columns))
     frames = PopulationFrames(persons, base.households, base.homes, None,
-                              "run_output", "x", "e2e_", _participation_universe_trips())
+                              "run_output", source_path, "e2e_", _participation_universe_trips())
     monkeypatch.setattr(R.spatial, "load_kreise", lambda crs: _e2e_kreise())
     monkeypatch.setattr(R.spatial, "load_gemeinden", lambda crs: _e2e_gemeinden())
     monkeypatch.setattr(R.spatial, "assign_geographies", _e2e_assign_geographies)
@@ -438,7 +439,7 @@ def _student_run(tmp_path, monkeypatch, name, extra_args, *, drop_person_columns
                         lambda run_output_dir=None, sim_cache=None, prefix=None: frames)
     out = tmp_path / name
     report = R.run(R._parse_args(["--run-output-dir", str(tmp_path), "--label", name,
-                                  "--analysis-out", str(out), "--no-geo", *extra_args]))
+                                  "--analysis-out", str(out), *([] if geo else ["--no-geo"]), *extra_args]))
     return out, report
 
 
@@ -504,6 +505,29 @@ def test_run_lists_the_student_entries_in_place_of_education_18plus(tmp_path, mo
     assert not (out / "student_participation_fit.csv").exists()
     assert "education_18plus" in set(pd.read_csv(out / "participation_universe_fit.csv")["control"])
     assert any("student" in r.message and r.levelno == logging.WARNING for r in caplog.records)
+
+
+def test_student_fit_reads_the_status_from_the_check_table(tmp_path, monkeypatch):
+    """A run output's persons.csv has no P_TAET; the check table beside it carries it, so the student fit is
+    computed -- and the check column stays out of the persons that the GeoPackage export receives."""
+    from braunschweig.population import check_attributes as check
+
+    targets = tmp_path / "student_kreis_targets.csv"
+    pd.DataFrame({"ars5": ["03101"] * 3, "control": ["student_education_30plus"] * 3,
+                  "category": ["student", "other_edu", "other_noedu"],
+                  "target_persons": [1, 0, 1], "universe_persons": [2, 2, 2],
+                  "target_share": [0.5, 0.0, 0.5]}).to_csv(targets, index=False)
+    check.write_check_table(_e2e_frames().persons.assign(P_TAET=[10, 2, 10, 2]), tmp_path, "e2e_")
+    handed_over = {}
+    monkeypatch.setattr(R.GE, "write_geo_package", lambda **kwargs: handed_over.update(kwargs) or {})
+
+    out, report = _student_run(tmp_path, monkeypatch, "table", ["--student-targets", str(targets)],
+                               drop_person_columns=["P_TAET"], source_path=str(tmp_path), geo=True)
+
+    assert report["student_participation_fit"]
+    assert (out / "student_participation_fit.csv").exists()
+    exported = set(handed_over["persons"].columns)
+    assert not exported & (set(check.CHECK_ATTRIBUTE_COLUMNS) | set(check.HOUSEHOLD_CHECK_COLUMNS))
 
 
 def test_student_targets_default_is_the_stage_file_under_the_sim_cache(tmp_path, caplog):

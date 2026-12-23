@@ -1,0 +1,120 @@
+id: population-check-table-i771-2026-12-22
+date: '2026-12-22'
+repository:
+  commit: 93c87fbfb
+  branch: fix/i771-population-check-columns
+  notes: >-
+    Analysis only, code exported with git archive from this commit; report.json therefore carries
+    git_commit unknown. The populations come from two earlier runs: the archived output of
+    prod100_cold_20261205 (run commit 7ce106acf29176eccb5bae1c5bb55dbec03fc54b) and the synthesis cache of
+    the 100 % run prepared on 2026-12-19 (run commit 171d00ba40e2ee86aeda840e8d81bb9f71512021).
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    No model setting was changed. Both PopulationSim validations ran with --building-type-target-basis
+    households, --tenure-owner-limited-to-dwellings, --tenure-min-households-outside 10.0, --family-controls
+    minor_child_1km and --sampling-rate 1.0. Source of these values, 5 December: the resolved run.yml of the
+    run; its launcher log confirms the basis, the owner limit and the family mode. 19 December: the run.yml is
+    an overlay that holds only the sampling rate, so the other four come from configs/base_bs.yml at the run
+    commit; its launcher log confirms the family mode, the building-type conversion to households and the
+    owner limit with threshold 10. The general validation (19 December only) ran with
+    --minor-employment-max-rate 0.005, the code default because neither the overlay nor the base sets it, and
+    --student-targets pointing at the student_kreis_targets.csv of the PopulationSim stage in the same cache.
+    The options are those the analysis suite passes; only --analysis-out was added. Targets were read from the
+    data folder of each run, not from the data committed at 93c87fbfb.
+sampling:
+  rate: 1.0
+  scope: >-
+    Full resident population of the eight Kreise. 5 December: 1129483 persons, 558166 households.
+    19 December: 1129537 persons, 558195 households and homes, 3642817 diary trips.
+pipeline:
+  targets:
+  - braunschweig.analysis.popsim_validation.run_popsim_control_validation
+  - braunschweig.analysis.population_validation.run_population_validation
+  notes: >-
+    No synthesis stage was run. For 19 December the persons, households, homes and trips files were rebuilt
+    from the cached stages synthesis.population.enriched, home locations and diary trips, with
+    select_person_output_columns, select_household_output_columns and prepare_trip_output_frame of
+    synthesis.output, and the check table with write_check_table. The output stage itself did not run. Commands:
+    python -m braunschweig.analysis.popsim_validation.run_popsim_control_validation --run-output-dir POPULATION_DIR
+    --prefix braunschweig_100pct_allfeat_popsim_ (options above) --analysis-out OUT_DIR, and the same for
+    braunschweig.analysis.population_validation.run_population_validation. All commands ended with exit code 0.
+    Existing run data was only read; no file of the two run folders was newer than the start of the check afterwards.
+classification:
+- wiring_proof
+status:
+  execution: completed
+  notes: >-
+    Shows that every control of the PopulationSim validation can be measured from the output files. It does not
+    show that the analysis suite does so unattended in a complete 100 % run; that stays open (issue #771).
+source: >-
+  Report files of the validations (control_coverage.csv, quality_summary.csv, controls_long.csv,
+  student_participation_fit.csv, report.json), the build and comparison logs of this check, and the run
+  configuration and launcher log of the two earlier runs. Kept on the project server, not committed; aggregates only here.
+environment: Linux project server, eqasim conda environment.
+validation:
+- metric: Control coverage of the PopulationSim validation, 5 December archive (no check table)
+  reference: Expected before the check, 6 of 11 measured and five named with their missing columns
+  result: >-
+    6 of 11 (54.5 %). Not measured: household_type (hh_type5), building_type (building_type_3class), employed
+    (P_TAET, RegionalSchlussel_ARS), schulabschluss (bildung1, RegionalSchlussel_ARS), beruflabschluss (bildung2,
+    RegionalSchlussel_ARS). A WARNING names the missing table. Household size and tenure are measured from
+    households.csv; the run's own report measured 4 controls, and those four rows are reproduced with the same values.
+    Grades: age_female, age_male, tenure, household_minor and household_size very good, seniorenstatus good.
+- metric: Control coverage of the PopulationSim validation, 19 December population with the check table
+  reference: Expected before the check, 11 of 11 measured
+  result: 11 of 11 (100 %), 1129537 persons joined.
+- metric: Join of the check attributes compared with the enriched frame by person_id
+  reference: synthesis.population.enriched of the same cache
+  result: >-
+    0 differences and 0 missing values among 1129537 persons in each of hh_type5, building_type_3class, P_TAET,
+    bildung1, bildung2, RegionalSchlussel_ARS, household_size and housing_tenure. The regional key keeps
+    12 characters and its leading zero for every person.
+- metric: Check table file
+  reference: ADR-0283 (contents and data protection)
+  result: >-
+    10491490 bytes (10.5 MB), 1129537 rows, columns person_id, household_id, hh_type5, building_type_3class, P_TAET,
+    bildung1, bildung2, RegionalSchlussel_ARS. persons.csv of the same population is 138663350 bytes. No written file
+    has a column H_ID or P_ID, and the GeoPackage export of the general validation has none of the six check columns.
+- metric: Fit per control of the PopulationSim validation, 19 December population
+  reference: >-
+    Zensus 2022 targets of the validation. Fit check, not independent validation, for the controls that steered the
+    synthesis; the column independence of the report reads independent for all rows and is not used here.
+  result: >-
+    Mean absolute deviation in percentage points and SRMSE. Very good: beruflabschluss 0.02 (0.0005), schulabschluss
+    0.03 (0.0014), age_male 0.04 (0.0048), building_type 0.04 (0.0027), age_female 0.05 (0.0052), tenure 0.07 (0.0018),
+    household_minor 0.10 (0.0035), household_size 0.22 (0.0228). Good: seniorenstatus 1.66 (0.0359), employed 2.11
+    (0.0564). Below good: household_type, acceptable, 4.04 (0.2278), 65 % of its 40 cells within 5 and all within 10 points.
+  notes: >-
+    household_type and seniorenstatus are reference rows; household_type did not steer this run (family mode
+    minor_child_1km, ADR-0204). Mean deviation per household type in points: couples with children -6.39, lone parents
+    -3.24, single persons -0.97, couples without children 2.90, other multi-person 6.72. ADR-0204 records that the
+    census family type counts children of any age while hh_type5 sees only members under 18; how much of the deviation
+    that explains was not measured. The report's automatic hint (sampling noise, smaller at a higher sampling
+    rate) cannot apply in that form at sampling rate 1.0.
+- metric: Fit per control of the general population validation, 19 December population
+  reference: Census and MiD 2023 tables of the validation (partly steering targets, see its independence column)
+  result: >-
+    9 of 10 controls measured. Not measured: bev_share, because no vehicles file was rebuilt. Very good: sex 0.21,
+    age_group 0.61, household_size 0.82, bicycles_per_hh 0.98, cars_per_hh 0.99. Good: employment_status 1.27,
+    pt_ticket_type 1.64, driving_license_type 2.76. Below good: employment, acceptable, 3.68 points (SRMSE 0.077)
+    against MiD P9, an independent survey cross-check that does not steer the synthesis.
+- metric: Student participation fit, 19 December population
+  reference: Student targets of the PopulationSim stage of the same run (steering targets, so a fit check)
+  result: >-
+    Not empty, 136 cells in 8 Kreise and 4 controls, P_TAET readable for all persons. Mean absolute error 0.04 and
+    largest 0.19 percentage points (student_education_18_29, category other_noedu, Kreis 03101, 41889 persons).
+  notes: >-
+    Shows only that the fit is computed. The diary trips are from before the reporting-day steps, so these
+    values, and every other trip-based value of this check, are not a result about the simulated day.
+issues:
+- '#771'
+decisions:
+- ADR-0283
+- ADR-0204
+notes: >-
+  LIMITS. (1) The 19 December files were rebuilt from the cache, not written by the output stage in a run; the
+  commute-day and day-absence columns of persons.csv and the vehicles file are therefore absent. (2) Trips are from
+  before the reporting-day steps. (3) Agreement with targets that steered the synthesis is not an independent
+  validation. (4) Nothing was tuned, and no deviation is interpreted as a model error. (5) The unattended
+  measurement by the analysis suite in a complete 100 % run is unproven.
