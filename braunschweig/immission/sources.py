@@ -1,4 +1,4 @@
-"""synpp stage: hourly NOx line sources of the model domain for GRAL (#760, ADR-0288 P2 and P3).
+"""synpp stage: hourly NOx line sources of the model domain for GRAL (#760, ADR-0293 P2 and P3).
 
 Level per link from the cordon-corrected per-link file of ``braunschweig.emissions.summary``, time shape from
 the events of ``braunschweig.emissions.vehicle_link_events`` (``braunschweig.immission.hourly_link_emissions``),
@@ -112,7 +112,7 @@ def execute(context):
     summary = context.stage(SUMMARY_STAGE)
     if cordon_settings is None or "per_link" not in summary["files"]:
         raise ValueError(f"{_LOG_TAG} no cordon-corrected per-link file: {SUMMARY_STAGE} ran without "
-                         f"{_summary.KEY_CORDON_CORRECTION}; the sources need it (ADR-0288 P2)")
+                         f"{_summary.KEY_CORDON_CORRECTION}; the sources need it (ADR-0293 P2)")
     inputs = context.stage(INPUTS_STAGE)
     vehicle_events = context.stage(VEHICLE_EVENTS_STAGE)
     events_path = os.path.join(context.path(VEHICLE_EVENTS_STAGE), vehicle_events["events_path"])

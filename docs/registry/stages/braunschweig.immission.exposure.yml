@@ -24,7 +24,7 @@ inputs: []
 features:
 - traffic_nox_immission
 decisions:
-- ADR-0288
+- ADR-0293
 notes: >-
   In no run list; requested explicitly, like the emission stages it reads. Outdoor and static: no activity
   chain, no infiltration. Homes are building centroids, so most take the value of a shifted cell (counted).

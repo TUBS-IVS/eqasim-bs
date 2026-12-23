@@ -1,4 +1,4 @@
-"""GRAL V26.01 file formats: write a project folder, read its concentration and receptor files (#760, ADR-0288).
+"""GRAL V26.01 file formats: write a project folder, read its concentration and receptor files (#760, ADR-0293).
 
 Every format detail here was read in the GRAL V26.01 C# source (``GralDispersionModel/GRAL``, tag ``V26.01``);
 the class that parses or writes it is named beside each function. GRAL reads no coordinate system: all

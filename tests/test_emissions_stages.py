@@ -579,7 +579,7 @@ def test_the_vehicle_link_events_stage_runs_the_tool_on_the_view_into_its_own_fo
 
 
 def test_the_vehicle_link_events_stage_is_off_unless_named():
-    """OFF path: no production config runs the stage or its only consumer chain, the immission stages (ADR-0288),
+    """OFF path: no production config runs the stage or its only consumer chain, the immission stages (ADR-0293),
     so leaving it out changes no stage hash and no output (ADR-0209). A structural lint, because the OFF path
     of an optional stage is exactly 'nothing references it'."""
     root = Path(__file__).resolve().parents[1]

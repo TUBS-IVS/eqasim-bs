@@ -24,7 +24,7 @@ inputs:
 features:
 - traffic_nox_immission
 decisions:
-- ADR-0288
+- ADR-0293
 notes: >-
   In no run list; requested explicitly, like the emission stages it reads. No background, no NO2, no buses. The
-  station table is an order-of-magnitude check, never a validation (ADR-0288 P8).
+  station table is an order-of-magnitude check, never a validation (ADR-0293 P8).

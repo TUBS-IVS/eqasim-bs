@@ -1,4 +1,4 @@
-"""Annual-mean NOx field and home exposure by person group (#760, ADR-0288 P6-P8) on synthetic stand-ins.
+"""Annual-mean NOx field and home exposure by person group (#760, ADR-0293 P6-P8) on synthetic stand-ins.
 
 The dispersion and building results are stand-ins that follow the stage interfaces. Defects these tests catch:
 groups averaged instead of summed, a north-south flip, building cells mixed up between two grid sizes, a home

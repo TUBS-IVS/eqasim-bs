@@ -1,4 +1,4 @@
-"""synpp stage: annual-mean NOx increment field of the traffic in the domain (#760, ADR-0288 P6).
+"""synpp stage: annual-mean NOx increment field of the traffic in the domain (#760, ADR-0293 P6).
 
 Post-run and read-only. Writes into its stage directory:
 

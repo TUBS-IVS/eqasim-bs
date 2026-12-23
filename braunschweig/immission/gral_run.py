@@ -1,4 +1,4 @@
-"""Run a weather catalogue through GRAL: chunks, checks, stored flow fields, checkpoints (#760, ADR-0288).
+"""Run a weather catalogue through GRAL: chunks, checks, stored flow fields, checkpoints (#760, ADR-0293).
 
 GRAL is an external program. Its exit code is 0 after a fatal input error (read: the ``Environment.Exit(0)``
 branches of the readers), so a chunk of situations counts as computed only when there is no

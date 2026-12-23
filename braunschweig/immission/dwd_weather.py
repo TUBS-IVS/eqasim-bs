@@ -1,4 +1,4 @@
-"""Hourly DWD station data to the weather situations of GRAL (#760, ADR-0288 P4). Pure functions.
+"""Hourly DWD station data to the weather situations of GRAL (#760, ADR-0293 P4). Pure functions.
 
 Input are the three open-data zips of the DWD Climate Data Center for one station (hourly wind ``FF``, cloud
 cover ``N``, solar radiation ``ST``). Each hour of the reference year gets a stability class (GRAL's
@@ -45,7 +45,7 @@ NIGHT_SPEED_LIMITS = (2.0, 3.0)
 NIGHT_TABLE = ("FG", "EF", "DD")
 #: A speed class limit is needed at each of these, else one class would mix two rows of the table.
 STABILITY_SPEED_LIMITS = (2.0, 3.0, 5.0, 6.0)
-#: ASSUMPTION (ADR-0288 P4): at night, at least this cloud cover stands for "gradient < 0", less for "> 0"
+#: ASSUMPTION (ADR-0293 P4): at night, at least this cloud cover stands for "gradient < 0", less for "> 0"
 #: (the split of the Pasquill night-time categories). The station measures no low-level temperature gradient.
 NIGHT_CLOUD_EIGHTHS = 4
 NIGHT_GRADIENT_MODES = ("cloud_cover", "negative", "positive")

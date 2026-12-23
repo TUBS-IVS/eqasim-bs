@@ -1,4 +1,4 @@
-"""Link geometry and hourly emissions to GRAL line segments (#760, ADR-0288 P2 and P3). Pure functions.
+"""Link geometry and hourly emissions to GRAL line segments (#760, ADR-0293 P2 and P3). Pure functions.
 
 A link's geometry (``output_links``) is cut into straight segments and clipped to the domain shrunk by
 ``BORDER_MARGIN_METERS`` (GRAL drops a segment with an end point on or outside the border). The emission rate
@@ -18,9 +18,9 @@ from braunschweig.immission.domain import Domain
 HOURS = 24
 #: Distance the clipping frame lies inside the domain border.
 BORDER_MARGIN_METERS = 0.01
-#: GRAL drops segments shorter than this (ADR-0288, "No silent failure").
+#: GRAL drops segments shorter than this (ADR-0293, "No silent failure").
 MINIMUM_SEGMENT_METERS = 0.001
-#: GRAL's limit of source groups (measured: 120 aborts, ADR-0288).
+#: GRAL's limit of source groups (measured: 120 aborts, ADR-0293).
 MAXIMUM_SOURCE_GROUPS = 99
 
 SEGMENT_COLUMNS = ["source_group", "link", "x1", "y1", "x2", "y2", "width_meters", "emission_kg_per_hour_km"]

@@ -1,4 +1,4 @@
-"""synpp stage: LoD2 building heights on the flow grid of the GRAL pilot (#760, ADR-0288 P1).
+"""synpp stage: LoD2 building heights on the flow grid of the GRAL pilot (#760, ADR-0293 P1).
 
 Reads the parquet written by ``scripts/fetch_lod2_buildings.py`` and the report beside it (stored bounds),
 and writes ``building_heights.npz`` (``height_meters``, float32, ``[row, column]`` with row 0 south, 0 = no

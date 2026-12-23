@@ -1,4 +1,4 @@
-# ADR-0288 · 2026-12-21 · GRAL pilot: traffic NOx concentration and home exposure by person group, post-run
+# ADR-0293 · 2026-12-21 · GRAL pilot: traffic NOx concentration and home exposure by person group, post-run
 
 - **Status:** proposed (draft, not in force). Waits for three owner decisions: the priority of #760, the
   model choice (with Lasse), and P1 below. The stages are built on the branch `feature/i760-gral-pilot`
@@ -8,8 +8,9 @@
 - **Who decided what:** written by Claude from the GRAL trial (2026-12-14 to 2026-12-21) and the emission
   chain (#688). Every item marked **OWNER** is open. Items marked **PROPOSED** are the author's
   recommendation; each says how to reverse it.
-- **Numbering:** drafted as ADR-0274 on 2026-12-21, renumbered when that id was taken on `main`; ADR-0288
-  is the next free id, checked on 2026-12-23 across all remote and local branches (highest taken: ADR-0287).
+- **Numbering:** drafted as ADR-0274 on 2026-12-21, then ADR-0288; renumbered each time that id was taken on
+  `main` (0288 on 2026-12-24, #880). ADR-0293 was free on 2026-12-24 across all remote and local branches
+  (highest taken: ADR-0292; no file uses 0290 or 0291, left out in case another session reserved them).
 - **Issue:** #760. Builds on ADR-0209 (post-run emissions) and ADR-0221 (indicator catalogue, CI09).
 - **Numbers:** runtimes and sizes are MEASURED in the trial on a laptop with synthetic inputs and
   placeholder emissions, or ASSUMED extrapolations, as marked. No concentration from the trial is stated:

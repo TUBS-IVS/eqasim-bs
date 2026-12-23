@@ -1,4 +1,4 @@
-"""Building footprints and the flow-grid height raster for the GRAL pilot (#760, ADR-0288 P1).
+"""Building footprints and the flow-grid height raster for the GRAL pilot (#760, ADR-0293 P1).
 
 Pure functions. Source geometry is the LGLN LoD2 "3D-Shape" delivery: every surface of a building (ground,
 walls, roof) is one record with 3D geometry, encoded as WKB collections that mix ISO codes (TIN Z 1016,

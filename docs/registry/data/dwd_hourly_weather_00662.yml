@@ -47,5 +47,5 @@ licensing:
   notes: DWD Climate Data Center terms of use (Terms_of_use.txt, status May 2024). Attribution - Deutscher Wetterdienst.
 limitations: |
   Open land outside the city, not the built-up domain. The station measures no low-level temperature gradient, so the night-time stability
-  class rests on cloud cover (ASSUMPTION, ADR-0288 P4).
-notes: Weather input of the GRAL pilot, ADR-0288 P4 (#760).
+  class rests on cloud cover (ASSUMPTION, ADR-0293 P4).
+notes: Weather input of the GRAL pilot, ADR-0293 P4 (#760).

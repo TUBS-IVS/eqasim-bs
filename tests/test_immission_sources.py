@@ -1,4 +1,4 @@
-"""The GRAL line sources of ``braunschweig.immission.sources`` (#760, ADR-0288 P2) on synthetic files.
+"""The GRAL line sources of ``braunschweig.immission.sources`` (#760, ADR-0293 P2) on synthetic files.
 
 Defects these tests catch: mass lost or doubled between the corrected per-link file and the segments (a link
 cut by the border keeping its whole emission, a second scaling by the sample size, gram read as kg), hours

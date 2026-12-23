@@ -1,4 +1,4 @@
-"""Concentration at the home of every resident and its distribution by person group (#760, ADR-0288 P7).
+"""Concentration at the home of every resident and its distribution by person group (#760, ADR-0293 P7).
 
 Pure functions. The value is the OUTDOOR annual-mean NOx increment at the home address: static, no activity
 chain and no infiltration.

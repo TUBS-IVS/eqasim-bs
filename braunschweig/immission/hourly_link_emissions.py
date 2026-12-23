@@ -1,4 +1,4 @@
-"""Hourly NOx emission per link for the GRAL sources (#760, ADR-0288 P2). Pure functions.
+"""Hourly NOx emission per link for the GRAL sources (#760, ADR-0293 P2). Pure functions.
 
 ``E(link, h) = k(link) x T(link, h)``: the level of a link is its value in the cordon-corrected per-link file
 of ``braunschweig.emissions.summary`` (day up to 24:00, already scaled by 1 / sample size), the time shape is
@@ -157,7 +157,7 @@ def read_per_link(path: str | Path) -> pd.Series:
 
 
 def require_uncorrected_domain_links(tool: pd.Series, corrected: pd.Series, domain_links: Sequence[str]) -> int:
-    """Raise when the cordon correction changed a domain link (its sum has no hourly values, ADR-0288 P2).
+    """Raise when the cordon correction changed a domain link (its sum has no hourly values, ADR-0293 P2).
 
     Returns the number of domain links that have a value in the per-link files.
     """
