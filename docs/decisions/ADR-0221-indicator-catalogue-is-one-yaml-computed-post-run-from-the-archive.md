@@ -396,6 +396,38 @@ each bullet says how to reverse it.
   writes two new files; the climate stage writes new qualifier rows; US07 is unchanged while its switch is off. No
   simulation stage changes.
 
+## Decisions of 2026-12-23 (residents with a trip across the area border)
+
+The owner asked on 2026-12-23 for the correction; the rules below were set by the implementing session (Claude). Post-run
+only: no simulation stage changes. Numbers: measured on prod100_cold_20261205 (100 %).
+
+- **Residents are the persons without a `subpopulation`.** Before, `groups.resident_mask` also required `isOutside`
+  false, read as "lives outside". eqasim's PopulationCutter sets `isOutside` for every person whose cut plan holds an
+  `outside` activity, so 86,117 of 1,129,483 residents (7.6 %; 67 % of them employed, all residents 47 %) were missing
+  from every per-resident figure (US01, US03, US05, US07 to US10, US12, MB01 to MB18, CI11 to CI13, CI03, CI05).
+  In-commuters, student in-commuters and freight all carry a subpopulation. An archive whose
+  in-commuters carried no subpopulation would not pass silently: their homes lie in no municipality, and the stage raises
+  above 1 % of such homes (`indicators_max_unassigned_share`).
+  Reverse: restore the second condition of `resident_mask`.
+- **A row of `output_trips` counts as a trip when at least one end is a real activity.** The cut turns one trip into
+  several rows. Compared with the uncut trips of the synthesis (3.53 per affected resident): all rows give 6.01, all
+  rows without the mode `outside` 4.46, this rule 3.39 (equal for 85.5 % of the affected residents, too many for 2.1 %,
+  too few for 12.4 %: trips made wholly beyond the border are not in the simulation output). For residents without a
+  crossing every rule gives the uncut number. Over all residents 3.021 against 3.032. Reverse: `behaviour.counted_trips`.
+- **Distances and times add up every piece in the area, and the connector has none.** Rows between two crossings add their
+  distance and time to the figure of their mode without counting as a trip. The connector of mode `outside` is a
+  straight line between two crossing points, no travel: it enters neither distance nor time, and MB13 has no row for
+  mode `outside`. Per-resident distances and times are therefore lower bounds for these residents. Reverse: drop the
+  `OUTSIDE_MODE` filters in `behaviour.person_metrics`.
+- **Every exclusion is counted** in the stage report: residents with a trip across the border, trip rows, counted trips,
+  pieces between crossings, connectors, counted trips of mode `outside`, connector legs and their km.
+- **The results page refuses a stage with another resident definition** (`atlas.pro.residents_ledger`) and names the
+  remaining limit instead of the defect (ADR-0273 D11).
+- **Effect on outputs.** Every per-resident value changes (run manifest
+  `indicators-residents-prod100-cold-20261205-2026-12-23`: person-km per resident 24.9 to 30.2, car driver km 16.9 to
+  20.2, trips 2.99 to 3.02, car share of trips 52.3 to 53.2 %); vehicle-km, transit supply and territorial emissions do not
+  (they count vehicles and links). Manifests of runs before this decision keep their values and definition.
+
 ## Open points (owner)
 
 - (2026-12-18.) The selection is now the four tiers of "Decisions of 2026-12-18" (it amends E1). Open for the

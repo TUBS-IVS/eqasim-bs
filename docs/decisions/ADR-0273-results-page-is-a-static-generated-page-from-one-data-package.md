@@ -142,7 +142,10 @@
   out of US01, US03, US05, US07 to US10, US12, MB01 to MB18 (MB16, the EU indicator SU.1, included: `eu_umi.su1_rows`
   reads the residents' person frame), CI11 to CI13 and the per-resident CI03 and CI05 (all of
   them use the resident set of `indicators/compute`; checked in the code). Every outward page that shows such a
-  quantity carries a note, the about page and the run page the full list, until the indicator stage is corrected. The
+  quantity carries a note, the about page and the run page the full list, until the indicator stage is corrected.
+  **Corrected 2026-12-23** (ADR-0221, "Decisions of 2026-12-23"): the stage counts these residents, the ledger holds one
+  resident number and the build stops when stage, `output_persons` and `stuck_summary.json` differ. The pages with
+  distances or times per resident now name the remaining limit: they end at the area border. The
   MATSim "Stuck Agents" label is an upstream defect (StuckAgentAnalysis writes `allStuckLinks.keySet().size()`).
 - **D12 (added 2026-12-18). Comparison roles of v2** (D6 rules, the more conservative role when unclear): SrV work
   participation by district "Kalibrierziel" (a synthesis stage, the in-commuters, reads the table); SrV commute

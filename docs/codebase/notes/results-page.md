@@ -74,8 +74,9 @@ person, subpopulation, isOutside) for the definitions ledger.
   sampled count times 1 / sample size (`scale` in `build`); a modeller page names the scale of each count it shows.
 - **Every shown value is in a CSV.** `data/compare.csv` is a long table (`comparison, role, key, field, value`):
   one row per value of the comparisons page, table rows by their identity, summaries with an empty key.
-- **The resident defect is named under every affected figure** (`residentsNote` in the script, the count in the
-  package settings) until the indicator stage's resident set is corrected (ADR-0273 D11).
+- **Distances and times that end at the area border are named under every such figure** (`crossBorderNote` in the
+  script, the number of residents concerned in the package settings; ADR-0221). A stage with another resident
+  definition stops the build (`pro.residents_ledger`).
 - **Optional inputs never fill in silently.** Without a climate stage the emission block says pending; without the
   MiD rerun the commute-mode comparison is a named gap; a CI05 component the climate stage did not report is named as
   not yet reported (NOx on prod100_cold_20261205, until the emissions lane's change of the climate stage's guard for

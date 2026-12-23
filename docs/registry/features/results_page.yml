@@ -110,8 +110,7 @@ assessment:
   date: null
   pending_reason: |
     Owner review of the v2 pages (look, wording, content) is open; follow-ups named in ADR-0273 (publication
-    figures, flows page, print layout, NOx and the corrected cordon cold starts on the climate page, V08, V10) and
-    the defect of the indicator stage's resident definition (ADR-0273 D11).
+    figures, flows page, print layout, V08, V10).
   source: ADR-0273
 notes: |
   The builder is in no run list and therefore in no DAG snapshot. Layout and rules:
