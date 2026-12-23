@@ -4,28 +4,28 @@
   "share_with_known_next_movement": 0.978,
   "wide": {
    "files": {
-    "city-day.avif": 5400990,
-    "city-day.webp": 256898
+    "city-day.avif": 5482219,
+    "city-day.webp": 257632
    },
    "still": {
-    "at home": 18620,
-    "at work": 11340,
-    "learning": 4750,
-    "out and about": 1530,
-    "driving": 1370
+    "At home": 18620,
+    "At work": 11340,
+    "In education": 4750,
+    "Other activity": 1530,
+    "Vehicles": 1370
    }
   },
   "phone": {
    "files": {
-    "city-day-phone.avif": 2773962,
-    "city-day-phone.webp": 125786
+    "city-day-phone.avif": 2775510,
+    "city-day-phone.webp": 126456
    },
    "still": {
-    "at home": 10870,
-    "at work": 9270,
-    "learning": 3950,
-    "out and about": 1080,
-    "driving": 910
+    "At home": 10870,
+    "At work": 9270,
+    "In education": 3950,
+    "Other activity": 1080,
+    "Vehicles": 910
    }
   }
  },

@@ -1,7 +1,7 @@
 # Figures of the README
 
-This package draws all figures of the repository [README](../../../README.md) from the output of one finished simulation run.
-The figures present the output of the model. They do not validate it.
+This package draws all figures of the repository [README](../../../README.md). They are based on the output of one finished
+simulation run and on the stage registry. The figures present the output of the model and do not validate it.
 
 ## What is data and what is drawn
 
@@ -11,7 +11,7 @@ All persons, households and cars are synthetic. Thus, no figure shows a real per
 
 | Element | Based on data | Assumption for the drawing |
 |---|---|---|
-| Buildings | Outlines from the cadastre (ALKIS) and heights from the LoD2 building model | Buildings without a LoD2 height are assigned an assumed height. Roofs, walls and windows are generic. |
+| Buildings | Outlines from the cadaster (ALKIS) and heights from the LoD2 building model | Buildings without a LoD2 height are assigned an assumed height. Roofs, walls and windows are generic. |
 | Lit windows | Number of people inside each building in steps of ten minutes, including in-commuters | The number of lit windows increases with the number of people according to a fixed rule (`city.people_light`). One window does not represent one person. |
 | Lights on the roads | Simulated cars and trucks on their own routes; the number of lights equals the number of vehicles driving in the picture | A light is visible for 2.5 seconds and moves slower than the clock, since a car would otherwise cross the picture within one frame. |
 | Clock and counters | People in the visible buildings and vehicles driving in the picture | Rounded to ten. |
@@ -100,9 +100,9 @@ improvement.
   arrow.
 - **Numbers:** Each figure returns the numbers it shows, and `build.py` writes them to `facts.json`.
 
-## Sources and licences
+## Sources and licenses
 
-| Source | Licence | Used for |
+| Source | License | Used for |
 |---|---|---|
 | LGLN, ALKIS and LoD2 | [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0) | buildings |
 | [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 | roads |
