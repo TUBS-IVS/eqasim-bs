@@ -3201,7 +3201,7 @@ def _draw_age_consistent_with_euro(rng: np.random.Generator,
 def _powertrain_rake_factors(
     pmfs: np.ndarray, kreis_target_share: dict[str, float],
     target_idx: dict[str, int], max_iterations: int = 50,
-    tolerance: float = 1e-9, kreis: str = "?",
+    tolerance: float = 1e-9, kreis: str = "?", weights: Optional[np.ndarray] = None,
 ) -> tuple[np.ndarray, dict[str, float]]:
     """Per-powertrain multiplicative scale factors for ONE Kreis.
 
@@ -3230,6 +3230,8 @@ def _powertrain_rake_factors(
     target_idx : {powertrain -> column index in ``pmfs``} for every powertrain to rake.
     kreis : Kreis code, used only to make the WARNING log messages below
         traceable; has no effect on the computed factors/residuals.
+    weights : weight of every row of ``pmfs`` in the mean, where a row is not one
+        car (ADR-0291: a car in one of the segments it can draw); ``None`` = equal.
 
     Returns
     -------
@@ -3279,7 +3281,7 @@ def _powertrain_rake_factors(
         # A car whose whole pmf is zero cannot happen (masked pmfs sum to 1), but
         # guard anyway so a degenerate row contributes nothing.
         np.divide(scaled, denom, out=scaled, where=denom > 0)
-        achieved = scaled[:, cols].mean(axis=0)
+        achieved = np.average(scaled[:, cols], axis=0, weights=weights)
         # Update factors towards the target; clip the denominator so a Kreis with
         # zero feasible mass for an electric powertrain does not divide by zero.
         ratio = np.divide(
@@ -3299,7 +3301,7 @@ def _powertrain_rake_factors(
     scaled[:, cols] *= alpha
     denom = scaled.sum(axis=1, keepdims=True)
     np.divide(scaled, denom, out=scaled, where=denom > 0)
-    achieved = scaled[:, cols].mean(axis=0)
+    achieved = np.average(scaled[:, cols], axis=0, weights=weights)
 
     for j, e in enumerate(target_idx):
         factors[cols[j]] = alpha[j]
@@ -3618,7 +3620,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # When the HSN/TSN-derived feasible-fuels model is available we draw the
     # model BEFORE the powertrain and mask the powertrain pmf to the model's
     # feasible powertrain set. powertrain_feasibility_list carries per-row
-    # provenance ("model_constrained" | "segment_fallback") for the Task 8 hook;
+    # provenance ("model_constrained" | "segment_fallback") for the Task 8 hook
+    # (with powertrain_first: whether the type catalogue knows the drawn series);
     # _feasibility_fallback counts cars whose mask zeroed the whole pmf (no
     # overlap) so the unmasked pmf was kept. Count KBA BEV-only rows separately.
     # _feasibility_tier_count splits catalogue hits into Tier 1 (family) vs Tier 2
@@ -3759,6 +3762,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         # conditioned + sonstige-redistributed distribution PASS 1 actually
         # draws from, not the raw national KBA FZ 27.10 marginal.
         _exp_segment = np.zeros(len(segments))
+        # ADR-0291: with powertrain_first the rake below needs that pmf of every car.
+        segment_pmfs = np.zeros((n if series_model is not None else 0, len(segments)))
         for i, car in enumerate(records):
             status = car["economic_status"]
             kreis = str(car["kreis_ags5"])
@@ -3790,6 +3795,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                 for j, seg_name in enumerate(_modelled_segments):
                     eff_seg[segments.index(seg_name)] += mass * float(_modelled_seg_pmf[j])
             _exp_segment += eff_seg / eff_seg.sum()
+            if series_model is not None:
+                segment_pmfs[i] = eff_seg / eff_seg.sum()
 
             # Task 5: if sonstige drawn, redraw from modelled segments.
             if segment == "sonstige" and _modelled_seg_pmf is not None:
@@ -3890,9 +3897,6 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                     # No overlap (even with binary mask): keep the UNMASKED pmf.
                     _feasibility_fallback += 1
                     powertrain_feasibility_list[i] = "segment_fallback"
-            if series_model is not None:
-                # The rake target (unmasked_pmf) stays the pmf of the place.
-                pt_pmf = series_model.condition(segment, pt_pmf)
             # Normalise so the stored pmf is a proper distribution for the rake.
             s = pt_pmf.sum()
             pt_pmf = (pt_pmf / s) if s > 0 else (
@@ -3952,7 +3956,17 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             # Unreachable-target WARNINGs (both under- and over-shoot, F5) are
             # logged inside _powertrain_rake_factors itself, keyed by ``kreis``.
             rake_idx = target_idx
-            fixed_bev = float((pmfs[:, bev_idx] == 1.0).mean()) if kba_bev_only else 0.0
+            weights = None
+            if series_model is not None:
+                # ADR-0291: a row is a car in one of the segments it can draw, weighted with the probability of that
+                # segment. Rows of the drawn segments only would let the few cars of a small district undo what their
+                # segments do to petrol and diesel.
+                by_segment = np.stack([series_model.condition(name, pmfs) for name in segments], axis=1)
+                by_segment /= by_segment.sum(axis=2, keepdims=True)
+                for row, i in enumerate(rows):
+                    car_pmf[i] = by_segment[row, segments.index(car_segment[i])].copy()
+                pmfs, weights = by_segment.reshape(-1, len(POWERTRAINS)), segment_pmfs[rows].ravel()
+            fixed_bev = float((pmfs[:, bev_idx] == 1.0).mean()) if kba_bev_only and series_model is None else 0.0
             if fixed_bev > target["bev"]:
                 logger.warning(
                     "[fleet_de] Kreis %s BEV target %.4f is below fixed model share %.4f",
@@ -3962,7 +3976,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                     # one, since a zero multiplier would erase their sole option.
                     rake_idx = {name: j for name, j in target_idx.items() if name != "bev"}
             factors, residuals = _powertrain_rake_factors(
-                pmfs, target, rake_idx, kreis=kreis)
+                pmfs, target, rake_idx, kreis=kreis, weights=weights)
             kreis_factors[kreis] = factors
 
         # PASS 2: apply the per-Kreis rake factor, draw the powertrain, then
@@ -3984,10 +3998,10 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             pmf = car_pmf[i] * kreis_factors[car_kreis[i]]
             powertrain = _draw_categorical(rng, list(POWERTRAINS), pmf)
             if series_model is not None:
-                car_brand[i], car_model[i] = series_model.draw(rng, car_segment[i], powertrain)
-                if car_model[i]:
+                car_brand[i], car_model[i], catalogue_entry = series_model.draw(rng, car_segment[i], powertrain)
+                if catalogue_entry in ("family", "brand"):
                     powertrain_feasibility_list[i] = "model_constrained"
-                else:
+                if not car_model[i]:
                     brand_model_fallback += 1
             # Draw (age, euro) JOINTLY from the per-fuel IPF joint so BOTH KBA
             # marginals (age|fuel, euro|fuel) are honoured on the Euro-age

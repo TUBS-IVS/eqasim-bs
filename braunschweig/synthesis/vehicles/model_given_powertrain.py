@@ -111,7 +111,7 @@ class ModelGivenPowertrain:
         return cls(series, cars * stock, cars * drawable)
 
     def condition(self, segment: str, pmf: np.ndarray) -> np.ndarray:
-        """Drive type shares ``pmf`` of a place, for a car of ``segment``; not normalised.
+        """Drive type shares ``pmf`` of a place, for a car of ``segment``; one row or many, not normalised.
 
         The shares of a place split petrol and diesel alike in every segment, because KBA FZ 27.10 publishes only their
         sum per segment. The series know the split: the odds of diesel are multiplied with those of the segment over
@@ -120,24 +120,24 @@ class ModelGivenPowertrain:
         """
         if segment not in self._factors:
             return pmf
-        given = pmf * self._factors[segment]
-        both = [_PETROL, _DIESEL]
-        if given[both].sum() > 0:
-            given[both] *= pmf[both].sum() / given[both].sum()
-        return given if given.sum() > 0 else pmf
+        given, both = pmf * self._factors[segment], [_PETROL, _DIESEL]
+        left = given[..., both].sum(axis=-1, keepdims=True)
+        given[..., both] *= np.divide(pmf[..., both].sum(axis=-1, keepdims=True), left, out=np.ones_like(left), where=left > 0)
+        return np.where(given.sum(axis=-1, keepdims=True) > 0, given, pmf)
 
-    def draw(self, rng: np.random.Generator, segment: str, powertrain: str) -> tuple[str, str]:
-        """``(brand, model)`` of one car; two empty strings if no series of the segment has the drive type."""
+    def draw(self, rng: np.random.Generator, segment: str, powertrain: str) -> tuple[str, str, str]:
+        """``(brand, model, catalogue entry)`` of one car; brand and model are empty if no series of the segment has
+        the drive type. The entry is ``family``, ``brand``, ``none`` or ``contradicted``."""
         if (segment, powertrain) not in self._choices:
             self._cars_drawn["without a series"] += 1
-            return "", ""
+            return "", "", "none"
         rows, cumulative = self._choices[segment, powertrain]
         row = rows[np.searchsorted(cumulative, rng.random(), side="right")]
         self._cars_drawn[self._catalogue[row]] += 1
         if powertrain == "bev":
             self._cars_drawn["electric-only series" if self._electric_only[row] else "series with other drive types"] += 1
         model = str(self._models[row])
-        return model.split(" ", 1)[0], model
+        return model.split(" ", 1)[0], model, self._catalogue[row]
 
     def log_draw(self, tag: str) -> None:
         """One line per draw: how the type catalogue knew the series, and what the battery-electric cars are."""

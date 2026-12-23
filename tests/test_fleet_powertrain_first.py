@@ -84,6 +84,25 @@ def test_petrol_and_diesel_stay_typical_of_the_segment(drawn):
     assert abs(cars.powertrain.eq("diesel").mean() - 0.3) < 4 * np.sqrt(0.3 * 0.7 / len(cars))
 
 
+def test_a_district_with_one_car_keeps_the_split_of_the_segment(committed_fleet_sampler):
+    # In-commuters come from many districts with a few cars each. Here 300 districts with one car, a supermini in four
+    # of five cases and else a utility; every district asks for 0.7 petrol and 0.3 diesel.
+    sampler = copy.copy(committed_fleet_sampler)
+    sampler.powertrain_model, sampler.segment_model = copy.copy(sampler.powertrain_model), copy.copy(sampler.segment_model)
+    place, segment = np.zeros(len(fs.POWERTRAINS)), np.zeros(len(sampler.segment_model.segments))
+    place[[INDEX["petrol"], INDEX["diesel"]]] = 0.7, 0.3
+    segment[[sampler.segment_model.segments.index(name) for name in ("kleinwagen", "utilities")]] = 0.8, 0.2
+    sampler.powertrain_model.powertrain_probabilities = lambda *_place, **_grid: place.copy()
+    sampler.segment_model.segment_probabilities = lambda *_household: segment.copy()
+    cars = make_fleet_cars(1, kreise=[f"{district:05d}" for district in range(300)])
+    cars = fs.sample_fleet(cars, DATA_PATH, random_seed=1, sampler=sampler, powertrain_first=True,
+                           ev_income_tilt=False, gemeinde_bev_composition_tilt=False)[0]
+    diesel = cars.powertrain.eq("diesel")
+    of_segment = diesel.groupby(cars.segment).mean()
+    assert of_segment["utilities"] - of_segment["kleinwagen"] > 0.5
+    assert abs(diesel.mean() - 0.3) < 4 * np.sqrt(0.3 * 0.7 / len(cars))
+
+
 def test_a_car_only_gets_a_drive_type_registered_for_its_series(drawn):
     stock = ft.load_model_fuel(DATA_PATH).melt(["segment", "model"], [f"{name}_share" for name in COUNTED], "powertrain", "stock")
     stock["powertrain"] = stock.powertrain.str.removesuffix("_share")
@@ -136,6 +155,9 @@ def test_the_segment_moves_petrol_and_diesel_and_nothing_else():
     # No series of the segment is a hybrid, so that share has no car to go to; the others keep what was asked for.
     assert given[INDEX["hybrid"]] == 0.0
     assert given[[INDEX["gas"], INDEX["bev"]]] == pytest.approx([0.05, 0.1])
+    # A segment without any series keeps the shares of the place, and its cars get no series.
+    assert series.condition("minis", asked) == pytest.approx(asked)
+    assert series.draw(np.random.default_rng(3), "minis", "petrol")[:2] == ("", "")
 
 
 def test_the_type_catalogue_cuts_drive_types_but_no_cars_of_a_series():
@@ -147,6 +169,16 @@ def test_the_type_catalogue_cuts_drive_types_but_no_cars_of_a_series():
     assert _shares(series, "kompaktklasse", "bev") == pytest.approx({"VW ID.3": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
     assert _shares(series, "kompaktklasse", "gas") == {"VW GOLF": 1.0}
     assert _shares(series, "suv", "diesel") == {"NOBODY ONE": 1.0}
+
+
+def test_the_origin_column_tells_which_series_the_type_catalogue_knows(committed_fleet_sampler):
+    # A catalogue with combustion cars of one brand: it knows nothing about other brands and contradicts VW ID.3 and the like.
+    sampler = copy.copy(committed_fleet_sampler)
+    sampler.feasible_fuels = _catalogue(GOLF=["Benzin", "Diesel"])
+    cars = fs.sample_fleet(make_fleet_cars(100), DATA_PATH, random_seed=1, sampler=sampler, powertrain_first=True)[0]
+    known = cars.brand.eq("VW") & cars.powertrain.ne("bev")
+    assert known.any() and (cars.brand.eq("VW") & ~known).any()
+    assert cars.powertrain_feasibility.eq("model_constrained").equals(known)
 
 
 @pytest.mark.parametrize("defect, message", [
