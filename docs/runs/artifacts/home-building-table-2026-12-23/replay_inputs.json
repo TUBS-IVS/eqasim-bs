@@ -1,0 +1,349 @@
+{
+  "environment": {
+    "geopandas": "1.0.1",
+    "numpy": "1.23.5",
+    "pandas": "1.5.3",
+    "python": "3.10.10"
+  },
+  "inputs": {
+    "braunschweig.data.alkis": {
+      "bytes": 95695997,
+      "file": "alkis_buildings.parquet",
+      "sha256": "4aac4b913c811f420a59fec1d34dd6b746cc2af08141305c950ce2149e562818"
+    },
+    "braunschweig.data.building_potentials": {
+      "bytes": 20260160,
+      "file": "braunschweig.data.building_potentials__e391cee43704288e3e7b79c09046b791.p",
+      "sha256": "19366fd112a997028f1fe6fb637763646ef6b90a009910c3b945549ea53119dc"
+    },
+    "braunschweig.data.buildings": {
+      "bytes": 83842202,
+      "file": "buildings_lod2.p",
+      "sha256": "5f4eaf30a749d341d1aafcd03d62c266c3d0bc0ead7725bb130de95610cb2774"
+    },
+    "eqasim_common.data.spatial.iris": {
+      "bytes": 360554,
+      "file": "eqasim_common.data.spatial.iris__c04db1943ae15b4681d256f4d6eee421.p",
+      "sha256": "7a65b40fa57a0d9d4b6a9046d0146ef305f177c2f27ca30c864e2ec4c7a7d59d"
+    },
+    "official_buildings": {
+      "bytes": 22088112,
+      "file": "Gebaeude_mit_Wohnraum_nach_Gebaeudetyp_Groesse.zip",
+      "sha256": "fa7cf1352405ffc6ee29671ecf22cb522198adfb4d4f6d6f226fd8918c05a1f2"
+    },
+    "official_dwellings": {
+      "bytes": 27285217,
+      "file": "Wohnungen_nach_Gebaeudetyp_Groesse.zip",
+      "sha256": "f7d026a8f071efe0fa4cec0be735af130b84fd2fba0319e08ebefcc5cc5f9d24"
+    }
+  },
+  "runs": {
+    "archive_dwellings_sq": {
+      "cells_changed_in_memory": 39072,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "db03e15b3c999ed32f1c601ec540703c007396ff06a5b4a373ef4e45f4103562",
+      "inputs": {
+        "cells": {
+          "bytes": 8559972160,
+          "file": "zensus2022_grid_100m_de_prepared.parquet",
+          "sha256": "31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 643949951,
+          "file": "synthesis.population.sampled__8d7659497134596a3f3f8065d009908d.p",
+          "sha256": "c00e54390fed102eca4ebe9ec3cf29defc0d384f495dddfebdec2d86172f3869"
+        }
+      },
+      "peak_memory_gib": 7.17,
+      "runtime_s": 1944.0,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T07:49:32+0100"
+    },
+    "archive_former_sq": {
+      "cells_changed_in_memory": 36815,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "db03e15b3c999ed32f1c601ec540703c007396ff06a5b4a373ef4e45f4103562",
+      "inputs": {
+        "cells": {
+          "bytes": 8703106023,
+          "file": "zensus2022_grid_100m_de_v3_midctrl_geb.parquet",
+          "sha256": "4106040e545ce3584ba609f0be67912130680d1d12338638467d0f7dcc1e730d"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 643949951,
+          "file": "synthesis.population.sampled__8d7659497134596a3f3f8065d009908d.p",
+          "sha256": "c00e54390fed102eca4ebe9ec3cf29defc0d384f495dddfebdec2d86172f3869"
+        }
+      },
+      "peak_memory_gib": 7.01,
+      "runtime_s": 1904.5,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T07:49:29+0100"
+    },
+    "archive_next": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 706981984,
+          "file": "cells_next2.parquet",
+          "sha256": "9cd0162ab7fd464989c7b19dac1693bb850c76926db2f4cf4590f1072d1fb97e"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 643949951,
+          "file": "synthesis.population.sampled__8d7659497134596a3f3f8065d009908d.p",
+          "sha256": "c00e54390fed102eca4ebe9ec3cf29defc0d384f495dddfebdec2d86172f3869"
+        }
+      },
+      "peak_memory_gib": 6.71,
+      "runtime_s": 1082.1,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:21:29+0100"
+    },
+    "archive_next_sq": {
+      "cells_changed_in_memory": 38777,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 706981984,
+          "file": "cells_next2.parquet",
+          "sha256": "9cd0162ab7fd464989c7b19dac1693bb850c76926db2f4cf4590f1072d1fb97e"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 643949951,
+          "file": "synthesis.population.sampled__8d7659497134596a3f3f8065d009908d.p",
+          "sha256": "c00e54390fed102eca4ebe9ec3cf29defc0d384f495dddfebdec2d86172f3869"
+        }
+      },
+      "peak_memory_gib": 7.02,
+      "runtime_s": 1098.3,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:21:29+0100"
+    },
+    "archive_today": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "db03e15b3c999ed32f1c601ec540703c007396ff06a5b4a373ef4e45f4103562",
+      "inputs": {
+        "cells": {
+          "bytes": 8559972160,
+          "file": "zensus2022_grid_100m_de_prepared.parquet",
+          "sha256": "31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 643949951,
+          "file": "synthesis.population.sampled__8d7659497134596a3f3f8065d009908d.p",
+          "sha256": "c00e54390fed102eca4ebe9ec3cf29defc0d384f495dddfebdec2d86172f3869"
+        }
+      },
+      "peak_memory_gib": 6.5,
+      "runtime_s": 1745.7,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T08:22:37+0100"
+    },
+    "arm3_dwellings_sq": {
+      "cells_changed_in_memory": 39072,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 8559972160,
+          "file": "zensus2022_grid_100m_de_prepared.parquet",
+          "sha256": "31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640828784,
+          "file": "braunschweig.popsim.stage__02f80703e21a922781d2bfc075c334a8.p",
+          "sha256": "fbcf0acbf0c90c241d9ed8eba7922aebdcf64d35420e3e07dbf9066e5ba4487e"
+        }
+      },
+      "peak_memory_gib": 6.57,
+      "runtime_s": 1148.9,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:18:12+0100"
+    },
+    "arm3_next": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 706981984,
+          "file": "cells_next2.parquet",
+          "sha256": "9cd0162ab7fd464989c7b19dac1693bb850c76926db2f4cf4590f1072d1fb97e"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640828784,
+          "file": "braunschweig.popsim.stage__02f80703e21a922781d2bfc075c334a8.p",
+          "sha256": "fbcf0acbf0c90c241d9ed8eba7922aebdcf64d35420e3e07dbf9066e5ba4487e"
+        }
+      },
+      "peak_memory_gib": 6.32,
+      "runtime_s": 1058.7,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:21:31+0100"
+    },
+    "arm3_next_sq": {
+      "cells_changed_in_memory": 38777,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 706981984,
+          "file": "cells_next2.parquet",
+          "sha256": "9cd0162ab7fd464989c7b19dac1693bb850c76926db2f4cf4590f1072d1fb97e"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640828784,
+          "file": "braunschweig.popsim.stage__02f80703e21a922781d2bfc075c334a8.p",
+          "sha256": "fbcf0acbf0c90c241d9ed8eba7922aebdcf64d35420e3e07dbf9066e5ba4487e"
+        }
+      },
+      "peak_memory_gib": 6.92,
+      "runtime_s": 1098.0,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:21:31+0100"
+    },
+    "arm3_today": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 8559972160,
+          "file": "zensus2022_grid_100m_de_prepared.parquet",
+          "sha256": "31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640828784,
+          "file": "braunschweig.popsim.stage__02f80703e21a922781d2bfc075c334a8.p",
+          "sha256": "fbcf0acbf0c90c241d9ed8eba7922aebdcf64d35420e3e07dbf9066e5ba4487e"
+        }
+      },
+      "peak_memory_gib": 6.44,
+      "runtime_s": 1105.1,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:18:12+0100"
+    },
+    "ref0_dwellings_sq": {
+      "cells_changed_in_memory": 39072,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 8559972160,
+          "file": "zensus2022_grid_100m_de_prepared.parquet",
+          "sha256": "31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640844768,
+          "file": "braunschweig.popsim.stage__75b38cdae8d1eb78c2f63a7b43b2de9c.p",
+          "sha256": "f48070992e8c68ce671739bc498ba211a1cfde14aa7dafe0debebd86ebdb3c04"
+        }
+      },
+      "peak_memory_gib": 6.45,
+      "runtime_s": 1125.2,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:07:59+0100"
+    },
+    "ref0_former": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 8703106023,
+          "file": "zensus2022_grid_100m_de_v3_midctrl_geb.parquet",
+          "sha256": "4106040e545ce3584ba609f0be67912130680d1d12338638467d0f7dcc1e730d"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640844768,
+          "file": "braunschweig.popsim.stage__75b38cdae8d1eb78c2f63a7b43b2de9c.p",
+          "sha256": "f48070992e8c68ce671739bc498ba211a1cfde14aa7dafe0debebd86ebdb3c04"
+        }
+      },
+      "peak_memory_gib": 6.5,
+      "runtime_s": 1074.3,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:07:59+0100"
+    },
+    "ref0_next": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 706981984,
+          "file": "cells_next2.parquet",
+          "sha256": "9cd0162ab7fd464989c7b19dac1693bb850c76926db2f4cf4590f1072d1fb97e"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640844768,
+          "file": "braunschweig.popsim.stage__75b38cdae8d1eb78c2f63a7b43b2de9c.p",
+          "sha256": "f48070992e8c68ce671739bc498ba211a1cfde14aa7dafe0debebd86ebdb3c04"
+        }
+      },
+      "peak_memory_gib": 6.51,
+      "runtime_s": 1069.0,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:21:32+0100"
+    },
+    "ref0_next_sq": {
+      "cells_changed_in_memory": 38777,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 706981984,
+          "file": "cells_next2.parquet",
+          "sha256": "9cd0162ab7fd464989c7b19dac1693bb850c76926db2f4cf4590f1072d1fb97e"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640844768,
+          "file": "braunschweig.popsim.stage__75b38cdae8d1eb78c2f63a7b43b2de9c.p",
+          "sha256": "f48070992e8c68ce671739bc498ba211a1cfde14aa7dafe0debebd86ebdb3c04"
+        }
+      },
+      "peak_memory_gib": 6.98,
+      "runtime_s": 1091.1,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:21:32+0100"
+    },
+    "ref0_today": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 8559972160,
+          "file": "zensus2022_grid_100m_de_prepared.parquet",
+          "sha256": "31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640844768,
+          "file": "braunschweig.popsim.stage__75b38cdae8d1eb78c2f63a7b43b2de9c.p",
+          "sha256": "f48070992e8c68ce671739bc498ba211a1cfde14aa7dafe0debebd86ebdb3c04"
+        }
+      },
+      "peak_memory_gib": 6.55,
+      "runtime_s": 1099.7,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T20:07:59+0100"
+    }
+  },
+  "settings": {
+    "braunschweig.home_matching": "typed",
+    "braunschweig.home_recover_mfh": true,
+    "braunschweig.home_residuals": true,
+    "braunschweig.home_residuals_allow_1km_overshoot": true,
+    "braunschweig.home_residuals_cell_only_warn_share": 0.7,
+    "braunschweig.home_residuals_long_move_m": 10000.0,
+    "braunschweig.performance.home_coordinates": true,
+    "braunschweig.population.popsim.household_less_cell_max_persons": 20.0,
+    "braunschweig.population.popsim.move_persons_of_household_less_cells": true,
+    "random_seed": 1234,
+    "sampling_rate": 1.0
+  }
+}

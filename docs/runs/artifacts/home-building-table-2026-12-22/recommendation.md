@@ -1,5 +1,8 @@
 # Building types for the home placement: outcome of the decision rules
 
+A later table, with the building types filled from the dwellings in the cell file itself, meets all four points: run
+[home-building-table-2026-12-23](../home-building-table-2026-12-23/recommendation.md).
+
 **No variant is recommended, the production file stays.** Every variant with the rounding by 1 km square fails point 4,
 the building height. `dwellings_sq` comes closest: it meets points 1 to 3, and the height separates its types only a
 little worse than those of today (0.8587 against 0.8608).

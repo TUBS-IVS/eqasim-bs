@@ -1,0 +1,77 @@
+id: home-building-table-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: 61e287f067e323c0703de6d2f815816fe9b53899
+  branch: analysis/building-table-replay
+  notes: >-
+    The commit above is the model code of all replays. replay.py ran as in
+    commit 544848a28, fill_types.py and yardsticks.py as in commit e3679cfa7
+    (dwellings_sq of the archived run: fill_types.py as in 544848a28; both
+    versions give the same result). The scripts are in
+    docs/runs/artifacts/home-building-table-2026-12-22/scripts,
+    replay_households.py and collect.py in the scripts folder of this run.
+    The cell file of the new table was put together before the national file
+    was built: the national file of cleancensus commit ad77101, reduced to the
+    columns the home placement reads, with the building types of commit 5ded9cd
+    and the vacant dwellings of commit df12b47. The national file built from
+    commit 617d907 the same evening has equal values in all 49 columns of that
+    reduced file. None of these commits is published yet.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Settings as in run home-building-table-2026-12-22 (seed 1234, typed home
+    matching, recovery of multi-family blocks and the residual correction
+    switched on). Two things vary: the building table and the household roster.
+    Building tables: today (production file), former (harmonized table of
+    22 December), dwellings_sq (filled inside the replay, earlier run), next
+    (hidden numbers filled from the dwellings of the same cell, published
+    numbers in full) and next_sq (next, rounded by 1 km square). Rosters:
+    archive (archived population), ref0 (PopulationSim run with the corrected
+    dwellings by building type) and arm3 (the same with noise correction and
+    household swap).
+sampling:
+  rate: 1.0
+  scope: 558161 to 558195 households in ZGB-8, by roster
+pipeline:
+  targets: [braunschweig.synthesis.locations.home_cell]
+  notes: >-
+    In-memory typed placement and residual correction only. No stage was run in
+    the production pipeline and no production file was touched.
+classification: [ab_test]
+status:
+  execution: completed
+  notes: >-
+    Fourteen replays. Three of them (archive_today, archive_former_sq,
+    archive_dwellings_sq) are those of the earlier run. Runtime, memory and
+    checksums per replay are in replay_inputs.json. Six replays of the new
+    table were repeated, because the first reduced cell file lacked three
+    columns the residual correction reads. They had stopped after the placement.
+environment: Locked eqasim environment, versions in replay_inputs.json
+source: >-
+  docs/runs/artifacts/home-building-table-2026-12-23 (recommendation.md,
+  comparison.csv, rounding.csv, replay_inputs.json, scripts)
+validation:
+- metric: >-
+    Second rule of run home-building-table-2026-12-22, recovered multi-family
+    blocks left out of the height comparison: matching households in the city
+    and the surroundings, households above the dwellings and person error,
+    distances to the municipal table after the placement, height separation of
+    the types
+  reference: >-
+    none for the building type of a household or a building (model values).
+    The municipal table is the official census table of buildings by type per
+    municipality.
+  result: >-
+    The new table meets all four points with every roster, with and without the
+    rounding by square. Recommended without the rounding. All figures are in
+    recommendation.md.
+  artifact: docs/runs/artifacts/home-building-table-2026-12-23/recommendation.md
+  notes: >-
+    The matching share is no independent evidence, because the wanted types and
+    the filled buildings come from the same dwellings table. The choice against
+    the rounding was made after the results were known.
+decisions: []
+notes: >-
+  Outcome: the new building table is recommended for the home placement,
+  together with a PopulationSim run on the same cell file. No production file
+  was changed; the switch is open. Limits are in recommendation.md.

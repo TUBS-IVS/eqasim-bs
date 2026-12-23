@@ -52,7 +52,8 @@ limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are 
   of control_spec) counts a child of ANY age, Typ_der_Kernfamilie_nach_Kindern (1 km, read by
   braunschweig.popsim.minor_child_targets, columns listed there) counts children under 18; the seed
   can observe only age, so only the 1 km table matches a seed definition. The building table
-  of the current file is not harmonized; consequence and measurement: run home-building-table-2026-12-22.'
+  of the current file is not harmonized; consequence and measurements: runs home-building-table-2026-12-22
+  and home-building-table-2026-12-23.'
 notes: 'Source repository: https://github.com/TUBS-IVS/cleancensus. THE PopulationSim control totals: the _adj-reconciled cell marginals are the targets every
   synthetic household/person is fitted to. Regenerate with the cleancensus pipeline (separate
   repository).'
