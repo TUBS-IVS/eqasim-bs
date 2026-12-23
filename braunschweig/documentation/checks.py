@@ -272,8 +272,8 @@ class CheckContext:
 
     def _git(self, *args: str):
         try:
-            completed = subprocess.run(("git", *args), cwd=self.repo_root,
-                                       capture_output=True, text=True, check=False)
+            completed = subprocess.run(("git", *args), cwd=self.repo_root, capture_output=True,
+                                       encoding="utf-8", errors="replace", check=False)
         except (OSError, subprocess.SubprocessError):
             return None
         if completed.returncode != 0:
@@ -393,6 +393,92 @@ def check_stage_coverage(context: CheckContext) -> List[Finding]:
         findings.append(Finding("(stage registry)", "R8-coverage", OK,
                                 f"{len(context.dag_union)} DAG stages covered; "
                                 "parked records consistent"))
+    return findings
+
+
+#: The places that describe a module or a setting, next to the READMEs inside the source trees.
+#: Decision records are not among them: they explain a choice, they do not describe the part.
+PART_HOMES = ("docs/registry/features", "docs/registry/stages", "docs/registry/data",
+              "docs/codebase/notes", "docs/features")
+
+
+def _names_path(text: str, module: str, files: Sequence[str], readme_folder: str = "") -> bool:
+    """True when ``text`` names the module by its path, or by its path below a folder the text is about.
+
+    A README is about its own folder ``readme_folder``. Any other text is about the folders it names, and there the
+    shorter path counts only if no other file ends in it: ``matsim/output.py`` is not ``braunschweig/matsim/output.py``.
+    """
+    parts = module.split("/")
+    names = [rf"(?<![\w.])(?<!\w/){re.escape(module)}"]  # after "../", but not below another folder
+    for depth in range(1, len(parts)):
+        folder, rest = "/".join(parts[:depth]), "/".join(parts[depth:])
+        if folder == readme_folder or (f"{folder}/" in text
+                                       and sum(f"/{path}".endswith(f"/{rest}") for path in files) == 1):
+            names.append(rf"(?<![\w./]){re.escape(rest)}")
+    return re.search(rf"(?:{'|'.join(names)})(?![\w/]|\.\w)", text) is not None
+
+
+def _names_of_setting(key: str) -> set:
+    """The full dotted name and its shorter endings; a single plain word as the ending could mean anything."""
+    parts = key.split(".")
+    endings = {".".join(parts[start:]) for start in range(len(parts))}
+    return {name for name in endings if name == key or "." in name or "_" in name}
+
+
+def check_new_parts(context: CheckContext) -> List[Finding]:
+    """Every module and every setting of the base config that a branch adds is named in a record, a note or a README.
+
+    Only what the branch adds to main can FAIL, so an older gap never blocks an unrelated change. A
+    record that stayed untouched while its code changed is not reported: a sample of such records held
+    no stale one (ADR-0077, amendment 2026-12-23).
+    """
+    base = (context._git("merge-base", "origin/main", "HEAD") or "").strip()
+    old_config = context._git("show", f"{base}:{BASE_CONFIG.replace(os.sep, '/')}") if base else None
+    if old_config is None:
+        return [Finding("(new parts)", "R9-new-parts", SKIP, "no origin/main to compare with")]
+    trees = [tree for tree in SOURCE_TREES if tree != "scripts"]  # a script is a tool, not a part of the model
+    added = context._git("diff", "--name-only", "--diff-filter=A", "-M", base, "--", *trees)
+    if added is None:
+        return [Finding("(new parts)", "R9-new-parts", SKIP, "git could not list the files that the branch adds")]
+    modules = [path for path in added.splitlines() if path.endswith(".py") and not path.endswith("__init__.py")]
+    settings = (yaml.safe_load(context.read_repo_text(BASE_CONFIG)) or {}).get("config") or {}
+    old_settings = (yaml.safe_load(old_config) or {}).get("config") or {}
+
+    texts = [("", context.read_repo_text(f"{home}/{name}")) for home in PART_HOMES
+             for name in sorted(os.listdir(os.path.join(context.repo_root, home))) if name.endswith((".yml", ".md"))]
+    files = []
+    for tree in trees:
+        for directory, _, names in os.walk(os.path.join(context.repo_root, tree)):
+            folder = os.path.relpath(directory, context.repo_root).replace(os.sep, "/")
+            files += [f"{folder}/{name}" for name in names if name.endswith(".py")]
+            if "README.md" in names:
+                texts.append((folder, context.read_repo_text(f"{folder}/README.md")))
+    # The records shorten a list of settings to "a.b.first, .second and .third". A group "a.b.*" names no part.
+    words = {word.strip(".") for _, text in texts
+             for word in re.findall(r"[\w.]+", re.sub(r"[\w.]+\.\*", "", text))}
+    unnamed = [key for key in map(str, settings) if not words & _names_of_setting(key)]
+
+    def is_named(module: str) -> bool:
+        name = module[:-len(".py")].replace("/", ".")
+        if name in words or any(_names_path(text, module, files, folder) for folder, text in texts):
+            return True
+        # "module.symbol" counts for what the module defines: a setting often starts with the name of its module too
+        symbols = {re.escape(word[len(name) + 1:].split(".")[0]) for word in words if word.startswith(f"{name}.")}
+        defined = rf"^(?:(?:async\s+)?def|class)\s+(?:{'|'.join(symbols)})\b|^(?:{'|'.join(symbols)})\s*[:=]"
+        return bool(symbols) and re.search(defined, context.read_repo_text(module), re.MULTILINE) is not None
+
+    findings = [Finding(module, "R9-new-parts", FAIL,
+                        "new module that no record or note names: add it to the code_paths of its feature or the "
+                        "code list of its stage (docs/registry/), or describe it in a note or the package README")
+                for module in modules if not is_named(module)]
+    findings += [Finding(key, "R9-new-parts", FAIL,
+                         f"new setting of {BASE_CONFIG} that no record or note names: add it to the record of "
+                         "the feature or stage that uses it (docs/registry/)")
+                 for key in unnamed if key not in old_settings]
+    if not findings:
+        findings.append(Finding("(new parts)", "R9-new-parts", WARN if unnamed else OK,
+                                f"every new module and setting is named in a record or a note; {len(unnamed)} of "
+                                f"{len(settings)} settings are older and still named nowhere"))
     return findings
 
 
@@ -869,6 +955,7 @@ ALL_CHECKS = (
     check_run_refs,
     check_paths_and_tests,
     check_stage_coverage,
+    check_new_parts,
     check_flags_resolve,
     check_production_state,
     check_pipeline_reachability,

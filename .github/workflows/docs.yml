@@ -63,4 +63,5 @@ jobs:
           tests/test_documentation_schema.py
           tests/test_documentation_registry.py
           tests/test_documentation_checks.py
+          tests/test_documentation_new_parts.py
           tests/test_generated_views_untouched.py
