@@ -34,11 +34,8 @@ limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are 
   of TWO overlapping published bin systems at once -- 10-year groups and 5 classes (incl. the
   18 boundary) -- IPF-raked against the national single-year age vector, then downscaled
   10km -> 1km -> 100m with HARD row (cell total) and HARD column (parent per-age) margins; no
-  randomness. The method can also fit the eleven published INFR groups (0-2, 3-5, 6-9, 10-15,
-  16-18, 19-24, ...), but the raw source of this file did not carry them. Measured 2026-12-23
-  in the 36,345 squares of 1 km with at least 500 residents: the single years miss the published
-  INFR counts by 12.2 % (0-2), 8.4 % (3-5), 9.6 % (6-9), 4.3 % (10-15) and 9.8 % (16-18) of
-  the group. Verified 2026-08-18 (issue #320): the columns sum
+  randomness. The file is not fitted to the eleven published INFR age groups (measurement:
+  run cell-file-fine-ages-2026-12-23). Verified 2026-08-18 (issue #320): the columns sum
   to POP_TOTAL_100m_adj per cell to 2.6e-5, and aggregated over the ZGB-8 into the 17 DESTATIS
   12411-0018 classes they agree to a mean |delta| of 0.259pp (max 1.233pp at 50-54, total
   -0.43%). What is NOT verified is the age profile INSIDE a single cell. Note that the two
