@@ -80,8 +80,12 @@ behind one interface: line sources in, concentration field out.
   file does not fit, P2 streams the events into hourly link sums during the run instead of keeping the file.
 - **P1. Domain and buildings (OWNER to confirm the domain).** About 3 km x 3 km over the city core,
   containing DENI075 (Altewiekring) and the inner ring; one projected system for all files,
-  EPSG:25832 (the network's system). Buildings from LGLN LoD2 (data record `lod2_heights`, licence
-  dl-de/zero-2-0), rasterised by us to a 4 m flow grid; 2 m as a sensitivity on a subset of situations.
+  EPSG:25832 (the network's system). Buildings from LGLN LoD2 (data record `lod2_buildings_core`, licence
+  CC BY 4.0), rasterised by us to a 4 m flow grid; 2 m as a sensitivity on a subset of situations.
+  Default domain in the code: 602600, 5789900 to 605600, 5792900 (3 km x 3 km, `braunschweig/immission/domain.py`);
+  results are read only 200 m inside it (ASSUMPTION), because traffic beyond the border is missing. Obstacles
+  within 10 flow cells of the border are cleared, as the GRAL authors recommend (Recommendation guide 21.09,
+  section 3.3.1).
   Flat terrain, no GRAMM (the trial ran flat terrain without it; whether Braunschweig's terrain matters is
   stated as an assumption). Concentration grid and slice are fixed in config (proposed: 4 m cells, one slice
   centred at 3 m). Plus one coarse run WITHOUT buildings over a domain that holds both stations (DENI075 and
@@ -149,6 +153,18 @@ behind one interface: line sources in, concentration field out.
   hours that are missing, calm, without radiation or cloud cover, or matched to a situation other than their
   own class. Reference year proposed: 2024 (the HBEFA reference year of the emission run). Reverse: other
   year or station in config, or a ready AKTerm of the DWD (Klug/Manier; cost: OWNER).
+  **Wind transfer to the city (added 2026-12-23, PROPOSED).** The station stands on open land north-west of the
+  city; its 10 m wind is not the wind 10 m above a city, and GRAL takes speed, height and roughness as one
+  profile. Using 10 m with the city's roughness would put the open-land wind into the streets and make the
+  concentrations too low. The stage therefore hands GRAL the height at which the city profile has the measured
+  speed: neutral logarithmic profiles matched at a blending height of 60 m (Wieringa 1986, Q. J. R. Meteorol.
+  Soc., "Roughness-dependent geographical interpolation of surface wind speed averages"; used by KNMI),
+  station roughness 0.05 m, domain roughness 0.5 m (ASSUMPTIONS inside the ranges of the guide's table 1), which
+  gives 17.9 m instead of 10 m. Neglected: stability in the transfer. Reverse:
+  `immission_anemometer_height_method: measured`.
+  **Direction (added 2026-12-23).** `meteopgt.all` is written with the flag "not classified", so GRAL takes the
+  sector centre as given; with the other flag it draws a random direction inside the sector (READ,
+  `Input_pgt.cs`). The DWD reports directions in 10-degree steps, which is the sector width.
 - **P5. Flow-field iterations: the authors' recommended default of 500 (cited).** The authors state that
   the model was validated with it (GUI manual V26.01), while their VDI 3783-9 compliance cases ran to
   convergence, and the trial's 2 m fields stopped far from GRAL's criterion (residual 0.087 to 0.192 against
@@ -170,7 +186,8 @@ behind one interface: line sources in, concentration field out.
   distribution per group of `GROUP_DIMENSIONS` (income quintile, age band, sex, employment, car
   availability, PT subscription). Homes are building centroids (`braunschweig.data.buildings`), so they lie
   inside building cells, where GRAL holds no outdoor concentration: the value is taken at the nearest
-  outdoor cell (façade rule) within a configured distance; homes that need the rule and homes beyond the
+  outdoor cell (façade rule) within a configured distance, with one free cell between it and any wall, because the
+  authors advise against concentrations directly at a wall (Recommendation guide 21.09, section 2); homes that need the rule and homes beyond the
   distance are counted, logged and bounded, by group, because the shift depends on building size. Income
   quintiles keep the study-area limits, so the domain residents are a named, selected subset of each
   quintile. Outdoor concentration at the address, no infiltration factor. Dynamic exposure along the day
@@ -208,6 +225,15 @@ braunschweig.emissions.summary + emissions.vehicle_link_events (+ the run's even
 - **A stored flow field is reused only when it is the same one.** GRAL keys a `.gff` by situation number
   and checks only the grid. The stage writes beside each `.gff` the hash of its `meteopgt.all` line, the
   building raster and the grid, and refuses a mismatch.
+- **Fields are added up during the run (added 2026-12-23).** One situation holds 24 fields of 562,500 cells; kept
+  for several hundred situations they would fill on the order of 100 GB (extrapolated from 12 bytes per cell). The
+  annual mean is a weighted sum over situations and source groups, so the dispersion stage runs GRAL in chunks of
+  situations, adds each chunk to the sum, deletes its files and keeps a checkpoint. The concentration stage reads
+  the sum. Reverse: `immission_keep_situation_fields: true`.
+- **Links through buildings are reported (added 2026-12-23).** MATSim links are straight lines between nodes, so
+  some cross a building of the LoD2 raster. GRAL starts particles of such a piece on the ROOF of the building
+  (READ, `Anfangko.cs`), which lowers the street-level concentration. The share of the domain's emission released
+  that way is reported with every run. Whether it needs real road geometry is decided on that number.
 - **Reproducible mode** (`in.dat` line 22 = 1) for every result that is reported; its extra cost is
   measured in the pilot.
 
