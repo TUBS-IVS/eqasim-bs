@@ -756,7 +756,7 @@ INPUTS: List[Input] = [
     ),
 
     Input(
-        name="B31 Household cars per district by drive type and by Euro class",
+        name="B33 Household cars per district by drive type and by Euro class",
         rel_path="braunschweig/kba/derived/kba_kreis_fuel_household.csv",
         source="Committed with the repository (docs/registry/data/kba_household_fleet_margins.yml); regenerate with "
                "python scripts/build_household_fleet_margins.py (committed inputs only).",
