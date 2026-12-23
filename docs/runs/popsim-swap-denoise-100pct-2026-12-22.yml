@@ -7,8 +7,9 @@ repository:
     PRE-REGISTRATION: this file and the evaluation script were committed before any arm started; only
     results, artifacts and execution notes are added afterwards. All arms run eqasim-bs at the commit above
     (it contains the household swap, the income balance and the residual home placement). The cell files are
-    built by CleanCensus at its local commit 8814d8aed6cf (branch claude/denoise-grid-values-493865, not
-    pushed at that time).
+    built by CleanCensus at its local commit ad77101754843f347ee2e732fa272c0363e4b2eb (branch
+    claude/cell-file-v5, not pushed at that time; it contains CleanCensus main 6359dff). Before the build this
+    file named the provisional commit 8814d8aed6cf; no file was built from that one.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -59,10 +60,14 @@ classification:
 status:
   execution: partial
   notes: >-
-    PAUSED on 2026-12-22 (20:01) by the owner: the comparison waits until all fixes in CleanCensus are done. Only
-    the first run (directory arm0) was made; no cell file was built and arms 1 to 3 were not started. The CleanCensus commit named
-    above is therefore provisional and is replaced by the final one before the build. That run is now the
-    previous-production comparison (configuration.notes).
+    PAUSED by the owner from 2026-12-22 (20:01) until the CleanCensus fixes were done; until then only the first
+    run (directory arm0, the previous-production comparison) had been made. The build of the two cell files
+    started on 2026-12-23 at 13:13; PopulationSim starts after the changed columns were checked and the last
+    review of the CleanCensus branch is through.
+    Against the production file BOTH new files also change (statement of the CleanCensus branch, checked with
+    compare_cell_files.py): country of birth, dwellings by building type, owner and renter households, occupied
+    and vacant dwellings, men and women per age, the municipal key of two municipalities. Ages, household sizes
+    and household totals change only in the denoised file.
     Decision rule, fixed before the runs (section 6.4 of the design). It was made precise once, on 2026-12-22,
     while arm 0 was still building its donors and before any arm had solved a batch: the first version of this
     file judged the whole region and all 60 batches; the rule belongs to the batches of the ladder.
@@ -85,7 +90,8 @@ status:
     Also reported, not judged (added on 2026-12-22 before arms 1 to 3): how large m1_years would remain for a
     perfect population (perfect_population.csv). Two figures: a simulation that publishes the population of the
     arm with one perturbed count per cell, and the error of the arm's own age targets, which is an upper bound.
-    Destatis states that means are computed from the slightly changed counts, not how this is done for the mean
+    The simulation keeps the first noise
+    model (no true 3 or 4 published as 0), which CleanCensus corrected on 2026-12-23. Destatis states that means are computed from the slightly changed counts, not how this is done for the mean
     age of a grid cell (ASSUMPTION; destatis.de, "Sicherstellung der statistischen Geheimhaltung im Zensus
     2022", read on 2026-12-22). A comparison with the register of the city
     for its 74 statistical districts is left out: the arms differ mainly in how households and targets are spread
