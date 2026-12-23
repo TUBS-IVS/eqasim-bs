@@ -155,9 +155,12 @@ def test_register_districts_are_the_rural_districts_where_the_surveys_differ_by_
 
 
 def test_register_district_without_a_register_row_raises(tmp_path):
-    for sub in ("mid", "srv"):
-        shutil.copytree(DATA / sub, tmp_path / sub,
-                        ignore=shutil.ignore_patterns("education_calibration", "*.png"))
+    # Single files, never the folders: srv/ also holds the restricted SrV records in a checkout
+    # with raw data, and they must not end up in a temporary folder.
+    for table in ("mid/mid2023_H7_cars_by_kreis.csv", "mid/mid2023_H4_status_by_kreis.csv",
+                  "srv/srv2023_cars_by_kreis.csv"):
+        (tmp_path / table).parent.mkdir(exist_ok=True)
+        shutil.copyfile(DATA / table, tmp_path / table)
     (tmp_path / "kba" / "derived").mkdir(parents=True)
     register = (DATA / "kba" / "derived" / "kba_private_cars_per_household.csv").read_text(
         encoding="utf-8").splitlines()

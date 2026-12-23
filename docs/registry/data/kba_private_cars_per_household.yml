@@ -5,7 +5,7 @@ vintage: 'KBA 2025-01-01, census households 2022-05-15, MiD 2023'
 geography: Eight ZGB districts and Lower Saxony (03NDS)
 crs: null
 roles:
-- calibration_target
+- derived_input
 used_by: []
 acquisition:
   method: derived
@@ -26,5 +26,5 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: |
-  ASSUMPTION: one state-wide conversion factor from private registrations to household cars is applied to every district (ADR-0286). Private registrations are not household cars. Only three districts use the table in the car target, each with weight one half; it is an input there, not an independent check.
-notes: 'Reads MiD household records locally; only the aggregate mean is committed. No other file reads the table except scripts/build_blended_kreis_targets.py. Like the other derived kba tables (kba_gemeinde_private_bev.csv, mid2023_holder.csv), it has no entry in scripts/verify_braunschweig_inputs.py.'
+  ASSUMPTION: one state-wide conversion factor from private registrations to household cars is applied to every district (ADR-0286). The car target reads three of the eight district rows; in these districts the table is an input and no independent check.
+notes: 'The builder reads MiD household records locally; only the state mean leaves it. Only scripts/build_blended_kreis_targets.py reads the table, no pipeline stage does.'

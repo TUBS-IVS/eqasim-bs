@@ -29,5 +29,5 @@ licensing:
   license: derived (source restrictions apply)
   restricted: false
   redistribution: restricted
-limitations: 'The 5-point rule of the builder applies to every table except number_of_cars and number_of_bicycles, which always mix both surveys by sample size (ADR-0286).'
+limitations: 'The tables of scripts/build_blended_kreis_targets.py do not all follow the same rule: number_of_cars and number_of_bicycles always mix both surveys (ADR-0286), has_ebike is not blended (ADR-0205), the others follow the 5-point rule (docs/features/regional-control-targets.md).'
 notes: 'Wolfsburg (03103) is not surveyed by SrV; the substitute per quantity, with its owning symbol and ADR, is listed in docs/codebase/notes/wolfsburg-substitute-rules.md (decision order: ADR-0269).'
