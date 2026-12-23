@@ -120,7 +120,9 @@ _COMBUSTION_CONCEPT_FUEL: dict[str, str] = {
 #: Task B5: ``euro6ab`` / ``euro6dtemp`` / ``euro6d`` are the conditional
 #: Euro-6 substage refinement drawn by
 #: :class:`braunschweig.synthesis.vehicles.fleet_sampling_de.Euro6SubstageModel`
-#: (per-Kreis diesel/non-diesel composition from Regionalstatistik 46251-03,
+#: (per-Kreis diesel/non-diesel composition from Regionalstatistik 46251-03, or with
+#: ``fleet_household_margins_enabled`` from the household cars of ADR-0287 whose classes are
+#: booked per fuel group without the Euro 6e error of 46251-03,
 #: falling back to the national FZ 27.4 substage split, falling back to plain
 #: ``euro6`` when no substage data is available). The headline ``euro6``
 #: concept stays mapped for that final fallback and for any legacy caller that

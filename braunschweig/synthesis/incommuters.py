@@ -2732,11 +2732,9 @@ def _build_households(ids, donors, modes):
 def _incommuter_kreis_ags5(orig_ars):
     """Origin Kreis AGS-5 from the in-commuter origin ARS (first 5 digits).
 
-    The KBA fleet tables are ZGB-only, so an out-of-ZGB origin Kreis is not in the
-    per-Kreis powertrain table; the fleet sampler then falls back (observably,
-    logged) to the national P(powertrain|segment). The Kreis code is still carried
-    through so the (rare) cross-cordon commuter from an in-table Kreis is typed
-    locally.
+    The per-Kreis KBA fleet tables hold all German districts (ADR-0081), so an out-of-ZGB
+    origin Kreis normally has its own row. A Kreis without a row makes the fleet sampler fall
+    back (observably, logged) to the national P(powertrain|segment).
     """
     return np.array([str(a)[:5] for a in orig_ars])
 
@@ -2751,7 +2749,7 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     using the economic status of the agent's MiD donor household (ADR-0191). The origin Gemeinde /
     RegioStaR raumtyp are outside the ZGB scope and unavailable, so the Gemeinde
     BEV tilt and the raumtyp-specific segment IPF fall back to the Kreis / national
-    levels -- this is logged by the sampler (no-silent-fallback rule).
+    levels (the per-Kreis tables hold all German districts, ADR-0081) -- this is logged by the sampler (no-silent-fallback rule).
 
     Parameters
     ----------

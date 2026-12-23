@@ -94,7 +94,7 @@ def row(ctrl, name, ref, graded, value=None, grade=None, cov=None, n_cells=None)
                 grade=grade, cov=cov, n_cells=n_cells)
 
 GROUP_A = [
-    row("bev_share", "E-Auto-Anteil", "KBA FZ 27.15 (Kreis)", True),
+    row("bev_share", "E-Auto-Anteil", "KBA-Haushalts-Pkw (Kreis)", True),
     row("sex", "Geschlecht", "DESTATIS 12411 (Kreis)", True),
     row("age_group", "Altersgruppen", "DESTATIS 12411 (Kreis)", True),
     row(None, "Erwerbstätigkeit — vs. Zensus-Anker*",

@@ -13,8 +13,9 @@ mean unmasked (tilted) pmf. That target is the per-Kreis KBA marginal only up to
 the within-Kreis tilts, and a powertrain whose target is unreachable under the
 feasibility mask is only warned about. This validator compares against the
 (already-weighted) EFFECTIVE pmf, so it does not police drift of the combustion
-split against the 46251-02 / FZ 27.15 marginal. The realised per-Kreis combustion
-split should be spot-checked against 46251-02 in the per-run validation summary.
+split against the per-Kreis marginal of the draw (the household cars of ADR-0287 with
+``fleet_household_margins_enabled``, else 46251-02 / FZ 27.15). The realised per-Kreis combustion
+split should be spot-checked against that marginal in the per-run validation summary.
 """
 from __future__ import annotations
 import logging
