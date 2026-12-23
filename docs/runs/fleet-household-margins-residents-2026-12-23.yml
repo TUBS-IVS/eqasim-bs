@@ -134,7 +134,7 @@ validation:
     Electric-only model series have only battery-electric cars in the national stock (bev_share 1.0 in
     kba_model_fuel.csv; mechanism in ADR-0085, amendment 2026-12-13). Their share in the national stock
     of all holders on 2026-01-01 (kba_segment_model.csv, kba_model_fuel.csv and the segment shares of
-    kba_segment_powertrain.csv) is a comparison and no target: 2.00 % of all cars, 50.0 % of the
+    kba_segment_powertrain.csv) is a comparison and no target: 2.004 % of all cars, 50.0 % of the
     battery-electric cars.
   result: |
     The number of cars of electric-only series does not depend on the district or its table: 1.94 to
@@ -144,7 +144,7 @@ validation:
     47.6 % of the battery-electric cars in arm main and 60.3 % in arm on (Braunschweig 38.6 to 68.6 %,
     Wolfsburg 22.4 to 50.8 %).
     A district whose table asks for a smaller battery-electric share than these series have cannot
-    reach its table. Below the 2.00 % of the national stock are 76 of the 400 districts with a
+    reach its table. Below the 2.004 % of the national stock are 76 of the 400 districts with a
     five-digit code in the household table and 56 in the registered table. In the region this is
     only Salzgitter, in the household table; all others concern in-commuters only. The count is an approximation: the
     draw also has cars of other series that are left with the battery-electric drive alone, so its
