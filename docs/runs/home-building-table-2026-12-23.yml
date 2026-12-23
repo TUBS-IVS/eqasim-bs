@@ -2,7 +2,7 @@ id: home-building-table-2026-12-23
 date: '2026-12-23'
 repository:
   commit: 61e287f067e323c0703de6d2f815816fe9b53899
-  branch: analysis/building-table-replay
+  branch: analysis/i883-building-table-replay
   notes: >-
     The commit above is the model code of all replays. replay.py ran as in
     commit 544848a28, fill_types.py and yardsticks.py as in commit e3679cfa7

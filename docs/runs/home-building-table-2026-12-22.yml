@@ -2,7 +2,7 @@ id: home-building-table-2026-12-22
 date: '2026-12-22'
 repository:
   commit: 61e287f067e323c0703de6d2f815816fe9b53899
-  branch: analysis/building-table-replay
+  branch: analysis/i883-building-table-replay
   notes: >-
     Two measurements in one record. The replays of new, new_keep_height and
     new_gaps_only ran on commit 55ad7eeb2dd9b4f53ca2742803f8a82b6208ff0f, the
