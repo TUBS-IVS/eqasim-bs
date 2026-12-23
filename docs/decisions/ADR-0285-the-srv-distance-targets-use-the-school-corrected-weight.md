@@ -41,9 +41,8 @@ over-represents the higher school degrees and the other school-corrected SrV ref
   new targets. This ADR does not re-read their verdicts.
 - No synthesis or simulation stage reads the tables, so no model result changes. The analysis stage
   `braunschweig.analysis.reference.srv.commute_distance` loads them for the comparison report
-  (`commute_distance_by_kreis`), whose targets move. The cache identity of that reference stage is the source of the stage and of its
-  helper modules, not the content of the tables: a cache that already holds the stage keeps the plain tables until that entry is removed,
-  so the next comparison run needs a cache without it.
+  (`commute_distance_by_kreis`), whose targets move. The cache identity of that reference stage contains the source of the stage and of its
+  helper modules and the content of the four tables (`validate()`, #357), so the stage is recomputed when they change.
 - The old targets come back with `--plain-weight` and a separate `--out-dir`, or from the files at commit 942c885e6.
 - The data records [srv2023_primary_distance_targets](../registry/data/srv2023_primary_distance_targets.yml) and
   [srv2023_education_distance_by_municipality_type](../registry/data/srv2023_education_distance_by_municipality_type.yml) state the

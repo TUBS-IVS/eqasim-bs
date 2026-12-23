@@ -31,20 +31,41 @@ SRV_SUBDIR = ("braunschweig", "srv")
 _HELPER_MODULES = (T,)
 _DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.gravity.friction",)
 
+# The four committed tables ``execute`` loads; their content is part of the cache token.
+_TABLE_NAMES = (T.COMMUTE_TABLE, T.EDUCATION_TABLE, T.QUANTILE_TABLE, T.SENSITIVITY_TABLE)
+
 
 def configure(context):
     context.config("data_path")
 
 
+def _srv_dir(context):
+    return os.path.join(context.config("data_path"), *SRV_SUBDIR)
+
+
 def validate(context):
-    """Include the helper modules' source in synpp's stage cache identity (ADR-0136)."""
-    return synpp_tokens.source_token(
+    """Stage cache identity (ADR-0136, #357): the helper modules' source plus ``files``, the
+    sha256 of the four committed SrV tables (CRLF-neutral), so a regenerated table
+    recomputes the stage instead of serving old targets from a warm cache. A missing
+    table raises ``FileNotFoundError`` naming the file."""
+    token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
+    srv_dir = _srv_dir(context)
+    files = {}
+    for name in _TABLE_NAMES:
+        path = os.path.join(srv_dir, name)
+        if not os.path.isfile(path):
+            raise FileNotFoundError(
+                "committed SrV table %s not found: %s (regenerate with "
+                "scripts/extract_srv_primary_distance_targets.py)" % (name, path))
+        files[name] = synpp_tokens.text_file_sha256(path)
+    token["files"] = files
+    return token
 
 
 def execute(context):
-    srv_dir = os.path.join(context.config("data_path"), *SRV_SUBDIR)
+    srv_dir = _srv_dir(context)
     commute = T.load_commute_targets(srv_dir)
     education = T.load_education_targets(srv_dir)
     quantiles = T.load_commute_quantiles(srv_dir)

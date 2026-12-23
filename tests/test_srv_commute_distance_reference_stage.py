@@ -92,3 +92,44 @@ def test_execute_fails_loudly_when_only_the_sensitivity_table_is_missing(tmp_pat
     (srv_dir / T.SENSITIVITY_TABLE).unlink()
     with pytest.raises(FileNotFoundError, match=T.SENSITIVITY_TABLE):
         stage.execute(FakeContext({"data_path": str(tmp_path)}))
+
+
+_TABLES = (T.COMMUTE_TABLE, T.EDUCATION_TABLE, T.QUANTILE_TABLE, T.SENSITIVITY_TABLE)
+
+
+def _token(tmp_path):
+    return stage.validate(FakeContext({"data_path": str(tmp_path)}))
+
+
+def _srv_dir_with_tables(tmp_path):
+    srv_dir = tmp_path / "braunschweig" / "srv"
+    srv_dir.mkdir(parents=True)
+    _write_tables(srv_dir)
+    return srv_dir
+
+
+@pytest.mark.parametrize("table", _TABLES)
+def test_token_changes_when_the_content_of_any_one_table_changes(tmp_path, table):
+    """A warm cache must not serve old targets after a table was regenerated (#357)."""
+    srv_dir = _srv_dir_with_tables(tmp_path)
+    before = _token(tmp_path)
+    with open(srv_dir / table, "a", newline="") as handle:
+        handle.write("changed\n")
+    assert _token(tmp_path) != before
+
+
+def test_token_ignores_crlf_against_lf_line_endings(tmp_path):
+    srv_dir = _srv_dir_with_tables(tmp_path)
+    before = _token(tmp_path)
+    for table in _TABLES:
+        raw = (srv_dir / table).read_bytes().replace(b"\r\n", b"\n")
+        (srv_dir / table).write_bytes(raw.replace(b"\n", b"\r\n"))
+    assert _token(tmp_path) == before
+
+
+@pytest.mark.parametrize("table", _TABLES)
+def test_token_fails_naming_a_missing_table(tmp_path, table):
+    srv_dir = _srv_dir_with_tables(tmp_path)
+    (srv_dir / table).unlink()
+    with pytest.raises(FileNotFoundError, match=table):
+        _token(tmp_path)
