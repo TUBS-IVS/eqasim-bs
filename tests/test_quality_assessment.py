@@ -103,10 +103,13 @@ def test_cause_hints_has_no_dead_economic_status_key():
     """economic_status is no longer a validation control (removed from the registry).
 
     Its dead CAUSE_HINTS entry must be removed so the dict stays consistent with
-    the registered controls; the two live entries must be present.
+    the registered controls; the live entries must be present.
     """
     assert "economic_status" not in QA.CAUSE_HINTS, (
         "Dead key 'economic_status' still present in CAUSE_HINTS; remove it."
     )
     assert "driving_license_type" in QA.CAUSE_HINTS
     assert "pt_ticket_type" in QA.CAUSE_HINTS
+    # the car and bicycle controls follow a mix of two surveys but are scored against MiD alone
+    assert "cars_per_hh" in QA.CAUSE_HINTS
+    assert "bicycles_per_hh" in QA.CAUSE_HINTS
