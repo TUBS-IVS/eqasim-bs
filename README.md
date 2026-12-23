@@ -117,6 +117,8 @@ commuters.
 
 The household cars are synthesized with their segment, brand, fuel and age based on registration data. Of 687,549 household
 cars, 28,942 are battery-electric. Their share is highest in Wolfsburg with 8.3 % and lowest in Salzgitter with 2.3 %.
+However, the shares in Wolfsburg and Braunschweig are likely overestimated, since the fuel types are fitted to all registered
+cars, including those of companies ([#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869)).
 
 ## Model structure
 
