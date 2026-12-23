@@ -76,6 +76,7 @@ from braunschweig.synthesis.vehicles.power import (
 )
 
 if TYPE_CHECKING:
+    from braunschweig.data.kba.catalogue_additions import CatalogueAdditions
     from braunschweig.synthesis.vehicles.variant_power import VariantTargets
 
 # Relative path of the KBA segment-model CSV inside the synpp ``data_path``.
@@ -581,15 +582,21 @@ class HsnTsnLookup:
     _variants: Optional[pd.DataFrame] = field(default=None, repr=False, compare=False)
     original_fuels: dict[VariantKey, str] = field(default_factory=dict, repr=False)
     fuel_conflicts: dict[VariantKey, tuple[str, ...]] = field(default_factory=dict)
+    additions: Optional[CatalogueAdditions] = field(default=None, repr=False, compare=False)
 
     @classmethod
-    def from_data_path(cls, data_path: str, *, fuel_codes=None, emissions=None) -> "HsnTsnLookup":
+    def from_data_path(cls, data_path: str, *, fuel_codes=None, emissions=None,
+                       additions: Optional[CatalogueAdditions] = None) -> "HsnTsnLookup":
         """Build the lookup from ``<data_path>/braunschweig/kba/hsn_tsn_lookup.csv``.
 
         Also loads ``kba_segment_model.csv`` (when present) to build
         segment-conditioned engine pools (Task 3: segment tier between brand
         and global). The segment tagging is opportunistic; a missing
         kba_segment_model.csv only suppresses the segment tier.
+
+        ``additions`` (:mod:`braunschweig.data.kba.catalogue_additions`) puts the types the
+        catalogue lacks into every pool and gives strict matching the further names of a model
+        series. ``None`` (default) leaves the catalogue as scraped.
         """
         path = os.path.join(data_path, HSN_TSN_RELATIVE_PATH)
         if not os.path.exists(path):
@@ -609,6 +616,8 @@ class HsnTsnLookup:
                 f"{sorted(df.columns)}) -- schema drift; re-run scrape_hsn_tsn.py."
             )
 
+        if additions is not None:
+            df = additions.with_types(df)
         if emissions is not None:
             df, original, conflicts = _official_catalogue(df, fuel_codes or {}, emissions)
         elif fuel_codes is not None:
@@ -652,6 +661,7 @@ class HsnTsnLookup:
             )
 
         lookup = cls.from_frame(df, family_to_segment=family_to_segment)
+        lookup.additions = additions
         if emissions is not None:
             lookup.original_fuels = original
             lookup.fuel_conflicts = conflicts
@@ -796,6 +806,12 @@ class HsnTsnLookup:
         for key, positions in rows.items():
             if key not in pools:
                 pools[key] = VariantPool.from_group(self._variants.iloc[positions], key[2])
+        if self.additions is not None:
+            # A series with further names has its own pools, under its KBA name instead of the family.
+            for series, positions in self.additions.rows_by_series(self._variants):
+                brand = canonical_brand(series.split(" ", 1)[0])
+                for fuel, group in self._variants.iloc[positions].groupby("fuel"):
+                    pools[brand, series, fuel] = VariantPool.from_group(group, fuel)
         return pools
 
     def _strict_pool(self, brand: Optional[str], model: str, drive: str,
@@ -808,7 +824,8 @@ class HsnTsnLookup:
 
         def candidates():
             if brand:
-                family = _technical_family(brand, model)
+                named = self.additions is not None and model in self.additions.names
+                family = model if named else _technical_family(brand, model)
                 # KBA groups Cupra under SEAT. Cross marques only for a matching family.
                 for marque in (("Seat", "Cupra") if brand == "Seat" else (brand,)):
                     if self.original_fuels and drive in ("hybrid", "phev", "gas"):

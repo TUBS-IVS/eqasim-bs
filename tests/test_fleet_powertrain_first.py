@@ -161,6 +161,7 @@ def test_a_car_only_gets_a_drive_type_registered_for_its_series(drawn):
     cars = drawn[True].merge(stock, on=["segment", "model", "powertrain"], how="left", validate="many_to_one")
     assert cars.brand.ne("").all()
     assert (cars.stock > 0).all()
+    assert cars.powertrain_feasibility.eq("model_constrained").all()
 
 
 def _tables():
@@ -209,28 +210,23 @@ def test_the_segment_moves_petrol_and_diesel_and_nothing_else():
     assert given[[INDEX["gas"], INDEX["bev"]]] == pytest.approx([0.05, 0.1])
     # A segment without any series keeps the shares of the place, and its cars get no series.
     assert series.condition("minis", asked) == pytest.approx(asked)
-    assert series.draw(np.random.default_rng(3), "minis", "petrol")[:2] == ("", "")
+    assert series.draw(np.random.default_rng(3), "minis", "petrol") == ("", "")
 
 
-def test_the_type_catalogue_cuts_drive_types_but_no_cars_of_a_series():
-    # No diesel Golf, an ID.3 that is on record with petrol only (another car of that name), nothing about NOBODY.
-    catalogue = _catalogue(GOLF=["Benzin", "Benzin/Autogas"], ID3=["Benzin"], PASSAT=["Benzin", "Diesel", "Elektro"])
-    series = ModelGivenPowertrain.from_tables(*_tables(), catalogue)
-    assert _shares(series, "kompaktklasse", "petrol") == pytest.approx({"VW GOLF": 100 / 104, "VW PASSAT": 4 / 104}, abs=0.01)
-    assert _shares(series, "kompaktklasse", "diesel") == {"VW PASSAT": 1.0}
+def test_the_type_catalogue_only_splits_the_petrol_column():
+    # It lacks the petrol Golf and the diesel Passat, which it has under other names, and every electric car. The KBA counts
+    # them, so they stay. The KBA counts no gas cars per series: the Passat is listed with gas alone, the Golf without it.
+    series = ModelGivenPowertrain.from_tables(*_tables(), _catalogue(GOLF=["Diesel"], ID3=["Diesel"], PASSAT=["Benzin/Erdgas"]))
+    assert _shares(series, "kompaktklasse", "diesel") == pytest.approx({"VW GOLF": 40 / 72, "VW PASSAT": 32 / 72}, abs=0.015)
     assert _shares(series, "kompaktklasse", "bev") == pytest.approx({"VW ID.3": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
+    assert _shares(series, "kompaktklasse", "petrol") == {"VW GOLF": 1.0}
+    assert _shares(series, "kompaktklasse", "gas") == {"VW PASSAT": 1.0}
+    # Nothing is known about this one, so nothing is ruled out.
+    assert _shares(series, "suv", "petrol") == _shares(series, "suv", "gas") == {"NOBODY ONE": 1.0}
+    # The usual case: a Golf with petrol or gas, a Passat with petrol only.
+    series = ModelGivenPowertrain.from_tables(*_tables(), _catalogue(GOLF=["Benzin", "Benzin/Autogas"], PASSAT=["Benzin"]))
+    assert _shares(series, "kompaktklasse", "petrol") == pytest.approx({"VW GOLF": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
     assert _shares(series, "kompaktklasse", "gas") == {"VW GOLF": 1.0}
-    assert _shares(series, "suv", "diesel") == {"NOBODY ONE": 1.0}
-
-
-def test_the_origin_column_tells_which_series_the_type_catalogue_knows(committed_fleet_sampler):
-    # A catalogue with combustion cars of one brand: it knows nothing about other brands and contradicts VW ID.3 and the like.
-    sampler = copy.copy(committed_fleet_sampler)
-    sampler.feasible_fuels = _catalogue(GOLF=["Benzin", "Diesel"])
-    cars = fs.sample_fleet(make_fleet_cars(100), DATA_PATH, random_seed=1, sampler=sampler, powertrain_first=True)[0]
-    known = cars.brand.eq("VW") & cars.powertrain.ne("bev")
-    assert known.any() and (cars.brand.eq("VW") & ~known).any()
-    assert cars.powertrain_feasibility.eq("model_constrained").equals(known)
 
 
 @pytest.mark.parametrize("defect, message", [

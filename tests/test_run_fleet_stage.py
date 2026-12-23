@@ -463,6 +463,17 @@ def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synt
     assert "joint_age_power_euro" not in json.loads((tmp_path / "household_report.json").read_text())
 
 
+def test_only_the_new_order_adds_to_the_type_catalogue(tmp_path, monkeypatch, _synthetic_b29_fleet):
+    added, build = [], hh.hsn_tsn.HsnTsnLookup.from_data_path
+    monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
+                        lambda *a, **k: added.append(k["additions"]) or build(*a, **k))
+    for first in (True, False):
+        ctx = _stub({**_synthetic_b29_fleet, "fleet_powertrain_first_enabled": first}, path=tmp_path)
+        hh.execute(ctx)
+        assert (hh.catalogue_additions.TABLE in hh.validate(ctx)["fleet_inputs"]) is first
+    assert added[0] is not None and added[1] is None
+
+
 @pytest.mark.parametrize("bypass", ["fleet_kba_emissions_enabled", "fleet_consistency_v2",
                                    "fleet_strict_engine_matching_enabled"])
 def test_stage_cross_age_switch_requires_active_b29(tmp_path, _synthetic_b29_fleet, bypass):
@@ -545,6 +556,7 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
         hh.power.PLUG_IN_SUPPLEMENT, hh.power.REGIONAL_POWER_FILE,
         *hh.residential_parking.PARKING_FILES, hh.residential_parking.REGIONAL_FILE,
         hh.residential_parking.DISTRICT_FILE, *ft.HOUSEHOLD_MARGIN_TABLES, *ft.MODEL_SERIES_TABLES,
+        hh.catalogue_additions.TABLE,
     }
     local = [derived / name for name in (
         hh.power.POWER_TARGETS_RELATIVE_PATH.name, hh.variant_power.MODEL_TABLE,

@@ -87,7 +87,7 @@ import pandas as pd
 from braunschweig import synpp_tokens
 from braunschweig.data.bbsr import regiostar as _regiostar
 from braunschweig.data.bbsr.regiostar import ars_to_ags8
-from braunschweig.data.kba import fleet_tables, hsn_tsn, vehicle_emissions
+from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
 from braunschweig.synthesis.vehicles import (
@@ -101,7 +101,7 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # reached through them, so those are hashed by name. ``_regiostar`` is the declared stage
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
 # covers its output, not this code (ADR-0194).
-_HELPER_MODULES = (hsn_tsn, fleet, _regiostar, age_assignment, holder, power, residential_parking,
+_HELPER_MODULES = (hsn_tsn, catalogue_additions, fleet, _regiostar, age_assignment, holder, power, residential_parking,
                    variant_power, model_age, adac, vehicle_emissions, emission_evidence, emission_assignment,
                    emission_variants, fleet_joint, hbefa_detail)
 _DEFERRED_HELPER_MODULE_NAMES = (
@@ -782,6 +782,8 @@ def validate(context):
         if context.config("fleet_hsn_tsn_attributes") and context.config("fleet_model_brands"):
             if context.config("fleet_strict_engine_matching_enabled"):
                 tables.append(power.PLUG_IN_POWER_FILE)
+                if context.config("fleet_powertrain_first_enabled") and context.config("fleet_consistency_v2"):
+                    tables.append(catalogue_additions.TABLE)
             if context.config("fleet_power_conditioning_enabled"):
                 local_inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
                 if (context.config("fleet_strict_engine_matching_enabled")
@@ -1038,6 +1040,11 @@ def execute(context):
             catalogue = None
             evidence = None
             root = Path(fleet_data_path) / fleet_tables.KBA_SUBDIR
+            # ADR-0291: the drive type no longer depends on the type catalogue, so the engine step needs the types and
+            # names the catalogue lacks. The order before keeps the catalogue as scraped (byte-identical).
+            additions = None
+            if strict and consistency_v2 and context.config("fleet_powertrain_first_enabled"):
+                additions = catalogue_additions.read(fleet_data_path)
             if context.config("fleet_power_conditioning_enabled"):
                 use_variants = strict and context.config("fleet_variant_age_power_enabled")
                 match_age = use_variants and context.config("fleet_model_age_matching_enabled")
@@ -1053,7 +1060,7 @@ def execute(context):
                     codes = (vehicle_emissions.read(root / vehicle_emissions.TABLE)
                              if consistency_v2 and context.config("fleet_kba_emissions_enabled") else None)
                     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
-                        fleet_data_path, fuel_codes=variants.fuel_codes, emissions=codes)
+                        fleet_data_path, fuel_codes=variants.fuel_codes, emissions=codes, additions=additions)
                     if context.config("fleet_adac_catalogue_enabled"):
                         catalogue = adac.read(root / adac.TABLE, lookup._variants, variants.periods)
                         variants = replace(variants, adac_years=catalogue.years)
@@ -1063,6 +1070,8 @@ def execute(context):
                     report["model_age"] = {}
                     df_spec = model_age.match_models(
                         df_spec, variants, lookup, random_seed, report=report["model_age"])
+            if lookup is None and additions is not None:
+                lookup = hsn_tsn.HsnTsnLookup.from_data_path(fleet_data_path, additions=additions)
             report["engines"] = {}
             df_spec = hsn_tsn.attach_hsn_tsn(
                 df_spec, data_path=fleet_data_path, random_seed=random_seed, report=report["engines"],

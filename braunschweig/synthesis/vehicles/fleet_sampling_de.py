@@ -3649,7 +3649,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # model BEFORE the powertrain and mask the powertrain pmf to the model's
     # feasible powertrain set. powertrain_feasibility_list carries per-row
     # provenance ("model_constrained" | "segment_fallback") for the Task 8 hook
-    # (with powertrain_first: whether the type catalogue knows the drawn series);
+    # (with powertrain_first: whether a series is registered with the drive type);
     # _feasibility_fallback counts cars whose mask zeroed the whole pmf (no
     # overlap) so the unmasked pmf was kept. Count KBA BEV-only rows separately.
     # _feasibility_tier_count splits catalogue hits into Tier 1 (family) vs Tier 2
@@ -4036,10 +4036,10 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             pmf = car_pmf[i] * kreis_factors[car_kreis[i]]
             powertrain = _draw_categorical(rng, list(POWERTRAINS), pmf)
             if series_model is not None:
-                car_brand[i], car_model[i], catalogue_entry = series_model.draw(rng, car_segment[i], powertrain)
-                if catalogue_entry in ("family", "brand"):
+                car_brand[i], car_model[i] = series_model.draw(rng, car_segment[i], powertrain)
+                if car_model[i]:
                     powertrain_feasibility_list[i] = "model_constrained"
-                if not car_model[i]:
+                else:
                     brand_model_fallback += 1
             # Draw (age, euro) JOINTLY from the per-fuel IPF joint so BOTH KBA
             # marginals (age|fuel, euro|fuel) are honoured on the Euro-age
