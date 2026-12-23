@@ -75,7 +75,6 @@ Compared is the share among the persons who commute on the simulated day: `commu
 ## Rejected alternatives
 
 - **W12 for both bands** (this record until its amendment): see "Why not W12 there".
-
 - **The register for all three questions.** It has the largest count and the finest geography, but no commuting frequency: every
   employee would travel every day.
 - **SrV for all three questions.** It is consistent with the targets inside the region, but it has no valid length above 100 km.
