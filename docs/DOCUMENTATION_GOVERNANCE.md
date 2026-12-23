@@ -90,6 +90,11 @@ The PR template carries this as a checklist; CI runs the metadata-only check.
   `mode_choice: false` everywhere, nothing currently qualifies.
 - Run classifications: smoke · wiring_proof · ab_test · calibration ·
   validation · production_candidate · production.
+- Plain language (optional, features, stages and data sets): `plain_title` and
+  `plain_text` come together; the limits are `PLAIN_TITLE_MAX_CHARS` and
+  `PLAIN_TEXT_MAX_CHARS` in `braunschweig/documentation/schema.py`.
+- Data-set chapter (optional): `area`, one of `DATASET_AREAS` in the same
+  file (the model areas plus `not_used`).
 
 ## Migration from `feature/readiness-register` (2026-08-13, ADR-0077)
 
