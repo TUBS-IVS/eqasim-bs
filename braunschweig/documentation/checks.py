@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime
 import fnmatch
+import json
 import logging
 import os
 import re
@@ -917,6 +918,31 @@ def check_no_retired_dependencies(context: CheckContext) -> List[Finding]:
     return findings
 
 
+README_FACTS = os.path.join("docs", "assets", "readme", "facts.json")
+
+
+def check_readme_pictures(context: CheckContext) -> List[Finding]:
+    """D8 -- the README pictures of the production graph show today's stages.
+
+    Only a WARN: a branch that changes the graph need not redraw them, because two such
+    branches would conflict in the drawn files (the reason behind ADR-0168).
+    """
+    if not context.exists(README_FACTS):
+        return [Finding(README_FACTS, "D8-readme-pictures", FAIL,
+                        "missing -- the README pictures have no record of their numbers")]
+    drawn = json.loads(context.read_repo_text(README_FACTS))["registry"]
+    graph = context.snapshots["production"]
+    if drawn["graph"] != dag_module.fingerprint(graph, context.stages):
+        return [Finding(README_FACTS, "D8-readme-pictures", WARN,
+                        f"the README pictures show {drawn['pipeline']['stages']} stages with "
+                        f"{drawn['pipeline']['links']} links, the production graph has "
+                        f"{len(graph['nodes'])} with {len(graph['edges'])}, or a link, a layer or "
+                        "a lineage type changed -- redraw them with 'python -m "
+                        "braunschweig.analysis.readme_showcase registry'")]
+    return [Finding(README_FACTS, "D8-readme-pictures", OK,
+                    "the README pictures show the current production graph")]
+
+
 def check_generated_freshness(context: CheckContext) -> List[Finding]:
     """D1 -- docs/generated/* match a fresh render of the current registries.
 
@@ -972,6 +998,7 @@ ALL_CHECKS = (
     check_verifier_entries,
     check_archive_banners,
     check_no_retired_dependencies,
+    check_readme_pictures,
     check_generated_freshness,
 )
 

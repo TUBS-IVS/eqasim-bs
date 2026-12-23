@@ -14,3 +14,9 @@ docs/generated/*.md text eol=lf merge=generated-view
 
 # Git hooks are run by sh and need LF on every platform.
 scripts/git-hooks/* text eol=lf
+
+# The README pictures are written by braunschweig/analysis/readme_showcase (ADR-0284). They are text, but
+# nobody reads their diff: git, GitHub and the automatic review then report a changed file instead of
+# megabytes of path data.
+docs/assets/readme/*.svg text eol=lf -diff linguist-generated
+docs/assets/readme/facts.json text eol=lf
