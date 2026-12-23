@@ -70,6 +70,22 @@ python -m braunschweig.analysis.readme_showcase registry
 
 Render the film only for a new reference run or a visible improvement: every version stays in the git history.
 
+## Files
+
+| File | What it does |
+|---|---|
+| `__main__.py`, `build.py` | The command line; writes the pictures and `facts.json`. |
+| `svgkit.py` | Text as outlines, colours, motion and the two layouts of every figure. |
+| `hero.py`, `network.py` | The banner; joins the links of the road network to long strokes for the moving dots. |
+| `day_figures.py` | Pulse of the day and departures. |
+| `map_figures.py` | Commuters and electric cars. |
+| `registry_figures.py` | Pipeline and origins. |
+| `strips.py`, `cards.py` | Number strip and terminal; overview cards. |
+| `extract/events.py`, `extract/region.py`, `extract/city.py`, `extract/durations.py` | Condense the run, one `.npz` file each. |
+| `film/scene.py`, `film/light.py` | Draw the geometry once per camera; add the light of every frame. |
+| `film/city.py`, `film/traffic.py` | Buildings with their people and windows; vehicles on their routes. |
+| `film/compose.py`, `film/encode.py` | Put a frame together with clock and counters; write the animation and the still. |
+
 ## Rules for the figures
 
 - **GitHub shows an SVG as a locked image.** Scripts, web fonts, linked files and embedded photos do not work there. Text is
