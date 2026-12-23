@@ -1,4 +1,4 @@
-# ADR-0274 · 2026-12-21 · GRAL pilot: traffic NOx concentration and home exposure by person group, post-run
+# ADR-0288 · 2026-12-21 · GRAL pilot: traffic NOx concentration and home exposure by person group, post-run
 
 - **Status:** proposed (draft, not in force). Waits for three owner decisions: the priority of #760, the
   model choice (with Lasse), and P1 below. Nothing of it is built. The status vocabulary of
@@ -7,8 +7,8 @@
 - **Who decided what:** written by Claude from the GRAL trial (2026-12-14 to 2026-12-21) and the emission
   chain (#688). Every item marked **OWNER** is open. Items marked **PROPOSED** are the author's
   recommendation; each says how to reverse it.
-- **Numbering:** ADR-0274 is the next free id; checked on 2026-12-21 across all remote and local branches
-  (the highest id taken is ADR-0273 on a branch).
+- **Numbering:** drafted as ADR-0274 on 2026-12-21, renumbered when that id was taken on `main`; ADR-0288
+  is the next free id, checked on 2026-12-23 across all remote and local branches (highest taken: ADR-0287).
 - **Issue:** #760. Builds on ADR-0209 (post-run emissions) and ADR-0221 (indicator catalogue, CI09).
 - **Numbers:** runtimes and sizes are MEASURED in the trial on a laptop with synthetic inputs and
   placeholder emissions, or ASSUMED extrapolations, as marked. No concentration from the trial is stated:
@@ -132,19 +132,23 @@ behind one interface: line sources in, concentration field out.
   approximation (largest tolerated difference of the annual-mean field, at the home receptors and in the
   grid) is fixed in the config before the run. Then the comparison decides the city-scale shape, since the
   approximation needs about 1/24 of the particles. Reverse: run only one of the two.
-- **P4. Meteorology.** One reference year of hourly DWD data for the Braunschweig station (wind speed,
-  direction, cloud cover), stability class by the Klug/Manier scheme as used in TA Luft dispersion
-  modelling (six classes), mapped onto GRAL's seven stability classes by a rule that cites its source or is
-  marked ASSUMPTION, and classified into GRAL's `meteopgt.all` (sectors x speed classes x stability
-  classes). DWD hours are UTC and MATSim hours local time: the stage converts them (with daylight saving
-  time), since stability follows the time of day and a shift would pair traffic peaks with the wrong
-  weather. Matching each hour of the year to its situation is our own code (GRAL reads
-  `mettimeseries.dat` only in transient mode); the report counts and bounds the hours that are missing,
-  calm, without cloud cover or matched to a situation other than their own class. The classification is
-  tested against a DWD AKTerm sample where one is available. Reference year proposed: 2024 (the HBEFA
-  reference year of the emission run). The station id, its cloud-cover coverage and the rule are recorded in
-  a new Data Registry record before use. If cloud cover is missing, a ready AKTerm from DWD is the
-  alternative (cost: OWNER). Reverse: other year or station in config.
+- **P4. Meteorology.** One reference year of hourly DWD data of station Braunschweig (id 00662, Climate Data
+  Center open data): wind speed and direction, global radiation, cloud cover. Stability class by the method
+  the GRAL authors recommend (Recommendation guide 21.09, section 3.1.2: a slightly modified solar
+  radiation / delta-T method after US-EPA-454/R-99-005, classes A to G = 1 to 7): by wind speed and global
+  radiation in the daytime (at least 20 W/m2). The station measures radiation, so the daytime rule applies as
+  written. It measures no low-level temperature gradient, which the night-time rule needs. ASSUMPTION: cloud
+  cover replaces it at night, at least 4/8 taken as the column "gradient below 0" and at most 3/8 as "above
+  0", the split of the Pasquill night-time categories. The share of night hours, and a run with the other
+  column for all nights, are reported as the sensitivity of this assumption. This replaces the drafted
+  Klug/Manier route, whose six classes would have needed a mapping onto GRAL's seven.
+  The hours are classified into GRAL's `meteopgt.all` (sectors x speed classes x stability classes). DWD
+  hours are UTC and MATSim hours local time: the stage converts them (with daylight saving time), since a
+  shift would pair traffic peaks with the wrong weather. Matching each hour of the year to its situation is
+  our own code (GRAL reads `mettimeseries.dat` only in transient mode); the report counts and bounds the
+  hours that are missing, calm, without radiation or cloud cover, or matched to a situation other than their
+  own class. Reference year proposed: 2024 (the HBEFA reference year of the emission run). Reverse: other
+  year or station in config, or a ready AKTerm of the DWD (Klug/Manier; cost: OWNER).
 - **P5. Flow-field iterations: the authors' recommended default of 500 (cited).** The authors state that
   the model was validated with it (GUI manual V26.01), while their VDI 3783-9 compliance cases ran to
   convergence, and the trial's 2 m fields stopped far from GRAL's criterion (residual 0.087 to 0.192 against
