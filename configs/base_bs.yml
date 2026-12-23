@@ -292,6 +292,23 @@ config:
   # as away for the whole reporting day; no observed rate exists. Sensitivity to
   # be run at 0.6 (ADR-0104).
   commute_day_absent_share_far: 1.0
+  # Far no-travel rule (issue #357): nobody whose assigned workplace lies beyond
+  # commute_day_far_threshold_km travels there on the reporting day. The share below is absent, the
+  # others get a home-office day without a work leg; persons with escort duty and the last adult of a
+  # child under 14 are never absent. Needs commute_day_state_enabled, commute_day_shift_home_targets_enabled
+  # and day_absence_joint_far_enabled. While it is on, commute_day_absent_share_far is unused.
+  # false = the donor's day decides, as above (byte-identical).
+  commute_day_far_no_travel_enabled: false
+  # Share (0..1) of those persons who are absent. Source: mid2023_workday_location_by_commute_distance.csv,
+  # row 100_200, at the workplace (0.316) plus elsewhere (0.081). ASSUMPTION: the row also holds beyond
+  # 200 km (MiD top-codes there), and who works there that day stays there overnight.
+  commute_day_far_no_travel_absent_share: 0.397
+  # Guard (share of those at home, 0..1): without a matching home-office day a person becomes absent and is
+  # counted; above this share the state stage raises. ASSUMPTION.
+  commute_day_far_no_travel_max_without_donor_share: 0.02
+  # Guard (share of the workers, 0..1): the rule does not cover workers without a measurable distance; above this
+  # share the state stage raises. ASSUMPTION.
+  commute_day_far_no_travel_max_unknown_distance_share: 0.01
   # Guard (share of the 'home' cohort, 0..1): a 'home' person for whom the donor
   # pool holds no day at any coarsening level is downgraded to at_workplace and
   # counted; above this share the state stage RAISES, because the drawn home

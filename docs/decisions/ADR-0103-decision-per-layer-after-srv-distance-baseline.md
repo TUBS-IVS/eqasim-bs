@@ -1,5 +1,6 @@
 # ADR-0103 · 2026-09-03 · Decision per calibration layer after the SrV distance baseline
 - **Status:** active
+- **Amended by [ADR-0288](ADR-0288-one-source-per-question-for-commuting-distances.md) (2026-12-23, issue #359):** which scopes judge the work layer, and what becomes of the "build" verdict of layer 1.
 - **Context:** The spec of 2026-09-03 (SrV distance-distribution calibration, approach A, issue
   #357) pre-registered the rule implemented in `braunschweig.calibration.decision`: a cell (home
   Kreis, or the ZGB aggregate) is a **gap** when its band-share EMD exceeds `0.08` AND exceeds
