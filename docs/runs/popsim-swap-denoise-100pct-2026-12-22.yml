@@ -214,7 +214,9 @@ notes: >-
   denoised file also changes household type and senior status per 100 m cell; neither is a target here. The
   CleanCensus branch announced further corrections of cell values after ad77101 (single ages from a finer
   municipal table, possibly the owner count), so whether the file of this run becomes the final one is open and
-  decided by the owner. The first start of the queue stopped before any solve because the PopulationSim
+  decided by the owner. OWNER DECISION of 2026-12-23: swap and denoised targets become the default together, once the
+  last CleanCensus state is delivered; until then no default changes. Cell file path, household_swap and
+  tenure_owner_limited_to_dwellings then change in one step, with a file built from that state. The first start of the queue stopped before any solve because the PopulationSim
   environments of the new checkouts were missing; they were installed and the queue was resumed.
 source: >-
   run_queue.sh on the run server, then evaluate_arms.py with the arms ref0 arm1 arm2 arm3 arm3e arm0 and the
