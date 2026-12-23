@@ -121,10 +121,10 @@ default would have stayed OFF; ADR-0068 (2026-07-17) records the HUMAN OVERRIDE 
 axis is neutral-within-noise (not a worsening), and the class-72 shift was
 diagnosed (`scripts/diagnose_anchor_p13.py`) as a small systematic shortening
 toward the LOCALLY OBSERVED 2019 QZM destination structure; the mid-band gap of
-the NATIONAL MiD RS7-72 class (model 0.109 vs target 0.191 at 30-50km)
+class 72 in the regional MiD P13 table (model 0.109 vs target 0.191 at 30-50km)
 pre-exists the anchor and is 10x the shift. The per-Kreis comparison of that day
-used a table that does not describe commuting and is withdrawn (note of
-2026-12-23 in ADR-0068); `p13_per_kreis_vs_mid.csv` of the CLI replaces it for
+used a table that does not describe commuting and is withdrawn (ADR-0068, note
+of 2026-12-23, which also corrects the class-72 argument); `p13_per_kreis_vs_mid.csv` of the CLI replaces it for
 later runs. KNOWN LIMITATION of the distance axes as
 absolute measures: the holdout OD is INTERNAL (ZGB-to-ZGB, before
 `_append_outbound_flows`) while the MiD references cover ALL commutes of

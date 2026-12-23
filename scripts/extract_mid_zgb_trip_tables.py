@@ -4,9 +4,9 @@ Extract regional trip tables from the MiD 2023 Grossraum Braunschweig PDF.
 Source: Ergebnistabellen_MiD2023_Version2_infas_7555_Grossraum_Braunschweig.pdf
         (infas 7555, non-public)
 
-None of these tables describes the way to work. P38 covers "regelmaessige berufliche Wege": trips made AS
+The two P38 tables do NOT describe the way to work. They cover "regelmaessige berufliche Wege": trips made AS
 PART OF the job (question P_RBW names postal workers, taxi drivers and craftspeople). The distance to the
-workplace is Tabelle A P13 (scripts/extract_mid_tables.py).
+workplace is Tabelle A P13 (scripts/extract_mid_tables.py). W12 does contain work trips (row Arbeit).
 
 Tables extracted (all Tabelle A, regional breakdown):
 

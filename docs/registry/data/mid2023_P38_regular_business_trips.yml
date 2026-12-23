@@ -10,8 +10,11 @@ acquisition:
   method: committed
   source: |
     Regenerate with scripts/extract_mid_zgb_trip_tables.py from the restricted infas 7555 result PDF (Tabelle A P38.2,
-    PDF page 205, and P38.4, pages 209 and 211). The script writes the same header text as the committed files. On
-    2026-12-23 a new extraction gave the committed values without a difference.
+    PDF page 205, and P38.4, pages 209 and 211). The script does not write the committed files. Its output is
+    eqasim-data/data/braunschweig/mikrozensus/mid2023zgb_P38_2_regular_business_trip_distance.csv and
+    mid2023zgb_P38_4_regular_business_trip_mode.csv in the same folder, both ignored by Git: compare them with the
+    committed files, or copy them over the committed names. Header text and values are the same; on 2026-12-23 a new
+    extraction gave the committed values without a difference.
   script: scripts/extract_mid_zgb_trip_tables.py
 storage:
   expected_path: eqasim-data/data/braunschweig/mid/mid2023_P38_*_regular_business_trip_*_by_kreis.csv

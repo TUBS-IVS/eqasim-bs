@@ -1,11 +1,17 @@
 # ADR-0068 — Inner VerBindungen calibration anchor: built, measured, default ON by HUMAN OVERRIDE of the pre-registered gate (#193) (2026-07-17)
 
-- **Note 2026-12-23, P38.2 figures withdrawn:** every P38.2 figure below ("6/9 regions", 03ZGB .2287 -> .2245, the three
-  cities, the five Landkreise) compares commuting with the daily distance of regular business trips. The table had been
-  committed under a wrong name ([ADR-0104](ADR-0104-register-vs-reporting-day-universe-of-out-commuters.md), "Resolution
-  2026-12-23"). The pre-registered gate never used these figures, so its verdict stands, and so do the P13-by-RS7 figures.
-  The human override loses this one argument; whether the default needs a new look is open to the maintainer. The figures
-  could not be recomputed against P13 per Kreis: the July output is no longer at the path named below.
+- **Note 2026-12-23, two arguments of the override withdrawn:**
+  1. *P38.2.* Every P38.2 figure below ("6/9 regions", 03ZGB .2287 -> .2245, the three cities, the five Landkreise) compares
+     commuting with the daily distance of regular business trips. The table had been committed under a wrong name
+     ([ADR-0104](ADR-0104-register-vs-reporting-day-universe-of-out-commuters.md), "Resolution 2026-12-23").
+  2. *"National class average".* The class-72 reference is not national. It is the Raumtyp block of the same regional table P13
+     (`mid2023_P13_commute_distance_by_rs7.csv`, 704 respondents in class 72). Class 72 therefore got worse against the
+     region's own survey (.1724 -> .1760), and the regression cannot be played down as a move from a national average toward
+     local structure.
+
+  What stands: the verdict of the pre-registered gate (`default_flip_supported = False`), which used neither argument, the P13 figures
+  (five of six classes improve) and the neutral AO axis. Whether these grounds carry the default ON is open to the maintainer. The
+  P38.2 figures could not be recomputed against P13 per Kreis: the July output is no longer at the path named below.
   `scripts/run_anchor_holdout.py` writes that comparison from the next run on (`p13_per_kreis_vs_mid.csv`).
 - **Context:** #193 built a flag-gated inner calibration level that transfers the VerBindungen 2019
   within-Kreis-pair ROW-CONDITIONAL destination shares into the calibrated work OD (comparison-zone
