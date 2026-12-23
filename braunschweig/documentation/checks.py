@@ -402,17 +402,19 @@ PART_HOMES = ("docs/registry/features", "docs/registry/stages", "docs/registry/d
               "docs/codebase/notes", "docs/features")
 
 
-def _names_module(text: str, module: str, readme_folder: str = "") -> bool:
-    """True when ``text`` names the module: by path, by import name, or by its path below a folder the text is about.
+def _names_path(text: str, module: str, files: Sequence[str], readme_folder: str = "") -> bool:
+    """True when ``text`` names the module by its path, or by its path below a folder the text is about.
 
-    A text is about every folder it names, and a README is about its own folder ``readme_folder``.
+    A README is about its own folder ``readme_folder``. Any other text is about the folders it names, and there the
+    shorter path counts only if no other file ends in it: ``matsim/output.py`` is not ``braunschweig/matsim/output.py``.
     """
     parts = module.split("/")
-    names = [rf"(?<![\w.]){re.escape(name)}" for name in (module, module[:-len(".py")].replace("/", "."))]
+    names = [rf"(?<![\w.])(?<!\w/){re.escape(module)}"]  # after "../", but not below another folder
     for depth in range(1, len(parts)):
-        folder = "/".join(parts[:depth])
-        if folder == readme_folder or f"{folder}/" in text:
-            names.append(rf"(?<![\w./]){re.escape('/'.join(parts[depth:]))}")
+        folder, rest = "/".join(parts[:depth]), "/".join(parts[depth:])
+        if folder == readme_folder or (f"{folder}/" in text
+                                       and sum(f"/{path}".endswith(f"/{rest}") for path in files) == 1):
+            names.append(rf"(?<![\w./]){re.escape(rest)}")
     return re.search(rf"(?:{'|'.join(names)})(?![\w/]|\.\w)", text) is not None
 
 
@@ -435,26 +437,37 @@ def check_new_parts(context: CheckContext) -> List[Finding]:
     if old_config is None:
         return [Finding("(new parts)", "R9-new-parts", SKIP, "no origin/main to compare with")]
     trees = [tree for tree in SOURCE_TREES if tree != "scripts"]  # a script is a tool, not a part of the model
-    added = context._git("diff", "--name-only", "--diff-filter=A", "-M", base, "--", *trees) or ""
+    added = context._git("diff", "--name-only", "--diff-filter=A", "-M", base, "--", *trees)
+    if added is None:
+        return [Finding("(new parts)", "R9-new-parts", SKIP, "git could not list the files that the branch adds")]
     modules = [path for path in added.splitlines() if path.endswith(".py") and not path.endswith("__init__.py")]
     settings = (yaml.safe_load(context.read_repo_text(BASE_CONFIG)) or {}).get("config") or {}
     old_settings = (yaml.safe_load(old_config) or {}).get("config") or {}
 
     texts = [("", context.read_repo_text(f"{home}/{name}")) for home in PART_HOMES
              for name in sorted(os.listdir(os.path.join(context.repo_root, home))) if name.endswith((".yml", ".md"))]
+    files = []
     for tree in trees:
         for directory, _, names in os.walk(os.path.join(context.repo_root, tree)):
+            folder = os.path.relpath(directory, context.repo_root).replace(os.sep, "/")
+            files += [f"{folder}/{name}" for name in names if name.endswith(".py")]
             if "README.md" in names:
-                folder = os.path.relpath(directory, context.repo_root).replace(os.sep, "/")
                 texts.append((folder, context.read_repo_text(f"{folder}/README.md")))
-    # The records shorten a list of settings to "a.b.first, .second and .third".
-    words = {word.strip(".") for _, text in texts for word in re.findall(r"[\w.]+", text)}
+    # The records shorten a list of settings to "a.b.first, .second and .third". A group "a.b.*" names no part.
+    words = {word.strip(".") for _, text in texts
+             for word in re.findall(r"[\w.]+", re.sub(r"[\w.]+\.\*", "", text))}
     unnamed = [key for key in map(str, settings) if not words & _names_of_setting(key)]
+    imports = words.difference(map(str, settings))  # a setting often starts with the name of its module
+
+    def is_named(module: str) -> bool:
+        name = module[:-len(".py")].replace("/", ".")
+        return any(word == name or word.startswith(f"{name}.") for word in imports) or any(
+            _names_path(text, module, files, folder) for folder, text in texts)
 
     findings = [Finding(module, "R9-new-parts", FAIL,
                         "new module that no record or note names: add it to the code_paths of its feature or the "
                         "code list of its stage (docs/registry/), or describe it in a note or the package README")
-                for module in modules if not any(_names_module(text, module, folder) for folder, text in texts)]
+                for module in modules if not is_named(module)]
     findings += [Finding(key, "R9-new-parts", FAIL,
                          f"new setting of {BASE_CONFIG} that no record or note names: add it to the record of "
                          "the feature or stage that uses it (docs/registry/)")

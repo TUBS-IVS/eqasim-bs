@@ -69,22 +69,26 @@
 - **Measured cause.** The 149 pull requests merged from 2026-11-11 to 2026-12-22 (`main` up to `24967c55a`, without
   the bot's views) added 170 modules and 227 settings of `configs/base_bs.yml`. At their own head commit, 10
   modules (6 pull requests) and 63 settings (14 pull requests) were named in no registry record, note or package
-  README; 19 pull requests had such a gap. On `main`, 92 of 488 settings are named nowhere. Of the 22 findings in
-  which the pull request review called a feature or stage record stale or incomplete, 18 were about records the
-  pull request had edited itself.
+  README; 19 pull requests had such a gap. On `main`, 92 of 488 settings and 124 of 693 modules are named nowhere.
+  Of the 22 findings in which the pull request review called a feature or stage record stale or incomplete, 18 were
+  about records the pull request had edited itself.
 - **Decision.** (1) Check `R9-new-parts` (`check_new_parts` in `braunschweig/documentation/checks.py`) compares the
   branch with `origin/main` and FAILs for each added module and each added setting that no record, note or package
-  README names. It runs with the other checks: before a push and on every pull request. Settings and modules that
-  are already on `main` only count in one WARN line. (2) The review compares each edited record as a whole with the
-  code change (`.github/claude-review-prompt.md`, item 5), because a program cannot judge whether a sentence is
+  README names. It runs with the other checks: before a push and on every pull request. A gap that is already on
+  `main` never fails: older settings are counted in one WARN line, older modules are not reported (matching all of
+  them takes two minutes). (2) The review compares each edited record as a whole with the code change on every
+  review tier (`.github/claude-review-prompt.md`, item 5), because a program cannot judge whether a sentence is
   still true.
 - **Rejected: an answer for every untouched record whose own code changed** (own code: a file that only this
-  feature lists in `code_paths`). It would have asked in 60 of 150 pull requests, for up to 15 records at once. A
+  feature lists in `code_paths`). It would have asked in 63 of the 149 pull requests, for up to 15 records at once. A
   random sample of 14 such records (seed 1, from 112 cases) held none that the change had made wrong or
   incomplete. The sample was judged by one agent and two of its verdicts were read again; it is small, so a rate
   of up to about 19 % (95 % upper bound for 0 of 14) stays possible.
-- **What counts as named.** A module: its path, its import name, or its path below a folder that the text names (a
-  README is about its own folder). A setting: its full name or a shorter ending of it (`a.b.c_d` as `b.c_d` or
-  `c_d`). A group such as `a.b.*` does not count, and neither does a decision record.
+- **What counts as named.** A module: its path, its import name or one of its symbols (`a.b.module.function`), or its
+  path below a folder that the text is about. A README is about its own folder. Any other text is about the folders it
+  names, and there the shorter path counts only if no other file ends in it, so `matsim/output.py` does not name the
+  override `braunschweig/matsim/output.py`. A setting: its full name or a shorter ending of it (`a.b.c_d` as `b.c_d`
+  or `c_d`). A group such as `a.b.*` does not count, and neither does a decision record.
 - **Limits.** The check sees that a part is named, not that its description is right or complete. An equally named
-  setting of another feature can hide a gap. Without `origin/main` the check reports SKIP.
+  setting of another feature can hide a gap. A renamed module is not checked. Without `origin/main`, or when git
+  cannot list the added files, the check reports SKIP.
