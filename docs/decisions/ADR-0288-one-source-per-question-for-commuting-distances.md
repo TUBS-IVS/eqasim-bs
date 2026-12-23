@@ -4,7 +4,8 @@
   no model result changes with it.
 - **Amends:** [ADR-0102](ADR-0102-srv-2023-as-regional-distance-reference-for-primary-activities.md): the SrV distance targets of
   the work layer stand for commuting inside the region. [ADR-0104](ADR-0104-register-vs-reporting-day-universe-of-out-commuters.md),
-  section "Decision 2026-09-06 on check 2": it confirms the regional MiD tables as the reference of the long band.
+  section "Decision 2026-09-06 on check 2": it narrows the reference of the long band to table W12; P13 is shown beside the register and
+  decides nothing.
 - **Numbering:** ADR-0288 was free on 2026-12-23 on all local and remote branches and in all open pull requests.
 
 ## Context
@@ -48,10 +49,18 @@ question builds the error of that source into the model.
 
 ## Consequences
 
-- The work layer is judged on trips that stay inside the region: scope `intra` and the variant `inter_zgb` of
-  `braunschweig.analysis.synthesis.commute_distance_by_kreis`. The scopes `all` and `inter` also contain commuters who leave the region; they stay in the
-  output as a description.
+- Commuting inside the region has two parts in `braunschweig.analysis.synthesis.commute_distance_by_kreis`: scope `intra` (work in the
+  home municipality) and the variant `inter_zgb` (work in another municipality of the region). Both are judged with the existing rule of
+  [ADR-0103](ADR-0103-decision-per-layer-after-srv-distance-baseline.md). For `inter_zgb` this is new: until now it was a diagnostic
+  that entered no decision. The rule and its threshold stay as they are. The stage writes its result to the sensitivity section, not to
+  the `work` decisions, so it has to be read there. This is not a pre-registration: the results of this variant for
+  [September](../runs/srv-primary-distance-baseline-2026-09-04.yml) and
+  [November](../runs/artifacts/popsim-full-rerun-20261120/srv/new/srv_distance_summary.md) were known, no gap in either.
+- The scopes `all` and `inter` also contain commuters who leave the region. The stage still computes their verdicts, but they no longer
+  trigger a calibration. This replaces the "build" verdict of ADR-0103 for layer 1 (#359), which rests on `inter`, until the next
+  measurement.
 - The measurement waits for the next population, built with the shared-out register flows
   ([ADR-0287](ADR-0287-pooled-commuter-flows-are-shared-out.md)). Both change the number of far commuters.
 - Limits of the MiD values: whole percents, reported or imputed distances, and no published confidence interval. The rule that calls a
-  difference a gap has to be fixed before the measurement.
+  difference a gap is added to this record as a section of its own before the first measurement; until then no measured difference of
+  the far commuters counts as a gap.
