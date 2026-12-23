@@ -34,10 +34,10 @@ evidence:
   - tests/test_student_incommuter_counts.py
   off_path_byte_identical:
     claimed: 'true'
-    test: tests/test_student_incommuters_balance.py::test_off_path_output_is_frame_equal_to_the_pre_change_output
+    test: tests/test_student_incommuters_balance.py::test_flows_output_is_frame_equal_to_the_output_before_the_home_and_departure_rules
     note: |
-      That test pins the older path (flows off). The identity with both switches off is shown by the paired replay on
-      the cached inputs of an archived run (run manifest, criterion off against main), not by a unit test.
+      That test compares both switches off with frames the code before the change wrote on a small fixture; the paired
+      replay shows the same on the cached inputs of an archived run (run manifest, criterion off against main).
   fallback_rate:
     instrumented: true
     log_marker: '[student_incommuters:flows]'
