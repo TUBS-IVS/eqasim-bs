@@ -414,7 +414,7 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | **Shift site shift shares** (own shift and night shares of three Salzgitter steel sites from documented shift-system counts, source offline; read by the shift-work floor at documented sites of issue #709) | committed with the checkout (record `shift_site_shift_shares`) | `braunschweig/svb/shift_site_shift_shares.csv` |
 | **SrV 2023 morning departures from the own workplace** (departure time of the night shift day's morning return) | committed with the checkout (record `srv2023_morning_departure_from_workplace`, ADR-0219) | `braunschweig/srv/srv2023_morning_departure_from_workplace.csv` |
 | **BA gemband-dlk** employees by sector | [statistik.arbeitsagentur.de](https://statistik.arbeitsagentur.de) — Gemeindeband | `braunschweig/gemband-dlk-0-202506-xlsx.xlsx` |
-| **BA Pendleratlas** Ein-/Auspendler (Kreis OD) | statistik.arbeitsagentur.de — Pendleratlas (krpend) | `braunschweig/statistik_pendler_2026042493412.csv` + `braunschweig/statistik_pendler_2026042493430.csv` |
+| **BA Pendleratlas** Ein-/Auspendler (Kreis OD) | statistik.arbeitsagentur.de — Pendleratlas (krpend), both exports for all German Kreise | `braunschweig/statistik_pendler_2026042493412.csv` + `braunschweig/statistik_pendler_2026042493430.csv` |
 | **Zensus 2022 5000H-2001** households by size | [ergebnisse.zensus2022.de](https://ergebnisse.zensus2022.de) flat file | `braunschweig/5000H-2001_de_flat.csv` |
 | **Zensus 2022 1000A-2081** households size×type (optional IPF margin) | ergebnisse.zensus2022.de | `braunschweig/1000A-2081_de_flat.zip` |
 | **Zensus 2022 1000A-3082** persons age×sex×size (optional) | ergebnisse.zensus2022.de | `braunschweig/1000A-3082_de_flat.zip` |

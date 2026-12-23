@@ -82,6 +82,7 @@ from braunschweig.calibration.srv_work_participation import load_srv_work_partic
 # Aliased (not "from ... import absent_person_ids") because commute_day_state_shares()'s new
 # keyword argument is itself named general_absent_person_ids and apply_general_absence() below
 # takes a same-named parameter absent_person_ids -- importing the bare name would shadow both.
+from braunschweig.data.census import pendler_pooled as _pendler_pooled
 from braunschweig.synthesis.day_absence import absence as _day_absence
 from braunschweig.synthesis.portal_trips import config_keys as _portal_config_keys
 
@@ -197,6 +198,7 @@ DISTANCE_CLASS_COLUMNS = ("code", "scope", "distance_class", "n_workers", "share
 EXT_DISTANCE_COLUMNS = (
     "home_ars5", "dest_ars5", "n_model", "model_km_median", "model_km_p10", "model_km_p90",
     "centroid_km", "class_model_median", "class_centroid", "same_class", "ba_flow",
+    "ba_flow_is_estimate",
 )
 PER_PERSON_COLUMNS = (
     "person_id", "assigned_distance_class", "distance_km", "destination_is_external",
@@ -1226,8 +1228,11 @@ def ext_destination_distances(realised_work_ext, kreis_centroids, ba_flows,
     the SAME ``detour_factor`` as the model distances, so ``class_centroid`` and
     ``class_model_median`` are computed on comparable quantities. A pair whose home or
     destination Kreis has no centroid keeps ``NaN``/``<NA>`` (counted, never approximated), and
-    a pair with no BA flow keeps a ``NaN`` ``ba_flow`` -- the BA export suppresses small cells,
-    so an absent flow is genuinely unknown, not zero.
+    a pair with no row in the flow table keeps a ``NaN`` ``ba_flow``. The register publishes no
+    flow below 10 persons: a smaller ``ba_flow`` is a share of a pooled register row and marked in
+    ``ba_flow_is_estimate`` (``<NA>`` without a flow). What a missing row means depends on
+    ``braunschweig.pendler_share_out_pooled_flows`` (ADR-0287): on, the pair was estimated at zero
+    persons; off, its flow is below the publication limit and unknown.
     """
     _require_columns(realised_work_ext, ("home_ars5", "dest_ars5", "distance_km"),
                      "the external-destination worker frame")
@@ -1284,13 +1289,17 @@ def ext_destination_distances(realised_work_ext, kreis_centroids, ba_flows,
                               "flow": "ba_flow"}),
         on=["home_ars5", "dest_ars5"], how="left", validate="m:1")
     grouped["ba_flow"] = pd.to_numeric(grouped["ba_flow"], errors="coerce")
+    grouped["ba_flow_is_estimate"] = (
+        grouped["ba_flow"] <= _pendler_pooled.MAX_UNNAMED_PERSONS
+    ).astype("boolean").mask(grouped["ba_flow"].isna())
     n_pairs_without_ba_flow = int(grouped["ba_flow"].isna().sum())
     LOGGER.info(
         "%s EXT destinations: %d workers over %d (home, destination) Kreis pairs; %d pair(s) "
-        "have no BA Pendler flow (the BA export suppresses small cells, so the flow is unknown, "
-        "not zero); %d pair(s) have no Kreis centroid",
+        "have no BA Pendler flow (estimated at zero if the pooled flows are shared out, otherwise "
+        "below the publication limit and unknown); %d flow(s) are estimates below that limit; "
+        "%d pair(s) have no Kreis centroid",
         _LOG_TAG, int(len(realised_work_ext)), len(grouped), n_pairs_without_ba_flow,
-        n_pairs_without_centroid)
+        int(grouped["ba_flow_is_estimate"].sum()), n_pairs_without_centroid)
 
     if stats is not None:
         stats.update(n_ext_workers=int(len(realised_work_ext)), n_pairs=int(len(grouped)),
@@ -1534,7 +1543,7 @@ json_safe = _json_safe
 #: :func:`write_outputs` (to keep geopandas and the VG250 access out of import time), so they
 #: are hashed by dotted NAME instead.
 _HELPER_MODULES = (_json_output, R, _srv_distance_targets, _srv_work_participation,
-                   _day_absence, _portal_config_keys)
+                   _day_absence, _portal_config_keys, _pendler_pooled)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.analysis.spatial",
     "braunschweig.data.bbsr.regiostar",  # spatial reads its RegioStaR sheet (ADR-0180)
