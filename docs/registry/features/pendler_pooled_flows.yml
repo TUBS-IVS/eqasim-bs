@@ -1,0 +1,62 @@
+feature: pendler_pooled_flows
+title: Pooled small commuter flows of the BA register
+area: work
+description: >-
+  Commuters whom the BA Pendleratlas pools as "Uebrige" (flows below 10 persons) are shared out among the unnamed Kreise by
+  IPF over both exports, and every external Kreis is a possible workplace. Rule, assumptions and rejected options are owned
+  by ADR-0287.
+stages:
+- braunschweig.data.census.pendler
+- braunschweig.data.external_workplaces
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: active
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - braunschweig.pendler_share_out_pooled_flows
+  - braunschweig.external_work_min_flow
+introduced:
+  issue: null
+  pr: null
+  adr: ADR-0287
+detail_doc: null
+code_paths:
+- braunschweig/data/census/pendler_pooled.py
+- braunschweig/data/census/pendler.py
+- braunschweig/data/external_workplaces.py
+- scripts/measure_pendler_pooled_flows.py
+evidence:
+  tests:
+  - tests/test_pendler_pooled_flows.py
+  - tests/test_data_loader_fallback_rates.py
+  - tests/test_external_workplaces.py
+  off_path_byte_identical:
+    claimed: 'true'
+    test: tests/test_pendler_pooled_flows.py::test_switch_off_keeps_only_the_named_flows
+    note: Comparison with the former reader on the real exports in the notes of run pendler-pooled-flows-2026-12-23.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[braunschweig.data.census.pendler]'
+    note: |
+      Per direction: persons stated, named, shared out, of these without IPF support (fallback), without room, not passed
+      on; the same in pendler_report.json. Limits that warn or stop the run: the constants
+      MAX_SHARE_WITHOUT_ROOM, WARN_/MAX_SHARE_WITHOUT_IPF_SUPPORT and WARN_SHARE_UNEXPLAINED of the reader.
+      Dropped districts of the second stage: external_workplaces_report.json.
+  reference:
+    kind: none
+    note: The BA totals come from the same exports as the flows (accounting check only).
+validation:
+  state: unvalidated
+  runs:
+  - pendler-pooled-flows-2026-12-23
+  metric: null
+  note: Offline measurement of the register frame; no population built with it yet.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Needs the next 100 % population.
+  source: ADR-0287
