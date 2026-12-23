@@ -372,6 +372,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.prepared_cells",
     "braunschweig.synthesis.locations.home_matcher",
     "braunschweig.synthesis.locations.home_residuals",
+    "braunschweig.synthesis.locations.university_assignment",
 )
 
 
