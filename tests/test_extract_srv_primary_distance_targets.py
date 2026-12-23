@@ -2,7 +2,8 @@
 
 The default run is the school-corrected extraction that wrote the four committed tables (owner decision of
 2026-12-23, ADR-0285); ``--plain-weight`` switches the correction off and reproduces the data rows of the
-earlier tables, which every measurement up to 20 November 2026 used as its targets. The raw SrV files are
+earlier tables, which every measurement taken before commit 9bcfaec40 used as its targets (ADR-0285 names
+them). The raw SrV files are
 local-only, so the three tests on the real data skip in CI and in a fresh worktree;
 ``EQASIM_BS_SHIFT_DAYS_DATA_DIR`` may name another ``eqasim-data/data/braunschweig`` folder that holds them
 (the variable the other data-gated SrV tests read). The tests on a synthetic raw directory run everywhere.
@@ -29,7 +30,7 @@ TABLES = ("srv2023_commute_distance_by_kreis.csv", "srv2023_education_distance_b
 COMMUTE, EDUCATION, QUANTILES, SENSITIVITY = TABLES
 COMMITTED_DATE = "2026-12-23"
 # SHA256 of the data rows (comment lines excluded, LF) of the four tables at commit 942c885e6: the plain-weight
-# targets of every measurement up to 20 November 2026 (ADR-0285). A plain run must still produce exactly these.
+# targets of every measurement taken before commit 9bcfaec40 (ADR-0285). A plain run must still produce exactly these.
 PLAIN_DATA_ROWS_SHA256 = {
     COMMUTE: "30c5a29811b4adf651bcbc85bea54c8c253e20b37b070b11b10d485f18b79194",
     EDUCATION: "460a321541557296545e105b99d65e1d6eb9a110d74768e9639995f02b37232c",
@@ -276,10 +277,18 @@ def test_missing_factor_file_stops_before_any_table_is_written(synthetic_raw, tm
 
 
 @pytest.mark.parametrize("options", [[], ["--plain-weight"]], ids=["default_weight", "plain_weight"])
-def test_bias_check_writes_no_table_and_is_not_stopped_by_the_weight_guard(options, synthetic_raw, tmp_path):
+def test_bias_check_writes_no_table_and_is_not_stopped_by_the_weight_guard(options, synthetic_raw, tmp_path,
+                                                                           monkeypatch):
     # The check compares distances only. It must return 0 under either weight, also without --out-dir (the
     # committed folder, where a plain run would otherwise be refused), and leave the output folder untouched.
+    # The default folder is redirected to an empty temporary one, so the call without --out-dir can never
+    # touch the committed tables, whatever the check does.
     out = tmp_path / "out"
-    assert _extractor().main(["--raw", str(synthetic_raw[0]), "--bias-check", *options]) == 0
-    assert _extractor().main(["--raw", str(synthetic_raw[0]), "--out-dir", str(out), "--bias-check", *options]) == 0
+    default_out = tmp_path / "default_out"
+    default_out.mkdir()
+    extractor = _extractor()
+    monkeypatch.setattr(extractor, "OUT_DEFAULT", default_out)
+    assert extractor.main(["--raw", str(synthetic_raw[0]), "--bias-check", *options]) == 0
+    assert list(default_out.iterdir()) == []
+    assert extractor.main(["--raw", str(synthetic_raw[0]), "--out-dir", str(out), "--bias-check", *options]) == 0
     assert not out.exists()

@@ -195,6 +195,10 @@ def main(argv=None) -> int:
         parser.error("--max-distance-km must be > 0 (got %r)" % args.max_distance_km)
     if not 0.0 <= args.max_unknown_type_share <= 1.0:
         parser.error("--max-unknown-type-share must be within [0, 1] (got %r)" % args.max_unknown_type_share)
+    if args.plain_weight and Path(args.out_dir).resolve() == OUT_DEFAULT.resolve():
+        # The committed table is the school-corrected one and keeps its name in this folder (ADR-0285).
+        parser.error("--plain-weight would overwrite the committed school-corrected table in %s; "
+                     "pass a separate --out-dir for the plain-weight table" % OUT_DEFAULT.relative_to(REPO).as_posix())
     generated_on = args.generated_on or dt.date.today().isoformat()
 
     raw = Path(args.raw)

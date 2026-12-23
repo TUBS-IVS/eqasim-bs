@@ -35,9 +35,11 @@ over-represents the higher school degrees and the other school-corrected SrV ref
 
 ## Consequences
 
-- Every measurement of the model up to and including 20 November 2026 was taken against the plain targets, among them the baseline
-  measurements behind ADR-0103 ([2026-09-03](../runs/srv-primary-distance-baseline-2026-09-03.yml),
-  [2026-09-04](../runs/srv-primary-distance-baseline-2026-09-04.yml)). They are not strictly comparable with measurements against the
+- Every measurement taken with the tables as they were before commit 9bcfaec40 of 2026-12-23 used the plain targets, among them the
+  baseline measurements behind ADR-0103 ([2026-09-03](../runs/srv-primary-distance-baseline-2026-09-03.yml),
+  [2026-09-04](../runs/srv-primary-distance-baseline-2026-09-04.yml)) and the two production
+  runs of 5 and 11 December 2026 ([prod100_cold_20261205](../runs/prod100_cold_20261205.yml),
+  [prod100_i748_joint_20261211b](../runs/prod100_i748_joint_20261211b.yml)). They are not strictly comparable with measurements against the
   new targets. This ADR does not re-read their verdicts.
 - No synthesis or simulation stage reads the tables, so no model result changes. The analysis stage
   `braunschweig.analysis.reference.srv.commute_distance` loads them for the comparison report

@@ -24,8 +24,8 @@ acquisition:
     and never committed. Weight: GEWICHT_W_ZENSUS times the respondent's school factor (ADR-0253), by default with the
     committed srv2023_school_weight_factors.csv (--school-weight-factors <csv> names another file). --plain-weight restores
     the plain weight of the earlier targets and writes only to a separate --out-dir (the script stops if that is the
-    committed folder). Decision: ADR-0285 of 2026-12-23. Every measurement of the model up to and including 20 November
-    2026 was taken against the plain targets (the tables at commit 942c885e6) and is not strictly comparable with later ones.
+    committed folder). Decision: ADR-0285 of 2026-12-23. Every measurement taken with the tables as they were before commit
+    9bcfaec40 (the plain targets, the tables at commit 942c885e6) is not strictly comparable with later ones; the ADR names them.
   script: scripts/extract_srv_primary_distance_targets.py
 storage:
   expected_path: eqasim-data/data/braunschweig/srv/srv2023_commute_distance_by_kreis.csv

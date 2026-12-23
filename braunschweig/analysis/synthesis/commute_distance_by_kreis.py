@@ -964,7 +964,8 @@ def _summary_markdown(cells_work, dec_work, cells_edu, dec_edu, provenance=None,
                       universe=None):
     lines = ["# SrV primary-distance baseline", ""] + _provenance_lines(provenance) + [
              "Model = realised euclidean home->activity distance x detour factor; reference = SrV 2023",
-             "(GIS routed, person-level, GEWICHT_W_ZENSUS, shrunk shares). Classification per the",
+             "(GIS routed, person-level, GEWICHT_W_ZENSUS times the respondent's school factor "
+             "(ADR-0253, ADR-0285), shrunk shares). Classification per the",
              "pre-registered rule (braunschweig.calibration.decision)."] \
         + _universe_lines(universe) + ["", "## Work (per scope)"]
     for scope, d in dec_work.items():

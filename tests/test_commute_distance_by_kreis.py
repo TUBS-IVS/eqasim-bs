@@ -349,6 +349,18 @@ def test_compare_education_decisions_one_per_level_and_no_gap_when_matching():
     assert grund_zgb["classification"] == "ok"
 
 
+def test_summary_markdown_names_the_school_corrected_reference_weight():
+    # The committed targets carry GEWICHT_W_ZENSUS times the school factor (ADR-0285); the report
+    # must not describe them as the plain expansion weight.
+    realised = S.realised_work_frame(_homes(), _work(), _persons(), _gemeinden())
+    cells, decision = S.compare_work(realised, _targets_commute(), 1.3, 0.08, 200)
+    edu = S.realised_education_frame(_homes(), _education(), _persons())
+    ecells, edecision = S.compare_education(edu, _education_targets(), 1.3, 0.08, 200)
+    summary = " ".join(S._summary_markdown(cells, decision, ecells, edecision).split())
+    assert "GEWICHT_W_ZENSUS times the respondent's school factor (ADR-0253, ADR-0285)" in summary
+    assert "GEWICHT_W_ZENSUS, shrunk shares" not in summary
+
+
 def test_summary_markdown_renders_undecidable_build_label():
     # Fix round 1 (whole-branch review of #358): decide_layer can now return
     # undecidable=True (no cell in the frame was decisive); the summary must render

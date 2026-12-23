@@ -162,6 +162,18 @@ def _header_date(path):
     return found.group(1)
 
 
+@pytest.mark.parametrize("explicit_out_dir", [False, True], ids=["default_out_dir", "committed_out_dir"])
+def test_plain_weight_run_refuses_the_committed_output_folder(explicit_out_dir, tmp_path, capsys):
+    # The plain table carries the name of the committed school-corrected one, so the guard must fire before
+    # anything is read or written (the raw folder here is empty, which would raise another error).
+    extract = _load("extract_srv_education_distance_by_municipality_type")
+    out_dir = ["--out-dir", str(extract.OUT_DEFAULT)] if explicit_out_dir else []
+    with pytest.raises(SystemExit) as stop:
+        extract.main(["--raw", str(tmp_path), "--plain-weight", *out_dir])
+    assert stop.value.code == 2
+    assert "would overwrite the committed school-corrected table" in capsys.readouterr().err
+
+
 @pytest.mark.skipif(not all((RAW_SRV / name).is_file() for name in RAW_FILES),
                     reason="the SrV raw microdata is local-only (set EQASIM_BS_SHIFT_DAYS_DATA_DIR)")
 def test_committed_table_is_reproduced(tmp_path):
