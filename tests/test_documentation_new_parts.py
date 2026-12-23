@@ -36,7 +36,7 @@ def branch(tmp_path):
     _git(tmp_path, "commit", "-q", "-m", "main")
     _git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
     config.write_text(f"config:\n  old_setting: 2\n  {SETTING}: 30\n", encoding="utf-8")
-    (tmp_path / MODULE).write_text("LIMIT = 30\n", encoding="utf-8")
+    (tmp_path / MODULE).write_text("LIMIT = 30\n\n\ndef compute_limit():\n    enabled = True\n", encoding="utf-8")
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-q", "-m", "branch")
     return tmp_path
@@ -59,7 +59,9 @@ def _new_parts(repo):
     ("docs/codebase/notes/travel.md", f"{MODULE}x, time_limit_s.maximum, braunschweig.matsim.model.*", {MODULE, SETTING}),
     ("docs/codebase/notes/travel.md", "braunschweig/ replaces matsim/model.py and adds time_limit_s.", {MODULE}),
     ("docs/codebase/notes/travel.md", "braunschweig/matsim/ uses the model.py of the homes and time_limit_s.", {MODULE}),
-    ("docs/codebase/notes/travel.md", f"The setting {SETTING} starts with the name of its module.", {MODULE}),
+    # A setting starts with the name of its module, also one that only the code or another config knows.
+    ("docs/codebase/notes/travel.md", f"The setting {SETTING}.", {MODULE}),
+    ("docs/codebase/notes/travel.md", "braunschweig.matsim.model.enabled switches .time_limit_s on.", {MODULE}),
     # A decision record describes no part.
     ("docs/decisions/travel.md", f"{MODULE} {SETTING}", {MODULE, SETTING}),
 ])

@@ -457,12 +457,15 @@ def check_new_parts(context: CheckContext) -> List[Finding]:
     words = {word.strip(".") for _, text in texts
              for word in re.findall(r"[\w.]+", re.sub(r"[\w.]+\.\*", "", text))}
     unnamed = [key for key in map(str, settings) if not words & _names_of_setting(key)]
-    imports = words.difference(map(str, settings))  # a setting often starts with the name of its module
 
     def is_named(module: str) -> bool:
         name = module[:-len(".py")].replace("/", ".")
-        return any(word == name or word.startswith(f"{name}.") for word in imports) or any(
-            _names_path(text, module, files, folder) for folder, text in texts)
+        if name in words or any(_names_path(text, module, files, folder) for folder, text in texts):
+            return True
+        # "module.symbol" counts for what the module defines: a setting often starts with the name of its module too
+        symbols = {re.escape(word[len(name) + 1:].split(".")[0]) for word in words if word.startswith(f"{name}.")}
+        defined = rf"^(?:(?:async\s+)?def|class)\s+(?:{'|'.join(symbols)})\b|^(?:{'|'.join(symbols)})\s*[:=]"
+        return bool(symbols) and re.search(defined, context.read_repo_text(module), re.MULTILINE) is not None
 
     findings = [Finding(module, "R9-new-parts", FAIL,
                         "new module that no record or note names: add it to the code_paths of its feature or the "
