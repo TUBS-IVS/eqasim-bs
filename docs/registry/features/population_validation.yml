@@ -19,12 +19,21 @@ introduced:
 detail_doc: docs/features/run-analysis.md
 code_paths:
 - braunschweig/analysis/population_validation/
+- braunschweig/population/check_attributes.py
 evidence:
   tests:
   - tests/test_run_population_validation.py
+  - tests/test_control_coverage.py
+  - tests/test_population_check_attributes.py
+  - tests/test_commute_day_consumers.py
   off_path_byte_identical:
     claimed: not_applicable
-    note: Always-invoked analysis package; there is no OFF path to test.
+    note: >-
+      The analysis package itself has no OFF path. Its check table has one, braunschweig.population_check_table.enabled:
+      false writes no table and leaves every other output byte-identical (test_check_table_on_adds_only_its_file and
+      test_output_day_writes_the_check_table_only_when_enabled in tests/test_commute_day_consumers.py). The key is left
+      out of production.flags on purpose: check K2 would then read a run that only turns the table off as a
+      disabled population validation.
   fallback_rate:
     instrumented: true
     log_marker: '[braunschweig.population] DESTATIS cells: primary'
