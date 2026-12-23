@@ -22,10 +22,11 @@ verification:
 requirements:
   synthesis: required
   matsim: not_needed
-  production: required
+  production: optional
 licensing:
   license: dl-de/by-2-0
   restricted: false
   redistribution: allowed
 limitations: null
-notes: Used for home-density weighting (braunschweig.home_density_weighting).
+notes: Used for home-density weighting (braunschweig.home_density_weighting). The reading stage is not part of the production
+  run (stage record braunschweig.data.zensus_grid.population), so production does not need the file (issue #686).

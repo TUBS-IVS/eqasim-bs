@@ -50,6 +50,8 @@ OTHER_MID_FILE_READS = {
     Path("braunschweig", "popsim", "mid", "donor.py"): frozenset({"P_FS_PKW", "PROXY_01"}),
     # The vehicle age calculation uses the survey year in MiD2023_Autos.csv.
     Path("scripts", "build_mid_age_by_area_holder.py"): frozenset({"ST_JAHR"}),
+    # The launch preflight names the driver evidence columns it requires of MiD2023_Personen.csv.
+    Path("scripts", "verify_braunschweig_inputs.py"): frozenset({"P_FS_PKW"}),
 }
 
 

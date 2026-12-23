@@ -746,6 +746,30 @@ def check_readme_data_coverage(context: CheckContext) -> List[Finding]:
     return findings
 
 
+def check_verifier_entries(context: CheckContext) -> List[Finding]:
+    """D7 -- every production-required dataset that is not committed names its preflight entry.
+
+    A record that production needs but the repository does not carry must be covered by
+    ``scripts/verify_braunschweig_inputs.py``; ``verification.verifier_entry`` is the link
+    (the entry name is resolved against the script by tests/test_documentation_registry.py).
+    """
+    findings = []
+    for dataset in context.datasets:
+        if dataset["requirements"]["production"] != "required":
+            continue
+        if dataset["storage"].get("committed"):
+            continue
+        if (dataset.get("verification") or {}).get("verifier_entry"):
+            continue
+        findings.append(Finding(dataset["dataset"], "D7-verifier-entry", FAIL,
+                                "production-required, not committed, but verification.verifier_entry "
+                                "is unset: the launch preflight does not cover it"))
+    if not findings:
+        findings.append(Finding("(datasets)", "D7-verifier-entry", OK,
+                                "every production-required, uncommitted dataset names its preflight entry"))
+    return findings
+
+
 def check_archive_banners(context: CheckContext) -> List[Finding]:
     findings = []
     archive = os.path.join(context.repo_root, "docs", "archive")
@@ -889,6 +913,7 @@ ALL_CHECKS = (
     check_manifest_dates,
     check_readme_references,
     check_readme_data_coverage,
+    check_verifier_entries,
     check_archive_banners,
     check_no_retired_dependencies,
     check_readme_pictures,
