@@ -1,0 +1,50 @@
+{
+  "inputs": {
+    "braunschweig.data.hts.mid_donor__d842eefd04726a343402e27e3afe41c0": {
+      "archived": "braunschweig.data.hts.mid_donor__e327b8b24f6a7ab861426d1db1151974",
+      "match": "stage name"
+    },
+    "braunschweig.data.inkar.household_income__92804bcec93411709a8fb763f0a58488": {
+      "archived": "braunschweig.data.inkar.household_income__92804bcec93411709a8fb763f0a58488",
+      "match": "exact id"
+    },
+    "braunschweig.data.schools.university_facilities__54fd071b1e25ac7f8a81a74bdc3dd4ec": {
+      "archived": "braunschweig.data.schools.university_facilities__516b007ab79f75dbc15a063a1c70986f",
+      "match": "stage name"
+    },
+    "braunschweig.matsim.scenario.supply_gtfs__0db1766f866d71defbdb061bb999517c": {
+      "archived": "braunschweig.matsim.scenario.supply_gtfs__95dd6322478383df6b92adfae14af15e",
+      "match": "stage name"
+    },
+    "braunschweig.popsim.enriched_adapter__b4df8b9c0ec2f9393b762845c7b39e15": {
+      "archived": "braunschweig.popsim.enriched_adapter__8a10701bf27336d17877aaa7cbc06396",
+      "match": "stage name"
+    },
+    "braunschweig.synthesis.cordon_gates__08400c7cfff04f884ab101fae55738a0": {
+      "archived": "braunschweig.synthesis.cordon_gates__9114af618392e216985243fa7996ade8",
+      "match": "stage name"
+    },
+    "data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421": {
+      "archived": "data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421",
+      "match": "exact id"
+    },
+    "matsim.runtime.eqasim__9f45931e90cbce5f5a56da1d07ec8ef7": {
+      "archived": "matsim.runtime.eqasim__1c974c0f10b34f4f9c03abe2720b742f",
+      "match": "stage name"
+    },
+    "matsim.runtime.java__fdd1ab37bfeb440a4a8d782823f4ccf2": {
+      "archived": "matsim.runtime.java__f381c66d72cbe4408578d8eee1a7c9d1",
+      "match": "stage name"
+    },
+    "matsim.scenario.supply.processed__e3c8f5eafc8fdef78a927f8459b81adb": {
+      "archived": "matsim.scenario.supply.processed__cefbd9f8ed9d0ce3faaf20b70af0eb5c",
+      "match": "stage name"
+    }
+  },
+  "set": [
+    "java_memory=40G",
+    "braunschweig.student_incommuters.home_by_site_distance_enabled=true",
+    "braunschweig.student_incommuters.direct_home_education_time_enabled=true"
+  ],
+  "stage": "braunschweig.synthesis.student_incommuters__68347608b0fa81c12d0a91aa75d3dbcd"
+}
