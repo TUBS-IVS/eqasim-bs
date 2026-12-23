@@ -41,12 +41,12 @@ list above is the OFF path. ON, the counts and origins come from the outside row
 (``student_incommuter_counts.balance_incommuter_counts``; ``f_eff`` from :func:`effective_day_factor_of_run`, with
 the away shares the run's day absence applies). Every agent carries its site (``destination_id``) and an education
 building of that site drawn by capacity. An agent whose origin Kreis reaches into the ring draws its home by population
-and distance to the site (:func:`_homes_by_site_distance`, ADR-0287; switch :data:`KEY_HOME_BY_SITE_DISTANCE`, off: the
+and distance to the site (:func:`_homes_by_site_distance`, ADR-0289; switch :data:`KEY_HOME_BY_SITE_DISTANCE`, off: the
 home rule of the list above), the others keep the nearest gate; both branches are counted per origin Kreis. The donor
 window and the mode band use the length of that home, and for an agent without one the commute length T implies
 (``student_incommuter_counts.commute_length_km``); the mode comes from the students' own table
 (``student_mode_reference``). A driver with a home in the ring leaves home by the free-flow network time of its direct
-way to the campus, as the worker in-commuters do (:func:`_direct_times`, ADR-0287; switch :data:`KEY_DIRECT_TIME`);
+way to the campus, as the worker in-commuters do (:func:`_direct_times`, ADR-0289; switch :data:`KEY_DIRECT_TIME`);
 everybody else, and every driver with the switch off, by the straight line at ``cordon_gate_speed_kmh``. No day-absence
 draw: the count already carries ``f_eff``. The residents' placement (``synthesis.population.spatial.primary.locations``)
 is declared and read on the OFF path only. The counts of the home draw and of the direct times go to
@@ -136,12 +136,12 @@ DEFAULT_MODE_BAND_MIN_PERSONS = 30   # ASSUMPTION: not from a table; the MiD tab
 KEY_COMMUTE_FALLBACK_WARN_SHARE = "braunschweig.student_incommuters.commute_length_fallback_warn_share"
 DEFAULT_COMMUTE_FALLBACK_WARN_SHARE = 0.05   # ASSUMPTION: T names only Kreise with a commune in reach, so ~0 expected
 #: Home Gemeinde by population x T's weight curve of the distance to the site, and the commute length of that home
-#: (ADR-0287). False: the home by population alone and a separately drawn length.
+#: (ADR-0289). False: the home by population alone and a separately drawn length.
 KEY_HOME_BY_SITE_DISTANCE = "braunschweig.student_incommuters.home_by_site_distance_enabled"
 DEFAULT_HOME_BY_SITE_DISTANCE = True
 #: The home draw has its own generator, ``default_rng([random_seed, HOME_CHOICE_SEED_OFFSET])``.
 HOME_CHOICE_SEED_OFFSET = 200261
-#: Drivers with a home in the ring depart by the free-flow network time of their direct way home -> campus (ADR-0287),
+#: Drivers with a home in the ring depart by the free-flow network time of their direct way home -> campus (ADR-0289),
 #: with the parameters of the worker in-commuters (``incommuters.configure_gate_time``). Acts only with
 #: ``network_free_flow`` and ``cordon_incommuter_real_origin``, like the workers' switch. False: the flat speed.
 KEY_DIRECT_TIME = "braunschweig.student_incommuters.direct_home_education_time_enabled"
@@ -237,7 +237,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.mid_day_placement",
     "braunschweig.synthesis.incommuters",
     "braunschweig.synthesis.external_worker_days",
-    # The home draw by the distance to the site (ADR-0287); incommuters draws the worker homes with it (ADR-0261).
+    # The home draw by the distance to the site (ADR-0289); incommuters draws the worker homes with it (ADR-0261).
     "braunschweig.data.cordon.incommuter_home_choice",
     # Reached through incommuters._high_income (ADR-0191).
     "braunschweig.popsim.income",
@@ -272,7 +272,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
     "braunschweig.data.census.population",
     "braunschweig.data.cordon.external_points",
-    # Run through incommuters._gate_time_lookup for the direct way of the drivers (ADR-0287): the gate entry links of
+    # Run through incommuters._gate_time_lookup for the direct way of the drivers (ADR-0289): the gate entry links of
     # the lookup and the network times.
     "braunschweig.data.cordon.gate_facility_links",
     "braunschweig.data.cordon.network_times",
@@ -813,7 +813,7 @@ def _site_points(path) -> dict:
 
 def _homes_by_site_distance(orig_ars5, site_x, site_y, gemeinden, zgb_polygon, source_buffer_m, od_weights,
                             random_seed):
-    """Home point per agent by population x T's weight curve of the distance to its site (ADR-0287).
+    """Home point per agent by population x T's weight curve of the distance to its site (ADR-0289).
 
     Returns ``(home_x, home_y, site_km, is_in_ring, report)``: the first four as
     ``incommuter_home_choice.draw_homes_by_distance`` gives them (NaN and False for an agent whose Kreis has no
@@ -864,7 +864,7 @@ def _flows_commute_lengths(origins, site_x, site_y, gemeinden, weights, rng, det
 
 
 def _direct_times(context, gates, home_x, home_y, dest_x, dest_y, is_in_ring):
-    """The free-flow network times of the direct way home -> campus of the students with a home in the ring (ADR-0287).
+    """The free-flow network times of the direct way home -> campus of the students with a home in the ring (ADR-0289).
 
     Returns ``None`` when the rule does not act (switch off, or no network times or no real homes in this run: one INFO
     line), else ``(reason, travel, source)``: per student the ``reason`` of ``GateTimeLookup.evaluate_direct`` (None
@@ -1265,7 +1265,7 @@ def _inject(context):
     depart_home, arrive_mid, depart_mid, arrive_home = plans.impute_incommuter_times(
         depart_home, arrive_mid, depart_mid, arrive_home, middle_purpose="education",
         repair_chronology=context.config("cordon_incommuter_time_chronology"))
-    # The drivers with a home in the ring depart by their direct way (ADR-0287), after the imputation as in the worker
+    # The drivers with a home in the ring depart by their direct way (ADR-0289), after the imputation as in the worker
     # stage: network times in its duration pool would change the departures of the others. Looked up for the transit
     # users too, because the timetable check may switch them to the car.
     direct = (_direct_times(context, gate_frames["gates"], home_x, home_y, dest_x, dest_y, is_in_ring)

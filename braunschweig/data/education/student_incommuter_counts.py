@@ -35,7 +35,7 @@ _log = logging.getLogger(__name__)
 COMMUTE_COMMUNE_CURVE = "commune_curve"
 #: ``commute_length_km`` branch (counted fallback): the ``distance_km`` of the cell of T.
 COMMUTE_OD_CELL = "od_cell"
-#: The length of a home the in-commuter stage drew by its distance to the site (ADR-0287); no branch of
+#: The length of a home the in-commuter stage drew by its distance to the site (ADR-0289); no branch of
 #: ``commute_length_km``.
 COMMUTE_HOME_COMMUNE = "home_commune"
 _BALANCE_COLUMNS = ["orig_ars5", "destination_id", "n"]

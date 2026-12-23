@@ -225,7 +225,7 @@ def _flows_ctx(monkeypatch, tmp_path, outside_heads=(("03402", 70.0, 1000.0),), 
     student mode tables, a toy T with the outside origins ``outside_heads`` (Kreis, distance in km, heads; by default
     only the mocked commune 70 km away, Kreis 03402), and the facilities of the ON path (two buildings of the TU). The
     residents' placement is removed: reading it fails. The stage directory (``context.path()``) is ``tmp_path/stage``.
-    Every other key has the default ``configure`` declares, so the home and departure rules are on (ADR-0287), the
+    Every other key has the default ``configure`` declares, so the home and departure rules are on (ADR-0289), the
     latter on the toy network."""
     for relative in (si.DEFAULT_LEVEL_TABLE_PATH,
                      os.path.join("braunschweig", "srv", flows_inputs.PARAMETERS_TABLE),
