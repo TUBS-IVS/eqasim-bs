@@ -19,12 +19,21 @@ introduced:
 detail_doc: docs/features/run-analysis.md
 code_paths:
 - braunschweig/analysis/population_validation/
+- braunschweig/population/check_attributes.py
 evidence:
   tests:
   - tests/test_run_population_validation.py
+  - tests/test_control_coverage.py
+  - tests/test_population_check_attributes.py
+  - tests/test_commute_day_consumers.py
   off_path_byte_identical:
     claimed: not_applicable
-    note: Always-invoked analysis package; there is no OFF path to test.
+    note: >-
+      The analysis package itself has no OFF path. Its check table has one, braunschweig.population_check_table.enabled:
+      false writes no table and leaves every other output byte-identical (test_check_table_on_adds_only_its_file and
+      test_output_day_writes_the_check_table_only_when_enabled in tests/test_commute_day_consumers.py). The key is left
+      out of production.flags on purpose: check K2 would then read a run that only turns the table off as a
+      disabled population validation.
   fallback_rate:
     instrumented: true
     log_marker: '[braunschweig.population] DESTATIS cells: primary'
@@ -36,9 +45,12 @@ evidence:
       The Zensus 1000A-2081 (household-size) and DESTATIS 12411-0018 (age-sex) tables this package validates against are NOT committed to this repository -- they are loaded from local-only archives (braunschweig/data/census/households_type.py, braunschweig/data/census/population.py). A committed eqasim-data/data/braunschweig/popsim/zensus2022_employment_by_age_ref.csv exists but is a different (employment) table, not confirmed to be what this package's controls consume. No realised fit against these targets may be reported as validated until a matching committed reference exists.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - population-check-table-i771-2026-12-22
   metric: null
-  note: No KPI scalar from this package is currently attributed to a recorded run.
+  note: >-
+    The recorded run shows which controls can be measured from the output files (issue #771). It is a wiring proof
+    with fit checks, not a validation, so the state stays unvalidated and no KPI scalar is attributed to it.
 assessment:
   status: pending
   by: null
@@ -47,6 +59,18 @@ assessment:
     ADR-0031 documents the decision to build this package; no owner verdict exists, and the underlying Zensus/DESTATIS reference tables are not committed (see reference.note).
   source: ADR-0031
 notes: |
+  CONTROL COVERAGE AND THE CHECK TABLE (issue #771, ADR-0283). Every validation reports which controls
+  it could measure: report.json key control_coverage, control_coverage.csv and a line under the header of
+  summary.md. The attributes persons.csv lacks (CHECK_ATTRIBUTE_COLUMNS in
+  braunschweig.population.check_attributes) come from <prefix>population_check_attributes.parquet beside the run output, written by the
+  production writer braunschweig.synthesis.commute_day.output_day (key braunschweig.population_check_table.enabled,
+  default true); household size and tenure come from households.csv. A run without the table names those
+  controls as not measured. The analysis suite lists them: popsim_validation.controls under failed,
+  population_validation.controls under skipped. A control measured although persons have an empty value in a
+  column it reads is named too (empty_values); that count exists for the controls that declare their columns (all
+  PopulationSim controls), those of the general validation are reported as not checked. Shown on existing 100 % populations, figures in
+  docs/runs/population-check-table-i771-2026-12-22.yml. Whether the suite measures every control unattended in a complete 100 % run is unproven
+  until the next such run.
   SUPPORTED ROUTE FOR A POPULATION-ONLY CACHE (issue #327). The CLI needs the home
   geometry: run_population_validation loads <prefix>homes.gpkg and derives every
   geography-keyed check from those points (spatial.assign_geographies). A synpp cache or
