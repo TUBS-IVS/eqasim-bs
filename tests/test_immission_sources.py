@@ -241,6 +241,24 @@ def test_the_stage_conserves_the_corrected_value_inside_the_domain(tmp_path):
     assert report["emissions"]["fallback_emission_share"] == 0.0
 
 
+@pytest.mark.parametrize("late_grams, stops", [(1.0, False), (60.0, True)])
+def test_links_that_emit_only_after_24_hours_are_counted_and_bounded(tmp_path, late_grams, stops):
+    context = _stage_context(tmp_path, "linkId,NOx\n1,8000.0\n")
+    links_path = f"{context.results[sources.INPUTS_STAGE]['archive']}/output_links.csv.gz"
+    with gzip.open(links_path, "at", encoding="utf-8") as handle:
+        handle.write("2;1;2;400.0;1.0;car;0;0;tertiary;LINESTRING (100 300, 500 300)\n")
+    _events_file(tmp_path / "cache" / sources.VEHICLE_EVENTS_STAGE / "events.xml.gz",
+                 [_warm(25200.0, "1", 800.0), _warm(90000.0, "2", late_grams)])
+    if stops:  # 600 g against 8000 g of link 1, both three quarters inside
+        with pytest.raises(ValueError, match="only from 24:00 on hold 7.50%"):
+            sources.execute(context)
+        return
+    sources.execute(context)
+    report = json.loads((tmp_path / "cache" / sources.__name__ / sources.REPORT_FILE_NAME).read_text())
+    assert report["links_only_after_24h"]["links"] == 1
+    assert report["links_only_after_24h"]["share_of_domain_emission"] == pytest.approx(10.0 / 8000.0, rel=1e-4)
+
+
 def test_the_stage_refuses_a_domain_link_the_cordon_correction_lowered(tmp_path):
     with pytest.raises(ValueError, match="cordon-corrected"):
         sources.execute(_stage_context(tmp_path, "linkId,NOx\n1,7999.0\n"))

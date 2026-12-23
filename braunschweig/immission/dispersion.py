@@ -270,6 +270,7 @@ def execute(context):
     unconverged = context.config(KEY_UNCONVERGED)
     if isinstance(unconverged, bool) or not isinstance(unconverged, (int, float)) or not 0 <= unconverged <= 1:
         raise ValueError(f"{KEY_UNCONVERGED}={unconverged!r} must be a share in [0, 1]")
+    target = _positive(context, KEY_RECEPTOR_ERROR)
     options = _run.Options(
         command=command, store=os.path.abspath(str(store)), work_directory=os.path.abspath(context.path()),
         situations_per_chunk=_positive(context, KEY_CHUNK, whole=True),
@@ -314,12 +315,18 @@ def execute(context):
                 100 * catalogue.hour_shares[above_stop].sum())
     errors = receptor_result["relative_error"]
     annual_errors = _annual_mean_errors(receptor_result)
-    target = _positive(context, KEY_RECEPTOR_ERROR)
     too_uncertain = sorted(name for name, error in annual_errors.items()
                            if error is not None and error["independent"] > target)
     if too_uncertain:
         logger.warning("%s statistical error of the annual mean above %.0f%% at %s: raise %s", _LOG_TAG, 100 * target,
                        too_uncertain, SETTINGS_KEYS["particles_per_second"])
+    # Groups without an estimate count as error 0 above, so a receptor that holds some is not shown to be within
+    # the target.
+    unknown_error = sorted(name for name, error in annual_errors.items()
+                           if error is not None and error["without_error_share"] > 1e-9 and name not in too_uncertain)
+    if unknown_error:
+        logger.warning("%s GRAL gave no statistical error for a part of the concentration at %s: whether the annual "
+                       "mean is within %.0f%% is unknown", _LOG_TAG, unknown_error, 100 * target)
     report = {
         "gral_sha256": digest, "domain": domain.as_dict(), "settings": settings.__dict__,
         "situations": total, "source_groups": groups, "source_groups_without_emission": silent,
@@ -348,6 +355,7 @@ def execute(context):
             {"maximum_share_of_one_group": float(errors.max()), "values_without": int(errors.isna().sum())}),
         "receptor_statistical_error_of_the_annual_mean": annual_errors,
         "receptors_above_the_target_error": too_uncertain,
+        "receptors_with_an_unknown_error": unknown_error,
         "receptor_target_error_share": target,
         "flow_field_records": residuals.astype(object).where(residuals.notna(), None).to_dict("records"),
         "receptor_statistical_error_problems": result["receptor_error_problems"],

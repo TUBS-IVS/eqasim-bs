@@ -23,8 +23,8 @@ The store directory (outside the synpp cache) holds what survives an interrupted
 * ``geometry/<geometry fingerprint>/GRAL_geometries.txt``: GRAL reads it from the project folder before a
   stored field.
 * ``runs/<run fingerprint>/chunk_<a>_<b>.npz``: the weighted concentration sum of the situations a..b. The
-  fingerprint covers the input files, the weights and the source of this module and ``gral_project``, so a code
-  fix computes the dispersion again but keeps the expensive flow fields.
+  fingerprint covers the input files, the weights and the code of this module and ``gral_project`` (without
+  comments), so a code fix computes the dispersion again but keeps the expensive flow fields.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ import pandas as pd
 
 from braunschweig.immission import gral_project as project
 from braunschweig.immission.domain import Domain
-from braunschweig.synpp_tokens import file_sha256
+from braunschweig.synpp_tokens import file_sha256, semantic_module_digest
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +107,10 @@ def fingerprint(*parts) -> str:
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+#: Code of the two modules that write and read GRAL's files. Taken at import, not when a run starts:
+#: ``inspect.getsource`` reads the file on disk, which may have been edited since this process loaded it.
+_CODE_DIGESTS = [semantic_module_digest(inspect.getsource(module)) for module in (project, sys.modules[__name__])]
+
 #: Files that change no result: the number of threads (up to the order of summation).
 _FILES_WITHOUT_EFFECT = ("Max_Proc.txt",)
 
@@ -143,7 +147,7 @@ def run_fingerprint(catalogue: Catalogue) -> str:
     """Everything that changes a concentration or its weighting; names the checkpoint folder."""
     return fingerprint(
         catalogue.gral_sha256, _file_hashes(catalogue), geometry_fingerprint(catalogue),
-        [_text_hash(inspect.getsource(module)) for module in (project, sys.modules[__name__])],
+        _CODE_DIGESTS,
         hashlib.sha256(np.ascontiguousarray(catalogue.weights, dtype=np.float64).tobytes()).hexdigest())
 
 
@@ -334,11 +338,16 @@ def _flow_pass_catalogue(catalogue: Catalogue, situations: list) -> Catalogue:
         "source_group": [1], "x1": [x - _FLOW_PASS_SOURCE_METERS / 2], "y1": [y],
         "x2": [x + _FLOW_PASS_SOURCE_METERS / 2], "y2": [y], "width_meters": [1.0],
         "emission_kg_per_hour_km": [1.0]}), catalogue.domain, 0.5)
-    # Settings of the dispersion alone are fixed here, so changing them does not cost new flow fields.
+    # Settings of the dispersion alone are fixed here, so changing them does not cost new flow fields. That holds
+    # for the concentration cell too, which GRAL's flow solver does not read; the flow cell always divides the
+    # domain, but below GRAL's minimum it cannot stand in for the concentration cell.
+    domain = catalogue.domain
+    if domain.flow_cell >= project.MINIMUM_CONCENTRATION_CELL_METERS:
+        domain = replace(domain, concentration_cell=domain.flow_cell)
     settings = replace(catalogue.settings, particles_per_second=1, dispersion_time_seconds=3600,
                        slice_height_meters=3.0, slice_thickness_meters=2.0, source_height_meters=0.5,
                        reproducible=catalogue.settings.flow_reproducible)
-    return replace(catalogue, settings=settings, sources=sources,
+    return replace(catalogue, domain=domain, settings=settings, sources=sources,
                    meteo_lines=[catalogue.meteo_lines[s - 1] for s in situations], receptors=[])
 
 
@@ -412,19 +421,23 @@ def require_convergence(catalogue: Catalogue, records: list, maximum_hour_share:
     return share
 
 
-def run_chunk(catalogue: Catalogue, options: Options, situations: list, run_directory: str) -> dict:
-    """The dispersion of ``situations`` (consecutive numbers) on their stored flow fields; weighted sums."""
+def run_chunk(catalogue: Catalogue, options: Options, records: list, run_directory: str) -> dict:
+    """The dispersion of the situations of ``records`` (consecutive numbers) on their stored flow fields.
+
+    Returns weighted sums. A field must have the sha256 of its record, which goes into the report: another run on
+    the same store may have replaced it since.
+    """
+    situations = [record["situation"] for record in records]
+
     def use_stored_fields(directory, fields):
         if not catalogue.buildings:
             return
         shutil.copyfile(_geometry_path(catalogue, options), os.path.join(directory, project.GEOMETRY_FILE_NAME))
-        for situation in situations:
+        for situation, record in zip(situations, records):
             stored = _field_directory(options, field_fingerprint(catalogue, situation))
             target = os.path.join(fields, f"{situation:05d}.gff")
             shutil.copyfile(os.path.join(stored, "field.gff"), target)
-            with open(os.path.join(stored, "field.json"), encoding="utf-8") as handle:
-                recorded = json.load(handle)["sha256"]
-            if file_sha256(target) != recorded:
+            if file_sha256(target) != record["sha256"]:
                 raise RuntimeError(f"{_LOG_TAG} the stored flow field of situation {situation} is not the one that "
                                    f"was computed (sha256): delete {stored} to compute it again")
 
@@ -539,8 +552,9 @@ def run_catalogue(catalogue: Catalogue, options: Options) -> dict:
             resumed += 1
         else:
             started = time.monotonic()
-            result = run_chunk(catalogue, options, chunk, run_directory)
-            result["records"] = [records[s - 1] for s in chunk]
+            chunk_records = [records[s - 1] for s in chunk]
+            result = run_chunk(catalogue, options, chunk_records, run_directory)
+            result["records"] = chunk_records
             _save_chunk(path, result)
             computed += 1
             logger.info("%s situations %d..%d of %d computed in %.0f s", _LOG_TAG, chunk[0], chunk[-1],

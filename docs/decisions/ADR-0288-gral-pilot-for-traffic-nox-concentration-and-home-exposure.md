@@ -165,7 +165,8 @@ behind one interface: line sources in, concentration field out.
   station roughness 0.05 m, domain roughness 0.5 m (ASSUMPTIONS inside the ranges of the guide's table 1), which
   gives 17.9 m instead of 10 m. Neglected: stability in the transfer. **Limit (READ, `MicroscaleFlat.cs`; corrected after the final review):**
   GRAL uses the roughness for turbulence and friction velocity, but builds the inflow wind as a power law through
-  the given height, with an exponent that depends on stability only. The inflow therefore meets the logarithmic city
+  the given height, with an exponent from the Obukhov length, that is from the stability class and, except in
+  class D, the roughness (READ, `Input_pgt.cs`). The inflow therefore meets the logarithmic city
   profile exactly at 17.9 m and not elsewhere. In the neutral class D (exponent 0.20) it is 5 % too slow at the
   blending height of 60 m; with the unchanged 10 m it would be 7 % too fast there. No height fits all stability
   classes, because GRAL takes one per catalogue, so both variants are run as a sensitivity. Reverse:
@@ -280,14 +281,16 @@ emissions is stated.
   sensible particle number, not the wanted precision. More than 20 % automatic raise stops the run before the flow
   pass.
 - **What a code change costs.** A stored flow field is keyed by the content of the files GRAL computes it from, a
-  dispersion checkpoint also by the source of the two modules that write and read those files. A code fix therefore
-  repeats the dispersion and keeps the flow fields.
+  dispersion checkpoint also by the code (without comments) of the two modules that write and read those files, as
+  loaded by the run. A code fix therefore repeats the dispersion and keeps the flow fields. So does another
+  concentration grid, which the flow solver does not read (READ).
 - **Grid limits.** The domain border must be whole metres and a concentration cell at least 2 m, because GRAL
   truncates and rounds coordinates to metres (READ). The stage refuses anything else.
 - **Statistical error at the receptors.** GRAL gives one value per process and group. Chunks are combined as a
   mean weighted with their concentration (ASSUMPTION: as if their errors did not cancel). The report states the
   error of the annual mean twice: with independent groups, and as an upper bound. Above 10 % (ASSUMPTION,
   `immission_target_receptor_error_share`) the stage warns and does not stop, because the fields stay usable.
+  Receptors for which GRAL gave no estimate for a part of the concentration are listed separately as unknown.
 - **Sources.** Links that emit only after 24:00 have no value in the corrected file, hence no k: they are left
   out and counted. The stage also reads the uncorrected per-link file of `braunschweig.emissions.events`, to
   check that the cordon correction changes no link of the domain. The share of the emission on links that the two

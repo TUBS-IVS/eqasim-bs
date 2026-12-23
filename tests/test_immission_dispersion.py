@@ -16,6 +16,7 @@ wind direction convention or a ``.gff`` that is not found again.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -100,6 +101,9 @@ FAKE_GRAL = textwrap.dedent(r'''
                 out.write("\n")
         with open("Receptor_Timeseries_Transient.txt", "w", encoding="utf-16") as out:
             out.write("header\n" * 5 + "\nEst. statistical error [%%] SimulationSpan:(%d_%d)\t" % (first, last))
+            if mode == "no_error_at_1" and first == 1:
+                out.write("unreadable")
+                sys.exit(0)
             out.write("".join("%d,0%%\t" % (first + g) for r in receptors for g in groups) + "\n")
     if mode == "problem_report":
         problems.append("GRAL Error: something fatal")
@@ -291,6 +295,61 @@ def test_too_few_particles_stop_the_run_before_the_flow_pass(fake):
     assert fake.calls() == []
 
 
+def test_a_checkpoint_is_held_against_the_particle_bound_of_the_run_that_reads_it(fake, monkeypatch):
+    monkeypatch.setenv("FAKE_GRAL_MODE", "raised_particles")
+    dispersion.execute(fake.build(**{dispersion.KEY_PARTICLE_RAISE: 0.6}))
+    fake.calls()
+    with pytest.raises(RuntimeError, match="raises the particles by 50"):
+        dispersion.execute(fake.build())
+    assert fake.calls() == []
+
+
+def test_the_target_error_flags_receptors_above_it_and_those_without_an_estimate(fake, monkeypatch):
+    context = fake.build(**{dispersion.KEY_RECEPTOR_ERROR: 0.001})
+    dispersion.execute(context)
+    report = _report(context)
+    assert report["receptors_above_the_target_error"] == ["free"] and not report["receptors_with_an_unknown_error"]
+
+    dispersion.execute(fake.build())  # default 10 %, errors of 2 to 5 %
+    report = _report(context)
+    assert not report["receptors_above_the_target_error"] and not report["receptors_with_an_unknown_error"]
+
+    shutil.rmtree(os.path.join(context.values[dispersion.KEY_STORE], "runs"))
+    monkeypatch.setenv("FAKE_GRAL_MODE", "no_error_at_1")
+    dispersion.execute(fake.build())
+    report = _report(context)
+    assert not report["receptors_above_the_target_error"]
+    assert report["receptors_with_an_unknown_error"] == ["free"]
+
+
+def test_a_wrong_target_error_stops_before_gral_runs(fake):
+    with pytest.raises(ValueError, match=dispersion.KEY_RECEPTOR_ERROR):
+        dispersion.execute(fake.build(**{dispersion.KEY_RECEPTOR_ERROR: 0}))
+    assert fake.calls() == []
+
+
+def test_a_field_replaced_by_another_run_is_refused(fake, monkeypatch):
+    """Field and ``field.json`` fit each other, but not the record of the run that reads them."""
+    computed = run.flow_fields
+
+    def replaced_after(catalogue, options, situations):
+        records = computed(catalogue, options, situations)
+        for base, _, names in os.walk(os.path.join(options.store, "fields")):
+            if "field.gff" in names:
+                field, note = os.path.join(base, "field.gff"), os.path.join(base, "field.json")
+                with open(field, "a") as handle:
+                    handle.write("x")
+                with open(note) as handle:
+                    content = json.load(handle)
+                with open(note, "w") as handle:
+                    json.dump({**content, "sha256": file_sha256(field)}, handle)
+        return records
+
+    monkeypatch.setattr(run, "flow_fields", replaced_after)
+    with pytest.raises(RuntimeError, match="sha256"):
+        dispersion.execute(fake.build())
+
+
 def test_a_changed_stored_field_is_refused(fake):
     context = fake.build()
     dispersion.execute(context)
@@ -327,11 +386,40 @@ def _catalogue(**changes):
     ({"settings": {"flow_reproducible": True}}, True, True),
     ({"meteo_lines": ["27,3,4", "9,2.1,6"]}, False, True), ({"rate": 2.0}, False, True),
     ({"weights": np.full((2, 2), 2.0)}, False, True), ({"settings": {"particles_per_second": 200}}, False, True),
-    ({"settings": {"slice_height_meters": 4.0}}, False, True), ({"settings": {"threads": 3}}, False, False)])
+    ({"settings": {"slice_height_meters": 4.0}}, False, True), ({"settings": {"threads": 3}}, False, False),
+    ({"domain": domain_module.Domain(WEST, SOUTH, WEST + 40, SOUTH + 40, concentration_cell=5.0,
+                                     evaluation_buffer=0.0)}, False, True)])
 def test_store_keys_follow_what_the_field_and_the_run_depend_on(changes, new_field, new_run):
     base, changed = _catalogue(), _catalogue(**changes)
     assert (run.field_fingerprint(base, 1) != run.field_fingerprint(changed, 1)) == new_field
     assert (run.run_fingerprint(base) != run.run_fingerprint(changed)) == new_run
+
+
+def test_the_run_key_names_the_loaded_code_without_its_comments(tmp_path):
+    """A module edited after its import must not store old results under the key of the new code."""
+    with open(run.__file__, encoding="utf-8") as handle:
+        source = handle.read()
+
+    def load(name, text):
+        path = tmp_path / f"{name}.py"
+        path.write_text(text, encoding="utf-8")
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            del sys.modules[name]
+        return module, path
+
+    changed_source = source.replace("GRAL_STOP_RESIDUAL = 0.012", "GRAL_STOP_RESIDUAL = 0.013")
+    assert changed_source != source
+    key = run.run_fingerprint(_catalogue())
+    original, path = load("gral_run_original", source)
+    path.write_text(changed_source, encoding="utf-8")
+    assert original.run_fingerprint(_catalogue()) == key
+    assert load("gral_run_commented", source + "\n# a comment\n")[0].run_fingerprint(_catalogue()) == key
+    assert load("gral_run_changed", changed_source)[0].run_fingerprint(_catalogue()) != key
 
 
 @pytest.mark.parametrize("maximum", [100, 550])
