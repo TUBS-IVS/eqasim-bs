@@ -14,8 +14,8 @@ description: 'Draws every worker''s reporting-day state -- at_workplace / home /
   commute_day_max_not_replaceable_share, cds_detour_factor, commute_day_shift_home_targets_enabled,
   commute_day_home_habits_enabled, commute_day_prefer_day_profile, commute_day_deprioritise_single_no
   (both #419 test state F, off in configs/base_bs.yml; feature record commute_day_day_preferences) and the two
-  warning shares described below. commute_day_far_no_travel_enabled and commute_day_far_no_travel_absent_share
-  (off, issue #357) are described in configs/base_bs.yml.
+  warning shares described below. With commute_day_far_no_travel_enabled (off, ADR-0292)
+  nobody beyond the far threshold travels: feature record commute_day_far_no_travel.
   With commute_day_state_enabled false every worker
   is at_workplace with reason "disabled".'
 lineage:
@@ -39,10 +39,12 @@ inputs:
 - mid2023_home_office_day_donors
 features:
 - commute_day_state
+- commute_day_far_no_travel
 decisions:
 - ADR-0104
 - ADR-0128
 - ADR-0255
+- ADR-0292
 notes: 'Config keys and defaults: commute_day_state_enabled (true), commute_day_far_threshold_km
   (200.0 km -- ASSUMPTION, the MiD P_ARB_ENTF top-code, so the survey resolves nothing beyond it
   and no evidence for a different threshold exists), commute_day_absent_share_far (1.0 --
