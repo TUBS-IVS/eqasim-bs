@@ -98,6 +98,7 @@ validation:
   state: unvalidated
   runs:
   - results-page-prod100-cold-20261205-2026-12-18
+  - results-page-residents-prod100-cold-20261205-2026-12-23
   - climate-stopandgo-prod100-cold-20261205-2026-12-18
   - mid-validation-rerun-prod100-cold-20261205-2026-12-18
   metric: null
