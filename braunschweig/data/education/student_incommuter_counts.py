@@ -151,6 +151,27 @@ def balance_incommuter_counts(outside_seed, f_eff, sampling_rate, rng):
     return result
 
 
+def curve_weight(km, weights) -> np.ndarray:
+    """The weight curve of T (``student_geometry.curve_basis @ (short, middle, long)``) for distances of any shape.
+
+    ``curve_basis`` stacks its three columns, so a matrix handed to it unflattened gives a wrong result without an
+    error: the distances are flattened first and the result is reshaped to the shape of ``km``.
+
+    Args:
+        km: straight-line distances in km, any shape, finite and >= 0.
+        weights: ``{short, middle, long, max_commute_km}`` (``student_flows_inputs.od_weights``).
+
+    Returns:
+        The curve value per distance, in the shape of ``km``.
+    """
+    from braunschweig.data.education.student_geometry import curve_basis
+
+    km = np.asarray(km, dtype=float)
+    flat = curve_basis(km.ravel(), float(weights["max_commute_km"])) @ np.array(
+        [float(weights["short"]), float(weights["middle"]), float(weights["long"])])
+    return flat.reshape(km.shape)
+
+
 def commute_length_km(orig_ars5, destination_point, gemeinden, weights, rng, *, od_distance_km, detour_factor=None):
     """The routed commute length (km) an in-commuter's cell of T implies, and the branch that gave it.
 
@@ -184,7 +205,6 @@ def commute_length_km(orig_ars5, destination_point, gemeinden, weights, rng, *, 
         ``(routed_km, branch)`` with ``branch`` :data:`COMMUTE_COMMUNE_CURVE` or :data:`COMMUTE_OD_CELL`.
     """
     from braunschweig.constants import ROUTED_DETOUR_FACTOR
-    from braunschweig.data.education.student_geometry import curve_basis
 
     factor = ROUTED_DETOUR_FACTOR if detour_factor is None else float(detour_factor)
     if gemeinden is not None and len(gemeinden):
@@ -194,9 +214,7 @@ def commute_length_km(orig_ars5, destination_point, gemeinden, weights, rng, *, 
             x = centroids.x.to_numpy(dtype=float)
             y = centroids.y.to_numpy(dtype=float)
             d_km = np.hypot(x - float(destination_point[0]), y - float(destination_point[1])) / 1000.0
-            curve = curve_basis(d_km, float(weights["max_commute_km"])) @ np.array(
-                [float(weights["short"]), float(weights["middle"]), float(weights["long"])])
-            weight = own["ewz"].to_numpy(dtype=float) * curve
+            weight = own["ewz"].to_numpy(dtype=float) * curve_weight(d_km, weights)
             weight = np.where(np.isfinite(weight) & (weight > 0), weight, 0.0)
             if weight.sum() > 0:
                 pick = int(rng.choice(len(weight), p=weight / weight.sum()))
