@@ -31,6 +31,17 @@ GROUPS = {  # judged groups; the two sexes of a band are summed first
     "age": lambda n: "AGE_" in n, "employed": lambda n: n.startswith("EMPLOYED_")}
 
 
+FILLED = {}  # (arm, what) -> [missing target values read as 0, values read]; written to stage_reports.json
+
+
+def zero_filled(frame, arm, what):
+    """Missing targets read as 0, counted: a filled target can only raise the error of its arm where persons live."""
+    seen = FILLED.setdefault(arm, {}).setdefault(what, [0, 0])
+    seen[0] += int(frame.isna().to_numpy().sum())
+    seen[1] += int(frame.size)
+    return frame.fillna(0)
+
+
 def one(paths):
     paths = list(paths)
     assert len(paths) == 1, paths
@@ -100,7 +111,7 @@ def perfect_population_rows(arm, persons, cells, targets, place, draws=20, seed=
     edges = np.unique(lows)
     band_mean = {low: age[(age >= low) & (age < (edges[edges > low].min() if (edges > low).any() else 200))].mean()
                  for low in edges}
-    wanted = targets.reindex(cells.index)[names].fillna(0).to_numpy()
+    wanted = zero_filled(targets.reindex(cells.index)[names], arm, "age targets of the perfect population").to_numpy()
     total = wanted.sum(axis=1)
     target_mean = np.divide(wanted @ np.array([band_mean[low] for low in lows]), total,
                             out=np.full(len(total), np.nan), where=total > 0)
@@ -145,7 +156,7 @@ def solver_tables(arm, output):
             table = pd.read_csv(batch / f"data/control_totals_{block}.csv", dtype={block: str}).set_index(block)
             missing = [f for f in fields if f not in table.columns]
             assert not missing, (block, missing[:3])
-            table = table.reindex(zones)[fields].fillna(0)
+            table = zero_filled(table.reindex(zones)[fields], arm, f"solver targets {block}")
             table.index = pd.MultiIndex.from_product([[number], table.index.str.zfill(5)])
             targets.append(table)
         target = pd.concat(targets)
@@ -230,11 +241,11 @@ for arm in ARMS:
     assert not absent, absent
     names = [c for c in counts.columns if c in exact[arm].columns]
     for against in dict.fromkeys([arm, ARMS[0]]):
-        target = exact[against].reindex(index)[names].fillna(0)
+        target = zero_filled(exact[against].reindex(index)[names], arm, f"exact targets of {against}")
         groups += group_errors(dict(arm=arm, targets_of=against, targets="exact"), counts[names], target, place)
     groups += group_errors(dict(arm=arm, targets_of=arm, targets="rounded"), counts[names], rounded[names], place)
     stage = one((ROOT / arm / "cache").glob("braunschweig.popsim.stage__*.cache/census_filtered_report.json"))
-    reports[arm] = {k: v for k, v in json.loads(stage.read_text()).items() if k in ("household_swap", "income_balance")}
+    reports[arm] = {k: v for k, v in json.loads(stage.read_text()).items() if k in ("household_swap", "tenure_owner_limited_to_dwellings")}
 
 yard = pd.concat(yard)
 yard.to_csv(OUT / "yardstick.csv", index=False)
@@ -261,7 +272,7 @@ for off, on in zip(ARMS[:4:2], ARMS[1:4:2]):
                      same_targets=tables[off]["KREIS"][1].equals(tables[on]["KREIS"][1]),
                      zones_that_differ=int((gap.max(axis=1) > 0).sum()), abs_difference=gap.sum()))
 pd.DataFrame(sums).to_csv(OUT / "swap_sums.csv", index=False)
-(OUT / "stage_reports.json").write_text(json.dumps(dict(arms=notes, **reports), indent=1, default=str))
+(OUT / "stage_reports.json").write_text(json.dumps(dict(arms=notes, missing_targets_read_as_zero=FILLED, **reports), indent=1, default=str))
 print(json.dumps(notes, indent=1))
 print(yard[~yard.area.str.startswith("batch_") | yard.area.isin([f"batch_{b:03d}" for b in LADDER])].to_string(index=False))
 print(pd.DataFrame(groups).query("area in ('ladder', 'all') and targets == 'exact'").to_string(index=False))

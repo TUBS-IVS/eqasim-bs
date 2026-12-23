@@ -4,8 +4,12 @@ repository:
   commit: 55ad7eeb2
   branch: main
   notes: >-
-    PRE-REGISTRATION: this file and the evaluation script were committed before any arm started; only
-    results, artifacts and execution notes are added afterwards. All arms run eqasim-bs at the commit above
+    PRE-REGISTRATION: this file and the evaluation script were committed before any arm started (19:00 on
+    2026-12-22). Changed after that, each described below: the rule was tied to the ladder batches and to exact
+    targets (19:10, before the first batch was solved at 19:35); a wrong age group in the evaluation script
+    (20:11); the extra arm and the perfect-population figure (20:38); the reference arm (20:54, results of the
+    first run known, no other arm started). After 2026-12-22 only results and execution notes were added and the
+    script counts missing targets (its tables stayed identical). All arms run eqasim-bs at the commit above
     (it contains the household swap, the income balance and the residual home placement). The cell files are
     built by CleanCensus at its local commit ad77101754843f347ee2e732fa272c0363e4b2eb (branch
     claude/cell-file-v5, not pushed at that time; it contains CleanCensus main 6359dff). Before the build this
@@ -60,21 +64,26 @@ classification:
 status:
   execution: completed
   notes: >-
-    RESULT: arm 3 (denoised targets and swap) meets all five conditions of the decision rule below. The swap
-    alone (arm 1) meets them too, denoising alone (arm 2) misses condition 1. No default was changed; that is
+    RESULT: arm 3 (denoised targets and swap) meets all five conditions of the decision rule below, with clear
+    margins. The swap alone (arm 1) meets them on the ladder only narrowly and stays below the 20 % bound in the
+    whole region, so by the last clause of the rule its verdict is the owner's. Denoising alone (arm 2) misses
+    condition 1. No default was changed; that is
     the owner's decision. Names in the result tables: ref0 = arm 0, arm0 = the previous-production comparison.
     All runs ended with exit 0 on 2026-12-23 between 14:48 and 17:46.
     PAUSED by the owner from 2026-12-22 (20:01) until the CleanCensus fixes were done; until then only the first
     run (directory arm0, the previous-production comparison) had been made. The build of the two cell files
-    started on 2026-12-23 at 13:13; PopulationSim starts after the changed columns were checked and the last
-    review of the CleanCensus branch is through.
+    started on 2026-12-23 at 13:13; PopulationSim started after the changed columns had been checked and the last
+    review of the CleanCensus branch was through.
     Against the production file BOTH new files also change (statement of the CleanCensus branch, checked with
     compare_cell_files.py): country of birth, dwellings by building type, owner and renter households, occupied
     and vacant dwellings, men and women per age, the municipal key of two municipalities. Ages, household sizes
     and household totals change only in the denoised file.
     Decision rule, fixed before the runs (section 6.4 of the design). It was made precise once, on 2026-12-22,
     while arm 0 was still building its donors and before any arm had solved a batch: the first version of this
-    file judged the whole region and all 60 batches; the rule belongs to the batches of the ladder.
+    file judged the whole region and all 60 batches; the rule belongs to the batches of the ladder. The same
+    commit moved conditions 4 and 5 from the rounded batch targets of the solver to the exact targets, because
+    the rounding is a step of the solver and the swap works towards the exact census targets. This matters for
+    condition 5: against the rounded targets arms 1 and 3 would miss it (figures below).
     JUDGED ON THE LADDER: batch_000, batch_013, batch_028 and batch_032, taken as the cells of these batches in
     arm 0. Arm 3 becomes the default if (1) the mean-age error per cell (m1_years) falls by at least 20 %
     against arm 0 over the four batches together and rises in none of the four; (2) the error in persons per
@@ -114,13 +123,21 @@ validation:
 - metric: mean-age error per cell, m1_years (condition 1)
   reference: >-
     Zensus 2022, published mean age per 100 m cell (perturbed values); it is no control of PopulationSim and no
-    input of the denoising, but the age bands derived from the same census are targets
+    input of the denoising, but the age bands derived from the same census are targets. The CleanCensus design
+    chose the denoising method partly by this measure on prototype areas of the same region, so the gain of arms 2
+    and 3 is not fully out of sample
   result: >-
     Ladder batches together: arm 0 3.130, arm 1 2.454 (-21.6 %), arm 2 2.726 (-12.9 %), arm 3 1.973 (-37.0 %).
     Batches 000 / 013 / 028 / 032: arm 0 5.807 / 5.321 / 1.771 / 3.109, arm 3 3.973 / 2.749 / 1.262 / 1.977;
     arms 1 and 2 fall in all four as well. Condition met by arms 1 and 3, missed by arm 2 (less than 20 %).
-    Whole region (reported): arm 0 3.801, arm 1 3.157, arm 2 3.181, arm 3 2.462 (-35.2 %); m1_years rises in
-    none of the 60 batches in arms 1 to 3. Ladder and region agree.
+    Reported, whole region: arm 0 3.801, arm 1 3.157 (-16.9 %), arm 2 3.181 (-16.3 %), arm 3 2.462 (-35.2 %);
+    m1_years rises in none of the 60 batches in arms 1 to 3. For arm 3 ladder and region agree. For arm 1 they do not:
+    the region is below 20 %, and on the ladder only batch_013 (-32.5 %) exceeds 20 % (the others -18.9, -14.4 and
+    -18.0 %). Scored on the same 38,483 cells with modelled persons in arms 0 to 3; 37,877 of them (2,494 on the ladder)
+    meet the published conditions of the measure. Spatial uncertainty (1 km squares drawn 2,000 times with
+    replacement, computed independently by the planning session, code not committed; 95 % range): ladder arm 1
+    -28.8 to -15.0 %, arm 2 -16.5 to -9.2 %, arm 3 -44.3 to -30.3 %; region arm 3 -36.2 to -34.3 %. This is not the
+    spread between two draws.
   artifact: docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/yardstick.csv
 - metric: error in persons per household, m2_percent (condition 2)
   reference: Zensus 2022, published mean household size per 100 m cell; a consistency check, household sizes are targets
@@ -132,8 +149,10 @@ validation:
   reference: 'none -- the partner arm without the swap'
   result: >-
     No sum differs (arm 1 against arm 0, arm 3 against arm 2). Reported: the Kreis controls after the income
-    balance differ, because that step draws again (summed absolute difference 8,248 and 7,992); the summed
-    deviation from the Kreis targets is 235,201 in arm 0 and 236,658 in arm 3 (+0.6 %).
+    balance differ, because that step draws again (it is seen in the run log only, not in the artifacts; summed absolute difference 8,248 and 7,992); the summed
+    deviation from the Kreis targets is 235,201 in arm 0 and 236,658 in arm 3 (+0.6 %). The planning session also found
+    that the output field employed moves by 252 (arm 1) and 221 persons (arm 3), summed over 1 km squares; the
+    income balance is the suspected cause, not checked.
   artifact: docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/swap_sums.csv, docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/control_errors.csv
 - metric: 100 m deviation from each arm's own exact targets, WAPE on the ladder (conditions 4 and 5)
   reference: 'none -- the targets of the arm itself, not observed data'
@@ -141,8 +160,10 @@ validation:
     Tenure 6.27 / 4.39 / 6.35 / 4.48 %, building type 6.38 / 6.65 / 6.73 / 7.16 %, employed 17.08 / 12.41 / 16.81 /
     11.98 % (arms 0 / 1 / 2 / 3). Limits 7.84, 7.97 and 17.08 %: met by all. Every age band of the employed is
     smaller in arms 1 and 3. Building type is worse in arm 3 than in arm 0 on the ladder, but better over the whole
-    region (7.05 against 7.51 %). Reported: against the ROUNDED targets of the solver the employed get worse
-    through the swap (whole region 8.79 to 16.00 %), because the swap works towards the exact targets.
+    region (7.05 against 7.51 %); in batch_013 it is 1.28 times arm 0, the four together 1.12 times. Two employed bands
+    of arm 2 are slightly above arm 0 (50 to 59: 14.47 against 14.42 %, 60 and over: 28.27 against 27.86 %). Reported,
+    against the ROUNDED targets of the solver: employed on the ladder 8.06 / 11.86 / 7.87 / 11.58 %, region 8.79 /
+    16.62 / 8.77 / 16.00 %; the swap moves away from the rounded targets while it approaches the exact ones.
   artifact: docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/group_errors_100m.csv
 - metric: extra arm, lower weight of the employed per cell (reported, not judged)
   reference: 'none -- compared with arm 3'
@@ -154,14 +175,19 @@ validation:
   reference: as for m1_years and m2_percent
   result: >-
     m1_years 2.970 on the ladder and 3.707 in the region, better than arm 0 (3.130 and 3.801); tenure 4.97 against
-    6.27 % (each against its own targets). The CleanCensus corrections other than denoising thus slightly worsen
-    the fit without the swap; the cause was not examined. Against this run arm 3 lowers m1_years by 33.6 % on
-    the ladder and would meet conditions 1, 2, 4 and 5 as well.
+    6.27 % (each against its own targets), m2_percent 6.69 against 7.44; in batch_013 m1_years 4.50 against 5.32. So without
+    denoising and swap the new file fits worse. The two runs differ in the file, the owner switch and the draw.
+    The planning session compared cell groups (code not committed): between the two target sets tenure (62,329
+    households, 11.2 %) and building type (93,353, 16.7 %) change, the others by at most 0.1 %, and m1_years rises
+    most where both changed by more than 10 points (+0.31 years, against +0.04 where neither did). Reading: the
+    changed targets per cell compete with the age targets in the solver; no run changed only one of them.
+    Against this run arm 3 lowers m1_years by 33.6 % on the ladder and would meet conditions 1, 2, 4 and 5 as well;
+    arm 1 lowers it by 17.4 %.
   artifact: docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/yardstick.csv, docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/group_errors_100m.csv
 - metric: m1_years that would remain for a perfect population (reported)
   reference: 'none -- simulation and upper bound, see the notes above'
   result: >-
-    Ladder 0.38 years (simulation); error of the arm's own age targets 1.87 (arms 0 and 1) and 1.22 (arms 2 and 3).
+    Ladder 0.38 years (simulation); error of the arm's own age targets 1.87 (arms 0 and 1) and 1.21 (arms 2 and 3).
   artifact: docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/perfect_population.csv
 artifacts:
 - docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22/evaluate_arms.py

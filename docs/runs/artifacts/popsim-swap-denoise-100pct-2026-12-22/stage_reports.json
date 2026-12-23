@@ -43,7 +43,169 @@
    "cells_in_another_batch": 0
   }
  },
- "ref0": {},
+ "missing_targets_read_as_zero": {
+  "ref0": {
+   "age targets of the perfect population": [
+    0,
+    833294
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of ref0": [
+    0,
+    1918312
+   ]
+  },
+  "arm1": {
+   "age targets of the perfect population": [
+    0,
+    833294
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of arm1": [
+    0,
+    1918312
+   ],
+   "exact targets of ref0": [
+    0,
+    1918312
+   ]
+  },
+  "arm2": {
+   "age targets of the perfect population": [
+    0,
+    833294
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of arm2": [
+    0,
+    1918312
+   ],
+   "exact targets of ref0": [
+    0,
+    1918312
+   ]
+  },
+  "arm3": {
+   "age targets of the perfect population": [
+    0,
+    833294
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of arm3": [
+    0,
+    1918312
+   ],
+   "exact targets of ref0": [
+    0,
+    1918312
+   ]
+  },
+  "arm3e": {
+   "age targets of the perfect population": [
+    0,
+    833294
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of arm3e": [
+    0,
+    1918312
+   ],
+   "exact targets of ref0": [
+    0,
+    1918312
+   ]
+  },
+  "arm0": {
+   "age targets of the perfect population": [
+    0,
+    833294
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of arm0": [
+    0,
+    1918312
+   ],
+   "exact targets of ref0": [
+    0,
+    1918312
+   ]
+  }
+ },
+ "ref0": {
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ },
  "arm1": {
   "household_swap": {
    "groups": 1926,
@@ -71,9 +233,24 @@
     "tenure": 85648.99251388351
    },
    "target_values": 1654769
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
   }
  },
- "arm2": {},
+ "arm2": {
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ },
  "arm3": {
   "household_swap": {
    "groups": 1926,
@@ -101,6 +278,13 @@
     "tenure": 87493.80086360556
    },
    "target_values": 1654769
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
   }
  },
  "arm3e": {
@@ -130,7 +314,31 @@
     "tenure": 78771.72125199992
    },
    "target_values": 1654769
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
   }
  },
- "arm0": {}
+ "arm0": {
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": true,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": {
+    "cells_changed": 119,
+    "cells_changed_with_nan_dwelling_count": 0,
+    "cells_seen": 43598,
+    "cells_with_nan_dwelling_count": 0,
+    "cells_with_nan_tenure_count": 0,
+    "cells_with_owner_above_household_total": 0,
+    "households_moved_owner_to_renter": 1903.5492879927233,
+    "min_households_outside": 10.0
+   },
+   "status": "applied"
+  }
+ }
 }
