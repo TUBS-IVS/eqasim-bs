@@ -310,6 +310,25 @@ def test_households_in_cells_with_missing_building_types_are_reported():
     assert report_without.n_geb_types_incomplete_hh == 0
 
 
+def test_home_signal_loader_keeps_building_totals_and_loads_files_without_them(tmp_path):
+    adj = "Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse_100m_Gitter_adj"
+    published = "Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse_100m_Gitter"
+    efh = "FreiEFH_Geb_Gebaeudetyp_Groesse_100m_Gitter"
+    with_totals = pd.DataFrame({
+        "ZENSUS100m": ["a", "b"], efh: [1.0, 2.0], adj: [3.0, 4.0], published: [3.0, 5.0],
+        "BewohntWhg_Leerstand_100m_Gitter": [1.0, 1.0]})
+    path_with = tmp_path / "with_totals.parquet"
+    with_totals.to_parquet(path_with)
+    path_without = tmp_path / "without_totals.parquet"
+    with_totals.drop(columns=[adj, published]).to_parquet(path_without)
+
+    loaded = home_cell.load_home_signal_cells(path_with, ["a", "b"])
+    assert {adj, published, efh} <= set(loaded.columns)
+    loaded_without = home_cell.load_home_signal_cells(path_without, ["a", "b"])
+    assert efh in loaded_without.columns
+    assert not {adj, published} & set(loaded_without.columns)
+
+
 def test_missing_mfh_keeps_original_slots_when_evidence_is_insufficient():
     # Five slots leave room for both buildings even after recovery.
     # Each row removes one piece of evidence for the volume leader.

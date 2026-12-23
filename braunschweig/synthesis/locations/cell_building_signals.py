@@ -39,7 +39,11 @@ HOME_SIGNAL_COLUMNS = tuple(dict.fromkeys(
     column
     for columns in (*BUILDING_COUNT_COLS.values(), *DWELLING_COUNT_COLS.values())
     for column in columns
-)) + BUILDING_TOTAL_COLS + (OCCUPIED_COL,) + SIZE_BIN_COLS
+)) + (OCCUPIED_COL,) + SIZE_BIN_COLS
+# Columns the placement reads: the ones it needs plus the building totals when the file has
+# them. Kept apart from HOME_SIGNAL_COLUMNS because the totals only serve a report: a cell
+# file without them is valid, so the launch check must not require them.
+HOME_READ_COLUMNS = HOME_SIGNAL_COLUMNS + BUILDING_TOTAL_COLS
 
 
 def validate_home_signal_size_bins(cells: pd.DataFrame) -> None:
@@ -72,7 +76,7 @@ def select_home_signal_cells(cells: pd.DataFrame, cell_ids) -> pd.DataFrame:
     """
     validate_home_signal_size_bins(cells)
     selected_columns = ["ZENSUS100m"] + [
-        column for column in HOME_SIGNAL_COLUMNS if column in cells.columns
+        column for column in HOME_READ_COLUMNS if column in cells.columns
     ]
     requested_ids = pd.Index(pd.Series(cell_ids).dropna().drop_duplicates())
     return cells.loc[cells["ZENSUS100m"].isin(requested_ids), selected_columns]

@@ -175,7 +175,7 @@ def load_home_signal_cells(parquet_path: str | Path, cell_ids) -> pd.DataFrame:
     id_raw_column = raw_columns[0]
     raw_signal_columns = [
         raw_by_clean_name[column]
-        for column in cbs.HOME_SIGNAL_COLUMNS
+        for column in cbs.HOME_READ_COLUMNS
         if column in raw_by_clean_name
     ]
     selected_raw_columns = list(dict.fromkeys([id_raw_column, *raw_signal_columns]))
