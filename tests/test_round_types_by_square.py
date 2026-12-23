@@ -82,6 +82,14 @@ def test_whole_numbers_that_add_up_to_the_buildings_stay():
         assert rounded[COLUMNS].iloc[:2].to_numpy().tolist() == [[7, 2, 1], [0, 3, 0]]
 
 
+def test_a_single_cell_is_rounded():
+    cell = _cell((3230, 4350), 0)
+
+    rounded = bt.round_types_by_square(_cells([[cell, 0.5, 0.25, 0.25]]), pd.Series({cell: 4}), 1234)
+
+    assert rounded.to_numpy().tolist() == [[cell, 2, 1, 1]]
+
+
 def test_order_of_the_rows_and_other_squares_do_not_matter():
     cells, n_buildings = _harmonized_cells(np.random.default_rng(2))
     rounded = bt.round_types_by_square(cells, n_buildings, 1234)

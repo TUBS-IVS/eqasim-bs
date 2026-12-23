@@ -118,7 +118,8 @@ def round_types_by_square(cells: pd.DataFrame, n_buildings: pd.Series, seed: int
     chosen = np.flatnonzero((k > 0) & (totals > 0))
     table = pd.DataFrame(weights[chosen] * k[chosen, None] / totals[chosen, None],
                          index=ids.to_numpy()[chosen], columns=columns).sort_index()
-    squares = [derive_1km_parent_id(cell) for cell in table.index]
+    # An array: pandas 2 gives a tuple as group name when the list has one entry.
+    squares = np.array([derive_1km_parent_id(cell) for cell in table.index])
     parts = []
     for square, part in table.groupby(squares, sort=False):
         _, north_m, east_m = parse_inspire_id(square)
