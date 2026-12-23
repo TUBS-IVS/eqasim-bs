@@ -28,7 +28,8 @@ validation:
     check PASS gap 0.0; verdict default_flip_supported=False
   artifact: ~/wt/verbindungen-anchor/{holdout_out_seed*,diag_p13_72}/
   notes: ADR-0068 records the HUMAN OVERRIDE that set the anchor default ON despite the neutral
-    gate.
+    gate. CORRECTION 2026-12-23, the P38.2 figures compare commuting with regular business trips and
+    are withdrawn (note in ADR-0068); the gates did not use them.
 features:
   note: inner VerBindungen anchor A/B (#193), offline (no MATSim)
 artifacts:
