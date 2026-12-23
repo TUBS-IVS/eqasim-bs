@@ -6,11 +6,14 @@ Covers:
 - gem_ags derivation from 12-digit ARS (pure logic, no VG250 file required).
 """
 
+import json
+
 import geopandas as gpd
 import pandas as pd
 import pytest
 from shapely.geometry import Polygon
 
+from braunschweig.data import external_workplaces
 from braunschweig.data.external_workplaces import build_external_workplaces
 
 
@@ -71,6 +74,32 @@ def test_by_default_a_kreis_with_a_single_commuter_is_a_destination():
     gem = gpd.GeoDataFrame([_g("09162", "09162000", 50000, 0)], crs="EPSG:25832")
     df = build_external_workplaces(pd.DataFrame({"ars5": ["09162"], "employees": [1]}), gem)
     assert df["employees"].tolist() == [1]
+
+
+def test_dropped_kreise_and_commuters_are_in_the_report_file(tmp_path, monkeypatch):
+    """One Kreis kept, one below the threshold, one without any Gemeinde polygon."""
+    gem = gpd.GeoDataFrame([_g("03241", "03241001", 50000, 0), _g("09162", "09162000", 50000, 9)], crs="EPSG:25832")
+    monkeypatch.setattr(external_workplaces, "_load_gemeinden", lambda context: gem)
+    flows = pd.DataFrame([("03101", "03241", 100), ("03101", "09162", 7), ("03101", "14511", 60),
+                          ("03241", "03101", 900)], columns=["orig_ars", "dest_ars", "flow"])
+
+    class Context:
+        def config(self, key):
+            return {"braunschweig.political_prefix": ["03101"], "braunschweig.external_work_min_flow": 50}[key]
+
+        def stage(self, name):
+            return flows
+
+        def path(self):
+            return str(tmp_path)
+
+    assert external_workplaces.execute(Context())["employees"].sum() == 100
+    report = json.loads((tmp_path / external_workplaces.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    assert report == {
+        "min_flow_persons": 50, "kreise_seen": 3, "persons_seen": 167,
+        "kreise_below_min_flow": 1, "persons_below_min_flow": 7,
+        "kreise_without_gemeinde_point": ["14511"], "persons_without_gemeinde_point": 60,
+        "gemeinde_points": 1, "persons_passed_on": 100}
 
 
 def test_build_external_workplaces_exactly_at_min_flow_kept():

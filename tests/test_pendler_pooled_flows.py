@@ -19,10 +19,10 @@ REGION = {"03101": "031", "03102": "031", "03159": "031", "03241": "032", "03251
           "14511": "140", "14521": "140"}
 TRUTH = {
     ("03101", "03102"): 500, ("03101", "03159"): 12, ("03101", "03241"): 1300, ("03101", "03251"): 6,
-    ("03101", "03252"): 3, ("03101", "14511"): 8, ("03101", "14521"): 7,       # Saxony: 15, no district named
+    ("03101", "03252"): 3, ("03101", "14511"): 8, ("03101", "14521"): 8,       # Saxony: 16, no district named
     ("03102", "03101"): 400, ("03102", "03159"): 4, ("03102", "03241"): 50, ("03102", "03251"): 2,
     ("03102", "03252"): 7, ("03102", "14511"): 3, ("03102", "14521"): 2,       # Saxony: 5, "Uebrige Bundeslaender"
-    ("03159", "03101"): 20, ("03241", "03101"): 30, ("03241", "03102"): 9, ("03251", "03101"): 5,
+    ("03159", "03101"): 20, ("03159", "03251"): 2, ("03241", "03101"): 30, ("03241", "03102"): 9, ("03251", "03101"): 5,
     ("03252", "03101"): 4, ("14511", "03101"): 6, ("14521", "03101"): 6, ("14511", "03102"): 2,
 }
 
@@ -112,7 +112,10 @@ def test_pooled_flows_reach_the_model_and_match_the_register_totals(tmp_path, ca
 
     out = report["outbound"]
     assert (out["persons_stated"], out["persons_named"], out["persons_shared_out"], out["persons_not_shared_out"]) \
-        == (2304, 2262, 42, 0)
+        == (2305, 2262, 43, 0)
+    # The fit itself places everybody; its fallback (pairs both exports leave at zero) stays unused.
+    assert out["persons_placed_without_ipf_support"] == 0
+    assert report["inbound"]["persons_placed_without_ipf_support"] == 0
     assert report["inbound"]["persons_other_states_or_countries"] == 2 * 40 + 2
     assert "WARNING" not in capsys.readouterr().out
 
@@ -132,7 +135,42 @@ def test_switch_off_keeps_only_the_named_flows(tmp_path):
     flows, report = _run(tmp_path, share_out=False)
     truth = pd.Series(TRUTH).sort_index()
     pd.testing.assert_series_equal(flows, truth[truth >= 10], check_names=False, check_dtype=False)
-    assert report["outbound"]["persons_not_shared_out"] == 42
+    assert report["outbound"]["persons_not_shared_out"] == 43
+
+
+def _replace(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def test_a_failed_fit_stops_the_run(tmp_path):
+    """The in-commuter export knows no pooled person, as after a broken join: only the equal split would be left."""
+    _render(tmp_path / "aus.csv", TRUTH, 0)
+    _render(tmp_path / "ein.csv", {pair: n for pair, n in TRUTH.items() if n >= 10}, 1)
+    with pytest.raises(RuntimeError, match="IPF"):
+        pendler.execute(_Context(tmp_path, True))
+    report = json.loads((tmp_path / pendler.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    assert report["outbound"]["persons_placed_without_ipf_support"] == 43
+
+
+def test_more_pooled_persons_than_the_unnamed_districts_can_hold_stop_the_run(tmp_path):
+    _render(tmp_path / "aus.csv", TRUTH, 0)
+    _render(tmp_path / "ein.csv", TRUTH, 1)
+    row = '"03101";"03101";"Uebrige Kreise (Regierungsbezirk)";"032xx";'
+    _replace(tmp_path / "aus.csv", row + '"9"', row + '"60"')   # two unnamed districts hold at most 18
+    with pytest.raises(RuntimeError, match="pooling rule"):
+        pendler.execute(_Context(tmp_path, True))
+
+
+def test_commuters_missing_from_every_row_are_warned_about(tmp_path, capsys):
+    _render(tmp_path / "aus.csv", TRUTH, 0)
+    _render(tmp_path / "ein.csv", TRUTH, 1)
+    row = '"03102";"03102";"Bundesgebiet";"00";'
+    _replace(tmp_path / "aus.csv", row + '"468"', row + '"568"')
+    pendler.execute(_Context(tmp_path, True))
+    warnings = [line for line in capsys.readouterr().out.splitlines() if "WARNING" in line]
+    assert len(warnings) == 1 and "outbound" in warnings[0]
 
 
 def test_an_export_of_single_districts_is_refused(tmp_path):

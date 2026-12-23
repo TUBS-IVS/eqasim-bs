@@ -64,6 +64,13 @@ KEY_SHARE_OUT_POOLED_FLOWS = "braunschweig.pendler_share_out_pooled_flows"
 #: Share of the pooled persons without room in any unnamed Kreis above which the stage fails: the exports then
 #: contradict the BA rule (fewer than 10 per unnamed Kreis). ASSUMPTION: a guard, not a reference value.
 MAX_SHARE_WITHOUT_ROOM = 0.05
+#: Share of the pooled persons placed in pairs the IPF leaves at zero (the fallback, in effect an equal split) above
+#: which the stage warns, and above which it fails because the fit no longer decides. ASSUMPTION: guards.
+WARN_SHARE_WITHOUT_IPF_SUPPORT = 0.05
+MAX_SHARE_WITHOUT_IPF_SUPPORT = 0.5
+#: Share of the stated persons that may be missing beyond the known gaps before the stage warns. The rounding of
+#: every BA row to tens stays far below it. ASSUMPTION: a guard.
+WARN_SHARE_UNEXPLAINED = 0.01
 
 # Data columns following the 4 ID columns (unit: persons).
 NUMERIC_COLUMNS = ["total", "male", "female", "de", "foreign", "apprentice"]
@@ -279,7 +286,7 @@ def _add_pooled_flows(context, df_named, raw_ein, raw_aus, scope):
 
     report = {"share_out_pooled_flows": share_out,
               "ipf": {k: v for k, v in stats.items() if k.startswith("ipf_")}}
-    failure = None
+    failures = []
     for side, raw, own, other in (("outbound", raw_aus, "orig_ars", "dest_ars"),
                                   ("inbound", raw_ein, "dest_ars", "orig_ars")):
         totals = _pendler_pooled.stated_totals(raw, own, other).reindex(scope).fillna(0)
@@ -303,29 +310,41 @@ def _add_pooled_flows(context, df_named, raw_ein, raw_aus, scope):
         }
         numbers = report[side]
         without_room = detail.get("persons_without_room", 0)
-        lost = not share_out and numbers["persons_not_shared_out"] > 0
+        mixed = detail.get("persons_other_states_or_countries", 0)
+        unnamed = detail.get("persons_unnamed", 0)
+        without_support = detail.get("persons_placed_without_ipf_support", 0)
+        support_gap = without_support / unnamed if unnamed else 0.0
+        if share_out:
+            # The mixed row explains a gap of any size up to its own (its split by state and country is unknown).
+            missing = numbers["persons_not_shared_out"] - without_room
+            unexplained = max(missing - mixed, -missing)
+            warn = (support_gap > WARN_SHARE_WITHOUT_IPF_SUPPORT
+                    or unexplained > WARN_SHARE_UNEXPLAINED * numbers["persons_stated"])
+        else:
+            warn = numbers["persons_not_shared_out"] > 0
         print(
             "[braunschweig.data.census.pendler] {}{}: {:,} persons stated by the BA, {:,} kept in named flows, {:,} "
-            "pooled persons shared out ({:,} of them without IPF support), {:,} without room, {:,} not passed on "
+            "pooled persons shared out ({:,} of them without IPF support = {:.1f}%), {:,} without room, {:,} not passed on "
             "(difference to the BA total){}".format(
-                "WARNING " if lost else "", side, numbers["persons_stated"], numbers["persons_named"],
-                numbers["persons_shared_out"], detail.get("persons_placed_without_ipf_support", 0), without_room,
+                "WARNING " if warn else "", side, numbers["persons_stated"], numbers["persons_named"],
+                numbers["persons_shared_out"], without_support, 100.0 * support_gap, without_room,
                 numbers["persons_not_shared_out"], "" if share_out else "; sharing out is switched off"))
-        mixed = detail.get("persons_other_states_or_countries", 0)
         if mixed:
             print("[braunschweig.data.census.pendler] {}: {:,} persons of the row that mixes small German states and "
                   "countries are not shared out".format(side, mixed))
-        if without_room > MAX_SHARE_WITHOUT_ROOM * detail.get("persons_unnamed", 0):
-            failure = (f"[braunschweig.data.census.pendler] {without_room} of {detail['persons_unnamed']} pooled {side} "
-                       "persons fit into no unnamed Kreis with fewer than 10 persons each: the exports do not follow "
-                       "the BA pooling rule.")
+        if without_room > MAX_SHARE_WITHOUT_ROOM * unnamed:
+            failures.append(f"{without_room} of {unnamed} pooled {side} persons fit into no unnamed Kreis with fewer "
+                            "than 10 persons each: the exports do not follow the BA pooling rule.")
+        if support_gap > MAX_SHARE_WITHOUT_IPF_SUPPORT:
+            failures.append(f"{without_support} of {unnamed} pooled {side} persons lie in pairs the IPF leaves at zero: "
+                            "the two exports do not state the same pooled persons, so the fit cannot locate them.")
     if share_out and not stats["ipf_converged"]:
         print("[braunschweig.data.census.pendler] WARNING IPF of the pooled flows stopped after {} iterations, last "
               "change {:.3f} persons".format(stats["ipf_iterations"], stats["ipf_last_change_persons"]))
     with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True)
-    if failure:
-        raise RuntimeError(failure)
+    if failures:
+        raise RuntimeError("[braunschweig.data.census.pendler] " + " ".join(failures))
     return df
 
 

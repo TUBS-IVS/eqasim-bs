@@ -41,5 +41,5 @@ Effects in the model:
 
 - More out-commuters and in-commuters, fewer people working in their own district. Many added destinations are far away, so work distances rise. The share of commuters leaving the region moves further from the SrV 2023 survey; this is expected and no reason to undo the change.
 - More far commuters also reserve more slots in the general day absence (feature `commute_day_day_preferences`); only a population run shows by how much.
-- `work_participation_by_kreis` compares against a register flow that is an estimate below 10 persons. The pairs inside the region are all named, so `verbindungen_validation` does not change. The cordon check compares the in-commuters with the flows they are made from and stays a consistency check.
+- `work_participation_by_kreis` compares against a register flow that is an estimate below 10 persons, and marks it (`ba_flow_is_estimate`). The pairs inside the region are all named, so `verbindungen_validation` does not change. The cordon check compares the in-commuters with the flows they are made from and stays a consistency check.
 - `braunschweig.data.ba.pendler_detailed` (parked) applies the same five-digit filter (`keep_valid_kreis5`) to another export; not changed. The other user of that guard reads no commuter flows.
