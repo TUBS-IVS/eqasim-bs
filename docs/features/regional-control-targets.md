@@ -17,8 +17,11 @@ Decision rule per Kreis (`braunschweig/popsim/blended_targets.py`, applied by
 category -> precision-weighted blend; disagreement with an arbiter -> the
 survey whose Kreis rank matches the register rank better; disagreement
 without arbiter -> MiD shrunk toward the region aggregate (lambda 0.3);
-Wolfsburg and Gesamt always MiD. Every output row carries `source` and
-`n_effective`.
+Wolfsburg and Gesamt always MiD. Exception: the number-of-cars and
+number-of-bicycles tables always mix both surveys by sample size, and three rural
+districts move the car mean half way to the KBA private-car register
+([ADR-0286](../decisions/ADR-0286-car-and-bicycle-targets-from-both-surveys.md)).
+Every output row carries `source` and `n_effective`.
 
 Outputs (committed, `eqasim-data/data/braunschweig/targets/`):
 `target2026_{economic_status,number_of_cars,has_ebike,number_of_bicycles}_by_kreis.csv`.

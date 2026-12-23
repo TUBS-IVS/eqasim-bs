@@ -29,5 +29,5 @@ licensing:
   license: derived (source restrictions apply)
   restricted: false
   redistribution: restricted
-limitations: null
+limitations: 'The 5-point rule of the builder applies to every table except number_of_cars and number_of_bicycles, which always mix both surveys by sample size (ADR-0286).'
 notes: 'Wolfsburg (03103) is not surveyed by SrV; the substitute per quantity, with its owning symbol and ADR, is listed in docs/codebase/notes/wolfsburg-substitute-rules.md (decision order: ADR-0269).'

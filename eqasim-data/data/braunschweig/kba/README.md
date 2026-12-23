@@ -72,6 +72,7 @@ files to run.  Re-running `scripts/extract_kba_fleet.py` regenerates them identi
 | `kba_segment_powertrain.csv` | FZ 27.10, Stichtag 01.01.2025 | Segment × powertrain national shares |
 | `kba_kreis_powertrain.csv` | FZ 27.15, Stichtag 01.01.2025 | Per-Kreis BEV/PHEV/alt share (ZGB only) |
 | `kba_gemeinde_private_bev.csv` | FZ 27.17, Stichtag 01.01.2025 | Per-Gemeinde private BEV/PHEV counts (ZGB only) |
+| `kba_private_cars_per_household.csv` | FZ 27.17 and FZ 27.5, Stichtag 01.01.2025; census households 2022; MiD 2023 | Private cars per census household for the eight ZGB districts and Lower Saxony, with the state-wide conversion factor; input of the car target in three districts (ADR-0286, built by `scripts/build_private_cars_per_household.py`) |
 | `kba_fuel_euro_nds.csv` | FZ 27.4, Stichtag 01.01.2025 | Niedersachsen fuel × Euro class |
 | `kba_age_fuel.csv` | FZ 27.7, Stichtag 01.01.2025 | National age band × fuel |
 | `kba_brand_powertrain.csv` | FZ 27.11, Stichtag 01.01.2025 | National brand × powertrain |
