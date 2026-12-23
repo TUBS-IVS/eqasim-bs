@@ -54,6 +54,7 @@ KEY_CHUNK = "immission_situations_per_chunk"
 KEY_TIMEOUT = "immission_situation_timeout_seconds"
 KEY_KEEP_FIELDS = "immission_keep_situation_fields"
 KEY_PARTICLE_RAISE = "immission_maximum_particle_raise_share"
+KEY_UNCONVERGED = "immission_maximum_unconverged_hour_share"
 KEY_RECEPTORS = "immission_receptor_points"
 KEY_RECEPTOR_HEIGHT = "immission_receptor_height_meters"
 
@@ -63,6 +64,7 @@ SETTINGS_KEYS = {
     "dispersion_time_seconds": "immission_dispersion_time_seconds",
     "threads": "immission_threads",
     "reproducible": "immission_reproducible",
+    "flow_reproducible": "immission_flow_reproducible",
     "slice_height_meters": "immission_slice_height_meters",
     "slice_thickness_meters": "immission_slice_thickness_meters",
     "flow_vertical_cell_meters": "immission_flow_vertical_cell_meters",
@@ -88,6 +90,8 @@ DEFAULTS = {
     KEY_KEEP_FIELDS: False,
     #: The GRAL manual (5.3) advises a new run with more particles above this automatic raise.
     KEY_PARTICLE_RAISE: 0.2,
+    #: ASSUMPTION: share of the hours whose flow field may end with a higher residual than after iteration 100.
+    KEY_UNCONVERGED: 0.05,
     KEY_RECEPTORS: DEFAULT_RECEPTORS,
     KEY_RECEPTOR_HEIGHT: 3.0,
     **{key: getattr(_project.Settings, field) for field, key in SETTINGS_KEYS.items()},
@@ -179,6 +183,28 @@ def _weights(meteorology, factors, groups, active_groups):
     return situations, hour_counts @ factors[rows].T / valid_hours
 
 
+def _annual_mean_errors(table: pd.DataFrame) -> dict:
+    """GRAL's statistical error of the sum over the source groups per receptor, as shares of that sum.
+
+    ``independent``: the errors of the groups add in quadrature (their particles are different ones);
+    ``not_cancelling``: they add up, the upper bound. ``without_error_share`` is the part of the concentration
+    from groups without an estimate, which both leave out.
+    """
+    result = {}
+    for receptor, part in table.groupby("receptor_id"):
+        total = part["concentration"].sum()
+        if not total > 0:
+            result[receptor] = None
+            continue
+        known = part[part["relative_error"].notna()]
+        absolute = known["concentration"] * known["relative_error"]
+        result[receptor] = {
+            "independent": float(np.sqrt((absolute ** 2).sum()) / total),
+            "not_cancelling": float(absolute.sum() / total),
+            "without_error_share": float(1.0 - known["concentration"].sum() / total)}
+    return result
+
+
 def execute(context):
     started = time.monotonic()
     command, digest = _binary(context)
@@ -231,15 +257,21 @@ def execute(context):
                                          row.stability_class) for row in situations.itertuples()],
         roughness_meters=float(meteorology["surface_roughness_meters"]), buildings=building_text,
         receptors=[(float(row.x), float(row.y)) for row in usable.itertuples()],
-        receptor_height_meters=_positive(context, KEY_RECEPTOR_HEIGHT), weights=weights, gral_sha256=digest)
+        receptor_height_meters=_positive(context, KEY_RECEPTOR_HEIGHT), weights=weights,
+        hour_shares=np.asarray(meteorology["hour_counts"], dtype=float).sum(axis=1) / meteorology["valid_hours"],
+        gral_sha256=digest)
     keep = context.config(KEY_KEEP_FIELDS)
     if not isinstance(keep, bool):
         raise ValueError(f"{KEY_KEEP_FIELDS}={keep!r} must be true or false")
+    unconverged = context.config(KEY_UNCONVERGED)
+    if isinstance(unconverged, bool) or not isinstance(unconverged, (int, float)) or not 0 <= unconverged <= 1:
+        raise ValueError(f"{KEY_UNCONVERGED}={unconverged!r} must be a share in [0, 1]")
     options = _run.Options(
         command=command, store=os.path.abspath(str(store)), work_directory=os.path.abspath(context.path()),
         situations_per_chunk=_positive(context, KEY_CHUNK, whole=True),
         situation_timeout_seconds=_positive(context, KEY_TIMEOUT), keep_situation_fields=keep,
-        maximum_particle_raise_share=_positive(context, KEY_PARTICLE_RAISE))
+        maximum_particle_raise_share=_positive(context, KEY_PARTICLE_RAISE),
+        maximum_unconverged_hour_share=float(unconverged))
     result = _run.run_catalogue(catalogue, options)
 
     concentration = np.zeros((len(groups),) + domain.shape(domain.concentration_cell), dtype=np.float32)
@@ -266,15 +298,16 @@ def execute(context):
     receptor_result = pd.DataFrame(rows, columns=["receptor_id", "x", "y", "height_meters", "source_group",
                                                   "concentration", "relative_error"])
 
-    residuals = pd.DataFrame(result["records"], columns=["situation", "iterations", "residual", "flow_field",
-                                                         "refused_stored_field"])
+    residuals = pd.DataFrame(result["records"], columns=["situation", "iterations", "residual", "converged",
+                                                         "sha256", "flow_field"])
     residual = pd.to_numeric(residuals["residual"])
     fields = {name: int((residuals["flow_field"] == name).sum()) for name in ("computed", "reused", "none")}
-    not_converged = int((residual >= _run.GRAL_STOP_RESIDUAL).sum())
+    above_stop = (residual >= _run.GRAL_STOP_RESIDUAL).to_numpy()
     total = len(residuals)
     logger.info("%s flow fields: %d reused, %d computed, %d none (of %d situations); %d above GRAL's stop "
-                "residual %.3f", _LOG_TAG, fields["reused"], fields["computed"], fields["none"], total,
-                not_converged, _run.GRAL_STOP_RESIDUAL)
+                "residual %.3f (%.1f%% of the hours)", _LOG_TAG, fields["reused"], fields["computed"],
+                fields["none"], total, int(above_stop.sum()), _run.GRAL_STOP_RESIDUAL,
+                100 * catalogue.hour_shares[above_stop].sum())
     errors = receptor_result["relative_error"]
     report = {
         "gral_sha256": digest, "domain": domain.as_dict(), "settings": settings.__dict__,
@@ -288,13 +321,21 @@ def execute(context):
         "gral_log_per_chunk": result["figures"],
         "maximum_particle_raise_share": max(f["particle_raise_share"] for f in result["figures"]),
         "chunks_computed": result["chunks_computed"], "chunks_resumed": result["chunks_resumed"],
-        "flow_fields": {**fields, "stored_but_refused": int(residuals["refused_stored_field"].sum())},
-        "flow_fields_above_stop_residual": not_converged,
+        "flow_fields": fields,
+        # One value over the sha256 of all flow fields in the order of the situations.
+        "flow_fields_sha256": (_run.fingerprint(residuals["sha256"].tolist())
+                               if residuals["sha256"].notna().all() else None),
+        "flow_fields_above_stop_residual": int(above_stop.sum()),
+        "flow_fields_above_stop_residual_hour_share": float(catalogue.hour_shares[above_stop].sum()),
+        # GRAL's own report: the residual after the last iteration is above the one after iteration 100.
+        "flow_fields_reported_not_converged": residuals.loc[residuals["converged"].eq(False), "situation"].tolist(),
+        "flow_fields_reported_not_converged_hour_share": result["unconverged_hour_share"],
         "flow_field_residual_maximum": None if residual.isna().all() else float(residual.max()),
         "receptors": receptors.to_dict("records"),
         "receptor_statistical_error": (
             "not available" if errors.notna().sum() == 0 else
-            {"maximum_share": float(errors.max()), "values_without": int(errors.isna().sum())}),
+            {"maximum_share_of_one_group": float(errors.max()), "values_without": int(errors.isna().sum())}),
+        "receptor_statistical_error_of_the_annual_mean": _annual_mean_errors(receptor_result),
         "receptor_statistical_error_problems": result["receptor_error_problems"],
         "run_directory": result["run_directory"],
         "runtime_seconds": round(time.monotonic() - started, 1),
@@ -302,4 +343,4 @@ def execute(context):
     with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2)
     return {"accumulated_path": ACCUMULATED_FILE_NAME, "receptors": receptor_result, "groups": groups,
-            "residuals": residuals.drop(columns="refused_stored_field")}
+            "residuals": residuals}

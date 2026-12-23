@@ -53,7 +53,13 @@ class Settings:
     particles_per_second: int = 100
     dispersion_time_seconds: int = 3600
     threads: int = 8
+    #: Of the dispersion: fixed random numbers, so the same flow field gives the same concentrations up to the
+    #: order in which the threads add them up (below 1e-5 relative in the real-GRAL test).
     reproducible: bool = True
+    #: Of the flow pass: GRAL then solves the wind on ONE thread (PrognosticFlowfield.cs). Off by default: the
+    #: parallel solver differs by about the 0.01 m/s step of the stored field (measured), and the stored field is
+    #: the fixed input of every dispersion.
+    flow_reproducible: bool = False
     slice_height_meters: float = 3.0
     slice_thickness_meters: float = 2.0
     flow_vertical_cell_meters: float = 2.0
@@ -70,9 +76,9 @@ class Settings:
         integers = ("particles_per_second", "dispersion_time_seconds", "threads", "vertical_layers",
                     "flow_minimum_iterations", "flow_maximum_iterations", "sub_domain_factor")
         for name, value in self.__dict__.items():
-            if name == "reproducible":
+            if name in ("reproducible", "flow_reproducible"):
                 if not isinstance(value, bool):
-                    raise ValueError(f"GRAL settings: reproducible={value!r} must be true or false")
+                    raise ValueError(f"GRAL settings: {name}={value!r} must be true or false")
                 continue
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
                 raise ValueError(f"GRAL settings: {name}={value!r} must be a positive number")

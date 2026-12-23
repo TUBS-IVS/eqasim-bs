@@ -3,12 +3,15 @@
 The fake is a Python script named ``GRAL.dll`` that the stage starts with ``immission_dotnet_binary`` set to
 the Python interpreter. It reads the project files the stage wrote and answers in GRAL V26.01's formats:
 situation ``s`` and source group ``g`` give the concentration ``10 s + g`` in the cell of column 1, row 2.
+Its flow fields hold their weather line, and the residual is the wind direction / 10000, so a field stored or
+read under the wrong situation number shows.
 The real-GRAL test needs ``IMMISSION_GRAL_PATH`` (folder with GRAL.dll V26.01) and is skipped without it.
 All emissions are placeholders.
 
 Defects caught here: wrong weights or a lost chunk in the annual sum, a mirrored or shifted result raster,
 a failed GRAL run taken as done (exit code 0), an interrupted run computed from the start or resumed under
-changed inputs, a flow field reused for other weather, another GRAL binary, and (real run) wrong file formats,
+changed inputs, a flow field reused for other weather or computed inside a dispersion run, flow fields that do
+not converge passing unseen or stopping a run they hardly matter for, another GRAL binary, and (real run) wrong file formats,
 wind direction convention or a ``.gff`` that is not found again.
 """
 from __future__ import annotations
@@ -38,7 +41,7 @@ FAKE_GRAL = textwrap.dedent(r'''
     first, last = (int(v) for v in span.split(":")[1:])
     mode = os.environ.get("FAKE_GRAL_MODE", "")
     with open(os.environ["FAKE_GRAL_CALLS"], "a") as calls:
-        calls.write(span + "\n")
+        calls.write(os.path.basename(directory) + "\n")
     os.chdir(directory)
     geb = [line.split("!")[0].strip() for line in open("GRAL.geb")]
     cell = float(geb[0])
@@ -56,6 +59,8 @@ FAKE_GRAL = textwrap.dedent(r'''
             log.write("Total number of blocked cells in 2D: %d\n" % len(open("buildings.dat").readlines()))
     buildings = os.path.exists("buildings.dat")
     gff = open("GFF_FilePath.txt").readline().strip() if buildings else ""
+    weather = open("meteopgt.all").read().splitlines()[2:]
+    problems = []
     receptors = [line.split(",") for line in open("Receptor.dat").read().splitlines()[1:]] \
         if os.path.exists("Receptor.dat") else []
     for s in range(first, last + 1):
@@ -64,10 +69,14 @@ FAKE_GRAL = textwrap.dedent(r'''
             sys.exit(0)
         if buildings:
             field = os.path.join(gff, "%05d.gff" % s)
-            if not (os.path.exists(field) and os.path.exists("GRAL_geometries.txt")):
+            own = ",".join(weather[s - 1].split(",")[:3])
+            if not (os.path.exists(field) and os.path.exists("GRAL_geometries.txt") and open(field).read() == own):
+                direction = own.split(",")[0]
                 print("ITERATION 100: 0,050")
-                print("ITERATION 500: 0,0%d0" % s)
-                open(field, "w").write("field")
+                print("ITERATION 500: " + ("%.3f" % (float(direction) / 1000)).replace(".", ","))
+                if mode == "not_converged" and direction == "9":
+                    problems.append("GRAL Error: Convergence not fullfilled for flow field: %d" % s)
+                open(field, "w").write(own)
                 open("GRAL_geometries.txt", "w").write("geometry")
         for g in groups:
             if mode == "missing_file" and s == 2 and g == 2:
@@ -86,7 +95,9 @@ FAKE_GRAL = textwrap.dedent(r'''
             out.write("header\n" * 5 + "\nEst. statistical error [%%] SimulationSpan:(%d_%d)\t" % (first, last))
             out.write("".join("%d,0%%\t" % (first + g) for r in receptors for g in groups) + "\n")
     if mode == "problem_report":
-        open("Problemreport_GRAL.txt", "w").write("GRAL Error: something fatal")
+        problems.append("GRAL Error: something fatal")
+    if problems:
+        open("Problemreport_GRAL.txt", "w").write("\n".join(problems) + "\n")
 ''')
 
 
@@ -136,7 +147,7 @@ def _inputs(second_speed=2.0):
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
-    """``build(**overrides)`` gives a stage context with the fake GRAL; ``calls()`` the started spans."""
+    """``build(**overrides)`` gives a stage context with the fake GRAL; ``calls()`` the started projects."""
     gral = tmp_path / "gral"
     gral.mkdir()
     (gral / "GRAL.dll").write_text(FAKE_GRAL, encoding="ascii")
@@ -168,11 +179,15 @@ def fake(tmp_path, monkeypatch):
         return context
 
     def started():
-        spans = calls.read_text().split() if calls.exists() else []
+        projects = calls.read_text().split() if calls.exists() else []
         calls.unlink(missing_ok=True)
-        return [span.replace("SITUATIONS:", "") for span in spans]
+        return projects
 
     return types.SimpleNamespace(build=build, calls=started)
+
+
+FLOW = ["flow_00001_00002", "flow_00003_00003"]
+DISPERSION = ["gral_00001_00002", "gral_00003_00003"]
 
 
 def _report(context):
@@ -201,13 +216,21 @@ def test_annual_sum_receptors_and_reuse(fake):
         (first_chunk * 0.03 + second_chunk * 0.05) / (first_chunk + second_chunk))
     assert set(result["receptors"]["receptor_id"]) == {"free"}  # no value on a roof or outside the domain
     assert list(result["residuals"]["flow_field"]) == ["computed"] * 3
-    assert list(result["residuals"]["residual"]) == pytest.approx([0.01, 0.02, 0.03])
+    assert list(result["residuals"]["residual"]) == pytest.approx([0.027, 0.009, 0.018])
     report = _report(context)
     assert {r["receptor_id"]: r["status"] for r in report["receptors"]} == {
         "free": "ok", "roof": "inside_building", "away": "outside_domain"}
     assert report["emission_share_on_segments_in_building_cells"] == 0.25
     assert report["flow_fields_above_stop_residual"] == 2
-    assert fake.calls() == ["1:2", "3:3"]
+    # Group 1 has only the first chunk (2 %), group 2 the mean above; both are 1/8 of a weighted sum.
+    group_1, group_2 = 0.02 * (2 * 101 + 201), first_chunk * 0.03 + second_chunk * 0.05
+    total = 2 * 101 + 201 + first_chunk + second_chunk
+    error = report["receptor_statistical_error_of_the_annual_mean"]["free"]
+    assert error["not_cancelling"] == pytest.approx((group_1 + group_2) / total)
+    assert error["independent"] == pytest.approx((group_1 ** 2 + group_2 ** 2) ** 0.5 / total)
+    assert report["flow_fields_above_stop_residual_hour_share"] == pytest.approx(7 / 8)
+    assert report["flow_fields_reported_not_converged"] == []
+    assert fake.calls() == FLOW + DISPERSION
 
     # The same inputs again: everything comes from the checkpoints.
     again = dispersion.execute(fake.build())
@@ -216,9 +239,9 @@ def test_annual_sum_receptors_and_reuse(fake):
 
     # Other weather in situation 2 only: dispersion runs again, only that flow field is computed.
     changed = dispersion.execute(fake.build(second_speed=2.5))
-    assert fake.calls() == ["1:2", "3:3"]
+    assert fake.calls() == ["flow_00002_00002"] + DISPERSION
     assert list(changed["residuals"]["flow_field"]) == ["reused", "computed", "reused"]
-    assert list(changed["residuals"]["residual"]) == pytest.approx([0.01, 0.02, 0.03])
+    assert list(changed["residuals"]["residual"]) == pytest.approx([0.027, 0.009, 0.018])
 
     # Another building raster: no stored field fits.
     rebuilt = dispersion.execute(fake.build(building_height=20.0))
@@ -233,17 +256,33 @@ def test_a_run_that_exits_with_code_0_is_not_taken_as_done(fake, monkeypatch, mo
     with pytest.raises(RuntimeError, match=message):
         dispersion.execute(context)
     store = context.values[dispersion.KEY_STORE]
-    assert not [name for _, _, names in os.walk(store) for name in names], "nothing of a failed chunk is stored"
+    assert not [name for _, _, names in os.walk(store) for name in names if name.startswith("chunk")]
+
+
+def test_unconverged_flow_fields_are_bounded_by_their_hours(fake, monkeypatch):
+    monkeypatch.setenv("FAKE_GRAL_MODE", "not_converged")  # situation 2, one of the 8 hours
+    with pytest.raises(RuntimeError, match="12.5%"):
+        dispersion.execute(fake.build())
+    assert fake.calls() == FLOW, "the bound stops the run before any dispersion"
+    context = fake.build(**{dispersion.KEY_UNCONVERGED: 0.2})
+    result = dispersion.execute(context)
+    assert fake.calls() == DISPERSION
+    assert list(result["residuals"]["converged"]) == [True, False, True]
+    report = _report(context)
+    assert report["flow_fields_reported_not_converged"] == [2]
+    assert report["flow_fields_reported_not_converged_hour_share"] == pytest.approx(1 / 8)
+    dispersion.execute(fake.build(**{dispersion.KEY_UNCONVERGED: 0.2}))  # from the checkpoints
+    assert _report(context)["flow_fields_reported_not_converged"] == [2]
 
 
 def test_an_interrupted_run_resumes_after_the_last_complete_chunk(fake, monkeypatch):
     monkeypatch.setenv("FAKE_GRAL_MODE", "crash_at_3")
     with pytest.raises(RuntimeError):
         dispersion.execute(fake.build())
-    assert fake.calls() == ["1:2", "3:3"]
+    assert fake.calls() == FLOW + DISPERSION
     monkeypatch.delenv("FAKE_GRAL_MODE")
     result = dispersion.execute(fake.build())
-    assert fake.calls() == ["3:3"]
+    assert fake.calls() == ["gral_00003_00003"]
     with np.load(os.path.join(fake.build().path(), result["accumulated_path"])) as data:
         assert data["concentration"][0, 2, 1] == pytest.approx((2 * 11 + 1 * 21) / 8)
 
@@ -260,11 +299,10 @@ def test_another_binary_and_a_source_on_the_border_stop_before_gral_runs(fake):
 
 @pytest.mark.skipif(not os.environ.get("IMMISSION_GRAL_PATH"), reason="IMMISSION_GRAL_PATH (GRAL V26.01) not set")
 def test_real_gral_round_trip_downwind_linearity_and_stored_fields(tmp_path):
-    """About two to three minutes: three GRAL processes of two situations each, 75 x 75 flow cells, one building.
+    """One to two minutes: a flow pass and two dispersion runs of two situations, 75 x 75 flow cells, one building.
 
-    Linearity compares two runs that both READ the stored flow fields: a ``.gff`` holds the wind in steps of
-    0.01 m/s, so the run that computed it follows slightly other particle paths (measured: 1 % mean cell
-    difference), and reproducible mode cannot make the two equal.
+    Linearity holds exactly because every dispersion reads the stored flow fields: on a field GRAL has just
+    computed the particle paths differ slightly (measured: 1 % mean cell difference).
     """
     binary = os.path.join(os.environ["IMMISSION_GRAL_PATH"], "GRAL.dll")
     assert file_sha256(binary) == dispersion.GRAL_V2601_SHA256
@@ -285,6 +323,7 @@ def test_real_gral_round_trip_downwind_linearity_and_stored_fields(tmp_path):
             meteo_lines=[project.meteo_line(180, 3.0, 4), project.meteo_line(0, 3.0, 4)],
             roughness_meters=0.5, buildings=project.buildings_text(heights, area)[0],
             receptors=[(WEST + 150, SOUTH + 170)], receptor_height_meters=3.0, weights=np.array([[1.0], [1.0]]),
+            hour_shares=np.array([0.5, 0.5]),
             gral_sha256=dispersion.GRAL_V2601_SHA256)
 
     options = run.Options(command=[shutil.which("dotnet") or "dotnet", binary], store=str(tmp_path / "store"),
@@ -300,10 +339,7 @@ def test_real_gral_round_trip_downwind_linearity_and_stored_fields(tmp_path):
     assert single["receptor"][0, 0] > 0 and np.isfinite(single["receptor_error"][0, 0])
     assert [record["flow_field"] for record in single["records"]] == ["computed", "computed"]
 
-    double, quadruple = (run.run_catalogue(catalogue(rate), options) for rate in (2.0, 4.0))
-    for result in (double, quadruple):
-        assert [record["flow_field"] for record in result["records"]] == ["reused", "reused"]
-        assert not any(record["refused_stored_field"] for record in result["records"])
-    np.testing.assert_allclose(quadruple["concentration"], 2 * double["concentration"], rtol=1e-5)
-    np.testing.assert_allclose(quadruple["receptor"], 2 * double["receptor"], rtol=1e-5)
-    np.testing.assert_allclose(double["concentration"].mean(), 2 * single["concentration"].mean(), rtol=0.01)
+    double = run.run_catalogue(catalogue(2.0), options)
+    assert [record["flow_field"] for record in double["records"]] == ["reused", "reused"]
+    np.testing.assert_allclose(double["concentration"], 2 * single["concentration"], rtol=1e-5)
+    np.testing.assert_allclose(double["receptor"], 2 * single["receptor"], rtol=1e-5)
