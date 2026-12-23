@@ -13,6 +13,8 @@ The parts, no local path inside:
 ``survey``  Drive type shares per district from the SrV 2023 household file (aggregates only).
 ``tables``  Build every aggregate table of one comparison from the saved arms, without a new draw.
 ``districts``  Battery-electric share of in-commuter cars in all German districts, for both orders of the draw.
+``catalogue``  Registered cars per model series and drive type against the cars behind the vehicle types that the engine
+            step finds for them, for the type catalogue as scraped and with the further names and types of ADR-0291.
 
 Arms: see ``ARMS``. ``on_again`` is the folder of arm ``on`` replayed with the code that knows the second switch.
 
@@ -20,7 +22,7 @@ Switched off in every arm because the inventory lacks the input: the motorhome a
 the 5 km electric grid (home coordinates) and home parking and charging (housing type).
 
 The inventory holds restricted records. Nothing written by ``arm`` leaves the local scratch folder;
-only the output of ``survey``, ``tables`` and ``districts`` (aggregates) is meant to be committed.
+only the output of the other parts (aggregates) is meant to be committed.
 """
 
 from __future__ import annotations
@@ -658,6 +660,59 @@ def build_district_table(args) -> None:
     print(rows.to_string())
 
 
+def build_catalogue_table(args) -> None:
+    """Registered cars of a model series and drive type, and the cars behind the vehicle types found for them.
+
+    An empty cell: the series has no type with this drive type, so its cars get an engine of the brand. A zero: the types have
+    no known stock. Only the rows that the additions change, and the rows still without a type in a series that has one.
+    """
+    activate_code(args.code_dir)
+    from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions
+    from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
+    from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
+
+    data_path, derived = str(args.data_path), args.data_path / fleet_tables.KBA_SUBDIR
+    targets = VariantTargets.read(derived / MODEL_TABLE, model_age=True)
+    emissions = vehicle_emissions.read(derived / vehicle_emissions.TABLE)
+    series = fleet_tables.load_segment_model(data_path).merge(
+        fleet_tables.load_model_fuel(data_path), on=["segment", "model"], validate="one_to_one")
+    drives = ["petrol", "diesel", "hybrid", "phev", "bev"]
+    cars = series[[f"{drive}_share" for drive in drives]].mul(series["count"], axis=0).set_axis(drives, axis=1)
+    table = cars.groupby(series.model).sum().rename_axis(columns="drive_type").stack().rename("registered_cars").reset_index()
+
+    def behind(lookup, model, drive):
+        found = np.nan
+        for name in (drive, "gas") if drive == "petrol" else (drive,):  # the KBA counts gas cars as petrol
+            fuels = [fuel for fuel, value in FUEL_STRING_TO_POWERTRAIN.items() if value == name]
+            pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split(" ", 1)[0]), model, name, fuels, None)
+            if tier == "exact":
+                keys = set(zip(pool.hsn, pool.tsn, pool.power_kw)).intersection(targets.periods)
+                found = np.nansum([found, sum(targets.periods[key].stock for key in keys)])
+        return found
+
+    for column, additions in (("cars_of_types_as_scraped", None),
+                              ("cars_of_types_with_additions", catalogue_additions.read(data_path))):
+        lookup = hsn_tsn.HsnTsnLookup.from_data_path(
+            data_path, fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
+        table[column] = [behind(lookup, model, drive) for model, drive in zip(table.model, table.drive_type)]
+        known = table[column].notna()
+        LOG.info("[catalogue] %s: %.2f %% of %d registered cars have a type of their series and drive type", column,
+                 100 * table.registered_cars[known].sum() / table.registered_cars.sum(), table.registered_cars.sum())
+    known = table.cars_of_types_with_additions.notna()
+    lacking = known.groupby(table.model).transform("any")
+    for column in ("cars_of_types_as_scraped", "cars_of_types_with_additions"):
+        LOG.info("[catalogue] %s: %d cars without one, although a type of their series is known (with the additions)", column,
+                 round(table.registered_cars[lacking & table[column].isna()].sum()))
+    changed = table.cars_of_types_as_scraped.fillna(-1) != table.cars_of_types_with_additions.fillna(-1)
+    rows = table[(table.registered_cars >= 0.5) & (changed | (lacking & ~known))].round().astype(
+        {name: "Int64" for name in table.columns[2:]})
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    rows.to_csv(args.output, index=False, lineterminator="\n")
+    ratio = (rows.cars_of_types_with_additions / rows.registered_cars)[(rows.registered_cars >= 500) & changed[rows.index]].astype(float)
+    LOG.info("[catalogue] of %d changed rows with 500 or more registered cars, %d have types with 0.9 to 1.1 times as many cars",
+             len(ratio), ratio.between(0.9, 1.1).sum())
+
+
 def company_table(cars: pd.DataFrame, assumed: dict) -> pd.DataFrame:
     rows = []
     for scope, frame in with_region(cars):
@@ -838,6 +893,11 @@ def register_table_commands(sub):
     districts.add_argument("--seed", type=int, default=1234)
     districts.add_argument("--output", type=Path, required=True)
     districts.set_defaults(run=build_district_table)
+    catalogue = sub.add_parser("catalogue", help="registered cars against the cars behind the vehicle types found for them")
+    catalogue.add_argument("--code-dir", type=Path, required=True, help="Repository root of the branch")
+    catalogue.add_argument("--data-path", type=Path, required=True)
+    catalogue.add_argument("--output", type=Path, required=True)
+    catalogue.set_defaults(run=build_catalogue_table)
 
 
 def main(argv=None) -> None:

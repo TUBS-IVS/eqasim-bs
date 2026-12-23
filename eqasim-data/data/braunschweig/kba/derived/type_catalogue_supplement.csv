@@ -6,6 +6,8 @@
 # power_kw: as registered. Combustion engine of a plug-in hybrid (the Urus SE has 588 kW as a system), 30-minute power of a
 # battery-electric car. displacement_ccm: 0 for a battery-electric car.
 brand,hsn,tsn,model,power_kw,displacement_ccm,fuel,source_url
+BYD,2439,AAE,BYD Seal 6 DM-i Touring,72,1498,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/byd/seal-6/1generation/343757/
+BYD,2439,AAF,BYD Seal 6 DM-i,72,1498,Benzin/Elektro Plug-in,https://www.dieversicherer.de/typklassen/versicherer/BYD_Seal%206-hsn-2439-tsn-AAF
 Lamborghini,,,Lamborghini Urus,478,3996,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lamborghini/urus/1generation/285181/
 Lamborghini,,,Lamborghini Urus S,490,3996,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lamborghini/urus/1generation-facelift/326394/
 Lamborghini,,,Lamborghini Urus SE,456,3996,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lamborghini/urus/1generation-facelift/335129/

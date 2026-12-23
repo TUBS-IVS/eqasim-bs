@@ -1,11 +1,12 @@
 """What the scraped type catalogue lacks for the model series of the KBA (ADR-0291).
 
-The engine step looks up the vehicle types of a car by the name of its model series. ``hsn_tsn_lookup.csv`` has no type there
-for nearly 2 % of the registered cars, for two reasons:
+The engine step looks up the vehicle types of a car by the name of its model series. For some registered cars
+``hsn_tsn_lookup.csv`` has no type there, for two reasons:
 
 * **Other names.** It files the petrol Ford Ecosport as "Eco Sport" and the electric Mercedes GLA as "EQA", and one type code
-  can stand for several series. :data:`SERIES_NAMES` lists the further names of a series. Evidence for a name: the registered
-  cars of its types (KBA FZ 6.1) add up to the registered cars of the series and drive type.
+  can stand for several series. :data:`SERIES_NAMES` lists the further names of a series. Check for a name: the registered
+  cars of its types (KBA FZ 6.1) against those of the series and drive type, in ``type_catalogue_coverage.csv`` of the run
+  ``fleet-powertrain-first-residents-2026-12-23``.
 * **Missing types.** Some are younger than the scrape, others have no public type code. :data:`TABLE` holds them, with a
   source per row.
 """
@@ -37,8 +38,8 @@ _COLUMNS = ["brand", "hsn", "tsn", "model", "power_kw", "displacement_ccm", "fue
 SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "ALFA ROMEO ALFA SPIDER": ("2.0 jtdm spider", "2.4 jtdm spider"),
     "BMW 4ER": ("i 4",),
-    "BMW 5ER": ("i5", "i 5",),
-    "BMW 7ER": ("i7", "i 7",),
+    "BMW 5ER": ("i5", "i 5"),
+    "BMW 7ER": ("i7", "i 7"),
     "BMW X1": ("ix1", "i x1"),
     "BMW X2": ("ix2",),
     "BMW X3": ("ix 3",),
@@ -49,6 +50,8 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "FIAT DOBLO": ("e-doblo",),
     "FIAT ULYSSE": ("e-ulysse", "e-ulysee"),
     "FORD ECOSPORT": ("eco sport",),
+    # The KBA counts this older plug-in Custom here, not as FORD TRANSIT CUSTOM.
+    "FORD TRANSIT, TOURNEO": ("transit tourneo custom 1.0 hybrid",),
     "FORD TRANSIT COURIER": ("tourneo courier", "e-tourneo courier"),
     "FORD TRANSIT CUSTOM": ("e-transit e-tourneo custom",),
     "MASERATI GRECALE": ("gregale",),
@@ -73,6 +76,7 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "PEUGEOT 5008": ("e-5008",),
     "PEUGEOT RIFTER": ("e-rifter",),
     "RENAULT ESPACE": ("3333/BPV",),
+    "RENAULT R5": ("r 5",),
     "RENAULT RAFALE": ("3333/BPV",),
     "RENAULT SCENIC": ("3333/BPN",),
     "SUBARU CROSSTREK": ("xv",),
@@ -81,6 +85,7 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "SUZUKI VITARA": ("e vitara",),
     "VOLVO 60": ("v60", "v 60", "s 60"),
     "VOLVO 90": ("v90", "v 90", "s 90", "240", "242", "244", "245", "264", "265", "740", "760", "940", "960"),
+    "VOLVO XC70": ("v 70 awd xc 70",),
     "VW CADDY": ("abt e-caddy",),
 }
 

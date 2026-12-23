@@ -1,7 +1,7 @@
 """Names and types the scraped type catalogue lacks: a car gets an engine of its own model series (ADR-0291).
 
 Regression tests of the defect behind it. The catalogue files the petrol Ford Ecosport as "Eco Sport" and lacks types that
-are younger than the scrape, so nearly 2 % of the registered cars had no type under the name of their series.
+are younger than the scrape, so such cars got an engine of their brand.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ _needs_local_catalogue = pytest.mark.skipif(
                                        DERIVED / vehicle_emissions.TABLE)),
     reason="local-only type catalogue or KBA type tables absent")
 
-#: brand, type code, name, fuel, kW as the scraped catalogue spells them; the last one is a type the additions hold as well.
+#: brand, type code, name, fuel, kW, spelled like the scraped catalogue; the additions hold the last one as well.
 SCRAPED = [
     ("Ford", "8566/BKU", "Ford Ecosport 1.5 TDCi", "Diesel", 70),
     ("Ford", "8566/BGW", "Ford Eco Sport 1.0", "Benzin", 92),
@@ -135,4 +135,5 @@ def test_nearly_every_registered_car_finds_a_type_of_its_series(caplog):
     cells = cars.replace({"powertrain": {"gas": "petrol"}}).groupby(["segment", "model", "powertrain"], as_index=False).agg(
         cars=("cars", "sum"), found=("found", "any"))
     known = cells.groupby("model").found.transform("any")
-    assert cells.cars[known & ~cells.found].sum() < cells.cars.sum() / 10_000
+    # Of 49.5 million. The rest are old electric versions, conversions and imports without a type code.
+    assert cells.cars[known & ~cells.found].sum() < 2_000
