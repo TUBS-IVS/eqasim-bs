@@ -50,9 +50,11 @@ verification:
     (the default run reproduces the committed tables byte for byte, a --plain-weight run reproduces the SHA256 of the data
     rows of the plain tables; data-gated).
 
-    verifier_entry stays null (ruling R19): scripts/verify_braunschweig_inputs.py lists no
-    srv2023_* committed aggregate at all (the precedent set by every sibling committed srv2023_*
-    table, e.g. srv2023_license_by_sex_cohort, and by the MiD-side analogue
+    verifier_entry stays null (ruling R19): scripts/verify_braunschweig_inputs.py lists none of
+    the four target files (the precedent set by the older sibling committed srv2023_*
+    tables, e.g. srv2023_license_by_sex_cohort; the verifier does list the two later SrV reference tables
+    srv2023_outbound_commute_share_by_kreis.csv and srv2023_education_distance_by_municipality_type.csv, entries B31 and
+    B32, as optional and read by no stage; the MiD-side analogue
     mid2023_cars_by_rs7_haustyp, which also stays verifier_entry: null despite being
     production: required) -- there is nothing external for a contributor to download or
     verify presence of, since the four files ship committed with every clone of this repo. This

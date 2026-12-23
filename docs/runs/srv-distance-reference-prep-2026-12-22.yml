@@ -4,9 +4,10 @@ repository:
   commit: d9ff9236b
   branch: analysis/i357-srv-distance-reference-prep
   notes: Code and tables as committed at d9ff9236b, which are the plain-weight tables. Last commit that wrote each table - srv2023_outbound_commute_share_by_kreis.csv
-    d918c08bd; after the weight decision of 2026-12-23 (ADR-0285) the four target tables and
-    srv2023_education_distance_by_municipality_type.csv were written by 9bcfaec40 with the school-corrected weight (the
-    tables as of d9ff9236b are the plain ones, also at 942c885e6). The comparison script and its output were
+    and srv2023_education_distance_by_municipality_type.csv 78423936e (comment lines only, after the final review); the four
+    target tables 9bcfaec40 after the weight decision of 2026-12-23 (ADR-0285), with the school-corrected weight (the
+    tables as of d9ff9236b are the plain ones, also at 942c885e6). The sheet files were rewritten in 78423936e (texts only,
+    no figure). The comparison script and its output were
     committed in 3f1102bf9 (weights) and d9ff9236b (outbound sources). This manifest was first written in 942c885e6.
 configuration:
   base: offline scripts, no pipeline configuration (configs/base_bs.yml not read and not changed)
@@ -29,7 +30,7 @@ configuration:
     --generated-on 2026-12-22 and python scripts/compare_outbound_commute_sources.py --ba-kreis <BA Kreis export>
     --ba-gemeinde-employees <BA Gemeinde employees file> --generated-on 2026-12-22;
     (c) python scripts/extract_srv_education_distance_by_municipality_type.py --raw <srv2023_raw dir>
-    --out-dir eqasim-data/data/braunschweig/srv --generated-on 2026-12-22 (since the weight decision of 2026-12-23 the default
+    --out-dir eqasim-data/data/braunschweig/srv --generated-on 2026-12-23 (the date in the committed header; since the weight decision of 2026-12-23 the default
     weight of (c) is the school-corrected one; the committed table was regenerated with it, its person counts did not change and
     only its university rows did, so the result stated for it below holds). The default options of (a) now
     reproduce the four committed target tables byte for byte when run with --generated-on 2026-12-23; the plain arm of (a)
@@ -115,6 +116,19 @@ notes: >-
   the sampled municipalities, so the true uncertainty is larger. Wolfsburg is not surveyed. Some destinations are unknown
   (left out, counted). Cells below 200 persons are reported, not hidden. Reporting days are Tuesday to Thursday only. The
   model column of the sheet is dated 20 November 2026, before later population changes.
+  Counted once on this delivery, not recomputed by any committed code (the header of the outbound table refers here):
+  under any_length 24 persons are represented by another trip than under gis_valid (the first home->work trip is taken
+  whatever its length); for 1 of them the destination is known under gis_valid and unknown under any_length. 1 person's
+  trip has no municipality code although the survey records a foreign country as destination; the trip counts
+  as unknown. Classed by their known destination and as outside, these persons would move the four any_length region shares
+  by 0.03 percentage points or less (0.033 in the largest case; the review's figure, not recounted in the fix wave; the
+  24, the 1 and the 1 were recounted on the raw trips on 2026-12-23). Register side of the sheet: the pooled rows
+  (destination codes with x) of the eight Kreise sum to 5,150 persons; the remainder of the Kreis totals after the named
+  destinations is 6,100 (the figure of the exclusion counts in the sheet), which also holds differences from the rounding
+  of the BA counts to tens and anything the export does not list. Education table: of the 8 education trips with a
+  recorded GIS_LAENGE above 100 km none is valid (longest valid 95.52 km), and 5 persons drop out because of it, all at
+  university, none at school or kindergarten, so the university rows are biased low (the header of the table states these
+  counts, computed by the extractor).
   Owner decisions - (1) which weight the distance targets use (plain GEWICHT_W_ZENSUS or the school-corrected weight; the
   comparison above is the evidence): decided on 2026-12-23 for the school-corrected weight, [ADR-0285](../decisions/ADR-0285-the-srv-distance-targets-use-the-school-corrected-weight.md);
   every measurement taken with the tables as they were before commit 9bcfaec40 used the plain targets (the ADR names them). (2) which source stands for commuting out of the region (survey, register or model; the

@@ -16,7 +16,7 @@ acquisition:
     --out-dir eqasim-data/data/braunschweig/srv --generated-on <YYYY-MM-DD>
     (options --school-weight-factors, --n-bootstrap, --seed, --max-distance-km, --max-unknown-share).
     Reads SrV2023_Wege.csv, SrV2023_Personen.csv and SrV2023_Haushalte.csv. The raw microdata is local-only
-    (data record srv2023_raw) and never committed. Last written by commit d918c08bd.
+    (data record srv2023_raw) and never committed. Last written by commit 78423936e with --generated-on 2026-12-22 (comment lines only).
   script: scripts/extract_srv_outbound_commute_share.py
 storage:
   expected_path: eqasim-data/data/braunschweig/srv/srv2023_outbound_commute_share_by_kreis.csv
