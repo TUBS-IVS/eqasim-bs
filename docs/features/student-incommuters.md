@@ -237,7 +237,7 @@ With `braunschweig.students.flows_enabled` on, a driver with a home in the ring 
 network time of the direct way home to campus, with the factor, hourly factors, access gaps and limits of the external
 employees (switch `braunschweig.student_incommuters.direct_home_education_time_enabled`; conditions: ADR-0289). Everyone else, and public transport
 days, keep the flat speed above. The counts of the home draw and of the direct time are in
-`student_incommuters_report.json` (blocks `home_choice` and `direct_time`). Figures: the
+`student_incommuters_report.json` (blocks and limit: ADR-0289, decision 5). Figures: the
 [run manifest](../runs/student-incommuter-homes-2026-12-23.yml); unvalidated against observed data.
 
 ### Timetable check of the pt days (ADR-0173, #528)

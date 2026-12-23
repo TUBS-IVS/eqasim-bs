@@ -44,8 +44,8 @@ evidence:
     note: |
       The home draw counts the distance rule against population alone and the students without a Gemeinde in the ring;
       the direct time counts the direct way against the flat speed and the reasons (log marker [incommuters]). Both go to
-      student_incommuters_report.json (blocks home_choice and direct_time); the direct-time share is limited by
-      braunschweig.incommuters.gate_time_max_fallback_share.
+      student_incommuters_report.json (blocks home_choice and direct_time); the limit of the direct-time share and
+      the number of drivers from which it stops the run are stated in ADR-0289, decision 5.
   reference:
     kind: none
     note: |

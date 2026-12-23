@@ -69,7 +69,7 @@ notes: |-
   Homes and departure (ADR-0289, feature student_incommuter_homes): rules, switches and conditions are stated in the ADR. Keys:
   braunschweig.student_incommuters.home_by_site_distance_enabled and
   braunschweig.student_incommuters.direct_home_education_time_enabled. The stage writes
-  student_incommuters_report.json (blocks home_choice and direct_time). The stage also declares the gate-time keys of
+  student_incommuters_report.json (blocks: ADR-0289, decision 5). The stage also declares the gate-time keys of
   the external employees through incommuters.configure_gate_time; only with the timetable check switched off does the
   direct-time switch add matsim.scenario.supply.processed as an input (with the check on, the stage already
   requests it). Figures: run manifest student-incommuter-homes-2026-12-23.

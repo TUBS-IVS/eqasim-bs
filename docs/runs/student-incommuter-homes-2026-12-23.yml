@@ -6,9 +6,12 @@ repository:
   notes: >-
     Arm main ran the commit 29094a140ba24d36b31800a3632da59dda5c8592 (origin/main, the commit this branch starts from).
     The arms off, home and both ran the commit 37e978346f028f60c2d397773fad26d1ff9d2fc0, which was not pushed at the time
-    of the run. Later commits of the branch change only comments, docstrings and config comments of the
-    model code (the ADR number, 0287 to 0289) and add a test, the results and the records; the code the arms ran is the
-    code of the finished branch. The host, its address and its user are not recorded in tracked files.
+    of the run. Later commits of the branch change comments and the content of the report file (more
+    blocks, the configured limit also where it does not act), but no frame, and add tests, results and records. The later
+    merge of main brought pull request 876, which changes the stage's helper module
+    braunschweig/data/external_workplaces.py outside the function the stage uses (_load_gemeinden) and
+    braunschweig/data/census/pendler.py, which the input stage braunschweig.synthesis.cordon_gates reads. The replay was
+    not repeated on the merged state. The host, its address and its user are not recorded in tracked files.
 configuration:
   base: configs/base_bs.yml
   overlays:

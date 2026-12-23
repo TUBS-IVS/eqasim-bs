@@ -2,7 +2,9 @@
 
 - **Status:** Active; owner released the plan on 2026-12-23 (issue #875). Replay done, merge review open. Amends
   [ADR-0213](ADR-0213-students-are-placed-by-the-enrollment-balance.md), decision 4, for students with a home in the
-  ring (home and commute length). Extends [ADR-0261](ADR-0261-homes-of-external-employees-follow-their-workplace.md)
+  ring (home and commute length), and
+  [ADR-0217](ADR-0217-in-commuters-depart-by-the-free-flow-time-on-the-network.md), decision 10, for driving students with
+  a home in the ring (they no longer depart by the rule of thumb). Extends [ADR-0261](ADR-0261-homes-of-external-employees-follow-their-workplace.md)
   and [ADR-0262](ADR-0262-drivers-from-outside-depart-by-the-direct-way.md), whose text stays as it is.
 - **Scope:** `braunschweig.synthesis.student_incommuters` with `braunschweig.students.flows_enabled` on (the default).
   The older path of the stage, the worker in-commuters, counts, origins and the mode table are not touched.
@@ -36,8 +38,12 @@
    `braunschweig.student_incommuters.direct_home_education_time_enabled`. They act only with flows on; the second only with
    `gate_time_model: network_free_flow` and `cordon_incommuter_real_origin`, otherwise the flat speed stays with one log
    line. Both off: the student frames equal those of `origin/main`.
-5. **Fallbacks are counted** and written to `student_incommuters_report.json` (blocks `home_choice` and `direct_time`):
-   primary and fallback of the home draw, and of the direct time, against `braunschweig.incommuters.gate_time_max_fallback_share`.
+5. **Fallbacks are counted** and written to `student_incommuters_report.json`: `home_choice` for the home draw,
+   `direct_time` for the direct time, and the stage's other replacement counts (timetable check, day bound, donor draw,
+   source of the commute length). Above `braunschweig.incommuters.gate_time_max_fallback_share` the stage stops, but only
+   from 100 drivers with a home in the ring on (`incommuters.FALLBACK_RAISE_MIN_AGENTS`): in a small sample a single home
+   exceeds the share. Below that number the fallback is only a WARNING, and the report says so (`limit_applies`). The
+   employees' check has no such minimum.
 
 ## Rejected options
 

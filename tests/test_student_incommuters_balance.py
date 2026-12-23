@@ -445,7 +445,8 @@ def test_flows_output_is_frame_equal_to_the_output_before_the_home_and_departure
     assert set(persons["home_branch"]) == {si.HOME_BRANCH_IN_RING, si.HOME_BRANCH_GATE}
     assert set(persons["hts_id"]) == {10, 11, 12} and set(persons["car_availability"]) == {"all", "none"}
     _assert_golden_frames(frames, FLOWS_GOLDEN)
-    assert os.listdir(ctx.path()) == []   # no rule on, no report file
+    with open(os.path.join(ctx.path(), si.REPORT_FILE), encoding="utf-8") as handle:
+        assert set(json.load(handle)) == {"day_bound", "donor_draw", "commute_length_source"}   # neither rule ran
 
 
 def _home_points(frames):
@@ -492,7 +493,10 @@ def test_the_home_follows_the_site_and_gives_the_commute_length(monkeypatch, tmp
 
     with open(os.path.join(ctx.path(), si.REPORT_FILE), encoding="utf-8") as handle:
         report = json.load(handle)
-    assert set(report) == {"home_choice", "direct_time"}
+    assert set(report) == {"home_choice", "direct_time", "day_bound", "donor_draw", "commute_length_source"}
+    assert report["day_bound"] == frames["day_bound"] and report["donor_draw"]["n_agents"] == len(persons)
+    assert report["commute_length_source"] == {sic.COMMUTE_HOME_COMMUNE: in_ring.sum(),
+                                               sic.COMMUTE_COMMUNE_CURVE: (~in_ring).sum()}
     counts = report["home_choice"]
     assert (counts["distance_rule"], counts["population_only"], counts["far"]) == (in_ring.sum(), 0, (~in_ring).sum())
     assert counts["weight_share_outside_ring"] == 0.0
@@ -624,6 +628,8 @@ def test_the_fallback_limit_stops_the_run_only_from_100_drivers_on(monkeypatch, 
     else:
         report = si.execute(ctx)["direct_time"]
         assert (report["n_driving"], report["n_flat_speed"], report["n_unreachable"]) == (n, n_without, n_without)
+        # The report names the configured limit and that it did not act, not a limit nobody set.
+        assert (report["max_fallback_share"], report["limit_applies"]) == (0.05, False)
 
 
 def test_a_day_switched_to_the_car_by_the_timetable_check_departs_by_the_direct_way(monkeypatch, tmp_path):
@@ -641,6 +647,8 @@ def test_a_day_switched_to_the_car_by_the_timetable_check_departs_by_the_direct_
         shift_window_s=7200.0, shift_step_s=1800.0, bound_s=29 * 3600.0))
     switched = si.execute(ctx)
     assert switched["pt_connection"]["actions"][pt_connections.ACTION_TO_CAR] == len(switched["persons"])
+    with open(os.path.join(ctx.path(), si.REPORT_FILE), encoding="utf-8") as handle:
+        assert json.load(handle)["pt_connection"] == switched["pt_connection"]
     pd.testing.assert_frame_equal(switched["trips"], drivers["trips"])
     assert switched["direct_time"] == drivers["direct_time"] and switched["direct_time"]["n_direct_way"] > 0
 
