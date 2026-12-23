@@ -1,12 +1,15 @@
 """Compare the building types of the census cells with the official table per municipality.
 
 Usage:
-    python municipal_check.py sums --runs FOLDER_WITH_THE_FOUR_RUNS --out municipal_sums.csv
+    python municipal_check.py sums --runs FOLDER [FOLDER ...] --out municipal_sums.csv
     python municipal_check.py compare --sums municipal_sums.csv --workbook TABLE.xlsx --out municipal_check.csv
 
 ``sums`` adds up the cells of every municipality (``RegionalSchlüssel_ARS``) in ``cells.parquet`` of each
-replay variant, with the in-memory changes of the two mixed variants. ``compare`` needs only that file and the
+replay variant, with the in-memory changes of the mixed variants. ``compare`` needs only that file and the
 census 2022 regional table "Gebaeude und Wohnungen" (sheet ``CSV-Gebäude``, rows of the level ``Gemeinde``).
+This checks the cells BEFORE any rounding, so a ``_sq`` variant has the values of the variant without ``_sq``, and
+``dwellings_sq`` those of the filled types. The
+buildings after the placement are compared with the same table in ``yardsticks.py``.
 
 Measures
 --------
@@ -18,6 +21,9 @@ multi_family    multi-family buildings against a range. The table counts N build
                 other types. So the number lies between ``max(0, N - GEBTYPBAUWEISE__4)`` and N. The distance
                 is 0 inside the range.
 typed_buildings sum of the ten building types against ``GEBAEUDEART_SYS_1``, for information only
+*_scaled        the same as ``other_type`` and ``multi_family``, for information only: in a cell whose types add up to
+                more than its building total, all types are scaled down to that total. The home placement uses the
+                shares of the types only, so this changes nothing there
 
 A row ``sum`` closes every measure. Its ``distance_*`` columns are the sums of the municipal distances, not
 the distance of the sums. The row ``not_in_table`` holds cells of areas the official table does not list.
@@ -29,8 +35,12 @@ from pathlib import Path
 
 import pandas as pd
 
-VARIANTS = ("today", "new", "new_keep_height", "new_gaps_only")
-MEASURES = ("all_buildings", "other_type", "multi_family", "typed_buildings")
+VARIANTS = ("today", "new", "new_keep_height", "new_gaps_only", "today_sq", "new_sq", "new_gaps_only_sq",
+            "dwellings_sq")
+#: Variants of the production file, which has no adjusted building total.
+TODAY_VARIANTS = ("today", "today_sq", "dwellings_sq")
+MEASURES = ("all_buildings", "other_type", "multi_family", "typed_buildings", "other_type_scaled",
+            "multi_family_scaled")
 SHEET, LEVEL = "CSV-Gebäude", "Gemeinde"
 #: Municipalities of the eight districts in the official table.
 EXPECTED_MUNICIPALITIES = 113
@@ -41,18 +51,22 @@ TOTAL, OTHER = "GEBAEUDEART_SYS_1", "GEBTYPBAUWEISE__4"
 THREE_OR_MORE = ("ZAHLWOHNGN_HHG__3", "ZAHLWOHNGN_HHG__4", "ZAHLWOHNGN_HHG__5")
 
 
-def municipal_sums(folder):
-    """Buildings per municipality, measure and variant from the cells of the four runs."""
+def municipal_sums(folders):
+    """Buildings per municipality, measure and variant from the cells of the runs (first folder with the variant)."""
     parts = []
     for variant in VARIANTS:
-        cells = pd.read_parquet(folder / variant / "cells.parquet")
+        path = next(folder / variant / "cells.parquet" for folder in folders if (folder / variant).is_dir())
+        cells = pd.read_parquet(path)
         cells = cells[cells.census_commune_id.notna()]
         adjusted = cells.building_total_adjusted.notna().any()
-        if adjusted == (variant == "today"):
+        if adjusted == (variant in TODAY_VARIANTS):
             raise ValueError(f"{variant}: adjusted building total unexpectedly {'present' if adjusted else 'missing'}")
         cells = cells.assign(
             all_buildings=cells.building_total_adjusted if adjusted else cells.building_total_published,
             other_type=cells.geb_sonst, multi_family=cells.geb_mfh, typed_buildings=cells.building_type_sum)
+        too_many = cells.all_buildings.gt(0) & cells.building_type_sum.gt(cells.all_buildings)
+        factor = (cells.all_buildings / cells.building_type_sum).where(too_many, 1.0)
+        cells = cells.assign(other_type_scaled=cells.geb_sonst * factor, multi_family_scaled=cells.geb_mfh * factor)
         sums = cells.fillna({name: 0 for name in MEASURES}).groupby("census_commune_id")[list(MEASURES)].sum()
         parts.append(sums.rename_axis("commune_id").rename_axis("measure", axis=1).stack().rename(variant))
     table = pd.concat(parts, axis=1)
@@ -77,6 +91,7 @@ def official_ranges(workbook):
         "multi_family": ((three_or_more - values[OTHER]).clip(lower=0), three_or_more),
         "typed_buildings": (values[TOTAL], values[TOTAL]),
     }
+    ranges.update({f"{measure}_scaled": ranges[measure] for measure in ("other_type", "multi_family")})
     return pd.concat([pd.DataFrame({"measure": measure, "name": table.Name, "official_low": low, "official_high": high})
                       for measure, (low, high) in ranges.items()]).rename_axis("commune_id").reset_index()
 
@@ -112,7 +127,7 @@ def main():
     parser = argparse.ArgumentParser(description="Census cells against the official table per municipality.")
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("sums")
-    command.add_argument("--runs", required=True, type=Path)
+    command.add_argument("--runs", required=True, nargs="+", type=Path)
     command.add_argument("--out", required=True, type=Path)
     command = commands.add_parser("compare")
     command.add_argument("--sums", required=True, type=Path)

@@ -1,27 +1,39 @@
-"""Compare the four variants of replay.py. Writes sums, shares and medians only.
+"""Compare the variants of replay.py. Writes sums, shares and medians only.
 
 Usage (next to the run folders, with the replayed commit on PYTHONPATH):
-    python compare.py --runs FOLDER_WITH_THE_FOUR_RUNS --out FOLDER
+    python compare.py --runs FOLDER --earlier-runs FOLDER --official-dwellings TABLE.zip --out FOLDER
 
-``--runs`` holds one folder per variant, named like the variant. The script stops unless all four used the
-same code, replay script, settings and inputs, and differ in the census cells only.
+Both folders hold one folder per variant, named like the variant: ``--runs`` ``today`` and the ``_sq`` variants,
+``--earlier-runs`` ``today`` and the other variants, replayed before the rounding by square was written. The script
+stops unless all runs of a folder used the same code, replay script, settings and inputs and differ in the census
+cells only, and unless ``today`` gave the same tables in both folders. A ``_sq`` variant must differ from the
+variant without ``_sq`` in the rounding only: same households, buildings, census counts and cells without a type
+(:func:`check_rounding`). ``dwellings_sq`` has no such partner, its types must contain the published ones.
 
 Files
 -----
-comparison.csv      ``metric, group, today, new, new_keep_height, new_gaps_only``
-type_changes.csv    buildings by building type today and in the variant, with height, footprint and storeys
+comparison.csv      ``metric, group`` and one column per variant
+type_changes.csv    buildings by building type today and in the variant, with height, footprint and storeys. The cell
+                    class ``published_type`` is ``partial`` and ``complete`` together
+limits.csv          ``check, group, n, value``: numbers behind the limits of the yardsticks (:func:`limits`)
 replay_inputs.json  code commit and SHA256 of all inputs, runtime and peak memory of every run
 
 Definitions
 -----------
 Share of matching households: households whose assigned building has the type they want, before the residual
 moves, divided by ALL households of the group, also those without a building in their cell.
+Matches by published dwellings: the wanted type of a household comes from a dwellings table that was adjusted like
+the buildings, so a house can match a type the census does not show in the cell. ``matched_type_published``: the
+official 100 m table has dwellings of the wanted type in the cell. ``matched_type_zero``: it has dwellings by type
+there, but none of the wanted one (a small number can be suppressed). ``matched_no_types``: it has no dwellings by
+type in the cell. The ``households_*`` rows of the same names are the households they come from.
 ``cell_class``: how complete the PUBLISHED building types of the cell are (``cell_classes`` in replay.py). It
 always comes from the production cell file, so the groups are the same in every variant.
 Buildings of a type: the home stage gives a cell with k registry buildings ``round(k * share)`` buildings of a
 type, where the share comes from the census types of the cell. ``buildings_from_census_types`` counts them
 (before the recovery of missing blocks), ``buildings_before_rounding`` is the sum of ``k * share`` over the same
-cells. The gap between both is lost or gained by rounding within single cells.
+cells. The gap between both is lost or gained by rounding within single cells. In a ``_sq`` variant all cells of a
+1 km square are rounded together, and the buildings before rounding are those of the variant without ``_sq``.
 ``buildings_from_height_only`` are the buildings in cells where the variant has no census type.
 Dwellings that change building: half of the summed absolute differences per building against ``today``,
 divided by all dwellings of ``today``.
@@ -38,7 +50,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from replay import CELL, CITY_PREFIX, MIXED_VARIANTS, VARIANTS, cell_classes, require
+import fill_types
+from replay import (CELL, CITY_PREFIX, MIXED_VARIANTS, ROUNDED_VARIANTS, TODAY_VARIANTS, VARIANTS, bt, cell_classes,
+                    derive_1km_parent_id, require, sha256)
 
 TYPES = ("efh_zfh", "mfh", "sonst")
 CLASSES = ("no_buildings", "no_type", "partial", "complete")
@@ -46,9 +60,29 @@ MIN_BUILDINGS = 5
 FLOOR_HEIGHT_M = 3.0
 
 
-def load_runs(folder):
+def load_runs(folder, earlier_folder):
+    """All variants, ``today`` from ``folder``. Checks that the runs can be compared."""
+    current = load_folder(folder, ["today", *ROUNDED_VARIANTS])
+    earlier = load_folder(earlier_folder, [variant for variant in VARIANTS if variant not in ROUNDED_VARIANTS])
+    new_cells = earlier["new"]["manifest"]["inputs"]["cells"]["sha256"]
+    for runs in (current, earlier):
+        check_same_basis(runs, new_cells)
+    one, other = earlier.pop("today"), current["today"]
+    for name in ("households", "buildings", "cells"):
+        require(one[name].equals(other[name][one[name].columns]), f"today: same {name} in both folders")
+    for name in ("home_cell_report", "dwelling_slots_report"):
+        # The later code reports more numbers.
+        require(one[name] == {key: other[name].get(key) for key in one[name]}, f"today: same {name} in both folders")
+    require(one["manifest"]["settings"] == other["manifest"]["settings"], "today: same settings in both folders")
+    for name, entry in one["manifest"]["inputs"].items():
+        require(other["manifest"]["inputs"][name]["sha256"] == entry["sha256"], f"today: same {name} in both folders")
+    runs = {**current, **earlier}
+    return {variant: runs[variant] for variant in VARIANTS}
+
+
+def load_folder(folder, variants):
     runs = {}
-    for variant in VARIANTS:
+    for variant in variants:
         path = folder / variant
         run = {name: pd.read_parquet(path / f"{name}.parquet") for name in ("households", "buildings", "cells")}
         for name in ("manifest", "home_cell_report", "dwelling_slots_report"):
@@ -56,27 +90,25 @@ def load_runs(folder):
         require(run["manifest"]["variant"] == variant and not run["manifest"]["test_municipalities"],
                 f"{variant} is a full run")
         runs[variant] = run
-    check_same_basis(runs)
     return runs
 
 
-def check_same_basis(runs):
+def check_same_basis(runs, new_cells):
     """All runs share code, script, settings, inputs, households and buildings. Only the cells differ."""
     today = runs["today"]["manifest"]
-    new_cells = runs["new"]["manifest"]["inputs"]["cells"]["sha256"]
     require(new_cells != today["inputs"]["cells"]["sha256"], "the new cell file is another file")
     for variant, run in runs.items():
         manifest = run["manifest"]
-        for key in ("code_commit", "source_blobs", "script_sha256", "environment"):
-            require(manifest[key] == today[key], f"{variant}: same {key}")
+        for key in ("code_commit", "source_blobs", "script_sha256", "fill_script_sha256", "environment"):
+            require(manifest.get(key) == today.get(key), f"{variant}: same {key}")
         different = {key for key in today["settings"] if manifest["settings"].get(key) != today["settings"][key]}
         require(different <= {"braunschweig.population.popsim.cells_100m_path"}
                 and set(manifest["settings"]) == set(today["settings"]), f"{variant}: same settings")
         for name, entry in today["inputs"].items():
             if name != "cells":
                 require(manifest["inputs"][name]["sha256"] == entry["sha256"], f"{variant}: same {name}")
-        if variant != "today":
-            require(manifest["inputs"]["cells"]["sha256"] == new_cells, f"{variant}: same new cell file")
+        cells_used = today["inputs"]["cells"]["sha256"] if variant in TODAY_VARIANTS else new_cells
+        require(manifest["inputs"]["cells"]["sha256"] == cells_used, f"{variant}: same cell file")
         if variant in MIXED_VARIANTS:
             require(manifest["inputs"]["cells_today"]["sha256"] == today["inputs"]["cells"]["sha256"],
                     f"{variant}: same production cell file")
@@ -108,6 +140,40 @@ def check_types(runs, classes):
     require(same("new_gaps_only", "new", ["no_buildings", "no_type", "partial"]), "new_gaps_only fills the gaps")
     require(types("new_keep_height", ["no_type"]).to_numpy().max() == 0, "new_keep_height keeps cells without type")
     require(same("new_keep_height", "new", ["no_buildings", "partial", "complete"]), "new_keep_height elsewhere new")
+
+
+def check_rounding(runs):
+    """A ``_sq`` variant differs from its partner in the rounding only, and the rounding keeps what it promises."""
+    counts, whole = [f"geb_{kind}" for kind in TYPES], [f"rounded_{kind}" for kind in TYPES]
+    for variant, partner in ROUNDED_VARIANTS.items():
+        filled = partner not in runs
+        partner = "today" if filled else partner
+        cells, other = (runs[name]["cells"].set_index(CELL) for name in (variant, partner))
+        common = cells.index.intersection(other.index)
+        require(set(cells.index[cells.households.gt(0)]) <= set(common)
+                and set(cells.index[cells.n_registry_buildings.gt(0)]) <= set(common), f"{variant}: same cells")
+        if filled:
+            more = cells.loc[common, counts].fillna(0) - other.loc[common, counts].fillna(0)
+            require(more.ge(-1e-6).all(axis=None), f"{variant}: published types are kept")
+        else:
+            # Same census counts, hence the same cells without a type.
+            require(cells.loc[common, counts].equals(other.loc[common, counts]), f"{variant}: same census counts")
+        require(other.reindex(columns=whole).isna().all(axis=None), f"{partner}: no rounding by square")
+        rounded = cells[cells[whole].notna().all(axis=1)]
+        expected = cells.index[cells.n_registry_buildings.gt(0) & cells[counts].clip(lower=0).sum(axis=1).gt(0)]
+        require(set(rounded.index) == set(expected) and cells[whole].notna().any(axis=1).sum() == len(rounded),
+                f"{variant}: all cells with a building and a type are rounded, no other")
+        require(rounded[whole].sum(axis=1).eq(rounded.n_registry_buildings).all(), f"{variant}: buildings per cell")
+        weights = rounded[counts].astype("float64")
+        real = weights.mul(rounded.n_registry_buildings / weights.sum(axis=1), axis=0).set_axis(whole, axis=1)
+        square = rounded.index.map(derive_1km_parent_id)
+        for level, gap in (("cell", rounded[whole] - real),
+                           ("square", (rounded[whole] - real).groupby(square).sum())):
+            require(gap.abs().lt(1).all(axis=None), f"{variant}: every {level} rounded up or down")
+        # Buildings outside the rounded cells have the type of the partner.
+        table, before = runs[variant]["buildings"], runs[partner]["buildings"]
+        outside = ~table.centroid_cell.isin(rounded.index)
+        require(table.btype[outside].equals(before.btype[outside]), f"{variant}: same types in the other cells")
 
 
 def comparison(runs, classes):
@@ -177,6 +243,39 @@ def plain(value):
     return str(int(value)) if isinstance(value, (int, np.integer)) else f"{float(value):.6f}"
 
 
+def published_dwellings(runs, path):
+    """Per household cell and type: does the official table show dwellings, and does it show any type at all?"""
+    cells = runs["today"]["households"][CELL].unique()
+    official = fill_types.read_official(path, cells)
+    require(sha256(path) == runs["dwellings_sq"]["manifest"]["inputs"]["official_dwellings"]["sha256"],
+            "the dwellings table of the replay")
+    # The class names of the building table hold for the dwellings as well, both have the same ten types.
+    table = fill_types.published_classes(official).reindex(cells).fillna(0)
+    return table.set_axis(TYPES, axis=1)
+
+
+def backed_matches(runs, dwellings):
+    """Matching households by what the census publishes about dwellings of the wanted type in their cell."""
+    roster = runs["today"]["households"][[CELL, "wanted_btype"]]
+    shown = dwellings.gt(0).stack().reindex(pd.MultiIndex.from_frame(roster)).to_numpy(dtype=bool)
+    any_type = roster[CELL].map(dwellings.sum(axis=1).gt(0)).to_numpy(dtype=bool)
+    kinds = {"type_published": shown, "type_zero": any_type & ~shown, "no_types": ~any_type}
+    rows = []
+    for name, chosen in kinds.items():
+        for group in ("all", *TYPES):
+            part = chosen if group == "all" else chosen & roster.wanted_btype.eq(group).to_numpy()
+            matched = {v: int((run["households"].type_matched.to_numpy() & part).sum()) for v, run in runs.items()}
+            label = group if group == "all" else f"wanted_{group}"
+            rows.append((f"households_{name}", label, {v: int(part.sum()) for v in runs}))
+            rows.append((f"matched_{name}", label, matched))
+            rows.append((f"matched_{name}_share", label, {v: n / part.sum() for v, n in matched.items()}))
+    for variant, run in runs.items():
+        require(sum(row[variant] for metric, group, row in rows if group == "all" and metric in
+                    [f"matched_{name}" for name in kinds]) == run["households"].type_matched.sum(), "every match once")
+    return pd.DataFrame([{"metric": metric, "group": group, **{v: plain(row[v]) for v in VARIANTS}}
+                         for metric, group, row in rows], dtype=object)
+
+
 def building_type_counts(run):
     """Buildings per type, split by where the type comes from (see the module text)."""
     buildings = run["buildings"][run["buildings"].btype.notna()]
@@ -223,8 +322,9 @@ def type_changes(runs, classes):
         frame = buildings.assign(type_today=today.btype, cell_class=cell_class)[typed]
         frame["height_known"] = np.where(frame.height_m.gt(0), "yes", "no")
         require(frame.cell_class.notna().all(), "every typed building has a cell class")
-        for name in ("all", *CLASSES):
-            part = frame if name == "all" else frame[frame.cell_class.eq(name)]
+        for name in ("all", *CLASSES, "published_type"):
+            part = (frame if name == "all" else frame[frame.cell_class.isin(["partial", "complete"])]
+                    if name == "published_type" else frame[frame.cell_class.eq(name)])
             for before in TYPES:
                 for after in TYPES:
                     pair = part[part.type_today.eq(before) & part.btype.eq(after)]
@@ -246,8 +346,52 @@ def type_changes(runs, classes):
     pairs = table[table.type_today.isin(TYPES) & table.type_variant.isin(TYPES)]
     for variant in VARIANTS[1:]:
         counts = pairs[pairs.variant.eq(variant)].groupby("cell_class").n_buildings.sum()
-        require(counts["all"] == counts.drop("all").sum() == int(typed.sum()), "all typed buildings counted once")
+        require(counts["all"] == counts[[*CLASSES]].sum() == int(typed.sum()), "all typed buildings counted once")
     return table
+
+
+def limits(runs, classes):
+    """Numbers that show what the yardsticks can and cannot tell. Classes come from the published types."""
+    rows = []
+    cells = runs["today"]["cells"].set_index(CELL)
+    total = cells.building_total_published.fillna(0)
+    above = cells.households.gt(0) & total.gt(0) & (cells.building_type_sum - total).ge(0.5)
+    for name, column in (("published_types", cells.building_type_sum), ("published_total", total)):
+        rows.append(("types_add_up_to_more_than_the_buildings", name, int(above.sum()), column[above].sum()))
+
+    # Published numbers only, no new type: how high is the smallest multi-family building of a cell?
+    buildings = runs["today"]["buildings"]
+    buildings = buildings[buildings.btype.notna()].reset_index(drop=True)
+    buildings["volume"] = [bt.building_volume(a, h) for a, h in zip(buildings.area_m2, buildings.height_m)]
+    fits = buildings.centroid_cell.map(classes.eq("complete") & (cells.building_type_sum - total).abs().lt(0.01))
+    is_mfh = buildings.btype.eq("mfh") & ~buildings.recovered_mfh
+    n_mfh = is_mfh.groupby(buildings.centroid_cell).transform("sum")
+    k = buildings.groupby("centroid_cell").building_id.transform("size")
+    candidates = buildings[fits & is_mfh & n_mfh.ge(2) & n_mfh.lt(k)]
+    height = candidates.loc[candidates.groupby("centroid_cell").volume.idxmin(), "height_m"]
+    height = height[height.gt(0)]
+    rows.append(("smallest_published_multi_family_building", "median_height_m", len(height), height.median()))
+
+    # Do the shares of multi-family buildings follow the height of the buildings within a square?
+    known = buildings[buildings.height_m.gt(0)].groupby("centroid_cell").height_m.agg(["mean", "size"])
+    known = known[known["size"].ge(3)]
+    square = known.index.map(derive_1km_parent_id)
+    for variant, columns in (("today", "geb"), ("new", "geb"), ("dwellings_sq", "geb"), ("today_sq", "rounded"),
+                             ("new_sq", "rounded"), ("dwellings_sq", "rounded")):
+        table = runs[variant]["cells"].set_index(CELL)[[f"{columns}_{kind}" for kind in TYPES]].reindex(known.index)
+        share = table[f"{columns}_mfh"] / table.sum(axis=1).where(lambda x: x.gt(0))
+        for name in ("no_type", "partial", "complete"):
+            chosen = known.index.map(classes).to_series(index=known.index).eq(name) & share.notna()
+            if not chosen.any():
+                continue
+            pair = pd.DataFrame({"share": share, "height": known["mean"]})[chosen]
+            within = pair - pair.groupby(square[chosen]).transform("mean")
+            rows.append((f"correlation_with_height_{variant}_{columns}", name, int(chosen.sum()),
+                         pair.share.corr(pair.height)))
+            rows.append((f"correlation_with_height_within_square_{variant}_{columns}", name, int(chosen.sum()),
+                         within.share.corr(within.height)))
+    table = pd.DataFrame(rows, columns=["check", "group", "n", "value"])
+    return table.assign(value=table.value.astype(float).round(4))
 
 
 def replay_inputs(runs):
@@ -255,32 +399,40 @@ def replay_inputs(runs):
     today = runs["today"]["manifest"]
     files = {name: {"file": Path(entry["path"]).name, "bytes": entry["bytes"], "sha256": entry["sha256"]}
              for name, entry in today["inputs"].items() if name != "cells"}
-    for name, variant in (("cells_today", "today"), ("cells_new", "new")):
-        entry = runs[variant]["manifest"]["inputs"]["cells"]
+    for name, variant, key in (("cells_today", "today", "cells"), ("cells_new", "new", "cells"),
+                               ("official_buildings", "dwellings_sq", "official_buildings"),
+                               ("official_dwellings", "dwellings_sq", "official_dwellings")):
+        entry = runs[variant]["manifest"]["inputs"][key]
         files[name] = {"file": Path(entry["path"]).name, "bytes": entry["bytes"], "sha256": entry["sha256"]}
     environment = {key: value for key, value in today["environment"].items() if key != "host"}
     return {
-        "code_commit": today["code_commit"], "replay_script_sha256": today["script_sha256"],
         "environment": environment, "inputs": files,
         "settings": {k: v for k, v in today["settings"].items() if not k.endswith("cells_100m_path")},
-        "runs": {variant: {key: run["manifest"][key] for key in
-                           ("started", "runtime_s", "peak_memory_gib", "cells_changed_in_memory")}
+        "runs": {variant: {key: run["manifest"].get(key) for key in
+                           ("code_commit", "script_sha256", "fill_script_sha256", "started", "runtime_s",
+                            "peak_memory_gib", "cells_changed_in_memory", "typing_of_both_stages")}
                  for variant, run in runs.items()},
     }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compare the four variants of the home placement replay.")
+    parser = argparse.ArgumentParser(description="Compare the variants of the home placement replay.")
     parser.add_argument("--runs", required=True, type=Path)
+    parser.add_argument("--earlier-runs", required=True, type=Path)
+    parser.add_argument("--official-dwellings", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    runs = load_runs(args.runs)
+    runs = load_runs(args.runs, args.earlier_runs)
     cells = runs["today"]["cells"].set_index(CELL)
     classes = cell_classes(cells.building_total_published, cells.building_type_sum)
     check_types(runs, classes)
-    comparison(runs, classes).to_csv(args.out / "comparison.csv", index=False, lineterminator="\n")
+    check_rounding(runs)
+    backed = backed_matches(runs, published_dwellings(runs, args.official_dwellings))
+    table = pd.concat([comparison(runs, classes), backed])
+    table.to_csv(args.out / "comparison.csv", index=False, lineterminator="\n")
     type_changes(runs, classes).to_csv(args.out / "type_changes.csv", index=False, lineterminator="\n")
+    limits(runs, classes).to_csv(args.out / "limits.csv", index=False, lineterminator="\n")
     (args.out / "replay_inputs.json").write_text(json.dumps(replay_inputs(runs), indent=2, sort_keys=True) + "\n",
                                                  encoding="utf-8")
 

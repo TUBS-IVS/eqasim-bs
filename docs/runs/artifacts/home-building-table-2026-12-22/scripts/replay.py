@@ -18,7 +18,14 @@ new_gaps_only    the new file, with the published building types and the publish
                  whose types are complete in the production file (:func:`cell_classes`). The new types count
                  only where the published ones are missing or incomplete.
 
-The last two are changed in memory only (:class:`CellFile`), there is no such file.
+today_sq, new_sq, new_gaps_only_sq
+                 the variant without ``_sq``, but with the buildings per type rounded for all cells of a 1 km
+                 square together (``building_typing.round_types_by_square``) instead of cell by cell. All cells
+                 with a building centroid enter, with or without households. The seed is ``random_seed``.
+dwellings_sq     the production file, with missing building types filled from the published dwellings by building
+                 type of the same cell (``fill_types.py``), then rounded by square in the same way
+
+All but the first two are changed in memory only (:class:`CellFile`), there is no such file.
 
 Files in ``--out`` (household rows are survey based and must stay on the server)
 --------------------------------------------------------------------------------
@@ -27,10 +34,12 @@ households.parquet         one row per household: census cell, municipality, wan
 building_cells.parquet     one row per building and household cell it was typed for: type, dwellings, households
 buildings.parquet          one row per building: type and dwellings of the placement, dwellings of
                            ``dwelling_slots_by_building``, area (m2), height (m), municipality, cell
-cells.parquet              one row per cell: census counts of this variant, households and persons
+cells.parquet              one row per cell: census counts of this variant, households and persons. ``rounded_*``
+                           are the whole numbers a ``_sq`` variant hands to both stages instead of ``geb_*``
 home_cell_report.json      written by the home stage, moves under ``residuals``
 dwelling_slots_report.json written by the dwelling stage
-manifest.json              code commit, input checksums, settings, checks, sums and shares, runtime, memory
+manifest.json              code commit, script and input checksums, settings, sums and shares, runtime, memory.
+                           ``typing_of_both_stages`` compares the buildings the two stages type per cell
 
 ``type_matched`` compares the wanted type with the type of the assigned building in the household's own
 cell, before the residual moves. A household without a building in its cell counts as not matched. This is
@@ -64,6 +73,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 import yaml
 
+import fill_types
 from braunschweig.popsim.cells import derive_1km_parent_id
 from braunschweig.popsim.prepared_cells import clean_col_name
 from braunschweig.synthesis.locations import building_typing as bt
@@ -75,9 +85,15 @@ from braunschweig.synthesis.locations import home_residuals as hr
 
 logger = logging.getLogger("replay")
 
-VARIANTS = ("today", "new", "new_keep_height", "new_gaps_only")
+#: Variants with a rounding per 1 km square, and the variant that is otherwise the same.
+#: ``dwellings`` alone is not replayed.
+ROUNDED_VARIANTS = {"today_sq": "today", "new_sq": "new", "new_gaps_only_sq": "new_gaps_only",
+                    "dwellings_sq": "dwellings"}
+VARIANTS = ("today", "new", "new_keep_height", "new_gaps_only", *ROUNDED_VARIANTS)
+#: Variants of the production file.
+TODAY_VARIANTS = ("today", "today_sq", "dwellings_sq")
 #: Variants of the new file that also read the production file.
-MIXED_VARIANTS = ("new_keep_height", "new_gaps_only")
+MIXED_VARIANTS = ("new_keep_height", "new_gaps_only", "new_gaps_only_sq")
 CELL = "ZENSUS100m"
 #: Households of the archived roster. A full run with another number stops.
 EXPECTED_HOUSEHOLDS = 558195
@@ -91,6 +107,9 @@ CITY_PREFIX = "03101"
 TYPE_COLUMNS = [column for columns in cbs.BUILDING_COUNT_COLS.values() for column in columns]
 TOTAL_PUBLISHED = "Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse_100m_Gitter"
 TOTAL_ADJUSTED = TOTAL_PUBLISHED + "_adj"
+GEB_COLUMNS = [f"geb_{kind}" for kind in cbs.THREE_CLASSES]
+#: The loader both stages use. ``main`` replaces it in ``home_cell`` for the variants changed in memory.
+PRODUCTION_LOADER = hc.load_home_signal_cells
 
 #: Settings the comparison relies on. A changed base configuration stops the run.
 REQUIRED_SETTINGS = {
@@ -274,6 +293,40 @@ def load_stages(paths, only_communes):
     return stages
 
 
+def read_filled_types(buildings_zip, dwellings_zip, cells_today, stages):
+    """Types filled from the dwellings, for all cells of the municipalities and all cells with a building or household.
+
+    The published part must equal the production file.
+    """
+    communes = stages["eqasim_common.data.spatial.iris"].commune_id.unique()
+    cell_ids = {*hr.read_grid(cells_today, communes).index, *stages["synthesis.population.sampled"][CELL],
+                *buildings_per_cell(stages["braunschweig.data.buildings"]).index}
+    buildings, dwellings = (fill_types.read_official(path, cell_ids) for path in (buildings_zip, dwellings_zip))
+    cells = read_cell_columns(cells_today, {TOTAL_PUBLISHED, *TYPE_COLUMNS})
+    cells = cells[cells[CELL].isin(cell_ids)]
+    production = cbs.cell_signals(cells).set_index(CELL)[GEB_COLUMNS].astype("float64")
+    official = fill_types.published_classes(buildings)
+    require(set(buildings.index) | set(dwellings.index) <= set(production.index), "official cells in the cell file")
+    require(np.array_equal(official.reindex(production.index).fillna(0), production),
+            "official building types equal the production file")
+    require(np.array_equal(buildings[fill_types.TOTAL].reindex(production.index).fillna(0),
+                           cells.set_index(CELL)[TOTAL_PUBLISHED].fillna(0)), "official building totals")
+    filled = fill_types.fill_from_dwellings(buildings, dwellings)
+    no_type, has_dwellings = official.reindex(filled.index).fillna(0).sum(axis=1).le(0), (
+        dwellings.drop(columns=fill_types.TOTAL).reindex(filled.index).fillna(0).sum(axis=1).gt(0))
+    logger.info("[replay] filled types: %d cells, %d without a published type, of them %d with dwellings by type and "
+                "%d with a building total only (counted as one- or two-family); buildings per class %s -> %s",
+                len(filled), no_type.sum(), (no_type & has_dwellings).sum(), (no_type & ~has_dwellings).sum(),
+                official.sum().round(1).to_dict(), filled.sum().round(1).to_dict())
+    return filled
+
+
+def buildings_per_cell(buildings):
+    """Number of building centroids per 100 m cell, the buildings both stages type in a cell."""
+    centroid = buildings.geometry.to_crs(hc.ZENSUS_CRS)
+    return pd.Series([hc.building_cell_id(north_m=p.y, east_m=p.x) for p in centroid]).value_counts()
+
+
 def read_cell_columns(path, clean_names):
     """Columns of a cell file by their cleaned names (absent ones are left out), plus the cell id."""
     raw_names = pq.ParquetFile(path).schema.names
@@ -298,12 +351,17 @@ def cell_classes(building_total, building_type_sum):
 
 
 class CellFile:
-    """The census cells of one variant, including the in-memory changes of the two mixed variants."""
+    """The census cells of one variant, including the in-memory changes of the mixed and rounded variants."""
 
-    def __init__(self, variant, cells_today, cells_new):
-        self.variant = variant
-        self.path = cells_today if variant == "today" else cells_new
+    def __init__(self, variant, cells_today, cells_new, filled_types=None):
+        """``filled_types``: ``geb_*`` by cell id (:func:`read_filled_types`), only for ``dwellings_sq``."""
+        self.variant = ROUNDED_VARIANTS.get(variant, variant)
+        require((filled_types is not None) == (self.variant == "dwellings"), "filled types for dwellings_sq only")
+        self._filled = None if filled_types is None else filled_types[filled_types.sum(axis=1).gt(0)]
+        self.path = cells_today if variant in TODAY_VARIANTS else cells_new
         self.changed = set()
+        #: Whole buildings per type of every cell :meth:`round_types` has rounded, by cell id.
+        self.rounded = None
         self._published = None
         if variant in MIXED_VARIANTS:
             published = read_cell_columns(cells_today, {TOTAL_PUBLISHED, *TYPE_COLUMNS}).set_index(CELL)
@@ -314,8 +372,44 @@ class CellFile:
                         classes.value_counts().to_dict())
             self._published = published[classes.eq("no_type" if variant == "new_keep_height" else "complete")]
 
+    def census_types(self, cell_ids):
+        """``geb_*`` of the given cells as ``cell_signals`` returns them, before any rounding."""
+        cells = self.mix(PRODUCTION_LOADER(self.path, cell_ids))
+        return cbs.cell_signals(cells[[CELL, *(c for c in TYPE_COLUMNS if c in cells)]])[[CELL, *GEB_COLUMNS]]
+
+    def round_types(self, n_buildings, seed):
+        """Round the types of all cells with a building centroid by 1 km square. :meth:`adjust` then uses them."""
+        types = self.census_types(n_buildings.index)
+        rounded = bt.round_types_by_square(types, n_buildings, seed).set_index(CELL)
+        with_type = types.set_index(CELL).clip(lower=0).sum(axis=1).gt(0)
+        self.rounded = rounded[with_type].astype("int64")
+        self.changed.update(self.rounded.index)
+
     def adjust(self, cells):
-        """Apply the change of a mixed variant to rows read from :attr:`path` (cleaned column names)."""
+        """The rows read from :attr:`path` as the stages of this variant get them (cleaned column names)."""
+        cells = self.mix(cells)
+        return cells if self.rounded is None else self._with_types(cells, self.rounded)
+
+    def _with_types(self, cells, types):
+        """``cells`` with the buildings per class of ``types`` (``geb_*`` by cell id) in the type columns."""
+        cells = cells.copy()
+        rows = cells[CELL].isin(types.index)
+        source = types.loc[cells.loc[rows, CELL]]
+        for kind, columns in cbs.BUILDING_COUNT_COLS.items():
+            require(columns[0] in cells, f"column {columns[0]} in the cell file")
+            # cell_signals adds the columns of a class, so the first one can carry the number of the class.
+            for column in columns:
+                if column in cells:
+                    values = source[f"geb_{kind}"].to_numpy() if column == columns[0] else 0.0
+                    cells[column] = cells[column].astype("float64")
+                    cells.loc[rows, column] = values
+        self.changed.update(cells.loc[rows, CELL])
+        return cells
+
+    def mix(self, cells):
+        """Apply the change of a mixed or filled variant to rows read from :attr:`path` (cleaned column names)."""
+        if self._filled is not None and TYPE_COLUMNS[0] in cells:
+            return self._with_types(cells, self._filled)
         if self._published is None:
             return cells
         cells = cells.copy()
@@ -336,7 +430,7 @@ class CellFile:
     def totals(self, cell_ids):
         """Published and, where the file has it, adjusted building total of the given cells."""
         frame = read_cell_columns(self.path, {TOTAL_PUBLISHED, TOTAL_ADJUSTED})
-        return self.adjust(frame[frame[CELL].isin(cell_ids)]).set_index(CELL)
+        return self.mix(frame[frame[CELL].isin(cell_ids)]).set_index(CELL)
 
 
 # ---------------------------------------------------------------------------
@@ -448,6 +542,53 @@ class Observer:
         return table
 
 
+@contextlib.contextmanager
+def recorded_dwelling_typing(typed_by_cell):
+    """Record building and type of every cell ``dwelling_slots`` types (before the recovery of blocks)."""
+    cell_slots, typing, current = ds._cell_slots, bt.assign_building_types, {}
+
+    def observed_slots(footprints, signal, *args):
+        current["cell"] = signal.name
+        return cell_slots(footprints, signal, *args)
+
+    def observed_typing(footprints, geb_counts, rng):
+        out = typing(footprints, geb_counts, rng)
+        typed_by_cell[current["cell"]] = out[["building_id", "btype"]].copy()
+        return out
+
+    ds._cell_slots, bt.assign_building_types = observed_slots, observed_typing
+    try:
+        yield
+    finally:
+        ds._cell_slots, bt.assign_building_types = cell_slots, typing
+
+
+def compare_stage_typing(observer, dwelling_typing, cell_file):
+    """Do both stages type the same buildings in a cell, and does a rounded cell get its rounded types?
+
+    A cell can be typed by the home stage only when it has no census row (then it has no type and is not
+    rounded), and by the dwelling stage only when it has no household.
+    """
+    home = {cell: seen["typed"].set_index("building_id").btype for cell, seen in observer.cells.items()}
+    dwelling = {cell: typed.set_index("building_id").btype for cell, typed in dwelling_typing.items()}
+    both = home.keys() & dwelling.keys()
+    out = {"cells_home": len(home), "cells_dwelling": len(dwelling), "cells_both": len(both),
+           "cells_with_other_buildings": sum(set(home[c].index) != set(dwelling[c].index) for c in both),
+           "cells_with_other_types": sum(not home[c].sort_index().equals(dwelling[c].sort_index()) for c in both)}
+    if cell_file.rounded is not None:
+        rounded = {cell: tuple(row) for cell, *row in cell_file.rounded.itertuples()}
+        out["cells_rounded"] = len(rounded)
+        for name, typed in (("home", home), ("dwelling", dwelling)):
+            checked = typed.keys() & rounded.keys()
+            wrong = [cell for cell in checked
+                     if tuple(int(typed[cell].eq(kind).sum()) for kind in cbs.THREE_CLASSES) != rounded[cell]]
+            require(not wrong, f"{len(wrong)} cells of the {name} stage without their rounded types")
+            out[f"cells_rounded_{name}"] = len(checked)
+        require(out["cells_rounded_dwelling"] == len(rounded), "the dwelling stage types every rounded cell")
+    logger.info("[replay] typing of both stages: %s", out)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Result tables
 # ---------------------------------------------------------------------------
@@ -526,7 +667,7 @@ def cell_table(cell_file, households, buildings, grid):
     """Census counts used by this variant, with households and persons per cell."""
     centroid = buildings.centroid_cell.value_counts()
     ids = pd.Index(sorted({*households[CELL], *households.final_cell, *centroid.index, *grid.index}))
-    signals = cbs.cell_signals(hc.load_home_signal_cells(cell_file.path, ids)).drop(columns="size_hist")
+    signals = cbs.cell_signals(cell_file.mix(PRODUCTION_LOADER(cell_file.path, ids))).drop(columns="size_hist")
     require(signals[CELL].is_unique, "one census row per cell")
     totals = cell_file.totals(ids)
     signals = signals.set_index(CELL)
@@ -538,6 +679,9 @@ def cell_table(cell_file, households, buildings, grid):
     out["building_total_adjusted"] = (
         totals[TOTAL_ADJUSTED].reindex(out.index) if TOTAL_ADJUSTED in totals else np.nan)
     out["n_registry_buildings"] = centroid.reindex(out.index, fill_value=0)
+    for kind in cbs.THREE_CLASSES:
+        out[f"rounded_{kind}"] = (
+            np.nan if cell_file.rounded is None else cell_file.rounded[f"geb_{kind}"].reindex(out.index))
     out["census_persons_adjusted"] = grid["pop"].reindex(out.index)
     out["census_commune_id"] = grid.ars.astype(object).reindex(out.index)
     by_cell = households.groupby(CELL)
@@ -595,6 +739,8 @@ def parse_arguments():
     parser.add_argument("--variant", required=True, choices=VARIANTS)
     parser.add_argument("--cells-today", type=Path, help="production 100 m cell file")
     parser.add_argument("--cells-new", type=Path, help="100 m cell file with harmonized building types")
+    parser.add_argument("--official-buildings", type=Path, help="official 100 m table of buildings by type (zip)")
+    parser.add_argument("--official-dwellings", type=Path, help="official 100 m table of dwellings by type (zip)")
     parser.add_argument("--archive", required=True, type=Path, help="folder of the archived production run")
     parser.add_argument("--out", required=True, type=Path, help="new or empty folder for the results")
     parser.add_argument("--only-communes", nargs="+", default=[], metavar="ARS",
@@ -602,10 +748,12 @@ def parse_arguments():
     parser.add_argument("--memory-limit-gib", type=float, default=30.0,
                         help="stop when this process and its children use more (GiB, default: 30)")
     args = parser.parse_args()
-    if args.variant != "new" and args.cells_today is None:
+    if args.variant not in ("new", "new_sq") and args.cells_today is None:
         parser.error(f"--variant {args.variant} needs --cells-today")
-    if args.variant != "today" and args.cells_new is None:
+    if args.variant not in TODAY_VARIANTS and args.cells_new is None:
         parser.error(f"--variant {args.variant} needs --cells-new")
+    if args.variant == "dwellings_sq" and not (args.official_buildings and args.official_dwellings):
+        parser.error("--variant dwellings_sq needs --official-buildings and --official-dwellings")
     return args
 
 
@@ -622,46 +770,54 @@ def main():
     commit, _ = verify_source(code_root)
     logger.info("[replay] variant %s, code %s in %s", args.variant, commit, code_root)
     paths = input_paths(args.archive)
-    used_cells = {"cells": args.cells_today if args.variant == "today" else args.cells_new}
+    used_cells = {"cells": args.cells_today if args.variant in TODAY_VARIANTS else args.cells_new}
     if args.variant in MIXED_VARIANTS:
         used_cells["cells_today"] = args.cells_today
+    if args.variant == "dwellings_sq":
+        used_cells.update(official_buildings=args.official_buildings, official_dwellings=args.official_dwellings)
     inputs = {name: {"path": str(path), "bytes": path.stat().st_size, "sha256": sha256(path)}
               for name, path in {**paths, **used_cells}.items()}
     require(inputs["braunschweig.data.alkis"]["sha256"] == EXPECTED_ALKIS_SHA256, "ALKIS file as documented")
     logger.info("[replay] inputs hashed after %.0f s", time.time() - started)
 
-    cell_file = CellFile(args.variant, args.cells_today, args.cells_new)
     settings = dict(yaml.safe_load((code_root / "configs" / "base_bs.yml").read_text(encoding="utf-8"))["config"])
-    settings.update({"sampling_rate": 1.0, hc.KEY_CELLS_100M: str(cell_file.path)})
+    settings.update({"sampling_rate": 1.0, hc.KEY_CELLS_100M: str(used_cells["cells"])})
     stages = load_stages(paths, args.only_communes)
     persons = stages["synthesis.population.sampled"]
     household_cell = persons.drop_duplicates("household_id").set_index("household_id")[CELL].to_dict()
     require(args.only_communes or len(household_cell) == EXPECTED_HOUSEHOLDS, "households of the archived roster")
     context = ReplayContext(settings, stages, args.out)
-
-    production_loader = hc.load_home_signal_cells
+    n_buildings = buildings_per_cell(stages["braunschweig.data.buildings"])
+    filled_types = None
+    if args.variant == "dwellings_sq":
+        filled_types = read_filled_types(args.official_buildings, args.official_dwellings, args.cells_today, stages)
+    cell_file = CellFile(args.variant, args.cells_today, args.cells_new, filled_types)
+    if args.variant in ROUNDED_VARIANTS:
+        cell_file.round_types(n_buildings, settings["random_seed"])
+        logger.info("[replay] types rounded after %.0f s", time.time() - started)
 
     def load_variant_cells(path, cell_ids):
-        return cell_file.adjust(production_loader(path, cell_ids))
+        return cell_file.adjust(PRODUCTION_LOADER(path, cell_ids))
 
-    observer = Observer(household_cell)
+    observer, dwelling_typing = Observer(household_cell), {}
     try:
-        if args.variant in MIXED_VARIANTS:
+        if args.variant in MIXED_VARIANTS or args.variant in ROUNDED_VARIANTS:
             hc.load_home_signal_cells = load_variant_cells
         with observer.attached():
             final = context.run(hc)
         logger.info("[replay] homes placed after %.0f s", time.time() - started)
         for key, value in REQUIRED_SETTINGS.items():
             require(context.used[key] == value, f"setting {key} is {context.used[key]!r}, expected {value!r}")
-        dwelling_table = context.run(ds)
+        with recorded_dwelling_typing(dwelling_typing):
+            dwelling_table = context.run(ds)
         logger.info("[replay] dwellings counted after %.0f s", time.time() - started)
-
-        building_cells = observer.building_cells()
-        households = household_table(persons, observer, building_cells, final)
-        buildings = building_table(stages["braunschweig.data.buildings"], building_cells, households, dwelling_table)
-        cells = cell_table(cell_file, households, buildings, observer.grid)
     finally:
-        hc.load_home_signal_cells = production_loader
+        hc.load_home_signal_cells = PRODUCTION_LOADER
+    stage_typing = compare_stage_typing(observer, dwelling_typing, cell_file)
+    building_cells = observer.building_cells()
+    households = household_table(persons, observer, building_cells, final)
+    buildings = building_table(stages["braunschweig.data.buildings"], building_cells, households, dwelling_table)
+    cells = cell_table(cell_file, households, buildings, observer.grid)
     residuals = json.loads((args.out / "home_cell_report.json").read_text(encoding="utf-8"))["residuals"]
     require(residuals["households"] == int(households.moved.sum())
             and residuals["persons"] == int(households.persons[households.moved].sum()), "moves as reported")
@@ -677,10 +833,11 @@ def main():
     manifest = {
         "variant": args.variant, "test_municipalities": args.only_communes, "code_commit": commit,
         "source_blobs": sources, "script_sha256": sha256(__file__), "inputs": inputs,
+        "fill_script_sha256": sha256(fill_types.__file__),
         "settings": context.used, "command": sys.argv,
         "environment": {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
                         "geopandas": gpd.__version__, "host": platform.node()},
-        "cells_changed_in_memory": len(cell_file.changed),
+        "cells_changed_in_memory": len(cell_file.changed), "typing_of_both_stages": stage_typing,
         "started": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(started)),
         "runtime_s": round(time.time() - started, 1),
         "peak_memory_gib": round(memory.peak_gib, 2), "memory_limit_gib": args.memory_limit_gib,
