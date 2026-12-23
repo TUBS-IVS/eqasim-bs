@@ -147,6 +147,7 @@ may only name run manifests (no run, no claim).
 | [srv_participation_controls](../registry/features/srv_participation_controls.yml) | attributes | active | ON | A/i/- | 8 | proven | none | committed | unvalidated | pending |
 | [srv_primary_distance_validation](../registry/features/srv_primary_distance_validation.yml) | validation | active | ON | A/s/s | 10 | -- | marker | committed | measured_vs_reference (`srv-primary-distance-baseline-2026-09-03`, `srv-primary-distance-baseline-2026-09-04`) | Lasse Bienzeisler with Claude (Fable 5.1), 2026-09-05 |
 | [student_flows](../registry/features/student_flows.yml) | education | active | ON | A/A/- | 11 | proven | marker | assumption | unvalidated | pending |
+| [student_incommuter_homes](../registry/features/student_incommuter_homes.yml) | cordon | active | ON | A/A/- | 3 | proven | marker | none | unvalidated (`student-incommuter-homes-2026-12-23`) | pending |
 | [student_incommuters](../registry/features/student_incommuters.yml) | cordon | active | ON | A/A/- | 3 | proven | marker | none | unvalidated | pending |
 | [svb_wohn_work_production_mass](../registry/features/svb_wohn_work_production_mass.yml) | work | parked | off | i/i/i | 1 | proven | marker | none | measured_vs_reference (`verbindungen-ab-2026-07-16`) | pending |
 | [taz_work_location_choice](../registry/features/taz_work_location_choice.yml) | work | parked | off | i/i/i | 3 | proven | none | committed | unvalidated | pending |
