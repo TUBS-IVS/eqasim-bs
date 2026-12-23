@@ -17,25 +17,25 @@ RS7-72 pool). Every table carries a provenance header.
 
 Usage (eqasim env, from a worktree; point --raw at the main checkout's raw directory):
     python scripts/extract_srv_primary_distance_targets.py \
-        --raw C:/Users/bienzeisler/Documents/GitHub/eqasim-bs/eqasim-data/data/braunschweig/srv/srv2023_raw \
-        --out-dir eqasim-data/data/braunschweig/srv
+        --raw <main checkout>/eqasim-data/data/braunschweig/srv/srv2023_raw \
+        --out-dir eqasim-data/data/braunschweig/srv --generated-on <YYYY-MM-DD>
 
 Pass ``--bias-check`` (ruling R25) to instead compute and log the GIS-validity bias check
 (``braunschweig.calibration.srv_distance_targets.gis_validity_bias_check``) for home-based
 work candidate trips and exit 0 WITHOUT writing any of the four tables -- the numbers behind
 ADR-0102 Assumption 2 are reproduced this way, not hard-coded in this script.
 
-Weight: by default every trip carries its plain ``GEWICHT_W_ZENSUS`` and the four committed
-tables are reproduced byte for byte (``--generated-on`` pins the date in the header). Pass
-``--school-weight-factors PATH`` (e.g. the committed ``srv2023_school_weight_factors.csv``) to
-multiply each trip's weight once by its respondent's school factor (ADR-0253) before any
-selection. The factor is 1 for persons outside ages 20 to 69 (a missing age included) and
-for persons whose school class is ``other`` (the rule and the V_SCHULAB codes are in
-``braunschweig.calibration.srv_school_weight``), so the education rows below university cannot
-change; the work-based tables (commute, quantiles, sensitivity) and the university rows can.
-Unlike the sibling SrV extractors, the correction is OFF by default here, and a run with the
-factors refuses to write into the committed output folder, which holds the plain-weight
-reference tables: pass a separate ``--out-dir``.
+Weight: by default every trip's ``GEWICHT_W_ZENSUS`` is multiplied once by its respondent's school factor
+(ADR-0253; the decision for these targets is ADR-0285) before any selection, and the four committed tables are
+reproduced byte for byte (``--generated-on`` pins the date in the header). The options are those of the sibling
+SrV extractors (``braunschweig.calibration.srv_weight_options``): ``--school-weight-factors PATH`` names the
+factor file and defaults to the committed ``srv2023_school_weight_factors.csv``; ``--plain-weight`` switches the
+correction off. The factor is 1 for persons outside ages 20 to 69 (a missing age included) and for persons whose
+school class is ``other`` (the rule and the V_SCHULAB codes are in ``braunschweig.calibration.srv_school_weight``),
+so the education rows below university cannot change; the work-based tables (commute, quantiles, sensitivity)
+and the university rows can. A ``--plain-weight`` run reproduces the data rows of the tables that were committed
+before ADR-0285 and refuses to write into the committed output folder, which holds the school-corrected tables:
+pass a separate ``--out-dir``.
 """
 from __future__ import annotations
 
@@ -107,9 +107,9 @@ def _gis_invalid_assumption_note(log: dict, include_100_plus_sentence: bool) -> 
 
 
 def _weight_sentence(school_note: list[str]) -> list[str]:
-    """The "Weight:" header sentence: the plain-weight one, or, when ``school_note`` (the
-    ``srv_weight_options.provenance`` lines) is non-empty, one that names the school factor so a
-    corrected table never carries the plain-weight claim."""
+    """The "Weight:" header sentence: when ``school_note`` (the ``srv_weight_options.provenance`` lines) is
+    non-empty, one that names the school factor, so that a corrected table never carries the plain-weight claim;
+    else the plain-weight one, unchanged from the tables written before ADR-0285."""
     if school_note:
         return [
             "# Weight: GEWICHT_W_ZENSUS >= 0 (expansion to Zensus 2022) times the respondent's school factor",
@@ -128,7 +128,7 @@ def _header(table_name: str, universe: str, extra: list[str], logs: dict, *, gen
     """Build the provenance header shared by all three tables.
 
     ``generated_on`` is the ISO date written into the header; ``school_note`` is the school-correction
-    provenance (empty for the plain weight, which keeps the header of the committed tables unchanged).
+    provenance (empty under ``--plain-weight``).
     ``quantile_table`` selects the shrinkage sentence (the quantile table has no
     ``share_*_shrunk`` columns, it has ``distance_km_euclid_shrunk``). ``n_bootstrap`` /
     ``seed`` gate the "Noise floor" block on/off: the commute and education tables both
@@ -292,7 +292,8 @@ def main(argv=None) -> int:
                          help="SrV raw directory (local-only; must contain SrV2023_Wege.csv, "
                               "SrV2023_Personen.csv, SrV2023_Haushalte.csv)")
     parser.add_argument("--out-dir", default=str(OUT_DEFAULT),
-                         help="Directory to write the four committed tables into")
+                         help="Directory to write the four committed tables into (a --plain-weight run needs "
+                              "another one)")
     parser.add_argument("--prior-strength", type=float, default=T.DEFAULT_PRIOR_STRENGTH,
                          help="Shrinkage strength k in n/(n+k) toward the pool, in persons (>= 0)")
     parser.add_argument("--max-distance-km", type=float, default=T.DEFAULT_MAX_DISTANCE_KM,
@@ -304,10 +305,7 @@ def main(argv=None) -> int:
                          help="Number of bootstrap resamples for the EMD noise floor (>= 1)")
     parser.add_argument("--seed", type=int, default=0,
                          help="Random seed for the bootstrap noise floor (reproducibility)")
-    parser.add_argument("--school-weight-factors", type=Path, default=None,
-                         help="CSV of respondent school factors (e.g. srv2023_school_weight_factors.csv, ADR-0253): "
-                              "multiply each trip's GEWICHT_W_ZENSUS once by its respondent's factor. Default: none, "
-                              "the plain weight that the four committed tables carry")
+    weights.add_arguments(parser)
     parser.add_argument("--generated-on", type=_iso_date, default=None,
                          help="Date (YYYY-MM-DD) written into the table headers; default today. Pin it to "
                               "regenerate a committed table byte for byte")
@@ -325,12 +323,10 @@ def main(argv=None) -> int:
         parser.error("--detour-factor must be > 0 (got %r)" % args.detour_factor)
     if args.max_distance_km <= 0:
         parser.error("--max-distance-km must be > 0 (got %r)" % args.max_distance_km)
-    # srv_weight_options reads this flag: the plain weight is the default here, unlike in the sibling extractors.
-    args.plain_weight = args.school_weight_factors is None
-    if not args.plain_weight and not args.bias_check and Path(args.out_dir).resolve() == OUT_DEFAULT.resolve():
-        # The committed tables are the plain-weight reference and keep their names in this folder.
-        parser.error("--school-weight-factors would overwrite the committed plain-weight tables in %s; "
-                     "pass a separate --out-dir for the corrected tables" % OUT_DEFAULT)
+    if args.plain_weight and not args.bias_check and Path(args.out_dir).resolve() == OUT_DEFAULT.resolve():
+        # The committed tables are the school-corrected targets and keep their names in this folder.
+        parser.error("--plain-weight would overwrite the committed school-corrected tables in %s; "
+                     "pass a separate --out-dir for the plain-weight tables" % OUT_DEFAULT.relative_to(REPO).as_posix())
     generated_on = args.generated_on or dt.date.today().isoformat()
 
     raw = Path(args.raw)
@@ -350,8 +346,7 @@ def main(argv=None) -> int:
         # Ruling R25: a pure diagnostic run -- logs the result and exits without touching
         # the committed tables, so it can be re-run at any time to check whether ADR-0102
         # Assumption 2's missing-at-random reasoning still holds on a refreshed extract.
-        if not args.plain_weight:
-            logger.warning("--bias-check compares distances only and uses no weight; --school-weight-factors ignored")
+        logger.info("--bias-check compares distances only and uses no weight; the weight options are ignored")
         T.gis_validity_bias_check(trips)
         return 0
 

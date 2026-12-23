@@ -1,8 +1,9 @@
 """Compare the SrV 2023 distance targets under the plain and the school-corrected survey weight (#357).
 
 Reads two target folders written by ``scripts/extract_srv_primary_distance_targets.py`` (one
-without and one with ``--school-weight-factors``) and measures, for every row of the commute,
-sensitivity and education tables, how far the weighting choice moves the band shares:
+with ``--plain-weight`` and one with the default school-corrected weight, ADR-0285) and measures,
+for every row of the commute, sensitivity and education tables, how far the weighting choice
+moves the band shares:
 
 - ``emd_raw`` / ``emd_shrunk``: 1-D EMD between the two arms (normalised to [0, 1]);
 - ``noise_95``: the bootstrap noise floor of the plain arm (95th percentile of the EMD a model

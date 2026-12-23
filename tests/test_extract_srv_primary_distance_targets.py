@@ -1,10 +1,11 @@
-"""Optional school-corrected weight of ``scripts/extract_srv_primary_distance_targets.py`` (issue #357).
+"""School-corrected weight of ``scripts/extract_srv_primary_distance_targets.py`` (issue #357, ADR-0285).
 
-The default run must stay the plain-weight extraction that produced the four committed tables; only
-``--school-weight-factors`` switches the correction on. The raw SrV files are local-only, so the two
-tests on the real data skip in CI and in a fresh worktree; ``EQASIM_BS_SHIFT_DAYS_DATA_DIR`` may name
-another ``eqasim-data/data/braunschweig`` folder that holds them (the variable the other data-gated SrV
-tests read). The two tests on a synthetic raw directory run everywhere.
+The default run is the school-corrected extraction that wrote the four committed tables (owner decision of
+2026-12-23, ADR-0285); ``--plain-weight`` switches the correction off and reproduces the data rows of the
+earlier tables, which every measurement up to 20 November 2026 used as its targets. The raw SrV files are
+local-only, so the three tests on the real data skip in CI and in a fresh worktree;
+``EQASIM_BS_SHIFT_DAYS_DATA_DIR`` may name another ``eqasim-data/data/braunschweig`` folder that holds them
+(the variable the other data-gated SrV tests read). The tests on a synthetic raw directory run everywhere.
 """
 import hashlib
 import importlib.util
@@ -15,6 +16,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from braunschweig.calibration import srv_weight_options as weight_options
+
 REPO = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("EQASIM_BS_SHIFT_DAYS_DATA_DIR", str(REPO / "eqasim-data" / "data" / "braunschweig")))
 RAW_SRV = DATA / "srv" / "srv2023_raw"
@@ -24,7 +27,15 @@ FACTORS = COMMITTED / "srv2023_school_weight_factors.csv"
 TABLES = ("srv2023_commute_distance_by_kreis.csv", "srv2023_education_distance_by_kreis_level.csv",
           "srv2023_commute_distance_quantiles_by_kreis.csv", "srv2023_commute_distance_sensitivity_by_kreis.csv")
 COMMUTE, EDUCATION, QUANTILES, SENSITIVITY = TABLES
-COMMITTED_DATE = "2026-09-04"
+COMMITTED_DATE = "2026-12-23"
+# SHA256 of the data rows (comment lines excluded, LF) of the four tables at commit 942c885e6: the plain-weight
+# targets of every measurement up to 20 November 2026 (ADR-0285). A plain run must still produce exactly these.
+PLAIN_DATA_ROWS_SHA256 = {
+    COMMUTE: "30c5a29811b4adf651bcbc85bea54c8c253e20b37b070b11b10d485f18b79194",
+    EDUCATION: "460a321541557296545e105b99d65e1d6eb9a110d74768e9639995f02b37232c",
+    QUANTILES: "d092926dbf8126af1c117a0297572126e6b729848c0603f3186c39a14c3a9db9",
+    SENSITIVITY: "25abec07bab8eb61a7c86c0084c2e9034dcb439feaf4d6109d2e76927af54bd0",
+}
 
 needs_raw = pytest.mark.skipif(not all((RAW_SRV / name).is_file() for name in RAW_FILES),
                                reason="the SrV raw microdata is local-only (set EQASIM_BS_SHIFT_DAYS_DATA_DIR)")
@@ -47,6 +58,11 @@ def _table(path):
     return pd.read_csv(path, comment="#", dtype={"code": str})
 
 
+def _data_rows(path):
+    """The bytes of a table without its comment lines, LF only (the header holds the date and the wording)."""
+    return b"".join(line for line in _lf(path).splitlines(keepends=True) if not line.startswith(b"#"))
+
+
 def _differs(plain, corrected, columns):
     """True when any value of ``columns`` differs between two tables of the same rows (NaN equals NaN)."""
     a, b = plain[columns], corrected[columns]
@@ -65,10 +81,10 @@ def default_run(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def corrected_run(tmp_path_factory):
-    out = tmp_path_factory.mktemp("corrected_run")
+def plain_run(tmp_path_factory):
+    out = tmp_path_factory.mktemp("plain_run")
     assert _extractor().main(["--raw", str(RAW_SRV), "--out-dir", str(out), "--generated-on", COMMITTED_DATE,
-                              "--school-weight-factors", str(FACTORS)]) == 0
+                              "--plain-weight"]) == 0
     return out
 
 
@@ -79,10 +95,17 @@ def test_default_run_reproduces_the_committed_tables_byte_for_byte(default_run):
 
 
 @needs_raw
-def test_school_weight_changes_adults_only(corrected_run):
+def test_plain_weight_run_reproduces_the_data_rows_of_the_earlier_targets(plain_run):
+    # The header of a plain run differs from the old one (date, wording), the numbers must not.
+    for name in TABLES:
+        assert hashlib.sha256(_data_rows(plain_run / name)).hexdigest() == PLAIN_DATA_ROWS_SHA256[name], name
+
+
+@needs_raw
+def test_school_weight_changes_adults_only(plain_run):
     # Only persons aged 20 to 69 have a factor, and the only education level with such persons is
     # university: every other education row keeps its plain-weight values, the work-based tables do not.
-    plain, corrected = _table(COMMITTED / EDUCATION), _table(corrected_run / EDUCATION)
+    plain, corrected = _table(plain_run / EDUCATION), _table(COMMITTED / EDUCATION)
     university = plain["education_level"] == "university"
     assert university.any() and (~university).any()
     columns = [c for c in plain.columns if c.startswith(("share_", "emd_noise_95")) or c == "mean_km"]
@@ -91,14 +114,14 @@ def test_school_weight_changes_adults_only(corrected_run):
     shares = [c for c in plain.columns if c.startswith("share_")]
     assert _differs(plain[university], corrected[university], shares)
 
-    plain_work, corrected_work = _table(COMMITTED / COMMUTE), _table(corrected_run / COMMUTE)
+    plain_work, corrected_work = _table(plain_run / COMMUTE), _table(COMMITTED / COMMUTE)
     assert _differs(plain_work, corrected_work, [c for c in plain_work.columns if c.startswith("share_")])
     assert _differs(plain_work, corrected_work, [c for c in plain_work.columns if c.startswith("emd_noise_95")])
 
-    plain_quantiles, corrected_quantiles = _table(COMMITTED / QUANTILES), _table(corrected_run / QUANTILES)
+    plain_quantiles, corrected_quantiles = _table(plain_run / QUANTILES), _table(COMMITTED / QUANTILES)
     assert _differs(plain_quantiles, corrected_quantiles, ["distance_km_euclid_raw", "distance_km_euclid_shrunk"])
 
-    plain_sensitivity, corrected_sensitivity = _table(COMMITTED / SENSITIVITY), _table(corrected_run / SENSITIVITY)
+    plain_sensitivity, corrected_sensitivity = _table(plain_run / SENSITIVITY), _table(COMMITTED / SENSITIVITY)
     keys = ["variant", "level_geo", "code"]
     pd.testing.assert_frame_equal(corrected_sensitivity[keys], plain_sensitivity[keys])
     sensitivity_shares = [c for c in plain_sensitivity.columns if c.startswith("share_")]
@@ -107,21 +130,21 @@ def test_school_weight_changes_adults_only(corrected_run):
         assert _differs(plain_sensitivity[rows], corrected_sensitivity[rows], sensitivity_shares), variant
 
     for name in (COMMUTE, EDUCATION):
-        counts = [c for c in _table(COMMITTED / name).columns if c.startswith("n_persons")]
-        pd.testing.assert_frame_equal(_table(corrected_run / name)[counts], _table(COMMITTED / name)[counts],
+        counts = [c for c in _table(plain_run / name).columns if c.startswith("n_persons")]
+        pd.testing.assert_frame_equal(_table(COMMITTED / name)[counts], _table(plain_run / name)[counts],
                                       check_exact=True)
 
 
 @pytest.mark.parametrize("explicit_out_dir", [False, True], ids=["default_out_dir", "committed_out_dir"])
-def test_school_weight_run_refuses_the_committed_output_folder(explicit_out_dir, tmp_path, capsys):
-    # The corrected tables carry the names of the committed plain-weight ones, so the guard must fire
+def test_plain_weight_run_refuses_the_committed_output_folder(explicit_out_dir, tmp_path, capsys):
+    # The plain tables carry the names of the committed school-corrected ones, so the guard must fire
     # before anything is read or written (the raw folder here is empty, which would raise another error).
     extractor = _extractor()
     out_dir = ["--out-dir", str(extractor.OUT_DEFAULT)] if explicit_out_dir else []
     with pytest.raises(SystemExit) as stop:
-        extractor.main(["--raw", str(tmp_path), "--school-weight-factors", str(FACTORS), *out_dir])
+        extractor.main(["--raw", str(tmp_path), "--plain-weight", *out_dir])
     assert stop.value.code == 2
-    assert "would overwrite the committed plain-weight tables" in capsys.readouterr().err
+    assert "would overwrite the committed school-corrected tables" in capsys.readouterr().err
 
 
 # ----------------------------------------------------------------------------- synthetic raw files
@@ -199,49 +222,64 @@ def _run(raw, out, *options):
 
 @pytest.fixture(scope="module")
 def synthetic_runs(synthetic_raw, tmp_path_factory):
+    """One run per way of choosing the weight: switched off, an explicit factor file, and no option at all.
+
+    The default factor file is the committed one, which does not fit the synthetic persons, so the default of the
+    shared weight options is pointed at the synthetic factors for the third run.
+    """
     raw, factors = synthetic_raw
-    return (_run(raw, tmp_path_factory.mktemp("synthetic_plain")),
-            _run(raw, tmp_path_factory.mktemp("synthetic_corrected"), "--school-weight-factors", str(factors)))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(weight_options, "DEFAULT_FACTORS", factors)
+        return {"plain": _run(raw, tmp_path_factory.mktemp("synthetic_plain"), "--plain-weight"),
+                "explicit": _run(raw, tmp_path_factory.mktemp("synthetic_explicit"),
+                                 "--school-weight-factors", str(factors)),
+                "default": _run(raw, tmp_path_factory.mktemp("synthetic_default"))}
 
 
-def test_school_weight_multiplies_each_trip_once(synthetic_runs):
+@pytest.mark.parametrize("arm, expected", [("plain", (0.5, 0.5)), ("explicit", (2 / 3, 1 / 3)),
+                                           ("default", (2 / 3, 1 / 3))])
+def test_school_weight_multiplies_each_trip_once(synthetic_runs, arm, expected):
     # Kreis 03101 has the worker aged 30 (factor 2.0, 3 km, one trip each way) and the child aged 10
     # (no factor, 12 km), both with trip weight 100. Hand-computed band shares 0_5 and 10_20 of the work
     # table: plain 100 / 200 and 100 / 200; corrected 200 / 300 and 100 / 300. A factor applied twice
-    # would give 400 / 500 and 100 / 500.
-    def shares(out):
-        row = _table(out / COMMUTE).query("level_geo == 'kreis' and code == '03101'")
-        assert len(row) == 1
-        return float(row["share_all_0_5"].iloc[0]), float(row["share_all_10_20"].iloc[0])
-
-    plain, corrected = synthetic_runs
-    assert shares(plain) == pytest.approx((0.5, 0.5))
-    assert shares(corrected) == pytest.approx((2 / 3, 1 / 3))
+    # would give 400 / 500 and 100 / 500. The run without any weight option must be the corrected one.
+    row = _table(synthetic_runs[arm] / COMMUTE).query("level_geo == 'kreis' and code == '03101'")
+    assert len(row) == 1
+    assert (float(row["share_all_0_5"].iloc[0]), float(row["share_all_10_20"].iloc[0])) == pytest.approx(expected)
 
 
 def test_corrected_header_names_the_factor_file(synthetic_runs, synthetic_raw):
-    plain, corrected = synthetic_runs
     factor_file = synthetic_raw[1]
     digest = hashlib.sha256(factor_file.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
     for name in TABLES:
-        for out, factors_named in ((plain, False), (corrected, True)):
-            header = [line for line in (out / name).read_text(encoding="utf-8").splitlines()
+        for arm, factors_named in (("plain", False), ("explicit", True), ("default", True)):
+            header = [line for line in (synthetic_runs[arm] / name).read_text(encoding="utf-8").splitlines()
                       if line.startswith("#")]
             text = "\n".join(header)
-            assert (factor_file.name in text) is factors_named, (name, out.name)
-            assert ("SHA256" in text) is factors_named, (name, out.name)
+            assert (factor_file.name in text) is factors_named, (name, arm)
+            assert ("SHA256" in text) is factors_named, (name, arm)
             if factors_named:
-                assert digest in text, name
+                assert digest in text, (name, arm)
 
     # the plain-weight sentence must not stay in the header of corrected numbers
     for name in TABLES[:3]:
-        for out, factors_named in ((plain, False), (corrected, True)):
-            weight = [line for line in (out / name).read_text(encoding="utf-8").splitlines()
+        for arm, factors_named in (("plain", False), ("explicit", True), ("default", True)):
+            weight = [line for line in (synthetic_runs[arm] / name).read_text(encoding="utf-8").splitlines()
                       if line.startswith("# Weight:")]
-            assert len(weight) == 1 and ("school factor" in weight[0]) is factors_named, (name, out.name)
+            assert len(weight) == 1 and ("school factor" in weight[0]) is factors_named, (name, arm)
 
 
 def test_missing_factor_file_stops_before_any_table_is_written(synthetic_raw, tmp_path):
     with pytest.raises(FileNotFoundError, match="factor file missing"):
         _run(synthetic_raw[0], tmp_path / "out", "--school-weight-factors", str(tmp_path / "absent.csv"))
     assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("options", [[], ["--plain-weight"]], ids=["default_weight", "plain_weight"])
+def test_bias_check_writes_no_table_and_is_not_stopped_by_the_weight_guard(options, synthetic_raw, tmp_path):
+    # The check compares distances only. It must return 0 under either weight, also without --out-dir (the
+    # committed folder, where a plain run would otherwise be refused), and leave the output folder untouched.
+    out = tmp_path / "out"
+    assert _extractor().main(["--raw", str(synthetic_raw[0]), "--bias-check", *options]) == 0
+    assert _extractor().main(["--raw", str(synthetic_raw[0]), "--out-dir", str(out), "--bias-check", *options]) == 0
+    assert not out.exists()

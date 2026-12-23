@@ -3,10 +3,12 @@
 Covers ``braunschweig/calibration/srv_education_municipality_type.py`` and
 ``scripts/extract_srv_education_distance_by_municipality_type.py``. The decisive check ties the single-type
 rows of the committed table to the ``rs7`` rows of the committed education target table (both files are
-committed, so it runs in CI). The raw SrV files are local-only, so the regeneration test skips in CI and in a
-fresh worktree; ``EQASIM_BS_SHIFT_DAYS_DATA_DIR`` may name another ``eqasim-data/data/braunschweig`` folder
-that holds them (the variable the other data-gated SrV tests read).
+committed, so it runs in CI); both carry the school-corrected weight (ADR-0285), which only the university rows
+feel. The raw SrV files are local-only, so the two regeneration tests skip in CI and in a fresh worktree;
+``EQASIM_BS_SHIFT_DAYS_DATA_DIR`` may name another ``eqasim-data/data/braunschweig`` folder that holds them (the
+variable the other data-gated SrV tests read).
 """
+import hashlib
 import importlib.util
 import os
 import re
@@ -25,6 +27,10 @@ DATA = Path(os.environ.get("EQASIM_BS_SHIFT_DAYS_DATA_DIR", str(REPO / "eqasim-d
 RAW_SRV = DATA / "srv" / "srv2023_raw"
 RAW_FILES = ("SrV2023_Personen.csv", "SrV2023_Wege.csv", "SrV2023_Haushalte.csv")
 COMMITTED = REPO / "eqasim-data" / "data" / "braunschweig" / "srv"
+
+# SHA256 of the data rows (comment lines excluded, LF) of the table at commit 942c885e6, written with the plain weight
+# (ADR-0285): a --plain-weight run must still produce exactly these rows.
+PLAIN_DATA_ROWS_SHA256 = "d1e7873ad7c36a2543133ddbb4132f83ae456f48fb92d9c7d787ce04c15c1480"
 
 GRUNDSCHULE_PURPOSE, GRUNDSCHULE_AGE = 4, 7
 MUNICIPALITY_A, MUNICIPALITY_B = 3151009, 3151002
@@ -168,3 +174,14 @@ def test_committed_table_is_reproduced(tmp_path):
     # a Windows checkout with core.autocrlf turns the committed file's LF into CRLF; the index holds LF
     committed = (COMMITTED / M.MUNICIPALITY_TYPE_TABLE).read_bytes().replace(b"\r\n", b"\n")
     assert (tmp_path / M.MUNICIPALITY_TYPE_TABLE).read_bytes() == committed
+
+
+@pytest.mark.skipif(not all((RAW_SRV / name).is_file() for name in RAW_FILES),
+                    reason="the SrV raw microdata is local-only (set EQASIM_BS_SHIFT_DAYS_DATA_DIR)")
+def test_plain_weight_run_reproduces_the_data_rows_of_the_earlier_table(tmp_path):
+    extract = _load("extract_srv_education_distance_by_municipality_type")
+    assert extract.main(["--raw", str(RAW_SRV), "--out-dir", str(tmp_path), "--plain-weight",
+                         "--generated-on", _header_date(COMMITTED / M.MUNICIPALITY_TYPE_TABLE)]) == 0
+    text = (tmp_path / M.MUNICIPALITY_TYPE_TABLE).read_bytes().replace(b"\r\n", b"\n")
+    rows = b"".join(line for line in text.splitlines(keepends=True) if not line.startswith(b"#"))
+    assert hashlib.sha256(rows).hexdigest() == PLAIN_DATA_ROWS_SHA256

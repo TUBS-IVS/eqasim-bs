@@ -30,7 +30,7 @@ Definitions
 Values per cell
 ---------------
 ``mean_km``, ``median_km``, the raw band shares ``share_<band>`` and ``emd_noise_95`` are computed exactly as
-the ``rs7`` rows of ``build_education_table`` (same functions, the plain weight of the observations, the same
+the ``rs7`` rows of ``build_education_table`` (same functions, the same weight of the observations, the same
 bootstrap size and the same seed for every cell), so the single-type rows equal those rows. There is no
 shrinkage here. A cell with no person has 0 persons and no values (not a zero share).
 
