@@ -196,8 +196,9 @@ def test_non_electric_powertrains_always_carry_factor_one():
 # --------------------------------------------------------------------------- #
 # (b) Placement: within-Kreis redistribution + aggregate preservation
 # --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("powertrain_first", [False, True])
 def test_ev_income_tilt_redistributes_within_kreis_and_preserves_aggregate(
-    sampler, monkeypatch,
+    sampler, monkeypatch, powertrain_first,
 ):
     """End-to-end through the real ``sample_fleet`` PASS-1 + Task 7 rake.
 
@@ -250,6 +251,7 @@ def test_ev_income_tilt_redistributes_within_kreis_and_preserves_aggregate(
     df_cars = _make_status_cars(kreis, ["very_high", "very_low"], n_per_status)
     df_spec, _df_types, _summary = fs.sample_fleet(
         df_cars, DATA_PATH, random_seed=7, sampler=sampler, ev_income_tilt=True,
+        powertrain_first=powertrain_first,
     )
 
     bev_high = float((df_spec.loc[df_spec["economic_status"] == "very_high", "powertrain"] == "bev").mean())

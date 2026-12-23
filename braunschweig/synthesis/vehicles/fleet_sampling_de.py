@@ -45,10 +45,11 @@ prohibited (see CLAUDE.md).
 from __future__ import annotations
 
 import collections.abc
+import copy
 import logging
 import re
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Mapping, Optional, Sequence
 
@@ -3230,8 +3231,8 @@ def _powertrain_rake_factors(
     target_idx : {powertrain -> column index in ``pmfs``} for every powertrain to rake.
     kreis : Kreis code, used only to make the WARNING log messages below
         traceable; has no effect on the computed factors/residuals.
-    weights : weight of every row of ``pmfs`` in the mean, where a row is not one
-        car (ADR-0291: a car in one of the segments it can draw); ``None`` = equal.
+    weights : cars behind every row of ``pmfs``, where a row is not one car
+        (:func:`_shares_by_home_and_segment`); ``None`` = one each.
 
     Returns
     -------
@@ -3326,6 +3327,33 @@ def _powertrain_rake_factors(
                 kreis, e, targets[j], targets[j] + resid, resid,
             )
     return factors, residuals
+
+
+def _shares_by_home_and_segment(
+    homes: Sequence[tuple], segments: Sequence[str], powertrain_model: PowertrainModel,
+    ev_income_tilt: Optional[EvIncomeTiltModel], series_model: ModelGivenPowertrain,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Drive type shares of every home in EVERY segment, the rows of the rake with ``powertrain_first`` (ADR-0291).
+
+    A home is ``(kreis_ags5, gemeinde, grid_ev_share, gemeinde_grid_mean, economic_status)``. Both results have the
+    shape ``(homes, segments, powertrains)``. The first holds the shares a car is drawn from before the rake: those of
+    the place for this segment, with the income tilt and the petrol:diesel split of the segment. The second holds the
+    shares the rake has to reach on average: those of the place alone, and without the BEV:PHEV composition of the
+    Gemeinde, which must not move the aggregate of the Kreis (:func:`_neutralise_composition_aggregate`).
+    """
+    # Copies: the fallback rates the models log count the cars of the draw, not these look-ups.
+    of_place, asked_of_place = copy.copy(powertrain_model), copy.copy(powertrain_model)
+    asked_of_place.gemeinde_bev_composition_tilt = False
+    income = copy.copy(ev_income_tilt)
+    drawn, asked = np.empty((2, len(homes), len(segments), len(POWERTRAINS)))
+    for row, (kreis, gemeinde, grid_ev_share, gemeinde_grid_mean, status) in enumerate(homes):
+        grid = dict(grid_ev_share=grid_ev_share, gemeinde_grid_mean=gemeinde_grid_mean)
+        tilt = income.tilt(status) if income is not None else 1.0
+        for column, segment in enumerate(segments):
+            asked[row, column] = asked_of_place.powertrain_probabilities(segment, kreis, gemeinde, **grid)
+            drawn[row, column] = series_model.condition(
+                segment, of_place.powertrain_probabilities(segment, kreis, gemeinde, **grid) * tilt)
+    return drawn / drawn.sum(axis=2, keepdims=True), asked
 
 
 def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
@@ -3743,10 +3771,12 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         # Issue #317: raw BEV/PHEV composition factors per car, kept so the
         # aggregate-neutrality correction below can invert the composition back out
         # of each car's electric split. ``None`` where the Gemeinde has no usable
-        # ratio (unit factors) or the tilt is off.
+        # ratio (unit factors) or the tilt is off. Not needed with powertrain_first,
+        # whose rake aims at the shares without the composition.
         car_composition_factors: list[Optional[dict[str, float]]] = [None] * n
         composition_active = bool(
-            sampler.powertrain_model.gemeinde_bev_composition_tilt
+            series_model is None
+            and sampler.powertrain_model.gemeinde_bev_composition_tilt
             and sampler.powertrain_model.gemeinde_electric_composition)
         _log_tag = ("[fleet_de][%s]" % population_label
                     if population_label else "[fleet_de]")
@@ -3762,8 +3792,10 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         # conditioned + sonstige-redistributed distribution PASS 1 actually
         # draws from, not the raw national KBA FZ 27.10 marginal.
         _exp_segment = np.zeros(len(segments))
-        # ADR-0291: with powertrain_first the rake below needs that pmf of every car.
-        segment_pmfs = np.zeros((n if series_model is not None else 0, len(segments)))
+        # ADR-0291: with powertrain_first the rake below needs the home of every car
+        # and that pmf, summed over the cars of a home.
+        car_home: list[tuple] = [()] * n
+        expected_cars: dict[tuple, np.ndarray] = defaultdict(lambda: np.zeros(len(segments)))
         for i, car in enumerate(records):
             status = car["economic_status"]
             kreis = str(car["kreis_ags5"])
@@ -3796,7 +3828,9 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                     eff_seg[segments.index(seg_name)] += mass * float(_modelled_seg_pmf[j])
             _exp_segment += eff_seg / eff_seg.sum()
             if series_model is not None:
-                segment_pmfs[i] = eff_seg / eff_seg.sum()
+                car_home[i] = tuple(None if pd.isna(value) else value for value in (
+                    kreis, gemeinde, car.get("grid_ev_share"), car.get("gemeinde_grid_mean"), status))
+                expected_cars[car_home[i]] += eff_seg / eff_seg.sum()
 
             # Task 5: if sonstige drawn, redraw from modelled segments.
             if segment == "sonstige" and _modelled_seg_pmf is not None:
@@ -3942,30 +3976,34 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         for i in range(n):
             rows_by_kreis.setdefault(car_kreis[i], []).append(i)
         for kreis, rows in rows_by_kreis.items():
-            pmfs = np.array([car_pmf[i] for i in rows], dtype=float)
-            unmasked = np.array([car_unmasked_pmf[i] for i in rows], dtype=float)
+            if series_model is None:
+                pmfs = np.array([car_pmf[i] for i in rows], dtype=float)
+                unmasked = np.array([car_unmasked_pmf[i] for i in rows], dtype=float)
+                weights = None
+            else:
+                # ADR-0291: a row is a home in one of the segments its cars can draw, with the shares of the place for
+                # THIS segment and the number of cars expected there. Rows of the drawn segments only would let the few
+                # cars of a small district undo what their segments do to petrol and diesel.
+                homes = {home: row for row, home in enumerate(dict.fromkeys(car_home[i] for i in rows))}
+                pmfs, unmasked = _shares_by_home_and_segment(
+                    list(homes), segments, sampler.powertrain_model,
+                    sampler.ev_income_tilt if ev_income_tilt else None, series_model)
+                for i in rows:
+                    car_pmf[i] = pmfs[homes[car_home[i]], segments.index(car_segment[i])]
+                pmfs, unmasked = pmfs.reshape(-1, len(POWERTRAINS)), unmasked.reshape(-1, len(POWERTRAINS))
+                weights = np.concatenate([expected_cars[home] for home in homes])
             # Target = mean UNMASKED (Gemeinde/grid/income-tilted) pmf. That vector
             # is what PowertrainModel already raked onto the per-Kreis KBA marginal,
             # so raking back onto it restores the reference distribution while
             # keeping the tilts and using the model-fuel weights only as a
             # WITHIN-support preference.
             target = {
-                e: float(unmasked[:, idx].mean())
+                e: float(np.average(unmasked[:, idx], weights=weights))
                 for e, idx in target_idx.items()
             }
             # Unreachable-target WARNINGs (both under- and over-shoot, F5) are
             # logged inside _powertrain_rake_factors itself, keyed by ``kreis``.
             rake_idx = target_idx
-            weights = None
-            if series_model is not None:
-                # ADR-0291: a row is a car in one of the segments it can draw, weighted with the probability of that
-                # segment. Rows of the drawn segments only would let the few cars of a small district undo what their
-                # segments do to petrol and diesel.
-                by_segment = np.stack([series_model.condition(name, pmfs) for name in segments], axis=1)
-                by_segment /= by_segment.sum(axis=2, keepdims=True)
-                for row, i in enumerate(rows):
-                    car_pmf[i] = by_segment[row, segments.index(car_segment[i])].copy()
-                pmfs, weights = by_segment.reshape(-1, len(POWERTRAINS)), segment_pmfs[rows].ravel()
             fixed_bev = float((pmfs[:, bev_idx] == 1.0).mean()) if kba_bev_only and series_model is None else 0.0
             if fixed_bev > target["bev"]:
                 logger.warning(

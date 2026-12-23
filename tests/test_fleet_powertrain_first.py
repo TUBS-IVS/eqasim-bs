@@ -84,23 +84,53 @@ def test_petrol_and_diesel_stay_typical_of_the_segment(drawn):
     assert abs(cars.powertrain.eq("diesel").mean() - 0.3) < 4 * np.sqrt(0.3 * 0.7 / len(cars))
 
 
-def test_a_district_with_one_car_keeps_the_split_of_the_segment(committed_fleet_sampler):
+def _asked_and_given(sampler, cars, **settings):
+    """Mean drive type shares of a new draw, before its last random step: what the places ask for in the segments drawn,
+    and what the cars were drawn from after the rake of their district."""
+    drawn, _, summary = fs.sample_fleet(cars, DATA_PATH, random_seed=1, sampler=sampler, powertrain_first=True, **settings)
+    place = copy.copy(sampler.powertrain_model)
+    place.gemeinde_bev_composition_tilt = False
+    asked = np.mean([place.powertrain_probabilities(*car) for car in zip(drawn.segment, drawn.kreis_ags5, drawn.gemeinde)],
+                    axis=0)
+    given = summary["dimensions"]["powertrain"]["expected"]
+    return drawn, dict(zip(fs.POWERTRAINS, asked)), given
+
+
+def test_the_rake_leaves_every_drive_type_at_the_level_its_places_ask_for(committed_fleet_sampler):
+    # Rich households in a municipality with few plug-in hybrids among its electric cars: neither the income factor nor
+    # this mix may move the level of the district. Nor may the segments: no mini is a plug-in hybrid, and a rake that
+    # counts a car as a mini with the shares of its own segment makes up for plug-in hybrids that nobody lost.
+    cars = make_fleet_cars(1000, kreise=["03153"]).assign(economic_status="very_high", gemeinde="Seesen")
+    _, asked, given = _asked_and_given(committed_fleet_sampler, cars)
+    for name, share in asked.items():
+        # Standard error from the segments drawn here: 0.8 points for petrol and diesel, 0.01 points for the others.
+        assert given[name] == pytest.approx(share, abs=0.032 if name in ("petrol", "diesel") else 0.0005), name
+
+
+def test_a_district_with_one_car_keeps_the_shares_of_the_segment(committed_fleet_sampler):
     # In-commuters come from many districts with a few cars each. Here 300 districts with one car, a supermini in four
-    # of five cases and else a utility; every district asks for 0.7 petrol and 0.3 diesel.
+    # of five cases and else a utility. 5 % of the superminis and 35 % of the utilities are to be battery-electric, and
+    # 30 % of the others diesel.
     sampler = copy.copy(committed_fleet_sampler)
     sampler.powertrain_model, sampler.segment_model = copy.copy(sampler.powertrain_model), copy.copy(sampler.segment_model)
-    place, segment = np.zeros(len(fs.POWERTRAINS)), np.zeros(len(sampler.segment_model.segments))
-    place[[INDEX["petrol"], INDEX["diesel"]]] = 0.7, 0.3
-    segment[[sampler.segment_model.segments.index(name) for name in ("kleinwagen", "utilities")]] = 0.8, 0.2
-    sampler.powertrain_model.powertrain_probabilities = lambda *_place, **_grid: place.copy()
-    sampler.segment_model.segment_probabilities = lambda *_household: segment.copy()
+    electric, chances = {"kleinwagen": 0.05, "utilities": 0.35}, np.zeros(len(sampler.segment_model.segments))
+    chances[[sampler.segment_model.segments.index(name) for name in electric]] = 0.8, 0.2
+
+    def shares_of_the_segment(segment, *_place, **_grid):
+        pmf, bev = np.zeros(len(fs.POWERTRAINS)), electric.get(segment, 0.0)
+        pmf[[INDEX["petrol"], INDEX["diesel"], INDEX["bev"]]] = 0.7 * (1 - bev), 0.3 * (1 - bev), bev
+        return pmf
+
+    sampler.powertrain_model.powertrain_probabilities = shares_of_the_segment
+    sampler.segment_model.segment_probabilities = lambda *_household: chances.copy()
     cars = make_fleet_cars(1, kreise=[f"{district:05d}" for district in range(300)])
-    cars = fs.sample_fleet(cars, DATA_PATH, random_seed=1, sampler=sampler, powertrain_first=True,
-                           ev_income_tilt=False, gemeinde_bev_composition_tilt=False)[0]
-    diesel = cars.powertrain.eq("diesel")
-    of_segment = diesel.groupby(cars.segment).mean()
-    assert of_segment["utilities"] - of_segment["kleinwagen"] > 0.5
-    assert abs(diesel.mean() - 0.3) < 4 * np.sqrt(0.3 * 0.7 / len(cars))
+    cars, asked, given = _asked_and_given(sampler, cars, ev_income_tilt=False, gemeinde_bev_composition_tilt=False)
+    # A rake over the drawn segments gives every supermini and every utility the same diesel share.
+    diesel = cars[cars.powertrain.ne("bev")].powertrain.eq("diesel").groupby(cars.segment).mean()
+    assert diesel["utilities"] - diesel["kleinwagen"] > 0.5
+    # A target from the drawn segment, against shares over both, would draw the electric segment electric far too often.
+    assert given["bev"] == pytest.approx(asked["bev"], abs=0.01)
+    assert given["diesel"] == pytest.approx(asked["diesel"], abs=4 * 0.3 / np.sqrt(len(cars)))
 
 
 def test_a_car_only_gets_a_drive_type_registered_for_its_series(drawn):
