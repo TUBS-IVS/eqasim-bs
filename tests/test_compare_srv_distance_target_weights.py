@@ -122,6 +122,10 @@ def test_rows_below_ten_persons_are_withheld_and_rows_of_ten_are_published(tmp_p
         assert (table["values_withheld"] == (n_persons == 9)).all()
         row = _commute_all_zgb(table)
         assert row[values].isna().all() if n_persons == 9 else row[values].notna().all()
+        # The education means are left out at every size, everything else of a published education row stays.
+        education = table[table["table"] == "education"]
+        assert len(education) == 1 and education[compare.MEAN_COLUMNS].isna().all(axis=None)
+        assert education["emd_shrunk"].notna().all() == (n_persons == 10)
 
 
 @pytest.mark.parametrize("arms", ["plain twice", "corrected twice", "swapped"])

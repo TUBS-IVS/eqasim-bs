@@ -57,8 +57,8 @@ validation:
     1.62 pp in band 0_5). Largest band move per home Kreis among the commute rows, in pp - 03101 1.62, 03102 1.01,
     03103 1.19 (Wolfsburg proxy rows), 03151 1.69, 03153 2.03 (band 30_50), 03154 1.37, 03157 0.73, 03158 1.85. The largest
     move overall is 6.86 pp in band 30_50, in the commute row of scope inter for RegioStaR-7 type 77 (140 persons).
-    These statements cover all rows; the artifact withholds the values of the rows below ten persons (its header states
-    the rule and the number). Kindergarten and the school levels grundschule, sekundar_1, upper_secondary, oberstufe and bbs are unchanged
+    These statements cover all rows; the artifact withholds the values of the rows below ten persons and the means of
+    all education rows (its header states the rules, the reason and the number). Kindergarten and the school levels grundschule, sekundar_1, upper_secondary, oberstufe and bbs are unchanged
     (the factor is 1 below age 20); only university moves (up to 4.71 pp).
   artifact: docs/runs/artifacts/srv-distance-reference-prep-2026-12-22/weight_comparison.csv
   notes: >-

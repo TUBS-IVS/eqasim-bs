@@ -17,7 +17,9 @@ not; anything else raises (the same folder twice would report that the weighting
 
 Rows with fewer than ``MIN_DISCLOSURE_HOUSEHOLDS`` persons (the ten-household rule of ``srv_participation_universe``)
 are written without their distance-derived values and marked in ``values_withheld``. The input tables carry no household
-counts, so the rule reads the persons; a row of fewer persons always has fewer households.
+counts, so the rule reads the persons; a row of fewer persons always has fewer households. The education rows are
+written without their means: education levels and areas overlap, so the mean of a withheld row could be approximated
+from the means of its neighbours. The comparison itself does not need them.
 
 This is a measurement of a weighting choice. It is not a validation of the targets.
 """
@@ -48,6 +50,7 @@ OUT_COLUMNS = [
     "emd_raw", "emd_shrunk", "emd_shrunk_over_noise", "max_change_pp", "max_change_band",
     "mean_km_plain", "mean_km_corrected",
 ]
+MEAN_COLUMNS = ["mean_km_plain", "mean_km_corrected"]    # empty in every education row, see the module docstring
 KEY_COLUMNS = ("table", "scope_or_level", "level_geo", "code", "source", "n_persons")    # shown in every row
 COMPARED_TABLES = (T.COMMUTE_TABLE, T.SENSITIVITY_TABLE, T.EDUCATION_TABLE)
 # Header line of a table written with the school factor (srv_weight_options.provenance); absent under --plain-weight.
@@ -169,10 +172,13 @@ def compare_arms(plain_dir, corrected_dir) -> pd.DataFrame:
 
 
 def withhold_small_rows(result: pd.DataFrame) -> pd.DataFrame:
-    """``result`` with the column ``values_withheld``; the rows it marks keep only :data:`KEY_COLUMNS`."""
+    """``result`` with the column ``values_withheld``; the rows it marks keep only :data:`KEY_COLUMNS`.
+
+    The education rows lose :data:`MEAN_COLUMNS` whatever their size (see the module docstring)."""
     withheld = result["n_persons"].between(1, MIN_DISCLOSURE_HOUSEHOLDS - 1)
     values = [column for column in OUT_COLUMNS if column not in KEY_COLUMNS]
     published = result.assign(**{column: result[column].mask(withheld) for column in values}, values_withheld=withheld)
+    published.loc[published["table"] == "education", MEAN_COLUMNS] = np.nan
     logger.info("[compare_srv_distance_target_weights] values withheld in %d of %d rows (fewer than %d persons)",
                 int(withheld.sum()), len(result), MIN_DISCLOSURE_HOUSEHOLDS)
     return published
@@ -207,6 +213,8 @@ def _header_lines(plain_dir: Path, corrected_dir: Path, result: pd.DataFrame, ru
                  f"{MIN_DISCLOSURE_HOUSEHOLDS} households) keep their keys and n_persons; every value derived from "
                  "distances is empty and values_withheld is True. The comparison and the row counts above cover all "
                  "rows, before the values are withheld.")
+    lines.append("# Means: mean_km_plain and mean_km_corrected are empty in every education row, because education levels "
+                 "and areas overlap and the mean of a withheld row could be approximated from its neighbours.")
     return lines
 
 
