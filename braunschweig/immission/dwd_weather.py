@@ -7,7 +7,11 @@ sector x wind speed class x stability class.
 
 Time stamps of the three products (read in the DWD metadata and data):
 
-* wind: ``MESS_DATUM`` = H (UTC) is the mean of (H-1):51 to H:50;
+* wind: ``MESS_DATUM`` = H (UTC) is the mean of (H-2):50 to (H-1):50. The metadata only name the day
+  (23:51 to 23:50 UTC). Checked against the DWD's 10-minute data of the station (2020 to 2025, 51,410 hours): H is the
+  mean of the six stamps H-60 to H-10 minutes (mean difference 0.025 m/s, the rounding; 0.12 m/s or more for any other
+  six), and a 10-minute stamp is the END of its interval (the radiation of the 120 smoothest days is centred 4 min
+  after true solar noon; +5 is expected for the end, -5 for the start);
 * cloud: the observation at H (UTC);
 * radiation: ``MESS_DATUM`` = HH:mm (UTC) is the END of a one-hour interval of true solar time, so the minute
   differs between days; values in J/cm2 per hour, ``ZENIT`` in degrees.
@@ -52,7 +56,7 @@ SKY_OBSCURED_EIGHTHS = 8
 SUN_BELOW_HORIZON_ZENITH_DEGREES = 90.0
 JOULE_PER_SQUARE_CENTIMETER_HOUR_TO_WATT_PER_SQUARE_METER = 10_000.0 / 3600.0
 
-#: A wind hour stamped H covers (H-1):50 to H:50 (the measured minutes (H-1):51 to H:50).
+#: A wind hour stamped H covers (H-2):50 to (H-1):50, see the module docstring.
 _WIND_HOUR_START_MINUTES, _WIND_HOUR_END_MINUTES = -70, -10
 #: Radiation counts as measured for a wind hour when its intervals cover at least this many of its 60 minutes
 #: (the minute of the stamp drifts by one between days; one absent interval leaves about 30 minutes).

@@ -133,6 +133,10 @@ def fetch(bounds, out_path: str, *, index_url: str = INDEX_URL) -> dict:
     if failed:
         raise RuntimeError(f"{_LOG_TAG} {len(failed)} of {len(tiles)} tiles failed to download: {sorted(failed)}")
     buildings, counts = read_buildings(sorted(paths), bounds)
+    # The report names the bounds the data covers: remove the old one first, so an interrupted run leaves a parquet
+    # without a report (refused by the stage) and never one with the report of another rectangle.
+    if os.path.exists(report_path(out_path)):
+        os.remove(report_path(out_path))
     buildings.to_parquet(out_path, index=False)
     report = {"bounds_meters": list(bounds), "crs": CRS, "index_url": index_url,
               "fetched": datetime.date.today().isoformat(), "tiles": len(tiles), "tiles_failed": 0,

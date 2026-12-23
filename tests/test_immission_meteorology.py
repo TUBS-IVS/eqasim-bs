@@ -174,7 +174,7 @@ def test_stage_reports_counts_and_raises_above_the_excluded_bound(tmp_path):
     absent = set(in_year[100:110])  # ten wind rows that do not exist
     _write_station(
         data,
-        wind=[(stamp, 3.5, 90) for stamp in stamps if stamp not in absent],
+        wind=[(stamp, 4.5 if stamp == in_year[200] else 3.5, 90) for stamp in stamps if stamp not in absent],
         cloud=[(stamp, 8) for stamp in stamps],
         radiation=[(f"{stamp}:20", 0, 120) for stamp in stamps])
     context = _Context(tmp_path)
@@ -182,10 +182,12 @@ def test_stage_reports_counts_and_raises_above_the_excluded_bound(tmp_path):
     report = json.loads((context.directory / meteorology.REPORT_FILE_NAME).read_text())
     assert result["valid_hours"] == 8784 - 10 == int(result["hour_counts"].sum())
     assert report["excluded_hours"][weather.MISSING_SPEED] == 10
-    assert result["situations"]["stability_class"].tolist() == [4]  # night, 3 m/s or more: D
+    assert result["situations"]["stability_class"].tolist() == [4, 4]  # night, 3 m/s or more: D; two speed classes
     assert len(result["hours"]) == 8784 and result["hours"]["situation"].isna().sum() == 10
     assert result["anemometer_height_meters"] == pytest.approx(17.9, abs=0.05)
     with pytest.raises(RuntimeError, match="excluded"):
         meteorology.execute(_Context(tmp_path, immission_maximum_excluded_hour_share=0.001))
+    with pytest.raises(RuntimeError, match="moved"):  # the one hour at 4.5 m/s
+        meteorology.execute(_Context(tmp_path, immission_minimum_class_hours=2, immission_maximum_moved_hour_share=0.0))
     with pytest.raises(ValueError, match="must be"):
         meteorology.execute(_Context(tmp_path, immission_minimum_class_hours=True))

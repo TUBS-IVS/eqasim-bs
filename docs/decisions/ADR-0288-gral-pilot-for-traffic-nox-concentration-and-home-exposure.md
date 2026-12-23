@@ -158,13 +158,17 @@ behind one interface: line sources in, concentration field out.
   gradient set to the other column, 1,313 hours change between classes G and F and 1,211 between F and E. Reference year proposed: 2024 (the HBEFA reference year of the emission run). Reverse: other
   year or station in config, or a ready AKTerm of the DWD (Klug/Manier; cost: OWNER).
   **Wind transfer to the city (added 2026-12-23, PROPOSED).** The station stands on open land north-west of the
-  city; its 10 m wind is not the wind 10 m above a city, and GRAL takes speed, height and roughness as one
-  profile. Using 10 m with the city's roughness would put the open-land wind into the streets and make the
+  city; its 10 m wind is not the wind 10 m above a city. Using it unchanged would make the wind too strong and the
   concentrations too low. The stage therefore hands GRAL the height at which the city profile has the measured
   speed: neutral logarithmic profiles matched at a blending height of 60 m (Wieringa 1986, Q. J. R. Meteorol.
   Soc., "Roughness-dependent geographical interpolation of surface wind speed averages"; used by KNMI),
   station roughness 0.05 m, domain roughness 0.5 m (ASSUMPTIONS inside the ranges of the guide's table 1), which
-  gives 17.9 m instead of 10 m. Neglected: stability in the transfer. Reverse:
+  gives 17.9 m instead of 10 m. Neglected: stability in the transfer. **Limit (READ, `MicroscaleFlat.cs`; corrected after the final review):**
+  GRAL uses the roughness for turbulence and friction velocity, but builds the inflow wind as a power law through
+  the given height, with an exponent that depends on stability only. The inflow therefore meets the logarithmic city
+  profile exactly at 17.9 m and not elsewhere. In the neutral class D (exponent 0.20) it is 5 % too slow at the
+  blending height of 60 m; with the unchanged 10 m it would be 7 % too fast there. No height fits all stability
+  classes, because GRAL takes one per catalogue, so both variants are run as a sensitivity. Reverse:
   `immission_anemometer_height_method: measured`.
   **Direction (added 2026-12-23).** `meteopgt.all` is written with the flag "not classified", so GRAL takes the
   sector centre as given; with the other flag it draws a random direction inside the sector (READ,
@@ -192,7 +196,8 @@ behind one interface: line sources in, concentration field out.
   inside building cells, where GRAL holds no outdoor concentration: the value is taken at the nearest
   outdoor cell (façade rule) within a configured distance, with one free cell between it and any wall, because the
   authors advise against concentrations directly at a wall (Recommendation guide 21.09, section 2); homes that need the rule and homes beyond the
-  distance are counted, logged and bounded, by group, because the shift depends on building size. Income
+  distance are counted, logged and bounded, by group, because the shift depends on building size (bounded are the homes without a value; shifted homes are the normal case and are
+  counted). Income
   quintiles keep the study-area limits, so the domain residents are a named, selected subset of each
   quintile. Outdoor concentration at the address, no infiltration factor. Dynamic exposure along the day
   (activities and trips) is the next step after the pilot, not part of it (OWNER may pull it in).
@@ -255,7 +260,8 @@ emissions is stated.
   flow: its sub-domain depends on the buildings only (READ, `ReadGeometryAndDomains.cs`).
 - **The flow pass uses all threads.** In reproducible mode GRAL solves the wind on one thread (READ,
   `PrognosticFlowfield.cs`). The parallel solver does not repeat a field bit by bit, but the differences are of the
-  size of the storage step (MEASURED on 0.64 km2 after 100 iterations: mean 0.005 m/s in the lowest three layers, at most 0.07 m/s). The stored field with its sha256 is the fixed input of all later runs.
+  size of the storage step (MEASURED on 0.64 km2 after 100 iterations: mean 0.005 m/s in the lowest three layers, at most
+  0.07 m/s). The stored field is the fixed input of all later runs: its sha256 is checked every time it is used.
   Reverse: `immission_flow_reproducible: true`.
 - **Convergence is recorded and bounded, it does not stop a run of days.** GRAL writes "Convergence not
   fullfilled" when the residual after the last iteration is ABOVE the one after iteration 100 (READ,
@@ -271,12 +277,17 @@ emissions is stated.
   The default of 40 stays.
 - **Particles.** GRAL gives every segment at least 16, 8 or 5 particles (below 2,000, below 10,000, from 10,000
   segments; READ, `TeilchenAufteilung.cs`). With 24 hourly groups the number of segments sets the smallest
-  sensible particle number, not the wanted precision. More than 20 % automatic raise stops the run.
+  sensible particle number, not the wanted precision. More than 20 % automatic raise stops the run before the flow
+  pass.
+- **What a code change costs.** A stored flow field is keyed by the content of the files GRAL computes it from, a
+  dispersion checkpoint also by the source of the two modules that write and read those files. A code fix therefore
+  repeats the dispersion and keeps the flow fields.
 - **Grid limits.** The domain border must be whole metres and a concentration cell at least 2 m, because GRAL
   truncates and rounds coordinates to metres (READ). The stage refuses anything else.
 - **Statistical error at the receptors.** GRAL gives one value per process and group. Chunks are combined as a
   mean weighted with their concentration (ASSUMPTION: as if their errors did not cancel). The report states the
-  error of the annual mean twice: with independent groups, and as an upper bound.
+  error of the annual mean twice: with independent groups, and as an upper bound. Above 10 % (ASSUMPTION,
+  `immission_target_receptor_error_share`) the stage warns and does not stop, because the fields stay usable.
 - **Sources.** Links that emit only after 24:00 have no value in the corrected file, hence no k: they are left
   out and counted. The stage also reads the uncorrected per-link file of `braunschweig.emissions.events`, to
   check that the cordon correction changes no link of the domain. The share of the emission on links that the two

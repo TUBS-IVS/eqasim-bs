@@ -171,6 +171,12 @@ def test_emission_share_inside_buildings():
 
     assert lines.emission_share_inside_buildings(segments, factors, heights, DOMAIN) == pytest.approx(0.25, abs=0.01)
 
+    # Four lanes (14 m, y 3..17) in a street that is free from y 4 to 16: 2 of the 14 m lie on buildings.
+    wide = segments.assign(width_meters=14.0)
+    heights[:] = 9.0
+    heights[1:4] = 0.0
+    assert lines.emission_share_inside_buildings(wide, factors, heights, DOMAIN) == pytest.approx(2 / 14, abs=0.02)
+
 
 class _Context:
     def __init__(self, root, overrides):

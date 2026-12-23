@@ -84,10 +84,13 @@ class Settings:
                 raise ValueError(f"GRAL settings: {name}={value!r} must be a positive number")
             if name in integers and value != int(value):
                 raise ValueError(f"GRAL settings: {name}={value!r} must be a whole number")
-        # PrognosticFlowfield prints the residual every 100 iterations only.
-        if not 100 <= self.flow_minimum_iterations <= self.flow_maximum_iterations:
-            raise ValueError("GRAL settings: iterations need 100 <= minimum <= maximum, got "
-                             f"{self.flow_minimum_iterations} and {self.flow_maximum_iterations}")
+        # PrognosticFlowfield prints the residual every 100 iterations and reports no convergence when the last
+        # one is above the first: with a maximum of 100 it compares a value with itself, off the hundreds a part sum.
+        if (self.flow_minimum_iterations % 100 or self.flow_maximum_iterations % 100
+                or not self.flow_minimum_iterations <= self.flow_maximum_iterations
+                or self.flow_maximum_iterations < 200):
+            raise ValueError("GRAL settings: the flow iterations need multiples of 100 with minimum <= maximum and "
+                             f"maximum >= 200, got {self.flow_minimum_iterations} and {self.flow_maximum_iterations}")
         # ReadInDat silently raises a smaller factor to 15.
         if self.sub_domain_factor < 15:
             raise ValueError(f"GRAL settings: sub_domain_factor={self.sub_domain_factor} must be at least 15")
@@ -103,6 +106,15 @@ class Sources:
     total_emission_kg_per_hour: float
     dropped_zero_emission: int
     dropped_too_short: int
+    segment_emissions_kg_per_hour: np.ndarray  # as written, one per segment
+
+    def particle_raise_share(self, settings: Settings) -> float:
+        """The share of particles GRAL adds because every segment gets a minimum (``TeilchenAufteilung.cs``)."""
+        count = self.segment_count
+        minimum = 16 if count < 2000 else 8 if count < 10000 else 5
+        configured = settings.particles_per_second * settings.dispersion_time_seconds
+        wanted = configured * self.segment_emissions_kg_per_hour / self.segment_emissions_kg_per_hour.sum()
+        return float(np.maximum(np.rint(wanted), minimum).sum() / configured - 1.0)
 
 
 def check_domain(domain: Domain) -> None:
@@ -167,7 +179,8 @@ def line_sources(segments, domain: Domain, source_height_meters: float) -> Sourc
         segment_count=int(keep.size),
         total_emission_kg_per_hour=written,
         dropped_zero_emission=int((~emitting).sum()),
-        dropped_too_short=int((emitting & ~long_enough).sum()))
+        dropped_too_short=int((emitting & ~long_enough).sum()),
+        segment_emissions_kg_per_hour=np.asarray(rate_text, dtype=float) * length[keep] * 0.001)
 
 
 def meteo_header(anemometer_height_meters: float, sector_width_degrees: float) -> str:
@@ -215,10 +228,10 @@ def receptor_text(receptors: list, height_meters: float) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_project(directory, *, domain: Domain, settings: Settings, sources: Sources, header: str,
+def project_files(*, domain: Domain, settings: Settings, sources: Sources, header: str,
                   meteo_lines: list, roughness_meters: float, buildings: str | None,
-                  receptors: list, receptor_height_meters: float, flow_field_directory) -> None:
-    """Write every input file of one GRAL project into the existing, empty ``directory``.
+                  receptors: list, receptor_height_meters: float) -> dict:
+    """``{file name: text}`` of every input file of one GRAL project, except the path of the flow fields.
 
     ``meteo_lines`` are all situations of the catalogue (GRAL numbers results by their position);
     ``buildings`` is the ``buildings.dat`` text or None for a run without buildings (then GRAL computes
@@ -226,10 +239,8 @@ def write_project(directory, *, domain: Domain, settings: Settings, sources: Sou
     """
     check_domain(domain)
     rows, columns = domain.shape(domain.concentration_cell)
-
-    def write(name, text):
-        with open(os.path.join(directory, name), "w", encoding="ascii", newline="\n") as handle:
-            handle.write(text)
+    files = {}
+    write = files.__setitem__
 
     # ReadGeometryAndDomains.ReadGRALGeb
     write("GRAL.geb", "".join(f"{value} !{comment}\n" for value, comment in (
@@ -280,6 +291,15 @@ def write_project(directory, *, domain: Domain, settings: Settings, sources: Sou
         write("buildings.dat", buildings)
         # GFFWrite.cs: written only with GRAL_FlowFields.txt; first line = compression mode 0.
         write("GRAL_FlowFields.txt", "0\n")
+    return files
+
+
+def write_project(directory, files: dict, flow_field_directory) -> None:
+    """Write ``project_files`` into the existing, empty ``directory``; flow fields go to ``flow_field_directory``."""
+    for name, text in files.items():
+        with open(os.path.join(directory, name), "w", encoding="ascii", newline="\n") as handle:
+            handle.write(text)
+    if "buildings.dat" in files:
         # ReadMax_Proc.ReadGFFFilePath: a directory that does not exist falls back to the project folder.
         with open(os.path.join(directory, "GFF_FilePath.txt"), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(str(flow_field_directory) + "\n")

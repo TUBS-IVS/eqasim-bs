@@ -51,12 +51,18 @@ FAKE_GRAL = textwrap.dedent(r'''
     total = sum(float(r[13]) * ((float(r[6]) - float(r[3])) ** 2 + (float(r[7]) - float(r[4])) ** 2) ** 0.5
                 for r in rows) * 0.001
     particles = int(open("in.dat").readline().split()[0]) * 3600
+    dispersion = os.path.basename(os.getcwd()).startswith("gral_")
+    if mode == "raised_particles" and dispersion:
+        particles = particles * 3 // 2
+    if mode == "wrong_emission":
+        total *= 1.01
     with open("Logfile_GRALCore(%d_%d).txt" % (first, last), "w") as log:
         log.write("Total number of line source segments: %d\n" % (len(rows) - (mode == "dropped_segment")))
         log.write("Total emission [kg/h]: %s\n" % ("%.3f" % total).replace(".", ","))
         log.write("Using a total of %d particles (x part./s) within the model domain\n" % particles)
         if os.path.exists("buildings.dat"):
-            log.write("Total number of blocked cells in 2D: %d\n" % len(open("buildings.dat").readlines()))
+            log.write("Total number of blocked cells in 2D: %d\n" % (
+                len(open("buildings.dat").readlines()) - (mode == "wrong_cells")))
     buildings = os.path.exists("buildings.dat")
     gff = open("GFF_FilePath.txt").readline().strip() if buildings else ""
     weather = open("meteopgt.all").read().splitlines()[2:]
@@ -70,7 +76,8 @@ FAKE_GRAL = textwrap.dedent(r'''
         if buildings:
             field = os.path.join(gff, "%05d.gff" % s)
             own = ",".join(weather[s - 1].split(",")[:3])
-            if not (os.path.exists(field) and os.path.exists("GRAL_geometries.txt") and open(field).read() == own):
+            if not (os.path.exists(field) and os.path.exists("GRAL_geometries.txt") and open(field).read() == own
+                    and mode != "refused_field"):
                 direction = own.split(",")[0]
                 print("ITERATION 100: 0,050")
                 print("ITERATION 500: " + ("%.3f" % (float(direction) / 1000)).replace(".", ","))
@@ -249,7 +256,9 @@ def test_annual_sum_receptors_and_reuse(fake):
 
 
 @pytest.mark.parametrize("mode, message", [
-    ("problem_report", "something fatal"), ("missing_file", "00002-102.con"), ("dropped_segment", "dropped some")])
+    ("problem_report", "something fatal"), ("missing_file", "00002-102.con"), ("dropped_segment", "dropped some"),
+    ("wrong_emission", "total emission"), ("wrong_cells", "blocked 0 flow cells"),
+    ("raised_particles", "raises the particles by 50"), ("refused_field", "did not accept")])
 def test_a_run_that_exits_with_code_0_is_not_taken_as_done(fake, monkeypatch, mode, message):
     monkeypatch.setenv("FAKE_GRAL_MODE", mode)
     context = fake.build()
@@ -273,6 +282,62 @@ def test_unconverged_flow_fields_are_bounded_by_their_hours(fake, monkeypatch):
     assert report["flow_fields_reported_not_converged_hour_share"] == pytest.approx(1 / 8)
     dispersion.execute(fake.build(**{dispersion.KEY_UNCONVERGED: 0.2}))  # from the checkpoints
     assert _report(context)["flow_fields_reported_not_converged"] == [2]
+
+
+def test_too_few_particles_stop_the_run_before_the_flow_pass(fake):
+    # 2 segments with at least 16 particles each against 10 configured ones.
+    with pytest.raises(RuntimeError, match="raises the particles by 220"):
+        dispersion.execute(fake.build(immission_particles_per_second=1, immission_dispersion_time_seconds=10))
+    assert fake.calls() == []
+
+
+def test_a_changed_stored_field_is_refused(fake):
+    context = fake.build()
+    dispersion.execute(context)
+    store = context.values[dispersion.KEY_STORE]
+    shutil.rmtree(os.path.join(store, "runs"))
+    for base, _, names in os.walk(os.path.join(store, "fields")):
+        if "field.gff" in names:
+            with open(os.path.join(base, "field.gff"), "a") as handle:
+                handle.write("x")
+    with pytest.raises(RuntimeError, match="sha256"):
+        dispersion.execute(context)
+
+
+def _catalogue(**changes):
+    area = domain_module.Domain(WEST, SOUTH, WEST + 40, SOUTH + 40, evaluation_buffer=0.0)
+    heights = np.zeros((10, 10))
+    heights[7, 3] = changes.pop("height", 12.0)
+    text, _ = project.buildings_text(heights, area)
+    assert text == f"{WEST + 14:.3f},{SOUTH + 30:.3f},0,{heights[7, 3]:.2f}\n"  # column 3 east, row 7 north
+    segments = _inputs()[1]["segments"]
+    segments["emission_kg_per_hour_km"] *= changes.pop("rate", 1.0)
+    values = {
+        "domain": area, "sources": project.line_sources(segments, area, 0.5), "meteo_header": "17.9,1,10",
+        "meteo_lines": ["27,3,4", "9,2,6"], "roughness_meters": 0.5, "buildings": text, "receptors": [],
+        "receptor_height_meters": 3.0, "weights": np.ones((2, 2)), "hour_shares": np.array([0.5, 0.5]),
+        "gral_sha256": "a", "settings": project.Settings(**changes.pop("settings", {}))}
+    return run.Catalogue(**{**values, **changes})
+
+
+@pytest.mark.parametrize("changes, new_field, new_run", [
+    ({"roughness_meters": 0.6}, True, True), ({"height": 13.0}, True, True), ({"gral_sha256": "b"}, True, True),
+    ({"meteo_header": "10,1,10"}, True, True), ({"meteo_lines": ["27,3.1,4", "9,2,6"]}, True, True),
+    ({"settings": {"flow_maximum_iterations": 600}}, True, True), ({"settings": {"vertical_layers": 50}}, True, True),
+    ({"settings": {"flow_reproducible": True}}, True, True),
+    ({"meteo_lines": ["27,3,4", "9,2.1,6"]}, False, True), ({"rate": 2.0}, False, True),
+    ({"weights": np.full((2, 2), 2.0)}, False, True), ({"settings": {"particles_per_second": 200}}, False, True),
+    ({"settings": {"slice_height_meters": 4.0}}, False, True), ({"settings": {"threads": 3}}, False, False)])
+def test_store_keys_follow_what_the_field_and_the_run_depend_on(changes, new_field, new_run):
+    base, changed = _catalogue(), _catalogue(**changes)
+    assert (run.field_fingerprint(base, 1) != run.field_fingerprint(changed, 1)) == new_field
+    assert (run.run_fingerprint(base) != run.run_fingerprint(changed)) == new_run
+
+
+@pytest.mark.parametrize("maximum", [100, 550])
+def test_iterations_that_blind_the_convergence_report_are_refused(maximum):
+    with pytest.raises(ValueError, match="multiples of 100"):
+        project.Settings(flow_maximum_iterations=maximum)
 
 
 def test_an_interrupted_run_resumes_after_the_last_complete_chunk(fake, monkeypatch):

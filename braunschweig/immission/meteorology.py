@@ -115,7 +115,7 @@ def read_settings(context) -> dict:
     _number(settings, KEY_STATION_ID, low=1, high=99999, integer=True)
     _number(settings, KEY_REFERENCE_YEAR, low=1900, high=2100, integer=True)
     _number(settings, KEY_SECTOR_WIDTH, low=1, high=90)
-    _number(settings, KEY_MINIMUM_WIND_SPEED, low=0.0, high=1.99)
+    _number(settings, KEY_MINIMUM_WIND_SPEED, low=0.1, high=1.99)  # GRAL needs a positive speed
     _number(settings, KEY_PERSISTENCE_HOURS, low=0, high=24, integer=True)
     _number(settings, KEY_MAXIMUM_EXCLUDED_SHARE, low=0.0, high=1.0)
     _number(settings, KEY_MINIMUM_CLASS_HOURS, low=1, integer=True)

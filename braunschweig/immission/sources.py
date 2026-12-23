@@ -174,6 +174,10 @@ def execute(context):
     if after_only.any():
         logger.warning("%s %d domain links emit only from 24:00 on (%.3g g, scaled); they have no value up to "
                        "24:00 and are left out", _LOG_TAG, int(after_only.sum()), after_only_grams)
+    after_only_share = after_only_grams / (1000.0 * day_kilograms)
+    if after_only_share > settings[KEY_MAXIMUM_FALLBACK]:
+        raise ValueError(f"{_LOG_TAG} links that emit only from 24:00 on hold {after_only_share:.2%} of the domain "
+                         f"emission and would be lost (bound {KEY_MAXIMUM_FALLBACK}={settings[KEY_MAXIMUM_FALLBACK]})")
 
     report = {
         "stage": __name__,
@@ -191,7 +195,8 @@ def execute(context):
         "events_over_corrected_before_24h": float(events.day_grams.sum() / sample_size / values.sum())
         if values.sum() else None,
         "emissions": shares,
-        "links_only_after_24h": {"links": int(after_only.sum()), "grams_scaled": after_only_grams},
+        "links_only_after_24h": {"links": int(after_only.sum()), "grams_scaled": after_only_grams,
+                                 "share_of_domain_emission": after_only_share},
         "group_mode": settings[KEY_GROUP_MODE],
         "clusters": clustering,
         "segments": int(len(segments)),

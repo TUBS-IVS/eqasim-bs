@@ -55,6 +55,7 @@ KEY_TIMEOUT = "immission_situation_timeout_seconds"
 KEY_KEEP_FIELDS = "immission_keep_situation_fields"
 KEY_PARTICLE_RAISE = "immission_maximum_particle_raise_share"
 KEY_UNCONVERGED = "immission_maximum_unconverged_hour_share"
+KEY_RECEPTOR_ERROR = "immission_target_receptor_error_share"
 KEY_RECEPTORS = "immission_receptor_points"
 KEY_RECEPTOR_HEIGHT = "immission_receptor_height_meters"
 
@@ -92,6 +93,9 @@ DEFAULTS = {
     KEY_PARTICLE_RAISE: 0.2,
     #: ASSUMPTION: share of the hours whose flow field may end with a higher residual than after iteration 100.
     KEY_UNCONVERGED: 0.05,
+    #: ASSUMPTION (ADR-0288 P3): statistical error of the annual mean at a receptor above which a warning asks for
+    #: more particles. A warning and no error, because the computed fields stay usable.
+    KEY_RECEPTOR_ERROR: 0.1,
     KEY_RECEPTORS: DEFAULT_RECEPTORS,
     KEY_RECEPTOR_HEIGHT: 3.0,
     **{key: getattr(_project.Settings, field) for field, key in SETTINGS_KEYS.items()},
@@ -309,6 +313,13 @@ def execute(context):
                 fields["none"], total, int(above_stop.sum()), _run.GRAL_STOP_RESIDUAL,
                 100 * catalogue.hour_shares[above_stop].sum())
     errors = receptor_result["relative_error"]
+    annual_errors = _annual_mean_errors(receptor_result)
+    target = _positive(context, KEY_RECEPTOR_ERROR)
+    too_uncertain = sorted(name for name, error in annual_errors.items()
+                           if error is not None and error["independent"] > target)
+    if too_uncertain:
+        logger.warning("%s statistical error of the annual mean above %.0f%% at %s: raise %s", _LOG_TAG, 100 * target,
+                       too_uncertain, SETTINGS_KEYS["particles_per_second"])
     report = {
         "gral_sha256": digest, "domain": domain.as_dict(), "settings": settings.__dict__,
         "situations": total, "source_groups": groups, "source_groups_without_emission": silent,
@@ -335,7 +346,10 @@ def execute(context):
         "receptor_statistical_error": (
             "not available" if errors.notna().sum() == 0 else
             {"maximum_share_of_one_group": float(errors.max()), "values_without": int(errors.isna().sum())}),
-        "receptor_statistical_error_of_the_annual_mean": _annual_mean_errors(receptor_result),
+        "receptor_statistical_error_of_the_annual_mean": annual_errors,
+        "receptors_above_the_target_error": too_uncertain,
+        "receptor_target_error_share": target,
+        "flow_field_records": residuals.astype(object).where(residuals.notna(), None).to_dict("records"),
         "receptor_statistical_error_problems": result["receptor_error_problems"],
         "run_directory": result["run_directory"],
         "runtime_seconds": round(time.monotonic() - started, 1),

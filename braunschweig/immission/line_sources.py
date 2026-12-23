@@ -186,8 +186,9 @@ def emission_share_inside_buildings(segments: pd.DataFrame, factors: np.ndarray,
                                     domain: Domain) -> float:
     """Share of the daily emission on built flow cells (GRAL starts particles inside a building on its roof).
 
-    ``heights``: building raster of stage B on the flow grid, 0 = no building. Each segment is sampled at the
-    midpoints of parts of at most half a cell.
+    ``heights``: building raster of stage B on the flow grid, 0 = no building. GRAL starts the particles anywhere on
+    the length and the WIDTH of a source (``Anfangko.cs``), so each segment is sampled on both at the midpoints of
+    parts of at most half a cell. Points beyond the domain border count as not built.
     """
     heights = np.asarray(heights)
     if heights.shape != domain.shape(domain.flow_cell):
@@ -197,12 +198,19 @@ def emission_share_inside_buildings(segments: pd.DataFrame, factors: np.ndarray,
     if not mass.sum() > 0:
         raise ValueError("segments without emission")
     x1, y1, x2, y2 = (segments[name].to_numpy(dtype=float) for name in ("x1", "y1", "x2", "y2"))
-    parts = np.maximum(np.ceil(np.hypot(x2 - x1, y2 - y1) / (domain.flow_cell / 2.0)), 1).astype(int)
-    owner = np.repeat(np.arange(len(segments)), parts)
-    fraction = (np.arange(len(owner)) - np.repeat(np.cumsum(parts) - parts, parts) + 0.5) / parts[owner]
-    row, column, inside = domain.cell_indices(x1[owner] + fraction * (x2 - x1)[owner],
-                                              y1[owner] + fraction * (y2 - y1)[owner], domain.flow_cell)
-    if not inside.all():
-        raise ValueError("a segment leaves the domain")
-    built = heights[row, column] > 0
-    return float((mass[owner] / parts[owner] * built).sum() / mass.sum())
+    width = segments["width_meters"].to_numpy(dtype=float)
+    length = np.hypot(x2 - x1, y2 - y1)
+    step = domain.flow_cell / 2.0
+    along, across = (np.maximum(np.ceil(extent / step), 1).astype(int) for extent in (length, width))
+    points = along * across
+    owner = np.repeat(np.arange(len(segments)), points)
+    number = np.arange(len(owner)) - np.repeat(np.cumsum(points) - points, points)
+    fraction = (number // across[owner] + 0.5) / along[owner]
+    offset = ((number % across[owner] + 0.5) / across[owner] - 0.5) * width[owner]
+    with np.errstate(invalid="ignore"):
+        normal_x, normal_y = (np.nan_to_num(part / length) for part in (y1 - y2, x2 - x1))
+    x = x1[owner] + fraction * (x2 - x1)[owner] + offset * normal_x[owner]
+    y = y1[owner] + fraction * (y2 - y1)[owner] + offset * normal_y[owner]
+    row, column, inside = domain.cell_indices(x, y, domain.flow_cell)
+    built = inside & (heights[row, column] > 0)
+    return float((mass[owner] / points[owner] * built).sum() / mass.sum())

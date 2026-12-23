@@ -16,17 +16,21 @@ sources is off). One problem report is tolerated, in the flow pass only: "Conver
 
 The store directory (outside the synpp cache) holds what survives an interrupted or repeated run:
 
-* ``fields/<field fingerprint>/field.gff`` + ``field.json``: one microscale flow field per combination of
-  meteorology line, building raster, grids, roughness, iteration settings and GRAL binary. GRAL keys a
+* ``fields/<field fingerprint>/field.gff`` + ``field.json``: one microscale flow field per GRAL binary and
+  content of the input files GRAL computes it from (weather line, buildings, grids, settings). GRAL keys a
   ``.gff`` by situation number and checks only the grid, so the number is assigned here when the field is
   copied into a run, never stored.
 * ``geometry/<geometry fingerprint>/GRAL_geometries.txt``: GRAL reads it from the project folder before a
   stored field.
-* ``runs/<run fingerprint>/chunk_<a>_<b>.npz``: the weighted concentration sum of the situations a..b.
+* ``runs/<run fingerprint>/chunk_<a>_<b>.npz``: the weighted concentration sum of the situations a..b. The
+  fingerprint covers the input files, the weights and the source of this module and ``gral_project``, so a code
+  fix computes the dispersion again but keeps the expensive flow fields.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
+import inspect
 import json
 import logging
 import os
@@ -103,32 +107,43 @@ def fingerprint(*parts) -> str:
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def _text_hash(text) -> str:
-    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
+#: Files that change no result: the number of threads (up to the order of summation).
+_FILES_WITHOUT_EFFECT = ("Max_Proc.txt",)
+
+
+@functools.lru_cache(maxsize=256)
+def _text_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _files(catalogue: Catalogue) -> dict:
+    return project.project_files(
+        domain=catalogue.domain, settings=catalogue.settings, sources=catalogue.sources,
+        header=catalogue.meteo_header, meteo_lines=catalogue.meteo_lines,
+        roughness_meters=catalogue.roughness_meters, buildings=catalogue.buildings,
+        receptors=catalogue.receptors, receptor_height_meters=catalogue.receptor_height_meters)
+
+
+def _file_hashes(catalogue: Catalogue, *without) -> dict:
+    return {name: _text_hash(text) for name, text in _files(catalogue).items()
+            if name not in _FILES_WITHOUT_EFFECT + without}
 
 
 def geometry_fingerprint(catalogue: Catalogue) -> str:
-    """Everything of the flow computation except the meteorology line."""
-    settings, domain = catalogue.settings, catalogue.domain
-    return fingerprint(
-        catalogue.gral_sha256, list(domain.bounds), domain.flow_cell, _text_hash(catalogue.buildings),
-        catalogue.roughness_meters, settings.latitude_degrees, settings.flow_vertical_cell_meters,
-        settings.flow_vertical_stretching, settings.vertical_layers, settings.flow_minimum_iterations,
-        settings.flow_maximum_iterations, settings.sub_domain_factor, settings.flow_reproducible)
+    """Everything of the flow computation except the weather: the files of the flow pass and the binary."""
+    return fingerprint(catalogue.gral_sha256, _file_hashes(_flow_pass_catalogue(catalogue, [1]), "meteopgt.all"))
 
 
 def field_fingerprint(catalogue: Catalogue, situation: int) -> str:
-    return fingerprint(geometry_fingerprint(catalogue), catalogue.meteo_header, catalogue.meteo_lines[situation - 1])
+    """The same with the weather line of one situation (alone in its file, so its number does not count)."""
+    return fingerprint(catalogue.gral_sha256, _file_hashes(_flow_pass_catalogue(catalogue, [situation])))
 
 
 def run_fingerprint(catalogue: Catalogue) -> str:
     """Everything that changes a concentration or its weighting; names the checkpoint folder."""
-    settings = asdict(catalogue.settings)
-    settings.pop("threads")
     return fingerprint(
-        geometry_fingerprint(catalogue), catalogue.meteo_header, catalogue.meteo_lines, settings,
-        catalogue.domain.concentration_cell, _text_hash(catalogue.sources.text), list(catalogue.sources.groups),
-        catalogue.receptors, catalogue.receptor_height_meters,
+        catalogue.gral_sha256, _file_hashes(catalogue), geometry_fingerprint(catalogue),
+        [_text_hash(inspect.getsource(module)) for module in (project, sys.modules[__name__])],
         hashlib.sha256(np.ascontiguousarray(catalogue.weights, dtype=np.float64).tobytes()).hexdigest())
 
 
@@ -218,6 +233,13 @@ def unconverged_situations(directory: str) -> set:
     return {int(match.group(1)) for match in matches}
 
 
+def require_particle_raise(share: float, maximum: float) -> None:
+    """Raise when GRAL adds more particles than allowed: the configured number is too small for the segments."""
+    if share > maximum:
+        raise RuntimeError(f"{_LOG_TAG} GRAL raises the particles by {share:.1%} (above {maximum:.0%}), because every "
+                           f"segment gets a minimum: configure more immission_particles_per_second")
+
+
 def check_run(catalogue: Catalogue, directory: str, situations: list, console: list, maximum_raise: float) -> dict:
     """Raise unless GRAL demonstrably computed these situations from our inputs; returns the log figures.
 
@@ -258,9 +280,7 @@ def check_run(catalogue: Catalogue, directory: str, situations: list, console: l
     particles = int(found["particles"].group(1))
     configured = int(catalogue.settings.particles_per_second * catalogue.settings.dispersion_time_seconds)
     raised = particles / configured - 1.0
-    if raised > maximum_raise:
-        raise RuntimeError(f"{_LOG_TAG} GRAL raised the particles by {raised:.1%} (above {maximum_raise:.0%}); "
-                           f"raise immission_particles_per_second to about {particles / catalogue.settings.dispersion_time_seconds:.0f}")
+    require_particle_raise(raised, maximum_raise)
     return {"segments": segments, "emission_kg_per_hour": emission, "particles": particles,
             "particle_raise_share": raised}
 
@@ -284,12 +304,7 @@ def _start(catalogue: Catalogue, options: Options, name: str, situations: list, 
     shutil.rmtree(directory, ignore_errors=True)
     fields = os.path.join(directory, "gff")
     os.makedirs(fields)
-    project.write_project(
-        directory, domain=catalogue.domain, settings=catalogue.settings, sources=catalogue.sources,
-        header=catalogue.meteo_header, meteo_lines=catalogue.meteo_lines,
-        roughness_meters=catalogue.roughness_meters, buildings=catalogue.buildings,
-        receptors=catalogue.receptors, receptor_height_meters=catalogue.receptor_height_meters,
-        flow_field_directory=fields)
+    project.write_project(directory, _files(catalogue), fields)
     if prepare is not None:
         prepare(directory, fields)
     command = options.command + [directory, f"SITUATIONS:{situations[0]}:{situations[-1]}"]
@@ -318,8 +333,10 @@ def _flow_pass_catalogue(catalogue: Catalogue, situations: list) -> Catalogue:
     sources = project.line_sources(pd.DataFrame({
         "source_group": [1], "x1": [x - _FLOW_PASS_SOURCE_METERS / 2], "y1": [y],
         "x2": [x + _FLOW_PASS_SOURCE_METERS / 2], "y2": [y], "width_meters": [1.0],
-        "emission_kg_per_hour_km": [1.0]}), catalogue.domain, catalogue.settings.source_height_meters)
-    settings = replace(catalogue.settings, particles_per_second=1,
+        "emission_kg_per_hour_km": [1.0]}), catalogue.domain, 0.5)
+    # Settings of the dispersion alone are fixed here, so changing them does not cost new flow fields.
+    settings = replace(catalogue.settings, particles_per_second=1, dispersion_time_seconds=3600,
+                       slice_height_meters=3.0, slice_thickness_meters=2.0, source_height_meters=0.5,
                        reproducible=catalogue.settings.flow_reproducible)
     return replace(catalogue, settings=settings, sources=sources,
                    meteo_lines=[catalogue.meteo_lines[s - 1] for s in situations], receptors=[])
@@ -403,7 +420,13 @@ def run_chunk(catalogue: Catalogue, options: Options, situations: list, run_dire
         shutil.copyfile(_geometry_path(catalogue, options), os.path.join(directory, project.GEOMETRY_FILE_NAME))
         for situation in situations:
             stored = _field_directory(options, field_fingerprint(catalogue, situation))
-            shutil.copyfile(os.path.join(stored, "field.gff"), os.path.join(fields, f"{situation:05d}.gff"))
+            target = os.path.join(fields, f"{situation:05d}.gff")
+            shutil.copyfile(os.path.join(stored, "field.gff"), target)
+            with open(os.path.join(stored, "field.json"), encoding="utf-8") as handle:
+                recorded = json.load(handle)["sha256"]
+            if file_sha256(target) != recorded:
+                raise RuntimeError(f"{_LOG_TAG} the stored flow field of situation {situation} is not the one that "
+                                   f"was computed (sha256): delete {stored} to compute it again")
 
     directory, _, console = _start(catalogue, options, f"gral_{situations[0]:05d}_{situations[-1]:05d}", situations,
                                    use_stored_fields)
@@ -484,6 +507,9 @@ def run_catalogue(catalogue: Catalogue, options: Options) -> dict:
                          f"and {len(catalogue.sources.groups)} groups")
     if catalogue.hour_shares.shape != (len(situations),) or not np.isclose(catalogue.hour_shares.sum(), 1.0):
         raise ValueError(f"{_LOG_TAG} hour_shares must hold one share per situation and add up to 1")
+    # Known before anything runs, so a particle number that is too small does not cost the flow pass.
+    require_particle_raise(catalogue.sources.particle_raise_share(catalogue.settings),
+                           options.maximum_particle_raise_share)
     run_directory = os.path.join(options.store, "runs", run_fingerprint(catalogue))
     os.makedirs(run_directory, exist_ok=True)
     total = np.zeros((len(catalogue.sources.groups),)
@@ -501,10 +527,15 @@ def run_catalogue(catalogue: Catalogue, options: Options) -> dict:
     records = [record for _, path in chunks if path in finished for record in _chunk_records(path)]
     records += flow_fields(catalogue, options, [s for chunk, path in chunks if path not in finished for s in chunk])
     records.sort(key=lambda record: record["situation"])
+    if finished and options.keep_situation_fields:
+        logger.warning("%s %d chunks come from checkpoints: their situation fields are only there when the run that "
+                       "computed them kept them; delete %s to compute them again", _LOG_TAG, len(finished),
+                       run_directory)
     unconverged_share = require_convergence(catalogue, records, options.maximum_unconverged_hour_share)
     for chunk, path in chunks:
         if path in finished:
             result = _load_chunk(path)
+            require_particle_raise(result["figures"]["particle_raise_share"], options.maximum_particle_raise_share)
             resumed += 1
         else:
             started = time.monotonic()

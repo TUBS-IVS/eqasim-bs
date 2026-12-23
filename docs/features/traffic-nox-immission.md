@@ -35,7 +35,7 @@ as a separate program (GPL-3.0) and is not part of this repository.
 ## Limits
 
 - One pilot area, one weather year, one station outside the city; the transfer of its wind to the city rests on
-  assumed roughness lengths.
+  assumed roughness lengths, and GRAL's own inflow profile meets the assumed city profile at one height only.
 - Flat terrain; links are straight lines, so some cross buildings (their share of the emission is reported).
 - The flow fields stop at GRAL's recommended 500 iterations, not at convergence; the residual of each is reported.
 - Exposure is outdoor and at home only.

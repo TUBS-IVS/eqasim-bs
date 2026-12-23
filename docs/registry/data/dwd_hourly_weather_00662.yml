@@ -24,7 +24,8 @@ acquisition:
     ae16b9ebb4c4b4009a2069fed40f70c7542ed170ed18d9399ea4710c41aff4d9; the DWD replaces this file as it grows).
   script: null
   notes: |
-    Wind: hourly mean of (H-1):51 to H:50 UTC. Cloud cover: eighths at H UTC, -1 = sky obscured. Radiation: J/cm2
+    Wind: stamp H is the mean of (H-2):50 to (H-1):50 UTC (checked
+    against the DWD's 10-minute data, see braunschweig/immission/dwd_weather.py). Cloud cover: eighths at H UTC, -1 = sky obscured. Radiation: J/cm2
     per hour of true solar time; the UTC time stamp has odd minutes and is the END of the interval.
 storage:
   expected_path: eqasim-data/data/braunschweig/dwd_00662
