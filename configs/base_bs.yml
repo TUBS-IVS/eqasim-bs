@@ -305,6 +305,9 @@ config:
   # row 100_200, at the workplace (0.316) plus elsewhere (0.081). ASSUMPTION: the row also holds beyond
   # 200 km (MiD top-codes there), and who works there that day stays there overnight.
   commute_day_far_no_travel_absent_share: 0.397
+  # Guard (share of those at home, 0..1): without a matching home-office day a person becomes absent and is
+  # counted; above this share the state stage raises. ASSUMPTION.
+  commute_day_far_no_travel_max_without_donor_share: 0.02
   # Guard (share of the 'home' cohort, 0..1): a 'home' person for whom the donor
   # pool holds no day at any coarsening level is downgraded to at_workplace and
   # counted; above this share the state stage RAISES, because the drawn home

@@ -674,7 +674,8 @@ def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch):
     # Ten persons are 30 to 44; 51 and 52 are away in general, the far persons 22, 41 and 61 come on top.
     band = on["diagnostics"]["by_band"]["30-44"]
     assert (band["n"], band["additional_far"], band["combined_rate"]) == (10, 3, 0.5)
-    assert on["diagnostics"]["joint"] == {"far": 4, "additional": 3, "combined": 10, "released_for_child": 4}
+    assert on["diagnostics"]["joint"] == {"far": 4, "additional": 3, "combined": 10, "released_for_child": 4,
+                                          "units_over_reference": 3}   # 0-5, 6-17 and 30-44, at a rate of 0
 
     # Off: the far set and its accounting as before (the golden digests above pin the values of a larger case).
     assert set(off) == {"absence", "diagnostics", "far_ids"} and off["far_ids"] == far

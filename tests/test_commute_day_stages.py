@@ -994,11 +994,13 @@ def _far_context(tmp_path, stages, **config):
     return context
 
 
-def _far_rule_stages(tmp_path, released=()):
+def _far_rule_stages(tmp_path, released=(), without_home=()):
     """:func:`_far_world` with the far set as ``initial_primary`` draws it under the rule; ``released`` of them stay
-    at home for a child."""
+    at home for a child. The households ``without_home`` have no home point in either stage."""
     from braunschweig.locations.synthesis import initial_primary
     stages = _far_world(tmp_path)
+    homes = stages["synthesis.population.spatial.home.locations"]
+    stages["synthesis.population.spatial.home.locations"] = homes[~homes.household_id.isin(without_home)]
     context = _far_context(tmp_path, stages, **{FAR_SWITCH: True})
     drawn = initial_primary.far_commuters(context, stages["synthesis.population.spatial.primary.locations"][0])
     stages[STATE.ABSENCE_STAGE].update(far_ids=[p for p in drawn if p not in released],
@@ -1096,6 +1098,13 @@ def test_released_guardian_is_at_home(tmp_path):
     stages["synthesis.population.enriched"].loc[lambda p: p.person_id.eq(guardian), "number_of_cars"] = 0
     with pytest.raises(RuntimeError, match="must stay at home"):
         _run_far_rule(tmp_path, stages)
+
+
+def test_worker_without_a_measurable_distance_is_counted_outside_the_rule(tmp_path):
+    """The rule cannot decide without a home point. The person keeps the donor's day, so the count must show it."""
+    states, diagnostics = _run_far_rule(tmp_path, _far_rule_stages(tmp_path, without_home=[300]))
+    assert states.at[300, "reason"] == "no_home_geometry"
+    assert (diagnostics["far_no_travel"]["distance_unknown"], diagnostics["far_no_travel"]["persons"]) == (1, 150)
 
 
 @pytest.mark.parametrize("case", ["escort_duty", "only_adult_of_a_child"])

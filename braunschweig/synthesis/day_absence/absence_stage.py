@@ -326,7 +326,8 @@ def execute(context):
     ``additional_far``). With ``commute_day_far_no_travel_enabled`` the persons of
     :func:`~braunschweig.synthesis.day_absence.absence.release_far_guardians` leave ``far_ids`` for
     ``far_released_ids``; the accounting then counts the remaining far set and ``joint`` their number
-    (``released_for_child``). Their absence slots stay empty, and the general absence is not redrawn.
+    (``released_for_child``) and the cells or bands above their reference rate (``units_over_reference``; the
+    overshoot count of the draw is from before the release). Their absence slots stay empty, and the general absence is not redrawn.
     """
     persons = context.stage("synthesis.population.enriched")
     for column in ("person_id", "household_id", "age"):
@@ -397,10 +398,14 @@ def execute(context):
         n_far_drawn, released = len(far_ids), set(released_ids)
         far_ids = [person_id for person_id in far_ids if person_id not in released]
         diagnostics["joint"] = {**count_far_absences(absence, by_unit, far_ids),
-                                "released_for_child": len(released_ids)}
+                                "released_for_child": len(released_ids),
+                                "units_over_reference": sum(entry["combined_rate"] > entry["reference_rate"]
+                                                            for entry in by_unit.values())}
         logger.info("%s far commuters: %d/%d (%.2f%%) stay at home instead of being absent, because a child would "
-                    "be left without a present adult; %d remain absent", _LOG_TAG, len(released_ids), n_far_drawn,
-                    100.0 * len(released_ids) / max(n_far_drawn, 1), len(far_ids))
+                    "be left without a present adult; %d remain absent. %d %ss lie above their reference rate afterwards "
+                    "(the overshoot warnings above were written before)", _LOG_TAG, len(released_ids), n_far_drawn,
+                    100.0 * len(released_ids) / max(n_far_drawn, 1), len(far_ids),
+                    diagnostics["joint"]["units_over_reference"], unit_noun)
     n_guard_hits = 0
     for band, cell in by_unit.items():
         # Compact per-band line (final-review fix wave, MINOR finding 5): includes
