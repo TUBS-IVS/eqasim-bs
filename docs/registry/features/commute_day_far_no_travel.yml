@@ -38,6 +38,7 @@ evidence:
   - tests/test_commute_day_state.py
   - tests/test_commute_day_stages.py
   - tests/test_day_absence_stage.py
+  - tests/test_replay_far_commuter_day_rule.py
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_commute_day_stages.py::test_far_rule_off_is_identical
@@ -52,12 +53,13 @@ evidence:
     note: Source of the absent share (at the workplace plus elsewhere). ASSUMPTION beyond 200 km, see ADR-0292.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - far-commuter-day-rule-2026-12-23
   metric: null
-  note: Only a first-order offline test so far; the replay on a full population is open.
+  note: The replay compares the rule off and on; the share from 100 km then lies in the range of MiD W12, which is no validation of the rule.
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: The owner decides on production use after the replay on a full population.
+  pending_reason: The owner decides on production use.
   source: ADR-0292

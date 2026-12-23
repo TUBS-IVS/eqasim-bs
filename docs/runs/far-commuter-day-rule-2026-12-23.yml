@@ -1,0 +1,85 @@
+id: far-commuter-day-rule-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: 3d1521c81
+  branch: feature/far-commuter-day-rule
+  notes: Clean export of the commit.
+configuration:
+  base: settings stored in the cache of the archived run, no config file read
+  overlays: []
+  notes: >-
+    Command: python scripts/replay_far_commuter_day_rule.py --cache <archived cache> --data-path <data> --mid-dir <raw MiD>
+    --out-dir <out> --work-dir <work> --set day_absence_employment_cells_enabled=true. Arms: archived (settings of the run),
+    rule_off (with the employment cells production uses since ADR-0270), rule_on (rule_off plus
+    commute_day_far_no_travel_enabled, absent share 0.397). Random seed 1234 in all arms.
+sampling:
+  rate: 1.0
+  scope: 1,129,451 residents, 382,329 of them with an assigned workplace
+pipeline:
+  targets: []
+  notes: >-
+    The real code of the far draw, the general day absence and the commute-day state on the cached inputs of a full population
+    solved on 16 and 17 December 2026. No PopulationSim, no location choice, no MATSim run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: 3.5 minutes, one process, 9.8 GB. One seed.
+source: >-
+  Cache of the full population of the #419 pair, variant with the student absence cells, solved on 16 and 17 December 2026; raw
+  MiD 2023 (server only); committed SrV and MiD tables.
+environment: Linux project server, the eqasim conda environment.
+validation:
+- metric: replay with the rule off against the archived run
+  reference: outputs of the archived run (accounting check, no validation)
+  result: >-
+    Equal row by row: far set, 1,129,451 absence rows, 382,329 state rows.
+  artifact: docs/runs/artifacts/far-commuter-day-rule-2026-12-23/summary.json
+- metric: persons with a workplace beyond 200 km (13,746), day after both absences
+  reference: none (paired comparison of the arms)
+  result: >-
+    Travel 9,205 -> 0, at home 1,062 -> 8,287, absent 3,479 -> 5,459. Absent for the distance alone 2,996 -> 5,132, which is 37.3 %
+    of the group and 0.97 % of the employed. 687 have escort duty; 94 stay at home for a child. The 40 % of the rule are an input.
+  artifact: docs/runs/artifacts/far-commuter-day-rule-2026-12-23/day_by_distance.csv
+- metric: share of the day's commuters by assigned routed distance
+  reference: >-
+    mid2023_W12_triplength_by_purpose.csv, work trips from 100 km: 1 % and from 50 km: 3 % (printed as a whole number, so the regional value and its
+    sampling error allow about 0.1 to 2.3 % from 100 km). Trips there, persons here.
+  result: >-
+    From 100 km 3.76 % -> 1.32 %, from 50 km 10.19 % -> 7.93 % (W12: 3 %, still far too
+    high, issue #359). The share from 100 km was not fitted, but the rule removes the
+    group beyond 200 km by construction. Consistent with the reference, no proof of the rule.
+  artifact: docs/runs/artifacts/far-commuter-day-rule-2026-12-23/summary.json
+- metric: 100 to 200 km (6,421 persons), side effect of the home-office quota
+  reference: none (paired comparison of the arms)
+  result: Travel 3,936 -> 4,522, at home 2,196 -> 1,638, absent 289 -> 261.
+  artifact: docs/runs/artifacts/far-commuter-day-rule-2026-12-23/day_by_distance.csv
+- metric: general absence with the far persons included, against the SrV rate per cell
+  reference: committed SrV 2023 absence tables (the draw is set to them, calibration and no validation)
+  result: >-
+    Full-time employed 4.92 % -> 4.89 % (SrV 4.90 %); absences left for reasons other than distance or a whole absent household
+    4,416 -> 2,691. No cell of more than 1,000 persons lies above its rate because of the rule.
+  artifact: docs/runs/artifacts/far-commuter-day-rule-2026-12-23/absence_by_cell.csv
+- metric: children under 14 at home without a present adult
+  reference: none (accounting check)
+  result: >-
+    825 -> 637. Of these 122 -> 0 are due to far commuters; the rest comes from the general absence, which this rule leaves as it is.
+  artifact: docs/runs/artifacts/far-commuter-day-rule-2026-12-23/summary.json
+- metric: full-time employed with a workplace who are not there that day
+  reference: none (paired comparison of the arms)
+  result: 9.0 % -> 11.3 %. The own-work factors of ADR-0272 have to be measured again with the rule on.
+  artifact: docs/runs/artifacts/far-commuter-day-rule-2026-12-23/summary.json
+- metric: home-office days of the 8,614 far persons at home
+  reference: none (coverage of the matching)
+  result: >-
+    All have a day without a work leg, 72.5 % on the finest matching level, 7 persons on the coarsest. The donors from 100 km are
+    few: 19.6 % of these persons were drawn from a cell of a single donor. A first run (commit 62ce8421a) had all of them on the
+    coarsest level, because no donor has the class gt200; its shares of travel, home and absence are the same.
+  artifact: docs/runs/artifacts/far-commuter-day-rule-2026-12-23/summary.json
+features:
+  note: Evidence of feature commute_day_far_no_travel.
+artifacts:
+- docs/runs/artifacts/far-commuter-day-rule-2026-12-23/summary.json
+- docs/runs/artifacts/far-commuter-day-rule-2026-12-23/day_by_distance.csv
+- docs/runs/artifacts/far-commuter-day-rule-2026-12-23/absence_by_cell.csv
+- docs/runs/artifacts/far-commuter-day-rule-2026-12-23/donors_without_work_leg.csv

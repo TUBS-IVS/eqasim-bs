@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 150 | stages: 151 | datasets: 178 | ADRs: 275 | run manifests: 229
+- Features: 150 | stages: 151 | datasets: 178 | ADRs: 275 | run manifests: 230
 
 ## Population synthesis
 
@@ -67,7 +67,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
 | [Home-office replacement day preferences and joint far-commuter absence (#419 test state F)](../registry/features/commute_day_day_preferences.yml) | active | ON | A/-/- | unvalidated | [#419](https://github.com/TUBS-IVS/eqasim-bs/issues/419) |
-| [Nobody travels to a workplace beyond 200 km on the reporting day](../registry/features/commute_day_far_no_travel.yml) | EXPERIMENTAL | off | i/-/- | unvalidated | [#357](https://github.com/TUBS-IVS/eqasim-bs/issues/357) |
+| [Nobody travels to a workplace beyond 200 km on the reporting day](../registry/features/commute_day_far_no_travel.yml) | EXPERIMENTAL | off | i/-/- | unvalidated (`far-commuter-day-rule-2026-12-23`) | [#357](https://github.com/TUBS-IVS/eqasim-bs/issues/357) |
 | [Commute-day-state model (far/weekly out-commuters)](../registry/features/commute_day_state.yml) | active | ON | A/-/- | measured_vs_reference (`commute-day-attribution-2026-12-15`, `commute-day-school-replay-2026-12-15`, `commute-day-habits-2026-12-15`, `commute-day-state-phase-b-proof-100pct-2026-09-06-rerun`, `commute-day-state-phase-b-proof-100pct-2026-09-05`, `commute-day-state-phase-b-sensitivity-far100-2026-09-06`) | [#244](https://github.com/TUBS-IVS/eqasim-bs/issues/244) |
 | [Day absence of adults by employment status (#419 test)](../registry/features/day_absence_employment_cells.yml) | active | ON | A/-/- | unvalidated (`own419-absence-by-employment-100pct-2026-12-18`) | [#419](https://github.com/TUBS-IVS/eqasim-bs/issues/419) |
 | [Day absence by cells - students by home area, other adults by age band (#140, Phase 4)](../registry/features/day_absence_student_cells.yml) | active | ON | A/-/- | unvalidated | [#140](https://github.com/TUBS-IVS/eqasim-bs/issues/140) |

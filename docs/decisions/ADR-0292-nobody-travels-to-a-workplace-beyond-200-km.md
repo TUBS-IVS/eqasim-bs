@@ -1,6 +1,6 @@
 # ADR-0292 · 2026-12-23 · Nobody travels to a workplace beyond 200 km on the simulated day
 
-- **Status:** proposed. Built behind a switch that is off in production; the owner decides on production use after the replay on a full population. Unvalidated.
+- **Status:** proposed. Built behind a switch that is off in production; the owner decides on production use. Replayed on a full population, unvalidated.
 - **Related:** [ADR-0104](ADR-0104-register-vs-reporting-day-universe-of-out-commuters.md) (register against the simulated day), [ADR-0255](ADR-0255-shift-protection-and-home-office-by-distance.md) (home-office quota), [ADR-0256](ADR-0256-external-worker-reporting-days.md) (in-commuters), [ADR-0270](ADR-0270-adopt-419-test-state-f-and-the-employment-absence-cells-in-production.md) (absence cells), [ADR-0272](ADR-0272-split-own-workplace-targets-by-diary-weekday-in-production.md) (own-work factors), [ADR-0287](ADR-0287-pooled-commuter-flows-are-shared-out.md) (more far workplaces). Feature record: `commute_day_far_no_travel`. Programme: #357.
 
 ## Context
@@ -18,6 +18,14 @@ In a full population of December 2026, 3.75 % of the day's commuters travel 100 
 2. **40 % of them are absent, the others are at home** (`commute_day_far_no_travel_absent_share` 0.397). Those at home get a MiD home-office day without any work leg, because the model sends every work leg, a business trip included, to the assigned workplace.
 3. **Never absent:** persons with escort duty, and one adult per household if a child under 14 would otherwise be at home without a present adult (18 or older). The 40 % are not refilled for them.
 4. Far persons take no part in the home-office quota of ADR-0255.
+
+## Result of the replay
+
+[Run manifest](../runs/far-commuter-day-rule-2026-12-23.yml), population of December 2026, rule off and on:
+
+- Travellers beyond 200 km: 9,205 to 0. Commuters from 100 km: 3.76 % to 1.32 % (MiD W12: 1 %, range 0.1 to 2.3 %).
+- 0.97 % of the employed are absent for the distance (check value below: about 1 %).
+- Children under 14 without a present adult because of far commuters: 122 to 0.
 
 ## Why 200 km, why 40 %
 
@@ -41,10 +49,11 @@ In a full population of December 2026, 3.75 % of the day's commuters travel 100 
 
 ## Consequences
 
-- **The band of 100 to 200 km changes a little.** The quota used to pool both groups. Without the far persons, fewer people of this band are drawn to home, so more of them travel.
+- **The band of 100 to 200 km changes a little.** The quota used to pool both groups. Without the far persons, fewer people of this band are drawn to home (2,196 to 1,638), so more of them travel (3,936 to 4,522 of 6,421).
 - Far absences take slots from the general absence (ADR-0270). More far workplaces (ADR-0287) take more; the absence stage reports cells above their SrV rate.
 - **The factors of ADR-0272 have to be measured again** with the rule on and both weekday splits off, before the final solve of the next population.
 - In-commuters keep ADR-0256. Beyond 200 km the two directions differ.
+- The home-office days come from few MiD donors, because MiD has no class beyond 200 km and the donors from 100 km stand in: 19.6 % of these persons drew from a cell with a single donor.
 - Workers without a measurable distance are outside the rule and are counted (`distance_unknown`).
 
 ## Not solved
