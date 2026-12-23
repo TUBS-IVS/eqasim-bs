@@ -579,16 +579,17 @@ def test_the_vehicle_link_events_stage_runs_the_tool_on_the_view_into_its_own_fo
 
 
 def test_the_vehicle_link_events_stage_is_off_unless_named():
-    """OFF path: no production config runs the stage and no other stage depends on it, so leaving it
-    out changes no stage hash and no output (ADR-0209). A structural lint, because the OFF path of
-    an optional stage is exactly 'nothing references it'."""
+    """OFF path: no production config runs the stage or its only consumer chain, the immission stages (ADR-0288),
+    so leaving it out changes no stage hash and no output (ADR-0209). A structural lint, because the OFF path
+    of an optional stage is exactly 'nothing references it'."""
     root = Path(__file__).resolve().parents[1]
     name = "braunschweig.emissions.vehicle_link_events"
     for config in [root / "configs" / "base_bs.yml", *sorted((root / "configs" / "overlays").glob("*.yml"))]:
-        assert name not in config.read_text(encoding="utf-8"), config
+        text = config.read_text(encoding="utf-8")
+        assert name not in text and "braunschweig.immission" not in text, config
     dependants = [path for path in (root / "braunschweig").rglob("*.py")
                   if path.name != "vehicle_link_events.py" and name in path.read_text(encoding="utf-8")]
-    assert dependants == []
+    assert {path.parent.name for path in dependants} == {"immission"}
 
 
 def test_cordon_cold_start_factors_follow_the_lookup_order_per_component(tmp_path):

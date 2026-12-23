@@ -1,7 +1,8 @@
 # ADR-0288 · 2026-12-21 · GRAL pilot: traffic NOx concentration and home exposure by person group, post-run
 
 - **Status:** proposed (draft, not in force). Waits for three owner decisions: the priority of #760, the
-  model choice (with Lasse), and P1 below. Nothing of it is built. The status vocabulary of
+  model choice (with Lasse), and P1 below. The stages are built on the branch `feature/i760-gral-pilot`
+  (2026-12-23) and have never run on real emissions. The status vocabulary of
   `docs/decisions/README.md` has no "proposed": the record stays on its branch until the owner decides, then
   becomes active or rejected.
 - **Who decided what:** written by Claude from the GRAL trial (2026-12-14 to 2026-12-21) and the emission
@@ -151,7 +152,10 @@ behind one interface: line sources in, concentration field out.
   shift would pair traffic peaks with the wrong weather. Matching each hour of the year to its situation is
   our own code (GRAL reads `mettimeseries.dat` only in transient mode); the report counts and bounds the
   hours that are missing, calm, without radiation or cloud cover, or matched to a situation other than their
-  own class. Reference year proposed: 2024 (the HBEFA reference year of the emission run). Reverse: other
+  own class. On 2024 the stage matches 8,677 of 8,784 hours (98.8 %) in 734 situations; night hours are 53.6 %.
+  The 107 excluded hours (radiation 62, wind speed 36, cloud cover 9; the first missing input counts) are not
+  spread evenly: up to 10 fall on one local hour around midday, 1 to 2 on a night hour. With the night-time
+  gradient set to the other column, 1,313 hours change between classes G and F and 1,211 between F and E. Reference year proposed: 2024 (the HBEFA reference year of the emission run). Reverse: other
   year or station in config, or a ready AKTerm of the DWD (Klug/Manier; cost: OWNER).
   **Wind transfer to the city (added 2026-12-23, PROPOSED).** The station stands on open land north-west of the
   city; its 10 m wind is not the wind 10 m above a city, and GRAL takes speed, height and roughness as one
@@ -218,7 +222,8 @@ braunschweig.emissions.summary + emissions.vehicle_link_events (+ the run's even
   stated in the feature doc). Running it on the run server needs the .NET 10 runtime there and a test on
   Linux (`dotnet GRAL.dll`), both untested.
 - **No silent failure.** A GRAL run counts as done only with the expected number of `.con` files and no
-  `Problemreport_GRAL.txt`; the exit code is never trusted. Reported and bounded: segments GRAL drops (an
+  `Problemreport_GRAL.txt` (one exception: "Findings while building", convergence); the exit code is never
+  trusted. Our segment count, total emission and number of building cells are checked against GRAL's log. Reported and bounded: segments GRAL drops (an
   end point outside the domain, shorter than 1 mm), the automatic particle raise (the manual tolerates
   20 %), the meteorology hours of P4, the residual per flow field, the fallback and clipping of P2, the
   façade rule of P7.
@@ -234,8 +239,48 @@ braunschweig.emissions.summary + emissions.vehicle_link_events (+ the run's even
   some cross a building of the LoD2 raster. GRAL starts particles of such a piece on the ROOF of the building
   (READ, `Anfangko.cs`), which lowers the street-level concentration. The share of the domain's emission released
   that way is reported with every run. Whether it needs real road geometry is decided on that number.
-- **Reproducible mode** (`in.dat` line 22 = 1) for every result that is reported; its extra cost is
-  measured in the pilot.
+- **Reproducible mode** (`in.dat` line 22 = 1) for every dispersion; not for the flow pass (next section).
+
+### Findings while building (added 2026-12-23, PROPOSED)
+
+READ = read in the GRAL V26.01 source, MEASURED = in a run of this code; no concentration from placeholder
+emissions is stated.
+
+- **Two passes: first every flow field, then every dispersion.** A stored `.gff` holds the wind in steps of
+  0.01 m/s, so a dispersion on the field GRAL has just computed differs from one on the same field read back
+  (MEASURED: 1.2 % mean cell difference, 0.04 % in the area mean, one situation). Mixed into O3, that would look
+  like an effect of the emission method. The stage therefore computes missing fields first, with one 10 m
+  source and few particles, and every dispersion reads stored fields; a stored field GRAL refuses stops the run.
+  Doubled emissions then give doubled concentrations within 1e-5 (MEASURED). The sources do not influence the
+  flow: its sub-domain depends on the buildings only (READ, `ReadGeometryAndDomains.cs`).
+- **The flow pass uses all threads.** In reproducible mode GRAL solves the wind on one thread (READ,
+  `PrognosticFlowfield.cs`). The parallel solver does not repeat a field bit by bit, but the differences are of the
+  size of the storage step (MEASURED on 0.64 km2 after 100 iterations: mean 0.005 m/s in the lowest three layers, at most 0.07 m/s). The stored field with its sha256 is the fixed input of all later runs.
+  Reverse: `immission_flow_reproducible: true`.
+- **Convergence is recorded and bounded, it does not stop a run of days.** GRAL writes "Convergence not
+  fullfilled" when the residual after the last iteration is ABOVE the one after iteration 100 (READ,
+  `PrognosticFlowfield.cs`), a worse sign than missing the stop criterion of 0.012. The stage lists these
+  situations and stops when they hold more than 5 % of the hours (ASSUMPTION,
+  `immission_maximum_unconverged_hour_share`), after the flow pass and before any dispersion. Every other
+  problem report, unrealistic wind speeds included, still stops the run at once.
+- **Buildings go in as `buildings.dat` only.** GRAL reads `BuildingsRaster.dat` and logs its cells, but then
+  computes without buildings, with no message (READ and MEASURED).
+- **Vertical extent.** The solver covers 40 layers above the local surface (READ): about 98 m over ground, and 40
+  layers above a roof on a built cell. Of the 139,667 built cells of the domain 0.27 % are higher than half of
+  that and 7 cells higher than 80 m (highest building 94.5 m), so only the air around single towers is cut short.
+  The default of 40 stays.
+- **Particles.** GRAL gives every segment at least 16, 8 or 5 particles (below 2,000, below 10,000, from 10,000
+  segments; READ, `TeilchenAufteilung.cs`). With 24 hourly groups the number of segments sets the smallest
+  sensible particle number, not the wanted precision. More than 20 % automatic raise stops the run.
+- **Grid limits.** The domain border must be whole metres and a concentration cell at least 2 m, because GRAL
+  truncates and rounds coordinates to metres (READ). The stage refuses anything else.
+- **Statistical error at the receptors.** GRAL gives one value per process and group. Chunks are combined as a
+  mean weighted with their concentration (ASSUMPTION: as if their errors did not cancel). The report states the
+  error of the annual mean twice: with independent groups, and as an upper bound.
+- **Sources.** Links that emit only after 24:00 have no value in the corrected file, hence no k: they are left
+  out and counted. The stage also reads the uncorrected per-link file of `braunschweig.emissions.events`, to
+  check that the cordon correction changes no link of the domain. The share of the emission on links that the two
+  tools type differently (P2) is NOT computed yet.
 
 ## Rationale
 

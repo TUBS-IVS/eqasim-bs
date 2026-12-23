@@ -40,9 +40,9 @@ requirements:
 licensing:
   license: unknown
   restricted: false
-  redistribution: unknown
+  redistribution: restricted
   notes: |
-    The report states no licence. Committed are eight figures (four annual means, two coordinate pairs) with
+    The report states no licence, so it is treated as not redistributable (the vocabulary has no "unknown"). Committed are eight figures (four annual means, two coordinate pairs) with
     their citation, not the report.
 limitations: |
   Two stations and one year: enough for an order-of-magnitude check, never a validation or a calibration target
