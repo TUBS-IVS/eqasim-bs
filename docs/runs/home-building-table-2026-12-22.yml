@@ -14,7 +14,15 @@ repository:
     and 1 km census files were built with cleancensus commit
     f2246cf7d77aff86e4ec1728322734a693926c69, which is on a branch that is not
     published yet. Its build log and the checksums of both new files are in
-    check_cells.json in the same folder.
+    check_cells.json in the same folder. The scripts ran as they stand in
+    these commits of this branch. replay.py and fill_types.py of the replays
+    today, today_sq, new_sq, new_gaps_only_sq and dwellings_sq are in commit
+    544848a28 (script_sha256 1abe0c97..., fill_script_sha256 db03e15b...).
+    replay.py of the replays new, new_keep_height and new_gaps_only is in commit
+    0d0a84bb1 (script_sha256 d45c302f...). compare.py and yardsticks.py are in
+    their final version in commit 3b8fa8348. fill_types.py was edited later
+    (docstrings, a grid parameter with the default 100m, a stricter filter of
+    the zip member) without effect on its result for the 100 m table.
 configuration:
   base: configs/base_bs.yml
   notes: >-
