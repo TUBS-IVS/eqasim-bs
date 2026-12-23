@@ -1,0 +1,7 @@
+without_swap,with_swap,zones,controls,same_targets,zones_that_differ,abs_difference
+ref0,arm1,1km,100 m controls,True,0,0.0
+ref0,arm1,kreis,100 m controls,True,0,0.0
+ref0,arm1,kreis,Kreis controls (after the income balance),True,122,8248.0
+arm2,arm3,1km,100 m controls,True,0,0.0
+arm2,arm3,kreis,100 m controls,True,0,0.0
+arm2,arm3,kreis,Kreis controls (after the income balance),True,121,7992.0
