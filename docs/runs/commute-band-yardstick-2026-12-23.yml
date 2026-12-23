@@ -1,0 +1,47 @@
+id: commute-band-yardstick-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: 9422f7e34
+  branch: docs/i357-far-commuter-yardstick
+  notes: The commit that added the script and its output. The run itself was made from the uncommitted script on b6da1150f; only the
+    output format changed afterwards (see configuration).
+configuration:
+  base: offline script, no pipeline configuration (configs/base_bs.yml not read and not changed)
+  overlays: []
+  notes: >-
+    python scripts/measure_commute_band_yardstick.py --srv-raw <srv2023_raw dir> --mid-raw <MiD 2023 B1 CSV dir>
+    --out docs/runs/artifacts/commute-band-yardstick-2026-12-23/commute_band_shares.csv --generated-on 2026-12-23.
+    Definitions of the measures are in the docstring of the script, options and assumptions in the header of the output.
+    After the run the column n_records_in_band was rewritten from decimal to whole numbers, as the script now does; no value changed.
+sampling:
+  rate: all usable records of both surveys
+  scope: SrV 2023 region without Wolfsburg, Tuesday to Thursday; MiD 2023 Germany and Lower Saxony; MiD table W12 of the region
+pipeline:
+  targets: []
+  notes: analysis only; no stage executed
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Offline measurement, no run of the model.
+source: docs/runs/artifacts/commute-band-yardstick-2026-12-23/commute_band_shares.csv
+environment: local, Windows, locked eqasim environment
+validation:
+- metric: share of commutes of 50 to 100 km and of 100 km and more by survey and by unit (trip, last leg, whole way from home to work)
+  reference: none (survey aggregates side by side; no model value compared)
+  result: >-
+    50 to 100 km. SrV, persons of the region, home to work - 4.30 % [3.51-5.19] (4,543 persons, 208 in the band). W12 - 2 %
+    [0.7-3.5]. MiD Germany - 3.39 % of the work trips, 3.45 % of the persons by the last trip to work, 3.72 % by the whole way from
+    home; Lower Saxony 3.42, 3.82 and 4.08 %. Counting persons and adding stops therefore raises the national share by about a
+    tenth, while SrV is twice the W12 value. 100 km and more. W12 - 1 % [0.1-2.3]; SrV has no valid routed length there.
+  artifact: docs/runs/artifacts/commute-band-yardstick-2026-12-23/commute_band_shares.csv
+  notes: >-
+    Evidence for the rule for far commuters (ADR-0288). Measured, no validation of either survey. The intervals of SrV and W12
+    almost touch; the difference is not settled, because the W12 interval rests on two assumptions. The regional sample cannot be told apart in the MiD file, so the effect of the stops is measured for
+    Germany and Lower Saxony only. 3.7 % of the MiD persons who reach work are left out because their tour does not start at home.
+features:
+  note: Prepares the comparison of srv_primary_distance_validation; no feature state changed.
+artifacts:
+- docs/runs/artifacts/commute-band-yardstick-2026-12-23/commute_band_shares.csv
+issues:
+- '#357'
