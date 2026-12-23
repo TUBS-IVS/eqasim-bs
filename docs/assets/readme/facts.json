@@ -4,28 +4,28 @@
   "share_at_an_assumed_speed": 0.012,
   "wide": {
    "files": {
-    "city-day.avif": 5482219,
-    "city-day.webp": 257632
+    "city-day.avif": 5631667,
+    "city-day.webp": 262310
    },
    "still": {
     "At home": 18620,
     "At work": 11340,
     "In education": 4750,
     "Other activity": 1530,
-    "Vehicles": 1370
+    "Vehicles": 1220
    }
   },
   "phone": {
    "files": {
-    "city-day-phone.avif": 2775510,
-    "city-day-phone.webp": 126456
+    "city-day-phone.avif": 2892597,
+    "city-day-phone.webp": 128180
    },
    "still": {
     "At home": 10870,
     "At work": 9270,
     "In education": 3950,
     "Other activity": 1080,
-    "Vehicles": 910
+    "Vehicles": 790
    }
   }
  },

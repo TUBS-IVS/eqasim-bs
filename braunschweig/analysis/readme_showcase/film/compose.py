@@ -21,9 +21,11 @@ SECONDS_PER_FRAME = 86400 / FRAMES  # simulated time between two frames
 STILL_FRAME = round((7.75 * 3600 - DAY_START_S) / SECONDS_PER_FRAME)  # 07:45, shown when motion is switched off
 SUPERSAMPLING = 2
 
-# A light lives for LIFE frames and drives DRIVEN_S seconds per frame, while the clock runs SECONDS_PER_FRAME: at the speed
-# of the clock a car would cross the picture within one frame. The number of lights follows the clock, their speed does not.
-LIFE, DRIVEN_S, TRAIL = 50, 0.75, 6
+# A light is visible for up to LIFE frames and drives DRIVEN_S seconds per frame, while the clock runs SECONDS_PER_FRAME: at the
+# speed of the clock a car would cross the picture within one frame. The number of lights follows the clock, their speed does
+# not. A light fades in and out over FADE frames each and counts as long as it has at least half of its strength.
+LIFE, FADE, DRIVEN_S, TRAIL = 50, 9, 0.75, 6
+HALF_FADE = FADE // 2
 HEADLIGHT, TAILLIGHT = np.array([1.0, 0.86, 0.62]), np.array([1.0, 0.085, 0.05])
 COUNTER_EVERY = 5  # frames between two updates of the counters
 LABELS = (
@@ -79,45 +81,66 @@ def time_of(frame: int) -> float:
     return DAY_START_S + (frame % FRAMES) * SECONDS_PER_FRAME
 
 
-def vehicle_lights(moves: traffic.Trajectories, view: View, seed: int = 7) -> Tuple[List[np.ndarray], np.ndarray]:
-    """Lights per frame (x, y, depth, size, red, green, blue) and the number of vehicles driving in the picture.
+def _light_time(start: np.ndarray, frame: float) -> np.ndarray:
+    """Second of the day until which a light has followed its vehicle: it starts at the time of the clock and drives slower."""
+    return DAY_START_S + start * SECONDS_PER_FRAME + (frame - start) * DRIVEN_S
 
-    New lights start at vehicles that drive at that minute. Per frame as many start as keep the expected number of lights
-    equal to the number of driving vehicles; each follows its vehicle's own route.
+
+def _seen(moves: traffic.Trajectories, record: np.ndarray, time: np.ndarray, camera: scene.Camera):
+    """Place and direction of vehicles, screen x, y and depth, and whether they are in the picture, hidden by a building or not."""
+    place, _ = traffic.positions(moves, record, time)
+    x, y, depth = camera.project(np.c_[place[:, :2], np.ones(len(place))])
+    inside = (depth > 0) & (x > 0) & (x < camera.width - 1) & (y > 0) & (y < camera.height - 1)
+    return place, x, y, depth, inside
+
+
+def light_schedule(moves: traffic.Trajectories, camera: scene.Camera, seed: int = 7):
+    """First frame, end frame and vehicle record of each light, and the number of vehicles driving in the picture per frame.
+
+    From its first to its end frame a light counts. In every frame as many lights count as vehicles drive, in the picture as
+    well as in the rest of the box. A light starts at a vehicle that drives in this frame. It ends with its lifetime, or earlier
+    if its vehicle parks or leaves the box, or if there are more lights than vehicles.
     """
-    camera, random = view.camera(), np.random.default_rng(seed)
-    starts, driving = [], np.zeros(FRAMES, int)
+    random, ages = np.random.default_rng(seed), np.arange(LIFE - 2 * HALF_FADE)
+    first, end, record = (np.zeros(0, np.int64) for _ in range(3))
+    driving = np.zeros(FRAMES, int)
     for f in range(FRAMES):
-        t = time_of(f)
-        minute = int(t // 60)
-        record = moves.record[moves.pointer[minute] : moves.pointer[minute + 1]]
-        record = record[(moves.t0[record] <= t) & (moves.t1[record] >= t)]
-        place, _ = traffic.positions(moves, record, np.full(len(record), t), 0.0)
-        x, y, _ = camera.project(np.c_[place[:, :2], np.zeros(len(place))])
-        driving[f] = ((x > 0) & (x < view.width) & (y > 0) & (y < view.height)).sum()
-        record = record[(x > -60) & (x < view.width + 60) & (y > -40) & (y < view.height + 60)]
-        count = random.poisson(len(record) / LIFE)
-        starts.append((record[random.integers(0, len(record), count)] if len(record) else record[:0], t))
-    frames = []
+        vehicles, lit = traffic.driving(moves, time_of(f)), np.nonzero(end > f)[0]
+        vehicle_inside = _seen(moves, vehicles, np.full(len(vehicles), time_of(f)), camera)[-1]
+        light_inside = _seen(moves, record[lit], _light_time(first[lit], f), camera)[-1]
+        driving[f] = vehicle_inside.sum()
+        for inside in (True, False):
+            candidates, old = vehicles[vehicle_inside == inside], lit[light_inside == inside]
+            missing = len(candidates) - len(old)
+            if missing < 0:
+                end[old[np.argsort(end[old], kind="stable")[:-missing]]] = f  # those that would end next
+            elif missing > 0:
+                new = random.choice(candidates, missing, replace=False)
+                _, drives = traffic.positions(moves, np.repeat(new, len(ages)), np.tile(time_of(f) + ages * DRIVEN_S, missing))
+                life = drives.reshape(missing, len(ages)).sum(1)
+                if f == 0:  # lights of all ages, since they would otherwise all end in the same frame
+                    life = np.minimum(life, random.integers(1, len(ages) + 1, missing))
+                first, end, record = np.r_[first, np.full(missing, f)], np.r_[end, f + life], np.r_[record, new]
+    return first, end, record, driving
+
+
+def vehicle_lights(moves: traffic.Trajectories, view: View) -> Tuple[List[np.ndarray], np.ndarray]:
+    """Lights per frame (x, y, depth, size, red, green, blue) and the number of vehicles driving in the picture."""
+    camera, frames = view.camera(), []
+    first, end, vehicle, driving = light_schedule(moves, camera)
     for f in range(FRAMES):
-        rows = [np.zeros((0, 7))]
-        for age in range(LIFE):
-            record, t = starts[(f - age) % FRAMES]
-            if not len(record):
-                continue
-            fade = min(1.0, (age + 1) / 9, (LIFE - age) / 9)
-            for k in range(TRAIL):
-                time = np.maximum(np.full(len(record), t + (age - 0.36 * k) * DRIVEN_S), t)
-                place, alive = traffic.positions(moves, record, time)
-                x, y, depth = camera.project(np.c_[place[:, :2], np.ones(len(place))])
-                sight = place[:, :2] - camera.position[:2]
-                towards = -(place[:, 2:] * sight).sum(1) / np.hypot(*sight.T)
-                strength = np.abs(towards)[:, None]
-                colour = np.where(towards[:, None] > 0, HEADLIGHT * (0.30 + 0.75 * strength), TAILLIGHT * (0.34 + 0.55 * strength))
-                colour = colour * (fade * 0.62**k * np.where(moves.truck[record], 1.35, 1.0))[:, None]
-                size = np.clip(3200 / depth, 0.75, 1.75)
-                visible = alive & (x > 0) & (x < view.width - 1) & (y > 0) & (y < view.height - 1)
-                rows.append(np.c_[x, y, depth, size, colour][visible])
+        lit = np.nonzero((first - HALF_FADE <= f) & (f < end + HALF_FADE))[0]
+        record, rows = vehicle[lit], []
+        fade = np.minimum(1.0, np.minimum(f - first[lit] + HALF_FADE + 1, end[lit] + HALF_FADE - f) / FADE)
+        for k in range(TRAIL):
+            place, x, y, depth, inside = _seen(moves, record, _light_time(first[lit], f - 0.36 * k), camera)
+            sight = place[:, :2] - camera.position[:2]
+            towards = -(place[:, 2:] * sight).sum(1) / np.hypot(*sight.T)
+            strength = np.abs(towards)[:, None]
+            colour = np.where(towards[:, None] > 0, HEADLIGHT * (0.30 + 0.75 * strength), TAILLIGHT * (0.34 + 0.55 * strength))
+            colour = colour * (fade * 0.62**k * np.where(moves.truck[record], 1.35, 1.0))[:, None]
+            size = np.clip(3200 / depth, 0.75, 1.75)
+            rows.append(np.c_[x, y, depth, size, colour][inside])
         frames.append(np.concatenate(rows).astype(np.float32))
     return frames, driving
 

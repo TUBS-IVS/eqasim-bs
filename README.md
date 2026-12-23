@@ -201,7 +201,8 @@ validation results of the individual runs are documented in their run manifests
 
 All figures on this page were drawn with [code from this repository](braunschweig/analysis/readme_showcase/README.md). They are
 based on one simulation run, [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml), and on the
-[stage registry](docs/generated/STAGES.md). The numbers shown are listed in [`facts.json`](docs/assets/readme/facts.json).
+[stage registry](docs/generated/STAGES.md). Except for the running counters, the numbers shown are listed in
+[`facts.json`](docs/assets/readme/facts.json).
 
 Buildings: LGLN (ALKIS, LoD2), [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0). Roads:
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. District borders:

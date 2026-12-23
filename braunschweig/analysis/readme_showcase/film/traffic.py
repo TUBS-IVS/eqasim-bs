@@ -16,7 +16,7 @@ MINUTES = 1800
 @dataclass
 class Trajectories:
     t0: np.ndarray  # seconds of day when the vehicle enters the link
-    t1: np.ndarray  # and leaves it
+    t1: np.ndarray  # and leaves it; never later than the t0 of the vehicle's next record
     link: np.ndarray
     follow: np.ndarray  # the vehicle's next record, or -1
     truck: np.ndarray
@@ -39,14 +39,15 @@ def trajectories(events, region) -> Trajectories:
     drives_on = (next_kind // 10 == KIND_ENTERS_LINK) & (from_node[next_link] == to_node[link])
     parks = (next_kind // 10 == KIND_LEAVES_TRAFFIC) & (next_link == link)
     joined = same & (drives_on | parks)
-    end = np.where(joined, next_t, t + np.maximum(length[link] / SPEED_WITHOUT_NEXT_EVENT_M_S, 1.0))
+    assumed = t + np.maximum(length[link] / SPEED_WITHOUT_NEXT_EVENT_M_S, 1.0)
+    end = np.where(joined, next_t, np.minimum(assumed, np.where(same, next_t, np.inf)))
     follow = np.where(joined & (next_kind // 10 == KIND_ENTERS_LINK), np.arange(len(t)) + 1, -1)
     moves = np.nonzero(kind // 10 != KIND_LEAVES_TRAFFIC)[0]
     renumber = np.full(len(t), -1, np.int64)
     renumber[moves] = np.arange(len(moves))
     follow = np.where(follow[moves] >= 0, renumber[np.maximum(follow[moves], 0)], -1)
     t0 = t[moves]
-    t1 = np.maximum(np.minimum(end[moves], t0 + LONGEST_LINK_TIME_S), t0 + 0.5)
+    t1 = np.minimum(end[moves], t0 + LONGEST_LINK_TIME_S)
     record, pointer = _by_minute(t0, t1)
     share_assumed = float((~joined[moves]).mean())
     return Trajectories(t0, t1, link[moves], follow, kind[moves] % 10 == CLASS_TRUCK, xy, record, pointer, share_assumed)
@@ -63,6 +64,13 @@ def _by_minute(t0: np.ndarray, t1: np.ndarray):
     return record[order], np.searchsorted(minute[order], np.arange(MINUTES + 1))
 
 
+def driving(moves: Trajectories, t: float) -> np.ndarray:
+    """Records of the vehicles that drive at second ``t``, one per vehicle: a record ends where the next one begins."""
+    minute = int(t // 60)
+    record = moves.record[moves.pointer[minute] : moves.pointer[minute + 1]]
+    return record[(moves.t0[record] <= t) & (t < moves.t1[record])]
+
+
 @nb.njit(cache=False)
 def _advance(record, time, t0, t1, link, follow, xy, lane_offset_m, out, alive):
     for i in range(len(record)):
@@ -74,7 +82,7 @@ def _advance(record, time, t0, t1, link, follow, xy, lane_offset_m, out, alive):
                 break
             r = follow[r]
         l = link[r]
-        share = min(max((t - t0[r]) / (t1[r] - t0[r]), 0.0), 1.0)
+        share = min(max((t - t0[r]) / max(t1[r] - t0[r], 1e-9), 0.0), 1.0)  # two events in one second: no duration
         ex, ey = xy[l, 2] - xy[l, 0], xy[l, 3] - xy[l, 1]
         n = (ex * ex + ey * ey) ** 0.5 + 1e-9
         out[i, 0] = xy[l, 0] + share * ex + lane_offset_m * ey / n

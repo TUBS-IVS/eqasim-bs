@@ -13,8 +13,8 @@ All persons, households and cars are synthetic. Thus, no figure shows a real per
 |---|---|---|
 | Buildings | Outlines from the cadaster (ALKIS) and heights from the LoD2 building model | Buildings without a LoD2 height are assigned an assumed height. Roofs, walls and windows are generic. |
 | Lit windows | Number of people who are inside each building during at least a part of a step of ten minutes, including in-commuters. A person who changes the building within a step counts in both. | The number of lit windows increases with the number of people according to a fixed rule (`city.people_light`). One window does not represent one person. |
-| Lights on the roads | Simulated cars and trucks on their own routes; the number of lights equals the number of vehicles driving in the picture | A light is visible for 2.5 seconds and moves slower than the clock, since a car would otherwise cross the picture within one frame. |
-| Clock and counters | People in the visible buildings, counted as for the lit windows, and vehicles driving in the picture | Rounded to ten. |
+| Lights on the roads | Simulated cars and trucks on their own routes. In every frame, the number of lights with at least half of their strength equals the number of vehicles driving in the picture. Lights behind a building are hidden. | A light follows its vehicle for up to 2.5 seconds, including the time in which it fades in and out. Then it is replaced by a light at another vehicle. It moves slower than the clock, since a car would otherwise cross the picture within one frame. |
+| Clock and counters | People in the visible buildings, counted as for the lit windows, and vehicles driving in the picture, including those hidden by a building | Rounded to ten. |
 
 Buses, trams and trains are not included in the film, because the link events of the reference run do not contain them.
 
@@ -99,7 +99,8 @@ improvement.
   `OUTSIDE` and `DRIVING` in `svgkit.py`).
 - **Labels:** Titles and labels are short noun phrases, units are given in brackets, and maps have a scale bar and a north
   arrow.
-- **Numbers:** Each figure returns the numbers it shows, and `build.py` writes them to `facts.json`.
+- **Numbers:** Each figure returns the numbers it shows, and `build.py` writes them to `facts.json`. Of the running counters,
+  only the still image of the film is included.
 
 ## Sources and licenses
 

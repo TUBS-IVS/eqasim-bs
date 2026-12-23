@@ -14,6 +14,7 @@ import pytest
 from braunschweig.analysis.readme_showcase import build, day_figures, registry_figures
 from braunschweig.analysis.readme_showcase.extract.durations import durations
 from braunschweig.analysis.readme_showcase.extract.region import BINS, PURPOSES, STEP_S, trips_inside
+from braunschweig.analysis.readme_showcase.film import compose, traffic
 from braunschweig.documentation import dag, registries, schema
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,6 +85,32 @@ def test_the_way_beyond_the_border_is_no_trip():
     """The cutter splits a trip that leaves the region; 132,681 of its pieces were once counted as trips."""
     trips = pd.DataFrame({"person_id": [1, 1, 1, 2], "mode": ["car", "outside", "car", "walk"]})
     assert trips_inside(trips, persons=[1]).index.tolist() == [0, 2]
+
+
+def test_the_film_shows_every_vehicle_once_and_as_many_lights_as_vehicles():
+    """Once, a change of links in the second of a frame counted twice, and the lights showed the mean of the last 2.5 hours."""
+    enters, leaves = 10 * traffic.KIND_ENTERS_LINK, 10 * traffic.KIND_LEAVES_TRAFFIC
+    events = []  # vehicle, second, link, event; the three links form a triangle in the picture
+    for vehicle in range(100):  # a morning peak; frames are 180 s apart, so that each frame meets a change of links
+        begin, end = (6 * 3600, 9 * 3600) if vehicle < 30 else (7 * 3600, 8 * 3600)
+        events += [(vehicle, second, second // 6 % 3, enters) for second in range(begin, end, 6)]
+        events.append((vehicle, end, (end // 6 - 1) % 3, leaves))
+    noon = 12 * 3600
+    # leaves the box and is back before the assumed end of its first link; enters two links in the same second
+    events += [(100, noon - 5, 0, enters), (100, noon - 2, 2, enters), (100, noon + 60, 2, leaves)]
+    events += [(101, noon, 0, enters), (101, noon, 1, enters), (101, noon + 60, 1, leaves)]
+    vehicle, second, link, kind = np.array(events).T
+    x, y, _ = compose.VIEWS["phone"].target
+    corners = np.array([(x, y), (x + 60, y), (x, y + 60)])
+    moves = traffic.trajectories(
+        {"ev_t": second, "ev_link": link, "ev_veh": vehicle, "ev_kind": kind},
+        {"l_xy": np.c_[corners, np.roll(corners, -1, axis=0)], "l_fr": np.arange(3), "l_to": np.array([1, 2, 0])},
+    )
+    first, end, _, driving = compose.light_schedule(moves, compose.VIEWS["phone"].camera())
+    expected = {5.5: 0, 6.5: 30, 7.25: 100, 7.75: 100, 8.25: 30, 8.75: 30, 9.5: 0, 12.0: 2}
+    frame = {hour: round((hour * 3600 - compose.DAY_START_S) / compose.SECONDS_PER_FRAME) for hour in expected}
+    assert {hour: driving[f] for hour, f in frame.items()} == expected
+    assert {hour: ((first <= f) & (f < end)).sum() for hour, f in frame.items()} == expected
 
 
 def test_figures_work_as_locked_images():
