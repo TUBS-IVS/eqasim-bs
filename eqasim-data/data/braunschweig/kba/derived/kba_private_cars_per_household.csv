@@ -1,0 +1,11 @@
+# {"sources": {"private_cars_district": "KBA FZ 27.17 private cars per municipality, 2025-01-01 (kba_gemeinde_private_bev.csv, committed)", "private_cars_state": "KBA FZ 27.5 sheet FZ 27.5, Niedersachsen, private holders, total, 2025-01-01 (fz27_202501.xlsx)", "households": "Census 2022 table 5000H-2001, published municipality total, 2022-05-15 (5000H-2001_de_flat.csv)", "survey_mean": "MiD 2023 B1 MiD2023_Haushalte.csv, H_ANZAUTO 0-3 weighted with H_HOCH, Lower Saxony, code 99 dropped"}, "sha256": {"5000H-2001_de_flat.csv": "385e06e1f583acec82f81b968b05debf7779c1726316eafa66e6f8504de0dc3f", "fz27_202501.xlsx": "c75b392bf0e2a73587870ebdcc7ddff746a822d12901fca0c051e91fe83d621e", "MiD2023_Haushalte.csv": "a40b41b26654831b4296d8f34c709bda40f8a7d323fcf4e25106be6acde0f3c3"}, "mid_households": 18353, "mid_weighted_mean_cars_per_household": 1.198681, "assumption": "ASSUMPTION: conversion_factor is one state-wide ratio applied to every district"}
+ars5,private_cars,households,private_cars_per_household,conversion_factor,cars_per_household
+03101,110515,136603,0.809023,0.979365,0.826070
+03102,53347,50273,1.061146,0.979365,1.083505
+03103,57779,63678,0.907362,0.979365,0.926480
+03151,106898,77727,1.375301,0.979365,1.404279
+03153,74780,67942,1.100645,0.979365,1.123836
+03154,54407,43835,1.241177,0.979365,1.267329
+03157,83301,61525,1.353937,0.979365,1.382465
+03158,72933,56645,1.287545,0.979365,1.314674
+03NDS,4475896,3812694,1.173946,0.979365,1.198681
