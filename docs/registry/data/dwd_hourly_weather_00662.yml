@@ -1,0 +1,50 @@
+dataset: dwd_hourly_weather_00662
+title: Hourly wind, cloud cover and global radiation at DWD station 662 (Braunschweig)
+provider: Deutscher Wetterdienst (DWD), Climate Data Center
+vintage: |
+  Wind 1966 to 2025 and cloud cover 1950 to 2025 (historical files), radiation 1958 to 30 November 2026; the
+  pilot uses the year 2024 (config immission_reference_year).
+geography: |
+  One station: 52.2915 N, 10.4464 E, 81.44 m above sea level, north-west of the city; wind
+  sensor 10 m above ground (station metadata in the files).
+crs: null
+roles:
+- supply_input
+used_by:
+- braunschweig.immission.meteorology
+acquisition:
+  method: manual_download
+  source: |
+    https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/hourly/ , read 23 December 2026:
+    wind/historical/stundenwerte_FF_00662_19660101_20251231_hist.zip (2,403,134 bytes, SHA-256
+    e1273c38a3c1fce49d3a657c12c53bfbaf9c26369f46080f00aeb944c37b6ba1);
+    cloudiness/historical/stundenwerte_N_00662_19501001_20251231_hist.zip (1,516,201 bytes, SHA-256
+    081c05e0ece3a0a1ee6e5b71b917fa19d87a975a33172fa089507907e944f7e8);
+    solar/stundenwerte_ST_00662_row.zip (6,799,519 bytes, SHA-256
+    ae16b9ebb4c4b4009a2069fed40f70c7542ed170ed18d9399ea4710c41aff4d9; the DWD replaces this file as it grows).
+  script: null
+  notes: |
+    Wind: hourly mean of (H-1):51 to H:50 UTC. Cloud cover: eighths at H UTC, -1 = sky obscured. Radiation: J/cm2
+    per hour of true solar time; the UTC time stamp has odd minutes and is the END of the interval.
+storage:
+  expected_path: eqasim-data/data/braunschweig/dwd_00662
+  committed: false
+  local_only: true
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: only the optional post-run stage
+    braunschweig.immission.meteorology reads it, and that stage fails on a missing file.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: CC BY 4.0
+  restricted: false
+  redistribution: allowed
+  notes: DWD Climate Data Center terms of use (Terms_of_use.txt, status May 2024). Attribution - Deutscher Wetterdienst.
+limitations: |
+  Open land outside the city, not the built-up domain. The station measures no low-level temperature gradient, so the night-time stability
+  class rests on cloud cover (ASSUMPTION, ADR-0288 P4).
+notes: Weather input of the GRAL pilot, ADR-0288 P4 (#760).
