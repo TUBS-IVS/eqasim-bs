@@ -53,6 +53,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.constants",
     "braunschweig.analysis.pipeline_trips_file",
     "braunschweig.analysis.population_validation.population_source",
+    # population_source joins the population check table with it (issue #771).
+    "braunschweig.population.check_attributes",
     "braunschweig.analysis.simwrapper.behaviour",
     "braunschweig.analysis.simwrapper.commuter_tabs",
     "braunschweig.analysis.simwrapper.commuters",
