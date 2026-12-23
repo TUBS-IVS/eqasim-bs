@@ -195,7 +195,7 @@
       "conditions": {
         "most cells with complete published types keep their most frequent type": true
       },
-      "limit_note": "The limits of checks 10 and 11 were fixed when the result was already known.",
+      "limit_note": "The limits of checks 10 and 11 were fixed when the result was already known. The limit of check 11 is the middle between the share of the actual file and 77.5 %, the share if every cell got the mix of its 1 km square.",
       "share": 0.964277404837861,
       "limit": 0.87,
       "cells": 640407,

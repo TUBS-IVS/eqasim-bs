@@ -1,0 +1,147 @@
+id: home-building-table-2026-12-22
+date: '2026-12-22'
+repository:
+  commit: 61e287f067e323c0703de6d2f815816fe9b53899
+  branch: analysis/building-table-replay
+  notes: >-
+    Two measurements in one record. The replays of the first (variants today,
+    new, new_keep_height, new_gaps_only) ran on commit
+    55ad7eeb2dd9b4f53ca2742803f8a82b6208ff0f, the replays of the second
+    (today_sq, new_sq, new_gaps_only_sq, dwellings_sq) on the commit above. The
+    commit, script hash and runtime of every replay are in
+    docs/runs/artifacts/home-building-table-2026-12-22/replay_inputs.json. That
+    file also holds the checksums of all inputs and the settings. The new 100 m
+    and 1 km census files were built with cleancensus commit
+    f2246cf7d77aff86e4ec1728322734a693926c69, which is on a branch that is not
+    published yet. Its build log and the checksums of both new files are in
+    check_cells.json in the same folder.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Seed 1234, typed home matching, recovery of multi-family blocks and the
+    residual correction switched on. Same household roster (archived
+    population), buildings and municipality polygons in all replays. The only
+    difference between variants is the building table of the census cells and
+    the rounding of its types. Variants: today is the production file. new has
+    harmonized building types in every cell. new_keep_height is new, but keeps
+    the height-based typing where the published types are complete.
+    new_gaps_only uses new only where the published types are missing or
+    incomplete. It was added after the new file was checked and before any
+    measurement with it. The suffix _sq rounds all cells of a 1 km square
+    together. dwellings_sq fills missing types from the published dwellings by
+    building type of the same cell. It was added later, before its yardsticks
+    were known.
+sampling:
+  rate: 1.0
+  scope: 558195 households in ZGB-8
+pipeline:
+  targets: [braunschweig.synthesis.locations.home_cell]
+  notes: >-
+    In-memory typed placement and residual correction only, with the replay
+    scripts in docs/runs/artifacts/home-building-table-2026-12-22/scripts. No
+    stage was run in the production pipeline and the production files were not
+    touched (check production_files_untouched in check_cells.json).
+classification: [ab_test]
+status:
+  execution: completed
+  notes: >-
+    Runtime and memory per replay are in replay_inputs.json. The measurements
+    use the archived population and the cell file of that run. Since then
+    cleancensus corrected the dwellings by building type, owners and renters,
+    and the vacancy. PopulationSim is not read by the building table.
+environment: Locked eqasim environment, versions in replay_inputs.json
+source: >-
+  docs/runs/artifacts/home-building-table-2026-12-22 (recommendation.md,
+  comparison.csv, rounding.csv, municipal_check.csv, type_changes.csv,
+  limits.csv, check_cells.json, replay_inputs.json)
+validation:
+- metric: >-
+    Check of the new cell files against the current files and published values
+    (100 m and 1 km, Germany)
+  reference: >-
+    Current prepared files, the official census tables for buildings, dwellings
+    and heating, the 10 km tables and the pilot cells
+  result: >-
+    All checks passed and the production files were untouched. Rows, ids and all
+    columns but the ten building types are unchanged. The types add up to the
+    adjusted total per 100 m cell and per 1 km square, the total equals the one
+    of the heating table, no cell with buildings is left without a type, and the
+    types equal the pilot. Two checks against published values were added after
+    the first result: the types per 10 km square against the official 10 km
+    table (check 10) and the share of cells with complete published types that
+    keep their most frequent type (check 11). Sums alone would not notice
+    swapped types or one mix applied everywhere. The limits of these two checks
+    were fixed when the result was known. The official 1 km table does not list
+    squares without buildings, the 0 is in the 1 km file only.
+  artifact: docs/runs/artifacts/home-building-table-2026-12-22/check_cells.json
+  notes: >-
+    Check 11 covers only cells with complete published types. In the other cells
+    outside the pilot area only the sums per cell and per 1 km square are
+    checked, so a small or regional error would not be noticed. In cells with
+    complete types the harmonization changes published values.
+- metric: >-
+    First rule (five points fixed before any run), variants today, new,
+    new_keep_height, new_gaps_only: households with a building of their wanted
+    type, distances to the municipal table of the file, height of the added
+    multi-family buildings
+  reference: >-
+    none for the building type of a household or a building (model values).
+    The municipal table is the official census table of buildings by type per
+    municipality.
+  result: >-
+    No variant met all five points. Matching households rose from 88.24 % to
+    92.81 % (new), 92.27 % (new_keep_height) and 91.26 % (new_gaps_only). The
+    distance of the file to the municipal table fell for multi-family buildings
+    from 379.0 to 54.7 (new) and for other types from 2606.0 to 370.6 (new);
+    new_gaps_only failed the distance point, because of how it was counted
+    (see recommendation.md). The added
+    multi-family buildings have a median height of 9.17 m (new), nearer to the
+    one- and two-family buildings (8.57 m) than to the present multi-family ones
+    (12.46 m), so the height point failed in all variants. Details, including
+    two faults of the rule found in review, are in recommendation.md.
+  artifact: docs/runs/artifacts/home-building-table-2026-12-22/recommendation.md
+  notes: >-
+    The matching share is no independent evidence, see the limits below. Distances
+    are sums over 113 municipalities, in buildings.
+- metric: >-
+    Second rule (written before any run with the rounding by 1 km square),
+    variants today_sq, new_sq, new_gaps_only_sq, dwellings_sq: matching
+    households, distances to the municipal table after the placement, height
+    separation of the types, mean over ten seeds of the rounding
+  reference: >-
+    none for the building type of a household or a building (model values).
+    The municipal table is the official census table of buildings by type per
+    municipality.
+  result: >-
+    No variant is recommended, the production file stays. All four variants fail
+    the height point. dwellings_sq comes closest: matching households 93.13 %
+    against 88.22 % for today_sq, distance to the municipal table after the
+    placement 950 buildings for multi-family and 2382 for other types against
+    1941 and 3638, height separation 0.8587 against 0.8604 for today_sq.
+    Rounding by square keeps the buildings of the file, which the rounding of
+    single cells did not, but the added multi-family buildings are smaller than
+    the present ones.
+  artifact: docs/runs/artifacts/home-building-table-2026-12-22/recommendation.md
+  notes: >-
+    Households that match where the census publishes no dwellings of the wanted
+    type, the municipalities outside the official range, the recovered blocks
+    and all other figures are in recommendation.md, rounding.csv and comparison.csv.
+decisions: []
+notes: >-
+  Outcome: no variant is recommended and the production file stays. The reasons
+  are in recommendation.md. Limits. (1) The building type is a model value.
+  There is no observed type per building to compare with, and the municipal
+  table checks sums only, not whether the right building gets the type. (2) The
+  matching house is partly a circular check: the dwellings table that gives the
+  type a household wants is adjusted by the same procedure as the buildings.
+  For dwellings_sq the matches are backed by construction. (3) The building
+  height takes part in the typing of every variant, so the height point is not
+  independent of it. (4) In cells with complete published types the
+  harmonization changes published values. (5) The count of matching houses
+  holds for the archived population. New PopulationSim runs may differ, the
+  building table itself does not read PopulationSim. (6) Check 11 of the new
+  files covers only cells with complete published types, see the validation
+  entry. (7) The replays use one seed of the rounding, only the height and
+  distance yardsticks of the second rule use ten. Rule for the next
+  measurement, fixed before it: recovered multi-family blocks do not count in
+  the height comparison of any variant.

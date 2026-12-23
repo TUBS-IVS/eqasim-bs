@@ -61,6 +61,8 @@ INTERPRETATION_CHECK_7 = (
     "The adjusted building total decides, and cells whose published buildings disappear must lie in a "
     "1 km square with total 0; this reading was fixed after the first result of the check.")
 LIMITS_CHECKS_10_11 = "The limits of checks 10 and 11 were fixed when the result was already known."
+LIMIT_CHECK_11 = LIMITS_CHECKS_10_11 + (
+    " The limit of check 11 is the middle between the share of the actual file and 77.5 %, the share if every cell got the mix of its 1 km square.")
 
 NOT_CHECKED = "not checked"
 THREADS = 8
@@ -341,7 +343,7 @@ def check_100m(report: Report, old: Table, new: Table, old_1km: Table, new_1km: 
     share = float(kept.mean()) if kept.size else 0.0
     report.add("11_main_type_kept", {
         "most cells with complete published types keep their most frequent type": share >= MIN_SHARE_MAIN_TYPE,
-    }, limit_note=LIMITS_CHECKS_10_11, share=share, limit=MIN_SHARE_MAIN_TYPE, cells=int(complete.sum()),
+    }, limit_note=LIMIT_CHECK_11, share=share, limit=MIN_SHARE_MAIN_TYPE, cells=int(complete.sum()),
         cells_kept=int(kept.sum()), cells_with_one_most_frequent_type=int(unique.sum()),
         share_among_these=float(kept[unique].mean()) if unique.any() else 0.0,
         share_eight_districts=float(kept[in_kreise[complete]].mean()))
