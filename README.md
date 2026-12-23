@@ -210,7 +210,7 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | Zensus 2022 open 100 m grid | `python scripts/download_zensus_grid.py` | `zensus_grid/population_100m.parquet` |
 | VerBindungen zones + commuter OD | `python scripts/download_verbindungen.py` | `verbindungen/` |
 | german-wide-freight v3 (plans + DE/EU network) | `python scripts/download_german_wide_freight.py` | `braunschweig/freight/german-wide-freight-v3/` |
-| Mikrozensus 2024 commuter tables | `python scripts/download_mikrozensus_pendler.py` | `braunschweig/mikrozensus/mikrozensus2024_*.csv` |
+| Mikrozensus 2024 commuter tables (only needed to rebuild the committed margin tables) | `python scripts/download_mikrozensus_pendler.py` | `braunschweig/mikrozensus/mikrozensus2024_*.csv` |
 | BA commuter flows by NACE section (optional, parked feature) | `python scripts/download_ba_pendler_detailed.py` | `braunschweig/` (per-export name) |
 
 ### Manual downloads (open sources)
@@ -245,13 +245,14 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | **Zensus 2022 2000S-2001** pupils and students without paid work, age 20-29, per Kreis/Land/Germany (student commuting, #140) | ergebnisse.zensus2022.de — JSON per region level (Kreis, Land, Germany) plus structure file, in `braunschweig/popsim/raw_zensus2022_2000S-2001/` | processed below into `braunschweig/popsim/zensus2022_students_20_29_kreis.csv` |
 | **BBSR INKAR** household income (+ optional panel) | [inkar.de](https://www.inkar.de) | `braunschweig/E_Haushaltseinkommen.xls` (+ `braunschweig/E_*.xls`) |
 | **KBA FZ 27 / FZ 12.1 / EV series / 46251** fleet sources | kba.de + regionalstatistik.de | `braunschweig/kba/{fz27_202501.xlsx,fz12_2025.xlsx,raw/}` |
+| **KBA wohnmobile stock by holder age** (Stichtag 2025-04-01, hand-transcribed) | committed with the checkout (record `kba_wohnmobile_holder_age`) | `braunschweig/kba/derived/kba_wohnmobile_holder_age.csv` |
 | **ALKIS Hausumringe NI** (~1.7 GB) | [opengeodata.lgln.niedersachsen.de](https://opengeodata.lgln.niedersachsen.de) | `braunschweig/buildings/gebaeude-ni.zip` |
 | **ATKIS Basis-DLM landuse NI** (~3.2 GB) | opengeodata.lgln.niedersachsen.de | `braunschweig/landuse/FS_LN_03_NI_260101.zip` |
 | **LGLN LoD2** building heights (tiles) | opengeodata.lgln.niedersachsen.de | downloaded and preprocessed by `scripts/preprocess_lod2_heights.py` |
 | **OSM Niedersachsen PBF** (~470 MB) | [download.geofabrik.de](https://download.geofabrik.de/europe/germany/niedersachsen-latest.osm.pbf) | `osm/niedersachsen-latest.osm.pbf` |
 | **GTFS Germany (DELFI)** or ZGB feed | [opendata-oepnv.de](https://www.opendata-oepnv.de) (registration) | `gtfs_cordon/` (e.g. `gtfs_cordon/de_full_2026-06-02.zip`; config key `gtfs_path`) |
 | **LSN Schulverzeichnis ABS+BBS** | [statistik.niedersachsen.de](https://www.statistik.niedersachsen.de) | processed to `braunschweig/schools/nds_schools_zgb.csv` via `scripts/extract_nds_schools.py` |
-| **LSN Hochschulstatistik** (SS 2025) | statistik.niedersachsen.de | processed to `braunschweig/schools/nds_hochschulen.csv` via `scripts/seed_nds_hochschulen.py` |
+| **LSN Hochschulstatistik** (SS 2025; optional, read only with the student flow tables switched off) | statistik.niedersachsen.de | processed to `braunschweig/schools/nds_hochschulen.csv` via `scripts/seed_nds_hochschulen.py` |
 | **LSN-Online K3100101** (university students per site commune) | [statistik.niedersachsen.de](https://www.statistik.niedersachsen.de) | processed to `braunschweig/schools/lsn_university_sites.csv` via `scripts/seed_lsn_university_sites.py` (local-only; #140) |
 | **LSN-Online A100001K** (population by single year of age, nationality and sex, Kreis; 31 December 2022 to 2025) | [nls.niedersachsen.de](https://www1.nls.niedersachsen.de/statistik/), hand-read 2026-11-27 | committed `eqasim-data/data/braunschweig/popsim/lsn_population_20_29_by_kreis.csv` (persons aged 20 to 29 per Kreis; carries the student level to the model year, #140) |
 | **Statistisches Landesamt Sachsen-Anhalt 21311-0003** (students of the three Sachsen-Anhalt institutions, WS 2022/23 and 2025/26; Magdeburg-Stendal and Harz at 2024/25 for 2025/26) | GENESIS-Online, read 2026-11-27 (Magdeburg university 2025/26: press release 186/2026) | pinned as `OUTSIDE_LSN_STUDENTS` in `scripts/seed_lsn_university_sites.py`, not a row of the site CSVs (#140) |
@@ -290,7 +291,7 @@ tables keep all reference comparisons working.
 | **cleancensus grid cells** (PopulationSim control totals) | [cleancensus](https://github.com/TUBS-IVS/cleancensus) pipeline (separate repo) | `braunschweig/popsim/cells/zensus2022_grid_{100m_de_prepared,1km_de_binned}.parquet` |
 | cleancensus Kreis control tables | cleancensus pipeline | `braunschweig/popsim/kreis_controls/` |
 | Employed by age × sex per Kreis (employment-grid age shape, ADR-0137) | `python scripts/extract_zensus2022_employed_by_age.py --regionaltabelle <Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx> --out eqasim-data/data/braunschweig/popsim/zensus2022_employed_by_age_kreis.csv` | `braunschweig/popsim/zensus2022_employed_by_age_kreis.csv` |
-| Buildings-with-households (cell-linked) | popsimprep preprocessing step 5 | `braunschweig/popsim/buildings/buildings_with_households_zgb.parquet` |
+| Buildings-with-households (cell-linked) (optional, read by no stage) | popsimprep preprocessing step 5 | `braunschweig/popsim/buildings/buildings_with_households_zgb.parquet` |
 | Building activity potentials (redistribution release 08, ADR-0190) | TUBS-IVS potentials pipeline delivery, copied unchanged (read directly; SHA-256 in data record `building_potentials_redistribution`) | `braunschweig/buildings/08_redistribution.gpkg` |
 | Building work potentials, release 2025c (ADR-0231; production reads it since #748, config `building_potentials_path`; release 2025b of ADR-0216 is the previous one) | Written locally by `scripts/prepare_building_potentials_2025.py --as-of 2025-12-31 --release-id 2025c --manifest <local manifest> --out-dir eqasim-data/data/braunschweig/buildings/releases/2025c` (SHA-256 in the release's `release.json`; procedure in `docs/codebase/notes/building-potential-corrections.md`; data record `building_potentials_2025c`) | `braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg` |
 | Census pupils and students without paid work, age 20-29, per Kreis/Land/Germany (local-only) | `python scripts/extract_zensus2022_students_by_age.py --source-dir <raw_zensus2022_2000S-2001 folder> --out eqasim-data/data/braunschweig/popsim/zensus2022_students_20_29_kreis.csv` | `braunschweig/popsim/zensus2022_students_20_29_kreis.csv` |
