@@ -1,47 +1,213 @@
-# eqasim-bs — synthetic population & MATSim scenario for Großraum Braunschweig
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/hero-phone.svg">
+    <img src="docs/assets/readme/hero.svg" width="100%" alt="eqasim-bs, a MATSim model for the Braunschweig region. Animated view of the region: columns show how many residents are at home, at work, in education or at another activity during one weekday, and moving dots show the traffic on the main roads.">
+  </picture>
+</p>
 
-> 🚧 **Work in progress.** This project is under **active development** and not
-> yet released. Interfaces, configuration keys, calibrated parameters, and
-> outputs may still change between commits. It is already usable for research
-> runs, but treat results as preliminary and pin a commit hash for
-> reproducibility.
+<p align="center">
+  <a href="#quick-start"><kbd>&nbsp;Quick start&nbsp;</kbd></a>&nbsp;
+  <a href="#data-setup"><kbd>&nbsp;Data setup&nbsp;</kbd></a>&nbsp;
+  <a href="#model-structure"><kbd>&nbsp;Model structure&nbsp;</kbd></a>&nbsp;
+  <a href="docs/generated/RUNS.md"><kbd>&nbsp;Simulation runs&nbsp;</kbd></a>&nbsp;
+  <a href="#contributing"><kbd>&nbsp;Contributing&nbsp;</kbd></a>
+</p>
 
-## Overview
+eqasim-bs is an agent-based transport model of the Braunschweig region in Germany. Based on census, survey and registration
+data, we generate a synthetic population of 1.13 million residents with their homes, workplaces, schools, cars and daily
+plans. Subsequently, one weekday of this population is simulated with [MATSim](https://matsim.org).
 
-**eqasim-bs is a regional fork of the [eqasim](https://github.com/eqasim-org)
-pipeline**, built directly on top of
-[`eqasim-org/eqasim-bavaria`](https://github.com/eqasim-org/eqasim-bavaria)
-(forked @ `b20fbe6`, 2025-10-06 — ADR-0000). It re-uses the
-[synpp](https://github.com/eqasim-org/synpp) DAG, stage structure, and MATSim
-scenario builder; the Bavaria-specific data loaders are replaced by
-Niedersachsen / Braunschweig equivalents, and a large body of data-driven
-realism was added on top. If you know eqasim, you already know how this
-pipeline is wired — see [`docs/generated/LINEAGE.md`](docs/generated/LINEAGE.md)
-for exactly which stages are inherited, configured, extended, overridden, or
-new, and [`docs/UPSTREAM_DELTA.md`](docs/UPSTREAM_DELTA.md) for the pinned fork
-delta.
+> [!IMPORTANT]
+> eqasim-bs is research software under active development and has not been released yet. The whole region can already be
+> simulated. However, interfaces, configuration keys and parameters can still change, so that results are preliminary and
+> should be stated together with the commit hash. The results shown on this page originate from a single simulation run. They
+> are **not validated**, and a calibrated modal split does not exist yet (see [Validation status](#validation-status)).
 
-The pipeline produces:
+## Simulated weekday
 
-1. A **synthetic population** (households, persons, daily activity chains,
-   trips) of the Zweckverband Großraum Braunschweig at 1–100 % sampling.
-2. A **MATSim scenario** (network, transit schedule, vehicles, plans) run by
-   the project's own [`eqasim-java-bs`](#repository-ecosystem) fork.
-3. **Analysis & validation output** (MiD validation report, population control
-   fit, [SimWrapper](https://simwrapper.github.io/) dashboards).
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px) and (prefers-reduced-motion: no-preference)" type="image/avif" srcset="docs/assets/readme/city-day-phone.avif">
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/city-day-phone.webp">
+    <source media="(prefers-reduced-motion: no-preference)" type="image/avif" srcset="docs/assets/readme/city-day.avif">
+    <img src="docs/assets/readme/city-day.webp" width="100%" alt="Film of the center of Braunschweig over one simulated weekday. The windows of the buildings light up amber for people at home, blue for people at work, green for education and pink for other activities, while the lights of cars and trucks move along the roads and a clock runs from 03:00 to 03:00.">
+  </picture>
+  <br><b>Figure 1.</b> Simulated weekday in the center of Braunschweig.
+</p>
 
-Start with [`docs/MODEL_OVERVIEW.md`](docs/MODEL_OVERVIEW.md) for the 10-minute
-scientific mental model, and [`docs/generated/STATUS.md`](docs/generated/STATUS.md)
-for what is actually active in the current production configuration.
+Figure 1 shows the center of Braunschweig from 03:00 to 03:00 of the following day. The windows of a building light up
+according to the number of people inside, amber at home, blue at work, green in education and pink at other activities. In
+addition, the lights on the roads represent the simulated cars and trucks on their routes. The outlines and heights of the
+buildings are based on official geodata, whereas their windows and roofs are generic. The
+[documentation of the figures](braunschweig/analysis/readme_showcase/README.md#what-is-data-and-what-is-drawn) describes in
+detail which parts are data.
 
-**Honesty note:** the eqasim `mode_choice` key is `false` in the committed
-configurations; the production configuration instead assigns each agent's modes
-once before iteration 0 (`braunschweig.initial_mode_choice`, ADR-0178, which replaces
-ADR-0155's first-replanning strategy) and the simulation then replans with the discrete mode choice. No
-calibrated modal split exists yet, so simulated mode shares are **not
-behaviourally validated**, and mode-share convergence (the eqasim termination
-criterion) is stability, not validation. Validation evidence lives in the run
-manifests ([`docs/generated/RUNS.md`](docs/generated/RUNS.md)).
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/numbers-phone.svg">
+    <img src="docs/assets/readme/numbers.svg" width="100%" alt="The synthetic population comprises 1,129,483 residents, 558,166 households, 687,549 household cars and 3,505,068 trips on one weekday.">
+  </picture>
+</p>
+
+## Model components
+
+The main components of the model are summarized below. Each card refers to the documentation of the respective method.
+
+<p align="center">
+  <a href="docs/decisions/ADR-0002-three-population-synthesis-workflows-population-method.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-people-phone.svg"><img src="docs/assets/readme/card-people.svg" alt="Population: survey households fitted to census cells of 100 m."></picture></a>
+  <a href="docs/decisions/ADR-0008-alkis-typed-capacity-aware-home-matching.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-homes-phone.svg"><img src="docs/assets/readme/card-homes.svg" alt="Home locations: addresses in mapped residential buildings."></picture></a>
+  <a href="docs/features/gravity.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-work-phone.svg"><img src="docs/assets/readme/card-work.svg" alt="Workplaces: gravity model fitted to commuter flows."></picture></a>
+  <a href="docs/features/education-gravity.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-learning-phone.svg"><img src="docs/assets/readme/card-learning.svg" alt="Education: day care centers, schools and universities."></picture></a>
+  <a href="docs/features/secondary-distances.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-errands-phone.svg"><img src="docs/assets/readme/card-errands.svg" alt="Other activities: shopping and leisure based on surveyed trip distances."></picture></a>
+  <a href="docs/decisions/ADR-0108-plans-start-and-end-at-home-with-an-observed-closure-dwell.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-day-phone.svg"><img src="docs/assets/readme/card-day.svg" alt="Daily plans: activity chains from the travel survey."></picture></a>
+  <a href="docs/decisions/ADR-0019-household-vehicle-fleet-vs-eqasim-default-car.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-cars-phone.svg"><img src="docs/assets/readme/card-cars.svg" alt="Household cars: brand, fuel, age and power from registration data."></picture></a>
+  <a href="docs/decisions/ADR-0028-cordon-external-demand-model-targeted-crossing-agents-with.md"><picture><source media="(max-width: 600px)" srcset="docs/assets/readme/card-border-phone.svg"><img src="docs/assets/readme/card-border.svg" alt="External traffic: commuters, students and trucks from outside."></picture></a>
+</p>
+
+### Activities over the day
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/activities-phone.svg">
+    <img src="docs/assets/readme/activities.svg" width="100%" alt="Stacked areas over the simulated weekday with the residents at work, in education, at other activities, out of the region and traveling. The maximum of 673,163 residents away from home is reached at 11:15.">
+  </picture>
+  <br><b>Figure 2.</b> Residents away from home by activity over the simulated weekday.
+</p>
+
+Figure 2 shows how many residents are at work, in education, at another activity, out of the region or traveling. The maximum is
+reached at 11:15, when 673,163 residents, i.e. 60 % of the population, are away from home.
+
+### Departure times by trip purpose
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/departures-phone.svg">
+    <img src="docs/assets/readme/departures.svg" width="100%" alt="One curve per trip purpose over the simulated weekday. Departures to work peak at 07:20, to education at 07:25, for escorting at 07:40, for shopping at 10:00, for leisure at 16:00 and to home at 16:00.">
+  </picture>
+  <br><b>Figure 3.</b> Departure times differentiated by trip purpose. Each curve is scaled to its own maximum.
+</p>
+
+The departures to work peak at 07:20 and those to education at 07:25, whereas shopping trips peak at 10:00 and leisure trips at
+16:00. Since each curve has its own scale, its height does not indicate the number of trips, which is stated for each purpose.
+Trips with other purposes and trips to destinations outside the region are not shown. They account for 13 % of all trips.
+
+### Commuting between municipalities
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/commuters-phone.svg">
+    <img src="docs/assets/readme/commuters.svg" width="100%" alt="Map of the Braunschweig region with curved lines from the municipality of residence, in amber, to the municipality of work, in blue. The strongest flows connect Braunschweig, Wolfsburg and Salzgitter.">
+  </picture>
+  <br><b>Figure 4.</b> Commuting between the municipalities of the region. Each moving dot represents 500 commuters.
+</p>
+
+On the simulated weekday, 142,213 residents commute to a workplace in a different municipality of the region. The largest flow
+leads from Braunschweig to Wolfsburg with 8,113 commuters. Figure 4 shows the 150 largest flows, which cover 73 % of these
+commuters.
+
+### Battery-electric cars
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/electric-cars-phone.svg">
+    <img src="docs/assets/readme/electric-cars.svg" width="100%" alt="Map of the battery-electric cars at the homes of their owners and bar chart of their share of the household cars per district, from 8.3 % in Wolfsburg to 2.3 % in Salzgitter.">
+  </picture>
+  <br><b>Figure 5.</b> Battery-electric cars at the homes of their owners. The larger the dot, the more of these cars per square kilometer.
+</p>
+
+The household cars are synthesized with their segment, brand, fuel and age based on registration data. Of 687,549 household
+cars, 28,942 are battery-electric. Their share is highest in Wolfsburg with 8.3 % and lowest in Salzgitter with 2.3 %.
+However, the shares in Wolfsburg and Braunschweig are likely overestimated, since the fuel types are fitted to all registered
+cars, including those of companies ([#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869)).
+
+## Model structure
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/pipeline-phone.svg">
+    <img src="docs/assets/readme/pipeline.svg" width="100%" alt="Dependency graph of a production run. Every dot is a stage and every line a dependency; light runs through the stages of the population, the locations, the external traffic, the daily plans, the simulation and the evaluation in the order of their computation.">
+  </picture>
+  <br><b>Figure 6.</b> Stages of a production run in the order of their computation.
+</p>
+
+The model is implemented as a graph of [synpp](https://github.com/eqasim-org/synpp) stages, which leads from the raw data to the
+analysis of the results. Each dot in Figure 6 represents a stage, and each line represents a dependency. As a result, only the
+dependent stages have to be computed again if a single stage changes. A model run generates the following output:
+
+1. A **synthetic population** (households, persons, daily activity chains and trips) of the Zweckverband Großraum Braunschweig
+   with a sampling rate of 1 – 100 %.
+2. A **MATSim scenario** (network, transit schedule, vehicles and plans), which is simulated with the project's own fork
+   [`eqasim-java-bs`](#repository-ecosystem).
+3. **Analysis and validation output** (MiD validation report, fit of the population controls and
+   [SimWrapper](https://simwrapper.github.io/) dashboards).
+
+The scientific approach is described in the [model overview](docs/MODEL_OVERVIEW.md). In addition, the
+[status page](docs/generated/STATUS.md) lists the features that are active in the current production configuration.
+
+## Relation to eqasim
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/origins-phone.svg">
+    <img src="docs/assets/readme/origins.svg" width="100%" alt="One tile per stage of a production run, colored by its origin: stages of eqasim that are used without changes, stages that are replaced or extended for Braunschweig, and new stages.">
+  </picture>
+  <br><b>Figure 7.</b> Origin of the stages of a production run.
+</p>
+
+eqasim-bs is a regional fork of the [eqasim](https://github.com/eqasim-org) pipeline and is based on
+[`eqasim-org/eqasim-bavaria`](https://github.com/eqasim-org/eqasim-bavaria) (forked at `b20fbe6`, 2025-10-06, ADR-0000). The
+[synpp](https://github.com/eqasim-org/synpp) pipeline, the structure of the stages and the MATSim scenario builder were adopted.
+However, the Bavarian data loaders were replaced by equivalents for Lower Saxony and Braunschweig, and further data-driven
+components were added. The [lineage page](docs/generated/LINEAGE.md) states for each stage whether it is inherited, configured,
+extended, overridden or new, and [`docs/UPSTREAM_DELTA.md`](docs/UPSTREAM_DELTA.md) documents the differences from the fork
+point.
+
+## Quick start
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/terminal-phone.svg">
+    <img src="docs/assets/readme/terminal.svg" width="100%" alt="Command of a complete model run and the longest stages with their run times, from the preparation of the survey data to the analysis of the results.">
+  </picture>
+  <br><b>Figure 8.</b> Command of a complete model run and its longest stages.
+</p>
+
+The run times in Figure 8 refer to the [reference run](docs/runs/prod100_cold_20261205.yml), which used its own copy of the
+settings for the full population. The simulation with 58 iterations took 34 h 06 min.
+
+1. **Installation:** The environment and the Java fork are installed first (see [Requirements](#requirements) and
+   [Installation](#installation)).
+2. **Data:** Most of the input data are openly available. However, the production model also requires the travel survey MiD
+   2023, whose access is restricted, and building and parking data, which are available from TUBS-IVS on request. All files are
+   listed in [Data setup](#data-setup), and `python scripts/verify_braunschweig_inputs.py --matsim` reports the missing ones.
+3. **Small example:** The population of a 1 % sample can be generated from public downloads only, i.e. without the travel survey
+   and without files from TUBS-IVS. For this purpose, the paths of the local osmosis and osmconvert installations have to be
+   entered in the configuration file before the start:
+   `python scripts/run_synpp.py configs/fixtures/config_smoke_simple_ipf.yml`
+4. **Complete model:** The command in Figure 8 runs the model for the whole region. The sampling rates and settings are
+   described in [Running the model](#running-the-model).
+
+## Validation status
+
+In the committed configurations, the eqasim key `mode_choice` is set to `false`. Instead, the production configuration assigns
+the modes of each agent once before iteration 0 (`braunschweig.initial_mode_choice`, ADR-0178, which replaces the
+first-replanning strategy of ADR-0155). Subsequently, the simulation replans with the discrete mode choice. However, a calibrated
+modal split does not exist yet. Therefore, the simulated mode shares are **not behaviorally validated**. The convergence of the
+mode shares, which is the termination criterion of eqasim, indicates stability and must not be interpreted as validation. The
+validation results of the individual runs are documented in their run manifests
+([`docs/generated/RUNS.md`](docs/generated/RUNS.md)).
+
+## Data sources of the figures
+
+All figures on this page were drawn with [code from this repository](braunschweig/analysis/readme_showcase/README.md). They are
+based on one simulation run, [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml), and on the
+[stage registry](docs/generated/STAGES.md). Except for the running counters, the numbers shown are listed in
+[`facts.json`](docs/assets/readme/facts.json).
+
+Buildings: LGLN (ALKIS, LoD2), [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0). Roads:
+[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. District borders:
+© [BKG](https://www.bkg.bund.de) (2026) [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), simplified,
+[data sources](https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_vg_nuts.pdf).
 
 ## Model scope
 
@@ -72,6 +238,9 @@ location-choice and MATSim stages:
 | `popsim_open` | PopulationSim | **open** ENTD 2008 households | ENTD diary chains | Zensus-2022 100 m / 1 km grid |
 | `simple_ipf_open` | in-house IPF (4–6 margins) | none — census margins only | ENTD 2008 donor via statistical matching | Gemeinde / Kreis |
 
+<details>
+<summary><b>Data flow as a chart</b></summary>
+
 ```mermaid
 flowchart LR
     I1["Zensus 2022 / cleancensus grid"] --> SYN
@@ -88,6 +257,8 @@ flowchart LR
     SIM --> AN["Analysis & validation<br/>(MiD / controls / SimWrapper)"]
     SYN -.->|population validation<br/>before simulation| AN
 ```
+
+</details>
 
 The authoritative technical pipeline (the actual synpp dependency graph,
 extracted, not hand-drawn) is rendered in
@@ -204,6 +375,9 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 
 ### Automatically downloadable (script)
 
+<details>
+<summary><b>Show the download scripts</b></summary>
+
 | Dataset | Command | Destination |
 |---------|---------|-------------|
 | RegioStaR typology (BMV/BBSR) | `python scripts/download_regiostar.py` | `regiostar/regiostar_referenzdateien_2024.xlsx` |
@@ -213,7 +387,12 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | Mikrozensus 2024 commuter tables (only needed to rebuild the committed margin tables) | `python scripts/download_mikrozensus_pendler.py` | `braunschweig/mikrozensus/mikrozensus2024_*.csv` |
 | BA commuter flows by NACE section (optional, parked feature) | `python scripts/download_ba_pendler_detailed.py` | `braunschweig/` (per-export name) |
 
+</details>
+
 ### Manual downloads (open sources)
+
+<details>
+<summary><b>Show the open datasets with source and target path</b></summary>
 
 | Dataset | Where / which table | Destination (relative to `eqasim-data/data/`) |
 |---------|---------------------|-----------------------------------------------|
@@ -236,7 +415,7 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | **Shift site shift shares** (own shift and night shares of three Salzgitter steel sites from documented shift-system counts, source offline; read by the shift-work floor at documented sites of issue #709) | committed with the checkout (record `shift_site_shift_shares`) | `braunschweig/svb/shift_site_shift_shares.csv` |
 | **SrV 2023 morning departures from the own workplace** (departure time of the night shift day's morning return) | committed with the checkout (record `srv2023_morning_departure_from_workplace`, ADR-0219) | `braunschweig/srv/srv2023_morning_departure_from_workplace.csv` |
 | **BA gemband-dlk** employees by sector | [statistik.arbeitsagentur.de](https://statistik.arbeitsagentur.de) — Gemeindeband | `braunschweig/gemband-dlk-0-202506-xlsx.xlsx` |
-| **BA Pendleratlas** Ein-/Auspendler (Kreis OD) | statistik.arbeitsagentur.de — Pendleratlas (krpend) | `braunschweig/statistik_pendler_2026042493412.csv` + `braunschweig/statistik_pendler_2026042493430.csv` |
+| **BA Pendleratlas** Ein-/Auspendler (Kreis OD) | statistik.arbeitsagentur.de — Pendleratlas (krpend), both exports for all German Kreise | `braunschweig/statistik_pendler_2026042493412.csv` + `braunschweig/statistik_pendler_2026042493430.csv` |
 | **Zensus 2022 5000H-2001** households by size | [ergebnisse.zensus2022.de](https://ergebnisse.zensus2022.de) flat file | `braunschweig/5000H-2001_de_flat.csv` |
 | **Zensus 2022 1000A-2081** households size×type (optional IPF margin) | ergebnisse.zensus2022.de | `braunschweig/1000A-2081_de_flat.zip` |
 | **Zensus 2022 1000A-3082** persons age×sex×size (optional) | ergebnisse.zensus2022.de | `braunschweig/1000A-3082_de_flat.zip` |
@@ -265,7 +444,12 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | **VRB tariff zones** | [vrb-online.de](https://www.vrb-online.de/de/tickets/tarifzonen-preisstufen) | `vrb/tarifzonen.html` → `vrb/stations.json` via `scripts/build_vrb_stations_json.py` |
 | **VRB tariff zone polygons** (official, Regionalverband Großraum Braunschweig ArcGIS REST; licence confirmation pending, keep local) | [webgis.regionalverband-braunschweig.de](https://webgis.regionalverband-braunschweig.de/server/rest/services/Verkehr/Tarifzonen/MapServer/0) — layer `query` with `where=1=1`, `outFields=*`, `outSR=25832`, `f=geojson` (exact `curl` in `docs/registry/data/vrb_tariff_zone_polygons.yml`) | `vrb/vrb_tarifzonen_rgb_25832.geojson` |
 
+</details>
+
 ### Restricted / non-public inputs (never committed, never redistributed)
+
+<details>
+<summary><b>Show the restricted datasets and how to obtain them</b></summary>
 
 | Dataset | Needed for | How to obtain | Destination |
 |---------|-----------|---------------|-------------|
@@ -275,11 +459,20 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | **RVB VISUM Verkehrszellen** | only the permanently-OFF TAZ feature (ADR-0067) | RVB delivery | `braunschweig/taz/rvb_verkehrszellen_epsg25832.parquet` |
 | **urbistat Gemeinde age scrape** | legacy IPF Gemeinde share key only | `scripts/scrape_urbistat_bs.py` (non-redistributable) | `braunschweig/urbistat_age_gemeinden.csv` |
 
-Without the restricted MiD B1 package the `popsim_open` and `simple_ipf_open`
-workflows still run end-to-end on open data; the committed MiD/SrV aggregate
-tables keep all reference comparisons working.
+</details>
+
+Without the restricted MiD B1 package, start with
+`configs/fixtures/config_smoke_simple_ipf.yml` or
+`configs/fixtures/config_smoke_popsim_open_mini.yml`: they read neither MiD B1 nor a
+file on request. The larger open-data configs need more: the building potentials or the
+parking zones (on request) and, with `fleet_model_enabled` or `cordon_enabled` on, MiD B1
+or tables built from it. The committed MiD/SrV aggregate tables keep all reference
+comparisons working.
 
 ### Derived / preprocessed inputs (generated locally)
+
+<details>
+<summary><b>Show the derived inputs and the scripts that build them</b></summary>
 
 | Input | Generate with | Destination |
 |-------|---------------|-------------|
@@ -335,6 +528,8 @@ tables keep all reference comparisons working.
 | SrV destination shares of secondary activities (committed, issue #748) | `python scripts/extract_srv_secondary_destinations.py --raw-dir <srv2023_raw dir> --out eqasim-data/data/braunschweig/srv/srv2023_secondary_destination_shares.csv --source-commit <sha>` (raw SciUse microdata local-only; reads `srv2023_school_weight_factors.csv`); both tables come out of one run, the district table beside `--out`. Not read by the pipeline: the calibration target of `scripts/calibrate_secondary_scorer.py` | `braunschweig/srv/srv2023_secondary_destination_shares.csv`, `braunschweig/srv/srv2023_secondary_district_shares_braunschweig.csv` |
 | VRB fare tables (committed, ADR-0133) | Committed with the repository, nothing to download: the 2026 prices come from the VRB Tarifflyer 2026 and the price-stage matrix from the VRB matrix PDF of 2022 (both parsed on the parked branch `codex/regional-pt-fares`; source hashes inside the files and in their data records); the rail single fares are re-derivable with `python scripts/normalize_external_rail_single_fares.py` from the two price-list PDFs under `eqasim-data/external-tariffs/` (optional `pdfplumber`). Read by `braunschweig.matsim.simulation.prepare` because `vrb_zone_fares_enabled` is on | `docs/data/vrb-dated-price-inputs.json`, `docs/data/vrb-price-stage-matrix-2022.csv`, `docs/data/external-regional-rail-single-fares-2026.json` (repository paths, not under `eqasim-data/data`) |
 
+</details>
+
 Three diagnostics check the synthesised fleet against those committed references
 (they read data only and write nothing):
 
@@ -343,6 +538,9 @@ python scripts/measure_combustion_split.py          # realised petrol/diesel vs 
 python scripts/measure_gemeinde_join_coverage.py    # Gemeinde-name join coverage of the EV tilt
 python scripts/measure_gemeinde_bev_composition.py  # per-Gemeinde BEV:PHEV composition vs FZ 27.17
 ```
+
+<details>
+<summary><b>Parking cost zones</b>: files, settings and licences</summary>
 
 **Parking cost zones (ADR-0139, ADR-0140 and ADR-0142).** Car parking is priced per stay from the parking zones and
 their tariffs (version 2 adds the resident parking districts and distance-weighted off-street garage options, priced as an
@@ -449,6 +647,8 @@ length and whose paid share is a comparison quantity only; the paid-only garage 
 `parking_garages_2026`, `srv2023_commute_parking_by_workplace_class` and `srv2023_city_center_parking`; acquisition
 notes: the data records named above and the Data Registry.
 
+</details>
+
 A short signpost to these owners (preprocessing scripts, VRB zone build) is
 [`eqasim-data/DOWNLOAD_CHECKLIST_BS.md`](eqasim-data/DOWNLOAD_CHECKLIST_BS.md).
 
@@ -493,6 +693,9 @@ python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test_25pct.yml
 python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test.yml
 ```
 
+<details>
+<summary><b>Plan-structure keys</b>: how a survey day becomes a plan</summary>
+
 **Plan-structure config keys (`popsim_mid` only).** These seven keys govern how a
 MiD donor's reporting day becomes a MATSim plan — and five of them
 (`diary_plan_match`, `exclude_holiday_plan_sources`, `exclude_rbw_legs`,
@@ -531,6 +734,11 @@ have, so the ENTD donor source **rejects** any non-default value: the two
 (`closure_dwell_min_obs` needs no such rejection — it only sizes the empirical
 model's cells, which that rejection already prevents from ever being built.)
 
+</details>
+
+<details>
+<summary><b>Participation keys</b>: which persons the trip-participation controls constrain</summary>
+
 **Participation-universe control keys (`popsim_mid` only).** Five more keys
 decide WHICH persons the trip-participation controls constrain (issue #368,
 ADR-0109, feature record `participation_universe_controls`). Two of them replace
@@ -551,6 +759,11 @@ rejection is needed here.
 Enabling a replacement together with the control it replaces — or a replacement
 while `employment_status_kreis_control` is off — fails at **config time** with a
 `ValueError` naming both keys, rather than double-constraining the same persons.
+
+</details>
+
+<details>
+<summary><b>Purpose-mapping keys</b>: which purpose a survey trip gets</summary>
 
 **MiD purpose-mapping keys (`popsim_mid` only).** Five more keys decide which eqasim
 purpose a MiD leg gets and which W_ZWD detail codes the secondary subtype models
@@ -591,6 +804,11 @@ them, and `popsim_open` keeps the ENTD distance CDFs instead of estimating on Mi
 for where the MiD purpose vocabulary is produced and which consumers must read the
 same flags.
 
+</details>
+
+<details>
+<summary><b>Departure-time keys</b>: when a person's day starts</summary>
+
 **Departure-time model keys (`popsim_mid` only).** Four more flat keys decide WHEN a
 synthetic person's day starts (issues #123 / #384, ADR-0114, feature record
 `departure_time_model`). They replace the inherited eqasim jitter — one uniform offset
@@ -619,11 +837,15 @@ the hold-out, measured by the analysis stage
 for the mechanism, the two call sites and why the older `dep_hour_share_*` rows of
 `plan_structure_vs_srv` are biased by construction.
 
-**Local open-data smokes** (no restricted MiD data needed):
+</details>
+
+**Local smokes** with a population from open data. The first two only build the population; the third also simulates the
+day and needs the building potentials (on request):
 
 ```powershell
-python scripts/run_synpp.py configs/fixtures/config_local_braunschweig.yml     # 1 % IPF
-python scripts/run_synpp.py configs/fixtures/config_smoke_popsim_open_mini.yml # popsim_open mini
+python scripts/run_synpp.py configs/fixtures/config_smoke_simple_ipf.yml       # 1 % IPF, population only
+python scripts/run_synpp.py configs/fixtures/config_smoke_popsim_open_mini.yml # popsim_open mini, population only
+python scripts/run_synpp.py configs/fixtures/config_local_braunschweig.yml     # 1 % IPF with MATSim
 ```
 
 Always launch the pipeline through `scripts/run_synpp.py`. Besides logging, provenance and
@@ -639,6 +861,9 @@ run_pipeline.sh`, `scripts/sync_data_to_server.ps1`); the preflight verifier
 gates `run_pipeline.sh` (skip with `EQASIM_SKIP_VERIFY=1`).
 
 ### Reusing an existing cache
+
+<details>
+<summary><b>Migrate an existing cache once after updating</b></summary>
 
 Since #468 (ADR-0149) the launcher computes stage hashes and `validate()` tokens from the
 syntax tree of the code instead of its raw text, so a cache built by an earlier version
@@ -680,7 +905,12 @@ python scripts/explain_stale_stages.py configs/base_bs.yml configs/overlays/test
 - Design and limits: `docs/decisions/ADR-0149-vendored-synpp-fork-and-content-addressed-stage-validity.md`,
   contributor note `docs/codebase/notes/synpp-fork.md`.
 
+</details>
+
 ### Which stages will recompute, and early cutoff
+
+<details>
+<summary><b>How the launcher decides what to compute again</b></summary>
 
 The launcher checks the cache before it starts synpp and logs the result with the `[explain]`
 prefix; `python scripts/explain_stale_stages.py <config> [<overlay>] --working-directory <dir>`
@@ -708,7 +938,12 @@ ancestor is stale. `synpp_explain_before_run: false` skips the check; `dryrun: t
 `scripts/explain_stale_stages.py --expect ""` is stricter than the launcher key: nothing may be stale
 besides the run targets (exit code 2 otherwise). Details: `docs/codebase/notes/synpp-fork.md`.
 
+</details>
+
 ### Commute-day-state model
+
+<details>
+<summary><b>Settings of the reporting-day states</b></summary>
 
 `python scripts/run_synpp.py` remains the single entry point; the model itself is governed
 by four keys in `configs/base_bs.yml` plus one analysis-stage default
@@ -723,6 +958,10 @@ trip that day:
 | `commute_day_state_enabled` | `true` | Master switch. `false` leaves every worker `at_workplace` and every `.final` stage a byte-identical pass-through of the pre-assignment day. |
 | `commute_day_far_threshold_km` | `200.0` (km, routed) | Assigned commute distance above which a not-kept worker may become `absent`. **ASSUMPTION**: the MiD `P_ARB_ENTF` top-code — the survey resolves nothing above it, so this is where the reference stops, not where behaviour is known to change. |
 | `commute_day_absent_share_far` | `1.0` (share, `0`–`1`) | Share of not-kept far workers that become `absent` rather than `home`. **ASSUMPTION**: no observed rate exists; the pre-registered sensitivity check (ADR-0104) also runs this at `0.6`. |
+| `commute_day_far_no_travel_enabled` | `false` | Nobody whose workplace lies beyond `commute_day_far_threshold_km` travels there on the reporting day. Needs `day_absence_joint_far_enabled` and `commute_day_shift_home_targets_enabled`; `commute_day_absent_share_far` is then unused. |
+| `commute_day_far_no_travel_absent_share` | `0.397` (share, `0`–`1`) | Share of these persons who are absent; the others have a home-office day. MiD 2023, 100 km and more: at the workplace plus elsewhere. **ASSUMPTION** beyond 200 km. |
+| `commute_day_far_no_travel_max_without_donor_share` | `0.02` (share, `0`–`1`) | Above this share of home persons without a matching home-office day the stage raises; below it they become absent and are counted. **ASSUMPTION**. |
+| `commute_day_far_no_travel_max_unknown_distance_share` | `0.01` (share, `0`–`1`) | Above this share of workers without a measurable commute distance, whom the rule cannot cover, the stage raises. **ASSUMPTION**. |
 | `commute_day_max_not_replaceable_share` | `0.5` (share, `0`–`1`) | Guard: above this share of the `home` cohort without any donor at any coarsening level, the model raises rather than silently reporting a home share governed by donor-pool gaps. |
 | `cds_max_states_outside_employed_share` | `0.05` (share, `0`–`1`; code default of the analysis stage, not set in `configs/base_bs.yml`) | Diagnostic guard on `braunschweig.analysis.synthesis.work_participation_by_kreis`'s Check 1: raises above this share of drawn states falling outside the employed universe (an id-join defect, not a measurement). |
 | `day_absence_enabled` | `true` | General day absence (issue #370, ADR-0110), independent of the commute-day-state model above: every person draws a reporting-day absence state from the committed SrV 2023 tables (household stage, then an individual residual per age band). `false` leaves every person `present` and every `.final` stage byte-identical to the pre-#370 reporting day. |
@@ -739,6 +978,8 @@ person without an assigned workplace), as `day_absence_state` (`present` / `abse
 for the two-view trips architecture this model relies on and
 [`docs/codebase/notes/day-absence-state.md`](docs/codebase/notes/day-absence-state.md) for the
 general day-absence draw and how it composes with the commute-day state.
+
+</details>
 
 ## Outputs
 

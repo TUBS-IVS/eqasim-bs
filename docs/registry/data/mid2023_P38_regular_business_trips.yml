@@ -1,0 +1,42 @@
+dataset: mid2023_P38_regular_business_trips
+title: MiD 2023 P38.2 and P38.4, distance and mode of regular business trips per Kreis
+provider: infas (7555), Mobilität in Deutschland 2023 regional result tables
+vintage: 2023 survey, September 2025 Version 2 publication
+geography: Grossraum Braunschweig, eight ZGB Kreise including Wolfsburg plus the regional Gesamt row
+crs: null
+roles:
+- reference_table
+acquisition:
+  method: committed
+  source: |
+    Regenerate with scripts/extract_mid_zgb_trip_tables.py from the restricted infas 7555 result PDF (Tabelle A P38.2,
+    PDF page 205, and P38.4, pages 209 and 211). The script does not write the committed files. Its output is
+    eqasim-data/data/braunschweig/mikrozensus/mid2023zgb_P38_2_regular_business_trip_distance.csv and
+    mid2023zgb_P38_4_regular_business_trip_mode.csv in the same folder, both ignored by Git: compare them with the
+    committed files, or copy them over the committed names. Header text and values are the same; on 2026-12-23 a new
+    extraction gave the committed values without a difference.
+  script: scripts/extract_mid_zgb_trip_tables.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/mid/mid2023_P38_*_regular_business_trip_*_by_kreis.csv
+  committed: true
+  local_only: false
+verification:
+  notes: Header text, official titles and file names are pinned in tests/test_mid_business_trip_tables.py.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: aggregate values transcribed from a restricted infas result-table delivery
+  restricted: false
+  redistribution: allowed
+  notes: The committed CSVs contain published regional aggregates only.
+limitations: |
+  NOT A COMMUTING REFERENCE. "Regelmaessige berufliche Wege" are trips made as part of the job, for example by postal
+  workers, taxi drivers and craftspeople (question P_RBW). P38.2 is the total distance of these trips on the reporting day,
+  P38.4 the mode used most for them. The distance to the workplace is mid2023_P13. Until 2026-12-23 both files were named
+  and described as commuting tables; ADR-0104 ("Resolution 2026-12-23") records the correction and what had relied on it.
+  Small samples: 692 unweighted persons in the region, 55 (Wolfsburg) to 115 (Landkreis Goslar) per Kreis. Values are
+  whole percents. P38.2 has 13 % implausible or missing answers in the region, and its means are driven by single long
+  distances (Salzgitter 237.6 km).
+notes: No stage, validation or calibration reads the two files. They are kept for business traffic (issue 371).

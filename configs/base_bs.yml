@@ -294,6 +294,23 @@ config:
   # as away for the whole reporting day; no observed rate exists. Sensitivity to
   # be run at 0.6 (ADR-0104).
   commute_day_absent_share_far: 1.0
+  # Far no-travel rule (issue #357): nobody whose assigned workplace lies beyond
+  # commute_day_far_threshold_km travels there on the reporting day. The share below is absent, the
+  # others get a home-office day without a work leg; persons with escort duty and the last adult of a
+  # child under 14 are never absent. Needs commute_day_state_enabled, commute_day_shift_home_targets_enabled
+  # and day_absence_joint_far_enabled. While it is on, commute_day_absent_share_far is unused.
+  # false = the donor's day decides, as above (byte-identical).
+  commute_day_far_no_travel_enabled: false
+  # Share (0..1) of those persons who are absent. Source: mid2023_workday_location_by_commute_distance.csv,
+  # row 100_200, at the workplace (0.316) plus elsewhere (0.081). ASSUMPTION: the row also holds beyond
+  # 200 km (MiD top-codes there), and who works there that day stays there overnight.
+  commute_day_far_no_travel_absent_share: 0.397
+  # Guard (share of those at home, 0..1): without a matching home-office day a person becomes absent and is
+  # counted; above this share the state stage raises. ASSUMPTION.
+  commute_day_far_no_travel_max_without_donor_share: 0.02
+  # Guard (share of the workers, 0..1): the rule does not cover workers without a measurable distance; above this
+  # share the state stage raises. ASSUMPTION.
+  commute_day_far_no_travel_max_unknown_distance_share: 0.01
   # Guard (share of the 'home' cohort, 0..1): a 'home' person for whom the donor
   # pool holds no day at any coarsening level is downgraded to at_workplace and
   # counted; above this share the state stage RAISES, because the drawn home
@@ -946,6 +963,12 @@ config:
   braunschweig.employees_max_unexplained_residual_share: 0.01
   braunschweig.pendler_ein_path: braunschweig/statistik_pendler_2026042493412.csv
   braunschweig.pendler_aus_path: braunschweig/statistik_pendler_2026042493430.csv
+  # Share out the commuters the register pools as "Uebrige" (flows below 10 persons) among the unnamed districts (ADR-0287).
+  # false = only the named flows; the pooled commuters are lost and count as working in their own district.
+  braunschweig.pendler_share_out_pooled_flows: true
+  # Smallest number of out-commuters of the whole region (persons, >= 1) for an external district to become a workplace.
+  # 1 = every district. A higher bound moves the commuters to other destinations instead of removing them (ADR-0287).
+  braunschweig.external_work_min_flow: 1
   braunschweig.zensus_households_path: braunschweig/5000H-2001_de_flat.csv
   braunschweig.inkar_household_income_path: braunschweig/E_Haushaltseinkommen.xls
   braunschweig.inkar_year: latest
@@ -1557,6 +1580,10 @@ config:
   # ASSUMPTION: the table T names only Kreise with a commune in reach, so almost no in-commuter should
   # fall back to the cell distance of T; above this share a WARNING is logged.
   braunschweig.student_incommuters.commute_length_fallback_warn_share: 0.05
+  # ADR-0289: home of a student from outside by population x distance to the site; false = by population alone.
+  braunschweig.student_incommuters.home_by_site_distance_enabled: true
+  # ADR-0289: students driving from a home in the ring depart by the direct network time; false = flat gate speed.
+  braunschweig.student_incommuters.direct_home_education_time_enabled: true
   # ADR-0212: day-absence cells (students by home area, other adults by age band). false = the age-band
   # rates of ADR-0110 for everyone; the flows refuse this setting while the day absence is on.
   day_absence_student_cells_enabled: true

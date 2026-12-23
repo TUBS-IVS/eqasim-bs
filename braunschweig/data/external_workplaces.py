@@ -4,16 +4,16 @@ Rationale
 ---------
 ``braunschweig.political_prefix`` restricts the whole upstream pipeline
 (population, distance matrix, gravity model, ALKIS/OSM work locations)
-to the 8 ZGB Kreise. But the BA Pendleratlas 2025 shows that roughly
-28 % of all employed ZGB residents have their workplace outside the
-ZGB (61 160 SvB outbound of ~220 000 total).  Without an external work
+to the 8 ZGB Kreise. But the BA Pendleratlas 2025 shows many employed
+ZGB residents with a workplace outside the ZGB (figures:
+``docs/runs/pendler-pooled-flows-2026-12-23.yml``).  Without an external work
 pool the synthetic population keeps every commuter inside ZGB-8, which
 is the main driver of the observed 8.7 km vs 20.7 km shortfall on
 MiD P13.
 
 This stage produces **one synthetic workplace entry per Gemeinde** of
-each external Kreis that has an outbound flow from ZGB above a
-configurable threshold (default 50 SvB).  The Kreis-level outbound SvB
+each external Kreis that has an outbound flow from ZGB of at least
+``braunschweig.external_work_min_flow`` SvB (default 1: every Kreis, ADR-0287).  The Kreis-level outbound SvB
 is split across the Kreis' Gemeinden in proportion to population (EWZ)
 using the largest-remainder method (exact integer apportionment), so
 each Gemeinde receives an integer employee count and the sum equals the
@@ -45,10 +45,14 @@ Output schema (GeoDataFrame, UTM32N):
     employees       int     Population-apportioned Kreis outbound share
     ewz             float   Gemeinde population (EWZ)
     geometry        Point   Gemeinde representative point (UTM32N)
+
+``external_workplaces_report.json`` in the stage directory counts the Kreise and
+persons seen, dropped below the threshold and left without a Gemeinde point.
 """
 
 from __future__ import annotations
 
+import json
 import os
 
 import geopandas as gpd
@@ -64,9 +68,13 @@ _HELPER_MODULES = (_external_points,)
 _DEFERRED_HELPER_MODULE_NAMES = ()
 
 # Default lower bound: Kreise that attract fewer than this many SvB
-# commuters from the whole ZGB are dropped.  Keeps the synthetic
-# workplace list short enough to inspect manually.
-DEFAULT_MIN_FLOW = 50
+# commuters from the whole ZGB are dropped. 1 keeps every Kreis. A higher
+# bound does not remove the commuters: the gravity stage has no destination
+# for them and spreads them over the remaining ones, mostly near home
+# (ADR-0287). The former default was 50.
+DEFAULT_MIN_FLOW = 1
+
+REPORT_FILE_NAME = "external_workplaces_report.json"
 
 
 def build_external_workplaces(
@@ -221,7 +229,22 @@ def execute(context) -> gpd.GeoDataFrame:
     )
     # Apply threshold before passing to build_external_workplaces so the
     # Kreis list is consistent for the zero-Gemeinde check below.
-    outbound = outbound[outbound["employees"] >= min_flow].copy()
+    below = outbound["employees"] < min_flow
+    n_dropped = int(outbound.loc[below, "employees"].sum())
+    print(
+        f"[braunschweig.data.external_workplaces] {'WARNING ' if n_dropped else ''}"
+        f"{int(below.sum())} of {len(outbound)} external Kreise with {n_dropped:,} of "
+        f"{int(outbound['employees'].sum()):,} outbound SvB lie below the threshold and are dropped "
+        f"(their commuters get other destinations in the gravity stage)"
+    )
+    report = {
+        "min_flow_persons": min_flow,
+        "kreise_seen": int(len(outbound)),
+        "persons_seen": int(outbound["employees"].sum()),
+        "kreise_below_min_flow": int(below.sum()),
+        "persons_below_min_flow": n_dropped,
+    }
+    outbound = outbound[~below].copy()
 
     if outbound.empty:
         raise RuntimeError(
@@ -245,6 +268,16 @@ def execute(context) -> gpd.GeoDataFrame:
                 f"Kreis {ars5} has outbound {svb:,} SvB (>= threshold {min_flow}) "
                 f"but produced ZERO Gemeinde points — check vg250_gem coverage."
             )
+
+    without_point = outbound[~outbound["ars5"].isin(kreise_with_output)]
+    report.update({
+        "kreise_without_gemeinde_point": sorted(without_point["ars5"].astype(str)),
+        "persons_without_gemeinde_point": int(without_point["employees"].sum()),
+        "gemeinde_points": int(len(df)),
+        "persons_passed_on": int(df["employees"].sum()),
+    })
+    with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, sort_keys=True)
 
     n_kreise = outbound["ars5"].nunique()
     n_points = len(df)

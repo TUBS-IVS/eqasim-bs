@@ -110,7 +110,10 @@ class TestPendlerReader:
     """``braunschweig.data.census.pendler``: CSV parsing + ID filter."""
 
     def test_read_one_keeps_only_digit_kreis_pairs_and_parses_german_numbers(self, tmp_path):
-        """``_read_one`` must drop the BA aggregate rows and parse "68.380" as 68380.
+        """``_read_one`` returns the NAMED flows only and parses "68.380" as 68380.
+
+        The persons of a pooled row ("Uebrige Kreise") are no aggregate; they are
+        shared out separately (tests/test_pendler_pooled_flows.py).
 
         Regression (2026-06-06): the reader once filtered on ``str.len().eq(5)``,
         which let the Bundesland/Regierungsbezirk aggregates ("031xx",
