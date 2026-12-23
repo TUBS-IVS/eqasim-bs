@@ -1,0 +1,305 @@
+"""synpp stage: annual NOx concentration per source group from a GRAL weather catalogue (#760, ADR-0288).
+
+Inputs: ``braunschweig.immission.meteorology`` (catalogue and hour matching), ``.buildings`` (flow-grid raster)
+and ``.sources`` (hourly line sources). GRAL computes one steady concentration field ``C[s, g]`` per weather
+situation ``s`` and source group ``g``; the stage accumulates
+
+``A[g] = sum_s w[s, g] * C[s, g]`` with ``w[s, g] = sum_h hour_counts[s, h] * group_hour_factors[g, h] / valid_hours``
+
+so that ``sum_g A[g]`` is the annual mean of the modelled traffic NOx increment.
+
+Outputs in the stage directory: ``accumulated_concentration.npz`` (``concentration`` float32
+``[group, row, column]`` ug/m3, row 0 south, and ``groups``) and ``dispersion_report.json``. The result also
+holds the receptor table (``relative_error`` is a share, 0.05 = 5 %, and NaN when GRAL gave none) and the
+residual of every flow field. All values are MODEL output; nothing is compared with a measurement here.
+
+GRAL is not part of the repository: ``immission_gral_path`` names the folder with ``GRAL.dll`` V26.01, whose
+sha256 is checked before anything runs. ``immission_flow_field_store`` is a folder outside the synpp cache for
+flow fields and checkpoints (see :mod:`braunschweig.immission.gral_run`).
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+
+import numpy as np
+import pandas as pd
+
+from braunschweig import synpp_tokens
+from braunschweig.immission import domain as _domain
+from braunschweig.immission import gral_project as _project
+from braunschweig.immission import gral_run as _run
+
+logger = logging.getLogger(__name__)
+
+_LOG_TAG = "[immission.dispersion]"
+
+METEOROLOGY_STAGE = "braunschweig.immission.meteorology"
+BUILDINGS_STAGE = "braunschweig.immission.buildings"
+SOURCES_STAGE = "braunschweig.immission.sources"
+
+ACCUMULATED_FILE_NAME = "accumulated_concentration.npz"
+REPORT_FILE_NAME = "dispersion_report.json"
+
+#: sha256 of ``GRAL V2601/GRAL.dll`` of the release zip ``GRAL.V2601.zip`` (GralDispersionModel/GRAL, V26.01).
+GRAL_V2601_SHA256 = "2333508cc24c48ee84521c1842c2871de9605e106b8f4605694e80bedca20ffd"
+
+KEY_GRAL_PATH = "immission_gral_path"
+KEY_GRAL_SHA256 = "immission_gral_sha256"
+KEY_DOTNET = "immission_dotnet_binary"
+KEY_STORE = "immission_flow_field_store"
+KEY_CHUNK = "immission_situations_per_chunk"
+KEY_TIMEOUT = "immission_situation_timeout_seconds"
+KEY_KEEP_FIELDS = "immission_keep_situation_fields"
+KEY_PARTICLE_RAISE = "immission_maximum_particle_raise_share"
+KEY_RECEPTORS = "immission_receptor_points"
+KEY_RECEPTOR_HEIGHT = "immission_receptor_height_meters"
+
+#: Config key of every field of ``gral_project.Settings``; the defaults are the dataclass defaults.
+SETTINGS_KEYS = {
+    "particles_per_second": "immission_particles_per_second",
+    "dispersion_time_seconds": "immission_dispersion_time_seconds",
+    "threads": "immission_threads",
+    "reproducible": "immission_reproducible",
+    "slice_height_meters": "immission_slice_height_meters",
+    "slice_thickness_meters": "immission_slice_thickness_meters",
+    "flow_vertical_cell_meters": "immission_flow_vertical_cell_meters",
+    "flow_vertical_stretching": "immission_flow_vertical_stretching",
+    "vertical_layers": "immission_vertical_layers",
+    "flow_minimum_iterations": "immission_flow_minimum_iterations",
+    "flow_maximum_iterations": "immission_flow_maximum_iterations",
+    "latitude_degrees": "immission_latitude_degrees",
+    "sub_domain_factor": "immission_sub_domain_factor",
+    "source_height_meters": "immission_source_height_meters",
+}
+
+#: The traffic station DENI075 (Altewiekring), EPSG:25832 (LUEN annual report 2024, table 2.1).
+DEFAULT_RECEPTORS = [["DENI075", 605127.0, 5791823.0]]
+
+DEFAULTS = {
+    KEY_GRAL_PATH: None,
+    KEY_GRAL_SHA256: GRAL_V2601_SHA256,
+    KEY_DOTNET: "dotnet",
+    KEY_STORE: None,
+    KEY_CHUNK: 10,
+    KEY_TIMEOUT: 3600,
+    KEY_KEEP_FIELDS: False,
+    #: The GRAL manual (5.3) advises a new run with more particles above this automatic raise.
+    KEY_PARTICLE_RAISE: 0.2,
+    KEY_RECEPTORS: DEFAULT_RECEPTORS,
+    KEY_RECEPTOR_HEIGHT: 3.0,
+    **{key: getattr(_project.Settings, field) for field, key in SETTINGS_KEYS.items()},
+}
+
+_HELPER_MODULES = (_domain, _project, _run)
+_DEFERRED_HELPER_MODULE_NAMES = ("braunschweig.immission.line_sources",)
+
+
+def validate(context):
+    """synpp validation token over the helper sources."""
+    return synpp_tokens.source_token(
+        _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES, stage_label=__name__ + ".validate()")
+
+
+def configure(context):
+    context.stage(METEOROLOGY_STAGE)
+    context.stage(BUILDINGS_STAGE)
+    context.stage(SOURCES_STAGE)
+    _domain.configure(context)
+    for key, default in DEFAULTS.items():
+        context.config(key, default)
+
+
+def _positive(context, key, whole=False):
+    value = context.config(key)
+    if (isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0
+            or (whole and value != int(value))):
+        raise ValueError(f"{key}={value!r} must be a positive {'whole ' if whole else ''}number")
+    return int(value) if whole else float(value)
+
+
+def _binary(context):
+    """The checked command of the configured GRAL: ``(command, sha256)``."""
+    directory = context.config(KEY_GRAL_PATH)
+    if not directory:
+        raise ValueError(f"{KEY_GRAL_PATH} is not set: name the folder that holds GRAL.dll of GRAL V26.01 "
+                         f"(https://github.com/GralDispersionModel/GRAL/releases)")
+    binary = os.path.join(str(directory), "GRAL.dll")
+    if not os.path.isfile(binary):
+        raise ValueError(f"{KEY_GRAL_PATH}: there is no {binary}")
+    digest = synpp_tokens.file_sha256(binary)
+    expected = str(context.config(KEY_GRAL_SHA256)).lower()
+    if digest != expected:
+        raise ValueError(f"{binary} has sha256 {digest}, expected {expected} ({KEY_GRAL_SHA256}): "
+                         f"another GRAL version or a changed file")
+    return [str(context.config(KEY_DOTNET)), os.path.abspath(binary)], digest
+
+
+def _receptor_table(context, domain, heights) -> pd.DataFrame:
+    """The configured receptors with their status: ``ok``, ``outside_domain`` or ``inside_building``."""
+    rows = []
+    for entry in context.config(KEY_RECEPTORS):
+        if (not isinstance(entry, (list, tuple)) or len(entry) != 3
+                or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not np.isfinite(v)
+                       for v in entry[1:])):
+            raise ValueError(f"{KEY_RECEPTORS}: {entry!r} must be [id, x, y] in EPSG:25832 metres")
+        identifier, x, y = str(entry[0]), float(entry[1]), float(entry[2])
+        status = "ok"
+        row, column, inside = domain.cell_indices(x, y, domain.flow_cell)
+        if not (inside and x > domain.west and y > domain.south):
+            status = "outside_domain"
+        elif heights is not None and heights[int(row), int(column)] > 0:
+            status = "inside_building"
+        if status != "ok":
+            logger.warning("%s receptor %s (%.1f, %.1f) is %s: no value", _LOG_TAG, identifier, x, y, status)
+        rows.append({"receptor_id": identifier, "x": x, "y": y, "status": status})
+    table = pd.DataFrame(rows, columns=["receptor_id", "x", "y", "status"])
+    if table["receptor_id"].duplicated().any():
+        raise ValueError(f"{KEY_RECEPTORS}: the ids must be unique")
+    return table
+
+
+def _weights(meteorology, factors, groups, active_groups):
+    """``w[s, g]`` for the emitting groups, and the situations in number order."""
+    situations = meteorology["situations"].sort_values("situation").reset_index(drop=True)
+    count = len(situations)
+    if not np.array_equal(situations["situation"].to_numpy(), np.arange(1, count + 1)):
+        raise ValueError(f"{_LOG_TAG} situations must be numbered 1..{count}: GRAL numbers them by position")
+    hour_counts = np.asarray(meteorology["hour_counts"], dtype=float)
+    valid_hours = meteorology["valid_hours"]
+    if hour_counts.shape != (count, 24) or valid_hours <= 0 or not np.isclose(hour_counts.sum(), valid_hours):
+        raise ValueError(f"{_LOG_TAG} hour_counts {hour_counts.shape} must be [{count}, 24] and add up to "
+                         f"valid_hours={valid_hours}")
+    factors = np.asarray(factors, dtype=float)
+    if factors.shape != (len(groups), 24) or not np.isfinite(factors).all() or (factors < 0).any():
+        raise ValueError(f"{_LOG_TAG} group_hour_factors must be [{len(groups)}, 24], finite and not negative")
+    rows = [groups.index(group) for group in active_groups]
+    return situations, hour_counts @ factors[rows].T / valid_hours
+
+
+def execute(context):
+    started = time.monotonic()
+    command, digest = _binary(context)
+    store = context.config(KEY_STORE)
+    if not store:
+        raise ValueError(f"{KEY_STORE} is not set: name a folder outside the synpp cache for flow fields and "
+                         f"checkpoints")
+    domain = _domain.read(context)
+    _project.check_domain(domain)
+    settings = _project.Settings(**{field: context.config(key) for field, key in SETTINGS_KEYS.items()})
+    meteorology = context.stage(METEOROLOGY_STAGE)
+    buildings = context.stage(BUILDINGS_STAGE)
+    emissions = context.stage(SOURCES_STAGE)
+
+    with np.load(os.path.join(context.path(BUILDINGS_STAGE), buildings["height_path"])) as data:
+        heights = np.asarray(data["height_meters"], dtype=float)
+    if heights.shape != domain.shape(domain.flow_cell):
+        raise ValueError(f"{_LOG_TAG} building raster {heights.shape} is not the flow grid "
+                         f"{domain.shape(domain.flow_cell)}")
+    building_text, built_cells = None, 0
+    if buildings["enabled"]:
+        building_text, built_cells = _project.buildings_text(heights, domain)
+        building_text = building_text or None
+    if building_text is None:
+        logger.info("%s no buildings (enabled=%s): GRAL computes no microscale flow field", _LOG_TAG,
+                    buildings["enabled"])
+
+    groups = [int(group) for group in emissions["groups"]]
+    unknown = sorted(set(emissions["segments"]["source_group"]) - set(groups))
+    if unknown:
+        raise ValueError(f"{_LOG_TAG} segments name the source groups {unknown} that are not in 'groups'")
+    sources = _project.line_sources(emissions["segments"], domain, settings.source_height_meters)
+    silent = [group for group in groups if group not in sources.groups]
+    if silent:
+        logger.warning("%s %d of %d source groups emit nothing (concentration 0): %s", _LOG_TAG, len(silent),
+                       len(groups), silent)
+    situations, weights = _weights(meteorology, emissions["group_hour_factors"], groups, sources.groups)
+    receptors = _receptor_table(context, domain, heights if building_text else None)
+    usable = receptors[receptors["status"] != "outside_domain"]
+
+    from braunschweig.immission.line_sources import emission_share_inside_buildings
+    share_in_buildings = float(emission_share_inside_buildings(
+        emissions["segments"], emissions["group_hour_factors"], heights, domain))
+
+    catalogue = _run.Catalogue(
+        domain=domain, settings=settings, sources=sources,
+        meteo_header=_project.meteo_header(meteorology["anemometer_height_meters"],
+                                           meteorology["sector_width_degrees"]),
+        meteo_lines=[_project.meteo_line(row.wind_direction_degrees, row.wind_speed_meters_per_second,
+                                         row.stability_class) for row in situations.itertuples()],
+        roughness_meters=float(meteorology["surface_roughness_meters"]), buildings=building_text,
+        receptors=[(float(row.x), float(row.y)) for row in usable.itertuples()],
+        receptor_height_meters=_positive(context, KEY_RECEPTOR_HEIGHT), weights=weights, gral_sha256=digest)
+    keep = context.config(KEY_KEEP_FIELDS)
+    if not isinstance(keep, bool):
+        raise ValueError(f"{KEY_KEEP_FIELDS}={keep!r} must be true or false")
+    options = _run.Options(
+        command=command, store=os.path.abspath(str(store)), work_directory=os.path.abspath(context.path()),
+        situations_per_chunk=_positive(context, KEY_CHUNK, whole=True),
+        situation_timeout_seconds=_positive(context, KEY_TIMEOUT), keep_situation_fields=keep,
+        maximum_particle_raise_share=_positive(context, KEY_PARTICLE_RAISE))
+    result = _run.run_catalogue(catalogue, options)
+
+    concentration = np.zeros((len(groups),) + domain.shape(domain.concentration_cell), dtype=np.float32)
+    for position, group in enumerate(sources.groups):
+        concentration[groups.index(group)] = result["concentration"][position]
+    np.savez_compressed(os.path.join(context.path(), ACCUMULATED_FILE_NAME), concentration=concentration,
+                        groups=np.array(groups))
+
+    # Receptors without a value (outside the domain or in a building) are listed with their status in the report
+    # and are not part of the result table, which holds finite concentrations only.
+    height = float(context.config(KEY_RECEPTOR_HEIGHT))
+    rows = []
+    for position, receptor in enumerate(usable.itertuples()):
+        if receptor.status != "ok":
+            continue
+        for group in groups:
+            value, error = 0.0, np.nan  # a group without emission
+            if group in sources.groups:
+                j = sources.groups.index(group)
+                value, error = result["receptor"][j, position], result["receptor_error"][j, position]
+            rows.append({"receptor_id": receptor.receptor_id, "x": receptor.x, "y": receptor.y,
+                         "height_meters": height, "source_group": group, "concentration": float(value),
+                         "relative_error": float(error)})
+    receptor_result = pd.DataFrame(rows, columns=["receptor_id", "x", "y", "height_meters", "source_group",
+                                                  "concentration", "relative_error"])
+
+    residuals = pd.DataFrame(result["records"], columns=["situation", "iterations", "residual", "flow_field",
+                                                         "refused_stored_field"])
+    residual = pd.to_numeric(residuals["residual"])
+    fields = {name: int((residuals["flow_field"] == name).sum()) for name in ("computed", "reused", "none")}
+    not_converged = int((residual >= _run.GRAL_STOP_RESIDUAL).sum())
+    total = len(residuals)
+    logger.info("%s flow fields: %d reused, %d computed, %d none (of %d situations); %d above GRAL's stop "
+                "residual %.3f", _LOG_TAG, fields["reused"], fields["computed"], fields["none"], total,
+                not_converged, _run.GRAL_STOP_RESIDUAL)
+    errors = receptor_result["relative_error"]
+    report = {
+        "gral_sha256": digest, "domain": domain.as_dict(), "settings": settings.__dict__,
+        "situations": total, "source_groups": groups, "source_groups_without_emission": silent,
+        "segments_written": sources.segment_count,
+        "segments_dropped_zero_emission": sources.dropped_zero_emission,
+        "segments_dropped_below_1_mm": sources.dropped_too_short,
+        "emission_of_all_groups_as_written_kg_per_hour": sources.total_emission_kg_per_hour,
+        "emission_share_on_segments_in_building_cells": share_in_buildings,
+        "built_flow_cells": built_cells,
+        "gral_log_per_chunk": result["figures"],
+        "maximum_particle_raise_share": max(f["particle_raise_share"] for f in result["figures"]),
+        "chunks_computed": result["chunks_computed"], "chunks_resumed": result["chunks_resumed"],
+        "flow_fields": {**fields, "stored_but_refused": int(residuals["refused_stored_field"].sum())},
+        "flow_fields_above_stop_residual": not_converged,
+        "flow_field_residual_maximum": None if residual.isna().all() else float(residual.max()),
+        "receptors": receptors.to_dict("records"),
+        "receptor_statistical_error": (
+            "not available" if errors.notna().sum() == 0 else
+            {"maximum_share": float(errors.max()), "values_without": int(errors.isna().sum())}),
+        "receptor_statistical_error_problems": result["receptor_error_problems"],
+        "run_directory": result["run_directory"],
+        "runtime_seconds": round(time.monotonic() - started, 1),
+    }
+    with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2)
+    return {"accumulated_path": ACCUMULATED_FILE_NAME, "receptors": receptor_result, "groups": groups,
+            "residuals": residuals.drop(columns="refused_stored_field")}

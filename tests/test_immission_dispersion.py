@@ -1,0 +1,309 @@
+"""The GRAL dispersion stage of the immission chain (#760), with a fake GRAL and one optional real run.
+
+The fake is a Python script named ``GRAL.dll`` that the stage starts with ``immission_dotnet_binary`` set to
+the Python interpreter. It reads the project files the stage wrote and answers in GRAL V26.01's formats:
+situation ``s`` and source group ``g`` give the concentration ``10 s + g`` in the cell of column 1, row 2.
+The real-GRAL test needs ``IMMISSION_GRAL_PATH`` (folder with GRAL.dll V26.01) and is skipped without it.
+All emissions are placeholders.
+
+Defects caught here: wrong weights or a lost chunk in the annual sum, a mirrored or shifted result raster,
+a failed GRAL run taken as done (exit code 0), an interrupted run computed from the start or resumed under
+changed inputs, a flow field reused for other weather, another GRAL binary, and (real run) wrong file formats,
+wind direction convention or a ``.gff`` that is not found again.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import textwrap
+import types
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from braunschweig.immission import dispersion
+from braunschweig.immission import domain as domain_module
+from braunschweig.immission import gral_project as project
+from braunschweig.immission import gral_run as run
+from braunschweig.synpp_tokens import file_sha256
+
+WEST, SOUTH = 600000.0, 5790000.0
+
+FAKE_GRAL = textwrap.dedent(r'''
+    import os, struct, sys
+    directory, span = sys.argv[1], sys.argv[2]
+    first, last = (int(v) for v in span.split(":")[1:])
+    mode = os.environ.get("FAKE_GRAL_MODE", "")
+    with open(os.environ["FAKE_GRAL_CALLS"], "a") as calls:
+        calls.write(span + "\n")
+    os.chdir(directory)
+    geb = [line.split("!")[0].strip() for line in open("GRAL.geb")]
+    cell = float(geb[0])
+    groups = [int(v) for v in geb[6].split(",") if v]
+    west, south = float(geb[7]), float(geb[9])
+    rows = [line.split(",") for line in open("line.dat").read().splitlines()[5:]]
+    total = sum(float(r[13]) * ((float(r[6]) - float(r[3])) ** 2 + (float(r[7]) - float(r[4])) ** 2) ** 0.5
+                for r in rows) * 0.001
+    particles = int(open("in.dat").readline().split()[0]) * 3600
+    with open("Logfile_GRALCore(%d_%d).txt" % (first, last), "w") as log:
+        log.write("Total number of line source segments: %d\n" % (len(rows) - (mode == "dropped_segment")))
+        log.write("Total emission [kg/h]: %s\n" % ("%.3f" % total).replace(".", ","))
+        log.write("Using a total of %d particles (x part./s) within the model domain\n" % particles)
+        if os.path.exists("buildings.dat"):
+            log.write("Total number of blocked cells in 2D: %d\n" % len(open("buildings.dat").readlines()))
+    buildings = os.path.exists("buildings.dat")
+    gff = open("GFF_FilePath.txt").readline().strip() if buildings else ""
+    receptors = [line.split(",") for line in open("Receptor.dat").read().splitlines()[1:]] \
+        if os.path.exists("Receptor.dat") else []
+    for s in range(first, last + 1):
+        print("Weather number: %d" % s)
+        if mode == "crash_at_3" and s == 3:
+            sys.exit(0)
+        if buildings:
+            field = os.path.join(gff, "%05d.gff" % s)
+            if not (os.path.exists(field) and os.path.exists("GRAL_geometries.txt")):
+                print("ITERATION 100: 0,050")
+                print("ITERATION 500: 0,0%d0" % s)
+                open(field, "w").write("field")
+                open("GRAL_geometries.txt", "w").write("geometry")
+        for g in groups:
+            if mode == "missing_file" and s == 2 and g == 2:
+                continue
+            with open("%05d-1%02d.con" % (s, g), "wb") as con:
+                con.write(struct.pack("<i", -1))
+                con.write(struct.pack("<iif", int(west + 1.5 * cell), int(south + 2.5 * cell), 10 * s + g))
+    if receptors:
+        with open("ReceptorConcentrations.dat", "w") as out:
+            out.write("header\n" * 6)
+            for s in range(1, last + 1):
+                out.write("" if s < first else "".join(
+                    "%d\t" % (100 * s + g + 1000 * r) for g in groups for r in range(len(receptors))))
+                out.write("\n")
+        with open("Receptor_Timeseries_Transient.txt", "w", encoding="utf-16") as out:
+            out.write("header\n" * 5 + "\nEst. statistical error [%%] SimulationSpan:(%d_%d)\t" % (first, last))
+            out.write("".join("%d,0%%\t" % (first + g) for r in receptors for g in groups) + "\n")
+    if mode == "problem_report":
+        open("Problemreport_GRAL.txt", "w").write("GRAL Error: something fatal")
+''')
+
+
+class _Context:
+    """Configure- and execute-time synpp stand-in: declared defaults, stage results and stage directories."""
+
+    def __init__(self, root, values, results):
+        self.root, self.values, self.results = root, dict(values), results
+        self.declared = False
+
+    def config(self, key, *default):
+        if not self.declared:
+            self.values.setdefault(key, *default)
+            return self.values[key]
+        assert not default, "synpp's ExecuteContext.config takes no default"
+        return self.values[key]
+
+    def stage(self, name):
+        return self.results.get(name)
+
+    def path(self, name=None):
+        directory = self.root / (name or "dispersion")
+        directory.mkdir(parents=True, exist_ok=True)
+        return str(directory)
+
+
+def _inputs(second_speed=2.0):
+    """Three situations, two source groups on a 40 m domain; see ``test_annual_sum`` for the hand values."""
+    hour_counts = np.zeros((3, 24), dtype=int)
+    hour_counts[0, 0], hour_counts[0, 12], hour_counts[1, 0], hour_counts[2, 13] = 2, 1, 1, 4
+    meteorology = {
+        "situations": pd.DataFrame({
+            "situation": [1, 2, 3], "wind_direction_degrees": [270.0, 90.0, 180.0],
+            "wind_speed_meters_per_second": [3.0, second_speed, 4.0], "stability_class": [4, 6, 4],
+            "hours": [3, 1, 4]}),
+        "hour_counts": hour_counts, "valid_hours": 8, "anemometer_height_meters": 17.9,
+        "surface_roughness_meters": 0.5, "sector_width_degrees": 10}
+    factors = np.zeros((2, 24))
+    factors[0, :12] = 1.0
+    factors[1, :] = 0.5
+    segments = pd.DataFrame({
+        "source_group": [1, 2], "link": ["a", "b"], "x1": WEST + 5, "y1": SOUTH + 5, "x2": WEST + 35,
+        "y2": [SOUTH + 5, SOUTH + 25], "width_meters": 7.0, "emission_kg_per_hour_km": [2.0, 1.0]})
+    sources = {"segments": segments, "groups": [1, 2], "group_hour_factors": factors, "pollutant": "NOx"}
+    return meteorology, sources
+
+
+@pytest.fixture
+def fake(tmp_path, monkeypatch):
+    """``build(**overrides)`` gives a stage context with the fake GRAL; ``calls()`` the started spans."""
+    gral = tmp_path / "gral"
+    gral.mkdir()
+    (gral / "GRAL.dll").write_text(FAKE_GRAL, encoding="ascii")
+    calls = tmp_path / "calls.txt"
+    monkeypatch.setenv("FAKE_GRAL_CALLS", str(calls))
+    monkeypatch.delenv("FAKE_GRAL_MODE", raising=False)
+    # Package S owns line_sources; this stage only passes its arguments through and reports the share.
+    monkeypatch.setitem(sys.modules, "braunschweig.immission.line_sources",
+                        types.SimpleNamespace(emission_share_inside_buildings=lambda *args: 0.25))
+
+    def build(second_speed=2.0, building_height=12.0, **overrides):
+        meteorology, sources = _inputs(second_speed)
+        heights = np.zeros((10, 10), dtype=np.float32)
+        heights[7, 3] = building_height
+        context = _Context(tmp_path / "cache", {
+            domain_module.KEY_DOMAIN: [WEST, SOUTH, WEST + 40, SOUTH + 40], domain_module.KEY_EVALUATION_BUFFER: 0,
+            dispersion.KEY_GRAL_PATH: str(gral), dispersion.KEY_GRAL_SHA256: file_sha256(gral / "GRAL.dll"),
+            dispersion.KEY_DOTNET: sys.executable, dispersion.KEY_STORE: str(tmp_path / "store"),
+            dispersion.KEY_CHUNK: 2,
+            dispersion.KEY_RECEPTORS: [["free", WEST + 10, SOUTH + 10], ["roof", WEST + 14, SOUTH + 30],
+                                       ["away", WEST + 500, SOUTH]],
+            **overrides}, {})
+        dispersion.configure(context)
+        context.declared = True
+        context.results = {dispersion.METEOROLOGY_STAGE: meteorology, dispersion.SOURCES_STAGE: sources,
+                           dispersion.BUILDINGS_STAGE: {"height_path": "building_heights.npz", "enabled": True}}
+        np.savez(os.path.join(context.path(dispersion.BUILDINGS_STAGE), "building_heights.npz"),
+                 height_meters=heights)
+        return context
+
+    def started():
+        spans = calls.read_text().split() if calls.exists() else []
+        calls.unlink(missing_ok=True)
+        return [span.replace("SITUATIONS:", "") for span in spans]
+
+    return types.SimpleNamespace(build=build, calls=started)
+
+
+def _report(context):
+    with open(os.path.join(context.path(), dispersion.REPORT_FILE_NAME), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def test_annual_sum_receptors_and_reuse(fake):
+    context = fake.build()
+    result = dispersion.execute(context)
+    # w[s, g] = sum_h hour_counts[s, h] * factors[g, h] / 8:
+    #   group 1 (factor 1 in hours 0..11): s1 2/8, s2 1/8, s3 0
+    #   group 2 (factor 0.5 all day):      s1 1.5/8, s2 0.5/8, s3 2/8
+    with np.load(os.path.join(context.path(), result["accumulated_path"])) as data:
+        field = data["concentration"]
+    assert field.shape == (2, 10, 10) and field.dtype == np.float32
+    assert field[0, 2, 1] == pytest.approx((2 * 11 + 1 * 21) / 8)
+    assert field[1, 2, 1] == pytest.approx((1.5 * 12 + 0.5 * 22 + 2 * 32) / 8)
+    assert np.count_nonzero(field) == 2
+    table = result["receptors"].set_index(["receptor_id", "source_group"])
+    # The fake gives 100 s + g at the first receptor; chunk errors are (first situation + g) percent.
+    assert table.loc[("free", 1), "concentration"] == pytest.approx((2 * 101 + 1 * 201) / 8)
+    first_chunk, second_chunk = 1.5 * 102 + 0.5 * 202, 2 * 302
+    assert table.loc[("free", 2), "concentration"] == pytest.approx((first_chunk + second_chunk) / 8)
+    assert table.loc[("free", 2), "relative_error"] == pytest.approx(
+        (first_chunk * 0.03 + second_chunk * 0.05) / (first_chunk + second_chunk))
+    assert set(result["receptors"]["receptor_id"]) == {"free"}  # no value on a roof or outside the domain
+    assert list(result["residuals"]["flow_field"]) == ["computed"] * 3
+    assert list(result["residuals"]["residual"]) == pytest.approx([0.01, 0.02, 0.03])
+    report = _report(context)
+    assert {r["receptor_id"]: r["status"] for r in report["receptors"]} == {
+        "free": "ok", "roof": "inside_building", "away": "outside_domain"}
+    assert report["emission_share_on_segments_in_building_cells"] == 0.25
+    assert report["flow_fields_above_stop_residual"] == 2
+    assert fake.calls() == ["1:2", "3:3"]
+
+    # The same inputs again: everything comes from the checkpoints.
+    again = dispersion.execute(fake.build())
+    assert fake.calls() == [] and _report(context)["chunks_resumed"] == 2
+    assert again["receptors"].equals(result["receptors"])
+
+    # Other weather in situation 2 only: dispersion runs again, only that flow field is computed.
+    changed = dispersion.execute(fake.build(second_speed=2.5))
+    assert fake.calls() == ["1:2", "3:3"]
+    assert list(changed["residuals"]["flow_field"]) == ["reused", "computed", "reused"]
+    assert list(changed["residuals"]["residual"]) == pytest.approx([0.01, 0.02, 0.03])
+
+    # Another building raster: no stored field fits.
+    rebuilt = dispersion.execute(fake.build(building_height=20.0))
+    assert list(rebuilt["residuals"]["flow_field"]) == ["computed"] * 3
+
+
+@pytest.mark.parametrize("mode, message", [
+    ("problem_report", "something fatal"), ("missing_file", "00002-102.con"), ("dropped_segment", "dropped some")])
+def test_a_run_that_exits_with_code_0_is_not_taken_as_done(fake, monkeypatch, mode, message):
+    monkeypatch.setenv("FAKE_GRAL_MODE", mode)
+    context = fake.build()
+    with pytest.raises(RuntimeError, match=message):
+        dispersion.execute(context)
+    store = context.values[dispersion.KEY_STORE]
+    assert not [name for _, _, names in os.walk(store) for name in names], "nothing of a failed chunk is stored"
+
+
+def test_an_interrupted_run_resumes_after_the_last_complete_chunk(fake, monkeypatch):
+    monkeypatch.setenv("FAKE_GRAL_MODE", "crash_at_3")
+    with pytest.raises(RuntimeError):
+        dispersion.execute(fake.build())
+    assert fake.calls() == ["1:2", "3:3"]
+    monkeypatch.delenv("FAKE_GRAL_MODE")
+    result = dispersion.execute(fake.build())
+    assert fake.calls() == ["3:3"]
+    with np.load(os.path.join(fake.build().path(), result["accumulated_path"])) as data:
+        assert data["concentration"][0, 2, 1] == pytest.approx((2 * 11 + 1 * 21) / 8)
+
+
+def test_another_binary_and_a_source_on_the_border_stop_before_gral_runs(fake):
+    with pytest.raises(ValueError, match="sha256"):
+        dispersion.execute(fake.build(**{dispersion.KEY_GRAL_SHA256: "0" * 64}))
+    context = fake.build()
+    context.results[dispersion.SOURCES_STAGE]["segments"].loc[0, "x1"] = WEST  # GRAL would drop it silently
+    with pytest.raises(ValueError, match="border"):
+        dispersion.execute(context)
+    assert fake.calls() == []
+
+
+@pytest.mark.skipif(not os.environ.get("IMMISSION_GRAL_PATH"), reason="IMMISSION_GRAL_PATH (GRAL V26.01) not set")
+def test_real_gral_round_trip_downwind_linearity_and_stored_fields(tmp_path):
+    """About two to three minutes: three GRAL processes of two situations each, 75 x 75 flow cells, one building.
+
+    Linearity compares two runs that both READ the stored flow fields: a ``.gff`` holds the wind in steps of
+    0.01 m/s, so the run that computed it follows slightly other particle paths (measured: 1 % mean cell
+    difference), and reproducible mode cannot make the two equal.
+    """
+    binary = os.path.join(os.environ["IMMISSION_GRAL_PATH"], "GRAL.dll")
+    assert file_sha256(binary) == dispersion.GRAL_V2601_SHA256
+    area = domain_module.Domain(WEST, SOUTH, WEST + 300, SOUTH + 300, flow_cell=4.0, concentration_cell=4.0,
+                                evaluation_buffer=0.0)
+    heights = np.zeros(area.shape(4.0))
+    heights[55:60, 10:15] = 12.0  # north-west, away from the compared strips
+    settings = project.Settings(threads=min(6, os.cpu_count() or 1), particles_per_second=50,
+                                flow_maximum_iterations=200)
+
+    def catalogue(rate):
+        sources = project.line_sources(pd.DataFrame({
+            "source_group": [1], "x1": [WEST + 50], "y1": [SOUTH + 150], "x2": [WEST + 250], "y2": [SOUTH + 150],
+            "width_meters": [7.0], "emission_kg_per_hour_km": [rate]}), area, settings.source_height_meters)
+        return run.Catalogue(
+            domain=area, settings=settings, sources=sources, meteo_header=project.meteo_header(10, 10),
+            # Wind FROM south, then from north.
+            meteo_lines=[project.meteo_line(180, 3.0, 4), project.meteo_line(0, 3.0, 4)],
+            roughness_meters=0.5, buildings=project.buildings_text(heights, area)[0],
+            receptors=[(WEST + 150, SOUTH + 170)], receptor_height_meters=3.0, weights=np.array([[1.0], [1.0]]),
+            gral_sha256=dispersion.GRAL_V2601_SHA256)
+
+    options = run.Options(command=[shutil.which("dotnet") or "dotnet", binary], store=str(tmp_path / "store"),
+                          work_directory=str(tmp_path / "work"), situation_timeout_seconds=600,
+                          keep_situation_fields=True)
+    single = run.run_catalogue(catalogue(1.0), options)
+    fields = [project.read_con(os.path.join(single["run_directory"], "situations", project.con_file_name(s, 1)), area)
+              for s in (1, 2)]
+    north, south = slice(40, 50), slice(25, 35)  # 10 to 50 m from the road at row 37.5
+    for field, downwind, upwind in ((fields[0], north, south), (fields[1], south, north)):
+        assert field[downwind, 25:50].mean() > 5 * field[upwind, 25:50].mean()
+    np.testing.assert_allclose(single["concentration"][0], fields[0] + fields[1], rtol=1e-6)
+    assert single["receptor"][0, 0] > 0 and np.isfinite(single["receptor_error"][0, 0])
+    assert [record["flow_field"] for record in single["records"]] == ["computed", "computed"]
+
+    double, quadruple = (run.run_catalogue(catalogue(rate), options) for rate in (2.0, 4.0))
+    for result in (double, quadruple):
+        assert [record["flow_field"] for record in result["records"]] == ["reused", "reused"]
+        assert not any(record["refused_stored_field"] for record in result["records"])
+    np.testing.assert_allclose(quadruple["concentration"], 2 * double["concentration"], rtol=1e-5)
+    np.testing.assert_allclose(quadruple["receptor"], 2 * double["receptor"], rtol=1e-5)
+    np.testing.assert_allclose(double["concentration"].mean(), 2 * single["concentration"].mean(), rtol=0.01)
