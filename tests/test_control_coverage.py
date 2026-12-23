@@ -166,7 +166,7 @@ def test_all_empty_column_is_not_measured(tmp_path, monkeypatch):
     table_columns["hh_type5"] = np.full(5, np.nan)
     report, _ = _popsim_run(tmp_path, monkeypatch, check_columns=table_columns)
     reasons = {row["control"]: row["reason"] for row in report["control_coverage"]["not_measured"]}
-    assert reasons == {"household_type": "no usable realised values"}
+    assert reasons == {"household_type": CV.REASON_NO_COMPARABLE_ROWS}
 
 
 @pytest.mark.parametrize("empty_rows, line", [
@@ -194,6 +194,23 @@ def test_empty_values_in_a_declared_column_are_reported_though_measured(tmp_path
 # --------------------------------------------------------------------------- the coverage functions
 
 
+@pytest.mark.parametrize("target_kreise", [["3101"], []], ids=["key_without_leading_zero", "empty_target"])
+def test_reason_names_the_target_side_when_no_target_matches(target_kreise):
+    """Usable realised values with no target of the same Kreis: the reason must not blame the population alone."""
+    persons = _persons()
+    control = Control(
+        "employed", "census", "kreis", ("a",),
+        lambda frames, geo: pd.DataFrame({"geo_id": ["03101"], "category": ["a"], "synthetic_count": [5]}),
+        lambda data_path: pd.DataFrame({"geo_id": pd.Series(target_kreise, dtype=object),
+                                        "category": pd.Series(["a"] * len(target_kreise), dtype=object),
+                                        "target_share": pd.Series([1.0] * len(target_kreise), dtype=float)}),
+        required_person_columns=("P_TAET",))
+    long = CV.evaluate_all([control], _frames(persons, Path(".")), _geo(persons), "unused")
+    coverage = CV.control_coverage([control], long, persons)
+    assert not coverage.loc[0, "measured"]
+    assert "no matching target" in coverage.loc[0, "reason"]
+
+
 def _control(name, *, target, required=()):
     return Control(name, "census", "kreis", ("a",), lambda frames, geo: pd.DataFrame(), target,
                    required_person_columns=tuple(required))
@@ -209,7 +226,7 @@ def test_nothing_measurable_still_reports_zero():
     report = CV.coverage_report(coverage, len(persons))
     assert (report["measured"], report["expected"], report["share"]) == (0, 2, 0.0)
     assert [row["reason"] for row in report["not_measured"]] == [
-        "missing column(s): hh_type5", "no usable realised values (required columns not declared)"]
+        "missing column(s): hh_type5", CV.REASON_COLUMNS_NOT_DECLARED]
     assert report["empty_values"] == []
     assert report["empty_values_not_checked"] == ["two"]
     assert "Controls measured: 0 of 2 (0.0 %)" in "\n".join(CV.coverage_markdown(coverage, len(persons)))
@@ -247,6 +264,6 @@ def test_controls_without_declared_columns_are_not_checked_for_empty_values(capl
     buffer = io.StringIO()
     mixed.to_csv(buffer, index=False)
     assert buffer.getvalue().splitlines()[1:] == [
-        "declared,census,False,no usable realised values,0",
-        "undeclared,census,False,no usable realised values (required columns not declared),"]
+        f"declared,census,False,{CV.REASON_NO_COMPARABLE_ROWS},0",
+        f"undeclared,census,False,{CV.REASON_COLUMNS_NOT_DECLARED},"]
     assert pd.read_csv(io.StringIO(buffer.getvalue()))["persons_with_empty_values"].isna().tolist() == [False, True]

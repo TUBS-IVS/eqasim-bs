@@ -53,7 +53,7 @@ class Control:
     independence: str = "independent"
     # Person columns the extractor reads. Declared where the validation must be able to name WHY a control was not
     # measured (``control_validation.control_coverage``: "missing column(s): ..."); a control that leaves this empty
-    # can only be reported as "no usable realised values". Declaring changes no share, target or grade.
+    # can only be reported as having no comparable rows. Declaring changes no share, target or grade.
     required_person_columns: tuple[str, ...] = ()
 
 

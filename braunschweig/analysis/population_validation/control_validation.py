@@ -121,8 +121,10 @@ def summarize(long: pd.DataFrame) -> pd.DataFrame:
 # --------------------------------------------------------------------------- coverage (issue #771)
 
 COVERAGE_COLUMNS = ("control", "family", "measured", "reason", "persons_with_empty_values")
-REASON_NO_USABLE_VALUES = "no usable realised values"
-REASON_COLUMNS_NOT_DECLARED = REASON_NO_USABLE_VALUES + " (required columns not declared)"
+#: Both sides are named: evaluate_control also returns no rows when the realised values are fine but no target has the
+#: same geography key. Its log line says which of the two it was.
+REASON_NO_COMPARABLE_ROWS = "no comparable rows: no usable realised values or no matching target (see the log)"
+REASON_COLUMNS_NOT_DECLARED = REASON_NO_COMPARABLE_ROWS + "; required columns not declared"
 
 
 def _persons_with_empty_values(persons: pd.DataFrame, columns) -> int:
@@ -143,9 +145,9 @@ def control_coverage(registry, long: pd.DataFrame, persons: pd.DataFrame) -> pd.
 
     ``measured`` means the control has rows in ``long`` (the output of :func:`evaluate_all`, which has no columns at
     all when nothing was measured). The reason of a control that was not measured is ``"missing column(s): a, b"``
-    when columns it declares in ``required_person_columns`` are absent from ``persons``; else ``"no usable realised
-    values"`` (the columns exist but yield no rows); a control that declares no columns gets that text with
-    ``" (required columns not declared)"``. A control without a target is descriptive, never expected to produce a
+    when columns it declares in ``required_person_columns`` are absent from ``persons``; else
+    :data:`REASON_NO_COMPARABLE_ROWS`, which names both the realised and the target side, because the rows alone do not
+    tell them apart; a control that declares no columns gets :data:`REASON_COLUMNS_NOT_DECLARED`. A control without a target is descriptive, never expected to produce a
     deviation, and has no row.
 
     ``persons_with_empty_values`` (nullable integer) counts the persons with an empty value in at least one declared
@@ -167,7 +169,7 @@ def control_coverage(registry, long: pd.DataFrame, persons: pd.DataFrame) -> pd.
             if missing:
                 reason = f"missing column(s): {', '.join(missing)}"
             else:
-                reason = REASON_NO_USABLE_VALUES if declared else REASON_COLUMNS_NOT_DECLARED
+                reason = REASON_NO_COMPARABLE_ROWS if declared else REASON_COLUMNS_NOT_DECLARED
         rows.append({"control": control.name, "family": control.family, "measured": measured, "reason": reason,
                      "persons_with_empty_values": _persons_with_empty_values(persons, declared) if declared else None})
     table = pd.DataFrame(rows, columns=list(COVERAGE_COLUMNS))
