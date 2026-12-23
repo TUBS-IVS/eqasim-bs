@@ -59,14 +59,8 @@ KBA_REFERENCE_DATE = "2025-01-01"
 LOG = logging.getLogger("build_private_cars_per_household")
 
 
-def census_households(path: Path) -> pd.Series:
-    """Households per five-digit district (census 2022), all of Germany.
-
-    Only the published total row of each municipality is used: the rows whose size code
-    and type code are both empty. The size and type classes are never summed because
-    single cells of them are suppressed. ``-`` means no household. The index is the
-    first five digits of the twelve-digit municipality key.
-    """
+def _census_total_rows(path: Path) -> pd.DataFrame:
+    """Published total row of every municipality of the census table, checked."""
     columns = ["1_variable_attribute_code", "2_variable_attribute_code",
                "3_variable_attribute_code", "value"]
     frame = pd.read_csv(path, sep=";", encoding="utf-8-sig", dtype=str, keep_default_na=False,
@@ -78,6 +72,19 @@ def census_households(path: Path) -> pd.Series:
         raise ValueError(f"{path.name}: expected twelve-digit municipality keys in every total row")
     if municipality.duplicated().any():
         raise ValueError(f"{path.name}: a municipality has more than one total row")
+    return totals
+
+
+def census_households(path: Path) -> pd.Series:
+    """Households per five-digit district (census 2022), all of Germany.
+
+    Only the published total row of each municipality is used: the rows whose size code
+    and type code are both empty. The size and type classes are never summed because
+    single cells of them are suppressed. ``-`` means no household. The index is the
+    first five digits of the twelve-digit municipality key.
+    """
+    totals = _census_total_rows(path)
+    municipality = totals["1_variable_attribute_code"]
     value = totals["value"].where(totals["value"].ne("-"), "0")
     if not value.str.fullmatch(r"\d+").all():
         raise ValueError(f"{path.name}: a total row has a value that is neither a count nor '-'")
@@ -86,6 +93,14 @@ def census_households(path: Path) -> pd.Series:
     LOG.info("census %s: %d municipalities, %d districts, %d households",
              CENSUS_REFERENCE_DATE, len(totals), len(households), households.sum())
     return households
+
+
+def census_municipality_counts(path: Path) -> pd.Series:
+    """Number of municipalities with a published total row per five-digit district."""
+    municipality = _census_total_rows(path)["1_variable_attribute_code"]
+    counts = municipality.groupby(municipality.str.slice(stop=5)).size()
+    counts.index.name = "ars5"
+    return counts
 
 
 def survey_cars_per_household(path: Path, state: int = 3) -> tuple[float, int]:
@@ -133,12 +148,29 @@ def state_private_cars(path: Path, state_name: str = KBA_STATE_NAME) -> int:
     return int(found[0])
 
 
-def district_private_cars(path: Path) -> pd.Series:
-    """Private cars per district: sum of the municipality ``private_total`` values."""
+def district_private_cars(path: Path, census_municipalities: pd.Series | None = None) -> pd.Series:
+    """Private cars per district: sum of the municipality ``private_total`` values.
+
+    A municipality that is missing in a KBA edition would lower the sum of its district
+    without a trace. With ``census_municipalities`` (municipalities per district of the
+    census) the number of municipalities per district is compared and a difference raises
+    ``ValueError`` naming the district and both counts.
+    """
     municipalities = pd.read_csv(path, dtype={"kreis_ags5": str})
     if municipalities.private_total.isna().any():
         raise ValueError(f"{path.name}: a municipality has no private_total")
-    private = municipalities.groupby("kreis_ags5").private_total.sum().sort_index()
+    grouped = municipalities.groupby("kreis_ags5")
+    if census_municipalities is not None:
+        counts = grouped.size()
+        for district, count in counts.items():
+            expected = int(census_municipalities.get(district, 0))
+            if count != expected:
+                raise ValueError(f"{path.name}: district {district} has {count} municipalities, "
+                                 f"the census has {expected}; a municipality is missing or "
+                                 "added in this KBA edition, so the district sum is not comparable.")
+        LOG.info("municipalities per district equal the census in all %d districts (%d in total)",
+                 len(counts), counts.sum())
+    private = grouped.private_total.sum().sort_index()
     private.index.name = "ars5"
     return private
 
@@ -186,8 +218,8 @@ def build(census_path: Path, workbook_path: Path, mid_path: Path, municipality_p
     households = census_households(census_path)
     survey_mean, mid_households = survey_cars_per_household(mid_file)
     state_private = state_private_cars(workbook_path)
-    table = private_cars_per_household(district_private_cars(municipality_path), households,
-                                       state_private, survey_mean)
+    private = district_private_cars(municipality_path, census_municipality_counts(census_path))
+    table = private_cars_per_household(private, households, state_private, survey_mean)
     LOG.info("ASSUMPTION: one conversion factor %.6f for every district", table.conversion_factor[0])
     LOG.info("\n%s", table.to_string(index=False))
 

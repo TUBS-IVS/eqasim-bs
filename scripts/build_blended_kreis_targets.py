@@ -180,38 +180,46 @@ def number_of_cars_mix(data: Path, config: BlendConfig) -> pd.DataFrame:
                               cats, config=dataclasses.replace(config, always_blend=True))
 
 
-def build_number_of_cars(data: Path, config: BlendConfig,
-                         register_districts: tuple = REGISTER_DISTRICTS,
-                         register_weight: float = REGISTER_WEIGHT) -> pd.DataFrame:
+def build_number_of_cars(data: Path, config: BlendConfig) -> pd.DataFrame:
     """Number-of-cars target: both surveys mixed, then the register step (ADR-0286).
 
     In each register district the mean number of cars of the mix (3+ counted as 3) is moved
-    by ``register_weight`` of the way to the KBA private cars per census household; the shares
+    by ``REGISTER_WEIGHT`` of the way to the KBA private cars per census household; the shares
     are tilted to the new mean (``tilt_to_mean``). Only the shares change: ``n_effective``
-    keeps the sum of both samples. A register district without a row in the register table
-    raises ``ValueError``: there is no fallback to the mix.
+    keeps the sum of both samples. The districts and the weight are the module constants, not
+    parameters, because the header of the written table states exactly these values.
+    ``ValueError`` (there is no fallback to the mix) for a register district without a row in
+    the register table, with a register value that is not finite and positive, or whose mix row
+    is not a two-survey ``blend`` (a district without an SrV row would be tilted from MiD alone).
     """
     cats = ["cars_0", "cars_1", "cars_2", "cars_3plus"]
     frame = number_of_cars_mix(data, config)
     register = read_csv(data / KBA_CARS_PER_HOUSEHOLD, dtype={"ars5": str}).set_index("ars5")
     frame = frame.set_index("ars5")
-    for ars5 in register_districts:
+    for ars5 in REGISTER_DISTRICTS:
         if ars5 not in register.index:
             raise ValueError(f"{KBA_CARS_PER_HOUSEHOLD} has no row for register district "
                              f"{ars5}; rebuild it from the KBA workbook.")
         if ars5 not in frame.index:
             raise ValueError(f"number_of_cars mix has no row for register district {ars5}.")
+        if frame.loc[ars5, "source"] != "blend":
+            raise ValueError(f"register district {ars5}: the mix row has source "
+                             f"'{frame.loc[ars5, 'source']}', expected 'blend' (both surveys); "
+                             "the register step would move one survey alone.")
+        register_mean = float(register.loc[ars5, "cars_per_household"])
+        if not np.isfinite(register_mean) or register_mean <= 0:
+            raise ValueError(f"{KBA_CARS_PER_HOUSEHOLD} row {ars5}: cars_per_household = "
+                             f"{register_mean} is not finite and positive.")
         shares = frame.loc[ars5, cats].to_numpy(dtype=float)
         mix_mean = float(shares @ np.asarray(CAR_COUNT_VALUES, dtype=float))
-        register_mean = float(register.loc[ars5, "cars_per_household"])
-        target_mean = (1.0 - register_weight) * mix_mean + register_weight * register_mean
+        target_mean = (1.0 - REGISTER_WEIGHT) * mix_mean + REGISTER_WEIGHT * register_mean
         frame.loc[ars5, cats] = tilt_to_mean(shares, CAR_COUNT_VALUES, target_mean)
         frame.loc[ars5, "source"] = "blend_register"
         log.info("number_of_cars register step %s: mix mean %.4f cars, register %.4f, "
                  "result %.4f (weight %.2f)", ars5, mix_mean, register_mean, target_mean,
-                 register_weight)
+                 REGISTER_WEIGHT)
     log.info("number_of_cars register step: %d of %d districts moved (%s)",
-             len(register_districts), len(frame) - 1, ", ".join(register_districts))
+             len(REGISTER_DISTRICTS), len(frame) - 1, ", ".join(REGISTER_DISTRICTS))
     return frame.reset_index()
 
 

@@ -185,13 +185,16 @@ def test_non_positive_row_sum_raises():
 
 
 def test_always_blend_mixes_by_sample_size_whatever_the_difference():
-    # 03102 differs by 20 pp (a: 0.1 vs 0.3) -> the 5-point rule would shrink MiD; always_blend
-    # takes the mean weighted by the equal n of 800 each: a = (0.1 + 0.3) / 2 = 0.2.
-    out = blend_kreis_target(mid_frame(), srv_frame(), CATS,
+    # 03102 differs by 20 pp (a: 0.1 vs 0.3) -> the 5-point rule would shrink MiD. SrV has twice
+    # the MiD sample (1600 against 800), so the mean is weighted, not the midpoint:
+    # a = (0.1 * 800 + 0.3 * 1600) / 2400.
+    srv = srv_frame()
+    srv.loc[srv["code"] == "03102", "n_unweighted"] = 1600
+    out = blend_kreis_target(mid_frame(), srv, CATS,
                              config=BlendConfig(always_blend=True)).set_index("ars5")
     assert out.loc["03102", "source"] == "blend"
-    assert out.loc["03102", "a"] == pytest.approx(0.2, abs=1e-9)
-    assert out.loc["03102", "n_effective"] == 1600
+    assert out.loc["03102", "a"] == pytest.approx((0.1 * 800 + 0.3 * 1600) / 2400, abs=1e-9)
+    assert out.loc["03102", "n_effective"] == 2400
     assert out.loc["03103", "source"] == "mid"  # no SrV coverage stays MiD
     assert out.loc["Gesamt", "source"] == "mid"
 

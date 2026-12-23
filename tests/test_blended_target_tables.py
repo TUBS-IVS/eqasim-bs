@@ -154,21 +154,35 @@ def test_register_districts_are_the_rural_districts_where_the_surveys_differ_by_
     assert tuple(sorted(k for k in rural if gap_pp[k] > 5.0)) == tuple(REGISTER_DISTRICTS)
 
 
-def test_register_district_without_a_register_row_raises(tmp_path):
+def _replace_row(text: str, prefix: str, new_row: str | None) -> str:
+    lines = text.splitlines()
+    kept = [new_row if line.startswith(prefix) and new_row is not None else line
+            for line in lines if not (line.startswith(prefix) and new_row is None)]
+    assert kept != lines, prefix
+    return "\n".join(kept) + "\n"
+
+
+@pytest.mark.parametrize("table,prefix,new_row,district", [
+    # a register district without its row in the register table
+    ("register", "03154,", None, "03154"),
+    # a register value that cannot be a mean number of cars
+    ("register", "03153,", "03153,74780,67942,1.100645,0.979365,0.000000", "03153"),
+    ("register", "03153,", "03153,74780,67942,1.100645,0.979365,nan", "03153"),
+    # a register district without an SrV row would be tilted from MiD alone
+    ("srv", "kreis,03158,", None, "03158"),
+])
+def test_register_step_raises_instead_of_falling_back(tmp_path, table, prefix, new_row, district):
     # Single files, never the folders: srv/ also holds the restricted SrV records in a checkout
     # with raw data, and they must not end up in a temporary folder.
-    for table in ("mid/mid2023_H7_cars_by_kreis.csv", "mid/mid2023_H4_status_by_kreis.csv",
-                  "srv/srv2023_cars_by_kreis.csv"):
-        (tmp_path / table).parent.mkdir(exist_ok=True)
-        shutil.copyfile(DATA / table, tmp_path / table)
-    (tmp_path / "kba" / "derived").mkdir(parents=True)
-    register = (DATA / "kba" / "derived" / "kba_private_cars_per_household.csv").read_text(
-        encoding="utf-8").splitlines()
-    kept = [line for line in register if not line.startswith("03154,")]
-    assert len(kept) == len(register) - 1
-    (tmp_path / "kba" / "derived" / "kba_private_cars_per_household.csv").write_text(
-        "\n".join(kept) + "\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="03154"):
+    for name in ("mid/mid2023_H7_cars_by_kreis.csv", "mid/mid2023_H4_status_by_kreis.csv",
+                 "srv/srv2023_cars_by_kreis.csv", "kba/derived/kba_private_cars_per_household.csv"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(DATA / name, tmp_path / name)
+    name = ("kba/derived/kba_private_cars_per_household.csv" if table == "register"
+            else "srv/srv2023_cars_by_kreis.csv")
+    (tmp_path / name).write_text(
+        _replace_row((DATA / name).read_text(encoding="utf-8"), prefix, new_row), encoding="utf-8")
+    with pytest.raises(ValueError, match=district):
         build_number_of_cars(tmp_path, BlendConfig())
 
 
