@@ -1,0 +1,271 @@
+{
+  "arms": {
+    "main": {
+      "arm": "main",
+      "code_commit": "4c7fb1fb6cf59d7a60024851272c7ea7e5fa513a",
+      "seed": 1234,
+      "cars": 579501,
+      "households": 427625,
+      "household_modulus": 1,
+      "household_execute_seconds": 1044.877,
+      "process_seconds": 1076.085,
+      "peak_working_set_bytes": 2769702912,
+      "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5",
+      "fleet_household_margins_enabled": null,
+      "overrides": {
+        "fleet_wohnmobile_age_tilt": false,
+        "fleet_electric_calibration": "kreis_mix_gemeinde_bev_tilt",
+        "fleet_home_parking_charging_enabled": false
+      }
+    },
+    "off": {
+      "arm": "off",
+      "code_commit": "000bff888f7b6d0d69f0320ceb8d4484a3069804",
+      "seed": 1234,
+      "cars": 579501,
+      "households": 427625,
+      "household_modulus": 1,
+      "household_execute_seconds": 1006.602,
+      "process_seconds": 1032.383,
+      "peak_working_set_bytes": 2772377600,
+      "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5",
+      "fleet_household_margins_enabled": false,
+      "overrides": {
+        "fleet_wohnmobile_age_tilt": false,
+        "fleet_electric_calibration": "kreis_mix_gemeinde_bev_tilt",
+        "fleet_home_parking_charging_enabled": false
+      }
+    },
+    "on": {
+      "arm": "on",
+      "code_commit": "000bff888f7b6d0d69f0320ceb8d4484a3069804",
+      "seed": 1234,
+      "cars": 579501,
+      "households": 427625,
+      "household_modulus": 1,
+      "household_execute_seconds": 1049.326,
+      "process_seconds": 1080.894,
+      "peak_working_set_bytes": 2779660288,
+      "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5",
+      "fleet_household_margins_enabled": true,
+      "overrides": {
+        "fleet_wohnmobile_age_tilt": false,
+        "fleet_electric_calibration": "kreis_mix_gemeinde_bev_tilt",
+        "fleet_home_parking_charging_enabled": false
+      }
+    }
+  },
+  "branch_code_commit": "000bff888f7b6d0d69f0320ceb8d4484a3069804",
+  "check3_off_equals_main": {
+    "cars": {
+      "rows_equal": true,
+      "columns_equal": true,
+      "equals": true,
+      "differing_columns": {}
+    },
+    "types": {
+      "rows_equal": true,
+      "columns_equal": true,
+      "equals": true,
+      "differing_columns": {}
+    },
+    "household_report_identical": true,
+    "passed": true,
+    "cars_rows": 579501,
+    "car_columns": 52,
+    "type_rows": 90
+  },
+  "check5_on": {
+    "passed": true,
+    "max_abs_difference_points": 0.104
+  },
+  "warnings_per_arm": {
+    "main": {
+      "rake_target_unreachable_under": 0,
+      "rake_target_unreachable_over": 0,
+      "bev_target_below_fixed_model_share": 0,
+      "salzgitter_bev_target_below_fixed_model_share": 0,
+      "margins_line": "no such line in this log"
+    },
+    "off": {
+      "rake_target_unreachable_under": 0,
+      "rake_target_unreachable_over": 0,
+      "bev_target_below_fixed_model_share": 0,
+      "salzgitter_bev_target_below_fixed_model_share": 0,
+      "margins_line": "margins of drive type and Euro class: all registered cars (kba_kreis_fuel.csv, kba_kreis_euro.csv); 8 district(s), 8 of them with a row; Gemeinden with an own electric factor: bev 110/110 (0 without, 3 not applicable), phev 110/110 (0 without, 3 not applicable)"
+    },
+    "on": {
+      "rake_target_unreachable_under": 0,
+      "rake_target_unreachable_over": 0,
+      "bev_target_below_fixed_model_share": 1,
+      "salzgitter_bev_target_below_fixed_model_share": 1,
+      "margins_line": "margins of drive type and Euro class: household cars (kba_kreis_fuel_household.csv, kba_kreis_euro_household.csv); 8 district(s), drive type by source: published_electric 7 (523758 cars), postcode_and_pooled_split 1 (55743 cars); Euro class by source: own_district 6 (413106 cars), pooled_six_districts 2 (166395 cars); Gemeinden with an own electric factor: bev 109/110 (1 without, 3 not applicable), phev 104/110 (6 without, 3 not applicable)"
+    }
+  },
+  "cars_without_municipal_electric_factor": {
+    "off_bev": {
+      "municipalities_without_factor": 0,
+      "cars_in_them": 0
+    },
+    "off_phev": {
+      "municipalities_without_factor": 0,
+      "cars_in_them": 0
+    },
+    "on_bev": {
+      "municipalities_without_factor": 1,
+      "cars_in_them": 288
+    },
+    "on_phev": {
+      "municipalities_without_factor": 6,
+      "cars_in_them": 2550
+    }
+  },
+  "drive_type_survey_mean_abs_difference": [
+    {
+      "survey": "MiD2023",
+      "drive_type": "petrol",
+      "districts": 8,
+      "mean_abs_diff_before_points": 3.197,
+      "mean_abs_diff_after_points": 2.317
+    },
+    {
+      "survey": "MiD2023",
+      "drive_type": "diesel",
+      "districts": 8,
+      "mean_abs_diff_before_points": 2.666,
+      "mean_abs_diff_after_points": 2.506
+    },
+    {
+      "survey": "MiD2023",
+      "drive_type": "hybrid",
+      "districts": 8,
+      "mean_abs_diff_before_points": 2.638,
+      "mean_abs_diff_after_points": 1.631
+    },
+    {
+      "survey": "MiD2023",
+      "drive_type": "phev",
+      "districts": 8,
+      "mean_abs_diff_before_points": 0.805,
+      "mean_abs_diff_after_points": 0.607
+    },
+    {
+      "survey": "MiD2023",
+      "drive_type": "bev",
+      "districts": 8,
+      "mean_abs_diff_before_points": 2.105,
+      "mean_abs_diff_after_points": 1.461
+    },
+    {
+      "survey": "MiD2023",
+      "drive_type": "other",
+      "districts": 8,
+      "mean_abs_diff_before_points": 0.529,
+      "mean_abs_diff_after_points": 0.585
+    },
+    {
+      "survey": "SrV2023",
+      "drive_type": "petrol",
+      "districts": 7,
+      "mean_abs_diff_before_points": 3.181,
+      "mean_abs_diff_after_points": 3.137
+    },
+    {
+      "survey": "SrV2023",
+      "drive_type": "diesel",
+      "districts": 7,
+      "mean_abs_diff_before_points": 2.327,
+      "mean_abs_diff_after_points": 3.044
+    },
+    {
+      "survey": "SrV2023",
+      "drive_type": "hybrid",
+      "districts": 7,
+      "mean_abs_diff_before_points": 2.591,
+      "mean_abs_diff_after_points": 1.821
+    },
+    {
+      "survey": "SrV2023",
+      "drive_type": "phev",
+      "districts": 7,
+      "mean_abs_diff_before_points": 0.449,
+      "mean_abs_diff_after_points": 0.39
+    },
+    {
+      "survey": "SrV2023",
+      "drive_type": "bev",
+      "districts": 7,
+      "mean_abs_diff_before_points": 1.246,
+      "mean_abs_diff_after_points": 1.294
+    },
+    {
+      "survey": "SrV2023",
+      "drive_type": "other",
+      "districts": 7,
+      "mean_abs_diff_before_points": 0.299,
+      "mean_abs_diff_after_points": 0.31
+    }
+  ],
+  "salzgitter_private_bev": [
+    {
+      "arm": "main",
+      "kreis_ags5": "03102",
+      "cars": 44192,
+      "private_cars": 40956,
+      "private_bev_cars": 738,
+      "private_bev_share_pct": 1.802,
+      "register_private_bev_share_pct": 1.646,
+      "difference_points": 0.156,
+      "within_tolerance": true
+    },
+    {
+      "arm": "off",
+      "kreis_ags5": "03102",
+      "cars": 44192,
+      "private_cars": 40956,
+      "private_bev_cars": 738,
+      "private_bev_share_pct": 1.802,
+      "register_private_bev_share_pct": 1.646,
+      "difference_points": 0.156,
+      "within_tolerance": true
+    },
+    {
+      "arm": "on",
+      "kreis_ags5": "03102",
+      "cars": 44192,
+      "private_cars": 40836,
+      "private_bev_cars": 705,
+      "private_bev_share_pct": 1.726,
+      "register_private_bev_share_pct": 1.646,
+      "difference_points": 0.08,
+      "within_tolerance": true
+    }
+  ],
+  "electric_level_overall": {
+    "off_bev": {
+      "drawn_pct": 4.255,
+      "table_weighted_pct": 4.205
+    },
+    "off_phev": {
+      "drawn_pct": 1.563,
+      "table_weighted_pct": 1.583
+    },
+    "on_bev": {
+      "drawn_pct": 3.355,
+      "table_weighted_pct": 3.308
+    },
+    "on_phev": {
+      "drawn_pct": 1.821,
+      "table_weighted_pct": 1.839
+    }
+  }
+}
