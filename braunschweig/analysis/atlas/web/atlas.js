@@ -448,11 +448,6 @@
     paperHead(paper, page);
     lead(paper, 'region.lead');
     headline(paper, num(page.headline, 0), page.headline_key);
-    if (page.residents_excluded) {
-      // a known defect of the evaluation: residents with a trip across the border are missing from the count
-      paper.appendChild(el('div', { class: 'caption note', text: tf('region.residents_excluded',
-        { n: page.residents_excluded, all: page.residents_all }) }));
-    }
     var facts = el('div', { class: 'facts reveal-p' });
     page.facts.forEach(function (f) {
       facts.appendChild(el('div', { class: 'fact' }, [
@@ -530,7 +525,7 @@
       low: pm.left_out.low, none: pm.left_out.none, missing: pm.left_out.missing }) +
       (fixed.length ? ' ' + tf('travel.fixed_speed', { list: fixed.join(', ') }) : '') }));
     paper.appendChild(el('div', { class: 'caption', text: t('travel.caption') }));
-    append(paper, residentsNote());
+    append(paper, crossBorderNote());
     paper.appendChild(blockHead(t('travel.eu_label'), 'model'));
     var eu = el('div', { class: 'facts three' });
     page.eu_su1.forEach(function (r) {
@@ -666,7 +661,7 @@
     var rsBars = el('div', { class: 'bars' });
     paper.appendChild(rsBars);
     paper.appendChild(el('div', { class: 'caption', text: t('car.caption') }));
-    append(paper, residentsNote());
+    append(paper, crossBorderNote());
     var map = newMap({ aria: t('car.map_label'), onEmpty: function () { st.sel = null; st.type = null; update(); } });
     var paths = drawGemeinden(map.data, function () { return TOK.palette.field; }, {
       hover: function (id) { st.hover = id; update(); },
@@ -758,7 +753,6 @@
     var hourVals = el('div', { class: 'hourvals' });
     paper.appendChild(hourVals);
     paper.appendChild(el('div', { class: 'caption', text: tf('day.caption', { after: page.after_24h }) }));
-    append(paper, residentsNote());
     var map = newMap({ aria: t('day.map_label'), onEmpty: function () { st.gem = null; update(); } });
     drawGemeinden(map.data, function () { return TOK.palette.field; }, { hover: function () {}, click: function (id) {
       st.gem = st.gem === id || !page.gemeinde[id] ? null : id; update(); } });
@@ -979,7 +973,7 @@
     if (st.view === 'ind') {
       lead(paper, 'form.lead_ind');
       seriesView(paper, { keys: page.indicator_keys, series: page.indicators, formats: page.formats, st: st.ind,
-        captionKey: 'form.caption_ind', aria: t('form.map_label_ind'), residentsNote: true });
+        captionKey: 'form.caption_ind', aria: t('form.map_label_ind'), crossBorderNote: true });
       return;
     }
     lead(paper, 'form.lead');
@@ -997,7 +991,7 @@
     var ro = readout();
     paper.appendChild(ro.node);
     paper.appendChild(el('div', { class: 'caption', text: t('form.caption') }));
-    append(paper, residentsNote());
+    append(paper, crossBorderNote());
     var xs = page.values[rel.x], ys = page.values[rel.y];
     var ids = Object.keys(xs).filter(function (id) { return ys[id] !== undefined; });
     var xv = ids.map(function (id) { return xs[id]; }), yv = ids.map(function (id) { return ys[id]; });
@@ -1075,7 +1069,7 @@
     var rsBars = el('div', { class: 'bars' });
     paper.appendChild(rsBars);
     if (cfg.captionKey) { paper.appendChild(el('div', { class: 'caption', text: t(cfg.captionKey) })); }
-    if (cfg.residentsNote) { append(paper, residentsNote()); }
+    if (cfg.crossBorderNote) { append(paper, crossBorderNote()); }
     var map = newMap({ aria: cfg.aria || '', onEmpty: function () { st.sel = null; st.type = null; update(); } });
     var paths = drawGemeinden(map.data, function (g) {
       var c = choro.classes[g.id]; return c === undefined ? TOK.palette.field : classColour(c, n);
@@ -1134,10 +1128,10 @@
     return legend;
   }
 
-  /* The known defect of the indicator stage's resident set, under every caption of an affected quantity. */
-  function residentsNote() {
-    return A.settings.residents_excluded ? el('div', { class: 'caption note', text: tf('common.residents_note',
-      { n: A.settings.residents_excluded }) }) : null;
+  /* Distances and times of residents who cross the area border end there: under every caption of such a figure. */
+  function crossBorderNote() {
+    return A.settings.residents_cross_border ? el('div', { class: 'caption note', text: tf('common.cross_border_note',
+      { n: A.settings.residents_cross_border }) }) : null;
   }
 
   function pageGroups(paper) {
@@ -1183,7 +1177,7 @@
     dim.values.forEach(function (c, i) { tableNodes[c.value] = trs[i + 1]; });
     paper.appendChild(el('div', { class: 'caption', text: t('groups.caption_' + dim.id) + ' ' + t('groups.caption') +
       (page.low_cells ? ' ' + tf('groups.low', { n: page.low_cells }) : '') }));
-    append(paper, residentsNote());
+    append(paper, crossBorderNote());
     // field: the chosen figure per group value as white bars, the whole area as a dashed line
     var wrap = document.getElementById('map-wrap');
     clear(wrap);
@@ -1259,7 +1253,7 @@
     }
     seriesView(paper, { keys: keys, series: series, formats: formats, st: st,
       captionKey: computed ? 'climate.map_caption' : 'climate.map_caption_fleet',
-      aria: t('climate.map_label'), headline: false, residentsNote: true });
+      aria: t('climate.map_label'), headline: false });
     paper.appendChild(el('hr', { class: 'rule' }));
     paper.appendChild(blockHead(t('climate.emissions_label'), 'model'));
     if (!computed) {
@@ -1318,9 +1312,7 @@
       ['about.lacks_lgv', 'about.lacks_bus', 'about.lacks_hgv', 'about.lacks_pt', 'about.lacks_seed', 'about.lacks_status']
         .map(function (k) { return el('li', { text: t(k) }); }))]));
     paper.appendChild(grid);
-    if (page.residents_excluded) {
-      paper.appendChild(el('div', { class: 'caption note', text: tf('about.known_defect', { n: page.residents_excluded }) }));
-    }
+    append(paper, crossBorderNote());
     paper.appendChild(blockHead(t('about.validation_label')));
     paper.appendChild(el('p', { class: 'lead small-lead', text: tf('about.validation', { total: v.total }) }));
     paper.appendChild(el('ul', { class: 'roles' }, ['independent', 'partial', 'fit', 'model'].map(function (r) {
@@ -1442,14 +1434,13 @@
     ledger.appendChild(blockHead(t('pro.run.ledger_label'), 'model'));
     var r = led.residents, s = led.stuck;
     ledger.appendChild(table([t('pro.common.definition'), t('pro.common.value')], [
-      { cells: [t('pro.ledger.residents_sim'), num(r.simulation, 0)] },
-      { cells: [t('pro.ledger.residents_ind'), num(r.indicators, 0)] },
-      { cls: 'defect', cells: [t('pro.ledger.residents_diff'), num(r.excluded, 0)] }], { numeric: [false, true] }));
+      { cells: [t('pro.ledger.residents'), num(r.residents, 0)] },
+      { cells: [t('pro.ledger.residents_cross_border'), num(r.cross_border, 0)] }], { numeric: [false, true] }));
     var ev = page.evidence;
     function evidenceText(check) {
       return ev && ev.checks.indexOf(check) >= 0 ? ' ' + tf('pro.ledger.evidence_' + check, { manifest: ev.manifest }) : '';
     }
-    ledger.appendChild(el('div', { class: 'caption defect-note', text: tf('pro.ledger.residents_defect', { n: r.excluded }) +
+    ledger.appendChild(el('div', { class: 'caption', text: t('pro.ledger.residents_rule') +
       evidenceText('cutter_bytecode') + ' ' + tf('pro.ledger.sample_note', { sample: num(led.sample_size, 2) }) }));
     ledger.appendChild(table([t('pro.common.definition'), t('pro.common.value')], [
       { cells: [t('pro.ledger.stuck_events'), num(s.events, 0)] },
@@ -1459,8 +1450,7 @@
     ledger.appendChild(el('div', { class: 'caption defect-note', text: tf('pro.ledger.stuck_defect', { links: s.links, persons: s.persons }) +
       evidenceText('stuck_bytecode') }));
     ledger.appendChild(table([t('pro.common.definition'), t('pro.common.car_share')], led.car.map(function (row) {
-      return { cls: row.state === 'defect_scope' ? 'defect' : null,
-        cells: [t(row.key) + (row.checked === null ? '' : ' \u00b7 ' + tf('pro.ledger.checked_' + row.checked, { manifest: ev ? ev.manifest : '' })),
+      return { cells: [t(row.key) + (row.checked === null ? '' : ' \u00b7 ' + tf('pro.ledger.checked_' + row.checked, { manifest: ev ? ev.manifest : '' })),
           row.value === null ? t('pro.ledger.missing') : pct(row.value, 1)] }; }), { numeric: [false, true] }));
     ledger.appendChild(el('div', { class: 'caption', text: t('pro.ledger.car_caption') }));
     grid.appendChild(ledger);

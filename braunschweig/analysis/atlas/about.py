@@ -67,13 +67,12 @@ def validation_state(compare_page: dict, counts_page: dict) -> dict:
     return {"by_role": counts, "total": sum(v for role, v in counts.items() if role != "model")}
 
 
-def about_page(views, repo_root: Path, compare_page: dict, counts_page: dict, region_page: dict, provenance: dict) -> tuple:
+def about_page(views, repo_root: Path, compare_page: dict, counts_page: dict, provenance: dict) -> tuple:
     sources = data_sources(repo_root, views["about"]["data_sources"])
     state = validation_state(compare_page, counts_page)
     LOGGER.info("[atlas] about: %d data sources, %d comparisons on the modeller pages %s", len(sources),
                 state["total"], state["by_role"])
     page = {"id": "about", "register": "outward", "sources": sources, "validation": state,
-            "residents_excluded": region_page.get("residents_excluded", 0),
             "provenance": {"run_id": provenance["run_id"], "simulation_commits": provenance["simulation_commits"],
                            "indicator_manifest": provenance["indicator_manifest"],
                            "builder_commit": provenance["builder_commit"], "built": provenance["built"]}}

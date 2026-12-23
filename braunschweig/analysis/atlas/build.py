@@ -170,7 +170,7 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         LOGGER.info("%s no --video given: the overview page leaves the video slot out", _TAG)
 
     built = {
-        "region": _outward.region_page(stage, views, layer, scale, media, residents),
+        "region": _outward.region_page(stage, views, layer, scale, media),
         "travel": _outward.travel_page(stage, views, layer, run_config["teleported_kmh"], scale=scale),
         "groups": _outward.groups_page(stage, views, scale=scale),
         "car": _outward.car_page(stage, views, layer),
@@ -211,16 +211,16 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         "video_notes": " ".join(str((video_manifest or {}).get(block, {}).get("notes") or "")
                                 for block in ("repository", "configuration")).strip() or None,
     }
-    built["about"] = _about.about_page(views, repo_root, built["compare"][0], built["counts"][0], built["region"][0],
-                                       provenance)
+    built["about"] = _about.about_page(views, repo_root, built["compare"][0], built["counts"][0], provenance)
     pages_and_tables = [(page_id, built[page_id]) for page_id in PAGE_ORDER]
     pages = [page for _, (page, _table) in pages_and_tables]
     package = {
         "schema_version": SCHEMA_VERSION, "provenance": provenance, "tokens": tokens,
         # stage settings some texts name (e.g. the proximity radius of US09), from the indicator report
         "settings": {"proximity_km": round(float(stage.report["settings"]["proximity_threshold_meters"]) / 1000.0, 1),
-                     # residents the indicator stage leaves out (ADR-0273 D11), named under every affected figure
-                     "residents_excluded": round(residents["excluded"] * scale)},
+                     # residents whose distances and times end at the area border (ADR-0221), named under those
+                     # figures; the ledger counts persons of the sample, the pages name them at full scale
+                     "residents_cross_border": round(residents["cross_border"] * scale)},
         "geo": {"view": {"w": projector.width, "h": projector.height, "metres_per_unit": round(projector.metres_per_unit, 3)},
                 "gemeinden": layer, "kreise": districts, "cities": cities, "basemap": basemap},
         "pages": pages,

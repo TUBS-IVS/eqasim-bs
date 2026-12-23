@@ -1,8 +1,10 @@
 """Residents of the study area, their home location and the person groups of the breakdowns.
 
-Residents are the persons of the synthetic population who live in the study area: no
-``subpopulation`` (freight agents carry ``freight``) and ``isOutside`` false (the cordon persons
-who live outside and travel in carry true). Per-capita indicators divide by residents only; trips
+Residents are the persons of the synthetic population who live in the study area: the persons
+without a ``subpopulation``. Everyone else carries one (``freight``, ``incommuter``,
+``student_incommuter``). ``isOutside`` is no part of the definition: eqasim's PopulationCutter sets
+it for every person whose plan holds an ``outside`` activity, so also for a resident with a trip
+across the area border (ADR-0221). Per-capita indicators divide by residents only; trips
 of non-residents still count in the network-based indicators (vehicle-km, emissions), which follow
 the territorial principle.
 
@@ -27,9 +29,12 @@ GROUP_DIMENSIONS = ("all", "income_quintile", "age_band", "sex", "employed", "ca
 
 
 def resident_mask(persons: pd.DataFrame) -> pd.Series:
-    no_subpopulation = persons["subpopulation"].isna() | (persons["subpopulation"].astype(str) == "")
-    inside = persons["isOutside"].astype(str).str.lower() == "false"
-    return no_subpopulation & inside
+    return persons["subpopulation"].isna() | (persons["subpopulation"].astype(str) == "")
+
+
+def cross_border_mask(persons: pd.DataFrame) -> pd.Series:
+    """Persons whose plan crosses the area border (``isOutside``); their trips are cut there."""
+    return persons["isOutside"].astype(str).str.lower() == "true"
 
 
 def home_locations(activities: pd.DataFrame, residents: pd.DataFrame) -> tuple:

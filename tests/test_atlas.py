@@ -11,6 +11,7 @@ import json
 import logging
 import re
 import shutil
+import types
 
 import pandas as pd
 import pytest
@@ -209,7 +210,7 @@ def test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance
     assert provenance.startswith(build_module.PROVENANCE_MARKER) and "NOT accepted as the status quo" in provenance
     assert run["package"]["provenance"]["builder_commit"] == "unknown"  # no git repository around the fixture
     assert "--font-display: 'Barlow'" in (out / "assets" / "atlas.css").read_text(encoding="utf-8")
-    assert run["package"]["settings"] == {"proximity_km": 1.0, "residents_excluded": 5}
+    assert run["package"]["settings"] == {"proximity_km": 1.0, "residents_cross_border": 5}
     # the comparisons CSV keeps rows apart that one column alone would merge (settlement type x level, source x control)
     compare_rows = pd.read_csv(out / "data" / "compare.csv", dtype={"key": str})
     assert "72/grundschule" in set(compare_rows["key"]) and "PopulationSim/sex" in set(compare_rows["key"])
@@ -268,10 +269,7 @@ def test_a_map_logs_how_many_municipalities_have_no_value(run, caplog):
 
 def test_region_page_scales_the_trip_count_and_sums_every_transit_mode(run):
     stage, views_, gemeinden = run["stage"], run["views"], run["gemeinden"]
-    page, _ = outward.region_page(stage, views_, gemeinden, 2.0, None,
-                                  {"simulation": 50025, "indicators": 50020, "excluded": 5})
-    # the ledger counts sample persons; the outward note names them at full scale (sample 0.5 here)
-    assert (page["residents_excluded"], page["residents_all"]) == (10, 100050)
+    page, _ = outward.region_page(stage, views_, gemeinden, 2.0, None)
     facts = {f["key"]: f["value"] for f in page["facts"]}
     assert facts["region.fact_trips"] == 200000 and facts["region.fact_pt_vkm"] == 1500
     assert facts["region.fact_municipalities"] == 3 and facts["region.fact_districts"] == 3
@@ -421,15 +419,14 @@ def test_the_definitions_ledger_recomputes_every_count_it_explains(run, tmp_path
     from braunschweig.analysis.atlas import pro
     pages = run["pages"]
     ledger = pages["run"]["ledger"]
-    # 50,025 persons without a subpopulation, 5 of them with a trip across the border (isOutside true)
-    assert ledger["residents"] == {"simulation": 50025, "indicators": 50020, "excluded": 5}
-    assert pages["region"]["residents_excluded"] == 5 and pages["about"]["residents_excluded"] == 5
+    # 50,020 persons without a subpopulation, 5 of them with a trip across the border (isOutside true)
+    assert ledger["residents"] == {"residents": 50020, "cross_border": 5}
     # MATSim's "Stuck Agents" is the number of distinct links (three links and one event without a link)
     assert ledger["stuck"] == {"events": 5, "persons": 5, "links": 4, "matsim_stuck_row": 4,
                                "matsim_mobile_agents": 49000, "stuck_analysis_last": 5}
     # each row says whether the build recomputed its definition or it was read in the code
     assert [(r["key"], r["value"], r["state"], r["checked"]) for r in ledger["car"]] == [
-        ("pro.ledger.mb03", 52.5, "defect_scope", "code"), ("pro.ledger.modestats", 52.5, "ok", "code"),
+        ("pro.ledger.mb03", 52.5, "ok", "code"), ("pro.ledger.modestats", 52.5, "ok", "code"),
         ("pro.ledger.simwrapper", None, "missing", None), ("pro.ledger.termination", 63.0, "ok", "code"),
         ("pro.ledger.mid_rerun", None, "missing", None)]
     # hand checks (event recount, bytecode) are named only for the run they were made on
@@ -443,7 +440,11 @@ def test_the_definitions_ledger_recomputes_every_count_it_explains(run, tmp_path
     assert next(r for r in page["ledger"]["car"] if r["key"] == "pro.ledger.termination")["checked"] == "events"
     archive = run["arguments"]["archive_dir"]
     with pytest.raises(ValueError, match="no longer holds"):
-        pro.residents_ledger(archive / "matsim_output", run["stage"], {"by_subpopulation": {"residents": {"n_persons": 50020}}})
+        pro.residents_ledger(archive / "matsim_output", run["stage"], {"by_subpopulation": {"residents": {"n_persons": 50015}}})
+    # a stage that still leaves the border-crossing residents out (the definition before ADR-0221 of 2026-12-23) is refused
+    old_stage = types.SimpleNamespace(report={"counts": {"residents": 50015}})
+    with pytest.raises(ValueError, match="another resident definition"):
+        pro.residents_ledger(archive / "matsim_output", old_stage, {"by_subpopulation": {"residents": {"n_persons": 50020}}})
     copy_root = tmp_path / "archive"
     (copy_root / "analysis" / "stuck").mkdir(parents=True)
     (copy_root / "matsim_output" / "analysis" / "population").mkdir(parents=True)

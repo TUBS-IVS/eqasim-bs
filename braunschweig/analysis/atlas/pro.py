@@ -124,29 +124,28 @@ def termination_by_mode(termination: pd.DataFrame, scores: pd.DataFrame, thresho
 
 
 def residents_ledger(matsim: Path, stage, stuck_summary: dict) -> dict:
-    """The two resident counts of one run, recomputed from ``output_persons``.
+    """The residents of one run, recomputed from ``output_persons``: the persons without a subpopulation.
 
-    ``simulation``: persons without a subpopulation (the synthetic residents; ``stuck_summary.json`` counts
-    them so). ``indicators``: those with ``isOutside`` false as well (``braunschweig.indicators.groups.
-    resident_mask``). eqasim's PopulationCutter sets ``isOutside`` true for every person whose cut plan holds an
-    ``outside`` activity, i.e. residents with a trip across the area border; the indicator stage leaves them
-    out of every per-resident figure (a defect of its resident definition, reported on the run page)."""
+    ``stuck_summary.json`` and the indicator stage (``braunschweig.indicators.groups.resident_mask``) must hold the
+    same number. ``cross_border``: those of them with a trip across the area border (``isOutside``, set by eqasim's
+    PopulationCutter for every person whose cut plan holds an ``outside`` activity); their distances and times
+    end at the border (ADR-0221)."""
     persons = pd.read_csv(matsim / _tables.PERSONS_FILE, sep=";", usecols=["person", "subpopulation", "isOutside"],
                           dtype=str, keep_default_na=False)
     no_subpopulation = persons["subpopulation"].str.strip() == ""
-    inside = persons["isOutside"].str.lower() == "false"
-    simulation, indicators = int(no_subpopulation.sum()), int((no_subpopulation & inside).sum())
+    residents = int(no_subpopulation.sum())
+    cross_border = int((no_subpopulation & (persons["isOutside"].str.lower() == "true")).sum())
     stated = int(stuck_summary["by_subpopulation"]["residents"]["n_persons"])
-    if stated != simulation:
-        raise ValueError(f"stuck_summary.json counts {stated} residents, output_persons holds {simulation} persons "
+    if stated != residents:
+        raise ValueError(f"stuck_summary.json counts {stated} residents, output_persons holds {residents} persons "
                          "without a subpopulation: the residents definition of the ledger no longer holds")
-    if int(stage.report["counts"]["residents"]) != indicators:
+    if int(stage.report["counts"]["residents"]) != residents:
         raise ValueError(f"the indicator stage counts {stage.report['counts']['residents']} residents, output_persons "
-                         f"holds {indicators} without a subpopulation and with isOutside false")
-    LOGGER.info("[atlas] residents: %d without a subpopulation, %d of them with isOutside false (indicator stage); "
-                "%d residents with a trip across the area border are left out of the per-resident indicators",
-                simulation, indicators, simulation - indicators)
-    return {"simulation": simulation, "indicators": indicators, "excluded": simulation - indicators}
+                         f"holds {residents} persons without a subpopulation: the stage was run with another resident "
+                         "definition or on another archive; run braunschweig.indicators.compute again")
+    LOGGER.info("[atlas] residents: %d without a subpopulation, as in the indicator stage; %d of them with a trip across "
+                "the area border (distances and times end there)", residents, cross_border)
+    return {"residents": residents, "cross_border": cross_border}
 
 
 def _matsim_stuck_table(path: Path) -> dict:
@@ -186,7 +185,7 @@ def car_share_ledger(archive: Path, stage, modestats: pd.DataFrame, termination:
                      mid_rerun: dict | None, evidence: dict | None = None) -> list:
     """The car-driver shares the same run reports, each with its scope (rounded once to one decimal)."""
     last = modestats.iloc[-1]
-    rows = [{"key": "pro.ledger.mb03", "value": round(stage.value("MB03", "car"), 1), "state": "defect_scope",
+    rows = [{"key": "pro.ledger.mb03", "value": round(stage.value("MB03", "car"), 1), "state": "ok",
              "checked": "code"},
             {"key": "pro.ledger.modestats", "value": round(float(last["car"]) * 100, 1), "state": "ok", "checked": "code"}]
     final = archive / "simwrapper" / "mode_share_final.csv"

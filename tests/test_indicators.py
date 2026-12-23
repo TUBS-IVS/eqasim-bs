@@ -47,10 +47,7 @@ class _Context:
         return str(folder)
 
 
-@pytest.fixture(scope="module")
-def computed(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp("indicators")
-    indicators_archive.write_archive(tmp_path / "output")
+def _run_compute(tmp_path):
     values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"))
     stages = {compute_stage.MUNICIPALITIES_STAGE: indicators_archive.municipalities(),
               compute_stage.REGIOSTAR_STAGE: indicators_archive.regiostar()}
@@ -64,6 +61,13 @@ def computed(tmp_path_factory):
     link_zones = pd.read_csv(stage_dir / result["link_zones_path"], dtype=str, keep_default_na=False)
     zone_areas = pd.read_csv(stage_dir / result["zone_areas_path"], dtype={"zone_id": str})
     return result, long, report, link_zones, zone_areas
+
+
+@pytest.fixture(scope="module")
+def computed(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("indicators")
+    indicators_archive.write_archive(tmp_path / "output")
+    return _run_compute(tmp_path)
 
 
 def _value(long, indicator, qualifier="", system="study_area", zone="study_area", dimension="all", group="all"):
@@ -290,6 +294,28 @@ def test_c1_reports_resource_wait_separately_from_traffic_and_standstill(tmp_pat
     assert execution.summary["resource_wait_s"] == 420
     assert execution.summary["delayed_requests"] == 1
     assert execution.legs.loc[execution.legs.person.eq("B"), "standstill_s"].item() == 900
+
+
+def test_a_resident_with_a_trip_across_the_border_counts_with_the_two_trips_made(tmp_path):
+    """Regression (86,117 residents of prod100_cold_20261205 were left out): isOutside marks a plan that crosses the
+    border, not a home outside; and the cut turns two trips into four rows."""
+    indicators_archive.add_cross_border_resident(indicators_archive.write_archive(tmp_path / "output"))
+    result, long, report, _, _ = _run_compute(tmp_path)
+    # p1, p2, p3 as in the base archive plus p5: 4 residents (scaled 8); 4 + 2 trips, 22 + 13 km, 70 + 25 min.
+    expected = {
+        ("US01", ""): 4.0, ("MB01", ""): 6 / 4, ("MB02", ""): 75.0, ("MB03", "car"): 400 / 6, ("MB03", "outside"): 0.0,
+        ("MB04", "outside"): 0.0, ("MB05", ""): 35 / 4, ("MB06", ""): 95 / 4, ("MB13", "car"): 33 / 4,
+        ("MB17", ""): 33 / 4, ("MB16", "individual_motorised"): 8.0, ("MB16", "unknown_leaves_model"): 0.0,
+        ("MB18", "car/07"): 2.0, ("MB18", "car/17"): 4.0, ("MB18", "outside/07"): 0.0,
+    }
+    for (indicator, qualifier), value in expected.items():
+        assert _value(long, indicator, qualifier) == pytest.approx(value), (indicator, qualifier)
+    assert result["residents_scaled"] == pytest.approx(8.0)
+    counts = report["counts"]
+    assert (counts["residents"], counts["residents_with_trip_across_border"]) == (4, 1)
+    assert (counts["resident_trip_rows"], counts["resident_trips_counted"]) == (8, 6)
+    assert (counts["resident_trip_pieces_between_crossings"], counts["resident_outside_connectors_not_counted"]) == (1, 1)
+    assert counts["resident_outside_legs_km_left_out"] == pytest.approx(8.0)
 
 
 def test_c1_counts_members_who_travel_outside_and_requires_their_inventory(tmp_path):

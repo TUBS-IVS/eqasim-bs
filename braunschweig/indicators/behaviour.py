@@ -5,10 +5,16 @@ working day). Definitions, units and literature sources: ``catalogue.yml``.
 
 Notes that bound the meaning of the values:
 
-* A trip's mode is MATSim's ``main_mode``. ``outside`` marks the part of a trip that leaves the
-  modelled network; its distance and time are those of the modelled part only, so per-capita
-  distances of residents who leave the area are lower bounds. The mode stays a category of its
-  own in every modal split (never re-labelled).
+* A plan that crosses the area border is cut there (eqasim PopulationCutter): each crossing becomes
+  an ``outside`` activity, and the time beyond the border a connector of mode ``outside``. One trip
+  can so fill several rows of ``output_trips``. A row COUNTS as a trip when at least one of its ends
+  is a real activity (:func:`counted_trips`); a row between two ``outside`` activities is a piece of
+  a trip already counted at its real end. Without a crossing every row counts.
+* Distances and times add up every piece travelled in the modelled area, counted as a trip or not.
+  The connector is no travel (a straight line between two crossing points) and enters neither, so
+  per-capita distances and times of residents who leave the area are lower bounds.
+* A trip's mode is MATSim's ``main_mode``. The few counted trips of mode ``outside`` (a real activity
+  beyond the border) stay a category of their own in every modal split (never re-labelled).
 * Person-km by mode use the LEG mode, so the walks to and from a stop or a parked car count as
   walking. The trip modal split by person-km would hide them.
 * ``car_occupancy_proxy`` = (car + car_passenger person-km) / car person-km of the drivers among
@@ -20,6 +26,10 @@ from __future__ import annotations
 import pandas as pd
 
 from braunschweig.indicators.aggregate import Ratio
+from braunschweig.indicators.traffic_events import OUTSIDE_ACTIVITY_TYPE
+
+#: Mode of the connector that fills the time beyond the border in a cut plan, see the module notes.
+OUTSIDE_MODE = "outside"
 
 ACTIVE_LEG_MODES = ("walk", "bicycle")
 NON_MOTORISED_MAIN_MODES = ("walk", "bicycle")
@@ -27,29 +37,55 @@ COMMUTE_PURPOSES = ("work", "education")
 SPEED_LEG_MODES = ("walk", "bicycle", "car", "car_passenger", "pt")
 
 
+def counted_trips(trips: pd.DataFrame) -> pd.Series:
+    """Mask of the rows that count as a trip: at least one end is a real activity (module notes)."""
+    return ~((trips["start_activity_type"] == OUTSIDE_ACTIVITY_TYPE)
+             & (trips["end_activity_type"] == OUTSIDE_ACTIVITY_TYPE))
+
+
+def cut_trip_counts(trips: pd.DataFrame, legs: pd.DataFrame, resident_ids: set) -> dict:
+    """What the rules for cut plans leave out of the residents' figures, for the stage report."""
+    own_trips, own_legs = trips[trips["person"].isin(resident_ids)], legs[legs["person"].isin(resident_ids)]
+    counted, connector = counted_trips(own_trips), own_trips["main_mode"] == OUTSIDE_MODE
+    connector_legs = own_legs["mode"] == OUTSIDE_MODE
+    return {
+        "resident_trip_rows": int(len(own_trips)),
+        "resident_trips_counted": int(counted.sum()),
+        "resident_trip_pieces_between_crossings": int((~counted & ~connector).sum()),
+        "resident_outside_connectors_not_counted": int((~counted & connector).sum()),
+        "resident_trips_of_mode_outside_counted": int((counted & connector).sum()),
+        "resident_outside_legs_without_distance": int(connector_legs.sum()),
+        "resident_outside_legs_km_left_out": float(own_legs.loc[connector_legs, "distance"].sum() / 1000.0),
+    }
+
+
 def person_metrics(residents: pd.DataFrame, trips: pd.DataFrame, legs: pd.DataFrame, modes: list) -> pd.DataFrame:
     """One row per resident with the sums the behaviour ratios need.
 
     ``modes`` are the main and leg modes reported one by one; a mode outside the list still counts
-    in the totals and is reported under the qualifier ``other``.
+    in the totals and is reported under the qualifier ``other``. Trips cut at the area border:
+    module notes.
     """
     ids = residents["person"].astype(str)
     frame = pd.DataFrame({"person": ids.to_numpy()})
     frame["residents"] = 1
-    own_trips = trips[trips["person"].isin(set(ids))]
-    own_legs = legs[legs["person"].isin(set(ids))]
+    trip_rows = trips[trips["person"].isin(set(ids))]
+    own_trips = trip_rows[counted_trips(trip_rows)]
+    travelled = trip_rows[trip_rows["main_mode"] != OUTSIDE_MODE]
+    own_legs = legs[legs["person"].isin(set(ids)) & (legs["mode"] != OUTSIDE_MODE)]
 
-    by_person = own_trips.groupby("person")
-    frame["trips"] = frame["person"].map(by_person.size()).fillna(0)
+    by_person = travelled.groupby("person")
+    frame["trips"] = frame["person"].map(own_trips.groupby("person").size()).fillna(0)
     frame["mobile"] = (frame["trips"] > 0).astype(int)
     frame["travel_time_min"] = frame["person"].map(by_person["trav_time_s"].sum() / 60.0).fillna(0)
     frame["trip_distance_km"] = frame["person"].map(by_person["traveled_distance"].sum() / 1000.0).fillna(0)
 
     main_mode = own_trips["main_mode"].where(own_trips["main_mode"].isin(modes), "other")
+    travelled_mode = travelled["main_mode"].where(travelled["main_mode"].isin(modes), "other")
     for mode in [*modes, "other"]:
-        selected = own_trips[main_mode == mode].groupby("person")
-        frame[f"trips_{mode}"] = frame["person"].map(selected.size()).fillna(0)
-        frame[f"trip_km_{mode}"] = frame["person"].map(selected["traveled_distance"].sum() / 1000.0).fillna(0)
+        frame[f"trips_{mode}"] = frame["person"].map(own_trips[main_mode == mode].groupby("person").size()).fillna(0)
+        distance = travelled[travelled_mode == mode].groupby("person")["traveled_distance"].sum() / 1000.0
+        frame[f"trip_km_{mode}"] = frame["person"].map(distance).fillna(0)
     non_motorised = own_trips[own_trips["main_mode"].isin(NON_MOTORISED_MAIN_MODES)].groupby("person").size()
     frame["trips_non_motorised"] = frame["person"].map(non_motorised).fillna(0)
 
@@ -85,7 +121,8 @@ def departure_hour_rows(trips: pd.DataFrame, resident_zones: pd.DataFrame, modes
                         zone_systems: list) -> tuple:
     """MB18: trips of the residents by departure hour and main mode, per home zone, scaled by ``scale``.
 
-    ``trips`` needs ``person``, ``dep_time`` (``HH:MM:SS``, hours may exceed 23) and ``main_mode``;
+    ``trips`` are the rows that count as trips (:func:`counted_trips`) with ``person``, ``dep_time``
+    (``HH:MM:SS``, hours may exceed 23) and ``main_mode``;
     ``resident_zones`` one row per resident with ``person`` and a column per zone system. A trip counts in
     the hour its departure falls into; hours after 24:00 stay their own bins (the simulated day runs past
     midnight). A main mode outside ``modes`` counts as ``other``. Every zone gets the full grid of hours
@@ -137,7 +174,8 @@ def ratios(modes: list) -> list:
     for mode in [*modes, "other"]:
         result.append(Ratio("MB03", mode, f"trips_{mode}", "trips", "%", 100.0))
         result.append(Ratio("MB04", mode, f"pkm_{mode}", "pkm_total", "%", 100.0))
-        result.append(Ratio("MB13", mode, f"trip_km_{mode}", f"trips_{mode}", "km per trip"))
+        if mode != OUTSIDE_MODE:  # the connector has no travelled distance, so no mean length either
+            result.append(Ratio("MB13", mode, f"trip_km_{mode}", f"trips_{mode}", "km per trip"))
     for mode in SPEED_LEG_MODES:
         if mode in modes:
             result.append(Ratio("MB14", mode, f"pkm_{mode}", f"leg_hours_{mode}", "km/h"))

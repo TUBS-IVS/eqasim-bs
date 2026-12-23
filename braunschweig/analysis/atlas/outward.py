@@ -144,9 +144,7 @@ def _rs7_values(stage, indicator_id: str, qualifier: str, decimals: int) -> dict
 TS05_FACTS = (("HO.3_access_nodes", "region.fact_access_nodes"), ("AC.1_any_peak_window", "region.fact_frequent_nodes"))
 
 
-def region_page(stage, views, gemeinden, scale, video, residents_ledger=None) -> tuple:
-    """``residents_ledger`` (from :func:`pro.residents_ledger`) carries the residents the indicator stage leaves
-    out of every per-resident figure; the page names their number under the headline (a known defect)."""
+def region_page(stage, views, gemeinden, scale, video) -> tuple:
     ids = [g["id"] for g in gemeinden]
     block = map_block(stage, ids, "US01", "", views["classes"]["US01"])
     residents = stage.rows("US01", "", "study_area")
@@ -167,11 +165,8 @@ def region_page(stage, views, gemeinden, scale, video, residents_ledger=None) ->
     ]
     # "one agent per resident" is only true of a full sample; a sampled run gets the scaled wording
     headline_key = "region.headline_unit" if scale == 1.0 else "region.headline_unit_sampled"
-    # the ledger counts persons of the sample; the page names them at full scale, like the headline
-    excluded = round(residents_ledger["excluded"] * scale) if residents_ledger else 0
     page = {"id": "region", "register": "outward", "headline": round(residents_total), "headline_key": headline_key,
-            "map": {"indicator": "US01", **block}, "facts": facts, "video": video, "residents_excluded": excluded,
-            "residents_all": round(residents_ledger["simulation"] * scale) if residents_ledger else None}
+            "map": {"indicator": "US01", **block}, "facts": facts, "video": video}
     table = pd.DataFrame([{"zone_id": zone, "indicator_id": "US01", "value": value}
                           for zone, value in block["values"].items()])
     table = pd.concat([table, pd.DataFrame([{"zone_id": "study_area", "indicator_id": f["key"], "value": f["value"]}
@@ -183,8 +178,8 @@ def per_mode_figures(stage, views, teleported: dict, gemeinde_ids: list, scale: 
     """MB13 (mean trip distance by main mode) and MB14 (mean speed by leg mode) of the shown modes, for the
     study area, every settlement type and the reliable municipality cells, rounded once.
 
-    Trips of another main mode (outside, truck, other) are not in the table: their number (the MB13
-    denominators, sampled trips, times ``scale`` = 1 / sample size: full-population scale like every outward
+    Trips of another main mode (outside, truck, other) are not in the table: their number (the MB03
+    numerators, sampled trips, times ``scale`` = 1 / sample size: full-population scale like every outward
     count) is returned and logged. ``teleported`` (``{mode: km/h}`` from the run's config) marks the
     modes the simulation moves at a fixed speed: their MB14 is that speed, not a result of the traffic."""
     modes, known = list(views["modes"]), set(views["modes"]) | {"outside", "truck", "other"}
@@ -217,11 +212,11 @@ def per_mode_figures(stage, views, teleported: dict, gemeinde_ids: list, scale: 
     LOGGER.info("[atlas] MB13/MB14 per mode: %d of %d municipalities with a value of every mode; left out: none %d, "
                 "low %d, missing %d", len(common), len(gemeinde_ids), left_out["none"], left_out["low"],
                 left_out["missing"])
-    study = stage.long[(stage.long["indicator_id"] == "MB13") & (stage.long["zone_system"] == "study_area")
+    study = stage.long[(stage.long["indicator_id"] == "MB03") & (stage.long["zone_system"] == "study_area")
                        & (stage.long["zone_id"] == "study_area") & (stage.long["group_dimension"] == "all")]
     other = study[~study["qualifier"].isin(modes)]
-    other_trips = round(float(other["denominator"].fillna(0).sum()) * scale)
-    shown_trips = round(float(study[study["qualifier"].isin(modes)]["denominator"].fillna(0).sum()) * scale)
+    other_trips = round(float(other["numerator"].fillna(0).sum()) * scale)
+    shown_trips = round(float(study[study["qualifier"].isin(modes)]["numerator"].fillna(0).sum()) * scale)
     LOGGER.info("[atlas] MB13/MB14 per mode: %d trips of the shown modes, %d trips of other main modes (%s) not in "
                 "the table", shown_trips, other_trips, ", ".join(sorted(other["qualifier"])))
     speed_decimals = views["decimals"]["MB14"]

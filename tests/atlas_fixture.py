@@ -11,7 +11,7 @@ MB01 numerator 100,000 trips; TS02 bus 1,000 + rail 500 vehicle-km; MB18 departu
 and 4 walk trips at 08:00 in A, 2 car trips at 07:00 in B. The archive, the analysis suite outputs, the
 VG250 archive, the land use, run.json, the run manifests and the BASt verdict are written by ``write_run``.
 
-Results page v2: 50,020 residents with isOutside false plus 5 with a trip across the border (the indicator stage
+Results page v2: 50,020 residents, 5 of them with a trip across the border (the indicator stage
 leaves those 5 out); five stuck events on three links and one without a link (MATSim's "Stuck Agents" = 4 links);
 per-mode figures (walk teleported at 1.25 m/s), the EU SU.1 classes, every group value of views.yml (one low_sample
 cell), the comparison and cordon outputs, Data Registry records for the about page, and optional inputs written on
@@ -62,7 +62,7 @@ QUALIFIED = {("US08", "education"): 575.4, ("CI11", "bev"): 4.27, ("CI11", "phev
 #: MB13 mean trip distance (km) and MB14 mean speed (km/h) by mode; walk moves at the configured 4.5 km/h.
 MB13 = {"car": 11.06, "car_passenger": 10.46, "pt": 13.55, "bicycle": 3.25, "walk": 0.58}
 MB14 = {"car": 36.29, "car_passenger": 41.51, "pt": 18.48, "bicycle": 15.007, "walk": 4.5025}
-#: Trips of the residents with main mode outside (MB13 denominator): counted under the per-mode table.
+#: Trips of the residents with main mode outside (MB03 numerator): counted under the per-mode table.
 OUTSIDE_TRIPS = 7
 MB16 = {"walking": 582181.0, "cycling": 347228.0, "individual_motorised": 1980227.0, "public_transport": 210945.0,
         "other": 0.0, "unknown_leaves_model": 0.0}
@@ -75,9 +75,8 @@ GROUPS = {"income_quintile": ["q1", "q2", "q3", "q4", "q5"], "age_band": ["0-17"
                               "other_ticket"]}
 GROUP_MB01 = {"q1": 2.6365, "q5": 3.2022}
 CI13 = {"petrol_incl_hev/euro_5_6c": 10.0, "zev/none": 2.0, "diesel_incl_hev/euro_6d": 3.0}
-#: Residents of the simulation: 50,020 with isOutside false (the indicator stage's residents) and 5 with a trip
-#: across the border (isOutside true), which the indicator stage leaves out.
-RESIDENTS_INSIDE, RESIDENTS_FLAGGED = 50020, 5
+#: Residents (persons without a subpopulation), and how many of them have a trip across the border (isOutside true).
+RESIDENTS, RESIDENTS_CROSS_BORDER = 50020, 5
 
 
 def _row(indicator, qualifier, system, zone, value, *, numerator=np.nan, denominator=np.nan, n=np.nan, low=False,
@@ -98,12 +97,9 @@ def long_table() -> pd.DataFrame:
             rows.append(_row(indicator, qualifier, system, zone, value, numerator=numerator,
                              n=20 if low else 1000, low=low))
     for indicator, values in (("MB13", MB13), ("MB14", MB14)):
-        for qualifier in [*MODES, *(["outside", "truck", "other"] if indicator == "MB13" else [])]:
+        for qualifier in [*MODES, *(["truck", "other"] if indicator == "MB13" else [])]:
             for system, zone, low in person_zones:
-                value = values.get(qualifier, 2.0 if qualifier == "outside" else np.nan)
-                denominator = (100.0 if qualifier in MODES else OUTSIDE_TRIPS if qualifier == "outside" else 0.0) \
-                    if indicator == "MB13" else np.nan
-                rows.append(_row(indicator, qualifier, system, zone, value, denominator=denominator,
+                rows.append(_row(indicator, qualifier, system, zone, values.get(qualifier, np.nan),
                                  n=20 if low else 1000, low=low))
     for name, value in MB16.items():
         rows.append(_row("MB16", name, "study_area", "study_area", value))
@@ -135,7 +131,9 @@ def long_table() -> pd.DataFrame:
     for indicator in ("MB03", "MB04"):
         for qualifier, value in SHARES.items():
             for system, zone, low in person_zones:
-                rows.append(_row(indicator, qualifier, system, zone, value, n=20 if low else 1000, low=low))
+                trips = 100.0 if qualifier in MODES else OUTSIDE_TRIPS if qualifier == "outside" else 0.0
+                rows.append(_row(indicator, qualifier, system, zone, value, n=20 if low else 1000, low=low,
+                                 numerator=trips if indicator == "MB03" else np.nan))
     for indicator, qualifier in ZONE_TOTALS:
         for system, zone in (("study_area", "study_area"), ("gemeinde", A), ("gemeinde", B), ("gemeinde", C)):
             rows.append(_row(indicator, qualifier, system, zone, VALUES[indicator]))
@@ -210,8 +208,8 @@ def write_archive(output_path: Path) -> None:
                                                   "0;0.6;\n0;0.63;0.0005\n")
     _write_csv(matsim / "traveldistancestats.csv", "ITERATION;avg. Average Leg distance;avg. Average Trip distance\n"
                                                    "0;4378.9;10945.18\n1;4489.6;11202.23\n")
-    persons = ["person;subpopulation;isOutside"] + [f"r{i};;false" for i in range(RESIDENTS_INSIDE)] \
-        + [f"x{i};;true" for i in range(RESIDENTS_FLAGGED)] + ["freight_1;freight;", "c1;incommuter;true"]
+    persons = ["person;subpopulation;isOutside"] + [f"r{i};;false" for i in range(RESIDENTS - RESIDENTS_CROSS_BORDER)] \
+        + [f"x{i};;true" for i in range(RESIDENTS_CROSS_BORDER)] + ["freight_1;freight;", "c1;incommuter;true"]
     (matsim / "output_persons.csv.gz").write_bytes(gzip.compress(("\n".join(persons) + "\n").encode("utf-8")))
     (output_path / "fixture_meta.json").write_text(json.dumps({"sampling_rate": 1.0, "hts": "entd", "random_seed": 1234,
                                                                "version": "0.1.0-bs", "commit": "7ce106ac"}),
@@ -228,7 +226,7 @@ def write_archive(output_path: Path) -> None:
     analysis = output_path / "analysis"
     (analysis / "stuck").mkdir(parents=True)
     (analysis / "stuck" / "stuck_summary.json").write_text(json.dumps({"n_stuck": 5, "by_subpopulation": {"residents": {
-        "n_persons": RESIDENTS_INSIDE + RESIDENTS_FLAGGED, "n_stuck": 5, "share_stuck": 0.0001,
+        "n_persons": RESIDENTS, "n_stuck": 5, "share_stuck": 0.0001,
         "by_mode": {"walk": 3, "pt": 1, "none": 1}}}}), encoding="utf-8")
     # five stuck events on three links and one without a link (MATSim counts it as link "unknown"): 4 links
     _write_csv(analysis / "stuck" / "stuck_agents.csv", "person;time;leg_mode;link;subpopulation;frozen;at_end\n"
@@ -338,7 +336,7 @@ def write_climate(root: Path, runs_dir: Path) -> dict:
             ("CI03", "territorial_per_resident", "study_area", "study_area", 0.0999)]
     pd.DataFrame([_row(*r) for r in rows], columns=aggregate.LONG_COLUMNS).to_csv(
         stage / "climate_indicators_long.csv", index=False)
-    report = {"settings": {"co2": "CO2_rep", "energy": "FC_MJ", "air": ["NOx"]}, "residents_scaled": float(RESIDENTS_INSIDE),
+    report = {"settings": {"co2": "CO2_rep", "energy": "FC_MJ", "air": ["NOx"]}, "residents_scaled": float(RESIDENTS),
               "per_link": {"counts": {"links_in_emission_file": 3, "links_matched": 3, "links_outside_territory": 1},
                            "pollutants": {"CO2_rep": {"study_area_kg": 5000400.0, "all_links_kg": 6000000.0,
                                                       "summary_before_24h_kg": 7000000.0, "summary_total_kg": 7070000.0}}}}
@@ -373,7 +371,7 @@ def write_stage(stage_dir: Path, output_path: Path) -> None:
         "archive_info": emissions_inputs.archive_identity(output_path), "sample_size": 1.0,
         "catalogue_sha256": synpp_tokens.text_file_sha256(catalogue_module.CATALOGUE_FILE),
         "settings": {"proximity_threshold_meters": 1000.0},
-        "counts": {"residents": RESIDENTS_INSIDE, "links_total": 3, "homes_from_activities": 50000,
+        "counts": {"residents": RESIDENTS, "links_total": 3, "homes_from_activities": 50000,
                    "homes_from_plan_first_activity": 20, "residents_without_home": 0,
                    "resident homes_outside_municipalities": 0, "resident homes_total": 50020,
                    "links_outside_municipalities": 0, "workplaces_outside_municipalities": 0, "workplaces_total": 10,

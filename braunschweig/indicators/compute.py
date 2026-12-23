@@ -534,6 +534,14 @@ def execute(context):
                                  settlement["path"])
 
     trips, legs = _tables.read_trips(archive), _tables.read_legs(archive)
+    cut_counts = _behaviour.cut_trip_counts(trips, legs, set(residents["person"].astype(str)))
+    counts["residents_with_trip_across_border"] = int(_groups.cross_border_mask(residents).sum())
+    counts.update(cut_counts)
+    logger.info("%s trips cut at the area border (%d residents): %d of %d rows count as trips; left out as pieces of a "
+                "counted trip: %d between two crossings and %d connectors of mode outside", _LOG_TAG,
+                counts["residents_with_trip_across_border"], cut_counts["resident_trips_counted"],
+                cut_counts["resident_trip_rows"], cut_counts["resident_trip_pieces_between_crossings"],
+                cut_counts["resident_outside_connectors_not_counted"])
     metrics = _behaviour.person_metrics(residents, trips, legs, settings["modes"])
     schedule = _tables.read_transit_schedule(archive)
     facilities = _tables.read_facilities(archive)
@@ -629,7 +637,7 @@ def execute(context):
                           zone_systems),
     ]
     hour_rows, hour_counts = _behaviour.departure_hour_rows(
-        trips, pd.concat([residents[["person"]], home_zones], axis=1), settings["modes"], scale, zone_systems)
+        trips[_behaviour.counted_trips(trips)], pd.concat([residents[["person"]], home_zones], axis=1), settings["modes"], scale, zone_systems)
     total_rows.extend(hour_rows)
     counts.update(hour_counts)
     logger.info("%s MB18: %d resident trips by departure hour, %d of them after 24:00 (last hour %d)", _LOG_TAG,

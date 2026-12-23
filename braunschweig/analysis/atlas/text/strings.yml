@@ -370,7 +370,6 @@
 "common.series_headline": {de: "{name}, Gebiet gesamt ({unit})", en: "{name}, whole area ({unit})"}
 "common.legend_label": {de: "Gemeinden nach {unit}", en: "Municipalities by {unit}"}
 "region.about_link": {de: "Mehr über das Modell", en: "More about the model"}
-"region.residents_excluded": {de: "Die Simulation hat {all} Einwohner. {n} von ihnen haben im Modell eine Fahrt über die Gebietsgrenze und fehlen derzeit in dieser Zahl und in allen Kennzahlen je Einwohner (Fehler der Auswertung, Korrektur offen).", en: "The simulation has {all} residents. {n} of them have a trip across the area border in the model and are currently missing from this number and from every per-resident figure (an error of the evaluation, correction pending)."}
 "region.fact_access_nodes": {de: "Haltestellen im Fahrplan (EU-Indikator HO.3)", en: "stops in the timetable (EU indicator HO.3)"}
 "region.fact_frequent_nodes": {de: "davon mit mindestens 4 Abfahrten je Linie in einer Spitzenstunde (EU-Indikator AC.1)", en: "of them with at least 4 departures per route in a peak hour (EU indicator AC.1)"}
 
@@ -566,7 +565,6 @@
 "about.lacks_pt": {de: "Bus und Bahn ohne Kapazität und Verspätung: Fahrgäste folgen dem Fahrplan", en: "Public transport without capacity and delays: passengers follow the timetable"}
 "about.lacks_seed": {de: "Ein einziger Lauf mit einem Zufallsstart: wie stark Ergebnisse zwischen Läufen streuen, ist unbekannt", en: "One single run with one random start: how much results vary between runs is unknown"}
 "about.lacks_status": {de: "Dieser Lauf ist nicht als Status quo abgenommen", en: "This run is not accepted as the status quo"}
-"about.known_defect": {de: "Bekannter Fehler der Auswertung: {n} Einwohner mit einer Fahrt über die Gebietsgrenze fehlen derzeit in allen Kennzahlen, die auf Einwohnern beruhen: Einwohnerzahl und -dichte, alle Wege- und Verkehrsmittelkennzahlen der Einwohner, die Lagekennzahlen je Einwohner, die Pkw-Flotte der Einwohner und die Emissionen je Einwohner. Die Korrektur ist offen.", en: "Known error of the evaluation: {n} residents with a trip across the area border are currently missing from every figure that rests on residents: resident count and density, every trip and mode figure of the residents, the location figures per resident, the residents' car fleet and the emissions per resident. The correction is pending."}
 "about.validation_label": {de: "Wie weit das Modell geprüft ist", en: "How far the model has been checked"}
 "about.validation": {de: "Die Seiten für Modellierer zeigen {total} Vergleiche mit Erhebungen und Zählungen, je nach Rolle gekennzeichnet, dazu Modellwerte ohne Vergleichsdaten:", en: "The modeller pages show {total} comparisons with surveys and counts, each labelled by its role, plus model values without comparison data:"}
 "about.role_independent": {de: "keine Stufe des Modells liest diese Daten", en: "no stage of the model reads these data"}
@@ -599,10 +597,9 @@
 "pro.run.term_no": {de: "nein"}
 "pro.run.termination_caption": {de: "Schwelle {threshold}. Der Indikator ist der Anteil der Abfahrten (Wegeabschnitte samt Zu- und Abgang) nach Routing-Verkehrsmittel aller Agenten, nicht der Wege. {rows} Zeilen; {mismatched} tragen eine andere Iterationsnummer als scorestats.csv, die letzte heißt {label} statt {iteration} (#772)."}
 "pro.run.conv_distance": {de: "Mittlere Weglänge aller Agenten (km, traveldistancestats)"}
-"pro.ledger.residents_sim": {de: "Einwohner der Simulation: Personen ohne Teilpopulation in output_persons (so zählt stuck_summary.json)"}
-"pro.ledger.residents_ind": {de: "Einwohner der Indikatorstufe: dazu isOutside = false"}
-"pro.ledger.residents_diff": {de: "Unterschied: Einwohner mit isOutside = true"}
-"pro.ledger.residents_defect": {de: "Defekt der Indikatorstufe (Auswertung, nicht Simulation): eqasim (PopulationCutter) setzt isOutside für jede Person, deren Plan eine Aktivität „outside“ enthält, also für Einwohner mit einer Fahrt über die Grenze. Die Indikatorstufe liest isOutside als „wohnt außerhalb“ (groups.resident_mask) und lässt diese {n} Einwohner weg aus: US01, US03 (Einwohner), US05, US07, US08, US09, US10, US12, MB01 bis MB18 (mit MB16, dem EU-Indikator SU.1), CI11, CI12, CI13 (Flotte der Einwohner), CI03 und CI05 je Einwohner (Nenner). Betroffen sind vor allem Erwerbstätige mit Auspendelwegen. Korrektur offen."}
+"pro.ledger.residents": {de: "Einwohner: Personen ohne Teilpopulation in output_persons (gleich in stuck_summary.json und Indikatorstufe, vom Build geprüft)"}
+"pro.ledger.residents_cross_border": {de: "davon mit einer Fahrt über die Gebietsgrenze (isOutside = true)"}
+"pro.ledger.residents_rule": {de: "eqasim (PopulationCutter) schneidet Pläne an der Gebietsgrenze und setzt isOutside für jede Person mit einer Aktivität „outside“, also auch für Einwohner. Als Weg zählt eine Zeile, wenn mindestens ein Ende eine echte Aktivität ist; Stücke zwischen zwei Grenzübertritten zählen nur mit ihrer Entfernung und Zeit. Der Platzhalter „outside“ hat weder Entfernung noch Zeit (ADR-0221)."}
 "pro.ledger.stuck_events": {de: "Steckengebliebene Agenten: stuckAndAbort-Ereignisse der letzten Iteration, je Agent eines (stuck_summary.json)"}
 "pro.ledger.stuck_analysis": {de: "Letzte Zeile von stuck_analysis.csv (eqasim)"}
 "pro.ledger.stuck_matsim": {de: "„Stuck Agents“ in matsim_output/analysis/population/stuck_agents.csv (neben {mobile} mobilen Agenten)"}
@@ -721,7 +718,7 @@
 "pro.counts.stuck_links": {de: "Die {shown} Abschnitte mit den meisten Fällen, von {total} verschiedenen."}
 "pro.subpop.unknown": {de: "unbekannt"}
 "pro.caption.verbindungen_independent": {de: "Kennzahlen der Analyse, wie sie sie schreibt. Die Datei nennt die Rolle: unabhängig, die Pendlerziele wurden nicht an VerBindungen ausgerichtet."}
-"common.residents_note": {de: "Ohne {n} Einwohner mit einer Fahrt über die Gebietsgrenze: Sie fehlen in den Kennzahlen dieser Seite, die auf Einwohnern beruhen (Fehler der Auswertung, Korrektur offen; siehe Über das Modell).", en: "Without {n} residents with a trip across the area border: they are missing from the figures on this page that rest on residents (an error of the evaluation, correction pending; see About the model)."}
+"common.cross_border_note": {de: "{n} Einwohner haben eine Fahrt über die Gebietsgrenze. Ihre Entfernungen und Zeiten zählen nur bis zur Grenze; die Werte je Einwohner sind dadurch etwas zu niedrig.", en: "{n} residents have a trip across the area border. Their distances and times count only up to the border, so the values per resident are somewhat too low."}
 "pro.ledger.checked_build": {de: "vom Build nachgerechnet"}
 "pro.ledger.checked_code": {de: "Definition laut Code (gelesen am 18.12.2026), nicht vom Build geprüft"}
 "pro.ledger.checked_events": {de: "Definition laut Code, für diesen Lauf aus den Ereignissen nachgezählt ({manifest}); nicht vom Build geprüft"}
