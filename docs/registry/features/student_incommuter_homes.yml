@@ -40,10 +40,10 @@ evidence:
       replay shows the same on the cached inputs of an archived run (run manifest, criterion off against main).
   fallback_rate:
     instrumented: true
-    log_marker: '[student_incommuters:flows]'
+    log_marker: '[incommuter_homes]'
     note: |
       The home draw counts the distance rule against population alone and the students without a Gemeinde in the ring;
-      the direct time counts the direct way against the flat speed and the reasons. Both go to
+      the direct time counts the direct way against the flat speed and the reasons (log marker [incommuters]). Both go to
       student_incommuters_report.json (blocks home_choice and direct_time); the direct-time share is limited by
       braunschweig.incommuters.gate_time_max_fallback_share.
   reference:

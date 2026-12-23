@@ -70,6 +70,21 @@ def test_kreis_outside_the_table_uses_population_times_rule():
     assert counts == {"official": 0, "fitted": 0, "rule_only": n, "far": 0}
 
 
+def test_the_worker_homes_are_those_before_the_shared_draw():
+    """The expected homes and the generator state after them are those of commit 29094a140, before draw_homes shared its
+    distance draw with the students (#875): two home Kreise, two workplaces, table rows for one pair only."""
+    gemeinden = _gemeinden([_gem("03155", "03155001", 9000, -20000), _gem("03155", "03155002", 3000, 5000),
+                            _gem("03155", "03155003", 12000, 30000), _gem("03241", "03241001", 4000, -35000),
+                            _gem("03241", "03241002", 8000, -10000)])
+    weights = _weights([("03103000", "03241001", 0.6, "official"), ("03103000", "03241002", 0.4, "official")])
+    rng = np.random.default_rng(7)
+    x, _, _, counts = draw_homes(["03155", "03241"] * 8, ["03101000"] * 8 + ["03103000"] * 8,
+                                 np.array([500.0, 20000.0] * 8), np.full(16, 500.0), gemeinden, REGION, RING_M, weights, rng)
+    assert (x / 1000).tolist() == [5, -10, 5, -10, -20, -10, 5, -10, 5, -10, 5, -10, 5, -10, 5, -35]
+    assert counts == {"official": 4, "fitted": 0, "rule_only": 12, "far": 0}
+    assert rng.random() == 0.9955002834343927
+
+
 def test_far_kreis_stays_far_and_other_persons_are_unaffected():
     gemeinden = _gemeinden([_gem("03155", "03155001", 1000, 10000), _gem("15999", "15999001", 1000, 1.0e6)])
     x, y, in_ring, counts = _draw(["03155", "15999", "03155"], ["03101000"] * 3, [0.0] * 3, [500.0] * 3,

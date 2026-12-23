@@ -6,9 +6,9 @@ repository:
   notes: >-
     Arm main ran the commit 29094a140ba24d36b31800a3632da59dda5c8592 (origin/main, the commit this branch starts from).
     The arms off, home and both ran the commit 37e978346f028f60c2d397773fad26d1ff9d2fc0, which was not pushed at the time
-    of the run. Later commits of the branch only change comments and config notes (the ADR number, 0287 to 0289) and add
-    the results and the records; they change the code hash of the stage, so the stage ids of the later commits are not
-    those below. The host, its address and its user are not recorded in tracked files.
+    of the run. Later commits of the branch change only comments, docstrings and config comments of the
+    model code (the ADR number, 0287 to 0289) and add a test, the results and the records; the code the arms ran is the
+    code of the finished branch. The host, its address and its user are not recorded in tracked files.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -42,7 +42,8 @@ pipeline:
     6b9d5b19ba85fef9dcb37ba1ef409c53, off 76e412703e8207c5aa4a6f3f19d70fa3, home 30126ab1cc7a9a9c446fba38691f566a, both
     68347608b0fa81c12d0a91aa75d3dbcd. Scripts: docs/runs/artifacts/student-incommuter-homes-2026-12-23/scripts/.
     Outputs: docs/runs/artifacts/student-incommuter-homes-2026-12-23/result/ (arms.csv, criteria.csv, homes_by_kreis.csv,
-    inputs_both.json, student_incommuters_report_both.json).
+    inputs_both.json, student_incommuters_report_both.json, and pt_connection_by_arm.json, read afterwards from the
+    stage results of the four arms).
 classification:
 - ab_test
 status:
@@ -64,9 +65,11 @@ validation:
     drivers with a home in the ring are on the direct way in arm both; (7) their departure is the arrival minus their own
     travel time within 1 s, except departures at 0:00; (8) days still ending too late: not more in both than in off.
   reference: >-
-    Arm main is the code before the change; the expected values of criteria 5 and 7 are recomputed by the comparison
-    script from the committed table, the Gemeinde layer and the stage's network inputs, not read from the stage. They
-    are expectations of the rule (ASSUMPTION: the weight curve of the table is the owner's weight, not an observed
+    Arm main is the code before the change; the expected value of criterion 5 is recomputed by the comparison
+    script from the committed table and the Gemeinde layer, not read from the stage. Criterion 7 recomputes only the
+    formula: the network times, access gaps, speeds and hourly factors are the stage's own, recorded during the run, so
+    it cannot show a wrong network time (tests/test_student_incommuters_balance.py compares those with values
+    calculated by hand on a small network). Both are expectations of the rule (ASSUMPTION: the weight curve of the table is the owner's weight, not an observed
     distribution), not observed values.
   result: >-
     All eight criteria are met (result/criteria.csv). Values: differing frame or report entries off against main 0;
@@ -88,8 +91,8 @@ validation:
     ring: 350 (main, off) and 335 (home, both). Mean travel time of these drivers, arrival at the campus minus departure
     from home: 143.7 min (main, off), 139.3 min (home), 51.2 min (both). Mean departure hour of these drivers: 6.54
     (main, off), 6.77 (home), 8.24 (both). Departures at 0:00 among them: 0 in every arm. Days still ending too late: 0
-    in every arm. The drivers in the ring of arms home and both include the public transport days that the timetable
-    check switched to the car; from the log of arm both (not in the committed files): 36 of 517 public transport days.
+    in every arm. The car shares and the drivers of every arm include the public transport days that the timetable
+    check switched to the car (result/pt_connection_by_arm.json): 30 of 496 in main and off, 36 of 517 in home and both.
   artifact: docs/runs/artifacts/student-incommuter-homes-2026-12-23/result/arms.csv
 - metric: >-
     Report of the stage in arm both (blocks home_choice and direct_time of student_incommuters_report.json): the counts
@@ -128,8 +131,9 @@ decisions:
 notes: >-
   Not shown: any MATSim run on these agents; any comparison with observed home locations or departure times of students
   from outside (none are available to this repository); congestion on the access roads; the effect on the worker stage
-  (its frames are unchanged by design, and were not part of this replay). The student stage and the analysis stage
-  student_flows change their cache tokens because they import the two edited helpers; no PopulationSim stage was needed.
+  (not part of this replay; its home draw is pinned by
+  tests/test_incommuter_home_choice.py::test_the_worker_homes_are_those_before_the_shared_draw). Which stages recompute is
+  stated in ADR-0289.
   A replay of one stage is not a validation. Values named ASSUMPTION are designer-set choices, not sourced thresholds.
 source: >-
   braunschweig.synthesis.student_incommuters replayed by

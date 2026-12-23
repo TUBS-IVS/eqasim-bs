@@ -47,8 +47,8 @@ outside the region.
   its distance to the site gives the length for the donor window and the mode band. Where the commune layer is missing or
   no commune of the Kreis has a positive weight, the distance of the cell of T is used and counted as the fallback
   (`student_incommuter_counts.commute_length_km`).
-- **Plan and times.** Unchanged: the draw among adult student donors within a window around the agent's
-  commute length (`donor_min_effective_pool`), the timing and the timetable check below.
+- **Plan and times.** The draw among adult student donors within a window around the agent's
+  commute length (`donor_min_effective_pool`), the timing (drivers with a home in the ring: ADR-0289) and the timetable check below.
 - **Mode.** Car or public transport from the students' mode table by distance band of the routed length
   (`mid2023_student_education_distance_mode.csv`, loader and band function in
   `braunschweig/data/education/student_mode_reference.py`) through the same `mode_reference_from_table` and
@@ -235,8 +235,7 @@ only fixes the initial plan. Verified by
 
 With `braunschweig.students.flows_enabled` on, a driver with a home in the ring departs instead by the free-flow
 network time of the direct way home to campus, with the factor, hourly factors, access gaps and limits of the external
-employees (ADR-0289, ADR-0262; switch `braunschweig.student_incommuters.direct_home_education_time_enabled`, acting
-only with `gate_time_model: network_free_flow` and `cordon_incommuter_real_origin`). Everyone else, and public transport
+employees (switch `braunschweig.student_incommuters.direct_home_education_time_enabled`; conditions: ADR-0289). Everyone else, and public transport
 days, keep the flat speed above. The counts of the home draw and of the direct time are in
 `student_incommuters_report.json` (blocks `home_choice` and `direct_time`). Figures: the
 [run manifest](../runs/student-incommuter-homes-2026-12-23.yml); unvalidated against observed data.

@@ -44,7 +44,7 @@
 - **The fitted home rule of the employees:** it is fitted to employees; the student table was built with its own curve.
 - **Keep the length as a separate draw:** leaves the mismatch of home, donor and mode.
 - **Homes outside the ring:** the simulation has no network there; those students keep the nearest gate.
-- **A gate draw for students with a home in the ring:** they have no gate in their plan; the gate matters for one student.
+- **A gate draw for students with a home in the ring:** they have no gate in their plan.
 - **New departure keys:** the employees' keys already carry factor, hourly factors and limits.
 
 ## ASSUMPTIONS and limits
@@ -52,16 +52,21 @@
 - ASSUMPTION: the weight curve of the table is the owner's weight, not an observed distribution of student homes.
 - ASSUMPTION: free flow with the employees' factors also holds for students.
 - Within a Kreis no student data exist; the Gemeinde is drawn.
+- Where the ring cuts a Kreis, the home and now also the commute length come from the Gemeinden inside the ring only. The
+  length is then shorter than the table implies, and with it the donor window and the mode band; before, the length was
+  drawn over the whole Kreis. The share of the weight cut off per Kreis is in the run manifest.
 - Return trips keep the donor's time; the timetable-checked public transport days keep the flat speed.
 
 ## Consequences
 
 - Results change for students from outside: homes, commute lengths (donor window, mode) and driver departures.
-- The cache tokens of the student stage, the worker stage and the analysis stage `student_flows` change, because they
-  import the two edited helpers (`incommuter_home_choice`, `student_incommuter_counts`); the worker frames stay
-  identical. No PopulationSim stage changes its hash.
-- The stage declares the gate-time keys of the employees and, only with the timetable check off, the stage
-  `matsim.scenario.supply.processed` for the direct time ([stage record](../registry/stages/braunschweig.synthesis.student_incommuters.yml)).
-- Evidence: [run manifest](../runs/student-incommuter-homes-2026-12-23.yml), eight criteria fixed before the run, all met.
+- The student stage gets a new stage id (new keys), and so do the stages after it up to `matsim.simulation.run`, the
+  analysis stage `student_flows` and the exports. The worker stage keeps its id and recomputes once, because it imports the
+  edited helper `incommuter_home_choice` (ADR-0136); its homes stay identical
+  (`tests/test_incommuter_home_choice.py::test_the_worker_homes_are_those_before_the_shared_draw`). No PopulationSim
+  stage changes its id or imports an edited module.
+- Inputs and keys the stage declares for the direct time:
+  [stage record](../registry/stages/braunschweig.synthesis.student_incommuters.yml).
+- Evidence: [run manifest](../runs/student-incommuter-homes-2026-12-23.yml), with criteria fixed before the run.
   A model-internal comparison of one stage, not a validation: no MATSim run, no observed homes or departure times.
 - Feature record: [student_incommuter_homes](../registry/features/student_incommuter_homes.yml).
