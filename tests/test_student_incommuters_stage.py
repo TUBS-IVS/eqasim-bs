@@ -1,4 +1,5 @@
 import os
+import tempfile
 
 import numpy as np
 import pandas as pd
@@ -141,9 +142,14 @@ class FullCtx(Ctx):
     def __init__(self, cfg, stages):
         super().__init__(cfg)
         self._stages = stages
+        self._directory = tempfile.TemporaryDirectory()
 
     def stage(self, name):
         return self._stages[name]
+
+    def path(self):
+        """The stage directory, where the stage writes its report; removed with the context."""
+        return self._directory.name
 
 
 def _full_ctx():

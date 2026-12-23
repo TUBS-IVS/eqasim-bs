@@ -70,7 +70,9 @@ notes: |
   used_by is absent because that field lists STAGE ids and no pipeline stage reads this file.
   The consumers are braunschweig.calibration.targets.load_p13_band_shares (the loader),
   scripts/calibrate_gravity_distribution.py and scripts/calibrate_detour_circuity.py (offline
-  calibration), braunschweig.analysis.dashboard.mid_reference and the presentation figures
+  calibration), scripts/run_anchor_holdout.py (per home Kreis, directional only),
+  braunschweig.analysis.run_mid_validation (commute distances per Kreis of a run),
+  braunschweig.analysis.dashboard.mid_reference and the presentation figures
   under braunschweig/analysis/presentation/figs/ (reporting). ADR-0035 keeps the calibration
   corner out of the pipeline import graph, which is why every requirements level is optional
   rather than required.

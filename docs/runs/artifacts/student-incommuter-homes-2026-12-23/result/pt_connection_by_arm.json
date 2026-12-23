@@ -1,0 +1,62 @@
+{
+  "both": {
+    "actions": {
+      "connection_found": 445,
+      "day_shifted": 36,
+      "kept_no_connection": 0,
+      "station_redrawn": 0,
+      "to_car": 36
+    },
+    "bound_s": 104400.0,
+    "n_pt_days": 517,
+    "n_station_candidate_days": 0,
+    "shift_abs_s_median": 3600.0,
+    "shift_step_s": 1800.0,
+    "shift_window_s": 7200.0
+  },
+  "home": {
+    "actions": {
+      "connection_found": 445,
+      "day_shifted": 36,
+      "kept_no_connection": 0,
+      "station_redrawn": 0,
+      "to_car": 36
+    },
+    "bound_s": 104400.0,
+    "n_pt_days": 517,
+    "n_station_candidate_days": 0,
+    "shift_abs_s_median": 3600.0,
+    "shift_step_s": 1800.0,
+    "shift_window_s": 7200.0
+  },
+  "main": {
+    "actions": {
+      "connection_found": 434,
+      "day_shifted": 32,
+      "kept_no_connection": 0,
+      "station_redrawn": 0,
+      "to_car": 30
+    },
+    "bound_s": 104400.0,
+    "n_pt_days": 496,
+    "n_station_candidate_days": 0,
+    "shift_abs_s_median": 3600.0,
+    "shift_step_s": 1800.0,
+    "shift_window_s": 7200.0
+  },
+  "off": {
+    "actions": {
+      "connection_found": 434,
+      "day_shifted": 32,
+      "kept_no_connection": 0,
+      "station_redrawn": 0,
+      "to_car": 30
+    },
+    "bound_s": 104400.0,
+    "n_pt_days": 496,
+    "n_station_candidate_days": 0,
+    "shift_abs_s_median": 3600.0,
+    "shift_step_s": 1800.0,
+    "shift_window_s": 7200.0
+  }
+}

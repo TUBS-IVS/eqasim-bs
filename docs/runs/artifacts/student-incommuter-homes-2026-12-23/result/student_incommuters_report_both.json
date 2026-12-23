@@ -1,0 +1,61 @@
+{
+  "direct_time": {
+    "factor": 1.0,
+    "fallback_share": 0.0,
+    "max_fallback_share": 0.05,
+    "mean_direct_minutes": 51.19100610278007,
+    "mean_flat_minutes": 139.24694202915765,
+    "n_departure_at_0": 0,
+    "n_direct_way": 335,
+    "n_driving": 335,
+    "n_flat_speed": 0,
+    "n_snap_too_far": 0,
+    "n_unreachable": 0,
+    "source": {
+      "gate_link_selection": "on",
+      "home_gap_speed": "computed",
+      "home_gap_speed_kmh": 47.8954020705126,
+      "home_gap_speed_length_km": 60520.863741354195,
+      "home_gap_speed_n_links": 475978,
+      "max_home_snap_distance_m": 5000.0,
+      "max_snap_distance_m": 5000.0,
+      "max_unresolved_gate_share": 0.5,
+      "model": "network_free_flow",
+      "n_car_links": 637992,
+      "n_gates": 47,
+      "n_gates_remapped": 0,
+      "n_gates_unresolved": 2,
+      "n_network_nodes": 297900,
+      "network_file": "network.xml.gz",
+      "network_sha256": "14061b4b6bf058a8da0e23f7b4bfbd14840ebb1055aca91375299c67e2aa7ddc",
+      "remapped_gates": [],
+      "snap_excluded_highway_parts": [
+        "motorway",
+        "trunk",
+        "_link"
+      ],
+      "unresolved_gate_share": 0.0425531914893617,
+      "unresolved_gates": [
+        {
+          "gate_id": "gate_0028",
+          "reason": "no_feeding_link"
+        },
+        {
+          "gate_id": "gate_0037",
+          "reason": "no_feeding_link"
+        }
+      ],
+      "work_gap_speed": "computed",
+      "work_gap_speed_kmh": 43.50504886139289,
+      "work_gap_speed_length_km": 17572.89830392779,
+      "work_gap_speed_n_links": 145297
+    }
+  },
+  "home_choice": {
+    "distance_rule": 816,
+    "far": 1,
+    "mean_home_site_km": 51.70287666705762,
+    "population_only": 0,
+    "weight_share_outside_ring": 0.01936736877453838
+  }
+}
