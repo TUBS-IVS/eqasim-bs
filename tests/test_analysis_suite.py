@@ -224,11 +224,12 @@ def test_popsim_validation_receives_the_runs_building_type_basis(
     (False, 10.0, "zensus_family5"), (True, 25.0, "minor_child_1km")])
 def test_popsim_validation_receives_the_runs_tenure_limit(
         tmp_path, monkeypatch, limited, threshold, family):
-    """The run's two tenure-limit keys (#657) and its family_controls (#659) reach the validation.
+    """The run's tenure-limit keys (#657), family_controls (#659) and sampling_rate (#864) reach the validation.
 
     Defect caught: a run with the owner limit on would be validated against the unlimited
     owner targets, which PopulationSim was never fitted to; likewise a run with the minor-child
-    family controls against the census family-type controls.
+    family controls against the census family-type controls, and a sampled run against the
+    household numbers of whole cells.
     """
     PV = pytest.importorskip("braunschweig.analysis.popsim_validation.run_popsim_control_validation")
     _write_min_output(tmp_path)
@@ -238,16 +239,16 @@ def test_popsim_validation_receives_the_runs_tenure_limit(
     monkeypatch.setattr(
         PV, "run",
         lambda ns: seen.append((ns.tenure_owner_limited_to_dwellings,
-                                ns.tenure_min_households_outside, ns.family_controls)))
+                                ns.tenure_min_households_outside, ns.family_controls, ns.sampling_rate)))
     ctx = _execute_context(
         tmp_path,
         **{"braunschweig.population.method": "popsim_mid",
            "braunschweig.population.popsim.work_dir": str(work),
            "braunschweig.population.popsim.tenure_owner_limited_to_dwellings": limited,
            "braunschweig.population.popsim.tenure_min_households_outside_dwellings": threshold,
-           "braunschweig.population.popsim.family_controls": family})
+           "braunschweig.population.popsim.family_controls": family, "sampling_rate": 0.25})
     AS.execute(ctx)
-    assert seen == [(limited, threshold, family)]
+    assert seen == [(limited, threshold, family, 0.25)]
     # Called by hand without the option, the CLI follows the production value (limit on).
     assert PV._parse_args(["--sim-cache", "x"]).tenure_owner_limited_to_dwellings is True
     assert PV._parse_args(["--sim-cache", "x"]).family_controls == "minor_child_1km"
@@ -413,3 +414,83 @@ def test_an_education_gate_error_is_a_failed_entry_and_the_suite_runs_on(tmp_pat
     errors = {f["analysis"]: f["error"] for f in summary["failed"]}
     assert "education_validation" in errors
     assert "missing_config.yml" in errors["education_validation"]
+
+
+_PARTIAL_COVERAGE = {
+    "measured": 10, "expected": 11, "share": 10 / 11,
+    "not_measured": [{"control": "tenure", "reason": "missing column(s): housing_tenure"}],
+}
+_FULL_COVERAGE = {"measured": 11, "expected": 11, "share": 1.0, "not_measured": []}
+
+
+def _run_both_validations(tmp_path, monkeypatch, pop_report, popsim_report):
+    PV = pytest.importorskip("braunschweig.analysis.popsim_validation.run_popsim_control_validation")
+    _write_min_output(tmp_path)
+    import braunschweig.analysis.population_validation.run_population_validation as R
+    monkeypatch.setattr(R, "_parse_args", lambda argv: {"argv": argv})
+    monkeypatch.setattr(R, "run", lambda ns: pop_report)
+    monkeypatch.setattr(PV, "_parse_args", lambda argv: {"argv": argv})
+    monkeypatch.setattr(PV, "run", lambda ns: popsim_report)
+    ctx = _execute_context(tmp_path, **{"braunschweig.population.method": "popsim_mid"})
+    AS.execute(ctx)
+    return json.loads((tmp_path / "analysis" / "analysis_suite_summary.json").read_text())
+
+
+def test_suite_names_controls_that_were_not_measured(tmp_path, monkeypatch):
+    report = {"control_coverage": _PARTIAL_COVERAGE}
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    failed = {f["analysis"]: f["error"] for f in summary["failed"]}
+    skipped = {s["analysis"]: s["reason"] for s in summary["skipped"]}
+    for text in (failed["popsim_validation.controls"], skipped["population_validation.controls"]):
+        assert "1 of 11" in text and "tenure" in text and "missing column(s): housing_tenure" in text
+    assert {"population_validation", "popsim_validation"} <= set(summary["ran"])
+
+
+@pytest.mark.parametrize("report", [{"control_coverage": _FULL_COVERAGE}, None, {}])
+def test_suite_adds_no_control_entry_without_a_gap(tmp_path, monkeypatch, report):
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    names = [e["analysis"] for e in summary["failed"] + summary["skipped"]]
+    assert not [n for n in names if n.endswith(".controls")]
+
+
+@pytest.mark.parametrize("coverage", [
+    {"measured": 11, "expected": 11, "share": 1.0, "not_measured": [],
+     "empty_values": [{"control": "employed", "persons": 1, "share": 0.2}]},
+    {**_PARTIAL_COVERAGE, "empty_values": [{"control": "employed", "persons": 1, "share": 0.2}]},
+])
+def test_suite_names_controls_measured_with_empty_values(tmp_path, monkeypatch, coverage):
+    report = {"control_coverage": coverage}
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    failed = {f["analysis"]: f["error"] for f in summary["failed"]}
+    skipped = {s["analysis"]: s["reason"] for s in summary["skipped"]}
+    for text in (failed["popsim_validation.controls"], skipped["population_validation.controls"]):
+        assert "employed" in text and "1 persons, 20.0 %" in text
+
+
+def test_suite_adds_no_control_entry_for_an_empty_list_of_empty_values(tmp_path, monkeypatch):
+    report = {"control_coverage": {**_FULL_COVERAGE, "empty_values": []}}
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    names = [e["analysis"] for e in summary["failed"] + summary["skipped"]]
+    assert not [n for n in names if n.endswith(".controls")]
+
+
+def test_suite_lists_a_control_with_empty_values_only_where_it_was_measured(tmp_path, monkeypatch):
+    # household_type has no rows (all hh_type5 empty): it is named as not measured, not as measured with empty values.
+    coverage = {
+        "measured": 10, "expected": 11, "share": 10 / 11,
+        "not_measured": [{"control": "household_type", "reason": "no usable realised values"}],
+        "empty_values": [{"control": "household_type", "persons": 5, "share": 1.0},
+                         {"control": "employed", "persons": 1, "share": 0.2}],
+        "empty_values_not_checked": []}
+    report = {"control_coverage": coverage}
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    text = {f["analysis"]: f["error"] for f in summary["failed"]}["popsim_validation.controls"]
+    assert "controls measured with empty values: employed (1 persons, 20.0 %)" in text
+    assert text.count("household_type") == 1
+
+
+def test_suite_adds_no_control_entry_when_empty_values_were_only_not_checked(tmp_path, monkeypatch):
+    report = {"control_coverage": {**_FULL_COVERAGE, "empty_values": [], "empty_values_not_checked": ["tenure"]}}
+    summary = _run_both_validations(tmp_path, monkeypatch, report, report)
+    names = [e["analysis"] for e in summary["failed"] + summary["skipped"]]
+    assert not [n for n in names if n.endswith(".controls")]

@@ -202,7 +202,7 @@ class ConfigContext:
 @pytest.mark.parametrize("enabled", [True, False])
 def test_mid_stage_executes_with_configured_demographic_flag(monkeypatch, enabled):
     from braunschweig.popsim.sources.mid import MidSource
-    def load_donor(self, path):
+    def load_donor(self, path, leg_repairs=None):
         households, persons, trips = raw_mid()
         # The stage reads the donor household income and status from these MiD columns (ADR-0191).
         households = households.assign(

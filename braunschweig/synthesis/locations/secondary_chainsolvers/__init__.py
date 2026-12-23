@@ -400,6 +400,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.member_completion",
     "braunschweig.popsim.mid.csv_format",
     "braunschweig.popsim.mid.donor",
+    "braunschweig.popsim.mid.leg_repairs",
     "braunschweig.popsim.missing",
     "braunschweig.popsim.passenger_availability",
     "braunschweig.popsim.plan_validation",
@@ -759,7 +760,7 @@ def configure(context):
         DEFAULT_SECONDARY_MID_WEEKDAY_LEGS_ONLY, DEFAULT_W_ZWECK_10_AS_LEISURE,
         KEY_LEISURE_UNSPECIFIED_SUBTYPE, KEY_PURPOSE_SUBTYPE_CODEPLAN_SENTINELS,
         KEY_EXCLUDE_NO_ANSWER_PURPOSE_LEGS,
-        KEY_SECONDARY_MID_WEEKDAY_LEGS_ONLY, KEY_W_ZWECK_10_AS_LEISURE,
+        KEY_SECONDARY_MID_WEEKDAY_LEGS_ONLY, KEY_W_ZWECK_10_AS_LEISURE, configure_mid_leg_repairs,
     )
     context.config(KEY_PURPOSE_SUBTYPE_CODEPLAN_SENTINELS, DEFAULT_PURPOSE_SUBTYPE_CODEPLAN_SENTINELS)
     # The WEEKDAY DIARY estimation universe of the three MiD-based subtype deciders (issue
@@ -774,6 +775,7 @@ def configure(context):
     # Declared UNCONDITIONALLY (like the two split flags above) so an all-flags-off config
     # never needs it; inert while all three subtype splits are OFF (no decider is built).
     context.config(KEY_SECONDARY_MID_WEEKDAY_LEGS_ONLY, DEFAULT_SECONDARY_MID_WEEKDAY_LEGS_ONLY)
+    configure_mid_leg_repairs(context)
     # exclude_no_answer_purpose_legs (ADR-0117): shared with
     # braunschweig.popsim.distance_distributions, which must resolve the SAME value --
     # the coarse other-split estimated here labels a leg and that stage supplies the
@@ -2001,7 +2003,8 @@ def _build_shared_solve_state(context, crs, mid_wege_loader=None):
     # lazy MiD Wege loader, so the CSV is read once, not once per builder (audit 2026-11
     # package H, finding P5a-F7).
     if mid_wege_loader is None:
-        mid_wege_loader = _shared_mid_wege_loader()
+        from braunschweig.popsim.stage.config_keys import mid_leg_repair_options
+        mid_wege_loader = _shared_mid_wege_loader(mid_leg_repair_options(context))
     shop_daily_split = bool(context.config("secondary_shop_daily_split"))
     shop_subtype_decider = _build_shop_subtype_decider(
         context, random_seed, mid_wege_loader=mid_wege_loader)
@@ -3023,7 +3026,8 @@ def execute(context):
     # MiD loader is shared with the subtype deciders of _build_shared_solve_state, so the
     # table is read at most once.
     loop_enabled = bool(context.config(loops.KEY_ENABLED))
-    mid_wege_loader = _shared_mid_wege_loader()
+    from braunschweig.popsim.stage.config_keys import mid_leg_repair_options
+    mid_wege_loader = _shared_mid_wege_loader(mid_leg_repair_options(context))
     if loop_enabled:
         is_stroll, is_loop, loop_flag_stats = _flag_loop_trips(
             context, df_trips_original, mid_wege_loader)

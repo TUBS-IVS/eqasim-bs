@@ -21,7 +21,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 
 import popsim_control_build_fixture as fixture  # noqa: E402
 
-from braunschweig.popsim import control_spec, stage, tool_version  # noqa: E402
+from braunschweig.popsim import control_spec, merge, stage, tool_version  # noqa: E402
 from braunschweig.popsim.seed import HH_MINOR_CLASSES  # noqa: E402
 
 HH_MINOR_NONE = HH_MINOR_CLASSES[0]
@@ -410,6 +410,8 @@ def test_execute_reports_the_controlled_rounding_shares_only_for_a_controlled_ru
         stage.execute(context)
     # The totals of the gate and the solver-path table are always reported.
     assert infos["popsim_solver_path_totals"] == totals
+    # So is the convergence of the sub-balancing (no completed batch in this work directory).
+    assert infos["popsim_sub_balancing_convergence"]["batches"] == 0
     shares = {key: infos.get(key) for key in (
         "popsim_integerizer_conservation_loss_share", "popsim_integerizer_not_converged_share")}
     if reported:
@@ -665,3 +667,99 @@ def test_run_populationsim_batches_passes_the_move_to_run_popsim_mid(monkeypatch
         tmp_path, "settings.yaml", logging_path, 10, "run_one", 1, None, False, None, None,
         set(), {}, None, household_less_kwargs=move)
     assert {key: captured[key] for key in move} == move
+
+
+# --- execute: the household swap -------------------------------------------------------------
+
+def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="minor_child_1km",
+                                         calls=None):
+    """Run ``execute`` until the cell attributes are joined; returns what the steps were given.
+
+    ``swap`` is the value of the key, ``None`` leaves the key out. ``swap_households`` is a dummy.
+    """
+    # The real control table, built before the stubs replace the builder.
+    controls_df, _ = stage._build_control_frame(
+        "catalog", None, "mid", fixture.CONTROL_TIERS, False, [], fixture.IMPORTANCE_PROFILE,
+        fine_teen_age_bands=True, ownership_grid_on=False, family_controls=family)
+    calls = [] if calls is None else calls
+    seen = _stub_execute_steps(monkeypatch, tmp_path, calls)
+    seen["calls"] = calls
+    seen["infos"] = {}
+    seen["merge_report"] = merge.MergeReport(
+        combined=pd.DataFrame({"ZENSUS100m": ["a", "b"], "H_ID": [1, 2]}), n_folders=1, n_loaded=1,
+        n_missing=0, missing_folders=[], n_rows=2, n_cells=2)
+    seen["swapped"] = seen["merge_report"].combined.assign(ZENSUS100m=["b", "a"])
+    monkeypatch.setattr(stage, "_build_control_frame", lambda *a, **k: (controls_df, []))
+
+    def batches(*args, **kwargs):
+        calls.append("batches")
+        return seen["merge_report"]
+
+    def swap_households(*args, **kwargs):
+        calls.append("swap")
+        seen["swap_args"], seen["swap_kwargs"] = args, kwargs
+        return seen["swapped"], {"moved": 2}
+
+    def join(merge_report, cells):
+        seen["joined"] = merge_report
+        raise _Stop
+
+    monkeypatch.setattr(stage, "_run_populationsim_batches", batches)
+    monkeypatch.setattr(stage.household_swap, "swap_households", swap_households)
+    monkeypatch.setattr(stage.solver_path_gate, "check_solver_paths", lambda *a, **k: (
+        pd.DataFrame(), {"conservation_loss_share": 0.0, "not_converged_share": 0.0}))
+    monkeypatch.setattr(stage, "_load_inkar_income_scale", lambda context: None)
+    monkeypatch.setattr(stage, "_join_cell_attributes_onto_merged_output", join)
+    values = _values(**({} if swap is None else {stage.KEY_HOUSEHOLD_SWAP: swap}))
+    context = SimpleNamespace(config=_context(values).config, set_info=seen["infos"].__setitem__,
+                              path=lambda: str(tmp_path))
+    with pytest.raises(_Stop):
+        stage.execute(context)
+    seen["report_file"] = json.loads(
+        (tmp_path / stage.CENSUS_FILTERED_REPORT_FILE).read_text(encoding="utf-8"))
+    return seen
+
+
+def test_execute_skips_the_swap_when_the_key_is_off(monkeypatch, tmp_path):
+    seen = _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=False)
+    assert "swap" not in seen["calls"]
+    assert seen["joined"] is seen["merge_report"]
+    assert "household_swap" not in seen["report_file"] and "popsim_household_swap" not in seen["infos"]
+
+
+def test_execute_swaps_before_the_cell_attributes_are_joined(monkeypatch, tmp_path):
+    seen = _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True)
+    assert seen["joined"].combined is seen["swapped"]
+    assert seen["swap_args"][0] is seen["merge_report"].combined
+    assert seen["swap_kwargs"] == {"random_seed": 1, "num_workers": 1}
+    assert seen["report_file"]["household_swap"] == seen["infos"]["popsim_household_swap"] == {"moved": 2}
+
+
+def test_the_swap_key_does_not_change_the_batch_signature(monkeypatch, tmp_path):
+    # Otherwise switching the swap on would run PopulationSim again for hours.
+    signatures = []
+    for swap in (False, True):
+        with monkeypatch.context() as patch:
+            seen = _run_execute_to_the_cell_attributes(patch, tmp_path, swap=swap)
+        signatures.append(repr((seen["purge_args"], seen["purge_kwargs"])))
+    assert signatures[0] == signatures[1]
+
+
+def test_execute_refuses_controls_the_swap_cannot_handle_before_the_seed_build(monkeypatch, tmp_path):
+    # The four census family types are 100 m controls that no group of the objective covers.
+    calls = []
+    with pytest.raises(ValueError, match="Paare_ohneKind"):
+        _run_execute_to_the_cell_attributes(
+            monkeypatch, tmp_path, swap=True, family="zensus_family5", calls=calls)
+    assert calls == ["environment check"]
+
+
+@pytest.mark.parametrize("swap, source, error_match", [
+    (True, "entd", "household_swap.*'entd'"), ("on", "mid", "household_swap must be true or false")])
+def test_configure_refuses_a_swap_that_cannot_run(swap, source, error_match):
+    # At DAG-build time: in execute the swap is reached only after hours of PopulationSim.
+    values = {stage.KEY_HOUSEHOLD_SWAP: swap, stage.KEY_SOURCE: source}
+    context = SimpleNamespace(config=lambda key, default=None, **_: values.get(key, default),
+                              stage=lambda *a, **k: None)
+    with pytest.raises(ValueError, match=error_match):
+        stage.configure(context)

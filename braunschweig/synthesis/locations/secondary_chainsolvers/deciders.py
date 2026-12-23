@@ -47,18 +47,22 @@ OTHER_SUBTYPE_SEED_OFFSET = 90213    # SHOP_SUBTYPE_SEED_OFFSET + 2
 ESCORT_LOCATION_SEED_OFFSET = 90214  # SHOP_SUBTYPE_SEED_OFFSET + 3
 
 
-def _load_mid_wege(mid_dir: str):
+def _load_mid_wege(mid_dir: str, **leg_repairs):
     """Load the full MiD Wege table (``braunschweig.popsim.mid.donor.load_mid_wege``).
 
     The default ``mid_wege_loader`` of the three subtype builders below. The donor module is
     resolved at call time, so a test's monkeypatch of ``donor.load_mid_wege`` still applies.
     """
     from braunschweig.popsim.mid import donor as mid_donor
-    return mid_donor.load_mid_wege(mid_dir)
+    return mid_donor.load_mid_wege(mid_dir, **leg_repairs)
 
 
-def _shared_mid_wege_loader():
+def _shared_mid_wege_loader(leg_repairs):
     """A ``mid_wege_loader`` that loads the MiD Wege table at most once per ``mid_dir``.
+
+    ``leg_repairs`` is ``config_keys.mid_leg_repair_options(context)``, so the subtype and loop
+    estimates read the diary the trip build reads (issue #375). It has no default: an omitted
+    argument would silently mean the delivery as is.
 
     The stage passes ONE such loader to the shop, leisure and other subtype builders, so a
     run with all three splits ON reads the CSV once instead of three times (audit 2026-11
@@ -74,7 +78,7 @@ def _shared_mid_wege_loader():
 
     def load(mid_dir: str):
         if mid_dir not in frames:
-            frames[mid_dir] = _load_mid_wege(mid_dir)
+            frames[mid_dir] = _load_mid_wege(mid_dir, **leg_repairs)
         return frames[mid_dir]
 
     return load

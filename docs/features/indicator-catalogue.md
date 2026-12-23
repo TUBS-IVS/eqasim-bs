@@ -18,10 +18,15 @@ and the confounders that bound them (ADR-0221 D13), and two stages that compute 
 | `braunschweig.indicators.compute` | run archive, `data.spatial.municipalities`, `braunschweig.data.bbsr.regiostar` | `indicators_long.csv.gz`, `indicator_relations_gemeinde.csv`, `indicators_report.json`, `link_zones.csv.gz` (zone of every link per zone system), `zone_areas.csv` |
 | `braunschweig.indicators.climate` | `braunschweig.indicators.compute` (incl. `indicators_long.csv.gz`, `link_zones.csv.gz`, `zone_areas.csv`), `braunschweig.emissions.summary`, `emissions_per_link.csv` and `emissions_per_vehicle_type.csv` of `braunschweig.emissions.events`, the vehicle-type lookups of `braunschweig.emissions.inputs` | `climate_indicators_long.csv`, `climate_indicator_relations_gemeinde.csv` (gradient check of the hypotheses with a climate indicator), `climate_indicators_report.json` |
 
-**Core set** (owner decision E1 of 2026-12-11, ADR-0221): the catalogue keeps all entries and marks
-twelve with `core: true` (US01, US07, US12, MB03, MB04, MB05, MB16, MB17, TS01, CI02, CI07, CI11);
-the MS2.1 report leads with them and the Excel view has a column `Kernset`. Two of them, the climate
-headlines CI02 and CI07, have no value yet.
+**Tiers of the MS2.1 selection** (ADR-0221, decisions of 2026-12-18, amending the core set of owner
+decision E1): the catalogue keeps all entries and gives each one `tier`: **A** climate impact (what
+milestone MS2.1 assesses; the report leads with it), **B** explanation (urban structure and behaviour,
+the MOB-06 relations), **C** further impacts (noise, air, safety, cost, health), **D** check and
+external reporting counterparts. The block `tiers` of `catalogue.yml` holds each tier's role and
+proposal anchor, the Excel view has the column `Ebene` and the sheet `Ebenen`, and
+`python -m braunschweig.indicators.catalogue` prints the count per tier. 7 of the 12 tier-A entries
+have no value yet, every emission and energy entry among them (CI01, CI04, CI14, CI15 wait for the HBEFA
+5.1 tables; CI02, CI07 and CI16 are not built).
 
 Model status per indicator: `computed`, `pending_emission_factors` (implemented, needs the HBEFA
 5.1 tables of issue 688), `offline_possible` (post-run computable, not implemented), `needs_external_data`,
@@ -50,6 +55,7 @@ and in `climate_indicators_report.json`:
 |---|---|---|---|
 | CI01, CI05, CI15 (total) | summary of `braunschweig.emissions.summary` | whole network | whole simulated time |
 | CI15 by technology | `emissions_per_vehicle_type.csv` of `braunschweig.emissions.events` | whole network | whole simulated time |
+| CI01, CI04, CI15 by vehicle class | `emissions_by_vehicle_class.csv` of `braunschweig.emissions.summary` (summed from the per-vehicle-type file) | whole network | whole simulated time |
 | CI14 (per zone, and CO2 per km2) | `emissions_per_link.csv` of `braunschweig.emissions.events` | territory: links inside the municipality union | up to 24:00 |
 
 - **CI14 summed over the study area is below CI01** by the emissions on links outside the
@@ -67,11 +73,49 @@ and in `climate_indicators_report.json`:
   pre-check or a vehicle type with energy that the pre-check does not know raises; the emission
   summary refuses both already, so these are guards, not reachable outcomes. The report sets the
   sum over technologies against the summary total.
+- **CI01, CI04 and CI15 by vehicle class** (issue 837; qualifier `<pollutant>/car` and
+  `<pollutant>/heavy_truck`, next to the unchanged total rows): the class is the HBEFA vehicle
+  category of the type (`braunschweig.emissions.totals`). CI04 of a class divides by that class's
+  own whole-network vehicle-km, never by the territorial TS01, so the value no longer moves with the
+  truck share. An emitting type of another category is `unclassified`: no row, its share of the
+  emitting vehicle-km, the CO2 quantity and the energy is in the report, and above
+  `indicators_max_unclassified_vehicle_share` (default 0) the stage stops. The crosswalk rows DNS
+  11.2.a (freight) and 11.2.b (passenger transport) point to the classes `heavy_truck` and `car` of
+  CI15.
 - **CI03** is territorial: the CI14 study-area sum of the CO2 quantity (links inside the municipality
   union, up to 24:00) over the residents of the same municipalities. The report (block `ci03`) writes the
   whole-network total of CI01 beside it. CI01, CI05 and CI15 cover the whole network; their zone id
   `study_area` names the model network there.
-- **CI16** (hourly profile) is not computed: it needs time-stamped emission events (issue 692).
+- **CI16** (hourly profile), **CI07** (residents' footprint) and the territorial energy by carrier of
+  **CI02** are not computed: the time-stamped per-vehicle emission events exist (optional stage
+  `braunschweig.emissions.vehicle_link_events`, off by default), but no indicator stage reads them yet
+  and no run on real HBEFA 5.1 tables exists. **TS06** splits the road vehicle-km, not yet the CO2
+  (issue 833).
+
+## Event-based indicators (TS06, TS04)
+
+`braunschweig.indicators.traffic_events` reads `output_events` once more (the C1 car audit of
+`vehicle_events` keeps its own pass) when `indicators_ts06_enabled` or `indicators_ts04_enabled` is on
+(both default on; off, the long table keeps the content it had without them).
+
+- **TS06** classes every road vehicle trip (one traffic interval of a car or truck, transit vehicles
+  left out) per zone as `internal`, `start_end` or `through`, by where its two ends lie. A trip end
+  next to the cordon activity `outside`, and a freight end the extraction tool trimmed, lies outside
+  every zone; every other end lies in the zone of its link. The report block `ts06` counts trip ends,
+  trips and vehicles per rule, so it shows how much of the split rests on each rule.
+- **Conservation check, not a classification check.** Per zone the three relations add up to the
+  vehicle-km from the events, which the report sets against TS01 (from `output_links`); above
+  `indicators_ts06_max_conservation_difference_share` on the study-area sum the stage raises. A
+  misclassified trip keeps its kilometres, so the check cannot catch it; the classification is tested
+  on a hand-computed toy network (`tests/test_indicators_traffic_events.py`).
+- **TS04** divides passenger-km by the capacity-km offered, per transit mode. Public transport runs in
+  eqasim's schedule-based engine, not as vehicles in the QSim, so the passengers come from its
+  `pt_transit` events (one per ride, with its in-vehicle distance; scaled by 1 / sample size) and the
+  capacity-km from the schedule (route length x seats plus standing room of each departure's vehicle
+  type in `output_transitVehicles`; not scaled: the schedule is complete). The engine has no capacity
+  limit, so a value above 100 % is demand above the places offered. Transit vehicles moving in the
+  QSim stop the stage (that source is not read); without `output_transitVehicles` TS04 is skipped with
+  a warning.
 
 ## Where the MOB-06 gradient check runs
 
@@ -152,10 +196,24 @@ hold no road space, so the report gives the inside share of links by count and b
 stage warns below `indicators_settlement_units_min_link_inside_share`. The system applies to every indicator with the municipality level; the climate stage's
 CI14 follows it through `link_zones.csv.gz`. Which layer and version to use is open (ADR-0221 D14).
 
+The optional US07 qualifier `network` measures the walk to the nearest stop along an OSM walk network
+instead of the straight line (`braunschweig/indicators/walk_network.py`, issue 834). It is off by default
+(`indicators_pt_walk_network_enabled`): it reads the OSM extract with pyrosm, which on the 100 % archive
+takes about 13 minutes and 26 GB peak memory (run manifest
+`indicators-us07-network-prod100-cold-20261205-2026-12-18`). The extract is `indicators_pt_walk_network_osm_path` or, unset,
+`<data_path>/<osm_network_path>`, the pipeline's road-network source (Data Registry `osm_cordon_ring` in
+production). Homes and stops are snapped to the nearest walk-network node and the snap legs are walked; a
+home counts within 500 m of a non-rail stop or 1 km of a rail stop. No home is dropped: homes farther than
+`indicators_pt_walk_network_max_snap_meters` from every node are counted (the stage stops above
+`indicators_pt_walk_network_max_far_snap_share`), and the report block `walk_network` holds the extract's
+identity and data date, the snap distances and the three US07 qualifiers side by side per zone system.
+The straight line and the detour variant stay for comparison; what still separates the network value from
+SDG 11.2.1 is listed in the US07 limitations of the catalogue.
+
 Excel view for the project partners: `python -m braunschweig.indicators.catalogue --xlsx <path>`.
 
 ## Limitations that bound every reading
 
-Straight-line access distances; facilities counted without size; the car network is not the street
+Straight-line access distances (US07 network qualifier optional); facilities counted without size; the car network is not the street
 network; synthetic car fleet (not the register); trips truncated at the model border; one working
 day; one seed. Each indicator names its own limits in the catalogue.

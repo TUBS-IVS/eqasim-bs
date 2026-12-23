@@ -23,6 +23,7 @@ LINKS_FILE = "output_links.csv.gz"
 SCHEDULE_FILE = "output_transitSchedule.xml.gz"
 FACILITIES_FILE = "output_facilities.xml.gz"
 VEHICLES_FILE = "output_vehicles.xml.gz"
+TRANSIT_VEHICLES_FILE = "output_transitVehicles.xml.gz"
 TRAFFIC_BY_ROAD_TYPE_FILE = "analysis/traffic/traffic_stats_by_road_type_daily.csv"
 
 PERSON_COLUMNS = [
@@ -104,9 +105,10 @@ def read_transit_schedule(archive) -> dict:
     """Stops and per-route service of the archived schedule.
 
     Returns ``{"stops": DataFrame[stop_id, x, y], "routes": DataFrame[route_id, line_id,
-    transport_mode, n_departures, stop_ids, link_ids, stop_offsets_s, departure_times_s]}``. The
-    tuples are in route order; ``stop_offsets_s`` is the departure (else arrival) offset of each stop
-    from the route start, ``departure_times_s`` the start time of every departure.
+    transport_mode, n_departures, stop_ids, link_ids, stop_offsets_s, departure_times_s, vehicle_ids]}``.
+    The tuples are in route order; ``stop_offsets_s`` is the departure (else arrival) offset of each stop
+    from the route start, ``departure_times_s`` the start time of every departure and ``vehicle_ids``
+    its vehicle (``vehicleRefId``).
     """
     path = Path(archive) / SCHEDULE_FILE
     if not path.exists():
@@ -121,7 +123,7 @@ def read_transit_schedule(archive) -> dict:
             elif tag == "transitRoute":
                 route = {"route_id": element.get("id"), "line_id": line_id, "transport_mode": None,
                          "n_departures": 0, "stop_ids": [], "link_ids": [], "stop_offsets_s": [],
-                         "departure_times_s": []}
+                         "departure_times_s": [], "vehicle_ids": []}
             continue
         if tag == "stopFacility":
             stops.append((element.get("id"), float(element.get("x")), float(element.get("y"))))
@@ -137,8 +139,9 @@ def read_transit_schedule(archive) -> dict:
         elif route is not None and tag == "departure":
             route["n_departures"] += 1
             route["departure_times_s"].append(_seconds(element.get("departureTime")))
+            route["vehicle_ids"].append(element.get("vehicleRefId"))
         elif tag == "transitRoute":
-            for key in ("stop_ids", "link_ids", "stop_offsets_s", "departure_times_s"):
+            for key in ("stop_ids", "link_ids", "stop_offsets_s", "departure_times_s", "vehicle_ids"):
                 route[key] = tuple(route[key])
             routes.append(route)
             route = None
@@ -211,3 +214,46 @@ def read_vehicle_fleet(archive) -> pd.DataFrame:
         raise ValueError(f"{path}: vehicles of undeclared types {unknown[:5]}")
     type_frame = pd.DataFrame(types.values())
     return frame.merge(type_frame, on="type_id", how="left")
+
+
+def read_transit_vehicles(archive) -> pd.DataFrame:
+    """One row per transit vehicle: ``vehicle_id, type_id, seats, standing_room, capacity``.
+
+    ``capacity`` = seats + standing room (persons) of the vehicle's type, as declared in
+    ``output_transitVehicles``; a type without a ``capacity`` element, or a negative or missing
+    number, raises.
+    """
+    path = Path(archive) / TRANSIT_VEHICLES_FILE
+    if not path.exists():
+        raise ValueError(f"{path} is missing from the run archive")
+    capacities, vehicles, current_type = {}, [], None
+    for event, element in _iterparse(path):
+        tag = _local(element.tag)
+        if event == "start":
+            if tag == "vehicleType":
+                current_type = element.get("id")
+            elif tag == "capacity" and current_type is not None:
+                try:
+                    seats = int(element.get("seats"))
+                    standing = int(element.get("standingRoomInPersons", "0"))
+                except (TypeError, ValueError) as error:
+                    raise ValueError(f"{path}: vehicle type {current_type} has no usable seats/standing room") from error
+                if seats < 0 or standing < 0:
+                    raise ValueError(f"{path}: vehicle type {current_type} has a negative capacity")
+                capacities[current_type] = (seats, standing)
+            continue
+        if tag == "vehicleType":
+            current_type = None
+        elif tag == "vehicle":
+            vehicles.append((element.get("id"), element.get("type")))
+            element.clear()
+    if not vehicles:
+        raise ValueError(f"{path} holds no vehicle")
+    frame = pd.DataFrame(vehicles, columns=["vehicle_id", "type_id"])
+    unknown = sorted(set(frame["type_id"]) - set(capacities))
+    if unknown:
+        raise ValueError(f"{path}: vehicles of types without a declared capacity {unknown[:5]}")
+    frame["seats"] = frame["type_id"].map(lambda type_id: capacities[type_id][0])
+    frame["standing_room"] = frame["type_id"].map(lambda type_id: capacities[type_id][1])
+    frame["capacity"] = frame["seats"] + frame["standing_room"]
+    return frame

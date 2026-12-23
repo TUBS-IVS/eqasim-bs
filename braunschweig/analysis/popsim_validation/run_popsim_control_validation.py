@@ -8,7 +8,7 @@ validation.
 Usage (PowerShell, conda env eqasim):
     $env:PYTHONUTF8=1; python -m braunschweig.analysis.popsim_validation.run_popsim_control_validation `
         --run-output-dir eqasim-data/output_popsim_25pct `
-        --label popsim_25pct
+        --label popsim_25pct --sampling-rate 0.25
 
 The tenure and building-type targets follow the production values of configs/base_bs.yml by
 default; a run made with other values needs the matching --building-type-target-basis and
@@ -17,8 +17,11 @@ default; a run made with other values needs the matching --building-type-target-
 Output files (in --analysis-out or <source>/analysis/popsim_validation/):
     controls_long.csv       -- per-(control, geo, category) deviations
     controls_summary.csv    -- per-(control, category) summary statistics
+    control_coverage.csv    -- per control with a target: measured or not, and the reason if not
     quality_summary.csv     -- per-control fit measures + grade
     quality_by_family.csv   -- headline roll-up by family (backbone/hh/reference)
+    cell_yardstick.csv      -- mean age / household size per 100 m cell vs published census, and
+                               the distance to the household-size targets (full population only)
     summary.md              -- human-readable markdown report
 """
 from __future__ import annotations
@@ -38,6 +41,7 @@ from braunschweig.analysis.population_validation import (
     quality_assessment as QA,
     population_source as PS,
 )
+from braunschweig.analysis.popsim_validation import cell_yardstick as CY
 from braunschweig.analysis.popsim_validation import controls as C
 from braunschweig.popsim.control_spec import FAMILY_CONTROLS_MODES
 from braunschweig.popsim.tenure_targets import DEFAULT_MIN_HOUSEHOLDS_OUTSIDE
@@ -45,6 +49,17 @@ from braunschweig.popsim.tenure_targets import DEFAULT_MIN_HOUSEHOLDS_OUTSIDE
 LOGGER = logging.getLogger("braunschweig.analysis.popsim_validation")
 REPO_ROOT = spatial.REPO_ROOT
 DATA_PATH = str(REPO_ROOT / "eqasim-data" / "data")
+
+
+def _sampling_rate(text: str) -> float:
+    """Parse ``--sampling-rate``: a number above 0 and at most 1."""
+    try:
+        rate = float(text)
+    except ValueError:
+        rate = float("nan")
+    if not 0.0 < rate <= 1.0:
+        raise argparse.ArgumentTypeError(f"must be a number above 0 and at most 1, got {text!r}")
+    return rate
 
 
 def _parse_args(argv):
@@ -77,6 +92,11 @@ def _parse_args(argv):
         help="the run's braunschweig.population.popsim.family_controls (default "
              "'minor_child_1km', as in production); decides which family rows are scored as "
              "PopulationSim controls. Pass 'zensus_family5' for a run from before issue #659")
+    ap.add_argument(
+        "--sampling-rate", type=_sampling_rate, default=1.0,
+        help="the run's sampling_rate, above 0 and at most 1 (default 1.0, the full population); "
+             "below 1 the cell yardstick is not computed, because it compares the households of "
+             "whole cells")
     ns = ap.parse_args(argv)
     if (ns.run_output_dir is None) == (ns.sim_cache is None):
         ap.error("pass exactly ONE of --run-output-dir / --sim-cache")
@@ -130,6 +150,8 @@ def run(ns) -> dict:
     frames = PS.load_population(
         run_output_dir=ns.run_output_dir, sim_cache=ns.sim_cache, prefix=ns.prefix
     )
+    # persons.csv lacks the attributes of several controls; the check table beside it holds them (issue #771).
+    frames = PS.with_check_attributes(frames)
     source_path = Path(frames.source_path)
     out = (
         Path(ns.analysis_out)
@@ -163,7 +185,11 @@ def run(ns) -> dict:
     summary = CV.summarize(long)
     quality = QA.assess(long)
     fam = QA.family_scores(quality)
+    coverage = CV.control_coverage(registry, long, frames.persons)
+    coverage_json = CV.coverage_report(coverage, len(frames.persons))
+    CV.log_coverage(coverage_json, "popsim_validation")
 
+    coverage.to_csv(out / "control_coverage.csv", index=False)
     long.to_csv(out / "controls_long.csv", index=False)
     summary.to_csv(out / "controls_summary.csv", index=False)
     quality.to_csv(out / "quality_summary.csv", index=False)
@@ -179,14 +205,20 @@ def run(ns) -> dict:
         "tenure_owner_limited_to_dwellings": tenure_limited,
         "tenure_min_households_outside": float(ns.tenure_min_households_outside),
         "family_controls": ns.family_controls,
+        "sampling_rate": ns.sampling_rate,
         "n_persons": int(len(frames.persons)),
         "n_households": int(len(frames.households)),
+        "control_coverage": coverage_json,
         "family_scores": fam.to_dict(orient="records"),
         "quality": quality.to_dict(orient="records"),
     }
     (out / "report.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+
+    yardstick_section = CY.write_cell_yardstick(
+        frames.persons, frames.homes, Path(DATA_PATH) / C._PARQUET_SUBPATH, out,
+        sampling_rate=ns.sampling_rate)
 
     md = [
         f"# Popsim control-fit validation - {label}", "",
@@ -195,10 +227,12 @@ def run(ns) -> dict:
         f"- building_type target basis: {basis}",
         f"- tenure target: owner households limited to dwellings: {tenure_limited}",
         f"- Persons: {report['n_persons']:,} | Households: {report['n_households']:,}", "",
+        *CV.coverage_markdown(coverage, len(frames.persons)),
         "## Headline quality by family", "",
         fam.to_string(index=False) if not fam.empty else "_no targets_", "",
         "## Interpretation", "",
         _interpretation_markdown(quality), "",
+        yardstick_section, "",
     ]
     (out / "summary.md").write_text("\n".join(md), encoding="utf-8")
     LOGGER.info("Wrote popsim control-fit validation to %s", out)

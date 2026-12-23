@@ -6,7 +6,8 @@ residential secondary candidate (``pot_visit``, see
 ``secondary_visit_weight``) is the number of dwellings in the building, not its footprint area.
 This stage counts them with the home placement's own building typing and slot building: per
 100 m Zensus cell the footprints are typed from the census building counts
-(:func:`building_typing.assign_building_types`), the cell's dwelling total is split over the typed
+(:func:`building_typing.assign_building_types`) with optional missing-block recovery
+(:func:`building_typing.recover_mfh`). The cell's dwelling total is split over the typed
 classes (:func:`building_typing.slot_apportionment`) and handed to the buildings
 (:func:`building_typing.build_slots_arrays`), exactly as :func:`home_cell.assign_homes_typed` does
 before it thins the slots to the sample.
@@ -15,8 +16,9 @@ Sample independence
 -------------------
 The home placement builds slots only for the cells of the SAMPLED households and keeps only the
 thinned subset, so its slots cannot be the visit weight. This stage runs the same steps over every
-cell that holds a residential building, reads only the buildings and the census grid (no
-population, no ``sampling_rate``) and draws no random number: typing and slot building are
+cell that holds a residential building, reads the residential and classified inventories
+and the census grid (no population, no ``sampling_rate``) and draws no random number.
+Typing and slot building are
 deterministic (``assign_building_types`` and ``build_slots_arrays`` ignore their ``rng``
 argument, so ``None`` is passed and a future random draw would fail here instead of making the
 table depend on a draw order). The table is therefore the same for every sampling rate.
@@ -27,6 +29,11 @@ Where the table differs from the home placement (ASSUMPTIONS, measured in the #7
   is occupied), the ``occupied`` argument of ``slot_apportionment``. The home placement raises it
   to the cell's household count where the synthetic population holds more households than the
   census reports (``max(occupied, households)``); this stage has no population.
+- Missing-block recovery: both stages decide on the census occupied count with the same candidates
+  and only on buildings centred in the cell. By design (ADR-0275) the home placement also requires
+  the cell's households to belong to the buildings' municipality; it counts the blocks it leaves
+  out (``n_mfh_other_municipality``), and this stage recovers them. Its recovery count also covers
+  census cells without a synthetic household.
 - Cells that reach no building: households the home placement snaps to a neighbouring cell's
   building or places at a random point hold no slot, so their dwellings are not in the table.
 - Cells with a census row but no building centroid get the buildings whose footprint reaches into
@@ -120,6 +127,8 @@ class DwellingSlotsReport:
     area_fallback_dwellings: float
     area_fallback_share: float
     dwellings_per_footprint_m2: float
+    n_recovered_mfh: int = 0
+    recovered_mfh_weight: float = 0.
 
 
 def _prepare_buildings(buildings: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
@@ -199,8 +208,8 @@ def _orphan_cell_buildings(prepared, footprints, orphan_cells) -> dict:
     return {cell_id: prepared.iloc[list(rows)] for cell_id, rows in rows_by_cell.items()}
 
 
-def _cell_slots(footprints: pd.DataFrame, signal: pd.Series) -> pd.Series:
-    """Dwelling slots per ``building_id`` of one cell from its census row (no random draw).
+def _cell_slots(footprints: pd.DataFrame, signal: pd.Series, mfh_candidates=None) -> tuple[pd.Series, float]:
+    """Return slots per building and recovered MFH dwelling weight (zero if unchanged).
 
     Empty when the census row gives no whole dwelling: ``slot_apportionment`` rounds the cell
     total (occupied, else the dwelling count) to an integer, so a zero, a float-noise count or
@@ -214,12 +223,20 @@ def _cell_slots(footprints: pd.DataFrame, signal: pd.Series) -> pd.Series:
     apportionment = bt.slot_apportionment(typed, whg, occupied)
     # The size histogram only sizes the dwellings, never their building, so none is passed.
     slots = bt.build_slots_arrays(typed, whg, occupied, [], None, apportionment=apportionment)
-    return slots["building_id"].value_counts()
+    recovered = 0.
+    if mfh_candidates and whg["mfh"] >= bt.MFH_MIN_DWELLINGS and footprints.commune_id.nunique() == 1:
+        revised = bt.recover_mfh(typed, whg, signal["size_hist"], mfh_candidates, occupied, slots)
+        if revised is not None:
+            _, _, slots = revised
+            recovered = whg["mfh"]
+    return slots["building_id"].value_counts(), recovered
 
 
 def dwelling_slots_by_building(
     buildings: gpd.GeoDataFrame,
     cells: pd.DataFrame,
+    *,
+    mfh_candidates=None,
 ) -> tuple[pd.DataFrame, DwellingSlotsReport]:
     """Full-scale dwelling slots of every building, with the basis of each count.
 
@@ -231,6 +248,8 @@ def dwelling_slots_by_building(
     cells:
         Census grid rows (``ZENSUS100m`` plus the home-signal columns of
         ``cell_building_signals``), at least those of :func:`candidate_cell_ids`.
+    mfh_candidates:
+        Residential building IDs eligible for missing-block recovery.
 
     Returns
     -------
@@ -256,11 +275,15 @@ def dwelling_slots_by_building(
     position_by_id = pd.Series(np.arange(n), index=prepared["building_id"].to_numpy())
     row_state = np.full(n, "no_row", dtype=object)  # no_row | dwellings | no_dwellings
 
+    n_recovered = 0
+    recovered_weight = 0.
     for cell_id, group in prepared.groupby("_cell_id", sort=False):
         positions = group.index.to_numpy()
         if cell_id not in signals.index:
             continue
-        counts = _cell_slots(group, signals.loc[cell_id])
+        counts, weight = _cell_slots(group, signals.loc[cell_id], mfh_candidates)
+        n_recovered += int(weight > 0)
+        recovered_weight += weight
         has_count = len(counts) > 0
         row_state[positions] = "dwellings" if has_count else "no_dwellings"
         if has_count:
@@ -271,7 +294,7 @@ def dwelling_slots_by_building(
     orphan_buildings = _orphan_cell_buildings(prepared, _footprints_3035(prepared), orphan_candidates)
     n_orphan_cells = 0
     for cell_id, group in orphan_buildings.items():
-        counts = _cell_slots(group, signals.loc[cell_id])
+        counts, _ = _cell_slots(group, signals.loc[cell_id])
         if len(counts) == 0:
             continue
         n_orphan_cells += 1
@@ -310,6 +333,7 @@ def dwelling_slots_by_building(
         area_fallback_dwellings=area_fallback_dwellings,
         area_fallback_share=area_fallback_dwellings / total if total > 0 else 0.0,
         dwellings_per_footprint_m2=density,
+        n_recovered_mfh=n_recovered, recovered_mfh_weight=recovered_weight,
     )
     _log_report(report)
     return table, report
@@ -323,12 +347,13 @@ def _log_report(report: DwellingSlotsReport) -> None:
         "[dwelling_slots] %d buildings: census signal %d (%.1f%%), area fallback %d (%.1f%%); "
         "dwellings: census %.0f (of them %.0f from %d census cells without a building centroid), "
         "area fallback %.1f (%.1f%% of all dwellings, %.5f dwellings per footprint m^2); "
-        "%d buildings without dwellings (no visit candidate); %d building cells have no census row%s",
+        "recovered MFH: %d blocks, %.2f dwelling equivalents. %d buildings without dwellings (no visit candidate); %d building cells have no census row%s",
         n, report.n_census_signal, 100.0 * report.n_census_signal / n if n else 0.0,
         report.n_area_fallback, 100.0 * report.n_area_fallback / n if n else 0.0,
         report.census_dwellings, report.orphan_dwellings, report.n_orphan_cells,
         report.area_fallback_dwellings, 100.0 * report.area_fallback_share,
-        report.dwellings_per_footprint_m2, report.n_without_dwellings, report.n_cells_without_row,
+        report.dwellings_per_footprint_m2, report.n_recovered_mfh, report.recovered_mfh_weight,
+        report.n_without_dwellings, report.n_cells_without_row,
         (f" -- the area fallback exceeds {VISIT_DWELLING_AREA_FALLBACK_WARN_SHARE:.0%} of the "
          "dwellings: the census signal is not carrying the visit weight") if high else "",
     )
@@ -346,6 +371,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.popsim.cells",
     "braunschweig.popsim.prepared_cells",
     "braunschweig.synthesis.locations.home_matcher",
+    "braunschweig.synthesis.locations.home_residuals",
 )
 
 
@@ -362,6 +388,9 @@ def validate(context):
 
 def configure(context):
     context.stage("braunschweig.data.buildings")
+    if context.config(hc.KEY_RECOVER_MFH, True):
+        context.stage("braunschweig.data.alkis")
+        context.stage("braunschweig.data.building_potentials")
     # The prepared 100 m census grid the home placement reads (same key, same file).
     context.config(hc.KEY_CELLS_100M)
 
@@ -369,7 +398,8 @@ def configure(context):
 def execute(context):
     buildings = context.stage("braunschweig.data.buildings")
     cells = hc.load_home_signal_cells(context.config(hc.KEY_CELLS_100M), candidate_cell_ids(buildings))
-    table, report = dwelling_slots_by_building(buildings, cells)
+    table, report = dwelling_slots_by_building(
+        buildings, cells, mfh_candidates=hc.mfh_candidates(context, buildings))
     with open(os.path.join(context.path(), STAGE_REPORT_FILENAME), "w", encoding="utf-8") as fh:
         json.dump(asdict(report), fh, indent=2, sort_keys=True, default=_json_scalar)
     return table

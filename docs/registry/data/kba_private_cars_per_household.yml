@@ -1,0 +1,30 @@
+dataset: kba_private_cars_per_household
+title: Private cars per census household by district (kba/derived)
+provider: derived in-repo from KBA FZ 27.17 and FZ 27.5, census 2022 (5000H-2001) and MiD 2023
+vintage: 'KBA 2025-01-01, census households 2022-05-15, MiD 2023'
+geography: Eight ZGB districts and Lower Saxony (03NDS)
+crs: null
+roles:
+- derived_input
+used_by: []
+acquisition:
+  method: derived
+  source: scripts/build_private_cars_per_household.py (header of the table names its sources and sha256 hashes; the KBA workbook and the census table are gitignored)
+  script: scripts/build_private_cars_per_household.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/kba_private_cars_per_household.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: optional
+licensing:
+  license: aggregate values
+  restricted: false
+  redistribution: allowed
+limitations: |
+  ASSUMPTION: one state-wide conversion factor from private registrations to household cars is applied to every district (ADR-0286). The car target reads three of the eight district rows; in these districts the table is an input and no independent check.
+notes: 'The builder reads MiD household records locally; only the state mean leaves it. Only scripts/build_blended_kreis_targets.py reads the table, no pipeline stage does.'

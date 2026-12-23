@@ -18,9 +18,10 @@ ADR-0221) and the energy column to ``FC_MJ`` (final energy in MJ, the only energ
 contrib). The air pollutants have NO default: which of them are reported is not decided. A
 configured pollutant missing from the emission output raises.
 
-No annual value is written: the model simulates one average working day, the factor to a year
-differs by vehicle class (cars against trucks) and the emission summary does not split by class.
-Annualisation is a documented post-processing step (catalogue, setting notes), not a silent default.
+No annual value is written: the model simulates one average working day and the factor to a year
+differs by vehicle class (cars against trucks); the class rows below are the input such a factor
+needs, the factors themselves are not committed (issue 838). Annualisation is a documented
+post-processing step (catalogue, setting notes), not a silent default.
 
 ``CI03`` is the TERRITORIAL emission divided by the residents (scaled to the full population): the
 study-area sum of ``CI14`` for the CO2 quantity (links inside the municipality union, up to 24:00)
@@ -35,6 +36,15 @@ Two coverages meet in this stage and are kept apart by name:
 * ``CI01``, ``CI05`` and ``CI15`` come from the summary: the WHOLE network and the whole simulated
   time (the per-vehicle-type output of the tool, which does not stop at 24:00); their zone id
   ``study_area`` names the model network here, not the municipality union;
+* ``CI01``, ``CI04`` and ``CI15`` are also split by vehicle class (issue 837; qualifier
+  ``<pollutant>/<class>``, classes ``car`` and ``heavy_truck`` of
+  ``braunschweig.emissions.totals``): the summary's ``vehicle_classes``, summed from the same
+  per-vehicle-type file as the totals, and per vehicle-km over the class's OWN whole-network
+  vehicle-km (never over the territorial TS01). An emitting type whose HBEFA category has no class
+  is ``unclassified``: it gets no row, its share (of the emitting vehicle-km, of the CO2 quantity
+  and of the energy) is warned about and written to the report, and above
+  ``indicators_max_unclassified_vehicle_share`` the stage stops, since the class rows would then
+  not add up to the total. The report sets the sum over the classes against the total;
 * ``CI15`` is also split by HBEFA technology of the vehicle type (not by delivered energy carrier):
   ``emissions_per_vehicle_type.csv`` of the tool (the energy column in MJ, already scaled, no cut
   at 24:00, the file the summary totals come from) summed per ``technology`` of the vehicle type
@@ -51,8 +61,8 @@ Two coverages meet in this stage and are kept apart by name:
 The gradient check of MOB-06 (``relations``) runs in the compute stage on its own table, which
 holds no climate indicator. This stage evaluates again, with the same function and rules, every
 hypothesis that names an indicator the compute stage did not produce, on the municipality rows of
-both tables. A hypothesis whose indicator exists in neither (CI07 until the per-vehicle records of
-issue 692) stays ``indicator_missing``.
+both tables. A hypothesis whose indicator exists in neither (CI07 until a reader of the optional
+per-vehicle emission events is built) stays ``indicator_missing``.
 """
 from __future__ import annotations
 
@@ -97,6 +107,10 @@ DEFAULT_ENERGY_POLLUTANT = "FC_MJ"
 #: which the stage warns (both come from one tool run and should agree; see catalogue settings).
 KEY_MAX_RELATIVE_DIFFERENCE = "indicators_ci14_max_relative_difference"
 DEFAULT_MAX_RELATIVE_DIFFERENCE = 0.01
+#: Largest share of the emitting vehicle-km, the CO2 quantity or the energy that may come from vehicle
+#: types without a vehicle class before the stage stops (see catalogue settings; issue 837).
+KEY_MAX_UNCLASSIFIED_SHARE = "indicators_max_unclassified_vehicle_share"
+DEFAULT_MAX_UNCLASSIFIED_SHARE = 0.0
 #: Negative per-link values allowed per pollutant, as a share of its per-link total. HBEFA's negative
 #: cold-start excess (NOx, NO2; ADR-0209 B7) makes a few links slightly negative in the tool's file;
 #: they are kept (no clipping), counted and reported. Above the bound the stage raises.
@@ -127,12 +141,14 @@ def configure(context):
     context.config(KEY_ENERGY, DEFAULT_ENERGY_POLLUTANT)
     context.config(KEY_AIR)
     context.config(KEY_MAX_RELATIVE_DIFFERENCE, DEFAULT_MAX_RELATIVE_DIFFERENCE)
+    context.config(KEY_MAX_UNCLASSIFIED_SHARE, DEFAULT_MAX_UNCLASSIFIED_SHARE)
     context.config(KEY_MAX_NEGATIVE_LINK_SHARE, DEFAULT_MAX_NEGATIVE_LINK_SHARE)
 
 
 def read_settings(context) -> dict:
     settings = {"co2": context.config(KEY_CO2), "energy": context.config(KEY_ENERGY), "air": context.config(KEY_AIR),
                 "max_relative_difference": context.config(KEY_MAX_RELATIVE_DIFFERENCE),
+                "max_unclassified_share": context.config(KEY_MAX_UNCLASSIFIED_SHARE),
                 "max_negative_link_share": context.config(KEY_MAX_NEGATIVE_LINK_SHARE)}
     for key, name in ((KEY_CO2, "co2"), (KEY_ENERGY, "energy")):
         if not isinstance(settings[name], str) or not settings[name]:
@@ -150,6 +166,9 @@ def read_settings(context) -> dict:
     tolerance = settings["max_relative_difference"]
     if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or tolerance < 0:
         raise ValueError(f"{KEY_MAX_RELATIVE_DIFFERENCE} must be a non-negative number, got {tolerance!r}")
+    share = settings["max_unclassified_share"]
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share <= 1.0:
+        raise ValueError(f"{KEY_MAX_UNCLASSIFIED_SHARE} must be a share in [0, 1], got {share!r}")
     return settings
 
 
@@ -216,6 +235,83 @@ def climate_rows(pollutants: dict, residents: float, settings: dict) -> list:
                      "value": total * 1000.0 / residents,
                      "unit": "g per resident and average working day (whole network, whole simulated time)"})
     return rows
+
+
+def vehicle_class_rows(summary: dict, settings: dict) -> tuple:
+    """CI01, CI04 and CI15 rows per vehicle class from the emission summary, and the report entry.
+
+    ``summary["vehicle_classes"]`` (``braunschweig.emissions.totals``): per class the kilograms per
+    pollutant (the energy column MJ / 1000), the class's own scaled vehicle-km and the value per
+    vehicle-km over them. A class that does not drive gets its totals but no CI04 row (the value is
+    undefined, not zero). Raises when the summary has no classes (an older emission chain), or when
+    the ``unclassified`` share of the emitting vehicle-km, the CO2 quantity or the energy exceeds
+    ``max_unclassified_share``; any share above zero is warned about.
+    """
+    classes = summary.get("vehicle_classes")
+    if classes is None:
+        raise ValueError("the emission summary has no vehicle_classes; braunschweig.emissions.summary writes them "
+                         "since issue 837, so the summary comes from an older emission chain: re-run it")
+    co2, energy = settings["co2"], settings["energy"]
+    pollutants = summary["pollutants"]
+    unclassified = classes[_emission_totals.UNCLASSIFIED]
+    shares = {
+        "emitting_vehicle_km": unclassified["share_of_emitting_vehicle_km"] or 0.0,
+        co2: (unclassified["kilograms"][co2] / pollutants[co2]["total_kg"] if pollutants[co2]["total_kg"] > 0 else 0.0),
+        energy: (unclassified["kilograms"][energy] / pollutants[energy]["total_kg"]
+                 if pollutants[energy]["total_kg"] > 0 else 0.0),
+    }
+    largest = max(shares.values())
+    types = summary.get("unclassified_vehicle_types", [])
+    if largest > settings["max_unclassified_share"]:
+        raise ValueError(f"vehicle types without a vehicle class ({types[:10]}) carry the shares {shares}, above "
+                         f"{KEY_MAX_UNCLASSIFIED_SHARE}={settings['max_unclassified_share']}; give their HBEFA "
+                         "category a class in braunschweig.emissions.totals.VEHICLE_CLASS_BY_HBEFA_CATEGORY or "
+                         "raise the bound")
+    if largest > 0:
+        logger.warning("%s vehicle types without a vehicle class (%s) carry the shares %s; the class rows of CI01, "
+                       "CI04 and CI15 do not add up to their totals by that much", _LOG_TAG, types[:10], shares)
+    base = {"zone_system": "study_area", "zone_id": "study_area"}
+    rows = []
+    not_driving = []
+    for name in _emission_totals.VEHICLE_CLASSES:
+        entry = classes[name]
+        rows.append({**base, "indicator_id": "CI01", "qualifier": f"{co2}/{name}",
+                     "value": entry["kilograms"][co2] / _KILOGRAMS_PER_TONNE,
+                     "unit": "t per average working day (whole network, whole simulated time, by vehicle class)"})
+        rows.append({**base, "indicator_id": "CI15", "qualifier": f"{energy}/{name}",
+                     "value": entry["kilograms"][energy] * 1000.0 / _MEGAJOULES_PER_MEGAWATT_HOUR,
+                     "unit": "MWh per average working day (whole network, whole simulated time, by vehicle class)"})
+        per_km = entry["per_vehicle_km"][co2]
+        if per_km is None:
+            not_driving.append(name)
+            continue
+        rows.append({**base, "indicator_id": "CI04", "qualifier": f"{co2}/{name}", "value": per_km,
+                     "unit": "g per vehicle-km (the vehicle class's own whole-network vehicle-km)",
+                     "numerator": entry["kilograms"][co2] * _GRAMS_PER_KILOGRAM,
+                     "denominator": entry["vehicle_km_scaled"]})
+    if not_driving:
+        logger.warning("%s vehicle classes %s drive no vehicle-km: no CI04 row for them", _LOG_TAG, not_driving)
+    report = {
+        "classes": {name: {"vehicle_types": len(classes[name]["vehicle_types"]),
+                           "vehicle_km_scaled": classes[name]["vehicle_km_scaled"],
+                           f"{co2}_kg": classes[name]["kilograms"][co2],
+                           f"{energy}_mwh": classes[name]["kilograms"][energy] * 1000.0 / _MEGAJOULES_PER_MEGAWATT_HOUR}
+                    for name in (*_emission_totals.VEHICLE_CLASSES, _emission_totals.UNCLASSIFIED)},
+        "sum_over_classes": {pollutant: sum(classes[name]["kilograms"][pollutant]
+                                            for name in _emission_totals.VEHICLE_CLASSES)
+                             for pollutant in (co2, energy)},
+        "summary_total_kg": {pollutant: pollutants[pollutant]["total_kg"] for pollutant in (co2, energy)},
+        "unclassified_vehicle_types": types,
+        "unclassified_shares": shares,
+        "classes_without_vehicle_km": not_driving,
+        "note": "Classes by the HBEFA vehicle category of the vehicle type (braunschweig.emissions.totals); CI04 per "
+                "class over the class's own whole-network vehicle-km. sum_over_classes and summary_total_kg are in "
+                "the summary's units (kg; for the energy column MJ / 1000) and differ only by the unclassified part.",
+    }
+    logger.info("%s CI01/CI04/CI15 by vehicle class: %s", _LOG_TAG,
+                {name: {"vehicle_km_scaled": round(entry["vehicle_km_scaled"], 1)}
+                 for name, entry in classes.items()})
+    return rows, report
 
 
 def territorial_per_resident_row(study_area_co2_kg: float, residents: float) -> dict:
@@ -436,6 +532,13 @@ def execute(context):
         settings["energy"], pollutants[settings["energy"]]["total_kg"])
     technology_report["file"] = str(per_vehicle_type_path)
     rows.extend(technology_rows)
+    class_rows, class_report = vehicle_class_rows(emissions["summary"], settings)
+    # CI15 carries <energy>/<technology> and <energy>/<class>: a technology named like a class would merge two rows.
+    clash = sorted(set(technology_report["mwh_by_technology"]) & set(_emission_totals.VEHICLE_CLASSES))
+    if clash:
+        raise ValueError(f"the HBEFA technologies {clash} are named like vehicle classes; the CI15 qualifiers "
+                         f"<energy>/<technology> and <energy>/<class> would collide")
+    rows.extend(class_rows)
     for name, entry in coverage.items():
         before = pollutants[name].get("before_24h_kg")
         entry["summary_before_24h_kg"] = before
@@ -471,6 +574,7 @@ def execute(context):
                                    "simulated time. Values in kg; for the energy column MJ / 1000, as in the "
                                    "summary."},
               "energy_by_technology": technology_report,
+              "vehicle_classes": class_report,
               "units": unit_check,
               "relations": {"file": RELATIONS_FILE_NAME, "compute_long": str(compute_long_path),
                             "status": relation_status,

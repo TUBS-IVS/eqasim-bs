@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Tuple, Union
+from typing import Optional, Tuple, Union
 
 import pandas as pd
 
 from braunschweig.popsim.mid import donor as mid_donor
+from braunschweig.popsim.mid.leg_repairs import LEGS_REMOVED_COLUMN
 from braunschweig.popsim import trips_stage
 from braunschweig.popsim.assembly import map_mid_person_attributes
 from braunschweig.popsim.passenger_availability import attach_car_passenger_diary_evidence
@@ -51,6 +52,7 @@ class MidSource:
         *,
         include_passenger_availability: bool = False,
         include_driver_preference: bool = False,
+        leg_repairs: Optional[dict] = None,
     ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         """Load the MiD 2023 donor tables from data_dir.
 
@@ -59,6 +61,9 @@ class MidSource:
         data_dir:
             Directory containing ``MiD2023_Haushalte.csv``,
             ``MiD2023_Personen.csv``, and ``MiD2023_Wege.csv``.
+        leg_repairs:
+            ``config_keys.mid_leg_repair_options(context)``. Every caller that USES the trips
+            must pass it; None returns them as delivered.
 
         Returns
         -------
@@ -73,7 +78,9 @@ class MidSource:
             include_passenger_availability=include_passenger_availability,
             include_driver_preference=include_driver_preference,
         )
-        trips = mid_donor.load_mid_wege(data_dir)
+        trips = mid_donor.load_mid_wege(data_dir, **(leg_repairs or {}))
+        # The count of removed legs only corrects the trip-count seed, which loads the table itself.
+        trips = trips.drop(columns=LEGS_REMOVED_COLUMN, errors="ignore")
         if include_passenger_availability:
             persons = attach_car_passenger_diary_evidence(persons, trips)
         logger.info(

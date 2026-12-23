@@ -120,3 +120,7 @@
 - 2026-08-23 (ADR-0099): `never_pt` is split out of `not_flatrate` as a fourth control group. The
   "the split among the non-flatrate types has NO simulation effect" statement above **STANDS** and
   is the reason the split is filed as a reference-fidelity fix, not a results lever (issue #329).
+- 2026-12-22 (#308): the statement that the four flatrate TYPES are simulation-equivalent held for the
+  ring cost model only. The VRB zone fare model gives them different entitlements (ADR-0133 item 5),
+  so the split inside `other_flatrate` has a simulation effect. The three (now four) groups stay:
+  the uncontrolled split is compared with the SrV in the run manifest `i308-ticket-groups-vs-srv-2026-12-22`.

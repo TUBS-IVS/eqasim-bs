@@ -59,6 +59,7 @@ from braunschweig.popsim.passenger_availability import (
 from braunschweig.popsim import seed as seedmod
 
 from .csv_format import detect_csv_separator
+from .leg_repairs import repair_reported_legs
 
 logger = logging.getLogger(__name__)
 
@@ -348,6 +349,7 @@ def load_completed_donor(
 
 def load_mid_wege(
     mid_dir: Union[str, Path],
+    **leg_repairs,
 ) -> pd.DataFrame:
     """Load the MiD 2023 Wege (trip) table for the trips_stage.
 
@@ -364,6 +366,10 @@ def load_mid_wege(
     ----------
     mid_dir:
         Directory containing ``MiD2023_Wege.csv``.
+    leg_repairs:
+        The options of ``braunschweig.popsim.mid.leg_repairs.repair_reported_legs`` (issue #375).
+        A stage passes ``**config_keys.mid_leg_repair_options(context)``, never a value of its own.
+        None (default) returns the delivery as read.
 
     Returns
     -------
@@ -384,4 +390,4 @@ def load_mid_wege(
             f"MiD Wege file {wege_path} is missing required columns: {missing}. "
             f"Available columns: {list(df.columns[:20])} ..."
         )
-    return df
+    return repair_reported_legs(df, **leg_repairs)

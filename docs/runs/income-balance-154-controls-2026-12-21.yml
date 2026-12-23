@@ -1,0 +1,118 @@
+id: income-balance-154-controls-2026-12-21
+date: '2026-12-21'
+repository:
+  commit: f5df0389a6e538219193e60755ca80313627e64a
+  branch: codex/bs-income-spread
+  notes: >-
+    Record of the exact district mean that ADR-0277 dropped on 2026-12-22.
+    The original figures are from the pre-review solver.
+    See review_districts.csv for updated pre-draw results on the archived seed.
+    Temporary integration with 60bb817f7 and cd59bf906 on ca94041e8. The
+    archived seed and L2 placement predate the change to MiD region lookup.
+configuration:
+  base: configs/base_bs.yml
+  notes: >-
+    Seed 1234. Use the archived December 19 district targets, placements,
+    seed tables and 154 rendered controls. Reuse the expected income for
+    each completed donor, strength 4 for surveyed districts, 16 for
+    Wolfsburg and tolerance EUR 0.008 on the expected district means.
+sampling:
+  rate: 1.0
+  scope: 558195 households and 1129537 persons in eight ZGB districts
+pipeline:
+  targets: [braunschweig.popsim.stage]
+  notes: >-
+    Start from the archived L2 assignments, then apply the stage's
+    income refinement. A separate recount repeats the district selections,
+    expands both assignments against the archived household and person
+    seeds and compares every control by its original geography. Reuse
+    household slot IDs for the seeded within-bracket draw.
+classification: [smoke, ab_test]
+status:
+  execution: completed
+  notes: >-
+    The initial proposal stopped on a rare employment margin in Braunschweig
+    and then incompatible switch offers in Wolfsburg. The final placement
+    completed in all districts. An extra ad hoc check used a pandas method on
+    an array after placement. The separate expanded-row recount below
+    completed successfully.
+environment: Linux with the locked eqasim environment and one numerical thread per process
+source: Private prod100_sumo_20261219 / prod-sumo125 archive
+validation:
+- metric: Exact preservation of the archived control counts
+  reference: 44 controls at 100 m, 12 at 1 km and 98 at district level
+  result: >-
+    No changes in 1720832 comparisons. All 213 cross-district donor
+    assignments stayed fixed. All household sizes and slot geographies
+    agreed. Independently checked 44858 grid profiles and all district
+    contributions for 218097 donor households and 485709 donor persons.
+  artifact: docs/runs/artifacts/income-balance-154-controls-2026-12-21/counts.csv
+- metric: Absolute monthly net household income errors in EUR across eight district means
+  reference: Archived placement targets, unweighted across districts
+  result: >-
+    Before the draw, mean absolute error fell from 153.286984 to 0.003977
+    and maximum absolute error from 420.204921 to 0.007734. The seeded
+    draw reproduced every original household amount before treatment.
+    After the draw, mean absolute error fell from 152.428910 to 1.850842
+    and maximum absolute error from 419.767842 to 3.393428.
+  artifact: docs/runs/artifacts/income-balance-154-controls-2026-12-21/errors.csv
+- metric: Review replay with the survey-weighted prior and profile shuffling
+  reference: Same archived L2 assignments, expected incomes before the own-bracket draw
+  result: >-
+    The review replay uses the selection logic of 2ab6eabc2. It uses
+    the batch_000 seed tables, completed-donor expected incomes, archived
+    district targets and the placement step only. Seed 1234, LP iteration
+    limit 100000, integer node limit 20000. The full placement and
+    independent count took 332 s on Linux.
+    Rejoin both assignments to their household and person seeds by H_ID.
+    Summing the original rendered expressions within each solver geography
+    changed zero of 1720832 counts. Expected mean absolute district error
+    was EUR 0.004876 per household per month versus EUR 153.287 for L2.
+    The mean absolute deviation of the 40 expected band shares from SrV
+    went from 1.653 to 0.851 percentage points. These figures
+    precede the income draw and are separate from the historical results.
+    Duplicate donors within the same 100 m cell (additional copies beyond
+    the first) totalled 431 versus 462 for L2. Adjacent copies in
+    the same district, grid profile and size are counted in original slot
+    order, across cell boundaries. They totalled 137908 versus 115510.
+    For status-1 households of four or more, 4751 of 5424 had
+    incomes at or above EUR 1500 versus 4627 of 5223 for L2.
+    In Braunschweig distinct donors fell from 49685 to 39019.
+    EUR 5600 to below 6000 accounted for 45.68% of EUR 5600 to below
+    7000 versus a 17.1% reference. The finer distribution remains distorted.
+    The final six columns are district means of car counts, bicycle counts
+    and e-bike availability in the seed. No new population solve, income
+    draw or travel validation was performed for this review.
+    Limits of this review replay: no committed script produces
+    review_districts.csv.
+    Its figures predate the later corrections of the diversity step, the
+    size-based cap below EUR 1500 and the neighbour swap. They do not describe
+    the current code. ADR-0277 dropped the exact district mean of this run on
+    2026-12-22; income-balance-soft-bands-100pct-2026-12-22 replays the rule
+    that replaced it.
+  artifact: docs/runs/artifacts/income-balance-154-controls-2026-12-21/review_districts.csv
+artifacts:
+- docs/runs/artifacts/income-balance-154-controls-2026-12-21/review_districts.csv
+- docs/runs/artifacts/income-balance-154-controls-2026-12-21/counts.csv
+- docs/runs/artifacts/income-balance-154-controls-2026-12-21/errors.csv
+issues: ['#108']
+decisions: [ADR-0069, ADR-0269, ADR-0277]
+notes: |
+  For a replay at the recorded commit, take one slot per archived household
+  in first occurrence order. Derive home districts from RegionalSchlussel_ARS.
+  Use the archived placement_income_diag, the two batch_000 seeds and
+  controls.csv in stage._balance_placement with stratified=False. Use
+  placement_income.donor_expected_income_eur on the completed households.
+  Join each assignment to each seed by H_ID. For each rendered expression
+  sum the row indicators by solver geography and compare before and after.
+  Map each chosen donor's hheink_gr1 to its own income class and run
+  placement_income.apply_own_income with the same household IDs and seed.
+  SHA256 of the trusted archive inputs (identical CSVs in all 60 batches):
+  stage cache 25dc570ecbd77715014c90ff9a7253b7cda2232ba05f7f90c7ccf28d6aa54553
+  completed donor cache b6e40f879343eaaa352b28a2770f1ee19922906f6608da1cdccc0667267ba2e3
+  seed_households.csv 6d73f600774b568b2910eb4555d2fdfa99d383304ea53204530ab4e0f513fbdb
+  seed_persons.csv fa1d9bb3104a66863a21d35cb339c27efc84cb6bdc80e8d362e5c4979e92a42d
+  controls.csv cfef259e451503e42ae601c372a6ed2cc9fe5e801f9b272a4abec2f5bb10adbc
+  This is a calibration and preservation check on one archived population.
+  No new PopulationSim solve, travel diary generation or MATSim run.
+  A regenerated seed after the MiD correction may change the result.

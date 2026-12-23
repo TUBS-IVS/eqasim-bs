@@ -87,3 +87,23 @@ def test_render_is_deterministic(context):
                           "DATA.md", "LINEAGE.md", "DECISIONS.md", "RUNS.md"}
     for text in first.values():
         assert text.startswith("<!-- THIS FILE IS GENERATED.")
+
+
+def _dataset(production="required", committed=False, entry=None):
+    verification = {"verifier_entry": entry} if entry else {}
+    return {"dataset": "synthetic", "requirements": {"production": production},
+            "storage": {"committed": committed}, "verification": verification}
+
+
+@pytest.mark.parametrize("record, expected", [
+    (_dataset(), checks.FAIL),
+    (_dataset(production="optional"), checks.OK),
+    (_dataset(committed=True), checks.OK),
+    (_dataset(entry="H1a"), checks.OK),
+])
+def test_verifier_entry_rule_fails_only_a_required_uncommitted_record_without_entry(record, expected):
+    from types import SimpleNamespace
+    result = checks.check_verifier_entries(SimpleNamespace(datasets=[record]))
+    assert {finding.severity for finding in result} == {expected}
+    if expected == checks.FAIL:
+        assert result[0].record == "synthetic"

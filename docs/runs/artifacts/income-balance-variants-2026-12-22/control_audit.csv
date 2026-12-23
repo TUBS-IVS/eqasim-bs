@@ -1,0 +1,7 @@
+variant,runs,control_counts_compared,control_counts_changed
+forced_mean,one run over all districts,1720696,0
+no_mean_exact_srv,one run per home district,1721860,0
+no_mean_soft_srv_16,one run per home district,1721860,0
+no_mean_soft_srv_4,one run per home district,1721860,0
+soft_16_cap_always_pinned,one run per home district,1721860,0
+soft_16_cap_always_unpinned,one run per home district,1721860,0

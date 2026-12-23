@@ -2,8 +2,10 @@ feature: alkis_home_matching
 title: ALKIS-typed home matching
 area: home
 description: Households are matched to ALKIS building footprints typed by function and capacity
-  (ADR-0008) instead of being scattered uniformly; the PopulationSim workflows place each household
-  inside its own Zensus 100m cell.
+  (ADR-0008). The initial PopulationSim assignment uses each household's Zensus
+  100 m cell. Before the slot split, residential use, LoD2 and census dwellings
+  can support a missing apartment block (ADR-0275). ADR-0278 permits a subsequent
+  correction within the municipality.
 stages:
 - synthesis.population.spatial.home.locations
 - braunschweig.data.buildings
@@ -14,7 +16,8 @@ pipelines:
 lifecycle: active
 production:
   enabled: true
-  flags: []
+  flags:
+  - braunschweig.home_recover_mfh
 introduced:
   issue: null
   pr: null
@@ -27,24 +30,30 @@ evidence:
   tests:
   - tests/test_home_cell_typed.py
   - tests/test_building_typing.py
+  - tests/test_residential_visit_weight_is_dwellings.py
   off_path_byte_identical:
-    claimed: not_applicable
+    claimed: true
+    test: tests/test_residential_visit_weight_is_dwellings.py::test_missing_apartment_block_needs_dwelling_and_residential_evidence
     note: |
-      No boolean config flag; behaviour is entirely driven by presence/absence of census counts and ALKIS/height data. test_no_census_signal_all_nan_height_stays_all_efh documents a byte-identical all-EFH fallback for the no-signal case specifically.
+      Disabling recovery preserves the original household assignments, point
+      geometry bytes and census-scale slot counts.
   fallback_rate:
     instrumented: true
     log_marker: '[home_typed] %d HH: in-cell'
     note: |
-      Logs in-cell rate, type-match rate, zero-building count (with nearest-neighbour-cell rescue), over-capacity count, and btype-default rate, escalating to a warning above a named threshold constant.
+      Logs in-cell and type-match rates, zero-building count with neighbour
+      rescue, over-capacity and defaulted household types. The initial typed
+      report distinguishes households in affected cells from the dwelling
+      weight redistributed there. High fallback shares trigger warnings.
   reference:
     kind: none
     note: |
       The ALKIS-typed footprint parquet (braunschweig.alkis_path, default braunschweig/preprocessed/alkis_buildings.parquet) is NOT committed -- it is generated locally by scripts/preprocess_alkis_landuse.py, which IS committed.
 validation:
   state: unvalidated
-  runs: []
+  runs: [home-mfh-lod2-2026-12-21]
   metric: null
-  note: No scalar KPI currently attributed to a recorded run.
+  note: The paired placement check measures agreement with modelled types only.
 assessment:
   status: pending
   by: null

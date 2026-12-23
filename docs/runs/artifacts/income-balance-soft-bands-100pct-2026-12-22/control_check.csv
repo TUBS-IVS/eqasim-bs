@@ -1,0 +1,6 @@
+level,seed_table,controls,zones,comparisons,changed
+KREIS,households,16,8,128,0
+KREIS,persons,65,8,520,0
+ZENSUS100m,households,12,38483,461796,0
+ZENSUS100m,persons,32,38483,1231456,0
+ZENSUS1km,households,12,2233,26796,0

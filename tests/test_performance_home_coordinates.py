@@ -274,6 +274,8 @@ def test_home_coordinate_batching_is_registered_default_on():
 
     home_cell.configure(Context())
     assert configured["braunschweig.performance.home_coordinates"] is True
+    assert configured[home_cell.KEY_HOME_RESIDUALS] is True
+    assert configured[home_cell.KEY_ALLOW_1KM_OVERSHOOT] is True
 
 
 def test_typed_batch_coordinates_preserves_results_and_eliminates_repeated_transforms(monkeypatch):
@@ -500,7 +502,7 @@ def test_typed_batch_coordinates_preserves_duplicate_ids_and_nondefault_building
     assert batched_projected_report == scalar_projected_report
 
 
-def test_execute_forwards_home_coordinate_batching_switch(monkeypatch):
+def test_execute_forwards_home_coordinate_batching_switch(monkeypatch, tmp_path):
     """The configured OFF switch reaches the typed assignment function."""
     households, buildings, cells = _footprint_fixture()
     sampled = households.copy()
@@ -519,8 +521,14 @@ def test_execute_forwards_home_coordinate_batching_switch(monkeypatch):
                 "sampling_rate": 1.0,
                 "braunschweig.home_matching": "typed",
                 "braunschweig.performance.home_coordinates": False,
+                home_cell.KEY_HOME_RESIDUALS: False,
+                home_cell.KEY_MOVE_PERSONS: False,
+                home_cell.KEY_RECOVER_MFH: False,
                 home_cell.KEY_CELLS_100M: "unused",
             }[key]
+
+        def path(self):
+            return tmp_path
 
     def capture_assignment(*args, **kwargs):
         observed["batch_coordinates"] = kwargs["batch_coordinates"]
@@ -531,7 +539,7 @@ def test_execute_forwards_home_coordinate_batching_switch(monkeypatch):
                 "home_location_id": pd.NA,
             },
             geometry=[Point(0, 0)] * len(sampled), crs="EPSG:25832",
-        ), None
+        ), home_cell.TypedHomeReport(len(sampled), 1., 1., 0, 0, 0, 0, 0.)
 
     monkeypatch.setattr(home_cell, "load_prepared_cells", lambda _path: cells)
     monkeypatch.setattr(home_cell, "assign_homes_typed", capture_assignment)
@@ -539,7 +547,7 @@ def test_execute_forwards_home_coordinate_batching_switch(monkeypatch):
     assert observed["batch_coordinates"] is False
 
 
-def test_execute_uses_projected_home_signals_when_coordinate_optimization_is_on(monkeypatch):
+def test_execute_uses_projected_home_signals_when_coordinate_optimization_is_on(monkeypatch, tmp_path):
     """The default-ON stage path must avoid loading unrelated prepared-cell controls."""
     households, buildings, cells = _footprint_fixture()
     sampled = households.copy()
@@ -558,10 +566,16 @@ def test_execute_uses_projected_home_signals_when_coordinate_optimization_is_on(
             return {
                 "random_seed": 1234,
                 "sampling_rate": 0.05,
+                home_cell.KEY_HOME_RESIDUALS: True,
+                home_cell.KEY_MOVE_PERSONS: True,
                 "braunschweig.home_matching": "typed",
                 "braunschweig.performance.home_coordinates": True,
+                home_cell.KEY_RECOVER_MFH: False,
                 home_cell.KEY_CELLS_100M: "prepared-cells.parquet",
             }[key]
+
+        def path(self):
+            return tmp_path
 
     def capture_assignment(*args, **kwargs):
         observed["cells"] = args[2]
@@ -575,7 +589,7 @@ def test_execute_uses_projected_home_signals_when_coordinate_optimization_is_on(
                 "home_location_id": pd.NA,
             },
             geometry=[Point(0, 0)] * len(sampled), crs="EPSG:25832",
-        ), None
+        ), home_cell.TypedHomeReport(len(sampled), 1., 1., 0, 0, 0, 0, 0.)
 
     def unexpected_full_load(_path):
         raise AssertionError("default-ON typed-home execution used the full cell loader")

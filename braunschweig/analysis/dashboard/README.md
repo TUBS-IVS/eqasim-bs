@@ -36,7 +36,7 @@ in a browser — no web-server needed.
 | In-region view (`in_region`: `n_trips`, `mode_share_pct`, `mean_trip_km`, `median_trip_km`, `commute`) | `eqasim_trips.csv` trips touching no `outside` activity | — (measurement only) |
 | Stuck agents of the final iteration (`stuck`: `n_stuck`, `by_subpopulation` with `n_persons`, `share_stuck`, `at_end` / `during_day` x `frozen` / `in_region`, `by_mode`; `warn_share`, `warning`) | `output_events.xml.gz` (`stuckAndAbort`), `output_plans.xml.gz` (frozen = selected plan has an `outside` activity), `output_persons.csv.gz` (eqasim-bs#443, ADR-0146) | — (measurement only; `warn_share` is an ASSUMPTION) |
 | Pendelweg ⌀ (km) | `eqasim_trips` `following_purpose=='work'` | MiD P13 = 20.7 km |
-| Distanz-EMD vs MiD | computed | Quality-Schwelle 0.08 |
+| Distanz-EMD vs MiD | computed | MiD P13 ZGB; no committed threshold, value only (no OK/FAIL) |
 | Score / Distanz-Verlauf | `scorestats.csv`, `traveldistancestats.csv` | — |
 | Per-Kreis MiD-Referenz-Tabelle | `mid2023_P12_1.csv`, `mid2023_P13.csv` | — |
 

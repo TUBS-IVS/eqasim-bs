@@ -437,6 +437,25 @@ config:
   # not met (ADR-0204).
   braunschweig.population.popsim.move_persons_of_household_less_cells: true
   braunschweig.population.popsim.household_less_cell_max_persons: 20.0
+  # Swap whole households between the 100 m cells of a 1 km square after PopulationSim, so that the cells fit
+  # their targets better (meaning: popsim/stage/config_keys.py; decision: ADR-0282). false = output unchanged; the
+  # production default is decided after the comparison run (ADR-0282).
+  braunschweig.population.popsim.household_swap: false
+  # Recover one missing apartment block only with supporting dwelling counts,
+  # residential use and enough LoD2 floor area. Applies to home and visit slots.
+  braunschweig.home_recover_mfh: true
+  # At full sampling, correct residual cells at actual home points within the
+  # same municipality only when the 100 m fit improves and 1 km fit holds (ADR-0278).
+  braunschweig.home_residuals: true
+  # A final pass may cross a 1 km target while keeping each square at least
+  # as close to its target as before any moves. False keeps the first two passes.
+  braunschweig.home_residuals_allow_1km_overshoot: true
+  # Reporting bounds of these moves for the log and home_cell_report.json. They limit no move (ADR-0278).
+  # ASSUMPTION: a household that moves farther than this (metres) is counted as a long move.
+  braunschweig.home_residuals_long_move_m: 10000.0
+  # ASSUMPTION: warn when more than this share (0..1) of the moved persons has only an estimated point in the
+  # cell. A little above the replay share in docs/runs/home-residuals-2026-12-21.yml, so only an increase warns.
+  braunschweig.home_residuals_cell_only_warn_share: 0.7
   # "zensus_family5" = the four 100 m census family types; "none"; "minor_child_1km" = two 1 km controls of households
   # with a minor (why: ADR-0204).
   braunschweig.population.popsim.family_controls: "minor_child_1km"
@@ -588,6 +607,21 @@ config:
   # elsewhere, so today's "the first trip leaves from home" assumption fabricated a
   # degenerate home->home trip (2.1 % of persons in i329). ADR-0108.
   braunschweig.population.popsim.drop_leading_arrive_home_leg: true
+  # Read MiD purpose 9 ("way back from the previous trip") as a return to where the previous leg
+  # started (work -> business -> back to work), not as an arrival at home (issue #375, ADR-0279).
+  braunschweig.population.popsim.return_legs_to_previous_origin: true
+  # Drop the doubled return-home legs of the paper diaries, one of which infas inserted (issue #375, ADR-0279).
+  braunschweig.population.popsim.drop_inserted_home_copies: true
+  # The other causes of home-to-home trips in the MiD diaries (rules, assumptions: ADR-0279). A first
+  # leg home that departs before this hour, or a day that began abroad: the day did not start at home.
+  braunschweig.population.popsim.infer_day_start_away: true
+  braunschweig.population.popsim.day_start_away_before_hour: 4
+  # Two legs home at most this many minutes apart are stages of one way home (change of vehicle).
+  braunschweig.population.popsim.merge_home_stages: true
+  braunschweig.population.popsim.home_stage_max_gap_minutes: 10
+  # A leg home that still starts at home lacks its way out: insert it with the same length and mode,
+  # purpose and clock times "no answer" (filled by time_imputation_mode keep_readable; whole_chain is refused).
+  braunschweig.population.popsim.insert_missing_outbound_legs: true
   # Dwell before the synthesised return-home trip: "empirical" draws it (seeded) from
   # the observed duration distribution of the same purpose x arrival band in the
   # directly closed MiD weekday chains; "fixed_1h" reproduces the previous hard-coded
@@ -912,6 +946,12 @@ config:
   braunschweig.employees_max_unexplained_residual_share: 0.01
   braunschweig.pendler_ein_path: braunschweig/statistik_pendler_2026042493412.csv
   braunschweig.pendler_aus_path: braunschweig/statistik_pendler_2026042493430.csv
+  # Share out the commuters the register pools as "Uebrige" (flows below 10 persons) among the unnamed districts (ADR-0287).
+  # false = only the named flows; the pooled commuters are lost and count as working in their own district.
+  braunschweig.pendler_share_out_pooled_flows: true
+  # Smallest number of out-commuters of the whole region (persons, >= 1) for an external district to become a workplace.
+  # 1 = every district. A higher bound moves the commuters to other destinations instead of removing them (ADR-0287).
+  braunschweig.external_work_min_flow: 1
   braunschweig.zensus_households_path: braunschweig/5000H-2001_de_flat.csv
   braunschweig.inkar_household_income_path: braunschweig/E_Haushaltseinkommen.xls
   braunschweig.inkar_year: latest
@@ -1022,6 +1062,14 @@ config:
   # candidate in the drawn zone) above which the stage stops before anything is written; it warns from a third of it.
   # ASSUMPTION: 0.01, a bound set here, not a measured share.
   braunschweig.regular_locations.max_unresolved_share: 0.01
+  # Population check table (issue #771; written by synthesis.output as <prefix>population_check_attributes.parquet,
+  # rule and columns in braunschweig.population.check_attributes): the PopulationSim attributes that persons.csv does
+  # not carry (CHECK_ATTRIBUTE_COLUMNS there), read back by the PopulationSim
+  # validation. false = the file is not written and every other output is byte-identical. Either way a table of that
+  # name left in the output folder by an earlier run is deleted first (ids are row numbers, so an old table would
+  # match the new persons.csv). The table holds MiD answer codes (no H_ID / P_ID): keep it in the run archive,
+  # leave it out when a population is handed on.
+  braunschweig.population_check_table.enabled: true
   # The night shift day (issue #709, ADR-0219 decision 13; rule in
   # braunschweig.synthesis.shift_days.night_return, applied by the reporting-day stage
   # braunschweig.synthesis.commute_day.trips_day_stage): for a person with an evening day that ends open at the
@@ -1141,8 +1189,8 @@ config:
   # Zone-based parking costs replace the legacy 8 km ring (ADR-0039). The two flags are mutually
   # exclusive: both true is rejected at configure time, because ring fees and zone tariffs would
   # price the same stays; the legacy ring stays reproducible with parking_zones_enabled: false and
-  # enable_urban_parking: true. The 25 % legacy-vs-zones A/B is still pending (feature record
-  # parking_cost_zones); the owner decides this flip at PR review.
+  # enable_urban_parking: true. Evidence and the waived 25 % legacy-vs-zones A/B:
+  # feature record parking_cost_zones.
   parking_zones_enabled: true
   enable_urban_parking: false
   # The zone release, relative to data_path (Data Registry parking_zones_2026,
@@ -1196,8 +1244,8 @@ config:
   # ASSUMPTION L1 (owner decision 2026-09-30): every priced car stay lasts at least this many minutes
   # (whole minutes >= 0). A car that arrives after the planned end of its activity would otherwise park
   # for free; the priced stay is [arrival, max(departure, arrival + L)), before the tariff rules. It
-  # changes the price only, never the simulated timing. 0 prices as before L1; 0 and 30 are the
-  # sensitivity arms of the 25 % A/B.
+  # changes the price only, never the simulated timing. 0 prices as before L1; 0 and 30 were the
+  # planned sensitivity arms, never run (feature record parking_cost_zones).
   parking_minimum_stay_min: 15
   # ASSUMPTION G2 (spec Amendment E2): a garage within this straight-line distance (metres, EPSG:25832) of
   # the destination of a stay is an option of the stay.
@@ -1619,6 +1667,8 @@ config:
   # Set false to keep the full SUMO network. Shared streets retain all modes.
   sumo_drop_bike_only_links: true
   sumo_binary: netconvert  # Executable on PATH or explicit path.
+  # Oldest accepted netconvert, checked before the first stage runs. 1.24.0 crashes on the full cordon OSM.
+  sumo_minimum_version: "1.25.0"
   sumo_type_files: null  # List the base and urban override SUMO typemap XML files in this order.
   sumo_matsim_classpath: null  # JAR list or platform-separated classpath. Include the Berlin model for berlin.
   # Cap of the car free speed of the road network built by matsim.scenario.supply.osm, in km/h: road links
@@ -1660,6 +1710,23 @@ config:
   # income_spatial_tilt above (each override is logged). Stated here so this file names the method
   # that runs; false falls back to the per-Kreis redraw + tilt.
   braunschweig.population.popsim.placement_income: true
+  # After placement, refit district income distributions with whole MiD households.
+  # Preserve grid contributions and district totals. The placement target mean is
+  # reported, not enforced. False restores L2 alone.
+  braunschweig.population.popsim.income_balance: true
+  # Both weights: positive finite, no unit; penalty weight x (count - goal)^2 / (2 x goal)
+  # against the entropy of the donor weights (ADR-0277).
+  # ASSUMPTION: modelling choice for the SrV household bands that are soft goals
+  # (four above EUR 1500 in a surveyed district, all five in Wolfsburg).
+  braunschweig.population.popsim.income_srv_band_strength: 16.0
+  # ASSUMPTION: modelling choice for the fine mix in every district
+  # (same-type MiD households between EUR 5600 and 7000, H_GEW-weighted).
+  braunschweig.population.popsim.income_fine_band_strength: 4.0
+  # Positive integer: branch-and-bound nodes per integer repair (HiGHS node_limit). A repair
+  # at the limit keeps its best solution, which must still meet every count.
+  braunschweig.population.popsim.income_node_limit: 20000
+  # Positive integer: iterations per linear relaxation (linprog maxiter) of a repair.
+  braunschweig.population.popsim.income_lp_iterations: 100000
 
 # --- Aliases (popsim_mid producer + cordon injection writers) ---
 aliases:

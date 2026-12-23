@@ -81,7 +81,7 @@ def test_unknown_nonnull_labels_warn_and_stay_nan(caplog):
 
 
 from braunschweig.popsim.control_spec import CatalogControl, GEO_100M, GEO_KREIS
-from braunschweig.popsim.placement_income import donor_control_signatures
+from braunschweig.popsim.placement_income import donor_control_matrix, donor_control_signatures
 
 
 def _mini_seed():
@@ -137,6 +137,29 @@ def test_signatures_fail_fast_on_broken_expression():
                              census_source=("x",), seed_expressions={"mid": "(households.NO_SUCH == 1)"})]
     with pytest.raises(ValueError):
         donor_control_signatures(broken, hh, pp)
+
+
+def test_matrix_rows_equal_the_signatures():
+    # Non-sorted H_ID order, and household 7 has no members (person control must give 0, not drop it).
+    hh = pd.DataFrame({"H_ID": [9, 3, 7, 1], "H_GR": [2, 1, 2, 2]})
+    pp = pd.DataFrame({
+        "H_ID": [1, 9, 3, 9, 1, 1],
+        "HP_SEX": [1, 1, 2, 1, 1, 2],
+    })
+    controls = [
+        CatalogControl(name="hh2", geography=GEO_100M, seed_table="households", importance=1000,
+                       census_source=("hh2",), seed_expressions={"mid": "(households.H_GR == 2)"}),
+        CatalogControl(name="male", geography=GEO_100M, seed_table="persons", importance=1000,
+                       census_source=("male",), seed_expressions={"mid": "(persons.HP_SEX == 1)"}),
+    ]
+    matrix, donors, names = donor_control_matrix(controls, hh, pp)
+    signatures = donor_control_signatures(controls, hh, pp)
+    assert names == [c.name for c in controls]
+    assert list(donors) == [9, 3, 7, 1]
+    assert matrix.shape == (4, 2)
+    assert [tuple(row) for row in matrix.tolist()] == signatures.loc[donors].tolist()
+    # Hand-computed: household flag, then male member count per donor in seed order.
+    assert matrix.tolist() == [[1, 2], [0, 0], [1, 0], [1, 2]]
 
 
 from braunschweig.popsim.placement_income import reallocate_slots, slots_kreis_stats

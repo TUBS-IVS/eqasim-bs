@@ -199,3 +199,11 @@ Its tests price a single synthetic city ticket (360 ct) only.
   the advertised minimum on 76 % of the observed days).
 - Java unit tests in eqasim-java-bs `org.eqasim.braunschweig.fares.zonal` and
   `org.eqasim.braunschweig.scenario.TariffZoneAssignerTest`; Python tests listed in the feature record.
+
+## Amendments
+
+- 2026-12-22 (#308): the probe behind item 5 is now the committed table
+  `srv2023_vrb_ticket_types_14plus` (Data Registry), category `vrb_adult_pass`; it reproduces the
+  stated share. The table also separates the VRB job ticket from the semester ticket, which item 5
+  prices alike (Germany-wide) because the MiD reports them as one category. Whether today's VRB job
+  tickets are valid Germany-wide was not checked: ASSUMPTION.

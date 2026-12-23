@@ -1,0 +1,82 @@
+{
+  "freight_network_links": 1295586,
+  "boundary_links": 83,
+  "categories": {
+    "internal": {
+      "persons_read": 6416,
+      "persons_with_too_few_activities_skipped": 0,
+      "persons_reduced_to_first_and_last_activity": 0,
+      "trips_with_missing_end_time_set_to_0": 0,
+      "uncut_trips_removed": 0,
+      "trips_kept": 6416
+    },
+    "incoming": {
+      "persons_read": 8625,
+      "persons_with_too_few_activities_skipped": 0,
+      "persons_reduced_to_first_and_last_activity": 0,
+      "trips_with_missing_end_time_set_to_0": 0,
+      "uncut_trips_removed": 20,
+      "trips_kept": 8605
+    },
+    "outgoing": {
+      "persons_read": 9531,
+      "persons_with_too_few_activities_skipped": 0,
+      "persons_reduced_to_first_and_last_activity": 0,
+      "trips_with_missing_end_time_set_to_0": 0,
+      "uncut_trips_removed": 22,
+      "trips_kept": 9509
+    },
+    "transit": {
+      "persons_read": 31792,
+      "persons_with_too_few_activities_skipped": 0,
+      "persons_reduced_to_first_and_last_activity": 0,
+      "trips_with_missing_end_time_set_to_0": 0,
+      "uncut_trips_removed": 0,
+      "trips_kept": 31792
+    }
+  },
+  "uncut_person_ids": [
+    "freight_incoming_1079",
+    "freight_incoming_1474",
+    "freight_incoming_1555",
+    "freight_incoming_1598",
+    "freight_incoming_2649",
+    "freight_incoming_3053",
+    "freight_incoming_3186",
+    "freight_incoming_4074",
+    "freight_incoming_4911",
+    "freight_incoming_4915",
+    "freight_incoming_518",
+    "freight_incoming_5250",
+    "freight_incoming_5792",
+    "freight_incoming_5839",
+    "freight_incoming_6095",
+    "freight_incoming_6208",
+    "freight_incoming_6292",
+    "freight_incoming_6309",
+    "freight_incoming_7107",
+    "freight_incoming_7318",
+    "freight_outgoing_1019",
+    "freight_outgoing_1038",
+    "freight_outgoing_136",
+    "freight_outgoing_45",
+    "freight_outgoing_4835",
+    "freight_outgoing_490",
+    "freight_outgoing_528",
+    "freight_outgoing_536",
+    "freight_outgoing_599",
+    "freight_outgoing_6309",
+    "freight_outgoing_657",
+    "freight_outgoing_6623",
+    "freight_outgoing_7852",
+    "freight_outgoing_7911",
+    "freight_outgoing_8193",
+    "freight_outgoing_8227",
+    "freight_outgoing_85",
+    "freight_outgoing_8536",
+    "freight_outgoing_9472",
+    "freight_outgoing_95",
+    "freight_outgoing_9506",
+    "freight_outgoing_9516"
+  ]
+}
