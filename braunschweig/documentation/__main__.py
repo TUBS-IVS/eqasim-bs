@@ -3,6 +3,7 @@
     python -m braunschweig.documentation check [--quiet] [--no-dag] [--strict-views]
     python -m braunschweig.documentation build
     python -m braunschweig.documentation dag [pipeline ...]
+    python -m braunschweig.documentation usage [--pipeline popsim_open]
 
 ``check`` resolves every declared pointer (registries, ADRs, run manifests,
 resolved production config, DAG snapshots, README references) and exits 1 when
@@ -26,9 +27,10 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m braunschweig.documentation",
                                      description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("check", "build", "dag"))
+    parser.add_argument("command", choices=("check", "build", "dag", "usage"))
     parser.add_argument("pipelines", nargs="*",
                         help="dag only: subset of pipeline snapshots to re-extract")
+    parser.add_argument("--pipeline", help="usage: only the datasets this pipeline needs")
     parser.add_argument("--repo-root", default=REPO_ROOT)
     parser.add_argument("--quiet", action="store_true",
                         help="check: print only WARN and FAIL findings")
@@ -67,6 +69,10 @@ def main(argv=None) -> int:
         for path in written:
             print(f"wrote {path}")
         return 0
+
+    if args.command == "usage":
+        from braunschweig.documentation import distribution
+        return distribution.print_usage(context, args.pipeline)
 
     findings = run_all_checks(context)
     for finding in findings:

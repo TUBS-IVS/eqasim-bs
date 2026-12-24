@@ -88,6 +88,9 @@ The PR template carries this as a checklist; CI runs the metadata-only check.
   behaviourally_validated · not_applicable. `behaviourally_validated`
   additionally requires a committed observed behavioural reference — with
   `mode_choice: false` everywhere, nothing currently qualifies.
+- Distribution (data records, optional `distribution` block): route provided ·
+  download · generate · apply · on_request; recompute (route provided only)
+  own_mid · public_sources · not_possible. Fields: `docs/codebase/notes/download-guide.md`.
 - Run classifications: smoke · wiring_proof · ab_test · calibration ·
   validation · production_candidate · production.
 - Plain language (optional, features, stages and data sets): `plain_title` and

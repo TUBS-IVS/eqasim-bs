@@ -16,7 +16,9 @@ documentation checker runs in CI without the scientific stack.
 """
 from __future__ import annotations
 
+import datetime
 import os
+import re
 from typing import Any, Mapping, Sequence
 
 # --------------------------------------------------------------------------- #
@@ -83,6 +85,14 @@ ACQUISITION_METHODS = (
     "committed",
 )
 
+#: How a person gets an input (the ``distribution`` block of a dataset record).
+DISTRIBUTION_ROUTES = ("provided", "download", "generate", "apply", "on_request")
+
+#: Route ``provided`` only: whether the committed table can be rebuilt, and from what.
+RECOMPUTE = ("own_mid", "public_sources", "not_possible")
+
+DISTRIBUTION_PATH_PREFIX = "eqasim-data/data/"
+
 REQUIREMENT_LEVELS = ("required", "optional", "not_needed")
 
 REDISTRIBUTION = ("allowed", "restricted", "forbidden")
@@ -103,6 +113,9 @@ RUN_EXECUTION_STATES = ("completed", "partial", "killed", "running", "unknown")
 #: introduced ("pending", "reviewed") -- every value in use was grepped first so no
 #: existing record would be broken by adding this enum check.
 ASSESSMENT_STATUSES = ("pending", "reviewed", "assessed")
+
+
+_SHA256 = re.compile(r"[0-9a-fA-F]{64}")
 
 
 class SchemaError(ValueError):
@@ -347,7 +360,7 @@ _DATASET_REQUIRED = ("dataset", "title", "provider", "roles", "acquisition",
                      "storage", "licensing", "requirements")
 _DATASET_OPTIONAL = ("inventory_id", "vintage", "geography", "crs", "used_by",
                      "verification", "limitations", "notes", "plain_title",
-                     "plain_text", "area")
+                     "plain_text", "area", "distribution")
 
 
 def parse_dataset(doc: Any, source_file: str) -> dict:
@@ -410,9 +423,87 @@ def parse_dataset(doc: Any, source_file: str) -> dict:
         _check_keys(verification, (), ("verifier_entry", "script", "notes"),
                     f"{source_file}: verification")
 
+    if doc.get("distribution") is not None:
+        _check_distribution(doc["distribution"], f"{source_file}: distribution")
+
     record = dict(doc)
     record["_source"] = source_file
     return record
+
+
+def _check_text(value: Any, where: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise SchemaError(f"{where}: must be a non-empty string")
+
+
+def _check_data_path(value: Any, where: str) -> None:
+    _check_text(value, where)
+    if not value.startswith(DISTRIBUTION_PATH_PREFIX):
+        raise SchemaError(f"{where}: '{value}' must start with '{DISTRIBUTION_PATH_PREFIX}'")
+
+
+def _check_distribution(block: Any, where: str) -> None:
+    """Validate the optional ``distribution`` block (how a person gets this input)."""
+    block = _require_mapping(block, where)
+    _check_keys(block, ("route",), ("account", "steps", "prepare", "recompute",
+                                    "version_used", "verified"), where)
+    route = _check_enum(block["route"], DISTRIBUTION_ROUTES, f"{where}.route")
+    for key in ("account", "prepare"):
+        if block.get(key) is not None:
+            _check_text(block[key], f"{where}.{key}")
+    if block.get("recompute") is not None:
+        if route != "provided":
+            raise SchemaError(f"{where}.recompute: only the route 'provided' has it, not '{route}'")
+        _check_enum(block["recompute"], RECOMPUTE, f"{where}.recompute")
+
+    steps = block.get("steps")
+    if steps is not None:
+        if not isinstance(steps, list):
+            raise SchemaError(f"{where}.steps: must be a list")
+        for number, step in enumerate(steps, start=1):
+            at = f"{where}.steps[{number}]"
+            step = _require_mapping(step, at)
+            _check_keys(step, ("action",), ("page", "file", "save_as"), at)
+            _check_text(step["action"], f"{at}.action")
+            for key in ("page", "file"):
+                if step.get(key) is not None:
+                    _check_text(step[key], f"{at}.{key}")
+            if step.get("file") is not None and step.get("save_as") is None:
+                raise SchemaError(f"{at}: 'file' needs 'save_as', the place the file is saved to")
+            if step.get("save_as") is not None:
+                _check_data_path(step["save_as"], f"{at}.save_as")
+
+    version = block.get("version_used")
+    if version is not None:
+        at = f"{where}.version_used"
+        version = _require_mapping(version, at)
+        _check_keys(version, (), ("label", "newest_only", "files"), at)
+        if version.get("label") is not None:
+            _check_text(version["label"], f"{at}.label")
+        if version.get("newest_only") is not None and not isinstance(version["newest_only"], bool):
+            raise SchemaError(f"{at}.newest_only: must be a boolean")
+        files = version.get("files")
+        if files is not None and not isinstance(files, list):
+            raise SchemaError(f"{at}.files: must be a list")
+        for number, entry in enumerate(files or [], start=1):
+            entry_at = f"{at}.files[{number}]"
+            entry = _require_mapping(entry, entry_at)
+            _check_keys(entry, ("path", "sha256", "bytes"), (), entry_at)
+            _check_data_path(entry["path"], f"{entry_at}.path")
+            digest = entry["sha256"]
+            if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+                raise SchemaError(f"{entry_at}.sha256: must be 64 hexadecimal characters")
+            size = entry["bytes"]
+            if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+                raise SchemaError(f"{entry_at}.bytes: must be an integer of at least 1")
+
+    verified = block.get("verified")
+    if verified is not None:
+        if not isinstance(verified, (datetime.date, str)) or (
+                isinstance(verified, str) and not verified.startswith("unverified: ")):
+            raise SchemaError(f"{where}.verified: must be a date or start with 'unverified: '")
+        if isinstance(verified, str) and not verified[len("unverified: "):].strip():
+            raise SchemaError(f"{where}.verified: 'unverified: ' needs a reason")
 
 
 # --------------------------------------------------------------------------- #

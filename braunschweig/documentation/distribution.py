@@ -1,0 +1,95 @@
+"""Facts behind the ``distribution`` block of a dataset record (how a person gets an input).
+
+The block itself is validated in :mod:`braunschweig.documentation.schema`; its fields and readers
+are described in ``docs/codebase/notes/download-guide.md``. This module answers three questions:
+which pipeline needs a dataset, where a recorded path lies on this machine, and whether the file
+there is the version the reference run read. Standard library only (the documentation package
+imports nothing else besides PyYAML).
+"""
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path, PurePosixPath
+from typing import Mapping, Optional
+
+from braunschweig.documentation import schema
+
+_PREFIX = schema.DISTRIBUTION_PATH_PREFIX
+_CHUNK_BYTES = 1 << 20
+
+
+def consumers_of(dataset_id: str, context) -> set:
+    """The ``used_by`` of the record and every stage record that lists the dataset in ``inputs``."""
+    record = next(entry for entry in context.datasets if entry["dataset"] == dataset_id)
+    consumers = set(record.get("used_by") or [])
+    consumers.update(stage["stage"] for stage in context.stages
+                     if dataset_id in (stage.get("inputs") or []))
+    return consumers
+
+
+def _counts_for(consumer: str, pipeline: str, stages: Mapping[str, dict], nodes: set) -> bool:
+    implementations = (stages.get(consumer) or {}).get("resolves_to") or {}
+    # The record of such a stage names the inputs of the production implementation only, so it
+    # counts for another pipeline just when that pipeline resolves to the same implementation.
+    if implementations and implementations.get(pipeline) != implementations.get("popsim_mid"):
+        return False
+    return consumer in nodes or any(
+        alias in nodes and (record.get("resolves_to") or {}).get(pipeline) == consumer
+        for alias, record in stages.items())
+
+
+def pipelines_needing(dataset_id: str, context) -> tuple:
+    """The pipelines that read the dataset, in the order of ``schema.PIPELINES``."""
+    stages = {stage["stage"]: stage for stage in context.stages}
+    consumers = consumers_of(dataset_id, context)
+    return tuple(pipeline for pipeline in schema.PIPELINES
+                 if any(_counts_for(consumer, pipeline, stages, context.pipeline_nodes[pipeline])
+                        for consumer in consumers))
+
+
+def local_path(recorded: str, data_path: Path) -> Path:
+    """``recorded`` with ``eqasim-data/data/`` replaced by ``data_path``; a path that leaves it is refused."""
+    if not recorded.startswith(_PREFIX):
+        raise ValueError(f"'{recorded}' does not start with '{_PREFIX}'")
+    rest = PurePosixPath(recorded[len(_PREFIX):])
+    if ".." in rest.parts or rest.is_absolute():
+        raise ValueError(f"'{recorded}' leaves the data folder")
+    return Path(data_path).joinpath(*rest.parts)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(_CHUNK_BYTES), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def version_status(path: Path, expected: Mapping) -> str:
+    """``missing``, ``same`` or ``other_version`` for one entry of ``version_used.files``.
+
+    The size is compared first; the SHA-256 is read in chunks only when the size matches.
+    """
+    path = Path(path)
+    if not path.is_file():
+        return "missing"
+    if path.stat().st_size != expected["bytes"]:
+        return "other_version"
+    return "same" if _sha256(path).lower() == str(expected["sha256"]).lower() else "other_version"
+
+
+def print_usage(context, pipeline: Optional[str] = None) -> int:
+    """One line per dataset that some pipeline reads: id, route and the pipelines (``usage`` command)."""
+    if pipeline is not None and pipeline not in schema.PIPELINES:
+        print(f"unknown pipeline '{pipeline}'; choose one of {list(schema.PIPELINES)}")
+        return 2
+    shown = 0
+    for record in sorted(context.datasets, key=lambda entry: entry["dataset"]):
+        needing = pipelines_needing(record["dataset"], context)
+        if not needing or (pipeline is not None and pipeline not in needing):
+            continue  # a record no pipeline reads is no input a person has to get
+        route = (record.get("distribution") or {}).get("route", "-")
+        print(f"{record['dataset']}\t{route}\t{','.join(needing) or '-'}")
+        shown += 1
+    print(f"{shown} datasets")
+    return 0

@@ -1,0 +1,99 @@
+"""The ``distribution`` block: which pipeline needs which input, paths and file versions."""
+from __future__ import annotations
+
+import hashlib
+import os
+
+import pytest
+import yaml
+
+from braunschweig.documentation import distribution, schema
+from braunschweig.documentation.checks import CheckContext, cut_texts
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FILE = "docs/registry/data/demo_dataset.yml"
+HEX = "a" * 64
+
+
+@pytest.fixture(scope="module")
+def context():
+    return CheckContext(REPO_ROOT, use_dag_extraction=False)
+
+
+@pytest.mark.parametrize("dataset, expected", [
+    ("cleancensus_kreis_controls", ("popsim_mid", "popsim_open")),
+    ("zensus2022_grid_open", ("simple_ipf_open",)),
+    ("urbistat_gemeinde_age", ("simple_ipf_open",)),
+    ("shift_place_weights", ("popsim_mid",)),
+    ("vg250_ew", ("popsim_mid", "popsim_open", "simple_ipf_open")),
+    ("buildings_with_households", ()),
+])
+def test_pipelines_needing_on_the_real_registries(context, dataset, expected):
+    assert distribution.pipelines_needing(dataset, context) == expected
+
+
+def test_local_path_replaces_the_prefix_and_refuses_leaving_the_folder(tmp_path):
+    assert distribution.local_path("eqasim-data/data/osm/a.pbf", tmp_path) == tmp_path / "osm" / "a.pbf"
+    with pytest.raises(ValueError):
+        distribution.local_path("eqasim-data/data/../x", tmp_path)
+
+
+def test_version_status(tmp_path):
+    content = b"abcdef"
+    expected = {"sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content)}
+    path = tmp_path / "file.bin"
+    assert distribution.version_status(path, expected) == "missing"
+    path.write_bytes(content)
+    assert distribution.version_status(path, expected) == "same"
+    path.write_bytes(b"abcdeX")
+    assert distribution.version_status(path, expected) == "other_version"
+    path.write_bytes(b"abcdefg")
+    assert distribution.version_status(path, expected) == "other_version"
+
+
+def _record(block):
+    from tests.test_documentation_schema import minimal_dataset
+    return minimal_dataset(distribution=block)
+
+
+def _good():
+    return {"route": "download", "account": "free account",
+            "steps": [{"action": "Export.", "page": "https://example.org",
+                       "file": "https://example.org/a.zip", "save_as": "eqasim-data/data/a.zip"}],
+            "prepare": "python scripts/x.py", "verified": "unverified: not carried out",
+            "version_used": {"label": "v1", "newest_only": True,
+                             "files": [{"path": "eqasim-data/data/a.zip", "sha256": HEX, "bytes": 10}]}}
+
+
+def test_a_complete_block_is_accepted():
+    schema.parse_dataset(_record(_good()), FILE)
+    schema.parse_dataset(_record({"route": "provided", "recompute": "own_mid", "verified": yaml.safe_load("2026-12-28")}), FILE)
+
+
+def _with(**changes):
+    block = _good()
+    block.update(changes)
+    return block
+
+
+@pytest.mark.parametrize("block, message", [
+    ({"route": "download", "colour": "red"}, "unknown key"),
+    (_with(route="mail"), "route"),
+    (_with(steps=[{"page": "https://example.org"}]), "action"),
+    (_with(steps=[{"action": "x", "file": "https://example.org/a"}]), "save_as"),
+    (_with(steps=[{"action": "x", "save_as": "data/a.zip"}]), "eqasim-data/data/"),
+    (_with(version_used={"files": [{"path": "eqasim-data/data/a", "sha256": "abc", "bytes": 10}]}), "sha256"),
+    (_with(version_used={"files": [{"path": "eqasim-data/data/a", "sha256": HEX, "bytes": 0}]}), "bytes"),
+    (_with(recompute="own_mid"), "recompute"),
+    (_with(verified="yesterday"), "verified"),
+])
+def test_schema_errors_name_file_and_key(block, message):
+    with pytest.raises(schema.SchemaError, match=message) as error:
+        schema.parse_dataset(_record(block), FILE)
+    assert FILE in str(error.value)
+
+
+def test_unquoted_hash_text_in_the_block_is_reported_with_its_line():
+    text = "dataset: x\ndistribution:\n  route: download\n  account: see issue #12 for the table\n"
+    assert cut_texts(text) == [(4, "#12 for the table")]
+    assert cut_texts(text.replace("see issue #12 for the table", '"see issue #12 for the table"')) == []
