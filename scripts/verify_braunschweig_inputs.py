@@ -20,7 +20,7 @@ Two modes over the same ``INPUTS`` catalog:
     our source" can. See ``docs/codebase/notes/ci-data-availability-checks.md``.
 
 *Routes and versions* (from the data records in ``docs/registry/data/``) --
-    A missing entry names the route and the first step of its record (``distribution`` block); an entry whose record
+    A missing entry names the route and the steps of its record (``distribution`` block); an entry whose record
     holds no block prints its own ``source`` text only. If the records cannot be read (no folder, no PyYAML, a broken
     record), one line says that the routes cannot be named; the check runs on and its result is unchanged.
     ``--versions`` additionally compares every present file with ``distribution.version_used.files`` of its record
@@ -48,7 +48,7 @@ class Input:
     name: str
     rel_path: str
     #: Where the file comes from, for an entry whose data record does not hold it. Empty where the record's
-    #: ``distribution.steps`` say it (the checklist then prints route and first step from the record).
+    #: ``distribution.steps`` say it (the checklist then prints route and steps from the record).
     source: str = ""
     notes: str = ""
     matsim_only: bool = False
@@ -493,11 +493,11 @@ INPUTS: List[Input] = [
         source="https://ergebnisse.zensus2022.de (Tabelle 5000H-2001, Flat-File)",
         notes="dl-de/by-2-0. Required by household_size / households_size_age / households_type stages.",
     ),
-    # B33 and B34: read by the stages of the simple IPF workflow only (data records zensus2022_age_sex_size and
+    # B38 and B39: read by the stages of the simple IPF workflow only (data records zensus2022_age_sex_size and
     # zensus2022_households_type: required for pipeline simple_ipf_open, not needed by the production popsim run), so
     # a missing file is listed as optional here and never blocks a production launch.
     Input(
-        name="B33 Zensus 2022 1000A-3082 persons by age, sex and household size (simple IPF workflow)",
+        name="B38 Zensus 2022 1000A-3082 persons by age, sex and household size (simple IPF workflow)",
         rel_path="braunschweig/1000A-3082_de_flat.zip",
         source="https://ergebnisse.zensus2022.de (Tabelle 1000A-3082, Flat-File)",
         notes="dl-de/by-2-0. Read by braunschweig.data.census.households_size_age (config key "
@@ -506,7 +506,7 @@ INPUTS: List[Input] = [
         optional=True,
     ),
     Input(
-        name="B34 Zensus 2022 1000A-2081 persons by household size and type (simple IPF workflow)",
+        name="B39 Zensus 2022 1000A-2081 persons by household size and type (simple IPF workflow)",
         rel_path="braunschweig/1000A-2081_de_flat.zip",
         source="https://ergebnisse.zensus2022.de (Tabelle 1000A-2081, Flat-File)",
         notes="dl-de/by-2-0. Read by braunschweig.data.census.households_type (config key "
@@ -917,8 +917,8 @@ INPUTS: List[Input] = [
     # naming the config key when a file is missing. D6-D8 are committed with the repository (force-added per
     # the .gitignore allowlist). D5, D10 and D11 are NOT (owner decision 2026-10-08, issue #436): their sources
     # are not cleared for redistribution, so they stay local like the other raw data and are available on
-    # request (RESTRICTED_PARKING_SOURCE; D5, D10 and D11 keep no source text: their records hold the request steps, task
-# 3.5 of the download guide). The sources are prose on purpose: --check-urls skips them, since a
+    # request (RESTRICTED_PARKING_SOURCE; D5, D10 and D11 keep no source text: their records
+    # hold the request steps). The sources are prose on purpose: --check-urls skips them, since a
     # moved municipal page does not break a local file.
     Input(
         name="D5  Parking cost zone polygons 2026 (restricted, local)",
@@ -1539,7 +1539,7 @@ def load_records(records_dir: Optional[str] = None):
 
 
 def route_lines(inp: Input, records: dict) -> List[str]:
-    """Checklist lines from the ``distribution`` blocks of the records of ``inp``: route, then the first step.
+    """Checklist lines from the ``distribution`` blocks of the records of ``inp``: route, then the steps.
 
     A record without a block adds nothing. A record without steps adds its recorded source, but only for an entry
     that keeps no ``source`` text of its own.
@@ -1551,11 +1551,11 @@ def route_lines(inp: Input, records: dict) -> List[str]:
             continue
         lines.append(f"    Route:  {block['route']} (data record {record.get('dataset')})")
         steps = block.get("steps") or []
-        if steps:
-            where = steps[0].get("page") or steps[0].get("file")
-            lines.append(f"    First step: {' '.join(str(steps[0].get('action', '')).split())}"
+        for number, step in enumerate(steps, start=1):
+            where = step.get("page") or step.get("file")
+            lines.append(f"    Step {number}: {' '.join(str(step.get('action', '')).split())}"
                          + (f" ({where})" if where else ""))
-        elif not inp.source:
+        if not steps and not inp.source:
             recorded = (record.get("acquisition") or {}).get("source")
             if recorded:
                 lines.append(f"    Recorded source: {' '.join(str(recorded).split())}")

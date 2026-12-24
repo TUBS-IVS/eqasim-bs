@@ -34,7 +34,7 @@ described after it.
 
 `scripts/verify_braunschweig_inputs.py` maps a record to its entry by `verification.verifier_entry` (the first word of
 `Input.name`; one record can serve several entries and one entry several records). For a missing entry the checklist
-prints the route and the first step of the record (`Route:` and `First step:` lines), or, when the record has no steps
+prints the route and the steps of the record (`Route:` and `Step 1:` lines), or, when the record has no steps
 yet and the entry keeps no `source` text, the recorded `acquisition.source`. An `Input.source` text is removed only
 where the steps say the same; an entry whose record has no block prints its `source` as before. If the records cannot
 be read (no `docs/registry`, no PyYAML, a broken record) one line says that the routes cannot be named and the check

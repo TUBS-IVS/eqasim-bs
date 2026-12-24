@@ -551,7 +551,7 @@ def test_kreis_tables_hold_the_columns_of_their_topic_and_together_all_tier_thre
 def test_the_registry_records_point_to_their_first_entry():
     import yaml
     for record, entry in (
-            ("zensus2022_age_sex_size", "B33"), ("zensus2022_households_type", "B34"),
+            ("zensus2022_age_sex_size", "B38"), ("zensus2022_households_type", "B39"),
             ("building_potentials_redistribution", "F4"), ("zensus2022_grid_cells", "H1a"), ("cleancensus_kreis_controls", "H2a"), ("mid2023_b1", "H3a"),
             ("mid2023_home_office_day_donors", "H3b"), ("verbindungen", "H4a"), ("lsn_schools", "H5"),
             ("lsn_kitas", "H6"), ("hsn_tsn_lookup", "H7"), ("osm_cordon_ring", "H8a"),
@@ -805,8 +805,8 @@ def _route_records(folder):
     _write_record(folder, "dataset_three", "T3", {"route": "generate"})
 
 
-def test_a_missing_entry_names_the_route_and_first_step_of_its_record(tmp_path, monkeypatch, capsys):
-    """Route and first step (with its page) come from the record; with no steps yet the recorded source stands in;
+def test_a_missing_entry_names_the_route_and_the_steps_of_its_record(tmp_path, monkeypatch, capsys):
+    """Route and steps (with their pages) come from the record; with no steps yet the recorded source stands in;
     an entry whose record has no block prints as before, and the exit code is the old one."""
     verify = _load_script()
     _route_records(tmp_path / "records")
@@ -815,7 +815,8 @@ def test_a_missing_entry_names_the_route_and_first_step_of_its_record(tmp_path, 
     sections = _sections(output)
     assert code == 1
     assert "Route:  download" in sections["T1"] and "Open the portal." in sections["T1"]
-    assert "https://example.invalid/portal" in sections["T1"] and "Save the file." not in sections["T1"]
+    assert "Step 1: Open the portal. (https://example.invalid/portal)" in sections["T1"]
+    assert "Step 2: Save the file." in sections["T1"]
     assert "Source: prose one" in sections["T1"]
     assert "Route:" not in sections["T2"] and "Source: prose two" in sections["T2"]
     assert "Route:  generate" in sections["T3"] and "https://example.invalid/recorded" in sections["T3"]
@@ -905,7 +906,7 @@ def test_the_two_census_tables_of_the_simple_ipf_workflow_are_optional_entries_o
 
     recorder = _Recorder()
     households_size_age.configure(recorder)
-    size_age, types = _entry(verify, "B33"), _entry(verify, "B34")
+    size_age, types = _entry(verify, "B38"), _entry(verify, "B39")
     assert size_age.rel_path == recorder.defaults["braunschweig.households_size_age_path"]
     assert types.rel_path == households_type.DEFAULT_HOUSEHOLDS_TYPE_PATH
     context = CheckContext(_REPO_ROOT, use_dag_extraction=False)
