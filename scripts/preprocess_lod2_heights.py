@@ -9,7 +9,9 @@ import argparse, json, os, sys, urllib.request
 import pandas as pd, geopandas as gpd
 from shapely.geometry import box
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from braunschweig.data import lod2_heights as L
+from fetch_input_data import use_readable_certificates  # noqa: E402  (needs the scripts folder on sys.path)
 
 INDEX_URL = ("https://arcgis-geojson.s3.eu-de.cloud-object-storage.appdomain.cloud/"
              "lod2/lgln-opengeodata-lod2.geojson")
@@ -64,6 +66,7 @@ def main(argv=None):
     p.add_argument("--workers", type=int, default=8)
     a = p.parse_args(argv)
     import logging; logging.basicConfig(level=logging.INFO)
+    use_readable_certificates()
     idx_local = a.index_url
     if idx_local.startswith("http"):
         dst = os.path.join(a.cache_dir, "_index.geojson"); os.makedirs(a.cache_dir, exist_ok=True)

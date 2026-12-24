@@ -8,6 +8,7 @@ import hashlib
 import http.server
 import importlib.util
 import shlex
+import ssl
 import sys
 import threading
 from pathlib import Path
@@ -238,3 +239,24 @@ def _patch_context(monkeypatch, records, readers=None):
              for pipeline in pipelines}
     context = SimpleNamespace(datasets=records, stages=stages, pipeline_nodes=nodes)
     monkeypatch.setattr(fetch, "load_context", lambda: context)
+
+
+def test_unreadable_system_certificates_lead_to_the_certifi_list_and_never_to_an_unchecked_connection(monkeypatch,
+                                                                                                      capsys):
+    certifi = pytest.importorskip("certifi")
+    real, seen = ssl.create_default_context, []
+
+    def broken_store(*args, cafile=None, **kwargs):
+        seen.append(cafile)
+        if cafile is None:
+            raise ssl.SSLError("[ASN1: NOT_ENOUGH_DATA] not enough data")
+        return real(*args, cafile=cafile, **kwargs)
+    monkeypatch.setattr(ssl, "create_default_context", broken_store)
+    fetch.tls_context.cache_clear()
+    try:
+        context = fetch.tls_context()
+    finally:
+        fetch.tls_context.cache_clear()
+    assert seen == [None, certifi.where()]
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    assert "certifi" in capsys.readouterr().out

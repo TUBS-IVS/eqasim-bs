@@ -14,7 +14,8 @@ Typical calls::
 
 ``--prepare`` runs the committed ``prepare`` command of a record once all files of the record are there. It
 shows the command first and runs it without a shell. Without ``--prepare`` the command is only shown.
-The exit code is 1 when something failed, otherwise 0. Standard library, PyYAML and the documentation package only.
+The exit code is 1 when something failed, otherwise 0. Standard library, PyYAML and the documentation
+package only; certifi is used where Python cannot read the certificates of the system.
 """
 from __future__ import annotations
 
@@ -23,12 +24,14 @@ import hashlib
 import http.client
 import os
 import shlex
+import ssl
 import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import List, Optional, Sequence
 
@@ -59,7 +62,7 @@ class Result:
     detail: str
 
 
-class _DownloadError(Exception):
+class DownloadError(Exception):
     """A download that must not leave a file behind; the message is the reason."""
 
 
@@ -77,16 +80,43 @@ class _WebOnlyRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _download(url: str, target: Path) -> tuple:
-    """Download ``url`` to ``target`` and return ``(sha256, bytes)``; raises ``_DownloadError`` with the reason."""
+@lru_cache(maxsize=1)
+def tls_context() -> ssl.SSLContext:
+    """The default TLS context; where Python cannot read the Windows certificate store, with certifi's list.
+
+    Python 3.10 with OpenSSL 3.6 raises ``[ASN1: NOT_ENOUGH_DATA]`` for every certificate of that store. The server
+    certificate is checked in both cases.
+    """
+    try:
+        return ssl.create_default_context()
+    except ssl.SSLError as error:
+        try:
+            import certifi
+        except ImportError:
+            raise error from None
+        print(f"Note: Python cannot read the certificates of this system ({error}); using the list of certifi.")
+        return ssl.create_default_context(cafile=certifi.where())
+
+
+def use_readable_certificates() -> None:
+    """Let every later ``urllib.request.urlopen``/``urlretrieve`` of this process use ``tls_context()``."""
+    urllib.request.install_opener(
+        urllib.request.build_opener(urllib.request.HTTPSHandler(context=tls_context())))
+
+
+def download(url: str, target: Path) -> tuple:
+    """Download ``url`` to ``target`` and return ``(sha256, bytes)``; raises ``DownloadError`` with the reason."""
     part = target.with_name(target.name + ".part")
     try:
         _require_web_address(url)
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.build_opener(_WebOnlyRedirects).open(request, timeout=TIMEOUT_SECONDS) as response:
+        handlers = [_WebOnlyRedirects]
+        if url.lower().startswith("https:"):
+            handlers.append(urllib.request.HTTPSHandler(context=tls_context()))
+        with urllib.request.build_opener(*handlers).open(request, timeout=TIMEOUT_SECONDS) as response:
             content_type = response.headers.get_content_type()
             if content_type in _WEB_PAGE_TYPES and target.suffix.lower() not in _PAGE_SUFFIXES:
-                raise _DownloadError(f"a web page ({content_type}) came instead of the file; the address "
+                raise DownloadError(f"a web page ({content_type}) came instead of the file; the address "
                                      "probably needs a login or a click on a page")
             promised = response.headers.get("Content-Length")
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -97,19 +127,19 @@ def _download(url: str, target: Path) -> tuple:
                     digest.update(chunk)
                     size += len(chunk)
         if promised is not None and size != int(promised):
-            raise _DownloadError(f"the connection ended after {size} of {promised} bytes")
+            raise DownloadError(f"the connection ended after {size} of {promised} bytes")
         if size == 0:
-            raise _DownloadError("the answer was empty")
+            raise DownloadError("the answer was empty")
         os.replace(part, target)
         return digest.hexdigest(), size
     except urllib.error.HTTPError as error:
-        raise _DownloadError(f"the server answered {error.code} {error.reason}") from error
+        raise DownloadError(f"the server answered {error.code} {error.reason}") from error
     except urllib.error.URLError as error:
-        raise _DownloadError(f"no connection: {error.reason}") from error
+        raise DownloadError(f"no connection: {error.reason}") from error
     except http.client.HTTPException as error:
-        raise _DownloadError(f"the connection broke: {type(error).__name__}") from error
+        raise DownloadError(f"the connection broke: {type(error).__name__}") from error
     except (OSError, ValueError) as error:
-        raise _DownloadError(str(error)) from error
+        raise DownloadError(str(error)) from error
     finally:
         if part.exists():
             part.unlink()
@@ -171,8 +201,8 @@ def _fetch_step(dataset: str, step: dict, expected_files: dict, label: str, newe
         return Result(dataset, shown, DOWNLOADED, f"dry run, nothing written: would {verb} from {url}")
     print(f"[{dataset}] downloading {url}", flush=True)
     try:
-        sha, size = _download(url, target)
-    except _DownloadError as error:
+        sha, size = download(url, target)
+    except DownloadError as error:
         return Result(dataset, shown, FAILED, f"{dataset}: {url}: {error}")
     if expected is None:
         comparison = "no recorded hash to compare"
@@ -245,8 +275,7 @@ def _run_prepare(record: dict, data_path: Path, run: bool, dry_run: bool) -> Opt
 
 def load_context():
     """The registries and stage graphs of this checkout (the facts ``distribution.pipelines_needing`` reads)."""
-    from braunschweig.documentation import checks
-    return checks.CheckContext(str(REPO_ROOT), use_dag_extraction=False)
+    return distribution.load_facts(str(REPO_ROOT))
 
 
 def _print_table(results: List[Result], dry_run: bool) -> None:
