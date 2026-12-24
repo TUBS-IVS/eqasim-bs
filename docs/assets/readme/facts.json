@@ -38,17 +38,17 @@
   "origins": {
    "stages": 115,
    "new": 69,
-   "replaced_or_extended": 29,
-   "used_as_it_is": 17,
+   "replaced_or_extended": 32,
+   "used_as_it_is": 14,
    "lineage": {
     "braunschweig_new": 69,
     "configured": 3,
-    "extended": 8,
-    "inherited": 14,
+    "extended": 11,
+    "inherited": 11,
     "overridden": 21
    }
   },
-  "graph": "e3f728dc16df"
+  "graph": "0b1a1150fd42"
  },
  "run": {
   "id": "prod100_cold_20261205",

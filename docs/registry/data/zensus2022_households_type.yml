@@ -1,5 +1,5 @@
 dataset: zensus2022_households_type
-title: Zensus 2022 1000A-2081 households by size and type
+title: Zensus 2022 1000A-2081 persons by size and type of the household
 inventory_id: B3.2
 provider: Statistische Aemter
 vintage: '2022-05-15'
@@ -27,5 +27,11 @@ licensing:
   license: dl-de/by-2-0
   restricted: false
   redistribution: allowed
-limitations: null
-notes: Optional IPF household-type margin.
+limitations: |
+  Counts PERSONS, not households (ADR-0053). The cells do not add up exactly to the total rows; the difference is at most 0.19 % of a
+  district. The reason and the meaning of '-' are the same as for the table 1000A-3082 (dataset zensus2022_age_sex_size). No cell is
+  marked with '.'.
+notes: |
+  Only for the IPF workflow, incl. the small example of the README: braunschweig.ipf.prepare sums it over the household types and uses it
+  as margin of the household size. The population validation reads it for the comparison of the household sizes
+  (household_size_target in braunschweig/analysis/population_validation/controls.py). The production population does not use it.

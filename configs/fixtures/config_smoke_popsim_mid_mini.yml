@@ -6,9 +6,9 @@
 ## the synpp DAG. Everything outside the popsim-specific sections is identical to
 ## config_local_braunschweig.yml. The default config is unchanged.
 ##
-## LOCAL-ONLY PATHS: Several paths under braunschweig.population.popsim.* point to
-## restricted or large local-only data. Lines marked "# local-only, set to your path"
-## must be adjusted to your local layout (see docs/population/DATA_LAYOUT.md).
+## LOCAL-ONLY DATA: Several paths under braunschweig.population.popsim.* name restricted
+## or large files that are not committed (lines marked "# local-only"). The files are
+## placed at these paths (docs/population/DATA_LAYOUT.md); the paths need no change.
 ## The canonical defaults follow the layout from scripts/popsim_mid_smoke.py.
 
 working_directory: eqasim-data/cache_mini_popsim_mid
@@ -69,14 +69,14 @@ config:
   # Zensus 2022 INSPIRE grid parquets (large; local-only, not committed).
   # Canonical layout: eqasim-data/data/braunschweig/popsim/cells/
   # See docs/population/DATA_LAYOUT.md for the rename mapping.
-  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_binned.parquet  # local-only, set to your path
-  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet  # local-only, set to your path
+  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_binned.parquet  # local-only
+  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet  # local-only
 
   # MiD 2023 raw microdata directory (RESTRICTED; scientific-use licence, never committed).
   # Must contain: MiD2023_Haushalte.csv, MiD2023_Personen.csv, MiD2023_Wege.csv
   # Used by braunschweig.popsim.stage (KEY_MID = mid_raw_path) and
   # braunschweig.popsim.trips_stage (mid_dir key). Both point to the same directory.
-  braunschweig.population.popsim.mid_raw_path: eqasim-data/data/braunschweig/popsim/mid2023_raw  # local-only, set to your path
+  braunschweig.population.popsim.mid_raw_path: eqasim-data/data/braunschweig/popsim/mid2023_raw  # local-only
   braunschweig.population.popsim.mid_dir: eqasim-data/data/braunschweig/popsim/mid2023_raw  # local-only, same dir as mid_raw_path
 
   # Control source: the typed catalog (control_spec) is REQUIRED because the per-Kreis
@@ -88,12 +88,11 @@ config:
   braunschweig.population.popsim.controls_source: catalog
   braunschweig.population.popsim.control_tiers: tier0,tier1,tier2
 
-  # PopulationSim control spec and run configs from the popsimprep repo.
-  # Canonical: popsimprep/popsim/configs/ (controls_path is UNUSED under controls_source:
-  # catalog above -- kept for the csv opt-out / reference).
-  braunschweig.population.popsim.controls_path: C:/Users/bienzeisler/Documents/GitHub/popsimprep/popsim/configs/_prep3_controls.csv  # local-only, set to your path
-  # settings_tier3.yaml, NOT settings.yaml: the 4-level file (WELT > STAAT > ZENSUS1km >
-  # ZENSUS100m) has no KREIS level, and the per-Kreis attribute controls
+  # PopulationSim settings and logging files: committed in environments/populationsim/configs,
+  # named relative to the repository root. controls_path is not set: controls_source catalog
+  # (above) never reads it.
+  # The production settings file (with the KREIS level), NOT settings_four_levels_*.yaml: the
+  # 4-level file (WELT > STAAT > ZENSUS1km > ZENSUS100m) has no KREIS level, and the per-Kreis attribute controls
   # (economic_status / number_of_cars / number_of_bicycles / has_ebike / trip_class /
   # employment_status / pt_ticket_group / work_by_employment / education_by_age / ...)
   # all default ON and render at KREIS. With the 4-level file PopulationSim aborts the batch
@@ -102,8 +101,8 @@ config:
   # required by ANY active per-Kreis control, not only by control_tiers=tier3.
   # braunschweig.popsim.folders.validate_settings_geographies fails the run fast if this
   # path points at a settings file that does not declare every control geography.
-  braunschweig.population.popsim.settings_path: C:/Users/bienzeisler/Documents/GitHub/popsimprep/popsim/configs/settings_tier3.yaml  # local-only, set to your path
-  braunschweig.population.popsim.logging_path: C:/Users/bienzeisler/Documents/GitHub/popsimprep/popsim/configs/logging.yaml  # local-only, set to your path
+  braunschweig.population.popsim.settings_path: environments/populationsim/configs/settings_tier3_mef100_intseed_numba.yaml
+  braunschweig.population.popsim.logging_path: environments/populationsim/configs/logging.yaml
   # Student entries (ADR-0211) OFF: this FIXTURE keeps its pre-ADR-0211 entry set; the production base_bs.yml
   # has them on together with kreis_batch_apportionment 'universe', which the student entries require.
   braunschweig.population.popsim.student_education_kreis_control: "off"
@@ -114,8 +113,8 @@ config:
   # Tracked project that pins the PopulationSim fork (environments/populationsim/README.md), relative to the repository root.
   braunschweig.population.popsim.popsimprep_dir: environments/populationsim
 
-  # uv executable (used to launch PopulationSim in its own venv).
-  braunschweig.population.popsim.uv_path: C:/Users/bienzeisler/.local/bin/uv.exe  # local-only, set to your path
+  # uv executable (used to launch PopulationSim in its own venv), found on the PATH.
+  braunschweig.population.popsim.uv_path: uv
   # Required PopulationSim version (KEY_POPSIM_VERSION in config_keys.py).
   braunschweig.population.popsim.populationsim_version: "0.10.0+bs.3"
 
@@ -179,9 +178,6 @@ config:
 
   braunschweig.home_recover_mfh: false
   braunschweig.home_density_weighting: true
-
-  osmosis_binary: C:/Users/bienzeisler/tools/osmosis/osmosis-0.49.2/bin/osmosis.bat
-  osmconvert_binary: C:/Users/bienzeisler/tools/osmconvert/osmconvert.exe
 
   # --- Feature flags --------------------------------------------------------
   education_gravity_enabled: false

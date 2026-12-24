@@ -10,8 +10,11 @@ import time
 
 import pytest
 
-from matsim.runtime import eqasim
+from matsim.runtime import eqasim, java, maven
 from tests import jar_reproducibility
+
+#: Root pom of the fake Java fork: it names the Java level the build needs, as the real one does.
+POM_TEXT = "<project><properties><maven.compiler.source>25</maven.compiler.source></properties></project>\n"
 
 
 def _git(repo, *args):
@@ -23,12 +26,27 @@ def java_repo(tmp_path):
     repo = tmp_path / "java"
     (repo / "core/src").mkdir(parents=True)
     (repo / "core/src/A.java").write_text("class A {}\n", encoding="utf-8")
-    (repo / "pom.xml").write_text("<project/>\n", encoding="utf-8")
+    (repo / "pom.xml").write_text(POM_TEXT, encoding="utf-8")
     (repo / ".gitignore").write_text("target/\n", encoding="utf-8")
     _git(repo, "init", "-q")
     _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
     _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "init")
     return repo
+
+
+@pytest.fixture(autouse=True)
+def java_versions(monkeypatch):
+    """The Java of the run and the Java of Maven that the fake tools report: no test here needs a JDK.
+
+    Both default to the level of the fake pom; a test changes the numbers in the returned dict.
+    """
+    versions = {"run": 25, "maven": 25,
+                "real_binary_version": java.binary_version, "real_version_output": maven.version_output}
+    monkeypatch.setattr(java, "binary_version", lambda context: (versions["run"], "/fake/jdk-run/bin/java"))
+    monkeypatch.setattr(maven, "version_output", lambda context: (
+        "Apache Maven 3.9.9 (abc)\nMaven home: /m\n"
+        "Java version: %d.0.1, vendor: V, runtime: /fake/jdk-maven\n" % versions["maven"]))
+    return versions
 
 
 def test_digest_is_stable_under_mtime_changes(java_repo):
@@ -101,7 +119,7 @@ def test_a_tracked_but_deleted_source_file_is_skipped(java_repo, tmp_path):
     other = tmp_path / "other"
     (other / "core/src").mkdir(parents=True)
     (other / "core/src/A.java").write_text("class A {}\n", encoding="utf-8")
-    (other / "pom.xml").write_text("<project/>\n", encoding="utf-8")
+    (other / "pom.xml").write_text(POM_TEXT, encoding="utf-8")
     (other / ".gitignore").write_text("target/\n", encoding="utf-8")
     _git(other, "init", "-q")
     assert eqasim.source_tree_digest(str(other)) == after_delete
@@ -225,6 +243,147 @@ def test_validate_returns_a_jar_content_token(tmp_path):
     assert eqasim.validate(_Context()) == first
     jar.write_bytes(b"other-content")
     assert eqasim.validate(_Context()) != first
+
+
+def _validate_context(java_repo):
+    class _Context:
+        def config(self, key):
+            return {"eqasim_source_path": str(java_repo), "eqasim_path": "", "git_binary": "git"}[key]
+    return _Context()
+
+
+@pytest.mark.parametrize("run, maven_java, names", [
+    (25, 25, None), (26, 26, None), (21, 25, "java_binary"), (25, 21, "JAVA_HOME")])
+def test_a_source_build_needs_the_java_level_of_the_pom_for_the_run_and_for_maven(
+        java_repo, java_versions, run, maven_java, names):
+    # Without the check, a run on the wrong Java computes for hours and dies in the Maven build.
+    java_versions.update(run=run, maven=maven_java)
+    if names is None:
+        eqasim.validate(_validate_context(java_repo))
+        return
+    with pytest.raises(RuntimeError) as error:
+        eqasim.validate(_validate_context(java_repo))
+    message = str(error.value)
+    assert names in message
+    assert "Java %d" % min(run, maven_java) in message and "Java 25" in message
+    assert str(java_repo / "pom.xml") in message
+    assert ("/fake/jdk-run/bin/java" if names == "java_binary" else "/fake/jdk-maven") in message
+
+
+def test_the_java_version_does_not_enter_the_token_and_the_jar_branch_checks_no_java(
+        java_repo, java_versions, tmp_path):
+    # The bytecode level comes from the pom, which the digest covers; a newer JDK builds the same jar.
+    first = eqasim.validate(_validate_context(java_repo))
+    java_versions.update(run=26, maven=26)
+    assert eqasim.validate(_validate_context(java_repo)) == first
+    # A prebuilt jar wins over the source tree (execute() order), so no Java is asked for it.
+    java_versions.update(run=8, maven=8)
+    jar = tmp_path / "braunschweig.jar"
+    jar.write_bytes(b"jar-content")
+
+    class _Context:
+        def config(self, key):
+            return {"eqasim_source_path": str(java_repo), "eqasim_path": str(jar), "git_binary": "git"}[key]
+    assert eqasim.validate(_Context())["provided"]["jar"] == eqasim._sha256_file(str(jar))
+
+
+@pytest.mark.parametrize("pom_text", [None, "<project/>\n", "<maven.compiler.source>latest</maven.compiler.source>"])
+def test_java_level_from_pom_raises_when_the_pom_names_no_level(tmp_path, pom_text):
+    pom = tmp_path / "pom.xml"
+    if pom_text is not None:
+        pom.write_text(pom_text, encoding="utf-8")
+    with pytest.raises(RuntimeError, match="pom.xml"):
+        eqasim.java_level_from_pom(str(pom))
+
+
+def test_java_level_from_pom_reads_the_compiler_source(java_repo):
+    assert eqasim.java_level_from_pom(str(java_repo / "pom.xml")) == 25
+
+
+@pytest.mark.parametrize("text, expected", [
+    ('openjdk version "25.0.4.1" 2026-08-18 LTS', 25),
+    ('java version "1.8.0_292"', 8),
+    ('openjdk version "26-ea" 2026-03-17', 26),
+    ("Apache Maven 3.9.9 (abc)\nMaven home: /usr/share/maven\n"
+     "Java version: 21.0.7, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21", 21)])
+def test_major_version_reads_java_and_maven_output(text, expected):
+    assert java.major_version(text) == expected
+
+
+def test_major_version_raises_when_the_text_names_no_version():
+    with pytest.raises(RuntimeError, match="Apache Maven 3.9.9"):
+        java.major_version("Apache Maven 3.9.9 (abc)\nMaven home: /usr/share/maven")
+
+
+def test_binary_version_runs_the_configured_java_and_reports_its_path(monkeypatch, java_versions):
+    calls = []
+
+    def fake_output(command, **kwargs):
+        calls.append(command)
+        return b'openjdk version "21.0.7" 2025-04-15\n'
+    monkeypatch.setattr(java.shutil, "which", lambda name: "/jdk/bin/" + name)
+    monkeypatch.setattr(java.sp, "check_output", fake_output)
+
+    class _Context:
+        def config(self, key):
+            return {"java_binary": "java"}[key]
+    assert java_versions["real_binary_version"](_Context()) == (21, "/jdk/bin/java")
+    assert calls == [["/jdk/bin/java", "-version"]]
+
+
+def test_maven_is_asked_for_its_version_in_the_build_environment(monkeypatch, tmp_path, java_versions):
+    jdk = tmp_path / "jdk-25"
+    jdk.mkdir()
+    seen = []
+
+    def fake_output(command, **kwargs):
+        seen.append((command, kwargs["env"]))
+        return b"Apache Maven 3.9.9 (abc)\n"
+    monkeypatch.setattr(maven.shutil, "which", lambda name: "/m/bin/" + name)
+    monkeypatch.setattr(maven.sp, "check_output", fake_output)
+
+    class _Context:
+        def config(self, key):
+            return {"maven_binary": "mvn", "java_home": str(jdk)}[key]
+    assert java_versions["real_version_output"](_Context()) == "Apache Maven 3.9.9 (abc)\n"
+    [(command, env)] = seen
+    assert command == ["/m/bin/mvn", "-version"]
+    assert env["JAVA_HOME"] == str(jdk)
+    assert env["PATH"].startswith(str(jdk / "bin") + os.pathsep)
+
+
+def test_a_maven_that_does_not_start_names_its_java_home_and_its_reason(monkeypatch, java_versions):
+    # An outdated JAVA_HOME: Maven explains it in its output, which the exit code alone would hide.
+    def refused(command, **kwargs):
+        raise maven.sp.CalledProcessError(1, command, output=b"The JAVA_HOME environment variable is not defined correctly\n")
+    monkeypatch.setattr(maven.shutil, "which", lambda name: "/m/bin/" + name)
+    monkeypatch.setattr(maven.sp, "check_output", refused)
+    monkeypatch.setenv("JAVA_HOME", "/removed/jdk-21")
+
+    class _Context:
+        def config(self, key):
+            return {"maven_binary": "mvn", "java_home": ""}[key]
+    with pytest.raises(RuntimeError) as error:
+        java_versions["real_version_output"](_Context())
+    assert "/removed/jdk-21" in str(error.value) and "is not defined correctly" in str(error.value)
+
+
+def test_build_environment_inherits_the_process_environment_without_java_home(monkeypatch):
+    monkeypatch.setenv("EQASIM_PROBE", "1")
+
+    class _Context:
+        def config(self, key):
+            return {"java_home": ""}[key]
+    assert maven.build_environment(_Context()) == dict(os.environ)
+
+
+def test_build_environment_refuses_a_missing_java_home(tmp_path):
+    class _Context:
+        def config(self, key):
+            return {"java_home": str(tmp_path / "no-jdk")}[key]
+    with pytest.raises(RuntimeError, match="java_home") as error:
+        maven.build_environment(_Context())
+    assert str(tmp_path / "no-jdk") in str(error.value)
 
 
 class _BuildContext:

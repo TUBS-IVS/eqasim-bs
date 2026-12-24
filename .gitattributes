@@ -20,3 +20,6 @@ scripts/git-hooks/* text eol=lf
 # megabytes of path data.
 docs/assets/readme/*.svg text eol=lf -diff linguist-generated
 docs/assets/readme/facts.json text eol=lf
+
+# Hashed by the stage token and by the tests: LF keeps the bytes of one commit equal on Windows and Linux.
+environments/populationsim/configs/* text eol=lf

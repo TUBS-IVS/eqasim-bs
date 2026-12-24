@@ -87,9 +87,8 @@ The `matsim.output` stage builds a MATSim scenario using the **eqasim Java**
 project and **pt2matsim** (HAFAS/GTFS converter). synpp downloads and caches both
 as nested git checkouts under `eqasim-data/cache_*/matsim.runtime.*` (gitignored;
 AGENTS.md). Regression CI uses locked Python environments and does not provision
-the Java pipeline toolchain. Real pipeline runs require JDK 25, Maven,
-`osmosis_binary` and
-`osmconvert_binary` (configured per-machine in the run config). The Java package
+the Java pipeline toolchain. Real pipeline runs require JDK 25, Maven, osmosis
+and osmconvert on the PATH (README "Requirements"). The Java package
 namespace is `org.eqasim.braunschweig.*` (fork `eqasim-java-bs`; same as in
 STACK.md) and is developed in that fork, not in this repo.
 
@@ -103,7 +102,7 @@ restrictive: any output depending on MiD 2023 inherits non-commercial use
 ## Evidence
 
 - `docs/registry/data/*.yml` and `eqasim-data/DOWNLOAD_CHECKLIST_BS.md` (signpost, bounding box)
-- `configs/fixtures/config_local_braunschweig.yml` (input paths, `vrb_stations_path`, `osmosis_binary`)
+- `configs/fixtures/config_local_braunschweig.yml` (input paths, `vrb_stations_path`)
 - `environment.yml` (no DB/HTTP-service client libs)
 - `.github/workflows/tests.yml` (locked Linux/Windows Python regression gate)
 - `eqasim-data/data/braunschweig/schools/README.md` (Nominatim geocoding)

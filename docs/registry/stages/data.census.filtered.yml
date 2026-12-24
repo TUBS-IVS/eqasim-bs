@@ -79,6 +79,7 @@ features:
 - overnight_open_day_end
 - shift_days
 decisions:
+- ADR-0070
 - ADR-0282
 - ADR-0277
 - ADR-0252
@@ -141,13 +142,20 @@ notes: >-
   default applies again (braunschweig.resources.popsim_worker_memory_gb).
 
 
+  FILES AND PROGRAMS OF POPULATIONSIM (ADR-0070, amendment of 2026-12-23): the files are committed in
+  environments/populationsim/configs (README there; the controls file is read only with controls_source
+  csv), and uv is looked up on the PATH. validate() refuses a missing one before the first stage of a run;
+  its docstring says which files are part of the stage token.
+
+
   SETTINGS/GEOGRAPHY FAIL-FAST: before any batch folder is written or any PopulationSim
   subprocess starts, this stage validates the file at
   braunschweig.population.popsim.settings_path against the rendered controls frame
   (braunschweig.popsim.folders.validate_settings_geographies) and RAISES when the settings
-  declare no "geographies" list or omit a geography the control set uses. The settings file is a
-  LOCAL-ONLY path outside this repository and was previously copied into every batch folder as
-  raw text with nothing relating it to the control set. PopulationSim itself DOES reject the
+  declare no "geographies" list or omit a geography the control set uses. The settings file
+  (environments/populationsim/configs, see the README there; before 2026-12-23 a file outside this
+  repository) is copied into every batch folder as raw text, and before this guard nothing related
+  it to the control set. PopulationSim itself DOES reject the
   mismatch -- populationsim.steps.setup_data_structures raises
   RuntimeError("unknown geography column '<geo>' in control file") -- so no run ever produced a
   silently under-constrained population: a mismatched pair CRASHES. What the guard changes is

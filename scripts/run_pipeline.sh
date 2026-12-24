@@ -91,7 +91,9 @@ if [[ "$java_major" != "25" ]]; then
 fi
 
 export JAVA_HOME
-export PATH="$JAVA_HOME/bin:$PATH"
+# $HOME/.local/bin holds the tools installed for the user (uv). It comes last, so that a python in it never
+# replaces the one of the conda environment; same order as the isolated launch.
+export PATH="$JAVA_HOME/bin:$PATH:$HOME/.local/bin"
 echo "==> Using JDK 25 at $JAVA_HOME"
 
 # The Python runtime stages may override the shell selection through their

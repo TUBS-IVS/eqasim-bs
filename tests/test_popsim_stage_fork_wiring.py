@@ -78,22 +78,45 @@ def _context(values, stage_path=None):
 
 # --- read_stage_paths: relative project dir ----------------------------------------------
 
+def _path_values():
+    """Config values of the tool and file keys that ``_read_stage_paths`` checks: the committed
+    PopulationSim files and a fake ``uv`` (any executable file; the tests need no installed uv)."""
+    configs = "environments/populationsim/configs/"
+    return {
+        stage.KEY_CELLS: "cells", stage.KEY_MID: "mid",
+        stage.KEY_CONTROLS_SOURCE: "csv", stage.KEY_CONTROLS: configs + "controls_open.csv",
+        stage.KEY_SETTINGS: configs + "settings_tier3_mef100_intseed_numba.yaml",
+        stage.KEY_LOGGING: configs + "logging.yaml", stage.KEY_UV: sys.executable}
+
+
 def test_relative_popsimprep_dir_is_resolved_against_the_repo_root(monkeypatch):
     # The process working directory must not matter.
     monkeypatch.chdir(Path(__file__).parent)
-    values = {key: key for key in (
-        stage.KEY_CELLS, stage.KEY_MID, stage.KEY_CONTROLS, stage.KEY_SETTINGS,
-        stage.KEY_LOGGING, stage.KEY_UV)}
+    values = _path_values()
     values[stage.KEY_POPSIMPREP] = "environments/populationsim"
     paths = stage._read_stage_paths(_context(values))
     expected = tool_version.REPO_ROOT / "environments" / "populationsim"
     assert Path(paths[5]) == expected and expected.is_dir()
 
 
+@pytest.mark.parametrize("controls_source, controls_given", [("csv", True), ("catalog", False)])
+def test_read_stage_paths_returns_absolute_files_and_no_controls_for_the_catalog(
+        monkeypatch, controls_source, controls_given):
+    monkeypatch.chdir(Path(__file__).parent)
+    values = _path_values()
+    values.update({stage.KEY_POPSIMPREP: "environments/populationsim",
+                   stage.KEY_CONTROLS_SOURCE: controls_source})
+    del values[stage.KEY_CONTROLS]  # a catalog run needs no controls path at all
+    if controls_given:
+        values[stage.KEY_CONTROLS] = "environments/populationsim/configs/controls_open.csv"
+    _, _, controls, settings, logging_file, _, uv = stage._read_stage_paths(_context(values))
+    assert (controls is not None) == controls_given
+    for path in (controls, settings, logging_file, uv):
+        assert path is None or (Path(path).is_absolute() and Path(path).is_file())
+
+
 def test_popsimprep_dir_that_is_no_directory_names_the_key(tmp_path):
-    values = {key: key for key in (
-        stage.KEY_CELLS, stage.KEY_MID, stage.KEY_CONTROLS, stage.KEY_SETTINGS,
-        stage.KEY_LOGGING, stage.KEY_UV)}
+    values = _path_values()
     values[stage.KEY_POPSIMPREP] = str(tmp_path / "missing")
     with pytest.raises(RuntimeError, match="popsimprep_dir") as excinfo:
         stage._read_stage_paths(_context(values))
