@@ -2,7 +2,8 @@
 
 ``load_site`` reads the repository once. Everything that costs a git call or a parse is read when a page first needs it,
 so that a test run without history can still build the pages that do not use it. ``issues`` and ``java`` are ``None``
-where this build has no access to them (no network, no clone of the Java repository); a page then says so.
+where this build has no access to them (no network, no clone of the Java repository), and without ``network`` the commit
+messages of squash merges are not read; a page then says so.
 Standard library and PyYAML only.
 """
 from __future__ import annotations
@@ -21,7 +22,7 @@ from braunschweig.documentation.checks import BASE_CONFIG, PRODUCTION_OVERLAY, C
 from braunschweig.documentation.handbook.assignment import Assignment
 from braunschweig.documentation.handbook.chapters import CHAPTERS, PAGES, Chapter, Handbook, Page, Problem, load_handbook
 from braunschweig.documentation.handbook.checks import gap_problems
-from braunschweig.documentation.handbook.history import Merge, git, merges_since_written, read_merges
+from braunschweig.documentation.handbook.history import Merge, git, merges_since_written, read_merges, with_needed_messages
 from braunschweig.documentation.handbook.issues import Issue, areas_of
 from braunschweig.documentation.handbook.numbers import Numbers, Sources, functions_of, numbers_of
 from braunschweig.documentation.handbook.text import Linker
@@ -96,13 +97,14 @@ class Site:
     """The repository as the pages see it. ``merges`` is read at the first use; a ``HistoryError`` passes to the caller."""
 
     def __init__(self, context: CheckContext, handbook: Handbook, commit: str, built: str,
-                 issues: Sequence[Issue] | None, java: Sequence[Merge] | None) -> None:
+                 issues: Sequence[Issue] | None, java: Sequence[Merge] | None, network: bool = False) -> None:
         self.context = context
         self.handbook = handbook
         self.commit = commit
         self.built = built
         self.issues = None if issues is None else list(issues)
         self.java = None if java is None else list(java)
+        self.network = network
         self.root = Path(context.repo_root)
         self.assignment = Assignment(context, handbook)
         self.sources = Sources(self.root)
@@ -116,7 +118,11 @@ class Site:
         """The merges of main: all that a chapter with a text has not seen yet, and at least ``MERGES_SHOWN``."""
         written = [chapter for chapter in self.handbook.chapters.values() if chapter.written]
         merges = merges_since_written(self.root, written) if written else []
-        return merges if len(merges) >= MERGES_SHOWN else read_merges(self.root, limit=MERGES_SHOWN)
+        if len(merges) < MERGES_SHOWN:
+            merges = read_merges(self.root, limit=MERGES_SHOWN)
+        if self.network and written:
+            merges = with_needed_messages(written, [*merges, *(self.java or ())], self.assignment)[:len(merges)]
+        return merges
 
     def commit_date(self, commit: str) -> str:
         """The date of a commit, as in 2026-12-24."""
@@ -245,8 +251,8 @@ class Site:
 
 
 def load_site(repo_root: str | Path, issues: Sequence[Issue] | None, java: Sequence[Merge] | None,
-              with_gaps: bool = False) -> Site:
-    """Read the repository at ``repo_root``.
+              with_gaps: bool = False, network: bool = False) -> Site:
+    """Read the repository at ``repo_root``; with ``network`` the commit messages of squash merges come from origin.
 
     A chapter file with an error stops here, because its part of the site would be missing. With ``with_gaps`` it does
     not: the caller shows ``Site.problems`` in its place and reports it.
@@ -259,4 +265,4 @@ def load_site(repo_root: str | Path, issues: Sequence[Issue] | None, java: Seque
     context = CheckContext(root, use_dag_extraction=False)
     commit = git(root, "rev-parse", "HEAD")
     built = git(root, "log", "-1", "--format=%cs", "HEAD")
-    return Site(context, handbook, commit, built, issues, java)
+    return Site(context, handbook, commit, built, issues, java, network)

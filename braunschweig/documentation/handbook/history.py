@@ -6,12 +6,19 @@ A line in a commit message records that somebody compared a chapter with a chang
 - ``Handbook-checked: fleet #870 4c7fb1fb6`` closes the named earlier merges, by number or by commit; a merge of the
   Java repository is named ``eqasim-java-bs#70``.
 
-The own commits of a merge M are ``M^1..M``. Commits that the branch took over from ``main`` are reachable from M^1 and
-therefore not among them, so a line of somebody else never closes M. A squash merge holds its commits in its message.
+The own commits of a merge commit M are ``M^1..M``. Commits that the branch took over from ``main`` are reachable from
+M^1 and therefore not among them, so a line of somebody else never closes M.
+
+A squash merge drops the commits of its branch, and on GitHub its message need not hold theirs. They are read from
+``refs/pull/<number>/head`` of origin instead (``with_commit_messages``), which needs the network. ``read_merges`` does
+not read them and marks the merge as ``unread``: it then counts as open unless its own message says otherwise, and
+whoever shows the answer says how many messages are missing (``unread_messages``). The missing lines could only close
+merges, so an answer without them never lists too few.
 
 A merge that is open but not listed would let a page claim that a text is up to date. Whatever makes the answer
 unsure therefore raises ``HistoryError``: a shallow clone, a folder without its own git repository, no
-``origin/main``, a commit that does not exist, a list of merges that ends too early.
+``origin/main``, a commit that does not exist or does not lie on main, a list of merges that ends too early, an origin
+that does not give the commits of a squash merge.
 """
 from __future__ import annotations
 
@@ -20,7 +27,7 @@ import os
 import re
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -70,6 +77,7 @@ class Merge:
     """One step of ``main``: a merge commit, a squash merge or a direct commit (``number`` is None).
 
     ``commit`` and ``date`` (UTC) are empty for the branch that ``branch_change`` describes: it is no merge yet.
+    ``unread`` is a squash merge the commits of whose branch were not read, so ``checked`` may lack lines.
     """
 
     commit: str
@@ -80,6 +88,7 @@ class Merge:
     settings: tuple[str, ...]
     checked: tuple[Checked, ...]
     repository: str = REPOSITORY
+    unread: bool = False
 
     @property
     def label(self) -> str:
@@ -311,8 +320,22 @@ def _own_messages(root: str | Path, line: Sequence[_Commit]) -> dict[str, list[s
     return messages
 
 
+def _lines_of(messages: Iterable[str], commit: str) -> list[Checked]:
+    """The lines of the messages that belong to the merge ``commit``; one that is not understood is logged."""
+    checked: list[Checked] = []
+    for text in messages:
+        understood, misread = parse_checked(text)
+        checked += understood
+        for wrong in misread:
+            logger.info("[handbook] %s holds a line that is not understood and closes nothing: %s", commit[:9], wrong)
+    return checked
+
+
 def read_merges(repo_root: str | Path, since: str | None = None, limit: int | None = None) -> list[Merge]:
-    """The merges of ``origin/main``, newest first; with ``since`` only those that this commit does not contain."""
+    """The merges of ``origin/main``, newest first; with ``since`` only those that this commit does not contain.
+
+    Needs no network. The commits of a squash merge are not read, see ``with_commit_messages``.
+    """
     main = _main(repo_root)
     try:
         line = _line(repo_root, main, since, limit)
@@ -329,14 +352,162 @@ def read_merges(repo_root: str | Path, since: str | None = None, limit: int | No
     merges = []
     for commit in line:
         number, title, message = _describe(commit.message)
-        checked: list[Checked] = []
-        for text in (message, *own_messages.get(commit.id, ())):
-            understood, misread = parse_checked(text)
-            checked += understood
-            for wrong in misread:
-                logger.info("[handbook] %s holds a line that is not understood and closes nothing: %s", commit.id[:9], wrong)
-        merges.append(Merge(commit.id, commit.date, number, title, commit.files, settings.get(commit.id, ()), tuple(checked)))
+        checked = _lines_of((message, *own_messages.get(commit.id, ())), commit.id)
+        merges.append(Merge(commit.id, commit.date, number, title, commit.files, settings.get(commit.id, ()), tuple(checked),
+                            unread=number is not None and len(commit.parents) == 1))
     return merges
+
+
+# -- the commits of squash merges -------------------------------------------------------------------------------------
+
+_PULL_HEAD = re.compile(r"([0-9a-f]{40,64})\trefs/pull/([1-9]\d*)/head")
+
+
+def _pull_heads(root: str | Path) -> dict[int, str]:
+    """The last commit of every pull request that origin knows, by its number."""
+    listed = git(root, "ls-remote", "origin", "refs/pull/*/head").splitlines()
+    heads = {int(hit[2]): hit[1] for hit in map(_PULL_HEAD.fullmatch, listed) if hit}
+    if not heads:
+        raise HistoryError("origin lists no pull requests (refs/pull/<number>/head), as a repository on GitHub does")
+    return heads
+
+
+def _missing(root: str | Path, commits: Iterable[str]) -> set[str]:
+    """Those of the commits that this repository does not hold."""
+    output = _run(root, "cat-file", "--batch-check", stdin="".join(f"{commit}\n" for commit in commits).encode()).decode()
+    return {line.split()[0] for line in output.splitlines() if line.endswith(" missing")}
+
+
+def _fetch_pulls(root: str | Path, heads: Mapping[int, str]) -> None:
+    """Get the commits of these pull requests, those that are missing here with one fetch; no ref and no file changes."""
+    missing = _missing(root, dict.fromkeys(heads.values()))
+    if not missing:
+        return
+    numbers = [number for number, head in heads.items() if head in missing]
+    # An empty --refmap keeps a refspec of the user's own configuration from updating refs along the way.
+    _run(root, "fetch", "--quiet", "--no-write-fetch-head", "--refmap=", "--no-tags", "--no-prune", "--no-auto-maintenance",
+         "--no-recurse-submodules", "--stdin", "origin", stdin="".join(f"refs/pull/{number}/head\n" for number in numbers).encode())
+    if _missing(root, missing):
+        raise HistoryError("origin did not give the commits of all pull requests it lists: run the command again")
+    logger.info("[handbook] the commits of %d pull requests were fetched, those of %d were here", len(numbers), len(heads) - len(numbers))
+
+
+class _Graph:
+    """Commits by their id, with what each of them contains; what is not in it lies before all of them."""
+
+    def __init__(self, commits: Iterable[_Commit]) -> None:
+        self.commits = {commit.id: commit for commit in commits}
+        self._contained: dict[str, frozenset[str]] = {}
+
+    def contained(self, tip: str) -> frozenset[str]:
+        """``tip`` and its ancestors."""
+        if tip not in self._contained:
+            found, waiting = set(), [tip]
+            while waiting:
+                commit = waiting.pop()
+                if commit in self.commits and commit not in found:
+                    found.add(commit)
+                    waiting += self.commits[commit].parents
+            self._contained[tip] = frozenset(found)
+        return self._contained[tip]
+
+    def branch(self, tip: str, among: frozenset[str] | None = None) -> tuple[list[str], str]:
+        """The commits made on the branch of ``tip``, that is its first-parent line, and the commit it started from.
+
+        The line ends where it leaves the graph, or ``among`` if that is given.
+        """
+        line = []
+        while tip in (self.commits if among is None else among):
+            line.append(tip)
+            tip = next(iter(self.commits[tip].parents), "")
+        return line, tip
+
+
+def _older_branches(root: str | Path, start: str, end: str, pulls: Mapping[int, str]) -> set[str]:
+    """The commits made on the branches that were merged as a squash after ``start`` and up to ``end`` on main."""
+    line = _log(root, "--no-patch", "--first-parent", end, *([f"^{start}"] if start else []))
+    numbers = {_describe(commit.message)[0] for commit in line if len(commit.parents) == 1}
+    heads = {number: pulls[number] for number in numbers if number in pulls}
+    if not heads:
+        return set()
+    _fetch_pulls(root, heads)
+    return set(git(root, "rev-list", "--first-parent", *dict.fromkeys(heads.values()), *([f"^{start}"] if start else [])).split())
+
+
+def with_commit_messages(repo_root: str | Path, merges: Sequence[Merge]) -> list[Merge]:
+    """The merges with the lines that the commits of the squash merges among them hold; needs the network.
+
+    ``merges`` is a piece of the main line without gaps, newest first. The own commits of a squash merge M are those that
+    the last commit of its pull request contains and M^1 does not. Which of their lines count:
+
+    - a line that names merges: always, because it says itself what it closes;
+    - a line without a number, which closes M: only from a commit that was made on the branch of M, that is a commit of
+      its first-parent line. A branch that began on the branch of another pull request shares the first commits with it.
+      They belong to the other one if M contains all of it, or if it was merged before M or has a lower number.
+
+    The rule can leave a merge open that somebody has read, which the page shows; it never closes one by a line about
+    another change. A number that is no pull request belongs to a direct commit that names an issue: it has no commits.
+    """
+    unread = [merge for merge in merges if merge.unread]
+    if not unread:
+        return list(merges)
+    try:
+        pulls = _pull_heads(repo_root)
+        heads = {merge.commit: pulls[merge.number] for merge in unread if merge.number in pulls}
+        _fetch_pulls(repo_root, {merge.number: heads[merge.commit] for merge in unread if merge.commit in heads})
+        lines = _lines_of_pulls(repo_root, merges, heads, pulls)
+    except HistoryError as error:
+        raise HistoryError(f"the commit messages of {len(unread)} squash merge(s) cannot be read from origin, so it is unknown "
+                           f"which merges the texts reflect: {error}") from error
+    without = [merge.label for merge in unread if merge.commit not in heads]
+    logger.info("[handbook] the commit messages of %d squash merges were read, %d of them hold lines; %d commits name a number that is "
+                "no pull request%s", len(heads), sum(map(bool, lines.values())), len(without), f": {', '.join(without[:5])}" if without else "")
+    return [replace(merge, checked=tuple(dict.fromkeys((*merge.checked, *lines.get(merge.commit, ())))), unread=False)
+            if merge.unread else merge for merge in merges]
+
+
+def _lines_of_pulls(root: str | Path, merges: Sequence[Merge], heads: Mapping[str, str],
+                    pulls: Mapping[int, str]) -> dict[str, list[Checked]]:
+    """The lines that count for each squash merge of ``heads`` (merge -> last commit of its pull request)."""
+    oldest = merges[-1].commit
+    graph = _Graph(_log(root, "--no-patch", merges[0].commit, *dict.fromkeys(heads.values()), f"^{oldest}^@"))
+    main_line = {merge.commit for merge in merges}
+    # What each merge of the list brought to main, also a merge commit: (number, last commit), the oldest first.
+    brought: list[tuple[str, int | None, str]] = []
+    for merge in reversed(merges):
+        head = heads.get(merge.commit) or next(iter(graph.commits[merge.commit].parents[1:]), "")
+        if head:
+            brought.append((merge.commit, merge.number, head))
+    found = {}
+    for place, (commit, number, head) in enumerate(brought):
+        if commit not in heads:
+            continue
+        contained = graph.contained(head)
+        from_main = set().union(*(graph.contained(parent) for parent in graph.commits[commit].parents),
+                                *(graph.contained(other) for other in contained & main_line))
+        own = contained - from_main
+        lines = _lines_of((graph.commits[name].message for name in own), commit)
+        counted = [line for line in lines if line.items]
+        branch, start = graph.branch(head, own)
+        others = {other for other in pulls.values() if other in own and other != head}
+        others |= {other for position, (_, other_number, other) in enumerate(brought)
+                   if position < place or (other_number is not None and number is not None and other_number < number)}
+        foreign = {name for other in others for name in graph.branch(other)[0]}
+        bare = [name for name in branch if name not in foreign and any(not line.items for line in _bare(graph, name))]
+        if bare:  # rare, so only now the pull requests are looked at that were merged before the oldest merge of the list
+            parent = next(iter(graph.commits[oldest].parents), "")
+            older = _older_branches(root, start, parent, pulls) if parent else set()
+            counted += [line for name in bare if name not in older for line in _bare(graph, name)]
+        found[commit] = list(dict.fromkeys(counted))
+        left_out = {line for line in lines if not line.items} - set(counted)
+        if left_out:
+            logger.info("[handbook] %s: a line without a number (%s) comes from the branch of another change and does not close it",
+                        commit[:9], ", ".join(sorted(line.area for line in left_out)))
+    return found
+
+
+def _bare(graph: _Graph, commit: str) -> list[Checked]:
+    return [line for line in parse_checked(graph.commits[commit].message)[0] if not line.items]
 
 
 @lru_cache(maxsize=256)  # two commit ids have one answer, and most chapters share a few starts
@@ -346,13 +517,15 @@ def _came_after(root: str | Path, tip: str, start: str) -> tuple[str, ...]:
     A merge came after ``start`` if ``start`` does not contain it: whoever wrote the text at ``start`` had not seen it.
     On the main line these are all later merges. A commit of a branch contains what main had when the branch began or
     last took over main; what main got after that came after it. The one exception is the merge that brought ``start``
-    itself to main: its change was in front of the writer.
+    itself to main: its change was in front of the writer. A ``start`` that main does not contain is a ``HistoryError``.
     """
     line = [entry.split() for entry in git(root, "rev-list", "--first-parent", "--parents", tip, f"^{start}").splitlines()]
     after = [entry[0] for entry in line]
-    if line and line[-1][1:2] != [start]:  # ``start`` is no commit of the main line itself
+    if start != tip and (not line or line[-1][1:2] != [start]):  # ``start`` is no commit of the main line itself
         descendants = set(git(root, "rev-list", "--ancestry-path", tip, f"^{start}").splitlines())
         brought = [commit for commit in after if commit in descendants][-1:]
+        if not brought:
+            raise HistoryError(f"the commit {start} does not lie on main")
         after = [commit for commit in after if commit not in brought]
     return tuple(after)
 
@@ -374,7 +547,11 @@ def read_java_merges(since: str, clone: Path) -> list[Merge]:
     if not _exists(clone, since):
         raise HistoryError(f"written_against_java names the commit {since}, which does not exist in {JAVA_REPOSITORY}: "
                            "name a commit of its main")
-    after = set(_came_after(clone, main, since))
+    try:
+        after = set(_came_after(clone, main, since))
+    except HistoryError as error:
+        raise HistoryError(f"written_against_java: {error} of {JAVA_REPOSITORY}. A commit of a branch disappears with a squash "
+                           "merge: name a commit of its main") from error
     merges = []
     for commit in _line(clone, main, since):
         files = tuple(path for path in commit.files if path.startswith(JAVA_CODE))
@@ -429,10 +606,14 @@ def misread_lines(repo_root: str | Path) -> list[str]:
 # -- open merges ------------------------------------------------------------------------------------------------------
 
 def _require_start(root: str | Path, chapter: Chapter) -> None:
-    if not _exists(root, str(chapter.written_against)):
-        raise HistoryError(f"{chapter.file}: written_against names the commit {chapter.written_against}, which does not "
-                           "exist here. A commit of a branch disappears with a squash merge: name a commit of main "
-                           "(git merge-base HEAD origin/main)")
+    start = str(chapter.written_against)
+    wrong = "does not exist here"
+    if _exists(root, start):
+        if git(root, "rev-list", "--max-count=1", start, f"^{MAIN}") == "":
+            return
+        wrong = "does not lie on origin/main"
+    raise HistoryError(f"{chapter.file}: written_against names the commit {start}, which {wrong}. A commit of a branch "
+                       "disappears with a squash merge: name a commit of main (git merge-base HEAD origin/main)")
 
 
 def merges_since_written(repo_root: str | Path, chapters: Sequence[Chapter]) -> list[Merge]:
@@ -447,6 +628,36 @@ def merges_since_written(repo_root: str | Path, chapters: Sequence[Chapter]) -> 
             _require_start(repo_root, chapter)
         raise
     return read_merges(repo_root, since=since)
+
+
+def with_needed_messages(chapters: Sequence[Chapter], merges: Sequence[Merge], assignment: Assignment) -> list[Merge]:
+    """``merges`` (as ``open_merges`` takes them), with the commit messages that decide what is open for these chapters.
+
+    A line can only close merges. So nothing is fetched while nothing is open without it, and otherwise only for the
+    squash merges that could close one of the open ones. Raises ``HistoryError`` if origin does not answer.
+    """
+    opened = [merge for chapter in chapters for merge in open_merges(chapter, merges, assignment)]
+    needed = _able_to_close(opened, merges)
+    if not any(merge.unread for merge in needed):
+        return list(merges)
+    first, last = (merges.index(merge) for merge in (needed[0], needed[-1]))
+    line = [merge for merge in merges[first:last + 1] if merge.repository == REPOSITORY]
+    read = {merge.commit: merge for merge in with_commit_messages(assignment.context.repo_root, line)}
+    return [read.get(merge.commit, merge) for merge in merges]
+
+
+def _able_to_close(opened: Sequence[Merge], merges: Sequence[Merge]) -> list[Merge]:
+    """The merges of this repository whose lines can close one of the open merges, in their order."""
+    places = {merge.commit: place for place, merge in enumerate(merges)}
+    last = max((places[merge.commit] for merge in opened if merge.repository == REPOSITORY), default=-1)
+    java = min((merge.date for merge in opened if merge.repository != REPOSITORY), default=None)
+    return [merge for place, merge in enumerate(merges) if merge.repository == REPOSITORY and merge.commit
+            and (place <= last or (java is not None and merge.date >= java))]
+
+
+def unread_messages(opened: Sequence[Merge], merges: Sequence[Merge]) -> int:
+    """How many squash merges could close one of the open merges by a line in a commit message that was not read."""
+    return sum(merge.unread for merge in _able_to_close(opened, merges))
 
 
 def open_merges(chapter: Chapter, merges: Sequence[Merge], assignment: Assignment) -> list[Merge]:

@@ -4,7 +4,8 @@ It holds what the handbook checks read, in the smallest valid form: 15 chapter h
 ``fleet`` with a text and the parts ``owner`` and ``drive``), two features, two steps and two data
 sets of the area ``fleet``, one run manifest, one table with its record and a base configuration
 with an overlay. Everything is committed; ``refs/remotes/origin/main`` is the main line and follows
-``merge()``. The history is two commits: ``start`` holds the model files and all heads, and the
+``merge()``. Its ``origin`` is the repository itself, with the last commit of each pull request under
+``refs/pull/<number>/head`` as on GitHub; ``origin_elsewhere()`` moves it out. The history is two commits: ``start`` holds the model files and all heads, and the
 next commit adds the text of ``fleet``, which names ``start`` in ``written_against`` (a commit
 cannot name itself). The fixture needs only PyYAML, pytest and git, and no other file of the repository.
 
@@ -299,11 +300,43 @@ class SmallRepository:
         """A folder beside the repository for one build of the handbook; it does not exist yet."""
         return self.root.parent / f"out-{number}"
 
+    def branch(self, name: str, files: dict[str, str], message: str = "", *, start: str = "main") -> str:
+        """One commit on the branch ``name``, which begins at ``start`` if it does not exist yet; main stays checked out."""
+        exists = self.git("branch", "--list", name) != ""
+        self.git("checkout", "-q", *([name] if exists else ["-b", name, start]))
+        for path, text in files.items():
+            self.write(path, text)
+        self.git("add", "--", *files)
+        self.git("commit", "-q", "--allow-empty", "-m", message or f"Commit on {name}")
+        commit = self.head()
+        self.git("checkout", "-q", "main")
+        return commit
+
+    def squash(self, number: int, name: str) -> str:
+        """Merge the branch ``name`` as the pull request ``number`` into main, as a squash whose message is its title only."""
+        self.git("update-ref", f"refs/pull/{number}/head", name)
+        self.git("merge", "-q", "--squash", name)
+        self.git("commit", "-q", "--allow-empty", "-m", f"Change {number} (#{number})")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        return self.head()
+
+    def origin_elsewhere(self) -> None:
+        """Move origin to a repository of its own; the commits of squashed branches are then not here any more."""
+        folder = self.root.parent / "origin.git"
+        self.git("clone", "-q", "--mirror", self.root.as_uri(), str(folder))
+        self.git("config", "remote.origin.url", folder.as_uri())
+        for ref in self.git("for-each-ref", "--format=%(refname)", "refs/pull", "refs/heads").splitlines():
+            if ref != "refs/heads/main":
+                self.git("update-ref", "-d", ref)
+        self.git("reflog", "expire", "--expire=now", "--all")
+        self.git("gc", "-q", "--prune=now")
+
     def merge(self, number: int, files: dict[str, str], message: str = "", *, squash: bool = False) -> str:
         """Merge a branch that changes ``files`` into main, as GitHub does, and move ``origin/main`` along.
 
         A merge commit has the subject ``Merge pull request #<number> from ...`` and the branch's own commit
-        holds the message as its body. A squash gives one commit ``Change <number> (#<number>)`` with the message.
+        holds the message as its body. A squash gives one commit ``Change <number> (#<number>)`` with the message;
+        ``squash()`` gives one without.
         """
         branch = f"change-{number}"
         title = f"Change {number}"
@@ -313,6 +346,7 @@ class SmallRepository:
         self.git("add", "--", *files)
         if squash:
             self.git("commit", "-q", "--allow-empty", "-m", f"{title} (branch)")
+            self.git("update-ref", f"refs/pull/{number}/head", "HEAD")
             self.git("checkout", "-q", "main")
             self.git("merge", "-q", "--squash", branch)
             self.git("commit", "-q", "--allow-empty", "-m", f"{title} (#{number})" + (f"\n\n{message}" if message else ""))
@@ -332,7 +366,7 @@ def _build(root: Path) -> str:
     (root.parent / "no-hooks").mkdir()  # an empty template: no sample hooks to copy for each test
     repository.git("init", "-q", "-b", "main", f"--template={root.parent / 'no-hooks'}")
     for key, value in (("user.name", "Handbook test"), ("user.email", "test@example.org"),
-                       ("core.autocrlf", "false"), ("commit.gpgsign", "false")):
+                       ("core.autocrlf", "false"), ("commit.gpgsign", "false"), ("remote.origin.url", ".")):
         repository.git("config", key, value)
     for path, text in _files(_UNSET).items():
         repository.write(path, text)
@@ -343,6 +377,7 @@ def _build(root: Path) -> str:
     repository.git("add", "--", FLEET_CHAPTER)
     repository.git("commit", "-q", "-m", "Text of the chapter fleet")
     repository.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repository.git("update-ref", "refs/pull/999999/head", start)  # a pull request without own commits: origin lists some
     repository.git("gc", "-q", "--prune=now")  # one pack instead of a file per object: copying a file is slow on Windows
     return start
 

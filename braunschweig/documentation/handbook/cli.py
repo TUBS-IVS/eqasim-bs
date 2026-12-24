@@ -31,7 +31,7 @@ from braunschweig.documentation.handbook.assignment import JAVA_AREA, Assignment
 from braunschweig.documentation.handbook.chapters import Chapter, Handbook, load_handbook
 from braunschweig.documentation.handbook.checks import check_handbook
 from braunschweig.documentation.handbook.history import (HistoryError, Merge, branch_change, git, git_paths, is_item,
-                                                         java_merges_of, merges_since_written, open_merges)
+                                                         java_merges_of, merges_since_written, open_merges, with_needed_messages)
 from braunschweig.documentation.handbook.issues import IssuesUnavailable
 from braunschweig.documentation.handbook.site import SiteError
 
@@ -61,7 +61,7 @@ def _chapter(handbook: Handbook, area: str) -> Chapter:
 
 
 def _open(root: Path, chapters: Sequence[Chapter], assignment: Assignment) -> dict[str, list[Merge]]:
-    """The open merges of each written chapter, with what the commits of this branch settle taken out."""
+    """The open merges of each written chapter, with what the commits of this branch settle taken out; needs the network."""
     if not chapters:
         return {}
     branch = branch_change(root)
@@ -69,6 +69,7 @@ def _open(root: Path, chapters: Sequence[Chapter], assignment: Assignment) -> di
     for chapter in chapters:
         if chapter.area == JAVA_AREA:
             merges += java_merges_of(chapter)
+    merges = with_needed_messages(chapters, merges, assignment)
     return {chapter.area: [merge for merge in open_merges(chapter, merges, assignment) if merge.commit]
             for chapter in chapters}
 
@@ -221,7 +222,12 @@ def main(argv: Sequence[str], repo_root: str | Path | None = None) -> int:
         print(f"handbook {arguments.command}: {error}. To build without the known problems and the Java merges, add --offline",
               file=sys.stderr)
         return 1
-    except (CommandError, HistoryError, SiteError, build.BuildError, browser_check.BrowserCheckError) as error:
+    except HistoryError as error:
+        print(f"handbook {arguments.command}: {error}", file=sys.stderr)
+        if arguments.command == "build" and not arguments.offline:
+            print("Without a connection to origin, --offline builds the site; its pages then say what was not read.", file=sys.stderr)
+        return 1
+    except (CommandError, SiteError, build.BuildError, browser_check.BrowserCheckError) as error:
         print(f"handbook {arguments.command}: {error}", file=sys.stderr)
         return 1
     return 0

@@ -24,7 +24,8 @@ repository.
 H3 and H4 examine only chapters that have a text, H5 every table. H6 names the chapters whose text may be behind: those whose code, settings or tables this branch changes, and those
 with open merges. It warns as well for a result table whose run is older than the reference run of the README. It always warns, because a
 text that is behind never stops a pull request. It covers this repository
-only: the merges of eqasim-java-bs need the network and are listed by ``handbook open matsim``.
+only and needs no network: the merges of eqasim-java-bs are listed by ``handbook open matsim``, and the commit messages of
+squash merges are not read, which the warning says.
 """
 from __future__ import annotations
 
@@ -43,7 +44,8 @@ from braunschweig.documentation.handbook.assignment import Assignment
 from braunschweig.documentation.handbook.chapters import (CHAPTER_FILE, CHAPTERS, Chapter, Handbook, Part, Problem,
                                                           load_handbook, split_sections)
 from braunschweig.documentation.handbook.history import (HistoryError, Merge, NoMainError, branch_change,
-                                                         merges_since_written, misread_lines, open_merges)
+                                                         merges_since_written, misread_lines, open_merges,
+                                                         unread_messages)
 from braunschweig.documentation.handbook.numbers import Sources, functions_of, numbers_of, text_problems
 from braunschweig.documentation.handbook.tables import RECORD_SUFFIX, TABLE_SUFFIX, TABLES, TableRecord, load_table_records
 from braunschweig.documentation.schema import MODEL_AREAS
@@ -139,9 +141,11 @@ def check_open_merges(handbook: Handbook, context: CheckContext, assignment: Ass
                     f"checked {chapter.area}")))
             merged = [merge.label for merge in opened if merge.commit]
             if merged:
+                unread = unread_messages(opened, merges)
+                fewer = f" and reads the commit messages of {unread} squash merge(s), which may settle some of them" if unread else ""
                 findings.append(Finding(chapter.file, H6, WARN, (
                     f"{len(merged)} merge(s) are not reflected in the text yet: {_some(merged)}. {command} open "
-                    f"{chapter.area} lists them")))
+                    f"{chapter.area} lists them{fewer}")))
         findings += [Finding(HANDBOOK, H6, WARN, (
             f"a commit of this branch holds a line that is not understood and closes nothing: '{line}'. Write "
             "'Handbook-checked: <chapter>' or 'Handbook-checked: <chapter> #870 #873'"))

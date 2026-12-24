@@ -24,8 +24,8 @@ modules of `tables/` that make tables.
 - `braunschweig/documentation/handbook/assignment.py`: which chapter and which part a file, a setting or a data set
   belongs to, from the records and the heads of the chapters. The rules are in its docstring.
 - `braunschweig/documentation/handbook/history.py`: reads the merges of `origin/main` and the lines
-  `Handbook-checked: <chapter>` in them, and says which merges a chapter does not reflect yet. An incomplete history
-  is an error (`HistoryError`), never an empty list.
+  `Handbook-checked: <chapter>` in them and in the commits of squash merges, and says which merges a chapter does not
+  reflect yet. An incomplete history is an error (`HistoryError`), never an empty list.
 - `braunschweig/documentation/handbook/cli.py`: the commands `python -m braunschweig.documentation handbook ...`.
 - `braunschweig/documentation/handbook/issues.py`: reads the open GitHub issues with an `area:*` label for the known
   problems and assigns them to chapters. An incomplete or empty answer is an error (`IssuesUnavailable`), never an empty list.
@@ -159,8 +159,17 @@ it in the same branch. If nothing has to change, record that with an empty commi
 `handbook open fleet` lists the merges of main that the text does not reflect yet, and `handbook checked fleet 870 873`
 closes them after reading. Most shells take an unquoted `#870` for a comment, so write the bare number or quote it.
 
+A line also counts when the pull request is merged as a squash, although the commits of the branch are then not on
+`main`: `handbook build` and `handbook open` read them from the pull request on GitHub (`refs/pull/<number>/head`), which
+needs the network. A line that names merges always counts. A line without a number closes the merge only if its commit was
+made on the branch of this pull request and not taken over from another one; the rule is in `with_commit_messages` of
+`history.py`. If the commits cannot be read, the command stops. With `handbook build --offline` the merges stay open and
+the page says how many commit messages were not read, and check H6, which needs no network, says so as well.
+
 `written_against` in the head of a chapter names a commit of `main` (`git merge-base HEAD origin/main`). A commit of the
-branch itself disappears when the pull request is merged as a squash, and the open merges are then unknown.
+branch itself disappears when the pull request is merged as a squash, and the open merges are then unknown. The build
+therefore refuses it, and H6 warns on the branch. The chapter `matsim` also needs `written_against_java`, a commit of the
+main of eqasim-java-bs.
 
 ## A number
 

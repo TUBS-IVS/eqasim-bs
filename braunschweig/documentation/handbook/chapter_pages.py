@@ -24,7 +24,7 @@ from typing import Iterable, Mapping, Sequence
 from braunschweig.documentation.handbook import JAVA_URL, README_PICTURES, REPO_URL
 from braunschweig.documentation.handbook.assignment import JAVA_AREA
 from braunschweig.documentation.handbook.chapters import Chapter, Page, Part, Problem, split_sections
-from braunschweig.documentation.handbook.history import JAVA_REPOSITORY, REPOSITORY, Merge, open_merges
+from braunschweig.documentation.handbook.history import JAVA_REPOSITORY, REPOSITORY, Merge, open_merges, unread_messages
 from braunschweig.documentation.handbook.numbers import fill_formula, replace_marks, show
 from braunschweig.documentation.handbook.record_pages import (NO_EXPLANATION, code, container, feature_status, issue_item,
                                                               list_cell, setting_anchor, setting_explanation, setting_value,
@@ -350,7 +350,9 @@ def history_section(site: Site, area: str) -> str:
 def state_of_text(site: Site, chapter: Chapter) -> str:
     """The date the text was written against, and the merges it does not reflect yet, by number and with links."""
     start = str(chapter.written_against)
-    merges = open_merges(chapter, [*site.merges, *(site.java or ())], site.assignment)
+    known = [*site.merges, *(site.java or ())]
+    merges = open_merges(chapter, known, site.assignment)
+    unread = unread_messages(merges, known)
     # ``open_merges`` cannot notice that the Java merges are missing, so the page says it.
     left_out = chapter.area == JAVA_AREA and site.java is None
     where = " of this repository" if left_out else ""
@@ -368,6 +370,11 @@ def state_of_text(site: Site, chapter: Chapter) -> str:
         else:
             words.append(f"Since then, {count} {verb} not reflected in the text yet.")
             block = f'\n\n<details class="hb-data"><summary>Merges that are not reflected yet</summary>\n\n{links}\n\n</details>'
+    if unread:
+        logger.info("[handbook] chapter %s: the commit messages of %d squash merges were not read, so some of its %d open merges may be "
+                    "settled", chapter.area, unread, len(merges))
+        words.append(f"The commit messages of {unread} squash merge{'s were' if unread > 1 else ' was'} not read in this build, so some of "
+                     "these merges may already be reflected.")
     if left_out:
         words.append(f"The merges of the Java code ({JAVA_REPOSITORY}) are not included in this build, so it is unknown "
                      "whether the text reflects them.")

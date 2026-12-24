@@ -155,6 +155,24 @@ def test_the_state_of_the_text_names_the_open_merges(repo):  # noqa: F811
         (number, f"https://github.com/TUBS-IVS/eqasim-bs/pull/{number}") for number in ("873", "870")]
 
 
+def test_squash_merges_are_read_with_network_and_counted_without(repo, monkeypatch, capsys):  # noqa: F811
+    for number, message in ((870, "Change"), (871, "Change\n\nHandbook-checked: fleet"), (872, "Read\n\nHandbook-checked: fleet #870")):
+        repo.branch(f"b{number}", {CODE: f"x = {number}\n"} if number != 872 else {"docs/other.md": "x"}, message)
+        repo.squash(number, f"b{number}")
+    prepare(repo.root, repo.out(1), offline=True)
+    lead = lead_of(page(repo, "model/fleet"))
+    assert "2 merges that concern this chapter are not reflected" in lead
+    assert "The commit messages of 3 squash merges were not read in this build" in lead
+    monkeypatch.setattr(build, "fetch_open_issues", lambda token: [Issue(1, "Other", None, (), ("area:home",))])
+    prepare(repo.root, repo.out(2))
+    lead = lead_of(page(repo, "model/fleet"))
+    assert "All later merges that concern this chapter are reflected in it." in lead and "were not read" not in lead
+    repo.git("config", "remote.origin.url", (repo.root / "gone").as_uri())
+    assert main(["build", "--pages-only"], repo.root) == 1 and not (repo.root / DEFAULT_TARGET).exists()
+    message = capsys.readouterr().err
+    assert "cannot be read from origin" in message and "--offline" in message
+
+
 def test_the_history_lists_the_last_ten_merges_of_the_chapter(repo):  # noqa: F811
     for number in range(901, 913):
         repo.merge(number, {CODE: f"x = {number}\n"})

@@ -304,7 +304,7 @@ def prepare(repo_root: str | Path, target: Path, *, area: str | None = None, off
         raise BuildError(f"there is no chapter '{area}': the chapters are {', '.join(MODEL_AREAS)}")
     _require_own_folder(target)
     issues = None if offline else fetch_open_issues(os.environ.get("GITHUB_TOKEN"))
-    site = load_site(repo_root, issues, None, with_gaps=True)
+    site = load_site(repo_root, issues, None, with_gaps=True, network=not offline)
     matsim = site.handbook.chapters.get(JAVA_AREA)
     if not offline and area in (None, JAVA_AREA) and matsim and matsim.written and matsim.written_against_java:
         site.java = java_merges_of(matsim)

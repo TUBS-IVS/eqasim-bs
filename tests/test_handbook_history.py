@@ -16,8 +16,8 @@ from braunschweig.documentation.handbook.assignment import Assignment
 from braunschweig.documentation.handbook.chapters import load_handbook
 from braunschweig.documentation.handbook.checks import check_handbook
 from braunschweig.documentation.handbook.cli import main
-from braunschweig.documentation.handbook.history import (Checked, HistoryError, branch_change, open_merges,
-                                                         parse_checked, read_java_merges, read_merges)
+from braunschweig.documentation.handbook.history import (Checked, HistoryError, branch_change, open_merges, parse_checked,
+                                                         read_java_merges, read_merges, with_needed_messages)
 from tests.handbook_repository import (BASE_CONFIG, CHAPTERS, DELETE, FLEET_BODY, FLEET_CHAPTER, OVERLAY, OWNER_BODY,  # noqa: F401
                                        OWNER_HEAD, OWNER_PART, TABLE, TABLE_CSV, SmallRepository, _build, repo)
 
@@ -37,7 +37,10 @@ def open_numbers(repo, area, merges=None):  # noqa: F811
 
 
 def land(repo, number, files, message=""):  # noqa: F811
-    """One commit on main as a squash merge leaves it: fewer git processes than ``repo.merge``, which are slow on Windows."""
+    """One commit on main as a squash merge leaves it: fewer git processes than ``repo.merge``, which are slow on Windows.
+
+    Origin knows no pull request with this number, so only the message of this commit counts.
+    """
     for path, text in files.items():
         repo.write(path, text)
     repo.git("add", "--", *files)
@@ -120,6 +123,158 @@ def test_a_text_written_on_a_branch_does_not_know_what_main_got_meanwhile(repo, 
     assert open_numbers(repo, "fleet") == expected
 
 
+# -- the commits of squash merges -----------------------------------------------------------------------------------------
+
+READ = "Handbook-checked: fleet"
+
+
+def open_with_messages(repo):  # noqa: F811
+    """What is open for the chapter fleet once the commits of the squash merges were read, as in a build with network."""
+    chapter = load_handbook(repo.root).chapters["fleet"]
+    assignment = assignment_of(repo)
+    merges = with_needed_messages([chapter], read_merges(repo.root, since=repo.start), assignment)
+    assert [merge.commit for merge in merges] == [merge.commit for merge in read_merges(repo.root, since=repo.start)]
+    return [merge.number for merge in open_merges(chapter, merges, assignment)]
+
+
+def test_the_commits_of_a_squash_merge_come_from_origin(repo):  # noqa: F811
+    """The message of a squash merge on GitHub is its title only, so a line in a commit of the branch is not on main."""
+    for number, message in ((1, "Change a"), (2, f"Change a again\n\n{READ}"), (3, "Change a once more"), (4, f"Read\n\n{READ} #1")):
+        repo.branch(f"b{number}", {HOUSEHOLD: f"a = {number}"} if number != 4 else {"docs/notes.md": "x"}, message)
+        repo.squash(number, f"b{number}")
+    repo.origin_elsewhere()
+    refs = repo.git("for-each-ref")
+    assert open_numbers(repo, "fleet") == [3, 2, 1], "without the network more is open, never less"
+    assert open_with_messages(repo) == [3]
+    assert repo.git("for-each-ref") == refs and not (repo.root / ".git/FETCH_HEAD").exists(), "the fetch leaves no trace"
+
+
+def test_the_commits_that_are_here_are_not_fetched(repo, monkeypatch):  # noqa: F811
+    repo.branch("b1", {HOUSEHOLD: "a = 1"}, f"Change a\n\n{READ}")
+    repo.squash(1, "b1")
+    asked = []
+    original = history._run
+    monkeypatch.setattr(history, "_run", lambda root, *arguments, **more: asked.append(arguments[0]) or original(root, *arguments, **more))
+    assert open_with_messages(repo) == [] and "ls-remote" in asked and "fetch" not in asked
+
+
+def test_a_line_counts_once(repo):  # noqa: F811
+    repo.branch("b1", {HOUSEHOLD: "a = 1"}, f"Change a\n\n{READ}\n{READ} #7")
+    repo.git("update-ref", "refs/pull/1/head", "b1")
+    repo.git("merge", "-q", "--squash", "b1")
+    repo.git("commit", "-q", "-m", f"Change a (#1)\n\n* Change a\n\n{READ}\n{READ} #7")
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    merge, = history.with_commit_messages(repo.root, read_merges(repo.root, limit=1))
+    assert merge.checked == (Checked("fleet", ()), Checked("fleet", ("#7",))) and not merge.unread
+
+
+def take_over_main(repo):  # noqa: F811
+    """The branch took over a later main with a merge commit, whose line closes that merge only."""
+    repo.branch("b2", {DRIVE: "b = 2"})
+    repo.merge(1, {HOUSEHOLD: "a = 1"}, READ)
+    repo.git("checkout", "-q", "b2")
+    repo.git("merge", "-q", "-m", "Merge main", "main")
+    repo.git("checkout", "-q", "main")
+    repo.squash(2, "b2")
+
+
+def take_over_a_squashed_sibling(repo):  # noqa: F811
+    """The branch merged a sibling that then came to main as a squash: its commits are not on main."""
+    repo.branch("b1", {HOUSEHOLD: "a = 1"}, f"Change a\n\n{READ}")
+    repo.branch("b2", {DRIVE: "b = 2"})
+    repo.git("checkout", "-q", "b2")
+    repo.git("merge", "-q", "-m", "Merge b1", "b1")
+    repo.git("checkout", "-q", "main")
+    repo.squash(1, "b1")
+    repo.squash(2, "b2")
+
+
+def take_over_an_open_sibling(repo):  # noqa: F811
+    """The branch merged a part of a sibling whose pull request is not merged at all."""
+    repo.branch("b1", {HOUSEHOLD: "a = 1"}, f"Change a\n\n{READ}")
+    repo.branch("b2", {DRIVE: "b = 2"})
+    repo.git("checkout", "-q", "b2")
+    repo.git("merge", "-q", "-m", "Merge b1", "b1")
+    repo.git("checkout", "-q", "main")
+    repo.git("update-ref", "refs/pull/1/head", repo.branch("b1", {HOUSEHOLD: "a = 3"}))
+    repo.squash(2, "b2")
+
+
+def begin_on_an_open_branch(repo):  # noqa: F811
+    """The branch began on the last commit of another pull request, which is still open."""
+    repo.git("update-ref", "refs/pull/1/head", repo.branch("b1", {HOUSEHOLD: "a = 1"}, f"Change a\n\n{READ}"))
+    repo.branch("b2", {DRIVE: "b = 2"}, start="b1")
+    repo.squash(2, "b2")
+
+
+def begin_on_a_branch_that_went_on(repo):  # noqa: F811
+    """The branch began on another one, which got a further commit and was merged first."""
+    repo.branch("b1", {HOUSEHOLD: "a = 1"}, f"Change a\n\n{READ}")
+    repo.branch("b2", {DRIVE: "b = 2"}, start="b1")
+    repo.branch("b1", {"docs/notes.md": "x"})
+    repo.squash(1, "b1")
+    repo.git("checkout", "-q", "b2")
+    repo.git("merge", "-q", "-m", "Merge main", "-X", "ours", "main")
+    repo.git("checkout", "-q", "main")
+    repo.squash(2, "b2")
+
+
+@pytest.mark.parametrize("history_of", [take_over_main, take_over_a_squashed_sibling, take_over_an_open_sibling,
+                                        begin_on_an_open_branch, begin_on_a_branch_that_went_on])
+def test_a_line_of_another_branch_does_not_close_a_squash_merge(repo, history_of):  # noqa: F811
+    history_of(repo)
+    assert open_with_messages(repo) == [2]
+
+
+def test_a_line_of_a_branch_that_was_merged_before_the_list_begins(repo):  # noqa: F811
+    """The text knows the first merge, so the list does not hold it; its line still does not close the second."""
+    begin_on_a_branch_that_went_on(repo)
+    repo.replace(FLEET_CHAPTER, repo.start, repo.git("rev-parse", "main^"))
+    assert open_with_messages(SmallRepository(repo.root, repo.git("rev-parse", "main^"))) == [2]
+
+
+def test_a_branch_keeps_its_line_when_others_hold_its_commits(repo):  # noqa: F811
+    """A branch that began on it, and one with a lower number that merged it, do not take its line away."""
+    repo.branch("b2", {HOUSEHOLD: "a = 2"}, f"Change a\n\n{READ}")
+    repo.branch("b3", {"docs/three.md": "x"}, start="b2")
+    repo.branch("b1", {"docs/one.md": "x"})
+    repo.git("checkout", "-q", "b1")
+    repo.git("merge", "-q", "-m", "Merge b2", "b2")
+    repo.git("checkout", "-q", "main")
+    repo.branch("b2", {"docs/two.md": "x"}, "Fix a finding of the review")
+    for number in (2, 3, 1):
+        repo.squash(number, f"b{number}")
+    assert open_with_messages(repo) == []
+
+
+def test_origin_that_does_not_answer_is_an_error(repo, capsys):  # noqa: F811
+    repo.branch("b1", {HOUSEHOLD: "a = 1"})
+    repo.squash(1, "b1")
+    repo.git("update-ref", "-d", "refs/pull/1/head")
+    repo.git("update-ref", "-d", "refs/pull/999999/head")
+    with pytest.raises(HistoryError, match="lists no pull requests"):
+        open_with_messages(repo)
+    repo.git("config", "remote.origin.url", (repo.root / "gone").as_uri())
+    with pytest.raises(HistoryError, match="1 squash merge.* cannot be read from origin"):
+        open_with_messages(repo)
+    assert main(["open", "fleet"], repo.root) == 1
+    captured = capsys.readouterr()
+    assert "cannot be read from origin" in captured.err and "open merge" not in captured.out
+
+
+def test_origin_is_asked_only_if_the_answer_needs_it(repo, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(history, "_pull_heads", lambda root: pytest.fail("the network is not needed"))
+    repo.branch("b1", {"docs/notes.md": "x"})
+    repo.squash(1, "b1")
+    assert open_with_messages(repo) == [] and main(["open", "fleet"], repo.root) == 0
+    repo.branch("b2", {HOUSEHOLD: "a = 2"})
+    repo.squash(2, "b2")
+    finding, = h6(repo)
+    assert "#2" in finding.message and "1 squash merge" in finding.message, "the check needs no network and says what it left out"
+
+
+# -- a history that cannot answer -----------------------------------------------------------------------------------------
+
 def make_shallow(repo):  # noqa: F811
     root = repo.root.parent / "shallow"
     repo.git("clone", "-q", "--depth", "1", repo.root.as_uri(), str(root))
@@ -128,6 +283,21 @@ def make_shallow(repo):  # noqa: F811
 
 def unknown_commit(repo):  # noqa: F811
     repo.replace(FLEET_CHAPTER, repo.start, "ab" * 20)
+    return repo
+
+
+def commit_of_a_branch(repo):  # noqa: F811
+    """It exists now, and vanishes with the branch after a squash merge."""
+    repo.replace(FLEET_CHAPTER, repo.start, repo.branch("text", {"docs/notes.md": "x"}))
+    return repo
+
+
+def commit_after_main(repo):  # noqa: F811
+    """A commit of a branch that contains the whole main."""
+    before = repo.head()
+    repo.git("commit", "-q", "--allow-empty", "-m", "Not on origin/main")
+    repo.replace(FLEET_CHAPTER, repo.start, repo.head())
+    assert repo.git("rev-parse", "refs/remotes/origin/main") == before
     return repo
 
 
@@ -149,6 +319,7 @@ def no_repository(repo):  # noqa: F811
 
 @pytest.mark.parametrize("break_history, message", [
     (make_shallow, "fetch --unshallow"), (unknown_commit, "written_against"), (no_main, "origin/main"),
+    (commit_of_a_branch, "git merge-base HEAD origin/main"), (commit_after_main, "git merge-base HEAD origin/main"),
     (no_repository, "no git repository")])
 def test_unknown_history_is_never_nothing_open(repo, break_history, message, capsys):  # noqa: F811
     broken = break_history(repo)
@@ -271,7 +442,7 @@ def test_h6_lists_open_merges_and_lines_it_cannot_read(repo):  # noqa: F811
 
 
 @pytest.mark.parametrize("break_history, severity", [(make_shallow, checks.WARN), (unknown_commit, checks.WARN),
-                                                     (no_main, checks.SKIP)])
+                                                     (commit_of_a_branch, checks.WARN), (no_main, checks.SKIP)])
 def test_h6_says_once_that_it_does_not_know(repo, break_history, severity):  # noqa: F811
     finding, = h6(break_history(repo))
     assert finding.severity == severity
