@@ -26,8 +26,10 @@ REPO = Path(__file__).resolve().parents[1]
 
 #: Documentation-only paths that no regression-only test reads (ADR-0165): the generated views,
 #: which documentation build writes from the registries, and the ADR texts. Run manifests and
-#: registries are NOT excluded: regression tests read both.
-REGRESSION_EXCLUDED_PREFIXES = ("docs/generated/", "docs/decisions/")
+#: registries are NOT excluded: regression tests read both. The model handbook (ADR-0294) adds its texts,
+#: pages, styles and scripts; its tables in docs/handbook/data/ stay in, because a regression test reads them.
+REGRESSION_EXCLUDED_PREFIXES = ("docs/generated/", "docs/decisions/", "docs/handbook/chapters/",
+                                "docs/handbook/pages/", "docs/handbook/static/", "docs/handbook/tests/")
 
 
 def _tree_entries(repo_root: Path, commit: str) -> list:
