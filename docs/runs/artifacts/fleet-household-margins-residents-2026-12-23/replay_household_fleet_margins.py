@@ -659,7 +659,7 @@ def engine_table(before: pd.DataFrame, after: pd.DataFrame, on_sale: pd.DataFram
     ``type_of_another_entry``: the vehicle type is not one of the KBA entry of the car (match tier other than ``exact``) but of
     its marque, its segment or any car. ``type_not_on_sale``: no new car of the type was registered when the car was new, by
     ``types_on_sale``. ``type_of_unknown_year``: the car has a type without a year, or none. ``displacement_of_a_similar_type``:
-    no list gives the displacement of the type.
+    neither a list nor a public page gives the displacement of the type.
     """
     bands = {band: column for column, band in enumerate(on_sale.columns)}
     rows = []
@@ -832,7 +832,8 @@ def build_type_displacement_table(args) -> None:
     """Displacement of the most similar type against the published one, by first year of the types (ADR-0295).
 
     The types without a published displacement are younger than the list. So the types of a year are tested as if nothing were
-    published about them, and only the types of earlier years can be similar to them. Shares in % of the registered cars.
+    published about them, and only the types of earlier years can be similar to them. The group ``looked up by hand`` tests the
+    rule on the types that the list lacks and a public page describes. Shares in % of the registered cars.
     """
     activate_code(args.code_dir)
     from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_displacement, vehicle_emissions
@@ -845,34 +846,39 @@ def build_type_displacement_table(args) -> None:
         vehicle_displacement.read(derived / vehicle_displacement.TABLE))
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
         str(args.data_path), fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
-    types = additions.with_rated_types(lookup._variants)
-    by_series, _ = additions.rows_by_series(types)
-    types = additions.with_displacements(types, by_series)
+    rated = additions.with_rated_types(lookup._variants)
+    by_series, _ = additions.rows_by_series(rated)
+    types = additions.with_displacements(rated, by_series)
     keys = list(zip(types.hsn, types.tsn, types.power_kw))
     periods = [targets.periods.get(key) for key in keys]
     year = pd.Series([period.start if period else np.nan for period in periods])
     cars = pd.Series([period.stock if period else np.nan for period in periods])
-    published = types.displacement_ccm.gt(0) & [additions.displacement_sources.get(key) != "similar_type" for key in keys]
+    source = pd.Series([additions.displacement_sources.get(key) for key in keys])
+    published = types.displacement_ccm.gt(0) & source.ne("similar_type")
     tested = published & types.index.isin(np.concatenate(list(by_series.values()))) & year.isin(TESTED_FIRST_YEARS)
     motorhome = additions.vehicle_types[additions.vehicle_types.segment.eq("wohnmobile")]
     group = pd.Series((types.hsn + "/" + types.tsn).isin(motorhome.hsn + "/" + motorhome.tsn)).map(
         {True: "motorhomes", False: "other cars"})
+
+    def compared(estimated: pd.DataFrame, rows: pd.Series, groups, first_year) -> pd.DataFrame:
+        found = estimated.displacement_ccm[rows]
+        error = (found / types.displacement_ccm[rows] - 1).abs()
+        shares = pd.DataFrame(dict(without_a_similar_type_pct=found.isna(), **{
+            f"within_{percent}_pct": error.le(percent / 100) for percent in (1, 5, 15)})).mul(cars[rows], axis=0)
+        return shares.assign(group=groups, first_year=first_year, types=1, cars=cars[rows])
+
     parts = []
     for first_year in TESTED_FIRST_YEARS:
         rows = tested & year.eq(first_year)
-        found = replace(additions, displacements={}).with_displacements(types.assign(
+        parts.append(compared(replace(additions, displacements={}, displacements_by_hand={}).with_displacements(types.assign(
             displacement_ccm=types.displacement_ccm.where(published & year.lt(first_year)),
-            registered_cars=cars.where(rows)), by_series).displacement_ccm[rows]
-        error = (found / types.displacement_ccm[rows] - 1).abs()
-        parts.append(pd.DataFrame(dict(
-            group=group[rows], first_year=first_year, cars=cars[rows], without_a_similar_type_pct=found.isna(),
-            **{f"within_{percent}_pct": error.le(percent / 100) for percent in (1, 5, 15)})))
-    results = pd.concat(parts, ignore_index=True)
-    shares = [name for name in results if name.endswith("_pct")]
-    results[shares] = results[shares].mul(results.cars, axis=0)
-    results["types"] = 1
+            registered_cars=cars.where(rows)), by_series), rows, group[rows], first_year))
+    results = pd.concat(parts)
+    by_hand = compared(replace(additions, displacements_by_hand={}).with_displacements(rated, by_series),
+                       source.eq("looked_up") & rated.registered_cars.notna(), "looked up by hand", "all")
     by_year = results.groupby(["group", "first_year"]).sum()
-    all_years = results.assign(first_year="all").groupby(["group", "first_year"]).sum()
+    all_years = pd.concat([results.assign(first_year="all"), by_hand]).groupby(["group", "first_year"]).sum()
+    shares = [name for name in results if name.endswith("_pct")]
     table = pd.concat([by_year, all_years])
     table[shares] = (100 * table[shares].div(table.cars, axis=0)).round(1)
     table["cars"] = table.cars.astype(int)

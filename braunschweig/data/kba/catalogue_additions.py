@@ -47,8 +47,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-#: Committed table of the missing types, next to the derived KBA tables.
+#: Committed table of the missing types, written by hand, next to the derived KBA tables.
 TABLE = "type_catalogue_supplement.csv"
+#: Another one with the displacement of types that the KBA list SV 4.2 lacks.
+DISPLACEMENT_TABLE = "type_displacement_supplement.csv"
 _COLUMNS = ["brand", "hsn", "tsn", "model", "power_kw", "displacement_ccm", "fuel"]
 
 #: Official fuel codes of the types built for gas (KBA SV 1): liquefied gas, petrol and liquefied gas, petrol and natural gas,
@@ -354,7 +356,7 @@ MINIMUM_DATED_TYPES = 5
 #: A rating 10 % higher counts like three years. See :meth:`CatalogueAdditions.with_displacements`.
 YEARS_PER_RATING = 30
 #: Where the displacement of an added type comes from, see :meth:`CatalogueAdditions.label_displacements`.
-_DISPLACEMENT_SOURCES = ("sv42", "similar_type", "unknown", "not_applicable")
+_DISPLACEMENT_SOURCES = ("sv42", "looked_up", "similar_type", "unknown", "not_applicable")
 #: Fuels of the types without a combustion engine. Their displacement is 0, as in the catalogue.
 _WITHOUT_COMBUSTION = ("Elektro", "Wasserstoff/Elektro")
 
@@ -448,8 +450,10 @@ class CatalogueAdditions:
     #: Displacement in cm3 per type code and rating (KBA SV 4.2). ``None`` where the caller of :meth:`with_registrations` does not
     #: need it: the types from the lists of the KBA then have none.
     displacements: Optional[Mapping[tuple[str, str, int], int]] = None
-    #: Where the displacement of the types from the lists of the KBA comes from, by type code and rating. Filled by
-    #: :meth:`with_displacements`, read by :meth:`label_displacements`.
+    #: Displacement in cm3 per type code, for types that ``displacements`` lacks (:data:`DISPLACEMENT_TABLE`).
+    displacements_by_hand: Mapping[tuple[str, str], int] = field(default_factory=dict)
+    #: Where the displacement of the types comes from that the catalogue lacks, by type code and rating. Filled by
+    #: :meth:`with_types` and :meth:`with_displacements`, read by :meth:`label_displacements`.
     displacement_sources: dict = field(default_factory=dict)
     #: How many types and cars each step added, replaced or left out, for the report file of the stage. The object that
     #: :meth:`with_registrations` returns fills the same dictionary.
@@ -556,6 +560,7 @@ class CatalogueAdditions:
             "listed_by_now": int((~new).sum())}
         logger.info("[catalogue_additions] %d types added to %d of the catalogue, %d of them without a type code; %d listed "
                     "there by now.", *count.values())
+        self.displacement_sources.update(dict.fromkeys(zip(added.hsn, added.tsn, added.power_kw), "looked_up"))
         return pd.concat([catalogue, added[catalogue.columns]], ignore_index=True)
 
     def _with_published_ratings(self, catalogue: pd.DataFrame) -> pd.DataFrame:
@@ -656,10 +661,11 @@ class CatalogueAdditions:
     def with_displacements(self, catalogue: pd.DataFrame, by_series: Mapping) -> pd.DataFrame:
         """The catalogue after :meth:`with_rated_types`, with the displacement of the types added there.
 
-        The KBA list SV 4.2 (``displacements``) gives it for nearly all of them. ASSUMPTION: any other type has the displacement
-        of the most similar type of its series (``by_series``, from :meth:`rows_by_series`) that burns the same fuel, by year
-        and rating (:data:`YEARS_PER_RATING`). Of several equally similar types the most frequent displacement counts. How often
-        this is right: ADR-0295.
+        The KBA list SV 4.2 (``displacements``) gives it for nearly all of them, the table written by hand
+        (``displacements_by_hand``) for most others. ASSUMPTION: any other type has the displacement of the most similar type of
+        its series (``by_series``, from :meth:`rows_by_series`) that burns the same fuel, by year and rating
+        (:data:`YEARS_PER_RATING`). Of several equally similar types the most frequent displacement counts. How often this is
+        right: ADR-0295.
         """
         if self.displacements is None:
             return catalogue
@@ -671,6 +677,8 @@ class CatalogueAdditions:
                 source[row] = "not_applicable"
             elif keys[row] in self.displacements:
                 displacement[row], source[row] = self.displacements[keys[row]], "sv42"
+            elif keys[row][:2] in self.displacements_by_hand:
+                displacement[row], source[row] = self.displacements_by_hand[keys[row][:2]], "looked_up"
         year = np.array([self.periods[key].start if key in self.periods else np.nan for key in keys])
         rating, burns = np.log(catalogue.power_kw.to_numpy(dtype=float)), catalogue.fuel.str.split("/").str[0].to_numpy()
         known = (displacement > 0) & np.isfinite(year)
@@ -688,15 +696,17 @@ class CatalogueAdditions:
         self.counts["displacement_of_added_types"] = {"types": types, "cars": cars}
         emit = logger.warning if cars["similar_type"] + cars["unknown"] > cars["sv42"] else logger.info
         emit("[catalogue_additions] Displacement of the types from the lists of the KBA with a combustion engine: %d types with "
-             "%d cars from SV 4.2, %d with %d cars from a similar type, %d with %d cars unknown.",
-             *(count[name] for name in _DISPLACEMENT_SOURCES[:3] for count in (types, cars)))
+             "%d cars from SV 4.2, %d with %d cars looked up by hand, %d with %d cars from a similar type, %d with %d cars "
+             "unknown.",
+             *(count[name] for name in _DISPLACEMENT_SOURCES[:4] for count in (types, cars)))
         return catalogue.assign(displacement_ccm=displacement)
 
     def label_displacements(self, cars: pd.DataFrame) -> None:
         """Add the column ``displacement_source`` to the finished cars.
 
-        ``catalogue``: the type catalogue with the types looked up by hand. ``sv42``: the KBA list SV 4.2. ``similar_type``: the
-        assumption of :meth:`with_displacements`. ``unknown``: no value. ``not_applicable``: no combustion engine.
+        ``catalogue``: the scraped type catalogue. ``sv42``: the KBA list SV 4.2. ``looked_up``: a public page
+        (:data:`TABLE`, :data:`DISPLACEMENT_TABLE`). ``similar_type``: the assumption of :meth:`with_displacements`. ``unknown``:
+        no value. ``not_applicable``: no combustion engine.
         """
         source = pd.Series([self.displacement_sources.get(key, "catalogue") for key in
                             zip(cars.hsn, cars.tsn, cars.engine_power_kw)], index=cars.index, dtype=object)
@@ -782,17 +792,30 @@ class CatalogueAdditions:
         return found
 
 
-def read_supplement(data_path: str) -> pd.DataFrame:
-    """The types of :data:`TABLE` in the columns of the catalogue; an unusable row raises ``ValueError``."""
-    path = os.path.join(data_path, ft.KBA_SUBDIR, TABLE)
+def _read_by_hand(data_path: str, table: str, columns: list[str]) -> tuple[str, pd.DataFrame]:
+    """Path and rows of a table written by hand; a missing column raises ``ValueError``."""
+    path = os.path.join(data_path, ft.KBA_SUBDIR, table)
     types = pd.read_csv(path, comment="#", dtype={"hsn": str, "tsn": str}, keep_default_na=False)
-    missing = {*_COLUMNS, "source_url"} - set(types.columns)
+    missing = {*columns, "source_url"} - set(types.columns)
     if missing:
         raise ValueError(f"{path}: missing columns {sorted(missing)}")
+    return path, types
+
+
+def _require(path: str, types: pd.DataFrame, checks: Mapping[str, pd.Series]) -> None:
+    """Raise ``ValueError`` with the names of the types that fail one of the ``checks``."""
+    for what, usable in checks.items():
+        if not usable.all():
+            raise ValueError(f"{path}: unusable {what} in {types.model[~usable].tolist()}")
+
+
+def read_supplement(data_path: str) -> pd.DataFrame:
+    """The types of :data:`TABLE` in the columns of the catalogue; an unusable row raises ``ValueError``."""
+    path, types = _read_by_hand(data_path, TABLE, _COLUMNS)
     power, displacement = (pd.to_numeric(types[name], errors="coerce") for name in ("power_kw", "displacement_ccm"))
     without_code = types.hsn.eq("") & types.tsn.eq("")
     marques = {*FLEET_BRAND_TO_HSN_TSN.values(), *(marque for group in MARQUES.values() for marque in group)}
-    checks = {
+    _require(path, types, {
         "brand": types.brand.isin(marques) & [model.startswith(brand + " ") for brand, model in zip(types.brand, types.model)],
         "type code": without_code | (types.hsn.str.fullmatch("[0-9]{4}") & types.tsn.str.fullmatch("[A-Z0-9]{3}")),
         "power": power.gt(0) & power.mod(1).eq(0),
@@ -800,21 +823,31 @@ def read_supplement(data_path: str) -> pd.DataFrame:
         "fuel": types.fuel.isin(OFFICIAL_FUELS.values()),
         "source": types.source_url.str.startswith("https://"),
         "repeated type": ~types.duplicated(_COLUMNS),
-    }
-    for what, usable in checks.items():
-        if not usable.all():
-            raise ValueError(f"{path}: unusable {what} in {types.model[~usable].tolist()}")
+    })
     types["power_ps"] = (types.power_kw / KW_PER_METRIC_HP).round().astype(int)
     return types
 
 
+def read_displacements(data_path: str) -> dict[tuple[str, str], int]:
+    """Displacement in cm3 per type code of :data:`DISPLACEMENT_TABLE`; an unusable row raises ``ValueError``."""
+    path, types = _read_by_hand(data_path, DISPLACEMENT_TABLE, ["hsn", "tsn", "model", "displacement_ccm"])
+    displacement = pd.to_numeric(types.displacement_ccm, errors="coerce")
+    _require(path, types, {
+        "type code": types.hsn.str.fullmatch("[0-9]{4}") & types.tsn.str.fullmatch("[A-Z]{3}"),
+        "displacement": displacement.gt(0) & displacement.mod(1).eq(0),
+        "source": types.source_url.str.startswith("https://"),
+        "repeated type": ~types.duplicated(["hsn", "tsn"]),
+    })
+    return dict(zip(zip(types.hsn, types.tsn), displacement.astype(int)))
+
+
 def read(data_path: str) -> CatalogueAdditions:
     """The committed additions; an unusable table raises."""
-    types = read_supplement(data_path)
+    types, displacements = read_supplement(data_path), read_displacements(data_path)
     cars_by_age = ft.load_age_fuel(data_path).pivot(index="age_band", columns="fuel", values="pkw_count")
     stock = ft.load_segment_model(data_path).merge(ft.load_model_fuel(data_path), on=["segment", "model"], validate="one_to_one")
     stock = stock[stock.segment.eq(_MOTORHOMES)].set_index("model")
     drives = ["petrol", "diesel", "hybrid", "phev", "bev"]
     motorhomes = stock[[f"{drive}_share" for drive in drives]].mul(stock["count"], axis=0).set_axis(drives, axis=1)
     return CatalogueAdditions(types, SERIES_NAMES, WITHOUT_SERIES, cars_by_age.loc[list(ft.AGE_BAND_LABELS), ["petrol", "gas"]],
-                              ft.load_vehicle_types(data_path), motorhomes)
+                              ft.load_vehicle_types(data_path), motorhomes, displacements_by_hand=displacements)

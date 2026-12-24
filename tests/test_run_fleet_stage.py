@@ -581,7 +581,7 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
         hh.power.PLUG_IN_SUPPLEMENT, hh.power.REGIONAL_POWER_FILE,
         *hh.residential_parking.PARKING_FILES, hh.residential_parking.REGIONAL_FILE,
         hh.residential_parking.DISTRICT_FILE, *ft.HOUSEHOLD_MARGIN_TABLES, *ft.MODEL_SERIES_TABLES,
-        hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE,
+        hh.catalogue_additions.TABLE, hh.catalogue_additions.DISPLACEMENT_TABLE, ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE,
     }
     local = [derived / name for name in (
         hh.power.POWER_TARGETS_RELATIVE_PATH.name, hh.variant_power.MODEL_TABLE,
@@ -602,8 +602,8 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
     # The former order reads neither the model series by drive type nor the additions to the type catalogue.
     former = hh.validate(_stub({"data_path": str(tmp_path), "fleet_powertrain_first_enabled": False}))["fleet_inputs"]
     assert former == {name: changed[name] for name in changed if name not in {
-        *ft.MODEL_SERIES_TABLES, hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE,
-        hh.vehicle_displacement.TABLE}}
+        *ft.MODEL_SERIES_TABLES, hh.catalogue_additions.TABLE, hh.catalogue_additions.DISPLACEMENT_TABLE,
+        ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE, hh.vehicle_displacement.TABLE}}
 
 
 def test_enrichment_off_uses_no_extra_inputs(tmp_path):

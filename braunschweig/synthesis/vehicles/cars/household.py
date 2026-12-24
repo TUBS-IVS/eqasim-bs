@@ -783,7 +783,8 @@ def validate(context):
             if context.config("fleet_strict_engine_matching_enabled"):
                 tables.append(power.PLUG_IN_POWER_FILE)
                 if context.config("fleet_powertrain_first_enabled") and context.config("fleet_consistency_v2"):
-                    tables.extend([catalogue_additions.TABLE, fleet_tables.VEHICLE_TYPES_TABLE, fleet_tables.AGE_FUEL_TABLE])
+                    tables.extend([catalogue_additions.TABLE, catalogue_additions.DISPLACEMENT_TABLE,
+                                   fleet_tables.VEHICLE_TYPES_TABLE, fleet_tables.AGE_FUEL_TABLE])
             if context.config("fleet_power_conditioning_enabled"):
                 local_inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
                 if (context.config("fleet_strict_engine_matching_enabled")

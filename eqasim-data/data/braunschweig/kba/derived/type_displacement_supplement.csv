@@ -1,0 +1,52 @@
+# Displacement of registered vehicle types that the KBA list SV 4.2 of 15 August 2025 lacks, looked up by hand on 2026-12-24.
+# Read by braunschweig/data/kba/catalogue_additions.py. Where SV 4.2 has the type, its displacement counts.
+# hsn and tsn: type code as in kba_vehicle_types.csv. The pages do not name it: the car was found by the trade name in that table
+# and by the fuel and rating in the KBA list SV 2.2.1.
+# model: the car on the page. Its combustion engine has the rating of the KBA list there (Suzuki: 1 kW more). Only the page of
+# the Lexus names another one, 134 instead of 108 kW. Every RX 450h+ in the same catalogue has this displacement.
+# Not looked up: twelve types of motorhomes. Their trade names are those of converters, and the displacement of the most similar
+# type is nearly always right for new motorhomes (ADR-0295).
+hsn,tsn,model,displacement_ccm,source_url
+2091,ACN,Bentley Bentayga Speed 4.0 V8,3996,https://de.motor1.com/reviews/762230/bentley-bentayga-speed-v8-2025-test-preise/
+0005,DPM,BMW M340i xDrive,2998,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/bmw/3er-reihe/g20-g21-g80-g81-facelift-2/344803/
+0005,DPN,BMW M340i xDrive,2998,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/bmw/3er-reihe/g20-g21-g80-g81-facelift-2/344803/
+0005,DPO,BMW M440i xDrive,2998,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/bmw/4er-reihe/g22-g23-g26-g82-g83-facelift/344805/
+0005,DPP,BMW M440i xDrive,2998,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/bmw/4er-reihe/g22-g23-g26-g82-g83-facelift/344805/
+0005,DPQ,BMW M440i xDrive,2998,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/bmw/4er-reihe/g22-g23-g26-g82-g83-facelift/344805/
+3001,BEE,Citroen Spacetourer 2.2 Diesel 180,2184,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/citroen/spacetourer/1generation-facelift/345523/
+8212,AFV,Dacia Jogger Hybrid 155,1789,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/dacia/jogger/1generation-facelift/347789/
+8212,AFX,Dacia Sandero TCe 100,999,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/dacia/sandero/3generation-facelift/347804/
+8212,AGA,Dacia Duster Eco-G 120,1199,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/dacia/duster/3generation/345066/
+2424,AEN,Fiat 500 Hybrid 1.0,999,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/fiat/500/f1a/347004/
+2424,AEO,Fiat Pandina 1.0 Hybrid,999,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/fiat/pandina/312/346648/
+7100,AGR,Honda Prelude 2.0 e:HEV,1993,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/honda/prelude/6generation/346152/
+5984,ACC,Hyundai i20 1.0 T-GDI,998,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/hyundai/i20/3generation-facelift/346925/
+5984,ACD,Hyundai Bayon 1.0 T-GDI,998,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/hyundai/bayon/1generation-facelift/346933/
+2525,AGK,Jeep Compass 1.2 e-Hybrid,1199,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/jeep/compass/3generation/345079/
+2233,ACK,Kia Picanto 1.0,998,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/kia/picanto/ja-facelift-2/343115/
+2233,ACN,Kia Stonic 1.0 T-GDI 48V,998,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/kia/stonic/yb-facelift/345054/
+2234,ACB,Kia Sportage 1.6 T-GDI Plug-in,1598,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/kia/sportage/nq5-facelift/348112/
+2513,AAA,Kia K4 1.0 T-GDI,998,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/kia/k4/cl4m/348956/
+2513,AAC,Kia K4 1.6 T-GDI 180,1598,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/kia/k4/cl4m/346916/
+2513,AAD,Kia K4 1.6 T-GDI 150,1598,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/kia/k4/cl4m/344229/
+7104,ACT,Lexus RX 450h+,2487,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lexus/rx/al3/347835/
+2062,AAC,Lotus Emira 3.5 V6,3456,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lotus/emira/1generation/326406/
+5003,AAP,Mazda CX-5 2.5 e-Skyactiv G,2488,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mazda/cx-5/3generation/341240/
+2222,BUL,Mercedes-Benz CLA 200,1499,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/cla/174-178/346575/
+2222,BUM,Mercedes-Benz CLA 200 4MATIC,1499,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/cla/174-178/346578/
+2222,BUN,Mercedes-Benz CLA 220,1499,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/cla/174-178/346579/
+2222,BUO,Mercedes-Benz CLA 220,1499,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mercedes-benz/cla/174-178/346579/
+3333,BSF,Mitsubishi ASX 1.3 Turbo,1332,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mitsubishi/asx/2generation-facelift/347734/
+3333,BSN,Mitsubishi ASX 1.0 Turbo,1199,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mitsubishi/asx/2generation-facelift/347732/
+3003,BFC,Opel Zafira 2.2 Diesel,2184,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/opel/zafira-life/v-facelift/344908/
+3003,BFA,Peugeot Traveller Diesel 180,2184,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/peugeot/traveller/1generation-facelift/344361/
+0583,APK,Porsche 911 Turbo S,3591,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/porsche/911/992-facelift/343928/
+0583,APL,Porsche 911 Turbo S,3591,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/porsche/911/992-facelift/343928/
+3333,BSC,Renault Clio E-Tech 160,1789,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/renault/clio/vi/345580/
+3333,BSO,Renault Captur TCe 115,1199,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/renault/captur/ii-facelift/345031/
+3333,BSW,Renault Clio TCe 115,1199,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/renault/clio/vi/345577/
+8004,AYX,Skoda Fabia 1.5 TSI 130,1498,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/skoda/fabia/4generation/345174/
+7102,AGJ,Suzuki Swift 1.2 Hybrid,1197,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/suzuki/swift/7generation/350514/
+5013,AQV,Toyota Proace Verso 2.2 Diesel,2184,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/toyota/proace/v-facelift/346059/
+5013,AQW,Toyota Proace Verso 2.2 Diesel,2184,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/toyota/proace/v-facelift/346036/
+0603,CYJ,VW Golf GTI Edition 50,1984,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/golf/viii-facelift/341089/
