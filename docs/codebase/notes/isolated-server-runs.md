@@ -178,8 +178,8 @@ under `gate.popsim_environment`; a check-only `gate` only says that it would. Th
 (exit 1) when uv cannot be started, the check cannot run, the sync fails, or the project directory
 lies outside the run (a shared environment is synced only by hand).
 
-**The gate looks for the tools where the launch will.** The configurations name `java`, `mvn`,
-`osmosis`, `osmconvert` and `uv` without a path (ADR-0070, amendment of 2026-12-23), and the
+**The gate looks for the tools where the launch will.** The configurations name the external
+programs without a path (README "Requirements"; ADR-0070, amendment of 2026-12-23), and the
 explain run executes the start checks of every stage. `gate` therefore runs its commands with the
 JDK of `--java-home` (same default as `launch`) and then `~/.local/bin` in front of the `PATH`,
 which is the order of the launch script (`tool_environment`). `gate --write` stores its JDK, and

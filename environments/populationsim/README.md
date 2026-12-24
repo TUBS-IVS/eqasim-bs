@@ -30,6 +30,10 @@ intended change is entered there as well.
 | `controls_open.csv` | the two `popsim_open` fixtures (`controls_source: csv`) | the same controls per 100 m cell and per 1 km cell; from `popsim/configs/_prep3_controls.csv` of the public repository [popsimprep](https://github.com/TUBS-IVS/popsimprep). Production renders its controls from the catalog and reads no controls file |
 | `logging.yaml` | all of them | log output of PopulationSim, without influence on the results |
 
+The comment at the top of the production settings is the text of the reference run. The `settings.yaml` named there is the
+former file with four levels, which is not part of this repository, and its "Tier-3 run configs" are the configurations with
+district controls. The comment stays as it is, because the content is pinned to the file of that run.
+
 Both settings files use the only balancing regime that is permitted
 ([ADR-0056](../../docs/decisions/ADR-0056-full-pool-populationsim-runs-use-integer-sub-balance-seeds.md),
 [ADR-0070](../../docs/decisions/ADR-0070-composed-run-configs-fixed-base-per-scale-overlay-int-seed.md)).

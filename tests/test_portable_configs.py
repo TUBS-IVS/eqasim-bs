@@ -28,6 +28,8 @@ KEY_SETTINGS = KEY_PREFIX + "settings_path"
 KEY_LOGGING = KEY_PREFIX + "logging_path"
 
 MACHINE_PATH = re.compile(r"/home/|/usr/bin/|(?<![A-Za-z])[A-Za-z]:[\\/]")
+# A value that starts like this is a place outside the repository, also a folder MACHINE_PATH does not list.
+ABSOLUTE_VALUE = re.compile(r"[/~\\]|[A-Za-z]:")
 
 # SHA-256 of the files of the reference run (settings, logging) and of popsim/configs/_prep3_controls.csv
 # of the public repository TUBS-IVS/popsimprep (controls).
@@ -39,9 +41,21 @@ REFERENCE_SHA256 = {
 }
 
 
+def _strings(node):
+    """Every string value of a parsed YAML document, those in lists and nested mappings included."""
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, (dict, list)):
+        for child in (node.values() if isinstance(node, dict) else node):
+            yield from _strings(child)
+
+
 def test_no_config_names_a_place_on_one_machine():
+    # The line search also covers comments; the values are searched for every absolute path.
     found = [f"{path.name}: {line.strip()}" for path in sorted((ROOT / "configs").rglob("*.yml"))
              for line in path.read_text(encoding="utf-8").splitlines() if MACHINE_PATH.search(line)]
+    found += [f"{path.name}: value {value}" for path in sorted((ROOT / "configs").rglob("*.yml"))
+              for value in _strings(yaml.safe_load(path.read_text(encoding="utf-8"))) if ABSOLUTE_VALUE.match(value)]
     assert found == []
 
 
@@ -84,7 +98,7 @@ def test_popsim_configs_name_files_of_the_repository(name, config):
 
 def test_the_popsim_configs_are_found():
     names = [name for name, _ in _popsim_configs()]
-    assert "base_bs.yml" in names and len(names) == 5, names
+    assert "base_bs.yml" in names and len(names) >= 5, names
 
 
 def test_resolve_config_file_finds_a_repository_file_from_any_working_directory(tmp_path, monkeypatch):

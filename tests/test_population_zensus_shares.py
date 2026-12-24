@@ -46,7 +46,7 @@ class TestDestatisToZensusAge:
         # The bands are those of the reader of the table; a class across a band edge
         # would get the shares of a band that holds only a part of its ages.
         upper_of_band = dict(households_size_age.ALTKL2_AGE_BOUNDS.values())
-        assert sorted(upper_of_band) == pop.ZENSUS_AGES
+        assert set(pop.DESTATIS_TO_ZENSUS_AGE.values()) == set(upper_of_band)
         for lower, upper in zip(pop.DESTATIS_AGES, [*pop.DESTATIS_AGES[1:], 150]):
             band = pop.DESTATIS_TO_ZENSUS_AGE[lower]
             assert band <= lower and upper <= upper_of_band[band], (lower, upper, band)

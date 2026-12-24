@@ -97,10 +97,9 @@ unpinned import in a `scripts/` geocoder).
 - The Java MATSim package is `org.eqasim.braunschweig.*` in the fork (renamed from
   `bavaria`); the entry-point class paths in `matsim/simulation/run.py` and
   `matsim/simulation/prepare.py` use it.
-- External programs (`java`, `mvn`, `osmosis`, `osmconvert`, `uv`) are found on the PATH; no committed configuration
-  names a path of one machine
+- External programs are found on the PATH; no committed configuration names a path of one machine
   ([ADR-0070](../decisions/ADR-0070-composed-run-configs-fixed-base-per-scale-overlay-int-seed.md), amendment of
-  2026-12-23). The keys for another installation: README "Requirements".
+  2026-12-23). The list and the settings for another installation: README "Requirements".
 
 ## Evidence
 

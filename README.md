@@ -179,7 +179,8 @@ settings for the full population. The simulation with 58 iterations took 34 h 06
    [Installation](#installation)).
 2. **Data:** Most of the input data are openly available. However, the production model also requires the travel survey MiD
    2023, whose access is restricted, and building and parking data, which are available from TUBS-IVS on request. All files are
-   listed in [Data setup](#data-setup), and `python scripts/verify_braunschweig_inputs.py --matsim` reports the missing ones.
+   listed in [Data setup](#data-setup), and `python scripts/verify_braunschweig_inputs.py --matsim` reports the missing files
+   of the production model.
 3. **Small example:** The population of a 1 % sample can be generated from public data only, i.e. without the travel survey and
    without files from TUBS-IVS. Of the external programs, this example only needs `osmconvert`; Java and the Java fork are not
    necessary. Its input files are listed in the [run record](docs/runs/fresh-clone-small-run-2026-12-23.yml). On the run server,
@@ -290,13 +291,15 @@ exported MATSim config when moving a scenario. [OSM road integration](docs/decis
   [pip layer](environments/requirements-server-linux-64.txt); native Windows uses
   [its platform lock](environments/conda-lock.yml). The pipeline AND the test
   suite run in the `eqasim` environment. See installation below.
-- **External programs:** The configurations name these programs without a path. Therefore, `java`, `mvn`, `osmosis` and
-  `osmconvert` have to be on the PATH of the terminal from which the model is started. On Debian and Ubuntu, the packages
-  `maven`, `osmosis` and `osmctools` provide the last three. The path of another installation is entered in an own overlay
-  (`java_home`, `java_binary`, `maven_binary`, `osmosis_binary`, `osmconvert_binary`), not in the committed configurations.
-- **Java:** The simulation and the Maven build need **JDK 25**, which is the level set in the `pom.xml` of the Java fork
-  (ADR-0098). Both `java -version` and `mvn -version` have to report it. Otherwise, the `bin` folder of the JDK is placed first
-  on the PATH, or `JAVA_HOME` is set to the JDK for Maven. With an older Java, the run stops before the first stage.
+- **External programs:** The configurations name the external programs without a path. Therefore, `git`, `java`, `mvn`, `osmosis` and
+  `osmconvert` have to be on the PATH of the terminal from which the model is started. On Debian and Ubuntu, the packages `maven`, `osmosis`
+  and `osmctools` provide the last three. An installation in another folder should be added to this PATH, since the steps that have already
+  been computed then remain valid. Alternatively, its path is entered in a copy of the overlay of the run (`git_binary`, `java_binary`,
+  `java_home` for Maven, `maven_binary`, `osmosis_binary`, `osmconvert_binary`, `braunschweig.population.popsim.uv_path`). However, these
+  settings are part of the stage hashes. Consequently, all steps that use the program and all steps that depend on them are computed again.
+- **Java:** The simulation and the Maven build need **JDK 25**, which is the level set in the `pom.xml` of the Java fork (ADR-0098). Both
+  `java -version` and `mvn -version` have to report it. Otherwise, the `bin` folder of the JDK is placed first on the PATH, and `JAVA_HOME`
+  is set to the JDK, because Maven prefers `JAVA_HOME` to the PATH. With an older Java, the run stops before the first stage.
 - **uv** for the PopulationSim workflows (`popsim_mid`, `popsim_open`): `uv` has to be on the PATH, and the PopulationSim
   environment is installed once per checkout ([instructions](environments/populationsim/README.md)).
 - Memory and core budgets are machine-adaptive (see the resource note at the top of

@@ -2,17 +2,18 @@
 
 ## Unreleased
 
-- **Configurations without paths of one machine (#874, ADR-0070).** `java`, `mvn`, `osmosis`, `osmconvert` and `uv` are found
-  on the PATH, and the PopulationSim settings, logging and controls files are committed in `environments/populationsim/configs/`.
-  A clone runs the committed configurations without editing them. An own overlay with absolute paths keeps working. The stage
-  hashes change once; the production settings do not. The four PopulationSim fixtures now balance like production, so their
-  population changes.
-- **Checks before the first stage (#874, ADR-0070).** A run stops at once when the Java of the run or of Maven is older than the
-  `pom.xml` of the Java fork asks, or when `uv` or a PopulationSim settings, logging or controls file is missing. The advice to
-  install a newer osmconvert or osmosis appears only for old versions.
+- **Configurations without paths of one machine (#874, ADR-0070).** The external programs are found on the PATH, and the
+  PopulationSim settings, logging and controls files are committed in `environments/populationsim/configs/`. A clone runs the
+  committed configurations without editing them; on Linux, the two small examples with open data were run this way. An overlay
+  that names another path for a program keeps working. The stage hashes change once; the production settings do not. The four
+  PopulationSim fixtures now balance like production, so their population changes.
+- **Checks before the first stage (#874, ADR-0070).** A run stops at once when the Java of the run or of Maven is older than
+  the `pom.xml` of the Java fork asks, or when `uv` or a PopulationSim settings, logging or controls file is missing. The
+  advice to install a newer osmconvert, osmosis or Maven appears only for old versions.
 - **Census table 1000A-3082 read completely (#874, ADR-0078).** The reader of the IPF workflow expected other codes than the
-  published table has and dropped most of the persons. It now reads all of them and refuses unknown codes; the last age bound of
-  the joint age and household size margin is 65 instead of 60. The population of the IPF workflow changes, production does not.
+  published table has and dropped most of the persons. It now reads all of them and refuses a table with other codes or with
+  cells that do not add up to its totals. The joint age and household size margin refuses a district without observations, and
+  its last age bound is 65 instead of 60. The population of the IPF workflow changes, production does not.
 - **Far commuters:** with `commute_day_far_no_travel_enabled` (off) nobody travels to a workplace beyond 200 km on the simulated day; 40 % are absent, the others have a home-office day, and no child under 14 is left without a present adult because of it ([ADR-0292](docs/decisions/ADR-0292-nobody-travels-to-a-workplace-beyond-200-km.md)). Unvalidated.
 - **Students from outside (#875, ADR-0289).** With the student flows on, the home of a student from outside is drawn by population times the weight curve of the distance to the site, the commute length is that home's, and a driver with such a home departs by the free-flow network time of the direct way, not at the flat gate speed; switches `braunschweig.student_incommuters.home_by_site_distance_enabled` and `braunschweig.student_incommuters.direct_home_education_time_enabled`. Figures and the paired replay: the [run manifest](docs/runs/student-incommuter-homes-2026-12-23.yml). Unvalidated against observed data; no MATSim run.
 - **MiD P38 tables are business trips, not commuting (ADR-0104, resolution of 2026-12-23).** The two regional MiD tables committed as commute distance and commute mode describe trips made as part of the job (postal workers, taxi drivers, craftspeople). They are renamed, their headers state the official title, and the per-Kreis commute-band check of the population validation (`trip_coherence_commute_bands.csv`, `commute_bands` in its report), which compared commuting with them, is removed. The comparison with the right table, P13, already runs in `run_mid_validation` (`commute_bands_vs_p13.csv`). No model output changes.

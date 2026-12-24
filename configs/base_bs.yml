@@ -1708,9 +1708,9 @@ config:
   java_hang_timeout_s: 900
   java_hang_min_cpu_seconds: 1.0
 
-  # External tools. java, mvn, osmosis, osmconvert and uv are found on the PATH (README, "Requirements").
-  # Another installation is named with the keys java_home, java_binary, maven_binary, osmosis_binary,
-  # osmconvert_binary and braunschweig.population.popsim.uv_path in an own overlay, never in this file.
+  # External tools
+  # External programs are found on the PATH; no key here names a folder of one machine.
+  # Another installation: README, "Requirements".
 
   # --- Spatial income tilt + Kreis-Income-Control ---
   braunschweig.population.popsim.income_spatial_tilt: true

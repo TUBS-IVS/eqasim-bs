@@ -1014,8 +1014,7 @@ def _require_uv(configured) -> str:
     if found is None:
         raise RuntimeError(
             f"config key {KEY_UV!r} = {configured!r} is not an executable file and not a command "
-            "on the PATH: install uv and put it on the PATH (README, \"Requirements\"), or name its "
-            "path in an own overlay")
+            "on the PATH: install uv and put it on the PATH, or name its path (README, \"Requirements\")")
     return found
 
 
@@ -3745,7 +3744,7 @@ def _read_integerizer_settings(context):
 def _batch_settings_yaml(context, settings_path, settings_overrides) -> str:
     """Return the PopulationSim settings text written into every batch folder.
 
-    Reads the server-local settings file, applies the
+    Reads the settings file (``KEY_SETTINGS``), applies the
     ``braunschweig.population.popsim.write_data_dictionary`` switch
     (meaning: ``config_keys.KEY_WRITE_DATA_DICTIONARY``) and appends the tracked
     ``settings_overrides`` (``_read_integerizer_settings``). The stage-level config
@@ -4453,7 +4452,7 @@ def execute(context) -> pd.DataFrame:
     # version now. Both guards index the overrides, so a missing setting is a KeyError.
     folders.require_fork_version_for_run_time_options(settings_overrides, populationsim_version)
     solver_path_gate.validate_error_rate(context.config(KEY_SOLVER_FALLBACK_ERROR_RATE))
-    # The server-local settings file must not contradict the tracked options (it is checked
+    # The settings file must not contradict the tracked options (it is checked
     # again when the batch folders are written); resolving it here makes a conflict cost seconds.
     early_settings_text = _batch_settings_yaml(context, settings_path, settings_overrides)
     if integerizer_seed_base is not None:

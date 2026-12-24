@@ -256,7 +256,7 @@ def _require_java_level(context, source_path):
         raise RuntimeError(
             "The Java of Maven is too old for eqasim_source_path: Maven runs on Java %d (%s), but "
             "<maven.compiler.source> in %s needs at least Java %d. Set JAVA_HOME (config java_home) to a JDK %d "
-            "or newer, or put its bin folder first on the PATH."
+            "or newer; the PATH decides only when JAVA_HOME is not set."
             % (maven_version, maven_runtime, pom_path, level, level))
 
 

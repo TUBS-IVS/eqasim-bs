@@ -48,8 +48,8 @@ def build_controls_df(*, controls_source="csv", controls_path=None, seed="mid", 
                       fine_teen_age_bands=True, family_controls="zensus_family5"):
     """Return the PopulationSim controls.csv frame.
 
-    controls_source="csv": read the external hand-edited file at controls_path (today's
-    behaviour, byte-identical). controls_source="catalog": render the seed-filtered
+    controls_source="csv": read the hand-edited file at controls_path (committed in
+    environments/populationsim/configs/; byte-identical). controls_source="catalog": render the seed-filtered
     catalog via control_spec (the new source of truth).
 
     tiers: tuple of tier names to include when controls_source="catalog". Default
