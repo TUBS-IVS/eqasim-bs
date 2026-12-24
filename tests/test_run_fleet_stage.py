@@ -467,15 +467,25 @@ def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synt
 
 
 def test_only_the_new_order_adds_to_the_type_catalogue(tmp_path, monkeypatch, _synthetic_b29_fleet):
+    """The engine step gets the types from the lists of the KBA, with their cars and ratings, and later steps their years."""
+    types = ft.load_vehicle_types(DATA_PATH)
+    hsn, tsn = types.loc[types.tsn.str.isalpha(), ["hsn", "tsn"]].iloc[0]
+    hh.vehicle_emissions.read()[hsn, tsn, 88] = {"0002": ("36W0",)}
     added, build = [], hh.hsn_tsn.HsnTsnLookup.from_data_path
     monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
                         lambda *a, **k: added.append(k["additions"]) or build(*a, **k))
+    dated, evidence = [], hh.emission_evidence.Evidence
+    monkeypatch.setattr(hh.emission_evidence, "Evidence", lambda codes, targets, **k: (
+        dated.append((hsn, tsn, 88) in targets.periods) or evidence(codes, targets, **k)))
     for first in (True, False):
         ctx = _stub({**_synthetic_b29_fleet, "fleet_powertrain_first_enabled": first}, path=tmp_path)
         hh.execute(ctx)
         inputs = hh.validate(ctx)["fleet_inputs"]
-        assert [name in inputs for name in (hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE)] == [first, first]
-    assert added[0] is not None and added[1] is None
+        assert {name in inputs for name in (hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE)} == {first}
+    assert added[1] is None
+    assert list(added[0].rated_types.tsn) == [tsn]
+    assert (hsn, tsn, 88) in added[0].cars_of_types and added[0].converted_share.any()
+    assert dated == [True, False]
 
 
 @pytest.mark.parametrize("bypass", ["fleet_kba_emissions_enabled", "fleet_consistency_v2",
@@ -560,7 +570,7 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
         hh.power.PLUG_IN_SUPPLEMENT, hh.power.REGIONAL_POWER_FILE,
         *hh.residential_parking.PARKING_FILES, hh.residential_parking.REGIONAL_FILE,
         hh.residential_parking.DISTRICT_FILE, *ft.HOUSEHOLD_MARGIN_TABLES, *ft.MODEL_SERIES_TABLES,
-        hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE,
+        hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE,
     }
     local = [derived / name for name in (
         hh.power.POWER_TARGETS_RELATIVE_PATH.name, hh.variant_power.MODEL_TABLE,

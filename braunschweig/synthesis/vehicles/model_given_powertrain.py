@@ -26,7 +26,7 @@ COUNTED_POWERTRAINS: tuple[str, ...] = ("petrol", "diesel", "hybrid", "phev", "b
 
 #: Model series -> segment that the segment shares of the draw count it in, where the table of model series has another one.
 #: The shares are of 1 January 2025 (KBA FZ 27.10), the series of 1 January 2026. In between the KBA moved these three: the
-#: Sandero with 302,000 cars to the superminis, the other two with 2,000 cars each to the SUVs.
+#: Sandero, with 302,000 cars in 2025, to the superminis, the other two with 2,000 cars each to the SUVs.
 SEGMENT_OF_THE_SHARES: dict[str, str] = {
     "DACIA SANDERO": "kompaktklasse", "MITSUBISHI GRANDIS": "grossraum_vans", "TOYOTA URBAN CRUISER": "mini_vans"}
 

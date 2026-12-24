@@ -783,7 +783,7 @@ def validate(context):
             if context.config("fleet_strict_engine_matching_enabled"):
                 tables.append(power.PLUG_IN_POWER_FILE)
                 if context.config("fleet_powertrain_first_enabled") and context.config("fleet_consistency_v2"):
-                    tables.extend([catalogue_additions.TABLE, fleet_tables.VEHICLE_TYPES_TABLE])
+                    tables.extend([catalogue_additions.TABLE, fleet_tables.VEHICLE_TYPES_TABLE, fleet_tables.AGE_FUEL_TABLE])
             if context.config("fleet_power_conditioning_enabled"):
                 local_inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
                 if (context.config("fleet_strict_engine_matching_enabled")
@@ -1040,7 +1040,7 @@ def execute(context):
             catalogue = None
             evidence = None
             root = Path(fleet_data_path) / fleet_tables.KBA_SUBDIR
-            # ADR-0291: the drive type no longer depends on the type catalogue, so the engine step needs the types and
+            # ADR-0295: the drive type no longer depends on the type catalogue, so the engine step needs the types and
             # names the catalogue lacks. The order before keeps the catalogue as scraped (byte-identical).
             additions = None
             if strict and consistency_v2 and context.config("fleet_powertrain_first_enabled"):

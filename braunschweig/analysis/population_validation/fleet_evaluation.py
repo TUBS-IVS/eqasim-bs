@@ -133,10 +133,10 @@ def build_fleet_evaluation(vehicles, out_dir: Path, data_path) -> dict:
     classified = pt_counts["powertrain"].str.strip().str.lower().isin(contradictions.index)
     classified_count = int(pt_counts.loc[classified, "count"].sum())
 
-    # Engine fingerprint share (top (engine_power_kw, displacement_ccm) pair).
+    # Engine fingerprint share (top (engine_power_kw, displacement_ccm) pair). Some types have no known displacement.
     top_fingerprint_share = float("nan")
     if "engine_power_kw" in df.columns and "displacement_ccm" in df.columns:
-        fp = df.groupby(["engine_power_kw", "displacement_ccm"]).size()
+        fp = df.groupby(["engine_power_kw", "displacement_ccm"], dropna=False).size()
         if len(fp):
             top_fingerprint_share = float(fp.max()) / len(df)
 

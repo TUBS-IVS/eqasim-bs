@@ -61,6 +61,8 @@ COLLECTIVE_ENTRY = "SONSTIGE SONSTIGE"
 
 #: Registered vehicle types with their series, where the type catalogue of the engine step is not enough.
 VEHICLE_TYPES_TABLE = "kba_vehicle_types.csv"
+#: Registered cars by age band and drive type.
+AGE_FUEL_TABLE = "kba_age_fuel.csv"
 
 #: The scripts that write the derived tables, named in the error messages.
 _EXTRACTOR = "scripts/extract_kba_fleet.py"
@@ -407,7 +409,7 @@ def load_age_fuel(data_path: str) -> pd.DataFrame:
 
     Provides ``P(age | powertrain)``.
     """
-    filename = "kba_age_fuel.csv"
+    filename = AGE_FUEL_TABLE
     df = _read(data_path, filename)
     _require_columns(df, ["age_band", "fuel", "pkw_count", "share"], filename)
     _require_labels(df["fuel"], POWERTRAIN_LABELS, "fuel", filename)

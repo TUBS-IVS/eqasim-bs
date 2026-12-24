@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Model series of the registered vehicle types that the scraped type catalogue lacks, cannot date or cannot place (ADR-0291).
+"""Model series of the registered vehicle types that the scraped type catalogue lacks, cannot date or cannot place (ADR-0295).
 
 The engine of a synthetic car is drawn from the registered types of its KBA model series. The scraped catalogue follows the
 type classes of the insurers. It has no motorhomes, few vans and few sports cars, and nothing in it says which types are

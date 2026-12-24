@@ -1,4 +1,4 @@
-"""What the scraped type catalogue lacks for the model series of the KBA (ADR-0291).
+"""What the scraped type catalogue lacks for the model series of the KBA (ADR-0295).
 
 The engine step looks up the vehicle types of a car by the name of its model series. For many registered cars
 ``hsn_tsn_lookup.csv`` has no type there, or types of another series, for two reasons:
@@ -370,13 +370,13 @@ def _code_number(tsn: str) -> int:
 def _assignment_years(keys: list, periods: Mapping, emissions: Mapping) -> tuple[list[int], list[str]]:
     """Estimated year in which the KBA assigned the type codes (in letters) of ``keys``, and how it was found.
 
-    ASSUMPTIONS, tested by leaving out dated types of the catalogue:
+    ASSUMPTIONS, compared with the known years of types that the estimate did not see in ``type_year_check.csv`` of the run
+    ``fleet-powertrain-first-residents-2026-12-23``:
 
-    * ``neighbours``: a code is as old as the next dated codes of the same maker. 99.7 % of 15,820 types within one year.
+    * ``neighbours``: a code is as old as the next dated codes of the same maker.
     * ``emission codes``: for a maker without a dated type, the median year of the types of all makers with the same fuel and
-      emission codes, or else of the oldest single code. Combustion engines: 85 % within one year, 96 % within two. Electric
-      cars: 61 % and 79 %.
-    * ``interpolated``: otherwise between the types of the maker dated that way, from the first codes in letters on. Untested.
+      emission codes, or else of the oldest single code.
+    * ``interpolated``: otherwise between the types of the maker dated that way, from the first codes in letters on.
     """
     by_maker, by_combination, by_code = defaultdict(dict), defaultdict(list), defaultdict(list)
     for (hsn, tsn, power_kw), period in periods.items():
@@ -450,7 +450,8 @@ class CatalogueAdditions:
         The types of ``vehicle_types`` that ``targets`` does not date get an estimated year (:func:`_assignment_years`).
 
         ASSUMPTION: the gas cars of an age that no type built for gas explains are petrol cars converted to liquefied gas, with
-        the same share in every series.
+        the same share in every series. A trace of them is left where those types explain all gas cars of an age, because the gas
+        cars of a series that was never built for gas are converted ones at any age.
         """
         rated = self._with_ratings(emissions, targets.fuel_codes)
         keys = list(zip(rated.hsn, rated.tsn, rated.power_kw))
@@ -471,7 +472,7 @@ class CatalogueAdditions:
             if key in targets.periods and not fuels.keys().isdisjoint(GAS_CODES):
                 built += targets.cars_by_age(key)
         petrol, gas = (self.cars_by_age[name].to_numpy(dtype=float) for name in ("petrol", "gas"))
-        converted = np.clip(gas - built, 0.0, None)
+        converted = np.clip(gas - built, 1.0, None)
         share = converted / (petrol + converted)
         logger.info("[catalogue_additions] %d gas cars, %d of types built for gas. Converted later, per 1,000 cars with the type "
                     "of a petrol car: %s.", gas.sum(), built.sum(),

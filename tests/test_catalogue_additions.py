@@ -1,4 +1,4 @@
-"""Names and types the scraped type catalogue lacks: a car gets an engine of its own model series (ADR-0291).
+"""Names and types the scraped type catalogue lacks: a car gets an engine of its own model series (ADR-0295).
 
 Regression tests of the defect behind it. The catalogue files the petrol Ford Ecosport as "Eco Sport", has no MG and lacks
 types that are younger than the scrape, so such cars got any engine of their marque or segment.
@@ -134,15 +134,18 @@ def test_a_gas_car_was_built_for_gas_or_converted_later(tmp_path):
         ("VW", "0603/X22", "VW Golf V 1.4", "Benzin/Autogas", 55),  # the scraped catalogue calls some petrol types gas types
         ("VW", "0603/X23", "VW Golf IV 1.6 CNG", "Benzin/Erdgas", 74),
         ("Toyota", "5013/X24", "Toyota Yaris 1.0", "Benzin", 51),
+        ("Toyota", "5013/X28", "Toyota Yaris 1.5", "Benzin", 92),
         ("Mazda", "7118/X25", "Mazda RX-8 2.6", "Wankel", 141),
         ("Mazda", "7118/X26", "Mazda RX-8 2.6", "Benzin", 170),
     ])
     emissions = {("0603", "X20", 81): {"0007": ("36W0",)}, ("0603", "X21", 75): {"0001": ("35A0",)},
-                 ("5013", "X24", 51): {"0001": ("0446",)}}
+                 ("5013", "X24", 51): {"0001": ("0446",)}, ("0603", "X27", 66): {"0007": ("36AP",)}}
     targets = VariantTargets({("0603", "X20", 81): Period(1_000, 2010, 2014, "assignment"),
                               ("0603", "X21", 75): Period(50_000, 2010, 2014, "assignment"),
                               ("0603", "X22", 55): Period(20_000, 2010, 2014, "assignment"),
-                              ("5013", "X24", 51): Period(9_000, 2000, 2004, "assignment")}, {})
+                              ("5013", "X24", 51): Period(9_000, 2000, 2004, "assignment"),
+                              ("5013", "X28", 92): Period(5_000, 2020, 2024, "assignment"),
+                              ("0603", "X27", 66): Period(80_000, 2020, 2024, "assignment")}, {})
     additions, targets = catalogue_additions.read(DATA_PATH).with_registrations(emissions, targets)
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), fuel_codes={}, emissions=emissions, additions=additions)
     fuels = [fuel for fuel, drive in FUEL_STRING_TO_POWERTRAIN.items() if drive == "gas"]
@@ -158,8 +161,11 @@ def test_a_gas_car_was_built_for_gas_or_converted_later(tmp_path):
     assert prior["X22"] / prior["X21"] == pytest.approx(20 / 50)
 
     pool, tier = lookup._strict_pool("Toyota", "TOYOTA YARIS", "gas", fuels, None)
-    assert (list(pool.tsn), pool.fuel_detail, tier) == (["X24"], "Benzin/Autogas", "exact")
-    assert targets.prior(pool, "20_to_24")[0] is not None
+    assert (list(pool.tsn), pool.fuel_detail, tier) == (["X24", "X28"], "Benzin/Autogas", "exact")
+    assert targets.prior(pool, "20_to_24")[0].tolist() == [1, 0]
+    # More young types built for gas are registered than the KBA counts young gas cars (74,309). A young gas car of a series
+    # without one is a converted car all the same, and not one of any age.
+    assert targets.prior(pool, "under_5")[0].tolist() == [0, 1]
     # A petrol car still finds the petrol types alone, with their full stock.
     pool, _ = lookup._strict_pool("VW", "VW GOLF", "petrol", ["Benzin"], None)
     assert dict(zip(pool.tsn, targets.prior(pool, "10_to_14")[0])) == pytest.approx({"X21": 5 / 7, "X22": 2 / 7})
