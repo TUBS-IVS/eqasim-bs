@@ -6,7 +6,7 @@ through ``public`` and ``Linker``, text of issues through ``inert`` (see ``text.
 
 Markup that the style sheet and the Sphinx extension of the site must know (``docs/handbook/static``, task 2.6):
 
-- containers (MyST colon fence): ``hb-filter`` around the table of an index, ``hb-subtitle`` for the technical title below
+- containers (MyST colon fence): ``hb-filter of-<kind>`` around the table of an index, ``hb-subtitle`` for the technical title below
   the heading, ``hb-lead`` for the plain sentence, ``hb-small`` for the note on the source of a text, ``hb-gap`` for a
   missing text;
 - ``<span class="hb-badge {good|warn|bad|info|mute|kind}">``, ``<span class="hb-id">`` for an id in small type in a list;
@@ -94,7 +94,7 @@ class _Addresses:
 
 
 def index_page(kind: str, intro: str, head: list[str], rows: list[list[str]], indexed: bool = True) -> SitePage:
-    body = f"# {KINDS[kind]}\n\n{intro}\n\n::::{{container}} hb-filter\n\n{table(head, rows)}\n::::\n"
+    body = f"# {KINDS[kind]}\n\n{intro}\n\n::::{{container}} hb-filter of-{kind}\n\n{table(head, rows)}\n::::\n"
     return SitePage(f"reference/{kind}/index", body, indexed)
 
 

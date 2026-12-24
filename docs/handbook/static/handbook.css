@@ -43,7 +43,11 @@ body[data-theme="dark"] {
 .content table.docutils { margin-left: 0; margin-right: auto; }
 .content table.docutils th { text-align: left; }
 .announcement-content { white-space: normal; }
-@media (min-width: 82em) { .content:has(.hb-filter) { width: 61em; } }
+/* a long table on a page without a list of its headings also takes the room of that list */
+.main:has(.hb-filter) { min-width: 0; }
+@media (min-width: 67em) { .main:has(> .toc-drawer.no-toc) > .content:has(.hb-filter) { box-sizing: border-box; min-width: 0; width: 67em; max-width: 100%; } }
+/* a few providers of data sets are paths and names of 40 letters, which would push the last columns out of the window */
+@media (min-width: 67em) { .hb-filter.of-data td:nth-child(2) { min-width: 10rem; overflow-wrap: anywhere; } }
 @media (max-width: 48em) {
   .content table.docutils { font-size: .84rem; }
   .content table.docutils :is(td, th) { padding: .25rem .36rem; }
@@ -280,6 +284,7 @@ body[data-theme="dark"] {
   .hb-strip { grid-template-columns: 1fr 1fr; padding: 8px 10px; }
   .hb-strip > * { border-left: 0; padding: 12px 8px; }
   .hb-strip > *:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .hb-strip > *:nth-child(odd):last-child { grid-column: 1 / -1; }
 }
 
 /* ---------------------------------------------------------------- start page and upkeep */
