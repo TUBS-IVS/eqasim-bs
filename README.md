@@ -182,8 +182,8 @@ settings for the full population. The simulation with 58 iterations took 34 h 06
    listed in [Data setup](#data-setup), and `python scripts/verify_braunschweig_inputs.py --matsim` reports the missing files
    of the production model.
 3. **Small example:** The population of a 1 % sample can be generated from public data only, i.e. without the travel survey and
-   without files from TUBS-IVS. Of the external programs, this example only needs `osmconvert`; Java and the Java fork are not
-   necessary. Its input files are listed in the [run record](docs/runs/fresh-clone-small-run-2026-12-23.yml). On the run server,
+   without files from TUBS-IVS. Of the external programs, this example only needs `git` and `osmconvert`; Java and the Java fork
+   are not necessary. Its input files are listed in the [run record](docs/runs/fresh-clone-small-run-2026-12-23.yml). On the run server,
    it took 34 min:
    `python scripts/run_synpp.py configs/fixtures/config_smoke_simple_ipf.yml`
 4. **Complete model:** The command in Figure 8 runs the model for the whole region. The sampling rates and settings are
@@ -426,7 +426,7 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | **BA gemband-dlk** employees by sector | [statistik.arbeitsagentur.de](https://statistik.arbeitsagentur.de) — Gemeindeband | `braunschweig/gemband-dlk-0-202506-xlsx.xlsx` |
 | **BA Pendleratlas** Ein-/Auspendler (Kreis OD) | statistik.arbeitsagentur.de — Pendleratlas (krpend), both exports for all German Kreise | `braunschweig/statistik_pendler_2026042493412.csv` + `braunschweig/statistik_pendler_2026042493430.csv` |
 | **Zensus 2022 5000H-2001** households by size | [ergebnisse.zensus2022.de](https://ergebnisse.zensus2022.de) flat file | `braunschweig/5000H-2001_de_flat.csv` |
-| **Zensus 2022 1000A-2081** households size×type (only for the IPF workflow, incl. the small example) | ergebnisse.zensus2022.de | `braunschweig/1000A-2081_de_flat.zip` |
+| **Zensus 2022 1000A-2081** persons by household size×type (only for the IPF workflow, incl. the small example) | ergebnisse.zensus2022.de | `braunschweig/1000A-2081_de_flat.zip` |
 | **Zensus 2022 1000A-3082** persons age×sex×size (only for the IPF workflow, incl. the small example) | ergebnisse.zensus2022.de | `braunschweig/1000A-3082_de_flat.zip` |
 | **Zensus 2022 2000S-2001** employed by age (previous employment-grid age shape; only with `employment_grid_age_shape_source: zensus2022_2000S_2001`) | ergebnisse.zensus2022.de | `braunschweig/popsim/zensus2022_employment_by_age_ref.csv` |
 | **Zensus 2022 Regionaltabelle "Bildung und Erwerbstätigkeit"** (employed by age × sex for every Kreis) | zensus2022.de — Regionaltabelle xlsx (the cleancensus repo keeps a copy under `data/raw/regionaltabellen/`) | processed below into `braunschweig/popsim/zensus2022_employed_by_age_kreis.csv` |

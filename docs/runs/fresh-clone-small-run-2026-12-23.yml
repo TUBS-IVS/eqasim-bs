@@ -5,9 +5,10 @@ repository:
   branch: chore/i874-portable-configs
   notes: >-
     Each run used a new checkout made with scripts/isolated_run.py setup, i.e. a folder without data, caches and build results.
-    The later commits of the branch merge main (b6da1150f), add checks of the census table, of the joint margin of age and household
-    size and of the JDK of an isolated run, correct the advice to install newer programs, and change comments, documents and figures.
-    The examples were not repeated with these commits. The values read from the census table are unchanged (see validation).
+    The later commits of the branch merge main (b6da1150f), add checks of the two census tables, of the two margins of the household
+    size and of the JDK of an isolated run, search the programs of the user last, correct the advice to install newer programs, and
+    change comments, documents and figures. The examples were not repeated with these commits. The values read from the census tables
+    are unchanged (see validation).
 configuration:
   config: configs/fixtures/config_smoke_simple_ipf.yml and configs/fixtures/config_smoke_popsim_open_mini.yml
   notes: >-
@@ -68,7 +69,10 @@ validation:
     The data record explains the difference to the total rows. In the eight districts of the region, the cells have 1,110,781
     persons and the total rows 1,110,774. The checks that were added after the runs accept the published table: The reader of
     b33fe45e8 returns the same table as the one of f8045a895, and the joint margin of age and household size is the same for all
-    400 districts of Germany (computed with the population and the household sizes of the table itself).
+    400 districts of Germany (computed with the population and the household sizes of the table itself). The checks of 2026-12-24
+    also cover the table of the household sizes, 1000A-2081 (81,221,280 persons in 323,580 cells, total rows 81,222,077). They accept
+    it as well: compared with b185b946c, both tables and the two margins of the region (678 rows of household sizes, i.e. 113
+    municipalities with six sizes, and 288 cells of age and household size) are identical.
 - metric: start check of the production configuration (configs/base_bs.yml with configs/overlays/test_1pct.yml)
   reference: the Java level in the pom.xml of the Java fork (25)
   result: >-
@@ -80,12 +84,15 @@ validation:
   result: >-
     exit code 0 after 10 min 41 s, 10 stages: Maven built the Java fork (43 s) and pt2matsim (16 s), and osmosis cut the
     OpenStreetMap extract of the region
-- metric: stages of the production configuration that get a new hash
-  reference: main at b6da1150f
-  result: 75 of 115 stages with configs/overlays/test_100pct.yml, 67 of 106 stages with configs/overlays/test_1pct.yml
+- metric: stages of the production configuration that the branch changes, i.e. that the next run computes again once
+  reference: main at 1de84c1b4
+  result: 76 of 115 stages with configs/overlays/test_100pct.yml, 68 of 106 stages with configs/overlays/test_1pct.yml
   notes: >-
-    The stage graphs of main and of b33fe45e8 were built with build_registry_from_settings (braunschweig/synpp_fork/registry.py)
-    and compared by the name of the stage. No run was started for this.
+    75 and 67 of these stages have new settings, namely the names of the external programs and of the PopulationSim files instead of
+    the paths of the run server. The last one, braunschweig.data.inkar.household_income, uses braunschweig.data.census.population,
+    whose code changed. The stage graphs of main and of the branch were built with build_registry (braunschweig/synpp_fork/registry.py).
+    For each stage, the settings, the code of the module and the code of its declared helper modules were compared. No run was started
+    for this.
 features:
   note: >-
     evidence that joint_age_size_margin executes with the complete census table; no evidence about its fit
