@@ -40,6 +40,8 @@ Look for, in this order:
    report section, rule, fallback, test or run that the record leaves out although it lists
    others of its kind. When the diff changes what a feature does and edits no record, name
    the record that needs the change. A refactoring, a log line or a speed-up needs none.
+   The part of a handbook chapter (docs/handbook/chapters/) that check H6 names for this diff is
+   read like a record: report a sentence the change makes untrue.
 6. Documentation governance: hand-edited docs/generated/*.md, one fact copied into two
    files, code referenced by line number.
 
