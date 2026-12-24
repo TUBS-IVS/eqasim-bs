@@ -36,15 +36,15 @@ At the end it says whether the merge changed the regression inputs (CI then runs
   locally; afterwards `git checkout -- docs/generated` (or simply do not stage them). `docs.yml` fails a pull request
   that changes them (`scripts/check_generated_views_untouched.py`), and check `D1-generated` only WARNs about a stale
   view on a branch; with `--strict-views` it FAILs.
-- **Main's `generated-views` workflow** rebuilds the views after every push to `main` and opens or updates
-  the bot PR from `bot/generated-views` ([ADR-0236](../../decisions/ADR-0236-distribute-regression-tests-across-isolated-processes.md)).
-  A maintainer checks the diff and selects **Approve workflows to run** in the PR merge box when prompted.
-  Merge the bot PR only after the current Windows, Linux and documentation checks pass. Never edit the bot branch.
-  If a new push to `main` updates the PR, check the latest head again.
-- **Missing bot checks.** Check the approval banner, Actions runs and merge conflicts first. If the rebuild
-  failed, fix its cause and dispatch the generated-views workflow on `main`. If the bot PR has no runs or
-  approval prompt despite a successful rebuild, a maintainer can close and reopen that PR to trigger both
-  workflows. Leave it unmerged while any required check is missing. Stale views show up as D1 warnings.
+- **Main's `generated-views` workflow** rebuilds the views after every green regression run on `main`, opens or
+  updates the bot PR from `bot/generated-views`, starts its checks and lets GitHub merge it when they have passed
+  ([ADR-0302](../../decisions/ADR-0302-the-views-workflow-starts-its-own-checks-and-merges.md)). Nobody approves or merges it. GitHub may still show the banner
+  **Approve workflows to run** for the runs it holds back; they are not needed. Never edit the bot branch: a change
+  outside `docs/generated/` fails its documentation check.
+- **The bot PR stays open.** Look at the newest run of the generated-views workflow and at the runs of the three
+  required checks on `bot/generated-views`. Fix the cause, then dispatch the generated-views workflow on `main`; it
+  rebuilds the branch and starts the checks again. Leave the PR unmerged while a required check is missing.
+  Stale views show up as D1 warnings.
 - **Never hand-merge `docs/generated/*.md`.** A branch from before ADR-0168 may still conflict there:
   `git sync-main` takes main's side; never pick a side by hand.
 - **The views are LF everywhere** (`.gitattributes`). A clone that still has CRLF copies from before the rule

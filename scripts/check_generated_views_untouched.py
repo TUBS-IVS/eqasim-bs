@@ -1,6 +1,6 @@
 """Fail a pull request that changes the generated documentation views (ADR-0168).
 
-    python scripts/check_generated_views_untouched.py --base <base commit or ref> [--head HEAD]
+    python scripts/check_generated_views_untouched.py --base <base commit or ref> [--head HEAD] [--only-views]
 
 The views ``docs/generated/*.md`` are aggregations of the registries; two branches that each add
 a record change the same lines (STATUS.md's counter line, the last row of DECISIONS.md). GitHub's
@@ -13,7 +13,10 @@ This guard compares ``docs/generated/`` between the merge base of ``--base`` and
 ``--head`` itself, i.e. the change the pull request would bring into main. It lists every changed
 view and exits 1; ``git sync-main`` (``scripts/sync_main.py``) resets the views to main's state.
 
-Exit codes: 0 no generated view changed; 1 at least one changed (or a git error).
+``--only-views`` is the opposite guard for the branch of that workflow, which merges without a person
+(ADR-0302): it lists every changed path OUTSIDE ``docs/generated/`` and exits 1 if there is one.
+
+Exit codes: 0 no forbidden change; 1 at least one forbidden change (or a git error).
 """
 from __future__ import annotations
 
@@ -41,14 +44,39 @@ def changed_views(repo: Path, base: str, head: str = "HEAD") -> list:
     return [path for path in output.splitlines() if path]
 
 
+def changes_outside_views(repo: Path, base: str, head: str = "HEAD") -> list:
+    """Paths outside docs/generated/ that ``head`` changes relative to its merge base with ``base``."""
+    merge_base = _git(repo, "merge-base", base, head).strip()
+    output = _git(repo, "diff", "--name-only", "--no-renames", merge_base, head)
+    return [path for path in output.splitlines() if path and not path.startswith(f"{GENERATED_DIRECTORY}/")]
+
+
+def _report_only_views(repo: Path, base: str, head: str) -> int:
+    outside = changes_outside_views(repo, base, head)
+    if not outside:
+        print(f"[generated-views] OK: {head} changes nothing outside {GENERATED_DIRECTORY}/ against {base}")
+        return 0
+    print(f"[generated-views] FAIL: the branch of the generated-views workflow changes {len(outside)} path(s) "
+          f"outside {GENERATED_DIRECTORY}/:")
+    for path in outside:
+        print(f"  {path}")
+    print("[generated-views] fix: dispatch the generated-views workflow on main, which rebuilds the branch; "
+          "never commit to it by hand (ADR-0302)")
+    return 1
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", required=True, help="the pull request's base (commit or ref, e.g. origin/main)")
     parser.add_argument("--head", default="HEAD", help="the commit to check (default: HEAD)")
+    parser.add_argument("--only-views", action="store_true",
+                        help="fail on changes outside docs/generated/ instead (the workflow's own branch)")
     parser.add_argument("--repo-root", default=None, help="repository to operate on (default: current directory)")
     args = parser.parse_args(argv)
     repo = Path(args.repo_root) if args.repo_root else Path.cwd()
     try:
+        if args.only_views:
+            return _report_only_views(repo, args.base, args.head)
         changed = changed_views(repo, args.base, args.head)
     except RuntimeError as error:
         print(f"[generated-views] error: {error}", file=sys.stderr)

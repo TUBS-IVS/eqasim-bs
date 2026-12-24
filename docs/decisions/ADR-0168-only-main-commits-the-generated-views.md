@@ -2,6 +2,7 @@
 
 - **Status:** accepted (implemented on `chore/generated-views-no-github-conflicts`; the GitHub dry run is recorded in the pull request)
 - **Amended by [ADR-0236](ADR-0236-distribute-regression-tests-across-isolated-processes.md).** Decision 2's immediate merge was replaced by maintainer approval and merge after the three required checks. The original decision below records the earlier workflow.
+- **Amended by [ADR-0302](ADR-0302-the-views-workflow-starts-its-own-checks-and-merges.md).** The rebuild follows the regression run on `main` and merges without a person again, once the required checks have passed.
 - **Numbering:** 0168 checked free across all local and remote branches and all worktrees on 2026-10-23
   (ADR-0166 and ADR-0167 are taken by open work in other worktrees).
 - **Amends:** ADR-0165 (generated views merge by rebuild): the local merge driver and `git sync-main` stay, but a

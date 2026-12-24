@@ -9,6 +9,9 @@ name: Model registry / documentation check
 # ADR-0168: a pull request must not change docs/generated/ (only main's
 # generated-views workflow commits the rebuilt views), so sibling pull
 # requests never conflict there on GitHub. A stale view is WARN here.
+# That workflow starts this one on its own branch (workflow_dispatch, ADR-0302). A
+# started run compares with main and is as strict as a run of a pull request, because
+# its result counts for the same commit.
 
 on:
   push:
@@ -16,11 +19,12 @@ on:
   pull_request:
     branches: [ main ]
   # A merge queue waits for this required check on the queued merge commit (issue #797); the
-  # trigger does nothing while no merge queue is configured. The two steps below that compare
-  # with the base of a pull request run on the pull request only, which must be green before it
-  # can be queued.
+  # trigger does nothing while no merge queue is configured. The steps below that compare
+  # with a base do not run for the queue: they ran on the pull request, which must be green
+  # before it can be queued.
   merge_group:
     types: [checks_requested]
+  workflow_dispatch:
 
 # New commits supersede earlier PR checks. Main and manual runs keep separate groups.
 concurrency:
@@ -33,6 +37,14 @@ permissions:
 jobs:
   documentation-check:
     runs-on: ubuntu-latest
+    env:
+      BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+      # The branch of the generated-views workflow: a started run on it, or its pull request.
+      IS_VIEWS_BOT: >-
+        ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/bot/generated-views') ||
+        (github.head_ref == 'bot/generated-views' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == 'github-actions[bot]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,14 +59,17 @@ jobs:
         run: pip install "pyyaml==6.0.3" "pytest==9.1.1"
       - name: Generated views untouched by the pull request (ADR-0168)
         if: >-
-          github.event_name == 'pull_request' &&
-          !(github.head_ref == 'bot/generated-views' &&
-            github.event.pull_request.head.repo.full_name == github.repository &&
-            github.event.pull_request.user.login == 'github-actions[bot]')
-        run: python scripts/check_generated_views_untouched.py --base ${{ github.event.pull_request.base.sha }}
+          (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') &&
+          env.IS_VIEWS_BOT != 'true'
+        run: python scripts/check_generated_views_untouched.py --base "$BASE"
+      - name: Only generated views on the bot branch, which merges without a person (ADR-0302)
+        if: >-
+          (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') &&
+          env.IS_VIEWS_BOT == 'true'
+        run: python scripts/check_generated_views_untouched.py --base "$BASE" --only-views
       - name: No server access data or credentials added (docs/codebase/notes/secret-scan.md)
-        if: github.event_name == 'pull_request'
-        run: python scripts/check_no_secrets.py --base ${{ github.event.pull_request.base.sha }}
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        run: python scripts/check_no_secrets.py --base "$BASE"
       - name: Documentation check (FAIL findings fail the job)
         run: python -m braunschweig.documentation check --quiet --no-dag
       - name: Registry guard tests
@@ -65,6 +80,7 @@ jobs:
           tests/test_documentation_checks.py
           tests/test_documentation_new_parts.py
           tests/test_generated_views_untouched.py
+          tests/test_generated_views_workflow.py
           tests/test_handbook_build.py
           tests/test_handbook_chapters.py
           tests/test_handbook_checks.py

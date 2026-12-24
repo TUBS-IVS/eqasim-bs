@@ -31,6 +31,8 @@ layout to execute even for already verified inputs.
 
 ### Generated views
 
+Amended by [ADR-0302](ADR-0302-the-views-workflow-starts-its-own-checks-and-merges.md): the workflow starts the checks itself, so nobody approves or merges its pull request.
+
 This amends the immediate bot merge in decision 2 of ADR-0168. The required
 checks on `main` also apply to `bot/generated-views`. The workflow still
 rebuilds and strictly checks the views. It leaves the bot PR open for a

@@ -2,27 +2,48 @@ name: Rebuild generated documentation views
 
 # ADR-0168: docs/generated/*.md are committed on main only. Pull requests leave
 # them at main's state (docs.yml fails one that changes them), so sibling pull
-# requests never conflict there on GitHub. After every push to main this
-# workflow rebuilds the views from the merged registries and, when they
-# changed, opens or updates the bot pull request. Checks triggered by the
-# workflow token can require maintainer approval. Leave the PR open until
-# the required Windows, Linux and documentation checks have passed.
+# requests never conflict there on GitHub. After every green regression run on
+# main this workflow rebuilds the views from the merged registries and, when
+# they changed, opens or updates the bot pull request.
+#
+# ADR-0302: GitHub holds the checks of a pull request that the workflow token
+# opened until a person approves them, but it always runs a workflow that this
+# token starts by workflow_dispatch. So this workflow starts the required checks
+# on the bot branch itself and asks GitHub to merge once they have passed. A
+# merge by the workflow token starts no workflow on main, so there is no loop.
+#
+# It waits for the regression run on main, because the suite then finds main's
+# green result for the same inputs (ADR-0165) and is not computed again.
 
 on:
-  push:
+  workflow_run:
+    workflows: [ "Unit and integration tests" ]
+    types: [ completed ]
+    # Compares the branch name only; the job's condition excludes a fork's pull request from its own main.
     branches: [ main ]
   workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: write
+  # Starting the checks on the bot branch.
+  actions: write
 
+# One rebuild at a time; a newer one replaces a waiting one. A run whose job is skipped gets a group of
+# its own, otherwise it would replace a waiting rebuild and then do nothing. Same condition as the job's.
 concurrency:
-  group: generated-views
+  group: >-
+    generated-views-${{ (github.event_name == 'workflow_dispatch' ||
+    (github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.conclusion == 'success')) && 'main' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   rebuild:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     env:
       BOT_BRANCH: bot/generated-views
@@ -55,7 +76,7 @@ jobs:
       - name: Strict documentation check of the rebuilt tree
         if: steps.changed.outputs.any == 'true'
         run: python -m braunschweig.documentation check --quiet --no-dag --strict-views
-      - name: Submit the rebuilt views for the required checks
+      - name: Submit the rebuilt views, start their checks and ask for the merge
         if: steps.changed.outputs.any == 'true'
         run: |
           set -euo pipefail
@@ -66,12 +87,21 @@ jobs:
           git add -- docs/generated
           git commit -m "Rebuild the generated documentation views from main (ADR-0168)" \
                      -m "Built from main at ${base} by the generated-views workflow, run ${GITHUB_RUN_ID}."
+          head="$(git rev-parse HEAD)"
           git push --force origin "HEAD:refs/heads/$BOT_BRANCH"
           pr="$(gh pr list --head "$BOT_BRANCH" --base main --state open --json url --jq '.[0].url // empty')"
           if [ -z "$pr" ]; then
             pr="$(gh pr create --base main --head "$BOT_BRANCH" \
               --title "Rebuild the generated documentation views (ADR-0168)" \
-              --body "Review the generated views, then select **Approve workflows to run** if prompted. Merge only after the latest Windows, Linux and documentation checks pass. See the [maintainer instructions](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/codebase/notes/merging-main.md#rules) for missing checks (ADR-0236).")"
+              --body "Opened by the generated-views workflow. It starts the required checks itself, and GitHub merges this pull request when they have passed; nobody has to approve or merge it (ADR-0302). If it stays open, see the [maintainer instructions](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/codebase/notes/merging-main.md#rules).")"
           fi
-          echo "::notice::Rebuilt from main at $base. Approve checks if prompted and merge after they pass: $pr"
-          echo "Review [the rebuild from $base]($pr), approve workflows if prompted and merge after all three required checks pass." >> "$GITHUB_STEP_SUMMARY"
+          gh workflow run tests.yml --ref "$BOT_BRANCH"
+          gh workflow run docs.yml --ref "$BOT_BRANCH"
+          # A request from the last rebuild stays in force while its pull request is open.
+          if [ "$(gh pr view "$pr" --json autoMergeRequest --jq '.autoMergeRequest != null')" = "true" ]; then
+            echo "The merge is already requested."
+          else
+            gh pr merge "$pr" --auto --merge --match-head-commit "$head"
+          fi
+          echo "::notice::Rebuilt from main at $base. Merges when the required checks have passed: $pr"
+          echo "Submitted [the rebuild from $base]($pr). It merges when the three required checks have passed." >> "$GITHUB_STEP_SUMMARY"
