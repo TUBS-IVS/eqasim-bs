@@ -40,7 +40,10 @@ KINDS = {"features": "Features", "steps": "Calculation steps", "data": "Data set
 RECORDS = {"features": KINDS["features"], "steps": KINDS["steps"], "data": KINDS["data"], "settings": "Settings",
            "decisions": KINDS["decisions"], "runs": KINDS["runs"], "problems": "Known problems"}
 LIFE = {"active": "good", "supported": "info", "experimental": "warn", "parked": "mute"}
+#: The states of a comparison with observed data (schema.VALIDATION_STATES); they count as measured against a reference.
+MEASURED = ("measured_vs_reference", "behaviourally_validated")
 VALID = {"unvalidated": ("not validated", "warn"), "measured_vs_reference": ("measured against reference", "good"),
+         "behaviourally_validated": ("behavior validated", "good"),
          "not_applicable": ("no validation needed", "mute")}
 ADR_KIND = {"active": "good", "superseded": "mute", "rejected": "mute", "proposed": "warn", "experimental": "warn", "see text": "info"}
 GENERAL = "General"
@@ -127,8 +130,17 @@ def feature_status(feature: Mapping) -> str:
     return f"{life(feature)} {validity(feature)}"
 
 
+def committed(dataset: Mapping) -> bool:
+    return bool((dataset.get("storage") or {}).get("committed"))
+
+
+def storage_kind(dataset: Mapping) -> str:
+    """The color of the place where a data set is kept, the same in the tables and in the previews."""
+    return "good" if committed(dataset) else "warn"
+
+
 def storage_badge(dataset: Mapping) -> str:
-    return badge("repository", "good") if (dataset.get("storage") or {}).get("committed") else badge("local", "warn")
+    return badge("repository" if committed(dataset) else "local", storage_kind(dataset))
 
 
 def life(record: Mapping) -> str:
@@ -360,8 +372,8 @@ def data_index(site: Site) -> SitePage:
     rows = [[list_cell(site, d, linker.address("data", d["dataset"]), d["dataset"]), linker.markdown(first_sentence(d.get("provider"), 60)),
              linker.markdown(first_sentence(d.get("vintage"), 50)), storage_badge(d),
              str((d.get("licensing") or {}).get("redistribution") or "–"), str(len(site.steps_of_dataset.get(d["dataset"], ())) or "–")] for d in records]
-    intro = ("The following data sets are read by the model. Data that may not be published are described as well, but they are not "
-             "included in the repository.")
+    intro = ("The following data sets are recorded for the model. The last column gives the number of calculation steps that read each "
+             "of them. Data that may not be published are described as well, but they are not included in the repository.")
     if (site.root / "docs/generated/DOWNLOADS.md").is_file():
         intro += f" Instructions for the data that the repository does not hold are in [{code('docs/generated/DOWNLOADS.md')}]({linker.blob('docs/generated/DOWNLOADS.md')})."
     return index_page("data", intro, ["Data set", "Provider", "Date", "Stored", "Sharing", "Steps"], rows)
@@ -487,9 +499,9 @@ def settings_page(site: Site) -> SitePage:
 
 def issue_item(site: Site, issue: Issue) -> str:
     steps = ", ".join(link(site, "steps", step, site.linker.inline(site.stage_titles[step])) if step in site.stage_titles else inert(step) for step in issue.steps)
-    lines = [f"- [#{issue.number}]({site.linker.issue(issue.number)}): {inert(public(issue.title))}"]
+    lines = [f"- [#{issue.number}]({site.linker.issue(issue.number)}): {inert(public(issue.title))}" + ("<br>" if issue.short or steps else "")]
     if issue.short:
-        lines.append(f"  {inert(public(issue.short))}")
+        lines.append(f"  {inert(public(issue.short))}" + ("<br>" if steps else ""))
     if steps:
         lines.append(f"  Steps: {steps}")
     return "\n".join(lines)

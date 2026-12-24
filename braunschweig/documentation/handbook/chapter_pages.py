@@ -26,7 +26,7 @@ from braunschweig.documentation.handbook.assignment import JAVA_AREA
 from braunschweig.documentation.handbook.chapters import Chapter, Page, Part, Problem, split_sections
 from braunschweig.documentation.handbook.history import JAVA_REPOSITORY, REPOSITORY, Merge, open_merges, unread_messages
 from braunschweig.documentation.handbook.numbers import fill_formula, replace_marks, show
-from braunschweig.documentation.handbook.record_pages import (NO_EXPLANATION, code, container, feature_status, issue_item,
+from braunschweig.documentation.handbook.record_pages import (MEASURED, NO_EXPLANATION, code, container, feature_status, issue_item,
                                                               list_cell, setting_anchor, setting_explanation, setting_value,
                                                               shortened, storage_badge)
 from braunschweig.documentation.handbook.site import Site, SitePage
@@ -236,7 +236,7 @@ class _Area:
         self.data = [d for d in site.context.datasets
                      if d["dataset"] in named or area in site.assignment.areas_of_dataset(d["dataset"])]
         self.active = [f for f in self.features if f["lifecycle"] == "active"]
-        self.compared = sum(f["validation"]["state"] == "measured_vs_reference" for f in self.active)
+        self.compared = sum(f["validation"]["state"] in MEASURED for f in self.active)
 
     def links(self, parts: Iterable[str]) -> str:
         return ", ".join(f"[{self.number[part]}](#step-{part})" for part in parts if part in self.number) or "–"
@@ -252,7 +252,7 @@ class _Area:
     def key_figures(self) -> list[tuple[object, str]]:
         parts = [(len(self.parts), "parts")] if self.parts else []
         return [*parts, (len(self.data), "data sets"), (len(self.active), "active features"),
-                (self.compared, "features compared with independent data")]
+                (self.compared, "features measured against a reference")]
 
     def neighbours(self) -> str:
         before, after = (sorted(side.get(self.area, ())) for side in self.site.neighbours)

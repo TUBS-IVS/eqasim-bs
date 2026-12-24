@@ -10,10 +10,10 @@ import "../static/quick.js"; // without a page it only defines hbSearch
 import { startBrowser } from "./browser.mjs";
 
 const { hbSearch } = globalThis;
-const entry = (kind, title, technical, text, ident, state, path) => ({ kind, title, technical, text, ident, state, path });
+const entry = (kind, title, technical, text, ident, state, path, tone = "") => ({ kind, title, technical, text, ident, state, path, tone });
 const ENTRIES = [
   entry("setting", "", "", "Method for the vehicle fleet of the households.", "vehicles_method", "in production: household", "reference/settings/index.html#setting-vehicles_method"),
-  entry("feature", "Vehicle fleet of the households", "Household fleet", "The cars of each household are assigned together.", "household_fleet", "not validated", "reference/features/household_fleet.html"),
+  entry("feature", "Vehicle fleet of the households", "Household fleet", "The cars of each household are assigned together.", "household_fleet", "not validated", "reference/features/household_fleet.html", "warn"),
   entry("step", "", "Vehicle fleet <b>draw</b>", "Draws the cars from the household_fleet.", "synthesis.fleet", "in production", "reference/steps/synthesis-fleet.html"),
   entry("data", "Cars by fuel", "KBA FZ 27", "Registered cars per district.", "kba_kreis_fuel", "in the repository", "reference/data/kba_kreis_fuel.html"),
   entry("data", "Cars by brand", "KBA FZ 2", "Registered cars per brand.", "kba_brand", "kept locally", "reference/data/kba_brand.html"),
@@ -127,6 +127,7 @@ test("a preview appears by mouse and by keyboard, closes with Escape, and a tap 
   assert.equal(await reader.js(hidden), true); // not before 300 ms
   assert.ok(await reader.until(shown));
   const text = await reader.text("#hb-preview");
+  assert.ok(await reader.js("!!document.querySelector('#hb-preview .hb-badge.warn')"), "the state has the color of the tables");
   for (const words of ["Feature", "Vehicle fleet of the households", "The cars of each household are assigned together.", "not validated"]) assert.ok(text.includes(words), words);
   assert.equal(await reader.js("document.querySelector('#below').getBoundingClientRect().top + scrollY"), top); // nothing moves
   await reader.hover("#hb-preview"); // the pointer can move onto it

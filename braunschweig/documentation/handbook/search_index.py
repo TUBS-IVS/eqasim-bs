@@ -10,8 +10,8 @@ import re
 from dataclasses import dataclass
 from typing import Iterator, Mapping
 
-from braunschweig.documentation.handbook.record_pages import (COMMENT_LIMIT, RECORDS, VALID, decision_state, sample_rate,
-                                                              setting_anchor, shortened, value_text)
+from braunschweig.documentation.handbook.record_pages import (COMMENT_LIMIT, RECORDS, VALID, committed, decision_state, sample_rate,
+                                                              setting_anchor, shortened, storage_kind, value_text)
 from braunschweig.documentation.handbook.site import Site
 from braunschweig.documentation.handbook.text import first_sentence, public
 
@@ -21,7 +21,8 @@ KINDS = ("chapter", "part", "page", "feature", "step", "data", "setting", "decis
 
 @dataclass(frozen=True)
 class Entry:
-    """``title`` is the plain title ("" if the record has none), ``path`` the address inside the site with its anchor."""
+    """``title`` is the plain title ("" if the record has none), ``path`` the address inside the site with its anchor,
+    ``tone`` the color of the state in the tables (a class of ``.hb-badge``), "" for the neutral one."""
 
     kind: str
     title: str
@@ -30,6 +31,7 @@ class Entry:
     ident: str
     state: str
     path: str
+    tone: str = ""
 
 
 def words_of(text: object) -> str:
@@ -38,10 +40,11 @@ def words_of(text: object) -> str:
     return public(" ".join(re.sub(r"\*\*|`+", "", text).split()))
 
 
-def _record(site: Site, kind: str, folder: str, record: Mapping, ident: str, state: str) -> Entry:
+def _record(site: Site, kind: str, folder: str, record: Mapping, ident: str, state: str,
+            tone: str = "") -> Entry:
     return Entry(kind, words_of(record.get("plain_title")), words_of(record["title"]),
                  words_of(first_sentence(record.get("plain_text") or record.get("description"))), ident, state,
-                 _address(site, folder, ident))
+                 _address(site, folder, ident), tone)
 
 
 def _address(site: Site, folder: str, ident: str) -> str:
@@ -66,12 +69,12 @@ def entries(site: Site) -> list[Entry]:
     """Every chapter, part, page, record and setting, with the address of its page."""
     context = site.context
     found = list(_handbook(site))
-    found += [_record(site, "feature", "features", feature, feature["feature"], VALID[feature["validation"]["state"]][0])
+    found += [_record(site, "feature", "features", feature, feature["feature"], *VALID[feature["validation"]["state"]])
               for feature in context.features]
     found += [_record(site, "step", "steps", stage, stage["stage"], "in production" if stage["production"] else "not in production")
               for stage in context.stages]
     found += [_record(site, "data", "data", dataset, dataset["dataset"],
-                      "in the repository" if (dataset.get("storage") or {}).get("committed") else "kept locally")
+                      "in the repository" if committed(dataset) else "kept locally", storage_kind(dataset))
               for dataset in context.datasets]
     for key in sorted(site.settings, key=str):
         note = site.setting_comments.get(str(key), "")

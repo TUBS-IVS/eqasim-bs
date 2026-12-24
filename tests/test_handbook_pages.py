@@ -15,9 +15,10 @@ import pytest
 
 from braunschweig.documentation.handbook.history import HistoryError
 from braunschweig.documentation.handbook.issues import Issue
-from braunschweig.documentation.handbook.record_pages import record_pages
+from braunschweig.documentation.handbook.record_pages import MEASURED, VALID, feature_status, record_pages
 from braunschweig.documentation.handbook.site import SiteError, load_site
 from braunschweig.documentation.handbook.text import SERVER, first_sentence, inert, public, slug, table
+from braunschweig.documentation.schema import VALIDATION_STATES
 from tests.handbook_repository import BASE_CONFIG, DELETE, repo  # noqa: F401
 
 REPO = Path(__file__).resolve().parents[1]
@@ -149,6 +150,16 @@ def test_the_problems_page_shows_an_issue_as_typed(repo):  # noqa: F811
     assert not re.search(r"<script|\]\(javascript|`a`|\{include\}", text)
     assert "[#12](https://github.com/TUBS-IVS/eqasim-bs/issues/12)" in text  # the generator's own link, not the text's
     assert "/reference/steps/braunschweig-synthesis-vehicles-cars-drive.md" in text  # a step that exists is linked
+
+
+def test_every_state_of_validation_has_a_badge():
+    assert set(VALID) == set(VALIDATION_STATES) and set(MEASURED) < set(VALID)
+    assert "behavior validated" in feature_status({"lifecycle": "active", "validation": {"state": "behaviourally_validated"}})
+
+
+def test_title_summary_and_steps_of_an_issue_stand_on_lines_of_their_own(repo):  # noqa: F811
+    issue = Issue(number=12, title="A title", short="A summary", steps=("braunschweig.synthesis.vehicles.cars.drive",), labels=("area:fleet",))
+    assert "A title<br>\n  A summary<br>\n  Steps: " in pages_of(repo, [issue])["reference/problems/index"].text
 
 
 def test_the_problems_page_says_when_issues_are_not_included(repo):  # noqa: F811

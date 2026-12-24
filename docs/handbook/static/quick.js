@@ -165,7 +165,7 @@
       const entry = places.get(decodeURI(key));
       if (link !== target || !entry) return;
       const head = el("p", "hb-preview-head");
-      head.append(badge(LABEL[entry.kind], " kind"), ...(entry.state ? [badge(entry.state)] : []));
+      head.append(badge(LABEL[entry.kind], " kind"), ...(entry.state ? [badge(entry.state, entry.tone ? " " + entry.tone : "")] : []));
       card.replaceChildren(head, el("strong", "", nameOf(entry)), ...(entry.text ? [el("p", "", entry.text)] : []));
       card.hidden = false;
       place(target, x);

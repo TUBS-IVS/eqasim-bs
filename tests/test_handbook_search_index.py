@@ -72,7 +72,7 @@ def test_an_entry_holds_plain_words(repo):  # noqa: F811
     repo.record("features", "household_fleet", plain_title="Cars of `mid2023_b1`", title="The <b>fleet</b>",
                 plain_text="Reads [the survey](../data/x.yml) in **one** step from /home/somebody/data. A second sentence.")
     (entry,) = [entry for entry in entries(load_site(repo.root, None, None)) if entry.ident == "household_fleet"]
-    assert (entry.title, entry.technical, entry.state) == ("Cars of mid2023_b1", "The <b>fleet</b>", "not validated")
+    assert (entry.title, entry.technical, entry.state, entry.tone) == ("Cars of mid2023_b1", "The <b>fleet</b>", "not validated", "warn")
     assert entry.text == "Reads the survey in one step from local path."
 
 

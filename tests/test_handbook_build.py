@@ -92,7 +92,7 @@ def test_the_generated_parts_of_a_written_chapter(repo):  # noqa: F811
     lead = lead_of(text)
     assert "1,100,608" in html.unescape(lead) and f"/blob/{repo.head()}/{MANIFEST}" in lead  # the number leads to its source
     assert re.findall(r"<b>(\d+)</b><span>([^<]+)</span>", lead) == [
-        ("2", "parts"), ("2", "data sets"), ("2", "active features"), ("0", "features compared with independent data")]
+        ("2", "parts"), ("2", "data sets"), ("2", "active features"), ("0", "features measured against a reference")]
     assert 'id="step-owner"' in text and 'id="step-drive"' in text
     settings = section(text, "Settings")
     assert "`true`" in settings and "Number, type and age are determined consistently for each household." in settings
