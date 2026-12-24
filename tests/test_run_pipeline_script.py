@@ -179,15 +179,19 @@ def test_all_config_arguments_are_forwarded_to_run_synpp(tmp_path: Path):
 
 @pytest.mark.skipif(os.name != "posix" or BASH is None,
                     reason="run_pipeline.sh harness requires POSIX bash")
-def test_the_run_finds_tools_in_the_jdk_and_then_in_the_home_local_bin(tmp_path: Path):
-    """Same PATH order as the isolated launch: a tool installed for the user (uv) is found by the run."""
+def test_the_run_finds_the_tools_of_the_user_and_keeps_the_python_of_the_environment(tmp_path: Path):
+    """Same PATH order as the isolated launch: the JDK first, the tools installed for the user (uv) last."""
     environment = _prepare_stubbed_run(tmp_path, 0)
+    user_tools = tmp_path / ".local" / "bin"
+    user_tools.mkdir(parents=True)
+    (user_tools / "python").write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")  # e.g. of `uv python install`
+    (user_tools / "python").chmod(0o755)
 
     subprocess.run([BASH, str(tmp_path / "run_pipeline.sh"), "config.yml"],
                    cwd=tmp_path, env=environment, text=True, capture_output=True, check=True)
 
     folders = (tmp_path / "synpp_path.txt").read_text().split(":")
-    assert folders[:2] == [str(tmp_path / "requested-jdk" / "bin"), str(tmp_path / ".local" / "bin")]
+    assert folders[0] == str(tmp_path / "requested-jdk" / "bin") and folders[-1] == str(user_tools)
 
 
 @pytest.mark.skipif(os.name != "posix" or BASH is None,

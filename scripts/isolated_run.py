@@ -170,13 +170,13 @@ class Host:
 
 def tool_environment(java_home: Path) -> dict:
     """The process environment with what the launch script gives its run: PYTHONUTF8=1, JAVA_HOME, and
-    ``<java_home>/bin`` then ``~/.local/bin`` in front of the PATH (the order of build_launch_script).
+    ``<java_home>/bin`` before and ``~/.local/bin`` after the PATH (the order of build_launch_script).
 
     The gate's commands run in it, so the start checks of the stages find the same tools and the same
     Java as the launched run. Whether the JDK folder exists is not asked here; ``launch`` refuses that.
     """
     environment = dict(os.environ, PYTHONUTF8="1", JAVA_HOME=str(java_home))
-    folders = [str(java_home / "bin"), str(Path.home() / ".local" / "bin"), os.environ.get("PATH", "")]
+    folders = [str(java_home / "bin"), os.environ.get("PATH", ""), str(Path.home() / ".local" / "bin")]
     environment["PATH"] = os.pathsep.join(folder for folder in folders if folder)
     return environment
 
@@ -743,8 +743,9 @@ def _find_uv(run_dir: Path, doc: dict, host: Host, env: dict) -> Tuple[Optional[
     The stage takes ``str(config uv_path)`` as it is (braunschweig.popsim.tool_version): no ``~``
     expansion, and a bare name is a PATH lookup. A bare name is looked up on the PATH of ``env``, the
     environment of the launch (tool_environment), and the file found there is returned, so uv starts
-    from that file. A conda activation of the launch script may add folders in front of that PATH; a
-    uv that only lives there is refused here, and an absolute uv_path avoids the difference.
+    from that file. The conda activation of the launch script adds folders in front of that PATH, which
+    are not searched here. If they hold a uv, the stage starts that one; an absolute uv_path avoids the
+    difference.
     """
     configured = _effective_config_value(run_dir, doc, POPSIM_UV_KEY)
     if not configured:
@@ -1454,7 +1455,8 @@ def build_launch_script(run_name: str, bs_dir: Path, run_yml: Path, java_home: P
         "  exit 97",
         "fi",
         f"export JAVA_HOME={quote(str(java_home))}",
-        'export PATH="$JAVA_HOME/bin:$HOME/.local/bin:$PATH"',
+        # The user's folder comes last: a python in it must not replace the one of the gated conda env.
+        'export PATH="$JAVA_HOME/bin:$PATH:$HOME/.local/bin"',
         "export PYTHONUTF8=1",
         "BS_COMMIT=$(git rev-parse HEAD)",
         f"JAVA_COMMIT=$(git -C ../{JAVA_DIR} rev-parse HEAD)",

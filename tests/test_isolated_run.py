@@ -524,9 +524,10 @@ def launch_home(root, monkeypatch):
     return home
 
 
-def test_gate_looks_for_the_tools_where_the_launch_does(root, launch_home):
-    # The launch script puts $JAVA_HOME/bin and $HOME/.local/bin in front of the PATH. The gate runs the same
+def test_gate_looks_for_the_tools_where_the_launch_does(root, launch_home, monkeypatch):
+    # The launch script puts $JAVA_HOME/bin before and $HOME/.local/bin after the PATH. The gate runs the same
     # start checks (the explain run validates every stage), so it uses that PATH, and uv from where it is found.
+    monkeypatch.setenv("PATH", str(root / "system-bin"))
     uv = launch_home / ".local" / "bin" / ("uv.exe" if os.name == "nt" else "uv")
     uv.write_text("fake uv\n", encoding="utf-8")
     uv.chmod(0o755)
@@ -540,7 +541,8 @@ def test_gate_looks_for_the_tools_where_the_launch_does(root, launch_home):
     assert [argv for argv, _ in machine.uv_calls[:1]] == [list(tool.UV_SYNC_CHECK_ARGS)]
     explain_envs = [env for argv, env in machine.envs if argv[1].endswith("explain_stale_stages.py")]
     [env] = explain_envs
-    assert env["PATH"].split(os.pathsep)[:2] == [str(java_home / "bin"), str(launch_home / ".local" / "bin")]
+    assert env["PATH"].split(os.pathsep) == [
+        str(java_home / "bin"), str(root / "system-bin"), str(launch_home / ".local" / "bin")]
     assert env["JAVA_HOME"] == str(java_home) and env["PYTHONUTF8"] == "1"
     assert all(env["PATH"] == explain_envs[0]["PATH"] for _, env in machine.envs), "every command of the gate"
 
@@ -920,15 +922,20 @@ def test_launch_script_runs_under_bash_from_awkward_paths(root):
     bin_dir.mkdir()
     (bin_dir / "git").write_text(f"#!/bin/sh\necho {SHA_BS}\n", encoding="utf-8")
     (bin_dir / "python").write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
-    for program in ("git", "python"):
-        (bin_dir / program).chmod(0o755)
+    # A python that the user has installed must not replace the one of the activated environment.
+    user_python = root / "home" / ".local" / "bin" / "python"
+    user_python.parent.mkdir(parents=True)
+    user_python.write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")
+    for program in (bin_dir / "git", bin_dir / "python", user_python):
+        program.chmod(0o755)
     conda_sh = base / "conda.sh"
     conda_sh.write_text("conda() { return 0; }\n", encoding="utf-8")
     java_home = base / "jdk 25"
     script = tool.build_launch_script("r1", bs_dir, run_dir / tool.RUN_YML, java_home, conda_sh, "eqasim")
 
     result = subprocess.run(["bash", "-c", script], cwd=bs_dir, capture_output=True, text=True,
-                            env=dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}"))
+                            env=dict(os.environ, HOME=str(root / "home"),
+                                     PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}"))
 
     assert result.returncode == 3, result.stderr
     summary = tool.summarise_run_log(result.stdout)

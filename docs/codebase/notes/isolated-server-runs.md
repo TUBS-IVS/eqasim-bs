@@ -181,9 +181,11 @@ lies outside the run (a shared environment is synced only by hand).
 **The gate looks for the tools where the launch will.** The configurations name the external
 programs without a path (README "Requirements"; ADR-0070, amendment of 2026-12-23), and the
 explain run executes the start checks of every stage. `gate` therefore runs its commands with the
-JDK of `--java-home` (same default as `launch`) and then `~/.local/bin` in front of the `PATH`,
-which is the order of the launch script (`tool_environment`). `gate --write` stores its JDK, and
-`launch` refuses another one. Not covered: a tool that only the conda activation of the launch script brings.
+JDK of `--java-home` (same default as `launch`) before and `~/.local/bin` after the `PATH`, which is
+the order of the launch script (`tool_environment`). The user's folder comes last, so that a `python`
+in it never replaces the one of the conda environment that the gate has verified. `gate --write` stores
+its JDK, and `launch` refuses another one. Not covered: a tool from the conda activation of the launch
+script, which the launch finds first and the gate not at all.
 
 **Inputs are checked before launch.** `gate` runs `scripts/verify_braunschweig_inputs.py` in
 the worktree, with `--matsim` when MATSim stages are in the stage graph, and refuses missing
