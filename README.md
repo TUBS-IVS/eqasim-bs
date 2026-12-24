@@ -54,9 +54,9 @@ detail which parts are data.
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/census-phone.svg">
-    <img src="docs/assets/readme/census.svg" width="100%" alt="Three maps of the center of Braunschweig above each other. In the published census, 14 % of the cells are consistent, after the preparation with cleancensus 100 %. On the upper map, columns show the residents of the synthetic population, which PopulationSim generates from these cells and the households of a travel survey.">
+    <img src="docs/assets/readme/census.svg" width="100%" alt="Three maps of the center of Braunschweig above each other. In the published census, 14 % of the cells of the region are consistent, after the preparation with cleancensus 100 %. On the upper map, columns show the residents of the synthetic population, which PopulationSim generates from these cells and the households of a travel survey.">
   </picture>
-  <br><b>Figure 2.</b> From the census to the synthetic population in the center of Braunschweig. The higher a column, the more residents live in the cell of 100 m.
+  <br><b>Figure 2.</b> From the census to the synthetic population in the center of Braunschweig. The higher a column, the more residents live in the cell of 100 m. The maps show a section of 5 km x 5 km, whereas the numbers refer to the whole region.
 </p>
 
 The census and [PopulationSim](https://github.com/TUBS-IVS/populationsim) form the basis of the model. The German census of 2022

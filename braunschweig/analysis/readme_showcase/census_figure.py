@@ -39,6 +39,7 @@ class _Layout:
     light: Tuple[float, float]  # horizontal range between the maps that is free of text
     rays: int  # lines between two maps
     north: Tuple[float, float]  # tip of the north arrow
+    scope: Tuple[float, float]  # start of the note that the numbers do not refer to the section
 
 
 LAYOUTS = {
@@ -55,6 +56,7 @@ LAYOUTS = {
         light=(0.0, 1050.0),
         rays=110,
         north=(1176.0, 699.0),
+        scope=(48.0, 842.0),
     ),
     kit.PHONE: _Layout(
         width=kit.PHONE,
@@ -69,6 +71,7 @@ LAYOUTS = {
         light=(376.0, 510.0),
         rays=45,
         north=(660.0, 1330.0),
+        scope=(36.0, 1350.0),
     ),
 }
 
@@ -324,10 +327,12 @@ def population_basis(table, width: int = kit.WIDE) -> Tuple[str, Dict[str, float
     for (tail, head), colour, tool in zip(view.steps, (kit.CENSUS, kit.HOME), ("cleancensus", "PopulationSim")):
         body.append(_step(x, tail, head, colour, tool))
     body.append(kit.text("Travel survey", view.width - x, view.survey[1] - 62, 27, kit.MUTED, anchor="end"))
+    body.append(kit.text("Numbers: whole region", *view.scope, 27, kit.MUTED))
     description = (
         "Three maps of the center of Braunschweig above each other. At the bottom, the published census cells of 100 m, most of"
         " which are inconsistent; in the middle, the cells harmonized with cleancensus; at the top, the residents of the synthetic"
-        " population as columns, which PopulationSim generates from the cells and the households of a travel survey."
+        " population as columns, which PopulationSim generates from the cells and the households of a travel survey. The numbers"
+        " refer to the whole region."
     )
     return kit.document(view.width, view.height, "Census and population synthesis", description, css, body, defs), {
         "synthetic_residents": residents,

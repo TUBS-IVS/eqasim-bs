@@ -47,8 +47,8 @@ def test_the_readme_states_the_numbers_of_its_pictures():
         f"{totals['residents'] / 1e6:.2f} million residents",
         f"{totals['residents']:,} residents, {totals['households']:,} households, {totals['household cars']:,} household cars"
         f" and {totals['trips on one weekday']:,} trips",
-        f"In the published census, {100 * published:.0f} % of the cells are consistent, after the preparation with cleancensus"
-        f" {100 * harmonized:.0f} %.",
+        f"In the published census, {100 * published:.0f} % of the cells of the region are consistent, after the preparation with"
+        f" cleancensus {100 * harmonized:.0f} %.",
         "the household sizes do not add up to the published number of households in"
         f" {100 * (1 - published):.0f} % of the cells of the region",
         f"The maximum of {away} away from home is reached at {away_at}.",
@@ -118,6 +118,23 @@ def test_the_film_shows_every_vehicle_once_and_as_many_lights_as_vehicles():
     frame = {hour: round((hour * 3600 - compose.DAY_START_S) / compose.SECONDS_PER_FRAME) for hour in expected}
     assert {hour: driving[f] for hour, f in frame.items()} == expected
     assert {hour: ((first <= f) & (f < end)).sum() for hour, f in frame.items()} == expected
+
+
+def test_the_census_table_of_another_run_is_refused(tmp_path):
+    """An old census table would show the population of an old run under the name of the new one."""
+    run = {"persons": 10, "households": 4}
+    tables = {
+        "region": {"l_id": np.arange(3), "facts": json.dumps(run)},
+        "events": {"link_ids": np.arange(3)},
+        "city": {"unused": np.arange(1)},
+        "durations": {"facts": json.dumps({})},
+        "census": {"facts": json.dumps({"synthetic_residents": 11, "synthetic_households": run["households"]})},
+    }
+    for name, arrays in tables.items():
+        np.savez(tmp_path / f"{name}.npz", **arrays)
+    manifest = json.loads((ASSETS / build.FACTS_FILE).read_text(encoding="utf-8"))["run"]["manifest"]
+    with pytest.raises(ValueError, match="census.npz counts"):
+        build.build_run_figures(str(ROOT), manifest, str(tmp_path), 58, str(tmp_path / "figures"))
 
 
 def test_figures_work_as_locked_images():

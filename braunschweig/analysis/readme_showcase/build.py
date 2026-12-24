@@ -80,7 +80,12 @@ def build_run_figures(root: str, manifest: str, tables: str, iterations: int, ou
     region, events, _, durations, census = loaded
     if not np.array_equal(events["link_ids"], region["l_id"]):
         raise ValueError("events.npz and region.npz list different links; both must come from the same run")
-    facts, stage_seconds = (json.loads(str(table["facts"])) for table in (region, durations))
+    facts, stage_seconds, basis = (json.loads(str(table["facts"])) for table in (region, durations, census))
+    counted, expected = (basis["synthetic_residents"], basis["synthetic_households"]), (facts["persons"], facts["households"])
+    if counted != expected:
+        raise ValueError(
+            f"census.npz counts {counted} residents and households, region.npz {expected}; both must come from the same run"
+        )
     numbers = write_figures(
         {
             "hero": lambda width: hero.hero(region, events, width),
