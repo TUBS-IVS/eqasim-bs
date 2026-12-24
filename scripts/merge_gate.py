@@ -9,8 +9,9 @@ The decision is model-free and has two parts:
    draft, carries no manual label and has a filled "Behaviour change?" section. Everything else
    is *manual*.
 2. **Readiness.** An automatic pull request is *ready* once every required check has passed on
-   its head commit, no workflow run for that commit is still unfinished, every run of the advisory
-   review workflow for it has finished successfully, the review holds no open finding, no other
+   its head commit, no workflow run for that commit is still unfinished, the newest run of the
+   handbook workflow for it, if there is one, has not failed, every run of the advisory review
+   workflow for it has finished successfully, the review holds no open finding, no other
    review thread is unresolved, no person requested changes, and, where it changes code, the
    review has completed a round on the head commit itself.
 
@@ -65,6 +66,9 @@ _MAY_BE_EMPTY = ("import_guard_ignored_roots",)
 WRITE_PERMISSIONS = ("admin", "write")
 #: The gate's own workflow, as GitHub names it in a run's ``path``.
 GATE_WORKFLOW_PATH = ".github/workflows/merge-gate.yml"
+#: The workflow that builds and checks the model handbook. It cannot be a required check: a pull
+#: request that touches none of its paths has no run, and a required check without a run blocks.
+HANDBOOK_WORKFLOW_PATH = ".github/workflows/handbook.yml"
 MERGE_METHODS = ("merge", "squash", "rebase")
 
 #: The review's own record in its summary comment (TUBS-IVS/claude-pr-review, schema 1).
@@ -462,6 +466,11 @@ def manual_reasons(pull: Dict[str, Any], changed_paths: Iterable[str], config: D
     return reasons
 
 
+def _is_run_of(run: Dict[str, Any], workflow_path: str) -> bool:
+    """Whether a workflow run belongs to the workflow file; GitHub may add ``@<ref>`` to the path."""
+    return str(run.get("path") or "").split("@")[0] == workflow_path
+
+
 def waiting_reasons(check_runs: List[Dict[str, Any]], required_checks: List[str],
                     review_runs: List[Dict[str, Any]], threads: List[Dict[str, Any]],
                     review_state: Optional[Dict[str, Any]] = None, review_state_unreadable: bool = False,
@@ -474,7 +483,9 @@ def waiting_reasons(check_runs: List[Dict[str, Any]], required_checks: List[str]
     branch ruleset alone, which a maintainer can switch off. ``head_runs`` are all workflow runs
     for the head commit; while one is unfinished the pull request waits, because a check of a
     newer run (a re-run, a reopened pull request) does not exist until the jobs it needs have
-    finished, and the older run's success would be read in its place.
+    finished, and the older run's success would be read in its place. Among them, the newest run of
+    the handbook workflow must not have failed or been cancelled. Only the one started last counts,
+    so a successful re-run settles an older failure; no run or a skipped one is no reason to wait.
 
     ``review_runs`` are the runs of the review workflow for the head commit. No run at all counts
     as waiting. A run also ends successfully when the review decided not to read the change (a
@@ -488,6 +499,7 @@ def waiting_reasons(check_runs: List[Dict[str, Any]], required_checks: List[str]
     resolved.
     """
     reasons: List[str] = []
+    head_runs = list(head_runs)
     for name in required_checks:
         runs = [run for run in check_runs if run.get("name") == name and (run.get("app") or {}).get("slug") == CHECK_APP]
         unfinished = [run for run in runs if run.get("status") != "completed"]
@@ -504,9 +516,17 @@ def waiting_reasons(check_runs: List[Dict[str, Any]], required_checks: List[str]
     review_run_ids = {run.get("id") for run in review_runs} - {None}
     still_running = sorted({str(run.get("name")) for run in head_runs
                             if run.get("status") != "completed" and run.get("id") not in review_run_ids
-                            and str(run.get("path") or "").split("@")[0] != GATE_WORKFLOW_PATH})
+                            and not _is_run_of(run, GATE_WORKFLOW_PATH)})
     if still_running:
         reasons.append(f"workflow run(s) for the head commit have not finished: {', '.join(still_running)}")
+
+    # A re-run keeps the id and the creation date of its run; only the start of the attempt is new.
+    handbook_run = max((run for run in head_runs if _is_run_of(run, HANDBOOK_WORKFLOW_PATH)), default=None,
+                       key=lambda run: (run.get("run_started_at") or run.get("created_at") or "", run.get("id") or 0))
+    if handbook_run and handbook_run.get("status") == "completed" \
+            and handbook_run.get("conclusion") not in ("success", "skipped"):
+        reasons.append(f"the newest run of `{handbook_run.get('name')}` for the head commit ended as "
+                       f"{handbook_run.get('conclusion')}")
 
     if not review_runs:
         reasons.append("the review has no run for the head commit yet")

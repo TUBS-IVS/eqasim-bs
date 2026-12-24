@@ -52,6 +52,14 @@ def test_an_input_built_from_another_one_makes_that_one_needed(context):
     assert not distribution.needed_in_graph("mid2023_b1", "simple_ipf_open", {"synthesis.vehicles.cars.default"}, context)
 
 
+def test_a_run_that_targets_the_implementation_reads_what_the_record_of_its_alias_names(context):
+    """configs/overlays/smoke_kreis_control_fit.yml runs braunschweig.popsim.stage, the record is data.census.filtered."""
+    stage = {"braunschweig.popsim.stage"}
+    for dataset in ("zensus2022_grid_cells", "cleancensus_kreis_controls", "zensus2022_households_size"):
+        assert distribution.needed_in_graph(dataset, "popsim_mid", stage, context), dataset
+    assert not distribution.needed_in_graph("zensus2022_grid_cells", "simple_ipf_open", stage, context)
+
+
 def test_a_run_reads_the_built_input_and_not_its_sources(context):
     cars = {"braunschweig.synthesis.vehicles.cars.household"}
     assert not distribution.needed_in_graph("mid2023_b1", "simple_ipf_open", cars, context, build_sources=False)

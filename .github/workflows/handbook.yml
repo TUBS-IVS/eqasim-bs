@@ -1,0 +1,131 @@
+name: Model handbook
+
+# Builds the site of the model handbook from the repository and keeps it for seven days as an artifact
+# (docs/codebase/notes/model-handbook.md). It publishes nothing and has no permission to.
+#
+# NEVER a required check: for a pull request that touches none of the paths below it is skipped, and a
+# skipped required check blocks the pull request. The merge gate reads it all the same: if the head commit has
+# a run, the gate waits until it has finished, and merges nothing while the newest one has failed or was
+# cancelled (`waiting_reasons` in scripts/merge_gate.py; .github/workflows/merge-gate.yml lists this workflow by name).
+#
+# Gaps: `handbook build` ends with 3 when a page is missing something (a number, a part, a figure). The site
+# is complete in every other respect, so the job goes on, checks and keeps the site, and the job `complete`
+# then fails the run, so that the gap is noticed. Exit code 1 (no site was built) stops the job at once.
+
+on:
+  push:
+    branches: [ main ]
+  schedule:
+    # Issues change without a merge, and the page of known problems shows them.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "docs/**"
+      - "configs/**"
+      - "braunschweig/documentation/**"
+      # The build reads the production settings with the first and copies the typeface from the second.
+      - "braunschweig/config_compose.py"
+      - "braunschweig/analysis/readme_showcase/fonts/**"
+      - "CITATION.cff"
+      - ".github/workflows/handbook.yml"
+
+# One group per pull request and one for every other ref (main included). A newer run replaces a waiting run in
+# its group; it stops a running one only for a pull request, never a build that is under way on main.
+concurrency:
+  group: handbook-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      gaps: ${{ steps.build.outputs.gaps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The merges of main and the lines "Handbook-checked:" in them are read from the history.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: docs/handbook/requirements.txt
+      - name: Install the packages of the site
+        run: python -m pip install -r docs/handbook/requirements.txt
+      - name: Test the generator with Sphinx
+        # The only job that has the packages of the site. HANDBOOK_REQUIRE_SPHINX turns a skipped test into a failure.
+        # The version of pytest is the one of docs.yml; update both together.
+        env:
+          HANDBOOK_REQUIRE_SPHINX: "1"
+        run: |
+          python -m pip install "pytest==9.1.1"
+          python -m pytest -q tests/test_handbook_build.py -k test_sphinx
+      - name: Build the site
+        id: build
+        env:
+          # The reader of the open issues (known problems) takes the token from this name.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          code=0
+          python -m braunschweig.documentation handbook build || code=$?
+          if [ "$code" -eq 3 ]; then
+            echo "gaps=true" >> "$GITHUB_OUTPUT"
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          else
+            echo "gaps=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check the built site
+        run: python -m braunschweig.documentation handbook check --site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: handbook-site
+          path: |
+            docs/handbook/_build/html
+            docs/handbook/_build/gaps.json
+            docs/handbook/_build/pages.json
+          retention-days: 7
+
+  browser:
+    # Uses the pages of the built site like a reader (docs/codebase/notes/model-handbook.md, "The check in the browser").
+    # Node and Chrome are part of the image of the runner; both commands fail when one of them is missing.
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install the reader of the records
+        run: python -m pip install "$(grep -i '^pyyaml==' docs/handbook/requirements.txt)"
+      - uses: actions/download-artifact@v4
+        with:
+          name: handbook-site
+          path: docs/handbook/_build
+      - name: Test the scripts of the site
+        # The shell fills in the pattern, because older versions of Node do not know patterns.
+        run: node --test docs/handbook/tests/*.test.mjs
+      - name: Use the pages in the browser
+        run: python -m braunschweig.documentation handbook check --browser
+
+  complete:
+    # Marks the run as failed when a page has a gap; the site was built and kept before.
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail the run if a page has a gap
+        env:
+          GAPS: ${{ needs.build.outputs.gaps }}
+        run: |
+          if [ "$GAPS" = "true" ]; then
+            echo "::error::A page of the site has a gap. gaps.json in the artifact handbook-site lists it; the rest of the site is complete."
+            exit 1
+          fi

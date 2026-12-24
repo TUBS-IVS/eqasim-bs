@@ -38,7 +38,8 @@ def _counts_for(dataset_id: str, consumer: str, pipeline: str, stages: Mapping[s
     # counts for another pipeline just when that pipeline resolves to the same implementation.
     if implementations and implementations.get(pipeline) != implementations.get("popsim_mid"):
         return False
-    return consumer in nodes or any(
+    # A run config can target the implementation itself, so its graph holds the module and not the alias.
+    return consumer in nodes or implementations.get(pipeline) in nodes or any(
         alias in nodes and (record.get("resolves_to") or {}).get(pipeline) == consumer
         for alias, record in stages.items())
 
