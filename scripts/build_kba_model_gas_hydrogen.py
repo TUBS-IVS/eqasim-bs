@@ -13,7 +13,7 @@ of the series. ``kba_model_gas_hydrogen.csv`` splits them off again:
 * ASSUMPTION: motorhomes and the collective entries without a marque have the gas share of the petrol cars of their segment.
 * Hydrogen cars belong to series too small for an own row, so each segment has them in its collective entry.
 
-Usage (writes to ``kba/derived``, overwriting the committed table)::
+Usage (writes to ``kba/derived``, overwriting the committed table; run ``build_kba_vehicle_types.py`` before)::
 
     python scripts/build_kba_model_gas_hydrogen.py
 
@@ -115,9 +115,9 @@ def cars_built_for_gas(models, data_path: str, stock: dict) -> pd.Series:
     """Registered cars of the vehicle types built for gas, per model series. A type of several series counts in equal parts."""
     folder = Path(data_path) / ft.KBA_SUBDIR
     emissions = vehicle_emissions.read(folder / vehicle_emissions.TABLE)
-    lookup = hsn_tsn.HsnTsnLookup.from_data_path(
-        data_path, fuel_codes=VariantTargets.read(folder / MODEL_TABLE, model_age=True).fuel_codes, emissions=emissions,
-        additions=catalogue_additions.read(data_path))
+    additions, targets = catalogue_additions.read(data_path).with_registrations(
+        emissions, VariantTargets.read(folder / MODEL_TABLE, model_age=True))
+    lookup = hsn_tsn.HsnTsnLookup.from_data_path(data_path, fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
     fuels = [fuel for fuel, powertrain in FUEL_STRING_TO_POWERTRAIN.items() if powertrain == "gas"]
     types = {}
     for model in models:
@@ -148,10 +148,10 @@ def gas_and_hydrogen(data_path: str, stock: dict) -> pd.DataFrame:
     return table
 
 
-def write(table: pd.DataFrame, path: Path, description: str) -> None:
+def write(table: pd.DataFrame, path: Path, description: str, script: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as file:
-        file.write(f"# {description}\n# Source: {ATTRIBUTION}. Built by scripts/build_kba_model_gas_hydrogen.py.\n")
+        file.write(f"# {description}\n# Source: {ATTRIBUTION}. Built by {script}.\n")
         table.to_csv(file, index=False, float_format="%.1f", lineterminator="\n")
     LOG.info("wrote %s (%d rows)", path, len(table))
 
@@ -159,7 +159,8 @@ def write(table: pd.DataFrame, path: Path, description: str) -> None:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data-path", type=Path, default=REPO / "eqasim-data" / "data")
-    parser.add_argument("--workbook", type=Path, default=None, help=f"KBA FZ 6 (default: <data-path>/braunschweig/kba/{WORKBOOK.as_posix()})")
+    parser.add_argument("--workbook", type=Path, default=None,
+                        help=f"KBA FZ 6 (default: <data-path>/braunschweig/kba/{WORKBOOK.as_posix()})")
     parser.add_argument("--out-dir", type=Path, default=None, help="default: <data-path>/braunschweig/kba/derived")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -168,7 +169,8 @@ def main(argv=None) -> int:
     out_dir = args.out_dir or derived
     write(gas_and_hydrogen(str(args.data_path), stock), out_dir / ft.MODEL_GAS_HYDROGEN_TABLE,
           "Gas and hydrogen cars per KBA model series, which the KBA counts as petrol cars of the series. Gas and hydrogen: "
-          "stock of 1 January 2025; series: 1 January 2026. Estimate, not a KBA count.")
+          "stock of 1 January 2025; series: 1 January 2026. Estimate, not a KBA count.",
+          "scripts/build_kba_model_gas_hydrogen.py")
     return 0
 
 

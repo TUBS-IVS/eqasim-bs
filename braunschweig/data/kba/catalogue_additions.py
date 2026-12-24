@@ -7,8 +7,12 @@ The engine step looks up the vehicle types of a car by the name of its model ser
   as "EQA", and one type code can stand for several series. :data:`SERIES_NAMES` lists the names of a series, :data:`MARQUES`
   its marques. Check for a name: the registered cars of its types (KBA FZ 6.1) against those of the series and drive type, in
   ``type_catalogue_coverage.csv`` of the run ``fleet-powertrain-first-residents-2026-12-23``.
-* **Missing types.** Some are younger than the scrape, some marques are missing altogether, others have no public type code.
-  :data:`TABLE` holds them, with a source per row.
+* **Missing types.** The catalogue follows the type classes of the insurers, which have no motorhomes, few vans and few sports
+  cars. The lists of the KBA have them: ``kba_vehicle_types.csv`` with the cars and the series (FZ 6.1), and
+  ``fleet_emissions.json`` with the rating and the fuel (SV 2.2.1). The table also gives the types of models that the KBA counts
+  in no series, only in the collective entry of a segment ("Sonstige").
+* **Types the KBA does not publish.** :data:`TABLE` holds types without a public type code and types younger than the lists,
+  with a source per row.
 
 The catalogue also knows only the types built for gas. Half of the gas cars left the factory as petrol cars and keep the type
 code of a petrol car (:meth:`CatalogueAdditions.with_registrations`).
@@ -19,8 +23,10 @@ from __future__ import annotations
 import logging
 import os
 import re
+from collections import Counter, defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from functools import cached_property
 from typing import TYPE_CHECKING, Optional
 
 import numpy as np
@@ -31,6 +37,7 @@ from braunschweig.data.kba.hsn_tsn import (
     FLEET_BRAND_TO_HSN_TSN, OFFICIAL_FUELS, _model_tail, _technical_family, canonical_brand,
 )
 from braunschweig.synthesis.vehicles.power import KW_PER_METRIC_HP
+from braunschweig.synthesis.vehicles.variant_power import Period
 
 if TYPE_CHECKING:
     from braunschweig.synthesis.vehicles.variant_power import VariantTargets
@@ -60,6 +67,7 @@ MARQUES: dict[str, tuple[str, ...]] = {
     "FERRARI": ("Ferrari",),
     "GWM": ("GWM",),
     "HYUNDAI": ("Hyundai", "Genesis"),
+    "JEEP": ("Jeep", "Chrysler"),
     "KGM": ("Ssangyong",),
     "LEAPMOTOR": ("Leapmotor",),
     "MG": ("MG", "Rover"),
@@ -100,17 +108,18 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "BENTLEY CONTINENTAL": ("continental",),
     "BMW 1ER": ("m 135", "m 140", "7909/AAU"),
     "BMW 2ER": ("m 235", "m 240", "m2", "m 2"),
-    "BMW 3ER": ("m 340",),
+    "BMW 3ER": ("m 340", "active-hybrid 3"),
     "BMW 4ER": ("i 4", "m 4", "m4", "m 440"),
     # The type codes are the plug-in M5.
-    "BMW 5ER": ("i5", "i 5", "m 550", "7909/ADP", "7909/ADQ"),
-    "BMW 7ER": ("i7", "i 7", "m 760"),
+    "BMW 5ER": ("i5", "i 5", "m 550", "active-hybrid 5", "7909/ADP", "7909/ADQ"),
+    "BMW 7ER": ("i7", "i 7", "m 760", "active-hybrid 7"),
     "BMW 8ER": ("m8", "m 850"),
     "BMW X1": ("ix1", "i x1"),
     "BMW X2": ("ix2", "x 20 d"),
     "BMW X3": ("ix 3",),
     "CHEVROLET AVEO": ("aveo", "kalos aveo"),
     "CHEVROLET LACETTI": ("lacetti",),
+    "CHEVROLET MATIZ": ("matiz",),
     "CHEVROLET NUBIRA": ("nubira",),
     "CHRYSLER 300C": ("300 c",),
     "CHRYSLER VOYAGER": ("grand voyager",),
@@ -153,12 +162,15 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "GWM WEY 05": ("wey 05", "wey coffee 01"),
     "HONDA E:NY1": ("e:ny 1",),
     "HONDA S2000": ("s 2000",),
+    "HYUNDAI COUPE": ("lantra * coupe", "s-coupe"),
     "HYUNDAI GV70": ("gv 70",),
     "HYUNDAI H-1 STAREX": ("starex",),
     "HYUNDAI IONIQ5": ("ionic 5",),
+    "INFINITI FX, QX70": ("qx 70",),
     "INFINITI Q30": ("q 30",),
-    "JAGUAR XF": ("xfr",),
+    "JAGUAR XF": ("xfr", "xfr-s"),
     "JAGUAR XK": ("xkr", "xkrs"),
+    "JEEP CHEROKEE": ("cherokee",),
     "JEEP COMMANDER": ("grand cherokee commander",),
     "JEEP GRAND CHEROKEE": ("grand cherokee commander",),
     "KGM KORANDO": ("korando",),
@@ -176,6 +188,7 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "LAND ROVER RANGE ROVER SPORT": ("sports p530", "sports sv p635"),
     "LEAPMOTOR C10": ("c10",),
     "LEAPMOTOR T03": ("t03",),
+    "LEXUS GS": ("gs-f",),
     "MASERATI GHIBLI": ("ghibli d quattroporte", "ghibli s quattroporte", "ghibli quattroporte"),
     "MASERATI GRECALE": ("gregale",),
     "MASERATI LEVANTE": ("trofeo",),
@@ -200,6 +213,8 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "MERCEDES GLA": ("eqa", "amg gla"),
     "MERCEDES GLB": ("eqb", "amg glb"),
     "MERCEDES GLK, GLC": ("glc", "amg glc", "eqc"),
+    "MERCEDES L 300-REIHE": ("207 d", "207 kb", "208 d", "208 kombi-kleinbus", "209 d", "210 d", "210 kb", "210 kombi-kleinbus",
+                             "310 d"),
     "MERCEDES ML-KLASSE, GLE": ("gle", "amg gle"),
     "MERCEDES S-KLASSE": ("eqs", "amg s", "0708/260 se", "0708/280 se", "0708/300 se", "0708/400 se", "0708/400 420 se",
                           "0708/420 se", "0708/500 se", "0708/560 se", "0708/600 se", "0708/300 350 s"),
@@ -234,14 +249,14 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "OPEL GRANDLAND X": ("e-grandland",),
     "OPEL ZAFIRA": ("zafira", "zafira-a", "zafira-b", "zafira-c"),
     "OPEL ZAFIRA LIFE": ("zafira life", "vivaro zafira", "vivaro electric zafira"),
-    # The catalogue has wrong numbers: two types of the 2008 stand as 208, one of the 306 as 308, and types of the 308 and the
-    # 508 as 309, 509, 510 and 511.
+    # The catalogue has wrong numbers: two types of the 2008 stand as 208, types of the 306 as 308 and 309, and types of the 308
+    # and the 508 as 301, 309, 509, 510 and 511.
     "PEUGEOT 2008": ("e-2008", "1889/ACE", "1889/ACF"),
     "PEUGEOT 206": ("206+",),
     "PEUGEOT 208": ("e-208",),
     "PEUGEOT 3008": ("e-3008",),
-    "PEUGEOT 306": ("3003/840",),
-    "PEUGEOT 308": ("e-308", "1889/AEL", "2525/ACU", "2525/ACV"),
+    "PEUGEOT 306": ("3003/824", "3003/840"),
+    "PEUGEOT 308": ("e-308", "1889/AEL", "2525/ACU", "2525/ACV", "3003/AZN"),
     "PEUGEOT 408": ("e-408",),
     "PEUGEOT 5008": ("e-5008",),
     "PEUGEOT 508": ("509", "1889/AEB", "2525/ACW"),
@@ -267,13 +282,15 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "SEAT LEON": ("leon",),
     "SEAT TAVASCAN": ("tavascan", "tavascan4-drive"),
     "SKODA OCTAVIA": ("8004/AYS",),
-    "SMART FORTWO": ("0.6", "0.7 cabrio", "0.8 cdi"),
+    "SMART FORTWO": ("0.6", "0.7 cabrio", "0.8 cdi", "brabus 0.6"),
     "SMART ROADSTER": ("0.7 roadster", "brabus 0.7"),
     "SUBARU CROSSTREK": ("xv",),
     "SUBARU JUSTY": ("sirion 1.0 subaru",),
-    "SUBARU OUTBACK": ("2.5 awd",),
+    "SUBARU LEGACY": ("7106/ADJ",),
+    "SUBARU OUTBACK": ("2.5 awd", "7106/ADJ"),
     "SUZUKI S-CROSS": ("sx 4 1.4 hybrid", "sx 4 s-cross", "8306/ACA", "8306/ACB", "8306/ACC", "8306/ACD", "8306/ACK",
                        "8306/ACL", "8306/ACM", "8306/ACN"),
+    "SUZUKI SAMURAI": ("sj 410",),
     "SUZUKI SWACE": ("swace1.8",),
     "SUZUKI VITARA": ("e vitara",),
     # The 2.0 hybrids of 2025 have only the end of their code as a name: "ZE1HE(EU,M)", as Corolla Cross "XG1TJ(JP,M)".
@@ -293,9 +310,9 @@ SERIES_NAMES: dict[str, tuple[str, ...]] = {
     "VOLVO 70": ("v 70", "s 70", "c 70", "850"),
     "VOLVO 80": ("s 80",),
     "VOLVO 90": ("v90", "v 90", "s 90", "240", "242", "244", "245", "264", "265", "740", "760", "940", "960"),
-    "VOLVO C40": ("c40 xc",),
+    "VOLVO C40": ("c40 xc", "ex ec"),
     "VOLVO V50": ("v 50",),
-    "VOLVO XC40": ("c40 xc",),
+    "VOLVO XC40": ("c40 xc", "ex ec"),
     "VOLVO XC70": ("v 70 awd xc 70",),
     "VW BEETLE": ("new beetle",),
     "VW CADDY": ("abt e-caddy",),
@@ -317,28 +334,126 @@ WITHOUT_SERIES: dict[str, tuple[str, ...]] = {
 }
 
 _TYPE_CODE = re.compile("[0-9]{4}/[0-9A-Z]{3}")
+#: Claim of a series on a type that is listed by its code. A name counts less, see :meth:`CatalogueAdditions.rows_by_series`.
+_BY_CODE = 100
+
+#: First year of the type codes in letters. The KBA gives them to the types of a maker in alphabetical order.
+FIRST_YEAR_OF_LETTER_CODES = 2005
+#: Years from the first to the last registration of a type, like ``scripts/build_fleet_variant_power.py`` assumes.
+ASSUMED_YEARS_ON_SALE = 5
+#: Fewer dated types than this say nothing about the year of a combination of emission codes.
+MINIMUM_DATED_TYPES = 5
+
+
+def ratings(emissions: Mapping) -> dict[tuple[str, str], tuple[int, str]]:
+    """Rating in kW and fuel code of every type code for which the KBA publishes exactly one of each (SV 2.2.1)."""
+    published = defaultdict(set)
+    for (hsn, tsn, power_kw), fuels in emissions.items():
+        published[hsn, tsn].update((power_kw, fuel) for fuel in fuels)
+    return {code: next(iter(pairs)) for code, pairs in published.items() if len(pairs) == 1}
+
+
+def _code_number(tsn: str) -> int:
+    """Position of a type code in letters among those of its maker: 0 for AAA, 1 for AAB."""
+    number = 0
+    for letter in tsn:
+        number = 26 * number + ord(letter) - ord("A")
+    return number
+
+
+def _assignment_years(keys: list, periods: Mapping, emissions: Mapping) -> tuple[list[int], list[str]]:
+    """Estimated year in which the KBA assigned the type codes (in letters) of ``keys``, and how it was found.
+
+    ASSUMPTIONS, tested by leaving out dated types of the catalogue:
+
+    * ``neighbours``: a code is as old as the next dated codes of the same maker. 99.7 % of 15,820 types within one year.
+    * ``emission codes``: for a maker without a dated type, the median year of the types of all makers with the same fuel and
+      emission codes, or else of the oldest single code. Combustion engines: 85 % within one year, 96 % within two. Electric
+      cars: 61 % and 79 %.
+    * ``interpolated``: otherwise between the types of the maker dated that way, from the first codes in letters on. Untested.
+    """
+    by_maker, by_combination, by_code = defaultdict(dict), defaultdict(list), defaultdict(list)
+    for (hsn, tsn, power_kw), period in periods.items():
+        if period.source != "assignment" or not tsn.isalpha():
+            continue
+        by_maker[hsn][_code_number(tsn)] = period.start
+        for fuel, codes in emissions.get((hsn, tsn, power_kw), {}).items():
+            by_combination[fuel, codes].append(period.start)
+            for code in codes:
+                by_code[fuel, code].append(period.start)
+
+    def from_emission_codes(key) -> Optional[float]:
+        for fuel, codes in emissions[key].items():
+            same = by_combination.get((fuel, codes), ())
+            if len(same) >= MINIMUM_DATED_TYPES:
+                return np.median(same)
+            single = [np.median(years) for code in codes if len(years := by_code.get((fuel, code), ())) >= MINIMUM_DATED_TYPES]
+            if single:
+                return min(single)
+        return None
+
+    ways, makers = [], {}
+    for hsn, tsn, power_kw in keys:
+        if hsn in by_maker:
+            ways.append("neighbours")
+            continue
+        year = from_emission_codes((hsn, tsn, power_kw))
+        ways.append("interpolated" if year is None else "emission codes")
+        years = makers.setdefault(hsn, {0: FIRST_YEAR_OF_LETTER_CODES})
+        if year is not None:
+            years[_code_number(tsn)] = year
+    known = {hsn: sorted(years.items()) for hsn, years in {**by_maker, **makers}.items()}
+    return [int(np.interp(_code_number(tsn), *zip(*known[hsn])).round()) for hsn, tsn, _ in keys], ways
 
 
 @dataclass(frozen=True)
 class CatalogueAdditions:
-    """``types`` in the columns of the catalogue (an empty type code stays empty), ``names`` like :data:`SERIES_NAMES` and
-    ``without_series`` like :data:`WITHOUT_SERIES`."""
+    """``types`` in the columns of the catalogue (an empty type code stays empty), ``names`` like :data:`SERIES_NAMES`,
+    ``without_series`` like :data:`WITHOUT_SERIES` and ``marques`` like :data:`MARQUES`."""
 
     types: pd.DataFrame
     names: Mapping[str, tuple[str, ...]]
     without_series: Mapping[str, tuple[str, ...]]
     #: Petrol and gas cars (columns) per age band (KBA FZ 27.7).
     cars_by_age: pd.DataFrame
+    #: Types from the lists of the KBA (:func:`~braunschweig.data.kba.fleet_tables.load_vehicle_types`).
+    vehicle_types: pd.DataFrame
+    marques: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MARQUES)
     #: Share of the cars converted to gas among all cars with the type code of a petrol car, per age band. ``None`` before
     #: :meth:`with_registrations`: gas cars then only get types built for gas.
     converted_share: Optional[np.ndarray] = None
+    #: Those of ``vehicle_types`` with a published rating and fuel, in the columns of the catalogue. ``None`` before
+    #: :meth:`with_registrations`: the types that the catalogue lacks then stay out.
+    rated_types: Optional[pd.DataFrame] = None
+
+    @cached_property
+    def series(self) -> Mapping[str, tuple[str, ...]]:
+        """Names of every KBA series that the additions know, empty where only the lists of the KBA give types."""
+        return {**dict.fromkeys(self.vehicle_types.model, ()), **self.names}
 
     def with_registrations(self, emissions: Mapping, targets: VariantTargets) -> tuple[CatalogueAdditions, VariantTargets]:
-        """Add what the registered cars per vehicle type tell (KBA FZ 6.1 in ``targets``, KBA SV 2.2.1 in ``emissions``).
+        """Add what the KBA publishes per vehicle type: the cars (FZ 6.1, in ``targets`` and ``vehicle_types``) and the rating,
+        the fuel and the emission codes (SV 2.2.1, ``emissions``).
+
+        The types of ``vehicle_types`` that ``targets`` does not date get an estimated year (:func:`_assignment_years`).
 
         ASSUMPTION: the gas cars of an age that no type built for gas explains are petrol cars converted to liquefied gas, with
         the same share in every series.
         """
+        rated = self._with_ratings(emissions, targets.fuel_codes)
+        keys = list(zip(rated.hsn, rated.tsn, rated.power_kw))
+        undated = [i for i, key in enumerate(keys) if key not in targets.periods]
+        years, ways = _assignment_years([keys[i] for i in undated], targets.periods, emissions)
+        cars = rated.registered_cars.to_numpy()
+        estimated = {keys[i]: Period(int(cars[i]), year, year + ASSUMED_YEARS_ON_SALE - 1, "assignment")
+                     for i, year in zip(undated, years)}
+        targets = replace(targets, periods={**targets.periods, **estimated})
+        by_way = Counter()
+        for i, way in zip(undated, ways):
+            by_way[way] += int(cars[i])
+        logger.info("[catalogue_additions] %d types with %d cars from the lists of the KBA get an estimated year, cars by way: %s.",
+                    len(undated), cars[undated].sum(), dict(by_way))
+
         built = np.zeros(len(ft.AGE_BAND_LABELS))
         for key, fuels in emissions.items():
             if key in targets.periods and not fuels.keys().isdisjoint(GAS_CODES):
@@ -349,18 +464,47 @@ class CatalogueAdditions:
         logger.info("[catalogue_additions] %d gas cars, %d of types built for gas. Converted later, per 1,000 cars with the type "
                     "of a petrol car: %s.", gas.sum(), built.sum(),
                     ", ".join(f"{band} {1000 * value:.1f}" for band, value in zip(ft.AGE_BAND_LABELS, share)))
-        return replace(self, converted_share=share), targets
+        return replace(self, converted_share=share, rated_types=rated), targets
+
+    def _with_ratings(self, emissions: Mapping, fuel_codes: Mapping) -> pd.DataFrame:
+        """The types of ``vehicle_types`` with a published rating and fuel, in the columns of the catalogue. The displacement
+        is unknown, except for electric cars."""
+        types = self.vehicle_types.drop_duplicates(["hsn", "tsn"])
+        published = ratings(emissions)
+        rating = [published.get(code, (0, "")) for code in zip(types.hsn, types.tsn)]
+        # A fuel code that the KBA list SV 4.2 contradicts or that the model does not know is no use. The KBA publishes the
+        # ratings only for type codes in letters, and only these can be dated.
+        usable = np.array([fuel in OFFICIAL_FUELS and tsn.isalpha() and fuel_codes.get((hsn, tsn, power_kw), fuel) == fuel
+                           for hsn, tsn, (power_kw, fuel) in zip(types.hsn, types.tsn, rating)], dtype=bool)
+        cars = types.registered_cars.to_numpy()
+        emit = logger.info if 2 * cars[usable].sum() >= cars.sum() else logger.warning
+        emit("[catalogue_additions] %d of %d types from the lists of the KBA have a rating, with %d of %d cars.",
+             usable.sum(), len(types), cars[usable].sum(), cars.sum())
+        power_kw = np.array([power_kw for power_kw, _ in rating], dtype=int)[usable]
+        fuel = [OFFICIAL_FUELS[code] for (_, code), use in zip(rating, usable) if use]
+        return pd.DataFrame(dict(
+            brand="", hsn=types.hsn[usable], tsn=types.tsn[usable], model=types.trade_name[usable], power_kw=power_kw,
+            power_ps=(power_kw / KW_PER_METRIC_HP).round().astype(int), fuel=fuel, _official_fuel=True,
+            displacement_ccm=[0.0 if name == "Elektro" else np.nan for name in fuel], registered_cars=cars[usable]))
 
     def with_petrol_types(self, catalogue: pd.DataFrame) -> pd.DataFrame:
-        """The catalogue after :func:`~braunschweig.data.kba.hsn_tsn._official_catalogue`, with the petrol types that it calls gas
-        types: those without an official fuel code and without a word for gas in the name."""
-        wrong = (catalogue.fuel.isin(["Benzin/Autogas", "Benzin/Erdgas"]) & ~catalogue["_official_fuel"]
-                 & ~catalogue.model.str.contains(_GAS_WORDS))
-        logger.info("[catalogue_additions] %d types called gas types in the catalogue are petrol types.", int(wrong.sum()))
-        return catalogue.assign(fuel=catalogue.fuel.mask(wrong, "Benzin"))
+        """The catalogue after :func:`~braunschweig.data.kba.hsn_tsn._official_catalogue`, with the petrol types under other names:
+        those it calls gas types without an official fuel code and without a word for gas in the name, and the rotary engines,
+        which are petrol cars to the KBA."""
+        no_gas = (catalogue.fuel.isin(["Benzin/Autogas", "Benzin/Erdgas"]) & ~catalogue["_official_fuel"]
+                  & ~catalogue.model.str.contains(_GAS_WORDS))
+        rotary = catalogue.fuel.eq("Wankel")
+        logger.info("[catalogue_additions] %d types called gas types in the catalogue and %d with a rotary engine are petrol "
+                    "types.", int(no_gas.sum()), int(rotary.sum()))
+        return catalogue.assign(fuel=catalogue.fuel.mask(no_gas | rotary, "Benzin"))
 
     def with_types(self, catalogue: pd.DataFrame) -> pd.DataFrame:
-        """The catalogue plus the types it lacks. A type whose code a newer catalogue lists by now is left out."""
+        """The catalogue plus ``types``, and with the ratings of the KBA where it has another one.
+
+        A type whose code a newer catalogue lists by now is left out. The types from the lists of the KBA only join the types
+        of their series (:meth:`with_rated_types`): their displacement is unknown and their marque no name of the catalogue.
+        """
+        catalogue = self._with_published_ratings(catalogue)
         listed = set(zip(catalogue.hsn, catalogue.tsn))
         new = np.array([code not in listed for code in zip(self.types.hsn, self.types.tsn)], dtype=bool)
         added = self.types[new]
@@ -368,11 +512,36 @@ class CatalogueAdditions:
                     "there by now.", len(added), len(catalogue), int(added.tsn.eq("").sum()), int((~new).sum()))
         return pd.concat([catalogue, added[catalogue.columns]], ignore_index=True)
 
-    def rows_by_series(self, catalogue: pd.DataFrame) -> tuple[dict[str, np.ndarray], np.ndarray]:
-        """Row positions of the types of every series in ``names``, and a mask of all types found under a listed name.
+    def _with_published_ratings(self, catalogue: pd.DataFrame) -> pd.DataFrame:
+        if self.rated_types is None:
+            return catalogue
+        rated = self.rated_types
+        listed = set(zip(catalogue.hsn, catalogue.tsn, catalogue.power_kw))
+        wrong = {(hsn, tsn): (power_kw, power_ps)
+                 for hsn, tsn, power_kw, power_ps in zip(rated.hsn, rated.tsn, rated.power_kw, rated.power_ps)
+                 if (hsn, tsn, power_kw) not in listed}
+        old = list(zip(catalogue.power_kw, catalogue.power_ps))
+        new = [wrong.get(code, rating) for code, rating in zip(zip(catalogue.hsn, catalogue.tsn), old)]
+        logger.info("[catalogue_additions] %d types of the catalogue get the rating of the KBA.", sum(map(tuple.__ne__, new, old)))
+        return catalogue.assign(power_kw=[power_kw for power_kw, _ in new], power_ps=[power_ps for _, power_ps in new])
 
-        The masked types belong to these series alone, or to none (``without_series``), whatever their family name is. A name
-        without a type is logged as a warning.
+    def with_rated_types(self, catalogue: pd.DataFrame) -> pd.DataFrame:
+        """The catalogue plus the types from the lists of the KBA that it lacks."""
+        if self.rated_types is None:
+            return catalogue
+        listed = set(zip(catalogue.hsn, catalogue.tsn))
+        new = [code not in listed for code in zip(self.rated_types.hsn, self.rated_types.tsn)]
+        logger.info("[catalogue_additions] %d types with %d cars from the lists of the KBA, which the catalogue lacks.",
+                    sum(new), self.rated_types.registered_cars[new].sum())
+        return pd.concat([catalogue, self.rated_types[new]], ignore_index=True)
+
+    def rows_by_series(self, catalogue: pd.DataFrame) -> tuple[dict[tuple[Optional[str], str], np.ndarray], np.ndarray]:
+        """Row positions of the types by segment and series, and a mask of the types that belong to these series alone.
+
+        The segment is ``None`` for the types of a series in all its segments. With a segment, the types that only its cars in
+        this segment have are added to them. The masked types were found under a listed name or by their code. They belong to
+        no other series, whatever their family name is, and to none if they are ``without_series``. A name without a type is
+        logged as a warning.
         """
         brands, models, makers = (catalogue[name].to_numpy() for name in ("brand", "model", "hsn"))
         codes = (catalogue.hsn + "/" + catalogue.tsn).to_numpy()
@@ -384,11 +553,11 @@ class CatalogueAdditions:
         def claim_by_names(series: str, names: tuple[str, ...]) -> np.ndarray:
             """Per type: 0 without one of the names, else at least 2, the longer the name the higher."""
             token = series.split(" ", 1)[0]
-            rows = np.flatnonzero(np.isin(brands, MARQUES.get(token, (canonical_brand(token),))))
-            claim = np.zeros(len(catalogue), dtype=int)
+            rows = np.flatnonzero(np.isin(brands, self.marques.get(token, (canonical_brand(token),))))
+            claim = np.zeros(len(catalogue), dtype=np.uint8)
             for name in names:
                 if _TYPE_CODE.fullmatch(name):
-                    found, length = codes[rows] == name, 100
+                    found, length = codes[rows] == name, _BY_CODE
                 else:
                     maker, _, start = name.rpartition("/")
                     found = words[rows].str.match(re.escape(start).replace(r"\*", ".*") + " ").to_numpy(dtype=bool)
@@ -400,30 +569,41 @@ class CatalogueAdditions:
                 claim[rows[found]] = np.maximum(claim[rows[found]], length)
             return claim
 
-        best = np.zeros(len(catalogue), dtype=int)
+        best = np.zeros(len(catalogue), dtype=np.uint8)
         for token, names in self.without_series.items():
             best = np.maximum(best, claim_by_names(token, names))
         kept_out, claims = int((best > 0).sum()), {}
-        for series, names in self.names.items():
-            claims[series] = claim_by_names(series, names)
+        for series, names in self.series.items():
+            claim = claims[None, series] = claim_by_names(series, names)
             own = canonical_brand(series.split(" ", 1)[0])
             if own is not None:  # the family name of a series counts less than any listed name
-                claims[series][(claims[series] == 0) & (brands == own) & (families == _technical_family(own, series))] = 1
-            best = np.maximum(best, claims[series])
+                claim[(claim == 0) & (brands == own) & (families == _technical_family(own, series))] = 1
+            best = np.maximum(best, claim)
+        found_by_name, rows_of = int((best > 1).sum()) - kept_out, pd.Series(codes).groupby(codes).indices
+        for (segment, series), types in self.vehicle_types.groupby(["segment", "model"]):
+            rows = [row for code in types.hsn + "/" + types.tsn for row in rows_of.get(code, ())]
+            claims.setdefault((segment or None, series), np.zeros(len(catalogue), dtype=np.uint8))[rows] = _BY_CODE
+            best[rows] = _BY_CODE
         by_series = {}
-        for series, claim in claims.items():
-            rows = np.flatnonzero((claim > 0) & (claim == best))
+        for (segment, series), claim in claims.items():
+            of_series = (claim > 0) & (claim == best)
+            if segment is not None and (None, series) in claims:
+                of_series |= (claims[None, series] > 0) & (claims[None, series] == best)
+            rows = np.flatnonzero(of_series)
             # The catalogue lists some types under two marques of one series, such as Seat and Cupra.
             repeated = pd.Series(codes[rows]).duplicated().to_numpy() & (codes[rows] != "/")
-            by_series[series] = rows[~repeated]
-        emit = logger.warning if without else logger.info
+            by_series[segment, series] = rows[~repeated]
+        listed = pd.unique(self.vehicle_types.hsn + "/" + self.vehicle_types.tsn)
+        found_by_code = sum(code in rows_of for code in listed)
+        emit = logger.warning if without or found_by_code < len(listed) else logger.info
         emit("[catalogue_additions] %d series with listed names: %d types found under them, %d more kept out of every series; "
-             "names without a type: %s.", len(self.names), int((best > 1).sum()) - kept_out, kept_out, "; ".join(without) or "none")
+             "names without a type: %s. %d of %d types from the lists of the KBA are there.", len(self.names), found_by_name,
+             kept_out, "; ".join(without) or "none", found_by_code, len(listed))
         return by_series, best > 1
 
 
-def read(data_path: str) -> CatalogueAdditions:
-    """The committed additions; an unusable row of the table raises ``ValueError``."""
+def read_supplement(data_path: str) -> pd.DataFrame:
+    """The types of :data:`TABLE` in the columns of the catalogue; an unusable row raises ``ValueError``."""
     path = os.path.join(data_path, ft.KBA_SUBDIR, TABLE)
     types = pd.read_csv(path, comment="#", dtype={"hsn": str, "tsn": str}, keep_default_na=False)
     missing = {*_COLUMNS, "source_url"} - set(types.columns)
@@ -445,5 +625,12 @@ def read(data_path: str) -> CatalogueAdditions:
         if not usable.all():
             raise ValueError(f"{path}: unusable {what} in {types.model[~usable].tolist()}")
     types["power_ps"] = (types.power_kw / KW_PER_METRIC_HP).round().astype(int)
+    return types
+
+
+def read(data_path: str) -> CatalogueAdditions:
+    """The committed additions; an unusable table raises."""
+    types = read_supplement(data_path)
     cars_by_age = ft.load_age_fuel(data_path).pivot(index="age_band", columns="fuel", values="pkw_count")
-    return CatalogueAdditions(types, SERIES_NAMES, WITHOUT_SERIES, cars_by_age.loc[list(ft.AGE_BAND_LABELS), ["petrol", "gas"]])
+    return CatalogueAdditions(types, SERIES_NAMES, WITHOUT_SERIES, cars_by_age.loc[list(ft.AGE_BAND_LABELS), ["petrol", "gas"]],
+                              ft.load_vehicle_types(data_path))

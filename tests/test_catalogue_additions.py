@@ -5,6 +5,7 @@ types that are younger than the scrape, so such cars got any engine of their mar
 """
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pandas as pd
@@ -133,6 +134,8 @@ def test_a_gas_car_was_built_for_gas_or_converted_later(tmp_path):
         ("VW", "0603/X22", "VW Golf V 1.4", "Benzin/Autogas", 55),  # the scraped catalogue calls some petrol types gas types
         ("VW", "0603/X23", "VW Golf IV 1.6 CNG", "Benzin/Erdgas", 74),
         ("Toyota", "5013/X24", "Toyota Yaris 1.0", "Benzin", 51),
+        ("Mazda", "7118/X25", "Mazda RX-8 2.6", "Wankel", 141),
+        ("Mazda", "7118/X26", "Mazda RX-8 2.6", "Benzin", 170),
     ])
     emissions = {("0603", "X20", 81): {"0007": ("36W0",)}, ("0603", "X21", 75): {"0001": ("35A0",)},
                  ("5013", "X24", 51): {"0001": ("0446",)}}
@@ -160,6 +163,7 @@ def test_a_gas_car_was_built_for_gas_or_converted_later(tmp_path):
     # A petrol car still finds the petrol types alone, with their full stock.
     pool, _ = lookup._strict_pool("VW", "VW GOLF", "petrol", ["Benzin"], None)
     assert dict(zip(pool.tsn, targets.prior(pool, "10_to_14")[0])) == pytest.approx({"X21": 5 / 7, "X22": 2 / 7})
+    assert set(lookup._strict_pool("Mazda", "MAZDA RX-8", "petrol", ["Benzin", "Wankel"], None)[0].tsn) == {"X25", "X26"}
 
     cars = pd.DataFrame(dict(hsn="0603", tsn=["X20", "X21"], engine_power_kw=[81, 75], age_band="10_to_14", powertrain="gas",
                              hsn_tsn_match_tier="exact", fuel_detail=["Benzin/Erdgas", "Benzin/Autogas"]))
@@ -167,6 +171,57 @@ def test_a_gas_car_was_built_for_gas_or_converted_later(tmp_path):
     assert [match.fuel for match in evidence.for_cars(cars)] == ["0007", "0001"]
     with pytest.raises(ValueError, match="Incompatible KBA fuel for 0603/X21"):  # not marked as converted
         evidence.for_cars(cars.assign(fuel_detail="Benzin"))
+
+
+def _with_kba_types(rows):
+    """The committed additions with these rows in place of the types from the lists of the KBA."""
+    table = pd.DataFrame(rows, columns=["code", "registered_cars", "segment", "model"])
+    table[["hsn", "tsn"]] = table.code.str.split("/", expand=True)
+    return dataclasses.replace(catalogue_additions.read(DATA_PATH), vehicle_types=table.assign(trade_name=table.code))
+
+
+def test_the_lists_of_the_kba_bring_the_types_the_catalogue_lacks(tmp_path):
+    """The catalogue follows the type classes of the insurers, which know no motorhomes and few vans: most Ducato got the engine
+    of one of a few types. The KBA publishes the cars, the rating and the fuel of the others."""
+    _write_catalogue(tmp_path, [
+        ("Fiat", "4136/BAA", "Fiat Ducato 2.3 JTD", "Diesel", 88),
+        ("Fiat", "4136/BAE", "Fiat Panda 1.2", "Benzin", 51),
+        ("Renault", "3333/BNM", "Renault Arkana 1.3", "Benzin", 96),  # to the KBA a hybrid with 103 kW
+    ])
+    additions = _with_kba_types([
+        ("4136/BAC", 300, "", "FIAT DUCATO"), ("1727/AAB", 900, "", "FIAT DUCATO"),
+        ("1727/AAC", 700, "wohnmobile", "FIAT DUCATO"),
+        ("4136/BAD", 40, "", "FIAT DUCATO"),  # without a published rating
+        ("3333/BNM", 10_569, "", "RENAULT ARKANA"),
+        ("4019/AAA", 60, "sportwagen", "SONSTIGE SONSTIGE"),
+    ])
+    emissions = {("4136", "BAA", 88): {"0002": ("35A0",)}, ("4136", "BAC", 110): {"0002": ("35A0",)},
+                 ("1727", "AAB", 103): {"0002": ("35J0",)}, ("1727", "AAC", 132): {"0002": ("35J0",)},
+                 ("3333", "BNM", 103): {"0008": ("36AP",)}, ("4019", "AAA", 397): {"0001": ("0463",)}}
+    emissions |= {("9999", f"AA{letter}", 90): {"0002": ("35J0",)} for letter in "ABCDE"}
+    periods = {("9999", f"AA{letter}", 90): Period(1, 2011, 2015, "assignment") for letter in "ABCDE"}
+    periods |= {("4136", "BAA", 88): Period(500, 2010, 2014, "assignment"),
+                ("4136", "BAE", 51): Period(800, 2014, 2018, "assignment")}
+    additions, targets = additions.with_registrations(emissions, VariantTargets(periods, {}))
+    lookup = hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), fuel_codes={}, emissions=emissions, additions=additions)
+
+    def pool_of(model, drive, segment):
+        fuels = [fuel for fuel, value in FUEL_STRING_TO_POWERTRAIN.items() if value == drive]
+        pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split()[0]), model, drive, fuels, segment)
+        assert tier == "exact"
+        return pool
+
+    pool = pool_of("FIAT DUCATO", "diesel", "utilities")
+    assert dict(zip(pool.tsn, pool.power_kw)) == {"BAA": 88, "BAC": 110, "AAB": 103}
+    # Dated to 2012, half way between the codes BAA and BAE of the maker, and, for a maker without a dated type, to 2011 like
+    # the types of the others with the same emission code. The 300 and 900 cars then count for three and four of five years.
+    assert dict(zip(pool.tsn, targets.prior(pool, "10_to_14")[0])) == pytest.approx(
+        {"BAA": 500 / 1400, "BAC": 180 / 1400, "AAB": 720 / 1400})
+    assert set(pool_of("FIAT DUCATO", "diesel", "wohnmobile").tsn) == {"BAA", "BAC", "AAB", "AAC"}
+    assert list(pool_of("RENAULT ARKANA", "hybrid", "suv").power_kw) == [103]
+    assert list(pool_of("SONSTIGE SONSTIGE", "petrol", "sportwagen").power_kw) == [397]
+    # A car without a type of its series still gets an engine from the catalogue.
+    assert list(lookup.brand_fuel_pools["Fiat", "Diesel"].tsn) == ["BAA"]
 
 
 def test_only_marques_without_a_type_are_reported_as_unmapped(lookups, caplog):
@@ -212,18 +267,20 @@ def test_an_unusable_table_of_types_stops_the_run(tmp_path, old, new, message):
 
 @_needs_local_catalogue
 def test_the_registered_cars_find_the_types_of_their_series(caplog):
-    # Reads the whole catalogue (about 20 s): only the real files can show that a name or a type is still missing, or that a
+    # Reads the whole catalogue (about 25 s): only the real files can show that a name or a type is still missing, or that a
     # name takes the types of another series.
-    targets = VariantTargets.read(DERIVED / MODEL_TABLE, model_age=True)
+    emissions = vehicle_emissions.read(DERIVED / vehicle_emissions.TABLE)
     with caplog.at_level("INFO"):
+        additions, targets = catalogue_additions.read(DATA_PATH).with_registrations(
+            emissions, VariantTargets.read(DERIVED / MODEL_TABLE, model_age=True))
         lookup = hsn_tsn.HsnTsnLookup.from_data_path(
-            DATA_PATH, fuel_codes=targets.fuel_codes, emissions=vehicle_emissions.read(DERIVED / vehicle_emissions.TABLE),
-            additions=catalogue_additions.read(DATA_PATH))
+            DATA_PATH, fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
         lookup._technical_pools
     assert "names without a type: none" in caplog.text
 
     series = ft.load_model_fuel(DATA_PATH).merge(ft.load_segment_model(DATA_PATH)[["segment", "model", "count"]],
                                                  on=["segment", "model"])
+    series = series[series.segment.ne("wohnmobile")]
     without, near, large, ratio = 0.0, 0.0, 0.0, {}
     for name in ("petrol", "diesel", "hybrid", "phev", "bev"):
         registered = (series["count"] * series[f"{name}_share"]).groupby(series.model).sum()
@@ -243,11 +300,11 @@ def test_the_registered_cars_find_the_types_of_their_series(caplog):
             if cars >= 1_000:
                 large += cars
                 near += cars * (0.9 <= ratio[model, name] <= 1.1)
-    # Of 48.2 million cars, 4,200 are left (2.9 million without the additions): old vans and electric conversions.
-    assert without < 10_000
-    # 92 % of the cars are in a series whose types have within 10 % as many cars (84 % without the additions). The rest are
-    # mostly types that several series share, and vans, of which the catalogue lists only a part of the types.
-    assert near / large > 0.9
+    # Of 47.2 million cars, 1,300 are left (2.8 million without the additions), mostly electric conversions.
+    assert without < 2_500
+    # 95.5 % of the cars are in a series whose types have within 10 % as many cars (85 % without the additions). The rest are
+    # mostly types that several series share, and types without a published rating.
+    assert near / large > 0.95
     # A name that is too short or missing moves types to a sibling series. That hardly shows in the total.
     for key in (("AUDI A7", "diesel"), ("CITROEN C4 CACTUS", "petrol"), ("CITROEN XSARA", "petrol"),
                 ("MITSUBISHI SPACE STAR", "petrol"), ("PEUGEOT 2008", "petrol"), ("PEUGEOT 308", "phev"),

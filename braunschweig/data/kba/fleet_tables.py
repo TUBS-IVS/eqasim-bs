@@ -5,7 +5,8 @@ produced by ``scripts/extract_kba_fleet.py`` (the only supported way to update
 them; hand-editing is part of the provenance trail but re-running the extractor
 is preferred); the two household tables come from
 ``scripts/build_household_fleet_margins.py``, the gas and hydrogen cars per model series from
-``scripts/build_kba_model_gas_hydrogen.py``. This module is the single read path for the downstream fleet
+``scripts/build_kba_model_gas_hydrogen.py`` and the vehicle types from
+``scripts/build_kba_vehicle_types.py``. This module is the single read path for the downstream fleet
 synthesis (segment IPF, per-vehicle generative chain, HBEFA mapping), mirroring
 the role of ``braunschweig.data.mid.reference_tables`` for the per-person MiD
 constraints.
@@ -56,11 +57,15 @@ MODEL_FUEL_TABLE = "kba_model_fuel.csv"
 MODEL_GAS_HYDROGEN_TABLE = "kba_model_gas_hydrogen.csv"
 MODEL_SERIES_TABLES: tuple[str, ...] = (SEGMENT_MODEL_TABLE, MODEL_FUEL_TABLE, MODEL_GAS_HYDROGEN_TABLE)
 
+#: Registered vehicle types with their series, where the type catalogue of the engine step is not enough.
+VEHICLE_TYPES_TABLE = "kba_vehicle_types.csv"
+
 #: The scripts that write the derived tables, named in the error messages.
 _EXTRACTOR = "scripts/extract_kba_fleet.py"
 _BUILDERS = {HOUSEHOLD_FUEL_TABLE: "scripts/build_household_fleet_margins.py",
              HOUSEHOLD_EURO_TABLE: "scripts/build_household_fleet_margins.py",
-             MODEL_GAS_HYDROGEN_TABLE: "scripts/build_kba_model_gas_hydrogen.py"}
+             MODEL_GAS_HYDROGEN_TABLE: "scripts/build_kba_model_gas_hydrogen.py",
+             VEHICLE_TYPES_TABLE: "scripts/build_kba_vehicle_types.py"}
 
 # --------------------------------------------------------------------------- #
 # Canonical label sets (kept identical to scripts/extract_kba_fleet.py)
@@ -480,6 +485,32 @@ def load_model_gas_hydrogen(data_path: str) -> pd.DataFrame:
     df = _read(data_path, MODEL_GAS_HYDROGEN_TABLE)
     _require_columns(df, ["segment", "model", "gas", "hydrogen"], MODEL_GAS_HYDROGEN_TABLE)
     _require_labels(df["segment"], SEGMENT_LABELS, "segment", MODEL_GAS_HYDROGEN_TABLE)
+    return df
+
+
+def load_vehicle_types(data_path: str) -> pd.DataFrame:
+    """Registered vehicle types (KBA FZ 6.1) that the type catalogue lacks, cannot date or files under no series.
+
+    Columns: the type code ``hsn`` and ``tsn``, ``trade_name``, ``registered_cars`` and the KBA series ``model`` as in
+    :func:`load_segment_model`. ``segment`` is empty for a type of the series in all its segments and ``wohnmobile`` for one
+    that only its motorhomes have. The series "SONSTIGE SONSTIGE" is the collective entry of the ``segment``. A type of
+    several series has a row for each. Written by ``scripts/build_kba_vehicle_types.py``.
+    """
+    filename = VEHICLE_TYPES_TABLE
+    df = pd.read_csv(_existing_path(data_path, filename), comment="#", dtype={"hsn": str, "tsn": str}, keep_default_na=False)
+    _require_columns(df, ["hsn", "tsn", "trade_name", "registered_cars", "segment", "model"], filename)
+    wrong = ~(df.hsn.str.fullmatch("[0-9]{4}") & df.tsn.str.fullmatch("[A-Z0-9]{3}"))
+    if wrong.any():
+        raise RuntimeError(f"{filename}: unusable type code in {df[wrong].head(5).to_dict('records')}")
+    if not (pd.api.types.is_integer_dtype(df.registered_cars) and df.registered_cars.gt(0).all()):
+        raise RuntimeError(f"{filename}: registered_cars must be whole numbers above 0")
+    _require_labels(df["segment"], ("", *SEGMENT_LABELS), "segment", filename)
+    require_unique_keys(df, ["hsn", "tsn", "segment", "model"], filename)
+    series = load_segment_model(data_path)
+    known = {*zip(series.segment, series.model), *(("", model) for model in series.model)}
+    unknown = set(zip(df.segment, df.model)) - known
+    if unknown:
+        raise RuntimeError(f"{filename}: no such row in {SEGMENT_MODEL_TABLE}: {sorted(unknown)[:5]}")
     return df
 
 

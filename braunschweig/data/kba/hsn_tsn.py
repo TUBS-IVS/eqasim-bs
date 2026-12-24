@@ -805,18 +805,21 @@ class HsnTsnLookup:
     def _technical_pools(self) -> dict[tuple[Optional[str], str, str], VariantPool]:
         """Split ambiguous pools once. Preserve unambiguous direct matches and their draws.
 
-        Keys are (marque, family, fuel), and (None, KBA series, fuel) for the series the additions name.
+        Keys are (marque, family, fuel), and for the series the additions know (None, KBA series, fuel), or
+        (segment, KBA series, fuel) where its cars in this segment have further types.
         """
         pools = self.brand_model_fuel_pools.copy()
-        if self._variants is None:
+        variants = self._variants
+        if variants is None:
             raise ValueError("Strict matching requires a lookup built from variant rows")
-        by_series, named = {}, np.zeros(len(self._variants), dtype=bool)
+        by_series, named = {}, np.zeros(len(variants), dtype=bool)
         if self.additions is not None:
-            by_series, named = self.additions.rows_by_series(self._variants)
+            variants = self.additions.with_rated_types(variants)
+            by_series, named = self.additions.rows_by_series(variants)
         rows = defaultdict(list)
         columns = ["brand", "model", "_family", "fuel"]
         for i, (brand, model, old, fuel) in enumerate(
-            self._variants[columns].itertuples(index=False, name=None)
+            variants[columns].itertuples(index=False, name=None)
         ):
             family = _technical_family(brand, model)
             if old != family or named[i]:
@@ -828,10 +831,10 @@ class HsnTsnLookup:
                 rows[brand, family, fuel].append(i)
         for key, positions in rows.items():
             if key not in pools:
-                pools[key] = VariantPool.from_group(self._variants.iloc[positions], key[2])
-        for series, positions in by_series.items():
-            for fuel, group in self._variants.iloc[positions].groupby("fuel"):
-                pools[None, series, fuel] = VariantPool.from_group(group, fuel)
+                pools[key] = VariantPool.from_group(variants.iloc[positions], key[2])
+        for (segment, series), positions in by_series.items():
+            for fuel, group in variants.iloc[positions].groupby("fuel"):
+                pools[segment, series, fuel] = VariantPool.from_group(group, fuel)
         return pools
 
     def _strict_pool(self, brand: Optional[str], model: str, drive: str,
@@ -842,8 +845,10 @@ class HsnTsnLookup:
             # distinguishes vehicles running on LPG or natural gas alone.
             fuels = [*fuels, "Autogas", "Erdgas"]
 
-        if self.additions is not None and model in self.additions.names:
+        if self.additions is not None and model in self.additions.series:
             families = [(None, model)]  # its marque needs no counterpart in the catalogue
+            if segment:
+                families.insert(0, (segment, model))
         elif brand:
             # KBA groups Cupra under SEAT. Cross marques only for a matching family.
             family = _technical_family(brand, model)

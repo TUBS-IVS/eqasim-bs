@@ -783,7 +783,7 @@ def validate(context):
             if context.config("fleet_strict_engine_matching_enabled"):
                 tables.append(power.PLUG_IN_POWER_FILE)
                 if context.config("fleet_powertrain_first_enabled") and context.config("fleet_consistency_v2"):
-                    tables.append(catalogue_additions.TABLE)
+                    tables.extend([catalogue_additions.TABLE, fleet_tables.VEHICLE_TYPES_TABLE])
             if context.config("fleet_power_conditioning_enabled"):
                 local_inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
                 if (context.config("fleet_strict_engine_matching_enabled")
@@ -813,7 +813,7 @@ def validate(context):
         root = Path(override if override is not None else context.config("data_path"))
         derived = root / fleet_tables.KBA_SUBDIR
         # A missing table of the two fleet switches names the script that writes it.
-        switched = {*fleet_tables.HOUSEHOLD_MARGIN_TABLES, *fleet_tables.MODEL_SERIES_TABLES}
+        switched = {*fleet_tables.HOUSEHOLD_MARGIN_TABLES, *fleet_tables.MODEL_SERIES_TABLES, fleet_tables.VEHICLE_TYPES_TABLE}
         fleet_tables.existing_paths(root, [name for name in tables if name in switched])
         # Git may convert line endings on checkout. Local builds retain byte identity.
         token["fleet_inputs"] = {

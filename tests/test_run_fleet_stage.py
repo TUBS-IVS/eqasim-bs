@@ -427,15 +427,18 @@ def test_hbefa_targets_follow_final_b29_without_changing_the_archive(tmp_path, _
     assert xml_bytes("off", old_types, old) == xml_bytes("on", types, cars)
 
 
-def test_joint_exchange_rejects_incomplete_candidate(tmp_path, _synthetic_b29_fleet):
+@pytest.mark.parametrize("field", ["power_ps", "displacement"])
+def test_joint_exchange_rejects_incomplete_candidate(tmp_path, _synthetic_b29_fleet, field):
     lookup = hh.hsn_tsn.HsnTsnLookup.from_data_path(DATA_PATH)
     pool, _ = lookup._strict_pool("VW", "GOLF", "petrol", ["Benzin"], "kompaktklasse")
-    pool.displacement[4] = np.nan
+    getattr(pool, field)[4] = 0
     with pytest.raises(ValueError, match="Incomplete.*AAE"):
         hh.execute(_stub(_synthetic_b29_fleet, path=tmp_path))
 
 
 def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synthetic_b29_fleet):
+    pool, _ = hh.hsn_tsn.HsnTsnLookup.from_data_path(DATA_PATH)._strict_pool()
+    pool.displacement[4] = np.nan  # unknown, like that of the types from the lists of the KBA
     baseline = _stub({**_synthetic_b29_fleet, "fleet_euro_variant_exchange_enabled": False}, path=tmp_path)
     old_types, old = hh.execute(baseline)
     types, new = hh.execute(_stub(_synthetic_b29_fleet, path=tmp_path))
@@ -444,7 +447,7 @@ def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synt
     assert real.kba_emission_status.tolist() == ["unique_code"] * 4
     assert real.tsn.tolist() == ["AAA", "AAB", "AAE", "AAF"]
     assert real.power_source.iloc[2] == "mid_drive_age_adac"
-    assert real.displacement_ccm.tolist() == [1300, 1301, 1304, 1305]
+    np.testing.assert_array_equal(real.displacement_ccm, [1300, 1301, np.nan, 1305])
     assert real.engine_power_ps.tolist() == [100, 101, 104, 105]
     assert real.kba_emission_code.tolist() == ["36W0", "35J0", "36W0", "35J0"]
     for field in ("vehicle_id", "age_band", "engine_power_kw", "euro_before_kba"):
@@ -470,7 +473,8 @@ def test_only_the_new_order_adds_to_the_type_catalogue(tmp_path, monkeypatch, _s
     for first in (True, False):
         ctx = _stub({**_synthetic_b29_fleet, "fleet_powertrain_first_enabled": first}, path=tmp_path)
         hh.execute(ctx)
-        assert (hh.catalogue_additions.TABLE in hh.validate(ctx)["fleet_inputs"]) is first
+        inputs = hh.validate(ctx)["fleet_inputs"]
+        assert [name in inputs for name in (hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE)] == [first, first]
     assert added[0] is not None and added[1] is None
 
 
@@ -556,7 +560,7 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
         hh.power.PLUG_IN_SUPPLEMENT, hh.power.REGIONAL_POWER_FILE,
         *hh.residential_parking.PARKING_FILES, hh.residential_parking.REGIONAL_FILE,
         hh.residential_parking.DISTRICT_FILE, *ft.HOUSEHOLD_MARGIN_TABLES, *ft.MODEL_SERIES_TABLES,
-        hh.catalogue_additions.TABLE,
+        hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE,
     }
     local = [derived / name for name in (
         hh.power.POWER_TARGETS_RELATIVE_PATH.name, hh.variant_power.MODEL_TABLE,
