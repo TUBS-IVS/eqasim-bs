@@ -65,3 +65,4 @@ jobs:
           tests/test_documentation_checks.py
           tests/test_documentation_new_parts.py
           tests/test_generated_views_untouched.py
+          tests/test_handbook_chapters.py
