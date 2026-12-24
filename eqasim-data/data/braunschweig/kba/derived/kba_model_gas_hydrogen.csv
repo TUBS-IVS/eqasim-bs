@@ -1,5 +1,5 @@
 # Gas and hydrogen cars per KBA model series, which the KBA counts as petrol cars of the series. Gas and hydrogen: stock of 1 January 2025; series: 1 January 2026. Estimate, not a KBA count.
-# Source: Kraftfahrt-Bundesamt, Flensburg (dl-de/by-2-0), own calculation. Built by scripts/build_kba_vehicle_types.py.
+# Source: Kraftfahrt-Bundesamt, Flensburg (dl-de/by-2-0), own calculation. Built by scripts/build_kba_model_gas_hydrogen.py.
 segment,model,gas,hydrogen
 minis,AUSTIN MINI,5.9,0.0
 minis,CHEVROLET MATIZ,841.5,0.0

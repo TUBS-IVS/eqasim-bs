@@ -5,7 +5,7 @@ produced by ``scripts/extract_kba_fleet.py`` (the only supported way to update
 them; hand-editing is part of the provenance trail but re-running the extractor
 is preferred); the two household tables come from
 ``scripts/build_household_fleet_margins.py``, the gas and hydrogen cars per model series from
-``scripts/build_kba_vehicle_types.py``. This module is the single read path for the downstream fleet
+``scripts/build_kba_model_gas_hydrogen.py``. This module is the single read path for the downstream fleet
 synthesis (segment IPF, per-vehicle generative chain, HBEFA mapping), mirroring
 the role of ``braunschweig.data.mid.reference_tables`` for the per-person MiD
 constraints.
@@ -60,7 +60,7 @@ MODEL_SERIES_TABLES: tuple[str, ...] = (SEGMENT_MODEL_TABLE, MODEL_FUEL_TABLE, M
 _EXTRACTOR = "scripts/extract_kba_fleet.py"
 _BUILDERS = {HOUSEHOLD_FUEL_TABLE: "scripts/build_household_fleet_margins.py",
              HOUSEHOLD_EURO_TABLE: "scripts/build_household_fleet_margins.py",
-             MODEL_GAS_HYDROGEN_TABLE: "scripts/build_kba_vehicle_types.py"}
+             MODEL_GAS_HYDROGEN_TABLE: "scripts/build_kba_model_gas_hydrogen.py"}
 
 # --------------------------------------------------------------------------- #
 # Canonical label sets (kept identical to scripts/extract_kba_fleet.py)
@@ -475,7 +475,7 @@ def load_model_fuel(data_path: str) -> pd.DataFrame:
 def load_model_gas_hydrogen(data_path: str) -> pd.DataFrame:
     """Gas and hydrogen cars per segment and model series, which :func:`load_model_fuel` counts as petrol cars.
 
-    Estimate of ``scripts/build_kba_vehicle_types.py`` from the KBA counts by vehicle type, marque and segment.
+    Estimate of ``scripts/build_kba_model_gas_hydrogen.py`` from the KBA counts by vehicle type, marque and segment.
     """
     df = _read(data_path, MODEL_GAS_HYDROGEN_TABLE)
     _require_columns(df, ["segment", "model", "gas", "hydrogen"], MODEL_GAS_HYDROGEN_TABLE)

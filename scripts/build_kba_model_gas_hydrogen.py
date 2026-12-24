@@ -15,7 +15,7 @@ of the series. ``kba_model_gas_hydrogen.csv`` splits them off again:
 
 Usage (writes to ``kba/derived``, overwriting the committed table)::
 
-    python scripts/build_kba_vehicle_types.py
+    python scripts/build_kba_model_gas_hydrogen.py
 
 Needs the workbook FZ 6 of 1 January 2026 in ``kba/raw`` and the local type data ``hsn_tsn_lookup.csv``,
 ``fleet_model_age.json`` and ``fleet_emissions.json`` (docs/registry/data).
@@ -39,14 +39,12 @@ from braunschweig.synthesis.vehicles.model_given_powertrain import SEGMENT_OF_TH
 from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
 from scripts.build_fleet_variant_power import stock_counts
 
-LOG = logging.getLogger("build_kba_vehicle_types")
+LOG = logging.getLogger("build_kba_model_gas_hydrogen")
 
 #: KBA FZ 6 "Bestand an Kraftfahrzeugen nach Herstellern und Typen", 1 January 2026, below ``braunschweig/kba``.
 WORKBOOK = Path("raw") / "kba_fz6_typen_bestand_20260101.xlsx"
 ATTRIBUTION = "Kraftfahrt-Bundesamt, Flensburg (dl-de/by-2-0), own calculation"
 
-#: Official fuel codes of cars built for gas: liquefied gas, petrol and liquefied gas, petrol and natural gas, natural gas.
-GAS_CODES = ("0005", "0006", "0007", "0009")
 #: The KBA renamed this marque between the marque table of 2025 and the series table of 2026.
 RENAMED_MARQUES = {"KGM": "SSANGYONG"}
 #: Name of a collective entry of the KBA without a marque.
@@ -126,7 +124,7 @@ def cars_built_for_gas(models, data_path: str, stock: dict) -> pd.Series:
         pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split(" ", 1)[0]), model, "gas", fuels, None)
         if tier == "exact":
             types[model] = {key[:2] for key in zip(pool.hsn, pool.tsn, pool.power_kw)
-                            if not set(GAS_CODES).isdisjoint(emissions.get(key, ()))}
+                            if not set(catalogue_additions.GAS_CODES).isdisjoint(emissions.get(key, ()))}
     owners = pd.Series([code for codes in types.values() for code in codes], dtype=object).value_counts()
     return pd.Series({model: sum(stock.get(code, 0) / owners[code] for code in codes) for model, codes in types.items()})
 
@@ -153,7 +151,7 @@ def gas_and_hydrogen(data_path: str, stock: dict) -> pd.DataFrame:
 def write(table: pd.DataFrame, path: Path, description: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as file:
-        file.write(f"# {description}\n# Source: {ATTRIBUTION}. Built by scripts/build_kba_vehicle_types.py.\n")
+        file.write(f"# {description}\n# Source: {ATTRIBUTION}. Built by scripts/build_kba_model_gas_hydrogen.py.\n")
         table.to_csv(file, index=False, float_format="%.1f", lineterminator="\n")
     LOG.info("wrote %s (%d rows)", path, len(table))
 

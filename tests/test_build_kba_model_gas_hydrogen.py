@@ -1,4 +1,4 @@
-"""Tables of scripts/build_kba_vehicle_types.py: what the KBA counts by vehicle type, for the draw of series and engines.
+"""Gas and hydrogen cars per model series (scripts/build_kba_model_gas_hydrogen.py).
 
 The KBA counts gas cars as petrol cars of their series. Spread like petrol cars, a third of the gas cars of the region got the
 wrong marque: a fifth of the registered Dacia, twice as many Volvo.
@@ -13,7 +13,7 @@ import pytest
 
 from braunschweig.data.kba import fleet_tables as ft
 from braunschweig.synthesis.vehicles.model_given_powertrain import SEGMENT_OF_THE_SHARES
-from scripts import build_kba_vehicle_types as builder
+from scripts import build_kba_model_gas_hydrogen as builder
 
 DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
 
