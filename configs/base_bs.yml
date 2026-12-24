@@ -632,6 +632,9 @@ config:
   # leg home that departs before this hour, or a day that began abroad: the day did not start at home.
   braunschweig.population.popsim.infer_day_start_away: true
   braunschweig.population.popsim.day_start_away_before_hour: 4
+  # A day that begins with a way home and ends with an evening arrival at the own workplace did not start at
+  # home either: the way home comes from the night shift before (ADR-0279, amendment of 2026-12-24).
+  braunschweig.population.popsim.infer_day_start_from_night_shift: true
   # Two legs home at most this many minutes apart are stages of one way home (change of vehicle).
   braunschweig.population.popsim.merge_home_stages: true
   braunschweig.population.popsim.home_stage_max_gap_minutes: 10
