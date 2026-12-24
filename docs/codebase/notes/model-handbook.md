@@ -50,7 +50,8 @@ modules of `tables/` that make tables.
 
 Tests: `tests/test_handbook_chapters.py`, `tests/test_handbook_numbers.py`,
 `tests/test_handbook_history.py`, `tests/test_handbook_issues.py`, `tests/test_handbook_pages.py`,
-`tests/test_handbook_build.py`, `tests/test_handbook_site_check.py`, `tests/test_handbook_checks.py` (H3 to H5). The small repository that all handbook
+`tests/test_handbook_build.py`, `tests/test_handbook_site_check.py`, `tests/test_handbook_checks.py` (H3 to H5),
+`tests/test_handbook_workflow.py` (the workflow and the rules of the merge gate around it). The small repository that all handbook
 tests share (fixture `repo`) is `tests/handbook_repository.py`.
 
 ## Building the site
@@ -66,6 +67,26 @@ is missing on a page (shown there and listed in `_build/gaps.json`) and with 1 i
 issues from GitHub; with `--offline` it does not, and the pages say so. While you write a chapter, build only its page with
 `handbook build --chapter fleet`; links to pages that are not built are then plain text. `--pages-only` writes the
 Markdown and does not need Sphinx. `handbook check --site` looks through the built site only.
+
+## The workflow
+
+`.github/workflows/handbook.yml` (`Model handbook`) builds the site on every push to `main`, every night, by hand and for
+pull requests that change `docs/**`, `configs/**`, `braunschweig/documentation/**`, `CITATION.cff` or the workflow itself.
+It keeps the site for seven days as an artifact and publishes nothing. A newer run replaces a waiting one on `main` and
+stops an older one of the same pull request.
+
+- **Gaps.** `handbook build` ends with 3 when a page has a gap. The job then goes on, checks and keeps the site, and the job
+  `complete` marks the run as failed. Exit code 1 stops the build job at once. `gaps.json` in the artifact lists the gaps.
+- **Never a required check.** For a pull request that touches none of the paths above the run is skipped, and a skipped
+  required check blocks the pull request. The merge gate lists the workflow by name, so that it waits for the run of a commit.
+- **Who merges.** Everything below `docs/handbook/` is a manual path of the merge gate: a person merges it.
+  The tables in `docs/handbook/data/` are not machine-diffed (`.gitattributes`) and not reviewed line by line by the automatic review.
+- **Regression input key.** The texts, pages, styles and scripts below `docs/handbook/` do not change the key; the tables do,
+  because a regression test reads them (`scripts/regression_input_key.py`).
+- **A new test file** `tests/test_handbook_*.py` is added to `docs.yml` in the same pull request, unless it needs the model
+  environment (`tests/test_handbook_tables.py`).
+
+Why the handbook is a site and why a text that is behind stops nobody: ADR-0294.
 
 ## Something new in the model
 
@@ -134,6 +155,22 @@ Check H5 fails if a table has no record or a record no table, if a data set is u
 than 1 MB or all tables together are larger than 10 MB. Only aggregated values belong here. Check H6 warns when the
 run of a result table is older than the reference run of `docs/assets/readme/facts.json` (the field `date` of both
 manifests); make the table again with its `command`.
+
+## Acceptance of a chapter
+
+A pull request that adds or rewrites a chapter carries this list with the evidence for each point:
+
+1. H1 to H5 pass and the site builds without warnings.
+2. Every comparison states what is counted on both sides, the year, and whether the other side is input data, a calibration
+   target or an independent observation.
+3. Before a difference is called unexplained, the open issues and branches were searched for it.
+4. The assumptions and limitations named in the decisions, records and run manifests of the area are included.
+5. A second agent that did not write the text has checked every statement about the model against the code and every number
+   against its meaning. Its findings are fixed or answered in the pull request.
+6. The page was looked at on a wide screen and at phone width, in the light and the dark theme, and with reduced motion. All
+   controls work, and the console shows no error.
+7. The text follows the [style rules](text-and-figure-style.md).
+8. The maintainer has merged it.
 
 ## Files
 
