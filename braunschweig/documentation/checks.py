@@ -497,7 +497,8 @@ def cut_texts(yaml_text: str) -> List[tuple]:
 
     Returns (line, lost text) pairs, lines counted from 1. Quoted and block scalars keep the text and
     a genuine comment (" # chosen by hand") is not reported: only "#" directly followed by a digit is
-    taken for the start of an issue or PR number.
+    taken for the start of an issue or PR number. The number may also start the next line of a wrapped
+    text; that line is indented, a line starting with "#" in the first column is a comment.
     """
     lines = yaml_text.splitlines()
     lost = []
@@ -505,7 +506,13 @@ def cut_texts(yaml_text: str) -> List[tuple]:
         if not isinstance(event, yaml.ScalarEvent) or event.style is not None:
             continue
         line = event.end_mark.line
-        match = _CUT_AT_ISSUE_NUMBER.match(lines[line][event.end_mark.column:])
+        if line >= len(lines):
+            continue
+        rest = lines[line][event.end_mark.column:]
+        while not rest.strip() and line + 1 < len(lines):
+            line += 1
+            rest = lines[line]
+        match = _CUT_AT_ISSUE_NUMBER.match(rest)
         if match:
             lost.append((line + 1, match.group(1)))
     return lost

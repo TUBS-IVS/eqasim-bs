@@ -173,6 +173,8 @@ def test_every_link_and_picture_of_the_page_exists(page):
     ("notes: >\n  fixed in PR #871\n", []),
     ("value: 3  # chosen by hand\n", []),
     ("notes: fixed in PR (#871)\n", []),
+    ("notes: fixed in PR\n  #871 and later\n", [(2, "#871 and later")]),
+    ("value: 3\n#1 a comment line\nother: 4\n", []),
 ])
 def test_cut_texts_finds_what_yaml_drops(yaml_text, lost):
     assert checks.cut_texts(yaml_text) == lost
