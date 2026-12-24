@@ -257,3 +257,6 @@ test_data_probe_audit.txt
 /mkcfg_*.py
 # Local regression evidence (uploaded separately by CI).
 /test-results.xml
+
+# The site of the model handbook and its generated pages (handbook build).
+/docs/handbook/_build/
