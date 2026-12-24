@@ -52,6 +52,10 @@ STUDENT_TARGETS_FILE = "student_kreis_targets.csv"
 #: synpp cache directory of the popsim stage (``<stage module>__<hash>.cache``; the module is
 #: ``braunschweig.popsim.stage``, pinned by the same test).
 POPSIM_STAGE_CACHE_GLOB = "braunschweig.popsim.stage__*.cache"
+#: The persons columns the student fit reads (:func:`_student_participation_fit_report`); ``has_pt_subscription`` only
+#: when the ticket entry is measured and the column exists. ``P_TAET`` comes from the population check table, so
+#: tests/test_control_coverage.py checks that every one of them reaches the validator from a run output.
+STUDENT_FIT_PERSON_COLUMNS = ("person_id", "household_id", "age", "P_TAET", "has_pt_subscription")
 #: The student entries that replace ``education_18plus`` (as in
 #: ``popsim.input_consistency.kreis_pairs``); only their presence removes its universe-fit rows.
 _STUDENT_EDUCATION_ENTRIES = frozenset({kac.STUDENT_EDUCATION_18_29, kac.STUDENT_EDUCATION_30PLUS})
@@ -320,8 +324,7 @@ def _student_participation_fit_report(persons: pd.DataFrame, geo: pd.DataFrame,
     CAVEAT: these targets steer the raking, so this is a FIT CHECK, not independent validation.
     Returns the columns of :func:`participation_fit.student_participation_fit`.
     """
-    columns = [c for c in ("person_id", "household_id", "age", "P_TAET", "has_pt_subscription")
-               if c != "has_pt_subscription" or c in persons.columns]
+    columns = [c for c in STUDENT_FIT_PERSON_COLUMNS if c != "has_pt_subscription" or c in persons.columns]
     missing = [c for c in columns if c not in persons.columns]
     if missing:
         raise KeyError(f"student participation fit: the persons table lacks column(s) {missing} "
@@ -369,6 +372,9 @@ def run(ns) -> dict:
     summary = CV.summarize(long)
     quality = QA.assess(long)
     fam = QA.family_scores(quality)
+    coverage = CV.control_coverage(registry, long, frames.persons)
+    coverage_json = CV.coverage_report(coverage, len(frames.persons))
+    CV.log_coverage(coverage_json, "population_validation")
 
     # Issue #96 regression guard: the written `employed` flag must be ~0 for
     # minors (age < 15). The employment control's age>=14 base hides employed
@@ -384,6 +390,7 @@ def run(ns) -> dict:
         raise_on_exceed=ns.minor_employment_raise,
     )
 
+    coverage.to_csv(out / "control_coverage.csv", index=False)
     long.to_csv(out / "controls_long.csv", index=False)
     summary.to_csv(out / "controls_summary.csv", index=False)
     quality.to_csv(out / "quality_summary.csv", index=False)
@@ -467,30 +474,6 @@ def run(ns) -> dict:
                     ", ".join(f"{r['purpose']} {r['realised_km']:.1f}/"
                               f"{r['target_km']:.1f} (d {r['delta_km']:+.1f}km)"
                               for r in length))
-
-            # P38.2 commute-distance bands per Kreis (additive validation):
-            # band shares scored against the MiD per-Kreis distribution,
-            # mittel_km carried descriptively only. Own try-block so a P38.2
-            # failure never discards the W1/P36/W12 results above.
-            try:
-                if ("routed_distance" in frames.trips.columns
-                        or "euclidean_distance" in frames.trips.columns):
-                    persons_ars5 = persons_for_tc.merge(
-                        geo[["household_id", "ars5"]],
-                        on="household_id", how="left")
-                    p38 = TC.p38_2_commute_coherence(
-                        persons_ars5[["person_id", "ars5"]],
-                        frames.trips, DATA_PATH)
-                    p38.to_csv(
-                        out / "trip_coherence_commute_bands.csv", index=False)
-                    trip_json["commute_bands"] = p38.to_dict(orient="records")
-                else:
-                    LOGGER.info(
-                        "P38.2 commute-band check skipped: trips carry neither "
-                        "'routed_distance' nor 'euclidean_distance'.")
-            except Exception:
-                LOGGER.exception(
-                    "P38.2 commute-band check failed; continuing without it.")
         except Exception:
             LOGGER.exception(
                 "Trip-coherence check failed; continuing without it.")
@@ -555,8 +538,12 @@ def run(ns) -> dict:
     student_json = None
     if frames.trips is not None and student_targets is not None:
         try:
+            # The status column P_TAET is not in persons.csv; the check table beside it holds it (issue #771).
+            # Joined here only, so a table that does not belong to the persons costs this block and nothing else,
+            # and the persons of the GeoPackage export stay as persons.csv has them.
+            student_persons = PS.with_check_attributes(frames).persons
             student_fit = _student_participation_fit_report(
-                frames.persons, geo, frames.trips, student_targets)
+                student_persons, geo, frames.trips, student_targets)
             student_fit.to_csv(out / "student_participation_fit.csv", index=False)
             student_json = student_fit.to_dict(orient="records")
             if student_fit.empty:
@@ -702,6 +689,7 @@ def run(ns) -> dict:
         "n_persons": int(len(frames.persons)),
         "n_households": int(len(frames.households)),
         "n_vehicles": int(len(frames.vehicles)) if frames.vehicles is not None else 0,
+        "control_coverage": coverage_json,
         "family_scores": fam.to_dict(orient="records"),
         "quality": quality.to_dict(orient="records"),
         "trip_coherence": trip_json,
@@ -732,6 +720,7 @@ def run(ns) -> dict:
           f"- Git commit: `{report['git_commit']}`",
           f"- Persons: {report['n_persons']:,} | Households: {report['n_households']:,} "
           f"| Vehicles: {report['n_vehicles']:,}", "",
+          *CV.coverage_markdown(coverage, len(frames.persons)),
           "## Headline quality by family", "",
           fam.to_string(index=False) if not fam.empty else "_no targets_", "",
           "## Interpretation", "", _interpretation_markdown(quality), ""]

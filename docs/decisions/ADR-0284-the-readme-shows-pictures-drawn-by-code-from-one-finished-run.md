@@ -1,0 +1,51 @@
+# ADR-0284 · 2026-12-22 · The README shows pictures drawn by code from one finished run
+
+- **Status:** active
+- **Who decided what:** the owner asked on 2026-12-22 for an animated README that impresses at first sight. The implementing
+  session (Claude) chose the pictures, the formats and the rules below. On 2026-12-23 the owner chose the dark neon style, kept
+  all animations and asked for texts in the style of scientific papers.
+- **Numbering:** ADR-0284 is the next free id. Checked on 2026-12-22 across all local and remote branches: `main` ends at
+  ADR-0282, a local branch holds ADR-0283.
+- **Related:** [ADR-0077](ADR-0077-model-registry-and-documentation-system.md) (one owner per fact),
+  [ADR-0168](ADR-0168-only-main-commits-the-generated-views.md) (why branches do not redraw shared files).
+
+## Context
+
+The README described the model in text and tables only. A visitor could not see what the model computes. GitHub sets the limits
+for anything better: it shows an SVG as a locked image (no scripts, fonts, linked files or embedded photos) and removes a
+`<video>` that points into the repository.
+
+## Decision
+
+1. **All pictures come from code.** `braunschweig/analysis/readme_showcase` draws them into `docs/assets/readme/`. Its
+   [README](../../braunschweig/analysis/readme_showcase/README.md) says what is data, what is drawn for the eye, and how to draw
+   them again.
+2. **One run at a time.** Every simulated number on the page comes from the run that `facts.json` names. Numbers of different
+   runs are never mixed.
+3. **Two formats.** Charts are SVG files animated with CSS. The city film is an animated AVIF with a WebP still. Every picture
+   has a phone layout, and a complete still for visitors who switch motion off.
+4. **The text cannot drift away from the pictures.** `facts.json` records the numbers shown, except for the running counters,
+   and `tests/test_readme_showcase.py` compares the sentences of the README with it.
+5. **A changed production graph only warns.** Documentation check D8 reports that the two pictures drawn from the registry are
+   out of date. It never fails a branch.
+6. **The reference part stays.** The setup and configuration tables remain in the README, word for word, inside collapsible
+   sections.
+
+## Rejected
+
+- **The house colours of TU Braunschweig on the background of the page:** drawn for comparison; the owner preferred the dark
+  neon style.
+- **Animated GIF:** 256 colours are too few for the lit city.
+- **A video uploaded to GitHub:** it needs a click to play, a person has to upload it by hand, and it is not versioned with the
+  code that made it.
+- **Drawing the pictures in CI:** they need the output of a full run, which exists only where the run was computed.
+- **Failing a branch with outdated registry pictures:** two branches that add a stage would then conflict in the same files.
+
+## Consequences
+
+- The pictures are simulated output of a run that is not validated. The README says so above the first picture that shows
+  numbers.
+- Every new version of the film stays in the git history, so it is rendered only for a new reference run or a visible
+  improvement.
+- The film command needs a Pillow build that writes AVIF. The locked `eqasim` environment has none.
+- `.gitattributes` keeps the path data of the SVG files out of diffs and reviews.

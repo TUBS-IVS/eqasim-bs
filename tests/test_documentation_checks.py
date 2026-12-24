@@ -14,12 +14,16 @@ test_documentation_dag.py and K4 runs in the CLI when synpp is available.
 from __future__ import annotations
 
 import os
+import re
+from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
 from braunschweig.documentation import checks, render
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAGES = ("README.md", "braunschweig/analysis/readme_showcase/README.md")
 
 
 @pytest.fixture(scope="module")
@@ -47,6 +51,23 @@ def test_a_stale_view_warns_on_a_branch_and_fails_in_strict_mode(context, monkey
     stale = checks.check_generated_freshness(context)
     assert len(stale) == len(render.render_all(context))
     assert {finding.severity for finding in stale} == {severity}
+
+
+@pytest.mark.parametrize("change", ["new stage", "turned link", "other layer"])
+def test_a_changed_production_graph_only_warns_about_the_readme_pictures(context, monkeypatch, change):
+    # A FAIL would force every branch that touches the graph to redraw the same files. A turned link
+    # and another layer keep the number of stages and links, which was all the check once compared.
+    graph, stages = context.snapshots["production"], context.stages
+    (source, target), *links = graph["edges"]
+    if change == "new stage":
+        graph = {**graph, "nodes": graph["nodes"] + ["a.new.stage"]}
+    elif change == "turned link":
+        graph = {**graph, "edges": [[target, source], *links]}
+    else:
+        stages = [{**stage, "layer": "another"} if stage["stage"] == source else stage for stage in stages]
+    monkeypatch.setitem(context.snapshots, "production", graph)
+    monkeypatch.setattr(context, "stages", stages)
+    assert [finding.severity for finding in checks.check_readme_pictures(context)] == [checks.WARN]
 
 
 def test_registry_counts_hold_the_migration_baseline(context):
@@ -87,3 +108,90 @@ def test_render_is_deterministic(context):
                           "DATA.md", "LINEAGE.md", "DECISIONS.md", "RUNS.md"}
     for text in first.values():
         assert text.startswith("<!-- THIS FILE IS GENERATED.")
+
+
+def _dataset(production="required", committed=False, entry=None):
+    verification = {"verifier_entry": entry} if entry else {}
+    return {"dataset": "synthetic", "requirements": {"production": production},
+            "storage": {"committed": committed}, "verification": verification}
+
+
+@pytest.mark.parametrize("record, expected", [
+    (_dataset(), checks.FAIL),
+    (_dataset(production="optional"), checks.OK),
+    (_dataset(committed=True), checks.OK),
+    (_dataset(entry="H1a"), checks.OK),
+])
+def test_verifier_entry_rule_fails_only_a_required_uncommitted_record_without_entry(record, expected):
+    from types import SimpleNamespace
+    result = checks.check_verifier_entries(SimpleNamespace(datasets=[record]))
+    assert {finding.severity for finding in result} == {expected}
+    if expected == checks.FAIL:
+        assert result[0].record == "synthetic"
+
+
+def _prose(path: Path) -> str:
+    """Markdown without code, where brackets and hash signs are no links and headings."""
+    text = re.sub(r"^```.*?^```", "", path.read_text(encoding="utf-8"), flags=re.M | re.S)
+    return re.sub(r"`[^`\n]*`", lambda code: code[0].strip("`").replace("[", "").replace("](", ""), text)
+
+
+def _anchors(path: Path) -> set:
+    """Heading ids as GitHub builds them."""
+    found = set()
+    for heading in re.findall(r"^#{1,6} (.+?)\s*$", _prose(path), flags=re.M):
+        heading = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
+        slug, number = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-"), 0
+        while f"{slug}-{number}" if number else slug in found:
+            number += 1
+            if f"{slug}-{number}" not in found:
+                break
+        found.add(f"{slug}-{number}" if number else slug)
+    return found
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_every_link_and_picture_of_the_page_exists(page):
+    text = _prose(Path(REPO_ROOT) / page)
+    targets = [a or b for a, b in re.findall(r"\]\(([^)\s]+)\)|(?:href|src|srcset)=\"([^\"]+)\"", text)]
+    broken = []
+    for target in targets:
+        if re.match(r"[a-z]+:", target):
+            continue  # another website
+        name, _, anchor = target.partition("#")
+        file = (Path(REPO_ROOT) / page).parent / unquote(name) if name else Path(REPO_ROOT) / page
+        if not file.exists() or anchor and anchor not in _anchors(file):
+            broken.append(target)
+    assert broken == []
+    assert [image for image in re.findall(r"<img [^>]*>", text) if not re.search(r'alt="[^"]{15,}"', image)] == []
+
+
+@pytest.mark.parametrize("yaml_text, lost", [
+    ("notes: fixed in PR #871 and later\n", [(1, "#871 and later")]),
+    ("notes:\n  - see issue #12\n", [(2, "#12")]),
+    ('notes: "fixed in PR #871"\n', []),
+    ("notes: >\n  fixed in PR #871\n", []),
+    ("value: 3  # chosen by hand\n", []),
+    ("notes: fixed in PR (#871)\n", []),
+    ("notes: fixed in PR\n  #871 and later\n", [(2, "#871 and later")]),
+    ("value: 3\n#1 a comment line\nother: 4\n", []),
+])
+def test_cut_texts_finds_what_yaml_drops(yaml_text, lost):
+    assert checks.cut_texts(yaml_text) == lost
+
+
+def test_check_cut_texts_reports_one_failure_per_cut_record(tmp_path):
+    """Guards the file patterns: a mistyped pattern would find 0 records and stay green."""
+    from types import SimpleNamespace
+    cut = {"docs/registry/data/cut_dataset.yml": b"notes: fixed in PR #871 and later\n",
+           # CRLF, plain text over two lines, cut on its last line
+           "docs/runs/cut_run.yml": b"notes: first line\r\n  second line fixed in PR #12\r\n"}
+    for relative, body in cut.items():
+        (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / relative).write_bytes(body)
+    context = SimpleNamespace(
+        repo_root=str(tmp_path),
+        read_repo_text=lambda relative: (tmp_path / relative).read_bytes().decode("utf-8"))
+    findings = checks.check_cut_texts(context)
+    assert sorted((finding.record, finding.severity) for finding in findings) == sorted(
+        (relative, checks.FAIL) for relative in cut)

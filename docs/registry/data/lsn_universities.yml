@@ -19,15 +19,18 @@ storage:
   committed: false
   local_only: true
 verification:
-  verifier_entry: null
+  verifier_entry: H11
 requirements:
   synthesis: optional
   matsim: not_needed
-  production: required
+  production: optional
 licensing:
   license: dl-de/by-2-0
   restricted: false
   redistribution: allowed
 limitations: null
-notes: Also drives the student in-commuter volume (#140); scripts/download_destatis_hochschulen.py
+notes: |-
+  Also drives the student in-commuter volume (#140); scripts/download_destatis_hochschulen.py
   fetches the DESTATIS complement.
+
+  Production does not read this file: with braunschweig.students.flows_enabled on, university_facilities reads the committed student flow tables (records student_od_balance and student_destination_points) instead (issue #686).

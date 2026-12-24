@@ -76,7 +76,7 @@ validation:
     run, 93.8 GiB used with 11.5 GiB available and 676.8 MiB swapped, came from the pt2matsim stage (one Java process
     77.2 GiB), not from PopulationSim.
   artifact: docs/runs/artifacts/popsim-full-rerun-20261120/resource_monitoring_summary.md
-  notes: Input to #281 (worker tuning). The pt2matsim peak leaves little room for other jobs on the server during that stage.
+  notes: "Input to #281 (worker tuning). The pt2matsim peak leaves little room for other jobs on the server during that stage."
 - metric: solver paths and fast-path rate of the batch integerizers (stage log lines)
   reference: none (design goal G5 of the repair design asks for every path recorded and counted)
   result: >-

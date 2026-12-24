@@ -486,11 +486,21 @@ def test_ext_destination_distances_applies_the_detour_factor_to_the_centroid_dis
     assert out.loc[("03101", "03241"), "centroid_km"] == pytest.approx(95.0 * 1.3)
 
 
+def test_a_flow_the_register_does_not_publish_is_marked_as_an_estimate():
+    """Below 10 persons the flow is a share of a pooled register row (ADR-0287), not a published figure."""
+    flows = pd.concat([_ba_flows(), pd.DataFrame({"orig_ars": ["03151"], "dest_ars": ["03241"], "flow": [3]})])
+    out = S.ext_destination_distances(_ext_workers(), _centroids(), flows,
+                                      detour_factor=1.0).set_index(["home_ars5", "dest_ars5"])
+    assert bool(out.loc[("03101", "03241"), "ba_flow_is_estimate"]) is False
+    assert bool(out.loc[("03151", "03241"), "ba_flow_is_estimate"]) is True
+
+
 def test_ext_destination_distances_missing_ba_flow_stays_nan(caplog):
     with caplog.at_level(logging.INFO, logger=S.LOGGER.name):
         out = S.ext_destination_distances(_ext_workers(), _centroids(), _ba_flows(),
                                           detour_factor=1.0).set_index(["home_ars5", "dest_ars5"])
     assert np.isnan(out.loc[("03151", "03241"), "ba_flow"])
+    assert pd.isna(out.loc[("03151", "03241"), "ba_flow_is_estimate"])
     assert any("no BA Pendler flow" in record.message for record in caplog.records)
 
 

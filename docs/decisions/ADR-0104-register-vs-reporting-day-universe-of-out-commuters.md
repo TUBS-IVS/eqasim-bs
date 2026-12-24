@@ -1,5 +1,6 @@
 # ADR-0104 · 2026-09-05 · Register vs reporting-day universe of out-commuters
 - **Status:** active
+- **Amended by [ADR-0288](ADR-0288-one-source-per-question-for-commuting-distances.md) (2026-12-23, issues #357 and #359):** which source governs which commuting question. For the long band W12 is the yardstick; P13 is shown beside the register and decides nothing.
 - **Numbering:** ADR-0104 is the next free id. It was checked on 2026-09-05 across ALL local and
   remote branches (`git ls-tree docs/decisions/` for every ref, not only `main`), the highest id
   found being ADR-0103; ids are append-only, so a colliding draft on a sibling branch would be
@@ -670,3 +671,19 @@ second home for the figures.
   decision on `far_threshold_km` / `absent_share_far`, and the choice between follow-ups (b)(i) and
   (b)(ii) as the path to closing the check-2 gap, remains explicitly reserved for the maintainer
   (issue #377).
+
+### Resolution 2026-12-23 of open data question (c): P38.2 does not describe commuting
+
+- **Finding.** The MiD 2023 table volume for the Grossraum Braunschweig titles Tabelle A P38.2 "Gesamtstrecke der
+  regelmäßigen beruflichen Wege am Stichtag". Its question (`P_RBW_KM`) asks how many kilometres a person covered that day
+  in the course of the job. The base is employed persons aged 16 and over who made regular business trips on that day (692
+  unweighted in the region); the filter question (`P_RBW`) names postal workers, taxi drivers and craftspeople. P13 asks
+  for the distance to the workplace. The two tables measure different things and do not contradict each other.
+- **Consequence for this record.** P13 (usual commute distance, persons) and W12 (trips of the reporting day) stay the
+  regional references for the long band. P38.2 is no bound for commuting, in either direction. The sixth follow-up
+  above is closed. The choice between (b)(i) and (b)(ii) is not touched by this.
+- **Correction of the data.** The mix-up entered with the extraction of 2026-06-11, which translated "regelmäßige
+  berufliche Wege" as commuting. The two tables of this group are renamed, their headers state the official title and
+  base, and the extraction script writes the same text (data record `mid2023_P38_regular_business_trips`). The commute-band
+  check of the population validation, which read P38.2, is removed: `run_mid_validation`, part of the same analysis suite,
+  already compares the commute distances per Kreis with P13.

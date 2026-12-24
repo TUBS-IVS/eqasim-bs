@@ -9,12 +9,14 @@ description: 'Draws every worker''s reporting-day state -- at_workplace / home /
   coarsening_level, assigned_distance_class, donor_distance_class, distance_km), "diagnostics":
   dict} with EXACTLY one row per worker. A ''home'' worker for whom the donor pool holds no day
   at any coarsening level is downgraded to at_workplace with reason home_not_replaceable and
-  counted; above commute_day_max_not_replaceable_share the stage RAISES. Config keys:
+  counted (a far person under ADR-0292 becomes absent instead); above commute_day_max_not_replaceable_share the stage RAISES. Config keys:
   commute_day_state_enabled, commute_day_far_threshold_km, commute_day_absent_share_far,
   commute_day_max_not_replaceable_share, cds_detour_factor, commute_day_shift_home_targets_enabled,
   commute_day_home_habits_enabled, commute_day_prefer_day_profile, commute_day_deprioritise_single_no
   (both #419 test state F, off in configs/base_bs.yml; feature record commute_day_day_preferences) and the two
-  warning shares described below.
+  warning shares described below. With commute_day_far_no_travel_enabled (off, ADR-0292)
+  nobody beyond the far threshold travels: see "Far no-travel rule" in the notes and
+  feature record commute_day_far_no_travel.
   With commute_day_state_enabled false every worker
   is at_workplace with reason "disabled".'
 lineage:
@@ -38,10 +40,12 @@ inputs:
 - mid2023_home_office_day_donors
 features:
 - commute_day_state
+- commute_day_far_no_travel
 decisions:
 - ADR-0104
 - ADR-0128
 - ADR-0255
+- ADR-0292
 notes: 'Config keys and defaults: commute_day_state_enabled (true), commute_day_far_threshold_km
   (200.0 km -- ASSUMPTION, the MiD P_ARB_ENTF top-code, so the survey resolves nothing beyond it
   and no evidence for a different threshold exists), commute_day_absent_share_far (1.0 --
@@ -91,6 +95,18 @@ notes: 'Config keys and defaults: commute_day_state_enabled (true), commute_day_
   such a person may become home but never absent); every other not-kept eligible person gets home,
   reason "home_redraw". A distance class of gt200 reads the workday-location table''s 100_200 row
   (MiD carries no gt200 row at all -- it cannot resolve anything past its own top-code).
+
+  Far no-travel rule (commute_day_far_no_travel_enabled, code default and production false; ADR-0292): every
+  person beyond commute_day_far_threshold_km gets one of four reasons INSTEAD of those above. far_absent:
+  absent, second draw < commute_day_far_no_travel_absent_share (0.397). far_home: home. far_home_child: home,
+  released by the day-absence stage (far_released_ids) because a child would be alone. far_absent_no_donor:
+  absent because no donor without a work leg fits. commute_day_absent_share_far is then unused. Two guards
+  raise: far home persons without a donor above commute_day_far_no_travel_max_without_donor_share (0.02), or any
+  such person whom the rule keeps at home; workers without a measurable distance above
+  commute_day_far_no_travel_max_unknown_distance_share (0.01). Diagnostics key far_no_travel, also in
+  state_stage_report.json: persons, absent, home, escort_protected, released_for_child, no_donor,
+  at_protected_shift, distance_unknown, matching. The keys matching and home_office_by_distance then describe
+  everybody else.
 
   Guards and fallback rates, all logged and instrumented: donor-distance PRIMARY-source coverage
   is reported per assigned class (donor_source_by_assigned_class, ADR-0104 Amendment 1 duty --

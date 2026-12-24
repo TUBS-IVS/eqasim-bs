@@ -1,5 +1,20 @@
 # ADR-0068 — Inner VerBindungen calibration anchor: built, measured, default ON by HUMAN OVERRIDE of the pre-registered gate (#193) (2026-07-17)
 
+- **Note 2026-12-23, two arguments of the override withdrawn:**
+  1. *P38.2.* Every P38.2 figure below ("6/9 regions", 03ZGB .2287 -> .2245, the three cities, the five Landkreise) compares
+     commuting with the daily distance of regular business trips. The table had been committed under a wrong name
+     ([ADR-0104](ADR-0104-register-vs-reporting-day-universe-of-out-commuters.md), "Resolution 2026-12-23").
+  2. *"National class average".* The class-72 reference is not national. It is the Raumtyp block of the same regional table P13
+     (`mid2023_P13_commute_distance_by_rs7.csv`, 704 respondents in class 72). Class 72 therefore got worse against the
+     region's own survey (.1724 -> .1760), and the regression cannot be played down as a move from a national average toward
+     local structure.
+
+  What stands: the verdict of the pre-registered gate (`default_flip_supported = False`), which used neither argument; the P13 figures
+  (five of six classes improve); the neutral AO axis; the size of the class-72 regression (+0.0036) and its direction toward the
+  observed 2019 QZM structure, where only the "national" starting point is withdrawn; and the judgement that the gate was too
+  strict. Whether these grounds carry the default ON is open to the maintainer. The P38.2 figures could not be recomputed
+  against P13 per Kreis: the July output is no longer at the path named below. `scripts/run_anchor_holdout.py` writes that
+  comparison from the next run on (`p13_per_kreis_vs_mid.csv`).
 - **Context:** #193 built a flag-gated inner calibration level that transfers the VerBindungen 2019
   within-Kreis-pair ROW-CONDITIONAL destination shares into the calibrated work OD (comparison-zone
   level, 41 zones; Kreis-pair block totals conserved to 1e-9, asserted; censoring rule A; every

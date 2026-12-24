@@ -60,7 +60,8 @@ The registry loaders and checker are also exercised by the test suite
 |---|---|
 | add/rename/remove a synpp stage | update `docs/registry/stages/`, re-run `dag`, `build` |
 | add a feature / flip a default | add/update `docs/registry/features/` (lifecycle × production × pipelines explicitly), keep the OFF-path test pinned |
-| add/replace a dataset | add/update `docs/registry/data/`, `scripts/verify_braunschweig_inputs.py`, the README data setup |
+| add a module, or a setting of `configs/base_bs.yml` | name it in the record of the feature or stage it belongs to, in a note, or in the README of the module's folder (checker R9 compares the branch with `origin/main` and FAILs otherwise) |
+| add/replace a dataset | add/update `docs/registry/data/`, `scripts/verify_braunschweig_inputs.py`, the README data setup (checker D7: a production-required, uncommitted record needs `verification.verifier_entry`) |
 | make a substantive decision (incl. rejecting an approach) | add `docs/decisions/ADR-NNNN-*.md` (next free number; see `docs/decisions/README.md`) |
 | complete a significant run | add `docs/runs/<run_id>.yml`; point feature `validation.runs` at it — **no validation claim without a manifest + committed reference** |
 | discover open work | quick fix: fix it now (no issue); larger work: open a GitHub issue on the fork after proposing it (fix-now-or-issue triage, CLAUDE.md; no parallel backlog files) |
@@ -89,6 +90,14 @@ The PR template carries this as a checklist; CI runs the metadata-only check.
   `mode_choice: false` everywhere, nothing currently qualifies.
 - Run classifications: smoke · wiring_proof · ab_test · calibration ·
   validation · production_candidate · production.
+- Plain language (optional, features, stages and data sets): `plain_title` and
+  `plain_text` come together; the limits are `PLAIN_TITLE_MAX_CHARS` and
+  `PLAIN_TEXT_MAX_CHARS` in `braunschweig/documentation/schema.py`.
+- Data-set chapter (optional): `area`, one of `DATASET_AREAS` in the same
+  file (the model areas plus `not_used`).
+- People (not checked): records name a role, never a person. `the model owner` and
+  `the co-maintainer` are the two people who decide on the model. `owner` alone
+  means the one of them that the record names; an older record may name neither.
 
 ## Migration from `feature/readiness-register` (2026-08-13, ADR-0077)
 

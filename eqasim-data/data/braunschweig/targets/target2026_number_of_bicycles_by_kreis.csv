@@ -1,20 +1,18 @@
-# Blended per-Kreis control target, built by scripts/build_blended_kreis_targets.py
-# from COMMITTED reference tables only (no raw microdata). Rules: two-survey
-# agreement (<= 5.0 pp per category) -> precision blend; disagreement with a
-# register arbiter -> rank-agreement pick; disagreement without arbiter ->
-# MiD shrunk toward Gesamt (lambda = 0.3); Wolfsburg (03103) and Gesamt
-# always MiD. Column `source` records the rule per row;
-# shares are fractions summing to 1.
+# Per-Kreis control target for the number of bicycles per household, built by
+# scripts/build_blended_kreis_targets.py from COMMITTED reference tables only (no raw
+# microdata). Rule (ADR-0286): MiD H12.3 and SrV 2023 are ALWAYS mixed by sample size,
+# whatever their difference (source `blend`, n_effective = n_mid + n_srv); Wolfsburg (03103)
+# and Gesamt are MiD. No register step. Shares are fractions summing to 1.
 # CONSUMER NOTE: FINAL target - use with kreis_attribute_control prior_n = 0.
 # ASSUMPTION (SrV side): stratified PSU design over selected municipalities;
 # per-Kreis SrV inputs are assumption-grade (see srv2023_* headers).
 ars5,source,n_effective,bikes_0,bikes_1,bikes_2,bikes_3,bikes_4plus
 03101,blend,3176,0.1533,0.2765,0.2532,0.1263,0.1908
-03102,mid_shrunk,792,0.2293,0.2363,0.2433,0.1127,0.1785
+03102,blend,1581,0.2565,0.2292,0.2504,0.1065,0.1574
 03103,mid,508,0.3564,0.2178,0.2079,0.0792,0.1386
 03151,blend,2227,0.1047,0.2359,0.2672,0.1499,0.2424
-03153,mid_shrunk,990,0.32,0.2293,0.1874,0.0987,0.1645
-03154,mid_shrunk,644,0.2624,0.1792,0.2693,0.1257,0.1634
-03157,mid_shrunk,669,0.1931,0.2277,0.2208,0.1465,0.2119
-03158,mid_shrunk,510,0.2293,0.2572,0.1874,0.1266,0.1994
+03153,blend,2061,0.3216,0.2312,0.1972,0.0889,0.1612
+03154,blend,1444,0.2387,0.1896,0.2789,0.1341,0.1587
+03157,blend,1670,0.1329,0.2034,0.2792,0.1657,0.2188
+03158,blend,1349,0.1886,0.2586,0.2315,0.122,0.1993
 Gesamt,mid,0,0.2277,0.2277,0.2277,0.1188,0.198

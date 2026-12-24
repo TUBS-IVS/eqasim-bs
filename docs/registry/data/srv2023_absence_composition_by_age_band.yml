@@ -1,6 +1,6 @@
 dataset: srv2023_absence_composition_by_age_band
-title: SrV 2023 composition of absent persons by household pattern and age band (committed aggregate,
-  acceptance reference of issue #426)
+title: "SrV 2023 composition of absent persons by household pattern and age band (committed aggregate,
+  acceptance reference of issue #426)"
 provider: derived in-repo from SrV 2023 Braunschweig + RGB scientific-use microdata
 vintage: 2023 survey year
 geography: Braunschweig + Regionalverband Grossraum Braunschweig (ZGB); no per-Kreis breakdown.

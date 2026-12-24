@@ -903,6 +903,7 @@ def build_registry(data_path: str, *,
         categories=("1", "2", "3", "4", "5", "6+"),
         realized=_make_household_size_realized(),
         target=household_size_target,
+        required_person_columns=("household_id", "household_size"),
     ))
 
     # --- Tier-1: household_type / hh_type5 (a control only with the census family-type set) ---
@@ -914,6 +915,7 @@ def build_registry(data_path: str, *,
                     "alleinerziehend", "mehrpers_ohne_kernfamilie"),
         realized=_realized_hh_type5,
         target=household_type_target,
+        required_person_columns=("household_id", "hh_type5"),
     ))
     if family_controls == FAMILY_CONTROLS_MINOR_CHILD_1KM:
         from braunschweig.popsim.seed import HH_MINOR_CLASSES
@@ -924,6 +926,7 @@ def build_registry(data_path: str, *,
             categories=tuple(HH_MINOR_CLASSES),
             realized=_realized_hh_minor_class,
             target=household_minor_target,
+            required_person_columns=("household_id", "age"),
         ))
 
     # --- Tier-2: tenure ---
@@ -936,6 +939,7 @@ def build_registry(data_path: str, *,
         target=lambda dp: tenure_target(
             dp, owner_limited_to_dwellings=tenure_owner_limited_to_dwellings,
             min_households_outside=tenure_min_households_outside),
+        required_person_columns=("household_id", "housing_tenure"),
     ))
 
     # --- Tier-2: building_type ---
@@ -947,6 +951,7 @@ def build_registry(data_path: str, *,
         realized=_realized_building_type,
         target=lambda dp: building_type_target(
             dp, building_type_targets_to_households=to_households),
+        required_person_columns=("household_id", "building_type_3class"),
     ))
 
     # --- Tier-0 backbone: age x sex ---
@@ -961,6 +966,7 @@ def build_registry(data_path: str, *,
         categories=age_bands_9,
         realized=_make_age_sex_realized(sex="male"),
         target=lambda dp: age_sex_target(dp, sex="male"),
+        required_person_columns=("household_id", "age", "sex"),
     ))
     reg.append(Control(
         name="age_female",
@@ -969,6 +975,7 @@ def build_registry(data_path: str, *,
         categories=age_bands_9,
         realized=_make_age_sex_realized(sex="female"),
         target=lambda dp: age_sex_target(dp, sex="female"),
+        required_person_columns=("household_id", "age", "sex"),
     ))
 
     # --- REFERENCE: seniorenstatus (validation-only, not a popsim control) ---
@@ -979,6 +986,7 @@ def build_registry(data_path: str, *,
         categories=("mit_senioren", "ohne_senioren"),
         realized=_realized_seniorenstatus,
         target=seniorenstatus_target,
+        required_person_columns=("household_id", "age"),
     ))
 
     # --- Tier-3: employment (KREIS control) ---
@@ -989,6 +997,7 @@ def build_registry(data_path: str, *,
         categories=("employed", "not_employed"),
         realized=_realized_employed,
         target=employed_target,
+        required_person_columns=("P_TAET", "RegionalSchlussel_ARS"),
     ))
 
     # --- Tier-3: education / Schulabschluss (KREIS control) ---
@@ -999,6 +1008,7 @@ def build_registry(data_path: str, *,
         categories=("low", "mid", "high"),
         realized=_realized_schulabschluss,
         target=schulabschluss_target,
+        required_person_columns=("bildung1", "RegionalSchlussel_ARS"),
     ))
 
     # --- Tier-3: education / Berufsabschluss (KREIS control) ---
@@ -1009,6 +1019,7 @@ def build_registry(data_path: str, *,
         categories=("none", "vocational", "tertiary"),
         realized=_realized_beruflabschluss,
         target=beruflabschluss_target,
+        required_person_columns=("bildung2", "RegionalSchlussel_ARS"),
     ))
 
     return reg

@@ -6,15 +6,18 @@ Source hierarchy applied per Kreis: two-survey agreement -> precision blend;
 disagreement + arbiter -> the survey whose Kreis RANK (on a scalar summary of
 the category shares) is closer to the register rank; disagreement without
 arbiter -> MiD shrunk toward the MiD region aggregate; Kreise without SrV
-coverage (Wolfsburg) and the Gesamt row -> MiD unchanged. Pure module: no
+coverage (Wolfsburg) and the Gesamt row -> MiD unchanged. With ``BlendConfig.always_blend``
+the sample-size mix replaces all of that for the covered Kreise (ADR-0286). Pure module: no
 file IO, fully unit-testable. The emitted frames are FINAL targets — the
 downstream kreis_attribute_control shrinkage (prior_n) must stay 0 for them.
 """
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 
 log = logging.getLogger(__name__)
@@ -26,6 +29,10 @@ class BlendConfig:
     tolerance_pp: float = 5.0
     # Pull toward the MiD Gesamt row when surveys disagree and no arbiter exists.
     disagreement_shrink_lambda: float = 0.3
+    # Mix the two surveys by sample size whatever their difference (source "blend",
+    # n_effective = n_mid + n_srv); the 5-point rule and the shrinkage are not used.
+    # Not combinable with a register arbiter, which exists only for the disagreement case.
+    always_blend: bool = False
 
 
 def leave_one_out(total: float, total_weight: float, value_k: float, weight_k: float) -> float:
@@ -51,6 +58,49 @@ def odds_transfer(anchor_share: float, mid_kreis: float, mid_anchor: float) -> f
     return odds / (1 + odds)
 
 
+def tilt_to_mean(shares: Sequence[float], values: Sequence[float], mean: float) -> np.ndarray:
+    """Shares moved to a requested mean by an exponential tilt: ``p_i ~ q_i * exp(lambda * v_i)``.
+
+    The tilt keeps the odds ratios between the categories (for equally spaced values
+    ``p0 * p2 / p1^2`` is unchanged) and moves only the level. ``lambda`` is found by bisection,
+    the tilted mean being strictly increasing in it. ``ValueError`` unless ``mean`` lies strictly
+    between the smallest and the largest value that has a positive share: no tilt reaches the
+    ends, and a mean outside them is not a mean of these categories.
+    """
+    q = np.asarray(shares, dtype=float)
+    v = np.asarray(values, dtype=float)
+    if q.shape != v.shape or q.ndim != 1:
+        raise ValueError(f"tilt_to_mean: {q.shape} shares do not match {v.shape} values")
+    if (q < 0).any() or q.sum() <= 0:
+        raise ValueError(f"tilt_to_mean: shares must be non-negative with a positive sum: {q}")
+    q = q / q.sum()
+    support = v[q > 0]
+    if not support.min() < mean < support.max():
+        raise ValueError(f"tilt_to_mean: mean {mean} is not strictly between the smallest "
+                         f"({support.min()}) and the largest ({support.max()}) value with a "
+                         "positive share")
+    with np.errstate(divide="ignore"):
+        log_q = np.log(q)  # -inf for a zero share: it stays zero under any tilt
+
+    def tilted(lam: float) -> np.ndarray:
+        logits = log_q + lam * v
+        p = np.exp(logits - logits.max())  # max subtracted: no overflow for a large lambda
+        return p / p.sum()
+
+    lo, hi = -1.0, 1.0
+    while float(tilted(lo) @ v) > mean:
+        lo *= 2.0
+    while float(tilted(hi) @ v) < mean:
+        hi *= 2.0
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if float(tilted(mid) @ v) < mean:
+            lo = mid
+        else:
+            hi = mid
+    return tilted(0.5 * (lo + hi))
+
+
 def _renorm(row: pd.Series, categories: list) -> pd.Series:
     total = row[categories].sum()
     if total <= 0:
@@ -70,6 +120,9 @@ def blend_kreis_target(mid_df: pd.DataFrame, srv_df: pd.DataFrame,
                        config: BlendConfig = BlendConfig()) -> pd.DataFrame:
     if arbiter is not None and not rank_score_columns:
         raise ValueError("rank_score_columns is required when an arbiter is given.")
+    if config.always_blend and arbiter is not None:
+        raise ValueError("always_blend cannot be combined with an arbiter: the arbiter only "
+                         "decides the disagreement case, which always_blend does not have.")
     mid = mid_df.set_index("ars5")
     srv = srv_df.set_index("code")
     covered = [k for k in mid.index if k != "Gesamt" and k in srv.index]
@@ -107,7 +160,7 @@ def blend_kreis_target(mid_df: pd.DataFrame, srv_df: pd.DataFrame,
                 rec[c] = (n_mid * float(mrow[c]) + n_srv * float(srow[c])) / (n_mid + n_srv)
             rec.update(source="blend", n_effective=n_mid + n_srv)
 
-        if max_diff_pp <= config.tolerance_pp:
+        if config.always_blend or max_diff_pp <= config.tolerance_pp:
             apply_blend()
         elif arbiter is not None:
             d_mid, d_srv = float(rank_dist_mid[ars5]), float(rank_dist_srv[ars5])

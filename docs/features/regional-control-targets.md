@@ -1,7 +1,7 @@
-# Blended regional control targets (MiD x SrV 2023 x LSN)
+# Blended regional control targets (MiD x SrV 2023 x LSN, KBA for cars)
 
 Per-Kreis PopulationSim control targets that combine, per attribute AND per
-Kreis, the most defensible of three sources:
+Kreis, the most defensible of these sources:
 
 - **MiD 2023 Grossraum Braunschweig** regional tables (all 8 ZGB Kreise,
   committed under `eqasim-data/data/braunschweig/mid/`),
@@ -10,15 +10,20 @@ Kreis, the most defensible of three sources:
   municipalities -> per-Kreis rows are assumption-grade),
 - **LSN income-tax register** (A9170102) as a full-count ORDERING arbiter
   (`.../lsn/lsn2022_income_tax_by_kreis.csv`; taxable income != net income,
-  levels are never used).
+  levels are never used),
+- **KBA private-car registrations** per census household, for the mean number of
+  cars in three rural districts only (dataset `kba_private_cars_per_household`).
 
 Decision rule per Kreis (`braunschweig/popsim/blended_targets.py`, applied by
 `scripts/build_blended_kreis_targets.py`): agreement within 5 pp per
 category -> precision-weighted blend; disagreement with an arbiter -> the
 survey whose Kreis rank matches the register rank better; disagreement
 without arbiter -> MiD shrunk toward the region aggregate (lambda 0.3);
-Wolfsburg and Gesamt always MiD. Every output row carries `source` and
-`n_effective`.
+Wolfsburg and Gesamt always MiD. Exception: the number-of-cars and
+number-of-bicycles tables always mix both surveys by sample size, and three rural
+districts move the car mean half way to the KBA private-car register
+([ADR-0286](../decisions/ADR-0286-car-and-bicycle-targets-from-both-surveys.md)).
+Every output row carries `source` and `n_effective`.
 
 Outputs (committed, `eqasim-data/data/braunschweig/targets/`):
 `target2026_{economic_status,number_of_cars,has_ebike,number_of_bicycles}_by_kreis.csv`.
