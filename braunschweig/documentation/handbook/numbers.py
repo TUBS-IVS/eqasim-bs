@@ -257,20 +257,23 @@ Functions = Mapping[str, Callable[[Sources], "tuple[object, str]"]]
 
 # -- the kinds of bindings; each reader returns the raw value and the path of its source --------------------------------
 
-#: A whole number as it stands in a file, thousands also separated by blanks, to notice a pattern that takes only a
-#: piece of it (``Sources.text`` has turned every kind of blank into a normal one).
-_WHOLE = re.compile(r"(?:(?<![\w.])\.)?(?:(?<![0-9])[0-9]{1,3}(?: [0-9]{3})+(?![0-9])"
+#: A whole number as it stands in a file, thousands also separated by blanks or apostrophes, to notice a pattern that
+#: takes only a piece of it (``Sources.text`` has turned every kind of blank into a normal one).
+_WHOLE = re.compile(r"(?:(?<![\w.])\.)?(?:(?<![0-9])[0-9]{1,3}(?:[ '\u2019][0-9]{3})+(?![0-9])"
                     r"|[0-9]+(?:_[0-9]+)*(?:,[0-9]{3}(?![0-9]))*)(?:\.[0-9]+)*(?:[eE][+-]?[0-9]+)?")
 #: Signs before and after a match that are searched for the whole number.
 _NEIGHBORHOOD = 40
-_MINUS_SIGNS = "-\u2013" + _MINUS
+#: Hyphen, hyphen without a line break, en dash and minus: each is used as a sign in front of a number.
+_MINUS_SIGNS = "-\u2011\u2013" + _MINUS
+#: A sign with a blank before the number, where it cannot be a dash between words.
+_SIGN_AND_BLANK = re.compile(rf"(?:^|[:=(\[{{<>|,;]) ?[{_MINUS_SIGNS}] $")
 # What ``find`` may hold. No part of it can match a variable number of words, so it cannot reach from one passage into
 # another one, and all passages it fits are found.
 _WORDS_OF_PASSAGE = r"(?:[^\\.^$*+?{}\[\]|()]|\\[^\w\s]|\\ )"
 _OTHER_NUMBER = r"(?:\\d|\[(?:\\d|0-9|[.,])+\])(?:\+|\{[0-9]+(?:,[0-9]*)?\})?"
 _IN_GROUP = (rf"(?:{_WORDS_OF_PASSAGE}|\\[dw]|\[-?(?:\\[dw]|0-9|a-z|A-Z|[^\\\[\]^\s-])+-?\]"
              r"|[+*?|]|\{[0-9]+(?:,[0-9]*)?\})")
-_FIND = re.compile(rf"(?:{_WORDS_OF_PASSAGE}|{_OTHER_NUMBER})*\({_IN_GROUP}+\)(?:{_WORDS_OF_PASSAGE}|{_OTHER_NUMBER})*")
+_FIND = re.compile(rf"(?:{_WORDS_OF_PASSAGE}|{_OTHER_NUMBER})*(\({_IN_GROUP}+\))(?:{_WORDS_OF_PASSAGE}|{_OTHER_NUMBER})*")
 
 
 def _require_columns(rows: list[dict[str, str]], path: str, columns: Sequence[object]) -> None:
@@ -329,7 +332,11 @@ def _field(binding: Mapping, sources: Sources, functions: Functions) -> tuple[ob
 
 
 def _check_edges(text: str, hit: re.Match, path: str) -> None:
-    """Raise if a match cuts a number in two or leaves out its sign."""
+    """Raise if a match cuts a number in two or leaves out its sign.
+
+    Limit: in ``the fleet - 5 cars`` the sign counts as a dash between words. The same holds at the start of a line,
+    where it is the sign of a list; ``Sources.text`` keeps no line starts.
+    """
     start, end = hit.span(1)
     edges = {hit.start(), start, end, hit.end()}
     for whole in _WHOLE.finditer(text, max(0, hit.start() - _NEIGHBORHOOD), hit.end() + _NEIGHBORHOOD):
@@ -338,10 +345,11 @@ def _check_edges(text: str, hit: re.Match, path: str) -> None:
                               "group): let it cover the whole number, which must be written like 15000 or 15,000")
     # A minus after a letter, a digit or a percent sign is a hyphen or a range (5-year, 12-14, 5%-10%), not a sign.
     signed = hit[1][:1] and hit[1][0] in _MINUS_SIGNS
-    before = text[max(0, start - 2):start]
+    before = text[max(0, start - 4):start]
     if signed and re.search(r"[\w%]$", before):
         raise NumberError(f"the group of 'find' takes the hyphen before '{hit[1][1:]}' in {path} for a minus sign")
-    if re.match(r"[0-9.]", hit[1]) and before[-1:] and before[-1] in _MINUS_SIGNS and not re.match(r"[\w%].", before):
+    unsigned = _SIGN_AND_BLANK.search(before) or re.search(rf"(?<![\w%])[{_MINUS_SIGNS}]$", before)
+    if re.match(r"[0-9.]", hit[1]) and unsigned:
         raise NumberError(f"the group of 'find' leaves out the minus sign before '{hit[1]}' in {path}: put the sign into "
                           "the group, or use a function for the amount")
 
@@ -354,10 +362,13 @@ def _passage(binding: Mapping, sources: Sources, functions: Functions) -> tuple[
         raise NumberError(f"'find' is no valid pattern ({error}): {find}") from error
     if pattern.groups != 1:
         raise NumberError(f"'find' needs exactly one group ( ) around the number, it has {pattern.groups}: {find}")
-    if not _FIND.fullmatch(find):
+    allowed = _FIND.fullmatch(find)
+    if not allowed:
         raise NumberError("'find' may hold the words of the passage, one group such as (\\d+) or ([\\d.,]+), and \\d+ or "
                           "[\\d.,]+ for another number. A gap such as .* or \\s+ could reach into another passage: write "
                           f"the words in between, one blank for any white space, and . ( ) as \\. \\( \\): {find}")
+    if re.fullmatch(allowed[1], ""):  # it would match between any two signs, also at the end of the file for ever
+        raise NumberError(f"the group of 'find' can be empty: write \\d+ instead of \\d*, and no empty alternative: {find}")
     text, found, ends, position = sources.text(path), {}, set(), 0
     # The search goes on behind the start of each match, not behind its end, so that overlapping passages are found.
     # Its later starts inside the same passage end in the same group and are skipped.
@@ -534,7 +545,7 @@ COMMON_NAMES = (
 #: Numbers of paragraphs, ``(1)``, and of headings, ``### 1.``, at the start of a line.
 _LINE_NUMBERS = (r"^[ \t]*\([0-9]{1,2}\)(?=\s)", r"^\#{1,6}[ \t]+(?:[0-9]{1,2}\.)+(?=[ \t])")
 #: The marks a text can use, each with a colon and its content: number, table, reference to a table, formula in a line
-#: of its own or in the text, README picture, figure, reference to a figure.
+#: of its own or in the text, README picture, figure, reference to a figure. Only ``[[tab:name|caption]]`` has a caption.
 MARKS = ("n", "tab", "t", "eq", "m", "picture", "fig", "f")
 #: What is left of a mark that does not exist, after the existing ones are blanked.
 _LOOKS_LIKE_A_MARK = re.compile(rf"\[\[[^\n\[\]]*\]{{0,2}}|\]\]|\[(?:{'|'.join(MARKS)}):[^\n\[\]]*\]")
@@ -585,6 +596,8 @@ def _read_marks(text: str) -> tuple[str, dict[str, str]]:
 
     def hide(hit: re.Match) -> str:
         mark, content = hit["mark"], hit["content"]
+        if mark and "|" in content and mark not in ("tab", "eq", "m"):  # in a formula it is a sign of TeX, as in P(a|b)
+            return hit[0]  # stays in the text, where ``text_problems`` reports it
         if mark == "n":
             used.setdefault(content, hit[0])
         elif mark in ("eq", "m"):
@@ -672,15 +685,15 @@ def text_problems(item: Chapter | Page) -> list[Problem]:
 
     These are numbers typed into a text or into a sentence of the head that a page shows, marks that do not exist, marks
     in a head, where they are not replaced, and entries of ``names`` that would only hide a typed number. The names of a
-    chapter apply in its parts too.
+    chapter apply in its parts too. Of a chapter without a text only its own head is examined, which the start page shows.
     """
     problems = []
-    for text, part in _texts(item):
+    for text, part in _texts(item) if item.body.strip() else [(item, "")]:
         names = (*item.names, *(text.names if part else ()))
         messages = [f"'names' holds '{name}', whose number does not belong to a name such as FZ 27.10: bind the number "
                     "under 'numbers', or list the name with its own letters only" for name in text.names if not _is_name(name)]
-        marks = ", ".join(f"[[{mark}:...]]" for mark in MARKS)
-        messages += [f"the text uses the mark {hit[0]}, which does not exist: the marks are {marks}"
+        marks = ", ".join("[[tab:name|caption]]" if mark == "tab" else f"[[{mark}:...]]" for mark in MARKS)
+        messages += [f"the text uses the mark {hit[0]}, which does not exist in this form: the marks are {marks}"
                      for hit in _LOOKS_LIKE_A_MARK.finditer(_read_marks(text.body)[0])]
         messages += [f"a number is typed into the text: {hit}. Bind it under 'numbers' in the head and write [[n:<name>]], "
                      "or add the name it is part of to 'names'" for hit in typed_numbers(text.body, names)]

@@ -6,7 +6,8 @@ it is part of the checkout, and a repository without it has no handbook to check
 
 H2 is the numbers in the texts: every one is found at its source, every stated relation holds, every mark exists and no
 number is typed, neither into a text nor into a sentence of a head.
-It covers the chapters that have a text, with their parts, and the written pages.
+It covers the chapters that have a text, with their parts, and the written pages. Of a chapter without a text it reads
+the head only, because the start page shows it.
 
 H6 names the chapters whose text may be behind: those whose code, settings or tables this branch changes, and those
 with open merges. It always warns, because a text that is behind never stops a pull request. It covers this repository
@@ -49,7 +50,9 @@ def check_numbers(handbook: Handbook, repo_root: str | Path) -> List[Finding]:
     """H2: one FAIL for each number without its source, broken relation, typed number and mark that does not exist."""
     sources = Sources(repo_root)
     items = [*(chapter for chapter in handbook.chapters.values() if chapter.written), *handbook.pages.values()]
-    problems, texts, count = [], 0, 0
+    # The start page shows the head of every chapter, also of one without a text.
+    problems = [problem for chapter in handbook.chapters.values() if not chapter.written for problem in text_problems(chapter)]
+    texts = count = 0
     for item in items:
         parts = item.parts if isinstance(item, Chapter) else ()
         numbers = numbers_of(item, sources, functions_of(item.area) if isinstance(item, Chapter) else {})

@@ -14,7 +14,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from braunschweig.documentation.checks import FAIL, OK
+from braunschweig.documentation.checks import FAIL, OK, CheckContext
 from braunschweig.documentation.handbook import numbers as numbers_module
 from braunschweig.documentation.handbook.chapters import Chapter, Page, Part, load_handbook
 from braunschweig.documentation.handbook.checks import check_handbook
@@ -111,6 +111,12 @@ def test_a_pattern_cannot_reach_into_another_passage(write, find):              
         resolve({"file": RUN, "find": find, "show": "text"}, sources, {})
 
 
+@pytest.mark.parametrize("find", [r"(\d*)", r"(\d*|x)", r"(|12)", r"\d{0,2}(?P<cars>\d?)"])
+def test_a_group_that_can_be_empty_is_refused(write, find):  # it once kept the search at the end of the file for ever
+    with pytest.raises(NumberError, match="empty"):
+        resolve({"file": RUN, "find": find, "show": "count"}, write(RUN, "12"), {})
+
+
 @pytest.mark.parametrize("text, find, words", [
     ("fell from 5 to 6 to 7", r"\d+ to (\d+)", ["6, 7"]),
     ("Of 579501 cars, 23555 changed. Of 1100 cars, 77 changed", r"Of \d+ cars, (\d+) changed", ["23555, 77"]),
@@ -130,6 +136,8 @@ def test_the_same_number_found_twice_is_one_number(write, text, form, shown):
 @pytest.mark.parametrize("text, find, whole", [
     ("to 22,983 cars", r"to (\d+)", "22,983"), ("is 26.769%", r"is (\d+)", "26.769"), ("LIMIT = 100_000", r"= (\d+)", "100_000"),
     ("fell to 579501.", r"to \d+(\d)", "579501"), ("about 15 000 legs", r"about (\d+)", "15 000"),
+    ("to 22'983 cars", r"to (\d+)", "22'983"),
+    ("to 22\u2019983 cars", r"(\d+) cars", "22\u2019983"),
     ("control 12 247 h", r"(\d+) h", "12 247"), ("of 1\u00a0100\u202f608 cars", r"(\d+) cars", "1 100 608"),
     ("share of .772", r"of \.(\d+)", ".772"), ("by 1.2e-05", r"by ([\d.]+)", "1.2e-05"),
 ])
@@ -141,7 +149,9 @@ def test_a_piece_of_a_longer_number_is_refused(write, text, find, whole):
 
 @pytest.mark.parametrize("text, find", [
     ("Goslar -3.71pp", r"Goslar -([\d.]+)pp"), ("Goslar \u22123.71pp", r"([\d.]+)pp"), ("(-3.71", r"([\d.]+)"),
-    ("-3.71pp", r"([\d.]+)pp"), ("aged 12-14", r"aged 12(-\d+)")])
+    ("-3.71pp", r"([\d.]+)pp"), ("aged 12-14", r"aged 12(-\d+)"), ("Goslar \u20113.71pp", r"([\d.]+)pp"),
+    ("gap: - 5 cars", r"(\d+) cars"), ("(- 5 cars)", r"- (\d+)"), ("gap = \u2212 5 cars", r"(\d+) cars"),
+    ("- 5 cars", r"(\d+) cars")])
 def test_a_sign_is_neither_dropped_nor_invented(write, text, find):
     with pytest.raises(NumberError, match="sign"):
         resolve({"file": RUN, "find": find, "show": "decimal2"}, write(RUN, text), {})
@@ -150,7 +160,9 @@ def test_a_sign_is_neither_dropped_nor_invented(write, text, find):
 @pytest.mark.parametrize("text, find, shown", [
     ("fell to 8212.", r"to (\d+)", "8212"), ("CUTS = (65, 100)", r"\((\d+)", "65"), ("date: '2026-12-05'", r"'([\d-]+)'",
     "2026-12-05"),
-    ("aged 12-14 years", r"-(\d+) years", "14"), ("5%-10%", r"-(\d+)", "10"), ("Goslar -3.71pp", r"Goslar (-[\d.]+)pp", "-3.71"),
+    ("aged 12-14 years", r"-(\d+) years", "14"), ("1 - 5 %", r"- (\d+) %", "5"), ("the fleet - 5 cars", r"(\d+) cars", "5"),
+    ("aged 12\u201114 years", r"(\d+) years", "14"), ("5%-10%", r"-(\d+)", "10"),
+    ("Goslar -3.71pp", r"Goslar (-[\d.]+)pp", "-3.71"),
     ("in 2025 665 cars", r"(\d+) cars", "665"),
    
     ("100kW", r"(\d+)", "100"), ("**0.772 against", r"([\d.]+)", "0.772"), ("a 5-year proxy", r"a (\d)", "5")])
@@ -411,7 +423,9 @@ def test_a_wrong_head_or_text_is_one_problem_with_file_and_part(files, item, par
 
 @pytest.mark.parametrize("body, marks", [
     ("[[x:12 districts]]", ["[[x:12 districts]]"]), ("[[N:cars]] and [[n:cars]", ["[[N:cars]]", "[[n:cars]"]),
-    ("[[glance]]", ["[[glance]]"]), ("[n:cars]] [n:cars]", ["[n:cars]", "[n:cars]"]), ("[[ n:cars]]", ["[[ n:cars]]"]),
+    ("[[glance]]", ["[[glance]]"]), ("[[fig:map|The districts]] [[t:x|12]]", ["[[fig:map|The districts]]", "[[t:x|12]]"]),
+    ("[[n:cars|12]]", ["[[n:cars|12]]"]), ("[[m: P(a|b)]] [[eq: |x| = y]]", []),
+    ("[n:cars]] [n:cars]", ["[n:cars]", "[n:cars]"]), ("[[ n:cars]]", ["[[ n:cars]]"]),
     ("[[eq: x\n= y]]", ["[[eq: x", "]]"]),
     ("`[[x:a]]` [[n:cars]] [[tab:t|A [b]]] [[t:t]] [[eq: a [b] ]] [[m: a]] [[picture:p]] [[fig:f]] [[f:f]] [a](b.md)", [])])
 def test_a_mark_that_does_not_exist_is_a_problem(body, marks):
@@ -442,6 +456,7 @@ PART_HEAD = {"title": "The 12 parts", "short": "12 parts", "text": "In 12 parts.
 
 @pytest.mark.parametrize("item, part, key", [
     *((replace(_chapter(), **{key: value}), "", key) for key, value in HEAD.items()),
+    (_chapter(source_groups={"kba": {"title": "The 12 tables", "note": "Registrations"}}), "", "source_groups"),
     *((_chapter(part={key: value}), "drive", key) for key, value in PART_HEAD.items()),
     (Page(id="about", file="docs/handbook/pages/about.md", title="The 12 parts", body=""), "", "title")])
 def test_a_number_typed_into_a_sentence_of_the_head_is_a_problem(item, part, key):
@@ -487,7 +502,8 @@ def test_the_functions_of_a_chapter_come_from_its_figures(monkeypatch, tmp_path)
 
 
 def _h2(root):
-    return [finding for finding in check_handbook(SimpleNamespace(repo_root=str(root))) if finding.check == "H2-numbers"]
+    return [finding for finding in check_handbook(CheckContext(str(root), use_dag_extraction=False))
+            if finding.check == "H2-numbers"]
 
 
 def test_h2_passes_for_the_small_repository_and_names_each_wrong_text(repo):  # noqa: F811
@@ -502,6 +518,12 @@ def test_h2_passes_for_the_small_repository_and_names_each_wrong_text(repo):  # 
     assert "0 rows" in findings[DRIVE_PART].message
     assert "number of 12 cars" in findings[OWNER_PART].message
     assert "7 in " in findings["docs/handbook/pages/about.md"].message
+
+
+def test_h2_reads_the_head_of_a_chapter_without_a_text(repo):  # noqa: F811
+    repo.replace(f"{CHAPTERS}/work/chapter.md", "The area work in short", "Workplaces of 12 districts")
+    finding, = _h2(repo.root)
+    assert (finding.record, finding.severity) == (f"{CHAPTERS}/work/chapter.md", FAIL) and "'card'" in finding.message
 
 
 def test_the_names_of_the_chapter_apply_in_its_parts(repo):  # noqa: F811

@@ -312,7 +312,7 @@ def _commit_errors(head: Mapping[str, Any], written: bool) -> list[str]:
             errors.append(f"'{key}' must be a full commit hash of 40 hexadecimal digits, got {value!r}")
     if written and head.get("written_against") is None:
         errors.append("'written_against' is required as soon as the chapter has a text: add the commit that the text "
-                      "was written against (git rev-parse HEAD)")
+                      "was written against (git merge-base HEAD origin/main)")
     return errors
 
 
