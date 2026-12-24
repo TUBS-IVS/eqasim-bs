@@ -18,7 +18,7 @@ Output schema::
     hh_size    : str   "1" / "2" / "3" / "4" / "5" / "6+"
     weight     : float persons in that cell (0 for ``-`` and ``.``)
 
-``-`` (no person) and ``.`` (cell not shown) count as zero, any other text that is
+``-`` (published zero) and ``.`` (cell not shown) count as zero, any other text that is
 no number stops the stage (see ``_parse_value``). The same holds for a table with
 other codes than the ones below (see ``_require_the_known_codes``) and for a table
 whose cells do not add up to its own total rows (see
@@ -68,7 +68,7 @@ GESCH1_SEX: dict[str, str] = {"GESM": "male", "GESW": "female"}
 MAXIMUM_TOTAL_DEVIATION = 0.01
 
 # Texts of the value column that stand for zero persons, see _parse_value.
-NO_PERSON = "-"
+PUBLISHED_ZERO = "-"
 NOT_PUBLISHED = "."
 
 
@@ -108,7 +108,7 @@ def _read_csv_from_zip(path: str) -> pd.DataFrame:
 def _parse_value(series_value: pd.Series, series_q: pd.Series) -> pd.Series:
     """Persons of the ``value`` column of a Zensus 2022 1000A flat file.
 
-    * ``-`` means that there is no person: zero.
+    * ``-`` is a published zero. It can also stand for one or two persons.
     * ``.`` means that the office does not show the cell, because the municipality is very
       small. It is counted as zero, and ``execute`` logs the number of these cells.
     * ``value_q`` is ``e`` for every number and empty otherwise. It separates nothing and is
@@ -119,11 +119,11 @@ def _parse_value(series_value: pd.Series, series_q: pd.Series) -> pd.Series:
     persons of the cell.
     """
     persons = pd.to_numeric(series_value, errors="coerce")
-    unreadable = persons.isna() & ~series_value.isin([NO_PERSON, NOT_PUBLISHED])
+    unreadable = persons.isna() & ~series_value.isin([PUBLISHED_ZERO, NOT_PUBLISHED])
     if unreadable.any():
         texts = series_value[unreadable].fillna("(empty)").unique()[:5]
         raise RuntimeError(
-            f"{int(unreadable.sum())} value(s) of the Zensus table are neither a number nor '{NO_PERSON}' "
+            f"{int(unreadable.sum())} value(s) of the Zensus table are neither a number nor '{PUBLISHED_ZERO}' "
             f"or '{NOT_PUBLISHED}': {', '.join(repr(text) for text in texts)}. Download the table again as flat CSV."
         )
     return persons.fillna(0.0).astype(float)
@@ -193,7 +193,7 @@ def execute(context) -> pd.DataFrame:
 
     df["weight"] = _parse_value(df["value"], df["value_q"])
     _require_cells_that_add_up_to_the_totals(df, totals, path)
-    n_no_person = int((df["value"] == NO_PERSON).sum())
+    n_published_zero = int((df["value"] == PUBLISHED_ZERO).sum())
     n_not_published = int((df["value"] == NOT_PUBLISHED).sum())
 
     # Map codes → human-readable values and explode age bounds to two cols.
@@ -214,7 +214,7 @@ def execute(context) -> pd.DataFrame:
         "[braunschweig.data.census.households_size_age] "
         f"loaded {len(out):,} cells across {n_communes:,} communes, "
         f"total persons = {total_persons:,.0f} (total rows of the table: {totals['weight'].sum():,.0f}); "
-        f"cells with a number {len(out) - n_no_person - n_not_published:,}, without a person {n_no_person:,}, "
+        f"cells with a number {len(out) - n_published_zero - n_not_published:,}, published as zero {n_published_zero:,}, "
         f"not published and counted as zero {n_not_published:,}"
     )
 

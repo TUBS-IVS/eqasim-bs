@@ -31,8 +31,9 @@ licensing:
 limitations: |
   Counts PERSONS, not households. For confidentiality, Destatis alters single values slightly (cell key method,
   https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bevoelkerung/Zensus2022/Datenbank/geheimhaltung-cell-key-methode.html). Therefore, the
-  cells do not add up exactly to the total rows; the difference is at most 0.32 % of a district. '-' stands for no person. '.' marks cells
-  that are not shown, because the municipality is very small: 17 municipalities with 409 persons in total, none of them in the region.
+  cells do not add up exactly to the total rows; the difference is at most 0.32 % of a district. '-' is a published zero. Since the
+  smallest published number is 3, it can also stand for one or two persons. '.' marks cells that are not shown, because the municipality is
+  very small: 17 municipalities with 409 persons in total, none of them in the region.
 notes: |
   Two independent consumers, both activated by issue #251, so this file is now required for
   every IPF run: (1) the joint age x household-size IPF margin
