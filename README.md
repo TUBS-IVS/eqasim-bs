@@ -206,10 +206,12 @@ settings for the full population. The simulation with 58 iterations took 34 h 06
    [Installation](#installation)).
 2. **Data:** Most of the input data are openly available. However, the production model also requires the travel survey MiD
    2023, whose access is restricted, and building and parking data, which are available from TUBS-IVS on request. All files are
-   listed in [Data setup](#data-setup), and `python scripts/verify_braunschweig_inputs.py --matsim` reports the missing ones.
-3. **Small example:** The population of a 1 % sample can be generated from public downloads only, i.e. without the travel survey
-   and without files from TUBS-IVS. For this purpose, the paths of the local osmosis and osmconvert installations have to be
-   entered in the configuration file before the start:
+   listed in [Data setup](#data-setup), and `python scripts/verify_braunschweig_inputs.py --matsim` reports the missing files
+   of the production model.
+3. **Small example:** The population of a 1 % sample can be generated from public data only, i.e. without the travel survey and
+   without files from TUBS-IVS. Of the external programs, this example only needs `git` and `osmconvert`; Java and the Java fork
+   are not necessary. Its input files are listed in the [run record](docs/runs/fresh-clone-small-run-2026-12-23.yml). On the run server,
+   it took 34 min:
    `python scripts/run_synpp.py configs/fixtures/config_smoke_simple_ipf.yml`
 4. **Complete model:** The command in Figure 9 runs the model for the whole region. The sampling rates and settings are
    described in [Running the model](#running-the-model).
@@ -302,7 +304,8 @@ and Bavaria lineage live in the Stage Registry
 | **[eqasim-bs](https://github.com/TUBS-IVS/eqasim-bs)** (this repo) | Python synpp pipeline: synthesis, locations, scenario export, analysis | anywhere |
 | **[eqasim-java-bs](https://github.com/TUBS-IVS/eqasim-java-bs)** | own editable Java/MATSim fork (`braunschweig` module; parking, freight, SimWrapper contrib) — built by the pipeline via `eqasim_source_path` | sibling directory `../eqasim-java-bs` |
 | **[cleancensus](https://github.com/TUBS-IVS/cleancensus)** | produces the prepared Zensus-2022 grid parquets (the PopulationSim control totals) | run separately; outputs copied under `eqasim-data/data/braunschweig/popsim/cells/` |
-| **popsimprep** | PopulationSim environment (run as a `uv` subprocess in its own env) | tracked uv project `environments/populationsim` via `braunschweig.population.popsim.popsimprep_dir`; required key `braunschweig.population.popsim.populationsim_version` (checked at stage start); see [populationsim-fork.md](docs/codebase/notes/populationsim-fork.md) |
+| **[populationsim](https://github.com/TUBS-IVS/populationsim)** | own fork of PopulationSim, run as a `uv` subprocess in an environment of its own ([fork note](docs/codebase/notes/populationsim-fork.md)) | no checkout necessary: the project [`environments/populationsim`](environments/populationsim/README.md) installs the pinned release and contains the settings files |
+| [popsimprep](https://github.com/TUBS-IVS/popsimprep) | earlier preparation of the PopulationSim inputs; a few scripts that rebuild committed MiD tables look for the survey package in it | only for these scripts: sibling directory `../popsimprep` |
 | [eqasim-org/eqasim-bavaria](https://github.com/eqasim-org/eqasim-bavaria) | upstream baseline (remote `upstream`) — read-only reference | — |
 | [eqasim-org/eqasim-france](https://github.com/eqasim-org/eqasim-france) | active upstream development; fix sweeps are ported periodically (`docs/UPSTREAM_FIX_SWEEP.md`) | — |
 
@@ -317,11 +320,17 @@ exported MATSim config when moving a scenario. [OSM road integration](docs/decis
   [pip layer](environments/requirements-server-linux-64.txt); native Windows uses
   [its platform lock](environments/conda-lock.yml). The pipeline AND the test
   suite run in the `eqasim` environment. See installation below.
-- **Java**: the eqasim-java fork (version owned by its `pom.xml`, ADR-0098) targets **JDK 25**; point `java_home` /
-  `java_binary` at it (see `configs/base_bs.yml`). Maven is resolved by the
-  pipeline.
-- **osmosis** and **osmconvert** for network extracts (`osmosis_binary`,
-  `osmconvert_binary` config keys).
+- **External programs:** The configurations name the external programs without a path. Therefore, `git`, `java`, `mvn`, `osmosis` and
+  `osmconvert` have to be on the PATH of the terminal from which the model is started. On Debian and Ubuntu, the packages `maven`, `osmosis`
+  and `osmctools` provide the last three. An installation in another folder should be added to this PATH, since the steps that have already
+  been computed then remain valid. Alternatively, its path is entered in a copy of the overlay of the run (`git_binary`, `java_binary`,
+  `java_home` for Maven, `maven_binary`, `osmosis_binary`, `osmconvert_binary`, `braunschweig.population.popsim.uv_path`). However, these
+  settings are part of the stage hashes. Consequently, all steps that use the program and all steps that depend on them are computed again.
+- **Java:** The simulation and the Maven build need **JDK 25**, which is the level set in the `pom.xml` of the Java fork (ADR-0098). Both
+  `java -version` and `mvn -version` have to report it. Otherwise, the `bin` folder of the JDK is placed first on the PATH, and `JAVA_HOME`
+  is set to the JDK, because Maven prefers `JAVA_HOME` to the PATH. With an older Java, the run stops before the first stage.
+- **uv** for the PopulationSim workflows (`popsim_mid`, `popsim_open`): `uv` has to be on the PATH, and the PopulationSim
+  environment is installed once per checkout ([instructions](environments/populationsim/README.md)).
 - Memory and core budgets are machine-adaptive (see the resource note at the top of
   `configs/base_bs.yml`); measured figures live in the run manifests under
   [`docs/runs/`](docs/runs/), not here.
@@ -446,8 +455,8 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 | **BA gemband-dlk** employees by sector | [statistik.arbeitsagentur.de](https://statistik.arbeitsagentur.de) — Gemeindeband | `braunschweig/gemband-dlk-0-202506-xlsx.xlsx` |
 | **BA Pendleratlas** Ein-/Auspendler (Kreis OD) | statistik.arbeitsagentur.de — Pendleratlas (krpend), both exports for all German Kreise | `braunschweig/statistik_pendler_2026042493412.csv` + `braunschweig/statistik_pendler_2026042493430.csv` |
 | **Zensus 2022 5000H-2001** households by size | [ergebnisse.zensus2022.de](https://ergebnisse.zensus2022.de) flat file | `braunschweig/5000H-2001_de_flat.csv` |
-| **Zensus 2022 1000A-2081** households size×type (optional IPF margin) | ergebnisse.zensus2022.de | `braunschweig/1000A-2081_de_flat.zip` |
-| **Zensus 2022 1000A-3082** persons age×sex×size (optional) | ergebnisse.zensus2022.de | `braunschweig/1000A-3082_de_flat.zip` |
+| **Zensus 2022 1000A-2081** persons by household size×type (only for the IPF workflow, incl. the small example) | ergebnisse.zensus2022.de | `braunschweig/1000A-2081_de_flat.zip` |
+| **Zensus 2022 1000A-3082** persons age×sex×size (only for the IPF workflow, incl. the small example) | ergebnisse.zensus2022.de | `braunschweig/1000A-3082_de_flat.zip` |
 | **Zensus 2022 2000S-2001** employed by age (previous employment-grid age shape; only with `employment_grid_age_shape_source: zensus2022_2000S_2001`) | ergebnisse.zensus2022.de | `braunschweig/popsim/zensus2022_employment_by_age_ref.csv` |
 | **Zensus 2022 Regionaltabelle "Bildung und Erwerbstätigkeit"** (employed by age × sex for every Kreis) | zensus2022.de — Regionaltabelle xlsx (the cleancensus repo keeps a copy under `data/raw/regionaltabellen/`) | processed below into `braunschweig/popsim/zensus2022_employed_by_age_kreis.csv` |
 | **Zensus 2022 2000S-2001** pupils and students without paid work, age 20-29, per Kreis/Land/Germany (student commuting, #140) | ergebnisse.zensus2022.de — JSON per region level (Kreis, Land, Germany) plus structure file, in `braunschweig/popsim/raw_zensus2022_2000S-2001/` | processed below into `braunschweig/popsim/zensus2022_students_20_29_kreis.csv` |
@@ -493,7 +502,9 @@ setup-oriented summary; all target paths are **relative to `eqasim-data/data/`**
 Without the restricted MiD B1 package, start with
 `configs/fixtures/config_smoke_simple_ipf.yml` or
 `configs/fixtures/config_smoke_popsim_open_mini.yml`: they read neither MiD B1 nor a
-file on request. The larger open-data configs need more: the building potentials or the
+file on request. The second one runs PopulationSim for the city of Braunschweig and
+additionally needs the prepared census grid of cleancensus (8.6 GB, see the next
+section). The larger open-data configs need more: the building potentials or the
 parking zones (on request) and, with `fleet_model_enabled` or `cordon_enabled` on, MiD B1
 or tables built from it. The committed MiD/SrV aggregate tables keep all reference
 comparisons working.

@@ -460,9 +460,6 @@ _GATE_RESULTS, _UNDECIDED = _compute_gate_results()
 # ---------------------------------------------------------------------------
 
 ALLOWED_VIOLATIONS: dict[str, tuple[str, ...]] = {
-    "braunschweig.data.census.households_type": (
-        "braunschweig.data.census.households_size_age",
-    ),
     "braunschweig.data.mid.data": (
         "braunschweig.data.mid.reference_tables",
     ),

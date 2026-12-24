@@ -29,8 +29,10 @@ evidence:
     claimed: not_applicable
     note: No dedicated byte-identity test name found; OFF-path coverage is via feasibility tests.
   fallback_rate:
-    instrumented: false
+    instrumented: true
+    log_marker: '[joint_age_size] cells with persons in the table: primary'
     note: |
+      A Kreis, an age group or a household size without a person in the table stops the run; the logged rate is about single cells (cells with persons in the table against cells on the seed floor). braunschweig.ipf.prepare also writes it to ipf_prepare_report.json.
       A skip-count warning exists for Kreise with a zero row/column total (braunschweig/ipf/joint_age_size.py), but it is a skip count, not a primary/fallback rate percentage.
   reference:
     kind: none
@@ -40,7 +42,8 @@ evidence:
       present locally but gitignored, so it is not a committed reference either.
       (An earlier note recorded it as "absent from disk"; that is no longer true --
       the file is in place and braunschweig.data.census.households_size_age loads it,
-      194,148 cells across 10,786 communes.)
+      see the run manifest fresh-clone-small-run-2026-12-23. Before that day the reader kept
+      only part of the table, see the amendment of ADR-0078.)
 validation:
   state: unvalidated
   runs: []
@@ -55,7 +58,8 @@ assessment:
     is now true in all four committed simple_ipf_open run configs, and the margin was
     proven to execute on real data (SK Braunschweig, 1000A-3082: 36 joint cells raked to
     252,962 persons; post-IPF max relative deviation 0.5698%, so the extra margin does not
-    make the IPF infeasible). What remains pending is SCIENTIFIC assessment, not wiring:
+    make the IPF infeasible). These numbers were measured with a reader that kept only part of
+    the table (amendment of ADR-0078). What remains pending is SCIENTIFIC assessment, not wiring:
     no recorded run has compared the resulting age x household-size structure to an
     observed reference, so validation.state stays 'unvalidated'. The flag is correctly
     absent from the popsim_mid/popsim_open configs -- the IPF is not the production

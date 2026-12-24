@@ -1,5 +1,5 @@
 import subprocess as sp
-import shutil, os
+import re, shutil, os
 
 from braunschweig import synpp_tokens
 
@@ -53,10 +53,12 @@ def validate(context):
     if shutil.which(context.config("osmosis_binary")) in ["", None]:
         raise RuntimeError("Cannot find Osmosis binary at: %s" % context.config("osmosis_binary"))
 
-    if not b"0.48." in sp.check_output([
+    version = re.search(rb"Osmosis Version (\d+)\.(\d+)", sp.check_output([
         shutil.which(context.config("osmosis_binary")),
         "-v"
-    ], stderr = sp.STDOUT):
+    ], stderr = sp.STDOUT))
+
+    if version is None or (int(version[1]), int(version[2])) < (0, 48):
         print("WARNING! Osmosis of at least version 0.48.x is recommended!")
 
     return synpp_tokens.source_token(

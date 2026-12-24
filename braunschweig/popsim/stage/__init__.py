@@ -106,7 +106,7 @@ import dataclasses
 import json
 import logging
 import os
-import shutil  # noqa: F401 -- namespace parity only; the pre-split module had this at top level
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -921,29 +921,39 @@ def validate(context):
     sees a new path), its content only this digest.
 
     THE POPULATIONSIM SETTINGS FILE (``KEY_SETTINGS``: tolerances, iterations, weight bounds) is
-    part of the token under ``"settings_file"`` (its line-ending-normalised content digest). It
-    lives outside the repository, so the digest protects the machine that holds it; its path is
-    a config value and changes the stage hash by itself.
+    part of the token under ``"settings_file"`` (its line-ending-normalised content digest). The
+    tracked files are in ``environments/populationsim/configs`` and a relative path is resolved
+    against the repository root (``tool_version.resolve_config_file``); the path is a config value
+    and changes the stage hash by itself, so the digest covers an edit under the same path.
+
+    THE CONTROLS FILE (``KEY_CONTROLS``) is part of the token under ``"controls_file"`` (same
+    digest) when ``controls_source`` is ``"csv"``, the only case in which the stage reads it. With
+    ``"catalog"`` there is no entry and no path is needed.
+
+    THE LOGGING FILE (``KEY_LOGGING``) enters no token: it only shapes the log output of the
+    PopulationSim batches, never a result. ``validate`` still refuses a missing one, and a missing
+    ``uv`` (``KEY_UV``, looked up on the PATH like a command), before the first stage runs.
 
     DELIBERATE GAP, local-only inputs (not tracked by git, so no digest can be reproduced from a
     commit): the raw MiD tables under ``KEY_MID``, the Tier-3 ``kreis_controls`` parquet files
     (including ``kreis_erwerbsstatus.parquet``), ``braunschweig/5000H-2001_de_flat.csv`` (the
     Zensus household file of the income Kreis control) and
     ``braunschweig/popsim/zensus2022_employed_by_age_kreis.csv`` (the production employment age
-    shape), and the external controls CSV at ``KEY_CONTROLS`` (read only when ``controls_source``
-    is ``"csv"``; production uses ``"catalog"``). A change to one of them reaches a warm cache
-    only through a changed path or a manual cache clear.
+    shape). A change to one of them reaches a warm cache only through a changed path or a
+    manual cache clear.
 
     Raises:
         RuntimeError: if a module named in ``_DEFERRED_HELPER_MODULE_NAMES``
             cannot be imported or has no retrievable source (the original error
             is chained), if the project directory or its lock file does not yield
-            a locked commit, or if a committed data file or the settings file is missing (no silent fallback:
-            a token without it would let a stale cache through).
+            a locked commit, if a committed data file, the settings file, the logging file or (under
+            ``csv``) the controls file is missing or unnamed, or if ``uv`` is not found
+            (no silent fallback: a token without it would let a stale cache through).
 
     Returns the structured token of ``braunschweig.synpp_tokens.source_token``: one semantic
     digest per helper module (docstrings, comments and formatting do not change it), plus
-    ``"populationsim_commit"``, ``"populationsim_lock_hash"``, ``"files"`` and ``"settings_file"``.
+    ``"populationsim_commit"``, ``"populationsim_lock_hash"``, ``"files"``, ``"settings_file"``
+    and, under ``controls_source: csv``, ``"controls_file"``.
     """
     token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
@@ -968,14 +978,44 @@ def validate(context):
             configured_files[KEY_OWN_WORK_WEEKDAY_LOSS_SPLIT_APPRENTICES] = OWN_WORK_APPRENTICE_WEEKDAY_FACTORS_RELPATH
     token["files"] = _committed_data_file_digests(
         context.config("data_path"), configured_files, own_work_by_status=own_work)
-    # The PopulationSim settings file lives outside the repository (KEY_SETTINGS); its path is a
-    # config value, so only its CONTENT needs the digest. execute() cannot run without it.
-    settings_path = Path(context.config(KEY_SETTINGS))
-    if not settings_path.is_file():
-        raise RuntimeError(f"[braunschweig.popsim.stage] PopulationSim settings file not found: "
-                           f"{settings_path} (config key {KEY_SETTINGS!r}).")
+    # The settings and controls files are read by execute(); their paths are config values, so only
+    # their CONTENT needs a digest. The logging file and uv are checked here only so that a missing
+    # one fails before the first stage, not when this stage starts.
+    settings_path, controls_path, _logging_path = _resolve_input_files(context)
+    _require_uv(context.config(KEY_UV))
     token["settings_file"] = synpp_tokens.text_file_sha256(settings_path)
+    if controls_path is not None:
+        token["controls_file"] = synpp_tokens.text_file_sha256(controls_path)
     return token
+
+
+def _resolve_input_files(context):
+    """Return ``(settings_path, controls_path, logging_path)`` as absolute paths of existing files.
+
+    ``controls_path`` is ``None`` unless ``controls_source`` is ``"csv"``: the catalog renders the
+    controls and never reads the file. A relative path is resolved against the repository root.
+
+    Raises: ``RuntimeError`` naming the config key (``tool_version.resolve_config_file``).
+    """
+    settings_path = tool_version.resolve_config_file(context.config(KEY_SETTINGS), key=KEY_SETTINGS)
+    logging_path = tool_version.resolve_config_file(context.config(KEY_LOGGING), key=KEY_LOGGING)
+    controls_path = None
+    if context.config(KEY_CONTROLS_SOURCE) == "csv":
+        controls_path = tool_version.resolve_config_file(context.config(KEY_CONTROLS), key=KEY_CONTROLS)
+    return settings_path, controls_path, logging_path
+
+
+def _require_uv(configured) -> str:
+    """Return the executable ``shutil.which`` finds for ``KEY_UV`` (a command name or a path).
+
+    Raises: ``RuntimeError`` naming ``KEY_UV``, the value and README "Requirements".
+    """
+    found = shutil.which(str(configured)) if configured else None
+    if found is None:
+        raise RuntimeError(
+            f"config key {KEY_UV!r} = {configured!r} is not an executable file and not a command "
+            "on the PATH: install uv and put it on the PATH, or name its path (README, \"Requirements\")")
+    return found
 
 
 def configure(context):
@@ -993,7 +1033,8 @@ def configure(context):
     """
     context.config(KEY_CELLS)
     context.config(KEY_MID)
-    context.config(KEY_CONTROLS)
+    # None: the controls file is read only under controls_source "csv" (declared below).
+    context.config(KEY_CONTROLS, None)
     context.config(KEY_SETTINGS)
     context.config(KEY_LOGGING)
     context.config(KEY_POPSIMPREP)
@@ -1436,21 +1477,21 @@ def _read_stage_paths(context):
     """Read the popsim input/output path config keys.
 
     Returns: ``(cells_path, mid_dir, controls_path, settings_path, logging_path,
-    popsimprep_dir, uv_path)``; ``popsimprep_dir`` is an absolute existing directory (a
-    relative configured path is resolved against the repository root, not the process
-    working directory).
-    Raises: ``RuntimeError`` when ``popsimprep_dir`` is no directory.
+    popsimprep_dir, uv_path)``; ``popsimprep_dir``, ``settings_path`` and ``logging_path`` are
+    absolute and exist, ``controls_path`` too unless ``controls_source`` is not ``"csv"`` (then
+    ``None``), and ``uv_path`` is the executable found for ``KEY_UV``. A relative configured
+    path is resolved against the repository root, not the process working directory.
+    Raises: ``RuntimeError`` naming the config key when one of them is missing.
     Mutates: nothing.
     """
     cells_path = context.config(KEY_CELLS)
     mid_dir = context.config(KEY_MID)
-    controls_path = context.config(KEY_CONTROLS)
-    settings_path = context.config(KEY_SETTINGS)
-    logging_path = context.config(KEY_LOGGING)
+    settings_path, controls_path, logging_path = _resolve_input_files(context)
     popsimprep_dir = str(tool_version.resolve_project_dir(
         context.config(KEY_POPSIMPREP), key=KEY_POPSIMPREP))
-    uv_path = context.config(KEY_UV)
-    return cells_path, mid_dir, controls_path, settings_path, logging_path, popsimprep_dir, uv_path
+    uv_path = _require_uv(context.config(KEY_UV))
+    return (cells_path, mid_dir, None if controls_path is None else str(controls_path),
+            str(settings_path), str(logging_path), popsimprep_dir, uv_path)
 
 
 def _read_batching_and_scope_config(context):
@@ -3703,7 +3744,7 @@ def _read_integerizer_settings(context):
 def _batch_settings_yaml(context, settings_path, settings_overrides) -> str:
     """Return the PopulationSim settings text written into every batch folder.
 
-    Reads the server-local settings file, applies the
+    Reads the settings file (``KEY_SETTINGS``), applies the
     ``braunschweig.population.popsim.write_data_dictionary`` switch
     (meaning: ``config_keys.KEY_WRITE_DATA_DICTIONARY``) and appends the tracked
     ``settings_overrides`` (``_read_integerizer_settings``). The stage-level config
@@ -4411,7 +4452,7 @@ def execute(context) -> pd.DataFrame:
     # version now. Both guards index the overrides, so a missing setting is a KeyError.
     folders.require_fork_version_for_run_time_options(settings_overrides, populationsim_version)
     solver_path_gate.validate_error_rate(context.config(KEY_SOLVER_FALLBACK_ERROR_RATE))
-    # The server-local settings file must not contradict the tracked options (it is checked
+    # The settings file must not contradict the tracked options (it is checked
     # again when the batch folders are written); resolving it here makes a conflict cost seconds.
     early_settings_text = _batch_settings_yaml(context, settings_path, settings_overrides)
     if integerizer_seed_base is not None:

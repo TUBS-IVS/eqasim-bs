@@ -23,8 +23,9 @@
 ## eqasim ENTD-based CDF stage) is the CORRECT distribution source. Overriding it
 ## with MiD CDFs here would be a bug.
 ##
-## LOCAL-ONLY PATHS: The popsim cells paths (zensus2022_grid_*.parquet) are
-## large and local-only (not committed). Adjust them to your local layout.
+## LOCAL-ONLY DATA: The popsim cells (zensus2022_grid_*.parquet) are large and not
+## committed. The files are placed at the paths below (docs/population/DATA_LAYOUT.md);
+## the paths need no change.
 ## The MiD raw path config keys are ignored by the ENTD source itself, but this
 ## config has cordon_enabled: true below, so the cordon in-commuter donor
 ## (braunschweig.data.hts.mid_donor) DOES read mid_raw_path -- it must point at
@@ -113,8 +114,8 @@ config:
   # Zensus 2022 INSPIRE grid parquets (large; local-only, not committed).
   # Canonical layout: eqasim-data/data/braunschweig/popsim/cells/
   # See docs/population/DATA_LAYOUT.md for the rename mapping.
-  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet  # local-only, set to your path
-  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet  # local-only, set to your path
+  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet  # local-only
+  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet  # local-only
 
   # MiD raw path: declared because braunschweig.popsim.stage reads this config key,
   # but NOT accessed by EntdSource (which uses the injected ENTD frames instead).
@@ -125,17 +126,19 @@ config:
   braunschweig.population.popsim.mid_raw_path: eqasim-data/data/braunschweig/popsim/mid2023_raw  # consumed by the cordon in-commuter donor (mid_donor)
   braunschweig.population.popsim.mid_dir: eqasim-data/data/braunschweig/popsim/mid2023_raw  # consumed by the cordon in-commuter donor (mid_donor)
 
-  # PopulationSim control spec and run configs from the popsimprep repo.
-  # Same as popsim_mid: the PopulationSim structural setup is unchanged.
-  braunschweig.population.popsim.controls_path: C:/Users/bienzeisler/Documents/GitHub/popsimprep/popsim/configs/_prep3_controls.csv  # local-only, set to your path
-  braunschweig.population.popsim.settings_path: C:/Users/bienzeisler/Documents/GitHub/popsimprep/popsim/configs/settings.yaml  # local-only, set to your path
-  braunschweig.population.popsim.logging_path: C:/Users/bienzeisler/Documents/GitHub/popsimprep/popsim/configs/logging.yaml  # local-only, set to your path
+  # PopulationSim controls, settings and logging files: committed in environments/populationsim/configs
+  # (see its README), named relative to the repository root. The controls come from this file
+  # (controls_source csv, the code default), not from the catalog. The settings file is the
+  # production balancing regime without the KREIS level: this workflow has no district control table.
+  braunschweig.population.popsim.controls_path: environments/populationsim/configs/controls_open.csv
+  braunschweig.population.popsim.settings_path: environments/populationsim/configs/settings_four_levels_mef100_intseed_numba.yaml
+  braunschweig.population.popsim.logging_path: environments/populationsim/configs/logging.yaml
 
   # Tracked project that pins the PopulationSim fork (environments/populationsim/README.md), relative to the repository root.
   braunschweig.population.popsim.popsimprep_dir: environments/populationsim
 
-  # uv executable (used to launch PopulationSim in its own venv).
-  braunschweig.population.popsim.uv_path: C:/Users/bienzeisler/.local/bin/uv.exe  # local-only, set to your path
+  # uv executable (used to launch PopulationSim in its own venv), found on the PATH.
+  braunschweig.population.popsim.uv_path: uv
   # Required PopulationSim version (KEY_POPSIM_VERSION in config_keys.py).
   braunschweig.population.popsim.populationsim_version: "0.10.0+bs.3"
 
@@ -196,9 +199,6 @@ config:
   braunschweig.inkar_year: latest
 
   braunschweig.home_density_weighting: true
-
-  osmosis_binary: C:/Users/bienzeisler/tools/osmosis/osmosis-0.49.2/bin/osmosis.bat
-  osmconvert_binary: C:/Users/bienzeisler/tools/osmconvert/osmconvert.exe
 
   # --- Feature flags --------------------------------------------------------
   # Education gravity over the real NDS school/Kita/Hochschule registers
