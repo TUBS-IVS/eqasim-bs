@@ -109,7 +109,7 @@ numbers:
 ---
 """
 
-DRIVE_BODY = "In the district 03103000, [[n:ev_share]] of the cars are battery-electric.\n"
+DRIVE_BODY = "In Wolfsburg, [[n:ev_share]] of the cars are battery-electric.\n"
 
 TABLE_CSV = "ags8,ev_share\n03103000,0.04\n03101000,0.03\n"
 

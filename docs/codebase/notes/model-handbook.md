@@ -15,10 +15,13 @@ modules of `tables/` that make tables.
 - `braunschweig/documentation/handbook/chapters.py`: reads and validates `docs/handbook/chapters/<area>/chapter.md`,
   the part files beside it and `docs/handbook/pages/`; a wrong file becomes a `Problem`, never an exception.
 - `braunschweig/documentation/handbook/checks.py`: the checks of the handbook, called as one function from
-  `braunschweig/documentation/checks.py`; H1 (chapters and parts) so far.
+  `braunschweig/documentation/checks.py`; H1 (chapters and parts) and H2 (numbers in the texts) so far.
+- `braunschweig/documentation/handbook/numbers.py`: binds a name in a text, `[[n:name]]`, to its source, checks the
+  relations a sentence rests on and finds numbers that are typed into a text. The kinds of sources are listed in its
+  docstring, the forms a value is shown in are `FORMS`, the names with digits every text may use are `COMMON_NAMES`.
 
-Tests: `tests/test_handbook_chapters.py`. The small repository that all handbook tests share (fixture `repo`) is
-`tests/handbook_repository.py`.
+Tests: `tests/test_handbook_chapters.py`, `tests/test_handbook_numbers.py`. The small repository that all handbook
+tests share (fixture `repo`) is `tests/handbook_repository.py`.
 
 ## Files
 
