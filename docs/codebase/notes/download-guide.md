@@ -27,5 +27,18 @@ A stage whose code reads an input only in some pipelines says so in its stage re
 
 Code: `braunschweig/documentation/distribution.py` (which pipeline needs a dataset, local path of a
 recorded path, `version_status`); `python -m braunschweig.documentation usage [--pipeline NAME]`
-lists the datasets with route and pipelines. Readers of the block (guide page, checks, input
-check) are added by the later tasks of the download-guide plan.
+lists the datasets with route and pipelines. Further readers of the block (input check) are
+added by the later tasks of the download-guide plan.
+
+## The guide page and its check
+
+`render.render_downloads` renders `docs/generated/DOWNLOADS.md` (ADR-0296): the three ways to run the model,
+then the datasets by route, then a table of the committed ones. Only datasets some pipeline reads appear.
+`D10-download-guide` (`checks.check_distribution_complete`, WARN) lists per record what the page still lacks.
+
+- **Add a dataset:** add the `distribution` block to its record. Route `download` needs a step with `page` or `file`,
+  `version_used` with a file hash and `verified`; `generate` needs `prepare` or steps and `verified`; `apply` and
+  `on_request` need a step with `page`; `provided` needs `recompute`.
+- **Record a new version:** replace `version_used` (label, files with `sha256` and `bytes`, hash of a downloaded file
+  from `braunschweig.synpp_tokens.file_sha256`), and set `verified` to the day somebody carried the steps out again.
+- Never edit the page: the generated-views workflow rebuilds it on main (ADR-0168).

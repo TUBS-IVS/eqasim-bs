@@ -324,6 +324,146 @@ def render_runs(context) -> str:
     return BANNER + "\n".join(lines).rstrip() + "\n"
 
 
+WAYS = (("popsim_mid", "Production (MiD)"),
+        ("popsim_open", "PopulationSim with open data"),
+        ("simple_ipf_open", "Simple IPF with open data"))
+_WAY_NAME = dict(WAYS)
+_ROUTE_SECTIONS = (("download", "Download", "You fetch these from the provider yourself."),
+                   ("apply", "Apply", "Access has to be applied for with the data owner."),
+                   ("on_request", "Request", "TUBS-IVS sends these after a request."),
+                   ("generate", "Generate", "A script or a public pipeline builds these from other inputs."))
+_RECOMPUTE_TEXT = {"own_mid": "can be recomputed from your own MiD data",
+                   "public_sources": "can be rebuilt from public sources",
+                   "not_possible": "cannot be recomputed"}
+
+
+def _one_line(text) -> str:
+    return " ".join(str(text).split()).replace("|", "\\|")
+
+
+def _short(text, limit: int = 140) -> str:
+    """One line for a table cell: cut at a word boundary, the full text is in the record."""
+    line = _one_line(text)
+    if len(line) <= limit:
+        return line
+    return line[:limit].rsplit(" ", 1)[0] + " ..."
+
+
+def _size(count: int) -> str:
+    value = float(count)
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if value < 1024 or unit == "GiB":
+            return f"{count} B" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+
+
+def _anchor(title: str) -> str:
+    """The id GitHub gives a heading: lower case, punctuation dropped, spaces to hyphens."""
+    kept = "".join(c for c in title.lower() if c.isalnum() or c in " -_")
+    return kept.replace(" ", "-")
+
+
+def _needed_for(ways: tuple) -> str:
+    if len(ways) == len(WAYS):
+        return "all three ways"
+    return ", ".join(_WAY_NAME[way] for way in ways)
+
+
+def _is_tested(distribution: dict) -> bool:
+    verified = distribution.get("verified")
+    return bool(verified) and not str(verified).startswith("unverified")
+
+
+def _entry(record: dict, ways: tuple, titles: dict) -> List[str]:
+    distribution = record["distribution"]
+    lines = [f"#### {record['title']}", ""]
+    if not _is_tested(distribution) and distribution["route"] in ("download", "generate"):
+        why = str(distribution.get("verified") or "").partition(":")[2].strip()
+        lines += [f"**These steps are not tested yet.**{' ' + why if why else ''} "
+                  f"Source as recorded: {_one_line(record['acquisition']['source'])}", ""]
+    lines.append(f"- **Needed for:** {_needed_for(ways)}")
+    if distribution.get("account"):
+        lines.append(f"- **Account:** {distribution['account']}")
+    if distribution.get("built_from"):
+        links = ", ".join(f"[{titles[name]}](#{_anchor(titles[name])})" if name in titles else name
+                          for name in distribution["built_from"])
+        lines.append(f"- **Built from:** {links}")
+    lines.append(f"- **Licence:** {record['licensing']['license']}")
+    if distribution.get("steps"):
+        lines += ["", "Steps:", ""]
+        for number, step in enumerate(distribution["steps"], start=1):
+            text = f"{number}. {step['action']}"
+            if step.get("page"):
+                text += f" Page: <{step['page']}>."
+            if step.get("file"):
+                text += f" File: <{step['file']}>, save as `{step['save_as']}`."
+            lines.append(text)
+        lines.append("")
+    if distribution.get("prepare"):
+        lines += [f"Then run: `{distribution['prepare']}`", ""]
+    version = distribution.get("version_used")
+    if version:
+        lines.append(f"- **Version used:** {version['label']}")
+        if version.get("newest_only"):
+            lines.append("  The provider replaces this file, so this version can no longer be downloaded.")
+        for item in version.get("files") or []:
+            lines.append(f"  - `{item['path']}`, {_size(item['bytes'])}, SHA-256 `{item['sha256']}`")
+    if _is_tested(distribution):
+        lines.append(f"- **Steps checked on:** {distribution['verified']}")
+    lines += ["", f"[Record](../registry/data/{record['dataset']}.yml)", ""]
+    return lines
+
+
+def render_downloads(context) -> str:
+    """The download guide: what a person needs for each way to run the model, from the ``distribution`` blocks."""
+    from braunschweig.documentation import distribution as distribution_module
+    needed = []
+    for record in sorted(context.datasets, key=lambda r: (str(r.get("provider")), r["title"], r["dataset"])):
+        route = (record.get("distribution") or {}).get("route")
+        ways = distribution_module.pipelines_needing(record["dataset"], context)
+        if route and ways:
+            needed.append((record, ways))
+    titles = {record["dataset"]: record["title"] for record, _ in needed}
+    lines = [
+        "# Downloads: what you need to run the model (generated)", "",
+        "Pick the way you want to run the model and see which inputs it reads.", "",
+        "| Way | Download | Apply | Request | Generate | Already in the repository |",
+        "|---|---|---|---|---|---|",
+    ]
+    for way, name in WAYS:
+        counts = [sum(1 for record, ways in needed if way in ways and record["distribution"]["route"] == route)
+                  for route in ("download", "apply", "on_request", "generate", "provided")]
+        label = f"{name} (id `{way}`)"
+        lines.append(f"| {label} | " + " | ".join(str(count) for count in counts) + " |")
+    lines += [
+        "", "The counts are for the full configuration of each way. The two open ways also need the tables "
+        "that are built from the MiD package, so \"open data\" does not mean that no application is needed. "
+        "The small examples of the two open ways (a smoke configuration each) do not need them; see the "
+        "[README](../../README.md) for the small examples.", "",
+        "No data is redistributed here: this page says where each input comes from and how to get it.", "",
+    ]
+    for route, heading, intro in _ROUTE_SECTIONS:
+        group = [(record, ways) for record, ways in needed if record["distribution"]["route"] == route]
+        lines += [f"## {heading}", "", intro, ""]
+        if not group:
+            lines += ["Nothing in this group.", ""]
+        provider = None
+        for record, ways in group:
+            if route == "download" and record["provider"] != provider:
+                provider = record["provider"]
+                lines += [f"### {provider}", ""]
+            lines += _entry(record, ways, titles)
+    provided = [(record, ways) for record, ways in needed if record["distribution"]["route"] == "provided"]
+    lines += ["## Already in the repository, provided by TUBS-IVS", "",
+              "These files are committed. Nothing has to be downloaded.", "",
+              "| Input | Needed for | Rests on | Recompute |", "|---|---|---|---|"]
+    for record, ways in provided:
+        recompute = _RECOMPUTE_TEXT.get(record["distribution"].get("recompute"), "")
+        lines.append(f"| [{_one_line(record['title'])}](../registry/data/{record['dataset']}.yml) "
+                     f"| {_needed_for(ways)} | {_short(record['acquisition']['source'])} | {recompute} |")
+    return BANNER + "\n".join(lines).rstrip() + "\n"
+
+
 def render_all(context) -> Dict[str, str]:
     """Render every generated view; returns {filename: text} (LF newlines)."""
     return {
@@ -335,6 +475,7 @@ def render_all(context) -> Dict[str, str]:
         "LINEAGE.md": render_lineage(context),
         "DECISIONS.md": render_decisions(context),
         "RUNS.md": render_runs(context),
+        "DOWNLOADS.md": render_downloads(context),
     }
 
 

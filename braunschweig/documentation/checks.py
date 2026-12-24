@@ -1002,8 +1002,8 @@ def check_generated_freshness(context: CheckContext) -> List[Finding]:
     The views are committed on main only (ADR-0168): a pull request leaves them at
     main's state and the generated-views workflow rebuilds them after the merge. On a
     branch a stale view is therefore expected and only WARNs; ``strict_views`` (the
-    workflow's check after its rebuild) makes it FAIL. A missing view always FAILs,
-    and every view is rendered either way, so a registry that cannot render fails.
+    workflow's check after its rebuild) makes it FAIL. A missing view (a new page main does not have yet) is treated
+    the same way, and every view is rendered either way, so a registry that cannot render fails.
     """
     from braunschweig.documentation import render
     findings = []
@@ -1011,8 +1011,10 @@ def check_generated_freshness(context: CheckContext) -> List[Finding]:
     for name, text in render.render_all(context).items():
         path = os.path.join("docs", "generated", name)
         if not context.exists(path):
-            findings.append(Finding(path, "D1-generated", FAIL,
-                                    "missing -- run 'python -m "
+            # A view that main does not have yet cannot be committed on a branch (ADR-0168).
+            findings.append(Finding(path, "D1-generated", stale_severity,
+                                    "missing -- on a branch expected for a new view, main builds it "
+                                    "after the merge; otherwise run 'python -m "
                                     "braunschweig.documentation build'"))
             continue
         committed = context.read_repo_text(path)
@@ -1063,6 +1065,44 @@ def check_distribution_routes(context: CheckContext) -> List[Finding]:
     return findings
 
 
+def check_distribution_complete(context: CheckContext) -> List[Finding]:
+    """D10-download-guide -- the record holds what the download guide page needs (WARN until task 3.9)."""
+    from braunschweig.documentation import distribution
+    findings = []
+    for dataset in context.datasets:
+        block = dataset.get("distribution") or {}
+        route = block.get("route")
+        if route is None or not distribution.pipelines_needing(dataset["dataset"], context):
+            continue
+        steps = block.get("steps") or []
+        has_page_step = any(step.get("page") for step in steps)
+        missing = []
+        if route == "provided":
+            if not block.get("recompute"):
+                missing.append("recompute")
+        elif route == "download":
+            if not any(step.get("page") or step.get("file") for step in steps):
+                missing.append("steps with a page or a file")
+            if not any(item.get("sha256") for item in (block.get("version_used") or {}).get("files") or []):
+                missing.append("version_used with a file hash")
+            if not block.get("verified"):
+                missing.append("verified")
+        elif route == "generate":
+            if not (block.get("prepare") or steps):
+                missing.append("prepare or steps")
+            if not block.get("verified"):
+                missing.append("verified")
+        elif not has_page_step:  # apply, on_request
+            missing.append("steps with a page")
+        if missing:
+            findings.append(Finding(dataset["dataset"], "D10-download-guide", WARN,
+                                    f"route '{route}': the guide page lacks " + "; ".join(missing)))
+    if not findings:
+        findings.append(Finding("(datasets)", "D10-download-guide", OK,
+                                "every record the guide page lists holds what the page needs"))
+    return findings
+
+
 ALL_CHECKS = (
     check_feature_stage_refs,
     check_stage_dataset_refs,
@@ -1090,6 +1130,7 @@ ALL_CHECKS = (
     check_no_retired_dependencies,
     check_readme_pictures,
     check_distribution_routes,
+    check_distribution_complete,
     check_generated_freshness,
 )
 
