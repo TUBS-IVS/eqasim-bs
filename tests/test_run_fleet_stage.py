@@ -485,8 +485,6 @@ def test_only_the_new_order_adds_to_the_type_catalogue(tmp_path, monkeypatch, _s
         if first:
             assert report["type_catalogue"]["types_of_the_kba_lists"]["with_rating"] == 1
             assert report["type_catalogue"]["estimated_years"]["types"] == 1
-        inputs = hh.validate(ctx)["fleet_inputs"]
-        assert {name in inputs for name in (hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE)} == {first}
     assert added[1] is None
     assert list(added[0].rated_types.tsn) == [tsn]
     assert (hsn, tsn, 88) in added[0].cars_of_types and added[0].converted_share.any()
@@ -596,6 +594,10 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
     assert {name for name in lf if lf[name] != crlf[name]} == {p.name for p in local}
     changed = tokens(b"one\nthree\n")
     assert all(lf[name] != changed[name] for name in lf)
+    # The former order reads neither the model series by drive type nor the additions to the type catalogue.
+    former = hh.validate(_stub({"data_path": str(tmp_path), "fleet_powertrain_first_enabled": False}))["fleet_inputs"]
+    assert former == {name: changed[name] for name in changed if name not in {
+        *ft.MODEL_SERIES_TABLES, hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE}}
 
 
 def test_enrichment_off_uses_no_extra_inputs(tmp_path):
