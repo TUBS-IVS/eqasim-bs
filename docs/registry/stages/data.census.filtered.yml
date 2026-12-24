@@ -79,6 +79,7 @@ features:
 - overnight_open_day_end
 - shift_days
 decisions:
+- ADR-0293
 - ADR-0282
 - ADR-0277
 - ADR-0252

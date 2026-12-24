@@ -180,8 +180,9 @@ validation:
     m1_years 2.970 on the ladder and 3.707 in the region, better than arm 0 (3.130 and 3.801); tenure 4.97 against
     6.27 % (each against its own targets), m2_percent 6.69 against 7.44; in batch_013 m1_years 4.50 against 5.32. So without
     denoising and swap the new file fits worse. The two runs differ in the file, the owner switch and the draw.
-    Comparison of cell groups (independent_check.txt, section 5): between the two target sets tenure (62,329
-    households, 11.2 %) and building type (93,353, 16.7 %) change, the others by at most 0.1 %, and m1_years rises
+    Comparison of cell groups (independent_check.txt, section 5): between the two target sets tenure (31,165
+    households, 5.6 %) and building type (46,677, 8.4 %) change, the others by at most 0.1 % (the file gives the change
+    summed over the columns of a group, in which a household that changes its class counts twice), and m1_years rises
     most where both changed by more than 10 points (+0.31 years, against +0.04 where neither did). Reading: the
     changed targets per cell compete with the age targets in the solver; no run changed only one of them.
     Against this run arm 3 lowers m1_years by 33.6 % on the ladder and would meet conditions 1, 2, 4 and 5 as well;

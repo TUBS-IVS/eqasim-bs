@@ -42,7 +42,13 @@ limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are 
   12411-0018 classes they agree to a mean |delta| of 0.259pp (max 1.233pp at 50-54, total
   -0.43%). What is NOT verified is the age profile INSIDE a single cell. Note that the two
   published band systems are perturbed independently and are mutually inconsistent per cell:
-  a10bis19 - (Unter18 - Unter10) is negative in 510,719 of 3,148,482 cells. The tenure columns
+  a10bis19 - (Unter18 - Unter10) is negative in 510,719 of 3,148,482 cells.
+  BUILDINGS BY TYPE (columns *_Geb_Gebaeudetyp_*) are estimates in the current file too: types and totals the
+  census hides are completed from the dwellings by type of the same cell (TUBS-IVS/cleancensus#13). They are
+  fractional, their national sum lies above the published building total, and they are not independent of the
+  dwellings by type, so their agreement with dwelling-based types is no check against the census. The previous files
+  hold whole-number counts without this completion. Sums before and after: cell_file_comparison.csv of run
+  popsim-swap-denoise-final-file-100pct-2026-12-23. The tenure columns
   carry a second limitation: the owner quote behind them covers occupied dwellings in
   residential buildings without dormitories. The current file already limits the owners to the
   dwellings (since TUBS-IVS/cleancensus#7), so the same rule in the stage (ADR-0202,
