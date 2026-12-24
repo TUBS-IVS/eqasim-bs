@@ -131,11 +131,13 @@ Why the handbook is a site and why a text that is behind stops nobody: ADR-0294.
 ## Something new in the model
 
 A pull request that adds a feature, a calculation step, a data set or a setting also has to put it into the handbook.
-Check H4 fails until it is there; it looks only at chapters that already have a text. The steps:
+For a feature, a step and a data set check H4 fails until it is there; it looks only at chapters that already have a text.
+No check notices a new setting that no text explains, so step 5 rests on the author. The steps:
 
 1. Write the records as usual: a feature in `docs/registry/features/`, a step in `docs/registry/stages/`, a data set in
-   `docs/registry/data/`. Give each record its area (`area` of a feature and a data set, `layer` of a step) and a
-   `plain_title` and `plain_text`, which the handbook shows. Without them H4 fails.
+   `docs/registry/data/`. Give each record a `plain_title` and `plain_text`, which the handbook shows; without them H4
+   fails. A feature needs its `area` and a step its `layer`. A data set gets an `area` only if no step lists it: it
+   belongs to the areas of the steps that read it, and an `area` in its record would replace them.
 2. Open the folder of the area: `docs/handbook/chapters/<area>/`. If `chapter.md` has no text yet, you are done here; the
    generated lists of the site show the new record anyway.
 3. Find the part (a file beside `chapter.md`) that describes the thing. If none does, write a new part: a file
@@ -148,9 +150,10 @@ Check H4 fails until it is there; it looks only at chapters that already have a 
    A setting that a feature lists in `production.flags` is found through that feature; it needs this only if the text
    explains it.
 6. If the text says something different now, change the text. A number in a text is never typed: see "A number".
-7. Run `python -m braunschweig.documentation check` and read H3 to H6. H3 also fails for a word in backticks that is no
+7. Run `python -m braunschweig.documentation check` and read H1 to H6. H3 also fails for a word in backticks that is no
    name of the model, no path and no word of the code files that the parts name under `code`.
-8. If the new thing needs no sentence yet, the commit says so with a line `Handbook-checked: <chapter>`.
+8. After steps 3 to 5 the folder of the chapter has changed, which settles the merge, so no line `Handbook-checked` is
+   needed. Such a line is for a change after which the text is still right, and it does not satisfy H4.
 
 ## Reading a chapter again
 
