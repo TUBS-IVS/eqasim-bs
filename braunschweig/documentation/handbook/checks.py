@@ -97,6 +97,9 @@ def gap_problems(handbook: Handbook, sources: Sources, context: CheckContext, as
 
     Each comes with the area of the chapter that shows it. The area is "" for a problem that belongs to the page of its
     own file, and for one that concerns no chapter, such as a table that no text reads; its message then names the file.
+
+    While a part cannot be read, nobody knows what it names. "Belongs to no part" is then left out for its chapter; the
+    broken part itself is the gap.
     """
     problems = [("", problem) for problem in (*handbook.problems, *number_problems(handbook, sources)[0])]
     if not handbook.chapters:  # nothing can be compared with the records, as in ``check_handbook``
@@ -104,7 +107,15 @@ def gap_problems(handbook: Handbook, sources: Sources, context: CheckContext, as
     tables, table_problems = load_table_records(context.repo_root)
     findings = [*check_names(handbook, context, tables), *check_complete(handbook, context, assignment),
                 *check_tables(context, tables, table_problems)]
+    broken = {problem.file.rpartition("/")[0] for problem in handbook.problems if problem.part}
+    unknown = [finding for finding in findings if finding.check == H4 and finding.severity == FAIL
+               and finding.record.startswith(f"{CHAPTERS}/") and finding.record.rpartition("/")[0] in broken]
+    if unknown:
+        logger.warning("[handbook] %d finding(s) of H4 are not shown as gaps, because a part of their chapter cannot be read: %s",
+                       len(unknown), ", ".join(sorted(broken)))
     for finding in findings:
+        if finding in unknown:
+            continue
         # The renderer shows a picture that does not exist as missing in its place and reports it itself.
         if finding.severity != FAIL or _NO_PICTURE in finding.message:
             continue

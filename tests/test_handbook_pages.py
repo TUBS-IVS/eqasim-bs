@@ -112,8 +112,8 @@ def test_markup_of_myst_in_a_record_or_a_decision_appears_as_typed(repo):  # noq
     for path in ("reference/features/household_fleet", "reference/decisions/adr-0001-hostile"):
         assert opens_a_directive(pages[path].text) == [], path
         shown = html.unescape(pages[path].text)
-        for line in MYST.split("\n"):
-            assert line.strip() in shown, (path, line)
+        for line in MYST.split("\n"):  # the signs of a list or quote stand before the block of code that shows the fence
+            assert line.lstrip(" ->") in shown, (path, line)
         assert "<b>" not in pages[path].text
     assert opens_a_directive("```{include} x") and opens_a_directive("> ~~~{raw} html"), "the test sees a directive"
 
