@@ -38,17 +38,17 @@
   "origins": {
    "stages": 115,
    "new": 69,
-   "replaced_or_extended": 29,
-   "used_as_it_is": 17,
+   "replaced_or_extended": 32,
+   "used_as_it_is": 14,
    "lineage": {
     "braunschweig_new": 69,
     "configured": 3,
-    "extended": 8,
-    "inherited": 14,
+    "extended": 11,
+    "inherited": 11,
     "overridden": 21
    }
   },
-  "graph": "e3f728dc16df"
+  "graph": "0b1a1150fd42"
  },
  "run": {
   "id": "prod100_cold_20261205",
@@ -56,6 +56,10 @@
   "commit": "7ce106acf29176eccb5bae1c5bb55dbec03fc54b",
   "sampling_rate": 1.0,
   "sources": [
+   {
+    "file": "Zensus2022_Groesse_des_privaten_Haushalts_in_Gitterzellen.zip",
+    "bytes": 24208870
+   },
    {
     "file": "alkis_buildings.parquet",
     "bytes": 95695997
@@ -107,6 +111,10 @@
    {
     "file": "vg250-ew_12-31.utm32s.gpkg.ebenen.zip",
     "bytes": 72201300
+   },
+   {
+    "file": "zensus2022_grid_100m_de_prepared.parquet",
+    "bytes": 8559972160
    }
   ],
   "figures": {
@@ -126,6 +134,14 @@
     "households": 558166,
     "household cars": 687549,
     "trips on one weekday": 3505068
+   },
+   "census": {
+    "synthetic_residents": 1129483,
+    "cells_with_published_households": 38327,
+    "share_of_published_cells_with_consistent_household_sizes": 0.1415,
+    "share_of_harmonized_cells_with_consistent_household_sizes": 1.0,
+    "cells_drawn": 1369,
+    "synthetic_residents_drawn": 114444
    },
    "activities": {
     "residents": 1129483,

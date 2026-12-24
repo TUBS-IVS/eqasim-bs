@@ -50,7 +50,7 @@ logger = logging.getLogger(__name__)
 #: Cell parquet path relative to ``data_path`` (the file is local-only, see the Data Registry
 #: entry ``zensus2022_grid_cells``), so every check that needs it degrades to "skipped"
 #: instead of failing on a checkout without the data.
-CELLS_100M_RELPATH = "braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet"
+CELLS_100M_RELPATH = "braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet"
 
 #: Seed table name -> the frame keyword the expressions are evaluated against.
 _SEED_TABLE_KEYWORD = {

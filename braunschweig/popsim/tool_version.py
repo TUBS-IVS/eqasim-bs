@@ -88,6 +88,29 @@ def resolve_project_dir(configured, *, key: str) -> Path:
     return path
 
 
+def resolve_config_file(configured, *, key: str) -> Path:
+    """Return a configured file as an absolute path of an existing file.
+
+    A relative ``configured`` path is resolved against the repository root, like
+    :func:`resolve_project_dir`: the tracked PopulationSim settings, logging and controls files
+    (``environments/populationsim/configs``) are named repository-relative, and the process
+    working directory must not matter. ``key`` names the config key in the error message.
+
+    Raises:
+        RuntimeError: ``configured`` is empty or no existing file.
+    """
+    if not configured:
+        raise RuntimeError(f"config key {key!r} is empty: set the path of the file it names")
+    path = Path(str(configured))
+    if not path.is_absolute():
+        path = REPO_ROOT / path
+    if not path.is_file():
+        raise RuntimeError(
+            f"config key {key!r} = {str(configured)!r} resolves to {str(path)!r}, which is "
+            "not an existing file (a relative path is resolved against the repository root)")
+    return path
+
+
 def expected_populationsim_commit(project_dir) -> str:
     """Return the PopulationSim git commit that ``<project_dir>/uv.lock`` pins.
 

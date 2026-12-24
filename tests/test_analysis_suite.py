@@ -249,8 +249,10 @@ def test_popsim_validation_receives_the_runs_tenure_limit(
            "braunschweig.population.popsim.family_controls": family, "sampling_rate": 0.25})
     AS.execute(ctx)
     assert seen == [(limited, threshold, family, 0.25)]
-    # Called by hand without the option, the CLI follows the production value (limit on).
-    assert PV._parse_args(["--sim-cache", "x"]).tenure_owner_limited_to_dwellings is True
+    # Called by hand without the option, the CLI follows the production value (limit off, ADR-0293).
+    assert PV._parse_args(["--sim-cache", "x"]).tenure_owner_limited_to_dwellings is False
+    assert PV._parse_args(["--sim-cache", "x", "--tenure-owner-limited-to-dwellings"]
+                          ).tenure_owner_limited_to_dwellings is True
     assert PV._parse_args(["--sim-cache", "x"]).family_controls == "minor_child_1km"
 
 

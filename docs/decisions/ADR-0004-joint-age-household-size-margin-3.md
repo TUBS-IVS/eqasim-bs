@@ -16,3 +16,6 @@
 - **Evidence:** `docs/features/household-synthesis.md`; `tests/test_joint_age_size.py`;
   PROJECT_STATUS.md §2.1 (Zensus 1000A-3082).
 
+- **Amended 2026-12-23:** the last age-group bound is 65 instead of 60, because 60 is no edge of the published bands. The
+  shares under "Consequences" were measured with a reader that kept only part of the table and have not been measured again
+  ([ADR-0078](ADR-0078-activate-ipf-household-realism-and-open-zensus-gemeinde-shares.md), amendment of 2026-12-23).

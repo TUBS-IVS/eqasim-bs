@@ -76,13 +76,10 @@ config:
   # Data paths (identical to the smoke / validation configs).
   osm_network_path: osm/niedersachsen-latest.osm.pbf
 
-  # External OSM toolchain (Windows paths, identical to
-  # config_local_braunschweig.yml). Required on the synthesis.output DAG
-  # because synthesis.locations.education -> eqasim_common.data.osm.locations
-  # -> eqasim_common.data.osm.chunked invokes osmconvert/osmosis. Without
-  # these the upfront stage validation aborts before any stage executes.
-  osmosis_binary: C:/Users/bienzeisler/tools/osmosis/osmosis-0.49.2/bin/osmosis.bat
-  osmconvert_binary: C:/Users/bienzeisler/tools/osmconvert/osmconvert.exe
+  # osmosis and osmconvert are found on the PATH (README, "Requirements"). Required on the
+  # synthesis.output DAG because synthesis.locations.education ->
+  # eqasim_common.data.osm.locations -> eqasim_common.data.osm.chunked invokes them. Without
+  # them the upfront stage validation aborts before any stage executes.
 
   braunschweig.employment_path: braunschweig/13111-06-02-4.xlsx
   braunschweig.employment_gemband_path: braunschweig/gemband-dlk-0-202506-xlsx.xlsx
