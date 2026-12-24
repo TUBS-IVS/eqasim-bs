@@ -16,7 +16,7 @@ acquisition:
     but have no type in hsn_tsn_lookup under any name. Type code, power and fuel of every row with a code are
     those of the KBA list SV 2.2.1 (dataset fleet_emissions).
     type_displacement_supplement.csv: displacement of types of kba_vehicle_types that the KBA list SV 4.2
-    (dataset fleet_displacement) lacks.
+    (dataset fleet_type_codes) lacks.
   script: null
 storage:
   expected_path: eqasim-data/data/braunschweig/kba/derived/type_*_supplement.csv

@@ -9,7 +9,7 @@ registered types:
 * **Missing types** for which the KBA publishes the rating and the fuel (SV 2.2.1). A motorhome has the type code of its
   converter and a name such as "B 525 SL", so :data:`SERIES_BY_MAKER` gives the van it is built on. The names of the others
   show the series, like those of the catalogue.
-* **Types without a year.** The catalogue has them, but no source gives the year of their type code. The model estimates it.
+* **Types with a wrong rating.** The catalogue has another rating than the KBA, so ``fleet_model_age.json`` does not date them.
 * **Models of the collective entries.** The KBA moves a series with fewer than about 1,000 cars into the entry "Sonstige" of
   its segment. :data:`COLLECTIVE_MODELS` lists the models found there: series of earlier KBA tables that have disappeared, and
   models whose registered cars fit the drive types of the entry.

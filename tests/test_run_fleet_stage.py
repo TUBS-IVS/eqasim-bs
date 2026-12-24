@@ -348,8 +348,8 @@ def _synthetic_b29_fleet(monkeypatch):
     monkeypatch.setattr(hh.power.PowerTargets, "from_data_path", lambda *a, **k: None)
     monkeypatch.setattr(hh.variant_power.VariantTargets, "read", lambda *a, **k: targets)
     monkeypatch.setattr(hh.vehicle_emissions, "read", lambda *a, **k: codes)
-    displacements = {keys[0]: 1300}
-    monkeypatch.setattr(hh.vehicle_displacement, "read", lambda *a, **k: displacements)
+    type_codes = {keys[0][:2]: hh.vehicle_type_codes.TypeCode(2010, 1300)}
+    monkeypatch.setattr(hh.vehicle_type_codes, "read", lambda *a, **k: type_codes)
     monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
                         lambda *a, **k: SimpleNamespace(original_fuels={}, _strict_pool=lambda *args: (pool, "exact")))
     monkeypatch.setattr(hh.model_age, "match_models", lambda cars, *a, **kw: cars)
@@ -469,10 +469,10 @@ def test_joint_exchange_reselects_both_dated_keys_at_fixed_power(tmp_path, _synt
 
 
 def test_only_the_new_order_adds_to_the_type_catalogue(tmp_path, monkeypatch, _synthetic_b29_fleet):
-    """The engine step gets the types from the lists of the KBA, with their cars, ratings and displacements, and later steps
-    their years."""
+    """The engine step gets the types from the lists of the KBA, with their cars, ratings, years and displacements, and later
+    steps their years."""
     types = ft.load_vehicle_types(DATA_PATH)
-    hsn, tsn = types.loc[types.tsn.str.isalpha(), ["hsn", "tsn"]].iloc[0]
+    hsn, tsn = types[["hsn", "tsn"]].iloc[0]
     hh.vehicle_emissions.read()[hsn, tsn, 88] = {"0002": ("36W0",)}
     added, build = [], hh.hsn_tsn.HsnTsnLookup.from_data_path
     monkeypatch.setattr(hh.hsn_tsn.HsnTsnLookup, "from_data_path",
@@ -488,11 +488,11 @@ def test_only_the_new_order_adds_to_the_type_catalogue(tmp_path, monkeypatch, _s
         if first:
             assert report["type_catalogue"]["cars_by_displacement_source"] == {"catalogue": 4}
             assert report["type_catalogue"]["types_of_the_kba_lists"]["with_rating"] == 1
-            assert report["type_catalogue"]["estimated_years"]["types"] == 1
+            assert report["type_catalogue"]["year_of_added_types"]["types"] == {"sv42": 0, "younger": 1}
     assert added[1] is None
     assert list(added[0].rated_types.tsn) == [tsn]
     assert (hsn, tsn, 88) in added[0].periods and added[0].converted_share.any()
-    assert added[0].displacements is hh.vehicle_displacement.read()
+    assert added[0].type_codes is hh.vehicle_type_codes.read()
     assert dated == [True, False]
 
 
@@ -585,7 +585,7 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
     }
     local = [derived / name for name in (
         hh.power.POWER_TARGETS_RELATIVE_PATH.name, hh.variant_power.MODEL_TABLE,
-        hh.adac.TABLE, hh.vehicle_emissions.TABLE, hh.vehicle_displacement.TABLE)]
+        hh.adac.TABLE, hh.vehicle_emissions.TABLE, hh.vehicle_type_codes.TABLE)]
     local.append(tmp_path / hh.hsn_tsn.HSN_TSN_RELATIVE_PATH)
 
     def tokens(content):
@@ -603,7 +603,7 @@ def test_fleet_tokens_normalize_only_versioned_tables(tmp_path):
     former = hh.validate(_stub({"data_path": str(tmp_path), "fleet_powertrain_first_enabled": False}))["fleet_inputs"]
     assert former == {name: changed[name] for name in changed if name not in {
         *ft.MODEL_SERIES_TABLES, hh.catalogue_additions.TABLE, hh.catalogue_additions.DISPLACEMENT_TABLE,
-        ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE, hh.vehicle_displacement.TABLE}}
+        ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE, hh.vehicle_type_codes.TABLE}}
 
 
 def test_enrichment_off_uses_no_extra_inputs(tmp_path):
@@ -634,10 +634,10 @@ def test_stage_execute_produces_valid_fleet(default_run):
     active = hh.validate(_stub())["fleet_inputs"]
     assert {"fleet_model_age.json", "plug_in_power_supplement.csv"} <= active.keys()
     assert "adac_catalogue.json" in active
-    assert {"fleet_emissions.json", "fleet_displacement.json"} <= active.keys()
+    assert {"fleet_emissions.json", "fleet_type_codes.json"} <= active.keys()
     assert hh.validate(_stub({"fleet_euro_cross_age_enabled": False}))["fleet_inputs"] == active
     disabled = hh.validate(_stub({"fleet_kba_emissions_enabled": False}))["fleet_inputs"]
-    assert disabled.keys() == active.keys() - {"fleet_emissions.json", "fleet_displacement.json"}
+    assert disabled.keys() == active.keys() - {"fleet_emissions.json", "fleet_type_codes.json"}
     prior = hh.validate(_stub({"fleet_adac_catalogue_enabled": False}))["fleet_inputs"]
     assert prior.keys() == active.keys() - {"adac_catalogue.json"}
     legacy = hh.validate(_stub({"fleet_model_age_matching_enabled": False}))["fleet_inputs"]

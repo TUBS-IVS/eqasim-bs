@@ -1,5 +1,5 @@
-dataset: fleet_displacement
-title: Displacement per vehicle type of the KBA
+dataset: fleet_type_codes
+title: Year and displacement per type code of the KBA
 provider: Kraftfahrt-Bundesamt, Flensburg
 vintage: SV 4.2, 2025-08-15
 geography: Germany
@@ -14,17 +14,17 @@ acquisition:
     KBA list SV 4.2 of the type codes of cars and buses, edition of 15 August 2025, archived copy
     https://www.trabantteam-freital.de/extra/schluesselnummern/pdfs/kba_sv42_20250815.pdf
     Save it as eqasim-data/data/braunschweig/kba/raw/kba_sv42_20250815.pdf and run the script with pypdfium2. The
-    script checks the SHA-256 digest of the PDF, which braunschweig/data/kba/vehicle_displacement.py holds with the
+    script checks the SHA-256 digest of the PDF, which braunschweig/data/kba/vehicle_type_codes.py holds with the
     number of types. A newer edition has to be reviewed and entered there first. No network or PDF reader is needed
     at synthesis time.
-  script: scripts/build_fleet_displacement.py
+  script: scripts/build_fleet_type_codes.py
 storage:
-  expected_path: eqasim-data/data/braunschweig/kba/derived/fleet_displacement.json
+  expected_path: eqasim-data/data/braunschweig/kba/derived/fleet_type_codes.json
   committed: false
   local_only: true
 verification:
   verifier_entry: B40
-  notes: tests/test_vehicle_displacement.py and tests/test_catalogue_additions.py.
+  notes: tests/test_vehicle_type_codes.py and tests/test_catalogue_additions.py.
 requirements:
   synthesis: optional
   matsim: not_needed
@@ -38,9 +38,10 @@ licensing:
     explanations ask for consent before a reproduction, its imprint allows it if the source is named. So the PDF
     and the table stay local.
 limitations: |
-  One displacement per type code, the largest of the type. Type codes assigned after the edition are missing, and
-  a few older ones. type_catalogue_supplement gives the displacement of most of them, ADR-0295 the rule for the
-  others.
+  The year is that of the date on which the KBA assigned the code, not that of the first car. One displacement per
+  type code, the largest of the type. Type codes assigned after the edition are missing, and so are some older ones,
+  mostly of vans and motorhomes. ADR-0295 has the rules for the missing ones, type_catalogue_supplement the
+  displacement of most of the younger ones.
 notes: |
   Read with fleet_powertrain_first_enabled, strict engine matching, fleet_consistency_v2 and
   fleet_kba_emissions_enabled on. A missing or unusable table raises.

@@ -13,8 +13,8 @@ acquisition:
   method: derived
   source: |
     Committed tables of kba_fleet_derived and kba_vehicle_types, the KBA list FZ 6.1 (dataset
-    kba_fz_registrations) and the local datasets hsn_tsn_lookup, fleet_model_age and fleet_emissions. Run
-    scripts/build_kba_vehicle_types.py before.
+    kba_fz_registrations) and the local datasets hsn_tsn_lookup, fleet_model_age, fleet_emissions and
+    fleet_type_codes. Run scripts/build_kba_vehicle_types.py before.
   script: scripts/build_kba_model_gas_hydrogen.py
 storage:
   expected_path: eqasim-data/data/braunschweig/kba/derived/kba_model_gas_hydrogen.csv

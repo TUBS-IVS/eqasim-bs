@@ -15,7 +15,6 @@ The parts, no local path inside:
 ``districts``  Battery-electric share of in-commuter cars in all German districts, for both orders of the draw.
 ``catalogue``  Registered cars per model series and drive type against the cars behind the vehicle types that the engine
             step finds for them, for the type catalogue as scraped and with the names and types of ADR-0295.
-``type-years``  Estimated against known year of the vehicle types whose year is known (ADR-0295).
 ``type-displacements``  Displacement of the most similar vehicle type against the published one (ADR-0295).
 
 Arms: see ``ARMS``. ``on_again`` is the folder of arm ``on`` replayed with the code that knows the second switch.
@@ -636,22 +635,31 @@ def status_table(before: pd.DataFrame, after: pd.DataFrame, survey: pd.DataFrame
     return pd.DataFrame(rows)
 
 
-def types_on_sale(data_path: Path) -> pd.DataFrame:
-    """Was a vehicle type (hsn, tsn, kW) registered as a new car in the years of an age band (columns)?
-
-    The years of ADR-0295 for every fleet: those of the KBA and of the ADAC catalogue, and else the estimated ones.
-    """
-    from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions
-    from braunschweig.synthesis.vehicles import adac
+def registered_types(data_path: Path):
+    """The emission codes, the additions to the type catalogue and the registered types with their years, as in the stage."""
+    from braunschweig.data.kba import catalogue_additions, fleet_tables, vehicle_emissions, vehicle_type_codes
     from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
 
     derived = data_path / fleet_tables.KBA_SUBDIR
     emissions = vehicle_emissions.read(derived / vehicle_emissions.TABLE)
-    additions, targets = catalogue_additions.read(str(data_path)).with_registrations(
-        emissions, VariantTargets.read(derived / MODEL_TABLE, model_age=True))
+    return emissions, *catalogue_additions.read(str(data_path)).with_registrations(
+        emissions, VariantTargets.read(derived / MODEL_TABLE, model_age=True),
+        vehicle_type_codes.read(derived / vehicle_type_codes.TABLE))
+
+
+def types_on_sale(data_path: Path) -> pd.DataFrame:
+    """Was a vehicle type (hsn, tsn, kW) registered as a new car in the years of an age band (columns)?
+
+    The years of ADR-0295 for every fleet: those of the KBA and of the ADAC catalogue.
+    """
+    from braunschweig.data.kba import fleet_tables, hsn_tsn
+    from braunschweig.synthesis.vehicles import adac
+
+    emissions, additions, targets = registered_types(data_path)
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
         str(data_path), fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
-    targets = replace(targets, adac_years=adac.read(derived / adac.TABLE, lookup._variants, targets.periods).years)
+    targets = replace(targets, adac_years=adac.read(
+        data_path / fleet_tables.KBA_SUBDIR / adac.TABLE, lookup._variants, targets.periods).years)
     return pd.DataFrame([targets.cars_by_age(key) > 0 for key in targets.periods],
                         index=pd.MultiIndex.from_tuples(targets.periods), columns=list(fleet_tables.AGE_BAND_LABELS))
 
@@ -736,14 +744,11 @@ def build_catalogue_table(args) -> None:
     zero: the types have no known stock. Only the rows that the additions change and the rows still without a type.
     """
     activate_code(args.code_dir)
-    from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions
+    from braunschweig.data.kba import fleet_tables, hsn_tsn
     from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
-    from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
 
-    data_path, derived = str(args.data_path), args.data_path / fleet_tables.KBA_SUBDIR
-    emissions = vehicle_emissions.read(derived / vehicle_emissions.TABLE)
-    additions, targets = catalogue_additions.read(data_path).with_registrations(
-        emissions, VariantTargets.read(derived / MODEL_TABLE, model_age=True))
+    data_path = str(args.data_path)
+    emissions, additions, targets = registered_types(args.data_path)
     series = fleet_tables.load_segment_model(data_path).merge(
         fleet_tables.load_model_fuel(data_path), on=["segment", "model"], validate="one_to_one")
     series = series[series.segment.ne("sonstige")]  # the fleet has none of these cars
@@ -790,47 +795,6 @@ def build_catalogue_table(args) -> None:
     rows.to_csv(args.output, index=False, lineterminator="\n")
 
 
-def build_type_year_table(args) -> None:
-    """Estimated against known year of the vehicle types whose year is known, for each way of the estimate (ADR-0295).
-
-    The estimate does not see the types it is tested on: every tenth type of a maker for ``neighbours``, all types of the maker
-    for the two other ways, which are for makers without a type of known year.
-    """
-    activate_code(args.code_dir)
-    from braunschweig.data.kba import fleet_tables, vehicle_emissions
-    from braunschweig.data.kba.catalogue_additions import _assignment_years
-    from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
-
-    derived = args.data_path / fleet_tables.KBA_SUBDIR
-    emissions = vehicle_emissions.read(derived / vehicle_emissions.TABLE)
-    periods = VariantTargets.read(derived / MODEL_TABLE, model_age=True).periods
-    keys = sorted(key for key, period in periods.items()
-                  if period.source == "assignment" and key[1].isalpha() and key in emissions)
-    types = pd.DataFrame(keys, columns=["hsn", "tsn", "power_kw"])
-    parts = []
-    for fold in (types.groupby("hsn").cumcount() % 10, types.hsn):
-        for _, left_out in types.groupby(fold):
-            tested = [keys[row] for row in left_out.index]
-            hidden = set(tested)
-            years, ways = _assignment_years(tested, {key: value for key, value in periods.items() if key not in hidden}, emissions)
-            parts.append(pd.DataFrame(dict(
-                way=ways, whole_maker=fold is types.hsn, electric=["0004" in emissions[key] for key in tested],
-                error=[year - periods[key].start for year, key in zip(years, tested)])))
-    errors = pd.concat(parts, ignore_index=True)
-    errors = errors[errors.whole_maker == errors.way.ne("neighbours")]
-    errors["engine"] = errors.electric.map({True: "electric", False: "combustion"})
-    size = errors.error.abs()
-    table = pd.DataFrame(dict(
-        types=errors.error, mean_error_years=errors.error, mean_abs_error_years=size, within_1_year_pct=100 * size.le(1),
-        within_2_years_pct=100 * size.le(2))).groupby([errors.way, errors.engine]).agg(
-            dict(types="size", mean_error_years="mean", mean_abs_error_years="mean", within_1_year_pct="mean",
-                 within_2_years_pct="mean"))
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    table.round(dict(mean_error_years=2, mean_abs_error_years=2, within_1_year_pct=1, within_2_years_pct=1)).to_csv(
-        args.output, lineterminator="\n")
-    print(table.round(2).to_string())
-
-
 def build_type_displacement_table(args) -> None:
     """Displacement of the most similar type against the published one, by first year of the types (ADR-0295).
 
@@ -839,14 +803,9 @@ def build_type_displacement_table(args) -> None:
     rule on the types that the list lacks and a public page describes. Shares in % of the registered cars.
     """
     activate_code(args.code_dir)
-    from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_displacement, vehicle_emissions
-    from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
+    from braunschweig.data.kba import hsn_tsn
 
-    derived = args.data_path / fleet_tables.KBA_SUBDIR
-    emissions = vehicle_emissions.read(derived / vehicle_emissions.TABLE)
-    additions, targets = catalogue_additions.read(str(args.data_path)).with_registrations(
-        emissions, VariantTargets.read(derived / MODEL_TABLE, model_age=True),
-        vehicle_displacement.read(derived / vehicle_displacement.TABLE))
+    emissions, additions, targets = registered_types(args.data_path)
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
         str(args.data_path), fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
     rated = additions.with_rated_types(lookup._variants)
@@ -873,7 +832,7 @@ def build_type_displacement_table(args) -> None:
     parts = []
     for first_year in TESTED_FIRST_YEARS:
         rows = tested & year.eq(first_year)
-        parts.append(compared(replace(additions, displacements={}, displacements_by_hand={}).with_displacements(types.assign(
+        parts.append(compared(replace(additions, type_codes={}, displacements_by_hand={}).with_displacements(types.assign(
             displacement_ccm=types.displacement_ccm.where(published & year.lt(first_year)),
             registered_cars=cars.where(rows)), by_series), rows, group[rows], first_year))
     results = pd.concat(parts)
@@ -1078,11 +1037,6 @@ def register_table_commands(sub):
     catalogue.add_argument("--data-path", type=Path, required=True)
     catalogue.add_argument("--output", type=Path, required=True)
     catalogue.set_defaults(run=build_catalogue_table)
-    type_years = sub.add_parser("type-years", help="estimated against known year of vehicle types")
-    type_years.add_argument("--code-dir", type=Path, required=True, help="Repository root of the branch")
-    type_years.add_argument("--data-path", type=Path, required=True)
-    type_years.add_argument("--output", type=Path, required=True)
-    type_years.set_defaults(run=build_type_year_table)
     displacements = sub.add_parser("type-displacements", help="displacement of a similar type against the published one")
     displacements.add_argument("--code-dir", type=Path, required=True, help="Repository root of the branch")
     displacements.add_argument("--data-path", type=Path, required=True)

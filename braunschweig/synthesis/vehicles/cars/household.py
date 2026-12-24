@@ -87,7 +87,7 @@ import pandas as pd
 from braunschweig import synpp_tokens
 from braunschweig.data.bbsr import regiostar as _regiostar
 from braunschweig.data.bbsr.regiostar import ars_to_ags8
-from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_displacement, vehicle_emissions
+from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions, vehicle_type_codes
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
 from braunschweig.synthesis.vehicles import (
@@ -102,7 +102,7 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
 # covers its output, not this code (ADR-0194).
 _HELPER_MODULES = (hsn_tsn, catalogue_additions, fleet, _regiostar, age_assignment, holder, power, residential_parking,
-                   variant_power, model_age, adac, vehicle_emissions, vehicle_displacement, emission_evidence,
+                   variant_power, model_age, adac, vehicle_emissions, vehicle_type_codes, emission_evidence,
                    emission_assignment, emission_variants, fleet_joint, hbefa_detail)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
@@ -797,7 +797,7 @@ def validate(context):
                         if context.config("fleet_consistency_v2") and context.config("fleet_kba_emissions_enabled"):
                             local_inputs.append(vehicle_emissions.TABLE)
                             if context.config("fleet_powertrain_first_enabled"):
-                                local_inputs.append(vehicle_displacement.TABLE)
+                                local_inputs.append(vehicle_type_codes.TABLE)
                     else:
                         local_inputs.append(variant_power.TABLE)
                 if context.config("fleet_regional_power_enabled"):
@@ -1066,7 +1066,7 @@ def execute(context):
                              if consistency_v2 and context.config("fleet_kba_emissions_enabled") else None)
                     if additions is not None and codes is not None:
                         additions, variants = additions.with_registrations(
-                            codes, variants, vehicle_displacement.read(root / vehicle_displacement.TABLE))
+                            codes, variants, vehicle_type_codes.read(root / vehicle_type_codes.TABLE))
                     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
                         fleet_data_path, fuel_codes=variants.fuel_codes, emissions=codes, additions=additions)
                     if context.config("fleet_adac_catalogue_enabled"):

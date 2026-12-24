@@ -18,7 +18,7 @@ Usage (writes to ``kba/derived``, overwriting the committed table; run ``build_k
     python scripts/build_kba_model_gas_hydrogen.py
 
 Needs the workbook FZ 6 of 1 January 2026 in ``kba/raw`` and the local type data ``hsn_tsn_lookup.csv``,
-``fleet_model_age.json`` and ``fleet_emissions.json`` (docs/registry/data).
+``fleet_model_age.json``, ``fleet_emissions.json`` and ``fleet_type_codes.json`` (docs/registry/data).
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from braunschweig.data.kba import catalogue_additions, fleet_tables as ft, hsn_tsn, vehicle_emissions
+from braunschweig.data.kba import catalogue_additions, fleet_tables as ft, hsn_tsn, vehicle_emissions, vehicle_type_codes
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
 from braunschweig.synthesis.vehicles.model_given_powertrain import SEGMENT_OF_THE_SHARES
 from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
@@ -114,7 +114,8 @@ def cars_built_for_gas(models, data_path: str, stock: dict) -> pd.Series:
     folder = Path(data_path) / ft.KBA_SUBDIR
     emissions = vehicle_emissions.read(folder / vehicle_emissions.TABLE)
     additions, targets = catalogue_additions.read(data_path).with_registrations(
-        emissions, VariantTargets.read(folder / MODEL_TABLE, model_age=True))
+        emissions, VariantTargets.read(folder / MODEL_TABLE, model_age=True),
+        vehicle_type_codes.read(folder / vehicle_type_codes.TABLE))
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(data_path, fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
     fuels = [fuel for fuel, powertrain in FUEL_STRING_TO_POWERTRAIN.items() if powertrain == "gas"]
     types = {}

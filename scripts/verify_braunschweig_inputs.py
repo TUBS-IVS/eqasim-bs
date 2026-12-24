@@ -801,10 +801,10 @@ INPUTS: List[Input] = [
         optional=True,
     ),
     Input(
-        name="B40 Displacement by type key and rated power",
-        rel_path="braunschweig/kba/derived/fleet_displacement.json",
-        source="Run python scripts/build_fleet_displacement.py with the PDF of KBA SV 4.2 "
-               "(docs/registry/data/fleet_displacement.yml).",
+        name="B40 Year and displacement by type code",
+        rel_path="braunschweig/kba/derived/fleet_type_codes.json",
+        source="Run python scripts/build_fleet_type_codes.py with the PDF of KBA SV 4.2 "
+               "(docs/registry/data/fleet_type_codes.yml).",
         notes="Required under the same settings as B35 when B29 is read, too: the fleet stage raises if it is missing.",
     ),
 

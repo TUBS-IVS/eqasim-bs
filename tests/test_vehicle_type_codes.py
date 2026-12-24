@@ -1,11 +1,11 @@
-"""The displacement of every vehicle type, read from the text of the KBA list SV 4.2 (ADR-0295)."""
+"""The year and the displacement of every type code, read from the text of the KBA list SV 4.2 (ADR-0295)."""
 import json
 from hashlib import sha256
 
 import pytest
 
-from braunschweig.data.kba import vehicle_displacement
-from scripts import build_fleet_displacement
+from braunschweig.data.kba import vehicle_type_codes
+from scripts import build_fleet_type_codes
 
 #: Laid out like the list, with made-up types. After the rating stand the displacement, the axles, the driven axles and more.
 LINES = [
@@ -21,22 +21,22 @@ LINES = [
 @pytest.fixture
 def build(tmp_path, monkeypatch):
     """The builder for a document with the given lines, which it takes for the reviewed edition with four types."""
-    document, output = tmp_path / "sv42.pdf", tmp_path / vehicle_displacement.TABLE
+    document, output = tmp_path / "sv42.pdf", tmp_path / vehicle_type_codes.TABLE
     document.write_bytes(b"document")
-    monkeypatch.setitem(vehicle_displacement.SOURCE, "sha256", sha256(b"document").hexdigest())
-    monkeypatch.setattr(vehicle_displacement, "EXPECTED_COUNTS", {"types": 4, "types_without_displacement": 1})
+    monkeypatch.setitem(vehicle_type_codes.SOURCE, "sha256", sha256(b"document").hexdigest())
+    monkeypatch.setattr(vehicle_type_codes, "EXPECTED_COUNTS", {"types": 4, "types_without_displacement": 1})
 
     def run(lines):
-        monkeypatch.setattr(build_fleet_displacement, "sv42_lines", lambda path: lines)
-        build_fleet_displacement.main(["--sv42", str(document), "--output", str(output)])
+        monkeypatch.setattr(build_fleet_type_codes, "sv42_lines", lambda path: lines)
+        build_fleet_type_codes.main(["--sv42", str(document), "--output", str(output)])
         return output
 
     return run
 
 
-def test_the_table_holds_the_displacement_of_every_type_with_one(build):
-    assert vehicle_displacement.read(build(LINES)) == {
-        ("9998", "AAA", 103): 2184, ("9997", "363", 81): 2332, ("9997", "364", 85): 2347}
+def test_the_table_holds_the_year_and_the_displacement_of_every_type_code(build):
+    assert vehicle_type_codes.read(build(LINES)) == {
+        ("9998", "AAA"): (2020, 2184), ("9998", "AAB"): (2021, None), ("9997", "363"): (1972, 2332), ("9997", "364"): (1972, 2347)}
 
 
 @pytest.mark.parametrize("lines, message", [
@@ -47,11 +47,11 @@ def test_the_table_holds_the_displacement_of_every_type_with_one(build):
 def test_an_unexpected_list_writes_no_table(build, tmp_path, lines, message):
     with pytest.raises(ValueError, match=message):
         build(lines)
-    assert not (tmp_path / vehicle_displacement.TABLE).exists()
+    assert not (tmp_path / vehicle_type_codes.TABLE).exists()
 
 
 def test_another_edition_of_the_list_is_refused(build, monkeypatch):
-    monkeypatch.setitem(vehicle_displacement.SOURCE, "sha256", "0" * 64)
+    monkeypatch.setitem(vehicle_type_codes.SOURCE, "sha256", "0" * 64)
     with pytest.raises(ValueError, match="unexpected SHA-256 for KBA SV 4.2"):
         build(LINES)
 
@@ -60,8 +60,10 @@ def test_another_edition_of_the_list_is_refused(build, monkeypatch):
     (lambda table: table["rows"].append(table["rows"][0]), "repeated, missing or unusable rows"),
     (lambda table: table["rows"].pop(), "repeated, missing or unusable rows"),
     (lambda table: table["rows"][0].__setitem__(3, 0), "repeated, missing or unusable rows"),
+    (lambda table: table["rows"][0].__setitem__(3, None), "repeated, missing or unusable rows"),
+    (lambda table: table["rows"][0].__setitem__(2, 2184), "repeated, missing or unusable rows"),
     (lambda table: table["source"].update(edition="SV 4.2, 15 August 2026"), "not the reviewed snapshot"),
-    (lambda table: table.pop("rows"), "no snapshot of scripts/build_fleet_displacement.py"),
+    (lambda table: table.pop("rows"), "no snapshot of scripts/build_fleet_type_codes.py"),
 ])
 def test_an_unusable_table_stops_the_run(build, change, message):
     path = build(LINES)
@@ -69,4 +71,4 @@ def test_an_unusable_table_stops_the_run(build, change, message):
     change(table)
     path.write_text(json.dumps(table), encoding="utf-8")
     with pytest.raises(ValueError, match=message):
-        vehicle_displacement.read(path)
+        vehicle_type_codes.read(path)

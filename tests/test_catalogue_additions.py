@@ -12,9 +12,10 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from braunschweig.data.kba import catalogue_additions, hsn_tsn, vehicle_displacement, vehicle_emissions
+from braunschweig.data.kba import catalogue_additions, hsn_tsn, vehicle_emissions, vehicle_type_codes
 from braunschweig.data.kba import fleet_tables as ft
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
+from braunschweig.data.kba.vehicle_type_codes import TypeCode
 from braunschweig.synthesis.vehicles.emission_evidence import Evidence
 from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, Period, VariantTargets
 
@@ -22,7 +23,7 @@ DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
 DERIVED = Path(DATA_PATH) / ft.KBA_SUBDIR
 _needs_local_catalogue = pytest.mark.skipif(
     not all(path.exists() for path in (Path(DATA_PATH) / hsn_tsn.HSN_TSN_RELATIVE_PATH, DERIVED / MODEL_TABLE,
-                                       DERIVED / vehicle_emissions.TABLE, DERIVED / vehicle_displacement.TABLE)),
+                                       DERIVED / vehicle_emissions.TABLE, DERIVED / vehicle_type_codes.TABLE)),
     reason="local-only type catalogue or KBA type tables absent")
 
 #: brand, type code, name, fuel, kW, spelled like the scraped catalogue. Codes with an "X" are made up. The additions hold the
@@ -149,7 +150,7 @@ def test_a_gas_car_was_built_for_gas_or_converted_later(tmp_path):
                               ("5013", "X24", 51): Period(9_000, 2000, 2004, "assignment"),
                               ("5013", "X28", 92): Period(5_000, 2020, 2024, "assignment"),
                               ("0603", "X27", 66): Period(80_000, 2020, 2024, "assignment")}, {})
-    additions, targets = catalogue_additions.read(DATA_PATH).with_registrations(emissions, targets)
+    additions, targets = catalogue_additions.read(DATA_PATH).with_registrations(emissions, targets, {})
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), fuel_codes={}, emissions=emissions, additions=additions)
     fuels = [fuel for fuel, drive in FUEL_STRING_TO_POWERTRAIN.items() if drive == "gas"]
 
@@ -209,11 +210,10 @@ def test_the_lists_of_the_kba_bring_the_types_the_catalogue_lacks(tmp_path):
     emissions = {("4136", "BAA", 88): {"0002": ("35A0",)}, ("4136", "BAC", 110): {"0002": ("35A0",)},
                  ("1727", "AAB", 103): {"0002": ("35J0",)}, ("1727", "AAC", 132): {"0002": ("35J0",)},
                  ("3333", "BNM", 103): {"0008": ("36AP",)}, ("4019", "AAA", 397): {"0001": ("0463",)}}
-    emissions |= {("9999", f"AA{letter}", 90): {"0002": ("35J0",)} for letter in "ABCDE"}
-    periods = {("9999", f"AA{letter}", 90): Period(1, 2011, 2015, "assignment") for letter in "ABCDE"}
-    periods |= {("4136", "BAA", 88): Period(500, 2010, 2014, "assignment"),
-                ("4136", "BAE", 51): Period(800, 2014, 2018, "assignment")}
-    additions, targets = additions.with_registrations(emissions, VariantTargets(periods, {}))
+    periods = {("4136", "BAA", 88): Period(500, 2010, 2014, "assignment"),
+               ("4136", "BAE", 51): Period(800, 2014, 2018, "assignment")}
+    additions, targets = additions.with_registrations(emissions, VariantTargets(periods, {}), {
+        ("4136", "BAC"): TypeCode(2012, None), ("1727", "AAB"): TypeCode(2011, None)})
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), fuel_codes={}, emissions=emissions, additions=additions)
 
     def pool_of(model, drive, segment):
@@ -224,8 +224,7 @@ def test_the_lists_of_the_kba_bring_the_types_the_catalogue_lacks(tmp_path):
 
     pool = pool_of("FIAT DUCATO", "diesel", "utilities")
     assert dict(zip(pool.tsn, pool.power_kw)) == {"BAA": 88, "BAC": 110, "AAB": 103}
-    # Dated to 2012, half way between the codes BAA and BAE of the maker, and, for a maker without a dated type, to 2011 like
-    # the types of the others with the same emission code. The 300 and 900 cars then count for three and four of five years.
+    # Of codes from 2012 and 2011: the 300 and 900 cars count for three and four of the five years they were registered in.
     assert dict(zip(pool.tsn, targets.prior(pool, "10_to_14")[0])) == pytest.approx(
         {"BAA": 500 / 1400, "BAC": 180 / 1400, "AAB": 720 / 1400})
     assert set(pool_of("FIAT DUCATO", "diesel", "wohnmobile").tsn) == {"BAA", "BAC", "AAB", "AAC"}
@@ -240,8 +239,22 @@ def test_the_lists_of_the_kba_bring_the_types_the_catalogue_lacks(tmp_path):
     assert counts["types_of_the_kba_lists"] == {"with_rating": 5, "all": 6, "cars_with_rating": 12_529, "cars": 12_569}
     assert counts["types_added_from_the_kba_lists"] == {"types": 4, "cars": 1_960}
     assert counts["ratings_replaced"] == 1
-    assert (counts["estimated_years"]["types"], sum(counts["estimated_years"]["cars_by_way"].values())) == (5, 12_529)
+    assert counts["year_of_added_types"] == {"types": {"sv42": 2, "younger": 3}, "cars": {"sv42": 1_200, "younger": 11_329}}
     assert (counts["types_by_series"]["found_by_code"], counts["types_by_series"]["listed_by_code"]) == (5, 6)
+
+
+def test_a_type_is_as_old_as_its_code_in_the_list_of_the_kba():
+    """The model took the year from the codes around: the KBA assigns them in alphabetical order, but it fills gaps later. The
+    code of a hybrid Mazda CX-5 of 2025 stands between one of 2011 and one of 2020, so cars of 2012 got its engine."""
+    additions = _with_kba_types([("5003/AAP", 2, "", "MAZDA CX-5"), ("5003/AAQ", 900, "", "MAZDA CX-5")])
+    emissions = {("5003", "AAP", 104): {"0008": ("36EB",)}, ("5003", "AAQ", 121): {"0008": ("36AP",)}}
+    around = {("5003", "AAO", 110): Period(50, 2011, 2015, "assignment"),
+              ("5003", "AAU", 135): Period(70, 2020, 2024, "assignment")}
+    _, targets = additions.with_registrations(emissions, VariantTargets(around, {}), {("5003", "AAQ"): TypeCode(2022, 1998)})
+    assert targets.periods == {**around, ("5003", "AAQ", 121): Period(900, 2022, 2026, "assignment"),
+                               ("5003", "AAP", 104): Period(2, 2025, 2029, "assignment")}  # younger than the list
+    assert targets.cars_by_age(("5003", "AAQ", 121)).tolist() == [900, 0, 0, 0, 0, 0, 0]
+    assert not targets.cars_by_age(("5003", "AAP", 104)).any()  # the fleet has no car of 2025
 
 
 def test_an_added_type_has_its_published_displacement_or_that_of_the_most_similar_type(tmp_path):
@@ -265,7 +278,7 @@ def test_an_added_type_has_its_published_displacement_or_that_of_the_most_simila
         [(f"{hsn}/{tsn}", cars, "", model) for (hsn, tsn, _), (_, cars, model) in added.items()],
         displacements_by_hand={("4136", "CAE"): 2287, ("4136", "CAA"): 1}).with_registrations(
         emissions, VariantTargets({key: Period(10, year, year + 4, "assignment") for key, year in first_year.items()}, {}),
-        {("4136", "CAA", 103): 2184, ("4136", "CAB", 103): 2184})
+        {("4136", "CAA"): TypeCode(2020, 2184), ("4136", "CAB"): TypeCode(2020, 2184), ("4136", "CAD"): TypeCode(2020, None)})
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), fuel_codes={}, emissions=emissions, additions=additions)
 
     def drawn(model, powertrain):
@@ -305,7 +318,7 @@ def test_motorhomes_without_a_published_type_get_the_types_of_similar_ones(tmp_p
     registered = pd.DataFrame({"diesel": {"FIAT DUCATO": 1_000, "FIAT SONSTIGE": 122, "RENAULT MASTER": 300, "RENAULT TRAFIC": 7,
                                           "PEUGEOT BOXER": 40, "PEUGEOT J5": 5, "MAN SONSTIGE": 30, "SONSTIGE SONSTIGE": 50}})
     additions, targets = _with_kba_types([(code, cars, "wohnmobile", model) for code, cars, _, model in campers],
-                                         motorhomes=registered).with_registrations(emissions, targets)
+                                         motorhomes=registered).with_registrations(emissions, targets, {})
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), fuel_codes={}, emissions=emissions, additions=additions)
 
     def pool_of(model, segment="wohnmobile"):
@@ -389,12 +402,23 @@ def test_an_unusable_table_written_by_hand_stops_the_run(tmp_path, table, old, n
 def test_the_public_pages_give_the_displacement_of_the_official_list():
     """A mistyped displacement shows here. The types of the first table that SV 4.2 has as well have the same one, those of the
     second table, which it lacks, one that other types have."""
-    official = {(hsn, tsn): cm3 for (hsn, tsn, _), cm3 in vehicle_displacement.read(DERIVED / vehicle_displacement.TABLE).items()}
+    listed = vehicle_type_codes.read(DERIVED / vehicle_type_codes.TABLE)
+    official = {code: known.displacement_ccm for code, known in listed.items() if known.displacement_ccm}
     types = catalogue_additions.read_supplement(DATA_PATH)
     pages = dict(zip(zip(types.hsn, types.tsn), types.displacement_ccm))
     both = [code for code, cm3 in pages.items() if code in official and cm3 > 0]
     assert len(both) > 20 and {code: pages[code] for code in both} == {code: official[code] for code in both}
     assert set(catalogue_additions.read_displacements(DATA_PATH).values()) <= set(official.values())
+
+
+@_needs_local_catalogue
+def test_the_official_list_lacks_no_older_type_that_the_model_can_use():
+    """The model takes a registered type that SV 4.2 lacks for one of 2025. Hardly a type of the scraped catalogue is that young."""
+    listed = vehicle_type_codes.read(DERIVED / vehicle_type_codes.TABLE)
+    scraped = pd.read_csv(Path(DATA_PATH) / hsn_tsn.HSN_TSN_RELATIVE_PATH, usecols=["hsn", "tsn"], dtype=str)
+    rated = catalogue_additions.ratings(vehicle_emissions.read(DERIVED / vehicle_emissions.TABLE))
+    older = rated.keys() & set(zip(scraped.hsn, scraped.tsn))
+    assert len(older) > 10_000 and len(older - listed.keys()) < 0.001 * len(older)
 
 
 @_needs_local_catalogue
@@ -405,13 +429,15 @@ def test_the_registered_cars_find_the_types_of_their_series(caplog):
     with caplog.at_level("INFO"):
         additions, targets = catalogue_additions.read(DATA_PATH).with_registrations(
             emissions, VariantTargets.read(DERIVED / MODEL_TABLE, model_age=True),
-            vehicle_displacement.read(DERIVED / vehicle_displacement.TABLE))
+            vehicle_type_codes.read(DERIVED / vehicle_type_codes.TABLE))
         lookup = hsn_tsn.HsnTsnLookup.from_data_path(
             DATA_PATH, fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
         lookup._technical_pools
     assert "names without a type: none" in caplog.text
-    # Less than 1 % of the cars have a type that the list with the displacements lacks. Every one looked up by hand is used: a
-    # newer list that has the type makes its row superfluous.
+    # About 1 % of the cars have a type that the list with the years and the displacements lacks. Every one looked up by hand is
+    # used: a newer list that has the type makes its row superfluous.
+    years = additions.counts["year_of_added_types"]["cars"]
+    assert years["younger"] < 0.02 * years["sv42"]
     types, cars = (additions.counts["displacement_of_added_types"][name] for name in ("types", "cars"))
     assert cars["looked_up"] + cars["similar_type"] < 0.01 * cars["sv42"] and cars["unknown"] == 0
     assert types["looked_up"] == len(additions.displacements_by_hand)
