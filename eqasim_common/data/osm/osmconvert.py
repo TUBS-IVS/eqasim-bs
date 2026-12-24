@@ -6,7 +6,7 @@ inherited unchanged but for the question for the version in ``validate``.
 """
 
 import subprocess as sp
-import shutil, os
+import re, shutil, os
 
 def configure(context):
     context.config("osmconvert_binary", "osmconvert")
@@ -37,10 +37,12 @@ def validate(context):
         raise RuntimeError("Cannot find osmconvert binary at: %s" % context.config("osmconvert_binary"))
 
     # "-h" prints the version. "-v" without an input file prints an error instead, whatever the version is.
-    if not b"osmconvert 0.8." in sp.check_output([
+    version = re.search(rb"osmconvert (\d+)\.(\d+)", sp.check_output([
         shutil.which(context.config("osmconvert_binary")),
         "-h"
-    ], stderr = sp.STDOUT):
+    ], stderr = sp.STDOUT))
+
+    if version is None or (int(version[1]), int(version[2])) < (0, 8):
         print("WARNING! osmconvert of at least version 0.8.x is recommended!")
 
 def execute(context):

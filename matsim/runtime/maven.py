@@ -1,5 +1,5 @@
 import subprocess as sp
-import os, shutil
+import os, re, shutil
 
 def configure(context):
     context.config("maven_binary", "mvn")
@@ -66,7 +66,10 @@ def run(context, arguments = [], cwd = None):
         raise RuntimeError("Maven return code: %d" % return_code)
 
 def validate(context):
-    if not "3." in version_output(context):
+    # The output also names the version of Java, so only the number after "Apache Maven" counts.
+    version = re.search(r"Apache Maven (\d+)", version_output(context))
+
+    if version is None or int(version[1]) < 3:
         print("WARNING! Maven of at least version 3.x.x is recommended!")
 
 def execute(context):
