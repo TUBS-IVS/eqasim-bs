@@ -10,6 +10,8 @@ from __future__ import annotations
 HANDBOOK = "docs/handbook"
 #: The facts of the README, which the handbook reads instead of repeating them.
 README_FACTS = "docs/assets/readme/facts.json"
+#: The pictures of the README, as ``<name>.svg``; a text can show one with ``[[picture:<name>]]``.
+README_PICTURES = "docs/assets/readme"
 REPO_URL = "https://github.com/TUBS-IVS/eqasim-bs"
 JAVA_URL = "https://github.com/TUBS-IVS/eqasim-java-bs"
 SITE_URL = "https://tubs-ivs.github.io/eqasim-bs/"

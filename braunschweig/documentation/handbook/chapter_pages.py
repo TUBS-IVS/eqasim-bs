@@ -21,7 +21,7 @@ import logging
 import re
 from typing import Iterable, Mapping, Sequence
 
-from braunschweig.documentation.handbook import JAVA_URL, REPO_URL
+from braunschweig.documentation.handbook import JAVA_URL, README_PICTURES, REPO_URL
 from braunschweig.documentation.handbook.assignment import JAVA_AREA
 from braunschweig.documentation.handbook.chapters import Chapter, Page, Part, Problem, split_sections
 from braunschweig.documentation.handbook.history import JAVA_REPOSITORY, REPOSITORY, Merge, open_merges
@@ -37,7 +37,6 @@ logger = logging.getLogger("braunschweig")
 NOT_WRITTEN = ("The explanation of this part of the model has not been written yet. The following lists are generated from "
                "the records.")
 SETTINGS_PAGE = "/reference/settings/index.md"
-README_PICTURES = "docs/assets/readme"
 #: The section of the text that the parts follow.
 METHODOLOGY = "Methodology"
 HISTORY_LENGTH = 10

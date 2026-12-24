@@ -116,8 +116,9 @@ def test_crlf_line_ends_give_the_same_handbook(repo):  # noqa: F811
     assert load_handbook(repo.root) == expected
 
 
-def _h1(root):
-    return [finding for finding in check_handbook(SimpleNamespace(repo_root=str(root))) if finding.check == "H1-chapters"]
+def _h1(root, context=None):
+    context = context or checks.CheckContext(str(root), use_dag_extraction=False)
+    return [finding for finding in check_handbook(context) if finding.check == "H1-chapters"]
 
 
 def test_h1_passes_for_the_small_repository_and_fails_for_each_error(repo):  # noqa: F811
@@ -131,7 +132,8 @@ def test_h1_passes_for_the_small_repository_and_fails_for_each_error(repo):  # n
 
 
 def test_h1_fails_without_the_handbook_folder(tmp_path):
-    finding, = _h1(tmp_path)
+    # Without a chapter nothing of H3 to H5 can be read, so no repository facts are needed.
+    finding, = _h1(tmp_path, SimpleNamespace(repo_root=str(tmp_path)))
     assert finding.severity == checks.FAIL and "docs/handbook" in finding.message
 
 
