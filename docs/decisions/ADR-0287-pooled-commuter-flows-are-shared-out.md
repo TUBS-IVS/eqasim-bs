@@ -18,14 +18,14 @@ Effects in the model:
 ## Decision
 
 1. **Share out the pooled persons** (`braunschweig.pendler_share_out_pooled_flows`, default `true`) for every pair with one side in the region. The amounts are the remainders per own district and region, from the pooled row or, where there is none, from the region total minus the named flows; the two higher levels likewise.
-2. **Use both exports.** An unnamed pair is unnamed in both. The out-commuter export limits it from the home side, the in-commuter export from the workplace side. Iterative proportional fitting (IPF) fits both, with at most 9 persons per pair. It cannot meet both exactly, because the exports state slightly different totals; the reader reports what it misses. Rounding to whole persons keeps the remainder of the side that lies in the region.
+2. **Use both exports.** An unnamed pair is unnamed in both. The out-commuter export limits it from the home side, the in-commuter export from the workplace side. Iterative proportional fitting (IPF) fits both, with at most 9 persons per pair. It cannot meet both exactly, because the exports state different remainders for the same pair of home and work region (12,420 persons over all German pairs, of about 320,000); the reader reports this and what the fit misses. Rounding to whole persons keeps the remainder of the side that lies in the region.
 3. **Every external district is a destination** (`braunschweig.external_work_min_flow` 1 instead of 50). Who does not travel on the simulated day is decided by the commute-day step (ADR-0104), not by the size of a destination.
 4. **Exports of single districts are refused** while the switch is on: they do not say which districts are unnamed.
 
 ## Assumptions and limits
 
 - ASSUMPTION: within both remainders, no further preference between unnamed districts (IPF starts from equal values). A single shared-out flow is an estimate; the sums per district are register figures.
-- The methods were compared on published flows that were hidden for the test. The first comparison (2026-12-23) told every method which pairs hold commuters, which the model does not know. It was repeated on 2026-12-24 with all unnamed pairs as candidates: the errors are larger, the first place is the same. The hidden flows are larger than the pooled ones, so this supports the choice of the method, not the single flows.
+- The methods were compared on published flows that were hidden for the test. The first comparison (2026-12-23) told every method which pairs hold commuters, which the model does not know. It was repeated on 2026-12-24 with all unnamed pairs as candidates: the errors of the fit and of equal shares are larger, that of the size of the work district is about the same, and the fit stays first. The hidden flows are larger than the pooled ones, so this supports the choice of the method, not the single flows.
 - Where several regions or states are pooled together, their persons are split evenly over them before the fit. This concerns few persons (manifest).
 - The BA rounds every row to tens by itself. The sum of the rows therefore differs slightly from the stated total. It is not forced to it.
 - The in-commuter export has one row that mixes small German states and small countries. It is not shared out and is reported. In-commuters from abroad were never read; that is unchanged.

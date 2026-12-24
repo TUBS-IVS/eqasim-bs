@@ -348,6 +348,9 @@ def _add_pooled_flows(context, df_named, raw_ein, raw_aus, scope):
             print("[braunschweig.data.census.pendler] IPF of the pooled flows misses the remainders of the {}-commuter "
                   "export by {:,.0f} of {:,.0f} persons ({:.1f}%, sum of absolute differences, all German Kreise)".format(
                       name, missed, stated, 100.0 * missed / stated if stated else 0.0))
+        print("[braunschweig.data.census.pendler] the two exports contradict each other by {:,.0f} persons, summed over "
+              "the pairs of home region and work region; every fit misses at least that many".format(
+                  stats["ipf_persons_exports_contradict"]))
     if share_out and not stats["ipf_stands_still"]:
         print("[braunschweig.data.census.pendler] WARNING IPF of the pooled flows stopped after {} iterations, last "
               "change {:.3f} persons".format(stats["ipf_iterations"], stats["ipf_last_change_persons"]))

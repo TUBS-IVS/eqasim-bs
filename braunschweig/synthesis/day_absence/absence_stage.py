@@ -400,7 +400,7 @@ def execute(context):
         released_ids = release_far_guardians(persons, absence, far_ids)
         n_far_drawn, released = len(far_ids), set(released_ids)
         far_ids = [person_id for person_id in far_ids if person_id not in released]
-        diagnostics["joint"] = {**count_far_absences(absence, by_unit, far_ids),
+        diagnostics["joint"] = {**count_far_absences(absence, diagnostics, far_ids),
                                 "released_for_child": len(released_ids),
                                 "units_without_slots": sum(
                                     entry["realised_household_rate"] * entry["n"] + entry["additional_far"]
@@ -434,9 +434,11 @@ def execute(context):
     # Fallback-transparency logging for the individual-stage eligibility gate (issue #388, CLAUDE.md
     # "no silent fallbacks"): a per-size-class realised-vs-SrV comparison and the ineligible share.
     for size_class, cell in diagnostics["by_size_class"].items():
-        logger.info("%s size %d: realised %.2f%% vs SrV %.2f%% (delta %.2f pp, n=%d)", _LOG_TAG,
-                   size_class, 100.0 * cell["realised_rate"], 100.0 * cell["reference_rate"],
-                   cell["delta_pp"], cell["n"])
+        # The rate beside the SrV rate counts the far commuters when they are accounted for jointly; delta_pp of the
+        # diagnostics stays the difference of the general absence alone.
+        delta_pp = 100.0 * (cell.get("combined_rate", cell["realised_rate"]) - cell["reference_rate"])
+        logger.info("%s size %d: realised %s vs SrV %.2f%% (delta %.2f pp, n=%d)", _LOG_TAG,
+                   size_class, rate_text(cell), 100.0 * cell["reference_rate"], delta_pp, cell["n"])
     n_total = diagnostics["n_persons"]
     n_ineligible = diagnostics["n_persons_ineligible_individual_stage"]
     n_by_size = diagnostics["n_persons_ineligible_household_size"]

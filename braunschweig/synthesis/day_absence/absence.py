@@ -216,25 +216,27 @@ def release_far_guardians(persons: pd.DataFrame, absence: pd.DataFrame, far_ids)
     return guardians.drop_duplicates("household_id")["person_id"].tolist()
 
 
-def count_far_absences(absence: pd.DataFrame, by_unit: dict, far_person_ids) -> dict:
+def count_far_absences(absence: pd.DataFrame, diagnostics: dict, far_person_ids) -> dict:
     """Account for the far commuters on top of the general absence; each person counts once.
 
     Writes ``combined_rate`` (general or far absence) and ``additional_far`` (far persons not away in general)
-    into every entry of ``by_unit``, the drawn cells or age bands, and returns the totals ``far``,
-    ``additional`` and ``combined``.
+    into every entry of the reports ``by_band``, ``by_size_class`` and, on the cells path, ``by_cell`` of
+    ``diagnostics``, and returns the totals ``far``, ``additional`` and ``combined``. All three reports stand beside
+    SrV rates that cover general and far absence.
     """
-    unit = absence[CELL_COLUMN if CELL_COLUMN in absence.columns else "age_band"]
     absent = absence["day_absence_state"] != STATE_PRESENT
     far = absence["person_id"].isin(far_person_ids)
-    for label, entry in by_unit.items():
-        in_unit = unit == label
-        entry["combined_rate"] = float((absent | far)[in_unit].mean()) if in_unit.any() else 0.0
-        entry["additional_far"] = int((in_unit & far & ~absent).sum())
+    for report, column in (("by_band", "age_band"), ("by_size_class", "household_size_class"),
+                           ("by_cell", CELL_COLUMN)):
+        for label, entry in diagnostics.get(report, {}).items():
+            in_unit = absence[column] == label
+            entry["combined_rate"] = float((absent | far)[in_unit].mean()) if in_unit.any() else 0.0
+            entry["additional_far"] = int((in_unit & far & ~absent).sum())
     return {"far": int(far.sum()), "additional": int((far & ~absent).sum()), "combined": int((absent | far).sum())}
 
 
 def rate_text(entry: dict) -> str:
-    """The rate of one cell or band that belongs beside its reference rate, for a log line.
+    """The rate of one cell, band or household size that belongs beside its reference rate, for a log line.
 
     With the joint far-commuter accounting the reference covers general AND far absence, so the combined rate comes
     first and the general one is named as a part of it.
@@ -547,9 +549,10 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
                    "n_persons_ineligible_individual_stage": n_persons_ineligible_individual_stage,
                    "n_persons_ineligible_household_size": n_persons_ineligible_household_size,
                    "n_persons_escort_protected": n_persons_escort_protected,
-                   "by_band": by_band, "by_size_class": by_size_class}
+                   "by_band": by_band, "by_size_class": by_size_class,
+                   **({} if cells is None else {"by_cell": by_unit})}
     if far_person_ids is not None:
-        diagnostics["joint"] = count_far_absences(out, by_unit, far_person_ids)
+        diagnostics["joint"] = count_far_absences(out, diagnostics, far_person_ids)
     logger.info("%s %d/%d persons absent (%.2f%%): %d by the household stage, %d by the individual stage; "
                 "%.1f%% of absent persons live in a fully absent household; per band %s; per household size "
                 "class (REPORTED, not targeted -- see ADR-0110 Assumptions) %s", _LOG_TAG, n_abs,
@@ -557,9 +560,8 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
                 diagnostics["n_absent_individual"], 100.0 * share_clustered if n_abs else float("nan"),
                 {b: f"{rate_text(v)} vs {100 * v['reference_rate']:.2f}% "
                     f"(n_eligible={v['n_eligible_present']})" for b, v in by_band.items()},
-                {sc: f"{100 * v['realised_rate']:.2f}% (n={v['n']})" for sc, v in by_size_class.items()})
+                {sc: f"{rate_text(v)} (n={v['n']})" for sc, v in by_size_class.items()})
     if cells is not None:
-        diagnostics["by_cell"] = by_unit
         logger.info("%s cells path: the rates above per band are REPORTED, not targeted; drawn per cell %s",
                     _LOG_TAG, {c: f"{rate_text(v)} vs {100 * v['reference_rate']:.2f}% "
                                   f"(n={v['n']}, n_eligible={v['n_eligible_present']}, "

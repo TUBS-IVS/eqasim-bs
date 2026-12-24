@@ -34,15 +34,17 @@ validation:
     out again: 4.29, 8.25, 6.61.
   artifact: docs/runs/artifacts/pendler-hold-out-all-unnamed-2026-12-24/method_comparison.csv
   notes: >-
-    The former comparison told every method which pairs hold commuters. The order of the first place does not depend on
-    it, the size of the errors does. The hidden flows are still larger than the pooled ones, whose values nobody
+    The former comparison told every method which pairs hold commuters. The first place does not depend on it. The
+    errors of the fit and of equal shares are larger now, that of the size of the work district is about the same. The hidden flows are still larger than the pooled ones, whose values nobody
     publishes: evidence for the ranking, no validation of single flows.
 - metric: persons of the two exports the fit misses, sum of absolute differences per remainder, all German Kreise
   reference: the remainders of the same two exports (accounting check, no independent reference)
   result: >-
     Out-commuter export 1,775 of 323,330 persons (0.5 %), in-commuter export 11,861 of 321,010 (3.7 %), after 61
-    iterations with a last change below 0.01 persons. The two exports state different totals and every pair is limited to 9
-    persons, so no fit can meet both exactly. The sums per Kreis of the region are kept by the rounding afterwards.
+    iterations with a last change below 0.01 persons. The two exports contradict each other by 12,420
+    persons, summed over the pairs of home region and work region (their totals differ by 2,320), and every fit misses at
+    least that many (ipf_persons_exports_contradict in the report, measured 2026-12-25 with the same files). The limit of
+    9 persons per pair adds the small rest. The sums per Kreis of the region are kept by the rounding afterwards.
   artifact: none (pendler_report.json of the stage)
 features:
   note: Evidence of feature pendler_pooled_flows.

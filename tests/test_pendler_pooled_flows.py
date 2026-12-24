@@ -142,8 +142,9 @@ def test_a_fit_that_stands_still_but_misses_an_export_says_so(tmp_path, capsys):
     totals = [ipf[f"ipf_persons_{name}_commuter_export"] for name in ("out", "in")]
     missed = [ipf[f"ipf_persons_missed_{name}_commuter_export"] for name in ("out", "in")]
     assert totals[1] == consistent["ipf"]["ipf_persons_in_commuter_export"] + 7
-    # No fit can meet two totals that differ: the misses add up to at least the difference.
-    assert sum(missed) >= abs(totals[0] - totals[1]) - 1e-6
+    # No fit can meet exports that contradict each other per pair of regions, which is more than their totals show.
+    assert ipf["ipf_persons_exports_contradict"] >= abs(totals[0] - totals[1]) > 0
+    assert sum(missed) >= ipf["ipf_persons_exports_contradict"] - 1e-6
     assert missed[1] > consistent["ipf"]["ipf_persons_missed_in_commuter_export"]
     assert "misses the remainders of the in-commuter export by" in capsys.readouterr().out
 

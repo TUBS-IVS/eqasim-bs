@@ -564,10 +564,34 @@ def test_employment_cells_off_is_byte_identical_to_f_with_unchanged_counters_and
     _, stages = _employment_population()
     with caplog.at_level("INFO"):
         out = S.execute(_context(stages, _employment_config(False, joint)))
+    # The far accounting per band and household size came after F: set it aside, everything else must be equal.
+    for report in ("by_band", "by_size_class"):
+        for entry in out["diagnostics"][report].values():
+            assert ("combined_rate" in entry) == joint and (entry.pop("additional_far", None) is not None) == joint
+            entry.pop("combined_rate", None)
     assert _digest(out) == _GOLDEN_F_CELLS_DIGESTS[joint]
     assert "employment_cells" not in out["diagnostics"]
     assert not [r for r in caplog.records if r.levelname == "WARNING" and "employment" in r.getMessage()]
     assert any("employment cells: DISABLED" in m for m in caplog.messages)
+
+
+def test_the_reports_per_band_and_household_size_count_the_far_commuters_on_the_cells_path(caplog):
+    """The production configuration: joint accounting with cells. Both lines stand beside SrV rates that cover far
+    absence."""
+    _, stages = _employment_population()
+    with caplog.at_level("INFO"):
+        out = S.execute(_context(stages, _employment_config(True)))
+    absence, far = out["absence"], stages[S.INITIAL_PRIMARY]["far_ids"]
+    away = absence["day_absence_state"].ne(D.STATE_PRESENT) | absence["person_id"].isin(far)
+    for report, column, label in (("by_band", "age_band", "30-44"), ("by_size_class", "household_size_class", 2)):
+        entry = out["diagnostics"][report][label]
+        assert entry["additional_far"] > 0
+        assert entry["combined_rate"] == pytest.approx(away[absence[column] == label].mean())
+        assert entry["combined_rate"] > entry["realised_rate"]
+        assert D.rate_text(entry) in caplog.text
+    size = out["diagnostics"]["by_size_class"][2]
+    assert f"size 2: realised {D.rate_text(size)} vs SrV" in caplog.text
+    assert f"'30-44': '{D.rate_text(out['diagnostics']['by_band']['30-44'])} vs" in caplog.text
 
 
 def test_employment_cells_move_only_non_student_adults_and_draw_them_at_the_srv_rate_of_their_status():
