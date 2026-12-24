@@ -270,6 +270,22 @@ function nextControl() {
   }
   return null;
 }
+/** Runs in the page: where the control is now, once it stands still, and what a pointer hits there; null if the keyboard made it disappear.
+ *  The place of `nextControl` is not enough: the key pressed since then, or a file that arrived late, may have moved the page. */
+async function placeNow() {
+  const e = window.hbNow, frame = () => new Promise(requestAnimationFrame);
+  let box = null;
+  for (let still = 0, n = 0; still < 3 && n < 120; n++) {
+    if (!e.isConnected || !e.checkVisibility({ visibilityProperty: true })) return null;
+    e.scrollIntoView({ block: "center", behavior: "instant" });
+    const now = e.getBoundingClientRect();
+    still = box && now.x === box.x && now.y === box.y && now.width === box.width && now.height === box.height ? still + 1 : 0;
+    box = now;
+    await frame();
+  }
+  const x = box.x + box.width / 2, y = box.y + box.height / 2, hit = document.elementFromPoint(x, y);
+  return { x, y, covered: !(hit && (e.contains(hit) || hit.contains(e))), hit: hit ? hbNames.show(hit) : "nothing" };
+}
 /** Runs in the page: the name of a control as a screen reader finds it, and how a problem calls it. */
 function defineNames() {
   const words = (e) => {
@@ -295,9 +311,13 @@ async function pressControls(reader, problem) {
     const control = await reader.js(nextControl);
     if (!control) return;
     if (control.covered) { problem(`the control ${control.shown} is covered by something else, so a pointer does not reach it`); continue; }
-    const point = [control.x, control.y];
     for (const way of ["keyboard", "pointer"]) {
-      if (way === "pointer") await (reader.touches ? reader.tap(point) : reader.click(point));
+      if (way === "pointer") {
+        const now = await reader.js(placeNow);
+        if (!now) continue;
+        if (now.covered) { problem(`after the keyboard, the control ${control.shown} is covered by ${now.hit}, so a pointer does not reach it`); continue; }
+        await (reader.touches ? reader.tap([now.x, now.y]) : reader.click([now.x, now.y]));
+      }
       else if (control.focus) {
         if (!(await reader.js("window.hbNow.focus({ preventScroll: true }), document.activeElement === window.hbNow"))) { problem(`the control ${control.shown} cannot be reached with the keyboard`); continue; }
         for (const key of BY_KEY[control.type] || ["Enter"]) await reader.key(key);

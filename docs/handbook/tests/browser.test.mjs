@@ -21,6 +21,8 @@ const PAGES = {
   "error-only-by-keyboard": '<button onkeydown="throw new Error(\'by key\')">Go</button>',
   "error-behind-a-summary": '<details><summary>More</summary><button onclick="throw new Error(\'inside\')">Go</button></details>',
   "button-that-leaves": '<button onclick="location.href=\'correct.html\'">Go</button>',
+  // The key moves the button away and leaves a link in its old place.
+  "button-that-moves": '<div id="top"></div><button onkeydown="document.querySelector(\'#top\').innerHTML = \'<a href=correct.html style=display:block;height:100px>Next</a>\'">Go</button>',
   correct: `<h1>Page</h1><label>Filter <input type="search"></label><select aria-label="District"><option>One<option>Two</select>
     <button onclick="document.querySelector('dialog').showModal()" aria-label="Open"></button><dialog><button>Inside</button></dialog>
     <button onclick="console.log('fine')"><svg width="20" height="20"><title>Play</title></svg></button>
@@ -51,6 +53,8 @@ for (const [page, words] of [["throws-on-click", "boom"], ["wider-than-the-windo
   test(`the check finds ${page}`, async () => assert.match((await problems(address, [page], {})).join(), new RegExp(words)));
 
 test("a correct page has no problem", async () => assert.deepEqual(await problems(address, ["correct"], {}), []));
+
+test("a control that its key moved is pressed in its new place", async () => assert.deepEqual(await problems(address, ["button-that-moves"], {}), []));
 
 test("a page opened from the disk is checked in the same way", async () => {
   const disk = pathToFileURL(folder).href;
