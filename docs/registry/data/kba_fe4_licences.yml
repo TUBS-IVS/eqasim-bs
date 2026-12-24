@@ -30,3 +30,5 @@ licensing:
 limitations: null
 notes: Legacy licence seeding; superseded by the MiD P17.1 raking (ADR-0013) but still read by
   the legacy IPF path.
+distribution:
+  route: download

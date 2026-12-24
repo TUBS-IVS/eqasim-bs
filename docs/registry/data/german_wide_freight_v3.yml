@@ -32,3 +32,5 @@ licensing:
 limitations: null
 notes: Exogenous long-haul HGV demand; the injection is explicitly NOT calibrated against BASt
   counts (freight assumptions are labelled).
+distribution:
+  route: download

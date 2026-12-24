@@ -30,3 +30,5 @@ licensing:
 limitations: null
 notes: Secondary activity substrate; SrV landuse-point seeding (#262) draws green/open-space candidates
   from it.
+distribution:
+  route: download

@@ -32,3 +32,5 @@ limitations: |
   Plug-in catalogue kW may refer to a BEV continuous rating or the combustion
   engine of a PHEV. See plug_in_power_examples for documented maximum outputs.
 notes: null
+distribution:
+  route: generate

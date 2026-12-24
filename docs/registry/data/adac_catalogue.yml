@@ -49,3 +49,5 @@ limitations: |
   to a listed trim and can differ from production dates and registration.
   Multiple trim levels can carry the same HSN and TSN with different maxima.
   No inference from summed component power, model title or list price.
+distribution:
+  route: generate

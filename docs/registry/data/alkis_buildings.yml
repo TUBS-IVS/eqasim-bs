@@ -33,3 +33,5 @@ limitations: >-
   (entry C1) refuses them; rebuild with the script above.
 notes: Preprocess once with scripts/preprocess_alkis_landuse.py; stages read only the compact
   parquet.
+distribution:
+  route: download

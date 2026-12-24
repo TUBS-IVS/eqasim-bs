@@ -89,3 +89,5 @@ notes: |
   header lines changed (tests/test_shift_days_table_regeneration.py checks the rows and the named digests).
   On 11 December 2026 (issue #748) the three tables were replaced by the fit on release 2025c (see limitations
   for what changed in the values); the release switch itself is recorded in building_potentials_2025c.
+distribution:
+  route: provided

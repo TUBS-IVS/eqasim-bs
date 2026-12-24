@@ -43,3 +43,5 @@ notes: |
   redistribution-forbidden urbistat table (dataset urbistat_gemeinde_age). It is local-only
   and not committed, so a fresh clone must download it before an IPF run; the popsim
   production path does not use it.
+distribution:
+  route: download

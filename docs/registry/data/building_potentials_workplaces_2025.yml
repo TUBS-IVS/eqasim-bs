@@ -72,3 +72,5 @@ limitations: |
   of zero stays small; HANDOVER.md lists them for the pipeline author.
 notes: |
   The release script of umbrella issue #709. The rule and the rejected alternatives are owned by ADR-0216.
+distribution:
+  route: on_request

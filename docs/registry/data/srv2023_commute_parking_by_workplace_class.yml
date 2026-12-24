@@ -120,3 +120,5 @@ notes: |
   the raw delivery), 03103 0.0225 / (0.0225 + 0.0080) = 0.738 (22 and 5 of 691). The paid cells are small, so these shares
   carry a wide sampling uncertainty that is not quantified. SHA-256 of the committed table (LF line endings):
   bff6aa4eade4c8617204adf01867d1591197f9399eb11ad749655e8037e4c8be (the table of 2026-09-30 held ten columns).
+distribution:
+  route: provided

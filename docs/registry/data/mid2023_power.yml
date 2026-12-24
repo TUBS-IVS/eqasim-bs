@@ -38,3 +38,5 @@ limitations: |
   finer cells are screened against the segment parent on a held-out household
   sample. Bin shares are conditional on supported bins. Raw keys and records
   remain at the source. Keep these artifacts local subject to the source terms.
+distribution:
+  route: generate

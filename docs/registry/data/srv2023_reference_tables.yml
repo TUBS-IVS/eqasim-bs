@@ -44,3 +44,5 @@ notes: |-
   distance factors copied into DEFAULT_ESCORT_LOCATIONS_WEIGHTS / DEFAULT_ESCORT_DISTANCE_FACTORS
   (braunschweig.synthesis.locations.secondary_chainsolvers.activity_types) and configs/base_bs.yml
   moved with them.
+distribution:
+  route: provided

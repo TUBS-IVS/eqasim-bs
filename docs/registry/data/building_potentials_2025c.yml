@@ -108,3 +108,5 @@ limitations: |
   work totals are controls, not validation; retail values rest on the format table and its assumptions (record
   building_potential_corrections_2025). Shift-place weights are a pilot fit (record shift_place_weights): the late and
   evening weights sit at the cap, so they are an ASSUMPTION at the bound, not an estimate.
+distribution:
+  route: on_request

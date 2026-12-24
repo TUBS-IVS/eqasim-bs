@@ -88,3 +88,5 @@ notes: |
   table by home district after the evening class came to include night shifts closed after
   midnight (owner's decision, ADR-0219 "Amendment 2026-12-05"; rule: module docstring of
   braunschweig/calibration/work_time_classes.py).
+distribution:
+  route: provided

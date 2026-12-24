@@ -28,21 +28,17 @@ acquisition:
     where the mid2023_mit_tables exports come from.
   script: null
 storage:
-  expected_path: |
-    The B1 package lives OUTSIDE this repository, in the sibling popsimprep checkout:
-      <popsimprep>/inputs/MiD2023/MiD2023_B1_Datensatzpaket/CSV/MiD2023_{Haushalte,Personen,Wege,
-      Autos,Etappen,Reisen,Tagesreisen}.csv
-    That is the default path of scripts/build_mid_age_by_segment_status.py and
-    scripts/build_mid_antrieb_by_status.py (override with --mid-path). The three files the popsim
-    donor path needs are additionally synced to
-    eqasim-data/data/braunschweig/popsim/mid2023_raw/MiD2023_{Haushalte,Personen,Wege}.csv on the run
-    host; the Autos file is NOT synced there.
+  expected_path: eqasim-data/data/braunschweig/popsim/mid2023_raw
+  notes: |
+    The B1 package is a restricted delivery and never part of the repository. Its CSV files are
+    MiD2023_{Haushalte,Personen,Wege,Autos,Etappen,Reisen,Tagesreisen}.csv. The three files the popsim
+    donor path needs (Haushalte, Personen, Wege) lie in the folder named in expected_path on the run
+    host; the Autos file is NOT synced there. scripts/build_mid_age_by_segment_status.py and
+    scripts/build_mid_antrieb_by_status.py read the Autos file from the folder given with --mid-path.
     The CODEBOOK package (MiD2023_Codeplaene_B1_Standard_v1.1.xlsx, MiD2023_HandbuchZurDatennutzung.pdf)
-    is synced to eqasim-data/data/braunschweig/popsim/mid2023_raw/codebook/ from
-    X:/ivs/14_Daten/MiD/MiD2023/MiD2023_B1_Codebook_HandbuchDatennutzung. Local-only like the
-    microdata; it is the authority for variable value labels and settled the W_ZWECK 13-16 labels
-    for issue #241 (sheet "Wege"), which had previously been inferred from MiD's own derived
-    variables.
+    lies in the subfolder codebook/ of that folder. Local-only like the microdata; it is the authority
+    for variable value labels and settled the W_ZWECK 13-16 labels for issue #241 (sheet "Wege"),
+    which had previously been inferred from MiD's own derived variables.
   committed: false
   local_only: true
 verification:
@@ -111,7 +107,7 @@ notes: |
   - Wege `W_SO1` (start of the first leg): `== 2` marks a chain whose first leg ARRIVES home, i.e.
     the person came home from elsewhere. Now REQUIRED in `MID_WEGE_REQUIRED_COLS`; the leading leg
     is dropped rather than turned into a fabricated home->home first trip (ADR-0108).
-  The codebook package named under storage.expected_path is the authority for all five value
+  The codebook package named under storage.notes is the authority for all five value
   ranges; none of them is inferred.
 
   Further Autos variables not yet used, each a concrete modelling opportunity: A_HALTER
@@ -119,3 +115,5 @@ notes: |
   (vehicle age at micro level, joinable to oek_status and RegioStaR -- the axis ADR-0081 had to leave
   national), A_KW / A_PS (engine attributes, currently approximated via the HSN/TSN scrape),
   A_STELL / A_LADEN / anzladen (parking and home-charging context), A_JAHRESFL (annual mileage).
+distribution:
+  route: apply

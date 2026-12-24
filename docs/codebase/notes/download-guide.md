@@ -18,6 +18,9 @@ One place answers "how do I get this input": the optional `distribution` block i
 Quote every text that holds ` #`: YAML reads an unquoted ` #123` as a comment and drops the rest.
 The check `R10-cut-text` covers the block like the rest of the record.
 
+Check `D9-route` (`checks.check_distribution_routes`): every dataset a pipeline reads has a route; `provided` needs
+`storage.committed: true` and the reverse; `storage.expected_path` starts with `eqasim-data/data/` or, for `provided`, names a tracked file.
+
 Code: `braunschweig/documentation/distribution.py` (which pipeline needs a dataset, local path of a
 recorded path, `version_status`); `python -m braunschweig.documentation usage [--pipeline NAME]`
 lists the datasets with route and pipelines. Readers of the block (guide page, checks, input

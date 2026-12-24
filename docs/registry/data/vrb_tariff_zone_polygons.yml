@@ -72,3 +72,5 @@ notes: >-
   matched to the wrong Gemeinde. The polygons decide zone membership; the price stage of a
   relation still comes from the VRB price-stage matrix (VRB terms 2026 section 2.2), for which
   the polygon adjacency graph is a consistency check, not a replacement.
+distribution:
+  route: download

@@ -43,3 +43,5 @@ licensing:
   redistribution: allowed
 limitations: Population only at Gemeinde level; the Zensus grid is finer.
 notes: null
+distribution:
+  route: download

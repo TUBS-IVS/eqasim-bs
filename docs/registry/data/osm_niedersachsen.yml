@@ -32,3 +32,5 @@ licensing:
   redistribution: allowed
 limitations: null
 notes: POIs for secondary locations (preprocessed parquet) AND the MATSim road-network source.
+distribution:
+  route: download

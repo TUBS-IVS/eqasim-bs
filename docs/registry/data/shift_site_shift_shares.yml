@@ -57,3 +57,5 @@ limitations: |
 notes: |
   Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 2, floors at the documented shift sites,
   ADR-0225). The sites without a division row are listed in the record shift_site_sectors.
+distribution:
+  route: provided

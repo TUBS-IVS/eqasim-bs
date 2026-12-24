@@ -408,3 +408,5 @@ notes: >-
   7de2d35e1808df5dcf98837019921ed9e5d361ded12603e233f8737501604c82 (before:
   8f14169ac0b7f36d00bb81e8aa2f5a79cacb57a91ac35fd183e8ecc6985ab97f). The record's hash is pinned
   against the committed file by a test.
+distribution:
+  route: provided

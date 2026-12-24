@@ -55,3 +55,5 @@ notes: |
   The all label pools an axis. The seven age columns give multiplicative ratios.
   Only selected levels enter the assignment. The support columns report weighted
   vehicle base and raw and effective counts of vehicles and source households.
+distribution:
+  route: provided

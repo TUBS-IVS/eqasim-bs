@@ -31,3 +31,5 @@ licensing:
   redistribution: allowed
 limitations: null
 notes: Income level anchor for placement_income (ADR-0069) and the legacy income scaling.
+distribution:
+  route: download

@@ -146,3 +146,5 @@ notes: |
   Companion tables since issue #426: srv2023_absence_composition_by_age_band.csv and
   srv2023_absence_partial_subset_size.csv (data records of the same names), written by the same
   script run; neither is read by the pipeline. Decision record: ADR-0110 Amendment 3.
+distribution:
+  route: provided

@@ -57,3 +57,5 @@ notes: |
   Census side of the school-degree correction of the SrV person weight (issue #709, shift days);
   the factors are in srv2023_school_weight_factors. Wolfsburg is included for the
   Wolfsburg work-time shares of the same feature, although SrV does not survey it.
+distribution:
+  route: provided

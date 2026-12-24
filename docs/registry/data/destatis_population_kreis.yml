@@ -24,7 +24,7 @@ verification:
 requirements:
   synthesis: required
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: dl-de/by-2-0
   restricted: false
@@ -33,3 +33,5 @@ limitations: null
 notes: Official LEVEL of the population margins in the legacy IPF; the popsim workflows take their
   structure from the cleancensus grid instead. Also feeds student-in-commuter origins and validation
   scripts.
+distribution:
+  route: download

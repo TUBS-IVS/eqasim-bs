@@ -66,3 +66,5 @@ notes: |
   readable departure after midnight is an evening day, and the evening window runs to the end of the day (rule:
   module docstring of braunschweig/calibration/work_time_classes.py). The table was rebuilt under that rule. Its night balance (n_evening_terminal /
   w_evening_terminal) stays terminal-only (the header says why).
+distribution:
+  route: provided

@@ -39,3 +39,5 @@ notes: |
   is taken instead. This file remains only as the code-default fallback when that flag is
   off, and it is no longer needed to reproduce any committed configuration -- which also
   removes a redistribution-forbidden input from the reproducible path.
+distribution:
+  route: generate

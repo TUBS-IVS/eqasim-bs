@@ -62,3 +62,5 @@ limitations: |
 notes: |
   Part of the shift-days feature (issue #709, part 1, the pilot fit of the place weights). The weights per class that go with these types
   are the record shift_place_weights.
+distribution:
+  route: provided

@@ -31,3 +31,5 @@ licensing:
   redistribution: allowed
 limitations: Five fields are null in the source (semester Deutschlandticket exact price, social tickets Salzgitter/Wolfenbuettel); none of them is used by the fare model.
 notes: Also carries the 2025-05-01 snapshot for a later 2025 scenario.
+distribution:
+  route: provided

@@ -36,3 +36,5 @@ limitations: SvB only, Kreis level, register-based potential commuters (no home-
   from abroad are not read.
 notes: Gravity IPF calibration target AND the volume frame of the cordon in-commuter injection;
   the Auspendler file builds the external workplace pool. Both exports must be requested for ALL German Kreise.
+distribution:
+  route: download

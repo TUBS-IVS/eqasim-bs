@@ -50,3 +50,5 @@ limitations: |
   administrative type-code assignment year and an assumed window. No complete
   series of observed build periods or stock by age and variant is implied.
   Multiline or unmatched SV entries and absent keys can limit coverage.
+distribution:
+  route: generate

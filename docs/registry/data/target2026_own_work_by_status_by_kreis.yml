@@ -53,3 +53,5 @@ limitations: |
   n_effective is the minimum Kish size among the regional rates and any local rates used.
   The consumer uses prior_n = 0. Assess realised workplace visits separately by status on
   the matching reporting-day population, subject to disclosure protection.
+distribution:
+  route: provided

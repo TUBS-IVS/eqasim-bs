@@ -34,3 +34,5 @@ limitations: >-
   taken from the official polygon layer (record vrb_tariff_zone_polygons) via the script's
   --waben mode; the scrape remains a cross-check only.
 notes: Feeds the OeV fare module of the Java simulation (legacy ring remap in braunschweig.data.vrb.zones).
+distribution:
+  route: generate

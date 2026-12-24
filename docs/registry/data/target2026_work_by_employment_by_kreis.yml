@@ -105,3 +105,5 @@ notes: |
   Sibling record for the three education targets built in the same run:
   target2026_education_by_age_by_kreis. Umbrella record for the whole target2026_* family (family
   conventions, licensing, the glob): blended_kreis_targets.
+distribution:
+  route: provided

@@ -1027,6 +1027,38 @@ def check_generated_freshness(context: CheckContext) -> List[Finding]:
     return findings
 
 
+def check_distribution_routes(context: CheckContext) -> List[Finding]:
+    """D9-route -- every input a pipeline reads has a route, and route, commit flag and path agree."""
+    from braunschweig.documentation import distribution, schema
+    findings = []
+    for dataset in context.datasets:
+        name = dataset["dataset"]
+        route = (dataset.get("distribution") or {}).get("route")
+        storage = dataset["storage"]
+        problems = []
+        if route is None:
+            if distribution.pipelines_needing(name, context):
+                problems.append("a pipeline reads this dataset but the record has no distribution.route")
+        else:
+            committed = bool(storage.get("committed"))
+            path = str(storage["expected_path"])
+            if route == "provided" and not committed:
+                problems.append("route 'provided' needs storage.committed: true")
+            if committed and route != "provided":
+                problems.append(f"storage.committed is true but the route is '{route}'")
+            if path.startswith(schema.DISTRIBUTION_PATH_PREFIX):
+                pass
+            elif route != "provided" or not context.is_tracked(path):
+                problems.append(f"expected_path '{path[:60]}' must start with "
+                                f"'{schema.DISTRIBUTION_PATH_PREFIX}' or, for route 'provided', name a tracked file")
+        for problem in problems:
+            findings.append(Finding(name, "D9-route", FAIL, problem))
+    if not findings:
+        findings.append(Finding("(datasets)", "D9-route", OK,
+                                "every dataset a pipeline reads has a route that fits its record"))
+    return findings
+
+
 ALL_CHECKS = (
     check_feature_stage_refs,
     check_stage_dataset_refs,
@@ -1053,6 +1085,7 @@ ALL_CHECKS = (
     check_archive_banners,
     check_no_retired_dependencies,
     check_readme_pictures,
+    check_distribution_routes,
     check_generated_freshness,
 )
 

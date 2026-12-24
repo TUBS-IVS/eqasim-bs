@@ -38,13 +38,17 @@ def _counts_for(consumer: str, pipeline: str, stages: Mapping[str, dict], nodes:
         for alias, record in stages.items())
 
 
+def needed_in_graph(dataset_id: str, pipeline: str, nodes: set, context) -> bool:
+    """Whether a stage in ``nodes`` (the graph of a run config of ``pipeline``) reads the dataset."""
+    stages = {stage["stage"]: stage for stage in context.stages}
+    return any(_counts_for(consumer, pipeline, stages, nodes)
+               for consumer in consumers_of(dataset_id, context))
+
+
 def pipelines_needing(dataset_id: str, context) -> tuple:
     """The pipelines that read the dataset, in the order of ``schema.PIPELINES``."""
-    stages = {stage["stage"]: stage for stage in context.stages}
-    consumers = consumers_of(dataset_id, context)
     return tuple(pipeline for pipeline in schema.PIPELINES
-                 if any(_counts_for(consumer, pipeline, stages, context.pipeline_nodes[pipeline])
-                        for consumer in consumers))
+                 if needed_in_graph(dataset_id, pipeline, context.pipeline_nodes[pipeline], context))
 
 
 def local_path(recorded: str, data_path: Path) -> Path:

@@ -13,8 +13,8 @@ acquisition:
   source: regenerated via scripts/extract_bbs_share_by_age.py
   script: null
 storage:
-  expected_path: eqasim-data/data/braunschweig/nds_bbs_share_by_age.csv
-  committed: false
+  expected_path: eqasim-data/data/braunschweig/schools/nds_bbs_share_by_age.csv
+  committed: true
   local_only: false
 verification:
   verifier_entry: null
@@ -28,3 +28,5 @@ licensing:
   redistribution: allowed
 limitations: null
 notes: null
+distribution:
+  route: provided

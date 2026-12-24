@@ -39,3 +39,5 @@ limitations: |
   printed weight 23. The A9 base note conflicts with the printed case counts.
   A_LADEN includes the vicinity of the home. It does not identify a wallbox.
   Keep conditional survey support rules and SrV use thresholds unchanged.
+distribution:
+  route: provided

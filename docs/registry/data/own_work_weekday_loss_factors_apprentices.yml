@@ -52,3 +52,5 @@ notes: |
   Read by the PopulationSim stage while braunschweig.population.popsim.own_work_weekday_loss_split_apprentices is on
   (braunschweig/popsim/stage/config_keys.py). Decision: ADR-0272; method: Feature Registry
   participation_universe_controls; runs: docs/runs/own419-rule-b-apprentices-100pct-2026-12-18.yml.
+distribution:
+  route: provided

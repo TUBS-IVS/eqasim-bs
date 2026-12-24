@@ -29,3 +29,5 @@ licensing:
   redistribution: allowed
 limitations: null
 notes: IPF household-size margin (legacy path).
+distribution:
+  route: download

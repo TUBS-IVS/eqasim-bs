@@ -1421,3 +1421,5 @@ notes: >-
   (84cf09f6...: P1 at the prior municipal point, no P2) and were not re-run. Hashes (LF; two runs of the command wrote identical
   bytes in all six files): parking_garages_2026.geojson e6a8768c5b5a223ca415eebc29bd01c7ef203f110e73c212a8704a8377ab0ca4, parking_garages_2026_qa.csv 9b9c7e08198d37de6ac70f0cd86d65929ab43c8a37c227a5042cb4c3f43477d4; the hashes of the four
   sensitivity files are in the acquisition notes. Every hash of the paragraphs of Task B7 that differs is superseded by these.
+distribution:
+  route: on_request

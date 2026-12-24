@@ -8,7 +8,6 @@ crs: EPSG:3035
 roles:
 - control
 used_by:
-- braunschweig.data.buildings
 - data.census.filtered
 acquisition:
   method: derived
@@ -73,3 +72,5 @@ notes: 'Source repository: https://github.com/TUBS-IVS/cleancensus. THE Populati
   85f823ea7c5d5dd985a0ec9189b3ed14fcefa750cfa44a126cc950bc010b6b39 (212,758 rows, 343 columns). PREVIOUS FILES: 100m_de_prepared and
   1km_de_binned (import of 2026-06-14, 100 m sha256 begins 31857326c85d); they stay in place under their names.
   A new build gets a new file name.'
+distribution:
+  route: generate

@@ -80,3 +80,5 @@ notes: |
   never behavioural validation: the 2026-08-21 03101 A/B smoke realised never_pt 12.17% against the
   0.1232 target with the control on, versus 30.82% with it off (docs/runs/
   smoke-pt-never-group-03101-{off,on}-2026-08-21.yml).
+distribution:
+  route: provided

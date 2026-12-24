@@ -142,3 +142,5 @@ notes: |
   (the workplace/home substitution by distance class as the keep-probability ratio; the
   home-office-day donor pool as the replacement plan source). Measured against the model in the
   run manifest docs/runs/commute-day-state-phase-a-2026-09-05.yml.
+distribution:
+  route: provided

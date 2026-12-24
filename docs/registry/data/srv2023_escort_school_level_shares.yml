@@ -53,3 +53,5 @@ notes: |
   Issue #748 (ADR-0230, section on the education escort). The secondary candidate stage gives each group
   of schools this share of the school escort weight; inside a group the weight follows the pupils
   (rule in _school_escort_weights, braunschweig/synthesis/locations/secondary_chainsolvers/candidates.py).
+distribution:
+  route: provided

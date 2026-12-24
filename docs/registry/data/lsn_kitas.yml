@@ -29,3 +29,5 @@ licensing:
   redistribution: allowed
 limitations: null
 notes: null
+distribution:
+  route: download

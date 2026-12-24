@@ -45,3 +45,5 @@ limitations: |
 notes: |
   Read only with day_absence_employment_cells_enabled on (feature record day_absence_employment_cells),
   by braunschweig.synthesis.day_absence.employment_cells.load_employment_table.
+distribution:
+  route: provided

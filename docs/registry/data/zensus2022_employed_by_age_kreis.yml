@@ -45,3 +45,5 @@ limitations: 'Results of the Zensus 2022 sample survey (Haushaltebefragung), rou
 notes: 'Employment-grid age shape since ADR-0137 (braunschweig.population.popsim.
   employment_grid_age_shape_source: zensus2022_kreis_by_sex). It replaced
   zensus2022_employment_age, which is exact for the kreisfreie Staedte only.'
+distribution:
+  route: download

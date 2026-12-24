@@ -35,3 +35,5 @@ notes: |
   Only for the IPF workflow, incl. the small example of the README: braunschweig.ipf.prepare sums it over the household types and uses it
   as margin of the household size. The population validation reads it for the comparison of the household sizes
   (household_size_target in braunschweig/analysis/population_validation/controls.py). The production population does not use it.
+distribution:
+  route: download

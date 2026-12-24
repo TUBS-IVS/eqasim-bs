@@ -30,3 +30,5 @@ licensing:
 limitations: null
 notes: Open activity-chain donor of simple_ipf_open and popsim_open, inherited from the upstream
   eqasim pipeline.
+distribution:
+  route: download

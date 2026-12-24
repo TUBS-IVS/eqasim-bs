@@ -39,3 +39,5 @@ notes: >-
   braunschweig.indicators.compute (off by default; pyrosm 0.6.2 network_type walking, clipped to the box of the
   resident homes widened by the largest access distance); the stage reads <data_path>/<osm_network_path> unless
   indicators_pt_walk_network_osm_path names another file, and its report records path, size, sha256 and data date.
+distribution:
+  route: download

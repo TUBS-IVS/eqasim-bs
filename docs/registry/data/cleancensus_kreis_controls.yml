@@ -30,3 +30,5 @@ licensing:
 limitations: null
 notes: 'Tier-3 controls and the employment-grid level; required by control_tiers ...tier3 and
   employment_grid: on.'
+distribution:
+  route: generate

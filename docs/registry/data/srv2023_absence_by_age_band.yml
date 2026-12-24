@@ -107,3 +107,5 @@ notes: |
   population previously had no such state to represent them; this table's whole purpose is to
   give the population that state, so away persons are the quantity being measured, not an
   exclusion. Decision record: ADR-0110.
+distribution:
+  route: provided

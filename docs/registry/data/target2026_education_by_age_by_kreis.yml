@@ -92,3 +92,5 @@ notes: |
   pre-registered expectations are assumptions until arm 4 measures them. Sibling record for the
   work target built in the same run: target2026_work_by_employment_by_kreis. Umbrella record for
   the whole target2026_* family: blended_kreis_targets.
+distribution:
+  route: provided

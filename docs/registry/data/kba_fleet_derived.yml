@@ -85,3 +85,5 @@ notes: |
   scripts/measure_combustion_split.py, scripts/measure_gemeinde_join_coverage.py and
   scripts/measure_gemeinde_bev_composition.py check the realised fleet against these tables. kba_wohnmobile_holder_age.csv (holder-age reference for the
   wohnmobile tilt, see the kba_wohnmobile_holder_age dataset entry; issue #315, ADR-0093).
+distribution:
+  route: provided

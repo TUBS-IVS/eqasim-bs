@@ -60,3 +60,5 @@ notes: |
   Part of the shift-days feature (issue TUBS-IVS/eqasim-bs#709, part 2, floors at the documented shift sites).
   The reader is braunschweig/synthesis/shift_days/site_floors.py, which feeds the workplace exchange stage
   braunschweig.synthesis.shift_days.workplace_exchange_stage (config key braunschweig.shift_days.sector_shift_shares_path). The sites and their divisions are in the record shift_site_sectors.
+distribution:
+  route: provided

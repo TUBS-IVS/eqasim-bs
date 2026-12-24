@@ -22,10 +22,12 @@ verification:
 requirements:
   synthesis: required
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: dl-de/by-2-0
   restricted: false
   redistribution: allowed
 limitations: SvB only (no civil servants/self-employed).
 notes: null
+distribution:
+  route: download

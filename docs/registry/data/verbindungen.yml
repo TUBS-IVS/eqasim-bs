@@ -34,3 +34,5 @@ licensing:
 limitations: Cell layout differs from the RVB zoning; join via AGS.
 notes: Zones + QZM commuter OD + SvB/aGeB margins; sub-Kreis validation reference (#124) and inner
   calibration anchor (#193).
+distribution:
+  route: download

@@ -909,3 +909,5 @@ notes: >-
   wob_area_680 and Hoffmannstrasse Dreieckparkplatz in wob_area_736. The raw paid-hours text of each area equals the window of
   its parent in all 15 cases (no DIFFERS note). Validator summary on the local files (scripts/validate_parking_zones.py
   --data-path eqasim-data/data, 2026-10-14): 55 zones, 55 tariff rows, 131 register rows (123 municipalities), OK.
+distribution:
+  route: on_request

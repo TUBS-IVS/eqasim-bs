@@ -31,3 +31,5 @@ licensing:
   redistribution: allowed
 limitations: null
 notes: Clipped to the cordon extent; config key gtfs_path selects the directory.
+distribution:
+  route: download

@@ -47,3 +47,5 @@ limitations: |
   distances of T were built on the same points, so the table is consistent with T by construction).
 notes: |
   Phase 4 of the student layer (issue #140). Sibling record: student_od_balance (not edited here).
+distribution:
+  route: provided

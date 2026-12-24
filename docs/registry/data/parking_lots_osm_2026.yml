@@ -77,3 +77,5 @@ limitations: >-
 notes: >-
   Read by the large-site access step (ADR-0169): in-scope large sites (work sites and universities) spread their car
   access over the nearest lots that cover half of the site's activities, within 1500 m.
+distribution:
+  route: provided

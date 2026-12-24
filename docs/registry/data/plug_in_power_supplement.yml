@@ -37,3 +37,5 @@ limitations: |
   Selective coverage. A type key may span multiple model years or trims.
   Only use for exact matches and report coverage separately for each drive.
   No extrapolation to fleet shares, charging power or emissions.
+distribution:
+  route: provided

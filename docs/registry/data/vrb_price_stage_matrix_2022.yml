@@ -32,3 +32,5 @@ licensing:
   redistribution: allowed
 limitations: The two undefined cells are the within-zone pairs of the single-station zones 55 and 56; 2026 validity of the whole matrix is an ASSUMPTION supported by three spot checks only.
 notes: Consumed by braunschweig.data.vrb.fare_model_export (ST -> city, 1..4 -> ps1..ps4) once the compact fare model is wired (ADR-0133).
+distribution:
+  route: provided

@@ -37,3 +37,5 @@ limitations: |-
   unknown: the directory does not say, and no check against a second source exists in the repository. The
   "Anzahl" columns are assumed to be pupil counts (not verified against the workbook).
 notes: Regenerated locally (geocoded facility CSV is not committed for data-protection reasons).
+distribution:
+  route: download

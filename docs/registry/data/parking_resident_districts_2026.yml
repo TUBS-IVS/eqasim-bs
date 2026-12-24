@@ -257,3 +257,5 @@ notes: >-
   braunschweig.parking.attach (activity attribute parkingDistrict, person attribute residentParkingDistrict) and priced
   by rule R2 of braunschweig.parking.cost (spec Amendment C3). The v1 resident zone (Stadthalle, its own tariff row in
   parking_tariffs_2026) is a zone and unchanged.
+distribution:
+  route: on_request

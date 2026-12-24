@@ -127,3 +127,5 @@ notes: |
   format and are therefore always regenerated together from the same source commit and the same
   raw delivery. Feature record: departure_time_model. Decision record: ADR-0114. Contributor
   note: docs/codebase/notes/departure-time-model.md.
+distribution:
+  route: provided

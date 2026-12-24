@@ -195,3 +195,78 @@ def test_check_cut_texts_reports_one_failure_per_cut_record(tmp_path):
     findings = checks.check_cut_texts(context)
     assert sorted((finding.record, finding.severity) for finding in findings) == sorted(
         (relative, checks.FAIL) for relative in cut)
+
+
+# -- D9-route: every input a pipeline reads has a route, and the route fits the record ----- #
+
+def _route_context(datasets, tracked=(), needed=("popsim_mid",)):
+    from types import SimpleNamespace
+    stages = [{"stage": "demo.stage", "inputs": [record["dataset"] for record in datasets]}]
+    return SimpleNamespace(
+        datasets=datasets, stages=stages,
+        pipeline_nodes={"popsim_mid": {"demo.stage"} if "popsim_mid" in needed else set(),
+                        "popsim_open": set(), "simple_ipf_open": set()},
+        is_tracked=lambda path: path in tracked)
+
+
+def _routed(route="download", committed=False, path="eqasim-data/data/demo.csv", read=True):
+    record = {"dataset": "demo", "used_by": [], "storage": {"expected_path": path, "committed": committed}}
+    if route:
+        record["distribution"] = {"route": route}
+    return record
+
+
+@pytest.mark.parametrize("record, tracked, severity", [
+    (_routed(), (), checks.OK),
+    (_routed(route=None), (), checks.FAIL),
+    (_routed(route="provided"), (), checks.FAIL),
+    (_routed(route="provided", committed=True), (), checks.OK),
+    (_routed(route="download", committed=True), (), checks.FAIL),
+    (_routed(path="downloads/demo.csv"), (), checks.FAIL),
+    (_routed(path="see the README"), (), checks.FAIL),
+    (_routed(route="provided", committed=True, path="docs/data/demo.csv"), ("docs/data/demo.csv",), checks.OK),
+    (_routed(route="provided", committed=True, path="docs/data/demo.csv"), (), checks.FAIL),
+])
+def test_route_check_rules(record, tracked, severity):
+    findings = checks.check_distribution_routes(_route_context([record], tracked))
+    assert ({finding.severity for finding in findings if finding.record == "demo"} or {checks.OK}) == {severity}
+    assert {finding.check for finding in findings} == {"D9-route"}
+
+
+def test_route_check_ignores_a_dataset_no_pipeline_reads():
+    record = _routed(route=None)
+    findings = checks.check_distribution_routes(_route_context([record], needed=()))
+    assert checks.FAIL not in {finding.severity for finding in findings}
+
+
+def test_route_check_is_registered_before_the_freshness_check():
+    names = [check.__name__ for check in checks.ALL_CHECKS]
+    assert names.index("check_distribution_routes") < names.index("check_generated_freshness")
+
+
+def test_every_dataset_a_pipeline_reads_has_a_route_in_the_real_registries(context):
+    findings = checks.check_distribution_routes(context)
+    assert [finding for finding in findings if finding.severity == checks.FAIL] == []
+    assert sum(1 for record in context.datasets if (record.get("distribution") or {}).get("route")) >= 113
+
+
+@pytest.mark.parametrize("config, pipeline", [
+    ("config_smoke_simple_ipf.yml", "simple_ipf_open"),
+    pytest.param(
+        "config_smoke_popsim_open_mini.yml", "popsim_open",
+        marks=pytest.mark.xfail(strict=True, reason=(
+            "known gap of the registry: the stage record of data.census.filtered lists mid2023_b1 "
+            "(the production reading) and the record has no way to say that the open mini smoke, "
+            "with population.popsim.source entd, does not read it; the README promise holds by the "
+            "config, not by the registry. Remove the mark when the records can tell.")))
+])
+def test_an_open_smoke_needs_no_applied_or_requested_dataset(context, config, pipeline):
+    """The README promises that these two smokes read neither the MiD package nor a request-only table."""
+    from braunschweig.documentation import dag, distribution
+    nodes = set(dag.extract(REPO_ROOT, os.path.join("configs", "fixtures", config), None)["nodes"])
+    stages = {stage["stage"]: stage for stage in context.stages}
+    blocked = sorted(record["dataset"] for record in context.datasets
+                     if (record.get("distribution") or {}).get("route") in ("apply", "on_request")
+                     and distribution.needed_in_graph(record["dataset"], pipeline, nodes, context))
+    assert blocked == []
+    assert stages, "stage records must load"

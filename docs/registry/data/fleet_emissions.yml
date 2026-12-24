@@ -43,3 +43,5 @@ limitations: |
   Counts of type tests do not represent vehicle stock. The register includes
   versions later than the 2024 reference year. See ADR-0246 for date checks
   and handling of missing, exceptional and unreviewed codes.
+distribution:
+  route: generate
