@@ -89,5 +89,6 @@ notes: |
   stage's I/O and OFF path).
 distribution:
   route: generate
+  built_from: [mid2023_b1]
   version_used:
     label: "Donor pool built at every pipeline run from the MiD 2023 B1 files (record mid2023_b1). No file is stored, so no hash is given."

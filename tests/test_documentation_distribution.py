@@ -26,8 +26,8 @@ def context():
     ("urbistat_gemeinde_age", ("simple_ipf_open",)),
     ("shift_place_weights", ("popsim_mid",)),
     ("vg250_ew", ("popsim_mid", "popsim_open", "simple_ipf_open")),
-    # The open PopulationSim workflow needs MiD only for the commuters from outside, the IPF workflow never.
-    ("mid2023_b1", ("popsim_mid", "popsim_open")),
+    # No stage of the open IPF workflow reads MiD, but the engine power table of the cars is built from it.
+    ("mid2023_b1", ("popsim_mid", "popsim_open", "simple_ipf_open")),
     ("buildings_with_households", ()),
 ])
 def test_pipelines_needing_on_the_real_registries(context, dataset, expected):
@@ -39,6 +39,21 @@ def test_an_input_limited_to_one_pipeline_does_not_count_for_the_others(context)
     assert distribution.needed_in_graph("mid2023_b1", "popsim_mid", stage, context)
     assert not distribution.needed_in_graph("mid2023_b1", "popsim_open", stage, context)
     assert distribution.needed_in_graph("zensus2022_grid_cells", "popsim_open", stage, context)
+
+
+def test_an_input_built_from_another_one_makes_that_one_needed(context):
+    cars = {"braunschweig.synthesis.vehicles.cars.household"}
+    assert distribution.needed_in_graph("mid2023_b1", "simple_ipf_open", cars, context)
+    assert not distribution.needed_in_graph("mid2023_b1", "simple_ipf_open", {"synthesis.vehicles.cars.default"}, context)
+
+
+@pytest.mark.parametrize("block", [
+    {"route": "download", "built_from": ["demo"]},
+    {"route": "generate", "built_from": "demo"},
+])
+def test_built_from_is_validated(block):
+    with pytest.raises(schema.SchemaError, match="built_from"):
+        schema._check_distribution(block, "demo")
 
 
 def test_local_path_replaces_the_prefix_and_refuses_leaving_the_folder(tmp_path):

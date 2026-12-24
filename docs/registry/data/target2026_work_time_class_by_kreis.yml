@@ -90,3 +90,4 @@ notes: |
   braunschweig/calibration/work_time_classes.py).
 distribution:
   route: provided
+  recompute: not_possible

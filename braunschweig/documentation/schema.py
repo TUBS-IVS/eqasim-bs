@@ -456,12 +456,16 @@ def _check_data_path(value: Any, where: str) -> None:
 def _check_distribution(block: Any, where: str) -> None:
     """Validate the optional ``distribution`` block (how a person gets this input)."""
     block = _require_mapping(block, where)
-    _check_keys(block, ("route",), ("account", "steps", "prepare", "recompute",
-                                    "version_used", "verified"), where)
+    _check_keys(block, ("route",), ("account", "built_from", "steps", "prepare",
+                                    "recompute", "version_used", "verified"), where)
     route = _check_enum(block["route"], DISTRIBUTION_ROUTES, f"{where}.route")
     for key in ("account", "prepare"):
         if block.get(key) is not None:
             _check_text(block[key], f"{where}.{key}")
+    if block.get("built_from") is not None:
+        if route != "generate":
+            raise SchemaError(f"{where}.built_from: only the route 'generate' has it, not '{route}'")
+        _check_str_list(block["built_from"], f"{where}.built_from")
     if block.get("recompute") is not None:
         if route != "provided":
             raise SchemaError(f"{where}.recompute: only the route 'provided' has it, not '{route}'")

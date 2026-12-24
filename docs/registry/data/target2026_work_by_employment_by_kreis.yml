@@ -107,3 +107,4 @@ notes: |
   conventions, licensing, the glob): blended_kreis_targets.
 distribution:
   route: provided
+  recompute: not_possible

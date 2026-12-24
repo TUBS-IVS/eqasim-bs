@@ -51,9 +51,10 @@ licensing:
   restricted: true
   redistribution: forbidden
 limitations: |
-  Never committed, never redistributed. simple_ipf_open and the small example of popsim_open run without
-  it. The full configuration of popsim_open draws its donors from ENTD 2008, but with
-  cordon_enabled it still needs the package for the commuters from outside
+  Never committed, never redistributed. The small examples of popsim_open and simple_ipf_open run without
+  it. Their full configurations do not take their population from it, but need tables built
+  from its Autos file for the engine power of the cars (mid2023_power, fleet_model_age), and
+  popsim_open with cordon_enabled reads it for the commuters from outside
   (braunschweig.data.hts.mid_donor). Only the
   AGGREGATE cross tables derived from it are committed (kba/derived/mid2023_*.csv).
 notes: |
@@ -121,10 +122,10 @@ distribution:
   route: apply
   account: "An application to the BASt MobilityData-Campus with a signed usage agreement for the scientific-use file."
   steps:
-  - action: "Check whether you need the package at all. Production needs it. The full open PopulationSim configuration needs it only for the commuters from outside (cordon_enabled on). The simple IPF workflow and both small examples never need it; then skip the other steps."
+  - action: "Check whether you need the package at all. Production needs it. The full configurations of the two open workflows need it as well: for the engine power of the cars (the tables mid2023_power and fleet_model_age, fleet_power_conditioning_enabled) and, in the PopulationSim workflow, for the commuters from outside (cordon_enabled). Both small examples run without it; then skip the other steps."
   - action: "Apply for the MiD 2023 scientific-use data, package B1, and sign the usage agreement."
     page: "https://www.bast.de/DE/Publikationen/Daten/VerhaltenundSicherheit/MDC/MobilityData-Campus_node.html"
-  - action: "Save MiD2023_Haushalte.csv, MiD2023_Personen.csv and MiD2023_Wege.csv of the delivery in this folder. The folder is not part of the repository and the files must never be committed."
+  - action: "Save MiD2023_Haushalte.csv, MiD2023_Personen.csv, MiD2023_Wege.csv and MiD2023_Autos.csv of the delivery in this folder. The pipeline reads the first three; the Autos file is only needed to build the engine power tables of the cars. The folder is not part of the repository and the files must never be committed."
     save_as: "eqasim-data/data/braunschweig/popsim/mid2023_raw"
   version_used:
     label: "MiD 2023, package B1 (survey year 2023): the three files the popsim donor path reads, dated 2026-06-16. The Autos file is not in this list."

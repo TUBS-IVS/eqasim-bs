@@ -43,10 +43,23 @@ def _counts_for(dataset_id: str, consumer: str, pipeline: str, stages: Mapping[s
 
 
 def needed_in_graph(dataset_id: str, pipeline: str, nodes: set, context) -> bool:
-    """Whether a stage in ``nodes`` (the graph of a run config of ``pipeline``) reads the dataset."""
+    """Whether a stage in ``nodes`` (the graph of a run config of ``pipeline``) reads the dataset.
+
+    A dataset from which such an input has to be generated first (``distribution.built_from``) counts too.
+    """
     stages = {stage["stage"]: stage for stage in context.stages}
-    return any(_counts_for(dataset_id, consumer, pipeline, stages, nodes)
-               for consumer in consumers_of(dataset_id, context))
+    wanted, pending = {dataset_id}, [dataset_id]
+    while pending:
+        current = pending.pop()
+        if any(_counts_for(current, consumer, pipeline, stages, nodes)
+               for consumer in consumers_of(current, context)):
+            return True
+        for record in context.datasets:
+            sources = (record.get("distribution") or {}).get("built_from") or []
+            if current in sources and record["dataset"] not in wanted:
+                wanted.add(record["dataset"])
+                pending.append(record["dataset"])
+    return False
 
 
 def pipelines_needing(dataset_id: str, context) -> tuple:

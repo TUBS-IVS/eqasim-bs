@@ -40,5 +40,6 @@ limitations: |
   remain at the source. Keep these artifacts local subject to the source terms.
 distribution:
   route: generate
+  built_from: [mid2023_b1]
   version_used:
     label: "Power table built from the MiD 2023 B1 car file (codebook v1.1). The file is not committed and was rebuilt on 2026-12-19, after the reference run started; the file of the reference run is no longer kept, so no hash is given."

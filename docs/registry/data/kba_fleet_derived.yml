@@ -87,3 +87,4 @@ notes: |
   wohnmobile tilt, see the kba_wohnmobile_holder_age dataset entry; issue #315, ADR-0093).
 distribution:
   route: provided
+  recompute: own_mid

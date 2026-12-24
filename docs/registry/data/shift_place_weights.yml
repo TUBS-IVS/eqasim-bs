@@ -91,3 +91,4 @@ notes: |
   for what changed in the values); the release switch itself is recorded in building_potentials_2025c.
 distribution:
   route: provided
+  recompute: not_possible

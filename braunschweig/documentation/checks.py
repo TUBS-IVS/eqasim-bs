@@ -1040,6 +1040,10 @@ def check_distribution_routes(context: CheckContext) -> List[Finding]:
             if distribution.pipelines_needing(name, context):
                 problems.append("a pipeline reads this dataset but the record has no distribution.route")
         else:
+            unknown = [source for source in dataset["distribution"].get("built_from") or []
+                       if source not in context.dataset_ids]
+            if unknown:
+                problems.append(f"distribution.built_from names unknown dataset id(s): {unknown}")
             committed = bool(storage.get("committed"))
             path = str(storage["expected_path"])
             if route == "provided" and not committed:

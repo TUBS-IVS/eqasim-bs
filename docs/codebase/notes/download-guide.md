@@ -10,6 +10,7 @@ One place answers "how do I get this input": the optional `distribution` block i
 | `route` (required) | `provided` (committed), `download`, `generate`, `apply`, `on_request`: `schema.DISTRIBUTION_ROUTES` |
 | `account` | the account a person needs, when one is needed |
 | `steps` | in order: `action` (required), `page`, `file` (an address that returns the file, needs `save_as`), `save_as` (under `eqasim-data/data/`) |
+| `built_from` | route `generate` only: the recorded datasets a person needs to build this one; they then count as needed by the same pipelines |
 | `prepare` | committed command that turns the download into what the pipeline reads |
 | `recompute` | route `provided` only: `own_mid`, `public_sources`, `not_possible` (`schema.RECOMPUTE`) |
 | `version_used` | `label`, `newest_only`, `files` of `path`, `sha256` (64 hex characters), `bytes` (at least 1) |
