@@ -4,6 +4,8 @@ Loads the real Salzgitter popsim population + ALKIS + LoD2 heights ONCE, then fo
 candidate threshold re-runs the typed matcher + derived-ground-truth and reports
 type-fidelity and over-capacity. Pick the threshold that maximises fidelity / minimises
 over-capacity. Exploration only (not a unit test).
+It documents the sweep of June 2026 and reads the 100 m census file of that time, not the production
+file of today (ADR-0293).
 
 Run (conda eqasim env, GDAL_DATA/PROJ_LIB set):  python scripts/lod2_height_sweep.py
 """

@@ -91,7 +91,8 @@ notes: >-
   Against the denoised file of ad77101 (cell_file_comparison.csv) of the PopulationSim targets only the ages and the
   owner and renter households change (406,548 households move between the two groups, national sums equal within 6
   households); household sizes and dwellings by building type are identical. Vacant dwellings and buildings by type
-  change too, they are no PopulationSim targets. 1 km file: both arms read the previous file
+  change too; they are no PopulationSim targets, but the home placement reads buildings by type and occupied dwellings, and
+  that step is not part of this run. 1 km file: both arms read the previous file
   zensus2022_grid_1km_de_binned.parquet; added on 2026-12-24 for the decision ADR-0293: the columns the model reads from
   it are identical in the 1 km file of the new build (one_km_file_comparison.csv). Limits: one random draw per arm; the run has the controls of the
   commit above, not those of today's main, so it is no production run; no trips, no MATSim.

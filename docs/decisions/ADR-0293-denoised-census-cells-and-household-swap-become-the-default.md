@@ -23,14 +23,15 @@ The previous files stay where they are under their old names.
 
 - **The two parts help each other.** Against a run with the new CleanCensus corrections but without denoising and swap, both together met all five conditions fixed before the comparison. Denoising alone missed the condition on the mean age; the swap alone met them on the four judged batches, but stayed below the 20 % bound in the whole region. Figures and rule: run [`popsim-swap-denoise-100pct-2026-12-22`](../runs/popsim-swap-denoise-100pct-2026-12-22.yml).
 - **The gain holds with the final file.** The control run with the delivered file met the same conditions and the bound set for it beforehand: run [`popsim-swap-denoise-final-file-100pct-2026-12-23`](../runs/popsim-swap-denoise-final-file-100pct-2026-12-23.yml).
-- **The owner limit has to go off at the same moment.** CleanCensus applies the rule of ADR-0202 itself since TUBS-IVS/cleancensus#7. Applied again in the stage, the rule would lower the owners a second time. The opposite combination, the previous file with the limit off, brings back the targets ADR-0202 repaired. A test on `configs/base_bs.yml` holds file and switch together.
-- **Both files from one build.** The control run read the new 100 m file with the previous 1 km file. The model reads only the family table from the 1 km file (`minor_child_targets.SQUARE_COLUMNS`), and these columns are identical in both 1 km files (`one_km_file_comparison.csv` of the control run), so the change of the 1 km file does not leave the tested state.
+- **The owner limit has to go off at the same moment.** CleanCensus applies the rule of ADR-0202 itself since TUBS-IVS/cleancensus#7. Applied again in the stage, the rule would lower the owners a second time. The opposite combination, the previous file with the limit off, brings back the targets ADR-0202 repaired. A test on the composed production config holds file and switch together. It cannot see a local overlay: one that sets `cells_100m_path` to a previous file must also set the owner limit to true, and the stage does not check this.
+- **Both files from one build.** The control run read the new 100 m file with the previous 1 km file. The model reads only the household total and the families with children under 18 from the 1 km file (`minor_child_targets.SQUARE_COLUMNS`), and these columns are identical in both 1 km files (`one_km_file_comparison.csv` of the control run), so the change of the 1 km file does not leave the tested state.
 
 ## What the evidence does not show
 
 - The check compares with published census values that are perturbed themselves, and the age bands derived from the same census are targets. It is not a validation of behaviour (ADR-0282, "What the judgement can show").
 - One random draw per arm. The control run used the model state of the comparison; targets changed on main since then (for example cars and bicycles, #868) are not in it. **No production run with the new defaults exists yet.**
 - The output was judged after the PopulationSim stage. The home placement, the residual home placement of ADR-0278, trips and MATSim were not part of these runs. The home steps read the same key and therefore the same file as the swap.
+- **The home placement gets changed inputs.** It reads buildings by type, dwellings by type and occupied dwellings of a cell (`cell_building_signals.HOME_SIGNAL_COLUMNS`), and the dwelling slots built from them also weight private visits. The new file changes these columns; for buildings by type and occupied dwellings against the file of the comparison see `cell_file_comparison.csv` of the control run. A replay of the home placement alone with the populations of the control run is reported in TUBS-IVS/eqasim-bs#885; it is no full run. A shift of building types, home addresses or visit weights in the first production run can therefore come from the file and not only from the swap.
 - Some fits get worse: building type on the judged batches, and employed persons against the rounded targets of the solver (both in the run records).
 
 ## Consequences
@@ -38,6 +39,7 @@ The previous files stay where they are under their old names.
 - PopulationSim solves all batches again, and every stage after it recomputes.
 - The two new files must lie in `popsim/cells/` before a run. `scripts/verify_braunschweig_inputs.py` checks for them and names a missing one.
 - The control-fit validation (`braunschweig.analysis.popsim_validation`) reads the new files and expects the owner limit off. A run made with the previous files has to be validated with a checkout from before this change.
+- In the first production run, compare `home_cell_report.json` and the fallback rates of the home placement with the previous run.
 - The rule of ADR-0202 stays in the code for a cell file without the correction.
 - CleanCensus is being extended further. A later file gets its own version name, its own control run and a new entry in the data record.
 
