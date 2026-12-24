@@ -127,7 +127,7 @@ validation:
     2020 sheet, on felix) and langelsheim_label_check_laptop.txt (the newer BBSR file, on the laptop) are the output of
     check_langelsheim_label.py; the newer file lists Langelsheim under 03153019 from its Gebietsstand sheet 2021 on, with
     RegioStaR-7 77 (its 2024 sheet has no type column).
-- metric: the module as merged with PR #547 (this change plus the clip-check change), replayed against the cached production output
+- metric: "the module as merged with PR #547 (this change plus the clip-check change), replayed against the cached production output"
   reference: 'felix cache entry braunschweig.synthesis.vehicles.cars.household__6b6784a39cfbf5cdf97abeb2ac00d4ce; an equivalence reference, NOT observed data'
   result: >-
     IDENTICAL for all 688,832 fleet cars in the same 8 columns (0 mismatches each), for the module of the branch after the merge

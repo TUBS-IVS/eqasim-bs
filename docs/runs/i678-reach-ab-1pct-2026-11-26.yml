@@ -109,7 +109,7 @@ validation:
     18 s (defaults) and 10 min 8 s (today) (stage start lines in lines_*_output.txt). The person counts are in
     summary_*.json and *_initial_mode_choice.json, the Java wall time (java_wall_time_s) in *_initial_mode_choice.json.
   artifact: docs/runs/artifacts/i678-reach-ab-1pct-2026-11-26/summary_defaults.json
-- metric: trips the standalone runner and the MATSim loop do not re-choose (the kept-trip lines of PR #66)
+- metric: "trips the standalone runner and the MATSim loop do not re-choose (the kept-trip lines of PR #66)"
   reference: 'none: a count of model output'
   result: >-
     Standalone runner: defaults "4433 of 36920 trips (12.01 %) are rejected by the model's filter and not re-chosen;

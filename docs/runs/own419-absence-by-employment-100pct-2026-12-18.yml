@@ -103,7 +103,7 @@ validation:
     escort; share of absent persons in fully absent households within 0.45 to 0.65; all workplace assignments
     identical to F. The not-employed adults per age band are judged by acceptance 1. Null case F: all pass.
 - metric: 'Report (no bound): survival of workplace visits per employment group'
-  reference: none (input of the next #419 step, the target of the workplace-visit control on the finished day)
+  reference: "none (input of the next #419 step, the target of the workplace-visit control on the finished day)"
   result: |
     Comparison group of the four groups (14+ status definition). F -> new run, shares of all persons of the group.
     Full-time (147,981): business only 2.669 / 2.478 / 2.447 % -> 2.669 / 2.485 / 2.450 % (assigned diary / after

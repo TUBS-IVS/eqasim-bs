@@ -90,7 +90,7 @@ validation:
     section "Amendment 2026-09-04" for the full readout.
 assessment:
   status: reviewed
-  by: Lasse Bienzeisler with Claude (Fable 5.1)
+  by: the model owner with Claude (Fable 5.1)
   date: '2026-09-05'
   source: ADR-0103
   note: |
