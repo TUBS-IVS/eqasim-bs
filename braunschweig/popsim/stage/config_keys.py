@@ -300,7 +300,8 @@ HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT = 20.0
 FAMILY_CONTROLS_DEFAULT = "zensus_family5"
 # Swap whole households between the 100 m cells of one batch, 1 km square and Kreis after
 # PopulationSim, so that the cells fit their 100 m targets better (rule, weights and self-check:
-# braunschweig.popsim.household_swap). true | false. Default false: the output is unchanged. Needs
+# braunschweig.popsim.household_swap). true | false. Default false in code: the output is
+# unchanged (production: true, ADR-0293). Needs
 # the "mid" source and no 100 m family-type controls (family_controls other than "zensus_family5");
 # both are refused before PopulationSim runs. Not part of the batch signature: the swap works on the
 # merged output, so switching it does not run PopulationSim again.
@@ -310,8 +311,9 @@ HOUSEHOLD_SWAP_DEFAULT = False
 # ``braunschweig.popsim.tenure_targets``): the Zensus owner quote covers only dwellings, so the
 # households of a dormitory or a home in a cell must not become owner targets. Needs the tier2
 # tenure control and the catalog controls source; with neither it logs one line and changes
-# nothing. Default False in code (the production switch follows the evidence run of the
-# issue); False keeps today's tenure targets byte-identically.
+# nothing. Default False in code and in production: the production cell file already carries
+# the correction (ADR-0293), so the rule (ADR-0202) is for a cell file without it; False keeps
+# the tenure targets of the cell file byte-identically.
 KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS = (
     "braunschweig.population.popsim.tenure_owner_limited_to_dwellings")
 # Households outside any dwelling (cell households minus rooms-table dwellings) a cell needs

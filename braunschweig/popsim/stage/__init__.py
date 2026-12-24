@@ -1128,8 +1128,8 @@ def configure(context):
     # Household universes (#659, Part B; meaning: config_keys). Code defaults = legacy values.
     family_controls = _configure_household_universe_keys(context)
     # Owner-household targets limited to the dwellings of the cell (#657; meaning:
-    # KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS in config_keys). Default False in code: the production
-    # switch follows the evidence run. The threshold's default is single-sourced from the rule
+    # KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS in config_keys). Default False in code; the production
+    # value depends on the cell file (ADR-0293). The threshold's default is single-sourced from the rule
     # module and must be > 0; a bad YAML value fails here, not after the seed build.
     from braunschweig.popsim import tenure_targets as _tenure_targets
     context.config(KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS, False)
