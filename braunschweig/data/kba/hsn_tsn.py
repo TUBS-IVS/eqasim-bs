@@ -595,8 +595,8 @@ class HsnTsnLookup:
         kba_segment_model.csv only suppresses the segment tier.
 
         ``additions`` (:mod:`braunschweig.data.kba.catalogue_additions`) puts the types the
-        catalogue lacks into every pool and gives strict matching the further names of a model
-        series. ``None`` (default) leaves the catalogue as scraped.
+        catalogue lacks into every pool and tells strict matching the names of the types of a
+        model series. ``None`` (default) leaves the catalogue as scraped.
         """
         path = os.path.join(data_path, HSN_TSN_RELATIVE_PATH)
         if not os.path.exists(path):
@@ -785,33 +785,36 @@ class HsnTsnLookup:
         )
 
     @cached_property
-    def _technical_pools(self) -> dict[tuple[str, str, str], VariantPool]:
-        """Split ambiguous pools once. Preserve unambiguous direct matches and their draws."""
+    def _technical_pools(self) -> dict[tuple[Optional[str], str, str], VariantPool]:
+        """Split ambiguous pools once. Preserve unambiguous direct matches and their draws.
+
+        Keys are (marque, family, fuel), and (None, KBA series, fuel) for the series the additions name.
+        """
         pools = self.brand_model_fuel_pools.copy()
         if self._variants is None:
             raise ValueError("Strict matching requires a lookup built from variant rows")
+        by_series, named = {}, np.zeros(len(self._variants), dtype=bool)
+        if self.additions is not None:
+            by_series, named = self.additions.rows_by_series(self._variants)
         rows = defaultdict(list)
         columns = ["brand", "model", "_family", "fuel"]
         for i, (brand, model, old, fuel) in enumerate(
             self._variants[columns].itertuples(index=False, name=None)
         ):
             family = _technical_family(brand, model)
-            if old != family:
+            if old != family or named[i]:
                 # Both the old pool and an existing destination (e.g. I 5 and I5)
                 # change membership. Rebuild both from their complete row sets.
                 pools.pop((brand, old, fuel), None)
                 pools.pop((brand, family, fuel), None)
-            if family:
+            if family and not named[i]:
                 rows[brand, family, fuel].append(i)
         for key, positions in rows.items():
             if key not in pools:
                 pools[key] = VariantPool.from_group(self._variants.iloc[positions], key[2])
-        if self.additions is not None:
-            # A series with further names has its own pools, under its KBA name instead of the family.
-            for series, positions in self.additions.rows_by_series(self._variants):
-                brand = canonical_brand(series.split(" ", 1)[0])
-                for fuel, group in self._variants.iloc[positions].groupby("fuel"):
-                    pools[brand, series, fuel] = VariantPool.from_group(group, fuel)
+        for series, positions in by_series.items():
+            for fuel, group in self._variants.iloc[positions].groupby("fuel"):
+                pools[None, series, fuel] = VariantPool.from_group(group, fuel)
         return pools
 
     def _strict_pool(self, brand: Optional[str], model: str, drive: str,
@@ -822,21 +825,27 @@ class HsnTsnLookup:
             # distinguishes vehicles running on LPG or natural gas alone.
             fuels = [*fuels, "Autogas", "Erdgas"]
 
+        if self.additions is not None and model in self.additions.names:
+            families = [(None, model)]  # its marque needs no counterpart in the catalogue
+        elif brand:
+            # KBA groups Cupra under SEAT. Cross marques only for a matching family.
+            family = _technical_family(brand, model)
+            families = [(marque, family) for marque in (("Seat", "Cupra") if brand == "Seat" else (brand,))]
+        else:
+            families = []
+
         def candidates():
+            for key in families:
+                if self.original_fuels and drive in ("hybrid", "phev", "gas"):
+                    pools = [p.compatible for fuel in fuels
+                             if (p := self._technical_pools.get((*key, fuel))) is not None
+                             and p.compatible is not None]
+                    if pools:
+                        yield VariantPool.combine(pools), "exact"
+                    continue
+                for fuel in fuels:
+                    yield self._technical_pools.get((*key, fuel)), "exact"
             if brand:
-                named = self.additions is not None and model in self.additions.names
-                family = model if named else _technical_family(brand, model)
-                # KBA groups Cupra under SEAT. Cross marques only for a matching family.
-                for marque in (("Seat", "Cupra") if brand == "Seat" else (brand,)):
-                    if self.original_fuels and drive in ("hybrid", "phev", "gas"):
-                        pools = [p.compatible for fuel in fuels
-                                 if (p := self._technical_pools.get((marque, family, fuel))) is not None
-                                 and p.compatible is not None]
-                        if pools:
-                            yield VariantPool.combine(pools), "exact"
-                        continue
-                    for fuel in fuels:
-                        yield self._technical_pools.get((marque, family, fuel)), "exact"
                 for fuel in fuels:
                     yield self.brand_fuel_pools.get((brand, fuel)), "brand"
             if segment:
@@ -1244,6 +1253,8 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
             if vehicle_tier != strict_tier:
                 lookup._tier_counts[vehicle_tier] -= 1
                 lookup._tier_counts[strict_tier] += 1
+                if strict_tier == "exact" and canonical_brand(brand) is None:
+                    lookup._unmapped_brands[str(brand)] -= 1  # the additions name its series
                 vehicle_tier = strict_tier
 
         if power_targets is not None:
@@ -1333,7 +1344,7 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     # Log the per-vehicle tier rates from the attached column (authoritative;
     # independent of the lookup's own internal counter, which the spec-cache
     # short-circuits on repeats).
-    _log_tier_rates_from_column(tier, lookup._unmapped_brands, report=report)
+    _log_tier_rates_from_column(tier, +lookup._unmapped_brands, report=report)  # "+" drops the zeros
 
     if not keep_tier:
         out = out.drop(columns="hsn_tsn_match_tier")

@@ -14,7 +14,7 @@ The parts, no local path inside:
 ``tables``  Build every aggregate table of one comparison from the saved arms, without a new draw.
 ``districts``  Battery-electric share of in-commuter cars in all German districts, for both orders of the draw.
 ``catalogue``  Registered cars per model series and drive type against the cars behind the vehicle types that the engine
-            step finds for them, for the type catalogue as scraped and with the further names and types of ADR-0291.
+            step finds for them, for the type catalogue as scraped and with the names and types of ADR-0291.
 
 Arms: see ``ARMS``. ``on_again`` is the folder of arm ``on`` replayed with the code that knows the second switch.
 
@@ -663,8 +663,9 @@ def build_district_table(args) -> None:
 def build_catalogue_table(args) -> None:
     """Registered cars of a model series and drive type, and the cars behind the vehicle types found for them.
 
-    An empty cell: the series has no type with this drive type, so its cars get an engine of the brand. A zero: the types have
-    no known stock. Only the rows that the additions change, and the rows still without a type in a series that has one.
+    An empty cell: no type of the series has this drive type, so its cars get an engine of the marque or the segment. A zero:
+    the types have no known stock. Only the rows that the additions change and the rows still without a type. The collective
+    entries of the KBA ("SONSTIGE", the rest of a marque) are no series and left out.
     """
     activate_code(args.code_dir)
     from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions
@@ -679,6 +680,10 @@ def build_catalogue_table(args) -> None:
     drives = ["petrol", "diesel", "hybrid", "phev", "bev"]
     cars = series[[f"{drive}_share" for drive in drives]].mul(series["count"], axis=0).set_axis(drives, axis=1)
     table = cars.groupby(series.model).sum().rename_axis(columns="drive_type").stack().rename("registered_cars").reset_index()
+    collective = table.model.str.endswith("SONSTIGE")
+    LOG.info("[catalogue] %d of %d registered cars are in collective entries without a series",
+             round(table.registered_cars[collective].sum()), round(table.registered_cars.sum()))
+    table = table[~collective & table.registered_cars.gt(0)].reset_index(drop=True)
 
     def behind(lookup, model, drive):
         found = np.nan
@@ -696,21 +701,18 @@ def build_catalogue_table(args) -> None:
             data_path, fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
         table[column] = [behind(lookup, model, drive) for model, drive in zip(table.model, table.drive_type)]
         known = table[column].notna()
-        LOG.info("[catalogue] %s: %.2f %% of %d registered cars have a type of their series and drive type", column,
-                 100 * table.registered_cars[known].sum() / table.registered_cars.sum(), table.registered_cars.sum())
-    known = table.cars_of_types_with_additions.notna()
-    lacking = known.groupby(table.model).transform("any")
-    for column in ("cars_of_types_as_scraped", "cars_of_types_with_additions"):
-        LOG.info("[catalogue] %s: %d cars without one, although a type of their series is known (with the additions)", column,
-                 round(table.registered_cars[lacking & table[column].isna()].sum()))
+        LOG.info("[catalogue] %s: %d of %d cars in a series have no type of their series and drive type", column,
+                 round(table.registered_cars[~known].sum()), round(table.registered_cars.sum()))
+        large = table[known & table.registered_cars.ge(1_000)]
+        close = (large[column] / large.registered_cars).between(0.9, 1.1)
+        LOG.info("[catalogue] %s: %.1f %% of %d cars in combinations with a type and 1000 or more cars have types with 0.9 to 1.1 "
+                 "times as many cars", column, 100 * large.registered_cars[close].sum() / large.registered_cars.sum(),
+                 large.registered_cars.sum())
     changed = table.cars_of_types_as_scraped.fillna(-1) != table.cars_of_types_with_additions.fillna(-1)
-    rows = table[(table.registered_cars >= 0.5) & (changed | (lacking & ~known))].round().astype(
-        {name: "Int64" for name in table.columns[2:]})
+    rows = table[changed | table.cars_of_types_with_additions.isna()]
+    rows = rows[rows.registered_cars.ge(0.5)].round().astype({name: "Int64" for name in table.columns[2:]})
     args.output.parent.mkdir(parents=True, exist_ok=True)
     rows.to_csv(args.output, index=False, lineterminator="\n")
-    ratio = (rows.cars_of_types_with_additions / rows.registered_cars)[(rows.registered_cars >= 500) & changed[rows.index]].astype(float)
-    LOG.info("[catalogue] of %d changed rows with 500 or more registered cars, %d have types with 0.9 to 1.1 times as many cars",
-             len(ratio), ratio.between(0.9, 1.1).sum())
 
 
 def company_table(cars: pd.DataFrame, assumed: dict) -> pd.DataFrame:

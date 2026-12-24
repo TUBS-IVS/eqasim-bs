@@ -1,7 +1,7 @@
 """Names and types the scraped type catalogue lacks: a car gets an engine of its own model series (ADR-0291).
 
-Regression tests of the defect behind it. The catalogue files the petrol Ford Ecosport as "Eco Sport" and lacks types that
-are younger than the scrape, so such cars got an engine of their brand.
+Regression tests of the defect behind it. The catalogue files the petrol Ford Ecosport as "Eco Sport", has no MG and lacks
+types that are younger than the scrape, so such cars got any engine of their marque or segment.
 """
 from __future__ import annotations
 
@@ -22,18 +22,32 @@ _needs_local_catalogue = pytest.mark.skipif(
                                        DERIVED / vehicle_emissions.TABLE)),
     reason="local-only type catalogue or KBA type tables absent")
 
-#: brand, type code, name, fuel, kW, spelled like the scraped catalogue; the additions hold the last one as well.
+#: brand, type code, name, fuel, kW, spelled like the scraped catalogue. Codes with an "X" are made up. The additions hold the
+#: VW T-Roc as well.
 SCRAPED = [
     ("Ford", "8566/BKU", "Ford Ecosport 1.5 TDCi", "Diesel", 70),
     ("Ford", "8566/BGW", "Ford Eco Sport 1.0", "Benzin", 92),
     ("Ford", "8566/AAB", "Ford Mustang 5.0", "Benzin", 331),
+    ("Ford", "8566/X01", "Ford Focus 1.6", "Benzin", 74),
+    ("Ford", "8566/X02", "Ford Focus C-Max 1.6", "Benzin", 74),
     ("BMW", "0005/CSX", "BMW X1 sDrive18i", "Benzin", 100),
     ("BMW", "0005/DRX", "BMW iX1 xDrive30", "Elektro", 100),
     ("BMW", "0005/DHG", "BMW iX xDrive40", "Elektro", 140),
+    ("Mini", "0005/X03", "Mini Cooper 1.6", "Benzin", 85),
+    ("Mini", "7115/X04", "Mini Cooper 1.3", "Benzin", 46),
     ("Renault", "3333/BPV", "Renault Austral, Espace, Rafale 1.2", "Benzin/Elektro", 96),
     ("Opel", "0035/AFN", "Opel Zafira 2.0 CDTI", "Diesel", 96),
+    ("Opel", "0035/X05", "Opel Vivaro Combi 2.0 CDTI", "Diesel", 84),
     ("Opel", "3003/BBA", "Opel Vivaro / Zafira  Life 2.0 CDTI", "Diesel", 130),
     ("VW", "0603/CXT", "VW T-Roc 1.5 eTSI", "Benzin/Elektro", 110),
+    ("Fiat", "4136/X06", "Fiat Grande Punto 1.2", "Benzin", 48),
+    ("Fiat", "4136/X07", "Fiat Grande Panda 1.2", "Benzin", 74),
+    ("Mercedes-Benz", "1313/X08", "Mercedes-Benz E 220 CDI", "Diesel", 125),
+    ("Mercedes-Benz", "1313/X09", "Mercedes-Benz E 220 CDI Cabrio", "Diesel", 125),
+    ("Citroen", "1889/X10", "Citroen DS 7 2.0 BlueHDi", "Diesel", 130),
+    ("Seat", "7593/X11", "Seat Ateca 1.5 TSI", "Benzin", 110),
+    ("Seat", "7593/X12", "Seat Ateca Cupra 2.0", "Benzin", 221),
+    ("Cupra", "7593/X12", "Cupra Ateca Cupra 2.0", "Benzin", 221),
 ]
 
 
@@ -61,10 +75,20 @@ def _engines(lookup, model, powertrain, cars=40):
     ("FORD ECOSPORT", "petrol", {"8566/BGW"}),
     ("FORD ECOSPORT", "diesel", {"8566/BKU"}),  # its own name still counts
     ("BMW X1", "bev", {"0005/DRX"}),  # whole words: not the iX
+    ("FORD C-MAX", "petrol", {"8566/X02"}),  # the longer name wins
+    ("FORD FOCUS", "petrol", {"8566/X01"}),
     ("RENAULT ESPACE", "hybrid", {"3333/BPV"}),  # one type code of several series
     ("RENAULT RAFALE", "hybrid", {"3333/BPV"}),
     ("OPEL ZAFIRA LIFE", "diesel", {"3003/BBA"}),  # not the compact van that shares its first word
     ("OPEL ZAFIRA", "diesel", {"0035/AFN"}),
+    ("OPEL VIVARO", "diesel", {"0035/X05"}),
+    ("FIAT GRANDE PANDA", "petrol", {"4136/X07"}),  # without names of its own, but the Grande Punto belongs to FIAT PUNTO
+    ("MINI MINI", "petrol", {"0005/X03"}),  # the maker number tells the British Mini
+    ("AUSTIN MINI", "petrol", {"7115/X04"}),
+    ("MERCEDES E-KLASSE COUPE", "diesel", {"1313/X09"}),  # words in between
+    ("MERCEDES E-KLASSE", "diesel", {"1313/X08"}),
+    ("DS 7", "diesel", {"1889/X10"}),  # filed under another marque
+    ("MG ROEWE 4", "bev", {"2180/AAL", "2180/AAM", "2180/AAP"}),  # a marque the catalogue lacks
     ("VW T-ROC", "hybrid", {"0603/CXT", "0603/CZT", "0603/CXU"}),  # younger than the scrape
 ])
 def test_a_series_finds_its_types_under_other_names(lookups, model, powertrain, codes):
@@ -83,19 +107,37 @@ def test_a_type_without_a_public_code_brings_its_engine(lookups):
     assert set(zip(cars.engine_power_kw, cars.engine_power_ps, cars.displacement_ccm)) == {(478, 650, 3996), (490, 666, 3996)}
 
 
-def test_a_type_the_catalogue_lists_by_now_is_not_added_again(lookups):
-    pool, _ = lookups["with"]._strict_pool("VW", "VW T-ROC", "hybrid", ["Benzin/Elektro"], "suv")
-    assert sorted(pool.tsn) == ["CXT", "CXU", "CZT"]
+@pytest.mark.parametrize("brand, model, powertrain, fuel, codes", [
+    ("VW", "VW T-ROC", "hybrid", "Benzin/Elektro", ["CXT", "CXU", "CZT"]),  # the catalogue lists an added type by now
+    ("Seat", "SEAT ATECA", "petrol", "Benzin", ["X11", "X12"]),  # the catalogue lists it under Seat and Cupra
+])
+def test_a_type_listed_twice_counts_once(lookups, brand, model, powertrain, fuel, codes):
+    pool, tier = lookups["with"]._strict_pool(brand, model, powertrain, [fuel], None)
+    assert (sorted(pool.tsn), tier) == (codes, "exact")
+
+
+def test_only_marques_without_a_type_are_reported_as_unmapped(lookups, caplog):
+    cars = pd.DataFrame(dict(brand=["MG", "SONSTIGE"], model=["MG ROEWE 4", "SONSTIGE SONSTIGE"], powertrain="bev",
+                             segment="kompaktklasse"))
+    out = hsn_tsn.attach_hsn_tsn(cars, lookup=lookups["with"], strict_matching=True, random_seed=1)
+    assert list(out.hsn_tsn_match_tier) == ["exact", "global"]
+    assert "SONSTIGE=1" in caplog.text and "MG=" not in caplog.text
 
 
 def test_every_addition_belongs_to_a_registered_series():
     additions = catalogue_additions.read(DATA_PATH)
     fuel = ft.load_model_fuel(DATA_PATH)
     assert set(additions.names) <= set(fuel.model)
-    drives = {(hsn_tsn._technical_family(hsn_tsn.canonical_brand(model.split()[0]), model), name)
-              for name in ("petrol", "hybrid", "phev", "bev") for model in fuel.model[fuel[f"{name}_share"] > 0]}
-    for row in additions.types.itertuples():
-        assert (hsn_tsn._technical_family(row.brand, row.model), FUEL_STRING_TO_POWERTRAIN[row.fuel]) in drives, row.model
+    lookup = hsn_tsn.HsnTsnLookup.from_frame(additions.types)  # the added types alone
+    lookup.additions = additions
+    found = set()
+    for name, group in additions.types.fuel.groupby(additions.types.fuel.map(FUEL_STRING_TO_POWERTRAIN)):
+        for model in fuel.model[fuel[f"{name}_share"] > 0]:
+            pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split()[0]), model, name, sorted(set(group)), None)
+            if tier == "exact":
+                found |= set(zip(pool.hsn, pool.tsn, pool.power_kw))
+    types = additions.types
+    assert set(zip(types.hsn, types.tsn, types.power_kw)) <= found
 
 
 @pytest.mark.parametrize("old, new, message", [
@@ -116,24 +158,37 @@ def test_an_unusable_table_of_types_stops_the_run(tmp_path, old, new, message):
 
 
 @_needs_local_catalogue
-def test_nearly_every_registered_car_finds_a_type_of_its_series(caplog):
-    # Reads the whole catalogue (about 20 s): only the real files can show that a name or a type is still missing.
+def test_the_registered_cars_find_the_types_of_their_series(caplog):
+    # Reads the whole catalogue (about 20 s): only the real files can show that a name or a type is still missing, or that a
+    # name takes the types of another series.
     targets = VariantTargets.read(DERIVED / MODEL_TABLE, model_age=True)
-    series = ft.load_model_fuel(DATA_PATH).merge(ft.load_segment_model(DATA_PATH)[["segment", "model", "count"]],
-                                                 on=["segment", "model"])
-    cars = pd.DataFrame([dict(brand=row["model"].split()[0], model=row["model"], segment=row["segment"], powertrain=drive,
-                              cars=row["count"] * row.get(f"{drive}_share", 0.0))
-                         for row in series.to_dict("records") for drive in ("petrol", "gas", "diesel", "hybrid", "phev", "bev")])
     with caplog.at_level("INFO"):
         lookup = hsn_tsn.HsnTsnLookup.from_data_path(
             DATA_PATH, fuel_codes=targets.fuel_codes, emissions=vehicle_emissions.read(DERIVED / vehicle_emissions.TABLE),
             additions=catalogue_additions.read(DATA_PATH))
-        out = hsn_tsn.attach_hsn_tsn(cars, lookup=lookup, strict_matching=True, random_seed=1)
+        lookup._technical_pools
     assert "names without a type: none" in caplog.text
-    cars["found"] = out.hsn_tsn_match_tier.to_numpy() == "exact"
-    # The KBA counts gas cars as petrol. A series the catalogue does not know at all gets an engine of its brand instead.
-    cells = cars.replace({"powertrain": {"gas": "petrol"}}).groupby(["segment", "model", "powertrain"], as_index=False).agg(
-        cars=("cars", "sum"), found=("found", "any"))
-    known = cells.groupby("model").found.transform("any")
-    # Of 49.5 million. The rest are old electric versions, conversions and imports without a type code.
-    assert cells.cars[known & ~cells.found].sum() < 2_000
+
+    series = ft.load_model_fuel(DATA_PATH).merge(ft.load_segment_model(DATA_PATH)[["segment", "model", "count"]],
+                                                 on=["segment", "model"])
+    without, near, large = 0.0, 0.0, 0.0
+    for name in ("petrol", "diesel", "hybrid", "phev", "bev"):
+        fuels = [fuel for fuel, value in FUEL_STRING_TO_POWERTRAIN.items()
+                 if value == name or (name, value) == ("petrol", "gas")]  # the KBA counts gas cars as petrol
+        registered = (series["count"] * series[f"{name}_share"]).groupby(series.model).sum()
+        for model, cars in registered[registered > 0].items():
+            if model.endswith("SONSTIGE"):  # the rest of a marque, not a series
+                continue
+            pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split()[0]), model, name, fuels, None)
+            if tier != "exact":
+                without += cars
+                continue
+            if cars >= 1_000:
+                keys = set(zip(pool.hsn, pool.tsn, pool.power_kw)).intersection(targets.periods)
+                large += cars
+                near += cars * (0.9 <= sum(targets.periods[key].stock for key in keys) / cars <= 1.1)
+    # Of 48.2 million cars, 5,400 are left (2.9 million without the additions): old vans and electric conversions.
+    assert without < 10_000
+    # 91 % of the cars are in a series whose types have within 10 % as many cars (84 % without the additions). The rest are
+    # mostly types that several series share, and vans, of which the catalogue lists only a part of the types.
+    assert near / large > 0.9

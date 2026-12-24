@@ -2,26 +2,84 @@
 # Read by braunschweig/data/kba/catalogue_additions.py for model series and drive types that are registered (KBA FZ 12.1 and
 # the KBA table of model series) but have no type in the catalogue under any name.
 # hsn and tsn: type code as in the KBA list SV 2.2.1 of 2026-09-15, which gives the same power and fuel for every code here.
-# Empty: no public list names a code (ADAC, insurers' type classes, KBA SV 2.2.1), so the car carries no code either.
+# Empty: no public list names a code of the passenger car (ADAC, insurers' type classes, KBA SV 2.2.1), so the car carries no
+# code either. The pages of the MAN TGE name codes of the van.
 # power_kw: as registered. Combustion engine of a plug-in hybrid (the Urus SE has 588 kW as a system), 30-minute power of a
 # battery-electric car. displacement_ccm: 0 for a battery-electric car.
+# The number of cars per type is unknown, so the types of a series are equally likely. Rare versions are left out therefore:
+# the all-wheel MG4 (705 of 29,586 cars) and the all-wheel Leapmotor C10 (14 of 1,912).
 brand,hsn,tsn,model,power_kw,displacement_ccm,fuel,source_url
+Aston Martin,,,Aston Martin V8 Vantage 4.3,283,4300,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/aston-martin/vantage/1generation/200619/
+Aston Martin,,,Aston Martin V8 Vantage 4.7,313,4735,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/aston-martin/vantage/1generation/217464/
+Aston Martin,,,Aston Martin V8 Vantage 4.7 S,321,4735,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/aston-martin/vantage/1generation/242786/
+Bentley,2091,AAA,Bentley Continental 6.0,412,5998,Benzin,https://fahrzeugdaten.com/Bentley/2091/AAA
+Bentley,2091,AAB,Bentley Continental 6.0,412,5998,Benzin,https://fahrzeugdaten.com/Bentley/2091/AAB
+Bentley,2091,AAC,Bentley Continental 6.0,412,5998,Benzin,https://fahrzeugdaten.com/Bentley/2091/AAC
+Bentley,2091,ACJ,Bentley Continental 4.0 Hybrid,441,3996,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/bentley/continental/5generation/339906
+Bentley,2091,ACK,Bentley Continental 4.0 Hybrid,382,3996,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/bentley/continental/5generation/339901/
 BYD,2439,AAE,BYD Seal 6 DM-i Touring,72,1498,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/byd/seal-6/1generation/343757/
 BYD,2439,AAF,BYD Seal 6 DM-i,72,1498,Benzin/Elektro Plug-in,https://www.dieversicherer.de/typklassen/versicherer/BYD_Seal%206-hsn-2439-tsn-AAF
+Ferrari,4019,AAB,Ferrari F430,357,4308,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ferrari/f430/1generation/200245/
+Ferrari,4019,AAT,Ferrari 488,493,3902,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ferrari/488/1generation/250599/
+GWM,2280,AAA,GWM Wey Coffee 01,150,1998,Benzin/Elektro Plug-in,https://fahrzeugdaten.com/GWM/2280/AAA
+GWM,2280,AAB,GWM Ora Funky Cat,60,0,Elektro,https://fahrzeugdaten.com/GWM/2280/AAB
+GWM,2280,AAF,GWM Wey 05,150,1998,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/gwm/wey-05/1generation/330779/
+GWM,2280,AAI,GWM Ora 03,60,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Ora_03
+GWM,2280,AAJ,GWM Ora 03,60,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Ora_03
+Hummer,,,Hummer H2 6.0,242,5967,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/hummer/h2/2generation/211358/
+Hummer,,,Hummer H2 6.2,293,6162,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/hummer/h2/2generation/214345/
 Lamborghini,,,Lamborghini Urus,478,3996,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lamborghini/urus/1generation/285181/
 Lamborghini,,,Lamborghini Urus S,490,3996,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lamborghini/urus/1generation-facelift/326394/
 Lamborghini,,,Lamborghini Urus SE,456,3996,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lamborghini/urus/1generation-facelift/335129/
+Leapmotor,2626,AAA,Leapmotor T03,38,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Leapmotor_T03
+Leapmotor,2626,AAB,Leapmotor C10,80,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Leapmotor_C10
+Leapmotor,2626,AAC,Leapmotor C10 REEV,65,1499,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/leapmotor/c10/1generation/338568/
+Leapmotor,2626,AAE,Leapmotor C10,102,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Leapmotor_C10
 Lotus,,,Lotus Elise 1.8 (S1),88,1796,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lotus/elise/s1/983923/
 Lotus,,,Lotus Elise 1.8 (S2),90,1796,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lotus/elise/s2/996819/
 Lotus,,,Lotus Elise S,100,1796,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lotus/elise/s2/207002/
 Lotus,,,Lotus Elise 111 R,141,1796,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lotus/elise/s2/261061/
 Lotus,,,Lotus Elise SC,162,1796,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lotus/elise/s2/212053/
 Lotus,,,Lotus Elise (S3),100,1598,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/lotus/elise/s3/226495/
+MAN,,,MAN TGE 2.0 TDI,103,1968,Diesel,https://fahrzeugdaten.com/MAN/1516/AYN
+MAN,,,MAN TGE 2.0 TDI,130,1968,Diesel,https://fahrzeugdaten.com/MAN/1516/AYO
+MG,2180,AAA,MG ZS EV,68,0,Elektro,https://fahrzeugdaten.com/MG/2180/AAA
+MG,2180,AAB,MG EHS 1.5,119,1490,Benzin/Elektro Plug-in,https://fahrzeugdaten.com/MG/2180/AAB
+MG,2180,AAC,MG Marvel R Electric,65,0,Elektro,https://fahrzeugdaten.com/MG/2180/AAC
+MG,2180,AAD,MG Marvel R Electric,105,0,Elektro,https://fahrzeugdaten.com/MG/2180/AAD
+MG,2180,AAE,MG ZS EV,75,0,Elektro,https://fahrzeugdaten.com/MG/2180/AAE
+MG,2180,AAF,MG ZS EV,73,0,Elektro,https://fahrzeugdaten.com/MG/2180/AAF
+MG,2180,AAG,MG MG5 Electric,75,0,Elektro,https://fahrzeugdaten.com/MG/2180/AAG
+MG,2180,AAH,MG MG5 Electric,73,0,Elektro,https://fahrzeugdaten.com/MG/2180/AAH
+MG,2180,AAI,MG ZS EV,68,0,Elektro,https://fahrzeugdaten.com/MG/2180/AAI
+MG,2180,AAJ,MG ZS 1.5,78,1498,Benzin,https://fahrzeugdaten.com/MG/2180/AAJ
+MG,2180,AAK,MG ZS 1.0,82,999,Benzin,https://fahrzeugdaten.com/MG/2180/AAK
+MG,2180,AAL,MG MG4 Electric,54,0,Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mg/mg4/1generation/328710
+MG,2180,AAM,MG MG4 Electric,68,0,Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mg/mg4/1generation/328712
+MG,2180,AAN,MG HS 1.5,119,1490,Benzin,https://fahrzeugdaten.com/MG/2180/AAN
+MG,2180,AAP,MG MG4 Electric,90,0,Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mg/mg4/1generation/329348
+MG,2180,AAQ,MG MG3 1.5 Hybrid,75,1498,Benzin/Elektro,https://fahrzeugdaten.com/MG/2180/AAQ
+MG,2180,AAR,MG HS 1.5,125,1496,Benzin,https://fahrzeugdaten.com/MG/2180/AAR
+MG,2180,AAV,MG ZS 1.5 Hybrid,75,1498,Benzin/Elektro,https://fahrzeugdaten.com/MG/2180/AAV
+MG,2180,AAW,MG HS 1.5 Plug-in Hybrid,105,1496,Benzin/Elektro Plug-in,https://fahrzeugdaten.com/MG/2180/AAW
+MG,2180,AAX,MG MG3 1.5,85,1495,Benzin,https://fahrzeugdaten.com/MG/2180/AAX
+MG,2180,AAY,MG ZS 1.5,85,1495,Benzin,https://fahrzeugdaten.com/MG/2180/AAY
+MG,2180,AAZ,MG MGS5 EV,54,0,Elektro,https://fahrzeugdaten.com/MG/2180/AAZ
+MG,2180,ABA,MG MGS5 EV,84,0,Elektro,https://fahrzeugdaten.com/MG/2180/ABA
+MG,2180,ABE,MG HS 1.5 Hybrid,105,1496,Benzin/Elektro,https://fahrzeugdaten.com/MG/2180/ABE
 Mitsubishi,1949,AAK,Mitsubishi Eclipse Cross EV,55,0,Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mitsubishi/eclipse-cross/2generation/344316/
 Mitsubishi,3333,BSA,Mitsubishi Grandis 1.8 Hybrid,80,1789,Benzin/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mitsubishi/grandis/2generation/345044/
 Mitsubishi,3333,BSM,Mitsubishi Grandis 1.3 Hybrid,104,1333,Benzin/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mitsubishi/grandis/2generation/345042/
+Morgan,,,Morgan 4/4 1.6,82,1595,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/morgan/4-4/1generation/228493/
+Morgan,,,Morgan 4/4 1.8,82,1796,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/morgan/4-4/1generation/107634/
 Toyota,7104,ACU,Toyota Landcruiser 2.8 D Hybrid,151,2755,Diesel/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/toyota/land-cruiser-j7-j9-j12-j15-j25/j25/345915/
 Toyota,7104,ACV,Toyota Aygo X 1.5 Hybrid,68,1490,Benzin/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/toyota/aygo/ab7-facelift/347860/
 VW,0603,CXT,VW T-Roc 1.5 eTSI,110,1498,Benzin/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/t-roc/2generation/343136/
 VW,0603,CXU,VW T-Roc 1.5 eTSI,85,1498,Benzin/Elektro,https://www.dieversicherer.de/typklassen/versicherer/VW_T-Roc-hsn-0603-tsn-CXU
 VW,0603,CZT,VW T-Roc 1.5 eTSI,110,1498,Benzin/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/t-roc/2generation/343136/
+Xpeng,2428,AAD,Xpeng G9,80,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Xpeng_G9
+Xpeng,2428,AAE,Xpeng G9,100,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Xpeng_G9
+Xpeng,2428,AAF,Xpeng G6,160,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Xpeng_G6
+Xpeng,2428,AAG,Xpeng G6,110,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Xpeng_G6
+Xpeng,2428,AAH,Xpeng G9,110,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Xpeng_G9
+Xpeng,2428,AAI,Xpeng G9,160,0,Elektro,https://www.dieversicherer.de/typklassen/versicherer/Xpeng_G9

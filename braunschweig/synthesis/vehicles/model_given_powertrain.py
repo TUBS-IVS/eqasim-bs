@@ -9,7 +9,9 @@ not counted per series. They sit in the petrol column, which is the rest after t
 spread over the series like this rest. The type catalogue (:class:`~braunschweig.data.kba.feasible_fuels.FeasibleFuels`)
 only splits this column: gas and hydrogen go to the series it lists with them, and a series it lists with gas or hydrogen but
 without petrol has no petrol cars. It never rules out a counted drive type, because it files many types under another name
-(:mod:`braunschweig.data.kba.catalogue_additions`). A series it does not know keeps all drive types of the column.
+(:mod:`braunschweig.data.kba.catalogue_additions`). The split does not know these names: a series the catalogue lists only
+under another one gets gas and hydrogen if any type of its marque has them. If the marque is missing as well, the series
+keeps all drive types of the column. The log line ``[model_given_powertrain]`` says how many cars that concerns.
 """
 
 from __future__ import annotations
