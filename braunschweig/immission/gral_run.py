@@ -96,7 +96,7 @@ class Options:
     store: str
     work_directory: str
     situations_per_chunk: int = 10
-    situation_timeout_seconds: float = 3600
+    situation_timeout_seconds: float = 14400
     keep_situation_fields: bool = False
     maximum_particle_raise_share: float = 0.2
     maximum_unconverged_hour_share: float = 0.05

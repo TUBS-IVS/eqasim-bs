@@ -328,16 +328,29 @@ emissions is stated.
 
 ## Consequences
 
-- **Cost, first measurement (MEASURED 2026-12-23/24, 0.64 km2, 200 x 200 cells, 8 threads, laptop loaded by other
-  jobs, so times are upper bounds and scatter by a factor of 3).** Flow field: 75 to 229 s at 500 iterations, 539 s on
-  one thread, 306 to 421 s at 2,000 and 462 to 665 s at 4,000; dispersion of 24 groups (360,000 particles, 17,664 segments) 33 to 61 s per situation;
-  at most 0.32 GB memory; 5.9 MB per stored field. The 9 km2 run is pending.
-- **Cost (ASSUMED, extrapolated from the trial).** About 9 km2 at a 4 m grid, flow fields once per
-  situation; a catalogue of several hundred situations is a run-server job of days for the flow fields.
-  The exact hourly form (P3) costs about 24x the particles: at the trial's 37 to 72 s dispersion per
-  situation (360,000 particles, run H1) that is 15 to 29 min per situation, so days per emission set as
-  well; two methods double it. The pilot measures the real figures on the run server; they are the
-  numbers for a city-scale decision.
+- **Cost, small area (MEASURED 2026-12-23/24, 0.64 km2, 200 x 200 cells, 8 threads, laptop loaded by other jobs, so
+  times are upper bounds and scatter by a factor of 3).** Flow field: 75 to 229 s at 500 iterations, 539 s on one
+  thread, 306 to 421 s at 2,000 and 462 to 665 s at 4,000; dispersion of 24 groups (360,000 particles, 17,664 segments)
+  33 to 61 s per situation; at most 0.32 GB memory; 5.9 MB per stored field.
+- **Cost, pilot area (MEASURED 2026-12-24, 9 km2, 750 x 750 cells, three situations, 500 iterations, 8 threads, laptop
+  loaded, placeholder emissions).** Flow field 766 to 1,306 s (GRAL's own time, four fields); dispersion of 24 groups
+  (2.7 million particles, 197,232 segments) 617 to 882 s per situation; at most 3.5 GB memory; 69 MB per stored field,
+  30 MB per checkpoint of a chunk. Residual after 500 iterations 0.225 to 0.330, higher than on the small area. The
+  automatic particle raise is 13.7 %, below the bound of 20 %; the error GRAL states for one single hourly group at
+  DENI075 reaches 51 % (three situations only, not the error of an annual mean).
+- **Cost of a full year (EXTRAPOLATED, 734 situations, one emission set, this laptop under load).**
+
+  | part | 500 iterations | 2,000 iterations (P5) | paid |
+  |---|---|---|---|
+  | flow fields | 6.5 to 11 days | 26 to 44 days | once per area and weather year |
+  | dispersion, 24 hourly groups | 5 to 7.5 days | the same | per emission set |
+  | stored fields | 51 GB | the same | kept |
+
+  The step from 500 to 2,000 takes the time as proportional to the iterations, an upper bound on the small area
+  (factor 1.3 to 5.6 there, the spread comes from the load). Fields and situations are independent, so several GRAL
+  processes can share the work on a larger machine; how much faster the run server is was not measured.
+- **Time limit per situation.** 2,000 iterations on 9 km2 come to about 5,200 s by the same rule, above the former limit
+  of 3,600 s; `immission_situation_timeout_seconds` is now 14,400.
 - **New data.** A Data Registry record for the DWD hours (and AKTerm if needed), one for the observed
   station means, the LoD2 tiles of the domain. GRAL itself is a pinned external tool, like the HBEFA tables.
 - **Catalogue.** CI09 stays `not_in_phase_1` until the pilot result exists; then it is split into a

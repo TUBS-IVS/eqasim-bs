@@ -87,7 +87,8 @@ DEFAULTS = {
     KEY_DOTNET: "dotnet",
     KEY_STORE: None,
     KEY_CHUNK: 10,
-    KEY_TIMEOUT: 3600,
+    #: One flow field of the 9 km2 pilot took up to 1,306 s at 500 iterations, so about 5,200 s at 2,000 (ADR-0293).
+    KEY_TIMEOUT: 14400,
     KEY_KEEP_FIELDS: False,
     #: The GRAL manual (5.3) advises a new run with more particles above this automatic raise.
     KEY_PARTICLE_RAISE: 0.2,
