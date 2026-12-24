@@ -4,6 +4,8 @@
 - ``data-tex`` becomes a formula in MathML; one that cannot be read is shown as missing and written to ``FORMULA_GAPS``;
 - dates and decision numbers do not break at the end of a line, long names in code may;
 - pages with ``noindex`` in their head ask search engines to skip them;
+- the rule that lets a page change fade stands in front of all style sheets (see ``_fade_rule``);
+- every page names the data files of the build, which the scripts load when they need them;
 - every page ends with the commit and the date of the build and the link "Report an error";
 - the search index reduces each word to its stem once and not at every occurrence, and what the head and the menu of all pages
   of a folder have in common is computed once per folder;
@@ -123,7 +125,20 @@ def _share_between_pages(app: Sphinx) -> None:
     app.connect("html-page-context", share, priority=100)  # before the theme builds its menu
 
 
+@lru_cache(maxsize=None)
+def _fade_rule(source: str) -> str:
+    """The line of ``handbook.css`` about page changes, for the head of each page.
+
+    Chrome gives the fade up, with an error in the console, when it reads any other style sheet of the new page before the
+    one that holds the rule; which one comes first differs from one page change to the next.
+    """
+    lines = (Path(source) / "_static/handbook.css").read_text(encoding="utf-8").splitlines()
+    return f"<style>{next(line for line in lines if '@view-transition' in line)}</style>"
+
+
 def _finish_page(app: Sphinx, page: str, template: str, context: dict, doctree: nodes.document | None) -> None:
+    names = html.escape(json.dumps(app.config.handbook_data), quote=True)
+    context["metatags"] = context.get("metatags", "") + f'\n{_fade_rule(str(app.srcdir))}\n<meta name="hb-data" content="{names}">'
     body = context.get("body")
     if not body:
         return
@@ -131,7 +146,7 @@ def _finish_page(app: Sphinx, page: str, template: str, context: dict, doctree: 
         body = _formulas(app, page, body)
     context["body"] = _line_breaks(body + _build_note(app, page))
     if "noindex" in (context.get("meta") or {}):
-        context["metatags"] = context.get("metatags", "") + '\n<meta name="robots" content="noindex">'
+        context["metatags"] += '\n<meta name="robots" content="noindex">'
 
 
 def _log_phases(app: Sphinx) -> None:
@@ -155,6 +170,7 @@ def _log_phases(app: Sphinx) -> None:
 def setup(app: Sphinx) -> dict:
     app.add_config_value("handbook_commit", "", "html")
     app.add_config_value("handbook_built", "", "html")
+    app.add_config_value("handbook_data", {}, "html")
     app.add_search_language(English)
     app.connect("doctree-read", _name_sections, priority=100)
     app.connect("doctree-read", _mark_internal_links)

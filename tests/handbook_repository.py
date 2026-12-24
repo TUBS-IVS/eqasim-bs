@@ -230,6 +230,18 @@ def _files(start: str) -> dict:
     return files
 
 
+def without_block(css: str, head: str) -> str:
+    """A style sheet without the blocks that start with ``head``, with everything inside them."""
+    while (start := css.find(head)) >= 0:
+        end = css.index("{", start) + 1
+        depth = 1
+        while depth:
+            depth += {"{": 1, "}": -1}.get(css[end], 0)
+            end += 1
+        css = css[:start] + css[end:]
+    return css
+
+
 class SmallRepository:
     """The repository of one test: change files, records and the history, and read git."""
 

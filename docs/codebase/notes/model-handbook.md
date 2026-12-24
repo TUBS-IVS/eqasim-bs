@@ -41,18 +41,24 @@ modules of `tables/` that make tables.
   site and calls Sphinx.
 - `braunschweig/documentation/handbook/sphinx_ext.py`: the Sphinx extension, the only module that needs Sphinx: formulas,
   anchors of the parts, line breaks, `noindex`, the note at the end of each page.
+- `braunschweig/documentation/handbook/search_index.py`: what the quick search finds and the preview of a link shows, one
+  entry per chapter, part, page, record and setting.
+- `braunschweig/documentation/handbook/browser_check.py`: serves the built site on this computer and starts
+  `docs/handbook/tests/browser.mjs`, which uses its pages in a browser.
 - `braunschweig/documentation/handbook/site_check.py`: looks through the built site for dead links and anchors, files of
   other servers, home paths, e-mail addresses and leftovers of the generator.
 - `braunschweig/documentation/handbook/tables/__init__.py`: reads and validates the records of the committed tables
   (`TableRecord`, `load_table_records`). The modules of `tables/` that make a table come later and need the model environment.
 
-`docs/handbook/conf.py`, `requirements.txt` and `static/` are the settings, the pinned packages and the styles of the site.
+`docs/handbook/conf.py`, `requirements.txt` and `static/` are the settings, the pinned packages, and the styles and scripts of
+the site: `handbook.js` for figures, lists and data files, `quick.js` for the quick search and the previews of links.
 
 Tests: `tests/test_handbook_chapters.py`, `tests/test_handbook_numbers.py`,
 `tests/test_handbook_history.py`, `tests/test_handbook_issues.py`, `tests/test_handbook_pages.py`,
-`tests/test_handbook_build.py`, `tests/test_handbook_site_check.py`, `tests/test_handbook_checks.py` (H3 to H5),
+`tests/test_handbook_build.py`, `tests/test_handbook_search_index.py`, `tests/test_handbook_site_check.py`, `tests/test_handbook_checks.py` (H3 to H5),
 `tests/test_handbook_workflow.py` (the workflow and the rules of the merge gate around it). The small repository that all handbook
-tests share (fixture `repo`) is `tests/handbook_repository.py`.
+tests share (fixture `repo`) is `tests/handbook_repository.py`. The scripts are tested with Node in
+`docs/handbook/tests/*.test.mjs` (see "The check in the browser").
 
 ## Building the site
 
@@ -68,11 +74,42 @@ issues from GitHub; with `--offline` it does not, and the pages say so. While yo
 `handbook build --chapter fleet`; links to pages that are not built are then plain text. `--pages-only` writes the
 Markdown and does not need Sphinx. `handbook check --site` looks through the built site only.
 
+## Data for a script
+
+A page builder writes data that a script shows with `build.write_data`. The file is a script with the checksum of its content in
+its name, so it also loads from the disk and never mixes two builds. `build.json` names the file, every page carries the name in
+its head, and `hbLoad("<name>")` in `handbook.js` loads it when it is needed, once per page. The entries of the quick search are
+the data file `index`, which is loaded when the search is opened or a link to a record is reached for the first time.
+
+## The check in the browser
+
+    python -m braunschweig.documentation handbook check --browser
+    python -m braunschweig.documentation handbook check --browser --page model/fleet --shots <folder>
+    node --test "docs/handbook/tests/*.test.mjs"
+
+The first command uses the built site like a reader, at 1280 x 900 and, by touch, at 375 x 812 pixels: every chapter, written
+page and list, and the longest page of each kind of record (`_build/pages.json`). It scrolls to the end and presses every visible
+control with the keyboard and with the pointer. What counts as a problem is defined in `checkPage` of
+`docs/handbook/tests/browser.mjs`. The start page and one chapter are also opened from the disk, as in a downloaded site.
+`--shots` keeps a picture of each page in both themes. The last command tests the scripts themselves.
+
+- **Needed:** Node 20 or newer, and Chrome or Edge. The browser is searched in its usual places. The environment variable
+  `HANDBOOK_BROWSER` names another one by the full path of its program; if that program does not exist, the check fails and
+  never takes a different browser. Without Node or a browser both commands fail, they never skip.
+- **The browser** is a process of its own without a window and with an empty profile, which is removed at the end. Windows of a
+  browser that is already open are not touched.
+- **Own steps of a page:** `docs/handbook/tests/pages/<name>.mjs` exports `async function (reader, problem)` and runs after the
+  general check. The name is the area of a chapter, `lists` for every list of records, otherwise the name of the page. The class
+  `Reader` in `browser.mjs` lists what a reader can do.
+- **Time:** 68 seconds for the 28 pages at both sizes, several at the same time, on a laptop with Windows (2026-12-24). It has not
+  been measured on GitHub yet, where the merge gate waits for it: the goal is less than 5 minutes.
+
 ## The workflow
 
 `.github/workflows/handbook.yml` (`Model handbook`) builds the site on every push to `main`, every night, by hand and for
 pull requests that change `docs/**`, `configs/**`, `braunschweig/documentation/**`, `CITATION.cff` or the workflow itself.
-It keeps the site for seven days as an artifact and publishes nothing. A newer run replaces a waiting one on `main` and
+It keeps the site for seven days as an artifact and publishes nothing. The job `browser` then takes this artifact and runs both
+commands of "The check in the browser", for pull requests and for `main`; Node and Chrome are part of the image of the runner. A newer run replaces a waiting one on `main` and
 stops an older one of the same pull request.
 
 - **Gaps.** `handbook build` ends with 3 when a page has a gap. The job then goes on, checks and keeps the site, and the job

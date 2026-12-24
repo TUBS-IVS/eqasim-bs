@@ -5,6 +5,26 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window);
 
+  /* data of the build (write_data in build.py): loaded when they are needed, once per page, also from the disk */
+  const loading = new Map(), arrived = new Map();
+  window.hbRoot = new URL(document.documentElement.dataset.content_root || "./", location.href).href;
+  window.hbData = (name, content) => arrived.set(name, content);
+  window.hbLoad = (name) => {
+    if (!loading.has(name)) {
+      loading.set(name, new Promise((resolve, reject) => {
+        const names = $('meta[name="hb-data"]'), file = names && JSON.parse(names.content)[name];
+        const fail = (why) => { loading.delete(name); reject(new Error(`The data "${name}" ${why}`)); }; // a later call tries again
+        if (!file) { fail("are not part of this site"); return; }
+        const script = el("script");
+        script.src = window.hbRoot + file;
+        script.onload = () => (arrived.has(name) ? resolve(arrived.get(name)) : fail("could not be read"));
+        script.onerror = () => fail("could not be loaded");
+        document.head.append(script);
+      }));
+    }
+    return loading.get(name);
+  };
+
   /* motion: a figure is drawn once when it comes into view, soft loops run only while it is visible */
   const starts = new Map();
   if (!still) {

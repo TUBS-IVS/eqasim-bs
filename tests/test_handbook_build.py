@@ -506,6 +506,7 @@ def test_sphinx_builds_the_small_site(repo):  # noqa: F811
     assert fleet.count("<math") == 2 and "data-tex" not in fleet and "formula missing" in fleet
     assert '<span class="hb-nb">ADR-0001</span>' in fleet
     assert f'Built on <span class="hb-nb">{build.today()}</span>' in fleet  # the same in every language of the computer
+    assert fleet.index("@view-transition") < fleet.index('rel="stylesheet"') and 'name="hb-data"' in fleet
     assert "Report an error" in fleet and repo.head() in fleet and "issues/new?" in fleet
     run = (repo.out(1) / build.HTML / "reference/runs/fleet-run.html").read_text(encoding="utf-8")
     assert re.search(r'<span class="hb-nb">\d{4}-\d\d-\d\d</span>', run)

@@ -3,9 +3,10 @@
 ``prepare`` computes every page first and writes only when all of them are there, so a build that fails leaves the last
 one as it was. The folder of a build holds:
 
-- ``source/``: the pages, ``conf.py``, ``_static/`` and ``build.json`` (commit and date of the build);
+- ``source/``: the pages, ``conf.py``, ``_static/`` and ``build.json`` (commit and date of the build, names of the data files);
 - ``html/``: the site, written by ``build_html``;
 - ``gaps.json``: what is missing on the pages, a list of page, part and message;
+- ``pages.json``: the pages that the check in the browser opens, a list of path and kind;
 - the file ``MARKER``, without which a folder is never emptied.
 
 All links inside the site are resolved here and not by Sphinx: a link to something that is not part of the build
@@ -14,6 +15,7 @@ Standard library only; Sphinx runs as a program of its own.
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import importlib.util
 import json
@@ -36,7 +38,8 @@ from braunschweig.documentation.handbook.assignment import JAVA_AREA
 from braunschweig.documentation.handbook.chapter_pages import README_PICTURES, chapter_page, message_text, problem_note, written_page
 from braunschweig.documentation.handbook.history import java_merges_of
 from braunschweig.documentation.handbook.issues import fetch_open_issues
-from braunschweig.documentation.handbook.record_pages import KINDS, record_pages
+from braunschweig.documentation.handbook.record_pages import RECORDS, record_pages
+from braunschweig.documentation.handbook.search_index import entries
 from braunschweig.documentation.handbook.site import Site, SitePage, load_site, page_of
 from braunschweig.documentation.schema import MODEL_AREAS
 
@@ -47,6 +50,7 @@ REQUIREMENTS = f"{HANDBOOK}/requirements.txt"
 SOURCE = "source"
 HTML = "html"
 GAPS = "gaps.json"
+PAGES = "pages.json"
 MARKER = ".handbook-build"
 #: Written by ``sphinx_ext.py`` into the source folder, one file per page with a formula that cannot be read.
 FORMULA_GAPS = "formula-gaps"
@@ -55,9 +59,6 @@ GENERATOR_ROOT = Path(__file__).resolve().parents[3]
 FONTS = "braunschweig/analysis/readme_showcase/fonts"
 #: What Sphinx needs beside the standard library, as modules.
 PACKAGES = ("sphinx", "myst_parser", "furo", "latex2mathml")
-#: The records in the menu, with their titles.
-RECORDS = {"features": KINDS["features"], "steps": KINDS["steps"], "data": KINDS["data"], "settings": "Settings",
-           "decisions": KINDS["decisions"], "runs": KINDS["runs"], "problems": "Known problems"}
 
 
 class BuildError(RuntimeError):
@@ -248,6 +249,39 @@ def write_gaps(target: Path, gaps: Iterable[Gap]) -> None:
     _write_json(target / GAPS, [asdict(gap) for gap in gaps])
 
 
+def write_data(target: Path, name: str, content: object) -> str:
+    """Write data that a script loads when it needs them (``hbLoad`` in ``handbook.js``); returns the address below ``target``.
+
+    The file is a script and not JSON, because a browser does not read JSON from a site that was opened from the disk. Its
+    name holds the checksum of the content, so that a browser never mixes the data of two builds.
+    """
+    words = json.dumps(content, separators=(",", ":"), sort_keys=True).replace("</", "<\\/")  # ASCII; no text can end the script
+    path = f"_static/data/{name}.{hashlib.sha256(words.encode()).hexdigest()[:8]}.js"
+    _write(target / path, f"hbData({json.dumps(name)},{words});\n")
+    return path
+
+
+def page_kind(path: str) -> str:
+    """``chapter``, ``index`` (the list of a kind of record), the folder of a record such as ``features``, otherwise ``page``."""
+    folder, _, name = path.rpartition("/")
+    if folder.startswith("reference/"):
+        return "index" if name == "index" else folder.removeprefix("reference/")
+    return "chapter" if folder == "model" else "page"
+
+
+def pages_to_check(texts: Mapping[str, str]) -> list[dict[str, str]]:
+    """What the check in the browser opens: every page except the records, and of each kind of record its longest page."""
+    longest: dict[str, str] = {}
+    pages = []
+    for path, text in texts.items():
+        kind = page_kind(path)
+        if kind in ("chapter", "index", "page"):
+            pages.append({"path": path, "kind": kind})
+        elif kind not in longest or len(text) > len(texts[longest[kind]]):
+            longest[kind] = path
+    return pages + [{"path": path, "kind": kind} for kind, path in longest.items()]
+
+
 def _copy_static(site: Site, source: Path, texts: Mapping[str, str]) -> None:
     """Styles, scripts and fonts, and those pictures of the README that a page shows."""
     shutil.copy(GENERATOR_ROOT / HANDBOOK / "conf.py", source / "conf.py")
@@ -289,7 +323,10 @@ def prepare(repo_root: str | Path, target: Path, *, area: str | None = None, off
     for page in pages:
         _write(target / SOURCE / f"{page.path}.md", _front_matter(page) + texts[page.path])
     _copy_static(site, target / SOURCE, texts)
-    _write_json(target / SOURCE / "build.json", {"commit": site.commit, "built": today()})
+    found = [asdict(entry) for entry in entries(site) if entry.path.partition("#")[0].removesuffix(".html") in texts]
+    data = {"index": write_data(target / SOURCE, "index", found)}
+    _write_json(target / SOURCE / "build.json", {"commit": site.commit, "built": today(), "data": data})
+    _write_json(target / PAGES, pages_to_check(texts))
     gaps = tuple(Gap(page.path if page.path != "index" else page_of(problem.file), problem.part, problem.message)
                  for page in pages for problem in page.gaps)
     write_gaps(target, gaps)

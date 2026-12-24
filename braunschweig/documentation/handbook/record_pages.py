@@ -23,6 +23,7 @@ import logging
 import re
 from typing import Iterator, Mapping
 
+from braunschweig.documentation.adr import AdrRecord
 from braunschweig.documentation.handbook import REPO_URL
 from braunschweig.documentation.handbook.issues import Issue
 from braunschweig.documentation.handbook.site import Site, SiteError, SitePage
@@ -35,6 +36,9 @@ NO_EXPLANATION = "No explanation is recorded for this setting."
 #: A comment above a setting that is longer is cut after this many characters; the whole comment is in the file.
 COMMENT_LIMIT = 400
 KINDS = {"features": "Features", "steps": "Calculation steps", "data": "Data sets", "decisions": "Decisions", "runs": "Runs"}
+#: The lists of the records in the menu, with their titles.
+RECORDS = {"features": KINDS["features"], "steps": KINDS["steps"], "data": KINDS["data"], "settings": "Settings",
+           "decisions": KINDS["decisions"], "runs": KINDS["runs"], "problems": "Known problems"}
 LIFE = {"active": "good", "supported": "info", "experimental": "warn", "parked": "mute"}
 VALID = {"unvalidated": ("not validated", "warn"), "measured_vs_reference": ("measured against reference", "good"),
          "not_applicable": ("no validation needed", "mute")}
@@ -379,6 +383,12 @@ def decision_status(body: str) -> str:
     return re.sub(r"\s+", " ", found.group(1)).strip() if found else ""
 
 
+def decision_state(site: Site, record: AdrRecord) -> str:
+    """The state of a decision in one word, as its page and its entry in the quick search show it."""
+    body = site.context.read_repo_text(record.path).partition("\n")[2]
+    return decision_kind(decision_status(body) or record.status or "")
+
+
 def decisions(site: Site, addresses: _Addresses) -> Iterator[SitePage]:
     linker = site.linker
     rows = []
@@ -387,7 +397,7 @@ def decisions(site: Site, addresses: _Addresses) -> Iterator[SitePage]:
         path = addresses.claim("decisions", stem)
         number = record.id[len("ADR-"):]
         body = site.context.read_repo_text(record.path).partition("\n")[2]
-        kind = decision_kind(decision_status(body) or record.status or "")
+        kind = decision_state(site, record)
         lines = [f"# {record.id}: {linker.inline(record.title)}", "",
                  " ".join([badge("Decision", "kind"), badge(kind, ADR_KIND[kind]), badge(record.date or "no date")]), "",
                  shift_headings(linker.markdown(body, "docs/decisions", own=number), 1)]

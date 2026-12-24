@@ -14,6 +14,7 @@ language = "en"
 extensions = ["myst_parser", "braunschweig.documentation.handbook.sphinx_ext"]
 handbook_commit = _build["commit"]
 handbook_built = _build["built"]
+handbook_data = _build["data"]
 
 myst_enable_extensions = ["colon_fence"]
 myst_heading_anchors = 4
@@ -25,7 +26,7 @@ suppress_warnings = ["misc.highlighting_failure"]
 html_theme = "furo"
 html_static_path = ["_static"]
 html_css_files = ["handbook.css"]
-html_js_files = [("handbook.js", {"defer": "defer"})]
+html_js_files = [("handbook.js", {"defer": "defer"}), ("quick.js", {"defer": "defer"})]
 html_copy_source = False
 html_show_sourcelink = False
 html_show_sphinx = False
