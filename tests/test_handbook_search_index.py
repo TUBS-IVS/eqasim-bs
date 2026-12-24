@@ -1,4 +1,4 @@
-"""What the quick search finds and the data files of the site.
+"""What the quick search finds, the data files of the site, and the command that uses the site in a browser.
 
 The scripts themselves are tested with Node in ``docs/handbook/tests/*.test.mjs``, which the workflow of the handbook runs.
 """
@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from braunschweig.documentation.handbook.build import SOURCE, prepare, write_data
+from braunschweig.documentation.handbook.build import PAGES, SOURCE, prepare, write_data
+from braunschweig.documentation.handbook.cli import main
 from braunschweig.documentation.handbook.search_index import KINDS, entries
 from braunschweig.documentation.handbook.site import load_site
 from tests.handbook_repository import repo, without_block  # noqa: F401
@@ -23,6 +24,16 @@ CSS = (REPO / "docs/handbook/static/handbook.css").read_text(encoding="utf-8")
 @pytest.fixture(scope="module")
 def site():
     return load_site(REPO, None, None, with_gaps=True)
+
+
+@pytest.fixture
+def site_folder(tmp_path):
+    """A repository with nothing but a built site of one page."""
+    folder = tmp_path / "docs/handbook/_build"
+    (folder / "html").mkdir(parents=True)
+    (folder / "html/index.html").write_text("<p>x</p>", encoding="utf-8")
+    (folder / PAGES).write_text('[{"path": "index", "kind": "page"}]', encoding="utf-8")
+    return tmp_path
 
 
 def index_of(target: Path) -> list[dict]:
@@ -81,6 +92,27 @@ def test_a_title_cannot_end_the_data_file(tmp_path):
 
 def test_another_content_has_another_address(tmp_path):
     assert write_data(tmp_path, "index", [1]) != write_data(tmp_path, "index", [2])
+
+
+# -- the check in the browser ------------------------------------------------------------------------------------------
+
+def test_the_browser_opens_every_page_but_the_records_and_one_of_each_kind(repo):  # noqa: F811
+    repo.record("features", "drive_assignment", description="A much longer description. " * 40)
+    prepare(repo.root, repo.out(1), offline=True)
+    pages = json.loads((repo.out(1) / PAGES).read_text("utf-8"))
+    kinds = Counter(page["kind"] for page in pages)
+    assert kinds == {"chapter": 15, "index": 7, "page": 1, "features": 1, "steps": 1, "data": 1, "runs": 1}
+    assert {"path": "reference/features/drive_assignment", "kind": "features"} in pages  # the longest page of its kind
+
+
+def test_a_missing_browser_is_an_error(site_folder, monkeypatch, capsys):
+    monkeypatch.setenv("HANDBOOK_BROWSER", "no-such-browser")
+    assert main(["check", "--browser"], site_folder) == 1 and "HANDBOOK_BROWSER" in capsys.readouterr().err
+
+
+def test_a_page_that_does_not_exist_is_not_reported_as_correct(site_folder, capsys):
+    assert main(["check", "--browser", "--page", "model/nowhere"], site_folder) == 1
+    assert "model/nowhere" in capsys.readouterr().err
 
 
 # -- page changes ------------------------------------------------------------------------------------------------------

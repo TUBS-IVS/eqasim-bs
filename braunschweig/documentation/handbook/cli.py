@@ -3,7 +3,7 @@
     python -m braunschweig.documentation handbook open [<chapter>]
     python -m braunschweig.documentation handbook checked <chapter> [870 ...]
     python -m braunschweig.documentation handbook build [--chapter <chapter>] [--pages-only] [--offline]
-    python -m braunschweig.documentation handbook check [--site]
+    python -m braunschweig.documentation handbook check [--site] [--browser [--page <address>] [--shots <folder>]]
 
 ``open`` lists the merges that a chapter does not reflect yet, with the files and settings that concern it.
 ``checked`` records in an empty commit that somebody read the text against a change and that nothing has to be
@@ -13,7 +13,9 @@ eqasim-java-bs#70, a merge without a number by its commit id.
 
 ``build`` writes the site to docs/handbook/_build/ and ends with 0 if it is complete, with 3 if something is missing on
 its pages (listed in gaps.json) and with 1 if it was not built. ``check`` runs the checks H1 to H6 and looks through the
-built site if there is one; it ends with 1 if something is wrong.
+built site if there is one; it ends with 1 if something is wrong. ``check --site`` looks through the built site only, and
+``check --browser`` uses its pages in a browser only: chapters, written pages, lists and one record of each kind, or the page
+--page. --shots writes a picture of each of them, in the light and the dark theme.
 """
 from __future__ import annotations
 
@@ -24,7 +26,7 @@ from pathlib import Path
 from typing import Sequence
 
 from braunschweig.documentation.checks import FAIL, OK, CheckContext
-from braunschweig.documentation.handbook import build, site_check
+from braunschweig.documentation.handbook import build, browser_check, site_check
 from braunschweig.documentation.handbook.assignment import JAVA_AREA, Assignment
 from braunschweig.documentation.handbook.chapters import Chapter, Handbook, load_handbook
 from braunschweig.documentation.handbook.checks import check_handbook
@@ -143,16 +145,26 @@ def _build_command(root: Path, target: Path, area: str | None, pages_only: bool,
     return WITH_GAPS if gaps else 0
 
 
-def _check_command(root: Path, target: Path, site_only: bool) -> int:
+def _check_command(root: Path, target: Path, site_only: bool, browser: bool, page: str | None, shots: str | None) -> int:
     folder = target / build.HTML
     wrong = 0
-    if not site_only:
+    if (page or shots) and not browser:
+        raise CommandError("--page and --shots belong to --browser")
+    if (site_only or browser) and not folder.is_dir():
+        raise CommandError(f"there is no built site in {folder}: run 'handbook build' first")
+    if browser:
+        problems = browser_check.check_browser(folder, page, Path(shots) if shots else None)
+        wrong += len(problems)
+        for problem in problems:
+            print(f"{FAIL} [browser] {problem}")
+        if not site_only:
+            print(f"{wrong} problem(s) in the browser")
+            return 1 if wrong else 0
+    if not (site_only or browser):
         for finding in check_handbook(CheckContext(str(root), use_dag_extraction=False)):
             wrong += finding.severity == FAIL
             if finding.severity != OK:
                 print(finding)
-    if site_only and not folder.is_dir():
-        raise CommandError(f"there is no built site in {folder}: run 'handbook build' first")
     if folder.is_dir():
         problems = site_check.problems(folder)
         wrong += len(problems)
@@ -181,6 +193,9 @@ def _parser() -> argparse.ArgumentParser:
     building.add_argument("--offline", action="store_true", help="read nothing from the network; the pages say what is not included")
     checking = commands.add_parser("check", help="run the checks H1 to H6 and look through the built site")
     checking.add_argument("--site", action="store_true", help="look through the built site only")
+    checking.add_argument("--browser", action="store_true", help="use the pages of the built site in a browser only")
+    checking.add_argument("--page", help="with --browser: only this page, by its address inside the site, such as model/fleet")
+    checking.add_argument("--shots", help="with --browser: a folder for a picture of each page")
     for command in (building, checking):
         command.add_argument("--target", help=f"the folder of the build, {build.DEFAULT_TARGET}/ by default")
     return parser
@@ -201,12 +216,12 @@ def main(argv: Sequence[str], repo_root: str | Path | None = None) -> int:
         elif arguments.command == "build":
             return _build_command(root, _target(root, arguments.target), arguments.chapter, arguments.pages_only, arguments.offline)
         else:
-            return _check_command(root, _target(root, arguments.target), arguments.site)
+            return _check_command(root, _target(root, arguments.target), arguments.site, arguments.browser, arguments.page, arguments.shots)
     except IssuesUnavailable as error:
         print(f"handbook {arguments.command}: {error}. To build without the known problems and the Java merges, add --offline",
               file=sys.stderr)
         return 1
-    except (CommandError, HistoryError, SiteError, build.BuildError) as error:
+    except (CommandError, HistoryError, SiteError, build.BuildError, browser_check.BrowserCheckError) as error:
         print(f"handbook {arguments.command}: {error}", file=sys.stderr)
         return 1
     return 0

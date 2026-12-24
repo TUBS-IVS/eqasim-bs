@@ -78,7 +78,31 @@ jobs:
           path: |
             docs/handbook/_build/html
             docs/handbook/_build/gaps.json
+            docs/handbook/_build/pages.json
           retention-days: 7
+
+  browser:
+    # Uses the pages of the built site like a reader (docs/codebase/notes/model-handbook.md, "The check in the browser").
+    # Node and Chrome are part of the image of the runner; both commands fail when one of them is missing.
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install the reader of the records
+        run: python -m pip install "$(grep -i '^pyyaml==' docs/handbook/requirements.txt)"
+      - uses: actions/download-artifact@v4
+        with:
+          name: handbook-site
+          path: docs/handbook/_build
+      - name: Test the scripts of the site
+        # The shell fills in the pattern, because older versions of Node do not know patterns.
+        run: node --test docs/handbook/tests/*.test.mjs
+      - name: Use the pages in the browser
+        run: python -m braunschweig.documentation handbook check --browser
 
   complete:
     # Marks the run as failed when a page has a gap; the site was built and kept before.

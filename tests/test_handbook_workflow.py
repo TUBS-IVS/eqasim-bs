@@ -145,7 +145,8 @@ def test_the_site_is_checked_and_kept_for_seven_days_also_when_there_are_gaps():
     check = named_step("build", "Check the built site")
     assert "handbook check --site" in check["run"] and "if" not in check  # a failure stops the job
     upload = step("build", "actions/upload-artifact")
-    assert upload["with"]["retention-days"] == 7 and upload["with"]["path"].split() == ["docs/handbook/_build/html", "docs/handbook/_build/gaps.json"]
+    assert upload["with"]["retention-days"] == 7 and upload["with"]["path"].split() == [
+        "docs/handbook/_build/html", "docs/handbook/_build/gaps.json", "docs/handbook/_build/pages.json"]
     assert "if" not in upload  # reached after exit code 3, which does not fail the build step
     assert steps.index(named_step("build", "Build the site")) < steps.index(check) < steps.index(upload)
 
@@ -155,6 +156,18 @@ def test_a_gap_ends_in_a_failed_run_after_the_site_was_built():  # review focus 
     assert jobs["complete"]["needs"] == ["build"] and "needs.build.outputs.gaps" in str(jobs["complete"]["steps"])
     (final,) = jobs["complete"]["steps"]
     assert "exit 1" in final["run"] and "true" in final["run"]
+
+
+def test_the_browser_check_runs_for_pull_requests_and_for_main():
+    job = workflow("handbook.yml")["jobs"]["browser"]
+    assert job["needs"] == ["build"] and "if" not in job and "check --browser" in str(job["steps"])
+
+
+def test_the_browser_gets_the_site_where_the_command_looks_for_it():
+    download = step("browser", "actions/download-artifact")["with"]
+    assert download["name"] == step("build", "actions/upload-artifact")["with"]["name"]
+    assert download["path"] == "docs/handbook/_build"  # the common folder of what was uploaded, which the artifact leaves out
+    assert "node --test" in str(workflow("handbook.yml")["jobs"]["browser"]["steps"])
 
 
 def test_nothing_is_published_by_this_workflow():
