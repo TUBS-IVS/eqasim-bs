@@ -22,12 +22,10 @@ from functools import cached_property
 from typing import Iterable, Iterator, Mapping, Sequence
 
 from braunschweig.documentation.checks import SOURCE_TREES, CheckContext
-from braunschweig.documentation.handbook.chapters import Chapter, Handbook, Part
+from braunschweig.documentation.handbook.chapters import JAVA_AREA, Chapter, Handbook, Part
 from braunschweig.documentation.handbook.history import JAVA_REPOSITORY, Merge
 from braunschweig.documentation.handbook.numbers import NumberError, Sources, functions_of, resolve
 
-#: The chapter that describes the Java code as a whole, because no record assigns its files.
-JAVA_AREA = "matsim"
 _NOTHING: frozenset[str] = frozenset()
 
 

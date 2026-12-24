@@ -50,7 +50,7 @@ def write_all_chapters(repo):
         if area != "fleet":
             repo.write(f"{CHAPTERS}/{area}/chapter.md",
                        f"---\narea: {area}\ntitle: Chapter {area}\ncard: The area {area}\ngroup: Basis\norder: 10\n"
-                       f"written_against: {repo.start}\n---\n" + FLEET_BODY.split("\n", 2)[2])
+                       f"written_against: {repo.start}\nwritten_against_java: {'a' * 40}\n---\n" + FLEET_BODY.split("\n", 2)[2])
 
 
 def result_table(repo, name="cars", **changes):

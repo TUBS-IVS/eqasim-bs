@@ -94,6 +94,15 @@ def test_the_text_of_a_written_chapter_needs_all_sections_but_a_head_alone_needs
     assert problem.file == "docs/handbook/chapters/work/chapter.md" and "section 'Purpose and scope' is missing" in problem.message
 
 
+@pytest.mark.parametrize("area, message", [("matsim", "'written_against_java' is required"), ("work", None)])
+def test_only_the_chapter_about_the_java_code_names_its_commit(repo, area, message):  # noqa: F811
+    text = (repo.root / FLEET_CHAPTER).read_text(encoding="utf-8").replace("area: fleet", f"area: {area}")
+    repo.write(f"docs/handbook/chapters/{area}/chapter.md", text)
+    problems = load_handbook(repo.root).problems
+    assert [problem.file for problem in problems] == ([f"docs/handbook/chapters/{area}/chapter.md"] if message else [])
+    assert all(message in problem.message for problem in problems)
+
+
 def test_a_folder_that_is_no_model_area_and_missing_chapters_are_reported(repo):  # noqa: F811
     repo.write("docs/handbook/chapters/cars/chapter.md", "---\narea: cars\n---\n")
     os.remove(repo.root / "docs/handbook/chapters/work/chapter.md")

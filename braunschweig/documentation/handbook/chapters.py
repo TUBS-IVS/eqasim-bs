@@ -23,6 +23,8 @@ logger = logging.getLogger("braunschweig")
 CHAPTERS = f"{HANDBOOK}/chapters"
 PAGES = f"{HANDBOOK}/pages"
 CHAPTER_FILE = "chapter.md"
+#: The chapter that describes the Java code as a whole, because no record assigns its files.
+JAVA_AREA = "matsim"
 COMPARISONS = ("input", "validation")
 #: The sections of the text of a chapter, in their order; the fourth depends on ``comparison``.
 SECTIONS = ("Purpose and scope", "Methodology", "Assumptions", "Comparison with the input data", "Limitations")
@@ -319,6 +321,9 @@ def _commit_errors(head: Mapping[str, Any], written: bool) -> list[str]:
     if written and head.get("written_against") is None:
         errors.append("'written_against' is required as soon as the chapter has a text: add the commit that the text "
                       "was written against (git merge-base HEAD origin/main)")
+    if written and head.get("area") == JAVA_AREA and head.get("written_against_java") is None:
+        errors.append(f"'written_against_java' is required as soon as the chapter {JAVA_AREA} has a text, because it also "
+                      "describes the Java code: add the commit of main of eqasim-java-bs that the text was written against")
     return errors
 
 
