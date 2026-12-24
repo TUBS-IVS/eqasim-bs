@@ -103,8 +103,9 @@ control with the keyboard and with the pointer. What counts as a problem is defi
 - **Own steps of a page:** `docs/handbook/tests/pages/<name>.mjs` exports `async function (reader, problem)` and runs after the
   general check. The name is the area of a chapter, `lists` for every list of records, otherwise the name of the page. The class
   `Reader` in `browser.mjs` lists what a reader can do.
-- **Time:** 68 seconds for the 28 pages at both sizes, several at the same time, on a laptop with Windows (2026-12-24). It has not
-  been measured on GitHub yet, where the merge gate waits for it: the goal is less than 5 minutes.
+- **Time:** 68 seconds for the 28 pages at both sizes, several at the same time, on a laptop with Windows. On GitHub the
+  whole job takes 74 seconds, 37 of them for the pages, and the job that builds the site 67 seconds, 31 of them for the
+  build (first run, 2026-12-24). The goals are less than 5 minutes for the browser and at most 7 for build and publication.
 
 ## The workflow
 
