@@ -882,7 +882,7 @@ def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path,
     _write_record(tmp_path / "records", "unread", "T1", {"route": "download"})
     inputs = [verify.Input(name="T1 unread", rel_path="t1.csv", source="x")]
     argv = ("--data-path", str(tmp_path / "data"), "--records-dir", str(tmp_path / "records"))
-    monkeypatch.setattr(verify, "load_ways", lambda nodes=None: ({"unread": ("popsim_open",)}, ""))
+    monkeypatch.setattr(verify, "load_ways", lambda *_: ({"unread": ("popsim_open",)}, ""))
     production = ("--pipeline", "popsim_mid")
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, *production)
     assert code == 0 and "[NOT NEEDED] T1 unread" in output
@@ -893,7 +893,7 @@ def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path,
     assert code == 1 and "[MISSING]    T1 unread" in output
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, "--config", str(tmp_path / "absent.yml"))
     assert code == 1 and "cannot resolve the stages" in output
-    monkeypatch.setattr(verify, "load_ways", lambda nodes=None: ({}, "no graphs"))
+    monkeypatch.setattr(verify, "load_ways", lambda *_: ({}, "no graphs"))
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, *production)
     assert code == 1 and "counts as required" in output
 
@@ -912,19 +912,39 @@ def test_the_workflow_comes_from_the_run_config_and_the_open_ones_ask_for_entd(c
     assert entd and {verify.is_required(inp, records, ways, workflow) for inp in entd} == {workflow != "popsim_mid"}
 
 
-def test_a_config_with_more_stages_than_its_workflow_asks_for_their_files_too():
-    """Simple IPF like the 25 % config, but with freight and the workplace potentials switched on."""
+# About 20 s per config: only the real stage graph shows whether the switches of a config reach the check, and no
+# cheaper source than synpp knows the graph of a config that is not a stored one.
+@pytest.mark.parametrize("config, freight", [("config_local_braunschweig.yml", True),
+                                             ("config_popsim_mid_braunschweig.yml", False)])
+def test_the_stages_of_the_config_decide_and_not_its_workflow(config, freight):
+    """Freight is off in the full simple IPF configuration and on in production; these two configs differ from them."""
     pytest.importorskip("synpp")
     verify = _load_script()
-    configs = [os.path.join(_REPO_ROOT, "configs/fixtures/config_local_braunschweig.yml")]
+    configs = [os.path.join(_REPO_ROOT, "configs", "fixtures", config)]
     records, _ = verify.load_records()
     workflow = verify.pipeline_of(configs)
-    freight_and_potentials = {"H9a", "H9b", "F5"}
+    ways, problem = verify.load_ways(workflow, verify.stages_of(configs))
+    assert problem == ""
 
-    def needed(ways):
-        return {verify.entry_key(inp) for inp in verify.INPUTS if verify.is_required(inp, records, ways, workflow)}
-    assert freight_and_potentials <= needed(verify.load_ways({workflow: verify.stages_of(configs)})[0])
-    assert not freight_and_potentials & needed(verify.load_ways()[0])
+    def needed(run):
+        return {verify.entry_key(inp) for inp in verify.INPUTS
+                if verify.is_required(inp, records, ways, workflow, run=run)}
+    assert {key: key in needed(True) for key in ("H9a", "H9b")} == {"H9a": freight, "H9b": freight}
+    assert {key: key in needed(False) for key in ("H9a", "H9b")} == {"H9a": not freight, "H9b": not freight}
+
+
+@pytest.mark.parametrize("optional, production, readers, expected", [
+    (False, "required", ("popsim_mid",), False),  # production reads it, this smaller run does not
+    (False, "required", (), True),  # record and stage records disagree: the strict answer counts
+    (True, "not_needed", ("simple_ipf_open", "run"), True),  # a run that reads more than production
+    (True, "optional", ("popsim_mid", "run"), False),
+    (False, "not_needed", ("simple_ipf_open", "run"), True),
+])
+def test_a_mid_run_that_differs_from_production_is_judged_by_its_own_stages(optional, production, readers, expected):
+    verify = _load_script()
+    inp = verify.Input(name="T1 table", rel_path="t1.csv", optional=optional)
+    record = {"dataset": "d", "verification": {"verifier_entry": "T1"}, "requirements": {"production": production}}
+    assert verify.is_required(inp, [record], {"d": readers}, "popsim_mid", run=True) is expected
 
 
 def test_without_a_workflow_everything_counts_that_some_workflow_needs():
