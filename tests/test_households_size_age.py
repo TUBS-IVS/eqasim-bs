@@ -43,8 +43,10 @@ def _table_rows() -> list[list[str]]:
     sizes = [code for code, _ in PUBLISHED_SIZES]
     rows = [[commune, age, sex, size, str(number + 1), "e"]
             for number, (commune, age, sex, size) in enumerate(itertools.product(COMMUNES, ages, sexes, sizes))]
-    rows += [[commune, "", "", "", "999999", ""] for commune in COMMUNES]
-    rows += [[commune, ages[0], "", "", "999999", ""] for commune in COMMUNES]
+    rows += [[commune, "", "", "", str(sum(int(row[4]) for row in rows if row[0] == commune)), "e"]
+             for commune in COMMUNES]
+    # A partial total (age only) is neither a cell nor a total row; its wrong number must not matter.
+    rows += [[COMMUNES[0], ages[0], "", "", "999999", "e"]]
     return rows
 
 
@@ -92,6 +94,25 @@ def test_a_table_with_another_code_stops_the_reader(tmp_path, column, published,
         _read(tmp_path, rows)
     assert other in str(error.value) and published in str(error.value)
     assert "table.zip" in str(error.value)
+
+
+@pytest.mark.parametrize("damage, named", [
+    pytest.param("text_in_a_cell", "1 234", id="cell_with_a_separator"),
+    pytest.param("larger_totals", "03101", id="totals_2_percent_above_the_cells"),
+    pytest.param("no_totals", "03101", id="no_total_rows")])
+def test_a_table_that_loses_persons_stops_the_reader(tmp_path, damage, named):
+    rows = _table_rows()
+    totals = [row for row in rows if row[1:4] == ["", "", ""]]
+    if damage == "text_in_a_cell":
+        rows[0][4] = "1 234"
+    elif damage == "larger_totals":
+        for row in totals:
+            row[4] = str(round(int(row[4]) * 1.02))
+    else:
+        rows = [row for row in rows if row not in totals]
+    with pytest.raises(RuntimeError) as error:
+        _read(tmp_path, rows)
+    assert named in str(error.value)
 
 
 def test_a_table_without_one_age_class_stops_the_reader(tmp_path):

@@ -37,7 +37,7 @@ HH_SIZE_BINS = {"1", "2", "3", "4", "5", "6+"}
 # ---------------------------------------------------------------------------
 
 class TestParseValueEFlag:
-    """Guards the SafeMosaic ``e``-flag handling regression."""
+    """A number keeps its value with and without ``value_q``; ``-`` and ``.`` count as zero persons."""
 
     @staticmethod
     def _call(values, qs):

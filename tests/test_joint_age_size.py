@@ -147,6 +147,20 @@ class TestBuildJointAgeSizeMargin:
             jas.build_joint_age_size_margin(df_joint, df_population, df_size, bounds=(15, 30, 40, 50, 60))
         jas.build_joint_age_size_margin(df_joint, df_population, df_size)
 
+    @pytest.mark.parametrize("gap, named", [
+        pytest.param("another_kreis", "03101", id="only_another_kreis"),
+        pytest.param("no_elderly", "age 65 and more", id="nobody_of_75_and_more")])
+    def test_a_kreis_without_observations_is_refused(self, gap, named) -> None:
+        # The rake would start from a constant, and the result would still match both marginals.
+        df_joint, df_population, df_size = self._inputs()
+        if gap == "another_kreis":
+            df_joint["commune_id"] = "03102" + df_joint["commune_id"].str[5:]
+        else:
+            df_joint = df_joint[df_joint["lower_age"] < 75]
+        with pytest.raises(RuntimeError, match="03101") as error:
+            jas.build_joint_age_size_margin(df_joint, df_population, df_size)
+        assert named in str(error.value)
+
     def test_total_equals_population_total(self) -> None:
         df_joint, df_population, df_size = self._inputs()
         out = jas.build_joint_age_size_margin(df_joint, df_population, df_size)

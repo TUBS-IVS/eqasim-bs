@@ -61,8 +61,10 @@ HH_SIZE_BINS: tuple[str, ...] = ("1", "2", "3", "4", "5", "6+")
 # parent-child age gap.
 DEFAULT_AGE_GROUP_BOUNDS: tuple[int, ...] = (15, 30, 40, 50, 65)
 
-# Tiny seed floor so a 2D rake stays feasible even when a Zensus joint cell is
-# zero (privacy-suppressed) while its row/column margins are positive.
+# Tiny seed floor so that a 2D rake stays feasible when a single cell of the Zensus joint is
+# empty while its row and column targets are positive. It only bridges single empty cells: an age
+# group or a household size without any person in the table would be raked from this constant, so
+# build_joint_age_size_margin refuses it.
 _SEED_FLOOR = 1e-9
 
 
@@ -159,6 +161,14 @@ def build_joint_age_size_margin(
     joint, with per-Kreis row marginals equal to the population age-group totals
     and column marginals equal to the size totals (so it is consistent with both
     existing IPF margins and therefore feasible).
+
+    Raises
+    ------
+    RuntimeError
+        If ``df_joint`` has no person in an age group or in a household size that has a positive
+        target in a Kreis (persons in structurally forbidden cells do not count), or if a band lies
+        across a boundary. Only a single empty cell is bridged by the seed floor; the rate of these
+        cells is printed.
     """
     g_lowers = group_lowers(bounds)
     sizes = list(HH_SIZE_BINS)
@@ -203,6 +213,8 @@ def build_joint_age_size_margin(
     # skip in real Zensus/IPF data is unexpected, so it is collected and reported
     # (CLAUDE.md "no silent fallbacks") rather than passing through unnoticed.
     skipped_departments: list[tuple[str, str]] = []
+    unobserved: list[str] = []  # one text per Kreis with an age group or size without a person in the table
+    cells_allowed = cells_observed = 0
     for dep in sorted(pop["departement_id"].unique()):
         # Row margin: population per age group (authoritative ages).
         pop_dep = pop[pop["departement_id"] == dep]
@@ -240,6 +252,19 @@ def build_joint_age_size_margin(
                 for si, s in enumerate(sizes):
                     seed[gi, si] = float(pivot.get((g, s), 0.0))
 
+        # Persons in a structurally forbidden cell are no observation the rake can use.
+        seed[forbidden] = 0.0
+        gaps = [f"age {g} and more" if g == g_lowers[-1] else f"age {g}-{upper - 1}"
+                for g, upper, target, observed in zip(g_lowers, g_uppers, row_targets, seed.sum(axis=1))
+                if target > 0 and not observed > 0]
+        gaps += [f"household size {s}" for s, target, observed in zip(sizes, col_targets, seed.sum(axis=0))
+                 if target > 0 and not observed > 0]
+        if gaps:
+            unobserved.append(f"{dep} ({', '.join(gaps)})")
+            continue
+        cells_allowed += int((~forbidden).sum())
+        cells_observed += int((seed > 0).sum())
+
         fitted = rake_2d(seed, row_targets, col_targets, forbidden=forbidden)
         for gi, g in enumerate(g_lowers):
             for si, s in enumerate(sizes):
@@ -255,6 +280,21 @@ def build_joint_age_size_margin(
             f"[joint_age_size] WARNING: {len(skipped_departments)} Kreis(e) skipped "
             "(no joint age x hh_size margin produced) due to a zero row/column total: "
             + ", ".join(f"{dep} ({reason})" for dep, reason in skipped_departments)
+        )
+
+    if unobserved:
+        raise RuntimeError(
+            f"Table 1000A-3082 has no person in an age group or household size that the population has, in "
+            f"{len(unobserved)} Kreis(e): {'; '.join(unobserved[:5])}{'; ...' if len(unobserved) > 5 else ''}. "
+            "The joint margin would start from a constant there. Usual causes: the file does not cover the Kreis, "
+            "or the municipality keys (commune_id) of the table and of the population do not match."
+        )
+    if cells_allowed:
+        cells_on_floor = cells_allowed - cells_observed
+        print(
+            f"[joint_age_size] cells with persons in the table: primary {cells_observed}/{cells_allowed} "
+            f"({100.0 * cells_observed / cells_allowed:.1f} %), seed floor {cells_on_floor} "
+            f"({100.0 * cells_on_floor / cells_allowed:.1f} %)"
         )
 
     return pd.DataFrame(

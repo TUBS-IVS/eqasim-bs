@@ -16,12 +16,13 @@ Output schema::
     lower_age  : int   ALTKL2 lower bound (0, 3, 6, 15, 18, 25, 30, 40, 50, 65, 75)
     upper_age  : int   ALTKL2 upper bound exclusive (3, 6, …, 150)
     hh_size    : str   "1" / "2" / "3" / "4" / "5" / "6+"
-    weight     : float persons in that cell (suppressed cells = 0)
+    weight     : float persons in that cell (0 for ``-`` and ``.``)
 
-Cells whose ``value`` is non-numeric (literal ``-`` / ``.``) are interpreted
-as zero. Cells flagged ``value_q == 'e'`` keep their numeric value (see
-``_parse_value``). A table with other codes than the ones below stops the stage
-(see ``_require_the_known_codes``).
+``-`` (no person) and ``.`` (cell not shown) count as zero, any other text that is
+no number stops the stage (see ``_parse_value``). The same holds for a table with
+other codes than the ones below (see ``_require_the_known_codes``) and for a table
+whose cells do not add up to its own total rows (see
+``_require_cells_that_add_up_to_the_totals``).
 """
 
 from __future__ import annotations
@@ -60,6 +61,16 @@ HSHGR2_SIZE: dict[str, str] = {
 
 GESCH1_SEX: dict[str, str] = {"GESM": "male", "GESW": "female"}
 
+# Largest accepted difference between the cells of a Kreis and its total rows, as a share of the total.
+# The published table differs by less, because Destatis alters single values slightly for confidentiality
+# and does not show the cells of very small municipalities (data record zensus2022_age_sex_size). A larger
+# difference means that the reader loses or doubles persons.
+MAXIMUM_TOTAL_DEVIATION = 0.01
+
+# Texts of the value column that stand for zero persons, see _parse_value.
+NO_PERSON = "-"
+NOT_PUBLISHED = "."
+
 
 def configure(context):
     context.config("data_path")
@@ -95,21 +106,52 @@ def _read_csv_from_zip(path: str) -> pd.DataFrame:
 
 
 def _parse_value(series_value: pd.Series, series_q: pd.Series) -> pd.Series:
-    """Parse the ``value`` column treating DESTATIS quality flags correctly.
+    """Persons of the ``value`` column of a Zensus 2022 1000A flat file.
 
-    DESTATIS conventions for Zensus 2022 1000A flat files:
+    * ``-`` means that there is no person: zero.
+    * ``.`` means that the office does not show the cell, because the municipality is very
+      small. It is counted as zero, and ``execute`` logs the number of these cells.
+    * ``value_q`` is ``e`` for every number and empty otherwise. It separates nothing and is
+      therefore not used.
 
-    * ``value == '-'``  → strict zero (cell is empty by design);
-    * ``value_q == 'e'`` → SafeMosaic-perturbed: the value is a privacy-
-      preserved estimate of the true count, but is the *best available*
-      ground truth and must NOT be discarded;
-    * ``value == '.'``  → not applicable / structurally undefined → zero.
-
-    We therefore treat only un-numeric or dash/dot literals as zero, and
-    keep ``e``-flagged values as-is.
+    The source of these meanings is the data record ``zensus2022_age_sex_size``. Any other text
+    that is no number, and an empty value, raises a RuntimeError, because a zero would lose the
+    persons of the cell.
     """
-    raw = pd.to_numeric(series_value, errors="coerce")
-    return raw.fillna(0.0).astype(float)
+    persons = pd.to_numeric(series_value, errors="coerce")
+    unreadable = persons.isna() & ~series_value.isin([NO_PERSON, NOT_PUBLISHED])
+    if unreadable.any():
+        texts = series_value[unreadable].fillna("(empty)").unique()[:5]
+        raise RuntimeError(
+            f"{int(unreadable.sum())} value(s) of the Zensus table are neither a number nor '{NO_PERSON}' "
+            f"or '{NOT_PUBLISHED}': {', '.join(repr(text) for text in texts)}. Download the table again as flat CSV."
+        )
+    return persons.fillna(0.0).astype(float)
+
+
+def _require_cells_that_add_up_to_the_totals(cells: pd.DataFrame, totals: pd.DataFrame, path: str) -> None:
+    """Refuse a table whose cells differ from its own total rows by more than MAXIMUM_TOTAL_DEVIATION.
+
+    Both frames have ``commune_id`` and ``weight`` (persons). They are compared per Kreis (first five
+    digits). A Kreis without a total row is refused as well, because nothing vouches for its cells.
+    """
+    per_kreis = pd.DataFrame({
+        "cells": cells.groupby(cells["commune_id"].str[:5])["weight"].sum(),
+        "total": totals.groupby(totals["commune_id"].str[:5])["weight"].sum(),
+    })
+    deviation = (per_kreis["cells"].fillna(0.0) - per_kreis["total"]).abs()
+    accepted = deviation <= MAXIMUM_TOTAL_DEVIATION * per_kreis["total"]  # False without a total row
+    if not accepted.all():
+        refused = per_kreis[~accepted]
+        examples = "; ".join(
+            f"{kreis}: cells {row.cells:,.0f}, "
+            + ("no total row" if pd.isna(row.total) else f"total rows {row.total:,.0f}")
+            for kreis, row in refused.fillna({"cells": 0.0}).head(5).iterrows())
+        raise RuntimeError(
+            f"In {len(refused)} of {len(per_kreis)} Kreise, the cells of {path} do not add up to the total rows "
+            f"of the table (accepted: {MAXIMUM_TOTAL_DEVIATION:.0%}): {examples}. Download table 1000A-3082 again "
+            "as flat CSV, with the total rows."
+        )
 
 
 def _require_the_known_codes(df: pd.DataFrame, path: str) -> None:
@@ -139,6 +181,10 @@ def execute(context) -> pd.DataFrame:
         "4_variable_attribute_code": "hshgr2",
     })
 
+    # The total rows aggregate over age, sex and household size at once.
+    totals = df[df[["altkl2", "gesch1", "hshgr2"]].isna().all(axis=1)].dropna(subset=["commune_id"]).copy()
+    totals["weight"] = _parse_value(totals["value"], totals["value_q"])
+
     # Drop rows that aggregate over any of the four cross-classifying
     # variables (``Insgesamt`` rows have NaN attribute codes in 1000A flat
     # files). We need fully-classified cells only.
@@ -146,6 +192,9 @@ def execute(context) -> pd.DataFrame:
     _require_the_known_codes(df, path)
 
     df["weight"] = _parse_value(df["value"], df["value_q"])
+    _require_cells_that_add_up_to_the_totals(df, totals, path)
+    n_no_person = int((df["value"] == NO_PERSON).sum())
+    n_not_published = int((df["value"] == NOT_PUBLISHED).sum())
 
     # Map codes → human-readable values and explode age bounds to two cols.
     bounds = df["altkl2"].map(ALTKL2_AGE_BOUNDS)
@@ -164,7 +213,9 @@ def execute(context) -> pd.DataFrame:
     print(
         "[braunschweig.data.census.households_size_age] "
         f"loaded {len(out):,} cells across {n_communes:,} communes, "
-        f"total persons (post-suppression) = {total_persons:,.0f}"
+        f"total persons = {total_persons:,.0f} (total rows of the table: {totals['weight'].sum():,.0f}); "
+        f"cells with a number {len(out) - n_no_person - n_not_published:,}, without a person {n_no_person:,}, "
+        f"not published and counted as zero {n_not_published:,}"
     )
 
     if total_persons <= 0:
