@@ -1,0 +1,43 @@
+dataset: type_catalogue_supplement
+title: Vehicle types that the scraped type catalogue lacks
+provider: Public vehicle pages (ADAC, type classes of the insurers, fahrzeugdaten.com), checked against KBA SV 2.2.1
+vintage: "2026-12-24"
+geography: Germany
+crs: null
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    Looked up by hand for model series and drive types that are registered (kba_fleet_derived) but have no
+    type in hsn_tsn_lookup under any name. One public page per row (column source_url). Type code, power and
+    fuel of every row with a code are those of the KBA list SV 2.2.1 (dataset fleet_emissions).
+  script: null
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/type_catalogue_supplement.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B35
+  notes: |
+    tests/test_catalogue_additions.py. Registered cars per model series and drive type against the cars behind
+    the types: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_catalogue_coverage.csv
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: Individual technical facts with source links. Source sites retain their terms.
+  restricted: false
+  redistribution: restricted
+  notes: No source pages or bulk catalogue data included.
+limitations: |
+  Rows without a type code: no public list names one for the passenger car, so these cars carry none. No row
+  has a registered stock or a period of registration in the model, so the engine step cannot weight the
+  variants by age or number. Rare versions are left out (header of the file). The Elise rows are a selection.
+notes: |
+  Read with fleet_powertrain_first_enabled, strict engine matching and fleet_consistency_v2 on. A missing or
+  unusable table raises. A type whose code a newer scrape lists is left out and counted in the log. The names
+  of the types per model series are code: braunschweig.data.kba.catalogue_additions.SERIES_NAMES (ADR-0291).

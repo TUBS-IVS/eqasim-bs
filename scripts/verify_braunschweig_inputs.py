@@ -775,6 +775,14 @@ INPUTS: List[Input] = [
         optional=True,
         companion_files=["kba_segment_model.csv"],
     ),
+    Input(
+        name="B35 Vehicle types that the HSN/TSN lookup lacks",
+        rel_path="braunschweig/kba/derived/type_catalogue_supplement.csv",
+        source="Committed with the repository, one public source per row (type_catalogue_supplement.yml).",
+        notes="Required when fleet_powertrain_first_enabled is on together with strict engine matching (ADR-0291): the "
+              "fleet stage raises if it is missing.",
+        optional=True,
+    ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(

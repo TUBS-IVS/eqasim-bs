@@ -1,10 +1,10 @@
 id: fleet-powertrain-first-residents-2026-12-23
-date: '2026-12-23'
+date: '2026-12-24'
 repository:
-  commit: 0ef530c322dbdb52ebf280f267f5c17279211cf0
+  commit: 15e8eb29ecd46b96c4686b7140adde988008ab23
   branch: fix/i869-household-fleet-margins
   notes: |
-    Arms first and on_again and the in-commuter table ran on this commit. Arm on is the arm of
+    Arms first and on_again and the tables of in-commuters and vehicle types ran on this commit. Arm on is the arm of
     fleet-household-margins-residents-2026-12-23, which names its commit.
 configuration:
   base: configs/base_bs.yml
@@ -37,7 +37,7 @@ status:
   notes: Two full-size household replays and one in-commuter draw on Windows. This is a measurement, no validation claim.
 source: |
   Run script of docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/replay_household_fleet_margins.py:
-  arm (first, on_again), tables with --comparison order, districts. Survey tables and their sources as in
+  arm (first, on_again), tables with --comparison order, districts, catalogue. Survey tables and their sources as in
   fleet-household-margins-residents-2026-12-23. Car-level tables stay local.
 environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
 validation:
@@ -63,12 +63,12 @@ validation:
     The national stock of all holders is a comparison and no target: electric-only series have 2.0 % of the
     cars and 50.0 % of the battery-electric cars. Definition: fleet-household-margins-residents-2026-12-23
   result: |
-    Share of all cars in %, arm on to arm first: 03101 1.99 to 1.61, 03102 1.94 to 1.18, 03103 2.06 to 2.20,
-    03151 2.06 to 2.28, 03153 1.98 to 1.36, 03154 2.06 to 1.80, 03157 2.04 to 2.11, 03158 2.04 to 1.97,
-    region 2.02 to 1.85.
-    Share of the battery-electric cars in %: 03101 68.6 to 55.3, 03102 91.3 to 56.5, 03103 50.8 to 53.7,
-    03151 50.1 to 55.2, 03153 78.7 to 55.0, 03154 64.1 to 54.1, 03157 52.8 to 54.1, 03158 56.3 to 53.8,
-    region 60.3 to 54.6. With the drive type first the share of the cars follows the battery-electric share
+    Share of all cars in %, arm on to arm first: 03101 1.99 to 1.48, 03102 1.94 to 1.07, 03103 2.06 to 2.01,
+    03151 2.06 to 2.09, 03153 1.98 to 1.25, 03154 2.06 to 1.65, 03157 2.04 to 1.94, 03158 2.04 to 1.79,
+    region 2.02 to 1.69.
+    Share of the battery-electric cars in %: 03101 68.6 to 50.9, 03102 91.3 to 51.1, 03103 50.8 to 49.2,
+    03151 50.1 to 50.6, 03153 78.7 to 50.5, 03154 64.1 to 49.5, 03157 52.8 to 49.7, 03158 56.3 to 48.9,
+    region 60.3 to 50.0. With the drive type first the share of the cars follows the battery-electric share
     of the district.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/electric_only_series_by_kreis.csv
 - metric: 'Battery-electric share per district against the household table (no pass mark)'
@@ -143,12 +143,25 @@ validation:
   reference: |
     Arm on
   result: |
-    Engine matched exactly for 94.6 % of the cars in arm on and 94.5 % in arm first. Cars whose engine and
-    age still disagree after the joint step: 5940 and 6025. The Euro class shares of petrol and diesel cars
+    Engine matched exactly for 94.6 % of the cars in arm on and 99.5 % in arm first. Cars whose engine and
+    age still disagree after the joint step: 5940 and 5716. The Euro class shares of petrol and diesel cars
     in the region change by at most 0.3 points. Petrol cars without a Euro class: 8480 and 8435 (2.44 % of
     the petrol cars; limit of the design 3 %). Emission class battery-electric: 19442 and 19575 cars,
     plug-in hybrid 10553 and 10536.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/emission_class_cars_region.csv
+- metric: 'Registered cars with a vehicle type of their own series and drive type (no pass mark)'
+  reference: |
+    National cars per model series and drive type (kba_segment_model.csv, kba_model_fuel.csv); cars behind
+    the vehicle types from KBA FZ 6.1 (fleet_model_age, local)
+  result: |
+    Of the 48160019 registered cars in a model series, 2947396 have no type of their series and drive type
+    in the type catalogue as scraped and 4169 with the names and types of ADR-0291. Another 1326468 cars are
+    in collective entries of the KBA without a series.
+    Combinations of series and drive type with a type and at least 1000 registered cars: 92.2 % of their
+    cars are in one whose types have 0.9 to 1.1 times the registered cars (84.1 % as scraped). Both numbers
+    come from the same register, so this checks which types belong to a series and not the model. The table
+    holds the changed combinations and the ones still without a type.
+  artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_catalogue_coverage.csv
 - metric: 'Company-held cars in arm first against the shares behind the household tables (no pass mark)'
   reference: |
     Company share per drive type assumed for the household margins, as in
@@ -172,11 +185,12 @@ validation:
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/incommuter_bev_share_by_district_class.csv
 features:
   note: |
-    household.execute: arm first 672 s, arm on_again 1001 s; single measurements with other programs
-    running. Peak working set 2.73 GB (first), 2.74 GB (on_again).
-    Log line of the new order in arm first: type catalogue entry of the series by family 512126 cars, by
-    brand 63695, none 3570, contradicted 110; cars without a series 0. Warnings of unreachable rake targets:
-    0.
+    household.execute: arm first 1021 s, arm on_again 1002 s; single measurements with other programs
+    running. Peak working set 2.75 GB (first), 2.74 GB (on_again).
+    Log lines of arm first: 579501 cars with a model series, 0 without. The type catalogue knows the series
+    of 88.14 % of the petrol column by name and 7.88 % by brand only. 77 types added, 18 of them without a
+    type code; 4826 types found under the listed names of 212 series, 59 more kept out of every series, no
+    name without a type. Warnings of unreachable rake targets: 0.
 artifacts:
 - docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/replay_household_fleet_margins.py
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/summary.json
@@ -193,8 +207,10 @@ artifacts:
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/euro_class_by_fuel_group.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/incommuter_bev_share_by_district_class.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/private_bev_share_by_kreis.csv
+- docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_catalogue_coverage.csv
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/model_given_powertrain.py
+- braunschweig/data/kba/catalogue_additions.py
 issues:
 - '#869'
 decisions:

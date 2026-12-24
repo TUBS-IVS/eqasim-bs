@@ -1,5 +1,7 @@
 # ADR-0020 · 2026-06-18 · Fleet internal consistency v2 + income-coupled vehicle age
 - **Status:** active
+- **Pointer 2026-12-23:** with `fleet_powertrain_first_enabled` on (production) the registrations per model series decide the drive types;
+  the HSN/TSN catalogue only splits petrol, gas and hydrogen ([ADR-0291](ADR-0291-drive-type-before-model-series.md)).
 - **Context:** The first fleet draw produced physically inconsistent vehicles (e.g.
   "diesel Lamborghini") and an income-blind vehicle age.
 - **Decision:** Add a brand-level HSN/TSN feasibility fallback (consistency v2) and an

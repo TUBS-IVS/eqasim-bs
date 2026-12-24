@@ -40,9 +40,9 @@ scope,powertrain,euro_class,cars_before,cars_after,share_before_pct,share_after_
 03102,diesel,euro1,56,68,0.39,0.48
 03102,diesel,euro2,342,377,2.4,2.66
 03102,diesel,euro3,927,968,6.52,6.84
-03102,diesel,euro4,2130,2109,14.97,14.9
+03102,diesel,euro4,2130,2108,14.97,14.89
 03102,diesel,euro5,4591,4532,32.27,32.02
-03102,diesel,euro6,6021,5940,42.32,41.96
+03102,diesel,euro6,6021,5940,42.32,41.97
 03102,diesel,other,160,161,1.12,1.14
 03102,gas,euro1,6,4,1.41,0.96
 03102,gas,euro2,14,21,3.29,5.06
@@ -57,7 +57,7 @@ scope,powertrain,euro_class,cars_before,cars_after,share_before_pct,share_after_
 03102,other,euro4,2,0,66.67,0.0
 03102,other,euro5,1,2,33.33,66.67
 03102,petrol,euro1,289,256,1.08,0.95
-03102,petrol,euro2,1168,1161,4.35,4.32
+03102,petrol,euro2,1168,1162,4.35,4.32
 03102,petrol,euro3,1009,997,3.76,3.71
 03102,petrol,euro4,7715,7736,28.76,28.79
 03102,petrol,euro5,5376,5407,20.04,20.12
@@ -174,9 +174,9 @@ scope,powertrain,euro_class,cars_before,cars_after,share_before_pct,share_after_
 03154,diesel,euro1,96,66,0.55,0.38
 03154,diesel,euro2,505,484,2.92,2.82
 03154,diesel,euro3,1314,1253,7.59,7.31
-03154,diesel,euro4,2011,2004,11.62,11.68
+03154,diesel,euro4,2011,2004,11.62,11.69
 03154,diesel,euro5,4959,4965,28.66,28.95
-03154,diesel,euro6,8113,8051,46.89,46.94
+03154,diesel,euro6,8113,8050,46.89,46.94
 03154,diesel,other,304,328,1.76,1.91
 03154,gas,euro1,4,7,0.95,1.65
 03154,gas,euro2,22,19,5.25,4.48
@@ -197,7 +197,7 @@ scope,powertrain,euro_class,cars_before,cars_after,share_before_pct,share_after_
 03154,petrol,euro3,876,890,2.84,2.88
 03154,petrol,euro4,7108,7036,23.07,22.76
 03154,petrol,euro5,6462,6335,20.97,20.49
-03154,petrol,euro6,13758,14129,44.66,45.7
+03154,petrol,euro6,13758,14130,44.66,45.7
 03154,petrol,other,807,752,2.62,2.43
 03154,phev,euro5,1,3,0.12,0.34
 03154,phev,euro6,864,866,99.65,99.54
@@ -274,9 +274,9 @@ region,bev,electric,19442,19575,100.0,100.0
 region,diesel,euro1,841,835,0.47,0.46
 region,diesel,euro2,5275,5323,2.92,2.94
 region,diesel,euro3,12900,12900,7.14,7.12
-region,diesel,euro4,22327,22630,12.36,12.49
+region,diesel,euro4,22327,22629,12.36,12.49
 region,diesel,euro5,54547,54857,30.19,30.29
-region,diesel,euro6,81921,81801,45.34,45.16
+region,diesel,euro6,81921,81800,45.34,45.16
 region,diesel,other,2862,2788,1.58,1.54
 region,gas,euro1,58,64,1.21,1.33
 region,gas,euro2,231,230,4.8,4.76
@@ -296,11 +296,11 @@ region,other,euro5,13,19,14.13,24.68
 region,other,euro6,35,28,38.04,36.36
 region,other,other,4,4,4.35,5.19
 region,petrol,euro1,3227,3258,0.93,0.94
-region,petrol,euro2,15518,15293,4.47,4.42
+region,petrol,euro2,15518,15294,4.47,4.42
 region,petrol,euro3,11153,11016,3.21,3.18
 region,petrol,euro4,85559,84835,24.66,24.49
 region,petrol,euro5,72107,71864,20.78,20.75
-region,petrol,euro6,150959,151653,43.5,43.79
+region,petrol,euro6,150959,151654,43.5,43.79
 region,petrol,other,8480,8435,2.44,2.44
 region,phev,euro5,26,29,0.25,0.28
 region,phev,euro6,10517,10496,99.66,99.62

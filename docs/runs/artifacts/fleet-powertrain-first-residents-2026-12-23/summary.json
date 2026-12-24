@@ -23,14 +23,14 @@
     },
     "on_again": {
       "arm": "on",
-      "code_commit": "0ef530c322dbdb52ebf280f267f5c17279211cf0",
+      "code_commit": "15e8eb29ecd46b96c4686b7140adde988008ab23",
       "seed": 1234,
       "cars": 579501,
       "households": 427625,
       "household_modulus": 1,
-      "household_execute_seconds": 1001.059,
-      "process_seconds": 1025.821,
-      "peak_working_set_bytes": 2738864128,
+      "household_execute_seconds": 1002.311,
+      "process_seconds": 1031.377,
+      "peak_working_set_bytes": 2739486720,
       "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
       "python": "3.10.10",
       "pandas": "1.5.3",
@@ -45,14 +45,14 @@
     },
     "first": {
       "arm": "first",
-      "code_commit": "0ef530c322dbdb52ebf280f267f5c17279211cf0",
+      "code_commit": "15e8eb29ecd46b96c4686b7140adde988008ab23",
       "seed": 1234,
       "cars": 579501,
       "households": 427625,
       "household_modulus": 1,
-      "household_execute_seconds": 671.954,
-      "process_seconds": 700.092,
-      "peak_working_set_bytes": 2729373696,
+      "household_execute_seconds": 1020.606,
+      "process_seconds": 1048.717,
+      "peak_working_set_bytes": 2748223488,
       "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
       "python": "3.10.10",
       "pandas": "1.5.3",
@@ -225,7 +225,7 @@
       "arm": "first",
       "kreis_ags5": "03102",
       "cars": 44192,
-      "private_cars": 40940,
+      "private_cars": 40941,
       "private_bev_cars": 718,
       "private_bev_share_pct": 1.754,
       "register_private_bev_share_pct": 1.646,
@@ -291,14 +291,14 @@
     },
     "first": {
       "engine_match_tiers": {
-        "brand": 28479,
-        "exact": 547388,
-        "global": 97,
+        "brand": 1217,
+        "exact": 576585,
+        "global": 18,
         "model": 64,
-        "segment": 3473
+        "segment": 1617
       },
-      "model_age_conflicts": 59258,
-      "conflicts_after_joint_step": 6025
+      "model_age_conflicts": 59605,
+      "conflicts_after_joint_step": 5716
     }
   },
   "electric_level_overall": {

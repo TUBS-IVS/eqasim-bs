@@ -6,6 +6,8 @@ description: |
   household, and the model series afterwards from the national stock of its segment and drive type.
   Before, the series came first and restricted the drive type, so series that exist only as
   battery-electric cars had the same share of the cars everywhere.
+  The registrations per series decide the drive types. The engine step gets the names of the types of a
+  model series, and types that the scraped type catalogue lacks.
   Setting: fleet_powertrain_first_enabled. Rule, assumptions and limits: ADR-0291.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
@@ -26,12 +28,15 @@ introduced:
 detail_doc: null
 code_paths:
 - braunschweig/synthesis/vehicles/model_given_powertrain.py
+- braunschweig/data/kba/catalogue_additions.py
+- braunschweig/data/kba/hsn_tsn.py
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/cars/household.py
 - braunschweig/synthesis/incommuters.py
 evidence:
   tests:
   - tests/test_fleet_powertrain_first.py
+  - tests/test_catalogue_additions.py
   - tests/test_fleet_household_margins.py
   off_path_byte_identical:
     claimed: true
@@ -44,9 +49,10 @@ evidence:
     instrumented: true
     log_marker: 'drive type before model series'
     note: |
-      Each draw logs how the type catalogue knew the series of its cars (family, brand, none, contradicted)
-      and the cars without a series; the line [model_given_powertrain] gives the same shares for the national
-      stock and the registered drive types the catalogue does not list. A missing series table raises.
+      Each draw logs the cars with and without a series. The line [model_given_powertrain] says how the type
+      catalogue knows the series of the petrol column (family, brand, none), the lines [catalogue_additions]
+      count the added types and the types found under listed names and warn about a name without a type. The
+      line [hsn_tsn] match tier rates shows the cars with an engine of another series. A missing table raises.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/kba_model_fuel.csv

@@ -12,19 +12,19 @@ diesel,PC diesel Euro-0,2862,2788,-74
 diesel,PC diesel Euro-1,841,835,-6
 diesel,PC diesel Euro-2,5275,5323,48
 diesel,PC diesel Euro-3,12900,12900,0
-diesel,PC diesel Euro-4,22327,22630,303
+diesel,PC diesel Euro-4,22327,22629,302
 diesel,PC diesel Euro-5,54547,54857,310
-diesel,PC diesel Euro-6ab,47094,47070,-24
+diesel,PC diesel Euro-6ab,47094,47069,-25
 diesel,PC diesel Euro-6d,17318,17374,56
 diesel,PC diesel Euro-6d-temp,17509,17357,-152
 electricity,PC BEV,19442,19575,133
 petrol (4S),PC petrol Euro-0,8484,8439,-45
 petrol (4S),PC petrol Euro-1,3227,3259,32
-petrol (4S),PC petrol Euro-2,15522,15296,-226
+petrol (4S),PC petrol Euro-2,15522,15297,-225
 petrol (4S),PC petrol Euro-3,11155,11020,-135
 petrol (4S),PC petrol Euro-4,85593,84853,-740
 petrol (4S),PC petrol Euro-5,72120,71883,-237
-petrol (4S),PC petrol Euro-6ab,69196,69118,-78
+petrol (4S),PC petrol Euro-6ab,69196,69119,-77
 petrol (4S),PC petrol Euro-6d,44895,45359,464
 petrol (4S),PC petrol Euro-6d-temp,36903,37204,301
 petrol (hybrid),PC P-Hybrid,16926,16996,70

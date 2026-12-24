@@ -29,6 +29,9 @@ licensing:
   redistribution: forbidden
 limitations: |
   Regenerate locally with the scraper. Redistribution is forbidden.
+  Many types have another name than the model series of the KBA, some have a wrong one, and types younger
+  than the scrape are missing. The dataset type_catalogue_supplement and ADR-0291 close these gaps for the
+  engine step.
   Plug-in catalogue kW may refer to a BEV continuous rating or the combustion
   engine of a PHEV. See plug_in_power_examples for documented maximum outputs.
 notes: null

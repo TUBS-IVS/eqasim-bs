@@ -7,7 +7,8 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   fleet_household_margins_enabled on, the default, the household cars of ADR-0290), a within-Kreis EV-income tilt, a
   conditional Euro-6 substage in its own column, and an all-powertrain per-Kreis rake
   (ADR-0081/0082/0083/0084/0085/0086). With fleet_powertrain_first_enabled on, the default, the drive type
-  is drawn before the model series (ADR-0291). Survey tables condition holder, intact age and emission
+  is drawn before the model series, and the engine step knows which types belong to a series and types that
+  the scraped type catalogue lacks (ADR-0291). Survey tables condition holder, intact age and emission
   packets, compatible engines, residential parking and household charging access.
   Match sampled models to final ages within each district, segment and drive.
   Exact engine variants use stock counts and age overlap where available.
@@ -44,6 +45,7 @@ code:
 - braunschweig/synthesis/vehicles/model_age.py
 - braunschweig/synthesis/vehicles/adac.py
 - braunschweig/data/kba/hsn_tsn.py
+- braunschweig/data/kba/catalogue_additions.py
 - braunschweig/data/kba/vehicle_emissions.py
 - braunschweig/synthesis/vehicles/emission_evidence.py
 - braunschweig/synthesis/vehicles/hbefa_detail.py
@@ -60,6 +62,7 @@ inputs:
 - kba_fleet_derived
 - kba_household_fleet_margins
 - hsn_tsn_lookup
+- type_catalogue_supplement
 - mid2023_b1
 - kba_wohnmobile_holder_age
 - mid2023_holder
