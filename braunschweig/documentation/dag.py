@@ -199,6 +199,12 @@ def fingerprint(graph: dict, stages: Iterable[dict]) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()[:12]
 
 
+def nodes_by_pipeline(snapshots) -> dict:
+    """``{pipeline: stage ids}``; the production snapshot is the graph of ``popsim_mid``."""
+    names = {"popsim_mid": "production", "popsim_open": "popsim_open", "simple_ipf_open": "simple_ipf_open"}
+    return {pipeline: set(snapshots.get(name, {}).get("nodes", [])) for pipeline, name in names.items()}
+
+
 def load_all_snapshots(repo_root: str) -> Dict[str, dict]:
     """Load every committed snapshot present under ``docs/registry/dag/``."""
     snapshots = {}

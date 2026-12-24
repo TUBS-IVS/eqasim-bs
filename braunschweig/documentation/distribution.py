@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 from typing import Mapping, Optional
 
-from braunschweig.documentation import schema
+from braunschweig.documentation import dag, registries, schema
 
 _PREFIX = schema.DISTRIBUTION_PATH_PREFIX
 _CHUNK_BYTES = 1 << 20
@@ -42,10 +43,21 @@ def _counts_for(dataset_id: str, consumer: str, pipeline: str, stages: Mapping[s
         for alias, record in stages.items())
 
 
-def needed_in_graph(dataset_id: str, pipeline: str, nodes: set, context) -> bool:
+def load_facts(repo_root) -> SimpleNamespace:
+    """``datasets``, ``stages`` and ``pipeline_nodes`` for the functions of this module, from ``docs/registry/`` only.
+
+    ``checks.CheckContext`` has them too, but it also parses the decision records and the run manifests; a mistake
+    there must not change what the input check of a run asks for.
+    """
+    return SimpleNamespace(datasets=registries.load_data(repo_root), stages=registries.load_stages(repo_root),
+                           pipeline_nodes=dag.nodes_by_pipeline(dag.load_all_snapshots(repo_root)))
+
+
+def needed_in_graph(dataset_id: str, pipeline: str, nodes: set, context, *, build_sources: bool = True) -> bool:
     """Whether a stage in ``nodes`` (the graph of a run config of ``pipeline``) reads the dataset.
 
-    A dataset from which such an input has to be generated first (``distribution.built_from``) counts too.
+    With ``build_sources`` a dataset from which such an input has to be generated first
+    (``distribution.built_from``) counts too: a person who starts without data needs it, a run does not.
     """
     stages = {stage["stage"]: stage for stage in context.stages}
     wanted, pending = {dataset_id}, [dataset_id]
@@ -54,7 +66,7 @@ def needed_in_graph(dataset_id: str, pipeline: str, nodes: set, context) -> bool
         if any(_counts_for(current, consumer, pipeline, stages, nodes)
                for consumer in consumers_of(current, context)):
             return True
-        for record in context.datasets:
+        for record in context.datasets if build_sources else ():
             sources = (record.get("distribution") or {}).get("built_from") or []
             if current in sources and record["dataset"] not in wanted:
                 wanted.add(record["dataset"])
@@ -62,10 +74,11 @@ def needed_in_graph(dataset_id: str, pipeline: str, nodes: set, context) -> bool
     return False
 
 
-def pipelines_needing(dataset_id: str, context) -> tuple:
-    """The pipelines that read the dataset, in the order of ``schema.PIPELINES``."""
+def pipelines_needing(dataset_id: str, context, *, build_sources: bool = True) -> tuple:
+    """The pipelines that read the dataset, in the order of ``schema.PIPELINES`` (see ``needed_in_graph``)."""
     return tuple(pipeline for pipeline in schema.PIPELINES
-                 if needed_in_graph(dataset_id, pipeline, context.pipeline_nodes[pipeline], context))
+                 if needed_in_graph(dataset_id, pipeline, context.pipeline_nodes[pipeline], context,
+                                    build_sources=build_sources))
 
 
 def local_path(recorded: str, data_path: Path) -> Path:
