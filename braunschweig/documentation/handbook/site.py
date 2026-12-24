@@ -153,8 +153,8 @@ class Site:
     def problems(self) -> dict[str, list[Problem]]:
         """What fails in the checks H1 to H5, by the address of the page that shows it."""
         problems: dict[str, list[Problem]] = defaultdict(list)
-        for problem in gap_problems(self.handbook, self.sources):
-            problems[page_of(problem.file)].append(problem)
+        for area, problem in gap_problems(self.handbook, self.sources, self.context, self.assignment):
+            problems[f"model/{area}" if area else page_of(problem.file)].append(problem)
         return dict(problems)
 
     @cached_property

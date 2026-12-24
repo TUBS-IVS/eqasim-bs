@@ -69,8 +69,9 @@ In an environment with Python 3.13 or newer (Sphinx needs it, the model environm
     python -m braunschweig.documentation handbook check
 
 The site is `docs/handbook/_build/html/index.html`. `handbook build` ends with 0 if the site is complete, with 3 if something
-is missing on a page (shown there and listed in `_build/gaps.json`) and with 1 if there is no new site. It reads the open
-issues from GitHub; with `--offline` it does not, and the pages say so. While you write a chapter, build only its page with
+is missing on a page (shown there and listed in `_build/gaps.json`) and with 1 if there is no new site. Whatever fails in H1 to
+H5 is such a gap. It reads the open issues from GitHub and the commits of squash merges from origin; with `--offline` it does
+not, and the pages say so. While you write a chapter, build only its page with
 `handbook build --chapter fleet`; links to pages that are not built are then plain text. `--pages-only` writes the
 Markdown and does not need Sphinx. `handbook check --site` looks through the built site only.
 

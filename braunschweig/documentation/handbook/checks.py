@@ -92,9 +92,52 @@ def number_problems(handbook: Handbook, sources: Sources) -> tuple[List[Problem]
     return problems, count, texts
 
 
-def gap_problems(handbook: Handbook, sources: Sources) -> List[Problem]:
-    """Whatever fails in H1 to H5, for the pages: each of them is a gap that the site shows."""
-    return [*handbook.problems, *number_problems(handbook, sources)[0]]
+def gap_problems(handbook: Handbook, sources: Sources, context: CheckContext, assignment: Assignment) -> List[tuple[str, Problem]]:
+    """Whatever fails in H1 to H5, for the pages: each of them is a gap that the site shows.
+
+    Each comes with the area of the chapter that shows it. The area is "" for a problem that belongs to the page of its
+    own file, and for one that concerns no chapter, such as a table that no text reads; its message then names the file.
+    """
+    problems = [("", problem) for problem in (*handbook.problems, *number_problems(handbook, sources)[0])]
+    if not handbook.chapters:  # nothing can be compared with the records, as in ``check_handbook``
+        return problems
+    tables, table_problems = load_table_records(context.repo_root)
+    findings = [*check_names(handbook, context, tables), *check_complete(handbook, context, assignment),
+                *check_tables(context, tables, table_problems)]
+    for finding in findings:
+        # The renderer shows a picture that does not exist as missing in its place and reports it itself.
+        if finding.severity != FAIL or _NO_PICTURE in finding.message:
+            continue
+        if finding.record.startswith(f"{CHAPTERS}/"):
+            name = Path(finding.record).name
+            problems.append(("", Problem(finding.record, "" if name == CHAPTER_FILE else Path(name).stem,
+                                         finding.message.removeprefix(f"{finding.record}: "))))
+        else:
+            areas = _areas_of_record(finding.record, context, assignment) & set(handbook.chapters)
+            problems += [(area, Problem(finding.record, "", finding.message)) for area in sorted(areas) or [""]]
+    return problems
+
+
+def _areas_of_record(file: str, context: CheckContext, assignment: Assignment) -> set[str]:
+    """The chapters that a record of the registries, or a table with its record, belongs to."""
+    folder, name = os.path.split(file)
+    ident = os.path.splitext(name)[0]
+    if folder == TABLES:
+        return set(assignment.areas_of_file(f"{TABLES}/{ident}{TABLE_SUFFIX}") | assignment.areas_of_file(file))
+    if folder == "docs/registry/features":
+        return {record["area"] for record in context.features if record["feature"] == ident}
+    if folder == "docs/registry/stages":
+        return {record["layer"] for record in context.stages if record["stage"] == ident}
+    if folder == "docs/registry/data":
+        areas = set(assignment.areas_of_dataset(ident))
+        return areas if areas != {"not_used"} else {stage["layer"] for stage in _stages_reading(context, ident)}
+    return set()
+
+
+def _stages_reading(context: CheckContext, dataset: str) -> List[Mapping]:
+    """The steps that read a data set, by their own record or by the record of the data set."""
+    used_by = next((record.get("used_by") or () for record in context.datasets if record["dataset"] == dataset), ())
+    return [stage for stage in context.stages if dataset in (stage.get("inputs") or ()) or stage["stage"] in used_by]
 
 
 def check_numbers(handbook: Handbook, repo_root: str | Path) -> List[Finding]:
@@ -163,6 +206,8 @@ def check_open_merges(handbook: Handbook, context: CheckContext, assignment: Ass
 _SPAN = re.compile(r"(?<![\w`\\])(`+)(?![\s`])((?:(?!\1)[^\n])+?)(?<![\s`])\1(?![\w`])")
 _FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
 _PICTURE = re.compile(r"\[\[picture:([^\]\n]*)\]\]")
+#: How the message about a picture that does not exist begins.
+_NO_PICTURE = "the mark [[picture:"
 _DECISION = re.compile(r"ADR-\d{4}")
 _CODE_SUFFIXES = (".py", ".java", ".yml", ".yaml", ".md", ".json", ".csv", ".txt", ".xml", ".js", ".mjs")
 
@@ -248,7 +293,7 @@ def _names_in_head(part: Part, known: _Known, has_settings: bool) -> List[str]:
 
 def _names_in_text(text: str, file: str, chapter: Chapter, known: _Known) -> List[Finding]:
     free = _outside_code_blocks(text)
-    messages = [f"the mark [[picture:{name}]] needs the picture {README_PICTURES}/{name}.svg, which does not exist: name "
+    messages = [f"{_NO_PICTURE}{name}]] needs the picture {README_PICTURES}/{name}.svg, which does not exist: name "
                 "one of the pictures of the README" for name in _PICTURE.findall(free)
                 if not known.path_exists(f"{README_PICTURES}/{name}.svg")]
     messages += [f"the text names the decision {number}, which does not exist in docs/decisions/: correct the number"
@@ -338,12 +383,7 @@ def check_complete(handbook: Handbook, context: CheckContext, assignment: Assign
                 findings.append(missing(chapter, "data set", name, "'data' or 'sources'"))
             if not record.get("plain_title"):
                 findings.append(_plain(name, "data"))
-    used = {name for stage in context.stages for name in stage.get("inputs") or ()}
-    used |= {name for record in context.datasets for name in record.get("used_by") or ()
-             if name in {stage["stage"] for stage in context.stages}}
-    stages_reading = {record["dataset"]: sorted(stage["stage"] for stage in context.stages
-                                                if record["dataset"] in (stage.get("inputs") or ())
-                                                or stage["stage"] in (record.get("used_by") or ()))
+    stages_reading = {record["dataset"]: sorted(stage["stage"] for stage in _stages_reading(context, record["dataset"]))
                       for record in context.datasets if record.get("area") == "not_used"}
     for name, steps in sorted(stages_reading.items()):
         if steps:

@@ -26,7 +26,7 @@ from braunschweig.documentation.handbook.issues import Issue
 from braunschweig.documentation.handbook.site import load_site
 from braunschweig.documentation.handbook.site_check import problems
 from braunschweig.documentation.handbook.text import inert
-from tests.handbook_repository import (CHAPTERS, DRIVE_PART, FLEET_CHAPTER, MANIFEST, OWNER_PART, TABLE,  # noqa: F401
+from tests.handbook_repository import (CHAPTERS, DELETE, DRIVE_PART, FLEET_CHAPTER, MANIFEST, OWNER_PART, TABLE,  # noqa: F401
                                        repo)
 
 REPO = Path(__file__).resolve().parents[1]
@@ -290,6 +290,25 @@ def test_a_build_with_gaps_ends_with_three(repo, no_network):  # noqa: F811
     assert [(gap["page"], gap["part"]) for gap in listed] == [("model/fleet", "")] and "titel" in listed[0]["message"]
 
 
+@pytest.mark.parametrize("change, page_with_gap, part, words", [
+    (lambda r: r.part("fleet", "owner", steps=["braunschweig.synthesis.vehicles.cars.household", "nope"]), "model/fleet", "owner",
+     "'steps' names 'nope'"),
+    (lambda r: append(r, DRIVE_PART, "\nThe `nonsense_word` of the drive.\n"), "model/fleet", "drive", "nonsense_word"),
+    (lambda r: r.part("fleet", "owner", features=[]), "model/fleet", "", "the active feature 'household_fleet' belongs to no part"),
+    (lambda r: r.record("features", "household_fleet", plain_title=DELETE, plain_text=DELETE), "model/fleet", "",
+     "docs/registry/features/household_fleet.yml"),
+    (lambda r: r.record("data", "kba_registrations", licensing={"license": "paid", "restricted": True, "redistribution": "forbidden"}),
+     "model/fleet", "", "docs/handbook/data/fleet_districts.yml"),
+    (lambda r: r.write("docs/handbook/data/other.csv", "a,b\n1,2\n"), "index", "", "docs/handbook/data/other.csv: the table has no record"),
+])
+def test_what_h3_to_h5_find_is_a_gap_on_its_page(repo, change, page_with_gap, part, words):  # noqa: F811
+    change(repo)
+    prepared = prepare(repo.root, repo.out(1), offline=True)
+    assert [(gap.page, gap.part) for gap in prepared.gaps] == [(page_with_gap, part)] and words in prepared.gaps[0].message
+    shown = html.unescape(lead_of(page(repo, page_with_gap)))
+    assert "hb-gap" in shown and words in shown
+
+
 # -- marks -----------------------------------------------------------------------------------------------------------
 
 def drive_text(repository, text: str) -> tuple[str, tuple[Gap, ...]]:
@@ -350,6 +369,7 @@ def test_what_is_missing_is_a_gap_and_never_text(repo, mark, words):  # noqa: F8
 
 
 def test_marks_in_code_stay(repo):  # noqa: F811
+    repo.write("braunschweig/synthesis/vehicles/cars/drive.py", "# the mark [[n:ev_share]] of the handbook\n")  # a name of the code
     text, found = drive_text(repo, "Write `[[n:ev_share]]` so.\n\n```\n[[n:ev_share]] [[nothing]]\n```\n")
     assert found == () and "`[[n:ev_share]]` so" in text and "```\n[[n:ev_share]] [[nothing]]\n```" in text
 
