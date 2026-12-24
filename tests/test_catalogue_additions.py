@@ -13,7 +13,8 @@ import pytest
 from braunschweig.data.kba import catalogue_additions, hsn_tsn, vehicle_emissions
 from braunschweig.data.kba import fleet_tables as ft
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
-from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
+from braunschweig.synthesis.vehicles.emission_evidence import Evidence
+from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, Period, VariantTargets
 
 DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
 DERIVED = Path(DATA_PATH) / ft.KBA_SUBDIR
@@ -53,14 +54,18 @@ SCRAPED = [
 ]
 
 
+def _write_catalogue(root, rows):
+    frame = pd.DataFrame(rows, columns=["brand", "code", "model", "fuel", "power_kw"])
+    frame[["hsn", "tsn"]] = frame.code.str.split("/", expand=True)
+    path = root / hsn_tsn.HSN_TSN_RELATIVE_PATH
+    path.parent.mkdir(parents=True)
+    frame.assign(power_ps=136, displacement_ccm=1500).drop(columns="code").to_csv(path, index=False)
+
+
 @pytest.fixture
 def lookups(tmp_path):
     """The lookup of the scraped catalogue above, with and without the committed additions."""
-    frame = pd.DataFrame(SCRAPED, columns=["brand", "code", "model", "fuel", "power_kw"])
-    frame[["hsn", "tsn"]] = frame.code.str.split("/", expand=True)
-    path = tmp_path / hsn_tsn.HSN_TSN_RELATIVE_PATH
-    path.parent.mkdir(parents=True)
-    frame.assign(power_ps=136, displacement_ccm=1500).drop(columns="code").to_csv(path, index=False)
+    _write_catalogue(tmp_path, SCRAPED)
     additions = catalogue_additions.read(DATA_PATH)
     return {name: hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), additions=chosen)
             for name, chosen in (("with", additions), ("without", None))}
@@ -117,6 +122,51 @@ def test_a_type_without_a_public_code_brings_its_engine(lookups):
 def test_a_type_listed_twice_counts_once(lookups, brand, model, powertrain, fuel, codes):
     pool, tier = lookups["with"]._strict_pool(brand, model, powertrain, [fuel], None)
     assert (sorted(pool.tsn), tier) == (codes, "exact")
+
+
+def test_a_gas_car_was_built_for_gas_or_converted_later(tmp_path):
+    """Half of the gas cars left the factory as petrol cars. The catalogue knows only the types built for gas, so a series
+    without one took the engine of another series, and a 20-year-old Golf got a type of 2014."""
+    _write_catalogue(tmp_path, [
+        ("VW", "0603/X20", "VW Golf VII 1.4 TGI", "Benzin", 81),
+        ("VW", "0603/X21", "VW Golf VI 1.6", "Benzin", 75),
+        ("VW", "0603/X22", "VW Golf V 1.4", "Benzin/Autogas", 55),  # the scraped catalogue calls some petrol types gas types
+        ("VW", "0603/X23", "VW Golf IV 1.6 CNG", "Benzin/Erdgas", 74),
+        ("Toyota", "5013/X24", "Toyota Yaris 1.0", "Benzin", 51),
+    ])
+    emissions = {("0603", "X20", 81): {"0007": ("36W0",)}, ("0603", "X21", 75): {"0001": ("35A0",)},
+                 ("5013", "X24", 51): {"0001": ("0446",)}}
+    targets = VariantTargets({("0603", "X20", 81): Period(1_000, 2010, 2014, "assignment"),
+                              ("0603", "X21", 75): Period(50_000, 2010, 2014, "assignment"),
+                              ("0603", "X22", 55): Period(20_000, 2010, 2014, "assignment"),
+                              ("5013", "X24", 51): Period(9_000, 2000, 2004, "assignment")}, {})
+    additions, targets = catalogue_additions.read(DATA_PATH).with_registrations(emissions, targets)
+    lookup = hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), fuel_codes={}, emissions=emissions, additions=additions)
+    fuels = [fuel for fuel, drive in FUEL_STRING_TO_POWERTRAIN.items() if drive == "gas"]
+
+    pool, tier = lookup._strict_pool("VW", "VW GOLF", "gas", fuels, None)
+    labels = dict(zip(pool.tsn, pool.mixed_fuels))
+    assert (labels, tier) == ({"X20": "Benzin/Erdgas", "X23": "Benzin/Erdgas", "X21": "Benzin/Autogas",
+                               "X22": "Benzin/Autogas"}, "exact")
+    # Of the cars from 2010 to 2014, the KBA counts 6,099,560 petrol and 64,208 gas cars, here 1,000 of them built for gas.
+    converted = 63_208 / (6_099_560 + 63_208)
+    prior = dict(zip(pool.tsn, targets.prior(pool, "10_to_14")[0]))
+    assert prior["X21"] / prior["X20"] == pytest.approx(50 * converted)
+    assert prior["X22"] / prior["X21"] == pytest.approx(20 / 50)
+
+    pool, tier = lookup._strict_pool("Toyota", "TOYOTA YARIS", "gas", fuels, None)
+    assert (list(pool.tsn), pool.fuel_detail, tier) == (["X24"], "Benzin/Autogas", "exact")
+    assert targets.prior(pool, "20_to_24")[0] is not None
+    # A petrol car still finds the petrol types alone, with their full stock.
+    pool, _ = lookup._strict_pool("VW", "VW GOLF", "petrol", ["Benzin"], None)
+    assert dict(zip(pool.tsn, targets.prior(pool, "10_to_14")[0])) == pytest.approx({"X21": 5 / 7, "X22": 2 / 7})
+
+    cars = pd.DataFrame(dict(hsn="0603", tsn=["X20", "X21"], engine_power_kw=[81, 75], age_band="10_to_14", powertrain="gas",
+                             hsn_tsn_match_tier="exact", fuel_detail=["Benzin/Erdgas", "Benzin/Autogas"]))
+    evidence = Evidence(emissions, targets, substages=False)
+    assert [match.fuel for match in evidence.for_cars(cars)] == ["0007", "0001"]
+    with pytest.raises(ValueError, match="Incompatible KBA fuel for 0603/X21"):  # not marked as converted
+        evidence.for_cars(cars.assign(fuel_detail="Benzin"))
 
 
 def test_only_marques_without_a_type_are_reported_as_unmapped(lookups, caplog):

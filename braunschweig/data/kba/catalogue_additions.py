@@ -9,6 +9,9 @@ The engine step looks up the vehicle types of a car by the name of its model ser
   ``type_catalogue_coverage.csv`` of the run ``fleet-powertrain-first-residents-2026-12-23``.
 * **Missing types.** Some are younger than the scrape, some marques are missing altogether, others have no public type code.
   :data:`TABLE` holds them, with a source per row.
+
+The catalogue also knows only the types built for gas. Half of the gas cars left the factory as petrol cars and keep the type
+code of a petrol car (:meth:`CatalogueAdditions.with_registrations`).
 """
 
 from __future__ import annotations
@@ -17,7 +20,8 @@ import logging
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 import pandas as pd
@@ -28,11 +32,21 @@ from braunschweig.data.kba.hsn_tsn import (
 )
 from braunschweig.synthesis.vehicles.power import KW_PER_METRIC_HP
 
+if TYPE_CHECKING:
+    from braunschweig.synthesis.vehicles.variant_power import VariantTargets
+
 logger = logging.getLogger(__name__)
 
 #: Committed table of the missing types, next to the derived KBA tables.
 TABLE = "type_catalogue_supplement.csv"
 _COLUMNS = ["brand", "hsn", "tsn", "model", "power_kw", "displacement_ccm", "fuel"]
+
+#: Official fuel codes of the types built for gas (KBA SV 1): liquefied gas, petrol and liquefied gas, petrol and natural gas,
+#: natural gas.
+GAS_CODES = ("0005", "0006", "0007", "0009")
+#: Words that mark a type built for gas. The scraped catalogue also calls petrol types gas types, such as the Renault Clio 1.2.
+_GAS_WORDS = re.compile(r"\b(?:cng|lpg|ngt|afv|autogas|erdgas|natural ?(?:gas|power)|(?:bi|eco|flex|tri|dual)[ -]?(?:fuel|power)"
+                        r"|blue[ -]?power|g[ -]?tron|g[ -]?tec|tgi|316 ?g)\b", re.IGNORECASE)
 
 #: First word of a KBA series -> marques of its types, where they are not just the one of
 #: :func:`~braunschweig.data.kba.hsn_tsn.canonical_brand`. They count for the names in :data:`SERIES_NAMES` only.
@@ -313,6 +327,37 @@ class CatalogueAdditions:
     types: pd.DataFrame
     names: Mapping[str, tuple[str, ...]]
     without_series: Mapping[str, tuple[str, ...]]
+    #: Petrol and gas cars (columns) per age band (KBA FZ 27.7).
+    cars_by_age: pd.DataFrame
+    #: Share of the cars converted to gas among all cars with the type code of a petrol car, per age band. ``None`` before
+    #: :meth:`with_registrations`: gas cars then only get types built for gas.
+    converted_share: Optional[np.ndarray] = None
+
+    def with_registrations(self, emissions: Mapping, targets: VariantTargets) -> tuple[CatalogueAdditions, VariantTargets]:
+        """Add what the registered cars per vehicle type tell (KBA FZ 6.1 in ``targets``, KBA SV 2.2.1 in ``emissions``).
+
+        ASSUMPTION: the gas cars of an age that no type built for gas explains are petrol cars converted to liquefied gas, with
+        the same share in every series.
+        """
+        built = np.zeros(len(ft.AGE_BAND_LABELS))
+        for key, fuels in emissions.items():
+            if key in targets.periods and not fuels.keys().isdisjoint(GAS_CODES):
+                built += targets.cars_by_age(key)
+        petrol, gas = (self.cars_by_age[name].to_numpy(dtype=float) for name in ("petrol", "gas"))
+        converted = np.clip(gas - built, 0.0, None)
+        share = converted / (petrol + converted)
+        logger.info("[catalogue_additions] %d gas cars, %d of types built for gas. Converted later, per 1,000 cars with the type "
+                    "of a petrol car: %s.", gas.sum(), built.sum(),
+                    ", ".join(f"{band} {1000 * value:.1f}" for band, value in zip(ft.AGE_BAND_LABELS, share)))
+        return replace(self, converted_share=share), targets
+
+    def with_petrol_types(self, catalogue: pd.DataFrame) -> pd.DataFrame:
+        """The catalogue after :func:`~braunschweig.data.kba.hsn_tsn._official_catalogue`, with the petrol types that it calls gas
+        types: those without an official fuel code and without a word for gas in the name."""
+        wrong = (catalogue.fuel.isin(["Benzin/Autogas", "Benzin/Erdgas"]) & ~catalogue["_official_fuel"]
+                 & ~catalogue.model.str.contains(_GAS_WORDS))
+        logger.info("[catalogue_additions] %d types called gas types in the catalogue are petrol types.", int(wrong.sum()))
+        return catalogue.assign(fuel=catalogue.fuel.mask(wrong, "Benzin"))
 
     def with_types(self, catalogue: pd.DataFrame) -> pd.DataFrame:
         """The catalogue plus the types it lacks. A type whose code a newer catalogue lists by now is left out."""
@@ -400,4 +445,5 @@ def read(data_path: str) -> CatalogueAdditions:
         if not usable.all():
             raise ValueError(f"{path}: unusable {what} in {types.model[~usable].tolist()}")
     types["power_ps"] = (types.power_kw / KW_PER_METRIC_HP).round().astype(int)
-    return CatalogueAdditions(types, SERIES_NAMES, WITHOUT_SERIES)
+    cars_by_age = ft.load_age_fuel(data_path).pivot(index="age_band", columns="fuel", values="pkw_count")
+    return CatalogueAdditions(types, SERIES_NAMES, WITHOUT_SERIES, cars_by_age.loc[list(ft.AGE_BAND_LABELS), ["petrol", "gas"]])

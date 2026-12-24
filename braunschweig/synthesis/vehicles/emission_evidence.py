@@ -73,7 +73,8 @@ def _proxy(drive, fuel, detail):
     if drive == "other":
         return "unknown_drive_as_petrol"
     if drive == "gas":
-        return {"0005": "lpg_as_bifuel_cng", "0006": "bifuel_lpg_as_bifuel_cng",
+        # "0001": converted to liquefied gas, with the type code of a petrol car.
+        return {"0001": "bifuel_lpg_as_bifuel_cng", "0005": "lpg_as_bifuel_cng", "0006": "bifuel_lpg_as_bifuel_cng",
                 "0009": "natural_gas_as_bifuel_cng", "0007": ""}.get(fuel, "gas_as_bifuel_cng")
     return ""
 
@@ -157,17 +158,18 @@ class Evidence:
         return Match(fuel, source, "", tuple(valid), stages, groups, origin, move_groups)
 
     def for_cars(self, cars):
-        fields = ["hsn", "tsn", "engine_power_kw", "age_band", "hsn_tsn_match_tier", "powertrain"]
+        fields = ["hsn", "tsn", "engine_power_kw", "age_band", "hsn_tsn_match_tier", "powertrain", "fuel_detail"]
         fuels = {**FUEL_STRING_TO_POWERTRAIN, "Autogas": "gas", "Erdgas": "gas"}
         drives = {code: fuels[name] for code, name in hsn_tsn.OFFICIAL_FUELS.items()}
         matches = []
         unknown = Match("", "unresolved", "unknown_drive")
-        for hsn, tsn, kw, band, tier, drive in cars[fields].itertuples(index=False, name=None):
+        for hsn, tsn, kw, band, tier, drive, detail in cars[fields].itertuples(index=False, name=None):
             if drive == "other":
                 matches.append(unknown)
                 continue
             match = self.match((hsn, tsn, kw), band if tier == "exact" else None)
-            if match.fuel and drives[match.fuel] != drive:
+            converted = drive == "gas" and match.fuel == "0001" and detail == "Benzin/Autogas"
+            if match.fuel and drives[match.fuel] != drive and not converted:
                 raise ValueError(f"Incompatible KBA fuel for {hsn}/{tsn} at {kw} kW: {drive}")
             matches.append(match)
         return matches

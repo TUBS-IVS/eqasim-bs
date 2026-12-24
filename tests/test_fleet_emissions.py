@@ -147,7 +147,8 @@ def test_single_group_is_distinct_from_single_code_and_6c_is_preserved():
 def test_unclassified_drive_never_inherits_a_representative_engine_group():
     view = evidence()
     cars = pd.DataFrame([dict(hsn="0603", tsn="CJB", engine_power_kw=110,
-                              age_band="under_5", hsn_tsn_match_tier="exact", powertrain="other")])
+                              age_band="under_5", hsn_tsn_match_tier="exact", powertrain="other",
+                              fuel_detail="Benzin")])
     assert view.for_cars(cars)[0].reason == "unknown_drive"
     with pytest.raises(ValueError, match="fuel"):
         view.for_cars(cars.assign(powertrain="diesel"))

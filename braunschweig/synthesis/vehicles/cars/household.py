@@ -1059,6 +1059,8 @@ def execute(context):
                 if match_age:
                     codes = (vehicle_emissions.read(root / vehicle_emissions.TABLE)
                              if consistency_v2 and context.config("fleet_kba_emissions_enabled") else None)
+                    if additions is not None and codes is not None:
+                        additions, variants = additions.with_registrations(codes, variants)
                     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
                         fleet_data_path, fuel_codes=variants.fuel_codes, emissions=codes, additions=additions)
                     if context.config("fleet_adac_catalogue_enabled"):

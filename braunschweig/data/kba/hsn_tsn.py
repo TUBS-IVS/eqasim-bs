@@ -60,7 +60,7 @@ import logging
 import os
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Callable, Optional
 
@@ -413,6 +413,8 @@ class VariantPool:
     mixed_fuels: Optional[np.ndarray] = None
     non_plug_in: Optional[np.ndarray] = None
     undated_pool: Optional["VariantPool"] = None
+    #: Share of the registered cars of every type (rows) that counts here, per age band (columns). ``None``: all of them.
+    stock_factors: Optional[np.ndarray] = None
 
     @classmethod
     def from_group(cls, group: pd.DataFrame, fuel_detail: str) -> "VariantPool":
@@ -447,13 +449,19 @@ class VariantPool:
         if not keep.any():
             return None
         return VariantPool(self.power_kw[keep], self.power_ps[keep], self.displacement[keep],
-                           self.fuel_detail, self.hsn[keep], self.tsn[keep], fuel_specific=True)
+                           self.fuel_detail, self.hsn[keep], self.tsn[keep], fuel_specific=True,
+                           stock_factors=None if self.stock_factors is None else self.stock_factors[keep])
 
     @classmethod
     def combine(cls, pools: list["VariantPool"]) -> "VariantPool":
         """Pool compatible fuels of one family for a single dated stock draw."""
         if len(pools) == 1:
             return pools[0]
+        factors = None
+        if any(p.stock_factors is not None for p in pools):
+            bands = next(p.stock_factors.shape[1] for p in pools if p.stock_factors is not None)
+            factors = np.concatenate([np.ones((len(p.hsn), bands)) if p.stock_factors is None else p.stock_factors
+                                      for p in pools])
         return cls(
             power_kw=np.concatenate([p.power_kw for p in pools]),
             power_ps=np.concatenate([p.power_ps for p in pools]),
@@ -463,7 +471,14 @@ class VariantPool:
             tsn=np.concatenate([p.tsn for p in pools]),
             mixed_fuels=np.concatenate([np.repeat(p.fuel_detail, len(p.hsn)) for p in pools]),
             undated_pool=pools[0],
+            stock_factors=factors,
         )
+
+    def converted_to_gas(self, share: np.ndarray) -> "VariantPool":
+        """These petrol types as cars converted to liquefied gas later, with the ``share`` of converted cars per age band."""
+        factors = np.tile(share, (len(self.hsn), 1))
+        return replace(self, fuel_detail="Benzin/Autogas",
+                       stock_factors=factors if self.stock_factors is None else factors * self.stock_factors)
 
 
 def _draw_record(pool: VariantPool, rng: np.random.Generator, *, row_fuel: bool = False) -> EngineRecord:
@@ -620,6 +635,8 @@ class HsnTsnLookup:
             df = additions.with_types(df)
         if emissions is not None:
             df, original, conflicts = _official_catalogue(df, fuel_codes or {}, emissions)
+            if additions is not None:
+                df = additions.with_petrol_types(df)
         elif fuel_codes is not None:
             fuels = [ELECTRIFIED_FUELS.get(fuel_codes.get((r.hsn, r.tsn, r.power_kw)), r.fuel)
                      for r in df.itertuples()]
@@ -840,6 +857,10 @@ class HsnTsnLookup:
                     pools = [p.compatible for fuel in fuels
                              if (p := self._technical_pools.get((*key, fuel))) is not None
                              and p.compatible is not None]
+                    if drive == "gas" and self.additions is not None and self.additions.converted_share is not None:
+                        petrol = self._technical_pools.get((*key, "Benzin"))
+                        if petrol is not None:
+                            pools.append(petrol.converted_to_gas(self.additions.converted_share))
                     if pools:
                         yield VariantPool.combine(pools), "exact"
                     continue
