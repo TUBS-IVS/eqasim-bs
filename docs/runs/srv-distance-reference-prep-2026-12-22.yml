@@ -136,4 +136,4 @@ notes: >-
   Owner decisions - (1) which weight the distance targets use (plain GEWICHT_W_ZENSUS or the school-corrected weight; the
   comparison above is the evidence): decided on 2026-12-23 for the school-corrected weight, [ADR-0285](../decisions/ADR-0285-the-srv-distance-targets-use-the-school-corrected-weight.md);
   every measurement taken with the tables as they were before commit 9bcfaec40 used the plain targets (the ADR names them). (2) which source stands for commuting out of the region (survey, register or model; the
-  sheet places them side by side): open, no recommendation.
+  sheet places them side by side): decided on 2026-12-23, ADR-0288.
