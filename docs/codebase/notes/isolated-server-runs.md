@@ -182,8 +182,8 @@ lies outside the run (a shared environment is synced only by hand).
 `osmosis`, `osmconvert` and `uv` without a path (ADR-0070, amendment of 2026-12-23), and the
 explain run executes the start checks of every stage. `gate` therefore runs its commands with the
 JDK of `--java-home` (same default as `launch`) and then `~/.local/bin` in front of the `PATH`,
-which is the order of the launch script (`tool_environment`). Pass the same `--java-home` to both.
-Not covered: a tool that only the conda activation of the launch script brings.
+which is the order of the launch script (`tool_environment`). `gate --write` stores its JDK, and
+`launch` refuses another one. Not covered: a tool that only the conda activation of the launch script brings.
 
 **Inputs are checked before launch.** `gate` runs `scripts/verify_braunschweig_inputs.py` in
 the worktree, with `--matsim` when MATSim stages are in the stage graph, and refuses missing

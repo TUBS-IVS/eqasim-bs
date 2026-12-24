@@ -632,14 +632,18 @@ def test_environment_built_from_the_snapshot_matches_it_completely():
     assert check.conda_matched == check.conda_total > 0 and check.pip_matched == check.pip_total > 0
 
 
+def install_jdk(folder):
+    (folder / "bin").mkdir(parents=True)
+    (folder / "bin" / "java").write_text("", encoding="utf-8")
+    return folder
+
+
 def gated_run(root, machine):
     run_dir, source = make_run_dir(root)
     host = machine.host(root)
     assert tool.main(["overlay", str(run_dir), "--from", str(source)], host=host) == 0
-    assert tool.main(["gate", str(run_dir), "--write"], host=host) == 0
-    java_home = root / "jdk"
-    (java_home / "bin").mkdir(parents=True)
-    (java_home / "bin" / "java").write_text("", encoding="utf-8")
+    java_home = install_jdk(root / "jdk")
+    assert tool.main(["gate", str(run_dir), "--write", "--java-home", str(java_home)], host=host) == 0
     conda_sh = root / "conda.sh"
     conda_sh.write_text("", encoding="utf-8")
     launch = ["launch", str(run_dir), "--java-home", str(java_home), "--conda-sh", str(conda_sh)]
@@ -685,6 +689,19 @@ def test_launch_runs_only_in_the_environment_the_gate_verified(root, capsys, lau
     if expected_exit:
         error = capsys.readouterr().err
         assert "/drifted-env" in error and "/env" in error and "--conda-env" in error
+
+
+def test_launch_refuses_another_jdk_than_the_gate_checked(root, capsys):
+    machine = FakeMachine(launch_log=run_log(explain_report("HIT"), EXECUTING_LINE))
+    _, _, host, launch, java_home = gated_run(root, machine)
+    other = install_jdk(root / "other-installation")
+    launch[launch.index("--java-home") + 1] = str(other)
+
+    assert tool.main(launch, host=host) == 1
+
+    assert machine.popen_calls == []
+    error = capsys.readouterr().err
+    assert os.path.realpath(java_home) in error and str(other) in error and "--java-home" in error
 
 
 @pytest.mark.parametrize("problem, expected_exit", [

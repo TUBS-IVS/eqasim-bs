@@ -899,7 +899,7 @@ def cmd_gate(args, host: Host) -> int:
         "stale_stages": report.stale, "summary": report.summary, "popsim_status": verdict.status,
         "allow_popsim": args.allow_popsim, "commits": _worktree_commits(host, run_dir),
         "run_yml_sha256": digest, "tool_blob": _tool_blob(), "environment": environment,
-        "popsim_environment": popsim_environment,
+        "popsim_environment": popsim_environment, "java_home": str(_expand(args.java_home)),
     }
     _save_record(run_dir, record)
     print(f"gate list of {len(report.stale)} stages written to {run_yml}")
@@ -1496,6 +1496,20 @@ def _check_launch_environment(record: dict, host: Host, conda_sh: Path, conda_en
     print(f"environment: launch env {conda_env!r} has the gated prefix {gated_prefix}")
 
 
+def _check_launch_jdk(record: dict, java_home: Path) -> None:
+    """Refuse a launch whose JDK is not the one the gate ran the start checks with."""
+    gated_java_home = (record.get("gate") or {}).get("java_home")
+    if not gated_java_home:
+        print("java: the gate record holds no JDK (older run.json or no gate); the launch JDK is NOT compared with "
+              "a checked one")
+        return
+    if not _same_path(java_home, gated_java_home):
+        raise IsolatedRunError(
+            f"the launch would use the JDK {java_home}, but the gate checked {gated_java_home}. Fix: pass the "
+            "--java-home of the gate, or re-run `gate --write` with the --java-home you launch with")
+    print(f"java: the launch uses the gated JDK {gated_java_home}")
+
+
 def _gate_problem(record: dict, doc: dict, run_yml: Path, run_dir: Path, commits: Dict[str, str]) -> Optional[str]:
     """Why this run.yml is not covered by a current gate, or None."""
     gate_off = _launcher_gate_off(run_dir, doc)
@@ -1589,6 +1603,7 @@ def cmd_launch(args, host: Host) -> int:
     if not conda_sh.is_file():
         raise IsolatedRunError(f"{conda_sh} not found (--conda-sh)")
     _check_launch_environment(record, host, conda_sh, args.conda_env)
+    _check_launch_jdk(record, java_home)
     logs = run_dir / LOGS_DIR
     logs.mkdir(exist_ok=True)
     log_path = logs / f"run_{_stamp(host)}.log"
