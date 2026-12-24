@@ -550,7 +550,7 @@ def expected_municipal_bev(cars: pd.DataFrame, data_path: Path) -> pd.Series:
     from braunschweig.synthesis.vehicles.model_given_powertrain import ModelGivenPowertrain
 
     sampler = fleet.FleetSampler.from_data_path(str(data_path), household_margins=True)
-    series = ModelGivenPowertrain.from_data_path(str(data_path), sampler.feasible_fuels)
+    series = ModelGivenPowertrain.from_data_path(str(data_path))
     segments, index = sampler.segment_model.segments, {name: i for i, name in enumerate(fleet.POWERTRAINS)}
     groups = cars.groupby(["kreis_ags5", "gemeinde", "economic_status", "segment"]).size().rename("n").reset_index()
     expected = []

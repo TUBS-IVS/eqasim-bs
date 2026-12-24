@@ -4,7 +4,8 @@ The derived CSVs live under ``<data_path>/braunschweig/kba/derived/`` and are
 produced by ``scripts/extract_kba_fleet.py`` (the only supported way to update
 them; hand-editing is part of the provenance trail but re-running the extractor
 is preferred); the two household tables come from
-``scripts/build_household_fleet_margins.py``. This module is the single read path for the downstream fleet
+``scripts/build_household_fleet_margins.py``, the gas and hydrogen cars per model series from
+``scripts/build_kba_vehicle_types.py``. This module is the single read path for the downstream fleet
 synthesis (segment IPF, per-vehicle generative chain, HBEFA mapping), mirroring
 the role of ``braunschweig.data.mid.reference_tables`` for the per-person MiD
 constraints.
@@ -48,14 +49,18 @@ HOUSEHOLD_FUEL_TABLE = "kba_kreis_fuel_household.csv"
 HOUSEHOLD_EURO_TABLE = "kba_kreis_euro_household.csv"
 HOUSEHOLD_MARGIN_TABLES: tuple[str, ...] = (HOUSEHOLD_FUEL_TABLE, HOUSEHOLD_EURO_TABLE)
 
-#: The national stock of model series: the cars of every series by segment, and their drive types.
+#: The national stock of model series: the cars of every series by segment, their drive types, and the gas and hydrogen
+#: cars that the KBA counts as petrol cars there.
 SEGMENT_MODEL_TABLE = "kba_segment_model.csv"
 MODEL_FUEL_TABLE = "kba_model_fuel.csv"
-MODEL_SERIES_TABLES: tuple[str, ...] = (SEGMENT_MODEL_TABLE, MODEL_FUEL_TABLE)
+MODEL_GAS_HYDROGEN_TABLE = "kba_model_gas_hydrogen.csv"
+MODEL_SERIES_TABLES: tuple[str, ...] = (SEGMENT_MODEL_TABLE, MODEL_FUEL_TABLE, MODEL_GAS_HYDROGEN_TABLE)
 
 #: The scripts that write the derived tables, named in the error messages.
 _EXTRACTOR = "scripts/extract_kba_fleet.py"
-_HOUSEHOLD_BUILDER = "scripts/build_household_fleet_margins.py"
+_BUILDERS = {HOUSEHOLD_FUEL_TABLE: "scripts/build_household_fleet_margins.py",
+             HOUSEHOLD_EURO_TABLE: "scripts/build_household_fleet_margins.py",
+             MODEL_GAS_HYDROGEN_TABLE: "scripts/build_kba_vehicle_types.py"}
 
 # --------------------------------------------------------------------------- #
 # Canonical label sets (kept identical to scripts/extract_kba_fleet.py)
@@ -162,7 +167,7 @@ def _path(data_path: str, filename: str) -> str:
 
 
 def _builder_of(filename: str) -> str:
-    return _HOUSEHOLD_BUILDER if filename in HOUSEHOLD_MARGIN_TABLES else _EXTRACTOR
+    return _BUILDERS.get(filename, _EXTRACTOR)
 
 
 def _existing_path(data_path: str, filename: str) -> str:
@@ -464,6 +469,17 @@ def load_model_fuel(data_path: str) -> pd.DataFrame:
         filename,
     )
     _require_labels(df["segment"], SEGMENT_LABELS, "segment", filename)
+    return df
+
+
+def load_model_gas_hydrogen(data_path: str) -> pd.DataFrame:
+    """Gas and hydrogen cars per segment and model series, which :func:`load_model_fuel` counts as petrol cars.
+
+    Estimate of ``scripts/build_kba_vehicle_types.py`` from the KBA counts by vehicle type, marque and segment.
+    """
+    df = _read(data_path, MODEL_GAS_HYDROGEN_TABLE)
+    _require_columns(df, ["segment", "model", "gas", "hydrogen"], MODEL_GAS_HYDROGEN_TABLE)
+    _require_labels(df["segment"], SEGMENT_LABELS, "segment", MODEL_GAS_HYDROGEN_TABLE)
     return df
 
 

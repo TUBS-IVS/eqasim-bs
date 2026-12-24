@@ -3601,7 +3601,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # ADR-0291: with powertrain_first PASS 1 draws no model series; PASS 2 takes it from here.
     series_model: Optional[ModelGivenPowertrain] = None
     if consistency_v2 and powertrain_first:
-        series_model = ModelGivenPowertrain.from_data_path(data_path, sampler.feasible_fuels)
+        series_model = ModelGivenPowertrain.from_data_path(data_path)
 
     # Feature B (Task 3): income-age tilt model — built once per call, used only
     # in the v2 age draw when age_income_coupling=True.

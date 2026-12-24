@@ -15,9 +15,8 @@ import pandas as pd
 import pytest
 
 from braunschweig.data.kba import fleet_tables as ft
-from braunschweig.data.kba.feasible_fuels import FeasibleFuels
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fs
-from braunschweig.synthesis.vehicles.model_given_powertrain import ModelGivenPowertrain
+from braunschweig.synthesis.vehicles.model_given_powertrain import SEGMENT_OF_THE_SHARES, ModelGivenPowertrain
 from tests.fleet_frames import make_fleet_cars
 
 DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
@@ -158,6 +157,7 @@ def test_a_district_with_one_car_keeps_the_shares_of_the_segment(committed_fleet
 def test_a_car_only_gets_a_drive_type_registered_for_its_series(drawn):
     stock = ft.load_model_fuel(DATA_PATH).melt(["segment", "model"], [f"{name}_share" for name in COUNTED], "powertrain", "stock")
     stock["powertrain"] = stock.powertrain.str.removesuffix("_share")
+    stock["segment"] = stock.model.map(SEGMENT_OF_THE_SHARES).fillna(stock.segment)
     cars = drawn[True].merge(stock, on=["segment", "model", "powertrain"], how="left", validate="many_to_one")
     assert cars.brand.ne("").all()
     assert (cars.stock > 0).all()
@@ -165,16 +165,13 @@ def test_a_car_only_gets_a_drive_type_registered_for_its_series(drawn):
 
 
 def _tables():
-    """One segment whose joint distribution is easy to work out by hand; 100, 60, 40 and 20 cars, 20 without a brand."""
-    rows = [("GOLF", 100, 0.6, 0.4, 0.0), ("ID.3", 60, 0.0, 0.0, 1.0), ("PASSAT", 40, 0.1, 0.8, 0.1)]
-    model = pd.DataFrame([dict(segment="kompaktklasse", model=f"VW {name}", count=float(count))
-                          for name, count, *_ in rows] + [dict(segment="suv", model="NOBODY ONE", count=200.0)])
-    fuel = pd.DataFrame([dict(segment="kompaktklasse", model=f"VW {name}", petrol_share=petrol, diesel_share=diesel,
-                              bev_share=bev, phev_share=0.0, hybrid_share=0.0)
-                         for name, _, petrol, diesel, bev in rows]
-                        + [dict(segment="suv", model="NOBODY ONE", petrol_share=0.9, diesel_share=0.1, bev_share=0.0,
-                                phev_share=0.0, hybrid_share=0.0)])
-    return model, fuel
+    """Cars, drive types, and gas and hydrogen cars of a few series, small enough to work out by hand."""
+    rows = [("kompaktklasse", "VW GOLF", 100, 0.6, 0.4, 0.0, 12, 0), ("kompaktklasse", "VW ID.3", 60, 0.0, 0.0, 1.0, 0, 0),
+            ("kompaktklasse", "VW PASSAT", 40, 0.1, 0.8, 0.1, 3, 0), ("suv", "SONSTIGE SONSTIGE", 200, 0.9, 0.1, 0.0, 10, 5)]
+    table = pd.DataFrame(rows, columns=["segment", "model", "count", "petrol_share", "diesel_share", "bev_share", "gas",
+                                        "hydrogen"]).assign(phev_share=0.0, hybrid_share=0.0)
+    return (table[["segment", "model", "count"]].astype({"count": float}),
+            table[["segment", "model", *(f"{name}_share" for name in COUNTED)]], table[["segment", "model", "gas", "hydrogen"]])
 
 
 def _shares(series, segment, powertrain, cars=20000):
@@ -182,26 +179,25 @@ def _shares(series, segment, powertrain, cars=20000):
     return pd.Series([series.draw(rng, segment, powertrain)[1] for _ in range(cars)]).value_counts(normalize=True).to_dict()
 
 
-def _catalogue(**fuels):
-    return FeasibleFuels.from_frame(pd.DataFrame(
-        [dict(brand="VW", model=f"VW {name.replace('ID3', 'ID.3')}", fuel=fuel) for name, rows in fuels.items() for fuel in rows]))
-
-
 def test_series_follow_the_national_stock_of_segment_and_drive_type():
-    series = ModelGivenPowertrain.from_tables(*_tables(), None)
-    # Cars per series: petrol 60 + 4, diesel 40 + 32, battery-electric 60 + 4.
-    assert _shares(series, "kompaktklasse", "petrol") == pytest.approx({"VW GOLF": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
+    series = ModelGivenPowertrain.from_tables(*_tables())
+    # Cars per series: diesel 40 + 32, battery-electric 60 + 4.
     assert _shares(series, "kompaktklasse", "diesel") == pytest.approx({"VW GOLF": 40 / 72, "VW PASSAT": 32 / 72}, abs=0.015)
     assert _shares(series, "kompaktklasse", "bev") == pytest.approx({"VW ID.3": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
-    # The KBA counts no gas cars per series; they are part of its petrol column. So never a series without petrol.
-    assert _shares(series, "kompaktklasse", "gas") == pytest.approx({"VW GOLF": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
+    # The KBA counts gas and hydrogen cars as petrol cars: 60 + 4, of them 12 + 3 with gas.
+    assert _shares(series, "kompaktklasse", "petrol") == pytest.approx({"VW GOLF": 48 / 49, "VW PASSAT": 1 / 49}, abs=0.01)
+    assert _shares(series, "kompaktklasse", "gas") == pytest.approx({"VW GOLF": 12 / 15, "VW PASSAT": 3 / 15}, abs=0.01)
+    assert _shares(series, "suv", "hydrogen") == {"SONSTIGE SONSTIGE": 1.0}
+    assert series.draw(np.random.default_rng(3), "kompaktklasse", "hydrogen") == ("", "")
+    # Nothing is known about the series of the few other cars, so they are spread like all cars counted as petrol.
+    assert _shares(series, "kompaktklasse", "other") == pytest.approx({"VW GOLF": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
 
 
 def test_the_segment_moves_petrol_and_diesel_and_nothing_else():
-    series = ModelGivenPowertrain.from_tables(*_tables(), None)
+    series = ModelGivenPowertrain.from_tables(*_tables())
     asked = np.array([0.6, 0.2, 0.05, 0.1, 0.0, 0.05, 0.0, 0.0])
-    # Diesel to petrol: 72 to 64 cars in the segment, 92 to 244 in both segments. Odds asked for: 1 to 3.
-    odds = (72 / 64) / (92 / 244) / 3
+    # Diesel to petrol: 72 to 49 cars in the segment, 92 to 214 in both segments. Odds asked for: 1 to 3.
+    odds = (72 / 49) / (92 / 214) / 3
     given = series.condition("kompaktklasse", asked)
     assert given[INDEX["diesel"]] / given[INDEX["petrol"]] == pytest.approx(odds)
     assert given[INDEX["diesel"]] + given[INDEX["petrol"]] == pytest.approx(0.8)
@@ -213,36 +209,33 @@ def test_the_segment_moves_petrol_and_diesel_and_nothing_else():
     assert series.draw(np.random.default_rng(3), "minis", "petrol") == ("", "")
 
 
-def test_the_type_catalogue_only_splits_the_petrol_column():
-    # It lacks the petrol Golf and the diesel Passat, which it has under other names, and every electric car. The KBA counts
-    # them, so they stay. The KBA counts no gas cars per series: the Passat is listed with gas alone, the Golf without it.
-    series = ModelGivenPowertrain.from_tables(*_tables(), _catalogue(GOLF=["Diesel"], ID3=["Diesel"], PASSAT=["Benzin/Erdgas"]))
-    assert _shares(series, "kompaktklasse", "diesel") == pytest.approx({"VW GOLF": 40 / 72, "VW PASSAT": 32 / 72}, abs=0.015)
-    assert _shares(series, "kompaktklasse", "bev") == pytest.approx({"VW ID.3": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
-    assert _shares(series, "kompaktklasse", "petrol") == {"VW GOLF": 1.0}
-    assert _shares(series, "kompaktklasse", "gas") == {"VW PASSAT": 1.0}
-    # Nothing is known about this one, so nothing is ruled out.
-    assert _shares(series, "suv", "petrol") == _shares(series, "suv", "gas") == {"NOBODY ONE": 1.0}
-    # The usual case: a Golf with petrol or gas, a Passat with petrol only.
-    series = ModelGivenPowertrain.from_tables(*_tables(), _catalogue(GOLF=["Benzin", "Benzin/Autogas"], PASSAT=["Benzin"]))
-    assert _shares(series, "kompaktklasse", "petrol") == pytest.approx({"VW GOLF": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
-    assert _shares(series, "kompaktklasse", "gas") == {"VW GOLF": 1.0}
+def test_a_series_counts_in_the_segment_the_segment_shares_have_it_in():
+    # On 1 January 2025, the date of the segment shares, the Sandero was a compact car; in the newer table of model series
+    # it is a supermini. Left there, the compact cars lack 302,000 cars and most of their gas cars.
+    names = {"VW GOLF": "DACIA SANDERO", "VW PASSAT": "VW POLO", "kompaktklasse": "kleinwagen"}
+    series = ModelGivenPowertrain.from_tables(*(table.replace(names) for table in _tables()))
+    assert _shares(series, "kompaktklasse", "gas") == {"DACIA SANDERO": 1.0}
+    assert _shares(series, "kleinwagen", "gas") == {"VW POLO": 1.0}
 
 
 @pytest.mark.parametrize("defect, message", [
-    (lambda model, fuel: (model, fuel[fuel.model != "VW GOLF"]), "VW GOLF"),
-    (lambda model, fuel: (model, fuel.assign(diesel_share=fuel.diesel_share.where(fuel.model != "VW PASSAT", -0.1))), "VW PASSAT"),
-    (lambda model, fuel: (model.assign(count=model["count"].where(model.model != "VW ID.3")), fuel), "VW ID.3"),
+    (lambda model, fuel, gas: (model, fuel[fuel.model != "VW GOLF"], gas), "VW GOLF"),
+    (lambda model, fuel, gas: (model, fuel.assign(diesel_share=fuel.diesel_share.where(fuel.model != "VW PASSAT", -0.1)), gas),
+     "VW PASSAT"),
+    (lambda model, fuel, gas: (model.assign(count=model["count"].where(model.model != "VW ID.3")), fuel, gas), "VW ID.3"),
+    (lambda model, fuel, gas: (model, fuel, gas[gas.model != "VW ID.3"]), "VW ID.3"),
+    (lambda model, fuel, gas: (model, fuel, gas.assign(gas=gas.gas.where(gas.model != "VW PASSAT", 5))), "VW PASSAT"),  # of 4
 ])
 def test_a_series_without_usable_numbers_stops_the_draw(defect, message):
     with pytest.raises(ValueError, match=message):
-        ModelGivenPowertrain.from_tables(*defect(*_tables()), None)
+        ModelGivenPowertrain.from_tables(*defect(*_tables()))
 
 
-def test_a_missing_series_table_raises(tmp_path, committed_fleet_sampler):
-    # Without the switch the draw does without the fuel table; with it there is no fallback to the order before.
+@pytest.mark.parametrize("table", ["kba_model_fuel.csv", "kba_model_gas_hydrogen.csv"])
+def test_a_missing_series_table_raises(tmp_path, committed_fleet_sampler, table):
+    # Without the switch the draw does without these tables; with it there is no fallback to the order before.
     derived = tmp_path / ft.KBA_SUBDIR
-    shutil.copytree(DERIVED, derived, ignore=shutil.ignore_patterns("kba_model_fuel.csv"))
-    with pytest.raises(FileNotFoundError, match="kba_model_fuel.csv"):
+    shutil.copytree(DERIVED, derived, ignore=shutil.ignore_patterns(table))
+    with pytest.raises(FileNotFoundError, match=table):
         fs.sample_fleet(make_fleet_cars(1), str(tmp_path), random_seed=8, sampler=committed_fleet_sampler,
                         powertrain_first=True)

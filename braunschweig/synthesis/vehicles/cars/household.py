@@ -814,7 +814,7 @@ def validate(context):
         derived = root / fleet_tables.KBA_SUBDIR
         # A missing table of the two fleet switches names the script that writes it.
         switched = {*fleet_tables.HOUSEHOLD_MARGIN_TABLES, *fleet_tables.MODEL_SERIES_TABLES}
-        fleet_tables.existing_paths(root, switched.intersection(tables))
+        fleet_tables.existing_paths(root, [name for name in tables if name in switched])
         # Git may convert line endings on checkout. Local builds retain byte identity.
         token["fleet_inputs"] = {
             name: synpp_tokens.text_file_sha256(derived / name) for name in tables

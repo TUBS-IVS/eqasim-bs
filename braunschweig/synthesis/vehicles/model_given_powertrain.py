@@ -4,37 +4,35 @@
 shares of its place and then takes the series from here. The weights are the national cars per series and drive type:
 ``kba_segment_model.csv`` holds the cars of every series, ``kba_model_fuel.csv`` their drive types.
 
-Diesel, hybrid, plug-in hybrid and battery-electric cars follow these registrations alone. Gas, hydrogen and other cars are
-not counted per series. They sit in the petrol column, which is the rest after the counted drive types. ASSUMPTION: they are
-spread over the series like this rest. The type catalogue (:class:`~braunschweig.data.kba.feasible_fuels.FeasibleFuels`)
-only splits this column: gas and hydrogen go to the series it lists with them, and a series it lists with gas or hydrogen but
-without petrol has no petrol cars. It never rules out a counted drive type, because it files many types under another name
-(:mod:`braunschweig.data.kba.catalogue_additions`). The split does not know these names: a series the catalogue lists only
-under another one gets gas and hydrogen if any type of its marque has them. If the marque is missing as well, the series
-keeps all drive types of the column. The log line ``[model_given_powertrain]`` says how many cars that concerns.
+Diesel, hybrid, plug-in hybrid and battery-electric cars follow these registrations alone. The KBA counts gas, hydrogen and
+other cars as petrol cars of their series. ``kba_model_gas_hydrogen.csv`` splits off the gas and hydrogen cars. Nothing is
+known about the few other cars, 10,000 in Germany. ASSUMPTION: they are spread over the series like all cars counted as petrol.
 """
 
 from __future__ import annotations
 
 import logging
 from collections import Counter
-from typing import Optional
 
 import numpy as np
 import pandas as pd
 
 from braunschweig.data.kba import fleet_tables as ft
-from braunschweig.data.kba.feasible_fuels import FeasibleFuels
-from braunschweig.data.kba.hsn_tsn import canonical_brand, model_family
 
 logger = logging.getLogger(__name__)
 
 #: Drive types the KBA counts per model series, as columns ``<name>_share`` of ``kba_model_fuel.csv``.
 COUNTED_POWERTRAINS: tuple[str, ...] = ("petrol", "diesel", "hybrid", "phev", "bev")
 
+#: Model series -> segment that the segment shares of the draw count it in, where the table of model series has another one.
+#: The shares are of 1 January 2025 (KBA FZ 27.10), the series of 1 January 2026. In between the KBA moved these three: the
+#: Sandero with 302,000 cars to the superminis, the other two with 2,000 cars each to the SUVs.
+SEGMENT_OF_THE_SHARES: dict[str, str] = {
+    "DACIA SANDERO": "kompaktklasse", "MITSUBISHI GRANDIS": "grossraum_vans", "TOYOTA URBAN CRUISER": "mini_vans"}
+
 _COUNTED = [ft.POWERTRAIN_LABELS.index(name) for name in COUNTED_POWERTRAINS]
-_PETROL, _DIESEL, _BEV = (ft.POWERTRAIN_LABELS.index(name) for name in ("petrol", "diesel", "bev"))
-_PETROL_COLUMN = [i for i in range(len(ft.POWERTRAIN_LABELS)) if i == _PETROL or i not in _COUNTED]
+_PETROL, _DIESEL, _BEV, _GAS, _HYDROGEN, _OTHER = (
+    ft.POWERTRAIN_LABELS.index(name) for name in ("petrol", "diesel", "bev", "gas", "hydrogen", "other"))
 
 
 class ModelGivenPowertrain:
@@ -47,7 +45,7 @@ class ModelGivenPowertrain:
     def __init__(self, series: pd.DataFrame, cars: np.ndarray):
         """``series`` has one row per series (``segment``, ``model``); ``cars`` holds its cars per drive type."""
         self._models = series["model"].to_numpy()
-        self._electric_only = cars[:, _BEV] == cars[:, _COUNTED].sum(axis=1)
+        self._electric_only = cars[:, _BEV] == cars.sum(axis=1)
         self._factors: dict[str, np.ndarray] = {}
         self._choices: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
         self._cars_drawn: Counter = Counter()
@@ -64,36 +62,37 @@ class ModelGivenPowertrain:
                     self._choices[segment, powertrain] = chosen, cumulative / cumulative[-1]
 
     @classmethod
-    def from_data_path(cls, data_path: str, feasible_fuels: Optional[FeasibleFuels]) -> "ModelGivenPowertrain":
-        """Read the two committed tables; a missing one raises ``FileNotFoundError``."""
-        return cls.from_tables(ft.load_segment_model(data_path), ft.load_model_fuel(data_path), feasible_fuels)
+    def from_data_path(cls, data_path: str) -> "ModelGivenPowertrain":
+        """Read the three committed tables; a missing one raises ``FileNotFoundError``."""
+        return cls.from_tables(ft.load_segment_model(data_path), ft.load_model_fuel(data_path),
+                               ft.load_model_gas_hydrogen(data_path))
 
     @classmethod
     def from_tables(cls, segment_model: pd.DataFrame, model_fuel: pd.DataFrame,
-                    feasible_fuels: Optional[FeasibleFuels]) -> "ModelGivenPowertrain":
-        """Build from the two tables. ``feasible_fuels`` is ``None`` where the local-only type catalogue is absent."""
-        shares = [f"{name}_share" for name in COUNTED_POWERTRAINS]
-        series = segment_model[["segment", "model", "count"]].merge(
-            model_fuel[["segment", "model", *shares]], on=["segment", "model"], how="outer", validate="one_to_one")
-        numbers = series[["count", *shares]].to_numpy(dtype=float)
+                    gas_hydrogen: pd.DataFrame) -> "ModelGivenPowertrain":
+        """Build from the three tables, which must all list every model series; unusable numbers raise ``ValueError``."""
+        shares, keys = [f"{name}_share" for name in COUNTED_POWERTRAINS], ["segment", "model"]
+        series = segment_model[[*keys, "count"]].merge(
+            model_fuel[[*keys, *shares]], on=keys, how="outer", validate="one_to_one").merge(
+            gas_hydrogen[[*keys, "gas", "hydrogen"]], on=keys, how="outer", validate="one_to_one")
+        numbers = series[["count", *shares, "gas", "hydrogen"]].to_numpy(dtype=float)
+        cars = np.zeros((len(series), len(ft.POWERTRAIN_LABELS)))
+        cars[:, _COUNTED] = numbers[:, [0]] * numbers[:, 1:-2]
+        counted_as_petrol, split_off = cars[:, _PETROL].copy(), numbers[:, -2:]
         usable = np.isfinite(numbers).all(axis=1) & (numbers >= 0).all(axis=1)
-        usable &= np.isclose(numbers[:, 1:].sum(axis=1), 1.0)
+        usable &= np.isclose(numbers[:, 1:-2].sum(axis=1), 1.0)
+        usable &= split_off.sum(axis=1) <= counted_as_petrol + 0.1  # the table has one decimal
         if not usable.all():
             raise ValueError(
-                "kba_segment_model.csv and kba_model_fuel.csv must both list every model series, with a number of cars "
-                "and drive type shares that add up to 1. Not so for: "
+                f"{', '.join(ft.MODEL_SERIES_TABLES)} must all list every model series, with a number of cars, drive type "
+                "shares that add up to 1 and no more gas and hydrogen cars than cars counted as petrol. Not so for: "
                 + ", ".join(sorted((series.segment + " " + series.model)[~usable])))
-        cars = np.zeros((len(series), len(ft.POWERTRAIN_LABELS)))
-        cars[:, _COUNTED] = numbers[:, [0]] * numbers[:, 1:]
-        column = cars[:, _PETROL].copy()
-        possible, entries = _petrol_column(series["model"], feasible_fuels)
-        cars[:, _PETROL_COLUMN] = column[:, None] * possible
-        known = pd.Series(column).groupby(entries).sum() / column.sum()
-        logger.info(
-            "[model_given_powertrain] %d series, %d cars. Petrol column (%d cars) split by the type catalogue%s: %s.",
-            len(series), int(numbers[:, 0].sum()), int(column.sum()),
-            "" if feasible_fuels is not None else " ABSENT, nothing ruled out",
-            ", ".join(f"series known by {entry} {100.0 * share:.2f}%" for entry, share in known.items()))
+        cars[:, [_GAS, _HYDROGEN]] = split_off
+        cars[:, _PETROL] = np.clip(counted_as_petrol - split_off.sum(axis=1), 0.0, None)
+        cars[:, _OTHER] = counted_as_petrol
+        logger.info("[model_given_powertrain] %d series, %d cars. Of %d counted as petrol, %d run on gas and %d on hydrogen.",
+                    len(series), int(numbers[:, 0].sum()), *(int(n) for n in (counted_as_petrol.sum(), *split_off.sum(axis=0))))
+        series["segment"] = series.model.map(SEGMENT_OF_THE_SHARES).fillna(series.segment)
         return cls(series, cars)
 
     def condition(self, segment: str, pmf: np.ndarray) -> np.ndarray:
@@ -131,24 +130,3 @@ class ModelGivenPowertrain:
             "%s drive type before model series: cars with a series %d, without %d; battery-electric cars: %d of "
             "electric-only series, %d of others.", tag, count["with a series"], count["without a series"],
             count["electric-only series"], count["series with other drive types"])
-
-
-def _petrol_column(models: pd.Series, feasible_fuels: Optional[FeasibleFuels]) -> tuple[np.ndarray, np.ndarray]:
-    """Which drive types of the petrol column each series can have, and how the type catalogue knows the series:
-    ``family``, ``brand`` (all types of the brand) or ``none``."""
-    names = [ft.POWERTRAIN_LABELS[i] for i in _PETROL_COLUMN]
-    possible, entries = np.ones((len(models), len(names)), dtype=bool), []
-    for row, model in enumerate(models):
-        listed = entry = None
-        if feasible_fuels is not None:
-            brand = model.split(" ", 1)[0]
-            listed, entry = feasible_fuels.model_feasible_powertrains_with_tier(
-                brand, model_family(canonical_brand(brand) or "", model))
-        if listed is not None:
-            # The catalogue has no fuel for "other", so it says nothing about it. Petrol cars it lacks have another name
-            # there, unless gas or hydrogen explains the column.
-            instead = {"gas", "hydrogen"}.intersection(listed)
-            possible[row] = [name == "other" or name in instead or (name == "petrol" and (name in listed or not instead))
-                             for name in names]
-        entries.append(entry or "none")
-    return possible, np.array(entries)
