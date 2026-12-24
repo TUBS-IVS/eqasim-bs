@@ -44,7 +44,7 @@ from braunschweig.synthesis.day_absence import employment_cells
 from braunschweig.synthesis.day_absence.absence import (ABSENCE_COLUMNS, DAY_ABSENCE_SEED_OFFSET,
                                                           REASON_DISABLED, STATE_PRESENT, count_far_absences,
                                                           draw_absence, load_absence_reference,
-                                                          release_far_guardians)
+                                                          rate_text, release_far_guardians)
 
 logger = logging.getLogger(__name__)
 _LOG_TAG = "[day absence]"
@@ -420,8 +420,8 @@ def execute(context):
         # visible even when the deviation guard below does not fire.
         # The residual probability of the individual stage joins the line (it is NaN for a band drawn
         # in several cells, whose band entry is a report only).
-        logger.info("%s %s %s: realised %.2f%% vs reference %.2f%% (n=%d, n_eligible=%d, residual_p=%.6f)", _LOG_TAG,
-                    unit_noun, band, 100.0 * cell["realised_rate"], 100.0 * cell["reference_rate"], cell["n"],
+        logger.info("%s %s %s: realised %s vs reference %.2f%% (n=%d, n_eligible=%d, residual_p=%.6f)", _LOG_TAG,
+                    unit_noun, band, rate_text(cell), 100.0 * cell["reference_rate"], cell["n"],
                     cell["n_eligible_present"], cell["residual_p"])
         if cell["n"] >= MIN_PERSONS_FOR_BAND_GUARD:
             realised = cell.get("combined_rate", cell["realised_rate"])

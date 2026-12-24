@@ -131,6 +131,23 @@ def test_both_exports_together_locate_the_pooled_persons(tmp_path):
     assert flows[("03101", "14511")] + flows[("03101", "14521")] == 11
 
 
+def test_a_fit_that_stands_still_but_misses_an_export_says_so(tmp_path, capsys):
+    """The in-commuter export of one unnamed district states 7 persons more than the homes have for it."""
+    _, consistent = _run(tmp_path)
+    _render(tmp_path / "aus.csv", TRUTH, 0)
+    _render(tmp_path / "ein.csv", {**TRUTH, ("03101", "14511"): 9, ("03102", "14511"): 9}, 1)
+    pendler.execute(_Context(tmp_path, True))
+    ipf = json.loads((tmp_path / pendler.REPORT_FILE_NAME).read_text(encoding="utf-8"))["ipf"]
+    assert ipf["ipf_stands_still"]
+    totals = [ipf[f"ipf_persons_{name}_commuter_export"] for name in ("out", "in")]
+    missed = [ipf[f"ipf_persons_missed_{name}_commuter_export"] for name in ("out", "in")]
+    assert totals[1] == consistent["ipf"]["ipf_persons_in_commuter_export"] + 7
+    # No fit can meet two totals that differ: the misses add up to at least the difference.
+    assert sum(missed) >= abs(totals[0] - totals[1]) - 1e-6
+    assert missed[1] > consistent["ipf"]["ipf_persons_missed_in_commuter_export"]
+    assert "misses the remainders of the in-commuter export by" in capsys.readouterr().out
+
+
 def test_switch_off_keeps_only_the_named_flows(tmp_path):
     flows, report = _run(tmp_path, share_out=False)
     truth = pd.Series(TRUTH).sort_index()

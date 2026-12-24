@@ -233,6 +233,18 @@ def count_far_absences(absence: pd.DataFrame, by_unit: dict, far_person_ids) -> 
     return {"far": int(far.sum()), "additional": int((far & ~absent).sum()), "combined": int((absent | far).sum())}
 
 
+def rate_text(entry: dict) -> str:
+    """The rate of one cell or band that belongs beside its reference rate, for a log line.
+
+    With the joint far-commuter accounting the reference covers general AND far absence, so the combined rate comes
+    first and the general one is named as a part of it.
+    """
+    general = f"{100 * entry['realised_rate']:.2f}%"
+    if "combined_rate" not in entry:
+        return general
+    return f"{100 * entry['combined_rate']:.2f}% (general absence alone {general})"
+
+
 def _residual_probability_legacy(target: float, realised_hh: float) -> float:
     """PR #387's residual expression, kept BYTE-IDENTICAL: ``(r - r_hh) / (1 - r_hh)``.
 
@@ -543,13 +555,13 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
                 "class (REPORTED, not targeted -- see ADR-0110 Assumptions) %s", _LOG_TAG, n_abs,
                 len(out), 100.0 * diagnostics["share_absent_total"], diagnostics["n_absent_household"],
                 diagnostics["n_absent_individual"], 100.0 * share_clustered if n_abs else float("nan"),
-                {b: f"{100 * v['realised_rate']:.2f}% vs {100 * v['reference_rate']:.2f}% "
+                {b: f"{rate_text(v)} vs {100 * v['reference_rate']:.2f}% "
                     f"(n_eligible={v['n_eligible_present']})" for b, v in by_band.items()},
                 {sc: f"{100 * v['realised_rate']:.2f}% (n={v['n']})" for sc, v in by_size_class.items()})
     if cells is not None:
         diagnostics["by_cell"] = by_unit
         logger.info("%s cells path: the rates above per band are REPORTED, not targeted; drawn per cell %s",
-                    _LOG_TAG, {c: f"{100 * v['realised_rate']:.2f}% vs {100 * v['reference_rate']:.2f}% "
+                    _LOG_TAG, {c: f"{rate_text(v)} vs {100 * v['reference_rate']:.2f}% "
                                   f"(n={v['n']}, n_eligible={v['n_eligible_present']}, "
                                   f"residual_p={v['residual_p']:.6f})" for c, v in by_unit.items()})
     return out, diagnostics

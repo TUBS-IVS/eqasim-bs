@@ -211,11 +211,20 @@ def share_out_pooled_flows(raw_in: pd.DataFrame, raw_out: pd.DataFrame, scope):
     home_key = cells.groupby(["orig_ars", "dest_region"]).ngroup().to_numpy()
     work_key = cells.groupby(["dest_ars", "orig_region"]).ngroup().to_numpy()
     cells["fitted"], iterations, change = fit_pairs(cells, home_key, work_key)
+    # A small last change only says that the fit stands still. What it misses of each export is a second question:
+    # two exports that state different totals, or the limit per pair, keep the fit from meeting both.
+    missed = {}
+    for name, key, margin in (("out", home_key, "by_home"), ("in", work_key, "by_work")):
+        target = cells.groupby(key)[margin].first()
+        missed[f"ipf_persons_{name}_commuter_export"] = float(target.sum())
+        missed[f"ipf_persons_missed_{name}_commuter_export"] = float(
+            (cells["fitted"].groupby(key).sum() - target).abs().sum())
 
     # Whole persons, each scope side against its own export. A pair inside the region belongs to its home.
     cells["home_in_scope"] = cells["orig_ars"].isin(scope)
     cells["flow"] = 0
-    stats = {"ipf_iterations": iterations, "ipf_last_change_persons": change, "ipf_converged": change < IPF_TOLERANCE_PERSONS}
+    stats = {"ipf_iterations": iterations, "ipf_last_change_persons": change,
+             "ipf_stands_still": change < IPF_TOLERANCE_PERSONS, **missed}
     sides = (("outbound", cells["home_in_scope"], home_key, "by_home"),
              ("inbound", cells["dest_ars"].isin(scope) & ~cells["home_in_scope"], work_key, "by_work"))
     for side, selected, key, margin in sides:

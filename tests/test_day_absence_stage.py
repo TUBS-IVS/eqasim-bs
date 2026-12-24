@@ -643,7 +643,7 @@ def test_joint_far_accounting_reads_the_far_set_of_initial_primary_and_forwards_
 
 # --- Issue #357: no far commuter is absent if that leaves a child under 14 alone ------------------
 
-def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch, tmp_path):
+def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch, tmp_path, caplog):
     """The general absences are certain here: every person of the band 75+ is away individually and every household
     of five is away as a whole. person_id = 10 * household + position."""
     monkeypatch.setattr(S, "load_absence_reference", lambda _srv_dir: D.AbsenceReference(
@@ -662,7 +662,10 @@ def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch, tmp_path)
     persons["household_id"] = persons.person_id // 10
     far = [61, 51, 41, 31, 22, 21, 11, 81]
     stages = {"synthesis.population.enriched": persons, S.INITIAL_PRIMARY: {"far_ids": far}}
+    caplog.set_level("INFO")
     off = S.execute(_context(stages, _config(**{S.KEY_JOINT: True})))
+    # 2 of 10 are away in general, 9 of 10 with the far persons: the rate the guard compares stands beside the reference.
+    assert "band 30-44: realised 90.00% (general absence alone 20.00%) vs reference 0.00%" in caplog.text
     context = _context(stages, _config(**{S.KEY_JOINT: True, S.KEY_FAR_NO_TRAVEL: True}))
     context.path = lambda: str(tmp_path)
     on = S.execute(context)

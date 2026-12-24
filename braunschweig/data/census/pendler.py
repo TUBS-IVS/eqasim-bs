@@ -339,7 +339,16 @@ def _add_pooled_flows(context, df_named, raw_ein, raw_aus, scope):
         if support_gap > MAX_SHARE_WITHOUT_IPF_SUPPORT:
             failures.append(f"{without_support} of {unnamed} pooled {side} persons lie in pairs the IPF leaves at zero: "
                             "the two exports do not state the same pooled persons, so the fit cannot locate them.")
-    if share_out and not stats["ipf_converged"]:
+    if share_out:
+        # Reported, no limit: the remainders cover all of Germany, and the rounding afterwards meets the remainders of
+        # the region's own side whatever the fit misses.
+        for name in ("out", "in"):
+            stated = stats[f"ipf_persons_{name}_commuter_export"]
+            missed = stats[f"ipf_persons_missed_{name}_commuter_export"]
+            print("[braunschweig.data.census.pendler] IPF of the pooled flows misses the remainders of the {}-commuter "
+                  "export by {:,.0f} of {:,.0f} persons ({:.1f}%, sum of absolute differences, all German Kreise)".format(
+                      name, missed, stated, 100.0 * missed / stated if stated else 0.0))
+    if share_out and not stats["ipf_stands_still"]:
         print("[braunschweig.data.census.pendler] WARNING IPF of the pooled flows stopped after {} iterations, last "
               "change {:.3f} persons".format(stats["ipf_iterations"], stats["ipf_last_change_persons"]))
     with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
