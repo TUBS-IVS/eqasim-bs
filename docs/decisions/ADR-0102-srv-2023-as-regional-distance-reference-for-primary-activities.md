@@ -1,7 +1,7 @@
 # ADR-0102 · 2026-09-03 · SrV 2023 as the regional distance reference for the primary activities
 - **Status:** active
 - **Amended by [ADR-0285](ADR-0285-the-srv-distance-targets-use-the-school-corrected-weight.md) (2026-12-23, issue #357):** the weight of the four target tables is `GEWICHT_W_ZENSUS` times the respondent's school factor (ADR-0253); the plain-weight line in the Decision below is the state of 2026-09-03. Every other definition stands.
-- **Amended by [ADR-0288](ADR-0288-one-source-per-question-for-commuting-distances.md) (2026-12-23, issue #357):** SrV governs commuting inside the region only (scope `intra` and variant `inter_zgb`). The `all` and `inter` targets also contain commuters who leave the region; for those the register and MiD govern.
+- **Amended by [ADR-0288](ADR-0288-one-source-per-question-for-commuting-distances.md) (2026-12-23, issue #357):** SrV governs commuting inside the region only (scope `intra` and variant `inter_zgb`). The `all` and `inter` targets also contain commuters who leave the region; what governs those is stated there.
 - **2026-12-23:** the statement below that thin cells are flagged "rather than hidden" no longer holds for the education table: its cells
   below ten households are withheld ([ADR-0285](ADR-0285-the-srv-distance-targets-use-the-school-corrected-weight.md), "Consequences").
 - **2026-12-23:** P38.2 is no commute distance. It holds the daily distance of regular business trips
