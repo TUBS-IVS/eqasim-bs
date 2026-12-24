@@ -27,8 +27,24 @@ A stage whose code reads an input only in some pipelines says so in its stage re
 
 Code: `braunschweig/documentation/distribution.py` (which pipeline needs a dataset, local path of a
 recorded path, `version_status`); `python -m braunschweig.documentation usage [--pipeline NAME]`
-lists the datasets with route and pipelines. Further readers of the block (input check) are
-added by the later tasks of the download-guide plan.
+lists the datasets with route and pipelines. A further reader is the input check below; the guide page is
+described after it.
+
+## The input check reads the block
+
+`scripts/verify_braunschweig_inputs.py` maps a record to its entry by `verification.verifier_entry` (the first word of
+`Input.name`; one record can serve several entries and one entry several records). For a missing entry the checklist
+prints the route and the first step of the record (`Route:` and `First step:` lines), or, when the record has no steps
+yet and the entry keeps no `source` text, the recorded `acquisition.source`. An `Input.source` text is removed only
+where the steps say the same; an entry whose record has no block prints its `source` as before. If the records cannot
+be read (no `docs/registry`, no PyYAML, a broken record) one line says that the routes cannot be named and the check
+runs on with an unchanged result.
+
+`--versions` compares every present file of an OK entry with `version_used.files` of its record, through
+`distribution.version_status`: `[SAME VERSION]`, `[OTHER VERSION]` (exit code unchanged), `[NO RECORDED VERSION]`
+(nothing or no hash recorded) or `[NOT AT RECORDED PATH]`. It hashes the files (a file is read only when its size
+matches), so it takes time for large ones and is off by default; never run it on a full data folder unattended.
+`--records-dir` points at another folder of records (tests).
 
 ## The guide page and its check
 

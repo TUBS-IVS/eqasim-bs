@@ -81,6 +81,7 @@ def test_the_parking_release_entries_are_listed_and_only_the_unread_one_is_optio
     (optional). All of them are MATSim-only and carry a prose source that --check-urls skips: D6-D9 are committed (no
     download); D5, D10 and D11 rest on sources not cleared for redistribution, are NOT in the repository and name the
     request route (issue #436, owner decision 2026-10-08)."""
+    import yaml
     verify = _load_script()
     entries = {inp.name.split()[0]: inp for inp in verify.INPUTS if inp.name.split()[0] in (
         "D5", "D6", "D7", "D8", "D9", "D10", "D11")}
@@ -90,12 +91,17 @@ def test_the_parking_release_entries_are_listed_and_only_the_unread_one_is_optio
     assert {name for name, inp in entries.items() if inp.restricted} == restricted
     assert all(inp.matsim_only and verify.url_from_source(inp.source) is None for inp in entries.values())
     assert all(("(committed)" in inp.name) == (name not in restricted) for name, inp in entries.items())
-    for name in restricted:
-        # the message of a missing file names the data record and the route to obtain it
-        assert "available on request" in entries[name].source and "TUBS-IVS/eqasim-bs" in entries[name].source
-        assert "docs/registry/data/parking_" in entries[name].source and "nothing to download" in entries[name].source
+    for name, dataset in (("D5", "parking_zones_2026"), ("D10", "parking_resident_districts_2026"),
+                          ("D11", "parking_garages_2026")):
+        # the request route lives in the record's steps (task 3.5), which the checklist prints; the entry keeps no copy
+        assert entries[name].source == ""
+        with open(os.path.join(_REPO_ROOT, "docs", "registry", "data", dataset + ".yml"), encoding="utf-8") as handle:
+            record = yaml.safe_load(handle)
+        assert record["verification"]["verifier_entry"] == name and record["distribution"]["route"] == "on_request"
+        assert any("issues/new?template=data-request.yml" in (step.get("page") or "")
+                   for step in record["distribution"]["steps"])
     assert entries["D11"].rel_path == "braunschweig/parking/parking_garages_2026.geojson"
-    assert "parking_garages_2026" in entries["D11"].source and "parking_garages_path" in entries["D11"].notes
+    assert "parking_garages_path" in entries["D11"].notes
     assert "No stage reads it yet" not in entries["D11"].notes
 
 
@@ -545,7 +551,8 @@ def test_kreis_tables_hold_the_columns_of_their_topic_and_together_all_tier_thre
 def test_the_registry_records_point_to_their_first_entry():
     import yaml
     for record, entry in (
-            ("zensus2022_grid_cells", "H1a"), ("cleancensus_kreis_controls", "H2a"), ("mid2023_b1", "H3a"),
+            ("zensus2022_age_sex_size", "B33"), ("zensus2022_households_type", "B34"),
+            ("building_potentials_redistribution", "F4"), ("zensus2022_grid_cells", "H1a"), ("cleancensus_kreis_controls", "H2a"), ("mid2023_b1", "H3a"),
             ("mid2023_home_office_day_donors", "H3b"), ("verbindungen", "H4a"), ("lsn_schools", "H5"),
             ("lsn_kitas", "H6"), ("hsn_tsn_lookup", "H7"), ("osm_cordon_ring", "H8a"),
             ("german_wide_freight_v3", "H9a"), ("buildings_with_households", "H10"), ("lsn_universities", "H11"),
@@ -755,3 +762,157 @@ def test_the_committed_mikrozensus_tables_pass_and_load(tmp_path):
     assert len(reference.load_national_distance(data_path))
     assert reference.load_bundesland_mode_margins(data_path)
     assert reference.load_bundesland_distance_margins(data_path)
+
+# --------------------------------------------------------------------------- #
+# Routes and versions from the dataset records (download guide, task 3.5)
+# --------------------------------------------------------------------------- #
+
+def _write_record(folder, dataset, entry, distribution=None):
+    import yaml
+    record = {"dataset": dataset, "acquisition": {"source": "https://example.invalid/recorded"},
+              "verification": {"verifier_entry": entry}}
+    if distribution is not None:
+        record["distribution"] = distribution
+    (folder / f"{dataset}.yml").write_text(yaml.safe_dump(record), encoding="utf-8")
+
+
+def _run_main(verify, monkeypatch, capsys, inputs, *argv):
+    import sys
+    monkeypatch.setattr(verify, "INPUTS", inputs)
+    monkeypatch.setattr(sys, "argv", ["verify_braunschweig_inputs.py", *argv])
+    code = verify.main()
+    return code, capsys.readouterr().out
+
+
+def _sections(output):
+    """The text of each ``[ ] name`` block of the download checklist, by the first word of the name."""
+    blocks = output.split("\n[ ] ")[1:]
+    return {block.split()[0]: block for block in blocks}
+
+
+def _route_inputs(verify):
+    return [verify.Input(name="T1 with steps", rel_path="t1.csv", source="prose one"),
+            verify.Input(name="T2 record without block", rel_path="t2.csv", source="prose two"),
+            verify.Input(name="T3 record without steps", rel_path="t3.csv", source="")]
+
+
+def _route_records(folder):
+    folder.mkdir()
+    _write_record(folder, "dataset_one", "T1", {"route": "download", "steps": [
+        {"action": "Open the portal.", "page": "https://example.invalid/portal"},
+        {"action": "Save the file."}]})
+    _write_record(folder, "dataset_two", "T2")
+    _write_record(folder, "dataset_three", "T3", {"route": "generate"})
+
+
+def test_a_missing_entry_names_the_route_and_first_step_of_its_record(tmp_path, monkeypatch, capsys):
+    """Route and first step (with its page) come from the record; with no steps yet the recorded source stands in;
+    an entry whose record has no block prints as before, and the exit code is the old one."""
+    verify = _load_script()
+    _route_records(tmp_path / "records")
+    code, output = _run_main(verify, monkeypatch, capsys, _route_inputs(verify),
+                             "--data-path", str(tmp_path / "data"), "--records-dir", str(tmp_path / "records"))
+    sections = _sections(output)
+    assert code == 1
+    assert "Route:  download" in sections["T1"] and "Open the portal." in sections["T1"]
+    assert "https://example.invalid/portal" in sections["T1"] and "Save the file." not in sections["T1"]
+    assert "Source: prose one" in sections["T1"]
+    assert "Route:" not in sections["T2"] and "Source: prose two" in sections["T2"]
+    assert "Route:  generate" in sections["T3"] and "https://example.invalid/recorded" in sections["T3"]
+
+
+@pytest.mark.parametrize("damage", ["no_folder", "broken_record"])
+def test_unreadable_records_are_said_once_and_the_check_still_runs(tmp_path, monkeypatch, capsys, damage):
+    """A fresh clone without records or a damaged record must neither hide the gap nor stop the check."""
+    verify = _load_script()
+    records = tmp_path / "records"
+    if damage == "broken_record":
+        _route_records(records)
+        (records / "broken.yml").write_text("dataset: [unclosed", encoding="utf-8")
+    inputs = _route_inputs(verify)
+    code, output = _run_main(verify, monkeypatch, capsys, inputs,
+                             "--data-path", str(tmp_path / "data"), "--records-dir", str(records))
+    assert code == 1
+    assert len([line for line in output.splitlines() if "cannot name the routes" in line]) == 1
+    assert all(f"[MISSING]    {inp.name}" in output for inp in inputs)
+    if damage == "broken_record":
+        assert "Route:  download" in _sections(output)["T1"]  # the readable records still serve
+
+
+def _version_inputs(verify):
+    return [verify.Input(name=f"{key} {what}", rel_path=f"{key.lower()}.csv", source="prose", optional=key == "V5")
+            for key, what in (("V1", "same file"), ("V2", "other file"), ("V3", "without files"),
+                              ("V4", "no record"), ("V5", "absent"))]
+
+
+def _version_records(folder):
+    import hashlib
+    folder.mkdir()
+    sha = hashlib.sha256(b"abc").hexdigest()
+
+    def files(name, digest):
+        return {"route": "download", "version_used": {"label": "x", "files": [
+            {"path": f"eqasim-data/data/{name}.csv", "sha256": digest, "bytes": 3}]}}
+    _write_record(folder, "d1", "V1", files("v1", sha))
+    _write_record(folder, "d2", "V2", files("v2", "0" * 64))
+    _write_record(folder, "d3", "V3", {"route": "download", "version_used": {"label": "x"}})
+    _write_record(folder, "d5", "V5", files("v5", sha))
+
+
+def test_versions_compare_present_files_with_the_record_and_hash_only_on_request(tmp_path, monkeypatch, capsys):
+    from braunschweig.documentation import distribution
+    verify = _load_script()
+    _version_records(tmp_path / "records")
+    data = tmp_path / "data"
+    data.mkdir()
+    for name in ("v1", "v2", "v3", "v4"):
+        (data / f"{name}.csv").write_bytes(b"abc")
+    argv = ("--data-path", str(data), "--records-dir", str(tmp_path / "records"))
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a file was hashed without --versions")
+    monkeypatch.setattr(distribution, "version_status", refuse)
+    code, plain = _run_main(verify, monkeypatch, capsys, _version_inputs(verify), *argv)
+    assert code == 0 and "VERSION" not in plain and "hashing" not in plain.lower()
+
+    monkeypatch.undo()
+    code, output = _run_main(verify, monkeypatch, capsys, _version_inputs(verify), *argv, "--versions")
+    lines = {line.split("] ", 1)[1].split()[0]: line for line in output.splitlines()
+             if line.lstrip().startswith("[") and "VERSION" in line}
+    assert code == 0  # another version never fails the check
+    assert "hashing" in output and "time" in output
+    assert lines["V1"].lstrip().startswith("[SAME VERSION]")
+    assert lines["V2"].lstrip().startswith("[OTHER VERSION]")
+    assert "no recorded version" in lines["V3"].lower()
+    assert "no recorded version" in lines["V4"].lower()
+    assert "V5" not in lines  # an absent file has no version to compare
+
+
+def test_the_two_census_tables_of_the_simple_ipf_workflow_are_optional_entries_of_their_records(tmp_path):
+    """1000A-3082 and 1000A-2081 are read by the stages of the simple IPF workflow only (the production popsim
+    pipeline does not need them), so a missing one is listed as optional and never blocks a production launch."""
+    from braunschweig.data.census import households_size_age, households_type
+    from braunschweig.documentation import distribution
+    from braunschweig.documentation.checks import CheckContext
+    verify = _load_script()
+
+    class _Recorder:
+        def __init__(self):
+            self.defaults = {}
+
+        def config(self, key, default=None):
+            self.defaults[key] = default
+
+    recorder = _Recorder()
+    households_size_age.configure(recorder)
+    size_age, types = _entry(verify, "B33"), _entry(verify, "B34")
+    assert size_age.rel_path == recorder.defaults["braunschweig.households_size_age_path"]
+    assert types.rel_path == households_type.DEFAULT_HOUSEHOLDS_TYPE_PATH
+    context = CheckContext(_REPO_ROOT, use_dag_extraction=False)
+    for entry, dataset in ((size_age, "zensus2022_age_sex_size"), (types, "zensus2022_households_type")):
+        assert entry.optional and not entry.matsim_only and not entry.generated and not entry.restricted
+        assert distribution.pipelines_needing(dataset, context) == ("simple_ipf_open",)
+        assert verify.check(entry, str(tmp_path))["status"] == "MISSING"
+        (tmp_path / entry.rel_path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / entry.rel_path).write_bytes(b"PK")
+        assert verify.check(entry, str(tmp_path))["status"] == "OK"

@@ -19,6 +19,14 @@ Two modes over the same ``INPUTS`` catalog:
     cannot be asked on a runner that has no data, but "did a portal move or rename
     our source" can. See ``docs/codebase/notes/ci-data-availability-checks.md``.
 
+*Routes and versions* (from the data records in ``docs/registry/data/``) --
+    A missing entry names the route and the first step of its record (``distribution`` block); an entry whose record
+    holds no block prints its own ``source`` text only. If the records cannot be read (no folder, no PyYAML, a broken
+    record), one line says that the routes cannot be named; the check runs on and its result is unchanged.
+    ``--versions`` additionally compares every present file with ``distribution.version_used.files`` of its record
+    (``[SAME VERSION]``, ``[OTHER VERSION]``, ``[NO RECORDED VERSION]``). It hashes the files, which takes time for
+    large ones, so it is off by default; it never changes the exit code.
+
 What OK means for an entry: the file exists and is not zero bytes (a glob entry's required_files likewise), a
 ``.gz`` file starts with the gzip magic bytes, and where columns are required (``required_columns`` plus
 ``column_source()``) the parquet footer or the CSV header holds them and the file has at least one row. A column
@@ -39,7 +47,9 @@ from typing import Callable, List, Optional, Sequence
 class Input:
     name: str
     rel_path: str
-    source: str
+    #: Where the file comes from, for an entry whose data record does not hold it. Empty where the record's
+    #: ``distribution.steps`` say it (the checklist then prints route and first step from the record).
+    source: str = ""
     notes: str = ""
     matsim_only: bool = False
     glob: bool = False
@@ -483,6 +493,28 @@ INPUTS: List[Input] = [
         source="https://ergebnisse.zensus2022.de (Tabelle 5000H-2001, Flat-File)",
         notes="dl-de/by-2-0. Required by household_size / households_size_age / households_type stages.",
     ),
+    # B33 and B34: read by the stages of the simple IPF workflow only (data records zensus2022_age_sex_size and
+    # zensus2022_households_type: required for pipeline simple_ipf_open, not needed by the production popsim run), so
+    # a missing file is listed as optional here and never blocks a production launch.
+    Input(
+        name="B33 Zensus 2022 1000A-3082 persons by age, sex and household size (simple IPF workflow)",
+        rel_path="braunschweig/1000A-3082_de_flat.zip",
+        source="https://ergebnisse.zensus2022.de (Tabelle 1000A-3082, Flat-File)",
+        notes="dl-de/by-2-0. Read by braunschweig.data.census.households_size_age (config key "
+              "braunschweig.households_size_age_path); the stage raises without it. Needed only by the simple IPF "
+              "workflow (joint age x household-size margin, Gemeinde shares), not by the production popsim run.",
+        optional=True,
+    ),
+    Input(
+        name="B34 Zensus 2022 1000A-2081 persons by household size and type (simple IPF workflow)",
+        rel_path="braunschweig/1000A-2081_de_flat.zip",
+        source="https://ergebnisse.zensus2022.de (Tabelle 1000A-2081, Flat-File)",
+        notes="dl-de/by-2-0. Read by braunschweig.data.census.households_type (config key "
+              "braunschweig.households_type_path); the stage raises without it. Needed only by the simple IPF "
+              "workflow (household-size margin, incl. the small README example) and the population validation, "
+              "not by the production popsim run.",
+        optional=True,
+    ),
     Input(
         name="B8  BBSR INKAR household income (E_Haushaltseinkommen.xls)",
         rel_path="braunschweig/E_Haushaltseinkommen.xls",
@@ -794,9 +826,6 @@ INPUTS: List[Input] = [
         name="F4  Building activity potentials, redistribution release 08",
         restricted=True,
         rel_path="braunschweig/buildings/08_redistribution.gpkg",
-        source="Delivered by the TUBS-IVS Activities-and-Potentials-Calculation-Pipeline; not distributed in the "
-               "repository, available on request (open an issue in TUBS-IVS/eqasim-bs). Copy the file unchanged to "
-               "this path and verify it against the SHA-256 in data record building_potentials_redistribution.",
         notes="Input of the release script scripts/prepare_workplace_potentials.py (ADR-0216); layer buildings (ADR-0190).",
     ),
     Input(
@@ -888,12 +917,12 @@ INPUTS: List[Input] = [
     # naming the config key when a file is missing. D6-D8 are committed with the repository (force-added per
     # the .gitignore allowlist). D5, D10 and D11 are NOT (owner decision 2026-10-08, issue #436): their sources
     # are not cleared for redistribution, so they stay local like the other raw data and are available on
-    # request (RESTRICTED_PARKING_SOURCE). The sources are prose on purpose: --check-urls skips them, since a
+    # request (RESTRICTED_PARKING_SOURCE; D5, D10 and D11 keep no source text: their records hold the request steps, task
+# 3.5 of the download guide). The sources are prose on purpose: --check-urls skips them, since a
     # moved municipal page does not break a local file.
     Input(
         name="D5  Parking cost zone polygons 2026 (restricted, local)",
         rel_path="braunschweig/parking/parking_zones_2026.geojson",
-        source=RESTRICTED_PARKING_SOURCE.format(record="parking_zones_2026, docs/registry/data/parking_zones_2026.yml"),
         notes=(
             "Config key parking_zones_path. OSM-derived polygons (also the OSM campus grounds of the TU zones): "
             "ODbL 1.0, (c) OpenStreetMap contributors; Braunschweig 1a/1b and the BgA car parks, the TU detection "
@@ -955,8 +984,6 @@ INPUTS: List[Input] = [
     Input(
         name="D10 Parking resident districts 2026 (restricted, local)",
         rel_path="braunschweig/parking/parking_resident_districts_2026.geojson",
-        source=RESTRICTED_PARKING_SOURCE.format(
-            record="parking_resident_districts_2026, docs/registry/data/parking_resident_districts_2026.yml"),
         notes=(
             "Config key parking_resident_districts_path. Resident parking districts of Braunschweig (A, B, C), "
             "Goslar (A, B, C, F, G, H, J), Wolfsburg (A-G, K, VO, FA), Peine (A-G), Helmstedt (HE_RING) and "
@@ -975,7 +1002,6 @@ INPUTS: List[Input] = [
     Input(
         name="D11 Parking garages 2026 (restricted, local)",
         rel_path="braunschweig/parking/parking_garages_2026.geojson",
-        source=RESTRICTED_PARKING_SOURCE.format(record="parking_garages_2026, docs/registry/data/parking_garages_2026.yml"),
         notes=(
             "Config key parking_garages_path. The garages and the large public surface lots of eight ZGB towns with their "
             "own tariff, every row priced (column facility_kind): where the published structure maps exactly to the garage "
@@ -1469,6 +1495,136 @@ def check(inp: Input, data_path: str) -> dict:
 
 
 # --------------------------------------------------------------------------- #
+# Routes and versions from the data records (download guide, ``distribution`` block)
+# --------------------------------------------------------------------------- #
+
+RECORDS_DIRECTORY = os.path.join("docs", "registry", "data")
+
+
+def entry_key(inp: Input) -> str:
+    """The first word of the entry name: the value of ``verification.verifier_entry`` of its record(s)."""
+    return inp.name.split()[0]
+
+
+def load_records(records_dir: Optional[str] = None):
+    """``({entry key: [records]}, problem)`` from the YAML files of the data registry.
+
+    ``problem`` is "" when every record was read, else a short reason (no folder, no PyYAML, the names of the
+    records that failed). A record that fails never stops the others; the caller says the problem once. The
+    records are read with ``yaml`` alone (no schema check): the check must run in a fresh clone and on a machine
+    that has nothing but PyYAML.
+    """
+    folder = records_dir if records_dir is not None else os.path.join(add_repo_root_to_path(), RECORDS_DIRECTORY)
+    try:
+        import yaml
+    except ImportError:
+        return {}, "PyYAML is not installed"
+    if not os.path.isdir(folder):
+        return {}, f"no data records folder at {folder}"
+    by_entry: dict = {}
+    unreadable: List[str] = []
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".yml"):
+            continue
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                record = yaml.safe_load(handle)
+            entry = (record.get("verification") or {}).get("verifier_entry")
+        except Exception:  # noqa: BLE001 - any broken record is reported by name, never stops the check
+            unreadable.append(name)
+            continue
+        if entry:
+            by_entry.setdefault(str(entry), []).append(record)
+    return by_entry, (f"unreadable record(s): {', '.join(unreadable)}" if unreadable else "")
+
+
+def route_lines(inp: Input, records: dict) -> List[str]:
+    """Checklist lines from the ``distribution`` blocks of the records of ``inp``: route, then the first step.
+
+    A record without a block adds nothing. A record without steps adds its recorded source, but only for an entry
+    that keeps no ``source`` text of its own.
+    """
+    lines: List[str] = []
+    for record in records.get(entry_key(inp), []):
+        block = record.get("distribution") or {}
+        if not block.get("route"):
+            continue
+        lines.append(f"    Route:  {block['route']} (data record {record.get('dataset')})")
+        steps = block.get("steps") or []
+        if steps:
+            where = steps[0].get("page") or steps[0].get("file")
+            lines.append(f"    First step: {' '.join(str(steps[0].get('action', '')).split())}"
+                         + (f" ({where})" if where else ""))
+        elif not inp.source:
+            recorded = (record.get("acquisition") or {}).get("source")
+            if recorded:
+                lines.append(f"    Recorded source: {' '.join(str(recorded).split())}")
+    return lines
+
+
+def _owned_by(inp: Input, data_path: str, file_path: str) -> bool:
+    """Whether ``file_path`` is the file of the entry (``rel_path`` or an alternative) or lies in its folder."""
+    def norm(path):
+        return os.path.normcase(os.path.normpath(path))
+    target = norm(file_path)
+    if any(norm(os.path.join(data_path, rel)) == target for rel in (inp.rel_path, *inp.alt_paths)):
+        return True
+    return inp.glob and target.startswith(norm(os.path.join(data_path, inp.rel_path)) + os.sep)
+
+
+def version_rows(results: list, records: dict, data_path: str) -> List[str]:
+    """One line per present file of an OK entry: its version against ``version_used.files`` of the record.
+
+    A recorded file is compared under the entry it belongs to by path (a record may serve several entries and an
+    entry several records); one that no entry claims is compared under the first entry of its record. An entry with
+    nothing recorded says so, so that no present file passes without a word. ``version_status`` reads the size
+    first and hashes only when the size matches.
+    """
+    add_repo_root_to_path()
+    from braunschweig.documentation import distribution
+
+    entries = [r["input"] for r in results]
+    claimed: dict = {}
+    for inp in entries:
+        for record in records.get(entry_key(inp), []):
+            files = ((record.get("distribution") or {}).get("version_used") or {}).get("files") or []
+            owners = [e for e in entries if record in records.get(entry_key(e), [])]
+            for expected in files:
+                try:
+                    path = distribution.local_path(str(expected.get("path")), data_path)
+                except ValueError as error:
+                    claimed.setdefault(entry_key(inp), []).append(("bad_path", expected, str(error)))
+                    continue
+                home = next((e for e in owners if _owned_by(e, data_path, str(path))), owners[0])
+                if home is inp:
+                    claimed.setdefault(entry_key(inp), []).append(("file", expected, path))
+    rows: List[str] = []
+    for r in results:
+        inp = r["input"]
+        if r["status"] != "OK":
+            continue
+        found = claimed.get(entry_key(inp), [])
+        if not found:
+            reason = "its data record holds no hash" if records.get(entry_key(inp)) else "no data record names this entry"
+            rows.append(f"  [NO RECORDED VERSION] {inp.name:<55} -> {inp.rel_path}  ({reason})")
+            continue
+        for kind, expected, where in found:
+            if kind == "bad_path":
+                rows.append(f"  [NO RECORDED VERSION] {inp.name:<55} -> {expected.get('path')}  ({where})")
+            elif not expected.get("sha256"):
+                rows.append(f"  [NO RECORDED VERSION] {inp.name:<55} -> {expected.get('path')}  (recorded without a hash)")
+            else:
+                size = expected.get("bytes")
+                status = distribution.version_status(
+                    where, {"sha256": expected["sha256"], "bytes": size if size is not None else os.path.getsize(where)}
+                ) if os.path.isfile(where) else "missing"
+                tag = {"same": "[SAME VERSION]", "other_version": "[OTHER VERSION]",
+                       "missing": "[NOT AT RECORDED PATH]"}[status]
+                rows.append(f"  {tag} {inp.name:<55} -> {expected.get('path')}")
+    return rows
+
+
+# --------------------------------------------------------------------------- #
 # --check-urls mode: is each documented DOWNLOAD SOURCE still reachable?
 #
 # Deliberately separate from the file-presence mode above: it touches no local
@@ -1686,6 +1842,16 @@ def main() -> int:
         help="Instead of local file presence, check that the documented download source "
              "URLs are still reachable (needs network, touches no data; used by CI).",
     )
+    parser.add_argument(
+        "--versions", action="store_true",
+        help="Also compare every present file with the version the data record says the reference run read "
+             "(distribution.version_used.files): [SAME VERSION], [OTHER VERSION] or [NO RECORDED VERSION]. Reads "
+             "and hashes the files, which takes time for large ones; never changes the exit code.",
+    )
+    parser.add_argument(
+        "--records-dir", default=None,
+        help="Folder of the data records that name routes and versions (default: docs/registry/data of this checkout).",
+    )
     args = parser.parse_args()
 
     if args.check_urls:
@@ -1693,6 +1859,10 @@ def main() -> int:
 
     data_path = os.path.abspath(args.data_path)
     print(f"Checking Braunschweig inputs in: {data_path}\n")
+    records, records_problem = load_records(args.records_dir)
+    if records_problem:
+        print(f"Note: cannot name the routes of the missing inputs ({records_problem}); "
+              "the checklist shows the source texts only.\n")
 
     syn_results, matsim_results = [], []
     for inp in INPUTS:
@@ -1741,7 +1911,10 @@ def main() -> int:
             inp = r["input"]
             print(f"\n[ ] {inp.name}")
             print(f"    Target: {os.path.join(data_path, inp.rel_path)}")
-            print(f"    Source: {inp.source}")
+            if inp.source:
+                print(f"    Source: {inp.source}")
+            for line in route_lines(inp, records):
+                print(line)
             if inp.notes:
                 print(f"    Note:   {inp.notes}")
         if missing_optional:
@@ -1750,9 +1923,22 @@ def main() -> int:
                 inp = r["input"]
                 print(f"\n[?] {inp.name}")
                 print(f"    Target: {os.path.join(data_path, inp.rel_path)}")
-                print(f"    Source: {inp.source}")
+                if inp.source:
+                    print(f"    Source: {inp.source}")
+                for line in route_lines(inp, records):
+                    print(line)
                 if inp.notes:
                     print(f"    Note:   {inp.notes}")
+
+    if args.versions:
+        print("\n=== Versions of the present files (--versions) ===")
+        print("Note: hashing large files takes time (a file is read only when its size matches the record).")
+        try:
+            for row in version_rows(syn_results + (matsim_results if args.matsim else []), records, data_path):
+                print(row)
+        except ImportError as error:
+            print(f"Cannot compare versions: the documentation package cannot be imported ({error}).")
+        print()
 
     if missing_required:
         return 1
