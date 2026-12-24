@@ -27,4 +27,4 @@ licensing:
   restricted: false
   redistribution: restricted
 limitations: null
-notes: Cell-accurate home placement candidate set for the popsim workflows. No stage reads this file (checked 2026-12-22, issue #686), so production does not need it.
+notes: "Cell-accurate home placement candidate set for the popsim workflows. No stage reads this file (checked 2026-12-22, issue #686), so production does not need it."

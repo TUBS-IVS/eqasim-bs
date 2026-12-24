@@ -1,13 +1,13 @@
 feature: fleet_gemeinde_bev_composition_tilt
 title: Per-Gemeinde BEV:PHEV composition tilt (structure from FZ 27.17)
 area: fleet
-description: Restores the spatial BEV-vs-PHEV differential the ADR-0086 combined-share
+description: "Restores the spatial BEV-vs-PHEV differential the ADR-0086 combined-share
   tilt had to discard. The 2026 per-Gemeinde EV source publishes only the combined
   electric share, so it supplies the LEVEL; the FZ 27.17 private-car table still carries
   both counts per Gemeinde and supplies the STRUCTURE. Both enter as relative factors,
   the Kreis reference is weighted by each Gemeinde's electric stock so the factors average
   to exactly 1.0, and the pair is rescaled per Gemeinde so the electric TOTAL is untouched
-  (issue #317, ADR-0125).
+  (issue #317, ADR-0125)."
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

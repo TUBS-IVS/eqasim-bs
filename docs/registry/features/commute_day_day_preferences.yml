@@ -73,7 +73,7 @@ validation:
   state: unvalidated
   runs: []
   metric: null
-  note: Measured only in the #419 A/B runs on the project server (E against D, F against E); no run manifest records them in the repository.
+  note: "Measured only in the #419 A/B runs on the project server (E against D, F against E); no run manifest records them in the repository."
 assessment:
   status: assessed
   by: owner

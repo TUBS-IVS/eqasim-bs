@@ -164,3 +164,34 @@ def test_every_link_and_picture_of_the_page_exists(page):
             broken.append(target)
     assert broken == []
     assert [image for image in re.findall(r"<img [^>]*>", text) if not re.search(r'alt="[^"]{15,}"', image)] == []
+
+
+@pytest.mark.parametrize("yaml_text, lost", [
+    ("notes: fixed in PR #871 and later\n", [(1, "#871 and later")]),
+    ("notes:\n  - see issue #12\n", [(2, "#12")]),
+    ('notes: "fixed in PR #871"\n', []),
+    ("notes: >\n  fixed in PR #871\n", []),
+    ("value: 3  # chosen by hand\n", []),
+    ("notes: fixed in PR (#871)\n", []),
+    ("notes: fixed in PR\n  #871 and later\n", [(2, "#871 and later")]),
+    ("value: 3\n#1 a comment line\nother: 4\n", []),
+])
+def test_cut_texts_finds_what_yaml_drops(yaml_text, lost):
+    assert checks.cut_texts(yaml_text) == lost
+
+
+def test_check_cut_texts_reports_one_failure_per_cut_record(tmp_path):
+    """Guards the file patterns: a mistyped pattern would find 0 records and stay green."""
+    from types import SimpleNamespace
+    cut = {"docs/registry/data/cut_dataset.yml": b"notes: fixed in PR #871 and later\n",
+           # CRLF, plain text over two lines, cut on its last line
+           "docs/runs/cut_run.yml": b"notes: first line\r\n  second line fixed in PR #12\r\n"}
+    for relative, body in cut.items():
+        (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / relative).write_bytes(body)
+    context = SimpleNamespace(
+        repo_root=str(tmp_path),
+        read_repo_text=lambda relative: (tmp_path / relative).read_bytes().decode("utf-8"))
+    findings = checks.check_cut_texts(context)
+    assert sorted((finding.record, finding.severity) for finding in findings) == sorted(
+        (relative, checks.FAIL) for relative in cut)

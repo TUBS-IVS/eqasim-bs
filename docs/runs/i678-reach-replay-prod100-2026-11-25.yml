@@ -129,7 +129,7 @@ validation:
     choice (second attempt 2,535: the difference is the re-routing of kept trips the Java fix removed), 1,256 of their
     221,700 trips changed mode (same in both attempts), and the lift lifted 483 of their legs (second attempt 511).
   artifact: docs/runs/artifacts/i678-reach-replay-prod100-2026-11-25/analysis_replay3.json
-- metric: trips the standalone runner keeps unchanged because its filters reject them (new log line of PR #66)
+- metric: "trips the standalone runner keeps unchanged because its filters reject them (new log line of PR #66)"
   reference: 'none: a count of model output'
   result: >-
     "Standalone mode choice: 660457 of 3919594 trips (16.85 %) are rejected by the model's filter and not re-chosen;
