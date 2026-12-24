@@ -38,6 +38,6 @@ as a separate program (GPL-3.0) and is not part of this repository.
   assumed roughness lengths, and GRAL's own inflow profile meets the assumed city profile at one height only.
 - Flat terrain; links are straight lines, so some cross buildings (their share of the emission is reported).
 - The flow fields stop after 2,000 iterations, above GRAL's own stop criterion; the residual of each is reported.
-  GRAL's default of 500 is too few here. The basis is two situations on a part of the domain (ADR-0293 P5).
+  GRAL's default of 500 is too few here. The basis is two situations on a part of the domain and one on all of it (ADR-0293 P5).
 - Exposure is outdoor and at home only.
 - No validation. Two stations allow an order-of-magnitude check.

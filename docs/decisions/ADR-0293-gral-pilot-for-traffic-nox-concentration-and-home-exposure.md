@@ -179,7 +179,7 @@ behind one interface: line sources in, concentration field out.
   500).** The authors recommend 500 and state that the model was validated with it (GUI manual V26.01), while their
   VDI 3783-9 compliance cases ran to convergence with a cap of 10,000. With the real buildings of the pilot, 500
   iterations give concentrations about 14 % too low, 2,000 differ by less than 1 % from 4,000 (area means of two
-  situations, table in "Findings while building"). GRAL's stop criterion (0.012) is not met with either cap: the
+  situations on 0.64 km2 and one on 9 km2, tables in "Findings while building"). GRAL's stop criterion (0.012) is not met with either cap: the
   residual stays at about 0.02 from 1,700 iterations on, so a higher cap costs time and changes little. The
   residual is reported per situation. Still due before a result is reported: a comparison on a sample of
   situations of the whole domain, with the largest tolerated change at the home receptors fixed BEFORE the run.
@@ -288,12 +288,18 @@ emissions is stated.
   differences include the statistical noise of the particles (its share was not measured), the area means hardly do.
   From about 1,700 iterations on the residual stays near 0.02, above the criterion of 0.012: 4,000 iterations are the
   longest run, not a converged one. GRAL's own message shows none of this, no field was reported as not converged.
-  The whole pilot area shows the same for one situation (9 km2, 200 m border left out): against 2,000 iterations 500
-  give an area mean of -13.9 % and a mean cell difference of 31 %, with residuals of 0.330 and 0.025. The comparison
-  with 4,000 on that area is still missing. All of this is a look, not the convergence sample of P5.
-- **Particles with an invalid position (MEASURED 2026-12-24, 6 of 96 files on 9 km2, none seen on 0.64 km2).** GRAL
+  The whole pilot area shows the same for one situation (9 km2, 200 m border left out), against 4,000 iterations:
+
+  | cap | residual | wind, lowest 3 layers: mean difference (mean speed) | concentration, area mean | mean cell difference |
+  |---|---|---|---|---|
+  | 500 | 0.330 | 0.65 (0.81) m/s | -14.7 % | 32 % |
+  | 2,000 | 0.025 | 0.03 m/s | -0.9 % | 13 % |
+  | 4,000 | 0.024 | reference of this table | | |
+
+  All of this is a look, not the convergence sample of P5.
+- **Particles with an invalid position (MEASURED 2026-12-24, 6 of the first 96 files and 2 of the next 24 on 9 km2, none on 0.64 km2).** GRAL
   never tests a particle position for NaN, and the cast to a cell index turns such a position into 0 (READ,
-  `Zeitschleife.cs`). The particle then adds to the south-west corner cell of the domain until GRAL removes it: one
+  `Zeitschleife.cs`). The particle then adds to the south-west corner cell of the domain until GRAL removes it: of the 96, one
   file held NaN there, five held finite values of 9 to 170 ug/m3 where the highest of the surrounding cells had 2 to 5
   (placeholder emissions); the other three corners show nothing like it. A finite value cannot be told from a real
   one, so the stage never uses that cell and gives it the mean of its three neighbours in every file. Files that look
@@ -345,7 +351,8 @@ emissions is stated.
   28 to 61 s per situation; at most 0.32 GB memory; 5.9 MB per stored field.
 - **Cost, pilot area (MEASURED 2026-12-24, 9 km2, 750 x 750 cells, three situations, 500 iterations, 8 threads, laptop
   loaded, placeholder emissions).** Flow field 766 to 1,306 s (GRAL's own time, four fields); dispersion of 24 groups
-  (2.7 million particles, 197,232 segments) 617 to 882 s per situation; at most 3.5 GB memory; 69 MB per stored field,
+  (2.7 million particles, 197,232 segments) 617 to 882 s per situation; at most 3.5 GB memory; 55 to 87 MB per stored
+  field depending on the weather, not on the iterations,
   38 MB per checkpoint of two situations and 21 MB of one. Residual after 500 iterations 0.225 to 0.330, higher than on the small area. The
   automatic particle raise is 13.7 %, below the bound of 20 %; the error GRAL states for one single hourly group at
   DENI075 reaches 51 % (three situations only, not the error of an annual mean).
@@ -354,11 +361,12 @@ emissions is stated.
   | part | 500 iterations | 2,000 iterations (P5) | paid |
   |---|---|---|---|
   | flow fields | 6.5 to 11 days | 26 to 44 days | once per area and weather year |
-  | dispersion, 24 hourly groups | 5 to 8 days | the same | per emission set |
-  | stored fields | 51 GB | the same | kept |
+  | dispersion, 24 hourly groups | 3.5 to 8 days | the same | per emission set |
+  | stored fields | 40 to 64 GB | the same | kept |
 
-  The step from 500 to 2,000 takes the time as proportional to the iterations. One field was measured at 2,000: 4,803 s,
-  3.7 times the slowest one at 500; at that rate the fields take 41 days. Fields and situations are independent, so several GRAL
+  The step from 500 to 2,000 takes the time as proportional to the iterations. One situation was also measured at 2,000
+  (4,803 s) and 4,000 (8,999 s) against 1,306 s at 500; at the rate of 2,000 the fields take 41 days. Its dispersion took
+  913 s in one run and 399 s in the other, which shows how much the load of the machine matters. Fields and situations are independent, so several GRAL
   processes can share the work on a larger machine; how much faster the run server is was not measured.
 - **Time limit per situation.** 2,000 iterations on 9 km2 took 4,803 s, above the former limit of 3,600 s; `immission_situation_timeout_seconds` is now 14,400.
 - **New data.** A Data Registry record for the DWD hours (and AKTerm if needed), one for the observed
