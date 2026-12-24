@@ -32,6 +32,14 @@ notes: 'Tier-3 controls and the employment-grid level; required by control_tiers
   employment_grid: on.'
 distribution:
   route: generate
+  steps:
+  - action: "The tables are not offered for download: the releases of the repository cleancensus are empty. A person builds them with its district-table command (called Gemeinde controls in the README). It reads one census workbook and needs no raw grid data, so it is small compared with the cell files. Clone the repository and run uv sync in it (install uv from https://docs.astral.sh/uv/getting-started/installation/; Python 3.13 or newer). The district rows are copied from the published tables without change, so the version of the repository does not matter here; the same checkout as for the cell files is fine."
+    page: "https://github.com/TUBS-IVS/cleancensus"
+  - action: "Download the regional table Bildung und Erwerbstaetigkeit of the census 2022 from https://www.destatis.de/static/DE/zensus/gitterdaten/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx (Destatis, about 28 MB, licence dl-de/by-2-0, no account; the page at the right describes it). The script tools/download_raw_data.sh does not fetch it. Save it in the cleancensus folder as data/raw/regionaltabellen/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx; keep the name."
+    page: "https://github.com/TUBS-IVS/cleancensus/blob/main/docs/GEMEINDE_CONTROLS.md"
+  - action: "Run uv run cleancensus --config config_denoise.toml --gemeinde-controls in the cleancensus folder. The flag skips all grid stages; the config only gives the folders. It writes six files to data/outputs/gemeinde_controls/: three tables for the municipalities and the three kreis_* tables for the districts. Without --fill the district tables are exact."
+  - action: "Copy the three files kreis_erwerbsstatus.parquet, kreis_schulabschluss.parquet and kreis_berufl_abschluss.parquet unchanged into the folder of this record. The municipality files are not needed."
+    save_as: "eqasim-data/data/braunschweig/popsim/kreis_controls"
   version_used:
     label: "CleanCensus district controls (census day 2022-05-15): the three parquet tables, dated 2026-06-22."
     files:
@@ -44,3 +52,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet"
       sha256: 581d0d48e55a651ddfdba3469f6729cb9afa3dbae2edf72cb98fd132f0df5f61
       bytes: 75250
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

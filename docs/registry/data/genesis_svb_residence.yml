@@ -31,9 +31,17 @@ limitations: SvB only (no civil servants/self-employed).
 notes: null
 distribution:
   route: download
+  account: "None expected: GENESIS-Online of the statistical offices is free. The portal did not answer on 2026-12-24, so this was not checked."
+  steps:
+  - action: "Open the table 13111-06-02-4 in the Regionalstatistik GENESIS-Online (statistics 13111, see the source of this record). No address was opened for this guide: the portal did not answer from the machine that wrote it."
+  - action: "Choose the Stichtag 30.06.2025 (the recorded file) and keep all Kreise and kreisfreie Staedte, all age groups (unter 20 to 65 und aelter), nationality (insgesamt, auslaendisch) and sex (insgesamt, maennlich, weiblich)."
+  - action: "Download the table as Excel (xlsx), the classic table layout with the title in the first row, not the flat file. Save it as 13111-06-02-4.xlsx. The year is not part of the name."
+    save_as: "eqasim-data/data/braunschweig/13111-06-02-4.xlsx"
   version_used:
     label: "GENESIS table 13111-06-02-4 (employees at residence, reference day 30 June); file dated 2026-06-06, the year is not part of the file name."
+    newest_only: true
     files:
     - path: "eqasim-data/data/braunschweig/13111-06-02-4.xlsx"
       sha256: 8f92958c0446be84d60d00831d814c2aa1837b96b5b60c33d88246cd2dc501ea
       bytes: 175199
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

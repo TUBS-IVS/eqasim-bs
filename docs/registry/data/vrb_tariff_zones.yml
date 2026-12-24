@@ -36,8 +36,18 @@ limitations: >-
 notes: Feeds the OeV fare module of the Java simulation (legacy ring remap in braunschweig.data.vrb.zones).
 distribution:
   route: generate
+  built_from: [gtfs_feed]
+  steps:
+  - action: "Get the GTFS feed first (record gtfs_feed): its stops are matched to the zones."
+  - action: "Save the page with the tariff zones of the VRB as a raw HTML file, for example with curl -L -o eqasim-data/data/vrb/tarifzonen.html followed by the address (about 0.24 MB). The script reads the place list in the drop-down menu of this page. The page changes from time to time, so a later copy can give other zones for a place. Create the folder first if it is missing."
+    page: "https://www.vrb-online.de/de/tickets/tarifzonen-preisstufen"
+    file: "https://www.vrb-online.de/de/tickets/tarifzonen-preisstufen"
+    save_as: "eqasim-data/data/vrb/tarifzonen.html"
+  - action: "Run the prepare command with the name of the GTFS zip you saved; it writes eqasim-data/data/vrb/stations.json. The recorded station list was built in this way, from the place names. The script has a second mode that assigns the zones by a spatial join with the official polygons (record vrb_tariff_zone_polygons) and avoids five wrong place entries of the web page: use --waben eqasim-data/data/vrb/vrb_tarifzonen_rgb_25832.geojson --waben-zone-column Tarifzone instead of --vrb-html. The limitations of this record ask for that mode."
+  prepare: "python scripts/build_vrb_stations_json.py --vrb-html eqasim-data/data/vrb/tarifzonen.html --gtfs eqasim-data/data/gtfs_cordon/<your GTFS zip> --out eqasim-data/data/vrb/stations.json"
   version_used:
     label: "VRB tariff-zone page and the station list built from it, both dated 2026-06-06."
+    newest_only: true
     files:
     - path: "eqasim-data/data/vrb/tarifzonen.html"
       sha256: 700c8b7c4cb4e8d97328a4ec65b82417998e3ce7ab9060fc7bbaccc844242827
@@ -45,3 +55,4 @@ distribution:
     - path: "eqasim-data/data/vrb/stations.json"
       sha256: 6689afea1fa59a20be210af6b988f7388d7af1aa0e1b54dc8ddfa231ca93673d
       bytes: 6586915
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

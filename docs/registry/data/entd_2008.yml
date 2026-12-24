@@ -32,6 +32,25 @@ notes: Open activity-chain donor of simple_ipf_open and popsim_open, inherited f
   eqasim pipeline.
 distribution:
   route: download
+  account: "None. The page of the French ministry states no licence and no registration for the files."
+  steps:
+  - action: "Open the page of the survey. Section 'TABLES DES DONNEES' lists the CSV tables. You need five of them. Each address below returns exactly one file with the name shown (sizes match the recorded files byte for byte)."
+    page: "https://www.statistiques.developpement-durable.gouv.fr/enquete-nationale-transports-et-deplacements-entd-2008"
+  - action: "Q_individu.csv (page title: trajets domicile-travail, domicile-etude, accidents; 17 131 412 bytes)."
+    file: "https://www.statistiques.developpement-durable.gouv.fr/media/2565/download?inline"
+    save_as: "eqasim-data/data/entd_2008/Q_individu.csv"
+  - action: "Q_tcm_individu.csv (page title: donnees socio-demographiques des individus; 18 777 924 bytes)."
+    file: "https://www.statistiques.developpement-durable.gouv.fr/media/2555/download?inline"
+    save_as: "eqasim-data/data/entd_2008/Q_tcm_individu.csv"
+  - action: "Q_menage.csv (page title: logement, stationnement, vehicules a disposition des menages; 8 437 575 bytes)."
+    file: "https://www.statistiques.developpement-durable.gouv.fr/media/2556/download?inline"
+    save_as: "eqasim-data/data/entd_2008/Q_menage.csv"
+  - action: "Q_tcm_menage_0.csv (page title: donnees socio-demographiques des menages; 10 098 320 bytes)."
+    file: "https://www.statistiques.developpement-durable.gouv.fr/media/2339/download?inline"
+    save_as: "eqasim-data/data/entd_2008/Q_tcm_menage_0.csv"
+  - action: "K_deploc.csv (page title: mobilite, deplacements locaux; 64 258 806 bytes, the largest file)."
+    file: "https://www.statistiques.developpement-durable.gouv.fr/media/2568/download?inline"
+    save_as: "eqasim-data/data/entd_2008/K_deploc.csv"
   version_used:
     label: "ENTD 2008 survey as published by the French transport ministry, the five tables the pipeline reads, files dated 2026-06-06. Only the open workflows read them."
     files:
@@ -50,3 +69,4 @@ distribution:
     - path: "eqasim-data/data/entd_2008/K_deploc.csv"
       sha256: c59f4f85fbb0dabee707abb9adbcf76e12686fae9ad48306902f76039814920e
       bytes: 64258806
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

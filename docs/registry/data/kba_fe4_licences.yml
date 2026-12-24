@@ -32,9 +32,16 @@ notes: Legacy licence seeding; superseded by the MiD P17.1 raking (ADR-0013) but
   the legacy IPF path.
 distribution:
   route: download
+  account: "None."
+  steps:
+  - action: "Download the KBA table FE 4 (Bestand an allgemeinen Fahrerlaubnissen) of the edition 2024. The address returns the spreadsheet; keep the name fe4_2024.xlsx, the pipeline default. The pipeline reads the sheets FE4.2, FE4.3 and FE4.4. The KBA page for the table now lists only the edition 2026 (fe4_2026.xlsx, 136 KB). The address of the edition 2024 still returned a spreadsheet on 2026-12-24. If it stops, use a newer edition under the name fe4_2024.xlsx or set bavaria.licenses_path, and check that the sheet layout is unchanged."
+    page: "https://www.kba.de/DE/Statistik/Kraftfahrer/Fahrerlaubnisse/Fahrerlaubnisbestand/fahrerlaubnisbestand_node.html"
+    file: "https://www.kba.de/SharedDocs/Downloads/DE/Statistik/Kraftfahrer/FE4/fe4_2024.xlsx?__blob=publicationFile"
+    save_as: "eqasim-data/data/germany/fe4_2024.xlsx"
   version_used:
     label: "KBA table FE4 on driving licences, edition 2024; file dated 2026-06-06."
     files:
     - path: "eqasim-data/data/germany/fe4_2024.xlsx"
       sha256: 9547ad02cdaac332da124d42c593798f95fcbf30969930ebe12b59f38b4ab568
       bytes: 126473
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

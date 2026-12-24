@@ -34,8 +34,18 @@ notes: Exogenous long-haul HGV demand; the injection is explicitly NOT calibrate
   counts (freight assumptions are labelled).
 distribution:
   route: download
+  steps:
+  - action: "Open the folder v3 of the german-wide-freight scenario in the public repository of the TU Berlin transport group (VSP). Free, no account. The scenario is described in Lu, Martins-Turner and Nagel (2022). The file updates.txt in the folder lists changes; the departure times were changed in place on 2026-05-21, so a later download can differ from the recorded files."
+    page: "https://svn.vsp.tu-berlin.de/repos/public-svn/matsim/scenarios/countries/de/german-wide-freight/v3/"
+  - action: "Download the freight plans (about 72 MB). Keep the name."
+    file: "https://svn.vsp.tu-berlin.de/repos/public-svn/matsim/scenarios/countries/de/german-wide-freight/v3/german_freight.100pct.plans.xml.gz"
+    save_as: "eqasim-data/data/braunschweig/freight/german-wide-freight-v3/german_freight.100pct.plans.xml.gz"
+  - action: "Download the Germany and Europe network (about 63 MB). Keep the name. Alternatively run python scripts/download_german_wide_freight.py: it fetches both files and updates.txt into the same folder and writes a checksum list sha256.txt there."
+    file: "https://svn.vsp.tu-berlin.de/repos/public-svn/matsim/scenarios/countries/de/german-wide-freight/v3/germany-europe-network.xml.gz"
+    save_as: "eqasim-data/data/braunschweig/freight/german-wide-freight-v3/germany-europe-network.xml.gz"
   version_used:
     label: "German-wide freight scenario v3 (Lu et al. 2022): plans and network, files dated 2026-06-22."
+    newest_only: true
     files:
     - path: "eqasim-data/data/braunschweig/freight/german-wide-freight-v3/german_freight.100pct.plans.xml.gz"
       sha256: 66677aaacc0916cf0d027c81aa1f049650dda24dcb796255edb1465cba02f3aa
@@ -43,3 +53,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/freight/german-wide-freight-v3/germany-europe-network.xml.gz"
       sha256: 3bf148f1b63543bfa688b8677d31edbb83f5e5bef1ead24e539a30988924173f
       bytes: 63219609
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

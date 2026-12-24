@@ -32,6 +32,15 @@ notes: Secondary activity substrate; SrV landuse-point seeding (#262) draws gree
   from it.
 distribution:
   route: download
+  steps:
+  - action: "Open the product page ALKIS Landnutzung of the Niedersachsen geodata portal (LGLN OpenGeoData.NI). The land-use data of the whole state are derived from ALKIS, free of charge, licence dl-de/zero-2-0, updated once a year. The file FS_LN_03 of this record is offered on this page, not on the page of the Basis-DLM."
+    page: "https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-landnutzung"
+  - action: "Download the GeoPackage archive of the edition 2026-01-01 (link GeoPackage, Aktueller Datensatz at the time of writing). About 1.2 GB zipped (the page names a larger size). Plan for about 5 GB of free disk space, because the script unpacks a GeoPackage of about 3 GB next to the archive. Keep the name FS_LN_03_NI_260101.zip. The provider keeps the earlier editions 250101 and 240101 on the same page. A newer edition has another name, but the name FS_LN_03_NI_260101.zip is fixed in scripts/preprocess_alkis_landuse.py (function preprocess_landuse), so rename the new file or change the script."
+    file: "https://landnutzung.s3.eu-de.cloud-object-storage.appdomain.cloud/FS_LN_03_NI_260101.zip"
+    save_as: "eqasim-data/data/braunschweig/landuse/FS_LN_03_NI_260101.zip"
+  - action: "Get the file of the record vg250_ew first: the script clips the land use to the study districts with it."
+  - action: "Run the prepare command. It keeps the polygons that touch the eight study districts and writes eqasim-data/data/braunschweig/preprocessed/landuse.parquet, the compact file that the pipeline reads. For a smaller test area pass --prefix with fewer 5-digit district keys; the archive of the whole state is needed in any case."
+  prepare: "python scripts/preprocess_alkis_landuse.py --skip-alkis"
   version_used:
     label: "ATKIS Basis-DLM land-use layer for Niedersachsen, edition of 2026-01-01 (from the file name FS_LN_03_NI_260101). Archive and compact parquet are dated 2026-06-06 and are the files the reference run read."
     files:
@@ -41,3 +50,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/preprocessed/landuse.parquet"
       sha256: 3fb29ed6888b35280a9db02e1452f09e889aa636689f062108e3d839540a3d12
       bytes: 133659651
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

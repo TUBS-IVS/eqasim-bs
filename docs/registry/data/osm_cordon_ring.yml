@@ -41,6 +41,16 @@ notes: >-
   indicators_pt_walk_network_osm_path names another file, and its report records path, size, sha256 and data date.
 distribution:
   route: download
+  steps:
+  - action: "Open the Geofabrik page of Germany. OpenStreetMap data, licence ODbL 1.0, free of charge, no account. The ring cannot be cut from the extract of Niedersachsen, because that one ends at the state border."
+    page: "https://download.geofabrik.de/europe/germany.html"
+  - action: "Download germany-latest.osm.pbf. This file is large, about 4.9 GB; plan for at least 6 GB of free disk space (this file plus the two copies of the ring of about 0.4 GB each). The address redirects to a mirror; save the file under the name germany-latest.osm.pbf. Geofabrik replaces it every day and offers no fixed older version, so another day gives another ring than the recorded one. Note the data date of your file in your run record."
+    file: "https://download.geofabrik.de/europe/germany/germany-latest.osm.pbf"
+    save_as: "eqasim-data/data/osm/germany-latest.osm.pbf"
+  - action: "Get the file of the record vg250_ew first (it defines the ring), and install the program osmosis, which needs Java (free; releases at https://github.com/openstreetmap/osmosis/releases). The script calls it by the name osmosis; pass --osmosis-binary with a full path otherwise."
+  - action: "Run the prepare command. The distance of the ring must be the same as cordon_network_source_buffer_m of the configuration (45000 m in configs/base_bs.yml, also the default of the script); the pipeline refuses a ring that was cut with another distance. Besides the pbf, the script writes a file .poly and a file .clip_signature into the folder eqasim-data/data/osm/cordon, and that folder must hold no other pbf file."
+  - action: "Copy the written pbf file to eqasim-data/data/osm/germany-latest.zgb_ring.osm.pbf as well. The configuration names two places for the same ring: osm_path is the folder osm/cordon, osm_network_path is the file in the folder osm."
+  prepare: "python scripts/clip_osm_to_cordon_ring.py --germany-pbf eqasim-data/data/osm/germany-latest.osm.pbf --out eqasim-data/data/osm/cordon/germany-latest.zgb_ring.osm.pbf"
   version_used:
     label: "OSM data of 2026-06-07T20:21:20Z (replication timestamp of the PBF header): Geofabrik Germany extract, clipped to the ring around the study area with osmconvert 0.8.10. The file is dated 2026-06-22."
     newest_only: true
@@ -48,3 +58,4 @@ distribution:
     - path: "eqasim-data/data/osm/germany-latest.zgb_ring.osm.pbf"
       sha256: 8ab89fd03e2b486fb4469eab09821b92f649b22dbb2f584132557a43220f4fd9
       bytes: 396229910
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

@@ -34,6 +34,14 @@ limitations: null
 notes: POIs for secondary locations (preprocessed parquet) AND the MATSim road-network source.
 distribution:
   route: download
+  steps:
+  - action: "Open the Geofabrik page of Niedersachsen. OpenStreetMap data, licence ODbL 1.0, free of charge, no account. The page shows the date of the data."
+    page: "https://download.geofabrik.de/europe/germany/niedersachsen.html"
+  - action: "Download niedersachsen-latest.osm.pbf (about 0.5 GB). The address redirects to a file with the day in its name; save it under the name niedersachsen-latest.osm.pbf. Geofabrik replaces this file every day and offers no fixed older version, so a download of another day holds other roads and places than the recorded file. Note the data date of your file in your run record. The older address europe/germany/niedersachsen-latest.osm.pbf redirects to this one."
+    file: "https://download.geofabrik.de/europe/germany/niedersachsen/niedersachsen-latest.osm.pbf"
+    save_as: "eqasim-data/data/osm/niedersachsen-latest.osm.pbf"
+  - action: "Get the file of the record vg250_ew first (the script uses it to find the study area), then run the prepare command. It writes eqasim-data/data/braunschweig/preprocessed/osm_pois.parquet, the places of interest that the pipeline reads. The script clips the file with the program osmconvert first when it finds it (the script gives about 1 to 2 minutes). If osmconvert is not installed, the script says so and reads the whole file, which the script gives as about 15 minutes; to clip, pass the path of your osmconvert with --osmconvert."
+  prepare: "python scripts/preprocess_osm_pois.py"
   version_used:
     label: "Geofabrik extract of Niedersachsen (file niedersachsen-latest), dated 2026-06-06, and the POI parquet built from it on the same day."
     newest_only: true
@@ -44,3 +52,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/preprocessed/osm_pois.parquet"
       sha256: 9da740ab122f6ed625e0f904a0fda2587a7873791d8936aacb9aed409771f123
       bytes: 490814
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

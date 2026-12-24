@@ -35,9 +35,18 @@ notes: Official LEVEL of the population margins in the legacy IPF; the popsim wo
   scripts.
 distribution:
   route: download
+  account: "None. GENESIS-Online of Destatis shows and exports this table without an account."
+  steps:
+  - action: "Open table 12411-0018, 'Bevoelkerung: Kreise, Stichtag, Geschlecht, Altersgruppen'. The record named www-genesis.destatis.de; that host now forwards to genesis.destatis.de."
+    page: "https://genesis.destatis.de/datenbank/online/table/12411-0018"
+  - action: "Click 'Anpassen' and choose exactly one Stichtag: 31.12.2024. The table opens at 31.12.2025 and also offers the years back to 1995. The pipeline would count two blocks twice. Keep all Kreise, both sexes and the 17 age groups."
+  - action: "Open the menu with the three dots, choose 'Download', keep 'Qualitaetskennzeichen einbeziehen' ticked (the pipeline expects a flag column after every value) and click 'CSV', not 'CSV (Flat)'. The file has six header lines, then one row per Kreis. Save it as 12411-0018_de.csv."
+    save_as: "eqasim-data/data/braunschweig/12411-0018_de.csv"
   version_used:
     label: "Destatis table 12411-0018, population on 2024-12-31 (record vintage); file dated 2026-06-06."
+    newest_only: true
     files:
     - path: "eqasim-data/data/braunschweig/12411-0018_de.csv"
       sha256: d54f734a9c1ad04788de918254c62061482cdadd0301054edd8743617a0923f9
       bytes: 121288
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

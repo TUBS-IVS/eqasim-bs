@@ -36,6 +36,13 @@ notes: Zones + QZM commuter OD + SvB/aGeB margins; sub-Kreis validation referenc
   calibration anchor (#193).
 distribution:
   route: download
+  steps:
+  - action: "Open the offer VerBindungen - vollstaendige Datensaetze (Stand: 2019) on the Mobilithek of the federal ministry (BMV, formerly BMDV). Licence free use open data, no account. The offer was published on 2026-11-12 as one zip archive. The older addresses of the single files (mobilithek.info/mdp-api/files/aux/ with the former offer numbers) answer 403 since then, and so does the committed script scripts/download_verbindungen.py. Do not take the second offer VerBindungen - Update Datensaetze der Bundesagentur fuer Arbeit (Stand: 2026): it is another data version."
+    page: "https://mobilithek.info/offers/1056921728466194432"
+  - action: "Download the zip archive of the offer (about 0.63 GB, the name has an umlaut) and unpack it. Free disk space of about 2 GB is enough for the archive and its unpacked files."
+    file: "https://mobilithek.info/mdp-api/files/aux/1056921728466194432/VerBindungen_Datens%C3%A4tze_2019.zip"
+    save_as: "eqasim-data/data/verbindungen/VerBindungen_Datensätze_2019.zip"
+  - action: "Place these four files directly in the folder eqasim-data/data/verbindungen with exactly these names: QZM-Berufspendler-VerBindungen-Verkehrszellen.csv, SvBaGeB_Statisch_WO_Verkehrszellen.csv, SvBaGeB_Statisch_AO_Verkehrszellen.csv and Shapefiles_VerBindungen_Zellen.zip (keep the last one zipped). The two other files of the recorded version (SvBaGeB_Relationen_WO_AO_Verkehrszellen.csv and the Einpendler-Ausland file) are not needed by the three stages of this record. The names and folders inside the archive were not checked, because that needs the download: if they differ, rename or move the files. The tables are described in the dataset descriptions that come with the offer (Datensatzbeschreibungen)."
   version_used:
     label: "VerBindungen project result, Gebietsstand 2019-12-31: zones, commuter OD table and margins; files dated 2026-07-16."
     files:
@@ -57,3 +64,4 @@ distribution:
     - path: "eqasim-data/data/verbindungen/SvBaGeB_Statisch_WO_Verkehrszellen.csv"
       sha256: 90c531e8d237f529779a164bc53b0d400c0ddc01ffd0b6796f60350496c7a60f
       bytes: 264315
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

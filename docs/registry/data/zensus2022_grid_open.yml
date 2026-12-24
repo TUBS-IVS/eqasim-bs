@@ -32,9 +32,17 @@ notes: "Used for home-density weighting (braunschweig.home_density_weighting). T
   run (stage record braunschweig.data.zensus_grid.population), so production does not need the file (issue #686)."
 distribution:
   route: download
+  account: "None."
+  steps:
+  - action: "Download the 100 m population grid from the public z22data mirror on GitHub. The address returns exactly the file (a parquet file, about 9 MB). The mirror serves the newest file of its main branch. The script of the 'prepare' command pins a SHA-256 and stops when the file differs. On 2026-12-24 the address returned 9 112 876 bytes, the recorded file has 9 883 794 bytes, so the mirror may have changed since; then the script stops and the pin in scripts/download_zensus_grid.py has to be renewed after a check."
+    file: "https://raw.githubusercontent.com/JsLth/z22data/main/z22_data_100m/population_0.parquet"
+    save_as: "eqasim-data/data/zensus_grid/population_100m.parquet"
+  prepare: "python scripts/download_zensus_grid.py"
   version_used:
     label: "Open Zensus 2022 100 m population grid (census day 2022-05-15); file dated 2026-06-06."
+    newest_only: true
     files:
     - path: "eqasim-data/data/zensus_grid/population_100m.parquet"
       sha256: 5b3a350ee85e454ae487a4e233acf5310964586fc175fdff6a98f616b6cc0a03
       bytes: 9883794
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

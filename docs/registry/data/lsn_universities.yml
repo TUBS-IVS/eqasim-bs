@@ -36,9 +36,16 @@ notes: |-
   Production does not read this file: with braunschweig.students.flows_enabled on, university_facilities reads the committed student flow tables (records student_od_balance and student_destination_points) instead (issue #686).
 distribution:
   route: download
+  account: "None."
+  steps:
+  - action: "No download is needed to build this file: the enrolment of the summer term 2025 is written into the script (hand-read from LSN data, with curated values for the institutions outside Niedersachsen). Run the command in 'prepare'."
+  - action: "Optional, to check or renew the numbers: LSN-Online holds the table K3100101, 'Studierende und Studienanfaenger/-innen nach Hochschulen ab 2015', under 213 - Hochschulen. Press 'WEITER' on the start page, no log-in is needed. The script does not name the table its numbers come from; K3100101 is the one named by the sister script seed_lsn_university_sites.py."
+    page: "https://www1.nls.niedersachsen.de/statistik/"
+  prepare: "python scripts/seed_nds_hochschulen.py"
   version_used:
     label: "Higher-education statistics of Niedersachsen, summer term 2025 (record vintage); file dated 2026-06-06."
     files:
     - path: "eqasim-data/data/braunschweig/schools/nds_hochschulen.csv"
       sha256: 1e9c5839f62901ed5d80a1f167cc905441609ba5ff3a09d4435baced28f7e843
       bytes: 808
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

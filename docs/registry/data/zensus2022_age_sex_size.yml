@@ -45,9 +45,17 @@ notes: |
   production path does not use it.
 distribution:
   route: download
+  account: "None. The Zensus 2022 database is free and needs no account."
+  steps:
+  - action: "Open table 1000A-3082, 'Personen: Alter (11 Altersklassen) - Geschlecht - Groesse des privaten Haushalts', census day 2022-05-15. It opens at Germany level."
+    page: "https://ergebnisse.zensus2022.de/datenbank/online/table/1000A-3082"
+  - action: "Click 'Anpassen'. Under 'Kopfzeile' click 'Merkmal: Deutschland', then 'Anderes Merkmal auswaehlen', pick 'Gemeinden (Gebietsstand 15.05.2022)' and click 'Anwenden'. All 10 786 Gemeinden are then selected. Leave every other attribute as it is."
+  - action: "Open the menu with the three dots, choose 'Download', keep 'Qualitaetskennzeichen einbeziehen' ticked (the pipeline reads the column value_q) and click 'CSV (Flat)'. The recorded file is a ZIP of 61 MB that holds one CSV (1000A-3082_de_flat.csv, 877 MB). Save the ZIP as 1000A-3082_de_flat.zip and do not unpack it: the pipeline reads the ZIP. If the site hands you the CSV, put it into a ZIP with that file name."
+    save_as: "eqasim-data/data/braunschweig/1000A-3082_de_flat.zip"
   version_used:
     label: "Zensus 2022 table 1000A-3082 (census day 2022-05-15); file dated 2026-06-06."
     files:
     - path: "eqasim-data/data/braunschweig/1000A-3082_de_flat.zip"
       sha256: bd83417fe79389054046a9dddf073626ae3e9d30e77e2cf91832fe2a5298bcf9
       bytes: 61484555
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"

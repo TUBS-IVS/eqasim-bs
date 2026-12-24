@@ -38,8 +38,18 @@ notes: Gravity IPF calibration target AND the volume frame of the cordon in-comm
   the Auspendler file builds the external workplace pool. Both exports must be requested for ALL German Kreise.
 distribution:
   route: download
+  account: "None. The statistics site of the Bundesagentur fuer Arbeit is free and needs no account."
+  steps:
+  - action: "Open the BA page 'Pendler'. Decline the optional cookies. Two tabs offer the commuter query: one for employees who do not live where they work, counted at the workplace (Einpendler), one for those who do not work where they live (Auspendler). Keep the switch on 'Kreispendler', not 'Gemeindependler'. You need one export per tab."
+    page: "https://statistik.arbeitsagentur.de/DE/Navigation/Statistiken/Interaktive-Statistiken/Pendler/Pendler-Nav.html"
+  - action: "Einpendler tab: Jahr 2025, Land all 16 (click into the field and press the Tab key, the page says this selects everything), Kreis all (same way), Regionale Ebene 'Alles'. Click 'Abfrage ausfuehren'."
+  - action: "Export the result as a CSV file with the export function of the result page (this part of the page was not opened for this guide). The file starts with the lines Land, Kreis, Regionale Ebene, Gebietsstand, Berichtsmonat, Datenstand, Hinweise and the line 'Thema: Einpendler Kreise'. The site names it statistik_pendler_<number>.csv. Keep that name and save it."
+    save_as: "eqasim-data/data/braunschweig"
+  - action: "Auspendler tab: the same settings, topic line 'Auspendler Kreise'. Export and save it the same way."
+  - action: "Tell the pipeline your two file names: set braunschweig.pendler_ein_path (Einpendler file) and braunschweig.pendler_aus_path (Auspendler file) to them, relative to eqasim-data/data. The defaults are the two recorded names statistik_pendler_2026042493412.csv (Einpendler) and statistik_pendler_2026042493430.csv (Auspendler). Both exports must cover all German Kreise."
   version_used:
     label: "Pendleratlas exports with Gebietsstand 06/2025 and data of 01/2026 (record vintage), both files dated 2026-06-06."
+    newest_only: true
     files:
     - path: "eqasim-data/data/braunschweig/statistik_pendler_2026042493412.csv"
       sha256: e755253f9599d9ae97363f22ecb72bb102f19273017d48ce67eb8e0e3ba6f176
@@ -47,3 +57,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/statistik_pendler_2026042493430.csv"
       sha256: 3baeda5663d2272e7d9b84e9e6afa0a6e8e2132eab0ba9244a6ab1840b931347
       bytes: 6380483
+  verified: "unverified: steps written on 2026-12-24, not carried out yet"
