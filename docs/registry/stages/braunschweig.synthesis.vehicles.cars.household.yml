@@ -50,6 +50,7 @@ code:
 - braunschweig/data/kba/hsn_tsn.py
 - braunschweig/data/kba/catalogue_additions.py
 - braunschweig/data/kba/vehicle_emissions.py
+- braunschweig/data/kba/vehicle_displacement.py
 - braunschweig/synthesis/vehicles/emission_evidence.py
 - braunschweig/synthesis/vehicles/hbefa_detail.py
 - braunschweig/synthesis/vehicles/emission_assignment.py
@@ -81,6 +82,7 @@ inputs:
 - plug_in_power_supplement
 - adac_catalogue
 - fleet_emissions
+- fleet_displacement
 - mid2023_residential_parking
 - mid2023_home_charging
 - mid2023_regional_parking_charging

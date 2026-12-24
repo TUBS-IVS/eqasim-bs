@@ -17,8 +17,10 @@ acquisition:
     https://www.kba.de/SharedDocs/Downloads/DE/Statistik/SV/sv1_2025_03_pdf.pdf?__blob=publicationFile
     Run python scripts/build_fleet_emissions.py --sv221 SV221.pdf --sv1 SV1.pdf
     --output eqasim-data/data/braunschweig/kba/derived/fleet_emissions.json
-    with pypdfium2. Keep the two original PDFs for reproduction. Both SHA-256
-    digests, the source editions and reviewed registration limits are pinned
+    with pypdfium2. Keep the two original PDFs for reproduction, as
+    kba_sv221_20260915.pdf and kba_sv1_202503.pdf in
+    eqasim-data/data/braunschweig/kba/raw. Both SHA-256 digests, the source
+    editions and reviewed registration limits are pinned
     in braunschweig/data/kba/vehicle_emissions.py. The URLs may change content.
     Review new editions before rebuilding. No network or PDF reader is needed
     at synthesis time.

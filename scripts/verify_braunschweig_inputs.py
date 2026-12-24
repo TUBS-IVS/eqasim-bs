@@ -776,12 +776,13 @@ INPUTS: List[Input] = [
         companion_files=["kba_segment_model.csv"],
     ),
     Input(
-        name="B35 Vehicle types that the HSN/TSN lookup lacks",
+        name="B35 Vehicle types and displacements looked up by hand",
         rel_path="braunschweig/kba/derived/type_catalogue_supplement.csv",
         source="Committed with the repository, one public source per row (type_catalogue_supplement.yml).",
         notes="Required when fleet_powertrain_first_enabled is on together with strict engine matching (ADR-0295): the "
-              "fleet stage raises if it is missing.",
+              "fleet stage raises if one of the two tables is missing.",
         optional=True,
+        companion_files=["type_displacement_supplement.csv"],
     ),
     Input(
         name="B36 Registered vehicle types that the HSN/TSN lookup lacks, with their model series",
@@ -798,6 +799,13 @@ INPUTS: List[Input] = [
                "python scripts/build_kba_model_gas_hydrogen.py after a change of B34 or B36.",
         notes="Required under the same setting as B34: the fleet stage and the in-commuter stage raise if it is missing.",
         optional=True,
+    ),
+    Input(
+        name="B40 Displacement by type key and rated power",
+        rel_path="braunschweig/kba/derived/fleet_displacement.json",
+        source="Run python scripts/build_fleet_displacement.py with the PDF of KBA SV 4.2 "
+               "(docs/registry/data/fleet_displacement.yml).",
+        notes="Required under the same settings as B35 when B29 is read, too: the fleet stage raises if it is missing.",
     ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------

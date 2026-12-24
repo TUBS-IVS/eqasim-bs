@@ -35,7 +35,7 @@ licensing:
   redistribution: allowed
   notes: |
     Attribution Kraftfahrt-Bundesamt, Flensburg. The table holds no data of the scraped catalogue and no
-    ratings, fuels or years. The model takes these from the local datasets at run time.
+    ratings, fuels, displacements or years. The model takes these from the local datasets at run time.
 limitations: |
   The assignment to a series rests on maker numbers, trade names and lists written by hand in the builder. Types
   without a published rating and fuel are not in the table, nor are those for which no series was found (mostly

@@ -2,7 +2,7 @@
 """Displacement of every vehicle type, read from the KBA list SV 4.2 (ADR-0295).
 
 The model adds vehicle types from two other lists of the KBA, which give their cars, rating and fuel but no displacement.
-SV 4.2 lists all type codes of cars and buses that the KBA has assigned, with the largest displacement of the type.
+SV 4.2 lists the type codes of cars and buses that the KBA has assigned, with the largest displacement of each type.
 
 Usage (writes the local table ``kba/derived/fleet_displacement.json``)::
 

@@ -517,7 +517,8 @@ def test_the_fleet_tables_production_switches_on_block_and_the_gtfs_folder_is_th
     config = compose(os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
                      os.path.join(_REPO_ROOT, "configs", "overlays", "test_100pct.yml"))["config"]
     for name, key in (("B20", "fleet_power_conditioning_enabled"), ("B26", "fleet_model_age_matching_enabled"),
-                      ("B28", "fleet_adac_catalogue_enabled"), ("B29", "fleet_kba_emissions_enabled")):
+                      ("B28", "fleet_adac_catalogue_enabled"), ("B29", "fleet_kba_emissions_enabled"),
+                      ("B40", "fleet_powertrain_first_enabled")):
         assert config[key] is True and not _entry(verify, name).optional, name
     gtfs = _entry(verify, "D2")
     assert gtfs.rel_path == config["gtfs_path"]

@@ -6,7 +6,7 @@ and the derived tidy CSVs that **are** committed and consumed by the fleet synth
 The derived CSVs are produced by `scripts/extract_kba_fleet.py` (idempotent; re-run
 to regenerate from the raw files), except the MiD tables, the register table of the car target,
 the two household tables and the tables of vehicle types and gas cars, each of which names its builder below.
-Do **not** hand-edit the derived CSVs; only `type_catalogue_supplement.csv` is a table written by hand.
+Do **not** hand-edit the derived CSVs; only the two `type_*_supplement.csv` are tables written by hand.
 
 ---
 
@@ -24,6 +24,9 @@ for large binary files).
 | `kba_ev_gemeinde_timeseries_2023_2026.csv` | KBA open data portal (per-Gemeinde EV timeseries) | Latest period: 2026.04 (April 2026) | Per-Gemeinde cumulative EV/BEV/PHEV/fuel-cell share timeseries (all reporting dates 2023–2026); utf-8-sig encoding, comma-separated |
 | `kba_modellreihen_bestand_2020_2026.csv` | KBA Fahrzeugzulassungen — Modellreihen Bestand | 01.01.2026 | Per-model-series (Marke + Modellreihe) registered stock with Anzahl, Diesel, Hybrid, Hybrid_Plugin, BEV counts; utf-8-sig encoding, comma-separated |
 | `kba_fz6_typen_bestand_20260101.xlsx` | KBA FZ 6 (published as `fz6_2026.xlsx`; page and checksum in the data record `kba_fz_registrations`) | 01.01.2026 | Sheet FZ 6.1: registered vehicles per type code (HSN and TSN) with maker and trade name; read by the two builders of the vehicle types and gas cars below and by `scripts/build_fleet_variant_power.py` |
+| `kba_sv42_20250815.pdf` | KBA SV 4.2, archived copy (page and checksum in the data record `fleet_displacement`) | 15.08.2025 | Type codes of cars and buses with fuel, rating, displacement and date of the code; read by `scripts/build_fleet_displacement.py` and `scripts/build_fleet_variant_power.py` |
+| `kba_sv221_20260915.pdf` | KBA SV 2.2.1 (page and checksum in the data record `fleet_emissions`) | 15.09.2026 | Type codes with fuel, rating and emission codes; read by `scripts/build_fleet_emissions.py` |
+| `kba_sv1_202503.pdf` | KBA SV 1 (page and checksum in the data record `fleet_emissions`) | March 2025 | Meaning of the codes; read by `scripts/build_fleet_emissions.py` |
 | `kba_ev_grid_5km_2026.gpkg` | KBA open data portal (5 km grid EV share) | April 2026 | 5 km × 5 km grid cells with per-cell EV share (``elektro_an`` in percent); EPSG:3857; suppressed cells carry ``ZS_Anteil_ == "-"`` |
 | `fz27_202501.xlsx` | KBA FZ 27 (series 2025-01) | 01.01.2025 | Multi-sheet: FZ 27.10 segment × powertrain, FZ 27.15 Kreis × powertrain (ZGB only), FZ 27.17 Gemeinde × private BEV/PHEV (ZGB only), FZ 27.4 Niedersachsen fuel × Euro class, FZ 27.7 age band × fuel, FZ 27.11 brand × powertrain |
 | `kba_ev_regiostar7_timeseries_2023_2026.csv` | KBA open data portal (per-RegioStaR7 EV timeseries) | Latest reporting period | National EV share by RegioStaR-7 code (71–77; code 99 "keine Zuordnung" dropped); utf-8-sig encoding, comma-separated. **OPTIONAL** input (Task B6): used ONLY as a logging-only national cross-check (`fleet_validation.crosscheck_ev_by_regiostar7`), never as an IPF control; `scripts/extract_kba_fleet.py::main()` skips `kba_ev_regiostar7.csv` gracefully (logged) if this file is absent |
@@ -93,8 +96,9 @@ The household tables are read with `fleet_household_margins_enabled` (default on
 | `kba_vehicle_types.csv` | FZ 6.1, Stichtag 01.01.2026 | Registered vehicle types that the scraped type catalogue lacks, cannot date or cannot place, with their cars and their KBA model series (ADR-0295) | `scripts/build_kba_vehicle_types.py` (needs the KBA workbook and the type data, all local) |
 | `kba_model_gas_hydrogen.csv` | FZ 6.1, Stichtag 01.01.2026; FZ 27.10 and FZ 27.11, Stichtag 01.01.2025 | Estimated gas and hydrogen cars per model series, which the KBA counts as petrol cars of the series (ADR-0291) | `scripts/build_kba_model_gas_hydrogen.py` (same inputs; run it after the builder above) |
 | `type_catalogue_supplement.csv` | One public page per row | Vehicle types of registered model series that the type catalogue lacks, looked up by hand (ADR-0295) | None, written by hand |
+| `type_displacement_supplement.csv` | One public page per row | Displacement of types of `kba_vehicle_types.csv` that the KBA list SV 4.2 lacks, looked up by hand (ADR-0295) | None, written by hand |
 
-All three are read with `fleet_powertrain_first_enabled` (default on).
+All of them are read with `fleet_powertrain_first_enabled` (default on).
 
 ### Legacy outputs (present before 2026-07-02)
 
