@@ -288,7 +288,7 @@ validation:
     1,435 zero-row donors (28.2%) are genuinely immobile and none is a donor_id key mismatch.'
 assessment:
   status: reviewed
-  by: Lasse Bienzeisler with Claude (Fable 5.1)
+  by: the model owner with Claude (Fable 5.1)
   date: '2026-09-06'
   source: ADR-0104
   note: 'DECISION RECORDED, ADR-0104 section "Proof 2026-09-06 (Phase B, 100 % on the cached i329

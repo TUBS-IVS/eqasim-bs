@@ -30,6 +30,14 @@ MODEL_AREAS = (
     "infrastructure", "spatial",
 )
 
+#: Chapters of a data set in the handbook: a model area, or ``not_used`` for a data set
+#: that no model area uses.
+DATASET_AREAS = MODEL_AREAS + ("not_used",)
+
+#: Limits of the optional plain-language fields (``plain_title`` / ``plain_text``).
+PLAIN_TITLE_MAX_CHARS = 60
+PLAIN_TEXT_MAX_CHARS = 240
+
 #: Stage lineage relative to the eqasim-bavaria fork point (ADR-0000).
 LINEAGE_TYPES = (
     "inherited", "configured", "extended", "overridden", "braunschweig_new",
@@ -137,6 +145,32 @@ def _check_str_list(value: Any, where: str, allow_empty: bool = True) -> None:
         raise SchemaError(f"{where}: must be a non-empty list")
 
 
+def _check_plain(doc: Mapping[str, Any], source_file: str) -> None:
+    """Check the optional plain-language pair: both keys or none.
+
+    A title has at most ``PLAIN_TITLE_MAX_CHARS`` characters and no final period; a text
+    is one sentence of at most ``PLAIN_TEXT_MAX_CHARS`` characters with a final period.
+    """
+    present = [key for key in ("plain_title", "plain_text") if doc.get(key) is not None]
+    if not present:
+        return
+    for key in ("plain_title", "plain_text"):
+        if not isinstance(doc.get(key), str) or not doc[key].strip():
+            raise SchemaError(
+                f"{source_file}: {key} must be a non-empty string, and plain_title and "
+                "plain_text must be given together")
+    # A ">" block scalar ends with a newline: judge the value without outer whitespace.
+    title, text = doc["plain_title"].strip(), doc["plain_text"].strip()
+    if len(title) > PLAIN_TITLE_MAX_CHARS or title.endswith("."):
+        raise SchemaError(
+            f"{source_file}: plain_title must have at most {PLAIN_TITLE_MAX_CHARS} "
+            "characters and no final period")
+    if len(text) > PLAIN_TEXT_MAX_CHARS or not text.endswith("."):
+        raise SchemaError(
+            f"{source_file}: plain_text must be one sentence of at most "
+            f"{PLAIN_TEXT_MAX_CHARS} characters with a final period")
+
+
 def _check_filename(record_id: str, source_file: str, id_key: str) -> None:
     expected = f"{record_id}.yml"
     if os.path.basename(source_file) != expected:
@@ -159,7 +193,8 @@ def _check_pipelines(value: Any, where: str) -> None:
 _FEATURE_REQUIRED = ("feature", "title", "area", "description", "stages",
                      "pipelines", "lifecycle", "production", "code_paths",
                      "evidence", "validation")
-_FEATURE_OPTIONAL = ("introduced", "detail_doc", "assessment", "notes")
+_FEATURE_OPTIONAL = ("introduced", "detail_doc", "assessment", "notes",
+                     "plain_title", "plain_text")
 _EVIDENCE_REQUIRED = ("tests", "off_path_byte_identical", "fallback_rate", "reference")
 
 
@@ -170,6 +205,7 @@ def parse_feature(doc: Any, source_file: str) -> dict:
 
     feature = str(doc["feature"])
     _check_filename(feature, source_file, "feature")
+    _check_plain(doc, source_file)
     _check_enum(doc["area"], MODEL_AREAS, f"{source_file}: area")
     _check_enum(doc["lifecycle"], LIFECYCLES, f"{source_file}: lifecycle")
     _check_str_list(doc["stages"], f"{source_file}: stages")
@@ -263,7 +299,8 @@ def parse_feature(doc: Any, source_file: str) -> dict:
 
 _STAGE_REQUIRED = ("stage", "title", "layer", "description", "lineage", "code",
                    "pipelines", "production")
-_STAGE_OPTIONAL = ("inputs", "features", "decisions", "notes", "resolves_to")
+_STAGE_OPTIONAL = ("inputs", "features", "decisions", "notes", "resolves_to",
+                   "plain_title", "plain_text")
 
 
 def parse_stage(doc: Any, source_file: str) -> dict:
@@ -273,6 +310,7 @@ def parse_stage(doc: Any, source_file: str) -> dict:
 
     stage = str(doc["stage"])
     _check_filename(stage, source_file, "stage")
+    _check_plain(doc, source_file)
     _check_enum(doc["layer"], MODEL_AREAS, f"{source_file}: layer")
     _check_str_list(doc["code"], f"{source_file}: code")
     _check_pipelines(doc["pipelines"], f"{source_file}: pipelines")
@@ -308,7 +346,8 @@ def parse_stage(doc: Any, source_file: str) -> dict:
 _DATASET_REQUIRED = ("dataset", "title", "provider", "roles", "acquisition",
                      "storage", "licensing", "requirements")
 _DATASET_OPTIONAL = ("inventory_id", "vintage", "geography", "crs", "used_by",
-                     "verification", "limitations", "notes")
+                     "verification", "limitations", "notes", "plain_title",
+                     "plain_text", "area")
 
 
 def parse_dataset(doc: Any, source_file: str) -> dict:
@@ -318,6 +357,11 @@ def parse_dataset(doc: Any, source_file: str) -> dict:
 
     dataset = str(doc["dataset"])
     _check_filename(dataset, source_file, "dataset")
+    _check_plain(doc, source_file)
+    if doc.get("area") is not None:
+        if not isinstance(doc["area"], str):
+            raise SchemaError(f"{source_file}: area must be a string")
+        _check_enum(doc["area"], DATASET_AREAS, f"{source_file}: area")
 
     roles = doc["roles"]
     _check_str_list(roles, f"{source_file}: roles", allow_empty=False)

@@ -116,7 +116,7 @@ validation:
     feed the fleet composition analyses and would feed an HBEFA emissions run (not configured).
 assessment:
   status: reviewed
-  by: merge of issue #277
+  by: "merge of issue #277"
   date: '2026-08-17'
   pending_reason: |
     Outstanding before this can be called validated: a pipeline smoke on the merged state with a run

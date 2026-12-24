@@ -41,7 +41,7 @@ validation:
     SrV 2023 as in the audit table, both weightings.
   result: >-
     Full-time and the employed total closer to SrV than F under both weightings; part-time, marginal and apprentices unchanged (released shares equal F: 67.29 %, 49.15 %, 43.49 %).
-- metric: Historical #809 comparison
+- metric: "Historical #809 comparison"
   reference: >-
     SrV 65.47 % (school-corrected).
   result: >-

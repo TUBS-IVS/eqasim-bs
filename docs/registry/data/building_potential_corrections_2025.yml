@@ -1,6 +1,6 @@
 dataset: building_potential_corrections_2025
 title: Cumulative evidence set, retail format table and retail rule parameters for the 2025 building-potential corrections
-provider: Derived in-repository from dated public sources (each row names its source in sources.csv), the 2025b workplace release and the review branches of issue #748.
+provider: "Derived in-repository from dated public sources (each row names its source in sources.csv), the 2025b workplace release and the review branches of issue #748."
 vintage: Year end 2025 (decisions are filtered by --as-of). Reference dates per row in site_uses.csv, sources.csv and zone_references.csv.
 geography: Eight districts of Grossraum Braunschweig, 880 traffic zones plus unzoned buildings.
 crs: EPSG:25832
