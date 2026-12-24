@@ -69,3 +69,4 @@ jobs:
           tests/test_handbook_history.py
           tests/test_handbook_issues.py
           tests/test_handbook_numbers.py
+          tests/test_handbook_pages.py

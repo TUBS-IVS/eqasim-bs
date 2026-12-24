@@ -29,9 +29,15 @@ modules of `tables/` that make tables.
 - `braunschweig/documentation/handbook/cli.py`: the commands `python -m braunschweig.documentation handbook ...`.
 - `braunschweig/documentation/handbook/issues.py`: reads the open GitHub issues with an `area:*` label for the known
   problems and assigns them to chapters. An incomplete or empty answer is an error (`IssuesUnavailable`), never an empty list.
+- `braunschweig/documentation/handbook/text.py`: the text of a page: `inert` shows text of others as typed, `public` replaces paths of
+  single machines, the name of the run server and e-mail addresses, `Linker` turns record text into Markdown with links.
+- `braunschweig/documentation/handbook/site.py`: the facts all page builders share (records, chapters, settings of the composed
+  production configuration, the merges of main, read at first use) and `SitePage`, the type of a finished page.
+- `braunschweig/documentation/handbook/record_pages.py`: writes the pages of features, calculation steps, data sets, decisions
+  and runs, their index pages, the settings page and the page of known problems.
 
 Tests: `tests/test_handbook_chapters.py`, `tests/test_handbook_numbers.py`,
-`tests/test_handbook_history.py`, `tests/test_handbook_issues.py`. The small repository that all handbook
+`tests/test_handbook_history.py`, `tests/test_handbook_issues.py`, `tests/test_handbook_pages.py`. The small repository that all handbook
 tests share (fixture `repo`) is `tests/handbook_repository.py`.
 
 ## Keeping a text up to date
