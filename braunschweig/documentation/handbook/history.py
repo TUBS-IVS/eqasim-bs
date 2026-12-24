@@ -423,15 +423,25 @@ class _Graph:
         return line, tip
 
 
-def _older_branches(root: str | Path, start: str, end: str, pulls: Mapping[int, str]) -> set[str]:
-    """The commits made on the branches that were merged as a squash after ``start`` and up to ``end`` on main."""
+def _merged_as_squash(root: str | Path, start: str, end: str) -> set[int]:
+    """The numbers of the pull requests that were merged as a squash after ``start`` and up to ``end`` on main."""
     line = _log(root, "--no-patch", "--first-parent", end, *([f"^{start}"] if start else []))
-    numbers = {_describe(commit.message)[0] for commit in line if len(commit.parents) == 1}
-    heads = {number: pulls[number] for number in numbers if number in pulls}
+    return {number for commit in line if len(commit.parents) == 1 and (number := _describe(commit.message)[0]) is not None}
+
+
+def _made_on_branches(root: str | Path, start: str, heads: Mapping[int, str]) -> set[str]:
+    """The commits made on the branches of these pull requests (their first-parent lines), without what ``start`` contains."""
     if not heads:
         return set()
     _fetch_pulls(root, heads)
-    return set(git(root, "rev-list", "--first-parent", *dict.fromkeys(heads.values()), *([f"^{start}"] if start else [])).split())
+    asked = [*dict.fromkeys(heads.values()), *([f"^{start}"] if start else [])]
+    return set(_run(root, "rev-list", "--first-parent", "--stdin", stdin="".join(f"{commit}\n" for commit in asked).encode()).decode().split())
+
+
+def _files_of_branch(root: str | Path, main: str, head: str) -> set[str]:
+    """The files that the branch ``head`` changed since it last took over ``main``; empty if that place is not one commit."""
+    bases = git(root, "merge-base", "--all", main, head).split()
+    return set(git_paths(root, "diff", "--name-only", "--no-renames", "-z", bases[0], head)) if len(bases) == 1 else set()
 
 
 def with_commit_messages(repo_root: str | Path, merges: Sequence[Merge]) -> list[Merge]:
@@ -440,13 +450,17 @@ def with_commit_messages(repo_root: str | Path, merges: Sequence[Merge]) -> list
     ``merges`` is a piece of the main line without gaps, newest first. The own commits of a squash merge M are those that
     the last commit of its pull request contains and M^1 does not. Which of their lines count:
 
-    - a line that names merges: always, because it says itself what it closes;
-    - a line without a number, which closes M: only from a commit that was made on the branch of M, that is a commit of
-      its first-parent line. A branch that began on the branch of another pull request shares the first commits with it.
-      They belong to the other one if M contains all of it, or if it was merged before M or has a lower number.
+    - a line that names merges, because it says itself what it closes, unless M changes a file that the pull request does
+      not: M is then no squash of it, for example a direct commit that names an open pull request;
+    - a line without a number, which closes M, only if M changes exactly the files of the pull request, and only from a
+      commit that was made on its branch, that is a commit of its first-parent line. A branch that began on the branch of
+      another pull request shares the first commits with it. They belong to the other one if M contains all of it, if it
+      was merged before M, or if it has a lower number, also while it is open.
 
-    The rule can leave a merge open that somebody has read, which the page shows; it never closes one by a line about
-    another change. A number that is no pull request belongs to a direct commit that names an issue: it has no commits.
+    In doubt a merge stays open although somebody has read it, which the page shows. What origin cannot tell is left: if
+    the other pull request was opened later than M's and went on after M's branch began on it, or if its commits were
+    replaced since, the shared commits count as those of M. A number that is no pull request belongs to a direct commit
+    that names an issue: it has no commits.
     """
     unread = [merge for merge in merges if merge.unread]
     if not unread:
@@ -472,6 +486,7 @@ def _lines_of_pulls(root: str | Path, merges: Sequence[Merge], heads: Mapping[st
     oldest = merges[-1].commit
     graph = _Graph(_log(root, "--no-patch", merges[0].commit, *dict.fromkeys(heads.values()), f"^{oldest}^@"))
     main_line = {merge.commit for merge in merges}
+    changed = {merge.commit: set(merge.files) for merge in merges}
     # What each merge of the list brought to main, also a merge commit: (number, last commit), the oldest first.
     brought: list[tuple[str, int | None, str]] = []
     for merge in reversed(merges):
@@ -487,22 +502,28 @@ def _lines_of_pulls(root: str | Path, merges: Sequence[Merge], heads: Mapping[st
                                 *(graph.contained(other) for other in contained & main_line))
         own = contained - from_main
         lines = _lines_of((graph.commits[name].message for name in own), commit)
-        counted = [line for line in lines if line.items]
+        if not lines:
+            found[commit] = []
+            continue
+        files = _files_of_branch(root, graph.commits[commit].parents[0], head)
+        counted = [line for line in lines if line.items] if changed[commit] <= files else []
         branch, start = graph.branch(head, own)
         others = {other for other in pulls.values() if other in own and other != head}
         others |= {other for position, (_, other_number, other) in enumerate(brought)
                    if position < place or (other_number is not None and number is not None and other_number < number)}
         foreign = {name for other in others for name in graph.branch(other)[0]}
         bare = [name for name in branch if name not in foreign and any(not line.items for line in _bare(graph, name))]
-        if bare:  # rare, so only now the pull requests are looked at that were merged before the oldest merge of the list
+        if bare and changed[commit] == files:  # rare, so only now the pull requests outside the list are looked at
             parent = next(iter(graph.commits[oldest].parents), "")
-            older = _older_branches(root, start, parent, pulls) if parent else set()
-            counted += [line for name in bare if name not in older for line in _bare(graph, name)]
+            others = {other for other in pulls if other < number and pulls[other] != head}
+            others |= _merged_as_squash(root, start, parent) & pulls.keys() if parent else set()
+            taken_over = _made_on_branches(root, start, {other: pulls[other] for other in others})
+            counted += [line for name in bare if name not in taken_over for line in _bare(graph, name)]
         found[commit] = list(dict.fromkeys(counted))
-        left_out = {line for line in lines if not line.items} - set(counted)
+        left_out = set(lines) - set(counted)
         if left_out:
-            logger.info("[handbook] %s: a line without a number (%s) comes from the branch of another change and does not close it",
-                        commit[:9], ", ".join(sorted(line.area for line in left_out)))
+            logger.info("[handbook] %s: %d of %d lines (%s) are not surely about this merge and close nothing", commit[:9],
+                        len(left_out), len(set(lines)), ", ".join(sorted({line.area for line in left_out})))
     return found
 
 

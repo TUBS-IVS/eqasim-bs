@@ -170,7 +170,8 @@ A line also counts when the pull request is merged as a squash, although the com
 `main`: `handbook build` and `handbook open` read them from the pull request on GitHub (`refs/pull/<number>/head`), which
 needs the network. A line that names merges always counts. A line without a number closes the merge only if its commit was
 made on the branch of this pull request and not taken over from another one; the rule is in `with_commit_messages` of
-`history.py`. If the commits cannot be read, the command stops. With `handbook build --offline` the merges stay open and
+`history.py`. If somebody removed the number from the title of a squash merge, its commits cannot be found and it stays
+open; close it by its commit with `Handbook-checked: <chapter> <commit>`. If the commits cannot be read, the command stops. With `handbook build --offline` the merges stay open and
 the page says how many commit messages were not read, and check H6, which needs no network, says so as well.
 
 `written_against` in the head of a chapter names a commit of `main` (`git merge-base HEAD origin/main`). A commit of the

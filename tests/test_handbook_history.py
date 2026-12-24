@@ -219,11 +219,33 @@ def begin_on_a_branch_that_went_on(repo):  # noqa: F811
     repo.squash(2, "b2")
 
 
+def begin_on_an_open_branch_that_went_on(repo):  # noqa: F811
+    """The branch began on the first commit of another pull request, which got a further one and is still open."""
+    repo.branch("b1", {HOUSEHOLD: "a = 1"}, f"Change a\n\n{READ}")
+    repo.branch("b2", {DRIVE: "b = 2"}, start="b1")
+    repo.git("update-ref", "refs/pull/1/head", repo.branch("b1", {"docs/notes.md": "x"}))
+    repo.squash(2, "b2")
+
+
+def direct_commit_with_the_number_of_an_open_pull_request(repo):  # noqa: F811
+    repo.git("update-ref", "refs/pull/2/head", repo.branch("b2", {DRIVE: "b = 2"}, f"Change b\n\n{READ}"))
+    land(repo, 2, {HOUSEHOLD: "a = 1"})
+
+
 @pytest.mark.parametrize("history_of", [take_over_main, take_over_a_squashed_sibling, take_over_an_open_sibling,
-                                        begin_on_an_open_branch, begin_on_a_branch_that_went_on])
+                                        begin_on_an_open_branch, begin_on_a_branch_that_went_on,
+                                        begin_on_an_open_branch_that_went_on, direct_commit_with_the_number_of_an_open_pull_request])
 def test_a_line_of_another_branch_does_not_close_a_squash_merge(repo, history_of):  # noqa: F811
     history_of(repo)
     assert open_with_messages(repo) == [2]
+
+
+def test_a_line_with_numbers_counts_only_if_its_pull_request_was_merged(repo):  # noqa: F811
+    """The text may have been corrected in the same pull request, so its line says nothing about the text on main."""
+    land(repo, 1, {HOUSEHOLD: "a = 1"})
+    repo.git("update-ref", "refs/pull/5/head", repo.branch("b5", {"docs/notes.md": "x"}, f"Read\n\n{READ} #1"))
+    land(repo, 5, {"docs/other.md": "y"})
+    assert open_with_messages(repo) == [1]
 
 
 def test_a_line_of_a_branch_that_was_merged_before_the_list_begins(repo):  # noqa: F811
