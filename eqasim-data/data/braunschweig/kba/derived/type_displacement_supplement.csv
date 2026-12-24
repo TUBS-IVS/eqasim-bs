@@ -4,6 +4,8 @@
 # and by the fuel and rating in the KBA list SV 2.2.1.
 # model: the car on the page. Its combustion engine has the rating of the KBA list there (Suzuki: 1 kW more). Only the page of
 # the Lexus names another one, 134 instead of 108 kW. Every RX 450h+ in the same catalogue has this displacement.
+# The page of the Mitsubishi ASX with 84 kW has "1.0" in the name of the car and 1199 cm3 in its data. The data count: the
+# Renault Captur of the same maker number has this rating and displacement, too.
 # Not looked up: twelve types of motorhomes. Their trade names are those of converters, and the displacement of the most similar
 # type is nearly always right for new motorhomes (ADR-0295).
 hsn,tsn,model,displacement_ccm,source_url

@@ -32,7 +32,7 @@
  "fleet": {
   "id": "fleet-powertrain-first-residents-2026-12-23",
   "manifest": "docs/runs/fleet-powertrain-first-residents-2026-12-23.yml",
-  "commit": "0ed3647e8525f36ef6c602d63743693bf57f3a4b",
+  "commit": "cc161ec49801fa2206e0378980748a9d20aed68d",
   "sampling_rate": 1.0,
   "sources": [
    {

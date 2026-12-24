@@ -351,11 +351,14 @@ def compare_frames(left: pd.DataFrame, right: pd.DataFrame) -> dict:
 
 
 def same_fleet(left: dict, right: dict) -> dict:
+    """Compare the fleet of the code before (``left``) with the one of later code, whose report file can have more sections."""
     cars = compare_frames(left["cars"], right["cars"])
     types = compare_frames(left["types"], right["types"])
-    report = left["report"] == right["report"]
-    return dict(cars=cars, types=types, household_report_identical=report,
-                passed=bool(cars["equals"] and types["equals"] and report),
+    before, after = (json.loads(fleet["report"]) for fleet in (left, right))
+    report = dict(sections_equal=before == {name: after[name] for name in before if name in after},
+                  later_sections=sorted(after.keys() - before.keys()))
+    return dict(cars=cars, types=types, household_report=report,
+                passed=bool(cars["equals"] and types["equals"] and report["sections_equal"]),
                 cars_rows=len(left["cars"]), car_columns=len(left["cars"].columns),
                 type_rows=len(left["types"]))
 

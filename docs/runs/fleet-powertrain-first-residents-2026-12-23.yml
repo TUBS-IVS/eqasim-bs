@@ -1,11 +1,12 @@
 id: fleet-powertrain-first-residents-2026-12-23
 date: '2026-12-24'
 repository:
-  commit: 0ed3647e8525f36ef6c602d63743693bf57f3a4b
+  commit: cc161ec49801fa2206e0378980748a9d20aed68d
   branch: fix/i869-household-fleet-margins
   notes: |
     Arms first and on_again and the tables of in-commuters and vehicle types ran on this commit. Arm on is the arm of
-    fleet-household-margins-residents-2026-12-23, which names its commit.
+    fleet-household-margins-residents-2026-12-23, which names its commit. The run script now compares the report files
+    of two arms by section; this change is newer than the commit.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -37,8 +38,8 @@ status:
   notes: Two full-size household replays and one in-commuter draw on Windows. This is a measurement, no validation claim.
 source: |
   Run script of docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/replay_household_fleet_margins.py:
-  arm (first, on_again), tables with --comparison order, districts, catalogue, type-years. Survey tables and their sources as in
-  fleet-household-margins-residents-2026-12-23. Car-level tables stay local.
+  arm (first, on_again), tables with --comparison order, districts, catalogue, type-years, type-displacements.
+  Survey tables and their sources as in fleet-household-margins-residents-2026-12-23. Car-level tables stay local.
 environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
 validation:
 - metric: 'Switch off equals the order before'
@@ -46,7 +47,8 @@ validation:
     Arm on of fleet-household-margins-residents-2026-12-23, whose code has only the order before
   result: |
     Arm on_again equals arm on in every column of the car table (579501 rows, 52 columns, values and
-    dtypes), in the vehicle type table (90 rows) and in household_report.json (identical text).
+    dtypes), in the vehicle type table (90 rows) and in every section of household_report.json that arm on
+    has. The section margins is newer than the code of arm on.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/summary.json
 - metric: 'Every drive type against the shares its places ask for (no pass mark)'
   reference: |
@@ -175,8 +177,8 @@ validation:
     collective entries 546 to 17, motorhomes 1646 to 12.
     Mean power in kW: all cars 97.1 to 98.0, gas cars 83.1 to 94.0, collective entries 134.4 to 148.4,
     motorhomes 98.7 to 106.6. For motorhomes there is no reference of the power.
-    Cars in arm first with a type of unknown year: 196, of unknown displacement: 8750, of them 8369
-    motorhomes.
+    Cars in arm first with a type of unknown year: 196, of unknown displacement: 0, with the displacement of
+    a similar type: 10, all of them motorhomes.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/engine_types_by_group.csv
 - metric: 'Gas cars per marque (no pass mark)'
   reference: |
@@ -194,6 +196,16 @@ validation:
     Types within one year, combustion (electric): by the neighbours in the order of the type codes 99.8 %
     (99.5 %), interpolated 83.8 % (72.7 %), by the emission codes 85.0 % (61.6 %).
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_year_check.csv
+- metric: 'Displacement of the most similar vehicle type (no pass mark)'
+  reference: |
+    Published displacement of the types: KBA SV 4.2 (fleet_displacement, local), and a public page each for the
+    43 types that this list lacks (type_displacement_supplement.csv)
+  result: |
+    Share of the registered cars whose type gets the published displacement within 1 % (15 %): types of
+    motorhomes that were new in 2010 to 2024 75.9 % (93.8 %), other types of these years 61.7 % (72.6 %), the
+    43 types 59.2 % (76.3 %). The model uses the rule only for twelve types of motorhomes without a published
+    displacement.
+  artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_displacement_check.csv
 - metric: 'Company-held cars in arm first against the shares behind the household tables (no pass mark)'
   reference: |
     Company share per drive type assumed for the household margins, as in
@@ -217,12 +229,14 @@ validation:
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/incommuter_bev_share_by_district_class.csv
 features:
   note: |
-    household.execute: arm first 1124 s, arm on_again 1237 s; single measurements with other programs
-    running. Peak working set 2.76 GB (first), 2.73 GB (on_again).
+    household.execute: arm first 877 s, arm on_again 957 s; single measurements with other programs
+    running. Peak working set 2.76 GB (first), 2.74 GB (on_again).
     Log lines of arm first: 579501 cars with a model series, 0 without. Registered cars behind the draw:
     49486487 in 658 series; of 29704002 counted as petrol, 373044 run on gas and 1808 on hydrogen. 77 types
     added by hand, 18 of them without a type code, and 1643 types from the lists of the KBA; 4941 types
     found under the listed names of 220 series, 59 more kept out of every series, no name without a type.
+    Displacement of the cars: 550827 from the type catalogue, 8649 from SV 4.2, 567 looked up by hand, 10 of a
+    similar type, 19448 cars without a combustion engine.
     Warnings of unreachable rake targets: 0.
 artifacts:
 - docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/replay_household_fleet_margins.py
@@ -243,6 +257,7 @@ artifacts:
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/incommuter_bev_share_by_district_class.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/private_bev_share_by_kreis.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_catalogue_coverage.csv
+- docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_displacement_check.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_year_check.csv
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/model_given_powertrain.py

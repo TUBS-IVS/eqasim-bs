@@ -387,12 +387,14 @@ def test_an_unusable_table_written_by_hand_stops_the_run(tmp_path, table, old, n
 
 @_needs_local_catalogue
 def test_the_public_pages_give_the_displacement_of_the_official_list():
-    """The types looked up by hand that SV 4.2 has as well: a mistyped displacement shows here."""
+    """A mistyped displacement shows here. The types of the first table that SV 4.2 has as well have the same one, those of the
+    second table, which it lacks, one that other types have."""
     official = {(hsn, tsn): cm3 for (hsn, tsn, _), cm3 in vehicle_displacement.read(DERIVED / vehicle_displacement.TABLE).items()}
     types = catalogue_additions.read_supplement(DATA_PATH)
     pages = dict(zip(zip(types.hsn, types.tsn), types.displacement_ccm))
     both = [code for code, cm3 in pages.items() if code in official and cm3 > 0]
     assert len(both) > 20 and {code: pages[code] for code in both} == {code: official[code] for code in both}
+    assert set(catalogue_additions.read_displacements(DATA_PATH).values()) <= set(official.values())
 
 
 @_needs_local_catalogue

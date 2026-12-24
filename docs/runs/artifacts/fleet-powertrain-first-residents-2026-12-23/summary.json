@@ -23,14 +23,14 @@
     },
     "on_again": {
       "arm": "on",
-      "code_commit": "0ed3647e8525f36ef6c602d63743693bf57f3a4b",
+      "code_commit": "cc161ec49801fa2206e0378980748a9d20aed68d",
       "seed": 1234,
       "cars": 579501,
       "households": 427625,
       "household_modulus": 1,
-      "household_execute_seconds": 1236.882,
-      "process_seconds": 1260.972,
-      "peak_working_set_bytes": 2734260224,
+      "household_execute_seconds": 956.652,
+      "process_seconds": 988.075,
+      "peak_working_set_bytes": 2743422976,
       "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
       "python": "3.10.10",
       "pandas": "1.5.3",
@@ -45,14 +45,14 @@
     },
     "first": {
       "arm": "first",
-      "code_commit": "0ed3647e8525f36ef6c602d63743693bf57f3a4b",
+      "code_commit": "cc161ec49801fa2206e0378980748a9d20aed68d",
       "seed": 1234,
       "cars": 579501,
       "households": 427625,
       "household_modulus": 1,
-      "household_execute_seconds": 1124.412,
-      "process_seconds": 1158.617,
-      "peak_working_set_bytes": 2761891840,
+      "household_execute_seconds": 876.789,
+      "process_seconds": 909.121,
+      "peak_working_set_bytes": 2764861440,
       "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
       "python": "3.10.10",
       "pandas": "1.5.3",
@@ -79,7 +79,12 @@
       "equals": true,
       "differing_columns": {}
     },
-    "household_report_identical": true,
+    "household_report": {
+      "sections_equal": true,
+      "later_sections": [
+        "margins"
+      ]
+    },
     "passed": true,
     "cars_rows": 579501,
     "car_columns": 52,
