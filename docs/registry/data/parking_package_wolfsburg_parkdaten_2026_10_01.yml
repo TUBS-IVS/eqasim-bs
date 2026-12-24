@@ -4,7 +4,7 @@ title: >-
   raw source of the Wolfsburg zones and, since spec v3 B2, of the Wolfsburg area zones
 inventory_id: null
 provider: >-
-  The owner's package of 2026-10-01 (issue #436): the data of the thematic map "Parken" of the geoviewer of
+  The model owner's package of 2026-10-01 (issue #436): the data of the thematic map "Parken" of the geoviewer of
   the City of Wolfsburg (https://geoviewer.stadt.wolfsburg.de/default/?t=projects%2Fgpt%2Fparken), retrieved on 2026-10-01
   through the public WMS feature query (GetFeatureInfo with geometry; the WFS is not available at that endpoint) and written
   as GeoPackage and GeoJSON with the original responses by the package's own script export_wolfsburg.py

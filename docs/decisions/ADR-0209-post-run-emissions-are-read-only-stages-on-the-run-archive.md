@@ -3,7 +3,7 @@
 - **Status:** active (provisional where marked: four owner decisions are open, see "Open points")
 - **Numbering:** 0209 checked free across all remote branches on 2026-11-26 (highest taken: 0208 on `main`, 0207 on a branch; 0206 is unused).
 - **Issue:** #688. **Feature record:** `post_run_emissions`. **Method:** `docs/features/post-run-emissions.md`.
-- **Who decided what:** D1, D2, D4 and D11 are owner decisions (2026-11-26). D3 and D5 to D10 were set by the
+- **Who decided what:** D1, D2, D4 and D11 are owner decisions (the co-maintainer, 2026-11-26). D3 and D5 to D10 were set by the
   implementing session (Claude) and reported to the owner; each can be reversed by the default or table it names.
 
 ## Context

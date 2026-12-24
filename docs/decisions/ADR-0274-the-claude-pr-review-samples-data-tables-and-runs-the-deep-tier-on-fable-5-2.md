@@ -1,7 +1,7 @@
 # ADR-0274 · 2026-12-21 · The Claude PR review samples data tables and runs the deep tier on Fable 5.2
 
 - **Status:** active
-- **Who decided what:** the owner, 2026-12-21, in chat: asked what the review costs and how it gets
+- **Who decided what:** the owner (the co-maintainer), 2026-12-21, in chat: asked what the review costs and how it gets
   cheaper at equal or better quality, then approved the three changes below (the sampling rule with the run-artifact
   tables left out of the diff, Fable 5.2 on the deep tier, CSV tables as supporting paths). He postponed a replay
   measurement on past pull requests, and with it every change that trades quality for cost (see "Rejected options").

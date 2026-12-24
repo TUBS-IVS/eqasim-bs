@@ -95,6 +95,9 @@ The PR template carries this as a checklist; CI runs the metadata-only check.
   `PLAIN_TEXT_MAX_CHARS` in `braunschweig/documentation/schema.py`.
 - Data-set chapter (optional): `area`, one of `DATASET_AREAS` in the same
   file (the model areas plus `not_used`).
+- People (not checked): records name a role, never a person. `the model owner` and
+  `the co-maintainer` are the two people who decide on the model. `owner` alone
+  means the one of them that the record names; an older record may name neither.
 
 ## Migration from `feature/readiness-register` (2026-08-13, ADR-0077)
 
