@@ -30,6 +30,9 @@ def test_the_readme_states_the_numbers_of_its_pictures():
     run = json.loads((ASSETS / build.FACTS_FILE).read_text(encoding="utf-8"))["run"]
     shown = run["figures"]
     totals, day, commuters, cars = (shown[name] for name in ("numbers", "activities", "commuters", "electric-cars"))
+    published, harmonized = (
+        shown["census"][f"share_of_{kind}_cells_with_consistent_household_sizes"] for kind in ("published", "harmonized")
+    )
     peak = {
         purpose: _clock(shown["departures"][f"peak_{purpose}_minute_of_day"])
         for purpose in ("work", "education", "escort", "shop", "leisure", "home")
@@ -44,6 +47,10 @@ def test_the_readme_states_the_numbers_of_its_pictures():
         f"{totals['residents'] / 1e6:.2f} million residents",
         f"{totals['residents']:,} residents, {totals['households']:,} households, {totals['household cars']:,} household cars"
         f" and {totals['trips on one weekday']:,} trips",
+        f"In the published census, {100 * published:.0f} % of the cells are consistent, after the preparation with cleancensus"
+        f" {100 * harmonized:.0f} %.",
+        "the household sizes do not add up to the published number of households in"
+        f" {100 * (1 - published):.0f} % of the cells of the region",
         f"The maximum of {away} away from home is reached at {away_at}.",
         f"The maximum is reached at {away_at}, when {away}, i.e. {100 * day['peak_away_from_home'] / day['residents']:.0f} % of the"
         " population, are away from home.",

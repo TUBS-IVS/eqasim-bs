@@ -49,6 +49,33 @@ detail which parts are data.
   </picture>
 </p>
 
+## Census and population synthesis
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/census-phone.svg">
+    <img src="docs/assets/readme/census.svg" width="100%" alt="Three maps of the center of Braunschweig above each other. In the published census, 14 % of the cells are consistent, after the preparation with cleancensus 100 %. On the upper map, columns show the residents of the synthetic population, which PopulationSim generates from these cells and the households of a travel survey.">
+  </picture>
+  <br><b>Figure 2.</b> From the census to the synthetic population in the center of Braunschweig. The higher a column, the more residents live in the cell of 100 m.
+</p>
+
+The census and [PopulationSim](https://github.com/TUBS-IVS/populationsim) form the basis of the model. The German census of 2022
+(Zensus 2022) provides the number of residents and households in cells of 100 m. However, the published numbers are slightly
+altered for data protection, and small numbers are left out. As a result, the household sizes do not add up to the published
+number of households in 86 % of the cells of the region. Therefore, the cells are prepared with
+[cleancensus](https://github.com/TUBS-IVS/cleancensus), which harmonizes the values within each cell and between the grid sizes
+([Petre et al., 2026](https://doi.org/10.1016/j.procs.2026.04.122)). The harmonized values of a single cell are estimates and not
+results of the census. In Figure 2, a cell is referred to as consistent if its household sizes add up to its number of households.
+
+Subsequently, PopulationSim selects households of the travel survey MiD 2023 for each cell. The selected households reproduce the
+harmonized values of the cell as closely as possible, including household size, age, sex, tenure and type of building. All further
+steps, from the homes and workplaces to the household cars and the simulation, are based on this population. Since the census
+values are the input of PopulationSim, the similarity of the maps in Figure 2 is a result of the method and must not be
+interpreted as validation.
+
+The simulation run shown here used an earlier version of the harmonized cells. The values corrected since then, such as those of
+owners and buildings, are listed in the [description of cleancensus](https://github.com/TUBS-IVS/cleancensus#corrected-values).
+
 ## Model components
 
 The main components of the model are summarized below. Each card refers to the documentation of the respective method.
@@ -71,10 +98,10 @@ The main components of the model are summarized below. Each card refers to the d
     <source media="(max-width: 600px)" srcset="docs/assets/readme/activities-phone.svg">
     <img src="docs/assets/readme/activities.svg" width="100%" alt="Stacked areas over the simulated weekday with the residents at work, in education, at other activities, out of the region and traveling. The maximum of 673,163 residents away from home is reached at 11:15.">
   </picture>
-  <br><b>Figure 2.</b> Residents away from home by activity over the simulated weekday.
+  <br><b>Figure 3.</b> Residents away from home by activity over the simulated weekday.
 </p>
 
-Figure 2 shows how many residents are at work, in education, at another activity, out of the region or traveling. The maximum is
+Figure 3 shows how many residents are at work, in education, at another activity, out of the region or traveling. The maximum is
 reached at 11:15, when 673,163 residents, i.e. 60 % of the population, are away from home.
 
 ### Departure times by trip purpose
@@ -84,7 +111,7 @@ reached at 11:15, when 673,163 residents, i.e. 60 % of the population, are away 
     <source media="(max-width: 600px)" srcset="docs/assets/readme/departures-phone.svg">
     <img src="docs/assets/readme/departures.svg" width="100%" alt="One curve per trip purpose over the simulated weekday. Departures to work peak at 07:20, to education at 07:25, for escorting at 07:40, for shopping at 10:00, for leisure at 16:00 and to home at 16:00.">
   </picture>
-  <br><b>Figure 3.</b> Departure times differentiated by trip purpose. Each curve is scaled to its own maximum.
+  <br><b>Figure 4.</b> Departure times differentiated by trip purpose. Each curve is scaled to its own maximum.
 </p>
 
 The departures to work peak at 07:20 and those to education at 07:25, whereas shopping trips peak at 10:00 and leisure trips at
@@ -98,11 +125,11 @@ Trips with other purposes and trips to destinations outside the region are not s
     <source media="(max-width: 600px)" srcset="docs/assets/readme/commuters-phone.svg">
     <img src="docs/assets/readme/commuters.svg" width="100%" alt="Map of the Braunschweig region with curved lines from the municipality of residence, in amber, to the municipality of work, in blue. The strongest flows connect Braunschweig, Wolfsburg and Salzgitter.">
   </picture>
-  <br><b>Figure 4.</b> Commuting between the municipalities of the region. Each moving dot represents 500 commuters.
+  <br><b>Figure 5.</b> Commuting between the municipalities of the region. Each moving dot represents 500 commuters.
 </p>
 
 On the simulated weekday, 142,213 residents commute to a workplace in a different municipality of the region. The largest flow
-leads from Braunschweig to Wolfsburg with 8,113 commuters. Figure 4 shows the 150 largest flows, which cover 73 % of these
+leads from Braunschweig to Wolfsburg with 8,113 commuters. Figure 5 shows the 150 largest flows, which cover 73 % of these
 commuters.
 
 ### Battery-electric cars
@@ -112,7 +139,7 @@ commuters.
     <source media="(max-width: 600px)" srcset="docs/assets/readme/electric-cars-phone.svg">
     <img src="docs/assets/readme/electric-cars.svg" width="100%" alt="Map of the battery-electric cars at the homes of their owners and bar chart of their share of the household cars per district, from 8.3 % in Wolfsburg to 2.3 % in Salzgitter.">
   </picture>
-  <br><b>Figure 5.</b> Battery-electric cars at the homes of their owners. The larger the dot, the more of these cars per square kilometer.
+  <br><b>Figure 6.</b> Battery-electric cars at the homes of their owners. The larger the dot, the more of these cars per square kilometer.
 </p>
 
 The household cars are synthesized with their segment, brand, fuel and age based on registration data. Of 687,549 household
@@ -127,11 +154,11 @@ cars, including those of companies ([#869](https://github.com/TUBS-IVS/eqasim-bs
     <source media="(max-width: 600px)" srcset="docs/assets/readme/pipeline-phone.svg">
     <img src="docs/assets/readme/pipeline.svg" width="100%" alt="Dependency graph of a production run. Every dot is a stage and every line a dependency; light runs through the stages of the population, the locations, the external traffic, the daily plans, the simulation and the evaluation in the order of their computation.">
   </picture>
-  <br><b>Figure 6.</b> Stages of a production run in the order of their computation.
+  <br><b>Figure 7.</b> Stages of a production run in the order of their computation.
 </p>
 
 The model is implemented as a graph of [synpp](https://github.com/eqasim-org/synpp) stages, which leads from the raw data to the
-analysis of the results. Each dot in Figure 6 represents a stage, and each line represents a dependency. As a result, only the
+analysis of the results. Each dot in Figure 7 represents a stage, and each line represents a dependency. As a result, only the
 dependent stages have to be computed again if a single stage changes. A model run generates the following output:
 
 1. A **synthetic population** (households, persons, daily activity chains and trips) of the Zweckverband Großraum Braunschweig
@@ -151,7 +178,7 @@ The scientific approach is described in the [model overview](docs/MODEL_OVERVIEW
     <source media="(max-width: 600px)" srcset="docs/assets/readme/origins-phone.svg">
     <img src="docs/assets/readme/origins.svg" width="100%" alt="One tile per stage of a production run, colored by its origin: stages of eqasim that are used without changes, stages that are replaced or extended for Braunschweig, and new stages.">
   </picture>
-  <br><b>Figure 7.</b> Origin of the stages of a production run.
+  <br><b>Figure 8.</b> Origin of the stages of a production run.
 </p>
 
 eqasim-bs is a regional fork of the [eqasim](https://github.com/eqasim-org) pipeline and is based on
@@ -169,10 +196,10 @@ point.
     <source media="(max-width: 600px)" srcset="docs/assets/readme/terminal-phone.svg">
     <img src="docs/assets/readme/terminal.svg" width="100%" alt="Command of a complete model run and the longest stages with their run times, from the preparation of the survey data to the analysis of the results.">
   </picture>
-  <br><b>Figure 8.</b> Command of a complete model run and its longest stages.
+  <br><b>Figure 9.</b> Command of a complete model run and its longest stages.
 </p>
 
-The run times in Figure 8 refer to the [reference run](docs/runs/prod100_cold_20261205.yml), which used its own copy of the
+The run times in Figure 9 refer to the [reference run](docs/runs/prod100_cold_20261205.yml), which used its own copy of the
 settings for the full population. The simulation with 58 iterations took 34 h 06 min.
 
 1. **Installation:** The environment and the Java fork are installed first (see [Requirements](#requirements) and
@@ -184,7 +211,7 @@ settings for the full population. The simulation with 58 iterations took 34 h 06
    and without files from TUBS-IVS. For this purpose, the paths of the local osmosis and osmconvert installations have to be
    entered in the configuration file before the start:
    `python scripts/run_synpp.py configs/fixtures/config_smoke_simple_ipf.yml`
-4. **Complete model:** The command in Figure 8 runs the model for the whole region. The sampling rates and settings are
+4. **Complete model:** The command in Figure 9 runs the model for the whole region. The sampling rates and settings are
    described in [Running the model](#running-the-model).
 
 ## Validation status
@@ -201,13 +228,15 @@ validation results of the individual runs are documented in their run manifests
 
 All figures on this page were drawn with [code from this repository](braunschweig/analysis/readme_showcase/README.md). They are
 based on one simulation run, [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml), and on the
-[stage registry](docs/generated/STAGES.md). Except for the running counters, the numbers shown are listed in
-[`facts.json`](docs/assets/readme/facts.json).
+[stage registry](docs/generated/STAGES.md). In addition, Figure 2 is based on the published census. Except for the running
+counters, the numbers shown are listed in [`facts.json`](docs/assets/readme/facts.json).
 
 Buildings: LGLN (ALKIS, LoD2), [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0). Roads:
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. District borders:
 © [BKG](https://www.bkg.bund.de) (2026) [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), simplified,
-[data sources](https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_vg_nuts.pdf).
+[data sources](https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_vg_nuts.pdf). Census:
+© Statistische Ämter des Bundes und der Länder, [Zensus 2022](https://www.zensus2022.de),
+[dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), harmonized with cleancensus.
 
 ## Model scope
 

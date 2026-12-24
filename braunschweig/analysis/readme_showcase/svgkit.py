@@ -25,7 +25,7 @@ FONT_DIRECTORY = os.path.join(os.path.dirname(__file__), "fonts")
 BACKGROUND, PANEL, LINE = "#070b16", "#0e1630", "#27335a"
 TEXT, MUTED = "#eef1f8", "#98a3bd"
 HOME, WORK, EDUCATION, OUT, DRIVING = "#ffab3d", "#3fb2ff", "#7dea7a", "#ff5fa8", "#f4f1e6"
-OUTSIDE = "#8b7dff"
+OUTSIDE, CENSUS = "#8b7dff", "#22ebff"
 WIDE, PHONE = 1280, 720  # width of the drawing area
 SMALL, LABEL = 24, 28  # type sizes: axes and notes, values
 

@@ -10,13 +10,14 @@ from typing import Callable, Dict, Tuple
 import numpy as np
 import yaml
 
-from braunschweig.analysis.readme_showcase import cards, day_figures, hero, map_figures, registry_figures, strips, svgkit as kit
+from braunschweig.analysis.readme_showcase import cards, census_figure, day_figures, hero, map_figures, registry_figures, strips
+from braunschweig.analysis.readme_showcase import svgkit as kit
 from braunschweig.documentation import dag
 
 logger = logging.getLogger("braunschweig")
 
 FACTS_FILE = "facts.json"
-TABLES = ("region", "events", "city", "durations")
+TABLES = ("region", "events", "city", "durations", "census")
 Figure = Callable[[int], Tuple[str, dict]]  # width -> (svg, numbers shown in the figure)
 
 
@@ -75,7 +76,8 @@ def build_run_figures(root: str, manifest: str, tables: str, iterations: int, ou
     """The figures drawn from the tables of one finished run; ``manifest`` is the path of its run manifest."""
     with open(os.path.join(root, manifest), encoding="utf-8") as handle:
         run = yaml.safe_load(handle)
-    region, events, city, durations = (load_table(tables, name) for name in TABLES)
+    loaded = [load_table(tables, name) for name in TABLES]
+    region, events, _, durations, census = loaded
     if not np.array_equal(events["link_ids"], region["l_id"]):
         raise ValueError("events.npz and region.npz list different links; both must come from the same run")
     facts, stage_seconds = (json.loads(str(table["facts"])) for table in (region, durations))
@@ -83,6 +85,7 @@ def build_run_figures(root: str, manifest: str, tables: str, iterations: int, ou
         {
             "hero": lambda width: hero.hero(region, events, width),
             "numbers": lambda width: strips.numbers(facts, width),
+            "census": lambda width: census_figure.population_basis(census, width),
             "activities": lambda width: day_figures.activities(region, facts, width),
             "departures": lambda width: day_figures.departures(region, facts, width),
             "commuters": lambda width: map_figures.commuters(region, facts, width),
@@ -91,7 +94,7 @@ def build_run_figures(root: str, manifest: str, tables: str, iterations: int, ou
         },
         output,
     )
-    sources = sorted({tuple(source) for table in (region, events, city, durations) for source in json.loads(str(table["sources"]))})
+    sources = sorted({tuple(source) for table in loaded for source in json.loads(str(table["sources"]))})
     update_facts(
         output,
         "run",
