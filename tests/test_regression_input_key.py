@@ -157,4 +157,6 @@ def test_the_documentation_readers_are_detected():
 
 
 def test_the_excluded_prefixes_are_exactly_the_documented_ones():
-    assert tool.REGRESSION_EXCLUDED_PREFIXES == ("docs/generated/", "docs/decisions/")
+    assert tool.REGRESSION_EXCLUDED_PREFIXES == (
+        "docs/generated/", "docs/decisions/", "docs/handbook/chapters/", "docs/handbook/pages/",
+        "docs/handbook/static/", "docs/handbook/tests/")  # docs/handbook/data/ stays out: a regression test reads it

@@ -635,7 +635,7 @@ def test_the_gate_wakes_for_the_workflows_that_exist_and_only_for_runs_of_a_pull
     # without such a run (pull_request_target) is blocked by default in public repositories.
     assert set(triggers) == {"workflow_run", "workflow_dispatch"}
     watched = triggers["workflow_run"]["workflows"]
-    assert set(watched) <= set(names) and len(watched) == 3
+    assert set(watched) <= set(names) and len(watched) == 4
     assert names["Claude PR review"] == CONFIG["review_workflow_file"]
     assert "Claude PR review" in watched
     (job,) = WORKFLOW["jobs"].values()
