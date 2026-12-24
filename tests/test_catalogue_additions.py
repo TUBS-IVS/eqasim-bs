@@ -45,6 +45,8 @@ SCRAPED = [
     ("Mercedes-Benz", "1313/X08", "Mercedes-Benz E 220 CDI", "Diesel", 125),
     ("Mercedes-Benz", "1313/X09", "Mercedes-Benz E 220 CDI Cabrio", "Diesel", 125),
     ("Citroen", "1889/X10", "Citroen DS 7 2.0 BlueHDi", "Diesel", 130),
+    ("Citroen", "3001/X13", "Citroen Xsara 1.6", "Benzin", 80),
+    ("Citroen", "3001/X14", "Citroen Xsara Picasso 1.8", "Benzin", 85),
     ("Seat", "7593/X11", "Seat Ateca 1.5 TSI", "Benzin", 110),
     ("Seat", "7593/X12", "Seat Ateca Cupra 2.0", "Benzin", 221),
     ("Cupra", "7593/X12", "Cupra Ateca Cupra 2.0", "Benzin", 221),
@@ -88,6 +90,7 @@ def _engines(lookup, model, powertrain, cars=40):
     ("MERCEDES E-KLASSE COUPE", "diesel", {"1313/X09"}),  # words in between
     ("MERCEDES E-KLASSE", "diesel", {"1313/X08"}),
     ("DS 7", "diesel", {"1889/X10"}),  # filed under another marque
+    ("CITROEN XSARA", "petrol", {"3001/X13"}),  # the KBA has no series for the Xsara Picasso
     ("MG ROEWE 4", "bev", {"2180/AAL", "2180/AAM", "2180/AAP"}),  # a marque the catalogue lacks
     ("VW T-ROC", "hybrid", {"0603/CXT", "0603/CZT", "0603/CXU"}),  # younger than the scrape
 ])
@@ -171,24 +174,32 @@ def test_the_registered_cars_find_the_types_of_their_series(caplog):
 
     series = ft.load_model_fuel(DATA_PATH).merge(ft.load_segment_model(DATA_PATH)[["segment", "model", "count"]],
                                                  on=["segment", "model"])
-    without, near, large = 0.0, 0.0, 0.0
+    without, near, large, ratio = 0.0, 0.0, 0.0, {}
     for name in ("petrol", "diesel", "hybrid", "phev", "bev"):
-        fuels = [fuel for fuel, value in FUEL_STRING_TO_POWERTRAIN.items()
-                 if value == name or (name, value) == ("petrol", "gas")]  # the KBA counts gas cars as petrol
         registered = (series["count"] * series[f"{name}_share"]).groupby(series.model).sum()
         for model, cars in registered[registered > 0].items():
             if model.endswith("SONSTIGE"):  # the rest of a marque, not a series
                 continue
-            pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split()[0]), model, name, fuels, None)
-            if tier != "exact":
+            types = set()
+            for drive in ("petrol", "gas") if name == "petrol" else (name,):  # the KBA counts gas cars as petrol
+                fuels = [fuel for fuel, value in FUEL_STRING_TO_POWERTRAIN.items() if value == drive]
+                pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split()[0]), model, drive, fuels, None)
+                if tier == "exact":
+                    types |= set(zip(pool.hsn, pool.tsn, pool.power_kw))
+            if not types:
                 without += cars
                 continue
+            ratio[model, name] = sum(targets.periods[key].stock for key in types.intersection(targets.periods)) / cars
             if cars >= 1_000:
-                keys = set(zip(pool.hsn, pool.tsn, pool.power_kw)).intersection(targets.periods)
                 large += cars
-                near += cars * (0.9 <= sum(targets.periods[key].stock for key in keys) / cars <= 1.1)
-    # Of 48.2 million cars, 5,400 are left (2.9 million without the additions): old vans and electric conversions.
+                near += cars * (0.9 <= ratio[model, name] <= 1.1)
+    # Of 48.2 million cars, 4,200 are left (2.9 million without the additions): old vans and electric conversions.
     assert without < 10_000
-    # 91 % of the cars are in a series whose types have within 10 % as many cars (84 % without the additions). The rest are
+    # 92 % of the cars are in a series whose types have within 10 % as many cars (84 % without the additions). The rest are
     # mostly types that several series share, and vans, of which the catalogue lists only a part of the types.
     assert near / large > 0.9
+    # A name that is too short or missing moves types to a sibling series. That hardly shows in the total.
+    for key in (("AUDI A7", "diesel"), ("CITROEN C4 CACTUS", "petrol"), ("CITROEN XSARA", "petrol"),
+                ("MITSUBISHI SPACE STAR", "petrol"), ("PEUGEOT 2008", "petrol"), ("PEUGEOT 308", "phev"),
+                ("RENAULT MEGANE", "petrol"), ("RENAULT SCENIC", "petrol"), ("TOYOTA COROLLA", "hybrid")):
+        assert ratio[key] == pytest.approx(1, abs=0.02), key

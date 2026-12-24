@@ -1,13 +1,14 @@
-# Vehicle types that the scraped type catalogue (hsn_tsn_lookup.csv) lacks, looked up by hand on 2026-12-23.
+# Vehicle types that the scraped type catalogue (hsn_tsn_lookup.csv) lacks, looked up by hand on 2026-12-23 and 2026-12-24.
 # Read by braunschweig/data/kba/catalogue_additions.py for model series and drive types that are registered (KBA FZ 12.1 and
 # the KBA table of model series) but have no type in the catalogue under any name.
 # hsn and tsn: type code as in the KBA list SV 2.2.1 of 2026-09-15, which gives the same power and fuel for every code here.
 # Empty: no public list names a code of the passenger car (ADAC, insurers' type classes, KBA SV 2.2.1), so the car carries no
 # code either. The pages of the MAN TGE name codes of the van.
 # power_kw: as registered. Combustion engine of a plug-in hybrid (the Urus SE has 588 kW as a system), 30-minute power of a
-# battery-electric car. displacement_ccm: 0 for a battery-electric car.
+# battery-electric car. The ADAC page of the DS 4 gives 133 kW, the KBA list 132. displacement_ccm: 0 for a battery-electric car.
 # The number of cars per type is unknown, so the types of a series are equally likely. Rare versions are left out therefore:
-# the all-wheel MG4 (705 of 29,586 cars) and the all-wheel Leapmotor C10 (14 of 1,912).
+# the all-wheel MG4 (705 of 29,586 cars) and the all-wheel Leapmotor C10 (14 of 1,912). Also left out: the MG4 Urban, on sale
+# only since 2026, and codes of the Bentley Continental for which no page names the model.
 brand,hsn,tsn,model,power_kw,displacement_ccm,fuel,source_url
 Aston Martin,,,Aston Martin V8 Vantage 4.3,283,4300,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/aston-martin/vantage/1generation/200619/
 Aston Martin,,,Aston Martin V8 Vantage 4.7,313,4735,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/aston-martin/vantage/1generation/217464/
@@ -19,6 +20,8 @@ Bentley,2091,ACJ,Bentley Continental 4.0 Hybrid,441,3996,Benzin/Elektro Plug-in,
 Bentley,2091,ACK,Bentley Continental 4.0 Hybrid,382,3996,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/bentley/continental/5generation/339901/
 BYD,2439,AAE,BYD Seal 6 DM-i Touring,72,1498,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/byd/seal-6/1generation/343757/
 BYD,2439,AAF,BYD Seal 6 DM-i,72,1498,Benzin/Elektro Plug-in,https://www.dieversicherer.de/typklassen/versicherer/BYD_Seal%206-hsn-2439-tsn-AAF
+Citroen,1889,ADL,Citroen DS 4 E-Tense 225,132,1598,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ds-automobiles/ds-4/2generation/326317/
+Citroen,2525,ACI,Citroen DS 4 E-Tense 225,132,1598,Benzin/Elektro Plug-in,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ds-automobiles/ds-4/2generation/326317/
 Ferrari,4019,AAB,Ferrari F430,357,4308,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ferrari/f430/1generation/200245/
 Ferrari,4019,AAT,Ferrari 488,493,3902,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ferrari/488/1generation/250599/
 GWM,2280,AAA,GWM Wey Coffee 01,150,1998,Benzin/Elektro Plug-in,https://fahrzeugdaten.com/GWM/2280/AAA
@@ -72,6 +75,7 @@ Mitsubishi,3333,BSA,Mitsubishi Grandis 1.8 Hybrid,80,1789,Benzin/Elektro,https:/
 Mitsubishi,3333,BSM,Mitsubishi Grandis 1.3 Hybrid,104,1333,Benzin/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/mitsubishi/grandis/2generation/345042/
 Morgan,,,Morgan 4/4 1.6,82,1595,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/morgan/4-4/1generation/228493/
 Morgan,,,Morgan 4/4 1.8,82,1796,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/morgan/4-4/1generation/107634/
+Ssangyong,2409,AAW,Ssangyong Torres 1.5 Hybrid,110,1498,Benzin/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/kgm/torres/1generation/344464/
 Toyota,7104,ACU,Toyota Landcruiser 2.8 D Hybrid,151,2755,Diesel/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/toyota/land-cruiser-j7-j9-j12-j15-j25/j25/345915/
 Toyota,7104,ACV,Toyota Aygo X 1.5 Hybrid,68,1490,Benzin/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/toyota/aygo/ab7-facelift/347860/
 VW,0603,CXT,VW T-Roc 1.5 eTSI,110,1498,Benzin/Elektro,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/t-roc/2generation/343136/
