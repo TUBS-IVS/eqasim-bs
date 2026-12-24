@@ -22,7 +22,7 @@ repository is in English.
 
 ## Figures
 
-The drawing kit is `braunschweig/analysis/readme_showcase/svgkit.py`. Colours by meaning:
+The drawing kit is `braunschweig/analysis/readme_showcase/svgkit.py`. Colors by meaning:
 
 | Name | Value | Meaning |
 |---|---|---|
