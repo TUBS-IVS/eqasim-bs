@@ -76,6 +76,12 @@ def test_an_entry_holds_plain_words(repo):  # noqa: F811
     assert entry.text == "Reads the survey in one step from local path."
 
 
+def test_a_step_in_production_has_the_color_of_the_tables(repo):  # noqa: F811
+    repo.record("stages", "braunschweig.synthesis.vehicles.cars.drive", production=False)
+    tones = {entry.state: entry.tone for entry in entries(load_site(repo.root, None, None)) if entry.kind == "step"}
+    assert tones == {"in production": "good", "not in production": "mute"}
+
+
 def test_the_index_of_one_chapter_holds_only_what_is_built(repo):  # noqa: F811
     prepare(repo.root, repo.out(1), area="fleet", offline=True)
     assert [entry["path"] for entry in index_of(repo.out(1))] == [

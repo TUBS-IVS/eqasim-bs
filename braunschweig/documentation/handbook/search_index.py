@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Iterator, Mapping
 
 from braunschweig.documentation.handbook.record_pages import (COMMENT_LIMIT, RECORDS, VALID, committed, decision_state, sample_rate,
-                                                              setting_anchor, shortened, storage_kind, value_text)
+                                                              setting_anchor, shortened, step_kind, storage_kind, value_text)
 from braunschweig.documentation.handbook.site import Site
 from braunschweig.documentation.handbook.text import first_sentence, public
 
@@ -71,7 +71,8 @@ def entries(site: Site) -> list[Entry]:
     found = list(_handbook(site))
     found += [_record(site, "feature", "features", feature, feature["feature"], *VALID[feature["validation"]["state"]])
               for feature in context.features]
-    found += [_record(site, "step", "steps", stage, stage["stage"], "in production" if stage["production"] else "not in production")
+    found += [_record(site, "step", "steps", stage, stage["stage"], "in production" if stage["production"] else "not in production",
+                      step_kind(stage))
               for stage in context.stages]
     found += [_record(site, "data", "data", dataset, dataset["dataset"],
                       "in the repository" if committed(dataset) else "kept locally", storage_kind(dataset))

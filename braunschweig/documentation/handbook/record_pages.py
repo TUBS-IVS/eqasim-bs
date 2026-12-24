@@ -139,6 +139,11 @@ def storage_kind(dataset: Mapping) -> str:
     return "good" if committed(dataset) else "warn"
 
 
+def step_kind(stage: Mapping) -> str:
+    """The color of whether a calculation step is in production, the same in the tables and in the previews."""
+    return "good" if stage["production"] else "mute"
+
+
 def storage_badge(dataset: Mapping) -> str:
     return badge("repository" if committed(dataset) else "local", storage_kind(dataset))
 
@@ -301,7 +306,7 @@ def stage_page(site: Site, stage: Mapping, path: str) -> SitePage:
     linker, ident = site.linker, stage["stage"]
     lineage = stage.get("lineage") or {}
     produced = stage["production"]
-    badges = [badge("Calculation step", "kind"), badge("in production" if produced else "not in production", "good" if produced else "mute")]
+    badges = [badge("Calculation step", "kind"), badge("in production" if produced else "not in production", step_kind(stage))]
     if lineage.get("type"):
         badges.append(badge(lineage["type"], "info"))
     lines = heading(site, stage, ident, badges)
@@ -328,7 +333,7 @@ def stage_page(site: Site, stage: Mapping, path: str) -> SitePage:
 def stage_index(site: Site) -> SitePage:
     records = sorted(site.context.stages, key=lambda s: (order_of(s["layer"]), site.stage_titles[s["stage"]].lower(), s["stage"]))
     rows = [[list_cell(site, s, site.linker.address("steps", s["stage"]), s["stage"]), site.chapter(s["layer"]),
-             badge("yes", "good") if s["production"] else badge("no", "mute"), str((s.get("lineage") or {}).get("type", ""))] for s in records]
+             badge("yes" if s["production"] else "no", step_kind(s)), str((s.get("lineage") or {}).get("type", ""))] for s in records]
     return index_page("steps", "Each calculation step uses the results of preceding steps and provides its own results to subsequent steps. "
                       "In the code, the calculation steps are referred to as stages.", ["Step", "Chapter", "In production", "Origin"], rows)
 
