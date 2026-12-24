@@ -31,10 +31,11 @@ licensing:
 limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are a DERIVED
   decomposition, not published counts, and carry fractional values. Method (cleancensus
   ages_stage.py, docs/AGES_GATE_REPORT.md): deterministic multiplicative trust-mixed fitting
-  of THREE overlapping published bin systems at once -- INFR (incl. 16-18, 19-24), 10-year
-  groups, 5 classes (incl. the 18 boundary) -- IPF-raked against the national single-year age
-  vector, then downscaled 10km -> 1km -> 100m with HARD row (cell total) and HARD column
-  (parent per-age) margins; no randomness. Verified 2026-08-18 (issue #320): the columns sum
+  of TWO overlapping published bin systems at once -- 10-year groups and 5 classes (incl. the
+  18 boundary) -- IPF-raked against the national single-year age vector, then downscaled
+  10km -> 1km -> 100m with HARD row (cell total) and HARD column (parent per-age) margins; no
+  randomness. The file is not fitted to the eleven published INFR age groups (measurement:
+  run cell-file-fine-ages-2026-12-23). Verified 2026-08-18 (issue #320): the columns sum
   to POP_TOTAL_100m_adj per cell to 2.6e-5, and aggregated over the ZGB-8 into the 17 DESTATIS
   12411-0018 classes they agree to a mean |delta| of 0.259pp (max 1.233pp at 50-54, total
   -0.43%). What is NOT verified is the age profile INSIDE a single cell. Note that the two
@@ -50,7 +51,9 @@ limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are 
   tables differ in their child definition: Typ_priv_HH_Familie (100 m, the four family-type controls
   of control_spec) counts a child of ANY age, Typ_der_Kernfamilie_nach_Kindern (1 km, read by
   braunschweig.popsim.minor_child_targets, columns listed there) counts children under 18; the seed
-  can observe only age, so only the 1 km table matches a seed definition.'
+  can observe only age, so only the 1 km table matches a seed definition. The building table
+  of the current file is not harmonized; consequence and measurements: runs home-building-table-2026-12-22
+  and home-building-table-2026-12-23.'
 notes: 'Source repository: https://github.com/TUBS-IVS/cleancensus. THE PopulationSim control totals: the _adj-reconciled cell marginals are the targets every
   synthetic household/person is fitted to. Regenerate with the cleancensus pipeline (separate
   repository).'

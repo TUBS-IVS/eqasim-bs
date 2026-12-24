@@ -463,6 +463,14 @@ def test_h1a_equals_what_the_stage_requests_plus_the_other_readers_of_the_file(t
     assert tilt <= set(off) and not tilt & set(verify.census_cell_columns())
 
 
+def test_census_cell_columns_do_not_require_the_report_only_building_totals():
+    # the totals only serve a report; the present production file has no adjusted total
+    from braunschweig.synthesis.locations import cell_building_signals
+    verify = _load_script()
+    required = set(verify.census_cell_columns())
+    assert not required & set(cell_building_signals.BUILDING_TOTAL_COLS)
+
+
 def test_h1b_holds_the_minor_child_square_table_columns():
     from braunschweig.popsim import minor_child_targets
     verify = _load_script()
