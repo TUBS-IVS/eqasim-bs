@@ -31,10 +31,13 @@ licensing:
 limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are a DERIVED
   decomposition, not published counts, and carry fractional values. Method (cleancensus
   ages_stage.py, docs/AGES_GATE_REPORT.md): deterministic multiplicative trust-mixed fitting
-  of THREE overlapping published bin systems at once -- INFR (incl. 16-18, 19-24), 10-year
-  groups, 5 classes (incl. the 18 boundary) -- IPF-raked against the national single-year age
-  vector, then downscaled 10km -> 1km -> 100m with HARD row (cell total) and HARD column
-  (parent per-age) margins; no randomness. The file is DENOISED (ADR-0293): the noisy published ages,
+  of overlapping published bin systems at once -- 10-year groups, 5 classes (incl. the 18 boundary) and, in
+  the current file, the eleven fine INFR groups (incl. 16-18, 19-24) -- IPF-raked against the national
+  single-year age vector, then downscaled 10km -> 1km -> 100m with HARD row (cell total) and HARD column
+  (parent per-age) margins; no randomness. The current file uses the INFR groups at 10 km and 1 km only; a 100 m
+  cell takes the division inside the coarser classes from its 1 km square (cleancensus docs/METHOD.md, section 8).
+  The previous files were built without the INFR groups (measurement: run
+  cell-file-fine-ages-2026-12-23). The file is DENOISED (ADR-0293): the noisy published ages,
   household sizes and household counts of a 100 m cell are replaced by a model estimate before the fits
   (cleancensus docs/METHOD.md, section 7), so they are estimates, not published counts. Verified
   2026-08-18 on the PREVIOUS file (issue #320) and not repeated on the current one: the columns sum
@@ -48,7 +51,8 @@ limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are 
   fractional, their national sum lies above the published building total, and they are not independent of the
   dwellings by type, so their agreement with dwelling-based types is no check against the census. The previous files
   hold whole-number counts without this completion. Sums before and after: cell_file_comparison.csv of run
-  popsim-swap-denoise-final-file-100pct-2026-12-23. The tenure columns
+  popsim-swap-denoise-final-file-100pct-2026-12-23; effect on the home placement: runs
+  home-building-table-2026-12-22 and home-building-table-2026-12-23. The tenure columns
   carry a second limitation: the owner quote behind them covers occupied dwellings in
   residential buildings without dormitories. The current file already limits the owners to the
   dwellings (since TUBS-IVS/cleancensus#7), so the same rule in the stage (ADR-0202,

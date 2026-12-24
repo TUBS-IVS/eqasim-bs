@@ -1,0 +1,22 @@
+# CleanCensus configuration of the cell file `v3_midctrl_geb`: the current cell file
+# (`v3_midctrl`) plus the harmonized table "buildings by building type".
+# Only the stage `extend` runs, so there is no [stages] section: the prepared inputs are
+# the current cell files themselves. Paths are relative to this file, build_cells.sh
+# copies it into the CleanCensus folder.
+
+[data]
+inputs_dir  = "data/inputs"
+outputs_dir = "data/outputs"
+version_tag = "v3_midctrl_geb"
+
+[harmonize]
+topics = ["Geb_Gebaeudetyp"]
+derived_tenure = false    # already in the current cell file
+derived_vacancy = false
+
+[scope]
+mode = "national"
+
+[run]
+sanity = "fail"
+write_manifest = true

@@ -271,6 +271,80 @@ def test_f2_fallback_counters_are_reported():
             rep.n_whg_counts_zero_hh, rep.n_slot_reapportioned_hh) == (0, 0, 0, 0)
 
 
+def test_households_in_cells_with_missing_building_types_are_reported(caplog):
+    import logging
+    from geopandas.testing import assert_geodataframe_equal
+    east = [4337000, 4337100, 4337200, 4337300]
+    buildings = _geo([(i, 80.0 + i, 2689100, e) for i, e in enumerate(east)])
+    adj = "Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse_100m_Gitter_adj"
+    published = "Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse_100m_Gitter"
+    efh = "FreiEFH_Geb_Gebaeudetyp_Groesse_100m_Gitter"
+    mfh = "MFH_3bis6Wohnungen_Geb_Gebaeudetyp_Groesse_100m_Gitter"
+    cells = pd.DataFrame([
+        # total 3, no types: missing
+        {adj: 3.0, published: 3.0},
+        # total 5, two typed buildings: incomplete
+        {adj: 5.0, published: 5.0, efh: 1.0, mfh: 1.0},
+        # total 2, two typed buildings: complete
+        {adj: 2.0, published: 2.0, efh: 1.0, mfh: 1.0},
+        # published 4, adjusted 3 (the adjusted column counts), types sum 3: complete
+        {adj: 3.0, published: 4.0, efh: 2.0, mfh: 1.0},
+    ])
+    cells["ZENSUS100m"] = [f"CRS3035RES100mN2689100E{e}" for e in east]
+    cells["BewohntWhg_Leerstand_100m_Gitter"] = 4.0
+    cells["90bis99_Flaeche_der_Wohnung_10m2_Intervalle_100m_Gitter"] = 4.0
+    households = pd.concat(
+        [_hh(n, cell=f"CRS3035RES100mN2689100E{e}").assign(
+            household_id=lambda d, k=k: d["household_id"] + f"_{k}")
+         for k, (n, e) in enumerate(zip([1, 2, 3, 1], east))],
+        ignore_index=True)
+
+    def gap_lines():
+        return [r for r in caplog.records if "census building-type gaps" in r.getMessage()]
+
+    with caplog.at_level(logging.INFO, logger=home_cell.logger.name):
+        homes, report = home_cell.assign_homes_typed(households, buildings, cells, random_seed=1)
+    (counted,) = gap_lines()
+    caplog.clear()
+    without_totals = cells.drop(columns=[adj, published])
+    with caplog.at_level(logging.INFO, logger=home_cell.logger.name):
+        homes_without, report_without = home_cell.assign_homes_typed(
+            households, buildings, without_totals, random_seed=1)
+    (not_counted,) = gap_lines()
+
+    assert report.n_geb_types_missing_hh == 1
+    assert report.n_geb_types_incomplete_hh == 2
+    assert_geodataframe_equal(homes, homes_without)   # the counters change no home
+    assert report_without.n_geb_types_missing_hh == 0
+    assert report_without.n_geb_types_incomplete_hh == 0
+    # 3 of 7 households are in a cell with a gap, far above the warn rate: a warning
+    assert (report.n_geb_types_missing_hh + report.n_geb_types_incomplete_hh) / len(households) \
+        > home_cell.FALLBACK_WARN_RATE
+    assert counted.levelno == logging.WARNING
+    # a file without a total says so instead of reporting zero gaps
+    assert "not counted (no building-total column in the cell file)" in not_counted.getMessage()
+    assert not_counted.levelno == logging.INFO
+
+
+def test_home_signal_loader_keeps_building_totals_and_loads_files_without_them(tmp_path):
+    adj = "Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse_100m_Gitter_adj"
+    published = "Insgesamt_Gebaeude_Geb_Gebaeudetyp_Groesse_100m_Gitter"
+    efh = "FreiEFH_Geb_Gebaeudetyp_Groesse_100m_Gitter"
+    with_totals = pd.DataFrame({
+        "ZENSUS100m": ["a", "b"], efh: [1.0, 2.0], adj: [3.0, 4.0], published: [3.0, 5.0],
+        "BewohntWhg_Leerstand_100m_Gitter": [1.0, 1.0]})
+    path_with = tmp_path / "with_totals.parquet"
+    with_totals.to_parquet(path_with)
+    path_without = tmp_path / "without_totals.parquet"
+    with_totals.drop(columns=[adj, published]).to_parquet(path_without)
+
+    loaded = home_cell.load_home_signal_cells(path_with, ["a", "b"])
+    assert {adj, published, efh} <= set(loaded.columns)
+    loaded_without = home_cell.load_home_signal_cells(path_without, ["a", "b"])
+    assert efh in loaded_without.columns
+    assert not {adj, published} & set(loaded_without.columns)
+
+
 def test_missing_mfh_keeps_original_slots_when_evidence_is_insufficient():
     # Five slots leave room for both buildings even after recovery.
     # Each row removes one piece of evidence for the volume leader.
