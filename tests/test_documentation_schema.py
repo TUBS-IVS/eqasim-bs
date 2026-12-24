@@ -405,7 +405,6 @@ def test_loader_reads_valid_directory(tmp_path):
 
 @pytest.mark.parametrize("limits, message", [
     ({"other": ["popsim_mid"]}, "does not list this dataset"),
-    ({"demo": []}, "at least one pipeline"),
     ({"demo": ["popsim_other"]}, "popsim_other"),
 ])
 def test_stage_input_pipelines_are_validated(limits, message):

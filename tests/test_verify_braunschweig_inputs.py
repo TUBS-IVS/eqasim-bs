@@ -822,7 +822,7 @@ def test_a_missing_entry_names_the_route_and_the_steps_of_its_record(tmp_path, m
     assert "Route:  generate" in sections["T3"] and "https://example.invalid/recorded" in sections["T3"]
 
 
-@pytest.mark.parametrize("damage", ["no_folder", "broken_record"])
+@pytest.mark.parametrize("damage", ["no_folder", "broken_record", "wrong_shape"])
 def test_unreadable_records_are_said_once_and_the_check_still_runs(tmp_path, monkeypatch, capsys, damage):
     """A fresh clone without records or a damaged record must neither hide the gap nor stop the check."""
     verify = _load_script()
@@ -830,13 +830,16 @@ def test_unreadable_records_are_said_once_and_the_check_still_runs(tmp_path, mon
     if damage == "broken_record":
         _route_records(records)
         (records / "broken.yml").write_text("dataset: [unclosed", encoding="utf-8")
+    elif damage == "wrong_shape":
+        _route_records(records)
+        _write_record(records, "broken", "T2", {"route": "download", "steps": "a text"})
     inputs = _route_inputs(verify)
     code, output = _run_main(verify, monkeypatch, capsys, inputs,
                              "--data-path", str(tmp_path / "data"), "--records-dir", str(records))
     assert code == 1
     assert len([line for line in output.splitlines() if "cannot name the routes" in line]) == 1
     assert all(f"[MISSING]    {inp.name}" in output for inp in inputs)
-    if damage == "broken_record":
+    if damage != "no_folder":
         assert "Route:  download" in _sections(output)["T1"]  # the readable records still serve
 
 
@@ -887,6 +890,31 @@ def test_versions_compare_present_files_with_the_record_and_hash_only_on_request
     assert "no recorded version" in lines["V3"].lower()
     assert "no recorded version" in lines["V4"].lower()
     assert "V5" not in lines  # an absent file has no version to compare
+
+
+def test_entries_that_share_a_key_and_a_record_are_compared_by_path(tmp_path, monkeypatch, capsys):
+    """Like the five ENTD files (one key) and the three MiD files (one record named by the first entry only)."""
+    import hashlib
+    verify = _load_script()
+    (tmp_path / "records").mkdir()
+    (tmp_path / "data").mkdir()
+    for name in ("a", "b", "c"):
+        (tmp_path / "data" / f"{name}.csv").write_bytes(b"abc")
+    _write_record(tmp_path / "records", "shared", "K1", {"route": "apply", "version_used": {"label": "x", "files": [
+        {"path": f"eqasim-data/data/{name}.csv", "sha256": hashlib.sha256(b"abc").hexdigest(), "bytes": 3}
+        for name in ("a", "b", "c")]}})
+    inputs = [verify.Input(name="K1 first", rel_path="a.csv", source="x"),
+              verify.Input(name="K1 second", rel_path="b.csv", source="x"),
+              verify.Input(name="K2 third", rel_path="c.csv", source="x")]
+    argv = ("--data-path", str(tmp_path / "data"), "--records-dir", str(tmp_path / "records"), "--versions")
+    _, output = _run_main(verify, monkeypatch, capsys, inputs, *argv)
+    rows = [line.split() for line in output.splitlines() if "VERSION]" in line]
+    assert [(row[0], row[3], row[-1]) for row in rows] == [
+        ("[SAME", "first", "eqasim-data/data/a.csv"), ("[SAME", "second", "eqasim-data/data/b.csv"),
+        ("[SAME", "third", "eqasim-data/data/c.csv")]
+    (tmp_path / "data" / "c.csv").unlink()
+    _, output = _run_main(verify, monkeypatch, capsys, inputs, *argv)
+    assert "Route:  apply (data record shared)" in _sections(output)["K2"]
 
 
 def test_the_two_census_tables_of_the_simple_ipf_workflow_are_optional_entries_of_their_records(tmp_path):

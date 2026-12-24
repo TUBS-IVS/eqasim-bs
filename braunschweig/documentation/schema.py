@@ -346,15 +346,14 @@ def parse_stage(doc: Any, source_file: str) -> dict:
     for key in ("inputs", "features", "decisions"):
         if key in doc and doc[key] is not None:
             _check_str_list(doc[key], f"{source_file}: {key}")
-    # An input that the same code reads only in some pipelines, because a setting differs.
+    # An input that the same code reads only in some pipelines, because a setting differs. An empty list: only
+    # with a setting that no committed configuration uses.
     limits = _require_mapping(doc.get("input_pipelines") or {}, f"{source_file}: input_pipelines")
     for dataset, pipelines in limits.items():
         at = f"{source_file}: input_pipelines.{dataset}"
         if dataset not in (doc.get("inputs") or []):
             raise SchemaError(f"{at}: the stage does not list this dataset in 'inputs'")
         _check_str_list(pipelines, at)
-        if not pipelines:
-            raise SchemaError(f"{at}: must name at least one pipeline")
         for pipeline in pipelines:
             _check_enum(pipeline, PIPELINES, at)
 
@@ -492,9 +491,8 @@ def _check_distribution(block: Any, where: str) -> None:
     if version is not None:
         at = f"{where}.version_used"
         version = _require_mapping(version, at)
-        _check_keys(version, (), ("label", "newest_only", "files"), at)
-        if version.get("label") is not None:
-            _check_text(version["label"], f"{at}.label")
+        _check_keys(version, ("label",), ("newest_only", "files"), at)
+        _check_text(version["label"], f"{at}.label")
         if version.get("newest_only") is not None and not isinstance(version["newest_only"], bool):
             raise SchemaError(f"{at}.newest_only: must be a boolean")
         files = version.get("files")

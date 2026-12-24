@@ -12,8 +12,7 @@ acquisition:
   method: derived
   source: |
     Run python scripts/build_mid_power.py [--mid-path PATH] [--data-path PATH].
-    The default source is the Autos file in the registered sibling popsimprep
-    location in mid2023_b1.yml. An override may be the Autos file or its CSV directory.
+    PATH of --mid-path is MiD2023_Autos.csv or its folder (record mid2023_b1).
     The builder uses A_KW, A_PS, A_GEW, seg_kba and A_ANTRIEB with H_ID and A_ID
     for screening, household support and the household holdout. The CSV and adjacent
     mid2023_power.audit.json record the release and source SHA-256. The audit also

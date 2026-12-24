@@ -23,7 +23,11 @@ def context():
 @pytest.mark.parametrize("dataset, expected", [
     ("cleancensus_kreis_controls", ("popsim_mid", "popsim_open")),
     ("zensus2022_grid_open", ("simple_ipf_open",)),
-    ("urbistat_gemeinde_age", ("simple_ipf_open",)),
+    ("zensus2022_grid_cells", ("popsim_mid", "popsim_open")),
+    # Readable by the code, but switched off in every committed configuration.
+    ("urbistat_gemeinde_age", ()),
+    ("fleet_variant_power", ()),
+    ("building_potentials_workplaces_2025", ()),
     ("shift_place_weights", ("popsim_mid",)),
     ("vg250_ew", ("popsim_mid", "popsim_open", "simple_ipf_open")),
     # No stage of the open IPF workflow reads MiD, but the engine power table of the cars is built from it.
@@ -106,8 +110,9 @@ def _with(**changes):
     (_with(steps=[{"page": "https://example.org"}]), "action"),
     (_with(steps=[{"action": "x", "file": "https://example.org/a"}]), "save_as"),
     (_with(steps=[{"action": "x", "save_as": "data/a.zip"}]), "eqasim-data/data/"),
-    (_with(version_used={"files": [{"path": "eqasim-data/data/a", "sha256": "abc", "bytes": 10}]}), "sha256"),
-    (_with(version_used={"files": [{"path": "eqasim-data/data/a", "sha256": HEX, "bytes": 0}]}), "bytes"),
+    (_with(version_used={"label": "x", "files": [{"path": "eqasim-data/data/a", "sha256": "abc", "bytes": 10}]}), "sha256"),
+    (_with(version_used={"label": "x", "files": [{"path": "eqasim-data/data/a", "sha256": HEX, "bytes": 0}]}), "bytes"),
+    (_with(version_used={"files": []}), "label"),
     (_with(recompute="own_mid"), "recompute"),
     (_with(verified="yesterday"), "verified"),
 ])

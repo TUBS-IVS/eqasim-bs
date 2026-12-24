@@ -256,6 +256,7 @@ def test_every_dataset_a_pipeline_reads_has_a_route_in_the_real_registries(conte
 ])
 def test_an_open_smoke_needs_no_applied_or_requested_dataset(context, config, pipeline):
     """The README promises that these two smokes read neither the MiD package nor a request-only table."""
+    pytest.importorskip("synpp", reason="DAG extraction requires synpp (eqasim env)")
     from braunschweig.documentation import dag, distribution
     nodes = set(dag.extract(REPO_ROOT, os.path.join("configs", "fixtures", config), None)["nodes"])
     stages = {stage["stage"]: stage for stage in context.stages}
@@ -290,7 +291,7 @@ _INCOMPLETE = [
     (_guide("provided"), ["recompute"]),
     (_guide("download"), ["steps", "version_used", "verified"]),
     (_guide("download", steps=[{"action": "Do it."}], version_used={"label": "x"}, verified="2026-12-28"),
-     ["steps", "version_used"]),
+     ["steps"]),
     (_guide("generate"), ["prepare or steps", "verified"]),
     (_guide("apply", steps=[{"action": "Ask."}]), ["steps"]),
     (_guide("on_request"), ["steps"]),

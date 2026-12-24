@@ -443,8 +443,11 @@ def render_downloads(context) -> str:
     lines += [
         "", "The counts are for the full configuration of each way. The two open ways also need the tables "
         "that are built from the MiD package, so \"open data\" does not mean that no application is needed. "
-        "With open data alone you can run the small example of either way. It needs no application and no "
-        "request; the [quick start](../../README.md#quick-start) shows how to run it.", "",
+        "With open data alone you can run the two small examples; they need no application and no request. The one of "
+        "the simple IPF way is described in the [quick start](../../README.md#quick-start). The one of the "
+        "PopulationSim way also needs the prepared census cells and district controls (section Generate) and the open "
+        "100 m population grid (section Download); its configuration is "
+        "`configs/fixtures/config_smoke_popsim_open_mini.yml`.", "",
         "This page holds no data. It says where each input comes from and how to get it.", "",
     ]
     for route, heading, intro in _ROUTE_SECTIONS:

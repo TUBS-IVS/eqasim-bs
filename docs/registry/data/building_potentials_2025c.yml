@@ -113,9 +113,9 @@ distribution:
   steps:
   - action: "The building potentials are built by the public pipeline; the files used here can be requested."
     page: "https://github.com/TUBS-IVS/Activities-and-Potentials-Calculation-Pipeline"
-  - action: "Open the issue form Data request. Name the file workplace/workplace_potentials.gpkg of release 2025c (record building_potentials_2025c), the purpose, your institution and whether you will publish results. Do not post an e-mail address or personal data in the public issue."
+  - action: "Open the issue form Data request. Name the files workplace_potentials.gpkg, release.json and building_changes.csv in the folder workplace of release 2025c (record building_potentials_2025c), the purpose, your institution and whether you will publish results. Do not post an e-mail address or personal data in the public issue."
     page: "https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml"
-  - action: "Save the delivered file at this place; the pipeline reads it from there."
+  - action: "Save the potentials at this place and the two other files beside them; the pipeline reads them from there."
     save_as: "eqasim-data/data/braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg"
   version_used:
     label: "Building release 2025c (candidate dated 2025-12-31), file dated 2026-12-11. Production reads it since that day; the reference run, which started on 2026-12-05, read release 2025b instead (record building_potentials_workplaces_2025)."

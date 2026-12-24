@@ -73,6 +73,9 @@ inputs:
 - mid2023_regional_parking_charging
 - mid2023_regional_district_cars
 - srv2023_residential_parking
+input_pipelines:
+  # Only without fleet_model_age_matching_enabled.
+  fleet_variant_power: []
 features:
 - performance_equivalence
 - fleet_consistency_v2

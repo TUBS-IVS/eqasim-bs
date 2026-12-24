@@ -833,11 +833,6 @@ INPUTS: List[Input] = [
         restricted=True,
         generated=True,
         rel_path="braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg",
-        source="Run python scripts/prepare_building_potentials_2025.py --as-of 2025-12-31 --release-id 2025c "
-               "--manifest <local manifest localized from corrections_2025/manifest.portable.json> "
-               "--out-dir eqasim-data/data/braunschweig/buildings/releases/2025c "
-               "(ADR-0231, procedure in docs/codebase/notes/building-potential-corrections.md); hashes in the "
-               "release's release.json. The previous release 2025b (ADR-0216) is no longer read by production.",
         notes="Read by braunschweig.data.building_potentials (config building_potentials_path). The shift-days "
               "workplace exchange refuses it without its release.json and building_changes.csv beside it.",
         companion_files=["release.json", "building_changes.csv"],
@@ -1499,6 +1494,8 @@ def check(inp: Input, data_path: str) -> dict:
 # --------------------------------------------------------------------------- #
 
 RECORDS_DIRECTORY = os.path.join("docs", "registry", "data")
+#: What a recorded path starts with (``braunschweig.documentation.schema.DISTRIBUTION_PATH_PREFIX``).
+RECORDED_PATH_PREFIX = "eqasim-data/data/"
 
 
 def entry_key(inp: Input) -> str:
@@ -1506,8 +1503,26 @@ def entry_key(inp: Input) -> str:
     return inp.name.split()[0]
 
 
+def _check_block(record) -> None:
+    """Raise when a record or its ``distribution`` block lacks the shape the functions below rely on."""
+    def expect(value, kind, what):
+        if value is not None and not isinstance(value, kind):
+            raise ValueError(f"{what} is no {kind.__name__}")
+        return value or kind()
+    if not isinstance(record, dict):
+        raise ValueError("the record is no dict")
+    expect(record.get("verification"), dict, "verification")
+    expect(record.get("acquisition"), dict, "acquisition")
+    block = expect(record.get("distribution"), dict, "distribution")
+    for step in expect(block.get("steps"), list, "steps"):
+        expect(step, dict, "a step")
+    for entry in expect(expect(block.get("version_used"), dict, "version_used").get("files"), list, "files"):
+        if not all(expect(entry, dict, "a file").get(key) for key in ("path", "sha256", "bytes")):
+            raise ValueError("a file lacks path, sha256 or bytes")
+
+
 def load_records(records_dir: Optional[str] = None):
-    """``({entry key: [records]}, problem)`` from the YAML files of the data registry.
+    """``(records, problem)`` from the YAML files of the data registry.
 
     ``problem`` is "" when every record was read, else a short reason (no folder, no PyYAML, the names of the
     records that failed). A record that fails never stops the others; the caller says the problem once. The
@@ -1518,10 +1533,10 @@ def load_records(records_dir: Optional[str] = None):
     try:
         import yaml
     except ImportError:
-        return {}, "PyYAML is not installed"
+        return [], "PyYAML is not installed"
     if not os.path.isdir(folder):
-        return {}, f"no data records folder at {folder}"
-    by_entry: dict = {}
+        return [], f"no data records folder at {folder}"
+    records: List[dict] = []
     unreadable: List[str] = []
     for name in sorted(os.listdir(folder)):
         if not name.endswith(".yml"):
@@ -1529,23 +1544,43 @@ def load_records(records_dir: Optional[str] = None):
         try:
             with open(os.path.join(folder, name), encoding="utf-8") as handle:
                 record = yaml.safe_load(handle)
-            entry = (record.get("verification") or {}).get("verifier_entry")
+            _check_block(record)
         except Exception:  # noqa: BLE001 - any broken record is reported by name, never stops the check
             unreadable.append(name)
             continue
-        if entry:
-            by_entry.setdefault(str(entry), []).append(record)
-    return by_entry, (f"unreadable record(s): {', '.join(unreadable)}" if unreadable else "")
+        records.append(record)
+    return records, (f"unreadable record(s): {', '.join(unreadable)}" if unreadable else "")
 
 
-def route_lines(inp: Input, records: dict) -> List[str]:
+def _recorded_files(record: dict) -> List[dict]:
+    return ((record.get("distribution") or {}).get("version_used") or {}).get("files") or []
+
+
+def _is_file_of(inp: Input, recorded_path: str) -> bool:
+    """Whether a path of a record (below ``eqasim-data/data/``) is the file of the entry or lies in its folder."""
+    path = recorded_path.removeprefix(RECORDED_PATH_PREFIX)
+    return path in (inp.rel_path, *inp.alt_paths) or (inp.glob and path.startswith(inp.rel_path.rstrip("/") + "/"))
+
+
+def records_of(inp: Input, records: List[dict]) -> List[dict]:
+    """The records that list the file of the entry in ``version_used.files``, else those that name the entry.
+
+    The path comes first: a record can name the entry of another file that it is computed from.
+    """
+    by_path = [record for record in records
+               if any(_is_file_of(inp, str(entry["path"])) for entry in _recorded_files(record))]
+    return by_path or [record for record in records
+                       if str((record.get("verification") or {}).get("verifier_entry")) == entry_key(inp)]
+
+
+def route_lines(inp: Input, records: List[dict]) -> List[str]:
     """Checklist lines from the ``distribution`` blocks of the records of ``inp``: route, then the steps.
 
     A record without a block adds nothing. A record without steps adds its recorded source, but only for an entry
     that keeps no ``source`` text of its own.
     """
     lines: List[str] = []
-    for record in records.get(entry_key(inp), []):
+    for record in records_of(inp, records):
         block = record.get("distribution") or {}
         if not block.get("route"):
             continue
@@ -1562,65 +1597,27 @@ def route_lines(inp: Input, records: dict) -> List[str]:
     return lines
 
 
-def _owned_by(inp: Input, data_path: str, file_path: str) -> bool:
-    """Whether ``file_path`` is the file of the entry (``rel_path`` or an alternative) or lies in its folder."""
-    def norm(path):
-        return os.path.normcase(os.path.normpath(path))
-    target = norm(file_path)
-    if any(norm(os.path.join(data_path, rel)) == target for rel in (inp.rel_path, *inp.alt_paths)):
-        return True
-    return inp.glob and target.startswith(norm(os.path.join(data_path, inp.rel_path)) + os.sep)
+def version_rows(results: list, records: List[dict], data_path: str) -> List[str]:
+    """One line per recorded file of every OK entry, or one that says why there is nothing to compare.
 
-
-def version_rows(results: list, records: dict, data_path: str) -> List[str]:
-    """One line per present file of an OK entry: its version against ``version_used.files`` of the record.
-
-    A recorded file is compared under the entry it belongs to by path (a record may serve several entries and an
-    entry several records); one that no entry claims is compared under the first entry of its record. An entry with
-    nothing recorded says so, so that no present file passes without a word. ``version_status`` reads the size
-    first and hashes only when the size matches.
+    A file belongs to an entry by its path, because several entries can share one key and one record.
+    ``version_status`` reads the size first and hashes only when the size matches.
     """
     add_repo_root_to_path()
     from braunschweig.documentation import distribution
 
-    entries = [r["input"] for r in results]
-    claimed: dict = {}
-    for inp in entries:
-        for record in records.get(entry_key(inp), []):
-            files = ((record.get("distribution") or {}).get("version_used") or {}).get("files") or []
-            owners = [e for e in entries if record in records.get(entry_key(e), [])]
-            for expected in files:
-                try:
-                    path = distribution.local_path(str(expected.get("path")), data_path)
-                except ValueError as error:
-                    claimed.setdefault(entry_key(inp), []).append(("bad_path", expected, str(error)))
-                    continue
-                home = next((e for e in owners if _owned_by(e, data_path, str(path))), owners[0])
-                if home is inp:
-                    claimed.setdefault(entry_key(inp), []).append(("file", expected, path))
     rows: List[str] = []
-    for r in results:
-        inp = r["input"]
-        if r["status"] != "OK":
-            continue
-        found = claimed.get(entry_key(inp), [])
-        if not found:
-            reason = "its data record holds no hash" if records.get(entry_key(inp)) else "no data record names this entry"
+    for inp in (result["input"] for result in results if result["status"] == "OK"):
+        own = records_of(inp, records)
+        files = [entry for record in own for entry in _recorded_files(record) if _is_file_of(inp, str(entry["path"]))]
+        if not files:
+            reason = "its data record holds no hash of this file" if own else "no data record names this entry"
             rows.append(f"  [NO RECORDED VERSION] {inp.name:<55} -> {inp.rel_path}  ({reason})")
-            continue
-        for kind, expected, where in found:
-            if kind == "bad_path":
-                rows.append(f"  [NO RECORDED VERSION] {inp.name:<55} -> {expected.get('path')}  ({where})")
-            elif not expected.get("sha256"):
-                rows.append(f"  [NO RECORDED VERSION] {inp.name:<55} -> {expected.get('path')}  (recorded without a hash)")
-            else:
-                size = expected.get("bytes")
-                status = distribution.version_status(
-                    where, {"sha256": expected["sha256"], "bytes": size if size is not None else os.path.getsize(where)}
-                ) if os.path.isfile(where) else "missing"
-                tag = {"same": "[SAME VERSION]", "other_version": "[OTHER VERSION]",
-                       "missing": "[NOT AT RECORDED PATH]"}[status]
-                rows.append(f"  {tag} {inp.name:<55} -> {expected.get('path')}")
+        for entry in files:
+            status = distribution.version_status(distribution.local_path(str(entry["path"]), data_path), entry)
+            tag = {"same": "[SAME VERSION]", "other_version": "[OTHER VERSION]",
+                   "missing": "[NOT AT RECORDED PATH]"}[status]
+            rows.append(f"  {tag} {inp.name:<55} -> {entry['path']}")
     return rows
 
 

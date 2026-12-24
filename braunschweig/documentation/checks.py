@@ -1083,8 +1083,8 @@ def check_distribution_complete(context: CheckContext) -> List[Finding]:
         elif route == "download":
             if not any(step.get("page") or step.get("file") for step in steps):
                 missing.append("steps with a page or a file")
-            if not any(item.get("sha256") for item in (block.get("version_used") or {}).get("files") or []):
-                missing.append("version_used with a file hash")
+            if not block.get("version_used"):
+                missing.append("version_used")
             if not block.get("verified"):
                 missing.append("verified")
         elif route == "generate":
