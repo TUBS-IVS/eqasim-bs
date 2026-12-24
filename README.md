@@ -701,7 +701,7 @@ One canonical preflight checks every expected input and prints per dataset
 python scripts/verify_braunschweig_inputs.py --pipeline popsim_mid            # production, synthesis inputs
 python scripts/verify_braunschweig_inputs.py --pipeline popsim_mid --matsim   # + MATSim-only inputs
 python scripts/verify_braunschweig_inputs.py --pipeline simple_ipf_open       # a workflow with open data
-python scripts/verify_braunschweig_inputs.py                                  # everything, whatever the workflow
+python scripts/verify_braunschweig_inputs.py                                  # everything that some workflow needs
 ```
 
 `[RESTRICTED]` means "obtain via the usage agreement", `[GENERATED]` means "run
