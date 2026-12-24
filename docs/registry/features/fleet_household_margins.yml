@@ -34,6 +34,8 @@ evidence:
   tests:
   - tests/test_fleet_household_margins.py
   - tests/test_household_fleet_margins.py
+  - tests/test_run_fleet_stage.py
+  - tests/test_incommuters.py
   off_path_byte_identical:
     claimed: true
     test: tests/test_fleet_household_margins.py::test_off_draws_the_same_cars_with_and_without_the_household_tables

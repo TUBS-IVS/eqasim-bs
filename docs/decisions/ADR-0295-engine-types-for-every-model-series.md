@@ -2,7 +2,7 @@
 
 - **Status:** accepted (2026-12-24). No validation result is stated (see Limits).
 - **Extends:** [ADR-0291](ADR-0291-drive-type-before-model-series.md). There the registrations alone decide which drive types a model series has, so the engine step needs vehicle types for each of them.
-- **Amends:** [ADR-0081](ADR-0081-fleet-data-regionalization-ceiling-and-multi-vintage-provenance.md) (point A4: the displacement of a car can now be missing), [ADR-0242](ADR-0242-weight-engine-variants-by-age-and-stock.md) and [ADR-0243](ADR-0243-match-household-models-to-final-ages.md) (more types have registered cars and a period, some of them estimated). In these points all three describe the setting `fleet_powertrain_first_enabled: false` and keep their text.
+- **Amends:** [ADR-0081](ADR-0081-fleet-data-regionalization-ceiling-and-multi-vintage-provenance.md) (point A4: displacement, type code and `catalogue_fuel` of a car can now be missing), [ADR-0242](ADR-0242-weight-engine-variants-by-age-and-stock.md) and [ADR-0243](ADR-0243-match-household-models-to-final-ages.md) (more types have registered cars and a period, some of them estimated). In these points all three describe the setting `fleet_powertrain_first_enabled: false` and keep their text.
 - **Related:** Issue [#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869). State: feature record `fleet_powertrain_first`, data records `kba_vehicle_types`, `type_catalogue_supplement` and `kba_model_gas_hydrogen`, run manifest [fleet-powertrain-first-residents-2026-12-23](../runs/fleet-powertrain-first-residents-2026-12-23.yml). Code: `braunschweig.data.kba.catalogue_additions`, `braunschweig.data.kba.hsn_tsn.HsnTsnLookup`.
 
 ## Context
@@ -51,7 +51,7 @@ None of these is validated.
 - **More than half of the motorhomes rest on point 7.** No source at hand gives the power of motorhomes, and MiD has no class for them.
 - **Types without a published rating stay out:** vans approved as trucks, cars imported from the United States and old types. The other types of the series stand for them. The table [type_catalogue_coverage.csv](../runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_catalogue_coverage.csv) compares the registered cars of every series concerned with the cars behind the types found.
 - **Names, makers and collective entries are assigned by hand.** The same table is the check. Where the types found have more cars than registered, several series share them (Renault Clio and Captur, Ford Galaxy and S-Max) or the KBA counts old cars elsewhere: a Porsche 911 from before 1989 is in a collective entry, while its type stays with the series.
-- **The displacement of a type from the KBA lists is unknown** and stays empty in the output (0 for a battery-electric car). No later step of the model needs it.
+- **The displacement of a type from the KBA lists is unknown** and stays empty in the output (0 for a battery-electric car). No later step of the model needs it. `catalogue_fuel`, the fuel label of the type catalogue, is empty for these types too.
 - **Types without a type code** have no registered cars and no year. They are equally likely, and their cars carry no code either.
 - **A new scrape can bring new names.** The log warns about a listed name without a type, not about a type under an unknown name.
 - **The lists are of one date.** The types are those registered on 1 January 2026. A newer list needs a new run of both builders.

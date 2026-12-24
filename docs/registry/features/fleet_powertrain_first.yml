@@ -31,6 +31,10 @@ code_paths:
 - braunschweig/synthesis/vehicles/model_given_powertrain.py
 - braunschweig/data/kba/catalogue_additions.py
 - braunschweig/data/kba/hsn_tsn.py
+- braunschweig/data/kba/fleet_tables.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- braunschweig/synthesis/vehicles/emission_evidence.py
+- braunschweig/synthesis/vehicles/emission_variants.py
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/cars/household.py
 - braunschweig/synthesis/incommuters.py
@@ -43,6 +47,8 @@ evidence:
   - tests/test_build_kba_vehicle_types.py
   - tests/test_build_kba_model_gas_hydrogen.py
   - tests/test_fleet_household_margins.py
+  - tests/test_run_fleet_stage.py
+  - tests/test_incommuters.py
   off_path_byte_identical:
     claimed: true
     test: tests/test_fleet_sampling_de.py::test_age_income_off_unchanged
