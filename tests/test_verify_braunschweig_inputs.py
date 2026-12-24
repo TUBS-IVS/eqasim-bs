@@ -327,8 +327,8 @@ def _write_columns(tmp_path, entry, columns, n_rows=1):
 def test_census_entries_are_blocking_generated_and_name_the_cleancensus_source():
     verify = _load_script()
     paths = {
-        "H1a": "braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet",
-        "H1b": "braunschweig/popsim/cells/zensus2022_grid_1km_de_binned.parquet",
+        "H1a": "braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet",
+        "H1b": "braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet",
         "H2a": "braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet",
         "H2b": "braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet",
         "H2c": "braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet",
@@ -456,8 +456,13 @@ def test_h1a_equals_what_the_stage_requests_plus_the_other_readers_of_the_file(t
     assert tilt <= set(asked) and config[ck.KEY_PLACEMENT_INCOME] is True
     expected = (set(asked) - tilt | set(control_cells._EXTRA_CELL_COLUMNS)
                 | set(cell_building_signals.HOME_SIGNAL_COLUMNS) | {"GITTER_ID_100m"})
-    assert control_spec.OWNER_QUOTE_DWELLING_COLUMN in asked
+    # production has the owner limit off (the denoised cell file carries the correction, ADR-0293)
+    assert control_spec.OWNER_QUOTE_DWELLING_COLUMN not in asked
     assert set(_required(_entry(verify, "H1a"))) == expected
+    # primary path of the owner rule: with the key on, the dwelling column is required
+    on = verify.census_cell_columns({**verify.production_popsim_flags(), ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: True})
+    assert control_spec.OWNER_QUOTE_DWELLING_COLUMN in on
+    assert control_spec.OWNER_QUOTE_DWELLING_COLUMN not in verify.census_cell_columns()
     # an effective income tilt (placement_income off) makes its three columns required
     off = verify.census_cell_columns({**verify.production_popsim_flags(), ck.KEY_PLACEMENT_INCOME: False})
     assert tilt <= set(off) and not tilt & set(verify.census_cell_columns())
