@@ -288,7 +288,17 @@ emissions is stated.
   differences include the statistical noise of the particles (its share was not measured), the area means hardly do.
   From about 1,700 iterations on the residual stays near 0.02, above the criterion of 0.012: 4,000 iterations are the
   longest run, not a converged one. GRAL's own message shows none of this, no field was reported as not converged.
-  Two situations on one part of the domain are a look, not the convergence sample of P5.
+  The whole pilot area shows the same for one situation (9 km2, 200 m border left out): against 2,000 iterations 500
+  give an area mean of -13.9 % and a mean cell difference of 31 %, with residuals of 0.330 and 0.025. The comparison
+  with 4,000 on that area is still missing. All of this is a look, not the convergence sample of P5.
+- **Particles with an invalid position (MEASURED 2026-12-24, one file of 96 on 9 km2).** GRAL never tests a particle
+  position for NaN, and the cast to a cell index turns such a position into 0 (READ, `Zeitschleife.cs`), so one lost
+  particle makes the south-west corner cell of the domain NaN and touches no other cell. The first version of the
+  stage stopped there, which a year with 17,616 files would hardly have survived. NaN in that cell now counts as 0,
+  is logged and reported (`concentration_files_with_lost_particles`), and stops the run when more than half of the
+  files of a chunk are hit (ASSUMPTION, `immission_maximum_lost_particle_file_share`), because GRAL does not say how
+  many particles a file lost. The corner lies outside the evaluation area as long as that has a border. NaN in any
+  other cell, and every negative value, still stops the run. Why the position becomes invalid is not known.
 - **Buildings go in as `buildings.dat` only.** GRAL reads `BuildingsRaster.dat` and logs its cells, but then
   computes without buildings, with no message (READ and MEASURED).
 - **Vertical extent.** The solver covers 40 layers above the local surface (READ): about 98 m over ground, and 40
@@ -343,14 +353,13 @@ emissions is stated.
   | part | 500 iterations | 2,000 iterations (P5) | paid |
   |---|---|---|---|
   | flow fields | 6.5 to 11 days | 26 to 44 days | once per area and weather year |
-  | dispersion, 24 hourly groups | 5 to 7.5 days | the same | per emission set |
+  | dispersion, 24 hourly groups | 5 to 8 days | the same | per emission set |
   | stored fields | 51 GB | the same | kept |
 
-  The step from 500 to 2,000 takes the time as proportional to the iterations, an upper bound on the small area
-  (factor 1.3 to 5.6 there, the spread comes from the load). Fields and situations are independent, so several GRAL
+  The step from 500 to 2,000 takes the time as proportional to the iterations. One field was measured at 2,000: 4,803 s,
+  3.7 times the slowest one at 500; at that rate the fields take 41 days. Fields and situations are independent, so several GRAL
   processes can share the work on a larger machine; how much faster the run server is was not measured.
-- **Time limit per situation.** 2,000 iterations on 9 km2 come to about 5,200 s by the same rule, above the former limit
-  of 3,600 s; `immission_situation_timeout_seconds` is now 14,400.
+- **Time limit per situation.** 2,000 iterations on 9 km2 took 4,803 s, above the former limit of 3,600 s; `immission_situation_timeout_seconds` is now 14,400.
 - **New data.** A Data Registry record for the DWD hours (and AKTerm if needed), one for the observed
   station means, the LoD2 tiles of the domain. GRAL itself is a pinned external tool, like the HBEFA tables.
 - **Catalogue.** CI09 stays `not_in_phase_1` until the pilot result exists; then it is split into a

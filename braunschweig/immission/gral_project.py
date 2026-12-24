@@ -317,6 +317,10 @@ def read_con(path, domain: Domain) -> np.ndarray:
 
     ``x, y`` in the file are the CENTRES of the cells in absolute metres, rounded to whole metres
     (``WriteConcentrationData``: ``i * dx - dx / 2 + west``); only non-zero cells are listed.
+
+    NaN is accepted in the south-west corner cell ``[0, 0]`` only and returned as NaN: ``Zeitschleife.cs`` never
+    tests a particle position for NaN, and the integer cast turns such a position into index 0. Whatever happened
+    to the particle, it can spoil no other cell. The caller has to count and replace it.
     """
     with open(path, "rb") as handle:
         content = handle.read()
@@ -333,7 +337,8 @@ def read_con(path, domain: Domain) -> np.ndarray:
             raise ValueError(f"GRAL: {path} holds cells outside the domain")
         if np.unique(row * field.shape[1] + column).size != records.size:
             raise ValueError(f"GRAL: {path} names a cell twice")
-        if not np.isfinite(records["concentration"]).all() or (records["concentration"] < 0).any():
+        lost = np.isnan(records["concentration"]) & (row == 0) & (column == 0)
+        if not np.isfinite(records["concentration"][~lost]).all() or (records["concentration"] < 0).any():
             raise ValueError(f"GRAL: {path} holds a negative or non-finite concentration")
     field[row, column] = records["concentration"]
     return field

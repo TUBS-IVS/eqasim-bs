@@ -92,6 +92,10 @@ FAKE_GRAL = textwrap.dedent(r'''
             with open("%05d-1%02d.con" % (s, g), "wb") as con:
                 con.write(struct.pack("<i", -1))
                 con.write(struct.pack("<iif", int(west + 1.5 * cell), int(south + 2.5 * cell), 10 * s + g))
+                if mode == "lost_everywhere" or (mode == "lost_particle" and (s, g) == (2, 1)):
+                    con.write(struct.pack("<iif", int(west + 0.5 * cell), int(south + 0.5 * cell), float("nan")))
+                if mode == "nan_elsewhere" and (s, g) == (2, 1):
+                    con.write(struct.pack("<iif", int(west + 1.5 * cell), int(south + 0.5 * cell), float("nan")))
     if receptors:
         with open("ReceptorConcentrations.dat", "w") as out:
             out.write("header\n" * 6)
@@ -286,6 +290,30 @@ def test_unconverged_flow_fields_are_bounded_by_their_hours(fake, monkeypatch):
     assert report["flow_fields_reported_not_converged_hour_share"] == pytest.approx(1 / 8)
     dispersion.execute(fake.build(**{dispersion.KEY_UNCONVERGED: 0.2}))  # from the checkpoints
     assert _report(context)["flow_fields_reported_not_converged"] == [2]
+
+
+def test_a_particle_lost_to_nan_costs_the_corner_cell_and_is_reported(fake, monkeypatch, caplog):
+    monkeypatch.setenv("FAKE_GRAL_MODE", "lost_particle")
+    context = fake.build()
+    result = dispersion.execute(context)
+    with np.load(os.path.join(context.path(), result["accumulated_path"])) as data:
+        field = data["concentration"]
+    assert field[0, 0, 0] == 0 and field[0, 2, 1] == pytest.approx((2 * 11 + 1 * 21) / 8)
+    assert np.count_nonzero(field) == 2
+    assert "1 of 4 concentration files" in caplog.text and "00002-101.con" in caplog.text
+    report = _report(context)
+    assert (report["concentration_files_with_lost_particles"], report["concentration_files"]) == (1, 6)
+    with pytest.raises(RuntimeError, match="1 of 4 concentration files"):  # the checkpoint is held to it as well
+        dispersion.execute(fake.build(**{dispersion.KEY_LOST_PARTICLES: 0.2}))
+
+
+@pytest.mark.parametrize("mode, error, message", [
+    ("lost_everywhere", RuntimeError, "4 of 4 concentration files"),
+    ("nan_elsewhere", ValueError, "negative or non-finite")])
+def test_other_invalid_concentrations_stop_the_run(fake, monkeypatch, mode, error, message):
+    monkeypatch.setenv("FAKE_GRAL_MODE", mode)
+    with pytest.raises(error, match=message):
+        dispersion.execute(fake.build())
 
 
 def test_too_few_particles_stop_the_run_before_the_flow_pass(fake):

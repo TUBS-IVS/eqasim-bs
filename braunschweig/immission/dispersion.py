@@ -55,6 +55,7 @@ KEY_TIMEOUT = "immission_situation_timeout_seconds"
 KEY_KEEP_FIELDS = "immission_keep_situation_fields"
 KEY_PARTICLE_RAISE = "immission_maximum_particle_raise_share"
 KEY_UNCONVERGED = "immission_maximum_unconverged_hour_share"
+KEY_LOST_PARTICLES = "immission_maximum_lost_particle_file_share"
 KEY_RECEPTOR_ERROR = "immission_target_receptor_error_share"
 KEY_RECEPTORS = "immission_receptor_points"
 KEY_RECEPTOR_HEIGHT = "immission_receptor_height_meters"
@@ -87,13 +88,15 @@ DEFAULTS = {
     KEY_DOTNET: "dotnet",
     KEY_STORE: None,
     KEY_CHUNK: 10,
-    #: One flow field of the 9 km2 pilot took up to 1,306 s at 500 iterations, so about 5,200 s at 2,000 (ADR-0293).
+    #: One flow field of the 9 km2 pilot took 4,803 s at 2,000 iterations on a loaded laptop (ADR-0293).
     KEY_TIMEOUT: 14400,
     KEY_KEEP_FIELDS: False,
     #: The GRAL manual (5.3) advises a new run with more particles above this automatic raise.
     KEY_PARTICLE_RAISE: 0.2,
     #: ASSUMPTION: share of the hours whose flow field may end with a higher residual than after iteration 100.
     KEY_UNCONVERGED: 0.05,
+    #: ASSUMPTION: share of the concentration files of a chunk that may hold a particle GRAL lost to a NaN position.
+    KEY_LOST_PARTICLES: 0.5,
     #: ASSUMPTION (ADR-0293 P3): statistical error of the annual mean at a receptor above which a warning asks for
     #: more particles. A warning and no error, because the computed fields stay usable.
     KEY_RECEPTOR_ERROR: 0.1,
@@ -268,16 +271,18 @@ def execute(context):
     keep = context.config(KEY_KEEP_FIELDS)
     if not isinstance(keep, bool):
         raise ValueError(f"{KEY_KEEP_FIELDS}={keep!r} must be true or false")
-    unconverged = context.config(KEY_UNCONVERGED)
-    if isinstance(unconverged, bool) or not isinstance(unconverged, (int, float)) or not 0 <= unconverged <= 1:
-        raise ValueError(f"{KEY_UNCONVERGED}={unconverged!r} must be a share in [0, 1]")
+    bounds = {key: context.config(key) for key in (KEY_UNCONVERGED, KEY_LOST_PARTICLES)}
+    for key, value in bounds.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+            raise ValueError(f"{key}={value!r} must be a share in [0, 1]")
     target = _positive(context, KEY_RECEPTOR_ERROR)
     options = _run.Options(
         command=command, store=os.path.abspath(str(store)), work_directory=os.path.abspath(context.path()),
         situations_per_chunk=_positive(context, KEY_CHUNK, whole=True),
         situation_timeout_seconds=_positive(context, KEY_TIMEOUT), keep_situation_fields=keep,
         maximum_particle_raise_share=_positive(context, KEY_PARTICLE_RAISE),
-        maximum_unconverged_hour_share=float(unconverged))
+        maximum_unconverged_hour_share=float(bounds[KEY_UNCONVERGED]),
+        maximum_lost_particle_file_share=float(bounds[KEY_LOST_PARTICLES]))
     result = _run.run_catalogue(catalogue, options)
 
     concentration = np.zeros((len(groups),) + domain.shape(domain.concentration_cell), dtype=np.float32)
@@ -339,6 +344,9 @@ def execute(context):
         "built_flow_cells": built_cells,
         "gral_log_per_chunk": result["figures"],
         "maximum_particle_raise_share": max(f["particle_raise_share"] for f in result["figures"]),
+        # Particles with a NaN position land in the south-west corner cell, which counts as 0 in these files.
+        "concentration_files": sum(f["concentration_files"] for f in result["figures"]),
+        "concentration_files_with_lost_particles": sum(f["files_with_lost_particles"] for f in result["figures"]),
         "chunks_computed": result["chunks_computed"], "chunks_resumed": result["chunks_resumed"],
         "flow_fields": fields,
         # One value over the sha256 of all flow fields in the order of the situations.
