@@ -883,13 +883,43 @@ def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path,
     inputs = [verify.Input(name="T1 unread", rel_path="t1.csv", source="x")]
     argv = ("--data-path", str(tmp_path / "data"), "--records-dir", str(tmp_path / "records"))
     monkeypatch.setattr(verify, "load_ways", lambda: ({"unread": ("popsim_open",)}, ""))
-    code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv)
+    production = ("--pipeline", "popsim_mid")
+    code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, *production)
     assert code == 0 and "[NOT NEEDED] T1 unread" in output
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, "--pipeline", "popsim_open")
     assert code == 1 and "[MISSING]    T1 unread" in output
-    monkeypatch.setattr(verify, "load_ways", lambda: ({}, "no graphs"))
+    # a caller that names no workflow, or one that cannot be read, gets the strict list
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv)
+    assert code == 1 and "[MISSING]    T1 unread" in output
+    code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, "--config", str(tmp_path / "absent.yml"))
+    assert code == 1 and "cannot read the workflow" in output
+    monkeypatch.setattr(verify, "load_ways", lambda: ({}, "no graphs"))
+    code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, *production)
     assert code == 1 and "counts as required" in output
+
+
+@pytest.mark.parametrize("configs, workflow", [
+    (("configs/base_bs.yml", "configs/overlays/test_100pct.yml"), "popsim_mid"),
+    (("configs/fixtures/config_popsim_open_braunschweig.yml",), "popsim_open"),
+    (("configs/fixtures/config_local_braunschweig_25pct.yml",), "simple_ipf_open"),
+])
+def test_the_workflow_comes_from_the_run_config_and_the_open_ones_ask_for_entd(configs, workflow):
+    verify = _load_script()
+    assert verify.pipeline_of([os.path.join(_REPO_ROOT, path) for path in configs]) == workflow
+    records, _ = verify.load_records()
+    ways, _ = verify.load_ways()
+    entd = [inp for inp in verify.INPUTS if verify.entry_key(inp) == "A3"]
+    assert entd and {verify.is_required(inp, records, ways, workflow) for inp in entd} == {workflow != "popsim_mid"}
+
+
+def test_a_run_is_not_asked_for_the_files_its_generated_inputs_were_built_from():
+    """The simple IPF workflow reads the power table, not the MiD files it was built from."""
+    verify = _load_script()
+    records, _ = verify.load_records()
+    ways, _ = verify.load_ways()
+    needed = {verify.entry_key(inp) for inp in verify.INPUTS
+              if verify.is_required(inp, records, ways, "simple_ipf_open")}
+    assert "B20" in needed and not needed & {"H3a", "H3b", "H3c"}
 
 
 def _version_inputs(verify):
@@ -971,7 +1001,6 @@ def test_the_two_census_tables_of_the_simple_ipf_workflow_are_optional_entries_o
     pipeline does not need them), so a missing one is listed as optional and never blocks a production launch."""
     from braunschweig.data.census import households_size_age, households_type
     from braunschweig.documentation import distribution
-    from braunschweig.documentation.checks import CheckContext
     verify = _load_script()
 
     class _Recorder:
@@ -986,7 +1015,7 @@ def test_the_two_census_tables_of_the_simple_ipf_workflow_are_optional_entries_o
     size_age, types = _entry(verify, "B38"), _entry(verify, "B39")
     assert size_age.rel_path == recorder.defaults["braunschweig.households_size_age_path"]
     assert types.rel_path == households_type.DEFAULT_HOUSEHOLDS_TYPE_PATH
-    context = CheckContext(_REPO_ROOT, use_dag_extraction=False)
+    context = distribution.load_facts(_REPO_ROOT)
     for entry, dataset in ((size_age, "zensus2022_age_sex_size"), (types, "zensus2022_households_type")):
         assert entry.optional and not entry.matsim_only and not entry.generated and not entry.restricted
         assert distribution.pipelines_needing(dataset, context) == ("simple_ipf_open",)

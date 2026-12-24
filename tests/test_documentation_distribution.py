@@ -33,6 +33,7 @@ def context():
     # No stage of the open IPF workflow reads MiD, but the engine power table of the cars is built from it.
     ("mid2023_b1", ("popsim_mid", "popsim_open", "simple_ipf_open")),
     ("buildings_with_households", ()),
+    ("lsn_universities", ()),  # read only with the student flows off, which no committed configuration does
 ])
 def test_pipelines_needing_on_the_real_registries(context, dataset, expected):
     assert distribution.pipelines_needing(dataset, context) == expected
@@ -49,6 +50,18 @@ def test_an_input_built_from_another_one_makes_that_one_needed(context):
     cars = {"braunschweig.synthesis.vehicles.cars.household"}
     assert distribution.needed_in_graph("mid2023_b1", "simple_ipf_open", cars, context)
     assert not distribution.needed_in_graph("mid2023_b1", "simple_ipf_open", {"synthesis.vehicles.cars.default"}, context)
+
+
+def test_a_run_reads_the_built_input_and_not_its_sources(context):
+    cars = {"braunschweig.synthesis.vehicles.cars.household"}
+    assert not distribution.needed_in_graph("mid2023_b1", "simple_ipf_open", cars, context, build_sources=False)
+    assert distribution.needed_in_graph("mid2023_power", "simple_ipf_open", cars, context, build_sources=False)
+
+
+def test_the_facts_need_no_decision_record_and_equal_those_of_the_checks(context):
+    facts = distribution.load_facts(context.repo_root)
+    assert facts.pipeline_nodes == context.pipeline_nodes and all(facts.pipeline_nodes.values())
+    assert facts.datasets == context.datasets and facts.stages == context.stages
 
 
 @pytest.mark.parametrize("block", [

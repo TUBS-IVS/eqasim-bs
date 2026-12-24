@@ -153,12 +153,7 @@ class CheckContext:
         self.adr_ids = {record.id for record in self.adrs}
         self.stage_ids = {record["stage"] for record in self.stages}
         self.dataset_ids = {record["dataset"] for record in self.datasets}
-        self.pipeline_nodes = {
-            "popsim_mid": set(self.snapshots.get("production", {}).get("nodes", [])),
-            "popsim_open": set(self.snapshots.get("popsim_open", {}).get("nodes", [])),
-            "simple_ipf_open": set(
-                self.snapshots.get("simple_ipf_open", {}).get("nodes", [])),
-        }
+        self.pipeline_nodes = dag_module.nodes_by_pipeline(self.snapshots)
         self.dag_union = set().union(*self.pipeline_nodes.values())
 
     # -- lazily built repository facts --------------------------------------- #

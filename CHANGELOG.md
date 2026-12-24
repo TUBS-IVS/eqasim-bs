@@ -5,7 +5,7 @@
 - **Where to get every input (#874, ADR-0296).** The data records say how a person gets each input and which file version
   the reference run read; the page `docs/generated/DOWNLOADS.md` is rendered from them. The input check prints the steps for a
   missing file, compares versions with `--versions`, and no longer stops a run for files that the workflow does not read
-  (`--pipeline`, default production).
+  (`--config` or `--pipeline`).
 - **Configurations without paths of one machine (#874, ADR-0070).** The external programs are found on the PATH, and the
   PopulationSim settings, logging and controls files are committed in `environments/populationsim/configs/`. A clone runs the
   committed configurations without editing them; on Linux, the two small examples with open data were run this way. An overlay

@@ -102,10 +102,12 @@ insecure or external client — that would be a silent fallback.
 `scripts/run_pipeline.sh`, `scripts/isolated_run.py gate` and `scripts/run_tests.py --pipeline` refuse to go on when it
 exits 1 (issue #686).
 
-- **It describes the production run** (`configs/base_bs.yml` + `configs/overlays/test_100pct.yml`). A missing or unusable
-  production input blocks, restricted deliveries included. A set-up without them (for example without the MiD microdata)
-  starts `run_pipeline.sh` with `EQASIM_SKIP_VERIFY=1`. A separate production mode was rejected: a caller that forgets
-  the switch would start a run without the check.
+- **It asks for what the workflow of the run reads.** `run_pipeline.sh` and `isolated_run.py gate` pass the config files
+  of the run with `--config`; the workflow is their `braunschweig.population.method`. Production therefore starts without
+  ENTD, and the open workflows do not. A missing or unusable input of the workflow blocks, restricted deliveries included;
+  `EQASIM_SKIP_VERIFY=1` starts `run_pipeline.sh` all the same.
+- **A caller that forgets the option gets the strict list** (every entry that is not `optional`), as `run_tests.py
+  --pipeline` does. The strict list also counts when the config or the registries cannot be read.
 - **OK means usable, not only present:** non-empty, readable, at least one row, and the columns the reading stage needs.
   The column lists are imported from the reading modules where they exist there; tests compare the switches they depend on
   with the composed production config. Literal copies and calling the real loaders (minutes, gigabytes) were rejected.
