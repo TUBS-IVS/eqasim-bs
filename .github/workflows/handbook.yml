@@ -4,8 +4,9 @@ name: Model handbook
 # (docs/codebase/notes/model-handbook.md). It publishes nothing and has no permission to.
 #
 # NEVER a required check: for a pull request that touches none of the paths below it is skipped, and a
-# skipped required check blocks the pull request. The merge gate does not require it either; it only waits
-# for the run of a commit if there is one (.github/workflows/merge-gate.yml lists this workflow by name).
+# skipped required check blocks the pull request. The merge gate reads it all the same: if the head commit has
+# a run, the gate waits until it has finished, and merges nothing while the newest one has failed or was
+# cancelled (`waiting_reasons` in scripts/merge_gate.py; .github/workflows/merge-gate.yml lists this workflow by name).
 #
 # Gaps: `handbook build` ends with 3 when a page is missing something (a number, a part, a figure). The site
 # is complete in every other respect, so the job goes on, checks and keeps the site, and the job `complete`

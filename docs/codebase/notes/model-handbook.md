@@ -118,7 +118,8 @@ stops an older one of the same pull request.
 - **Gaps.** `handbook build` ends with 3 when a page has a gap. The job then goes on, checks and keeps the site, and the job
   `complete` marks the run as failed. Exit code 1 stops the build job at once. `gaps.json` in the artifact lists the gaps.
 - **Never a required check.** For a pull request that touches none of the paths above the run is skipped, and a skipped
-  required check blocks the pull request. The merge gate lists the workflow by name, so that it waits for the run of a commit.
+  required check blocks the pull request. The merge gate lists the workflow by name, so that it waits for the run of a commit,
+  and a run that failed, also because of a gap, or was cancelled keeps it from merging until a newer run succeeds.
 - **Who merges.** Everything below `docs/handbook/` is a manual path of the merge gate: a person merges it.
   The tables in `docs/handbook/data/` are not machine-diffed (`.gitattributes`) and not reviewed line by line by the automatic review.
 - **Regression input key.** The texts, pages, styles and scripts below `docs/handbook/` do not change the key; the tables do,

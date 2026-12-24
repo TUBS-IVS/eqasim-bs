@@ -292,6 +292,11 @@ def _thread(comment_id, resolved=False):
     return {"comment_id": comment_id, "resolved": resolved}
 
 
+def _handbook(conclusion, day, id=1, status="completed", path=".github/workflows/handbook.yml", **run):
+    return dict(_run(status, conclusion), id=id, name="Model handbook", path=path,
+                created_at=f"2026-12-{day}T10:00:00Z", **run)
+
+
 @pytest.mark.parametrize("arguments, expected", [
     (dict(), None),
     (dict(review_runs=[_run(), _run()], review_state=_state(), review_required=True), None),
@@ -336,6 +341,19 @@ def _thread(comment_id, resolved=False):
     (dict(head_runs=[dict(_run("in_progress", None), id=3, name="Merge gate", path=gate.GATE_WORKFLOW_PATH),
                      dict(_run("queued", None), id=4, name="Merge gate", path=gate.GATE_WORKFLOW_PATH + "@main")]),
      None),
+    # the handbook: no required check, but its newest run for the commit, if there is one, must have succeeded
+    (dict(head_runs=[_handbook("success", 24)]), None),
+    (dict(head_runs=[_handbook("failure", 24)]), "newest run of `Model handbook` for the head commit ended as failure"),
+    (dict(head_runs=[_handbook("cancelled", 24, path=".github/workflows/handbook.yml@main")]), "ended as cancelled"),
+    (dict(head_runs=[_handbook("skipped", 24)]), None),
+    (dict(head_runs=[_handbook("success", 24, id=2), _handbook("failure", 23)]), None),  # as GitHub lists them
+    (dict(head_runs=[_handbook("success", 23), _handbook("failure", 24, id=2)]), "ended as failure"),
+    # the older run was run again after the newer one: it keeps its id and the day it was created
+    (dict(head_runs=[_handbook("failure", 24, id=2, run_started_at="2026-12-24T10:00:00Z"),
+                     _handbook("success", 23, run_started_at="2026-12-25T10:00:00Z")]), None),
+    (dict(head_runs=[_handbook(None, 24, id=2, status="in_progress"), _handbook("failure", 23)]),
+     "have not finished: Model handbook"),  # named once: the older failure says nothing any more
+    (dict(head_runs=[dict(_run(conclusion="failure"), id=9, name="Model handbook", path=".github/workflows/x.yml")]), None),
 ])
 def test_an_automatic_pull_request_waits_for_its_checks_and_for_a_review_that_read_and_cleared_the_commit(
         arguments, expected):
@@ -480,6 +498,7 @@ def test_a_ready_pull_request_is_merged_at_the_commit_that_was_evaluated(github,
     (dict(pull=_pull(mergeable=False)), "conflicts"),
     (dict(review_decision="CHANGES_REQUESTED"), "requested changes"),
     (dict(head_runs=[dict(_run("queued", None), id=5, name="Unit and integration tests")]), "have not finished"),
+    (dict(head_runs=[_handbook("failure", 24)]), "ended as failure"),
     # anyone can open a pull request between two branches of a public repository
     (dict(permission="read"), "`a-maintainer` has no write access"),
 ])

@@ -50,6 +50,7 @@ def _pull():
 
 def test_the_merge_gate_is_woken_by_this_workflow():  # it waits for every run of a commit, so it must hear of this one
     assert workflow("handbook.yml")["name"] in workflow("merge-gate.yml")[True]["workflow_run"]["workflows"]
+    assert (REPO / gate.HANDBOOK_WORKFLOW_PATH).is_file()  # by this path the gate finds the run that must not have failed
 
 
 def test_chapter_text_is_merged_by_a_person():
