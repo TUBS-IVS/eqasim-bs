@@ -50,3 +50,4 @@ notes: |
   source URLs, Stichtag, press-release date and retrieval date in its comment header.
 distribution:
   route: provided
+  recompute: public_sources

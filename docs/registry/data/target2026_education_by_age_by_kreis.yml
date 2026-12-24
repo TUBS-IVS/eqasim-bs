@@ -94,3 +94,4 @@ notes: |
   the whole target2026_* family: blended_kreis_targets.
 distribution:
   route: provided
+  recompute: not_possible

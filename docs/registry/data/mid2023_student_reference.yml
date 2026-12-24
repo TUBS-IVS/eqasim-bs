@@ -91,3 +91,4 @@ notes: |
   mid2023_workday_location (same extraction conventions, --source-commit, header provenance).
 distribution:
   route: provided
+  recompute: own_mid

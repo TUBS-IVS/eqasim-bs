@@ -45,3 +45,9 @@ notes: |
   production path does not use it.
 distribution:
   route: download
+  version_used:
+    label: "Zensus 2022 table 1000A-3082 (census day 2022-05-15); file dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/braunschweig/1000A-3082_de_flat.zip"
+      sha256: bd83417fe79389054046a9dddf073626ae3e9d30e77e2cf91832fe2a5298bcf9
+      bytes: 61484555

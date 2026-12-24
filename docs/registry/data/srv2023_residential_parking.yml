@@ -48,3 +48,4 @@ notes: |
   Keep survey files and all individual identifiers outside version control.
 distribution:
   route: provided
+  recompute: not_possible

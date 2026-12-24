@@ -144,3 +144,4 @@ notes: |
   run manifest docs/runs/commute-day-state-phase-a-2026-09-05.yml.
 distribution:
   route: provided
+  recompute: own_mid

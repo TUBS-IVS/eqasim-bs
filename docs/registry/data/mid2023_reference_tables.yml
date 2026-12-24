@@ -61,3 +61,4 @@ notes: |
   population (assumption recorded in ADR-0112).
 distribution:
   route: provided
+  recompute: own_mid

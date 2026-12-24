@@ -47,3 +47,4 @@ notes: |
   and the support and holdout diagnostics described in ADR-0250.
 distribution:
   route: provided
+  recompute: not_possible

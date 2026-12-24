@@ -40,3 +40,4 @@ limitations: |
   The full-stock check measures fit to the same target, without independent validation.
 distribution:
   route: provided
+  recompute: public_sources

@@ -118,3 +118,4 @@ notes: |
   check, at a +/- 3 pp tolerance on the regional aggregate only.
 distribution:
   route: provided
+  recompute: not_possible

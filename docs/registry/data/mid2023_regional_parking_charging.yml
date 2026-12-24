@@ -41,3 +41,4 @@ limitations: |
   Keep conditional survey support rules and SrV use thresholds unchanged.
 distribution:
   route: provided
+  recompute: public_sources

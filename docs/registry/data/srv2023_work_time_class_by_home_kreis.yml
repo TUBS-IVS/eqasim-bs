@@ -60,3 +60,4 @@ notes: |
   module docstring of braunschweig/calibration/work_time_classes.py). The table was rebuilt under that rule.
 distribution:
   route: provided
+  recompute: not_possible

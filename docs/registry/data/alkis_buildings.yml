@@ -35,3 +35,9 @@ notes: Preprocess once with scripts/preprocess_alkis_landuse.py; stages read onl
   parquet.
 distribution:
   route: download
+  version_used:
+    label: "Hausumringe Niedersachsen (LGLN building outlines), archive dated 2026-06-06. The compact parquet that the pipeline reads was rebuilt from it on 2026-12-21, after the reference run started; the parquet of the run is no longer kept, so only the archive carries a hash."
+    files:
+    - path: "eqasim-data/data/braunschweig/buildings/gebaeude-ni.zip"
+      sha256: 14305b630f8cee0b06b64bf18c49cceb881e8fd6ebf4e4871c74751c946bd2e3
+      bytes: 685749006

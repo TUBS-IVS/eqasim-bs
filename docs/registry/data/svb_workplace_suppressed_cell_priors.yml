@@ -69,3 +69,4 @@ notes: |
   braunschweig.data.census.employees; the suppressed workbook is genesis_svb_workplace.
 distribution:
   route: provided
+  recompute: public_sources

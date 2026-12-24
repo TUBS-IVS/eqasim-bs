@@ -129,3 +129,4 @@ notes: |
   note: docs/codebase/notes/departure-time-model.md.
 distribution:
   route: provided
+  recompute: not_possible

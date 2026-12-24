@@ -48,3 +48,4 @@ limitations: |
 notes: Rule, evidence and limits are owned by ADR-0261.
 distribution:
   route: provided
+  recompute: public_sources

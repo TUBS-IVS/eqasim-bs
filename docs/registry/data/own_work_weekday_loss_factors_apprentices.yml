@@ -54,3 +54,4 @@ notes: |
   participation_universe_controls; runs: docs/runs/own419-rule-b-apprentices-100pct-2026-12-18.yml.
 distribution:
   route: provided
+  recompute: not_possible

@@ -34,3 +34,4 @@ limitations: The two undefined cells are the within-zone pairs of the single-sta
 notes: Consumed by braunschweig.data.vrb.fare_model_export (ST -> city, 1..4 -> ps1..ps4) once the compact fare model is wired (ADR-0133).
 distribution:
   route: provided
+  recompute: public_sources

@@ -55,3 +55,4 @@ limitations: |
   the matching reporting-day population, subject to disclosure protection.
 distribution:
   route: provided
+  recompute: not_possible

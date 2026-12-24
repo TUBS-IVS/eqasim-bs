@@ -38,3 +38,12 @@ notes: Gravity IPF calibration target AND the volume frame of the cordon in-comm
   the Auspendler file builds the external workplace pool. Both exports must be requested for ALL German Kreise.
 distribution:
   route: download
+  version_used:
+    label: "Pendleratlas exports with Gebietsstand 06/2025 and data of 01/2026 (record vintage), both files dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/braunschweig/statistik_pendler_2026042493412.csv"
+      sha256: e755253f9599d9ae97363f22ecb72bb102f19273017d48ce67eb8e0e3ba6f176
+      bytes: 6487890
+    - path: "eqasim-data/data/braunschweig/statistik_pendler_2026042493430.csv"
+      sha256: 3baeda5663d2272e7d9b84e9e6afa0a6e8e2132eab0ba9244a6ab1840b931347
+      bytes: 6380483

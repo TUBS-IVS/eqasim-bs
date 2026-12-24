@@ -45,3 +45,5 @@ limitations: |
   and handling of missing, exceptional and unreviewed codes.
 distribution:
   route: generate
+  version_used:
+    label: "Emission tables from the KBA documents SV 2.2.1 (2026-09-15) and SV 1 (2025-03). The file was rebuilt on 2026-12-14, after the reference run started; the file of the reference run is no longer kept, so no hash is given."

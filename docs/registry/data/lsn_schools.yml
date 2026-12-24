@@ -39,3 +39,9 @@ limitations: |-
 notes: Regenerated locally (geocoded facility CSV is not committed for data-protection reasons).
 distribution:
   route: download
+  version_used:
+    label: "School directories of Niedersachsen, general schools 2025 and vocational schools 2024 (record vintage); file dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/braunschweig/schools/nds_schools_zgb.csv"
+      sha256: 3a68a7a2fc84d4cc827a15c745f42a0d19593751de30e9e200a428199a0dbe8d
+      bytes: 64184

@@ -41,3 +41,10 @@ notes: >-
   indicators_pt_walk_network_osm_path names another file, and its report records path, size, sha256 and data date.
 distribution:
   route: download
+  version_used:
+    label: "OSM data of 2026-06-07T20:21:20Z (replication timestamp of the PBF header): Geofabrik Germany extract, clipped to the ring around the study area with osmconvert 0.8.10. The file is dated 2026-06-22."
+    newest_only: true
+    files:
+    - path: "eqasim-data/data/osm/germany-latest.zgb_ring.osm.pbf"
+      sha256: 8ab89fd03e2b486fb4469eab09821b92f649b22dbb2f584132557a43220f4fd9
+      bytes: 396229910

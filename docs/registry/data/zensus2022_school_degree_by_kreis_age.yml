@@ -59,3 +59,4 @@ notes: |
   Wolfsburg work-time shares of the same feature, although SrV does not survey it.
 distribution:
   route: provided
+  recompute: public_sources

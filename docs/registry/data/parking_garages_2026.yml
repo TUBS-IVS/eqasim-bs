@@ -1423,3 +1423,15 @@ notes: >-
   sensitivity files are in the acquisition notes. Every hash of the paragraphs of Task B7 that differs is superseded by these.
 distribution:
   route: on_request
+  steps:
+  - action: "The layer is compiled from OpenStreetMap and own internet research; it is not distributed in the repository."
+  - action: "Open the issue form Data request. Name the file parking_garages_2026.geojson (record parking_garages_2026), the purpose, your institution and whether you will publish results. Do not post an e-mail address or personal data in the public issue."
+    page: "https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml"
+  - action: "Save the delivered file at this place; the pipeline reads it from there."
+    save_as: "eqasim-data/data/braunschweig/parking/parking_garages_2026.geojson"
+  version_used:
+    label: "Garage and car-park layer, package of 2026-10-07 (tariffs retrieved 2026-10-02 to 2026-10-07) with the large-lot package of 2026-10-13; file dated 2026-10-19."
+    files:
+    - path: "eqasim-data/data/braunschweig/parking/parking_garages_2026.geojson"
+      sha256: e6a8768c5b5a223ca415eebc29bd01c7ef203f110e73c212a8704a8377ab0ca4
+      bytes: 364094

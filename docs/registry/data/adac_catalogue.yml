@@ -51,3 +51,5 @@ limitations: |
   No inference from summed component power, model title or list price.
 distribution:
   route: generate
+  version_used:
+    label: "Catalogue built from public ADAC pages on 2026-12-13 (record vintage). The file was rebuilt on 2026-12-14, after the reference run started; the file of the reference run is no longer kept, so no hash is given."

@@ -119,3 +119,22 @@ notes: |
   A_STELL / A_LADEN / anzladen (parking and home-charging context), A_JAHRESFL (annual mileage).
 distribution:
   route: apply
+  account: "An application to the BASt MobilityData-Campus with a signed usage agreement for the scientific-use file."
+  steps:
+  - action: "Check whether you need the package at all. Production needs it. The full open PopulationSim configuration needs it only for the commuters from outside (cordon_enabled on). The simple IPF workflow and both small examples never need it; then skip the other steps."
+  - action: "Apply for the MiD 2023 scientific-use data, package B1, and sign the usage agreement."
+    page: "https://www.bast.de/DE/Publikationen/Daten/VerhaltenundSicherheit/MDC/MobilityData-Campus_node.html"
+  - action: "Save MiD2023_Haushalte.csv, MiD2023_Personen.csv and MiD2023_Wege.csv of the delivery in this folder. The folder is not part of the repository and the files must never be committed."
+    save_as: "eqasim-data/data/braunschweig/popsim/mid2023_raw"
+  version_used:
+    label: "MiD 2023, package B1 (survey year 2023): the three files the popsim donor path reads, dated 2026-06-16. The Autos file is not in this list."
+    files:
+    - path: "eqasim-data/data/braunschweig/popsim/mid2023_raw/MiD2023_Haushalte.csv"
+      sha256: a40b41b26654831b4296d8f34c709bda40f8a7d323fcf4e25106be6acde0f3c3
+      bytes: 54925662
+    - path: "eqasim-data/data/braunschweig/popsim/mid2023_raw/MiD2023_Personen.csv"
+      sha256: fcb458bf720a0686aa63a5a00e36f489e23b42b6c4b02a7210636da58dc4a0cb
+      bytes: 349281354
+    - path: "eqasim-data/data/braunschweig/popsim/mid2023_raw/MiD2023_Wege.csv"
+      sha256: 78be5d58354cb88b04906a03856a7c1df9745fd67036abb3c4f5e83e4e5fa0b6
+      bytes: 702892132

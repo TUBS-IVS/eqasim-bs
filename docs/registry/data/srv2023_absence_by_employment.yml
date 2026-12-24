@@ -47,3 +47,4 @@ notes: |
   by braunschweig.synthesis.day_absence.employment_cells.load_employment_table.
 distribution:
   route: provided
+  recompute: not_possible

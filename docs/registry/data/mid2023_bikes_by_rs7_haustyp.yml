@@ -76,3 +76,4 @@ notes: |
   INDEPENDENT aggregation run separately against the same raw B1 file (the 2026-08-19 spike).
 distribution:
   route: provided
+  recompute: own_mid

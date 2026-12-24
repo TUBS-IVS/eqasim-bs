@@ -33,3 +33,4 @@ limitations: Five fields are null in the source (semester Deutschlandticket exac
 notes: Also carries the 2025-05-01 snapshot for a later 2025 scenario.
 distribution:
   route: provided
+  recompute: public_sources

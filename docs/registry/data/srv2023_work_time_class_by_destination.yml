@@ -68,3 +68,4 @@ notes: |
   w_evening_terminal) stays terminal-only (the header says why).
 distribution:
   route: provided
+  recompute: not_possible

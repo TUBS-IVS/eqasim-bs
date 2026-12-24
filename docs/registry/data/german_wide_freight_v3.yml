@@ -34,3 +34,12 @@ notes: Exogenous long-haul HGV demand; the injection is explicitly NOT calibrate
   counts (freight assumptions are labelled).
 distribution:
   route: download
+  version_used:
+    label: "German-wide freight scenario v3 (Lu et al. 2022): plans and network, files dated 2026-06-22."
+    files:
+    - path: "eqasim-data/data/braunschweig/freight/german-wide-freight-v3/german_freight.100pct.plans.xml.gz"
+      sha256: 66677aaacc0916cf0d027c81aa1f049650dda24dcb796255edb1465cba02f3aa
+      bytes: 72427137
+    - path: "eqasim-data/data/braunschweig/freight/german-wide-freight-v3/germany-europe-network.xml.gz"
+      sha256: 3bf148f1b63543bfa688b8677d31edbb83f5e5bef1ead24e539a30988924173f
+      bytes: 63219609

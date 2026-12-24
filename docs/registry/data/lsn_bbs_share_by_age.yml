@@ -30,3 +30,4 @@ limitations: null
 notes: null
 distribution:
   route: provided
+  recompute: public_sources

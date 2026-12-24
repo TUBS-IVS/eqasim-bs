@@ -57,3 +57,4 @@ notes: |
   vehicle base and raw and effective counts of vehicles and source households.
 distribution:
   route: provided
+  recompute: own_mid

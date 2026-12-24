@@ -36,3 +36,24 @@ notes: Zones + QZM commuter OD + SvB/aGeB margins; sub-Kreis validation referenc
   calibration anchor (#193).
 distribution:
   route: download
+  version_used:
+    label: "VerBindungen project result, Gebietsstand 2019-12-31: zones, commuter OD table and margins; files dated 2026-07-16."
+    files:
+    - path: "eqasim-data/data/verbindungen/QZM-Berufspendler-VerBindungen-Verkehrszellen.csv"
+      sha256: 272ff63c97877e06c318a71c249a59ff6846e80d20d295f6187ca065c59c6995
+      bytes: 5426330
+    - path: "eqasim-data/data/verbindungen/QZM-Berufspendler-VerBindungen-Verkehrszellen-Einpendler-Ausland.csv"
+      sha256: 7727a2f7223d880d417d95d8620ef8e791acaf763983b716d5ff1235c8bfe6db
+      bytes: 52684
+    - path: "eqasim-data/data/verbindungen/Shapefiles_VerBindungen_Zellen.zip"
+      sha256: b106a53e39987de27535e23b6fe009762b2b242555e7f8d473b20309991a56a5
+      bytes: 15348732
+    - path: "eqasim-data/data/verbindungen/SvBaGeB_Relationen_WO_AO_Verkehrszellen.csv"
+      sha256: 24c61007037bc77bdc93f08785c403929d7f4ea3147ec3f00e56d975f5784dd9
+      bytes: 112402715
+    - path: "eqasim-data/data/verbindungen/SvBaGeB_Statisch_AO_Verkehrszellen.csv"
+      sha256: 4e1a0b5e1de208315a5bc6ee61ceb7f5d45d7c12f03d7f95cc822da84ed74d07
+      bytes: 348173
+    - path: "eqasim-data/data/verbindungen/SvBaGeB_Statisch_WO_Verkehrszellen.csv"
+      sha256: 90c531e8d237f529779a164bc53b0d400c0ddc01ffd0b6796f60350496c7a60f
+      bytes: 264315

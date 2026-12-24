@@ -110,3 +110,16 @@ limitations: |
   evening weights sit at the cap, so they are an ASSUMPTION at the bound, not an estimate.
 distribution:
   route: on_request
+  steps:
+  - action: "The building potentials are built by the public pipeline; the files used here can be requested."
+    page: "https://github.com/TUBS-IVS/Activities-and-Potentials-Calculation-Pipeline"
+  - action: "Open the issue form Data request. Name the file workplace/workplace_potentials.gpkg of release 2025c (record building_potentials_2025c), the purpose, your institution and whether you will publish results. Do not post an e-mail address or personal data in the public issue."
+    page: "https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml"
+  - action: "Save the delivered file at this place; the pipeline reads it from there."
+    save_as: "eqasim-data/data/braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg"
+  version_used:
+    label: "Building release 2025c (candidate dated 2025-12-31), file dated 2026-12-11. Production reads it since that day; the reference run, which started on 2026-12-05, read release 2025b instead (record building_potentials_workplaces_2025)."
+    files:
+    - path: "eqasim-data/data/braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg"
+      sha256: 615e2762bb9ac4f3239b5a30857bc64fa9e6d75f45d43e2228cecd452cc87468
+      bytes: 23556096

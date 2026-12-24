@@ -45,3 +45,9 @@ limitations: Population only at Gemeinde level; the Zensus grid is finer.
 notes: null
 distribution:
   route: download
+  version_used:
+    label: "BKG VG250-EW administrative boundaries with population, edition of 31 December; file dated 2026-06-06, the year is not part of the file name."
+    files:
+    - path: "eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip"
+      sha256: 51a31279653edc1488c98484ddbc346dcd9f77cf0b1d6a75cd2179da57ed962f
+      bytes: 72201300

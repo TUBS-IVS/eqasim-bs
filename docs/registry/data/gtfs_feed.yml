@@ -33,3 +33,9 @@ limitations: null
 notes: Clipped to the cordon extent; config key gtfs_path selects the directory.
 distribution:
   route: download
+  version_used:
+    label: "DELFI GTFS feed for Germany of 2026-06-02 (from the file name), clipped to the cordon extent."
+    files:
+    - path: "eqasim-data/data/gtfs_cordon/de_full_2026-06-02.zip"
+      sha256: dc6a1bcca1d1983584bc1d0b504064e89dcd19b78013f610e08cb109bb613a4d
+      bytes: 254330144

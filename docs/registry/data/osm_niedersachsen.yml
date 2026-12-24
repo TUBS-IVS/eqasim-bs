@@ -34,3 +34,13 @@ limitations: null
 notes: POIs for secondary locations (preprocessed parquet) AND the MATSim road-network source.
 distribution:
   route: download
+  version_used:
+    label: "Geofabrik extract of Niedersachsen (file niedersachsen-latest), dated 2026-06-06, and the POI parquet built from it on the same day."
+    newest_only: true
+    files:
+    - path: "eqasim-data/data/osm/niedersachsen-latest.osm.pbf"
+      sha256: fdfacc8a563444df15f865705e0afe64c1be1de81b6e94c934842eda12942675
+      bytes: 491854755
+    - path: "eqasim-data/data/braunschweig/preprocessed/osm_pois.parquet"
+      sha256: 9da740ab122f6ed625e0f904a0fda2587a7873791d8936aacb9aed409771f123
+      bytes: 490814

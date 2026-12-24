@@ -36,3 +36,12 @@ limitations: >-
 notes: Feeds the OeV fare module of the Java simulation (legacy ring remap in braunschweig.data.vrb.zones).
 distribution:
   route: generate
+  version_used:
+    label: "VRB tariff-zone page and the station list built from it, both dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/vrb/tarifzonen.html"
+      sha256: 700c8b7c4cb4e8d97328a4ec65b82417998e3ce7ab9060fc7bbaccc844242827
+      bytes: 240780
+    - path: "eqasim-data/data/vrb/stations.json"
+      sha256: 6689afea1fa59a20be210af6b988f7388d7af1aa0e1b54dc8ddfa231ca93673d
+      bytes: 6586915

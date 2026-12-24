@@ -74,3 +74,16 @@ notes: |
   The release script of umbrella issue #709. The rule and the rejected alternatives are owned by ADR-0216.
 distribution:
   route: on_request
+  steps:
+  - action: "The building potentials are built by the public pipeline; the files used here can be requested."
+    page: "https://github.com/TUBS-IVS/Activities-and-Potentials-Calculation-Pipeline"
+  - action: "Open the issue form Data request. Name the workplace_potentials.gpkg of the release you need, for example 2025b (record building_potentials_workplaces_2025), the purpose, your institution and whether you will publish results. Do not post an e-mail address or personal data in the public issue."
+    page: "https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml"
+  - action: "Save the delivered file at this place; the pipeline reads it from there."
+    save_as: "eqasim-data/data/braunschweig/buildings/releases/<release_id>/workplace_potentials.gpkg"
+  version_used:
+    label: "Workplace release 2025b (municipal employees of 30 June 2025, district totals ETR 2025), file dated 2026-12-03. It is the release the reference run read; production reads release 2025c since 2026-12-11."
+    files:
+    - path: "eqasim-data/data/braunschweig/buildings/releases/2025b/workplace_potentials.gpkg"
+      sha256: a794a0ce229b0b3fd5f6143809b24d64d9bd947b7ef9606e20869aa290bb9ddf
+      bytes: 23564288

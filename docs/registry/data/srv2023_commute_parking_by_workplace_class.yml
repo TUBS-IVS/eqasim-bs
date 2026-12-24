@@ -122,3 +122,4 @@ notes: |
   bff6aa4eade4c8617204adf01867d1591197f9399eb11ad749655e8037e4c8be (the table of 2026-09-30 held ten columns).
 distribution:
   route: provided
+  recompute: not_possible

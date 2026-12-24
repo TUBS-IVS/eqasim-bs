@@ -32,3 +32,15 @@ notes: 'Tier-3 controls and the employment-grid level; required by control_tiers
   employment_grid: on.'
 distribution:
   route: generate
+  version_used:
+    label: "CleanCensus district controls (census day 2022-05-15): the three parquet tables, dated 2026-06-22."
+    files:
+    - path: "eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet"
+      sha256: 775f68f7036354fd4b69d3c05fca1fb3469ce1d290af3ad98e14f5ae109a1357
+      bytes: 87432
+    - path: "eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet"
+      sha256: 434af57bd192994e6b497478f73b3df75a3ac617b6090c751bc26dc681703cbf
+      bytes: 53667
+    - path: "eqasim-data/data/braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet"
+      sha256: 581d0d48e55a651ddfdba3469f6729cb9afa3dbae2edf72cb98fd132f0df5f61
+      bytes: 75250

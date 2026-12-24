@@ -125,3 +125,4 @@ notes: |
   script; Phase 3 adds three more (by home area, education leg by student status, area rule).
 distribution:
   route: provided
+  recompute: not_possible

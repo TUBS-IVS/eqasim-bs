@@ -65,3 +65,16 @@ notes: >-
   building-potentials-release-comparison-2026-11-07.
 distribution:
   route: on_request
+  steps:
+  - action: "The building potentials are built by the public pipeline; the files used here can be requested."
+    page: "https://github.com/TUBS-IVS/Activities-and-Potentials-Calculation-Pipeline"
+  - action: "Open the issue form Data request. Name the file 08_redistribution.gpkg (record building_potentials_redistribution), the purpose, your institution and whether you will publish results. Do not post an e-mail address or personal data in the public issue."
+    page: "https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml"
+  - action: "Save the delivered file at this place; the pipeline reads it from there."
+    save_as: "eqasim-data/data/braunschweig/buildings/08_redistribution.gpkg"
+  version_used:
+    label: "Delivered layers written on 2026-10-20 (record vintage); the file on the server is dated 2026-11-11 and is the one the reference run read."
+    files:
+    - path: "eqasim-data/data/braunschweig/buildings/08_redistribution.gpkg"
+      sha256: 84af5b19bb36646923c08d4fc98b92215cc189b920874c182e3cbcbfdbc0e67f
+      bytes: 26906624

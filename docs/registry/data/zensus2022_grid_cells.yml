@@ -74,3 +74,12 @@ notes: 'Source repository: https://github.com/TUBS-IVS/cleancensus. THE Populati
   A new build gets a new file name.'
 distribution:
   route: generate
+  version_used:
+    label: "CleanCensus cell grids version 6 (denoised), 100 m and 1 km, dated 2026-12-24 (census day 2022-05-15). Production reads them since that date; the reference run read the earlier build of 2026-06-16."
+    files:
+    - path: "eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet"
+      sha256: fe63d8fce46009705c5ab307e3f20b640049acbdd55848b8fd4da6e403db4866
+      bytes: 9055977410
+    - path: "eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet"
+      sha256: 85f823ea7c5d5dd985a0ec9189b3ed14fcefa750cfa44a126cc950bc010b6b39
+      bytes: 412255102

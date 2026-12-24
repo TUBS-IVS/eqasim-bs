@@ -31,3 +31,9 @@ limitations: null
 notes: null
 distribution:
   route: download
+  version_used:
+    label: "Kindergarten table of Niedersachsen for the study region, file dated 2026-06-06. The record names no edition."
+    files:
+    - path: "eqasim-data/data/braunschweig/schools/nds_kitas_zgb.csv"
+      sha256: 45e589922fcfea9a601a8be3e6abce81ee00dda8e7e6cc0ca27f707e137acf02
+      bytes: 1490

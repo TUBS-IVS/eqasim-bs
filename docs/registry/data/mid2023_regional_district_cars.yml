@@ -38,3 +38,4 @@ limitations: |
   Wolfsburg. Adjust parking only, leaving the SrV holder fit unchanged.
 distribution:
   route: provided
+  recompute: public_sources

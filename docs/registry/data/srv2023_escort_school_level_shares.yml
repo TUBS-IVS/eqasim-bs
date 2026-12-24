@@ -55,3 +55,4 @@ notes: |
   (rule in _school_escort_weights, braunschweig/synthesis/locations/secondary_chainsolvers/candidates.py).
 distribution:
   route: provided
+  recompute: not_possible

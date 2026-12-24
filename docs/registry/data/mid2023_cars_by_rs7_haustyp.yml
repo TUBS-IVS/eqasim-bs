@@ -71,3 +71,4 @@ notes: |
   provenance-verification tolerance used at design time.
 distribution:
   route: provided
+  recompute: own_mid

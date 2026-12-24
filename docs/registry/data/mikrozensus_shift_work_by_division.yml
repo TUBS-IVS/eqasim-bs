@@ -62,3 +62,4 @@ notes: |
   braunschweig.synthesis.shift_days.workplace_exchange_stage (config key braunschweig.shift_days.sector_shift_shares_path). The sites and their divisions are in the record shift_site_sectors.
 distribution:
   route: provided
+  recompute: public_sources

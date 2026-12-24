@@ -148,3 +148,4 @@ notes: |
   script run; neither is read by the pipeline. Decision record: ADR-0110 Amendment 3.
 distribution:
   route: provided
+  recompute: not_possible

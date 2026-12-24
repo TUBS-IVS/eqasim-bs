@@ -79,3 +79,4 @@ notes: >-
   access over the nearest lots that cover half of the site's activities, within 1500 m.
 distribution:
   route: provided
+  recompute: public_sources

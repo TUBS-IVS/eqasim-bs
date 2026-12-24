@@ -911,3 +911,15 @@ notes: >-
   --data-path eqasim-data/data, 2026-10-14): 55 zones, 55 tariff rows, 131 register rows (123 municipalities), OK.
 distribution:
   route: on_request
+  steps:
+  - action: "The layer is compiled from OpenStreetMap and own internet research; it is not distributed in the repository."
+  - action: "Open the issue form Data request. Name the file parking_zones_2026.geojson (record parking_zones_2026), the purpose, your institution and whether you will publish results. Do not post an e-mail address or personal data in the public issue."
+    page: "https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml"
+  - action: "Save the delivered file at this place; the pipeline reads it from there."
+    save_as: "eqasim-data/data/braunschweig/parking/parking_zones_2026.geojson"
+  version_used:
+    label: "Parking zones digitised on 2026-09-29, municipal and regional packages added up to 2026-10-08; file dated 2026-10-15."
+    files:
+    - path: "eqasim-data/data/braunschweig/parking/parking_zones_2026.geojson"
+      sha256: 7b200b87963e59c365c257591c92e7cea938e5ed3ccbb90f63c7970a45567504
+      bytes: 222017
