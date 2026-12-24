@@ -109,7 +109,7 @@ validation:
     scratch directory. The Maven working directory of the second build had 290 characters, above the Windows limit
     of 258 for a process working directory (the first build's had 255); a diagnostic re-run of the tool test with
     such a basetemp showed subprocess failing with NotADirectoryError (WinError 267) before Maven started (seen in
-    the session, not saved). The repeat used the basetemp C:\Users\bienzeisler\AppData\Local\Temp\i474.
+    the session, not saved). The repeat used the basetemp C:\Users\<user>\AppData\Local\Temp\i474.
     tests/jar_reproducibility.py now refuses a cache directory longer than 240 characters on Windows with a clear
     message.
 - metric: time zone independence of the fixed timestamp (freight tool jar)

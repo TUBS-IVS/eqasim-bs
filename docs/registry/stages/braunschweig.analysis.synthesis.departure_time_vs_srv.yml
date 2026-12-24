@@ -26,9 +26,9 @@ description: 'Measures what the departure-time model (issue #123) actually did t
 lineage:
   type: braunschweig_new
   upstream: null
-  notes: eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the
+  notes: "eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the
     population); the three-way time decomposition, the de-rounded/as-reported double comparison
-    and the calibrated/hold-out split are Braunschweig-specific (issue #123).
+    and the calibrated/hold-out split are Braunschweig-specific (issue #123)."
 code:
 - braunschweig/analysis/synthesis/departure_time_vs_srv.py
 - braunschweig/analysis/departure_time.py

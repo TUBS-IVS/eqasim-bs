@@ -107,7 +107,7 @@ validation:
     3.70pp).'
   notes: 'The census anchor stands (SrV corroborated it on 2026-08-19); no calibration action.
     The Wolfsburg census-level shortfall remains an open donor-feasibility question.'
-- metric: licence level and structure (#319 and the #307 follow-up)
+- metric: "licence level and structure (#319 and the #307 follow-up)"
   reference: 'mid2023_P17_1.csv (level) and srv2023_car_license_17plus_by_kreis.csv (17+)'
   result: 'licence 14+ 86.39% (MiD base 86.0%), 17+ 90.73% (SrV 92.4%), 18+ 91.42%; sex
     gradient 1.05pp while MiD shows about 8pp, so the #322 pattern control stays relevant.
