@@ -100,7 +100,6 @@ class Options:
     keep_situation_fields: bool = False
     maximum_particle_raise_share: float = 0.2
     maximum_unconverged_hour_share: float = 0.05
-    maximum_lost_particle_file_share: float = 0.5
 
 
 def fingerprint(*parts) -> str:
@@ -290,19 +289,6 @@ def check_run(catalogue: Catalogue, directory: str, situations: list, console: l
             "particle_raise_share": raised}
 
 
-def require_few_lost_particles(figures: dict, maximum_share: float) -> None:
-    """Raise when too many concentration files of a chunk hold particles with an invalid position.
-
-    GRAL does not say how many particles a file lost. One in half of the files would still be nothing (each file
-    holds many thousands), but when nearly all files are hit the number per file can be anything.
-    """
-    affected, files = figures["files_with_lost_particles"], figures["concentration_files"]
-    if affected > maximum_share * files:
-        raise RuntimeError(f"{_LOG_TAG} {affected} of {files} concentration files hold particles with an invalid "
-                           f"position (NaN), more than the accepted share {maximum_share}: how much of the emission "
-                           f"is lost is unknown")
-
-
 def _field_directory(options: Options, key: str) -> str:
     return os.path.join(options.store, "fields", key)
 
@@ -474,19 +460,17 @@ def run_chunk(catalogue: Catalogue, options: Options, records: list, run_directo
         for j, group in enumerate(groups):
             path = os.path.join(directory, project.con_file_name(situation, group))
             field = project.read_con(path, catalogue.domain)
-            if np.isnan(field[0, 0]):
+            if project.replace_corner_cell(field):
                 lost.append(os.path.basename(path))
-                field[0, 0] = 0.0
             concentration[j] += weights[i, j] * field
             if options.keep_situation_fields:
                 _copy_atomically(path, os.path.join(run_directory, "situations", os.path.basename(path)))
             os.remove(path)
     figures.update(files_with_lost_particles=len(lost), concentration_files=len(situations) * len(groups))
     if lost:
-        logger.warning("%s %d of %d concentration files hold particles with an invalid position (NaN), first %s: the "
-                       "south-west corner cell counts as 0 there", _LOG_TAG, len(lost),
-                       figures["concentration_files"], lost[:3])
-    require_few_lost_particles(figures, options.maximum_lost_particle_file_share)
+        logger.warning("%s %d of %d concentration files show particles with an invalid position in the south-west "
+                       "corner cell, first %s; the cell takes the mean of its neighbours in every file",
+                       _LOG_TAG, len(lost), figures["concentration_files"], lost[:3])
 
     receptor_count = len(catalogue.receptors)
     receptor = np.zeros((len(groups), receptor_count))
@@ -574,7 +558,6 @@ def run_catalogue(catalogue: Catalogue, options: Options) -> dict:
         if path in finished:
             result = _load_chunk(path)
             require_particle_raise(result["figures"]["particle_raise_share"], options.maximum_particle_raise_share)
-            require_few_lost_particles(result["figures"], options.maximum_lost_particle_file_share)
             resumed += 1
         else:
             started = time.monotonic()

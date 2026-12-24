@@ -318,9 +318,8 @@ def read_con(path, domain: Domain) -> np.ndarray:
     ``x, y`` in the file are the CENTRES of the cells in absolute metres, rounded to whole metres
     (``WriteConcentrationData``: ``i * dx - dx / 2 + west``); only non-zero cells are listed.
 
-    NaN is accepted in the south-west corner cell ``[0, 0]`` only and returned as NaN: ``Zeitschleife.cs`` never
-    tests a particle position for NaN, and the integer cast turns such a position into index 0. Whatever happened
-    to the particle, it can spoil no other cell. The caller has to count and replace it.
+    The south-west corner cell ``[0, 0]`` may be NaN and is returned as GRAL wrote it: see
+    :func:`replace_corner_cell`.
     """
     with open(path, "rb") as handle:
         content = handle.read()
@@ -342,6 +341,22 @@ def read_con(path, domain: Domain) -> np.ndarray:
             raise ValueError(f"GRAL: {path} holds a negative or non-finite concentration")
     field[row, column] = records["concentration"]
     return field
+
+
+def replace_corner_cell(field: np.ndarray) -> bool:
+    """Replace the south-west corner cell ``[0, 0]`` by the mean of its three neighbours, in place.
+
+    GRAL collects lost particles there: ``Zeitschleife.cs`` never tests a position for NaN, and the integer cast
+    turns such a position into cell 0. Until GRAL removes the particle it adds to that cell, mostly a finite amount
+    that cannot be told from a real one, so the value is never used. Returns whether it looks spoilt: NaN, or above
+    both the mean of the field and twice the highest value of the surrounding 10 x 10 cells (ASSUMPTION, a
+    diagnosis only; a lost particle that adds little is not noticed).
+    """
+    corner = float(field[0, 0])
+    field[0, 0] = (float(field[0, 1]) + float(field[1, 0]) + float(field[1, 1])) / 3.0
+    surrounding = field[:10, :10].copy()
+    surrounding[0, 0] = 0.0
+    return bool(np.isnan(corner) or corner > max(2.0 * float(surrounding.max()), float(field.mean())))
 
 
 def read_receptor_concentrations(path, situations, groups: int, receptors: int) -> np.ndarray:

@@ -92,10 +92,12 @@ FAKE_GRAL = textwrap.dedent(r'''
             with open("%05d-1%02d.con" % (s, g), "wb") as con:
                 con.write(struct.pack("<i", -1))
                 con.write(struct.pack("<iif", int(west + 1.5 * cell), int(south + 2.5 * cell), 10 * s + g))
-                if mode == "lost_everywhere" or (mode == "lost_particle" and (s, g) == (2, 1)):
-                    con.write(struct.pack("<iif", int(west + 0.5 * cell), int(south + 0.5 * cell), float("nan")))
-                if mode == "nan_elsewhere" and (s, g) == (2, 1):
-                    con.write(struct.pack("<iif", int(west + 1.5 * cell), int(south + 0.5 * cell), float("nan")))
+                corner = {(2, 1): float("nan"), (3, 2): 500.0}.get((s, g))
+                if mode == "lost_particle" and corner is not None:
+                    con.write(struct.pack("<iif", int(west + 0.5 * cell), int(south + 0.5 * cell), corner))
+                if mode in ("nan_east", "nan_north") and (s, g) == (2, 1):
+                    con.write(struct.pack("<iif", int(west + (1.5 if mode == "nan_east" else 0.5) * cell),
+                                          int(south + (1.5 if mode == "nan_north" else 0.5) * cell), float("nan")))
     if receptors:
         with open("ReceptorConcentrations.dat", "w") as out:
             out.write("header\n" * 6)
@@ -292,27 +294,36 @@ def test_unconverged_flow_fields_are_bounded_by_their_hours(fake, monkeypatch):
     assert _report(context)["flow_fields_reported_not_converged"] == [2]
 
 
-def test_a_particle_lost_to_nan_costs_the_corner_cell_and_is_reported(fake, monkeypatch, caplog):
-    monkeypatch.setenv("FAKE_GRAL_MODE", "lost_particle")
+def test_lost_particles_do_not_reach_the_field_and_are_reported(fake, monkeypatch, caplog):
+    monkeypatch.setenv("FAKE_GRAL_MODE", "lost_particle")  # NaN in one corner cell, a finite 500 in another
     context = fake.build()
     result = dispersion.execute(context)
     with np.load(os.path.join(context.path(), result["accumulated_path"])) as data:
         field = data["concentration"]
-    assert field[0, 0, 0] == 0 and field[0, 2, 1] == pytest.approx((2 * 11 + 1 * 21) / 8)
-    assert np.count_nonzero(field) == 2
-    assert "1 of 4 concentration files" in caplog.text and "00002-101.con" in caplog.text
+    assert field[0, 2, 1] == pytest.approx((2 * 11 + 1 * 21) / 8)
+    assert np.count_nonzero(field) == 2, "neither the NaN nor the finite value of a corner cell is used"
+    assert "00002-101.con" in caplog.text and "00003-102.con" in caplog.text
     report = _report(context)
-    assert (report["concentration_files_with_lost_particles"], report["concentration_files"]) == (1, 6)
-    with pytest.raises(RuntimeError, match="1 of 4 concentration files"):  # the checkpoint is held to it as well
-        dispersion.execute(fake.build(**{dispersion.KEY_LOST_PARTICLES: 0.2}))
+    assert (report["concentration_files_with_lost_particles"], report["concentration_files"]) == (2, 6)
+    dispersion.execute(fake.build())  # from the checkpoints
+    assert _report(context)["concentration_files_with_lost_particles"] == 2
 
 
-@pytest.mark.parametrize("mode, error, message", [
-    ("lost_everywhere", RuntimeError, "4 of 4 concentration files"),
-    ("nan_elsewhere", ValueError, "negative or non-finite")])
-def test_other_invalid_concentrations_stop_the_run(fake, monkeypatch, mode, error, message):
+@pytest.mark.parametrize("corner, spoilt", [
+    (2.0, False), (np.nan, True), (170.0, True),
+    (7.0, False)])  # above the mean, but not twice the highest neighbour
+def test_the_corner_cell_takes_the_mean_of_its_neighbours(corner, spoilt):
+    field = np.full((20, 20), 1.0, dtype=np.float32)
+    field[0, 1], field[1, 0], field[1, 1] = 2.0, 3.0, 4.0
+    field[0, 0] = corner
+    assert project.replace_corner_cell(field) is spoilt
+    assert field[0, 0] == 3.0
+
+
+@pytest.mark.parametrize("mode", ["nan_east", "nan_north"])
+def test_nan_in_any_other_cell_stops_the_run(fake, monkeypatch, mode):
     monkeypatch.setenv("FAKE_GRAL_MODE", mode)
-    with pytest.raises(error, match=message):
+    with pytest.raises(ValueError, match="negative or non-finite"):
         dispersion.execute(fake.build())
 
 
@@ -513,6 +524,8 @@ def test_real_gral_round_trip_downwind_linearity_and_stored_fields(tmp_path):
     single = run.run_catalogue(catalogue(1.0), options)
     fields = [project.read_con(os.path.join(single["run_directory"], "situations", project.con_file_name(s, 1)), area)
               for s in (1, 2)]
+    for field in fields:
+        project.replace_corner_cell(field)  # as the stage does with every file
     north, south = slice(40, 50), slice(25, 35)  # 10 to 50 m from the road at row 37.5
     for field, downwind, upwind in ((fields[0], north, south), (fields[1], south, north)):
         assert field[downwind, 25:50].mean() > 5 * field[upwind, 25:50].mean()

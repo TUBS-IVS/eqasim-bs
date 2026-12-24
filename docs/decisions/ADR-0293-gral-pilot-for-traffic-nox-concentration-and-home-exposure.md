@@ -291,14 +291,15 @@ emissions is stated.
   The whole pilot area shows the same for one situation (9 km2, 200 m border left out): against 2,000 iterations 500
   give an area mean of -13.9 % and a mean cell difference of 31 %, with residuals of 0.330 and 0.025. The comparison
   with 4,000 on that area is still missing. All of this is a look, not the convergence sample of P5.
-- **Particles with an invalid position (MEASURED 2026-12-24, one file of 96 on 9 km2).** GRAL never tests a particle
-  position for NaN, and the cast to a cell index turns such a position into 0 (READ, `Zeitschleife.cs`), so one lost
-  particle makes the south-west corner cell of the domain NaN and touches no other cell. The first version of the
-  stage stopped there, which a year with 17,616 files would hardly have survived. NaN in that cell now counts as 0,
-  is logged and reported (`concentration_files_with_lost_particles`), and stops the run when more than half of the
-  files of a chunk are hit (ASSUMPTION, `immission_maximum_lost_particle_file_share`), because GRAL does not say how
-  many particles a file lost. The corner lies outside the evaluation area as long as that has a border. NaN in any
-  other cell, and every negative value, still stops the run. Why the position becomes invalid is not known.
+- **Particles with an invalid position (MEASURED 2026-12-24, 6 of 96 files on 9 km2, none seen on 0.64 km2).** GRAL
+  never tests a particle position for NaN, and the cast to a cell index turns such a position into 0 (READ,
+  `Zeitschleife.cs`). The particle then adds to the south-west corner cell of the domain until GRAL removes it: one
+  file held NaN there, five held finite values of 9 to 170 ug/m3 where the highest of the surrounding cells had 2 to 5
+  (placeholder emissions); the other three corners show nothing like it. A finite value cannot be told from a real
+  one, so the stage never uses that cell and gives it the mean of its three neighbours in every file. Files that look
+  spoilt are logged and counted (`concentration_files_with_lost_particles`), a lower bound. The lost particles are
+  missing elsewhere; how many there are GRAL does not report. NaN in any other cell, and every negative value, stops
+  the run. Why the position becomes invalid is not known.
 - **Buildings go in as `buildings.dat` only.** GRAL reads `BuildingsRaster.dat` and logs its cells, but then
   computes without buildings, with no message (READ and MEASURED).
 - **Vertical extent.** The solver covers 40 layers above the local surface (READ): about 98 m over ground, and 40
@@ -341,11 +342,11 @@ emissions is stated.
 - **Cost, small area (MEASURED 2026-12-23/24, 0.64 km2, 200 x 200 cells, 8 threads, laptop loaded by other jobs, so
   times are upper bounds and scatter by a factor of 3).** Flow field: 75 to 229 s at 500 iterations, 539 s on one
   thread, 306 to 421 s at 2,000 and 462 to 665 s at 4,000; dispersion of 24 groups (360,000 particles, 17,664 segments)
-  33 to 61 s per situation; at most 0.32 GB memory; 5.9 MB per stored field.
+  28 to 61 s per situation; at most 0.32 GB memory; 5.9 MB per stored field.
 - **Cost, pilot area (MEASURED 2026-12-24, 9 km2, 750 x 750 cells, three situations, 500 iterations, 8 threads, laptop
   loaded, placeholder emissions).** Flow field 766 to 1,306 s (GRAL's own time, four fields); dispersion of 24 groups
   (2.7 million particles, 197,232 segments) 617 to 882 s per situation; at most 3.5 GB memory; 69 MB per stored field,
-  30 MB per checkpoint of a chunk. Residual after 500 iterations 0.225 to 0.330, higher than on the small area. The
+  38 MB per checkpoint of two situations and 21 MB of one. Residual after 500 iterations 0.225 to 0.330, higher than on the small area. The
   automatic particle raise is 13.7 %, below the bound of 20 %; the error GRAL states for one single hourly group at
   DENI075 reaches 51 % (three situations only, not the error of an annual mean).
 - **Cost of a full year (EXTRAPOLATED, 734 situations, one emission set, this laptop under load).**
