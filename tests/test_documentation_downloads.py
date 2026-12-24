@@ -40,7 +40,8 @@ RECORDS = [
                           "files": [{"path": "eqasim-data/data/a.zip", "sha256": HEX, "bytes": 2048}]}),
     _record("untested_set", "Untested table", "download", provider="Provider B"),
     _record("apply_set", "Applied package", "apply", pipelines={"popsim_mid"},
-            steps=[{"action": "Fill in the form.", "page": "https://example.org/form"}]),
+            steps=[{"action": "Fill in the form.", "page": "https://example.org/form"},
+                   {"action": "Put the delivery here.", "save_as": "eqasim-data/data/form"}]),
     _record("request_set", "Requested table", "on_request",
             steps=[{"action": "Write to the maintainers.", "page": "https://example.org/request"}]),
     _record("gen_set", "Generated table", "generate", built_from=["dl_set"], prepare="python scripts/build_y.py"),
@@ -87,6 +88,18 @@ def test_an_entry_shows_what_a_person_needs(page):
                  "https://example.org/a.zip"):
         assert fact in entry
     assert "can no longer be downloaded" in entry
+
+
+def test_a_step_names_the_place_of_the_file_with_and_without_an_address(page):
+    assert "File: <https://example.org/a.zip>. Place: `eqasim-data/data/a.zip`." in page
+    assert "Put the delivery here. Place: `eqasim-data/data/form`." in page
+
+
+def test_a_long_licence_text_points_to_the_record():
+    record = _record("long_set", "Many sources", "download")
+    record["licensing"]["license"] = "one of many terms, " * 20
+    page = render.render_downloads(_context([record]))
+    assert "one of many terms" not in page and "read them in the record" in page
 
 
 def test_an_entry_without_tested_steps_says_so_first_and_shows_the_source(page):

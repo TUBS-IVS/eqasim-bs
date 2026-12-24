@@ -388,7 +388,10 @@ def _entry(record: dict, ways: tuple, titles: dict) -> List[str]:
         links = ", ".join(f"[{titles[name]}](#{_anchor(titles[name])})" if name in titles else name
                           for name in distribution["built_from"])
         lines.append(f"- **Built from:** {links}")
-    lines.append(f"- **Licence:** {record['licensing']['license']}")
+    licence = _one_line(record["licensing"]["license"])
+    if len(licence) > 200:
+        licence = "several terms, one per source; read them in the record linked below"
+    lines.append(f"- **Licence:** {licence}")
     if distribution.get("steps"):
         lines += ["", "Steps:", ""]
         for number, step in enumerate(distribution["steps"], start=1):
@@ -396,7 +399,9 @@ def _entry(record: dict, ways: tuple, titles: dict) -> List[str]:
             if step.get("page"):
                 text += f" Page: <{step['page']}>."
             if step.get("file"):
-                text += f" File: <{step['file']}>, save as `{step['save_as']}`."
+                text += f" File: <{step['file']}>."
+            if step.get("save_as"):
+                text += f" Place: `{step['save_as']}`."
             lines.append(text)
         lines.append("")
     if distribution.get("prepare"):
@@ -438,9 +443,9 @@ def render_downloads(context) -> str:
     lines += [
         "", "The counts are for the full configuration of each way. The two open ways also need the tables "
         "that are built from the MiD package, so \"open data\" does not mean that no application is needed. "
-        "The small examples of the two open ways (a smoke configuration each) do not need them; see the "
-        "[README](../../README.md) for the small examples.", "",
-        "No data is redistributed here: this page says where each input comes from and how to get it.", "",
+        "With open data alone you can run the small example of either way. It needs no application and no "
+        "request; the [quick start](../../README.md#quick-start) shows how to run it.", "",
+        "This page holds no data. It says where each input comes from and how to get it.", "",
     ]
     for route, heading, intro in _ROUTE_SECTIONS:
         group = [(record, ways) for record, ways in needed if record["distribution"]["route"] == route]
@@ -460,7 +465,7 @@ def render_downloads(context) -> str:
     for record, ways in provided:
         recompute = _RECOMPUTE_TEXT.get(record["distribution"].get("recompute"), "")
         lines.append(f"| [{_one_line(record['title'])}](../registry/data/{record['dataset']}.yml) "
-                     f"| {_needed_for(ways)} | {_short(record['acquisition']['source'])} | {recompute} |")
+                     f"| {_needed_for(ways)} | {_short(record['provider'])} | {recompute} |")
     return BANNER + "\n".join(lines).rstrip() + "\n"
 
 
