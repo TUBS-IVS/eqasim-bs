@@ -175,13 +175,15 @@ behind one interface: line sources in, concentration field out.
   **Direction (added 2026-12-23).** `meteopgt.all` is written with the flag "not classified", so GRAL takes the
   sector centre as given; with the other flag it draws a random direction inside the sector (READ,
   `Input_pgt.cs`). The DWD reports directions in 10-degree steps, which is the sector width.
-- **P5. Flow-field iterations: the authors' recommended default of 500 (cited).** The authors state that
-  the model was validated with it (GUI manual V26.01), while their VDI 3783-9 compliance cases ran to
-  convergence, and the trial's 2 m fields stopped far from GRAL's criterion (residual 0.087 to 0.192 against
-  0.012, six synthetic buildings). Convergence is reported per situation (residual at the cap). A
-  convergence run on a sample of situations compares the fields situation by situation; the criterion that
-  would raise the cap (largest tolerated change at the home receptors) is fixed before the run. Reverse:
-  `Integrationtime.txt` with a higher cap; cost 2 to 5x the flow time (MEASURED at 5 m), paid once because
+- **P5. Flow-field iterations: at most 2,000 (MEASURED basis, changed on 2026-12-24 from the authors' default of
+  500).** The authors recommend 500 and state that the model was validated with it (GUI manual V26.01), while their
+  VDI 3783-9 compliance cases ran to convergence with a cap of 10,000. With the real buildings of the pilot, 500
+  iterations give concentrations about 14 % too low, 2,000 differ by less than 1 % from 4,000 (area means of two
+  situations, table in "Findings while building"). GRAL's stop criterion (0.012) is not met with either cap: the
+  residual stays at about 0.02 from 1,700 iterations on, so a higher cap costs time and changes little. The
+  residual is reported per situation. Still due before a result is reported: a comparison on a sample of
+  situations of the whole domain, with the largest tolerated change at the home receptors fixed BEFORE the run.
+  Reverse: `immission_flow_maximum_iterations: 500`; the flow time grows with the iterations, paid once because
   the `.gff` are reused.
 - **P6. Output quantity: NOx traffic increment only.** Annual mean of the domain's road traffic at about
   3 m above ground, under working-day traffic on every day of the year (the model day is an average
@@ -271,21 +273,22 @@ emissions is stated.
   situations and stops when they hold more than 5 % of the hours (ASSUMPTION,
   `immission_maximum_unconverged_hour_share`), after the flow pass and before any dispersion. Every other
   problem report, unrealistic wind speeds included, still stops the run at once.
-- **500 iterations are not enough here (MEASURED 2026-12-24, contradicts P5; the cap is still open).** Two weather
-  situations on 0.64 km2 with the real LoD2 buildings (4 m grid, 100 m border left out, placeholder emissions, so
-  only relative differences), each cap against 2,000 iterations:
+- **500 iterations are not enough here, 2,000 are (MEASURED 2026-12-24, basis of P5).** Two weather situations on
+  0.64 km2 with the real LoD2 buildings (4 m grid, 100 m border left out, placeholder emissions, so only relative
+  differences), each cap against 4,000 iterations; first value situation 1, second situation 2:
 
   | cap | residual | wind, lowest 3 layers: mean difference (mean speed) | concentration, area mean | mean cell difference |
   |---|---|---|---|---|
-  | 500 | 0.223 / 0.204 | 0.49 (0.83) / 0.22 (0.41) m/s | -13 % / -14 % | 32 % / 28 % |
-  | 1,000 | 0.050 / 0.047 | 0.13 / 0.06 m/s | -5 % / -5 % | 16 % / 13 % |
-  | 2,000 | 0.021 / 0.020 | reference of this table, not converged either (criterion 0.012) | | |
+  | 500 | 0.223 / 0.204 | 0.51 (0.81) / 0.23 (0.40) m/s | -13.8 % / -14.7 % | 32 % / 28 % |
+  | 1,000 | 0.050 / 0.047 | 0.15 / 0.07 m/s | -5.8 % / -6.0 % | 16 % / 14 % |
+  | 2,000 | 0.021 / 0.020 | 0.02 / 0.01 m/s | -0.5 % / -0.8 % | 8 % / 7 % |
+  | 4,000 | 0.019 / 0.019 | reference of this table | | |
 
-  After 500 iterations the wind near the ground is still too fast, so the concentration is too low, in both
-  situations. The cell differences include the statistical noise of the particles, the area means hardly do. GRAL's
-  own message does not show it: none of the fields was reported as not converged. The authors' compliance cases ran
-  to convergence with a cap of 10,000 (manual). Two situations on one part of the domain are a look, not the
-  convergence sample of P5. No run may be reported with the 500 default before the cap is decided.
+  After 500 iterations the wind near the ground is still too fast, so the concentration is too low. The cell
+  differences include the statistical noise of the particles (its share was not measured), the area means hardly do.
+  From about 1,700 iterations on the residual stays near 0.02, above the criterion of 0.012: 4,000 iterations are the
+  longest run, not a converged one. GRAL's own message shows none of this, no field was reported as not converged.
+  Two situations on one part of the domain are a look, not the convergence sample of P5.
 - **Buildings go in as `buildings.dat` only.** GRAL reads `BuildingsRaster.dat` and logs its cells, but then
   computes without buildings, with no message (READ and MEASURED).
 - **Vertical extent.** The solver covers 40 layers above the local surface (READ): about 98 m over ground, and 40
@@ -320,14 +323,14 @@ emissions is stated.
   typings and the cordon cold starts; a vehicle-km profile alone would lose the peak-hour emission factors.
 - P3 answers the cost question with the pilot's own data: the exact form is 24x the particles, and only
   its comparison with the approximation can say whether the city-scale run can afford to drop it.
-- P5 follows the model authors; the convergence sample makes its effect visible instead of assumed.
+- P5 leaves the authors' default because its effect was measured; the convergence sample still has to confirm the cap.
 - P6 to P8 keep model output, assumption and observation apart (CLAUDE.md "No invented reference values").
 
 ## Consequences
 
 - **Cost, first measurement (MEASURED 2026-12-23/24, 0.64 km2, 200 x 200 cells, 8 threads, laptop loaded by other
   jobs, so times are upper bounds and scatter by a factor of 3).** Flow field: 75 to 229 s at 500 iterations, 539 s on
-  one thread, about 420 s at 2,000; dispersion of 24 groups (360,000 particles, 17,664 segments) 33 to 61 s per situation;
+  one thread, 306 to 421 s at 2,000 and 462 to 665 s at 4,000; dispersion of 24 groups (360,000 particles, 17,664 segments) 33 to 61 s per situation;
   at most 0.32 GB memory; 5.9 MB per stored field. The 9 km2 run is pending.
 - **Cost (ASSUMED, extrapolated from the trial).** About 9 km2 at a 4 m grid, flow fields once per
   situation; a catalogue of several hundred situations is a run-server job of days for the flow fields.

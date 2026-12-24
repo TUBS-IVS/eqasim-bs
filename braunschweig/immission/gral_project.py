@@ -66,7 +66,9 @@ class Settings:
     flow_vertical_stretching: float = 1.01
     vertical_layers: int = 40
     flow_minimum_iterations: int = 100
-    flow_maximum_iterations: int = 500
+    #: Above GRAL's own default of 500, which left the concentrations 14 % too low with the real buildings; 4,000 change
+    #: the area mean by less than 1 % (measured on two situations, ADR-0293 P5).
+    flow_maximum_iterations: int = 2000
     latitude_degrees: float = 52.3
     sub_domain_factor: int = 15
     #: ASSUMPTION: traffic emits close to the road; with vertical-extent code 0 GRAL spreads it over 3 m from here.
