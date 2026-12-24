@@ -56,6 +56,28 @@ runs on with an unchanged result.
 matches), so it takes time for large ones and is off by default; never run it on a full data folder unattended.
 `--records-dir` points at another folder of records (tests).
 
+## The download helper
+
+`scripts/fetch_input_data.py` carries out the steps of the block that a program may: it downloads every step with a
+`file` address to its `save_as` and lists the other steps (action, page, target) as work for a person. It never logs
+in and sends only a generic user agent. Calls and options: the docstring of the script (`--pipeline`, `--only`,
+`--dry-run`, `--force`, `--prepare`); `main` returns 1 when a step failed.
+
+- **Statuses** (`Result.status`): `present` (recorded hash matches, or none is recorded), `other_version` (kept;
+  `--force` replaces it), `downloaded`, `by_hand`, `failed`. With `--dry-run` a missing file shows as `downloaded` with
+  the detail "dry run, nothing written"; the summary line counts it as "would be fetched".
+- **Safe writing:** the file goes to `<target>.part` and is renamed after the status, the content type (a web page for
+  a file is refused) and the promised length were checked. A failure removes the `.part` file and leaves no target.
+- **Limits:** only `http` and `https` addresses, also after a redirect; `save_as` must stay below the data folder
+  (`distribution.local_path` plus a check on the resolved path). Each error names dataset, address and reason.
+- **`--prepare`:** runs the `prepare` command of a record only when every `save_as` of its steps exists. The command
+  is shown first and run without a shell (split by `shlex`, so write paths with `/`); a leading `python` is replaced by
+  the interpreter that runs the helper. Without `--prepare` the command is only shown.
+- **Which datasets:** those some pipeline reads (`distribution.pipelines_needing`), narrowed by `--pipeline` and
+  `--only`; a record without a block is named once and skipped.
+- **Tests** (`tests/test_fetch_input_data.py`) use a local `http.server` and small records of their own; no test
+  reaches the internet.
+
 ## The guide page and its check
 
 `render.render_downloads` renders `docs/generated/DOWNLOADS.md` (ADR-0296): the three ways to run the model,
