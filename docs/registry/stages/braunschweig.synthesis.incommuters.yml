@@ -67,6 +67,7 @@ inputs:
 - ba_pendleratlas
 - kba_fleet_derived
 - kba_household_fleet_margins
+- kba_model_gas_hydrogen
 - srv2023_morning_departure_from_workplace
 - mikrozensus_pendler_modes
 - vg250_ew

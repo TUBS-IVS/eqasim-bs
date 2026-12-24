@@ -4,15 +4,16 @@ This directory holds raw KBA and MiD source files (local-only, not committed to 
 and the derived tidy CSVs that **are** committed and consumed by the fleet synthesis.
 
 The derived CSVs are produced by `scripts/extract_kba_fleet.py` (idempotent; re-run
-to regenerate from the raw files), except the MiD tables, the register table of the car target
-and the two household tables, each of which names its builder below.  Do **not** hand-edit the derived CSVs.
+to regenerate from the raw files), except the MiD tables, the register table of the car target,
+the two household tables and the tables of vehicle types and gas cars, each of which names its builder below.
+Do **not** hand-edit the derived CSVs; only `type_catalogue_supplement.csv` is a table written by hand.
 
 ---
 
 ## raw/ subdirectory (local-only, gitignored)
 
-The `raw/` subdirectory contains seven source files that must be present locally to
-re-run the extractor.  They are **not committed** (the `eqasim-data` tree is gitignored
+The `raw/` subdirectory contains the source files that must be present locally to
+re-run the extractor and the builders.  They are **not committed** (the `eqasim-data` tree is gitignored
 for large binary files).
 
 | File | Source | Stichtag / Period | Content |
@@ -21,7 +22,8 @@ for large binary files).
 | `regionalstatistik_46251_03_euro_kreis_20250101.csv` | Destatis Regionalstatistik 46251-03 | 01.01.2025 | Per-Kreis Pkw counts by Euro emission group (Euro 1–6, Sonstige), two rows per Kreis (insgesamt + Diesel subset); latin-1 encoding, semicolon-separated, 8-row header |
 | `statista_kba_3438_pkw_age_national_2026.xlsx` | KBA / Statista ID 3438 | 01.01.2026 | National Pkw age-band distribution (6 bands: under 2 yr, 2–4, 5–9, 10–14, 15–29, 30+) as shares in percent; sheet "Daten" |
 | `kba_ev_gemeinde_timeseries_2023_2026.csv` | KBA open data portal (per-Gemeinde EV timeseries) | Latest period: 2026.04 (April 2026) | Per-Gemeinde cumulative EV/BEV/PHEV/fuel-cell share timeseries (all reporting dates 2023–2026); utf-8-sig encoding, comma-separated |
-| `kba_modellreihen_bestand_2020_2026.csv` | KBA Fahrzeugzulassungen — Modellreihen Bestand | 01.01.2026 | Per-model-series (Marke + Modellreihe) registered stock with Anzahl, Diesel, Hybrid, Hybrid_Plugin, BEV counts; utf-8-sig encoding, semicolon-separated |
+| `kba_modellreihen_bestand_2020_2026.csv` | KBA Fahrzeugzulassungen — Modellreihen Bestand | 01.01.2026 | Per-model-series (Marke + Modellreihe) registered stock with Anzahl, Diesel, Hybrid, Hybrid_Plugin, BEV counts; utf-8-sig encoding, comma-separated |
+| `kba_fz6_typen_bestand_20260101.xlsx` | KBA FZ 6 (published as `fz6_2026.xlsx`; page and checksum in the data record `kba_fz_registrations`) | 01.01.2026 | Sheet FZ 6.1: registered vehicles per type code (HSN and TSN) with maker and trade name; read by the two builders of the vehicle types and gas cars below and by `scripts/build_fleet_variant_power.py` |
 | `kba_ev_grid_5km_2026.gpkg` | KBA open data portal (5 km grid EV share) | April 2026 | 5 km × 5 km grid cells with per-cell EV share (``elektro_an`` in percent); EPSG:3857; suppressed cells carry ``ZS_Anteil_ == "-"`` |
 | `fz27_202501.xlsx` | KBA FZ 27 (series 2025-01) | 01.01.2025 | Multi-sheet: FZ 27.10 segment × powertrain, FZ 27.15 Kreis × powertrain (ZGB only), FZ 27.17 Gemeinde × private BEV/PHEV (ZGB only), FZ 27.4 Niedersachsen fuel × Euro class, FZ 27.7 age band × fuel, FZ 27.11 brand × powertrain |
 | `kba_ev_regiostar7_timeseries_2023_2026.csv` | KBA open data portal (per-RegioStaR7 EV timeseries) | Latest reporting period | National EV share by RegioStaR-7 code (71–77; code 99 "keine Zuordnung" dropped); utf-8-sig encoding, comma-separated. **OPTIONAL** input (Task B6): used ONLY as a logging-only national cross-check (`fleet_validation.crosscheck_ev_by_regiostar7`), never as an IPF control; `scripts/extract_kba_fleet.py::main()` skips `kba_ev_regiostar7.csv` gracefully (logged) if this file is absent |
@@ -83,6 +85,16 @@ files to run.  Re-running `scripts/extract_kba_fleet.py` regenerates them identi
 | `kba_kreis_euro_household.csv` | The same inputs and `kba_kreis_euro.csv` | Household cars per district and Euro class, in the schema of `kba_kreis_euro.csv` plus `source`, per fuel group, without the two booking errors of the registered table | `scripts/build_household_fleet_margins.py` |
 
 The household tables are read with `fleet_household_margins_enabled` (default on); the registered tables above stay the margins of the switch off.
+
+### Vehicle types and gas cars per model series (2026-12)
+
+| File | Source | Content | Builder |
+|------|--------|---------|---------|
+| `kba_vehicle_types.csv` | FZ 6.1, Stichtag 01.01.2026 | Registered vehicle types that the scraped type catalogue lacks, cannot date or cannot place, with their cars and their KBA model series (ADR-0295) | `scripts/build_kba_vehicle_types.py` (needs the KBA workbook and the type data, all local) |
+| `kba_model_gas_hydrogen.csv` | FZ 6.1, Stichtag 01.01.2026; FZ 27.10 and FZ 27.11, Stichtag 01.01.2025 | Estimated gas and hydrogen cars per model series, which the KBA counts as petrol cars of the series (ADR-0291) | `scripts/build_kba_model_gas_hydrogen.py` (same inputs; run it after the builder above) |
+| `type_catalogue_supplement.csv` | One public page per row | Vehicle types of registered model series that the type catalogue lacks, looked up by hand (ADR-0295) | None, written by hand |
+
+All three are read with `fleet_powertrain_first_enabled` (default on).
 
 ### Legacy outputs (present before 2026-07-02)
 

@@ -34,10 +34,10 @@ licensing:
   redistribution: restricted
   notes: No source pages or bulk catalogue data included.
 limitations: |
-  Rows without a type code: the public lists searched name none for the passenger car, so these cars carry none. No row
-  has a registered stock or a period of registration in the model, so the engine step cannot weight the
-  variants by age or number. Rare versions are left out (header of the file). The Elise rows are a selection.
+  Rows without a type code: the public lists searched name none for the passenger car, so these cars carry none, and
+  the engine step cannot weight them by age or number. Rows with a code have their registered cars in
+  kba_vehicle_types, except types younger than its list. The Elise rows are a selection.
 notes: |
   Read with fleet_powertrain_first_enabled, strict engine matching and fleet_consistency_v2 on. A missing or
   unusable table raises. A type whose code a newer scrape lists is left out and counted in the log. The names
-  of the types per model series are code: braunschweig.data.kba.catalogue_additions.SERIES_NAMES (ADR-0291).
+  of the types per model series are code: braunschweig.data.kba.catalogue_additions.SERIES_NAMES (ADR-0295).

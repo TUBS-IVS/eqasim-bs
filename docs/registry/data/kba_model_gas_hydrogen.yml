@@ -1,0 +1,43 @@
+dataset: kba_model_gas_hydrogen
+title: Gas and hydrogen cars per KBA model series
+provider: derived in-repo from KBA FZ 6.1, FZ 27.10, FZ 27.11 and the KBA table of model series
+vintage: 'gas and hydrogen cars 2025-01-01, model series 2026-01-01'
+geography: Germany
+crs: null
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+acquisition:
+  method: derived
+  source: |
+    Committed tables of kba_fleet_derived and kba_vehicle_types, the KBA list FZ 6.1 (dataset
+    kba_fz_registrations) and the local datasets hsn_tsn_lookup, fleet_model_age and fleet_emissions. Run
+    scripts/build_kba_vehicle_types.py before.
+  script: scripts/build_kba_model_gas_hydrogen.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/kba_model_gas_hydrogen.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B37
+  notes: |
+    tests/test_build_kba_model_gas_hydrogen.py. Gas cars drawn per marque against the registered ones:
+    docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/gas_cars_by_marque.csv
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: dl-de/by-2-0
+  restricted: false
+  redistribution: allowed
+  notes: Attribution Kraftfahrt-Bundesamt, Flensburg.
+limitations: |
+  An estimate, no count: the KBA counts gas and hydrogen cars as petrol cars of their series. The assumptions are
+  in the docstring of the builder and in ADR-0291. The sums per segment and marque are the ones the KBA counts, up
+  to one common factor for the marques.
+notes: |
+  Read with fleet_powertrain_first_enabled. A missing table raises. The table must list every model series of
+  kba_segment_model.csv, so build it again after a change there.

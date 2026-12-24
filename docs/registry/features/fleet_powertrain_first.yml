@@ -6,9 +6,10 @@ description: |
   household, and the model series afterwards from the national stock of its segment and drive type.
   Before, the series came first and restricted the drive type, so series that exist only as
   battery-electric cars had the same share of the cars everywhere.
-  The registrations per series decide the drive types. The engine step gets the names of the types of a
-  model series, and types that the scraped type catalogue lacks.
-  Setting: fleet_powertrain_first_enabled. Rule, assumptions and limits: ADR-0291.
+  The registrations per series decide the drive types, and the engine step knows the vehicle types of every
+  series, also those that the scraped type catalogue lacks.
+  Setting: fleet_powertrain_first_enabled. Rule, assumptions and limits: ADR-0291 for the drive type and the
+  series, ADR-0295 for the vehicle types.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 - braunschweig.synthesis.incommuters
@@ -37,6 +38,8 @@ evidence:
   tests:
   - tests/test_fleet_powertrain_first.py
   - tests/test_catalogue_additions.py
+  - tests/test_build_kba_vehicle_types.py
+  - tests/test_build_kba_model_gas_hydrogen.py
   - tests/test_fleet_household_margins.py
   off_path_byte_identical:
     claimed: true
@@ -49,10 +52,11 @@ evidence:
     instrumented: true
     log_marker: 'drive type before model series'
     note: |
-      Each draw logs the cars with and without a series. The line [model_given_powertrain] says how the type
-      catalogue knows the series of the petrol column (family, brand, none), the lines [catalogue_additions]
-      count the added types and the types found under listed names and warn about a name without a type. The
-      line [hsn_tsn] match tier rates shows the cars with an engine of another series. A missing table raises.
+      Each draw logs the cars with and without a series. The line [model_given_powertrain] gives the gas and
+      hydrogen cars taken out of the petrol cars. The lines [catalogue_additions] count the added types, their
+      ratings and estimated years, the converted gas cars and the source of the types of motorhomes, and warn
+      about a listed name without a type. The line [hsn_tsn] match tier rates counts the cars with an engine of
+      another series. A missing table raises.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/kba_model_fuel.csv

@@ -1,0 +1,46 @@
+dataset: kba_vehicle_types
+title: Registered vehicle types that the scraped type catalogue lacks, with their KBA model series
+provider: Kraftfahrt-Bundesamt, Flensburg (type codes, trade names and cars); own assignment to the model series
+vintage: '2026-01-01'
+geography: Germany
+crs: null
+roles:
+- derived_input
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: derived
+  source: |
+    KBA list FZ 6.1 of all registered vehicle types (dataset kba_fz_registrations). The local datasets
+    hsn_tsn_lookup, fleet_model_age and fleet_emissions show which types the model lacks, cannot date or
+    cannot place. Run scripts/build_kba_model_gas_hydrogen.py afterwards, because it reads this table.
+  script: scripts/build_kba_vehicle_types.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/kba_vehicle_types.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B36
+  notes: |
+    tests/test_build_kba_vehicle_types.py and tests/test_catalogue_additions.py. Registered cars per model
+    series against the cars behind the types:
+    docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_catalogue_coverage.csv
+requirements:
+  synthesis: required
+  matsim: not_needed
+  production: required
+licensing:
+  license: dl-de/by-2-0
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Attribution Kraftfahrt-Bundesamt, Flensburg. The table holds no data of the scraped catalogue and no
+    ratings, fuels or years. The model takes these from the local datasets at run time.
+limitations: |
+  The assignment to a series rests on maker numbers, trade names and lists written by hand in the builder. Types
+  without a published rating and fuel are not in the table, nor are those for which no series was found (mostly
+  BMW Alpina); the builder logs both with their cars. ASSUMPTION for models of a collective entry: ADR-0295.
+notes: |
+  Read with fleet_powertrain_first_enabled, strict engine matching and fleet_consistency_v2 on. A missing or
+  unusable table raises. An empty segment stands for the cars of a series in all its segments. How the engine step
+  uses the types: ADR-0295.

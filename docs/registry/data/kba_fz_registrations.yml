@@ -1,5 +1,5 @@
 dataset: kba_fz_registrations
-title: KBA FZ 27 / FZ 12.1 / EV time series / Regionalstatistik 46251
+title: KBA FZ 27 / FZ 12.1 / FZ 6 / EV time series / Regionalstatistik 46251
 inventory_id: I1
 provider: Kraftfahrt-Bundesamt / Regionalstatistik
 vintage: null
@@ -10,7 +10,12 @@ roles:
 used_by: []
 acquisition:
   method: manual_download
-  source: https://www.kba.de (FZ tables) + https://www.regionalstatistik.de (46251)
+  source: |
+    https://www.kba.de (FZ tables) and https://www.regionalstatistik.de (46251).
+    FZ 6 of 1 January 2026, published as fz6_2026.xlsx (2,090,590 bytes, SHA-256
+    7507aee71c5ad9713a77937b82480b51f96c6df16b9c09df61014c7df882c13e). Save it as
+    raw/kba_fz6_typen_bestand_20260101.xlsx.
+    https://www.govdata.de/suche/daten/fz-6-2026-bestand-an-kraftfahrzeugen-und-kraftfahrzeuganhangern-nach-hersteller-und-typen-am-1-
   script: scripts/extract_kba_fleet.py
 storage:
   expected_path: eqasim-data/data/braunschweig/kba/{fz27_202501.xlsx,fz12_2025.xlsx,raw/}
@@ -28,4 +33,5 @@ licensing:
   redistribution: restricted
 limitations: null
 notes: Raw sources of the committed kba/derived tables (fleet segment/brand mix, powertrains,
-  Gemeinde BEV shares, private cars per district, state tables by holder and by Euro class).
+  Gemeinde BEV shares, private cars per district, state tables by holder and by Euro class). FZ 6 is the source
+  of kba_vehicle_types, kba_model_gas_hydrogen and fleet_model_age.

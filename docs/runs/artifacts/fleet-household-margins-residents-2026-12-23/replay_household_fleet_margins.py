@@ -14,7 +14,8 @@ The parts, no local path inside:
 ``tables``  Build every aggregate table of one comparison from the saved arms, without a new draw.
 ``districts``  Battery-electric share of in-commuter cars in all German districts, for both orders of the draw.
 ``catalogue``  Registered cars per model series and drive type against the cars behind the vehicle types that the engine
-            step finds for them, for the type catalogue as scraped and with the names and types of ADR-0291.
+            step finds for them, for the type catalogue as scraped and with the names and types of ADR-0295.
+``type-years``  Estimated against known year of the vehicle types whose year is known (ADR-0295).
 
 Arms: see ``ARMS``. ``on_again`` is the folder of arm ``on`` replayed with the code that knows the second switch.
 
@@ -37,6 +38,7 @@ import re
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -431,7 +433,8 @@ def euro_tables(before: pd.DataFrame, after: pd.DataFrame):
         b = other.groupby(["powertrain", "euro_class"]).size().rename("cars_after")
         both = pd.concat([a, b], axis=1).fillna(0).astype(int).reset_index()
         for column in ("before", "after"):
-            both[f"share_{column}_pct"] = pct(both[f"cars_{column}"] / both.groupby("powertrain")[f"cars_{column}"].transform("sum"))
+            of_drive_type = both.groupby("powertrain")[f"cars_{column}"].transform("sum")
+            both[f"share_{column}_pct"] = pct(both[f"cars_{column}"] / of_drive_type)
         rows.append(both.assign(scope=scope))
     euro = pd.concat(rows, ignore_index=True)
     euro = euro[["scope", "powertrain", "euro_class", "cars_before", "cars_after", "share_before_pct", "share_after_pct"]]
@@ -625,6 +628,60 @@ def status_table(before: pd.DataFrame, after: pd.DataFrame, survey: pd.DataFrame
     return pd.DataFrame(rows)
 
 
+def types_on_sale(data_path: Path) -> pd.DataFrame:
+    """Was a vehicle type (hsn, tsn, kW) registered as a new car in the years of an age band (columns)?
+
+    The years of ADR-0295 for every fleet: those of the KBA and of the ADAC catalogue, and else the estimated ones.
+    """
+    from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions
+    from braunschweig.synthesis.vehicles import adac
+    from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
+
+    derived = data_path / fleet_tables.KBA_SUBDIR
+    emissions = vehicle_emissions.read(derived / vehicle_emissions.TABLE)
+    additions, targets = catalogue_additions.read(str(data_path)).with_registrations(
+        emissions, VariantTargets.read(derived / MODEL_TABLE, model_age=True))
+    lookup = hsn_tsn.HsnTsnLookup.from_data_path(
+        str(data_path), fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
+    targets = replace(targets, adac_years=adac.read(derived / adac.TABLE, lookup._variants, targets.periods).years)
+    return pd.DataFrame([targets.cars_by_age(key) > 0 for key in targets.periods],
+                        index=pd.MultiIndex.from_tuples(targets.periods), columns=list(fleet_tables.AGE_BAND_LABELS))
+
+
+def engine_table(before: pd.DataFrame, after: pd.DataFrame, on_sale: pd.DataFrame) -> pd.DataFrame:
+    """Engines of all cars and of the groups that the type catalogue as scraped knows little about, before and after.
+
+    ``type_of_another_entry``: the vehicle type is not one of the KBA entry of the car (match tier other than ``exact``) but of
+    its marque, its segment or any car. ``type_not_on_sale``: no new car of the type was registered when the car was new, by
+    ``types_on_sale``. ``type_of_unknown_year``: the car has a type without a year, or none.
+    """
+    bands = {band: column for column, band in enumerate(on_sale.columns)}
+    rows = []
+    for name in ("all cars", "gas cars", "collective entries", "motorhomes"):
+        for fleet, cars in (("before", before), ("after", after)):
+            motorhomes = cars.segment.eq("wohnmobile")
+            cars = cars[{"all cars": cars.segment.notna(), "gas cars": cars.powertrain.eq("gas"), "motorhomes": motorhomes,
+                         "collective entries": cars.model.str.endswith("SONSTIGE") & ~motorhomes}[name]]
+            place = on_sale.index.get_indexer(pd.MultiIndex.from_arrays([cars.hsn, cars.tsn, cars.engine_power_kw.astype(int)]))
+            sold = on_sale.to_numpy()[place, cars.age_band.map(bands)]
+            rows.append(dict(
+                group=name, fleet=fleet, cars=len(cars), type_of_another_entry=int(cars.hsn_tsn_match_tier.ne("exact").sum()),
+                type_not_on_sale=int((~sold[place >= 0]).sum()), type_of_unknown_year=int((place < 0).sum()),
+                unknown_displacement=int(cars.displacement_ccm.isna().sum()),
+                mean_power_kw=round(float(cars.engine_power_kw.mean()), 1)))
+    return pd.DataFrame(rows)
+
+
+def gas_table(before: pd.DataFrame, after: pd.DataFrame, marque_gas: pd.Series, marques_of) -> pd.DataFrame:
+    """Gas cars per marque, before and after, against the registered ones of Germany, scaled to the gas cars after."""
+    drawn = [marques_of(cars.model[cars.powertrain.eq("gas")], marque_gas.index).value_counts() for cars in (before, after)]
+    germany = marque_gas.drop("SONSTIGE")
+    table = pd.DataFrame(dict(registered_in_germany=germany, scaled_to_the_region=germany / germany.sum() * drawn[1].sum(),
+                              gas_cars_before=drawn[0], gas_cars_after=drawn[1])).fillna(0).round().astype(int)
+    return table[table.iloc[:, 1:].any(axis=1)].sort_values("registered_in_germany", ascending=False).rename_axis(
+        "marque").reset_index()
+
+
 def build_district_table(args) -> None:
     """In-commuter cars of synthetic owners in every German district, drawn in both orders, by class of the district.
 
@@ -665,7 +722,7 @@ def build_catalogue_table(args) -> None:
 
     ``segment`` is empty for the cars of a series in all segments but motorhomes. Motorhomes and the collective entries of a
     segment ("SONSTIGE") only show the types that no other cars have. Where these have fewer cars than registered, the model
-    gives the rest of the motorhomes the types of similar ones (ADR-0291). An empty cell: no such type has this drive type. A
+    gives the rest of the motorhomes the types of similar ones (ADR-0295). An empty cell: no such type has this drive type. A
     zero: the types have no known stock. Only the rows that the additions change and the rows still without a type.
     """
     activate_code(args.code_dir)
@@ -723,6 +780,47 @@ def build_catalogue_table(args) -> None:
     rows.to_csv(args.output, index=False, lineterminator="\n")
 
 
+def build_type_year_table(args) -> None:
+    """Estimated against known year of the vehicle types whose year is known, for each way of the estimate (ADR-0295).
+
+    The estimate does not see the types it is tested on: every tenth type of a maker for ``neighbours``, all types of the maker
+    for the two other ways, which are for makers without a type of known year.
+    """
+    activate_code(args.code_dir)
+    from braunschweig.data.kba import fleet_tables, vehicle_emissions
+    from braunschweig.data.kba.catalogue_additions import _assignment_years
+    from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
+
+    derived = args.data_path / fleet_tables.KBA_SUBDIR
+    emissions = vehicle_emissions.read(derived / vehicle_emissions.TABLE)
+    periods = VariantTargets.read(derived / MODEL_TABLE, model_age=True).periods
+    keys = sorted(key for key, period in periods.items()
+                  if period.source == "assignment" and key[1].isalpha() and key in emissions)
+    types = pd.DataFrame(keys, columns=["hsn", "tsn", "power_kw"])
+    parts = []
+    for fold in (types.groupby("hsn").cumcount() % 10, types.hsn):
+        for _, left_out in types.groupby(fold):
+            tested = [keys[row] for row in left_out.index]
+            hidden = set(tested)
+            years, ways = _assignment_years(tested, {key: value for key, value in periods.items() if key not in hidden}, emissions)
+            parts.append(pd.DataFrame(dict(
+                way=ways, whole_maker=fold is types.hsn, electric=["0004" in emissions[key] for key in tested],
+                error=[year - periods[key].start for year, key in zip(years, tested)])))
+    errors = pd.concat(parts, ignore_index=True)
+    errors = errors[errors.whole_maker == errors.way.ne("neighbours")]
+    errors["engine"] = errors.electric.map({True: "electric", False: "combustion"})
+    size = errors.error.abs()
+    table = pd.DataFrame(dict(
+        types=errors.error, mean_error_years=errors.error, mean_abs_error_years=size, within_1_year_pct=100 * size.le(1),
+        within_2_years_pct=100 * size.le(2))).groupby([errors.way, errors.engine]).agg(
+            dict(types="size", mean_error_years="mean", mean_abs_error_years="mean", within_1_year_pct="mean",
+                 within_2_years_pct="mean"))
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    table.round(dict(mean_error_years=2, mean_abs_error_years=2, within_1_year_pct=1, within_2_years_pct=1)).to_csv(
+        args.output, lineterminator="\n")
+    print(table.round(2).to_string())
+
+
 def company_table(cars: pd.DataFrame, assumed: dict) -> pd.DataFrame:
     rows = []
     for scope, frame in with_region(cars):
@@ -773,6 +871,7 @@ def build_tables(args) -> None:
     from braunschweig.data.kba import fleet_tables
     from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
     from scripts.build_household_fleet_margins import company_shares
+    from scripts.build_kba_model_gas_hydrogen import marques_of
 
     same, shown, name_before, name_after = COMPARISONS[args.comparison].values()
     arms = {name: load_arm(args.arms_dir / name, args.arms_dir / f"{name}.log") for name in dict.fromkeys(same + shown)}
@@ -865,17 +964,19 @@ def build_tables(args) -> None:
             out / "drive_type_by_segment.csv", index=False, lineterminator="\n")
         status_table(before, after, fleet_tables.load_mid_antrieb_by_status(str(data_path))).to_csv(
             out / "bev_share_by_economic_status.csv", index=False, lineterminator="\n")
+        engine_table(before, after, types_on_sale(data_path)).to_csv(
+            out / "engine_types_by_group.csv", index=False, lineterminator="\n")
+        gas_table(before, after, fleet_tables.load_brand_powertrain(str(data_path)).set_index("brand").gas, marques_of).to_csv(
+            out / "gas_cars_by_marque.csv", index=False, lineterminator="\n")
         reports = {name: json.loads(arm["report"]) for name, arm in arms.items()}
         summary["later_steps"] = {name: dict(
             engine_match_tiers=report["engines"]["tiers"], model_age_conflicts=report["model_age"]["conflicts"],
             conflicts_after_joint_step=report["joint_age_power_euro"]["conflicts_after"]) for name, report in reports.items()}
     summary["electric_level_overall"] = {
-        f"{name}_{power}": dict(
-            drawn_pct=pct(float((arms[name]["cars"].powertrain == power).mean()), 3),
-            table_weighted_pct=pct(float((electric[(electric.arm == name) & (electric.powertrain == power)]
-                                          .eval("table_share_pct * cars").sum()
-                                          / electric[(electric.arm == name) & (electric.powertrain == power)].cars.sum())) / 100, 3))
-        for name in margins for power in ("bev", "phev")}
+        f"{name}_{power}": dict(drawn_pct=pct(float((arms[name]["cars"].powertrain == power).mean()), 3),
+                                table_weighted_pct=pct(float(np.average(rows.table_share_pct, weights=rows.cars)) / 100, 3))
+        for name in margins for power in ("bev", "phev")
+        for rows in [electric[(electric.arm == name) & (electric.powertrain == power)]]}
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=float) + "\n", encoding="utf-8")
     LOG.info("[tables] %s equals %s: %s; private battery-electric share of arm %s within tolerance: %s",
              same[1], same[0], c3["passed"], name_after, c5_after["passed"])
@@ -908,6 +1009,11 @@ def register_table_commands(sub):
     catalogue.add_argument("--data-path", type=Path, required=True)
     catalogue.add_argument("--output", type=Path, required=True)
     catalogue.set_defaults(run=build_catalogue_table)
+    type_years = sub.add_parser("type-years", help="estimated against known year of vehicle types")
+    type_years.add_argument("--code-dir", type=Path, required=True, help="Repository root of the branch")
+    type_years.add_argument("--data-path", type=Path, required=True)
+    type_years.add_argument("--output", type=Path, required=True)
+    type_years.set_defaults(run=build_type_year_table)
 
 
 def main(argv=None) -> None:

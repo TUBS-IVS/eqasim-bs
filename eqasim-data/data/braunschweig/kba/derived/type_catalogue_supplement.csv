@@ -6,9 +6,8 @@
 # code either. The pages of the MAN TGE name codes of the van.
 # power_kw: as registered. Combustion engine of a plug-in hybrid (the Urus SE has 588 kW as a system), 30-minute power of a
 # battery-electric car. The ADAC page of the DS 4 gives 133 kW, the KBA list 132. displacement_ccm: 0 for a battery-electric car.
-# The number of cars per type is unknown, so the types of a series are equally likely. Rare versions are left out therefore:
-# the all-wheel MG4 (705 of 29,586 cars) and the all-wheel Leapmotor C10 (14 of 1,912). Also left out: the MG4 Urban, on sale
-# only since 2026, and codes of the Bentley Continental for which no page names the model.
+# Registered cars of the types: kba_vehicle_types.csv. The types without a code have none there, nor do five that are younger
+# than its list (0603/CZT, 2280/AAI, 2280/AAJ, 2439/AAF, 2626/AAE). Left out: the MG4 Urban, on sale only since 2026.
 brand,hsn,tsn,model,power_kw,displacement_ccm,fuel,source_url
 Aston Martin,,,Aston Martin V8 Vantage 4.3,283,4300,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/aston-martin/vantage/1generation/200619/
 Aston Martin,,,Aston Martin V8 Vantage 4.7,313,4735,Benzin,https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/aston-martin/vantage/1generation/217464/
