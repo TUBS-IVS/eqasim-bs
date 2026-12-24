@@ -67,4 +67,5 @@ jobs:
           tests/test_generated_views_untouched.py
           tests/test_handbook_chapters.py
           tests/test_handbook_history.py
+          tests/test_handbook_issues.py
           tests/test_handbook_numbers.py

@@ -27,9 +27,11 @@ modules of `tables/` that make tables.
   `Handbook-checked: <chapter>` in them, and says which merges a chapter does not reflect yet. An incomplete history
   is an error (`HistoryError`), never an empty list.
 - `braunschweig/documentation/handbook/cli.py`: the commands `python -m braunschweig.documentation handbook ...`.
+- `braunschweig/documentation/handbook/issues.py`: reads the open GitHub issues with an `area:*` label for the known
+  problems and assigns them to chapters. An incomplete or empty answer is an error (`IssuesUnavailable`), never an empty list.
 
 Tests: `tests/test_handbook_chapters.py`, `tests/test_handbook_numbers.py`,
-`tests/test_handbook_history.py`. The small repository that all handbook
+`tests/test_handbook_history.py`, `tests/test_handbook_issues.py`. The small repository that all handbook
 tests share (fixture `repo`) is `tests/handbook_repository.py`.
 
 ## Keeping a text up to date
