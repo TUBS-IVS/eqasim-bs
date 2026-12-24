@@ -1,7 +1,7 @@
 feature: mid_leg_repairs
 title: 'MiD legs that invent home-to-home trips are repaired when the trip table is loaded (#375)'
 area: behavior
-description: 'Five repairs of the MiD Wege table, applied where it is loaded (mid.donor.load_mid_wege), so every stage
+description: 'Six repairs of the MiD Wege table, applied where it is loaded (mid.donor.load_mid_wege), so every stage
   reads the same diary. Rules, reasons and limits: ADR-0279.'
 stages:
 - synthesis.population.trips
@@ -20,6 +20,7 @@ production:
   enabled: true
   flags:
   - braunschweig.population.popsim.infer_day_start_away
+  - braunschweig.population.popsim.infer_day_start_from_night_shift
   - braunschweig.population.popsim.return_legs_to_previous_origin
   - braunschweig.population.popsim.drop_inserted_home_copies
   - braunschweig.population.popsim.merge_home_stages
@@ -56,6 +57,7 @@ validation:
   state: unvalidated
   runs:
   - mid-home-to-home-legs-2026-12-22
+  - mid-night-shift-day-start-2026-12-24
   metric: null
   note: Measured on the MiD diaries only. No PopulationSim or MATSim run has used the repairs.
 assessment:
