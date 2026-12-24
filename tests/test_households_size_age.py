@@ -8,6 +8,7 @@ taken from the reader.
 from __future__ import annotations
 
 import itertools
+import json
 import zipfile
 
 import pytest
@@ -51,13 +52,17 @@ def _table_rows() -> list[list[str]]:
 
 
 class _Context:
-    """The two config values the reader asks for."""
+    """The two config values the reader asks for, and the folder for its report."""
 
     def __init__(self, data_path):
+        self._folder = str(data_path)
         self._values = {"data_path": str(data_path), "braunschweig.households_size_age_path": "table.zip"}
 
     def config(self, key):
         return self._values[key]
+
+    def path(self):
+        return self._folder
 
 
 def _read(tmp_path, rows):
@@ -82,6 +87,20 @@ def test_every_person_of_the_published_table_is_read(tmp_path):
     cell = df[(df["commune_id"] == COMMUNES[1]) & (df["sex"] == "female") & (df["lower_age"] == 6)
               & (df["hh_size"] == "6+")]
     assert cell["weight"].tolist() == [value]
+
+
+def test_the_report_counts_what_is_left_out_or_counted_as_zero(tmp_path):
+    rows = _table_rows()
+    persons = sum(int(row[4]) for row in rows if "" not in row[1:4])
+    rows[0][4], rows[1][4], rows[2][4] = "-", ".", "."  # had 1, 2 and 3 persons; the total rows still have them
+
+    _read(tmp_path, rows)
+
+    report = json.loads((tmp_path / households_size_age.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    assert report == {
+        "rows_read": 264 + 2 + 1, "rows_left_out_totals_and_subtotals": 2 + 1, "cells": 264, "cells_with_a_number": 261,
+        "cells_published_as_zero": 1, "cells_not_published_counted_as_zero": 2,
+        "persons_in_cells": persons - 6, "persons_in_total_rows": persons}
 
 
 @pytest.mark.parametrize("column, published, other", [

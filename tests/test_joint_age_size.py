@@ -7,12 +7,15 @@ preserves the observed age x size correlation from the Zensus seed.
 """
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from braunschweig.data.census import households_size_age
 from braunschweig.ipf import joint_age_size as jas
+from braunschweig.ipf import prepare
 
 
 class TestAgeGroupLower:
@@ -197,3 +200,55 @@ class TestBuildJointAgeSizeMargin:
         captured = capsys.readouterr()
         assert "joint_age_size" in captured.out
         assert "03102" in captured.out
+
+
+class _Context:
+    """The inputs of braunschweig.ipf.prepare for one municipality, with both household-size margins."""
+
+    def __init__(self, folder, df_joint):
+        ages = [6, 20, 35, 45, 55, 70]
+        population = [["031010000000", sex, age, 60.0] for sex in ("male", "female") for age in ages]
+        self._folder = str(folder)
+        self._stages = {
+            "population": pd.DataFrame(population, columns=["commune_id", "sex", "age_class", "weight"]),
+            "employment": pd.DataFrame({"departement_id": ["03101"], "sex": ["male"], "age_class": [20], "weight": [50.0]}),
+            "licenses": (
+                pd.DataFrame({"sex": ["male", "female"], "age_class": [20, 20], "relative_weight": [0.5, 0.5]}), None,
+                pd.DataFrame({"departement_id": ["03101"], "weight": [100.0]})),
+            "households_type": pd.DataFrame(
+                [["031010000000", size, "any", 100.0] for size in jas.HH_SIZE_BINS],
+                columns=["commune_id", "hh_size", "hh_type", "weight"]),
+            "households_size_age": df_joint,
+        }
+        self._config = {
+            "braunschweig.ipf.use_household_size_margin": True,
+            "braunschweig.ipf.use_joint_age_size_margin": True,
+            "braunschweig.minimum_age.one_person_household": 16,
+            "braunschweig.ipf.joint_age_group_bounds": list(jas.DEFAULT_AGE_GROUP_BOUNDS),
+        }
+
+    def stage(self, name):
+        return self._stages[name.removeprefix("braunschweig.data.census.")]
+
+    def config(self, key):
+        return self._config[key]
+
+    def path(self):
+        return self._folder
+
+
+def test_the_stage_reports_the_cells_without_persons_in_the_table(tmp_path) -> None:
+    # Persons in every cell but two: children living alone, which is forbidden, and 18 to 24 years in households of
+    # six or more, which starts from the seed floor. A rate counted after the floor would never show such a cell.
+    empty = {(6, "1"), (18, "6+")}
+    df_joint = pd.DataFrame(
+        [["031010000000", "male", lower, upper, size, 0.0 if (lower, size) in empty else 10.0]
+         for lower, upper in [(6, 15), (18, 25), (30, 40), (40, 50), (50, 65), (65, 75)] for size in jas.HH_SIZE_BINS],
+        columns=["commune_id", "sex", "lower_age", "upper_age", "hh_size", "weight"])
+
+    prepare.execute(_Context(tmp_path, df_joint))
+
+    report = json.loads((tmp_path / prepare.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    assert report == {"joint_age_size_margin": {
+        "kreise": 1, "kreise_skipped_without_positive_total": 0,
+        "cells_allowed": 35, "cells_with_persons_in_the_table": 34, "cells_on_the_seed_floor": 1}}

@@ -27,6 +27,7 @@ whose cells do not add up to its own total rows (see
 
 from __future__ import annotations
 
+import json
 import os
 import zipfile
 
@@ -70,6 +71,9 @@ MAXIMUM_TOTAL_DEVIATION = 0.01
 # Texts of the value column that stand for zero persons, see _parse_value.
 PUBLISHED_ZERO = "-"
 NOT_PUBLISHED = "."
+
+# Stage report (written into context.path()): rows the reader left out and cells it counted as zero.
+REPORT_FILE_NAME = "households_size_age_report.json"
 
 
 def configure(context):
@@ -173,6 +177,7 @@ def _require_the_known_codes(df: pd.DataFrame, path: str) -> None:
 def execute(context) -> pd.DataFrame:
     path = _resolve_path(context)
     df = _read_csv_from_zip(path)
+    n_rows = len(df)
 
     df = df.rename(columns={
         "1_variable_attribute_code": "commune_id",
@@ -192,9 +197,22 @@ def execute(context) -> pd.DataFrame:
     _require_the_known_codes(df, path)
 
     df["weight"] = _parse_value(df["value"], df["value_q"])
-    _require_cells_that_add_up_to_the_totals(df, totals, path)
     n_published_zero = int((df["value"] == PUBLISHED_ZERO).sum())
     n_not_published = int((df["value"] == NOT_PUBLISHED).sum())
+    report = {
+        "rows_read": n_rows,
+        "rows_left_out_totals_and_subtotals": n_rows - len(df),
+        "cells": len(df),
+        "cells_with_a_number": len(df) - n_published_zero - n_not_published,
+        "cells_published_as_zero": n_published_zero,
+        "cells_not_published_counted_as_zero": n_not_published,
+        "persons_in_cells": float(df["weight"].sum()),
+        "persons_in_total_rows": float(totals["weight"].sum()),
+    }
+    # Written before the comparison with the totals, so that a refused table leaves its counts as well.
+    with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2)
+    _require_cells_that_add_up_to_the_totals(df, totals, path)
 
     # Map codes → human-readable values and explode age bounds to two cols.
     bounds = df["altkl2"].map(ALTKL2_AGE_BOUNDS)
@@ -213,8 +231,8 @@ def execute(context) -> pd.DataFrame:
     print(
         "[braunschweig.data.census.households_size_age] "
         f"loaded {len(out):,} cells across {n_communes:,} communes, "
-        f"total persons = {total_persons:,.0f} (total rows of the table: {totals['weight'].sum():,.0f}); "
-        f"cells with a number {len(out) - n_published_zero - n_not_published:,}, published as zero {n_published_zero:,}, "
+        f"total persons = {total_persons:,.0f} (total rows of the table: {report['persons_in_total_rows']:,.0f}); "
+        f"cells with a number {report['cells_with_a_number']:,}, published as zero {n_published_zero:,}, "
         f"not published and counted as zero {n_not_published:,}"
     )
 

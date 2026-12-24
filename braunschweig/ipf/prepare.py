@@ -5,6 +5,9 @@ Adapted for Braunschweig:
 - Config keys renamed from ``bavaria.ipf.*`` to ``braunschweig.ipf.*``.
 - No behavioural change otherwise (relocation only).
 """
+import json
+import os
+
 import pandas as pd
 import numpy as np
 
@@ -21,6 +24,9 @@ the IPF behaves identically to the legacy four-margin formulation
 """
 
 HH_SIZE_BINS = ("1", "2", "3", "4", "5", "6+")
+
+# Stage report (written into context.path() with the joint margin): Kreise skipped and cells on the seed floor.
+REPORT_FILE_NAME = "ipf_prepare_report.json"
 
 
 def configure(context):
@@ -230,11 +236,15 @@ def execute(context):
         min_one_person_age = context.config(
             "braunschweig.minimum_age.one_person_household")
         bounds = tuple(context.config("braunschweig.ipf.joint_age_group_bounds"))
+        joint_margin_counts: dict = {}
         df_joint_age_size = build_joint_age_size_margin(
             df_joint, df_population, df_household_size,
             bounds=bounds,
             min_one_person_age=min_one_person_age,
+            counts=joint_margin_counts,
         )
+        with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
+            json.dump({"joint_age_size_margin": joint_margin_counts}, handle, indent=2)
         print(
             "[braunschweig.ipf.prepare] joint age x hh_size margin: {:,} cells "
             "across {:,} Kreise, total persons = {:,.0f}".format(

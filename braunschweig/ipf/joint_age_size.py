@@ -138,6 +138,7 @@ def build_joint_age_size_margin(
     df_size_margin: pd.DataFrame,
     bounds: tuple[int, ...] = DEFAULT_AGE_GROUP_BOUNDS,
     min_one_person_age: int = 16,
+    counts: dict | None = None,
 ) -> pd.DataFrame:
     """Per (Kreis, age_group, hh_size) target consistent with the IPF margins.
 
@@ -154,6 +155,8 @@ def build_joint_age_size_margin(
     bounds : coarse age-group lower boundaries (default 15/30/40/50/65). Each has
         to be an edge of the bands of ``df_joint``; a RuntimeError names a band
         that lies across a boundary.
+    counts : a dict that receives the numbers of Kreise and cells behind the printed rates, for
+        the report of the calling stage.
 
     Returns
     -------
@@ -289,8 +292,16 @@ def build_joint_age_size_margin(
             "The joint margin would start from a constant there. Usual causes: the file does not cover the Kreis, "
             "or the municipality keys (commune_id) of the table and of the population do not match."
         )
+    cells_on_floor = cells_allowed - cells_observed
+    if counts is not None:
+        counts.update({
+            "kreise": int(pop["departement_id"].nunique()),
+            "kreise_skipped_without_positive_total": len(skipped_departments),
+            "cells_allowed": cells_allowed,
+            "cells_with_persons_in_the_table": cells_observed,
+            "cells_on_the_seed_floor": cells_on_floor,
+        })
     if cells_allowed:
-        cells_on_floor = cells_allowed - cells_observed
         print(
             f"[joint_age_size] cells with persons in the table: primary {cells_observed}/{cells_allowed} "
             f"({100.0 * cells_observed / cells_allowed:.1f} %), seed floor {cells_on_floor} "

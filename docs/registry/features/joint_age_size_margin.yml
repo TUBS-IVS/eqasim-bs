@@ -32,7 +32,7 @@ evidence:
     instrumented: true
     log_marker: '[joint_age_size] cells with persons in the table: primary'
     note: |
-      A Kreis, an age group or a household size without a person in the table stops the run; the logged rate is about single cells (cells with persons in the table against cells on the seed floor).
+      A Kreis, an age group or a household size without a person in the table stops the run; the logged rate is about single cells (cells with persons in the table against cells on the seed floor). braunschweig.ipf.prepare also writes it to ipf_prepare_report.json.
       A skip-count warning exists for Kreise with a zero row/column total (braunschweig/ipf/joint_age_size.py), but it is a skip count, not a primary/fallback rate percentage.
   reference:
     kind: none
