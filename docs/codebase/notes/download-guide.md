@@ -33,13 +33,15 @@ described after it.
 
 ## The input check asks only for what the run reads
 
-`--config` (the config files of the run) or `--pipeline` (a workflow by name) decides which entries count: `is_required`
+`--config` (the stages of the run config, resolved with synpp) or `--pipeline` (the stored graph of a workflow) decides
+which entries count: `is_required`
 combines `Input.optional` with `distribution.pipelines_needing` and `requirements.production`. An unread file is
-`[NOT NEEDED]` and does not stop the start of a run. Without both options every entry that is not optional counts. The
+`[NOT NEEDED]` and does not stop the start of a run. Without both options everything counts that some workflow
+needs. The
 guide page also lists what a generated input is built from (`built_from`); the check does not, because a run reads only
 the generated file (`build_sources=False`). The answer is only as good as `inputs` in the stage records: a table that a stage reads and its
 record does not name would be dropped. `tests/test_verify_braunschweig_inputs.py` pins what production drops and adds;
-before you change that list, look into the code of the stages. A run config that switches on a stage of another workflow
+before you change that list, look into the code of the stages. A setting that makes a stage read another file without adding a stage
 is not covered; the stage itself then names the missing file.
 
 ## The input check reads the block

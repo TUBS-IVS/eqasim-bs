@@ -882,7 +882,7 @@ def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path,
     _write_record(tmp_path / "records", "unread", "T1", {"route": "download"})
     inputs = [verify.Input(name="T1 unread", rel_path="t1.csv", source="x")]
     argv = ("--data-path", str(tmp_path / "data"), "--records-dir", str(tmp_path / "records"))
-    monkeypatch.setattr(verify, "load_ways", lambda: ({"unread": ("popsim_open",)}, ""))
+    monkeypatch.setattr(verify, "load_ways", lambda nodes=None: ({"unread": ("popsim_open",)}, ""))
     production = ("--pipeline", "popsim_mid")
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, *production)
     assert code == 0 and "[NOT NEEDED] T1 unread" in output
@@ -892,8 +892,8 @@ def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path,
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv)
     assert code == 1 and "[MISSING]    T1 unread" in output
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, "--config", str(tmp_path / "absent.yml"))
-    assert code == 1 and "cannot read the workflow" in output
-    monkeypatch.setattr(verify, "load_ways", lambda: ({}, "no graphs"))
+    assert code == 1 and "cannot resolve the stages" in output
+    monkeypatch.setattr(verify, "load_ways", lambda nodes=None: ({}, "no graphs"))
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, *production)
     assert code == 1 and "counts as required" in output
 
@@ -910,6 +910,31 @@ def test_the_workflow_comes_from_the_run_config_and_the_open_ones_ask_for_entd(c
     ways, _ = verify.load_ways()
     entd = [inp for inp in verify.INPUTS if verify.entry_key(inp) == "A3"]
     assert entd and {verify.is_required(inp, records, ways, workflow) for inp in entd} == {workflow != "popsim_mid"}
+
+
+def test_a_config_with_more_stages_than_its_workflow_asks_for_their_files_too():
+    """Simple IPF like the 25 % config, but with freight and the workplace potentials switched on."""
+    pytest.importorskip("synpp")
+    verify = _load_script()
+    configs = [os.path.join(_REPO_ROOT, "configs/fixtures/config_local_braunschweig.yml")]
+    records, _ = verify.load_records()
+    workflow = verify.pipeline_of(configs)
+    freight_and_potentials = {"H9a", "H9b", "F5"}
+
+    def needed(ways):
+        return {verify.entry_key(inp) for inp in verify.INPUTS if verify.is_required(inp, records, ways, workflow)}
+    assert freight_and_potentials <= needed(verify.load_ways({workflow: verify.stages_of(configs)})[0])
+    assert not freight_and_potentials & needed(verify.load_ways()[0])
+
+
+def test_without_a_workflow_everything_counts_that_some_workflow_needs():
+    verify = _load_script()
+    records, _ = verify.load_records()
+    ways, _ = verify.load_ways()
+    needed = {inp.name for inp in verify.INPUTS if verify.is_required(inp, records, ways, None)}
+    assert {inp.name for inp in verify.INPUTS if not inp.optional} <= needed
+    for workflow in verify.WORKFLOWS:
+        assert {inp.name for inp in verify.INPUTS if verify.is_required(inp, records, ways, workflow)} <= needed
 
 
 def test_a_run_is_not_asked_for_the_files_its_generated_inputs_were_built_from():

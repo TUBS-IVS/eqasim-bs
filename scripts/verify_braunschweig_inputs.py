@@ -20,12 +20,13 @@ Two modes over the same ``INPUTS`` catalog:
     our source" can. See ``docs/codebase/notes/ci-data-availability-checks.md``.
 
 *What a run needs* (from the registries and the stage graphs in ``docs/registry/``) --
-    Without an option every entry that is not optional counts as required. ``--config`` (the config files of the run)
-    or ``--pipeline`` (a workflow by name, ``popsim_mid`` is production) ask only for what that workflow reads; a
-    missing file it does not read is ``[NOT NEEDED]``. ``scripts/run_pipeline.sh`` and ``scripts/isolated_run.py gate``
-    pass ``--config``. A run config that switches on a stage of another workflow is not covered: such a stage names
-    its missing file itself. If the config or the registries cannot be read, the strict list counts and one line
-    says so.
+    ``--config`` (the config files of the run) resolves the stages of that config and asks only for what they read;
+    ``scripts/run_pipeline.sh`` and ``scripts/isolated_run.py gate`` pass it. ``--pipeline`` does the same for the full
+    configuration of a workflow (``popsim_mid`` is production) from the stored graphs, without synpp. A missing file
+    that is not read is ``[NOT NEEDED]``. Without an option, or if the stages cannot be resolved, everything counts
+    that is not optional or that some workflow needs. Without the registries only "not optional" is left, and one
+    line says so. A setting that makes a stage read another file without another stage is not covered; the stage
+    itself then names the missing file.
 
 *Routes and versions* (from the data records in ``docs/registry/data/``) --
     A missing entry names the route and the steps of its record (``distribution`` block); an entry whose record
@@ -45,6 +46,8 @@ adding or replacing pipeline inputs.
 """
 
 import argparse
+import contextlib
+import io
 import os
 import sys
 from dataclasses import dataclass, field
@@ -1585,10 +1588,14 @@ def records_of(inp: Input, records: List[dict]) -> List[dict]:
 
 
 PRODUCTION = "popsim_mid"
+WORKFLOWS = (PRODUCTION, "popsim_open", "simple_ipf_open")
 
 
-def load_ways():
-    """``({dataset: pipelines that read it}, problem)`` from the registries and the stage graphs of this checkout."""
+def load_ways(run_nodes: Optional[dict] = None):
+    """``({dataset: pipelines that read it}, problem)`` from the registries and the stage graphs of this checkout.
+
+    ``run_nodes`` (``{pipeline: stages}``) replaces the stored graph of a pipeline with that of the run config.
+    """
     try:
         root = add_repo_root_to_path()
         from braunschweig.documentation import distribution
@@ -1596,6 +1603,7 @@ def load_ways():
         empty = [name for name, nodes in context.pipeline_nodes.items() if not nodes]
         if empty:
             return {}, f"no stage graph for {', '.join(empty)}"
+        context.pipeline_nodes.update(run_nodes or {})
         return {record["dataset"]: distribution.pipelines_needing(record["dataset"], context, build_sources=False)
                 for record in context.datasets}, ""
     except Exception as error:  # noqa: BLE001 - the check must run without the registries; the caller says it
@@ -1618,8 +1626,20 @@ def pipeline_of(config_paths: List[str]) -> str:
     return method
 
 
+def stages_of(config_paths: List[str]) -> set:
+    """The stages this run config resolves to (needs synpp, takes about half a minute, runs no stage)."""
+    root = add_repo_root_to_path()
+    from braunschweig.documentation import dag
+    if len(config_paths) > 2:
+        raise ValueError("at most a base and an overlay")
+    with contextlib.redirect_stdout(io.StringIO()):  # synpp prints its own progress
+        return set(dag.extract(root, *[os.path.abspath(path) for path in config_paths])["nodes"])
+
+
 def is_required(inp: Input, records: List[dict], ways: dict, pipeline: Optional[str]) -> bool:
-    """Whether a run of ``pipeline`` needs the entry; without a pipeline every entry that is not optional counts.
+    """Whether a run of ``pipeline`` needs the entry.
+
+    Without a pipeline every entry counts that is not optional or that one of the three workflows needs.
 
     ``Input.optional`` states it for production, the registries correct it. An entry whose records no stage of the
     pipeline reads is not required (for production the records must also not say ``production: required``). An
@@ -1628,8 +1648,10 @@ def is_required(inp: Input, records: List[dict], ways: dict, pipeline: Optional[
     record keeps what ``Input.optional`` says.
     """
     own = [record for record in records_of(inp, records) if record.get("dataset") in ways]
-    if pipeline is None or not own:
+    if not own:
         return not inp.optional
+    if pipeline is None:
+        return not inp.optional or any(is_required(inp, records, ways, way) for way in WORKFLOWS)
     readers = {way for record in own for way in ways[record["dataset"]]}
     in_production = any((record.get("requirements") or {}).get("production") == "required" for record in own)
     if inp.optional:
@@ -1911,14 +1933,15 @@ def main() -> int:
     )
     workflow = parser.add_mutually_exclusive_group()
     workflow.add_argument(
-        "--pipeline", default=None, choices=("popsim_mid", "popsim_open", "simple_ipf_open"),
+        "--pipeline", default=None, choices=WORKFLOWS,
         help="Ask only for what the full configuration of this workflow reads (popsim_mid is production). A missing "
              "file that no stage of it reads is listed as [NOT NEEDED] and does not stop a run. Without --pipeline "
-             "and --config every entry that is not optional counts as required.",
+             "and --config everything counts that some workflow needs.",
     )
     workflow.add_argument(
         "--config", nargs="+", default=None, metavar="YML",
-        help="The same for the workflow of this run config (one complete file, or a base and an overlay).",
+        help="Ask only for what the stages of this run config read (one complete file, or a base and an overlay). "
+             "Needs synpp and about half a minute; if the stages cannot be resolved, the strict list counts.",
     )
     parser.add_argument(
         "--records-dir", default=None,
@@ -1936,21 +1959,23 @@ def main() -> int:
         print(f"Note: cannot name the routes of the missing inputs ({records_problem}); "
               "the checklist shows the source texts only.\n")
 
-    pipeline = args.pipeline
+    pipeline, run_nodes = args.pipeline, {}
+    what = f"the workflow {pipeline} reads" if pipeline else "some workflow needs"
     if args.config:
+        config_name = " + ".join(args.config)
         try:
             pipeline = pipeline_of(args.config)
-        except Exception as error:  # noqa: BLE001 - the strict list below is the safe answer, and the line names it
-            print(f"Note: cannot read the workflow of {' + '.join(args.config)} ({type(error).__name__}: {error}); "
-                  "every entry that is not optional counts as required.\n")
-    ways = {}
-    if pipeline:
-        ways, ways_problem = load_ways()
-        if ways_problem:
-            print(f"Note: cannot read which inputs {pipeline} needs ({ways_problem}); every entry that is not "
-                  "optional counts as required.\n")
-        else:
-            print(f"Required is what the workflow {pipeline} reads.\n")
+            run_nodes = {pipeline: stages_of(args.config)}
+            what = f"the stages of {config_name} read ({pipeline})"
+        except Exception as error:  # noqa: BLE001 - the strict list is the safe answer, and the line names it
+            pipeline = None
+            print(f"Note: cannot resolve the stages of {config_name} ({type(error).__name__}: {error}).\n")
+    ways, ways_problem = load_ways(run_nodes)
+    if ways_problem:
+        print(f"Note: cannot read which inputs a workflow needs ({ways_problem}); every entry that is not "
+              "optional counts as required.\n")
+    else:
+        print(f"Required is what {what}.\n")
 
     def required(inp: Input) -> bool:
         return is_required(inp, records, ways, pipeline)
