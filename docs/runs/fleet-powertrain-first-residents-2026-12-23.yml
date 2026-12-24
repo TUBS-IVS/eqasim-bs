@@ -1,7 +1,7 @@
 id: fleet-powertrain-first-residents-2026-12-23
 date: '2026-12-24'
 repository:
-  commit: 15e8eb29ecd46b96c4686b7140adde988008ab23
+  commit: 0ed3647e8525f36ef6c602d63743693bf57f3a4b
   branch: fix/i869-household-fleet-margins
   notes: |
     Arms first and on_again and the tables of in-commuters and vehicle types ran on this commit. Arm on is the arm of
@@ -37,7 +37,7 @@ status:
   notes: Two full-size household replays and one in-commuter draw on Windows. This is a measurement, no validation claim.
 source: |
   Run script of docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/replay_household_fleet_margins.py:
-  arm (first, on_again), tables with --comparison order, districts, catalogue. Survey tables and their sources as in
+  arm (first, on_again), tables with --comparison order, districts, catalogue, type-years. Survey tables and their sources as in
   fleet-household-margins-residents-2026-12-23. Car-level tables stay local.
 environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
 validation:
@@ -53,9 +53,9 @@ validation:
     Mean over the cars of the shares the drive type model gives for the municipality and the segment of the
     car, without the income factor, which leaves the level of a district alone
   result: |
-    Share drawn (asked for) in the region, in %, arm first: petrol 59.768 (59.853), diesel 31.257 (31.203),
-    gas 0.833 (0.825), bev 3.378 (3.345), phev 1.818 (1.835), hybrid 2.933 (2.924), other 0.013 (0.016). The
-    largest difference in the region is 1.7 binomial standard errors. Over the eight districts and the six
+    Share drawn (asked for) in the region, in %, arm first: petrol 59.800 (59.853), diesel 31.274 (31.203),
+    gas 0.827 (0.825), bev 3.356 (3.345), phev 1.830 (1.835), hybrid 2.898 (2.924), other 0.014 (0.016). The
+    largest difference in the region is 1.2 binomial standard errors. Over the eight districts and the six
     drive types with at least 0.5 % of the cars it is 2.0 standard errors (03153 phev, -0.11 points).
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/drive_type_level.csv
 - metric: 'Cars of electric-only model series (no pass mark)'
@@ -63,23 +63,23 @@ validation:
     The national stock of all holders is a comparison and no target: electric-only series have 2.0 % of the
     cars and 50.0 % of the battery-electric cars. Definition: fleet-household-margins-residents-2026-12-23
   result: |
-    Share of all cars in %, arm on to arm first: 03101 1.99 to 1.48, 03102 1.94 to 1.07, 03103 2.06 to 2.01,
-    03151 2.06 to 2.09, 03153 1.98 to 1.25, 03154 2.06 to 1.65, 03157 2.04 to 1.94, 03158 2.04 to 1.79,
+    Share of all cars in %, arm on to arm first: 03101 1.99 to 1.49, 03102 1.94 to 1.03, 03103 2.06 to 1.98,
+    03151 2.06 to 2.10, 03153 1.98 to 1.25, 03154 2.06 to 1.65, 03157 2.04 to 1.96, 03158 2.04 to 1.78,
     region 2.02 to 1.69.
-    Share of the battery-electric cars in %: 03101 68.6 to 50.9, 03102 91.3 to 51.1, 03103 50.8 to 49.2,
-    03151 50.1 to 50.6, 03153 78.7 to 50.5, 03154 64.1 to 49.5, 03157 52.8 to 49.7, 03158 56.3 to 48.9,
-    region 60.3 to 50.0. With the drive type first the share of the cars follows the battery-electric share
+    Share of the battery-electric cars in %: 03101 68.6 to 50.9, 03102 91.3 to 51.7, 03103 50.8 to 49.0,
+    03151 50.1 to 50.6, 03153 78.7 to 50.5, 03154 64.1 to 50.7, 03157 52.8 to 49.9, 03158 56.3 to 49.9,
+    region 60.3 to 50.3. With the drive type first the share of the cars follows the battery-electric share
     of the district.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/electric_only_series_by_kreis.csv
 - metric: 'Battery-electric share per district against the household table (no pass mark)'
   reference: |
     kba_kreis_fuel_household.csv
   result: |
-    Share drawn minus share in the table in points, arm on to arm first: 03101 0.04 to 0.05, 03102 0.16 to
-    0.12, 03103 0.10 to 0.13, 03151 0.02 to 0.04, 03153 0.05 to 0.01, 03154 0.01 to 0.13, 03157 0.04 to
-    0.09, 03158 0.02 to 0.05. The binomial standard error is 0.05 to 0.08 points. The municipal factors
+    Share drawn minus share in the table in points, arm on to arm first: 03101 0.04 to 0.06, 03102 0.16 to
+    0.03, 03103 0.10 to 0.08, 03151 0.02 to 0.07, 03153 0.05 to 0.01, 03154 0.01 to 0.04, 03157 0.04 to
+    0.11, 03158 0.02 to -0.04. The binomial standard error is 0.05 to 0.08 points. The municipal factors
     shift the level the draw aims at a little against the table (column expected_with_municipality_pct).
-    Salzgitter drew 2.12 % in arm on and 2.09 % in arm first (table 1.97 %). The warning that its target
+    Salzgitter drew 2.12 % in arm on and 2.00 % in arm first (table 1.97 %). The warning that its target
     lies below the fixed share of the model series appears once in arm on and never in arm first.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/electric_level_by_kreis.csv
 - metric: 'Private battery-electric share against the register, drive type first'
@@ -87,9 +87,9 @@ validation:
     Private battery-electric share of the registered cars per district from kba_kreis_holder.csv (tolerance
     0.5 percentage points, as in fleet-household-margins-residents-2026-12-23)
   result: |
-    Passed in all eight districts. Share in % (register): 03101 2.41 (2.39), 03102 1.75 (1.65), 03103 3.10
-    (3.12), 03151 3.38 (3.45), 03153 1.98 (2.07), 03154 2.72 (2.69), 03157 3.24 (3.21), 03158 2.93 (3.03).
-    Largest difference 0.11 points, 0.10 in arm on. The register is an input of the household margins, so
+    Passed in all eight districts. Share in % (register): 03101 2.41 (2.39), 03102 1.63 (1.65), 03103 3.05
+    (3.12), 03151 3.40 (3.45), 03153 1.98 (2.07), 03154 2.65 (2.69), 03157 3.23 (3.21), 03158 2.90 (3.03).
+    Largest difference 0.14 points, 0.10 in arm on. The register is an input of the household margins, so
     this shows that the draw follows its tables.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/private_bev_share_by_kreis.csv
 - metric: 'Differences between municipalities (no pass mark)'
@@ -98,8 +98,8 @@ validation:
     least 1000 cars in the five districts with several municipalities
   result: |
     Slope of the share drawn on the share asked for, weighted with the cars (1 means that the differences
-    arrive in full), arm on to arm first: 03151 0.38 to 1.17, 03153 0.03 to 0.93, 03154 0.37 to 0.99, 03157
-    0.41 to 1.06, 03158 0.42 to 1.00. Mean absolute difference between both shares 0.36 to 0.19 points; the
+    arrive in full), arm on to arm first: 03151 0.38 to 1.20, 03153 0.03 to 0.84, 03154 0.37 to 0.99, 03157
+    0.41 to 1.10, 03158 0.42 to 0.91. Mean absolute difference between both shares 0.36 to 0.19 points; the
     noise of one draw alone gives 0.18.
     Without that noise the share expected in arm first differs from the share asked for by 0.07 points on
     average and by 0.28 at most, because the income factor is neutral for a district and not for a
@@ -110,10 +110,10 @@ validation:
     MiD 2023, Germany (mid2023_antrieb_by_status.csv). It is the source of the income factor, so this shows
     that the input arrives
   result: |
-    Battery-electric cars in %, arm on to arm first (MiD Germany): very_low 2.80 to 1.12 (1.04), low 2.54 to
-    1.23 (1.27), medium 2.85 to 2.12 (2.12), high 3.72 to 4.09 (4.13), very_high 4.68 to 7.96 (8.27).
-    Plug-in hybrids: very_low 0.48 to 0.38 (0.34), low 0.68 to 0.69 (0.73), medium 1.16 to 1.10 (1.08), high
-    2.21 to 2.24 (2.26), very_high 4.30 to 4.37 (4.18). The region has fewer battery-electric cars than
+    Battery-electric cars in %, arm on to arm first (MiD Germany): very_low 2.80 to 1.07 (1.04), low 2.54 to
+    1.30 (1.27), medium 2.85 to 2.11 (2.12), high 3.72 to 4.05 (4.13), very_high 4.68 to 7.91 (8.27).
+    Plug-in hybrids: very_low 0.48 to 0.32 (0.34), low 0.68 to 0.67 (0.73), medium 1.16 to 1.10 (1.08), high
+    2.21 to 2.29 (2.26), very_high 4.30 to 4.37 (4.18). The region has fewer battery-electric cars than
     Germany, so the levels need not agree.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/bev_share_by_economic_status.csv
 - metric: 'Drive types per segment (no pass mark)'
@@ -122,11 +122,11 @@ validation:
     diesel cars in the national stock of the model series
   result: |
     Mean absolute difference of the battery-electric share from the share asked for, weighted with the cars:
-    0.45 points in arm on and 0.22 in arm first; the income factor and noise remain. Largest change:
-    obere_mittelklasse 3.37 to 2.25 % (asked for 2.21); gelaendewagen 0.61 to 1.69 % (asked for 1.74);
-    mini_vans 0.02 to 0.46 % (asked for 0.46).
+    0.45 points in arm on and 0.19 in arm first; the income factor and noise remain. Largest change:
+    obere_mittelklasse 3.37 to 2.29 % (asked for 2.21); gelaendewagen 0.61 to 1.66 % (asked for 1.74); suv
+    10.40 to 9.93 % (asked for 9.56).
     Diesel share of the petrol and diesel cars, arm first (national stock): minis 1.8 % (1.5), utilities
-    78.9 % (75.7), motorhomes 98.1 % (97.6). The largest change between the arms is 2.6 points.
+    79.7 % (75.7), motorhomes 98.2 % (97.6). The largest change between the arms is 2.8 points.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/drive_type_by_segment.csv
 - metric: 'Consistency check of drive types against two surveys (no pass mark)'
   reference: |
@@ -135,62 +135,95 @@ validation:
   result: |
     Both surveys enter the household margins, so this is no validation. The order hardly changes the level
     of a district and with it this comparison. Mean absolute difference in points, arm on to arm first: MiD
-    petrol 2.32 to 2.41, diesel 2.51 to 2.49, hybrid 1.63 to 1.65, phev 0.61 to 0.61, bev 1.46 to 1.47,
-    other 0.58 to 0.57; SrV petrol 3.14 to 3.27, diesel 3.04 to 3.09, hybrid 1.82 to 1.85, phev 0.39 to
-    0.37, bev 1.29 to 1.28, other 0.31 to 0.29.
+    petrol 2.32 to 2.41, diesel 2.51 to 2.52, hybrid 1.63 to 1.62, phev 0.61 to 0.61, bev 1.46 to 1.47,
+    other 0.58 to 0.57; SrV petrol 3.14 to 3.28, diesel 3.04 to 3.17, hybrid 1.82 to 1.81, phev 0.39 to
+    0.40, bev 1.29 to 1.28, other 0.31 to 0.29.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/drive_type_survey_mean_abs_difference.csv
 - metric: 'Later steps: engines, Euro classes and emission classes (no pass mark)'
   reference: |
     Arm on
   result: |
-    Engine matched exactly for 94.6 % of the cars in arm on and 99.5 % in arm first. Cars whose engine and
-    age still disagree after the joint step: 5940 and 5716. The Euro class shares of petrol and diesel cars
-    in the region change by at most 0.3 points. Petrol cars without a Euro class: 8480 and 8435 (2.44 % of
-    the petrol cars; limit of the design 3 %). Emission class battery-electric: 19442 and 19575 cars,
-    plug-in hybrid 10553 and 10536.
+    Engine matched exactly for 94.6 % of the cars in arm on and 100.0 % in arm first. Cars whose engine and
+    age still disagree after the joint step: 5940 and 4826. The Euro class shares of petrol and diesel cars
+    in the region change by at most 0.2 points. Petrol cars without a Euro class: 8480 and 8467 (2.44 % of
+    the petrol cars; limit of the design 3 %). Emission class battery-electric: 19442 and 19448 cars,
+    plug-in hybrid 10553 and 10603.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/emission_class_cars_region.csv
 - metric: 'Registered cars with a vehicle type of their own series and drive type (no pass mark)'
   reference: |
     National cars per model series and drive type (kba_segment_model.csv, kba_model_fuel.csv); cars behind
     the vehicle types from KBA FZ 6.1 (fleet_model_age, local)
   result: |
-    Of the 48160019 registered cars in a model series, 2947396 have no type of their series and drive type
-    in the type catalogue as scraped and 4169 with the names and types of ADR-0291. Another 1326468 cars are
-    in collective entries of the KBA without a series.
-    Combinations of series and drive type with a type and at least 1000 registered cars: 92.2 % of their
-    cars are in one whose types have 0.9 to 1.1 times the registered cars (84.1 % as scraped). Both numbers
+    Registered cars without a type of their entry and drive type, type catalogue as scraped to the one with
+    the names and types of ADR-0295: model series 2794595 to 1336 of 47195048, collective entries 105797 to
+    35 of 105797, motorhomes 1023620 to 48983 of 1046383. The remaining motorhomes get the types of similar
+    ones.
+    Combinations of a series and a drive type with a type and at least 1000 registered cars: 95.5 % of their
+    cars are in one whose types have 0.9 to 1.1 times the registered cars (85.4 % as scraped). Both numbers
     come from the same register, so this checks which types belong to a series and not the model. The table
     holds the changed combinations and the ones still without a type.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_catalogue_coverage.csv
+- metric: 'Engines of the groups that the type catalogue knows little about (no pass mark)'
+  reference: |
+    Arm on. A type is on sale at the age of its car if new cars of it were registered in these years, by the
+    years of ADR-0295 in both arms. The model draws with the same years, so this is a consistency check and
+    no validation
+  result: |
+    Arm on to arm first. Cars with a type of another KBA entry than their own: all cars 31502 to 103, gas
+    cars 871 to 0, collective entries 1237 to 0, motorhomes 2655 to 7.
+    Cars with a type that was not on sale when they were new: all cars 19849 to 1295, gas cars 1129 to 202,
+    collective entries 546 to 17, motorhomes 1646 to 12.
+    Mean power in kW: all cars 97.1 to 98.0, gas cars 83.1 to 94.0, collective entries 134.4 to 148.4,
+    motorhomes 98.7 to 106.6. For motorhomes there is no reference of the power.
+    Cars in arm first with a type of unknown year: 196, of unknown displacement: 8750, of them 8369
+    motorhomes.
+  artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/engine_types_by_group.csv
+- metric: 'Gas cars per marque (no pass mark)'
+  reference: |
+    Registered gas cars per marque in Germany (KBA FZ 27.11, kba_brand_powertrain.csv), scaled to the gas
+    cars of the region. The table is an input of the draw, so this shows that it arrives
+  result: |
+    Gas cars of the wrong marque: 1535 of 4812 in arm on and 116 of 4792 in arm first. Largest marques, arm
+    on to arm first (scaled register): Dacia 271 to 1123 (1115), VW 1380 to 841 (836), Mercedes 306 to 354
+    (387), Opel 588 to 375 (383), Seat 181 to 250 (239), Skoda 169 to 230 (220).
+  artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/gas_cars_by_marque.csv
+- metric: 'Estimated years of vehicle types (no pass mark)'
+  reference: |
+    Known years of the types of the same makers, which the estimate did not see
+  result: |
+    Types within one year, combustion (electric): by the neighbours in the order of the type codes 99.8 %
+    (99.5 %), interpolated 83.8 % (72.7 %), by the emission codes 85.0 % (61.6 %).
+  artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_year_check.csv
 - metric: 'Company-held cars in arm first against the shares behind the household tables (no pass mark)'
   reference: |
     Company share per drive type assumed for the household margins, as in
     fleet-household-margins-residents-2026-12-23
   result: |
-    Region: 7.77 % of all cars and 24.64 % of the battery-electric cars are company held.
+    Region: 7.76 % of all cars and 24.71 % of the battery-electric cars are company held.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/company_holder_by_kreis.csv
 - metric: 'In-commuter cars in all German districts (no pass mark)'
   reference: |
     Battery-electric share of kba_kreis_fuel_household.csv, mean over the districts of a class
   result: |
     Share drawn in %, order before to drive type first (table), by class of the table share: below 1 % (1
-    district) 1.40 to 0.40 (0.83); 1 to 1.5 % (42 districts) 1.96 to 1.42 (1.29); 1.5 to 2 % (32 districts)
-    2.23 to 1.79 (1.77); 2 to 2.5 % (49 districts) 2.49 to 2.21 (2.29); 2.5 to 3 % (98 districts) 2.85 to
-    2.75 (2.75); 3 to 4 % (165 districts) 3.49 to 3.54 (3.39); 4 % and more (13 districts) 4.62 to 4.66
+    district) 1.40 to 0.40 (0.83); 1 to 1.5 % (42 districts) 1.96 to 1.41 (1.29); 1.5 to 2 % (32 districts)
+    2.23 to 1.80 (1.77); 2 to 2.5 % (49 districts) 2.49 to 2.19 (2.29); 2.5 to 3 % (98 districts) 2.85 to
+    2.76 (2.75); 3 to 4 % (165 districts) 3.49 to 3.54 (3.39); 4 % and more (13 districts) 4.62 to 4.66
     (4.43).
-    Mean absolute difference of a single district from its table: 0.410 points in the order before and 0.588
+    Mean absolute difference of a single district from its table: 0.410 points in the order before and 0.591
     with the drive type first; independent draws of 500 cars at 3 % give 0.609 points. So the difference
     with the drive type first is noise. The order before has less noise, because its rake already knows the
     electric-only cars, but it misses the level of the districts with few battery-electric cars.
   artifact: docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/incommuter_bev_share_by_district_class.csv
 features:
   note: |
-    household.execute: arm first 1021 s, arm on_again 1002 s; single measurements with other programs
-    running. Peak working set 2.75 GB (first), 2.74 GB (on_again).
-    Log lines of arm first: 579501 cars with a model series, 0 without. The type catalogue knows the series
-    of 88.14 % of the petrol column by name and 7.88 % by brand only. 77 types added, 18 of them without a
-    type code; 4826 types found under the listed names of 212 series, 59 more kept out of every series, no
-    name without a type. Warnings of unreachable rake targets: 0.
+    household.execute: arm first 1124 s, arm on_again 1237 s; single measurements with other programs
+    running. Peak working set 2.76 GB (first), 2.73 GB (on_again).
+    Log lines of arm first: 579501 cars with a model series, 0 without. Registered cars behind the draw:
+    49486487 in 658 series; of 29704002 counted as petrol, 373044 run on gas and 1808 on hydrogen. 77 types
+    added by hand, 18 of them without a type code, and 1643 types from the lists of the KBA; 4941 types
+    found under the listed names of 220 series, 59 more kept out of every series, no name without a type.
+    Warnings of unreachable rake targets: 0.
 artifacts:
 - docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/replay_household_fleet_margins.py
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/summary.json
@@ -204,10 +237,13 @@ artifacts:
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/electric_level_by_kreis.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/electric_only_series_by_kreis.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/emission_class_cars_region.csv
+- docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/engine_types_by_group.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/euro_class_by_fuel_group.csv
+- docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/gas_cars_by_marque.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/incommuter_bev_share_by_district_class.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/private_bev_share_by_kreis.csv
 - docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_catalogue_coverage.csv
+- docs/runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_year_check.csv
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/model_given_powertrain.py
 - braunschweig/data/kba/catalogue_additions.py
@@ -215,6 +251,7 @@ issues:
 - '#869'
 decisions:
 - ADR-0291
+- ADR-0295
 notes: |
   The replay measures how the order of the draw changes the household fleet of one archived inventory. The mix of
   model series within a segment and drive type is national in every district (assumption of ADR-0291). Not covered:

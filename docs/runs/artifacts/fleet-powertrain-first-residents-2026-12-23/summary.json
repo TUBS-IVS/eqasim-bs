@@ -23,14 +23,14 @@
     },
     "on_again": {
       "arm": "on",
-      "code_commit": "15e8eb29ecd46b96c4686b7140adde988008ab23",
+      "code_commit": "0ed3647e8525f36ef6c602d63743693bf57f3a4b",
       "seed": 1234,
       "cars": 579501,
       "households": 427625,
       "household_modulus": 1,
-      "household_execute_seconds": 1002.311,
-      "process_seconds": 1031.377,
-      "peak_working_set_bytes": 2739486720,
+      "household_execute_seconds": 1236.882,
+      "process_seconds": 1260.972,
+      "peak_working_set_bytes": 2734260224,
       "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
       "python": "3.10.10",
       "pandas": "1.5.3",
@@ -45,14 +45,14 @@
     },
     "first": {
       "arm": "first",
-      "code_commit": "15e8eb29ecd46b96c4686b7140adde988008ab23",
+      "code_commit": "0ed3647e8525f36ef6c602d63743693bf57f3a4b",
       "seed": 1234,
       "cars": 579501,
       "households": 427625,
       "household_modulus": 1,
-      "household_execute_seconds": 1020.606,
-      "process_seconds": 1048.717,
-      "peak_working_set_bytes": 2748223488,
+      "household_execute_seconds": 1124.412,
+      "process_seconds": 1158.617,
+      "peak_working_set_bytes": 2761891840,
       "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
       "python": "3.10.10",
       "pandas": "1.5.3",
@@ -87,7 +87,7 @@
   },
   "private_bev_share_first": {
     "passed": true,
-    "max_abs_difference_points": 0.108
+    "max_abs_difference_points": 0.137
   },
   "warnings_per_arm": {
     "on": {
@@ -129,84 +129,84 @@
       "drive_type": "petrol",
       "districts": 8,
       "mean_abs_diff_before_points": 2.317,
-      "mean_abs_diff_after_points": 2.41
+      "mean_abs_diff_after_points": 2.407
     },
     {
       "survey": "MiD2023",
       "drive_type": "diesel",
       "districts": 8,
       "mean_abs_diff_before_points": 2.506,
-      "mean_abs_diff_after_points": 2.494
+      "mean_abs_diff_after_points": 2.522
     },
     {
       "survey": "MiD2023",
       "drive_type": "hybrid",
       "districts": 8,
       "mean_abs_diff_before_points": 1.631,
-      "mean_abs_diff_after_points": 1.647
+      "mean_abs_diff_after_points": 1.616
     },
     {
       "survey": "MiD2023",
       "drive_type": "phev",
       "districts": 8,
       "mean_abs_diff_before_points": 0.607,
-      "mean_abs_diff_after_points": 0.611
+      "mean_abs_diff_after_points": 0.613
     },
     {
       "survey": "MiD2023",
       "drive_type": "bev",
       "districts": 8,
       "mean_abs_diff_before_points": 1.461,
-      "mean_abs_diff_after_points": 1.465
+      "mean_abs_diff_after_points": 1.467
     },
     {
       "survey": "MiD2023",
       "drive_type": "other",
       "districts": 8,
       "mean_abs_diff_before_points": 0.585,
-      "mean_abs_diff_after_points": 0.569
+      "mean_abs_diff_after_points": 0.575
     },
     {
       "survey": "SrV2023",
       "drive_type": "petrol",
       "districts": 7,
       "mean_abs_diff_before_points": 3.137,
-      "mean_abs_diff_after_points": 3.273
+      "mean_abs_diff_after_points": 3.281
     },
     {
       "survey": "SrV2023",
       "drive_type": "diesel",
       "districts": 7,
       "mean_abs_diff_before_points": 3.044,
-      "mean_abs_diff_after_points": 3.093
+      "mean_abs_diff_after_points": 3.167
     },
     {
       "survey": "SrV2023",
       "drive_type": "hybrid",
       "districts": 7,
       "mean_abs_diff_before_points": 1.821,
-      "mean_abs_diff_after_points": 1.846
+      "mean_abs_diff_after_points": 1.811
     },
     {
       "survey": "SrV2023",
       "drive_type": "phev",
       "districts": 7,
       "mean_abs_diff_before_points": 0.39,
-      "mean_abs_diff_after_points": 0.367
+      "mean_abs_diff_after_points": 0.399
     },
     {
       "survey": "SrV2023",
       "drive_type": "bev",
       "districts": 7,
       "mean_abs_diff_before_points": 1.294,
-      "mean_abs_diff_after_points": 1.28
+      "mean_abs_diff_after_points": 1.284
     },
     {
       "survey": "SrV2023",
       "drive_type": "other",
       "districts": 7,
       "mean_abs_diff_before_points": 0.31,
-      "mean_abs_diff_after_points": 0.287
+      "mean_abs_diff_after_points": 0.293
     }
   ],
   "salzgitter_private_bev": [
@@ -225,11 +225,11 @@
       "arm": "first",
       "kreis_ags5": "03102",
       "cars": 44192,
-      "private_cars": 40941,
-      "private_bev_cars": 718,
-      "private_bev_share_pct": 1.754,
+      "private_cars": 40871,
+      "private_bev_cars": 667,
+      "private_bev_share_pct": 1.632,
       "register_private_bev_share_pct": 1.646,
-      "difference_points": 0.108,
+      "difference_points": -0.014,
       "within_tolerance": true
     }
   ],
@@ -258,16 +258,16 @@
         "03158": 0.419
       },
       "first": {
-        "03151": 1.174,
-        "03153": 0.932,
-        "03154": 0.992,
-        "03157": 1.06,
-        "03158": 0.998
+        "03151": 1.195,
+        "03153": 0.838,
+        "03154": 0.99,
+        "03157": 1.102,
+        "03158": 0.906
       }
     },
     "mean_abs_difference_points": {
       "on": 0.365,
-      "first": 0.191
+      "first": 0.189
     },
     "mean_abs_noise_of_one_draw_points": {
       "on": 0.178,
@@ -291,14 +291,14 @@
     },
     "first": {
       "engine_match_tiers": {
-        "brand": 1217,
-        "exact": 576585,
-        "global": 18,
-        "model": 64,
-        "segment": 1617
+        "brand": 30,
+        "exact": 579398,
+        "global": 3,
+        "model": 69,
+        "segment": 1
       },
-      "model_age_conflicts": 59605,
-      "conflicts_after_joint_step": 5716
+      "model_age_conflicts": 58332,
+      "conflicts_after_joint_step": 4826
     }
   },
   "electric_level_overall": {
@@ -311,11 +311,11 @@
       "table_weighted_pct": 1.839
     },
     "first_bev": {
-      "drawn_pct": 3.378,
+      "drawn_pct": 3.356,
       "table_weighted_pct": 3.308
     },
     "first_phev": {
-      "drawn_pct": 1.818,
+      "drawn_pct": 1.83,
       "table_weighted_pct": 1.839
     }
   }

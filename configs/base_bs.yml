@@ -1154,6 +1154,7 @@ config:
   fleet_household_margins_enabled: true
   # The drive type of a car comes first, from the shares of its place and household; the model series follows from the
   # national stock of its segment and drive type (ADR-0291). false: series first, which then restricts the drive type.
+  # With fleet_strict_engine_matching_enabled it also adds the vehicle types that the type catalogue lacks (ADR-0295).
   fleet_powertrain_first_enabled: true
   fleet_hsn_tsn_attributes: true
   # Fleet realism upgrade (issue #277, ADR-0081..ADR-0086). Stated explicitly here

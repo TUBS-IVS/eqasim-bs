@@ -1,0 +1,9 @@
+group,fleet,cars,type_of_another_entry,type_not_on_sale,type_of_unknown_year,unknown_displacement,mean_power_kw
+all cars,before,579501,31502,19849,5634,0,97.1
+all cars,after,579501,103,1295,196,8750,98.0
+gas cars,before,4812,871,1129,100,0,83.1
+gas cars,after,4792,0,202,11,4,94.0
+collective entries,before,1237,1237,546,120,0,134.4
+collective entries,after,1176,0,17,0,159,148.4
+motorhomes,before,12043,2655,1646,622,0,98.7
+motorhomes,after,11903,7,12,29,8369,106.6
