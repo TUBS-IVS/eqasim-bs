@@ -69,8 +69,8 @@ config:
   # Zensus 2022 INSPIRE grid parquets (large; local-only, not committed).
   # Canonical layout: eqasim-data/data/braunschweig/popsim/cells/
   # See docs/population/DATA_LAYOUT.md for the rename mapping.
-  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_binned.parquet  # local-only
-  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet  # local-only
+  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet  # local-only
+  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet  # local-only
 
   # MiD 2023 raw microdata directory (RESTRICTED; scientific-use licence, never committed).
   # Must contain: MiD2023_Haushalte.csv, MiD2023_Personen.csv, MiD2023_Wege.csv

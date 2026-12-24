@@ -7,22 +7,23 @@ description: >-
   cells from their 100 m targets (household size, age, persons, employed, tenure, building type;
   no sex). No household is added, removed or changed; every 1 km and Kreis total stays, which the
   step checks itself. Key braunschweig.population.popsim.household_swap (meaning:
-  braunschweig/popsim/stage/config_keys.py), default false. Decision, weights (an ASSUMPTION),
-  interactions and the rejected options: ADR-0282. Mechanics: the detail note.
+  braunschweig/popsim/stage/config_keys.py). Decision, weights (an ASSUMPTION), interactions and the
+  rejected options: ADR-0282; production default together with the denoised cell file: ADR-0293.
+  Mechanics: the detail note.
 stages:
 - data.census.filtered
 pipelines:
-  popsim_mid: supported
+  popsim_mid: active
   popsim_open: not_used
   simple_ipf_open: not_used
-lifecycle: experimental
+lifecycle: active
 production:
-  enabled: false
+  enabled: true
   flags:
   - braunschweig.population.popsim.household_swap
 introduced:
   issue: 864
-  pr: null
+  pr: 865
   adr: ADR-0282
 detail_doc: docs/codebase/notes/household-swap.md
 code_paths:
@@ -55,21 +56,23 @@ evidence:
     note: |
       The cell yardstick compares the finished population with the published mean age and mean
       household size per 100 m cell. These are perturbed census values, not a behavioural reference;
-      how far they are independent of the targets: ADR-0282 "What the judgement can show". No
-      comparison run has been recorded yet.
+      how far they are independent of the targets: ADR-0282 "What the judgement can show".
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - popsim-swap-denoise-100pct-2026-12-22
+  - popsim-swap-denoise-final-file-100pct-2026-12-23
   metric: null
-  note: 'No comparison run is recorded. The comparison run on the server and its manifest will own the figures
-    and the decision on the production default (ADR-0282 "Why the default is off").'
+  note: 'The two runs compare the cell fit with and without the swap against perturbed census values that are
+    partly tied to the targets (figures and conditions: the manifests). That is a fit comparison, not a
+    behavioural validation. No production run with the swap on exists yet (ADR-0293).'
 assessment:
   status: pending
   by: null
   date: null
   pending_reason: |
-    Awaiting the comparison run on the server (arms with and without the swap).
-  source: ADR-0282
+    Awaiting the first production run with the defaults of ADR-0293.
+  source: ADR-0293
 notes: 'Runs before the income balance (feature income_balance, ADR-0277) and before the residual home
   placement (ADR-0278). With move_persons_of_household_less_cells the swap reads the plain cell
   targets (open point of ADR-0282).'

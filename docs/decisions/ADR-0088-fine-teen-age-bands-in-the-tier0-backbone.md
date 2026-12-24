@@ -123,11 +123,13 @@ composition leaks across the validation edge and reads as model error.**
 
 ---
 
-## Correction 2026-12-23 · the cell file rests on two band systems, not three
+## Correction 2026-12-23 · the cell file of this decision rests on two band systems, not three
 
 Point 3 of the reference question, decision 1 and the amendment above say that the single-year
-columns are fitted to the INFR groups too. The method can do that, but the cell file in use was
-built without them, so its INFR edges (15/16, 18/19) come from the national single-year profile.
+columns are fitted to the INFR groups too. The method can do that, but the cell file in use at the
+time (`zensus2022_grid_100m_de_prepared`) was built without them, so its INFR edges (15/16, 18/19) come from the national single-year profile.
 The record `docs/registry/data/zensus2022_grid_cells.yml` names the tables used and links the
 measurement of the distance to the INFR groups (run `cell-file-fine-ages-2026-12-23`).
-The decision and its amendment stay: the 18 boundary is an edge of the 5 classes, and the comparison with DESTATIS over the ZGB-8 was made on this file.
+The decision and its amendment stay: the 18 boundary is an edge of the 5 classes, and the comparison with DESTATIS over the ZGB-8 was made on that file.
+
+The file in use since ADR-0293 is fitted to the INFR groups at 10 km and 1 km, but not at 100 m (data record above).
