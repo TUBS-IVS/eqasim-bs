@@ -1589,12 +1589,15 @@ def records_of(inp: Input, records: List[dict]) -> List[dict]:
 
 PRODUCTION = "popsim_mid"
 WORKFLOWS = (PRODUCTION, "popsim_open", "simple_ipf_open")
+#: Reader name of the run config given with ``--config``.
+RUN = "run"
 
 
-def load_ways(run_nodes: Optional[dict] = None):
-    """``({dataset: pipelines that read it}, problem)`` from the registries and the stage graphs of this checkout.
+def load_ways(pipeline: Optional[str] = None, run_nodes: Optional[set] = None):
+    """``({dataset: readers}, problem)`` from the registries and the stage graphs of this checkout.
 
-    ``run_nodes`` (``{pipeline: stages}``) replaces the stored graph of a pipeline with that of the run config.
+    The readers are the workflows whose stored graph reads the dataset, and ``RUN`` when a stage in ``run_nodes``
+    (the stages of a run config of ``pipeline``) does.
     """
     try:
         root = add_repo_root_to_path()
@@ -1603,9 +1606,13 @@ def load_ways(run_nodes: Optional[dict] = None):
         empty = [name for name, nodes in context.pipeline_nodes.items() if not nodes]
         if empty:
             return {}, f"no stage graph for {', '.join(empty)}"
-        context.pipeline_nodes.update(run_nodes or {})
-        return {record["dataset"]: distribution.pipelines_needing(record["dataset"], context, build_sources=False)
-                for record in context.datasets}, ""
+        ways = {}
+        for record in context.datasets:
+            dataset = record["dataset"]
+            ways[dataset] = distribution.pipelines_needing(dataset, context, build_sources=False)
+            if run_nodes and distribution.needed_in_graph(dataset, pipeline, run_nodes, context, build_sources=False):
+                ways[dataset] += (RUN,)
+        return ways, ""
     except Exception as error:  # noqa: BLE001 - the check must run without the registries; the caller says it
         return {}, f"{type(error).__name__}: {error}"
 
@@ -1636,16 +1643,15 @@ def stages_of(config_paths: List[str]) -> set:
         return set(dag.extract(root, *[os.path.abspath(path) for path in config_paths])["nodes"])
 
 
-def is_required(inp: Input, records: List[dict], ways: dict, pipeline: Optional[str]) -> bool:
-    """Whether a run of ``pipeline`` needs the entry.
+def is_required(inp: Input, records: List[dict], ways: dict, pipeline: Optional[str], *, run: bool = False) -> bool:
+    """Whether the full configuration of ``pipeline`` needs the entry, or with ``run`` the run config behind ``RUN``.
 
     Without a pipeline every entry counts that is not optional or that one of the three workflows needs.
-
-    ``Input.optional`` states it for production, the registries correct it. An entry whose records no stage of the
-    pipeline reads is not required (for production the records must also not say ``production: required``). An
-    optional entry is required when the pipeline reads it and either its record says ``production: required`` or
-    production does not read it (then "optional" was said from the view of production only). An entry without a
-    record keeps what ``Input.optional`` says.
+    ``Input.optional`` states it for production, the registries correct it. An entry that is read is required, except
+    an optional one that production reads without its record saying ``production: required``. An entry that is not
+    read is not required, except for ``popsim_mid`` when its record says ``production: required`` and no stage record
+    of production names it: the stage records have a gap then. An entry without a record keeps what
+    ``Input.optional`` says.
     """
     own = [record for record in records_of(inp, records) if record.get("dataset") in ways]
     if not own:
@@ -1654,9 +1660,9 @@ def is_required(inp: Input, records: List[dict], ways: dict, pipeline: Optional[
         return not inp.optional or any(is_required(inp, records, ways, way) for way in WORKFLOWS)
     readers = {way for record in own for way in ways[record["dataset"]]}
     in_production = any((record.get("requirements") or {}).get("production") == "required" for record in own)
-    if inp.optional:
-        return pipeline in readers and (in_production or PRODUCTION not in readers)
-    return pipeline in readers or (pipeline == PRODUCTION and in_production)
+    if (RUN if run else pipeline) in readers:
+        return not inp.optional or in_production or PRODUCTION not in readers
+    return not inp.optional and pipeline == PRODUCTION and in_production and PRODUCTION not in readers
 
 
 def route_lines(inp: Input, records: List[dict]) -> List[str]:
@@ -1959,18 +1965,18 @@ def main() -> int:
         print(f"Note: cannot name the routes of the missing inputs ({records_problem}); "
               "the checklist shows the source texts only.\n")
 
-    pipeline, run_nodes = args.pipeline, {}
+    pipeline, run_nodes = args.pipeline, None
     what = f"the workflow {pipeline} reads" if pipeline else "some workflow needs"
     if args.config:
         config_name = " + ".join(args.config)
         try:
             pipeline = pipeline_of(args.config)
-            run_nodes = {pipeline: stages_of(args.config)}
+            run_nodes = stages_of(args.config)
             what = f"the stages of {config_name} read ({pipeline})"
         except Exception as error:  # noqa: BLE001 - the strict list is the safe answer, and the line names it
             pipeline = None
             print(f"Note: cannot resolve the stages of {config_name} ({type(error).__name__}: {error}).\n")
-    ways, ways_problem = load_ways(run_nodes)
+    ways, ways_problem = load_ways(pipeline, run_nodes)
     if ways_problem:
         print(f"Note: cannot read which inputs a workflow needs ({ways_problem}); every entry that is not "
               "optional counts as required.\n")
@@ -1978,7 +1984,7 @@ def main() -> int:
         print(f"Required is what {what}.\n")
 
     def required(inp: Input) -> bool:
-        return is_required(inp, records, ways, pipeline)
+        return is_required(inp, records, ways, pipeline, run=run_nodes is not None)
 
     syn_results, matsim_results = [], []
     for inp in INPUTS:
