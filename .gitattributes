@@ -25,5 +25,6 @@ docs/assets/readme/facts.json text eol=lf
 environments/populationsim/configs/* text eol=lf
 
 # The tables of the model handbook are written by its generator (ADR-0294): LF on every platform, no diff in
-# git, GitHub or the automatic review.
-docs/handbook/data/** text eol=lf -diff linguist-generated
+# git, GitHub or the automatic review. The records <name>.yml beside them are written by hand and stay visible.
+docs/handbook/data/** text eol=lf
+docs/handbook/data/*.csv -diff linguist-generated

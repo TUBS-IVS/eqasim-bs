@@ -87,6 +87,8 @@ def test_it_runs_on_main_at_night_by_hand_and_for_pull_requests_that_change_what
     assert triggers["schedule"] == [{"cron": "17 3 * * *"}]
     assert triggers["pull_request"]["branches"] == ["main"]
     assert triggers["pull_request"]["paths"] == ["docs/**", "configs/**", "braunschweig/documentation/**",
+                                                 "braunschweig/config_compose.py",
+                                                 "braunschweig/analysis/readme_showcase/fonts/**",
                                                  "CITATION.cff", ".github/workflows/handbook.yml"]
 
 

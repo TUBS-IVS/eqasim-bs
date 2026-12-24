@@ -25,6 +25,9 @@ on:
       - "docs/**"
       - "configs/**"
       - "braunschweig/documentation/**"
+      # The build reads the production settings with the first and copies the typeface from the second.
+      - "braunschweig/config_compose.py"
+      - "braunschweig/analysis/readme_showcase/fonts/**"
       - "CITATION.cff"
       - ".github/workflows/handbook.yml"
 

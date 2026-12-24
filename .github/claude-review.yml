@@ -51,7 +51,8 @@ ignored_paths:
   # (the prompt says so); the scripts, verdicts and provenance files next to them are still reviewed.
   - "docs/runs/artifacts/**/*.csv"
   # The tables of the model handbook: machine-written, checked by H5 and by the tests that read them.
-  - "docs/handbook/data/**"
+  # The records <name>.yml beside them are written by hand and are reviewed.
+  - "docs/handbook/data/*.csv"
 
 # Paths that hold the backbone of the repository: the agent rules, the base config and its
 # overlays, the pipeline machinery (synpp fork, tokens, determinism, config composition,

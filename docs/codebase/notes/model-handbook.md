@@ -121,7 +121,7 @@ stops an older one of the same pull request.
   required check blocks the pull request. The merge gate lists the workflow by name, so that it waits for the run of a commit,
   and a run that failed, also because of a gap, or was cancelled keeps it from merging until a newer run succeeds.
 - **Who merges.** Everything below `docs/handbook/` is a manual path of the merge gate: a person merges it.
-  The tables in `docs/handbook/data/` are not machine-diffed (`.gitattributes`) and not reviewed line by line by the automatic review.
+  The tables `docs/handbook/data/*.csv` are not machine-diffed (`.gitattributes`) and not reviewed line by line by the automatic review; their records are.
 - **Regression input key.** The texts, pages, styles and scripts below `docs/handbook/` do not change the key; the tables do,
   because a regression test reads them (`scripts/regression_input_key.py`).
 - **A new test file** `tests/test_handbook_*.py` is added to `docs.yml` in the same pull request, unless it needs the model
