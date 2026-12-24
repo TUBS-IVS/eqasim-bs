@@ -53,7 +53,7 @@ validation:
     2c5f18c14c53abcfb3221506ccd30905a1d11ca1a399e1244213fe35c594f666. Input 3:
     the rebuilt file zensus2022_grid_100m_de_v5_midctrl.parquet, SHA-256
     e860509446445afe9093ad4b6745bfd0c54514ae4b4d68fdb851b395583f0fce, built with
-    cleancensus commit ad77101 on a branch that is not published yet, from source
+    cleancensus commit ad77101 (pull request TUBS-IVS/cleancensus#13) from source
     tables that do not contain the fine groups.
   result: >-
     Both files have the same distances to two decimals in every group (percent

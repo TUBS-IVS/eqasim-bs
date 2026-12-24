@@ -12,8 +12,8 @@ repository:
     docs/runs/artifacts/home-building-table-2026-12-22/replay_inputs.json. That
     file also holds the checksums of all inputs and the settings. The new 100 m
     and 1 km census files were built with cleancensus commit
-    f2246cf7d77aff86e4ec1728322734a693926c69, which is on a branch that is not
-    published yet. Its build log and the checksums of both new files are in
+    f2246cf7d77aff86e4ec1728322734a693926c69 (pull request
+    TUBS-IVS/cleancensus#13). Its build log and the checksums of both new files are in
     check_cells.json in the same folder. The scripts ran as they stand in
     these commits of this branch. replay.py and fill_types.py of the replays
     today, today_sq, new_sq, new_gaps_only_sq and dwellings_sq are in commit

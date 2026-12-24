@@ -15,7 +15,9 @@ repository:
     columns the home placement reads, with the building types of commit 5ded9cd
     and the vacant dwellings of commit df12b47. The national file built from
     commit 617d907 the same evening has equal values in all 49 columns of that
-    reduced file. None of these commits is published yet.
+    reduced file. The replays with the rosters fin2 and fin3 read the national
+    file with noise correction of the same commit, reduced to the same columns.
+    The commits are on the branch of pull request TUBS-IVS/cleancensus#13.
 configuration:
   base: configs/base_bs.yml
   notes: >-
@@ -27,11 +29,12 @@ configuration:
     (hidden numbers filled from the dwellings of the same cell, published
     numbers in full) and next_sq (next, rounded by 1 km square). Rosters:
     archive (archived population), ref0 (PopulationSim run with the corrected
-    dwellings by building type) and arm3 (the same with noise correction and
-    household swap).
+    dwellings by building type), arm3 (the same with noise correction and
+    household swap), fin2 (PopulationSim run with the finished cell file, noise
+    correction included) and fin3 (the same with household swap).
 sampling:
   rate: 1.0
-  scope: 558161 to 558195 households in ZGB-8, by roster
+  scope: 558161 to 558198 households in ZGB-8, by roster
 pipeline:
   targets: [braunschweig.synthesis.locations.home_cell]
   notes: >-
@@ -41,7 +44,7 @@ classification: [ab_test]
 status:
   execution: completed
   notes: >-
-    Fourteen replays. Three of them (archive_today, archive_former_sq,
+    Sixteen replays. Three of them (archive_today, archive_former_sq,
     archive_dwellings_sq) are those of the earlier run. Runtime, memory and
     checksums per replay are in replay_inputs.json. Six replays of the new
     table were repeated, because the first reduced cell file lacked three
@@ -62,8 +65,10 @@ validation:
     The municipal table is the official census table of buildings by type per
     municipality.
   result: >-
-    The new table meets all four points with every roster, with and without the
-    rounding by square. Recommended without the rounding. All figures are in
+    The new table meets all four points with the rosters archive, ref0 and arm3,
+    with and without the rounding by square. The rosters fin2 and fin3 were
+    placed with the new table only and give the same share of matching
+    households. Recommended without the rounding. All figures are in
     recommendation.md.
   artifact: docs/runs/artifacts/home-building-table-2026-12-23/recommendation.md
   notes: >-

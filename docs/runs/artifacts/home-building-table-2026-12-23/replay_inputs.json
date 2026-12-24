@@ -227,6 +227,48 @@
       "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
       "started": "2026-12-23T20:18:12+0100"
     },
+    "fin2_next": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 708975425,
+          "file": "cells_final_dn.parquet",
+          "sha256": "307ffa859e9b1dfccc5daa0258ae9ed99733d6746716d2da86a47f072c557c16"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640852648,
+          "file": "braunschweig.popsim.stage__aef7c43f7d2f1481caf0cc81b09163ba.p",
+          "sha256": "ab64efbd2e537e75638cc94cecce95501e6956068e8fba009afb74e82e1bcfcf"
+        }
+      },
+      "peak_memory_gib": 6.53,
+      "runtime_s": 943.9,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-24T00:02:02+0100"
+    },
+    "fin3_next": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "fa5823d259372b34ab445e79cac891083de6bcf6e042b803e67cbd6bbd2441c8",
+      "inputs": {
+        "cells": {
+          "bytes": 708975425,
+          "file": "cells_final_dn.parquet",
+          "sha256": "307ffa859e9b1dfccc5daa0258ae9ed99733d6746716d2da86a47f072c557c16"
+        },
+        "synthesis.population.sampled": {
+          "bytes": 640852641,
+          "file": "braunschweig.popsim.stage__b49c39d4f4a60dc0e93b93735562a514.p",
+          "sha256": "82b27e0653d8c0a754e5810ddcd36adb8f941fc1821ca979c24c1387e0eb7c1f"
+        }
+      },
+      "peak_memory_gib": 6.84,
+      "runtime_s": 943.6,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-24T00:02:02+0100"
+    },
     "ref0_dwellings_sq": {
       "cells_changed_in_memory": 39072,
       "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",

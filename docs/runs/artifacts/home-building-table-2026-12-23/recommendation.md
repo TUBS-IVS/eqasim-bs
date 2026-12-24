@@ -39,6 +39,8 @@ Distances are sums over 113 municipalities, in buildings. `_sq` columns of point
 | archived run | 88.24 / 91.26 / 87.26 | 92.91 / 95.31 / 92.13 (rounded by square) | 93.13 / 95.61 / 92.33 | **90.10 / 93.74 / 88.92** | 89.85 / 93.60 / 88.63 |
 | PopulationSim with corrected dwellings by type | 89.80 / 91.85 / 89.14 | 91.06 / 93.46 / 90.28 | 94.77 / 96.02 / 94.36 | **95.96 / 96.67 / 95.72** | 95.66 / 96.52 / 95.38 |
 | the same with noise correction and household swap | 89.55 / 91.51 / 88.92 | | 94.51 / 95.64 / 94.15 | **96.11 / 96.49 / 95.98** | 95.80 / 96.35 / 95.62 |
+| PopulationSim with the finished cell file, noise correction included | | | | **95.97 / 96.76 / 95.72** | |
+| the same with household swap | | | | **96.12 / 96.57 / 95.97** | |
 
 - **One side alone gives about 90 %, both together 96 %.** The households of the archived run want types from the former dwellings table, which
   pulled small cells towards the mix of their 1 km square. In 33,909 of these households the census publishes
@@ -62,15 +64,16 @@ run.
   0.780 with the new table. The new table is not better in this figure.
 - In cells without a published type, the height separates the types of the new table a little worse than those of `dwellings_sq`
   (0.722 against 0.746). Point 4 looks at the cells with a published type.
-- The rosters of the two PopulationSim runs come from comparison runs with the corrected dwellings, not from a run with the new cell file.
-  PopulationSim does not read the building table, but later corrections of the cell file (ages, owners) are not in these rosters.
+- The first two PopulationSim runs had only the corrected dwellings, not the later corrections of the cell file (ages, owners, vacancy). The
+  last two had the finished file, but their households were placed with the new table only. So the comparison with the other tables rests
+  on the first two.
 - The replays use one seed of the rounding. Only points 3 and 4 were computed for ten.
 
 ## Files
 
 | Numbers | File |
 |---|---|
-| Matching households, person errors, buildings per type, one column per replay (`archive` = archived run, `ref0` = corrected dwellings, `arm3` = with noise correction and swap; `next` = new table, `former` = table of 22 December) | `comparison.csv` |
+| Matching households, person errors, buildings per type, one column per replay (`archive` = archived run, `ref0` = corrected dwellings, `arm3` = with noise correction and swap, `fin2` = finished cell file, `fin3` = the same with swap; `next` = new table, `former` = table of 22 December) | `comparison.csv` |
 | Points 3 and 4, ten seeds, municipalities outside the range, shuffled types (`new` = new table) | `rounding.csv` |
 | Checksums, settings, commits and runtimes of every replay | `replay_inputs.json` |
 | Scripts | `scripts/replay_households.py`, `scripts/collect.py`, and the scripts of run home-building-table-2026-12-22 |
