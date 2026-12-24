@@ -5,7 +5,9 @@ description: >-
   Weights exact compatible catalogue rows by national FZ 6 stock and
   age overlap. Petrol and diesel power classes use supported MiD B1
   distributions across families with fixed family totals. Requires strict
-  engine matching and fleet power conditioning.
+  engine matching and fleet power conditioning. With
+  fleet_powertrain_first_enabled on (production) the types that the KBA lists
+  add take part, some with an estimated period (ADR-0295).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

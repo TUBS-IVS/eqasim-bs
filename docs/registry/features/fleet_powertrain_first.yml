@@ -34,6 +34,8 @@ code_paths:
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/cars/household.py
 - braunschweig/synthesis/incommuters.py
+- scripts/build_kba_vehicle_types.py
+- scripts/build_kba_model_gas_hydrogen.py
 evidence:
   tests:
   - tests/test_fleet_powertrain_first.py
@@ -45,9 +47,9 @@ evidence:
     claimed: true
     test: tests/test_fleet_sampling_de.py::test_age_income_off_unchanged
     note: |
-      The switch off is the default of sample_fleet; the test compares its draw with a fleet drawn before the
-      switch existed. The run manifest fleet-powertrain-first-residents-2026-12-23 does the same for the full
-      household fleet.
+      The switch off is the default of sample_fleet. The test compares only the ages of its draw (kba_bev_only
+      false) with a fleet drawn before the switch existed. The full comparison of the household fleet is the one
+      in the run manifest fleet-powertrain-first-residents-2026-12-23.
   fallback_rate:
     instrumented: true
     log_marker: 'drive type before model series'
@@ -56,7 +58,8 @@ evidence:
       hydrogen cars taken out of the petrol cars. The lines [catalogue_additions] count the added types, their
       ratings and estimated years, the converted gas cars and the source of the types of motorhomes, and warn
       about a listed name without a type. The line [hsn_tsn] match tier rates counts the cars with an engine of
-      another series. A missing table raises.
+      another series. household_report.json holds the counts of the draw (model_series) and of the additions
+      (type_catalogue), incommuters_report.json those of its draw (fleet). A missing table raises.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/kba_model_fuel.csv

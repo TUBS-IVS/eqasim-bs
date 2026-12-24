@@ -66,6 +66,9 @@ limitations: |
     from (evidence: docs/runs/prod100-fleet-composition-accounting-2026-11-04.yml). Wolfsburg is the sole Gemeinde of
     its Kreis, so its cell has no modelling consequence (ADR-0125 decision 7); the seven others carry no composition
     factor.
+  * The segment shares (kba_segment_powertrain.csv) are of 2025-01-01, the model series of 2026-01-01.
+    SEGMENT_OF_THE_SHARES in braunschweig/synthesis/vehicles/model_given_powertrain.py bridges the difference
+    (ADR-0291, decision 1). Drop it once an update gives both the same date.
   KBA counts vehicles REGISTERED in a Kreis (company cars at the business seat), the synthesis
   produces HOUSEHOLD cars: spatial patterns are comparable, exact levels are not. For drive type and
   Euro class the two household tables of the dataset kba_household_fleet_margins (ADR-0290) estimate

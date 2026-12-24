@@ -33,6 +33,7 @@ code_paths:
 evidence:
   tests:
   - tests/test_fleet_household_margins.py
+  - tests/test_household_fleet_margins.py
   off_path_byte_identical:
     claimed: true
     test: tests/test_fleet_household_margins.py::test_off_draws_the_same_cars_with_and_without_the_household_tables
@@ -47,7 +48,8 @@ evidence:
       The builder logs the districts that keep their registered row by reason, and warns for a
       drive type of Wolfsburg above its registered cars (marker [drive type]). Each draw logs
       its districts and cars per source of the margin rows, and the municipalities without an own
-      electric factor. A missing household table raises; the municipal factors fall back to the
+      electric factor. These counts are also in the report file of the stage (key margins; for in-commuters
+      under fleet). A missing household table raises; the municipal factors fall back to the
       2026 series with a warning.
   reference:
     kind: committed
