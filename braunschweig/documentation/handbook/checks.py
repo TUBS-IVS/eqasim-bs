@@ -7,22 +7,32 @@ it is part of the checkout, and a repository without it has no handbook to check
 H2 is the numbers in the texts: every one is found at its source, every stated relation holds, every mark exists and no
 number is typed, neither into a text nor into a sentence of a head.
 It covers the chapters that have a text, with their parts, and the written pages.
+
+H6 names the chapters whose text may be behind: those whose code, settings or tables this branch changes, and those
+with open merges. It always warns, because a text that is behind never stops a pull request. It covers this repository
+only: the merges of eqasim-java-bs need the network and are listed by ``handbook open matsim``.
 """
 from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import List
+from typing import List, Sequence
 
-from braunschweig.documentation.checks import FAIL, OK, CheckContext, Finding
+from braunschweig.documentation.checks import FAIL, OK, SKIP, WARN, CheckContext, Finding
 from braunschweig.documentation.handbook import HANDBOOK
-from braunschweig.documentation.handbook.chapters import Chapter, Handbook, load_handbook
+from braunschweig.documentation.handbook.assignment import Assignment
+from braunschweig.documentation.handbook.chapters import CHAPTER_FILE, Chapter, Handbook, load_handbook
+from braunschweig.documentation.handbook.history import (HistoryError, Merge, NoMainError, branch_change,
+                                                         merges_since_written, misread_lines, open_merges)
 from braunschweig.documentation.handbook.numbers import Sources, functions_of, numbers_of, text_problems
 
 logger = logging.getLogger("braunschweig")
 
 H1 = "H1-chapters"
 H2 = "H2-numbers"
+H6 = "H6-open-merges"
+#: A message names this many files or merges; the command ``handbook open`` lists all.
+_NAMED = 6
 
 
 def check_chapters(handbook: Handbook) -> List[Finding]:
@@ -52,7 +62,59 @@ def check_numbers(handbook: Handbook, repo_root: str | Path) -> List[Finding]:
     return [Finding(problem.file, H2, FAIL, f"{problem.file}: {problem.message}") for problem in problems]
 
 
+def _some(names: Sequence[str]) -> str:
+    return ", ".join(names[:_NAMED]) + (f" and {len(names) - _NAMED} more" if len(names) > _NAMED else "")
+
+
+def _touched(chapter: Chapter, branch: Merge, assignment: Assignment) -> str:
+    """Which part describes which changed file or setting."""
+    places: dict[str, list[str]] = {}
+    for reason in assignment.areas_of_change(branch)[chapter.area]:
+        parts = (assignment.parts_of_file(chapter.area, reason) if reason in branch.files
+                 else assignment.parts_of_setting(chapter.area, reason))
+        for place in [f"{part}.md" for part in parts] or [f"{CHAPTER_FILE} (in no part)"]:
+            places.setdefault(place, []).append(reason)
+    return "; ".join(f"{place}: {_some(reasons)}" for place, reasons in places.items())
+
+
+def check_open_merges(handbook: Handbook, context: CheckContext) -> List[Finding]:
+    """H6: one WARN per chapter that this branch touches, per chapter with open merges and per misread line."""
+    chapters = [chapter for chapter in handbook.chapters.values() if chapter.written]
+    if not chapters:
+        return []
+    root = context.repo_root
+    findings = []
+    command = "python -m braunschweig.documentation handbook"
+    try:
+        branch = branch_change(root)
+        merges = [*([branch] if branch else []), *merges_since_written(root, chapters)]
+        assignment = Assignment(context, handbook)
+        for chapter in chapters:
+            opened = open_merges(chapter, merges, assignment)
+            if branch in opened:
+                findings.append(Finding(chapter.file, H6, WARN, (
+                    f"this branch changes what the chapter {chapter.area} describes ({_touched(chapter, branch, assignment)}). "
+                    f"Read these texts and correct them in this branch, or record that they need no change: {command} "
+                    f"checked {chapter.area}")))
+            merged = [merge.label for merge in opened if merge.commit]
+            if merged:
+                findings.append(Finding(chapter.file, H6, WARN, (
+                    f"{len(merged)} merge(s) are not reflected in the text yet: {_some(merged)}. {command} open "
+                    f"{chapter.area} lists them")))
+        findings += [Finding(HANDBOOK, H6, WARN, (
+            f"a commit of this branch holds a line that is not understood and closes nothing: '{line}'. Write "
+            "'Handbook-checked: <chapter>' or 'Handbook-checked: <chapter> #870 #873'"))
+                     for line in (misread_lines(root) if branch else ())]
+    except NoMainError as error:
+        return [Finding(HANDBOOK, H6, SKIP, f"open merges are unknown: {error}")]
+    except HistoryError as error:  # the build of the site stops here; tests in a shallow clone must be able to go on
+        return [Finding(HANDBOOK, H6, WARN, f"open merges are unknown: {error}")]
+    logger.info("[handbook] %d merges read for %d chapters, %d findings", len(merges), len(chapters), len(findings))
+    return findings
+
+
 def check_handbook(context: CheckContext) -> List[Finding]:
     """Run all checks of the handbook."""
     handbook = load_handbook(context.repo_root)
-    return check_chapters(handbook) + check_numbers(handbook, context.repo_root)
+    return (check_chapters(handbook) + check_numbers(handbook, context.repo_root)
+            + check_open_merges(handbook, context))

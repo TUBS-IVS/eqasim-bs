@@ -15,14 +15,35 @@ modules of `tables/` that make tables.
 - `braunschweig/documentation/handbook/chapters.py`: reads and validates `docs/handbook/chapters/<area>/chapter.md`,
   the part files beside it and `docs/handbook/pages/`; a wrong file becomes a `Problem`, never an exception.
 - `braunschweig/documentation/handbook/checks.py`: the checks of the handbook, called as one function from
-  `braunschweig/documentation/checks.py`; H1 (chapters and parts) and H2 (numbers in the texts) so far.
+  `braunschweig/documentation/checks.py`; H1 (chapters and parts), H2 (numbers in the texts)
+  and H6 (texts that may be behind, always a warning) so far.
 - `braunschweig/documentation/handbook/numbers.py`: binds a name in a text, `[[n:name]]`, to its source, checks the
   relations a sentence rests on and finds numbers that are typed into a text. The kinds of sources are listed in its
   docstring, the forms a value is shown in are `FORMS`, the marks of a text are `MARKS`, the names with digits every
   text may use are `COMMON_NAMES`.
+- `braunschweig/documentation/handbook/assignment.py`: which chapter and which part a file, a setting or a data set
+  belongs to, from the records and the heads of the chapters. The rules are in its docstring.
+- `braunschweig/documentation/handbook/history.py`: reads the merges of `origin/main` and the lines
+  `Handbook-checked: <chapter>` in them, and says which merges a chapter does not reflect yet. An incomplete history
+  is an error (`HistoryError`), never an empty list.
+- `braunschweig/documentation/handbook/cli.py`: the commands `python -m braunschweig.documentation handbook ...`.
 
-Tests: `tests/test_handbook_chapters.py`, `tests/test_handbook_numbers.py`. The small repository that all handbook
+Tests: `tests/test_handbook_chapters.py`, `tests/test_handbook_numbers.py`,
+`tests/test_handbook_history.py`. The small repository that all handbook
 tests share (fixture `repo`) is `tests/handbook_repository.py`.
+
+## Keeping a text up to date
+
+Check H6 names the chapters and parts whose code, settings or tables a branch changes. Read the named text and correct
+it in the same branch. If nothing has to change, record that with an empty commit:
+
+    python -m braunschweig.documentation handbook checked fleet
+
+`handbook open fleet` lists the merges of main that the text does not reflect yet, and `handbook checked fleet 870 873`
+closes them after reading. Most shells take an unquoted `#870` for a comment, so write the bare number or quote it.
+
+`written_against` in the head of a chapter names a commit of `main` (`git merge-base HEAD origin/main`). A commit of the
+branch itself disappears when the pull request is merged as a squash, and the open merges are then unknown.
 
 ## Files
 
