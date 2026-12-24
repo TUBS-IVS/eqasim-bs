@@ -28,10 +28,14 @@ Gemeinde x age x sex x hh_size), loaded by
 `braunschweig.data.census.households_size_age`. Enabled by
 `braunschweig.ipf.use_joint_age_size_margin` (requires the size margin).
 
-The coarse age groups are `DEFAULT_AGE_GROUP_BOUNDS = (15, 30, 40, 50, 60)` ->
-`[0,15) [15,30) [30,40) [40,50) [50,60) [60,inf)`. **All edges are native
-1000A-3082 ALTKL2 band edges** (0,5,10,15,20,25,30,40,50,60,75), so aggregating
-the Zensus joint never splits a band (no assumption). The middle band is split at
+The coarse age groups are `DEFAULT_AGE_GROUP_BOUNDS = (15, 30, 40, 50, 65)` ->
+`[0,15) [15,30) [30,40) [40,50) [50,65) [65,inf)`. **All edges are native
+1000A-3082 ALTKL2 band edges** (`ALTKL2_AGE_BOUNDS` of the loader), so aggregating
+the Zensus joint never splits a band (no assumption); a configured bound inside a
+band is refused. The shares below were measured before the loader and the last bound
+were corrected on 2026-12-23
+([ADR-0078](../decisions/ADR-0078-activate-ipf-household-realism-and-open-zensus-gemeinde-shares.md),
+amendment) and have not been measured again. The middle band is split at
 **40 and 50** to give the joint a finer age resolution for family-size households
 (real ZGB Zensus data show sizes 4/5/6+ concentrate in `[30,40)`/`[40,50)`, which
 the old single `[30,60)` group could not pin). On its own this does **not** reduce

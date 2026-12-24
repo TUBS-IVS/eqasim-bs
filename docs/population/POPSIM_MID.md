@@ -25,12 +25,8 @@ as a subprocess.
 
 ## Environment
 
-PopulationSim runs in the popsimprep `uv` env (Python 3.11). Set it up once:
-
-```powershell
-uv sync --python 3.11   # in the popsimprep repo; --python 3.11 is required
-                        # (numpy 1.26.4 has no cp313 wheel; default py3.13 fails)
-```
+PopulationSim runs in an environment of its own, the tracked uv project `environments/populationsim`. Installation and
+settings files: [README of the project](../../environments/populationsim/README.md).
 
 The expand_households step needs a CONSISTENT seed (every household has its
 persons); the `kernwo` complete-household filter (`braunschweig.popsim.seed`,
@@ -40,17 +36,17 @@ issue, not a PopulationSim/pandas bug.
 
 ## Configuration keys
 
-All under `braunschweig.population.popsim.*` (paths default to the canonical
-local-only layout in `DATA_LAYOUT.md` and the committed popsimprep config):
+All under `braunschweig.population.popsim.*` (the data paths follow the canonical
+local-only layout in `DATA_LAYOUT.md`):
 
 | Key | Meaning |
 |---|---|
 | `cells_100m_path` | prepared 100 m cell parquet (`.../popsim/cells/zensus2022_grid_100m_de_prepared.parquet`) |
 | `mid_raw_path` | MiD 2023 raw dir (`.../popsim/mid2023_raw/`) — RESTRICTED, local-only |
-| `controls_path` | the control spec (`popsimprep/popsim/configs/_prep3_controls.csv`) |
-| `settings_path` / `logging_path` | the committed PopulationSim `settings.yaml` / `logging.yaml` |
-| `popsimprep_dir` | the popsimprep repo (cwd for `uv run populationsim`) |
-| `uv_path` | the `uv` executable |
+| `controls_path` | the controls file, read only with `controls_source: csv`; `popsim_mid` takes its controls from the catalog (`controls_source: catalog`) |
+| `settings_path` / `logging_path` | PopulationSim settings and logging file, committed in `environments/populationsim/configs/` |
+| `popsimprep_dir` | the uv project of the PopulationSim environment (cwd for `uv run populationsim`) |
+| `uv_path` | the `uv` command, or the path of the executable |
 | `max_cells` | batch size (100 m cells per PopulationSim run; default 3000) |
 | `num_workers` | parallel PopulationSim subprocesses (default 3) |
 | `work_dir` | where the per-batch folders are written |
