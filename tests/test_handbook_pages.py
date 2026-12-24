@@ -10,16 +10,17 @@ from __future__ import annotations
 import html
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from braunschweig.documentation.handbook.history import HistoryError
 from braunschweig.documentation.handbook.issues import Issue
-from braunschweig.documentation.handbook.record_pages import MEASURED, VALID, feature_status, record_pages
+from braunschweig.documentation.handbook.record_pages import MEASURED, VALID, feature_status, flat, record_pages
 from braunschweig.documentation.handbook.site import SiteError, load_site
-from braunschweig.documentation.handbook.text import SERVER, first_sentence, inert, public, slug, table
+from braunschweig.documentation.handbook.text import SERVER, Linker, cell, first_sentence, inert, public, slug, table
 from braunschweig.documentation.schema import VALIDATION_STATES
-from tests.handbook_repository import BASE_CONFIG, DELETE, repo  # noqa: F401
+from tests.handbook_repository import BASE_CONFIG, DELETE, DIRECTIVES, repo  # noqa: F401
 
 REPO = Path(__file__).resolve().parents[1]
 HOSTILE = '<script>alert(1)</script> [x](javascript:y) `a` {include}`b` **c** | #12 https://example.org'
@@ -55,9 +56,7 @@ A {ref}`role`, a [^1] and [<b>words</b>](https://example.org).
 
 [^1]: inside seven
 
-```{toctree}
-inside eight
-"""
+""" + "\n\nBetween.\n\n".join(text.replace("<b>x</b>", "x") for text in DIRECTIVES)
 NO_COMMENT = "No explanation is recorded for this setting."
 #: A home path starts a path: ``spatial/home/locations.py`` and ``at_workplace/home/absent`` are no home paths.
 LEAK = re.compile(r"(?<![\w.-])/home/\w|C:\\Users|[\w.+-]+@[\w-]+\.[a-z]{2,}")
@@ -91,17 +90,18 @@ def test_text_of_others_appears_as_typed():  # review focus 5
 
 
 def opens_a_directive(text: str) -> list[str]:
-    """The lines of a page that MyST reads as the beginning of a directive, without those of the generator."""
+    """The lines of a page that could begin a directive, without those of the generator.
+
+    Only a block of code that begins at the left edge surely holds what stands in it: a list or a quote can end before.
+    """
     found, fence = [], ""
-    for line in text.split("\n"):
-        bare = line.lstrip(" >-")
-        run = re.match(r"`{3,}|~{3,}|:{3,}", bare)
+    for line in text.splitlines():
         if fence:
-            fence = "" if run and run[0].startswith(fence) and bare == run[0] else fence
-        elif run and bare[len(run[0]):].lstrip().startswith("{"):
-            found += [] if re.match(r":+\{container\} hb-", bare) else [line]
-        elif run and run[0][0] != ":":
-            fence = run[0]
+            fence = "" if line == fence else fence
+        elif opening := re.match(r"(`{3,}|~{3,})(?!\s*\{)[^`]*$", line):
+            fence = opening[1]
+        elif re.match(r"[ \t>*+-]*(`{3,}|~{3,}|:{3,})\s*\{(?!container\} hb-)", line):
+            found.append(line)
     return found
 
 
@@ -113,10 +113,19 @@ def test_markup_of_myst_in_a_record_or_a_decision_appears_as_typed(repo):  # noq
     for path in ("reference/features/household_fleet", "reference/decisions/adr-0001-hostile"):
         assert opens_a_directive(pages[path].text) == [], path
         shown = html.unescape(pages[path].text)
-        for line in MYST.split("\n"):  # the signs of a list or quote stand before the block of code that shows the fence
+        for line in MYST.splitlines():  # the signs of a list or quote stand before the block of code that shows the fence
             assert line.lstrip(" ->") in shown, (path, line)
         assert "<b>" not in pages[path].text
     assert opens_a_directive("```{include} x") and opens_a_directive("> ~~~{raw} html"), "the test sees a directive"
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~"])
+def test_a_block_of_code_in_a_list_or_a_table_becomes_code_in_the_line(fence):
+    linker = Linker(SimpleNamespace(repo_root=".", features=[], stages=[], datasets=[], manifests=[], adrs=[]), "a" * 40)
+    block = f"{fence}bash\nrun <x>\n  stop\n{fence}"
+    assert linker.text([block, "next"]) == "- `run <x> stop`\n- next"
+    assert linker.text({"first": f"Do:\n{block}"}) == "- **first:** Do: `run <x> stop`"
+    assert cell(linker.markdown(block)) == flat(linker.markdown(block)) == "`run <x> stop`"
 
 
 def test_code_in_a_record_stays_code(repo):  # noqa: F811

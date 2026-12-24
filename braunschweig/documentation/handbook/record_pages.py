@@ -27,7 +27,8 @@ from braunschweig.documentation.adr import AdrRecord
 from braunschweig.documentation.handbook import REPO_URL
 from braunschweig.documentation.handbook.issues import Issue
 from braunschweig.documentation.handbook.site import Site, SiteError, SitePage
-from braunschweig.documentation.handbook.text import CHAPTER_PART, cell, first_sentence, inert, public, shift_headings, slug, table
+from braunschweig.documentation.handbook.text import (CHAPTER_PART, cell, first_sentence, inert, one_line, public,
+                                                      shift_headings, slug, table)
 from braunschweig.documentation.schema import MODEL_AREAS
 
 logger = logging.getLogger("braunschweig")
@@ -56,11 +57,12 @@ def badge(text: object, kind: str = "") -> str:
 
 
 def flat(text: object) -> str:
-    return re.sub(r"\s*\n\s*", " ", str(text)).strip()
+    return one_line(str(text))
 
 
 def container(name: str, text: str) -> str:
-    return f":::{{container}} {name}\n{text}\n:::"
+    colons = ":" * max(3, *(len(run) + 1 for run in re.findall(":{3,}", text)), 0)  # a line of the text must not close it
+    return f"{colons}{{container}} {name}\n{text}\n{colons}"
 
 
 def order_of(area: str) -> int:

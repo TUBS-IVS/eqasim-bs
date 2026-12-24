@@ -9,12 +9,15 @@ the workflow of the handbook builds the real site.
 """
 from __future__ import annotations
 
+import ast
 import html
 import json
 import os
+import random
 import re
 import socket
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -24,11 +27,12 @@ from braunschweig.documentation.handbook.chapter_pages import chapter_page
 from braunschweig.documentation.handbook.cli import main
 from braunschweig.documentation.handbook.history import JAVA_REPOSITORY, HistoryError, Merge
 from braunschweig.documentation.handbook.issues import Issue
+from braunschweig.documentation.handbook.record_pages import container, flat
 from braunschweig.documentation.handbook.site import load_site
 from braunschweig.documentation.handbook.site_check import problems
-from braunschweig.documentation.handbook.text import inert
-from tests.handbook_repository import (CHAPTERS, DELETE, DRIVE_PART, FLEET_CHAPTER, MANIFEST, OWNER_PART, TABLE,  # noqa: F401
-                                       repo)
+from braunschweig.documentation.handbook.text import Linker, inert, shift_headings, table
+from tests.handbook_repository import (CHAPTERS, DELETE, DIRECTIVES, DRIVE_PART, FLEET_CHAPTER, MANIFEST, OWNER_PART,  # noqa: F401
+                                       TABLE, repo)
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_TARGET = "docs/handbook/_build"
@@ -551,6 +555,37 @@ def test_sphinx_refuses_a_style_sheet_without_the_fade_rule(sphinx, tmp_path):
         (tmp_path / name / "_static/handbook.css").write_text(css, encoding="utf-8")
         with pytest.raises(ExtensionError, match="prefers-reduced-motion"):
             _fade_rule(str(tmp_path / name))
+
+
+def test_sphinx_reads_no_directive_in_a_record_text(sphinx):
+    """The parser of the site is the judge, also of random mixtures of the signs that open, close and surround a block."""
+    from markdown_it.renderer import RendererHTML
+    from myst_parser.config.main import MdParserConfig
+    from myst_parser.parsers.mdit import create_md_parser
+
+    conf = ast.parse((Path(__file__).parents[1] / "docs/handbook/conf.py").read_text(encoding="utf-8"))
+    settings = {node.targets[0].id: node.value for node in conf.body if isinstance(node, ast.Assign)}
+    parser = create_md_parser(MdParserConfig(**{name: ast.literal_eval(settings[f"myst_{name}"])
+                                                for name in ("enable_extensions", "disable_syntax")}), RendererHTML)
+    linker = Linker(SimpleNamespace(repo_root=".", features=[], stages=[], datasets=[], manifests=[], adrs=[]), "a" * 40)
+    signs = random.Random(884)
+    texts = [*DIRECTIVES, *("\n".join("".join((signs.choice(("", "", "", " ", "   ", "    ", "> ", "- ", "2. ", "> - ")), signs.choice(
+        ("", "~~~", "~~~", "```", "```", "````", "~~~{include} x", "```{include} x", ":::", ":::{include} x", "<b>x</b>", "a `b", "{include} x"))))
+        for _ in range(signs.randint(2, 9))) for _ in range(1000))]
+
+    def live(markdown: str) -> list[str]:
+        tokens = parser.parse(markdown)
+        tokens += [child for token in tokens for child in token.children or ()]
+        return [token.info or token.content for token in tokens
+                if token.type.startswith("html") or token.type in ("fence", "colon_fence") and token.info.strip().startswith("{")]
+
+    for text in texts:
+        shown = linker.markdown(text)
+        for finished in (shown, shift_headings(shown, 1), linker.text(text), linker.text([text, text]), linker.text({"a": text}),
+                         table(["a"], [[shown]]), f"- **a:** {flat(shown)}", linker.inline(text), f"# {linker.inline(text)}"):
+            assert live(finished) == [], (text, finished)
+        assert [info for info in live(container("hb-lead", shown)) if info != "{container} hb-lead"] == [], text
+    assert live("> ~~~{include} x") and live("a <b>"), "the test sees what it looks for"
 
 
 def test_sphinx_builds_the_small_site(sphinx, repo):  # noqa: F811

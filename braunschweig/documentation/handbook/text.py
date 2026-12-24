@@ -98,7 +98,7 @@ def first_sentence(text: object, limit: int = 230) -> str:
 
 
 def cell(text: object) -> str:
-    return re.sub(r"\s+", " ", str(text)).replace("|", "\\|").strip()
+    return re.sub(r"\s+", " ", one_line(str(text))).replace("|", "\\|").strip()
 
 
 def table(head: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
@@ -112,10 +112,20 @@ def table(head: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
 _SIGNS = r"[ \t]*(?:(?:>|[-*+](?=[ \t])|[0-9]{1,9}[.)](?=[ \t]))[ \t]*)*"
 _FENCE = re.compile(rf"({_SIGNS})(`{{3,}}|~{{3,}})(.*)")
 _COLONS = re.compile(rf"^({_SIGNS})(:{{3,}})", re.M)
+#: A line that begins a directive if it is read as Markdown.
+_DIRECTIVE = re.compile(rf"^({_SIGNS})(`{{3,}}|~{{3,}}|:{{3,}})(?=[^\S\n]*\{{)", re.M)
+_TAG = re.compile(r"<(?=[A-Za-z/!?])")
+#: Everything that one of the readers on the way to the page takes for the end of a line.
+_LINE_END = re.compile("\r\n?|[\v\f\x1c-\x1e\x85\u2028\u2029]")
 
 
 def _entities(signs: str) -> str:
     return "".join(f"&#{ord(sign)};" for sign in signs)
+
+
+def _defused(text: str) -> str:
+    """The last line of defense: no line of this text begins a directive, whatever was done to it before."""
+    return _DIRECTIVE.sub(lambda hit: hit[1] + _entities(hit[2]), text)
 
 
 def _opening(line: str) -> tuple[str, str, str] | None:
@@ -124,12 +134,44 @@ def _opening(line: str) -> tuple[str, str, str] | None:
     return hit.groups() if hit and not (hit[2][0] == "`" and "`" in hit[3]) else None
 
 
-def blocks(text: str) -> list[tuple[bool, str]]:
-    """The text in pieces of whole lines, each with whether it is a block of code; "\\n" joins them again.
+def _margin(signs: str) -> str:
+    """What stands before the next lines of a block that began behind these signs."""
+    return re.sub(r"[^>\s]", " ", signs)
 
-    A fence that opens a directive (its words start with ``{``) is wrapped in a longer one, so that the page shows it as
-    typed. A fence that is never closed, or whose list or quote ends before, becomes plain text: Markdown would take
-    everything up to the end of the page for code.
+
+def _longer(text: str, least: int = 3) -> str:
+    """A fence that nothing in the text closes."""
+    return "`" * max(least, *(len(run) + 1 for run in re.findall("`+", text)), 0)
+
+
+def _end(lines: Sequence[str], place: int, signs: str, fence: str) -> int | None:
+    """The line that closes the block of code opened in the line ``place``; None if there is none or if it is not certain."""
+    closing = rf"{fence[0]}{{{len(fence)},}}[ \t]*"
+    if not signs:
+        return next((number for number in range(place + 1, len(lines)) if re.fullmatch(rf" {{0,3}}{closing}", lines[number])), None)
+    margin = _margin(signs)
+    for number in range(place + 1, len(lines)):
+        line = lines[number]
+        if not line.strip() and ">" not in margin or line.rstrip() == margin.rstrip():
+            continue
+        if not line.startswith(margin):  # the list or quote ends here, and the block with it
+            return None
+        if re.fullmatch(rf"[ \t>]*{closing}", line):
+            return number if re.fullmatch(closing, line[len(margin):]) else None
+    return None
+
+
+def blocks(text: str) -> list[tuple[bool, str]]:
+    """The text in pieces of whole lines, each with whether it is a block of code; "\n" joins them again.
+
+    What Markdown takes for code and what this function takes for code must be the same, or HTML and directives slip
+    through. Only a block that begins at the left edge is certain, because it ends every list and quote. Therefore:
+
+    - a fence there that opens a directive (its words start with ``{``) is wrapped in a longer one, so that the page
+      shows it as typed;
+    - a block behind blanks or the signs of a list or quote stays code only if every line of it surely belongs to it and
+      it holds neither HTML nor a directive;
+    - every other fence becomes plain text, also one that is never closed.
     """
     lines, pieces, prose, place = text.split("\n"), [], [], 0
     while place < len(lines):
@@ -139,51 +181,54 @@ def blocks(text: str) -> list[tuple[bool, str]]:
             place += 1
             continue
         signs, fence, words = opening
-        margin = re.sub(r"[^>\s]", " ", signs)
-        end = next((number for number in range(place + 1, len(lines))
-                    if re.fullmatch(rf"[ \t>]*{fence[0]}{{{len(fence)},}}[ \t]*", lines[number])), None)
-        inside = lines[place + 1:end + 1] if end else []
-        if not end or any(line.strip(" \t>") and not line.startswith(margin.rstrip()) for line in inside) \
-                or (">" not in margin and margin and any(line.strip() and not line.startswith(margin) for line in inside)):
+        end = _end(lines, place, signs, fence)
+        block = "\n".join(lines[place:end + 1]) if end else ""
+        # "2." goes on with the paragraph above it and begins a list only after an empty line
+        in_paragraph = re.search(r"[0-9]", signs) and place and lines[place - 1].strip()
+        if not end or signs and (in_paragraph or _TAG.search(block) or _DIRECTIVE.search(block)):
             prose.append(f"{signs}{_entities(fence)}{words}")
             place += 1
             continue
         if prose:
             pieces.append((False, "\n".join(prose)))
             prose = []
-        block = lines[place:end + 1]
         if words.lstrip().startswith("{"):
-            longer = "`" * (1 + max(3, *(len(run) for line in block for run in re.findall("`+", line) or [""])))
-            block = [f"{signs}{longer}text", f"{margin}{fence}{words}", *block[1:], f"{margin}{longer}"]
-        pieces.append((True, "\n".join(block)))
+            block = f"{_longer(block)}text\n{block}\n{_longer(block)}"
+        pieces.append((True, block))
         place = end + 1
     if prose:
         pieces.append((False, "\n".join(prose)))
     return pieces
 
 
-def _one_line(markdown: str) -> str:
-    """The text in one line; a block of code becomes code in the line, without the word that names its language."""
-    return re.sub(r"\n\s*", " ", re.sub(r"^(`{3,})text\n", r"\1 ", markdown, flags=re.M)).strip()
+def one_line(markdown: str) -> str:
+    """Finished Markdown in one line, for a list or a table; a block of code becomes code in the line."""
+    out = []
+    for is_code, piece in blocks(markdown):
+        if is_code:
+            first, *inside, _ = piece.split("\n")
+            signs = _opening(first)[0]
+            words = " ".join(" ".join(line.removeprefix(_margin(signs)) for line in inside).split())
+            ticks = _longer(words, 1)
+            blank = " " if "`" in words else ""
+            piece = f"{signs}{ticks}{blank}{words}{blank}{ticks}" if words else signs
+        out.append(piece)
+    return re.sub(r"\s*\n\s*", " ", "\n".join(out)).strip()
 
 
 def shift_headings(markdown: str, by: int) -> str:
-    """Place the headings of a text below a section of the given level, without gaps between levels."""
-    out, fence, above = [], "", [(0, by)]
-    for line in markdown.splitlines():
-        opening = _opening(line)
-        if fence and re.fullmatch(rf"[ \t>]*{fence[0]}{{{len(fence)},}}[ \t]*", line):
-            fence = ""
-        elif not fence and opening and not opening[2].lstrip().startswith("{"):  # in a directive stands text
-            fence = opening[1]
-        if not fence and re.match(r"#{1,6} ", line):
-            level = len(line) - len(line.lstrip("#"))
-            while above[-1][0] >= level:
-                above.pop()
-            above.append((level, above[-1][1] + 1))
-            line = "#" * min(6, above[-1][1]) + line[level:]
-        out.append(line)
-    return re.sub(r"\n\s*(-{3,}|\*{3,}|_{3,})\s*\Z", "", "\n".join(out))
+    """Place the headings of a finished text below a section of the given level, without gaps between levels."""
+    out, above = [], [(0, by)]
+    for is_code, piece in blocks(markdown):
+        for line in [piece] if is_code else piece.split("\n"):
+            if not is_code and re.match(r"#{1,6} ", line):
+                level = len(line) - len(line.lstrip("#"))
+                while above[-1][0] >= level:
+                    above.pop()
+                above.append((level, above[-1][1] + 1))
+                line = "#" * min(6, above[-1][1]) + line[level:]
+            out.append(line)
+    return re.sub(r"\n\s*(-{3,}|\*{3,}|_{3,})\s*\Z", "", "\n".join(out).removesuffix("\n"))
 
 
 # -- links ---------------------------------------------------------------------------------------------------------------
@@ -194,7 +239,6 @@ _TOKEN = re.compile(r"\\[\\`<]|(?<!`)(?P<ticks>`+)(?!`)(?:(?!\n[ \t>]*\n).)+?(?<
 _CODE = re.compile(r"\\[\\`<]|(?<!`)(?P<ticks>`+)(?!`).+?(?<!`)(?P=ticks)(?!`)", re.S)
 #: The second line of a table. A sign ``|`` ends a cell even inside code.
 _TABLE_LINE = re.compile(r"^[ \t>]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\||$)", re.M)
-_TAG = re.compile(r"<(?=[A-Za-z/!?])")
 _ADR = re.compile(r"\bADR-(\d{4})\b")
 _ISSUE = re.compile(r"(?<![\w/&\[#])#(\d{2,4})\b")
 #: A page of the site as a link target; it is no path of the repository.
@@ -308,8 +352,8 @@ class Linker:
         """
         if not text:
             return ""
-        return "\n".join(piece if is_code else self._prose(piece, folder, own, places)
-                         for is_code, piece in blocks(public(str(text))))
+        return "\n".join(piece if is_code else _defused(self._prose(piece, folder, own, places))
+                         for is_code, piece in blocks(public(_LINE_END.sub("\n", str(text)))))
 
     def _prose(self, text: str, folder: str, own: str | None, places: Mapping[str, str] | None) -> str:
         """``markdown`` for text without blocks of code."""
@@ -331,6 +375,7 @@ class Linker:
                     "/" + self._adr_link(number, number, own) for number in m.group(0)[9:].split("/")), part)
                 part = _ADR.sub(lambda m: self._adr_link(m.group(1), m.group(0), own), part)
                 part = _ISSUE.sub(lambda m: f"[#{m.group(1)}]({self.issue(m.group(1))})", part)
+                part = part.replace("`", "&#96;")  # it closes nothing here, but could once lines are joined
             elif part.startswith(("\\", "<http")):
                 pass
             elif part.startswith("``"):
@@ -360,7 +405,7 @@ class Linker:
         """A record text for a heading or a place where a link would be wrong: in one line, without machines, as written."""
         words = _COLONS.sub(lambda hit: hit[1] + _entities(hit[2]), public(" ".join(str(text).split())))
         opening = _opening(words)
-        return _TAG.sub("&lt;", "".join([opening[0], _entities(opening[1]), opening[2]]) if opening else words)
+        return _defused(_TAG.sub("&lt;", "".join([opening[0], _entities(opening[1]), opening[2]]) if opening else words))
 
     def _adr_link(self, number: str, text: str, own: str | None) -> str:
         target = self._decisions.get(number)
@@ -371,14 +416,14 @@ class Linker:
         if value is None or value == "":
             return ""
         if isinstance(value, (list, tuple)):
-            return "\n".join("- " + _one_line(self.text(item, folder)) for item in value)
+            return "\n".join(_defused("- " + one_line(self.text(item, folder))) for item in value)
         if isinstance(value, Mapping):
-            return "\n".join(f"- **{str(key).replace('_', ' ')}:** " + _one_line(self.text(item, folder))
+            return "\n".join(f"- **{str(key).replace('_', ' ')}:** " + one_line(self.text(item, folder))
                              for key, item in value.items() if item not in (None, "", []))
         out = []
-        for is_code, piece in blocks(public(str(value).strip("\n"))):
+        for is_code, piece in blocks(public(_LINE_END.sub("\n", str(value)).strip("\n"))):
             for block in [piece] if is_code else re.split(r"\n\s*\n", piece):
-                fence = "`" * max(3, *(len(run) + 1 for run in re.findall("`+", block) or [""]))
+                fence = _longer(block)
                 out.append(block if is_code else f"{fence}text\n{block}\n{fence}" if _is_grid(block)
                            else self.markdown(re.sub(r"^#+ ", "", block, flags=re.M), folder))
         return "\n\n".join(out)

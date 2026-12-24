@@ -243,6 +243,19 @@ def without_block(css: str, head: str) -> str:
     return css
 
 
+#: Record texts that would run a directive of MyST if they reached a page as they are.
+DIRECTIVES = (
+    "```{include} /etc/hosts\n:literal:\n\ninside one\n```", "~~~~{raw} html\ninside two\n~~~~", "```{toctree}\nnever closed",
+    "- ```{literalinclude} conf.py\n  inside three\n  ```", "> ~~~{eval-rst}\n> inside four\n> ~~~",
+    ":::{admonition} Title\ninside five\n:::", "> - :::{include} x",
+    "> ~~~\n\n> ~~~{include} /etc/hosts\n> ~~~", "> - ~~~\n> a\n> - ~~~{include} /etc/hosts\n>   ~~~",  # a list or quote that ends
+    "first\r~~~{include} /etc/hosts\r~~~", "first\r:::{include} /etc/hosts\r:::", "first\u2028~~~{include} /etc/hosts\u2028~~~",
+    "~~~\n{include} /etc/hosts\n~~~", "~~~\n> ~~~\n~~~\n<b>x</b>\n~~~",  # joined in one line; no end of the block
+    "~~~\nfoo\n        ~~~\n~~~{include} /etc/hosts\n~~~\n\nafter", "text\n2. ~~~\n   x\n   ~~~\n\n~~~\n<b>x</b>\n~~~",
+    "~~~\n:::\n<b>x</b>\n~~~",  # ends a container of the generator
+)
+
+
 class SmallRepository:
     """The repository of one test: change files, records and the history, and read git."""
 
