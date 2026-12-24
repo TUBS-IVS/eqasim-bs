@@ -36,6 +36,7 @@ distribution:
   account: "None expected: INKAR of the BBSR is free to use. The portal could not be opened on 2026-12-24 (certificate error), so this was not checked."
   steps:
   - action: "Open the INKAR online application of the BBSR (address in the source of this record). No address was opened for this guide."
+    page: "https://www.inkar.de"
   - action: "Select the indicator 'Haushaltseinkommen' ('Durchschnittliches Haushaltseinkommen in Euro je Einwohner'), the spatial level 'Kreise', all Kreise and all years offered. The recorded file is from the edition INKAR 2024 and holds the years 2000 to 2021 for 400 Kreise."
   - action: "Export the selection as an Excel 97-2003 file (xls). It has the sheets 'Daten', 'Metadaten' and 'Quellangabe'; 'Daten' has the columns Kennziffer, Raumeinheit, Aggregat and one column per year. Save it as E_Haushaltseinkommen.xls. The pipeline takes the newest year unless braunschweig.inkar_year is set."
     save_as: "eqasim-data/data/braunschweig/E_Haushaltseinkommen.xls"

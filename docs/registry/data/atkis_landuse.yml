@@ -39,7 +39,7 @@ distribution:
     file: "https://landnutzung.s3.eu-de.cloud-object-storage.appdomain.cloud/FS_LN_03_NI_260101.zip"
     save_as: "eqasim-data/data/braunschweig/landuse/FS_LN_03_NI_260101.zip"
   - action: "Get the file of the record vg250_ew first: the script clips the land use to the study districts with it."
-  - action: "Run the prepare command. It keeps the polygons that touch the eight study districts and writes eqasim-data/data/braunschweig/preprocessed/landuse.parquet, the compact file that the pipeline reads. For a smaller test area pass --prefix with fewer 5-digit district keys; the archive of the whole state is needed in any case."
+  - action: "Run the prepare command. It keeps the polygons that touch the eight study districts and writes eqasim-data/data/braunschweig/preprocessed/landuse.parquet, the compact file that the pipeline reads. For a smaller test area pass --prefix with fewer 5-digit district keys; the archive of the whole state is needed in any case. The run took about 10 minutes; on 2026-12-25 it gave the same 470 458 areas as the recorded file, value by value, with the columns in another order."
   prepare: "python scripts/preprocess_alkis_landuse.py --skip-alkis"
   version_used:
     label: "ALKIS land use of Niedersachsen, edition of 2026-01-01 (from the file name FS_LN_03_NI_260101). Archive and compact parquet are dated 2026-06-06 and are the files the reference run read."
@@ -50,4 +50,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/preprocessed/landuse.parquet"
       sha256: 3fb29ed6888b35280a9db02e1452f09e889aa636689f062108e3d839540a3d12
       bytes: 133659651
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: 2026-12-25

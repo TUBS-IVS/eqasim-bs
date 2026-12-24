@@ -36,6 +36,7 @@ distribution:
   account: "None expected: GENESIS-Online of the statistical offices is free. The portal did not answer on 2026-12-24, so this was not checked."
   steps:
   - action: "Open the table 13111-01-03-5 in the Regionalstatistik GENESIS-Online (statistics 13111, see the source of this record). No address was opened for this guide: the portal did not answer from the machine that wrote it."
+    page: "https://www.regionalstatistik.de/genesis/online"
   - action: "Choose the Stichtag 30.06.2025 (the recorded file) and keep all Gemeinden, nationality (insgesamt, auslaendisch) and sex (insgesamt, maennlich, weiblich)."
   - action: "Download the table as Excel (xlsx), the classic table layout with the title in the first row, not the flat file. Save it as 13111-01-03-5.xlsx. The year is not part of the name."
     save_as: "eqasim-data/data/braunschweig/13111-01-03-5.xlsx"
