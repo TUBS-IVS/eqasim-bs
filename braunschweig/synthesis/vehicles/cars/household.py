@@ -963,8 +963,9 @@ def execute(context):
     # Attach the full KBA/HBEFA spec to every household car (F4 chain).
     # Task 3: consistency_v2=True returns a 3-tuple (df_spec, df_types, summary);
     # the legacy path (consistency_v2=False) returns the original 2-tuple.
+    report = {}
     _fleet_result = fleet.sample_fleet(
-        df_cars, fleet_data_path, random_seed=random_seed, size_map=size_map,
+        df_cars, fleet_data_path, random_seed=random_seed, size_map=size_map, report=report,
         model_brands=model_brands, consistency_v2=consistency_v2,
         kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
         household_margins=bool(context.config("fleet_household_margins_enabled")),
@@ -991,7 +992,7 @@ def execute(context):
 
     # Only the actual stock passes through the survey models. Routing placeholders
     # are appended below, after all household and vehicle decisions.
-    report = {"cars": len(df_spec)}
+    report["cars"] = len(df_spec)
     if draw_holder:
         df_spec = holder.apply_holder(df_spec, fleet_data_path, random_seed)
         report["holder"] = df_spec.attrs["holder_summary"]
@@ -1045,6 +1046,7 @@ def execute(context):
             additions = None
             if strict and consistency_v2 and context.config("fleet_powertrain_first_enabled"):
                 additions = catalogue_additions.read(fleet_data_path)
+                report["type_catalogue"] = additions.counts
             if context.config("fleet_power_conditioning_enabled"):
                 use_variants = strict and context.config("fleet_variant_age_power_enabled")
                 match_age = use_variants and context.config("fleet_model_age_matching_enabled")

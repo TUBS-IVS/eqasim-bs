@@ -2361,6 +2361,19 @@ def test_execute_times_the_driving_in_commuters_on_the_network_and_writes_report
         "gate_0000", "in_a", "entry_end", "gate", "03101", "03101", "a1", "car", 1200.0, "ok")
 
 
+def test_the_report_counts_the_sources_and_the_model_series_of_the_cars(monkeypatch, tmp_path):
+    # The draw counts how many cars have an estimated drive type mix or no model series. Without the report file only the
+    # log of the run would say so.
+    import json  # noqa: PLC0415
+    frames = _execute_with_the_network(monkeypatch, tmp_path, vehicles_method="household",
+                                       data_path=str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data"))
+    n = len(frames["persons"])
+    assert n > 0
+    report = json.loads((tmp_path / "out" / "incommuters_report.json").read_text(encoding="utf-8"))["fleet"]
+    assert report["margins"]["drive_type_by_source"] == {"published_electric": {"districts": 1, "cars": n}}
+    assert (report["model_series"]["cars_with_a_series"], report["model_series"]["cars_without_a_series"]) == (n, 0)
+
+
 def test_a_sample_without_in_commuters_still_writes_the_gate_time_pairs_and_zero_counts(monkeypatch, tmp_path):
     # A positive sampling rate that rounds to zero agents: the check script needs the (header-only) pairs file.
     import json  # noqa: PLC0415

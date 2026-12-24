@@ -3134,29 +3134,35 @@ def _household_margin_sources(data_path: str) -> dict[str, dict[str, str]]:
             for name, df in (("drive type", df_fuel), ("Euro class", df_euro))}
 
 
-def _log_margins_of_draw(sampler: FleetSampler, kreise: pd.Series, tag: str) -> None:
+def _log_margins_of_draw(sampler: FleetSampler, kreise: pd.Series, tag: str) -> dict:
     """One line per draw: which pair of margin tables it uses and what stands behind them.
 
     Household margins: the districts and cars of THIS draw per ``source`` of their row, so an
     estimated or registered mix (the builder's fallbacks) is visible in the run. A district
     without a row takes the national mix and is counted in the Kreis lookup rate as well.
+    These counts are returned for the report file of the stage (empty for the registered cars).
     """
     cars = kreise.astype(str).value_counts()
+    coverage = sampler.powertrain_model.municipal_factor_coverage
+    counts = {}
     if sampler.household_margins:
         tables = "household cars (%s, %s)" % ft.HOUSEHOLD_MARGIN_TABLES
         parts = []
         for name, source_of in sampler.margin_sources.items():
             source = cars.index.map(lambda kreis: source_of.get(kreis, "no row"))
             by_source = cars.groupby(source).agg(["size", "sum"]).sort_values("sum", ascending=False)
+            counts["%s_by_source" % name.lower().replace(" ", "_")] = {
+                label: {"districts": int(row["size"]), "cars": int(row["sum"])} for label, row in by_source.iterrows()}
             parts.append("%s by source: %s" % (name, ", ".join(
                 "%s %d (%d cars)" % (label, row["size"], row["sum"])
                 for label, row in by_source.iterrows())))
         districts = "; ".join(parts)
+        counts["municipalities_without_an_own_factor"] = {
+            powertrain: list(covered.missing) for powertrain, covered in coverage.items()}
     else:
         tables = "all registered cars (%s, %s)" % (ft.REGISTERED_FUEL_TABLE, ft.REGISTERED_EURO_TABLE)
         n_rows = sum(kreis in sampler.powertrain_model.kreis_segment_powertrain for kreis in cars.index)
         districts = "%d of them with a row" % n_rows
-    coverage = sampler.powertrain_model.municipal_factor_coverage
     logger.info(
         "%s margins of drive type and Euro class: %s; %d district(s), %s; Gemeinden with an own "
         "electric factor: %s", tag, tables, len(cars), districts,
@@ -3164,6 +3170,7 @@ def _log_margins_of_draw(sampler: FleetSampler, kreise: pd.Series, tag: str) -> 
             powertrain, covered, len(covered.missing), covered.not_applicable)
             for powertrain, covered in coverage.items()) or "none",
     )
+    return counts
 
 
 def _draw_categorical(rng: np.random.Generator, labels: Sequence[str],
@@ -3371,6 +3378,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  kba_bev_only: bool = True, *,
                  household_margins: bool = False,
                  powertrain_first: bool = False,
+                 report: Optional[dict] = None,
                  ) -> "tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict]":
     """Draw a full vehicle specification for every household car.
 
@@ -3412,6 +3420,10 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         ``False`` (default) the series comes first and restricts the drive type
         (byte-identical to the draw before the switch). Both stages pass the config key
         ``fleet_powertrain_first_enabled`` (default on; ADR-0291).
+    report : optional dict that receives counts of this draw for the report file of the stage:
+        ``margins`` with ``household_margins`` (districts and cars per source of their row,
+        Gemeinden without an own electric factor) and ``model_series`` with ``powertrain_first``
+        (cars with and without a model series).
     consistency_v2 : when ``True`` (default), vehicles whose segment draw lands on
         ``"sonstige"`` are redistributed: a replacement segment is redrawn from
         the KBA segment marginal restricted to the modelled (model-bearing)
@@ -4159,9 +4171,12 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     )
 
     # Fallback observability (project no-silent-fallback rule).
-    _log_margins_of_draw(
+    report = {} if report is None else report
+    margins = _log_margins_of_draw(
         sampler, df_cars["kreis_ags5"],
         "[fleet_de][%s]" % population_label if population_label else "[fleet_de]")
+    if margins:
+        report["margins"] = margins
     sampler.powertrain_model.log_fallback_rate(population_label)
     if age_model is not None:
         age_model.log_fallback_rate()
@@ -4190,7 +4205,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # resolution for more of the fleet) is observable, not hidden inside a
     # single combined count.
     if series_model is not None:
-        series_model.log_draw(_log_tag)
+        report["model_series"] = series_model.log_draw(_log_tag)
     elif consistency_v2 and (_feasible_fuels is not None or bev_only_count):
         n_constrained = sum(
             1 for s in powertrain_feasibility_list if s == "model_constrained")

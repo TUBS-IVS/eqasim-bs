@@ -1672,11 +1672,12 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # In-commuter cars are drawn from the German NDS fleet (Task F6) when a
     # ``data_path`` is supplied (the production stage); legacy callers / unit tests
     # that omit it keep the single default-car row so their behaviour is unchanged.
+    fleet_report = {}
     if data_path is not None:
         vehicle_types, vehicles = build_incommuter_fleet(
             person_ids, modes, orig_ars, donors["economic_status"].to_numpy(),
             persons["age"].to_numpy(dtype=float), data_path, rng, kba_bev_only=kba_bev_only,
-            household_margins=household_margins, powertrain_first=powertrain_first)
+            household_margins=household_margins, powertrain_first=powertrain_first, report=fleet_report)
     else:
         vehicle_types = pd.DataFrame(columns=["type_id", "length", "width", "mode",
                                               "hbefa_cat", "hbefa_tech", "hbefa_size",
@@ -1759,6 +1760,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                   od_target=od_target)
     frames["day_bound"] = day_bound
     frames["donor_draw"] = donor_report
+    if fleet_report:
+        frames["fleet"] = fleet_report
     if shift_days_enabled:
         frames["shift_classes"] = _shift_class_report(
             agent_classes, emitted_class, activities, person_ids, realised_district, requested_district, pool, sampler,
@@ -2742,7 +2745,7 @@ def _incommuter_kreis_ags5(orig_ars):
 
 
 def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, data_path, rng,
-                           *, kba_bev_only=True, household_margins=False, powertrain_first=False):
+                           *, kba_bev_only=True, household_margins=False, powertrain_first=False, report=None):
     """Draw cross-cordon in-commuter cars from the German NDS fleet (Task F6).
 
     Replaces the legacy single hardcoded ``Gazole/euro6`` row: each car-mode
@@ -2772,6 +2775,7 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
         ``fleet_household_margins_enabled``.
     powertrain_first : draw the drive type before the model series (``sample_fleet``, ADR-0291).
         The stage passes ``fleet_powertrain_first_enabled``.
+    report : optional dict that receives the counts of the draw (``sample_fleet``).
 
     Returns
     -------
@@ -2830,7 +2834,7 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     # distinguishable from the residents' one.
     _fleet_result = fleet.sample_fleet(
         df_cars, data_path, random_seed=fleet_seed, kba_bev_only=kba_bev_only,
-        household_margins=household_margins, powertrain_first=powertrain_first,
+        household_margins=household_margins, powertrain_first=powertrain_first, report=report,
         population_label="in-commuters (origin outside ZGB)")
     if len(_fleet_result) == 3:
         df_spec, df_vehicle_types, _ = _fleet_result
@@ -3439,8 +3443,8 @@ def check_unresolved_gates(selection, max_unresolved_share) -> dict:
 def _write_gate_time_outputs(context, frames, source):
     """``incommuters_report.json`` (the gate time model, its source and fallback counts; with the classes of the
     commuters from outside also their report ``shift_classes``, ADR-0219; with the homes drawn from the workplace also
-    ``home_choice``, ADR-0261) and, with the network model,
-    ``incommuter_gate_times.csv`` (one row per agent) in ``context.path()`` (ADR-0217)."""
+    ``home_choice``, ADR-0261; with the settings of ADR-0290 and ADR-0291 also ``fleet``, the counts of the car draw) and,
+    with the network model, ``incommuter_gate_times.csv`` (one row per agent) in ``context.path()`` (ADR-0217)."""
     import json  # noqa: PLC0415
 
     report = {"gate_time": dict(source, **frames.get("gate_time", {}))}
@@ -3457,10 +3461,7 @@ def _write_gate_time_outputs(context, frames, source):
                                     "national_reference": int(days.reference_land.eq("DE").sum()),
                                     "shift_home_days": int((days.protected_shift & days.day_state.isin(worker_days.HOME)).sum()),
                                     "shift_and_routing_diagnostics_scope": "employment stock before day selection"}
-    if "shift_classes" in frames:
-        report["shift_classes"] = frames["shift_classes"]
-    if "home_choice" in frames:
-        report["home_choice"] = frames["home_choice"]
+    report.update({name: frames[name] for name in ("shift_classes", "home_choice", "fleet") if name in frames})
     if "gate_times" in frames:
         frames["gate_times"].to_csv(os.path.join(context.path(), GATE_TIMES_FILE), index=False)
     with open(os.path.join(context.path(), REPORT_FILE), "w", encoding="utf-8") as handle:

@@ -372,10 +372,10 @@ def test_stage_reports_dated_cross_age_exchange(tmp_path, _synthetic_b29_fleet):
         "cars": 4, "supported": 1, "frozen": 0, "conflicts": 3,
         "moved": 0, "rejected_stocks": 0, "unresolved": 3,
     }
-    # Model and engine draws are stubbed. Only the real Euro step has counts.
-    assert json.loads((off_path / "household_report.json").read_text(encoding="utf-8")) == {
-        "cars": 4, "model_age": {}, "engines": {}, "euro_first_pass": first_pass,
-    }
+    # Model and engine draws are stubbed. Only the real Euro step and the types added to the catalogue have counts.
+    report = json.loads((off_path / "household_report.json").read_text(encoding="utf-8"))
+    additions = report.pop("type_catalogue")
+    assert report == {"cars": 4, "model_age": {}, "engines": {}, "euro_first_pass": first_pass}
 
     baseline = off_vehicles.loc[off_vehicles.type_id.ne("default_car")]
     result = on_vehicles.loc[on_vehicles.type_id.ne("default_car")]
@@ -386,7 +386,7 @@ def test_stage_reports_dated_cross_age_exchange(tmp_path, _synthetic_b29_fleet):
     pd.testing.assert_frame_equal(baseline[fixed], result[fixed])
     assert set(on_vehicles.type_id) == set(on_types.type_id)
     assert json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8")) == {
-        "model_age": {}, "engines": {}, "euro_first_pass": first_pass,
+        "model_age": {}, "engines": {}, "euro_first_pass": first_pass, "type_catalogue": additions,
         "cars": 4, "covered": 4, "credited": 1, "credited_only": 1,
         "conflicts_before": 3, "conflicts_after": 1, "blocked": 1, "moved": 2,
         "frozen_generic_euro6": 0,
@@ -480,6 +480,11 @@ def test_only_the_new_order_adds_to_the_type_catalogue(tmp_path, monkeypatch, _s
     for first in (True, False):
         ctx = _stub({**_synthetic_b29_fleet, "fleet_powertrain_first_enabled": first}, path=tmp_path)
         hh.execute(ctx)
+        report = json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8"))
+        assert ("type_catalogue" in report) is first
+        if first:
+            assert report["type_catalogue"]["types_of_the_kba_lists"]["with_rating"] == 1
+            assert report["type_catalogue"]["estimated_years"]["types"] == 1
         inputs = hh.validate(ctx)["fleet_inputs"]
         assert {name in inputs for name in (hh.catalogue_additions.TABLE, ft.VEHICLE_TYPES_TABLE, ft.AGE_FUEL_TABLE)} == {first}
     assert added[1] is None
@@ -495,8 +500,9 @@ def test_stage_cross_age_switch_requires_active_b29(tmp_path, _synthetic_b29_fle
     _, vehicles = hh.execute(ctx)
     assert "kba_emission_status" not in vehicles
     report = json.loads((tmp_path / "household_report.json").read_text(encoding="utf-8"))
-    assert report.keys() == ({"cars", "engines"} if bypass == "fleet_strict_engine_matching_enabled"
-                             else {"cars", "engines", "model_age"})
+    assert report.keys() == {"fleet_strict_engine_matching_enabled": {"cars", "engines"},
+                             "fleet_consistency_v2": {"cars", "engines", "model_age"},
+                             "fleet_kba_emissions_enabled": {"cars", "engines", "model_age", "type_catalogue"}}[bypass]
 
 
 def test_residential_context_follows_household_and_keeps_unknowns():
@@ -517,8 +523,10 @@ def test_residential_context_follows_household_and_keeps_unknowns():
 def test_survey_report_without_engines_counts_cars_and_homes_separately(_hsn_tsn_off_run):
     (_, vehicles), report = _hsn_tsn_off_run
     real = vehicles.loc[vehicles.type_id.ne("default_car")]
-    assert report.keys() == {"cars", "holder", "area_age", "home_parking"}
+    assert report.keys() == {"cars", "holder", "area_age", "home_parking", "margins", "model_series"}
     assert report["cars"] == report["holder"]["n"] == report["area_age"]["cars"] == len(real)
+    assert report["model_series"]["cars_with_a_series"] == len(real)
+    assert sum(source["cars"] for source in report["margins"]["drive_type_by_source"].values()) == len(real)
     assert report["holder"]["sampled"] == real.holder_type.value_counts().reindex(
         hh.holder.HOLDERS, fill_value=0).to_dict()
     assert 0 <= report["area_age"]["age_changed"] <= len(real)

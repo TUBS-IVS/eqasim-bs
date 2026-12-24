@@ -189,6 +189,9 @@ def test_series_follow_the_national_stock_of_segment_and_drive_type():
     assert _shares(series, "kompaktklasse", "gas") == pytest.approx({"VW GOLF": 12 / 15, "VW PASSAT": 3 / 15}, abs=0.01)
     assert _shares(series, "suv", "hydrogen") == {"SONSTIGE SONSTIGE": 1.0}
     assert series.draw(np.random.default_rng(3), "kompaktklasse", "hydrogen") == ("", "")
+    counts = series.log_draw("[test]")
+    assert (counts["cars_with_a_series"], counts["cars_without_a_series"]) == (100_000, 1)
+    assert counts["bev_of_electric_only_series"] / counts["bev_of_other_series"] == pytest.approx(60 / 4, rel=0.15)
     # Nothing is known about the series of the few other cars, so they are spread like all cars counted as petrol.
     assert _shares(series, "kompaktklasse", "other") == pytest.approx({"VW GOLF": 60 / 64, "VW PASSAT": 4 / 64}, abs=0.01)
 

@@ -6,6 +6,7 @@ types that are younger than the scrape, so such cars got any engine of their mar
 from __future__ import annotations
 
 import dataclasses
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -154,6 +155,8 @@ def test_a_gas_car_was_built_for_gas_or_converted_later(tmp_path):
     labels = dict(zip(pool.tsn, pool.mixed_fuels))
     assert (labels, tier) == ({"X20": "Benzin/Erdgas", "X23": "Benzin/Erdgas", "X21": "Benzin/Autogas",
                                "X22": "Benzin/Autogas"}, "exact")
+    assert additions.counts["turned_into_petrol_types"] == {"called_gas_types": 1, "rotary_engines": 1}
+    assert additions.counts["gas_cars"]["of_types_built_for_gas"] == 81_000  # X20 and X27
     # Of the cars from 2010 to 2014, the KBA counts 6,099,560 petrol and 64,208 gas cars, here 1,000 of them built for gas.
     converted = 63_208 / (6_099_560 + 63_208)
     prior = dict(zip(pool.tsn, targets.prior(pool, "10_to_14")[0]))
@@ -229,6 +232,13 @@ def test_the_lists_of_the_kba_bring_the_types_the_catalogue_lacks(tmp_path):
     # A car without a type of its series still gets an engine from the catalogue.
     assert list(lookup.brand_fuel_pools["Fiat", "Diesel"].tsn) == ["BAA"]
 
+    counts = json.loads(json.dumps(additions.counts, allow_nan=False))  # as in the report file of the stage
+    assert counts["types_of_the_kba_lists"] == {"with_rating": 5, "all": 6, "cars_with_rating": 12_529, "cars": 12_569}
+    assert counts["types_added_from_the_kba_lists"] == {"types": 4, "cars": 1_960}
+    assert counts["ratings_replaced"] == 1
+    assert (counts["estimated_years"]["types"], sum(counts["estimated_years"]["cars_by_way"].values())) == (5, 12_529)
+    assert (counts["types_by_series"]["found_by_code"], counts["types_by_series"]["listed_by_code"]) == (5, 6)
+
 
 def test_motorhomes_without_a_published_type_get_the_types_of_similar_ones(tmp_path):
     """The KBA publishes no rating for half of the motorhomes. Their entry only had the types it does publish, and a "VW
@@ -274,6 +284,8 @@ def test_motorhomes_without_a_published_type_get_the_types_of_similar_ones(tmp_p
     assert set(pool_of("PEUGEOT J5").tsn) == {"EAA"}  # its own type, although nothing gives its cars and years
     assert shares("MAN SONSTIGE", "10_to_14") == {"DAA": 1}  # trucks, never a Mini that the catalogue files under MAN
     assert shares("SONSTIGE SONSTIGE", "10_to_14").keys() == {"AAC", "BAA", "BAD", "CAA", "DAA", "EAB"}
+    assert additions.counts["motorhomes"] == {"registered": 1_554, "of_a_published_type": 930, "others_by_source": {
+        "series": 445, "marque": 129, "all motorhomes": 50}}
     # A Ducato that is no motorhome keeps the types of the series with their full stock.
     pool = pool_of("FIAT DUCATO", "utilities")
     assert (sorted(pool.tsn), pool.stock_factors) == (["BAA", "BAB"], None)

@@ -113,20 +113,21 @@ class ModelGivenPowertrain:
     def draw(self, rng: np.random.Generator, segment: str, powertrain: str) -> tuple[str, str]:
         """``(brand, model)`` of one car; both are empty if no series of the segment has the drive type."""
         if (segment, powertrain) not in self._choices:
-            self._cars_drawn["without a series"] += 1
+            self._cars_drawn["cars_without_a_series"] += 1
             return "", ""
         rows, cumulative = self._choices[segment, powertrain]
         row = rows[np.searchsorted(cumulative, rng.random(), side="right")]
-        self._cars_drawn["with a series"] += 1
+        self._cars_drawn["cars_with_a_series"] += 1
         if powertrain == "bev":
-            self._cars_drawn["electric-only series" if self._electric_only[row] else "series with other drive types"] += 1
+            self._cars_drawn["bev_of_electric_only_series" if self._electric_only[row] else "bev_of_other_series"] += 1
         model = str(self._models[row])
         return model.split(" ", 1)[0], model
 
-    def log_draw(self, tag: str) -> None:
-        """One line per draw: cars without a series, and what the battery-electric cars are."""
-        count = self._cars_drawn
+    def log_draw(self, tag: str) -> dict[str, int]:
+        """One line per draw: cars without a series, and what the battery-electric cars are. Returns the counts."""
+        count = {name: self._cars_drawn[name] for name in (
+            "cars_with_a_series", "cars_without_a_series", "bev_of_electric_only_series", "bev_of_other_series")}
         logger.info(
             "%s drive type before model series: cars with a series %d, without %d; battery-electric cars: %d of "
-            "electric-only series, %d of others.", tag, count["with a series"], count["without a series"],
-            count["electric-only series"], count["series with other drive types"])
+            "electric-only series, %d of others.", tag, *count.values())
+        return count

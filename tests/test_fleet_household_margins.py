@@ -156,9 +156,10 @@ def test_a_draw_of_residents_realises_the_battery_electric_margins(household_sam
     cars["gemeinde"] = np.concatenate([
         rng.choice(rows.gemeinde, size=2000, p=rows.private_total / rows.private_total.sum())
         for rows in (private.get_group(kreis) for kreis in ft.ZGB_KREISE_AGS5)])
+    report = {}
     with caplog.at_level(logging.INFO, logger=fs.logger.name):
         drawn, _, summary = fs.sample_fleet(cars, DATA_PATH, random_seed=1, sampler=household_sampler,
-                                            household_margins=True, population_label="residents")
+                                            household_margins=True, population_label="residents", report=report)
     _assert_bev_margin(drawn)
     assert not any(dimension["flagged"] for dimension in summary["dimensions"].values())
     # One line per draw names the pair and the districts per source.
@@ -166,6 +167,14 @@ def test_a_draw_of_residents_realises_the_battery_electric_margins(household_sam
     assert len(lines) == 1
     assert "published_electric 7" in lines[0] and "postcode_and_pooled_split 1" in lines[0]
     assert "own_district 6" in lines[0] and "pooled_six_districts 2" in lines[0]
+    # The report file of the stage gets the same counts.
+    margins = report["margins"]
+    assert margins["drive_type_by_source"] == {"published_electric": {"districts": 7, "cars": 14_000},
+                                               "postcode_and_pooled_split": {"districts": 1, "cars": 2_000}}
+    assert margins["euro_class_by_source"] == {"own_district": {"districts": 6, "cars": 12_000},
+                                               "pooled_six_districts": {"districts": 2, "cars": 4_000}}
+    assert {name: len(hidden) for name, hidden in margins["municipalities_without_an_own_factor"].items()} == {
+        "bev": 1, "phev": 6}
 
 
 def test_a_draw_of_in_commuters_realises_the_battery_electric_margin_of_their_district(monkeypatch):

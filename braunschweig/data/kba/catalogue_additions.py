@@ -437,6 +437,9 @@ class CatalogueAdditions:
     #: Registered cars per type code and rating. ``None`` before :meth:`with_registrations`: motorhomes then only get the types of
     #: their own series.
     cars_of_types: Optional[Mapping[tuple[str, str, int], int]] = None
+    #: How many types and cars each step added, replaced or left out, for the report file of the stage. The object that
+    #: :meth:`with_registrations` returns fills the same dictionary.
+    counts: dict = field(default_factory=dict)
 
     @cached_property
     def series(self) -> Mapping[str, tuple[str, ...]]:
@@ -464,6 +467,7 @@ class CatalogueAdditions:
         by_way = Counter()
         for i, way in zip(undated, ways):
             by_way[way] += int(cars[i])
+        self.counts["estimated_years"] = {"types": len(undated), "cars_by_way": dict(by_way)}
         logger.info("[catalogue_additions] %d types with %d cars from the lists of the KBA get an estimated year, cars by way: %s.",
                     len(undated), cars[undated].sum(), dict(by_way))
 
@@ -474,8 +478,9 @@ class CatalogueAdditions:
         petrol, gas = (self.cars_by_age[name].to_numpy(dtype=float) for name in ("petrol", "gas"))
         converted = np.clip(gas - built, 1.0, None)
         share = converted / (petrol + converted)
+        count = self.counts["gas_cars"] = {"registered": round(gas.sum()), "of_types_built_for_gas": round(built.sum())}
         logger.info("[catalogue_additions] %d gas cars, %d of types built for gas. Converted later, per 1,000 cars with the type "
-                    "of a petrol car: %s.", gas.sum(), built.sum(),
+                    "of a petrol car: %s.", *count.values(),
                     ", ".join(f"{band} {1000 * value:.1f}" for band, value in zip(ft.AGE_BAND_LABELS, share)))
         cars_of_types = {key: period.stock for key, period in targets.periods.items()}
         return replace(self, converted_share=share, rated_types=rated, cars_of_types=cars_of_types), targets
@@ -491,9 +496,11 @@ class CatalogueAdditions:
         usable = np.array([fuel in OFFICIAL_FUELS and tsn.isalpha() and fuel_codes.get((hsn, tsn, power_kw), fuel) == fuel
                            for hsn, tsn, (power_kw, fuel) in zip(types.hsn, types.tsn, rating)], dtype=bool)
         cars = types.registered_cars.to_numpy()
-        emit = logger.info if 2 * cars[usable].sum() >= cars.sum() else logger.warning
-        emit("[catalogue_additions] %d of %d types from the lists of the KBA have a rating, with %d of %d cars.",
-             usable.sum(), len(types), cars[usable].sum(), cars.sum())
+        count = self.counts["types_of_the_kba_lists"] = {
+            "with_rating": int(usable.sum()), "all": len(types),
+            "cars_with_rating": int(cars[usable].sum()), "cars": int(cars.sum())}
+        emit = logger.info if 2 * count["cars_with_rating"] >= count["cars"] else logger.warning
+        emit("[catalogue_additions] %d of %d types from the lists of the KBA have a rating, with %d of %d cars.", *count.values())
         power_kw = np.array([power_kw for power_kw, _ in rating], dtype=int)[usable]
         fuel = [OFFICIAL_FUELS[code] for (_, code), use in zip(rating, usable) if use]
         return pd.DataFrame(dict(
@@ -508,8 +515,10 @@ class CatalogueAdditions:
         no_gas = (catalogue.fuel.isin(["Benzin/Autogas", "Benzin/Erdgas"]) & ~catalogue["_official_fuel"]
                   & ~catalogue.model.str.contains(_GAS_WORDS))
         rotary = catalogue.fuel.eq("Wankel")
+        count = self.counts["turned_into_petrol_types"] = {
+            "called_gas_types": int(no_gas.sum()), "rotary_engines": int(rotary.sum())}
         logger.info("[catalogue_additions] %d types called gas types in the catalogue and %d with a rotary engine are petrol "
-                    "types.", int(no_gas.sum()), int(rotary.sum()))
+                    "types.", *count.values())
         return catalogue.assign(fuel=catalogue.fuel.mask(no_gas | rotary, "Benzin"))
 
     def with_types(self, catalogue: pd.DataFrame) -> pd.DataFrame:
@@ -522,8 +531,11 @@ class CatalogueAdditions:
         listed = set(zip(catalogue.hsn, catalogue.tsn))
         new = np.array([code not in listed for code in zip(self.types.hsn, self.types.tsn)], dtype=bool)
         added = self.types[new]
+        count = self.counts["types_looked_up"] = {
+            "added": len(added), "types_of_the_catalogue": len(catalogue), "added_without_a_type_code": int(added.tsn.eq("").sum()),
+            "listed_by_now": int((~new).sum())}
         logger.info("[catalogue_additions] %d types added to %d of the catalogue, %d of them without a type code; %d listed "
-                    "there by now.", len(added), len(catalogue), int(added.tsn.eq("").sum()), int((~new).sum()))
+                    "there by now.", *count.values())
         return pd.concat([catalogue, added[catalogue.columns]], ignore_index=True)
 
     def _with_published_ratings(self, catalogue: pd.DataFrame) -> pd.DataFrame:
@@ -536,7 +548,8 @@ class CatalogueAdditions:
                  if (hsn, tsn, power_kw) not in listed}
         old = list(zip(catalogue.power_kw, catalogue.power_ps))
         new = [wrong.get(code, rating) for code, rating in zip(zip(catalogue.hsn, catalogue.tsn), old)]
-        logger.info("[catalogue_additions] %d types of the catalogue get the rating of the KBA.", sum(map(tuple.__ne__, new, old)))
+        self.counts["ratings_replaced"] = sum(map(tuple.__ne__, new, old))
+        logger.info("[catalogue_additions] %d types of the catalogue get the rating of the KBA.", self.counts["ratings_replaced"])
         return catalogue.assign(power_kw=[power_kw for power_kw, _ in new], power_ps=[power_ps for _, power_ps in new])
 
     def with_rated_types(self, catalogue: pd.DataFrame) -> pd.DataFrame:
@@ -545,8 +558,10 @@ class CatalogueAdditions:
             return catalogue
         listed = set(zip(catalogue.hsn, catalogue.tsn))
         new = [code not in listed for code in zip(self.rated_types.hsn, self.rated_types.tsn)]
+        count = self.counts["types_added_from_the_kba_lists"] = {
+            "types": sum(new), "cars": int(self.rated_types.registered_cars[new].sum())}
         logger.info("[catalogue_additions] %d types with %d cars from the lists of the KBA, which the catalogue lacks.",
-                    sum(new), self.rated_types.registered_cars[new].sum())
+                    *count.values())
         return pd.concat([catalogue, self.rated_types[new]], ignore_index=True)
 
     def rows_by_series(self, catalogue: pd.DataFrame) -> tuple[dict[tuple[Optional[str], str], np.ndarray], np.ndarray]:
@@ -609,6 +624,9 @@ class CatalogueAdditions:
             by_series[segment, series] = rows[~repeated]
         listed = pd.unique(self.vehicle_types.hsn + "/" + self.vehicle_types.tsn)
         found_by_code = sum(code in rows_of for code in listed)
+        self.counts["types_by_series"] = {
+            "found_by_name": found_by_name, "kept_out_of_every_series": kept_out, "names_without_a_type": without,
+            "found_by_code": found_by_code, "listed_by_code": len(listed)}
         emit = logger.warning if without or found_by_code < len(listed) else logger.info
         emit("[catalogue_additions] %d series with listed names: %d types found under them, %d more kept out of every series; "
              "names without a type: %s. %d of %d types from the lists of the KBA are there.", len(self.names), found_by_name,
@@ -676,6 +694,9 @@ class CatalogueAdditions:
         for source, rest in without_own.values():
             by_source[source] += rest
         registered = self.motorhomes.to_numpy().sum()
+        self.counts["motorhomes"] = {
+            "registered": round(registered), "of_a_published_type": round(registered - sum(by_source.values())),
+            "others_by_source": {source: round(rest) for source, rest in by_source.items()}}
         emit = logger.warning if by_source["no type"] > registered / 100 else logger.info
         emit("[catalogue_additions] %d motorhomes, %.1f %% with a published type of their own. The others get the types of: %s.",
              registered, 100 * (1 - sum(by_source.values()) / registered),

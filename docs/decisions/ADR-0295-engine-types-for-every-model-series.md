@@ -60,4 +60,4 @@ None of these is validated.
 
 - Nearly every household car gets an engine of its own model series. Type code, power, displacement and fuel change for many cars, and with them the emission class and the technology that follow from the type. The number of cars per drive type, segment and district does not change.
 - The match tier `exact` (`hsn_tsn_match_tier`) means that the type belongs to the KBA entry of the car. For a motorhome or a car of a collective entry it can be the type of a similar model.
-- The log shows the work of each point under `[catalogue_additions]`: types added, ratings, estimated years, conversion shares, names without a type and the source of the types of motorhomes. `[hsn_tsn] match tier rates` counts the cars with an engine of another series.
+- The log shows the work of each point under `[catalogue_additions]`: types added, ratings, estimated years, conversion shares, names without a type and the source of the types of motorhomes. `household_report.json` holds the same counts under `type_catalogue`. `[hsn_tsn] match tier rates` counts the cars with an engine of another series.
