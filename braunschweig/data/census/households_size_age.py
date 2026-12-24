@@ -63,9 +63,10 @@ HSHGR2_SIZE: dict[str, str] = {
 GESCH1_SEX: dict[str, str] = {"GESM": "male", "GESW": "female"}
 
 # Largest accepted difference between the cells of a Kreis and its total rows, as a share of the total.
-# The published table differs by less, because Destatis alters single values slightly for confidentiality
-# and does not show the cells of very small municipalities (data record zensus2022_age_sex_size). A larger
-# difference means that the reader loses or doubles persons.
+# ASSUMPTION: 1 %, i.e. about three times the largest difference in the published table, which arises because
+# Destatis alters single values slightly for confidentiality and does not show the cells of very small
+# municipalities (data record zensus2022_age_sex_size). A larger difference means that the reader loses or
+# doubles persons.
 MAXIMUM_TOTAL_DEVIATION = 0.01
 
 # Texts of the value column that stand for zero persons, see _parse_value.
