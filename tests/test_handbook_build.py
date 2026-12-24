@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
 import socket
 from pathlib import Path
@@ -528,10 +529,31 @@ def test_the_pins_are_exact():
     assert len(pins) > 10 and [pin for pin in pins if not re.fullmatch(r"[\w.-]+==[\w.]+", pin)] == []
 
 
-def test_sphinx_builds_the_small_site(repo):  # noqa: F811
+@pytest.fixture
+def sphinx():
+    """Skips the test where Sphinx is not installed, as in ``docs.yml``. The workflow of the handbook sets
+    HANDBOOK_REQUIRE_SPHINX, so that there the test runs or fails."""
     if build.missing_packages():
-        pytest.skip(f"needs {', '.join(build.missing_packages())} (docs/handbook/requirements.txt); the workflow of the "
-                    "handbook builds the site")
+        reason = f"needs {', '.join(build.missing_packages())} (docs/handbook/requirements.txt)"
+        if os.environ.get("HANDBOOK_REQUIRE_SPHINX"):
+            pytest.fail(reason)
+        pytest.skip(reason)
+
+
+def test_sphinx_refuses_a_style_sheet_without_the_fade_rule(sphinx, tmp_path):
+    """The rule stands in the head of every page; without the condition pages would move for readers who asked for no motion."""
+    from sphinx.errors import ExtensionError
+
+    from braunschweig.documentation.handbook.sphinx_ext import _fade_rule
+
+    for name, css in (("without", "a { color: red }"), ("always", "@view-transition { navigation: auto; }")):
+        (tmp_path / name / "_static").mkdir(parents=True)
+        (tmp_path / name / "_static/handbook.css").write_text(css, encoding="utf-8")
+        with pytest.raises(ExtensionError, match="prefers-reduced-motion"):
+            _fade_rule(str(tmp_path / name))
+
+
+def test_sphinx_builds_the_small_site(sphinx, repo):  # noqa: F811
     repo.write("docs/assets/readme/numbers.svg", '<svg xmlns="http://www.w3.org/2000/svg"><title>The numbers</title></svg>')
     repo.write("secret.txt", "content of a file")
     hostile = ("```{include} ../../../../repository/secret.txt\n```\n\n:::{include} x\n:::\n\n% a comment\n\n(target)=\n\n+++\n\n"

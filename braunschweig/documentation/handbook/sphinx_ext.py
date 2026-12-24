@@ -28,6 +28,7 @@ from urllib.parse import urlencode
 import latex2mathml.converter
 from docutils import nodes
 from sphinx.application import Sphinx
+from sphinx.errors import ExtensionError
 from sphinx.search.en import SearchEnglish
 from sphinx.util.parallel import parallel_available
 
@@ -133,7 +134,12 @@ def _fade_rule(source: str) -> str:
     one that holds the rule; which one comes first differs from one page change to the next.
     """
     lines = (Path(source) / "_static/handbook.css").read_text(encoding="utf-8").splitlines()
-    return f"<style>{next(line for line in lines if '@view-transition' in line)}</style>"
+    rule = next((line for line in lines if "@view-transition" in line), "")
+    if not re.match(r"@media \(prefers-reduced-motion: no-preference\) \{ @view-transition \{.*\} \}$", rule):
+        raise ExtensionError("docs/handbook/static/handbook.css must hold the rule for page changes in one line, '@media "
+                             "(prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }', because every "
+                             f"page carries a copy of this line in its head; found: {rule or 'no @view-transition'}")
+    return f"<style>{rule}</style>"
 
 
 def _finish_page(app: Sphinx, page: str, template: str, context: dict, doctree: nodes.document | None) -> None:

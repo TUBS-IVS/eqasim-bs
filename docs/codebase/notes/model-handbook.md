@@ -110,6 +110,7 @@ control with the keyboard and with the pointer. What counts as a problem is defi
 
 `.github/workflows/handbook.yml` (`Model handbook`) builds the site on every push to `main`, every night, by hand and for
 pull requests that change `docs/**`, `configs/**`, `braunschweig/documentation/**`, `CITATION.cff` or the workflow itself.
+Before the build it runs the tests that need Sphinx, which are skipped everywhere else (`HANDBOOK_REQUIRE_SPHINX`).
 It keeps the site for seven days as an artifact and publishes nothing. The job `browser` then takes this artifact and runs both
 commands of "The check in the browser", for pull requests and for `main`; Node and Chrome are part of the image of the runner. A newer run replaces a waiting one on `main` and
 stops an older one of the same pull request.

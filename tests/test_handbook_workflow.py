@@ -118,6 +118,13 @@ def test_the_build_runs_python_313_with_the_pip_cache_of_the_pinned_packages():
     assert "-r docs/handbook/requirements.txt" in install
 
 
+def test_the_job_with_sphinx_runs_the_sphinx_tests_and_cannot_skip_them():
+    test = named_step("build", "Test the generator with Sphinx")
+    assert "tests/test_handbook_build.py -k test_sphinx" in test["run"] and test["env"] == {"HANDBOOK_REQUIRE_SPHINX": "1"}
+    assert re.search(r'"pytest==[\d.]+"', test["run"]) and "continue-on-error" not in test and "if" not in test
+    assert "HANDBOOK_REQUIRE_SPHINX" in (REPO / "tests/test_handbook_build.py").read_text(encoding="utf-8")
+
+
 def test_the_actions_are_versioned_like_those_of_the_other_workflows():
     used = {entry["uses"] for job in workflow("handbook.yml")["jobs"].values() for entry in job["steps"]
             if "uses" in entry}

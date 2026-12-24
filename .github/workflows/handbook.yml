@@ -55,6 +55,14 @@ jobs:
           cache-dependency-path: docs/handbook/requirements.txt
       - name: Install the packages of the site
         run: python -m pip install -r docs/handbook/requirements.txt
+      - name: Test the generator with Sphinx
+        # The only job that has the packages of the site. HANDBOOK_REQUIRE_SPHINX turns a skipped test into a failure.
+        # The version of pytest is the one of docs.yml; update both together.
+        env:
+          HANDBOOK_REQUIRE_SPHINX: "1"
+        run: |
+          python -m pip install "pytest==9.1.1"
+          python -m pytest -q tests/test_handbook_build.py -k test_sphinx
       - name: Build the site
         id: build
         env:
