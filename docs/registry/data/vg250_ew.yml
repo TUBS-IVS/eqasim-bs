@@ -52,9 +52,9 @@ distribution:
     file: "https://daten.gdz.bkg.bund.de/produkte/vg/vg250-ew_ebenen_1231/2024/vg250-ew_12-31.utm32s.gpkg.ebenen.zip"
     save_as: "eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip"
   version_used:
-    label: "BKG VG250-EW administrative boundaries with population, edition of 31 December; file dated 2026-06-06, the year is not part of the file name."
+    label: "BKG VG250-EW administrative boundaries with population, edition of 31 December 2024 (the file of the provider's folder 2024 is byte-identical); file dated 2026-06-06, the year is not part of the file name."
     files:
     - path: "eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip"
       sha256: 51a31279653edc1488c98484ddbc346dcd9f77cf0b1d6a75cd2179da57ed962f
       bytes: 72201300
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: 2026-12-24

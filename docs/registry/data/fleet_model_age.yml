@@ -65,4 +65,4 @@ distribution:
     save_as: "eqasim-data/data/braunschweig/kba/kba_sv42_20250815.pdf"
   - action: "Run the command in 'prepare'. The Volkswagen and Opel engine periods are written into the script and are not downloaded. The JSON records the SHA-256 digests of the four inputs."
   prepare: "python scripts/build_fleet_variant_power.py --mid-path eqasim-data/data/braunschweig/popsim/mid2023_raw --fz6 eqasim-data/data/braunschweig/kba/fz6_2026.xlsx --sv42 eqasim-data/data/braunschweig/kba/kba_sv42_20250815.pdf"
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: "unverified: only the archived SV 4.2 list was downloaded (2026-12-24, SHA-256 cebc6729...); FZ 6 sits behind a captcha and MiD 2023 needs its contract"

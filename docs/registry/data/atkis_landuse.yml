@@ -1,5 +1,5 @@
 dataset: atkis_landuse
-title: ATKIS Basis-DLM landuse (FS_LN_03)
+title: ALKIS land use of Niedersachsen (FS_LN_03)
 inventory_id: F2
 provider: LGLN
 vintage: null
@@ -11,7 +11,7 @@ used_by:
 - braunschweig.data.landuse
 acquisition:
   method: manual_download
-  source: https://opengeodata.lgln.niedersachsen.de ('ATKIS Basis-DLM')
+  source: https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-landnutzung ('ALKIS Landnutzung')
   script: scripts/preprocess_alkis_landuse.py
 storage:
   expected_path: eqasim-data/data/braunschweig/landuse/FS_LN_03_NI_260101.zip -> braunschweig/preprocessed/landuse.parquet
@@ -42,7 +42,7 @@ distribution:
   - action: "Run the prepare command. It keeps the polygons that touch the eight study districts and writes eqasim-data/data/braunschweig/preprocessed/landuse.parquet, the compact file that the pipeline reads. For a smaller test area pass --prefix with fewer 5-digit district keys; the archive of the whole state is needed in any case."
   prepare: "python scripts/preprocess_alkis_landuse.py --skip-alkis"
   version_used:
-    label: "ATKIS Basis-DLM land-use layer for Niedersachsen, edition of 2026-01-01 (from the file name FS_LN_03_NI_260101). Archive and compact parquet are dated 2026-06-06 and are the files the reference run read."
+    label: "ALKIS land use of Niedersachsen, edition of 2026-01-01 (from the file name FS_LN_03_NI_260101). Archive and compact parquet are dated 2026-06-06 and are the files the reference run read."
     files:
     - path: "eqasim-data/data/braunschweig/landuse/FS_LN_03_NI_260101.zip"
       sha256: d47408ac474c78bc97ba47b9ebfc5d8727052304475ba595f915ba3f9f3ef702

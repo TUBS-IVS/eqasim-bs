@@ -94,4 +94,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet"
       sha256: 85f823ea7c5d5dd985a0ec9189b3ed14fcefa750cfa44a126cc950bc010b6b39
       bytes: 412255102
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: "unverified: the build needs a large machine and the table 1000A-2027, which needs a log-in"

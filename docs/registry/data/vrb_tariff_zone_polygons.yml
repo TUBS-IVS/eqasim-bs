@@ -77,7 +77,7 @@ distribution:
   steps:
   - action: "Open the layer Tarifzonen of the web service of the Regionalverband Grossraum Braunschweig (ArcGIS REST). It is open to anonymous queries and holds the 46 polygons of the official VRB zones. The licence is not stated by the provider (see the field licensing of this record): keep the file local."
     page: "https://webgis.regionalverband-braunschweig.de/server/rest/services/Verkehr/Tarifzonen/MapServer/0"
-  - action: "Save the answer of this query as GeoJSON (about 3.4 MB; the query asks for all objects, all fields and the coordinate system EPSG:25832). In a browser use Save as, or use curl. The Python of the project environment fails the TLS handshake with this host, so do not fetch it from there. The service is a live layer and the provider gives no version, so a later download can differ from the recorded file; check that the layer still holds 46 features."
+  - action: "Save the answer of this query as GeoJSON (about 3.4 MB; the query asks for all objects, all fields and the coordinate system EPSG:25832). In a browser use Save as, or use curl. The service is a live layer and the provider gives no version, so a later download can differ from the recorded file (on 2026-12-24 it was byte-identical); check that the layer still holds 46 features."
     file: "https://webgis.regionalverband-braunschweig.de/server/rest/services/Verkehr/Tarifzonen/MapServer/0/query?where=1%3D1&outFields=*&outSR=25832&f=geojson"
     save_as: "eqasim-data/data/vrb/vrb_tarifzonen_rgb_25832.geojson"
   version_used:
@@ -87,4 +87,4 @@ distribution:
     - path: "eqasim-data/data/vrb/vrb_tarifzonen_rgb_25832.geojson"
       sha256: 75765a03fa9235b40e7df2f3ee29889257c3d9e8cbbb3036cbde452b9206aa4a
       bytes: 3354544
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: 2026-12-24

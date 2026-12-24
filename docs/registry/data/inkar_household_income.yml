@@ -46,4 +46,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/E_Haushaltseinkommen.xls"
       sha256: 7c2892666bac21662e1eb62d6899178af6c24c7437066b9c2ee43c3a5b59a518
       bytes: 201216
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: "unverified: the portal could not be opened on 2026-12-24 (certificate error)"

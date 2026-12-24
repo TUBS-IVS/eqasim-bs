@@ -74,6 +74,10 @@ in and sends only a generic user agent. Calls and options: the docstring of the 
   a file is refused) and the promised length were checked. A failure removes the `.part` file and leaves no target.
 - **Limits:** only `http` and `https` addresses, also after a redirect; `save_as` must stay below the data folder
   (`distribution.local_path` plus a check on the resolved path). Each error names dataset, address and reason.
+- **Certificates:** where Python cannot read the Windows certificate store (`[ASN1: NOT_ENOUGH_DATA]`, seen with Python 3.10 and
+  OpenSSL 3.6), `tls_context` checks servers against the list of `certifi`. `download_regiostar.py`,
+  `download_german_wide_freight.py` and `preprocess_lod2_heights.py` use it through `use_readable_certificates`,
+  `download_verbindungen.py` and `download_zensus_grid.py` through `download`.
 - **`--prepare`:** runs the `prepare` command of a record only when every `save_as` of its steps exists. The command
   is shown first and run without a shell (split by `shlex`, so write paths with `/`); a leading `python` is replaced by
   the interpreter that runs the helper. Without `--prepare` the command is only shown.
@@ -81,6 +85,20 @@ in and sends only a generic user agent. Calls and options: the docstring of the 
   `--only`; a record without a block is named once and skipped.
 - **Tests** (`tests/test_fetch_input_data.py`) use a local `http.server` and small records of their own; no test
   reaches the internet.
+
+## Carrying the steps out (2026-12-24 and 2026-12-25)
+
+Every download that needs no account, captcha or contract was carried out and compared with the recorded file; the
+result stands in the steps of each record. Not carried out: the entries whose `verified` starts with `unverified:`. What the
+run found in the code:
+
+- The export of table 12411-0018 has a new layout (reference date in the first column of every row);
+  `braunschweig.data.census.population` reads both and refuses a file with more than one reference date.
+- The VerBindungen offer is one package since 2026-11-12, and the z22data mirror packed its grid again (same values).
+- `osmconvert --complete-ways` writes an empty file from the Geofabrik extract, so `preprocess_osm_pois.py` fell back to
+  reading the whole state (more than 36 GB of memory). It now cuts without that option; a cut with a margin of 0.1 instead of
+  0.01 degrees gives the same 22 921 places.
+- LSN names the sheet of the vocational schools differently in the 2025 edition; `extract_nds_schools.py` reads both.
 
 ## The guide page and its check
 

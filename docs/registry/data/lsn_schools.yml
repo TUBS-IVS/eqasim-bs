@@ -34,8 +34,8 @@ limitations: |-
   sums them). The capacities therefore count adult pupils too, and the weight of a vocational school as a
   destination of an adult apprentice or pupil (ADR-0213, routing by status) is the number of all its
   pupils. Whether the pupil-count columns overlap (the same pupil counted under two Schulformen) is
-  unknown: the directory does not say, and no check against a second source exists in the repository. The
-  "Anzahl" columns are assumed to be pupil counts (not verified against the workbook).
+  unknown: the directory does not say, and no check against a second source exists in the repository. In the
+  2025 edition the header of every such column is "Anzahl der Schüler/-innen".
 notes: Regenerated locally (geocoded facility CSV is not committed for data-protection reasons).
 distribution:
   route: download
@@ -46,10 +46,10 @@ distribution:
   - action: "Download the directory of the general schools. The address returns Schulverzeichnis_ABS_2025.xlsx (540 577 bytes, Stichtag 28.08.2025)."
     file: "https://www.statistik.niedersachsen.de/download/167132"
     save_as: "eqasim-data/data/braunschweig/schools/source/Schulverzeichnis_ABS_2025.xlsx"
-  - action: "Download the directory of the vocational schools. The recorded extraction used Verzeichnis_der_BBS_2024.xlsx. The address returns the newest edition: on 2026-12-24 it was Verzeichnis_der_BBS_2025.xlsx (66 323 bytes), not the 2024 file. The 2024 edition was not found under an address. The extraction expects the sheet 'Verzeichnis BBS 2024' with the header in row 2 and the pupil columns starting with 'Anzahl'. Check the sheet name and the headers of the newer file before you run it."
+  - action: "Download the directory of the vocational schools. The recorded extraction used Verzeichnis_der_BBS_2024.xlsx. The address returns the newest edition: on 2026-12-24 it was Verzeichnis_der_BBS_2025.xlsx (66 323 bytes), not the 2024 file. The 2024 edition was not found under an address. The script reads both editions; the 2025 file lists 214 schools, 34 of them in the eight districts."
     file: "https://www.statistik.niedersachsen.de/download/169155"
     save_as: "eqasim-data/data/braunschweig/schools/source/Verzeichnis_der_BBS_2025.xlsx"
-  - action: "Run the command in 'prepare'. It needs internet: every address is geocoded with OpenStreetMap Nominatim, one request per second, cached on disk. It also needs eqasim-data/data/braunschweig/preprocessed/osm_pois.parquet, a file that earlier runs of the pipeline write."
+  - action: "Run the command in 'prepare'. It needs internet: every address is geocoded with OpenStreetMap Nominatim, one request per second, cached on disk. It also needs eqasim-data/data/braunschweig/preprocessed/osm_pois.parquet, the file that the prepare command of the record osm_niedersachsen writes."
   prepare: "python scripts/extract_nds_schools.py --abs eqasim-data/data/braunschweig/schools/source/Schulverzeichnis_ABS_2025.xlsx --bbs eqasim-data/data/braunschweig/schools/source/Verzeichnis_der_BBS_2025.xlsx --osm-pois eqasim-data/data/braunschweig/preprocessed/osm_pois.parquet --out-dir eqasim-data/data/braunschweig/schools"
   version_used:
     label: "School directories of Niedersachsen, general schools 2025 and vocational schools 2024 (record vintage); file dated 2026-06-06."
@@ -58,4 +58,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/schools/nds_schools_zgb.csv"
       sha256: 3a68a7a2fc84d4cc827a15c745f42a0d19593751de30e9e200a428199a0dbe8d
       bytes: 64184
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: "unverified: both directories were downloaded and are read by the script (2026-12-25); the geocoding of the addresses was not run"

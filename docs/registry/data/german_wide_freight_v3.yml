@@ -53,4 +53,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/freight/german-wide-freight-v3/germany-europe-network.xml.gz"
       sha256: 3bf148f1b63543bfa688b8677d31edbb83f5e5bef1ead24e539a30988924173f
       bytes: 63219609
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: 2026-12-24

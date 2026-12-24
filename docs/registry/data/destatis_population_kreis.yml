@@ -39,8 +39,8 @@ distribution:
   steps:
   - action: "Open table 12411-0018, 'Bevoelkerung: Kreise, Stichtag, Geschlecht, Altersgruppen'. The record named www-genesis.destatis.de; that host now forwards to genesis.destatis.de."
     page: "https://genesis.destatis.de/datenbank/online/table/12411-0018"
-  - action: "Click 'Anpassen' and choose exactly one Stichtag: 31.12.2024. The table opens at 31.12.2025 and also offers the years back to 1995. The pipeline would count two blocks twice. Keep all Kreise, both sexes and the 17 age groups."
-  - action: "Open the menu with the three dots, choose 'Download', keep 'Qualitaetskennzeichen einbeziehen' ticked (the pipeline expects a flag column after every value) and click 'CSV', not 'CSV (Flat)'. The file has six header lines, then one row per Kreis. Save it as 12411-0018_de.csv."
+  - action: "Click 'Anpassen' and choose exactly one Stichtag: 31.12.2024. The table opens at 31.12.2025 and also offers the years back to 1995. The pipeline refuses a file with more than one. Keep all Kreise, both sexes and the 17 age groups."
+  - action: "Open the menu with the three dots, choose 'Download', keep 'Qualitaetskennzeichen einbeziehen' ticked (the pipeline expects a flag column after every value) and click 'CSV', not 'CSV (Flat)'. The site delivers a ZIP: unpack it and save the CSV as 12411-0018_de.csv. Since the portal was renewed, the Stichtag is the first column of every row; the recorded file has it once above the rows. The pipeline reads both layouts, and all values of the recorded file are the same in the export of 2026-12-24 (which has one more row, 06415 Hanau, without values)."
     save_as: "eqasim-data/data/braunschweig/12411-0018_de.csv"
   version_used:
     label: "Destatis table 12411-0018, population on 2024-12-31 (record vintage); file dated 2026-06-06."
@@ -49,4 +49,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/12411-0018_de.csv"
       sha256: d54f734a9c1ad04788de918254c62061482cdadd0301054edd8743617a0923f9
       bytes: 121288
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: 2026-12-24

@@ -6,6 +6,10 @@
   the reference run read; the page `docs/generated/DOWNLOADS.md` is rendered from them. The input check prints the steps for a
   missing file, compares versions with `--versions`, and no longer stops a run for files that the workflow does not read
   (`--config` or `--pipeline`).
+- **Steps to download and build every input (#874).** Each record holds the steps, and `scripts/fetch_input_data.py` carries
+  out those a program may. The downloads without account, captcha or contract were carried out and compared with the files of
+  the reference run. This led to fixes in five scripts and in the reader of the Destatis population table, which now also
+  reads the layout of the renewed portal; results from the recorded files do not change.
 - **Configurations without paths of one machine (#874, ADR-0070).** The external programs are found on the PATH, and the
   PopulationSim settings, logging and controls files are committed in `environments/populationsim/configs/`. A clone runs the
   committed configurations without editing them; on Linux, the two small examples with open data were run this way. An overlay

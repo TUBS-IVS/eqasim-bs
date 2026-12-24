@@ -42,4 +42,4 @@ distribution:
   version_used:
     label: "LoD2 building heights from the LGLN tiles, as a compact parquet. The parquet was rebuilt on 2026-12-21, after the reference run started; the file of the reference run is no longer kept, so no hash is given."
     newest_only: true
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: "unverified: the address of the tile index works (2026-12-25, about 5 200 tiles in the study area), but the tiles were not downloaded"

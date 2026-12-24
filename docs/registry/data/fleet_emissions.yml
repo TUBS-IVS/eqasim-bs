@@ -52,4 +52,4 @@ distribution:
   version_used:
     label: "Emission tables from the KBA documents SV 2.2.1 (2026-09-15) and SV 1 (2025-03). The file was rebuilt on 2026-12-14, after the reference run started; the file of the reference run is no longer kept, so no hash is given."
     newest_only: true
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: "unverified: KBA asks a program for a captcha, so the two PDFs were not downloaded; the pinned editions may no longer be served"

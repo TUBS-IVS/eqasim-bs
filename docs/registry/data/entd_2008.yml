@@ -69,4 +69,4 @@ distribution:
     - path: "eqasim-data/data/entd_2008/K_deploc.csv"
       sha256: c59f4f85fbb0dabee707abb9adbcf76e12686fae9ad48306902f76039814920e
       bytes: 64258806
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: 2026-12-24

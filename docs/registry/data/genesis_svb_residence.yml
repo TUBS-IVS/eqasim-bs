@@ -44,4 +44,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/13111-06-02-4.xlsx"
       sha256: 8f92958c0446be84d60d00831d814c2aa1837b96b5b60c33d88246cd2dc501ea
       bytes: 175199
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: "unverified: the portal did not answer on 2026-12-24"

@@ -39,7 +39,7 @@ distribution:
   built_from: [gtfs_feed]
   steps:
   - action: "Get the GTFS feed first (record gtfs_feed): its stops are matched to the zones."
-  - action: "Save the page with the tariff zones of the VRB as a raw HTML file, for example with curl -L -o eqasim-data/data/vrb/tarifzonen.html followed by the address (about 0.24 MB). The script reads the place list in the drop-down menu of this page. The page changes from time to time, so a later copy can give other zones for a place. Create the folder first if it is missing."
+  - action: "Save the page with the tariff zones of the VRB as a raw HTML file, for example with curl -L -o eqasim-data/data/vrb/tarifzonen.html followed by the address (about 0.24 MB). The script reads the place list in the drop-down menu of this page. The page changes from time to time, so a later copy can give other zones for a place: with the page and the feed of 2026-12-24, 4 of the 19 646 stops that both lists hold have another zone (one place). Create the folder first if it is missing."
     page: "https://www.vrb-online.de/de/tickets/tarifzonen-preisstufen"
     file: "https://www.vrb-online.de/de/tickets/tarifzonen-preisstufen"
     save_as: "eqasim-data/data/vrb/tarifzonen.html"
@@ -55,4 +55,4 @@ distribution:
     - path: "eqasim-data/data/vrb/stations.json"
       sha256: 6689afea1fa59a20be210af6b988f7388d7af1aa0e1b54dc8ddfa231ca93673d
       bytes: 6586915
-  verified: "unverified: steps written on 2026-12-24, not carried out yet"
+  verified: 2026-12-24
