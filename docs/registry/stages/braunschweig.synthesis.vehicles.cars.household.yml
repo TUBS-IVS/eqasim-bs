@@ -56,7 +56,6 @@ production: true
 inputs:
 - kba_fleet_derived
 - hsn_tsn_lookup
-- mid2023_b1
 - kba_wohnmobile_holder_age
 - mid2023_holder
 - srv2023_holder

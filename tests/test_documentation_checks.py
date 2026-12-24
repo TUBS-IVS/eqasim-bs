@@ -252,13 +252,7 @@ def test_every_dataset_a_pipeline_reads_has_a_route_in_the_real_registries(conte
 
 @pytest.mark.parametrize("config, pipeline", [
     ("config_smoke_simple_ipf.yml", "simple_ipf_open"),
-    pytest.param(
-        "config_smoke_popsim_open_mini.yml", "popsim_open",
-        marks=pytest.mark.xfail(strict=True, reason=(
-            "known gap of the registry: the stage record of data.census.filtered lists mid2023_b1 "
-            "(the production reading) and the record has no way to say that the open mini smoke, "
-            "with population.popsim.source entd, does not read it; the README promise holds by the "
-            "config, not by the registry. Remove the mark when the records can tell.")))
+    ("config_smoke_popsim_open_mini.yml", "popsim_open"),
 ])
 def test_an_open_smoke_needs_no_applied_or_requested_dataset(context, config, pipeline):
     """The README promises that these two smokes read neither the MiD package nor a request-only table."""

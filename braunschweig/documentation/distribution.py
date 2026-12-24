@@ -27,8 +27,12 @@ def consumers_of(dataset_id: str, context) -> set:
     return consumers
 
 
-def _counts_for(consumer: str, pipeline: str, stages: Mapping[str, dict], nodes: set) -> bool:
-    implementations = (stages.get(consumer) or {}).get("resolves_to") or {}
+def _counts_for(dataset_id: str, consumer: str, pipeline: str, stages: Mapping[str, dict], nodes: set) -> bool:
+    stage = stages.get(consumer) or {}
+    # The same implementation can read an input in one pipeline only (``input_pipelines`` of the stage record).
+    if pipeline not in (stage.get("input_pipelines") or {}).get(dataset_id, schema.PIPELINES):
+        return False
+    implementations = stage.get("resolves_to") or {}
     # The record of such a stage names the inputs of the production implementation only, so it
     # counts for another pipeline just when that pipeline resolves to the same implementation.
     if implementations and implementations.get(pipeline) != implementations.get("popsim_mid"):
@@ -41,7 +45,7 @@ def _counts_for(consumer: str, pipeline: str, stages: Mapping[str, dict], nodes:
 def needed_in_graph(dataset_id: str, pipeline: str, nodes: set, context) -> bool:
     """Whether a stage in ``nodes`` (the graph of a run config of ``pipeline``) reads the dataset."""
     stages = {stage["stage"]: stage for stage in context.stages}
-    return any(_counts_for(consumer, pipeline, stages, nodes)
+    return any(_counts_for(dataset_id, consumer, pipeline, stages, nodes)
                for consumer in consumers_of(dataset_id, context))
 
 

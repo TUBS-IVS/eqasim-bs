@@ -26,10 +26,19 @@ def context():
     ("urbistat_gemeinde_age", ("simple_ipf_open",)),
     ("shift_place_weights", ("popsim_mid",)),
     ("vg250_ew", ("popsim_mid", "popsim_open", "simple_ipf_open")),
+    # The open PopulationSim workflow needs MiD only for the commuters from outside, the IPF workflow never.
+    ("mid2023_b1", ("popsim_mid", "popsim_open")),
     ("buildings_with_households", ()),
 ])
 def test_pipelines_needing_on_the_real_registries(context, dataset, expected):
     assert distribution.pipelines_needing(dataset, context) == expected
+
+
+def test_an_input_limited_to_one_pipeline_does_not_count_for_the_others(context):
+    stage = {"data.census.filtered"}
+    assert distribution.needed_in_graph("mid2023_b1", "popsim_mid", stage, context)
+    assert not distribution.needed_in_graph("mid2023_b1", "popsim_open", stage, context)
+    assert distribution.needed_in_graph("zensus2022_grid_cells", "popsim_open", stage, context)
 
 
 def test_local_path_replaces_the_prefix_and_refuses_leaving_the_folder(tmp_path):

@@ -21,6 +21,9 @@ The check `R10-cut-text` covers the block like the rest of the record.
 Check `D9-route` (`checks.check_distribution_routes`): every dataset a pipeline reads has a route; `provided` needs
 `storage.committed: true` and the reverse; `storage.expected_path` starts with `eqasim-data/data/` or, for `provided`, names a tracked file.
 
+A stage whose code reads an input only in some pipelines says so in its stage record:
+`input_pipelines: {<dataset>: [<pipeline>, ...]}` (for example `mid2023_b1` in `data.census.filtered`).
+
 Code: `braunschweig/documentation/distribution.py` (which pipeline needs a dataset, local path of a
 recorded path, `version_status`); `python -m braunschweig.documentation usage [--pipeline NAME]`
 lists the datasets with route and pipelines. Readers of the block (guide page, checks, input

@@ -312,7 +312,7 @@ def parse_feature(doc: Any, source_file: str) -> dict:
 
 _STAGE_REQUIRED = ("stage", "title", "layer", "description", "lineage", "code",
                    "pipelines", "production")
-_STAGE_OPTIONAL = ("inputs", "features", "decisions", "notes", "resolves_to",
+_STAGE_OPTIONAL = ("inputs", "input_pipelines", "features", "decisions", "notes", "resolves_to",
                    "plain_title", "plain_text")
 
 
@@ -346,6 +346,17 @@ def parse_stage(doc: Any, source_file: str) -> dict:
     for key in ("inputs", "features", "decisions"):
         if key in doc and doc[key] is not None:
             _check_str_list(doc[key], f"{source_file}: {key}")
+    # An input that the same code reads only in some pipelines, because a setting differs.
+    limits = _require_mapping(doc.get("input_pipelines") or {}, f"{source_file}: input_pipelines")
+    for dataset, pipelines in limits.items():
+        at = f"{source_file}: input_pipelines.{dataset}"
+        if dataset not in (doc.get("inputs") or []):
+            raise SchemaError(f"{at}: the stage does not list this dataset in 'inputs'")
+        _check_str_list(pipelines, at)
+        if not pipelines:
+            raise SchemaError(f"{at}: must name at least one pipeline")
+        for pipeline in pipelines:
+            _check_enum(pipeline, PIPELINES, at)
 
     record = dict(doc)
     record["_source"] = source_file

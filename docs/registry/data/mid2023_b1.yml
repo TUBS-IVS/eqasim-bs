@@ -12,7 +12,6 @@ used_by:
 - braunschweig.data.hts.mid_donor
 - braunschweig.popsim.completed_donor
 - data.census.filtered
-- braunschweig.synthesis.vehicles.cars.household
 - braunschweig.synthesis.commute_day.home_office_donors_stage
 - braunschweig.synthesis.commute_day.state_stage
 - braunschweig.synthesis.regular_locations.stage
@@ -52,7 +51,10 @@ licensing:
   restricted: true
   redistribution: forbidden
 limitations: |
-  Never committed, never redistributed. popsim_open and simple_ipf_open run without it. Only the
+  Never committed, never redistributed. simple_ipf_open and the small example of popsim_open run without
+  it. The full configuration of popsim_open draws its donors from ENTD 2008, but with
+  cordon_enabled it still needs the package for the commuters from outside
+  (braunschweig.data.hts.mid_donor). Only the
   AGGREGATE cross tables derived from it are committed (kba/derived/mid2023_*.csv).
 notes: |
   THE popsim_mid donor: every synthetic person carries a real MiD donor's attributes and travel-day
@@ -85,7 +87,7 @@ notes: |
   mid2023_age_by_segment_status.csv and mid2023_antrieb_by_status.csv -- the latter built 2026-08-17
   for issue #277 to activate the EV-income tilt. Recording the location matters: this entry
   previously listed only the three popsim files, which is why the Autos file was believed to be
-  missing while it sat in the popsimprep checkout all along.
+  missing although it had been delivered.
 
   Variables newly consumed since the plan-structure fix (#365 / #366 / #367; ADR-0106 / ADR-0107 /
   ADR-0108), all from the B1 Personen and Wege files that are already synced:

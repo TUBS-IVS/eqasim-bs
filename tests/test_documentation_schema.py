@@ -401,3 +401,15 @@ def test_loader_reads_valid_directory(tmp_path):
     records = registries.load_features(str(tmp_path), directory="features")
     assert len(records) == 1
     assert records[0]["feature"] == "demo_feature"
+
+
+@pytest.mark.parametrize("limits, message", [
+    ({"other": ["popsim_mid"]}, "does not list this dataset"),
+    ({"demo": []}, "at least one pipeline"),
+    ({"demo": ["popsim_other"]}, "popsim_other"),
+])
+def test_stage_input_pipelines_are_validated(limits, message):
+    source = "docs/registry/stages/braunschweig.demo.stage.yml"
+    schema.parse_stage(minimal_stage(inputs=["demo"], input_pipelines={"demo": ["popsim_mid"]}), source)
+    with pytest.raises(schema.SchemaError, match=message):
+        schema.parse_stage(minimal_stage(inputs=["demo"], input_pipelines=limits), source)
