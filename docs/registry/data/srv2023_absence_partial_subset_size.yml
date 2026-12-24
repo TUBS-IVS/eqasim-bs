@@ -1,6 +1,6 @@
 dataset: srv2023_absence_partial_subset_size
-title: SrV 2023 number of members away together in partially absent households, by household size
-  (committed aggregate, issue #426)
+title: "SrV 2023 number of members away together in partially absent households, by household size
+  (committed aggregate, issue #426)"
 provider: derived in-repo from SrV 2023 Braunschweig + RGB scientific-use microdata
 vintage: 2023 survey year
 geography: Braunschweig + Regionalverband Grossraum Braunschweig (ZGB); no per-Kreis breakdown.

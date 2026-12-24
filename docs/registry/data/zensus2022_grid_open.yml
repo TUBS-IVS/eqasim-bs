@@ -28,5 +28,5 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: null
-notes: Used for home-density weighting (braunschweig.home_density_weighting). The reading stage is not part of the production
-  run (stage record braunschweig.data.zensus_grid.population), so production does not need the file (issue #686).
+notes: "Used for home-density weighting (braunschweig.home_density_weighting). The reading stage is not part of the production
+  run (stage record braunschweig.data.zensus_grid.population), so production does not need the file (issue #686)."

@@ -165,7 +165,7 @@ validation:
     without its dirty state, so a modified tree under the same commit would not show.
   artifact: docs/runs/artifacts/secondary-chain-repair-mixed-chains-2026-12-17/final/driver_log.txt
 - metric: "Independent review of PR 823 (four findings, reported)"
-  reference: Review of PR 823 by Codex, 17 December 2026 (issue #818)
+  reference: "Review of PR 823 by Codex, 17 December 2026 (issue #818)"
   result: >-
     Three findings are fixed in commit 336b38094: the drivers (final/mixed.sh) propagate the exit status of the wrapper and run it
     from the pinned tree; the wrapper (final/mixed_replay.py) records solver_seed_base and solver_seed_effective in every arm

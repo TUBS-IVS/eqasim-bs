@@ -22,9 +22,9 @@ description: 'Measures on the cached synthesis what the shift-days feature deliv
 lineage:
   type: braunschweig_new
   upstream: null
-  notes: eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the population); the
+  notes: "eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the population); the
     structure follows braunschweig.analysis.synthesis.departure_time_vs_srv. The measurement is Braunschweig-specific
-    (issue #709).
+    (issue #709)."
 code:
 - braunschweig/analysis/synthesis/work_time_classes_vs_srv.py
 pipelines:

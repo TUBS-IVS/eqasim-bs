@@ -16,7 +16,7 @@ description: |-
 lineage:
   type: braunschweig_new
   upstream: null
-  notes: eqasim precedent analysis/synthesis/*; the report is Braunschweig-specific (issue #140).
+  notes: "eqasim precedent analysis/synthesis/*; the report is Braunschweig-specific (issue #140)."
 code:
 - braunschweig/analysis/synthesis/student_out_commuters.py
 - braunschweig/data/education/student_flows_inputs.py
