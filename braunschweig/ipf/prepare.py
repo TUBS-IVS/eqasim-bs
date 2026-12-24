@@ -25,7 +25,8 @@ the IPF behaves identically to the legacy four-margin formulation
 
 HH_SIZE_BINS = ("1", "2", "3", "4", "5", "6+")
 
-# Stage report (written into context.path() with the joint margin): Kreise skipped and cells on the seed floor.
+# Stage report (written into context.path() with the household-size margin): rows the margin leaves out and, with
+# the joint margin, Kreise skipped and cells on the seed floor.
 REPORT_FILE_NAME = "ipf_prepare_report.json"
 
 
@@ -58,6 +59,7 @@ def configure(context):
 def _build_household_size_margin(
     df_household_type: pd.DataFrame,
     df_population: pd.DataFrame,
+    counts: dict | None = None,
 ) -> pd.DataFrame:
     """Aggregate persons-per-(commune, hh_size) and align to the IPF spatial scope.
 
@@ -68,16 +70,24 @@ def _build_household_size_margin(
     the IPF cannot be infeasible even if Zensus 2022 (Stichtag 15.05.2022)
     and the population source (DESTATIS 12411-0018, 31.12.2024) disagree on
     the commune total by a few percent.
+
+    ``counts`` receives the numbers of (commune, hh_size) rows read, left out
+    and kept, for the stage report. Raises RuntimeError if a commune with a
+    population has no person in the source: ``braunschweig.ipf.model`` would
+    give each of its household sizes the target zero, which contradicts its
+    population, and the IPF would only end with "did not converge".
     """
     df = (
         df_household_type
         .groupby(["commune_id", "hh_size"], observed=True, as_index=False)["weight"]
         .sum()
     )
+    n_rows_read = len(df)
 
     # Filter to the spatial scope already used by the population margin.
     scope = set(df_population["commune_id"].astype(str).unique())
     df = df[df["commune_id"].astype(str).isin(scope)].copy()
+    n_rows_in_scope = len(df)
 
     # Rescale per commune to match the population total. This makes the
     # 5th margin internally consistent with the 1st — IPF feasibility is
@@ -94,14 +104,25 @@ def _build_household_size_margin(
         df.groupby("commune_id", observed=True)["weight"].sum()
         .rename("size_total")
     )
-    df = df.merge(df_size_totals, on="commune_id", how="left")
-    if not (df["size_total"] > 0).all():
-        bad = df.loc[df["size_total"] <= 0, "commune_id"].unique()
+    populated = df_pop_totals.loc[df_pop_totals["pop_total"] > 0, "commune_id"].astype(str)
+    without_persons = sorted(set(populated) - set(df_size_totals[df_size_totals > 0].index.astype(str)))
+    if without_persons:
         raise RuntimeError(
-            "[braunschweig.ipf.prepare] zero size_total in HH-size margin for "
-            f"{len(bad)} commune(s); first 5: {list(bad[:5])}"
+            "[braunschweig.ipf.prepare] table 1000A-2081 has no person in "
+            f"{len(without_persons)} of {len(populated)} commune(s) with a population; first 5: "
+            f"{without_persons[:5]}. Usual causes: the file does not cover them, or the municipality keys "
+            "(commune_id) of the table and of the population do not match."
         )
+    df = df.merge(df_size_totals, on="commune_id", how="left")
     df["weight"] = df["weight"] * df["pop_total"] / df["size_total"]
+
+    if counts is not None:
+        counts.update({
+            "rows_read": n_rows_read,
+            "rows_outside_the_region": n_rows_read - n_rows_in_scope,
+            "rows_of_communes_without_population": n_rows_in_scope - len(df),
+            "rows_in_the_margin": len(df),
+        })
 
     return df[["commune_id", "hh_size", "weight"]]
 
@@ -199,10 +220,14 @@ def execute(context):
     print("Adapting total with correction factor {}".format(factor))
     df_licenses_kreis["weight"] *= factor
 
+    report: dict = {}
+
     # Optional fifth margin: per-commune household-size distribution.
     if use_hh_size:
         df_household_type = context.stage("braunschweig.data.census.households_type")
-        df_household_size = _build_household_size_margin(df_household_type, df_population)
+        report["household_size_margin"] = {}
+        df_household_size = _build_household_size_margin(
+            df_household_type, df_population, counts=report["household_size_margin"])
         print(
             "[braunschweig.ipf.prepare] HH-size margin: {:,} cells across {:,} communes, "
             "total persons = {:,.0f}".format(
@@ -236,15 +261,13 @@ def execute(context):
         min_one_person_age = context.config(
             "braunschweig.minimum_age.one_person_household")
         bounds = tuple(context.config("braunschweig.ipf.joint_age_group_bounds"))
-        joint_margin_counts: dict = {}
+        report["joint_age_size_margin"] = {}
         df_joint_age_size = build_joint_age_size_margin(
             df_joint, df_population, df_household_size,
             bounds=bounds,
             min_one_person_age=min_one_person_age,
-            counts=joint_margin_counts,
+            counts=report["joint_age_size_margin"],
         )
-        with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
-            json.dump({"joint_age_size_margin": joint_margin_counts}, handle, indent=2)
         print(
             "[braunschweig.ipf.prepare] joint age x hh_size margin: {:,} cells "
             "across {:,} Kreise, total persons = {:,.0f}".format(
@@ -260,6 +283,10 @@ def execute(context):
              "hh_size": pd.Series(dtype=str),
              "weight": pd.Series(dtype=float)}
         )
+
+    if report:
+        with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2)
 
     return (df_population, df_employment, df_licenses_country, df_licenses_kreis,
             df_household_size, df_joint_age_size)

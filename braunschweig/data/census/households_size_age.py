@@ -22,7 +22,8 @@ Output schema::
 no number stops the stage (see ``_parse_value``). The same holds for a table with
 other codes than the ones below (see ``_require_the_known_codes``) and for a table
 whose cells do not add up to its own total rows (see
-``_require_cells_that_add_up_to_the_totals``).
+``_require_cells_that_add_up_to_the_totals``). ``braunschweig.data.census.households_type``
+reads its table with the same functions.
 """
 
 from __future__ import annotations
@@ -62,11 +63,15 @@ HSHGR2_SIZE: dict[str, str] = {
 
 GESCH1_SEX: dict[str, str] = {"GESM": "male", "GESW": "female"}
 
+TABLE = "1000A-3082"
+# Code columns of the table and the codes this reader knows for them.
+KNOWN_CODES = {"altkl2": ALTKL2_AGE_BOUNDS, "gesch1": GESCH1_SEX, "hshgr2": HSHGR2_SIZE}
+
 # Largest accepted difference between the cells of a Kreis and its total rows, as a share of the total.
-# ASSUMPTION: 1 %, i.e. about three times the largest difference in the published table, which arises because
+# ASSUMPTION: 1 %, i.e. at least three times the largest difference in the published tables, which arises because
 # Destatis alters single values slightly for confidentiality and does not show the cells of very small
-# municipalities (data record zensus2022_age_sex_size). A larger difference means that the reader loses or
-# doubles persons.
+# municipalities (data records zensus2022_age_sex_size and zensus2022_households_type). A larger difference means
+# that the reader loses or doubles persons.
 MAXIMUM_TOTAL_DEVIATION = 0.01
 
 # Texts of the value column that stand for zero persons, see _parse_value.
@@ -110,12 +115,12 @@ def _read_csv_from_zip(path: str) -> pd.DataFrame:
             return pd.read_csv(fh, sep=";", dtype=str, usecols=usecols)
 
 
-def _parse_value(series_value: pd.Series, series_q: pd.Series) -> pd.Series:
-    """Persons of the ``value`` column of a Zensus 2022 1000A flat file.
+def _parse_value(series_value: pd.Series, series_q: pd.Series, path: str) -> pd.Series:
+    """Persons of the ``value`` column of the Zensus 2022 1000A flat file at ``path``.
 
     * ``-`` is a published zero. It can also stand for one or two persons.
     * ``.`` means that the office does not show the cell, because the municipality is very
-      small. It is counted as zero, and ``execute`` logs the number of these cells.
+      small. It is counted as zero, and the stage report holds the number of these cells.
     * ``value_q`` is ``e`` for every number and empty otherwise. It separates nothing and is
       therefore not used.
 
@@ -128,13 +133,13 @@ def _parse_value(series_value: pd.Series, series_q: pd.Series) -> pd.Series:
     if unreadable.any():
         texts = series_value[unreadable].fillna("(empty)").unique()[:5]
         raise RuntimeError(
-            f"{int(unreadable.sum())} value(s) of the Zensus table are neither a number nor '{PUBLISHED_ZERO}' "
+            f"{int(unreadable.sum())} value(s) of {path} are neither a number nor '{PUBLISHED_ZERO}' "
             f"or '{NOT_PUBLISHED}': {', '.join(repr(text) for text in texts)}. Download the table again as flat CSV."
         )
     return persons.fillna(0.0).astype(float)
 
 
-def _require_cells_that_add_up_to_the_totals(cells: pd.DataFrame, totals: pd.DataFrame, path: str) -> None:
+def _require_cells_that_add_up_to_the_totals(cells: pd.DataFrame, totals: pd.DataFrame, table: str, path: str) -> None:
     """Refuse a table whose cells differ from its own total rows by more than MAXIMUM_TOTAL_DEVIATION.
 
     Both frames have ``commune_id`` and ``weight`` (persons). They are compared per Kreis (first five
@@ -154,66 +159,84 @@ def _require_cells_that_add_up_to_the_totals(cells: pd.DataFrame, totals: pd.Dat
             for kreis, row in refused.fillna({"cells": 0.0}).head(5).iterrows())
         raise RuntimeError(
             f"In {len(refused)} of {len(per_kreis)} Kreise, the cells of {path} do not add up to the total rows "
-            f"of the table (accepted: {MAXIMUM_TOTAL_DEVIATION:.0%}): {examples}. Download table 1000A-3082 again "
+            f"of the table (accepted: {MAXIMUM_TOTAL_DEVIATION:.0%}): {examples}. Download table {table} again "
             "as flat CSV, with the total rows."
         )
 
 
-def _require_the_known_codes(df: pd.DataFrame, path: str) -> None:
-    """Refuse a table whose codes are not exactly the ones this reader knows.
+def _require_the_known_codes(df: pd.DataFrame, known_codes: dict[str, dict], table: str, path: str) -> None:
+    """Refuse a table whose codes are not exactly the ones its reader knows (``known_codes``, per code column).
 
-    A row with an unknown code has no age class, sex or household size here. A filter would drop its
-    persons without a word, and the shares and margins built on the rest would still look complete.
+    A row with an unknown code has no age class, sex, household size or household type here. A filter would drop
+    its persons without a word, and the shares and margins built on the rest would still look complete.
     """
-    for column, known in (("altkl2", ALTKL2_AGE_BOUNDS), ("gesch1", GESCH1_SEX), ("hshgr2", HSHGR2_SIZE)):
+    for column, known in known_codes.items():
         found = set(df[column])
         if found != set(known):
             raise RuntimeError(
                 f"The codes of {column.upper()} in {path} are not the ones this reader knows: unknown "
                 f"{sorted(found - set(known))}, missing {sorted(set(known) - found)}. Download table "
-                "1000A-3082 again as flat CSV; if Destatis changed its classes, change the code tables here."
+                f"{table} again as flat CSV; if Destatis changed its classes, change the code tables of the reader."
             )
+
+
+def _classified_cells(
+    df: pd.DataFrame, known_codes: dict[str, dict], table: str, path: str,
+) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """Split a Zensus 2022 1000A flat file into its cells and its total rows, both with their persons (``weight``).
+
+    ``df`` has the columns ``commune_id``, ``value``, ``value_q`` and the code columns of ``known_codes``. A row
+    that aggregates over one of the classifying variables has no code there. A cell has all codes, a total row has
+    none, and the subtotals in between are left out. The third part of the result holds the counts for the stage
+    report.
+    """
+    codes = list(known_codes)
+    totals = df[df[codes].isna().all(axis=1)].dropna(subset=["commune_id"]).copy()
+    totals["weight"] = _parse_value(totals["value"], totals["value_q"], path)
+
+    cells = df.dropna(subset=["commune_id", *codes]).copy()
+    _require_the_known_codes(cells, known_codes, table, path)
+    cells["weight"] = _parse_value(cells["value"], cells["value_q"], path)
+
+    n_published_zero = int((cells["value"] == PUBLISHED_ZERO).sum())
+    n_not_published = int((cells["value"] == NOT_PUBLISHED).sum())
+    return cells, totals, {
+        "rows_read": len(df),
+        "rows_left_out_totals_and_subtotals": len(df) - len(cells),
+        "cells": len(cells),
+        "cells_with_a_number": len(cells) - n_published_zero - n_not_published,
+        "cells_published_as_zero": n_published_zero,
+        "cells_not_published_counted_as_zero": n_not_published,
+        "persons_in_cells": float(cells["weight"].sum()),
+        "persons_in_total_rows": float(totals["weight"].sum()),
+    }
+
+
+def _describe_counts(report: dict) -> str:
+    """The counts of ``_classified_cells`` for the log line of the stage."""
+    return (
+        f"total persons = {report['persons_in_cells']:,.0f} "
+        f"(total rows of the table: {report['persons_in_total_rows']:,.0f}); "
+        f"cells with a number {report['cells_with_a_number']:,}, "
+        f"published as zero {report['cells_published_as_zero']:,}, "
+        f"not published and counted as zero {report['cells_not_published_counted_as_zero']:,}"
+    )
 
 
 def execute(context) -> pd.DataFrame:
     path = _resolve_path(context)
-    df = _read_csv_from_zip(path)
-    n_rows = len(df)
-
-    df = df.rename(columns={
+    df = _read_csv_from_zip(path).rename(columns={
         "1_variable_attribute_code": "commune_id",
         "2_variable_attribute_code": "altkl2",
         "3_variable_attribute_code": "gesch1",
         "4_variable_attribute_code": "hshgr2",
     })
 
-    # The total rows aggregate over age, sex and household size at once.
-    totals = df[df[["altkl2", "gesch1", "hshgr2"]].isna().all(axis=1)].dropna(subset=["commune_id"]).copy()
-    totals["weight"] = _parse_value(totals["value"], totals["value_q"])
-
-    # Drop rows that aggregate over any of the four cross-classifying
-    # variables (``Insgesamt`` rows have NaN attribute codes in 1000A flat
-    # files). We need fully-classified cells only.
-    df = df.dropna(subset=["commune_id", "altkl2", "gesch1", "hshgr2"])
-    _require_the_known_codes(df, path)
-
-    df["weight"] = _parse_value(df["value"], df["value_q"])
-    n_published_zero = int((df["value"] == PUBLISHED_ZERO).sum())
-    n_not_published = int((df["value"] == NOT_PUBLISHED).sum())
-    report = {
-        "rows_read": n_rows,
-        "rows_left_out_totals_and_subtotals": n_rows - len(df),
-        "cells": len(df),
-        "cells_with_a_number": len(df) - n_published_zero - n_not_published,
-        "cells_published_as_zero": n_published_zero,
-        "cells_not_published_counted_as_zero": n_not_published,
-        "persons_in_cells": float(df["weight"].sum()),
-        "persons_in_total_rows": float(totals["weight"].sum()),
-    }
+    df, totals, report = _classified_cells(df, KNOWN_CODES, TABLE, path)
     # Written before the comparison with the totals, so that a refused table leaves its counts as well.
     with open(os.path.join(context.path(), REPORT_FILE_NAME), "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2)
-    _require_cells_that_add_up_to_the_totals(df, totals, path)
+    _require_cells_that_add_up_to_the_totals(df, totals, TABLE, path)
 
     # Map codes → human-readable values and explode age bounds to two cols.
     bounds = df["altkl2"].map(ALTKL2_AGE_BOUNDS)
@@ -231,10 +254,7 @@ def execute(context) -> pd.DataFrame:
     n_communes = out["commune_id"].nunique()
     print(
         "[braunschweig.data.census.households_size_age] "
-        f"loaded {len(out):,} cells across {n_communes:,} communes, "
-        f"total persons = {total_persons:,.0f} (total rows of the table: {report['persons_in_total_rows']:,.0f}); "
-        f"cells with a number {report['cells_with_a_number']:,}, published as zero {n_published_zero:,}, "
-        f"not published and counted as zero {n_not_published:,}"
+        f"loaded {len(out):,} cells across {n_communes:,} communes, {_describe_counts(report)}"
     )
 
     if total_persons <= 0:

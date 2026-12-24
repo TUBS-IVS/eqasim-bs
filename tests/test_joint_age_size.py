@@ -203,11 +203,16 @@ class TestBuildJointAgeSizeMargin:
 
 
 class _Context:
-    """The inputs of braunschweig.ipf.prepare for one municipality, with both household-size margins."""
+    """The inputs of braunschweig.ipf.prepare for one municipality with 720 persons and one without any.
 
-    def __init__(self, folder, df_joint):
+    ``persons_per_size``: persons of each municipality in every household size of table 1000A-2081. Without
+    ``df_joint``, only the household-size margin is on.
+    """
+
+    def __init__(self, folder, persons_per_size, df_joint=None):
         ages = [6, 20, 35, 45, 55, 70]
         population = [["031010000000", sex, age, 60.0] for sex in ("male", "female") for age in ages]
+        population += [["031010000001", "male", 6, 0.0]]
         self._folder = str(folder)
         self._stages = {
             "population": pd.DataFrame(population, columns=["commune_id", "sex", "age_class", "weight"]),
@@ -216,13 +221,14 @@ class _Context:
                 pd.DataFrame({"sex": ["male", "female"], "age_class": [20, 20], "relative_weight": [0.5, 0.5]}), None,
                 pd.DataFrame({"departement_id": ["03101"], "weight": [100.0]})),
             "households_type": pd.DataFrame(
-                [["031010000000", size, "any", 100.0] for size in jas.HH_SIZE_BINS],
+                [[commune, size, "any", persons] for commune, persons in persons_per_size.items()
+                 for size in jas.HH_SIZE_BINS],
                 columns=["commune_id", "hh_size", "hh_type", "weight"]),
             "households_size_age": df_joint,
         }
         self._config = {
             "braunschweig.ipf.use_household_size_margin": True,
-            "braunschweig.ipf.use_joint_age_size_margin": True,
+            "braunschweig.ipf.use_joint_age_size_margin": df_joint is not None,
             "braunschweig.minimum_age.one_person_household": 16,
             "braunschweig.ipf.joint_age_group_bounds": list(jas.DEFAULT_AGE_GROUP_BOUNDS),
         }
@@ -237,6 +243,12 @@ class _Context:
         return self._folder
 
 
+#: Persons per household size: the populated municipality, the one without population, and one of another region.
+TABLE_1000A_2081 = {"031010000000": 100.0, "031010000001": 5.0, "150030000000": 70.0}
+SIZE_MARGIN_REPORT = {"rows_read": 18, "rows_outside_the_region": 6, "rows_of_communes_without_population": 6,
+                      "rows_in_the_margin": 6}
+
+
 def test_the_stage_reports_the_cells_without_persons_in_the_table(tmp_path) -> None:
     # Persons in every cell but two: children living alone, which is forbidden, and 18 to 24 years in households of
     # six or more, which starts from the seed floor. A rate counted after the floor would never show such a cell.
@@ -246,9 +258,27 @@ def test_the_stage_reports_the_cells_without_persons_in_the_table(tmp_path) -> N
          for lower, upper in [(6, 15), (18, 25), (30, 40), (40, 50), (50, 65), (65, 75)] for size in jas.HH_SIZE_BINS],
         columns=["commune_id", "sex", "lower_age", "upper_age", "hh_size", "weight"])
 
-    prepare.execute(_Context(tmp_path, df_joint))
+    prepare.execute(_Context(tmp_path, TABLE_1000A_2081, df_joint))
 
     report = json.loads((tmp_path / prepare.REPORT_FILE_NAME).read_text(encoding="utf-8"))
-    assert report == {"joint_age_size_margin": {
+    assert report == {"household_size_margin": SIZE_MARGIN_REPORT, "joint_age_size_margin": {
         "kreise": 1, "kreise_skipped_without_positive_total": 0,
         "cells_allowed": 35, "cells_with_persons_in_the_table": 34, "cells_on_the_seed_floor": 1}}
+
+
+def test_the_household_size_margin_alone_is_reported_and_scaled_to_the_population(tmp_path) -> None:
+    df_household_size = prepare.execute(_Context(tmp_path, TABLE_1000A_2081))[4]
+
+    assert df_household_size["commune_id"].unique().tolist() == ["031010000000"]
+    assert df_household_size["weight"].tolist() == [pytest.approx(720.0 / 6)] * 6
+    report = json.loads((tmp_path / prepare.REPORT_FILE_NAME).read_text(encoding="utf-8"))
+    assert report == {"household_size_margin": SIZE_MARGIN_REPORT}
+
+
+@pytest.mark.parametrize("persons_per_size", [
+    pytest.param({"150030000000": 70.0}, id="not_in_the_table"),
+    pytest.param({"031010000000": 0.0, "150030000000": 70.0}, id="in_the_table_without_persons")])
+def test_a_municipality_with_a_population_but_without_household_sizes_stops_the_run(tmp_path, persons_per_size) -> None:
+    # The IPF would get the target zero for all its household sizes and end after all iterations without a cause.
+    with pytest.raises(RuntimeError, match="031010000000"):
+        prepare.execute(_Context(tmp_path, persons_per_size))

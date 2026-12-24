@@ -1,8 +1,11 @@
 stage: braunschweig.data.census.households_type
 title: Zensus household-type margin
 layer: population
-description: Reads Zensus 2022 1000A-2081 households by size and type per Gemeinde (optional IPF
-  margin).
+description: Reads Zensus 2022 1000A-2081 (persons by size and type of the household per Gemeinde)
+  for the household-size margin of braunschweig.ipf.prepare. A table with other codes than the
+  published ones, or with cells that do not add up to its totals, stops the run (ADR-0078, amendment
+  of 2026-12-23). Writes the counts of rows left out and of cells counted as zero to
+  households_type_report.json.
 lineage:
   type: braunschweig_new
   upstream: null
@@ -16,3 +19,8 @@ pipelines:
 production: false
 inputs:
 - zensus2022_households_type
+features:
+- household_size_margin
+decisions:
+- ADR-0003
+- ADR-0078
