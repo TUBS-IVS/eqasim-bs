@@ -121,7 +121,8 @@ def parse_dates(lines, fuel_codes=None):
     return years
 
 
-def _lines(path):
+def sv42_lines(path):
+    """The text lines of KBA SV 4.2, one vehicle type each apart from headers and explanations."""
     import pypdfium2 as pdf
 
     with pdf.PdfDocument(path) as document:
@@ -231,7 +232,7 @@ def main():
     targets = survey_targets(mid)
     stock = stock_counts(args.fz6)
     codes = {}
-    dates = parse_dates(_lines(args.sv42), codes)
+    dates = parse_dates(sv42_lines(args.sv42), codes)
     if not dates or not stock:
         raise ValueError("No SV 4.2 assignment years or FZ 6 stock counts parsed")
     digests = {p.name: sha256(p.read_bytes()).hexdigest() for p in (mid, catalogue, args.fz6, args.sv42)}

@@ -680,7 +680,8 @@ class HsnTsnLookup:
         lookup = cls.from_frame(df, family_to_segment=family_to_segment)
         lookup.additions = additions
         if emissions is not None:
-            lookup.original_fuels = original
+            # The scraped catalogue has no label for the types from the lists of the KBA: they carry their official fuel.
+            lookup.original_fuels = original if additions is None else {**additions.official_fuels(), **original}
             lookup.fuel_conflicts = conflicts
         return lookup
 
@@ -816,6 +817,7 @@ class HsnTsnLookup:
         if self.additions is not None:
             variants = self.additions.with_rated_types(variants)
             by_series, named = self.additions.rows_by_series(variants)
+            variants = self.additions.with_displacements(variants, by_series)
         rows = defaultdict(list)
         columns = ["brand", "model", "_family", "fuel"]
         for i, (brand, model, old, fuel) in enumerate(

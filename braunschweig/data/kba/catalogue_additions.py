@@ -8,9 +8,10 @@ The engine step looks up the vehicle types of a car by the name of its model ser
   its marques. Check for a name: the registered cars of its types (KBA FZ 6.1) against those of the series and drive type, in
   ``type_catalogue_coverage.csv`` of the run ``fleet-powertrain-first-residents-2026-12-23``.
 * **Missing types.** The catalogue follows the type classes of the insurers, which have no motorhomes, few vans and few sports
-  cars. The lists of the KBA have them: ``kba_vehicle_types.csv`` with the cars and the series (FZ 6.1), and
-  ``fleet_emissions.json`` with the rating and the fuel (SV 2.2.1). The table also gives the types of models that the KBA counts
-  in no series, only in the collective entry of a segment ("Sonstige").
+  cars. The lists of the KBA have them: ``kba_vehicle_types.csv`` with the cars and the series (FZ 6.1),
+  ``fleet_emissions.json`` with the rating and the fuel (SV 2.2.1), and ``fleet_displacement.json`` with the displacement
+  (SV 4.2). The first table also gives the types of models that the KBA counts in no series, only in the collective entry of a
+  segment ("Sonstige").
 * **Types the KBA does not publish.** :data:`TABLE` holds types without a public type code and types younger than the lists,
   with a source per row.
 
@@ -349,6 +350,13 @@ FIRST_YEAR_OF_LETTER_CODES = 2005
 ASSUMED_YEARS_ON_SALE = 5
 #: Fewer dated types than this say nothing about the year of a combination of emission codes.
 MINIMUM_DATED_TYPES = 5
+#: How far two types are apart in years: the years between them plus this many times the logarithm of the ratio of their ratings.
+#: A rating 10 % higher counts like three years. See :meth:`CatalogueAdditions.with_displacements`.
+YEARS_PER_RATING = 30
+#: Where the displacement of an added type comes from, see :meth:`CatalogueAdditions.label_displacements`.
+_DISPLACEMENT_SOURCES = ("sv42", "similar_type", "unknown", "not_applicable")
+#: Fuels of the types without a combustion engine. Their displacement is 0, as in the catalogue.
+_WITHOUT_COMBUSTION = ("Elektro", "Wasserstoff/Elektro")
 
 
 def ratings(emissions: Mapping) -> dict[tuple[str, str], tuple[int, str]]:
@@ -434,9 +442,15 @@ class CatalogueAdditions:
     #: Those of ``vehicle_types`` with a published rating and fuel, in the columns of the catalogue. ``None`` before
     #: :meth:`with_registrations`: the types that the catalogue lacks then stay out.
     rated_types: Optional[pd.DataFrame] = None
-    #: Registered cars per type code and rating. ``None`` before :meth:`with_registrations`: motorhomes then only get the types of
-    #: their own series.
-    cars_of_types: Optional[Mapping[tuple[str, str, int], int]] = None
+    #: Registered cars and years per type code and rating. ``None`` before :meth:`with_registrations`: motorhomes then only get
+    #: the types of their own series.
+    periods: Optional[Mapping[tuple[str, str, int], Period]] = None
+    #: Displacement in cm3 per type code and rating (KBA SV 4.2). ``None`` where the caller of :meth:`with_registrations` does not
+    #: need it: the types from the lists of the KBA then have none.
+    displacements: Optional[Mapping[tuple[str, str, int], int]] = None
+    #: Where the displacement of the types from the lists of the KBA comes from, by type code and rating. Filled by
+    #: :meth:`with_displacements`, read by :meth:`label_displacements`.
+    displacement_sources: dict = field(default_factory=dict)
     #: How many types and cars each step added, replaced or left out, for the report file of the stage. The object that
     #: :meth:`with_registrations` returns fills the same dictionary.
     counts: dict = field(default_factory=dict)
@@ -446,9 +460,10 @@ class CatalogueAdditions:
         """Names of every KBA series that the additions know, empty where only the lists of the KBA give types."""
         return {**dict.fromkeys([*self.motorhomes.index, *self.vehicle_types.model], ()), **self.names}
 
-    def with_registrations(self, emissions: Mapping, targets: VariantTargets) -> tuple[CatalogueAdditions, VariantTargets]:
-        """Add what the KBA publishes per vehicle type: the cars (FZ 6.1, in ``targets`` and ``vehicle_types``) and the rating,
-        the fuel and the emission codes (SV 2.2.1, ``emissions``).
+    def with_registrations(self, emissions: Mapping, targets: VariantTargets, displacements: Optional[Mapping] = None,
+                           ) -> tuple[CatalogueAdditions, VariantTargets]:
+        """Add what the KBA publishes per vehicle type: the cars (FZ 6.1, in ``targets`` and ``vehicle_types``), the rating, the
+        fuel and the emission codes (SV 2.2.1, ``emissions``) and the displacement (SV 4.2, ``displacements``).
 
         The types of ``vehicle_types`` that ``targets`` does not date get an estimated year (:func:`_assignment_years`).
 
@@ -482,12 +497,12 @@ class CatalogueAdditions:
         logger.info("[catalogue_additions] %d gas cars, %d of types built for gas. Converted later, per 1,000 cars with the type "
                     "of a petrol car: %s.", *count.values(),
                     ", ".join(f"{band} {1000 * value:.1f}" for band, value in zip(ft.AGE_BAND_LABELS, share)))
-        cars_of_types = {key: period.stock for key, period in targets.periods.items()}
-        return replace(self, converted_share=share, rated_types=rated, cars_of_types=cars_of_types), targets
+        additions = replace(self, converted_share=share, rated_types=rated, periods=targets.periods, displacements=displacements)
+        return additions, targets
 
     def _with_ratings(self, emissions: Mapping, fuel_codes: Mapping) -> pd.DataFrame:
         """The types of ``vehicle_types`` with a published rating and fuel, in the columns of the catalogue. The displacement
-        is unknown, except for electric cars."""
+        is unknown (NaN), except for cars without a combustion engine."""
         types = self.vehicle_types.drop_duplicates(["hsn", "tsn"])
         published = ratings(emissions)
         rating = [published.get(code, (0, "")) for code in zip(types.hsn, types.tsn)]
@@ -506,7 +521,12 @@ class CatalogueAdditions:
         return pd.DataFrame(dict(
             brand="", hsn=types.hsn[usable], tsn=types.tsn[usable], model=types.trade_name[usable], power_kw=power_kw,
             power_ps=(power_kw / KW_PER_METRIC_HP).round().astype(int), fuel=fuel, _official_fuel=True,
-            displacement_ccm=[0.0 if name == "Elektro" else np.nan for name in fuel], registered_cars=cars[usable]))
+            displacement_ccm=[0.0 if name in _WITHOUT_COMBUSTION else np.nan for name in fuel], registered_cars=cars[usable]))
+
+    def official_fuels(self) -> dict[tuple[str, str, int], str]:
+        """Fuel of the types from the lists of the KBA, by type code and rating."""
+        rated = self.rated_types
+        return {} if rated is None else dict(zip(zip(rated.hsn, rated.tsn, rated.power_kw), rated.fuel))
 
     def with_petrol_types(self, catalogue: pd.DataFrame) -> pd.DataFrame:
         """The catalogue after :func:`~braunschweig.data.kba.hsn_tsn._official_catalogue`, with the petrol types under other names:
@@ -525,7 +545,7 @@ class CatalogueAdditions:
         """The catalogue plus ``types``, and with the ratings of the KBA where it has another one.
 
         A type whose code a newer catalogue lists by now is left out. The types from the lists of the KBA only join the types
-        of their series (:meth:`with_rated_types`): their displacement is unknown and their marque no name of the catalogue.
+        of their series (:meth:`with_rated_types`), because their marque is no name of the catalogue.
         """
         catalogue = self._with_published_ratings(catalogue)
         listed = set(zip(catalogue.hsn, catalogue.tsn))
@@ -633,6 +653,59 @@ class CatalogueAdditions:
              kept_out, "; ".join(without) or "none", found_by_code, len(listed))
         return by_series, best > 1
 
+    def with_displacements(self, catalogue: pd.DataFrame, by_series: Mapping) -> pd.DataFrame:
+        """The catalogue after :meth:`with_rated_types`, with the displacement of the types added there.
+
+        The KBA list SV 4.2 (``displacements``) gives it for nearly all of them. ASSUMPTION: any other type has the displacement
+        of the most similar type of its series (``by_series``, from :meth:`rows_by_series`) that burns the same fuel, by year
+        and rating (:data:`YEARS_PER_RATING`). Of several equally similar types the most frequent displacement counts. How often
+        this is right: ADR-0295.
+        """
+        if self.displacements is None:
+            return catalogue
+        keys = list(zip(catalogue.hsn, catalogue.tsn, catalogue.power_kw))
+        displacement = catalogue.displacement_ccm.to_numpy(dtype=float).copy()
+        added, source = np.flatnonzero(catalogue.registered_cars.notna()), {}
+        for row in added:
+            if displacement[row] == 0:
+                source[row] = "not_applicable"
+            elif keys[row] in self.displacements:
+                displacement[row], source[row] = self.displacements[keys[row]], "sv42"
+        year = np.array([self.periods[key].start if key in self.periods else np.nan for key in keys])
+        rating, burns = np.log(catalogue.power_kw.to_numpy(dtype=float)), catalogue.fuel.str.split("/").str[0].to_numpy()
+        known = (displacement > 0) & np.isfinite(year)
+        for row in added[np.isnan(displacement[added])]:
+            similar = np.unique(np.concatenate([rows for rows in by_series.values() if row in rows]))
+            similar = similar[known[similar] & (burns[similar] == burns[row])]
+            source[row] = "similar_type" if len(similar) else "unknown"
+            if len(similar):
+                apart = np.abs(year[similar] - year[row]) + YEARS_PER_RATING * np.abs(rating[similar] - rating[row])
+                values, number = np.unique(displacement[similar[np.isclose(apart, apart.min())]], return_counts=True)
+                displacement[row] = values[number.argmax()]
+        self.displacement_sources.update({keys[row]: name for row, name in source.items()})
+        by_source = catalogue.registered_cars.iloc[list(source)].astype(int).groupby(np.array(list(source.values()), dtype=object))
+        types, cars = (part.reindex(_DISPLACEMENT_SOURCES, fill_value=0).to_dict() for part in (by_source.size(), by_source.sum()))
+        self.counts["displacement_of_added_types"] = {"types": types, "cars": cars}
+        emit = logger.warning if cars["similar_type"] + cars["unknown"] > cars["sv42"] else logger.info
+        emit("[catalogue_additions] Displacement of the types from the lists of the KBA with a combustion engine: %d types with "
+             "%d cars from SV 4.2, %d with %d cars from a similar type, %d with %d cars unknown.",
+             *(count[name] for name in _DISPLACEMENT_SOURCES[:3] for count in (types, cars)))
+        return catalogue.assign(displacement_ccm=displacement)
+
+    def label_displacements(self, cars: pd.DataFrame) -> None:
+        """Add the column ``displacement_source`` to the finished cars.
+
+        ``catalogue``: the type catalogue with the types looked up by hand. ``sv42``: the KBA list SV 4.2. ``similar_type``: the
+        assumption of :meth:`with_displacements`. ``unknown``: no value. ``not_applicable``: no combustion engine.
+        """
+        source = pd.Series([self.displacement_sources.get(key, "catalogue") for key in
+                            zip(cars.hsn, cars.tsn, cars.engine_power_kw)], index=cars.index, dtype=object)
+        cars["displacement_source"] = source.mask(cars.displacement_ccm.isna(), "unknown").mask(
+            cars.displacement_ccm.eq(0), "not_applicable")
+        count = self.counts["cars_by_displacement_source"] = cars.displacement_source.value_counts().to_dict()
+        logger.info("[catalogue_additions] Source of the displacement of %d cars: %s.", len(cars),
+                    ", ".join(f"{name} {number}" for name, number in count.items()))
+
     def motorhome_types(self, catalogue: pd.DataFrame, by_series: Mapping) -> dict[tuple[str, str], tuple[np.ndarray, np.ndarray]]:
         """Per motorhome entry of the KBA the row positions of its types, and the share of their registered cars that counts.
 
@@ -645,14 +718,14 @@ class CatalogueAdditions:
           motorhomes of the marque. Only the trucks of MAN keep to their own.
         * In the collective entry without a marque they have the types of all other motorhomes.
         """
-        if self.cars_of_types is None:
+        if self.periods is None:
             return {}
         size, codes = len(catalogue), (catalogue.hsn + "/" + catalogue.tsn).to_numpy()
         # The catalogue lists some types under two marques: only the first row counts.
         cars, place, first = np.zeros(size), np.arange(size), {}
         for row, key in enumerate(zip(catalogue.hsn, catalogue.tsn, catalogue.power_kw)):
-            if key in self.cars_of_types:
-                cars[row], place[row] = self.cars_of_types[key], first.setdefault(key, row)
+            if key in self.periods:
+                cars[row], place[row] = self.periods[key].stock, first.setdefault(key, row)
         drives = catalogue.fuel.map(FUEL_STRING_TO_POWERTRAIN)
         drives = drives.where(drives.isin(self.motorhomes.columns), "petrol").to_numpy()
         rows_of, stock, own_stock = {}, {}, {}

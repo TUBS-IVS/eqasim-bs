@@ -27,7 +27,7 @@ def dated_variants(pool, band, evidence):
         match = evidence.match(key, band)
         if not match.move_groups:
             continue
-        # The displacement of a type from the lists of the KBA is unknown (NaN).
+        # The displacement of a type from the lists of the KBA can be unknown (NaN).
         if not (np.isfinite(pool.power_ps[j]) and pool.power_ps[j] > 0) or pool.displacement[j] <= 0:
             raise ValueError(f"Incomplete conventional engine variant: {key}")
         yield j, match, prior[j], evidence.targets.period_source(key, band)

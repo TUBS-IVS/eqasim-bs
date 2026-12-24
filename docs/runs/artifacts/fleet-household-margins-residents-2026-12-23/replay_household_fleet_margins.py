@@ -16,6 +16,7 @@ The parts, no local path inside:
 ``catalogue``  Registered cars per model series and drive type against the cars behind the vehicle types that the engine
             step finds for them, for the type catalogue as scraped and with the names and types of ADR-0295.
 ``type-years``  Estimated against known year of the vehicle types whose year is known (ADR-0295).
+``type-displacements``  Displacement of the most similar vehicle type against the published one (ADR-0295).
 
 Arms: see ``ARMS``. ``on_again`` is the folder of arm ``on`` replayed with the code that knows the second switch.
 
@@ -87,6 +88,10 @@ MIN_MUNICIPALITY_CARS = 1000
 # Classes of districts by the battery-electric share of their household table, in %. The electric-only model series have
 # 2.0 % of the national stock.
 DISTRICT_CLASSES = [0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 100.0]
+
+# First years of the vehicle types on which the displacement of a similar type is tested. The types without a published
+# displacement are of 2024 and 2025, apart from a few.
+TESTED_FIRST_YEARS = range(2010, 2025)
 
 # MiD 2023 regional tabulation Grossraum Braunschweig, version 2, table A3 (type of propulsion), rounded
 # published shares in % (hybrid, plug-in, battery-electric, other as the table names them) and cases.
@@ -653,7 +658,8 @@ def engine_table(before: pd.DataFrame, after: pd.DataFrame, on_sale: pd.DataFram
 
     ``type_of_another_entry``: the vehicle type is not one of the KBA entry of the car (match tier other than ``exact``) but of
     its marque, its segment or any car. ``type_not_on_sale``: no new car of the type was registered when the car was new, by
-    ``types_on_sale``. ``type_of_unknown_year``: the car has a type without a year, or none.
+    ``types_on_sale``. ``type_of_unknown_year``: the car has a type without a year, or none. ``displacement_of_a_similar_type``:
+    no list gives the displacement of the type.
     """
     bands = {band: column for column, band in enumerate(on_sale.columns)}
     rows = []
@@ -668,6 +674,7 @@ def engine_table(before: pd.DataFrame, after: pd.DataFrame, on_sale: pd.DataFram
                 group=name, fleet=fleet, cars=len(cars), type_of_another_entry=int(cars.hsn_tsn_match_tier.ne("exact").sum()),
                 type_not_on_sale=int((~sold[place >= 0]).sum()), type_of_unknown_year=int((place < 0).sum()),
                 unknown_displacement=int(cars.displacement_ccm.isna().sum()),
+                displacement_of_a_similar_type=int((cars.displacement_source == "similar_type").sum()) if fleet == "after" else 0,
                 mean_power_kw=round(float(cars.engine_power_kw.mean()), 1)))
     return pd.DataFrame(rows)
 
@@ -819,6 +826,59 @@ def build_type_year_table(args) -> None:
     table.round(dict(mean_error_years=2, mean_abs_error_years=2, within_1_year_pct=1, within_2_years_pct=1)).to_csv(
         args.output, lineterminator="\n")
     print(table.round(2).to_string())
+
+
+def build_type_displacement_table(args) -> None:
+    """Displacement of the most similar type against the published one, by first year of the types (ADR-0295).
+
+    The types without a published displacement are younger than the list. So the types of a year are tested as if nothing were
+    published about them, and only the types of earlier years can be similar to them. Shares in % of the registered cars.
+    """
+    activate_code(args.code_dir)
+    from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_displacement, vehicle_emissions
+    from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
+
+    derived = args.data_path / fleet_tables.KBA_SUBDIR
+    emissions = vehicle_emissions.read(derived / vehicle_emissions.TABLE)
+    additions, targets = catalogue_additions.read(str(args.data_path)).with_registrations(
+        emissions, VariantTargets.read(derived / MODEL_TABLE, model_age=True),
+        vehicle_displacement.read(derived / vehicle_displacement.TABLE))
+    lookup = hsn_tsn.HsnTsnLookup.from_data_path(
+        str(args.data_path), fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
+    types = additions.with_rated_types(lookup._variants)
+    by_series, _ = additions.rows_by_series(types)
+    types = additions.with_displacements(types, by_series)
+    keys = list(zip(types.hsn, types.tsn, types.power_kw))
+    periods = [targets.periods.get(key) for key in keys]
+    year = pd.Series([period.start if period else np.nan for period in periods])
+    cars = pd.Series([period.stock if period else np.nan for period in periods])
+    published = types.displacement_ccm.gt(0) & [additions.displacement_sources.get(key) != "similar_type" for key in keys]
+    tested = published & types.index.isin(np.concatenate(list(by_series.values()))) & year.isin(TESTED_FIRST_YEARS)
+    motorhome = additions.vehicle_types[additions.vehicle_types.segment.eq("wohnmobile")]
+    group = pd.Series((types.hsn + "/" + types.tsn).isin(motorhome.hsn + "/" + motorhome.tsn)).map(
+        {True: "motorhomes", False: "other cars"})
+    parts = []
+    for first_year in TESTED_FIRST_YEARS:
+        rows = tested & year.eq(first_year)
+        found = replace(additions, displacements={}).with_displacements(types.assign(
+            displacement_ccm=types.displacement_ccm.where(published & year.lt(first_year)),
+            registered_cars=cars.where(rows)), by_series).displacement_ccm[rows]
+        error = (found / types.displacement_ccm[rows] - 1).abs()
+        parts.append(pd.DataFrame(dict(
+            group=group[rows], first_year=first_year, cars=cars[rows], without_a_similar_type_pct=found.isna(),
+            **{f"within_{percent}_pct": error.le(percent / 100) for percent in (1, 5, 15)})))
+    results = pd.concat(parts, ignore_index=True)
+    shares = [name for name in results if name.endswith("_pct")]
+    results[shares] = results[shares].mul(results.cars, axis=0)
+    results["types"] = 1
+    by_year = results.groupby(["group", "first_year"]).sum()
+    all_years = results.assign(first_year="all").groupby(["group", "first_year"]).sum()
+    table = pd.concat([by_year, all_years])
+    table[shares] = (100 * table[shares].div(table.cars, axis=0)).round(1)
+    table["cars"] = table.cars.astype(int)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    table[["types", "cars", *shares]].to_csv(args.output, lineterminator="\n")
+    print(table.to_string())
 
 
 def company_table(cars: pd.DataFrame, assumed: dict) -> pd.DataFrame:
@@ -1014,6 +1074,11 @@ def register_table_commands(sub):
     type_years.add_argument("--data-path", type=Path, required=True)
     type_years.add_argument("--output", type=Path, required=True)
     type_years.set_defaults(run=build_type_year_table)
+    displacements = sub.add_parser("type-displacements", help="displacement of a similar type against the published one")
+    displacements.add_argument("--code-dir", type=Path, required=True, help="Repository root of the branch")
+    displacements.add_argument("--data-path", type=Path, required=True)
+    displacements.add_argument("--output", type=Path, required=True)
+    displacements.set_defaults(run=build_type_displacement_table)
 
 
 def main(argv=None) -> None:

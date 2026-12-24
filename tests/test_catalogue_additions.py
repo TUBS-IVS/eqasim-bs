@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from braunschweig.data.kba import catalogue_additions, hsn_tsn, vehicle_emissions
+from braunschweig.data.kba import catalogue_additions, hsn_tsn, vehicle_displacement, vehicle_emissions
 from braunschweig.data.kba import fleet_tables as ft
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
 from braunschweig.synthesis.vehicles.emission_evidence import Evidence
@@ -22,7 +22,7 @@ DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
 DERIVED = Path(DATA_PATH) / ft.KBA_SUBDIR
 _needs_local_catalogue = pytest.mark.skipif(
     not all(path.exists() for path in (Path(DATA_PATH) / hsn_tsn.HSN_TSN_RELATIVE_PATH, DERIVED / MODEL_TABLE,
-                                       DERIVED / vehicle_emissions.TABLE)),
+                                       DERIVED / vehicle_emissions.TABLE, DERIVED / vehicle_displacement.TABLE)),
     reason="local-only type catalogue or KBA type tables absent")
 
 #: brand, type code, name, fuel, kW, spelled like the scraped catalogue. Codes with an "X" are made up. The additions hold the
@@ -56,12 +56,12 @@ SCRAPED = [
 ]
 
 
-def _write_catalogue(root, rows):
+def _write_catalogue(root, rows, displacement_ccm=1500):
     frame = pd.DataFrame(rows, columns=["brand", "code", "model", "fuel", "power_kw"])
     frame[["hsn", "tsn"]] = frame.code.str.split("/", expand=True)
     path = root / hsn_tsn.HSN_TSN_RELATIVE_PATH
     path.parent.mkdir(parents=True)
-    frame.assign(power_ps=136, displacement_ccm=1500).drop(columns="code").to_csv(path, index=False)
+    frame.assign(power_ps=136, displacement_ccm=displacement_ccm).drop(columns="code").to_csv(path, index=False)
 
 
 @pytest.fixture
@@ -231,6 +231,8 @@ def test_the_lists_of_the_kba_bring_the_types_the_catalogue_lacks(tmp_path):
     assert list(pool_of("SONSTIGE SONSTIGE", "petrol", "sportwagen").power_kw) == [397]
     # A car without a type of its series still gets an engine from the catalogue.
     assert list(lookup.brand_fuel_pools["Fiat", "Diesel"].tsn) == ["BAA"]
+    # The label of the catalogue stays, also where the KBA has another fuel. The added types carry the one of the KBA.
+    assert (lookup.original_fuels["3333", "BNM", 103], lookup.original_fuels["4136", "BAC", 110]) == ("Benzin", "Diesel")
 
     counts = json.loads(json.dumps(additions.counts, allow_nan=False))  # as in the report file of the stage
     assert counts["types_of_the_kba_lists"] == {"with_rating": 5, "all": 6, "cars_with_rating": 12_529, "cars": 12_569}
@@ -238,6 +240,44 @@ def test_the_lists_of_the_kba_bring_the_types_the_catalogue_lacks(tmp_path):
     assert counts["ratings_replaced"] == 1
     assert (counts["estimated_years"]["types"], sum(counts["estimated_years"]["cars_by_way"].values())) == (5, 12_529)
     assert (counts["types_by_series"]["found_by_code"], counts["types_by_series"]["listed_by_code"]) == (5, 6)
+
+
+def test_an_added_type_has_its_published_displacement_or_that_of_the_most_similar_type(tmp_path):
+    """The lists with the cars, the rating and the fuel give no displacement: it was empty for nearly every motorhome."""
+    catalogue = [("4136/BAA", "Fiat Ducato 2.8 JTD", "Diesel", 110, 2800),  # 21 years older than CAC
+                 ("4136/BAB", "Fiat Ducato 3.0 JTD", "Diesel", 130, 2999),
+                 ("4136/BAC", "Fiat Ducato 2.0 JTD", "Diesel", 103, 1997),
+                 ("4136/BAD", "Fiat Ducato 2.5 JTD", "Diesel", 110, 2499),  # of unknown year
+                 ("4136/BAE", "Fiat Ducato 2.0", "Benzin", 110, 1998),
+                 ("4136/BAF", "Fiat Freemont 2.0 JTD", "Diesel", 110, 1956)]
+    _write_catalogue(tmp_path, [("Fiat", *row[:4]) for row in catalogue], [row[4] for row in catalogue])
+    added = {("4136", "CAA", 103): ("0002", 300, "FIAT DUCATO"), ("4136", "CAB", 103): ("0002", 200, "FIAT DUCATO"),
+             ("4136", "CAC", 110): ("0002", 90, "FIAT DUCATO"), ("4136", "CAD", 90): ("0004", 50, "FIAT DUCATO"),
+             ("5013", "AJZ", 114): ("0015", 40, "TOYOTA MIRAI"), ("4019", "AAA", 456): ("0001", 6, "FERRARI ROMA")}
+    first_year = dict.fromkeys(added, 2020) | {
+        ("4136", "BAA", 110): 2001, ("4136", "BAB", 130): 2022, ("4136", "BAC", 103): 2020, ("4136", "BAE", 110): 2022,
+        ("4136", "BAF", 110): 2022, ("4136", "CAC", 110): 2022}
+    emissions = {key: {fuel: ("36AP",)} for key, (fuel, *_) in added.items()}
+    additions, targets = _with_kba_types([(f"{hsn}/{tsn}", cars, "", model) for (hsn, tsn, _), (_, cars, model) in added.items()]
+                                         ).with_registrations(
+        emissions, VariantTargets({key: Period(10, year, year + 4, "assignment") for key, year in first_year.items()}, {}),
+        {("4136", "CAA", 103): 2184, ("4136", "CAB", 103): 2184})
+    lookup = hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), fuel_codes={}, emissions=emissions, additions=additions)
+
+    def drawn(model, powertrain):
+        cars = _engines(lookup, model, powertrain, cars=200)[2]
+        additions.label_displacements(cars)
+        return set(zip(cars.tsn, cars.displacement_ccm.fillna(-1), cars.displacement_source))
+
+    # CAC follows BAC, CAA and CAB, two years older and 7 kW weaker. Two of these three have 2184 cm3.
+    assert drawn("FIAT DUCATO", "diesel") == {
+        ("BAA", 2800, "catalogue"), ("BAB", 2999, "catalogue"), ("BAC", 1997, "catalogue"), ("BAD", 2499, "catalogue"),
+        ("CAA", 2184, "sv42"), ("CAB", 2184, "sv42"), ("CAC", 2184, "similar_type")}
+    assert drawn("FIAT DUCATO", "bev") == {("CAD", 0, "not_applicable")}
+    assert drawn("FERRARI ROMA", "petrol") == {("AAA", -1, "unknown")}  # no other type of the series
+    assert additions.counts["displacement_of_added_types"] == {  # neither the electric van nor the fuel-cell car has one
+        "types": {"sv42": 2, "similar_type": 1, "unknown": 1, "not_applicable": 2},
+        "cars": {"sv42": 500, "similar_type": 90, "unknown": 6, "not_applicable": 90}}
 
 
 def test_motorhomes_without_a_published_type_get_the_types_of_similar_ones(tmp_path):
@@ -339,11 +379,15 @@ def test_the_registered_cars_find_the_types_of_their_series(caplog):
     emissions = vehicle_emissions.read(DERIVED / vehicle_emissions.TABLE)
     with caplog.at_level("INFO"):
         additions, targets = catalogue_additions.read(DATA_PATH).with_registrations(
-            emissions, VariantTargets.read(DERIVED / MODEL_TABLE, model_age=True))
+            emissions, VariantTargets.read(DERIVED / MODEL_TABLE, model_age=True),
+            vehicle_displacement.read(DERIVED / vehicle_displacement.TABLE))
         lookup = hsn_tsn.HsnTsnLookup.from_data_path(
             DATA_PATH, fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
         lookup._technical_pools
     assert "names without a type: none" in caplog.text
+    # Less than 1 % of the cars have a type that is younger than the list with the displacements.
+    cars = additions.counts["displacement_of_added_types"]["cars"]
+    assert cars["similar_type"] < 0.02 * cars["sv42"] and cars["unknown"] == 0
 
     series = ft.load_model_fuel(DATA_PATH).merge(ft.load_segment_model(DATA_PATH)[["segment", "model", "count"]],
                                                  on=["segment", "model"])
