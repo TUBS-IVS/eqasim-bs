@@ -19,6 +19,7 @@ import logging
 import os
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -381,6 +382,15 @@ def read_java_merges(since: str, clone: Path) -> list[Merge]:
             number, title, _ = _describe(commit.message)
             merges.append(Merge(commit.id, commit.date, number, title, files, (), (), JAVA_REPOSITORY))
     return merges
+
+
+def java_merges_of(chapter: Chapter) -> list[Merge]:
+    """The merges of the Java repository after ``written_against_java`` of the chapter, from a clone that is thrown away."""
+    if not chapter.written_against_java:
+        raise HistoryError(f"{chapter.file}: written_against_java is missing, so the open merges of the Java repository "
+                           "are unknown: add the commit of its main that the text was written against")
+    with tempfile.TemporaryDirectory(prefix="handbook-java-") as folder:
+        return read_java_merges(chapter.written_against_java, Path(folder) / "clone")
 
 
 # -- the branch -------------------------------------------------------------------------------------------------------

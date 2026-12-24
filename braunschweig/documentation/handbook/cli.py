@@ -2,29 +2,42 @@
 
     python -m braunschweig.documentation handbook open [<chapter>]
     python -m braunschweig.documentation handbook checked <chapter> [870 ...]
+    python -m braunschweig.documentation handbook build [--chapter <chapter>] [--pages-only] [--offline]
+    python -m braunschweig.documentation handbook check [--site]
 
 ``open`` lists the merges that a chapter does not reflect yet, with the files and settings that concern it.
 ``checked`` records in an empty commit that somebody read the text against a change and that nothing has to be
 corrected: without numbers for what this branch changes, with numbers for open merges of main. A number is written 870
 or '#870' in quotes (most shells take an unquoted # for the start of a comment), a merge of the Java repository
 eqasim-java-bs#70, a merge without a number by its commit id.
+
+``build`` writes the site to docs/handbook/_build/ and ends with 0 if it is complete, with 3 if something is missing on
+its pages (listed in gaps.json) and with 1 if it was not built. ``check`` runs the checks H1 to H6 and looks through the
+built site if there is one; it ends with 1 if something is wrong.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import sys
-import tempfile
 from pathlib import Path
 from typing import Sequence
 
-from braunschweig.documentation.checks import CheckContext
+from braunschweig.documentation.checks import FAIL, OK, CheckContext
+from braunschweig.documentation.handbook import build, site_check
 from braunschweig.documentation.handbook.assignment import JAVA_AREA, Assignment
 from braunschweig.documentation.handbook.chapters import Chapter, Handbook, load_handbook
+from braunschweig.documentation.handbook.checks import check_handbook
 from braunschweig.documentation.handbook.history import (HistoryError, Merge, branch_change, git, git_paths, is_item,
-                                                         merges_since_written, open_merges, read_java_merges)
+                                                         java_merges_of, merges_since_written, open_merges)
+from braunschweig.documentation.handbook.issues import IssuesUnavailable
+from braunschweig.documentation.handbook.site import SiteError
 
 #: This checkout: the file is <root>/braunschweig/documentation/handbook/cli.py
 REPO_ROOT = Path(__file__).resolve().parents[3]
+
+#: The exit code of a site that was built although something is missing on its pages.
+WITH_GAPS = 3
 
 
 class CommandError(RuntimeError):
@@ -45,14 +58,6 @@ def _chapter(handbook: Handbook, area: str) -> Chapter:
     return handbook.chapters[area]
 
 
-def _java_merges(chapter: Chapter) -> list[Merge]:
-    if not chapter.written_against_java:
-        raise HistoryError(f"{chapter.file}: written_against_java is missing, so the open merges of the Java repository "
-                           "are unknown: add the commit of its main that the text was written against")
-    with tempfile.TemporaryDirectory(prefix="handbook-java-") as folder:
-        return read_java_merges(chapter.written_against_java, Path(folder) / "clone")
-
-
 def _open(root: Path, chapters: Sequence[Chapter], assignment: Assignment) -> dict[str, list[Merge]]:
     """The open merges of each written chapter, with what the commits of this branch settle taken out."""
     if not chapters:
@@ -61,7 +66,7 @@ def _open(root: Path, chapters: Sequence[Chapter], assignment: Assignment) -> di
     merges = [*([branch] if branch else []), *merges_since_written(root, chapters)]
     for chapter in chapters:
         if chapter.area == JAVA_AREA:
-            merges += _java_merges(chapter)
+            merges += java_merges_of(chapter)
     return {chapter.area: [merge for merge in open_merges(chapter, merges, assignment) if merge.commit]
             for chapter in chapters}
 
@@ -115,6 +120,52 @@ def _checked_command(root: Path, area: str, names: Sequence[str]) -> None:
     print("It closes the named merges." if items else "It covers what this branch changes, and no earlier merge.")
 
 
+def _build_command(root: Path, target: Path, area: str | None, pages_only: bool, offline: bool) -> int:
+    missing = [] if pages_only else build.missing_packages()
+    if missing:
+        python = os.path.basename(sys.executable)
+        raise CommandError(f"this Python has no {', '.join(missing)}. In an environment with Python 3.13 or newer run\n"
+                           f"  {python} -m pip install -r {build.REQUIREMENTS}\n"
+                           f"  {python} -m braunschweig.documentation handbook build\n"
+                           "or add --pages-only to write the pages as Markdown only")
+    prepared = build.prepare(root, target, area=area, offline=offline)
+    gaps = prepared.gaps
+    if not pages_only:
+        code = build.build_html(target / build.SOURCE, target / build.HTML)
+        if code != 0:
+            raise CommandError(f"Sphinx ended with {code}. Its warnings above name the page below {target / build.SOURCE}; "
+                               "correct the record or the text that the page shows")
+        gaps += tuple(build.formula_gaps(target / build.SOURCE))
+        build.write_gaps(target, gaps)
+    for gap in gaps:
+        print(f"gap on the page {gap.page}{f', part {gap.part}' if gap.part else ''}: {gap.message}", file=sys.stderr)
+    print(f"{prepared.pages} pages with {len(gaps)} gap(s): {target / (build.SOURCE if pages_only else build.HTML)}")
+    return WITH_GAPS if gaps else 0
+
+
+def _check_command(root: Path, target: Path, site_only: bool) -> int:
+    folder = target / build.HTML
+    wrong = 0
+    if not site_only:
+        for finding in check_handbook(CheckContext(str(root), use_dag_extraction=False)):
+            wrong += finding.severity == FAIL
+            if finding.severity != OK:
+                print(finding)
+    if site_only and not folder.is_dir():
+        raise CommandError(f"there is no built site in {folder}: run 'handbook build' first")
+    if folder.is_dir():
+        problems = site_check.problems(folder)
+        wrong += len(problems)
+        for problem in problems:
+            print(f"{FAIL} [site] {problem}")
+    print(f"{wrong} problem(s){'' if folder.is_dir() else '; no built site was checked'}")
+    return 1 if wrong else 0
+
+
+def _target(root: Path, folder: str | None) -> Path:
+    return Path(folder) if folder else root / build.DEFAULT_TARGET
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m braunschweig.documentation handbook", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -124,19 +175,38 @@ def _parser() -> argparse.ArgumentParser:
     checked = commands.add_parser("checked", help="record that the text of a chapter needs no change")
     checked.add_argument("chapter")
     checked.add_argument("merges", nargs="*", help="open merges of main: 870, '#870', eqasim-java-bs#70 or a commit id")
+    building = commands.add_parser("build", help="build the site")
+    building.add_argument("--chapter", help="only the page of this chapter, without the pages of the records")
+    building.add_argument("--pages-only", action="store_true", help="write the pages as Markdown and do not run Sphinx")
+    building.add_argument("--offline", action="store_true", help="read nothing from the network; the pages say what is not included")
+    checking = commands.add_parser("check", help="run the checks H1 to H6 and look through the built site")
+    checking.add_argument("--site", action="store_true", help="look through the built site only")
+    for command in (building, checking):
+        command.add_argument("--target", help=f"the folder of the build, {build.DEFAULT_TARGET}/ by default")
     return parser
 
 
 def main(argv: Sequence[str], repo_root: str | Path | None = None) -> int:
-    """Run one command in ``repo_root`` (None = this checkout); returns 1 with a message on stderr if it cannot."""
+    """Run one command in ``repo_root`` (None = this checkout); returns 1 with a message on stderr if it cannot.
+
+    The other exit codes of ``build`` and ``check`` are described at the top of this file.
+    """
     arguments = _parser().parse_args(argv)
     root = REPO_ROOT if repo_root is None else Path(repo_root)
     try:
         if arguments.command == "open":
             _open_command(root, arguments.chapter)
-        else:
+        elif arguments.command == "checked":
             _checked_command(root, arguments.chapter, arguments.merges)
-    except (CommandError, HistoryError) as error:
+        elif arguments.command == "build":
+            return _build_command(root, _target(root, arguments.target), arguments.chapter, arguments.pages_only, arguments.offline)
+        else:
+            return _check_command(root, _target(root, arguments.target), arguments.site)
+    except IssuesUnavailable as error:
+        print(f"handbook {arguments.command}: {error}. To build without the known problems and the Java merges, add --offline",
+              file=sys.stderr)
+        return 1
+    except (CommandError, HistoryError, SiteError, build.BuildError) as error:
         print(f"handbook {arguments.command}: {error}", file=sys.stderr)
         return 1
     return 0

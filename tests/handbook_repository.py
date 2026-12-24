@@ -283,6 +283,10 @@ class SmallRepository:
     def head(self) -> str:
         return self.git("rev-parse", "HEAD")
 
+    def out(self, number: int) -> Path:
+        """A folder beside the repository for one build of the handbook; it does not exist yet."""
+        return self.root.parent / f"out-{number}"
+
     def merge(self, number: int, files: dict[str, str], message: str = "", *, squash: bool = False) -> str:
         """Merge a branch that changes ``files`` into main, as GitHub does, and move ``origin/main`` along.
 

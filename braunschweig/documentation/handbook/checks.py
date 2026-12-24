@@ -22,7 +22,7 @@ from typing import List, Sequence
 from braunschweig.documentation.checks import FAIL, OK, SKIP, WARN, CheckContext, Finding
 from braunschweig.documentation.handbook import HANDBOOK
 from braunschweig.documentation.handbook.assignment import Assignment
-from braunschweig.documentation.handbook.chapters import CHAPTER_FILE, Chapter, Handbook, load_handbook
+from braunschweig.documentation.handbook.chapters import CHAPTER_FILE, Chapter, Handbook, Problem, load_handbook
 from braunschweig.documentation.handbook.history import (HistoryError, Merge, NoMainError, branch_change,
                                                          merges_since_written, misread_lines, open_merges)
 from braunschweig.documentation.handbook.numbers import Sources, functions_of, numbers_of, text_problems
@@ -46,9 +46,8 @@ def check_chapters(handbook: Handbook) -> List[Finding]:
     return findings
 
 
-def check_numbers(handbook: Handbook, repo_root: str | Path) -> List[Finding]:
-    """H2: one FAIL for each number without its source, broken relation, typed number and mark that does not exist."""
-    sources = Sources(repo_root)
+def number_problems(handbook: Handbook, sources: Sources) -> tuple[List[Problem], int, int]:
+    """What H2 finds, and how many numbers in how many texts it examined."""
     items = [*(chapter for chapter in handbook.chapters.values() if chapter.written), *handbook.pages.values()]
     # The start page shows the head of every chapter, also of one without a text.
     problems = [problem for chapter in handbook.chapters.values() if not chapter.written for problem in text_problems(chapter)]
@@ -60,6 +59,17 @@ def check_numbers(handbook: Handbook, repo_root: str | Path) -> List[Finding]:
         texts += 1 + len(parts)
         count += sum(len(text.numbers or {}) for text in (item, *parts))
     logger.info("[handbook] %d numbers in %d texts, %d problems", count, texts, len(problems))
+    return problems, count, texts
+
+
+def gap_problems(handbook: Handbook, sources: Sources) -> List[Problem]:
+    """Whatever fails in H1 to H5, for the pages: each of them is a gap that the site shows."""
+    return [*handbook.problems, *number_problems(handbook, sources)[0]]
+
+
+def check_numbers(handbook: Handbook, repo_root: str | Path) -> List[Finding]:
+    """H2: one FAIL for each number without its source, broken relation, typed number and mark that does not exist."""
+    problems, count, texts = number_problems(handbook, Sources(repo_root))
     if not problems:
         return [Finding(HANDBOOK, H2, OK, f"{count} numbers in {texts} texts are found at their sources")]
     return [Finding(problem.file, H2, FAIL, f"{problem.file}: {problem.message}") for problem in problems]

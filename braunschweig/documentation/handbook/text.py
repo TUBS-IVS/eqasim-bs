@@ -122,6 +122,10 @@ _SPLIT = re.compile(
     r"|<https?://[^>\s]+>|https?://[^\s)>\]|]+)", re.S | re.M)
 _ADR = re.compile(r"\bADR-(\d{4})\b")
 _ISSUE = re.compile(r"(?<![\w/&\[#])#(\d{2,4})\b")
+#: A page of the site as a link target; it is no path of the repository.
+SITE_PAGE = re.compile(r"/(?:model|reference)/[^\s#]*\.md(?:#.*)?$")
+CHAPTER_FILE = re.compile(r"docs/handbook/chapters/([a-z]+)/chapter\.md$")
+WRITTEN_PAGE = re.compile(r"docs/handbook/pages/([\w-]+)\.md$")
 CHAPTER_PART = re.compile(r"docs/handbook/chapters/([a-z]+)/(?!chapter\.md$)([\w-]+)\.md$")
 KINDS = ("features", "steps", "data", "decisions", "runs")
 
@@ -180,7 +184,7 @@ class Linker:
 
     def target(self, url: str, folder: str = "docs") -> str:
         """Where a link of a record text leads: the page of a record, the part of a chapter, or the file in the repository."""
-        if re.match(r"(https?:|mailto:|#)", url):
+        if re.match(r"(https?:|mailto:|#)", url) or SITE_PAGE.match(url):
             return url
         path, _, anchor = url.partition("#")
         path = posixpath.normpath(posixpath.join(folder, path))
@@ -194,6 +198,9 @@ class Linker:
             return self.page(name[:-4])
         if part:
             return f"/model/{part.group(1)}.md#step-{part.group(2)}"
+        if CHAPTER_FILE.match(path) or WRITTEN_PAGE.match(path):
+            page = CHAPTER_FILE.sub(r"/model/\1.md", WRITTEN_PAGE.sub(r"/\1.md", path))
+            return f"{page}#{anchor}" if anchor else page
         if path in self._detail:
             return self.address("features", self._detail[path])
         if path.startswith(".."):
@@ -201,10 +208,12 @@ class Linker:
             return REPO_URL
         return self.blob(path)
 
-    def markdown(self, text: str, folder: str = "docs", own: str | None = None) -> str:
+    def markdown(self, text: str, folder: str = "docs", own: str | None = None,
+                 places: Mapping[str, str] | None = None) -> str:
         """Markdown with every record, decision, file and issue that the text mentions turned into a link.
 
         ``own`` is the number of the decision or the id of the record that the text belongs to; it is not linked to itself.
+        ``places`` holds further names in backticks with their targets; the name of a record goes first.
         """
         if not text:
             return ""
@@ -215,7 +224,7 @@ class Linker:
                 part = re.sub(r"\{(?=[a-z][\w:.+-]*\}`)", "&#123;", part)
                 part = re.sub(r"_(?=\{)|(?<=\})_", r"\\_", part)
                 # a wildcard such as seed_*.py is no emphasis
-                part = re.sub(r"(?<=[\w/.-])\*(?=[_./]|\w*[_.]\w)|(?<=[_/])\*(?!\*)|(?<!\*)\*(?=[_.]\w)", r"\\*", part)
+                part = re.sub(r"(?<=[\w/.-])\*(?=[_/]|\.\w|\w*[_.]\w)|(?<=[_/])\*(?!\*)|(?<!\*)\*(?=[_.]\w)", r"\\*", part)
                 part = re.sub(r"\bADR-\d{4}(?:/\d{4})+", lambda m: m.group(0)[:8] + "".join(
                     "/" + self._adr_link(number, number, own) for number in m.group(0)[9:].split("/")), part)
                 part = _ADR.sub(lambda m: self._adr_link(m.group(1), m.group(0), own), part)
@@ -225,6 +234,8 @@ class Linker:
             elif part.startswith("`"):
                 code = re.sub(r"\s+", " ", part[1:-1]).strip()
                 target = self.page(code) if code != own else None
+                if not target and places:
+                    target = places.get(code)
                 if not target:
                     path = code.split("::")[0].split(":")[0]
                     if "/" in path and re.fullmatch(r"[\w./-]+", path) and (self.root / path).exists():

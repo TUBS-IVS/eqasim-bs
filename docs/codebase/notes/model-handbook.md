@@ -35,10 +35,35 @@ modules of `tables/` that make tables.
   production configuration, the merges of main, read at first use) and `SitePage`, the type of a finished page.
 - `braunschweig/documentation/handbook/record_pages.py`: writes the pages of features, calculation steps, data sets, decisions
   and runs, their index pages, the settings page and the page of known problems.
+- `braunschweig/documentation/handbook/chapter_pages.py`: writes the page of a chapter: its text with the marks replaced, the
+  generated sections between, and every gap in its place.
+- `braunschweig/documentation/handbook/build.py`: writes all pages and the menu as Markdown, resolves the links inside the
+  site and calls Sphinx.
+- `braunschweig/documentation/handbook/sphinx_ext.py`: the Sphinx extension, the only module that needs Sphinx: formulas,
+  anchors of the parts, line breaks, `noindex`, the note at the end of each page.
+- `braunschweig/documentation/handbook/site_check.py`: looks through the built site for dead links and anchors, files of
+  other servers, home paths, e-mail addresses and leftovers of the generator.
+
+`docs/handbook/conf.py`, `requirements.txt` and `static/` are the settings, the pinned packages and the styles of the site.
 
 Tests: `tests/test_handbook_chapters.py`, `tests/test_handbook_numbers.py`,
-`tests/test_handbook_history.py`, `tests/test_handbook_issues.py`, `tests/test_handbook_pages.py`. The small repository that all handbook
+`tests/test_handbook_history.py`, `tests/test_handbook_issues.py`, `tests/test_handbook_pages.py`,
+`tests/test_handbook_build.py`, `tests/test_handbook_site_check.py`. The small repository that all handbook
 tests share (fixture `repo`) is `tests/handbook_repository.py`.
+
+## Building the site
+
+In an environment with Python 3.13 or newer (Sphinx needs it, the model environment is older):
+
+    python -m pip install -r docs/handbook/requirements.txt
+    python -m braunschweig.documentation handbook build
+    python -m braunschweig.documentation handbook check
+
+The site is `docs/handbook/_build/html/index.html`. `handbook build` ends with 0 if the site is complete, with 3 if something
+is missing on a page (shown there and listed in `_build/gaps.json`) and with 1 if there is no new site. It reads the open
+issues from GitHub; with `--offline` it does not, and the pages say so. While you write a chapter, build only its page with
+`handbook build --chapter fleet`; links to pages that are not built are then plain text. `--pages-only` writes the
+Markdown and does not need Sphinx. `handbook check --site` looks through the built site only.
 
 ## Keeping a text up to date
 

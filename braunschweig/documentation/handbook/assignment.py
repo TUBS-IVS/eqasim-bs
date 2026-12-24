@@ -57,9 +57,9 @@ def _texts_in(node: object) -> Iterator[str]:
             yield from _texts_in(value)
 
 
-def _names_dataset(feature: Mapping, dataset: str, expected_path: str) -> bool:
-    word = re.compile(rf"(?<![\w-]){re.escape(dataset)}(?![\w-])")
-    if any(word.search(text) for text in _texts_in(feature)):
+def _names_dataset(feature: Mapping, text: str, dataset: str, expected_path: str) -> bool:
+    # The plain search first: most features do not hold the id at all, and the expression is slow on long texts.
+    if dataset in text and re.search(rf"(?<![\w-]){re.escape(dataset)}(?![\w-])", text):
         return True
     reference = (feature["evidence"].get("reference") or {}).get("path")
     # The reference can be the folder of the data set, and the path of the data set can hold a *.
@@ -88,7 +88,9 @@ class Assignment:
     def __init__(self, context: CheckContext, handbook: Handbook) -> None:
         self.context = context
         self.handbook = handbook
-        self._areas_of_paths: dict[str, frozenset[str]] = {}  # each chapter asks for the files of the same merges
+        # Each chapter asks for the files of the same merges and for all data sets.
+        self._areas_of_paths: dict[str, frozenset[str]] = {}
+        self._areas_of_datasets: dict[str, frozenset[str]] = {}
 
     # -- files -------------------------------------------------------------------------------------------------------
 
@@ -167,8 +169,18 @@ class Assignment:
 
     # -- data sets ---------------------------------------------------------------------------------------------------
 
+    @cached_property
+    def _active_features(self) -> list[tuple[Mapping, str]]:
+        """The active features, each with all texts of its record, one per line."""
+        return [(feature, "\n".join(_texts_in(feature))) for feature in self.context.features if feature["lifecycle"] == "active"]
+
     def areas_of_dataset(self, dataset: str) -> frozenset[str]:
         """The areas of a data set; empty if it has no chapter yet, ``{"not_used"}`` if its record says so."""
+        if dataset not in self._areas_of_datasets:
+            self._areas_of_datasets[dataset] = self._find_areas_of_dataset(dataset)
+        return self._areas_of_datasets[dataset]
+
+    def _find_areas_of_dataset(self, dataset: str) -> frozenset[str]:
         record = next((record for record in self.context.datasets if record["dataset"] == dataset), None)
         if record is None:
             raise KeyError(f"docs/registry/data/ has no data set '{dataset}'")
@@ -180,8 +192,8 @@ class Assignment:
         if steps:
             return frozenset(steps)
         expected_path = str(record["storage"]["expected_path"])
-        return frozenset(feature["area"] for feature in self.context.features
-                         if feature["lifecycle"] == "active" and _names_dataset(feature, dataset, expected_path))
+        return frozenset(feature["area"] for feature, text in self._active_features
+                         if _names_dataset(feature, text, dataset, expected_path))
 
     # -- merges ------------------------------------------------------------------------------------------------------
 

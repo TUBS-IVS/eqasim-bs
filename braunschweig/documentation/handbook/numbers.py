@@ -611,6 +611,33 @@ def _read_marks(text: str) -> tuple[str, dict[str, str]]:
     return _HIDDEN.sub(hide, _without_code_blocks(text)), used
 
 
+def replace_marks(text: str, replace: Callable[[str, str], str], leftover: Callable[[str], str]) -> str:
+    """The text with ``replace(mark, content)`` for each mark and ``leftover(text)`` for what only looks like one.
+
+    What ``text_problems`` does not examine stays as it is: code, the targets of links and addresses. ``leftover`` gets
+    exactly what ``text_problems`` reports as a mark that does not exist, so that neither can reach a page as text. What
+    looks like a mark inside the caption of a table belongs to the caption and is left to ``replace``.
+    """
+    marks = [hit for hit in _HIDDEN.finditer(_without_code_blocks(text)) if hit["mark"]]
+    captions = [hit.span() for hit in marks if hit["mark"] == "tab"]
+    left = [hit for hit in _LOOKS_LIKE_A_MARK.finditer(_read_marks(text)[0])
+            if not any(start <= hit.start() and hit.end() <= end for start, end in captions)]
+    marks = [hit for hit in marks if not any(other.start() < hit.end() and hit.start() < other.end() for other in left)]
+    result, position = [], 0
+    for hit in sorted([*marks, *left], key=lambda hit: hit.start()):
+        result += [text[position:hit.start()],
+                   replace(hit["mark"], hit["content"]) if hit.re is _HIDDEN else leftover(text[hit.start():hit.end()])]
+        position = hit.end()
+    return "".join([*result, text[position:]])
+
+
+def fill_formula(tex: str, values: Mapping[str, Bound]) -> str | None:
+    """A formula with its numbers ``<name>`` in the notation of TeX; None if one of them has no value."""
+    if any(name not in values for name in _FORMULA_NUMBER.findall(tex)):
+        return None
+    return _FORMULA_NUMBER.sub(lambda hit: values[hit[1]].shown.replace("%", r"\%").replace(",", "{,}"), tex)
+
+
 #: A number in a name with what stands before and after it.
 _NUMBER_IN_NAME = re.compile(r"[0-9](?:[0-9.,:/-]*[0-9])?")
 #: The number follows its letters directly (A7.2) or a word with a capital letter (FZ 27.10, Districts (46251-02)).
@@ -693,7 +720,8 @@ def text_problems(item: Chapter | Page) -> list[Problem]:
         messages = [f"'names' holds '{name}', whose number does not belong to a name such as FZ 27.10: bind the number "
                     "under 'numbers', or list the name with its own letters only" for name in text.names if not _is_name(name)]
         marks = ", ".join("[[tab:name|caption]]" if mark == "tab" else f"[[{mark}:...]]" for mark in MARKS)
-        messages += [f"the text uses the mark {hit[0]}, which does not exist in this form: the marks are {marks}"
+        problems += [Problem(text.file, part, f"the text uses the mark {hit[0]}, which does not exist in this form: the marks "
+                                              f"are {marks}", missing=text.body[hit.start():hit.end()])
                      for hit in _LOOKS_LIKE_A_MARK.finditer(_read_marks(text.body)[0])]
         messages += [f"a number is typed into the text: {hit}. Bind it under 'numbers' in the head and write [[n:<name>]], "
                      "or add the name it is part of to 'names'" for hit in typed_numbers(text.body, names)]
@@ -709,6 +737,7 @@ def text_problems(item: Chapter | Page) -> list[Problem]:
 
 
 def _relation_problems(relation: object, body: str, bound: Mapping[str, Bound], failed: set) -> list[str]:
+    """What is wrong with a relation, a message each; the page comments its sentence, whatever the reason."""
     if not isinstance(relation, dict) or set(relation) != {"holds", "sentence"}:
         return [f"the relation {_short(relation)} must be a mapping with the keys holds and sentence"]
     condition, sentence = relation["holds"], relation["sentence"]
@@ -744,8 +773,8 @@ def numbers_of(item: Chapter | Page, sources: Sources, functions: Functions) -> 
     bound: dict[str, dict[str, Bound]] = {}
     common, common_failed, common_used = {}, set(), set()
     for text, part in _texts(item):
-        def report(message: str) -> None:
-            problems.append(Problem(text.file, part, message))
+        def report(message: str, missing: str = "", sentence: object = "") -> None:
+            problems.append(Problem(text.file, part, message, missing, sentence if isinstance(sentence, str) else ""))
 
         values, failed = dict(common), set(common_failed)
         own = text.numbers or {}
@@ -759,17 +788,17 @@ def numbers_of(item: Chapter | Page, sources: Sources, functions: Functions) -> 
             except NumberError as error:
                 values.pop(name, None)
                 failed.add(name)
-                report(f"number {name!r}: {error}")
+                report(f"number {name!r}: {error}", missing=str(name))
         used = dict(_read_marks(text.body)[1])
         if isinstance(text, Chapter) and text.headline:
             used.setdefault(text.headline["number"], f"'{text.headline['number']}' as its headline")
         for name, place in used.items():
             if name not in values and name not in failed:
                 report(f"the text uses {place}, but no number has this name: bind it under 'numbers' in the head of this "
-                       "file, or of chapter.md for all parts")
+                       "file, or of chapter.md for all parts", missing=name)
         for relation in text.relations:
             for message in _relation_problems(relation, text.body, values, failed):
-                report(message)
+                report(message, sentence=relation.get("sentence") if isinstance(relation, dict) else "")
             if isinstance(relation, dict):
                 used.update(dict.fromkeys(_names_in(relation.get("holds")), ""))
         if text is item:

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -34,11 +34,17 @@ _HEADING = re.compile(r"^## (.+?)\s*$")
 
 @dataclass(frozen=True)
 class Problem:
-    """One wrong file: its path, the id of the part (empty for a chapter or a page) and what to change."""
+    """One wrong file: its path, the id of the part (empty for a chapter or a page) and what to change.
+
+    ``missing`` is the name of a number without a value or a mark that does not exist, which the page shows as missing in
+    its place. ``sentence`` is the sentence of a relation that no longer holds, which the page comments.
+    """
 
     file: str
     part: str
     message: str
+    missing: str = field(default="", compare=False)
+    sentence: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)
@@ -316,16 +322,29 @@ def _commit_errors(head: Mapping[str, Any], written: bool) -> list[str]:
     return errors
 
 
+def _sections(body: str) -> list[tuple[str, str]]:
+    """The text before the first heading with "" and each section with its heading; a heading in code is none."""
+    found, lines, fenced = [("", [])], body.split("\n"), False
+    for line in lines:
+        if _FENCE.match(line):
+            fenced = not fenced
+        elif not fenced and (heading := _HEADING.match(line)):
+            found.append((heading[1], []))
+            continue
+        found[-1][1].append(line)
+    return [(name, "\n".join(text)) for name, text in found]
+
+
+def split_sections(body: str) -> dict[str, str]:
+    """The sections of the text of a valid chapter by their headings, in their order; the lead has the key ""."""
+    return dict(_sections(body))
+
+
 def _section_errors(body: str, comparison: object) -> list[str]:
     sections = list(SECTIONS)
     if comparison == "validation":
         sections[3] = _VALIDATION_SECTION
-    found, fenced = [], False
-    for line in body.split("\n"):
-        if _FENCE.match(line):
-            fenced = not fenced
-        elif not fenced and (heading := _HEADING.match(line)):
-            found.append(heading[1])
+    found = [name for name, _ in _sections(body)[1:]]
     errors = []
     for name in sections:
         if name not in found:

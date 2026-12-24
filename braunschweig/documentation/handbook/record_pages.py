@@ -24,7 +24,7 @@ import re
 from typing import Iterator, Mapping
 
 from braunschweig.documentation.handbook import REPO_URL
-from braunschweig.documentation.handbook.issues import Issue, areas_of
+from braunschweig.documentation.handbook.issues import Issue
 from braunschweig.documentation.handbook.site import Site, SiteError, SitePage
 from braunschweig.documentation.handbook.text import CHAPTER_PART, cell, first_sentence, inert, public, shift_headings, slug, table
 from braunschweig.documentation.schema import MODEL_AREAS
@@ -116,6 +116,15 @@ def list_cell(site: Site, record: Mapping, address: str, ident: str) -> str:
     """The plain title first as a link, the id below it in small type."""
     name = site.linker.inline(record.get("plain_title") or record["title"])
     return f'[{name}]({address})<br><span class="hb-id">{html.escape(ident)}</span>'
+
+
+def feature_status(feature: Mapping) -> str:
+    """The state of a feature and of its validation."""
+    return f"{life(feature)} {validity(feature)}"
+
+
+def storage_badge(dataset: Mapping) -> str:
+    return badge("repository", "good") if (dataset.get("storage") or {}).get("committed") else badge("local", "warn")
 
 
 def life(record: Mapping) -> str:
@@ -345,7 +354,7 @@ def data_index(site: Site) -> SitePage:
     linker = site.linker
     records = sorted(site.context.datasets, key=lambda d: (d.get("plain_title") or d["title"]).lower())
     rows = [[list_cell(site, d, linker.address("data", d["dataset"]), d["dataset"]), linker.markdown(first_sentence(d.get("provider"), 60)),
-             linker.markdown(first_sentence(d.get("vintage"), 50)), badge("repository", "good") if (d.get("storage") or {}).get("committed") else badge("local", "warn"),
+             linker.markdown(first_sentence(d.get("vintage"), 50)), storage_badge(d),
              str((d.get("licensing") or {}).get("redistribution") or "–"), str(len(site.steps_of_dataset.get(d["dataset"], ())) or "–")] for d in records]
     intro = ("The following data sets are read by the model. Data that may not be published are described as well, but they are not "
              "included in the repository.")
@@ -440,15 +449,24 @@ def run_index(site: Site) -> SitePage:
 
 # -- settings and known problems ---------------------------------------------------------------------------------------
 
+def setting_anchor(key: object) -> str:
+    return "setting-" + re.sub(r"[^\w-]", "-", str(key))
+
+
+def setting_explanation(site: Site, key: str) -> str:
+    """The comment above the setting, cut to its first sentence if it is long; empty if there is none."""
+    words = site.setting_comments.get(key, "")
+    return site.linker.markdown(first_sentence(words, COMMENT_LIMIT) if len(words) > COMMENT_LIMIT else words)
+
+
 def settings_page(site: Site) -> SitePage:
     linker = site.linker
     rows = []
     by_id = {f["feature"]: f for f in site.context.features}
     for key in sorted(site.settings, key=str):
-        words = site.setting_comments.get(str(key))
         users = site.features_of_setting.get(str(key), [])
-        rows.append([code(key), code(value_text(site.settings[key])),
-                     linker.markdown(first_sentence(words, COMMENT_LIMIT) if len(words) > COMMENT_LIMIT else words) if words else NO_EXPLANATION,
+        rows.append([f'<a id="{setting_anchor(key)}"></a>{code(key)}', code(value_text(site.settings[key])),
+                     setting_explanation(site, str(key)) or NO_EXPLANATION,
                      ", ".join(link(site, "features", f, linker.inline(by_id[f].get("plain_title") or by_id[f]["title"])) for f in users if f in by_id) or "–",
                      site.chapters(site.assignment.areas_of_setting(str(key))) or "–"])
     intro = (f"This page lists the {len(rows)} settings of the production configuration: the base configuration with the overlay of the "
@@ -459,9 +477,9 @@ def settings_page(site: Site) -> SitePage:
 
 def issue_item(site: Site, issue: Issue) -> str:
     steps = ", ".join(link(site, "steps", step, site.linker.inline(site.stage_titles[step])) if step in site.stage_titles else inert(step) for step in issue.steps)
-    lines = [f"- [#{issue.number}]({site.linker.issue(issue.number)}): {inert(issue.title)}"]
+    lines = [f"- [#{issue.number}]({site.linker.issue(issue.number)}): {inert(public(issue.title))}"]
     if issue.short:
-        lines.append(f"  {inert(issue.short)}")
+        lines.append(f"  {inert(public(issue.short))}")
     if steps:
         lines.append(f"  Steps: {steps}")
     return "\n".join(lines)
@@ -472,11 +490,7 @@ def problems_page(site: Site) -> SitePage:
     if site.issues is None:
         return SitePage("reference/problems/index", head + "The list of known problems is not included in this build, because it is read from GitHub when "
                         "the site is published.\n")
-    area_of_step = {stage["stage"]: stage["layer"] for stage in site.context.stages}
-    groups: dict[str, list[Issue]] = {}
-    for issue in sorted(site.issues, key=lambda i: i.number):
-        for area in areas_of(issue, area_of_step) or (GENERAL,):
-            groups.setdefault(area, []).append(issue)
+    groups = {area or GENERAL: issues for area, issues in site.issues_by_area.items()}
     intro = (f"Open issues of the repository that a maintainer has assigned to a chapter with the label `area:<chapter>`. The texts are "
              f"shown as their authors wrote them. The issues are kept on [GitHub]({REPO_URL}/issues).\n\n")
     if not groups:
