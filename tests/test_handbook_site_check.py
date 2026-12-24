@@ -12,7 +12,7 @@ GOOD = """<!DOCTYPE html><html><head>
 <a href="https://example.org/home/x">x</a>
 <img src="data:image/png;base64,AAAA"><img src="_static/a%20b.svg"><svg><use href="#top"></use></svg>
 <p id="top">spatial/home/locations.py, at_workplace/home/absent, 12@noon, actions/checkout@v4</p>
-<code>[[n:cars]]</code><pre>[[fig:x]] :::</pre></body></html>"""
+<p>\\frac{a}{b} \\d+\\.\\d+ A/B: x</p><code>[[n:cars]]</code><pre>[[fig:x]] :::</pre></body></html>"""
 
 
 def site(folder, body: str):
@@ -45,8 +45,11 @@ def test_a_correct_site_has_no_problems(tmp_path):
     ("<p>/home/somebody/run</p>", "home path"), ("<p>&#47;home&#47;some<wbr>body</p>", "home path"),
     ("<code>/home/<wbr>somebody</code>", "home path"), (r"<p>C:\Users\somebody</p>", "home path"),
     ('<p title="/home/somebody/run">x</p>', "home path"),
+    (r"<p>\\files.example.org\share\x</p>", "network share"), (r"<p>\files.example.<wbr>org\share</p>", "network share"),
+    (r"<code>\\server\share</code>", "network share"), (r"<p>X:\team\x.csv</p>", "network share"),
     ("<p>somebody@example.org</p>", "e-mail address"), ('<a href="mailto:somebody@example.org">x</a>', "e-mail address"),
     ("<p>[[n:cars]]</p>", "left over"), ("<p>[<em>[n:cars]</em>]</p>", "left over"), ("<p>::: hb-gap</p>", "left over"),
+    ("<p>:::{container} hb-lead</p>", "left over"),
     ('<span class="hb-m" data-tex="x"></span>', "left over"), ('<a data-ref="/model/fleet">x</a>', "left over"),
     ("<p>[x](/model/fleet.md)</p>", "left over")])
 def test_the_site_check_finds(tmp_path, html, words):

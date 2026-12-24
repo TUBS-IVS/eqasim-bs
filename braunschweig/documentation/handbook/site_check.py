@@ -2,7 +2,7 @@
 
 - every link and every loaded file inside the site exists, with its anchor and in the exact spelling of its name;
 - nothing is loaded from another server (a link that a reader follows may lead anywhere);
-- no page shows a home path or an e-mail address;
+- no page shows a home path, a network share or an e-mail address;
 - no mark or markup of the generator is left over outside code.
 
 Standard library only.
@@ -16,6 +16,8 @@ from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
+
+from braunschweig.documentation.handbook.text import SHARE
 
 logger = logging.getLogger("braunschweig")
 
@@ -32,8 +34,11 @@ _OTHER_SERVER = re.compile(r"(?:https?:)?//")
 _HAS_SCHEME = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:")
 #: A home path starts a path, unlike ``spatial/home/locations.py``.
 _HOME = re.compile(r"(?<![\w.-])/(?:home|Users)/\w[\w.-]*|\b[A-Za-z]:[\\/]Users[\\/]\w+")
+#: Also a path on a drive that stands for a share, such as X:\\projects.
+_SHARE = re.compile(rf"(?:{SHARE})[\w$.-]*|(?<!\w)[A-Za-z]:[\\/](?![\\/]|Users[\\/])[\w.-]+")
 _ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
-_LEFT_OVER = re.compile(r"\[\[\w[^\n]{0,40}|\[(?:n|tab|t|eq|m|picture|fig|f):[^\n\]]*\]|:::[^\n]{0,40}|\]\(/[^\n)]{0,60}")
+#: A record may show the signs ``:::`` as typed; the containers of the generator are named.
+_LEFT_OVER = re.compile(r"\[\[\w[^\n]{0,40}|\[(?:n|tab|t|eq|m|picture|fig|f):[^\n\]]*\]|:{3,}[ ]?(?:\{container\}|hb-)[^\n]{0,40}|\]\(/[^\n)]{0,60}")
 
 
 class _Page(HTMLParser):
@@ -141,7 +146,8 @@ def problems(folder: Path) -> list[str]:
                 anchors.append(url)
         shown = "".join(page.text) + "\n" + "\n".join(page.attribute_text)
         for kind, items in (("dead link to", dead), ("missing anchor", anchors), ("loads from another server:", servers),
-                            ("shows a home path:", _HOME.findall(shown)), ("shows an e-mail address:", _ADDRESS.findall(shown)),
+                            ("shows a home path:", _HOME.findall(shown)),
+                            ("shows a network share or a drive:", _SHARE.findall(shown)), ("shows an e-mail address:", _ADDRESS.findall(shown)),
                             ("left over from the generator:", page.left_over + _LEFT_OVER.findall("".join(page.prose)))):
             if items:
                 found.append(f"{name}: {kind} {_shortened(items)}")

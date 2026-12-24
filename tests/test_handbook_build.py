@@ -533,6 +533,11 @@ def test_sphinx_builds_the_small_site(repo):  # noqa: F811
         pytest.skip(f"needs {', '.join(build.missing_packages())} (docs/handbook/requirements.txt); the workflow of the "
                     "handbook builds the site")
     repo.write("docs/assets/readme/numbers.svg", '<svg xmlns="http://www.w3.org/2000/svg"><title>The numbers</title></svg>')
+    repo.write("secret.txt", "content of a file")
+    hostile = ("```{include} ../../../../repository/secret.txt\n```\n\n:::{include} x\n:::\n\n% a comment\n\n(target)=\n\n+++\n\n"
+               "A {ref}`role` with a note [^1].\n\n[^1]: The note.\n\n~~~{no-such-directive}\n~~~\n\n```{toctree}\nnowhere\n")
+    repo.record("features", "household_fleet", description=hostile, plain_text="A {ref}`role` in a sentence.")
+    repo.write("docs/decisions/ADR-0001-hostile.md", f"# ADR-0001 \u2014 Hostile\n\n- **Status:** accepted\n\n{hostile}")
     append(repo, DRIVE_PART, "\nWith [[m: P(a|b) < 1]] (ADR-0001) we get\n[[eq: \\frac{x}{y} < <ev_share>]]\n\n"
                              "[[picture:numbers]]\n\n[[eq: \\left( x]]\n\n[[fig:flow]]\n")
     prepared = prepare(repo.root, repo.out(1), offline=True)
@@ -546,6 +551,12 @@ def test_sphinx_builds_the_small_site(repo):  # noqa: F811
     assert f'Built on <span class="hb-nb">{build.today()}</span>' in fleet  # the same in every language of the computer
     assert fleet.index("@view-transition") < fleet.index('rel="stylesheet"') and 'name="hb-data"' in fleet
     assert "Report an error" in fleet and repo.head() in fleet and "issues/new?" in fleet
+    for name in ("features/household_fleet", "decisions/adr-0001-hostile"):
+        written = (repo.out(1) / build.HTML / f"reference/{name}.html").read_text(encoding="utf-8")
+        shown = html.unescape(re.sub(r"<[^>]*>", "", written.partition("<article")[2].partition("</article>")[0]))
+        assert "content of a file" not in shown
+        for line in filter(None, hostile.replace("`role`", "role").split("\n")):
+            assert line in shown, (name, line)
     run = (repo.out(1) / build.HTML / "reference/runs/fleet-run.html").read_text(encoding="utf-8")
     assert re.search(r'<span class="hb-nb">\d{4}-\d\d-\d\d</span>', run)
     assert re.search(r'<meta (?=[^>]*name="robots")[^>]*noindex', run) and 'name="robots"' not in fleet

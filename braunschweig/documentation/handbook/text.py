@@ -3,7 +3,9 @@
 Three kinds of text reach a page, and each has one way in:
 
 - text of the records and of the files they name (written by the maintainers) goes through ``public`` and then
-  ``Linker.markdown``: Markdown with links to records, files and issues, without paths of single machines;
+  ``Linker.markdown``: Markdown with links to records, files and issues, without paths of single machines. It is common
+  Markdown only: what MyST adds to it (directives, roles, targets, comments) appears as typed. Directives are made
+  harmless here, the rest is switched off for the whole site in ``docs/handbook/conf.py``;
 - text of others (the title and the plain sentence of an issue, a git message) goes through ``inert``: it appears exactly
   as typed and nothing in it is read as Markdown or HTML;
 - text of the generator itself is written as it should look.
@@ -50,14 +52,22 @@ def inert(text: str) -> str:
 _PATH = r"(?:[^\s`'\"<>)\],;]*[^\s`'\"<>)\],;.:])?"
 _SERVER_WORD = rf"(?<![\w./~-]){SERVER}(?![\w/-])"
 _ON_SERVER = re.compile(rf"(?:[\w.-]+@)?{_SERVER_WORD}:{_PATH}|(?<![\w.])/home/{SERVER}(?![\w.-]){_PATH}")
-_LOCAL_PATH = re.compile(rf"[A-Za-z]:\\{_PATH}|[A-Za-z]:/(?:Users|Documents and Settings)/{_PATH}"
+#: A folder name with blanks goes on up to the next backslash: ``\\server\Urban Lab (UL)\x.csv``.
+_BLANKS = r"(?:[ ][^\\:\n`]{1,60}\\(?!\\)[^\s`]*)*"
+#: A network share, also as JSON writes it, and with the first backslash lost, which Markdown takes for an escape. The
+#: server then needs a dot in its name, or every command of TeX would be one.
+SHARE = r"(?<!\\)\\{2,4}[\w.-]+\\{1,2}[\w$]|(?<![\w\\])\\[\w-]+(?:\.[\w-]+)+\\{1,2}[\w$]"
+_LOCAL_PATH = re.compile(rf"(?:{SHARE}){_PATH}{_BLANKS}|(?<!\w)[A-Za-z]:\\{_PATH}{_BLANKS}|(?<!\w)[A-Za-z]:/(?!/){_PATH}"
                          rf"|(?<![\w.])/(?:home|Users)/[\w.-]+{_PATH}|(?<![\w./~-])~/{_PATH}")
 _SERVER_NAME = re.compile(_SERVER_WORD)
 _ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
 
 
 def public(text: str) -> str:
-    """The text without what identifies a machine or a person: ``run server``, ``local path``, ``e-mail address``."""
+    """The text without what identifies a machine or a person: ``run server``, ``local path``, ``e-mail address``.
+
+    A path on a network share or on a drive with a letter is a ``local path`` like a home path.
+    """
     text = _ON_SERVER.sub("run server", str(text))
     text = _LOCAL_PATH.sub("local path", text)
     text = _SERVER_NAME.sub("run server", text)
@@ -96,15 +106,76 @@ def table(head: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
                      + ["| " + " | ".join(cell(c) for c in row) + " |" for row in rows]) + "\n"
 
 
-_FENCE = re.compile(r"^(```|~~~)")
+# -- blocks of code and directives ---------------------------------------------------------------------------------------
+
+#: What can stand before a fence: blanks, and the signs of lists and quotes around it.
+_SIGNS = r"[ \t]*(?:(?:>|[-*+](?=[ \t])|[0-9]{1,9}[.)](?=[ \t]))[ \t]*)*"
+_FENCE = re.compile(rf"({_SIGNS})(`{{3,}}|~{{3,}})(.*)")
+_COLONS = re.compile(rf"^({_SIGNS})(:{{3,}})", re.M)
+
+
+def _entities(signs: str) -> str:
+    return "".join(f"&#{ord(sign)};" for sign in signs)
+
+
+def _opening(line: str) -> tuple[str, str, str] | None:
+    """The signs before a fence, the fence and the words behind it; None if the line opens no block of code."""
+    hit = _FENCE.fullmatch(line)
+    return hit.groups() if hit and not (hit[2][0] == "`" and "`" in hit[3]) else None
+
+
+def blocks(text: str) -> list[tuple[bool, str]]:
+    """The text in pieces of whole lines, each with whether it is a block of code; "\\n" joins them again.
+
+    A fence that opens a directive (its words start with ``{``) is wrapped in a longer one, so that the page shows it as
+    typed. A fence that is never closed, or whose list or quote ends before, becomes plain text: Markdown would take
+    everything up to the end of the page for code.
+    """
+    lines, pieces, prose, place = text.split("\n"), [], [], 0
+    while place < len(lines):
+        opening = _opening(lines[place])
+        if not opening:
+            prose.append(lines[place])
+            place += 1
+            continue
+        signs, fence, words = opening
+        margin = re.sub(r"[^>\s]", " ", signs)
+        end = next((number for number in range(place + 1, len(lines))
+                    if re.fullmatch(rf"[ \t>]*{fence[0]}{{{len(fence)},}}[ \t]*", lines[number])), None)
+        inside = lines[place + 1:end + 1] if end else []
+        if not end or any(line.strip(" \t>") and not line.startswith(margin.rstrip()) for line in inside) \
+                or (">" not in margin and margin and any(line.strip() and not line.startswith(margin) for line in inside)):
+            prose.append(f"{signs}{_entities(fence)}{words}")
+            place += 1
+            continue
+        if prose:
+            pieces.append((False, "\n".join(prose)))
+            prose = []
+        block = lines[place:end + 1]
+        if words.lstrip().startswith("{"):
+            longer = "`" * (1 + max(3, *(len(run) for line in block for run in re.findall("`+", line) or [""])))
+            block = [f"{signs}{longer}text", f"{margin}{fence}{words}", *block[1:], f"{margin}{longer}"]
+        pieces.append((True, "\n".join(block)))
+        place = end + 1
+    if prose:
+        pieces.append((False, "\n".join(prose)))
+    return pieces
+
+
+def _one_line(markdown: str) -> str:
+    """The text in one line; a block of code becomes code in the line, without the word that names its language."""
+    return re.sub(r"\n\s*", " ", re.sub(r"^(`{3,})text\n", r"\1 ", markdown, flags=re.M)).strip()
 
 
 def shift_headings(markdown: str, by: int) -> str:
     """Place the headings of a text below a section of the given level, without gaps between levels."""
-    out, fence, above = [], False, [(0, by)]
+    out, fence, above = [], "", [(0, by)]
     for line in markdown.splitlines():
-        if _FENCE.match(line.strip()):
-            fence = not fence
+        opening = _opening(line)
+        if fence and re.fullmatch(rf"[ \t>]*{fence[0]}{{{len(fence)},}}[ \t]*", line):
+            fence = ""
+        elif not fence and opening and not opening[2].lstrip().startswith("{"):  # in a directive stands text
+            fence = opening[1]
         if not fence and re.match(r"#{1,6} ", line):
             level = len(line) - len(line.lstrip("#"))
             while above[-1][0] >= level:
@@ -117,9 +188,13 @@ def shift_headings(markdown: str, by: int) -> str:
 
 # -- links ---------------------------------------------------------------------------------------------------------------
 
-_SPLIT = re.compile(
-    r"(^```.*?^```[^\n]*$|^~~~.*?^~~~[^\n]*$|`(?:[^`\n]|\n(?!\s*\n))+`|!?\[(?:[^\[\]]|\[[^\]]*\])*\]\([^)\s]*\)"
-    r"|<https?://[^>\s]+>|https?://[^\s)>\]|]+)", re.S | re.M)
+#: What stays together: an escaped sign, code in a line, a link or picture, an address.
+_TOKEN = re.compile(r"\\[\\`<]|(?<!`)(?P<ticks>`+)(?!`)(?:(?!\n[ \t>]*\n).)+?(?<!`)(?P=ticks)(?!`)"
+                    r"|!?\[(?:[^\[\]]|\[[^\]]*\])*\]\([^)\s]*\)|<https?://[^<>\s]+>|https?://[^\s<)>\]|]+", re.S)
+_CODE = re.compile(r"\\[\\`<]|(?<!`)(?P<ticks>`+)(?!`).+?(?<!`)(?P=ticks)(?!`)", re.S)
+#: The second line of a table. A sign ``|`` ends a cell even inside code.
+_TABLE_LINE = re.compile(r"^[ \t>]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\||$)", re.M)
+_TAG = re.compile(r"<(?=[A-Za-z/!?])")
 _ADR = re.compile(r"\bADR-(\d{4})\b")
 _ISSUE = re.compile(r"(?<![\w/&\[#])#(\d{2,4})\b")
 #: A page of the site as a link target; it is no path of the repository.
@@ -133,6 +208,22 @@ KINDS = ("features", "steps", "data", "decisions", "runs")
 def _is_grid(block: str) -> bool:
     lines = [line for line in block.splitlines() if line.strip()]
     return len(lines) > 1 and sum(bool(re.search(r"\S {3,}\S", line)) for line in lines) >= 2
+
+
+def _paragraph(text: str, place: int) -> str:
+    """The lines around a place, up to the empty lines before and after it."""
+    before = [hit.end() for hit in re.finditer(r"\n[ \t>]*\n", text[:place])]
+    after = re.search(r"\n[ \t>]*\n", text[place:])
+    return text[before[-1] if before else 0:place + after.start() if after else len(text)]
+
+
+def _without_tags(words: str) -> str:
+    """The words of a link: HTML in them appears as typed, code stays as it is."""
+    pieces, position = [], 0
+    for hit in _CODE.finditer(words):
+        pieces += [_TAG.sub("&lt;", words[position:hit.start()]), hit[0]]
+        position = hit.end()
+    return "".join([*pieces, _TAG.sub("&lt;", words[position:])])
 
 
 class Linker:
@@ -217,11 +308,22 @@ class Linker:
         """
         if not text:
             return ""
-        out = []
-        for index, part in enumerate(_SPLIT.split(public(str(text)))):
-            if index % 2 == 0:
-                part = re.sub(r"<(?=[A-Za-z/!?])", "&lt;", part)
-                part = re.sub(r"\{(?=[a-z][\w:.+-]*\}`)", "&#123;", part)
+        return "\n".join(piece if is_code else self._prose(piece, folder, own, places)
+                         for is_code, piece in blocks(public(str(text))))
+
+    def _prose(self, text: str, folder: str, own: str | None, places: Mapping[str, str] | None) -> str:
+        """``markdown`` for text without blocks of code."""
+        text = _COLONS.sub(lambda hit: hit[1] + _entities(hit[2]), text)
+        out, position, pieces = [], 0, []
+        for hit in _TOKEN.finditer(text):
+            token = hit[0]
+            if hit["ticks"] and re.search(r"(?<!\\)\|", token) and _TABLE_LINE.search(_paragraph(text, hit.start())):
+                token = _TAG.sub("&lt;", token)
+            pieces += [(False, text[position:hit.start()]), (True, token)]
+            position = hit.end()
+        for is_token, part in [*pieces, (False, text[position:])]:
+            if not is_token:
+                part = _TAG.sub("&lt;", part)
                 part = re.sub(r"_(?=\{)|(?<=\})_", r"\\_", part)
                 # a wildcard such as seed_*.py is no emphasis
                 part = re.sub(r"(?<=[\w/.-])\*(?=[_/]|\.\w|\w*[_.]\w)|(?<=[_/])\*(?!\*)|(?<!\*)\*(?=[_.]\w)", r"\\*", part)
@@ -229,8 +331,10 @@ class Linker:
                     "/" + self._adr_link(number, number, own) for number in m.group(0)[9:].split("/")), part)
                 part = _ADR.sub(lambda m: self._adr_link(m.group(1), m.group(0), own), part)
                 part = _ISSUE.sub(lambda m: f"[#{m.group(1)}]({self.issue(m.group(1))})", part)
-            elif _FENCE.match(part) or part.startswith("<http"):
+            elif part.startswith(("\\", "<http")):
                 pass
+            elif part.startswith("``"):
+                part = re.sub(r"\s+", " ", part)
             elif part.startswith("`"):
                 code = re.sub(r"\s+", " ", part[1:-1]).strip()
                 target = self.page(code) if code != own else None
@@ -247,15 +351,16 @@ class Linker:
                 part = f"<{part[:cut]}>{part[cut:]}"
             else:
                 link = re.match(r"(!?\[)(.*)\]\(([^)\s]*)\)$", part, re.S)
-                part = f"{link.group(1)}{link.group(2)}]({self.target(link.group(3), folder)})"
+                part = f"{link.group(1)}{_without_tags(link.group(2))}]({self.target(link.group(3), folder)})"
             out.append(part)
         return "".join(out)
 
     @staticmethod
     def inline(text: object) -> str:
         """A record text for a heading or a place where a link would be wrong: in one line, without machines, as written."""
-        words = public(" ".join(str(text).split()))
-        return re.sub(r"\{(?=[a-z][\w:.+-]*\}`)", "&#123;", re.sub(r"<(?=[A-Za-z/!?])", "&lt;", words))
+        words = _COLONS.sub(lambda hit: hit[1] + _entities(hit[2]), public(" ".join(str(text).split())))
+        opening = _opening(words)
+        return _TAG.sub("&lt;", "".join([opening[0], _entities(opening[1]), opening[2]]) if opening else words)
 
     def _adr_link(self, number: str, text: str, own: str | None) -> str:
         target = self._decisions.get(number)
@@ -266,15 +371,17 @@ class Linker:
         if value is None or value == "":
             return ""
         if isinstance(value, (list, tuple)):
-            return "\n".join("- " + re.sub(r"\n\s*", " ", self.text(item, folder)).strip() for item in value)
+            return "\n".join("- " + _one_line(self.text(item, folder)) for item in value)
         if isinstance(value, Mapping):
-            return "\n".join(f"- **{str(key).replace('_', ' ')}:** " + re.sub(r"\n\s*", " ", self.text(item, folder)).strip()
+            return "\n".join(f"- **{str(key).replace('_', ' ')}:** " + _one_line(self.text(item, folder))
                              for key, item in value.items() if item not in (None, "", []))
-        blocks = []
-        for block in re.split(r"\n\s*\n", str(value).strip("\n")):
-            blocks.append(f"```text\n{public(block)}\n```" if _is_grid(block)
-                          else self.markdown(re.sub(r"^#+ ", "", block, flags=re.M), folder))
-        return "\n\n".join(blocks)
+        out = []
+        for is_code, piece in blocks(public(str(value).strip("\n"))):
+            for block in [piece] if is_code else re.split(r"\n\s*\n", piece):
+                fence = "`" * max(3, *(len(run) + 1 for run in re.findall("`+", block) or [""]))
+                out.append(block if is_code else f"{fence}text\n{block}\n{fence}" if _is_grid(block)
+                           else self.markdown(re.sub(r"^#+ ", "", block, flags=re.M), folder))
+        return "\n\n".join(out)
 
     def report_unresolved(self) -> None:
         if self.unresolved:

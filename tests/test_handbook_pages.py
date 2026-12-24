@@ -22,6 +22,41 @@ from tests.handbook_repository import BASE_CONFIG, DELETE, repo  # noqa: F401
 
 REPO = Path(__file__).resolve().parents[1]
 HOSTILE = '<script>alert(1)</script> [x](javascript:y) `a` {include}`b` **c** | #12 https://example.org'
+#: What MyST would run, hide or read as a file; in lists and quotes, unclosed, with blank lines inside.
+MYST = """Before.
+
+```{include} /etc/hosts
+:literal:
+
+inside one
+```
+
+~~~~{raw} html
+inside two
+~~~~
+
+- ```{literalinclude} conf.py
+  inside three
+  ```
+
+> ~~~{eval-rst}
+> inside four
+> ~~~
+
+:::{admonition} Title
+inside five
+:::
+
+(target)=
+% inside six
++++
+A {ref}`role`, a [^1] and [<b>words</b>](https://example.org).
+
+[^1]: inside seven
+
+```{toctree}
+inside eight
+"""
 NO_COMMENT = "No explanation is recorded for this setting."
 #: A home path starts a path: ``spatial/home/locations.py`` and ``at_workplace/home/absent`` are no home paths.
 LEAK = re.compile(r"(?<![\w.-])/home/\w|C:\\Users|[\w.+-]+@[\w-]+\.[a-z]{2,}")
@@ -52,6 +87,52 @@ def real_pages(site):
 def test_text_of_others_appears_as_typed():  # review focus 5
     assert html.unescape(inert(HOSTILE)) == HOSTILE
     assert re.fullmatch(r"(?:[\w ,;]|&#\d+;)*", inert(HOSTILE))
+
+
+def opens_a_directive(text: str) -> list[str]:
+    """The lines of a page that MyST reads as the beginning of a directive, without those of the generator."""
+    found, fence = [], ""
+    for line in text.split("\n"):
+        bare = line.lstrip(" >-")
+        run = re.match(r"`{3,}|~{3,}|:{3,}", bare)
+        if fence:
+            fence = "" if run and run[0].startswith(fence) and bare == run[0] else fence
+        elif run and bare[len(run[0]):].lstrip().startswith("{"):
+            found += [] if re.match(r":+\{container\} hb-", bare) else [line]
+        elif run and run[0][0] != ":":
+            fence = run[0]
+    return found
+
+
+def test_markup_of_myst_in_a_record_or_a_decision_appears_as_typed(repo):  # noqa: F811
+    repo.record("features", "household_fleet", title="```{include} /etc/hosts", plain_title=":::{include} /etc/hosts",
+                plain_text="A {ref}`role` in a sentence.", description=MYST, validation={"state": "unvalidated", "runs": [], "note": MYST})
+    repo.write("docs/decisions/ADR-0001-hostile.md", f"# ADR-0001 \u2014 {{include}}`x`\n\n- **Status:** accepted\n\n{MYST}")
+    pages = pages_of(repo)
+    for path in ("reference/features/household_fleet", "reference/decisions/adr-0001-hostile"):
+        assert opens_a_directive(pages[path].text) == [], path
+        shown = html.unescape(pages[path].text)
+        for line in MYST.split("\n"):
+            assert line.strip() in shown, (path, line)
+        assert "<b>" not in pages[path].text
+    assert opens_a_directive("```{include} x") and opens_a_directive("> ~~~{raw} html"), "the test sees a directive"
+
+
+def test_code_in_a_record_stays_code(repo):  # noqa: F811
+    code = "```bash\n# a comment\n\nrun <file> | sort  # {x}\n```"
+    repo.record("features", "household_fleet", description=f"Run it:\n\n{code}\n\n| A | B |\n|---|---|\n| `a|<b>` | c |\n\nUse `<name>`.")
+    text = pages_of(repo)["reference/features/household_fleet"].text
+    assert code in text and "`<name>`" in text and "<b>" not in text
+
+
+@pytest.mark.parametrize("text, shown", [
+    (r"in \\files.example.org\share\team\x.csv.", "in local path."), (r"(\files.example.org\share\team)", "(local path)"),
+    (r"in \\server\Urban Lab - Part 2 (UL)\data\x.csv and more", "in local path and more"),
+    (r'{"path": "\\\\server\\share\\x"}', '{"path": "local path"}'), ("from X:/team/data/x.csv, once", "from local path, once"),
+    (r"X:\team and Y:\data", "local path and local path"),
+    (r"\frac{a}{b}\cdot c, \d+\.\d+ and https://example.org/x", r"\frac{a}{b}\cdot c, \d+\.\d+ and https://example.org/x")])
+def test_network_shares_do_not_appear(text, shown):
+    assert public(text) == shown
 
 
 @pytest.mark.parametrize("text, shown", [(f"{SERVER}:/home/somebody/prod/run.yml", "run server"),

@@ -30,7 +30,8 @@ modules of `tables/` that make tables.
 - `braunschweig/documentation/handbook/issues.py`: reads the open GitHub issues with an `area:*` label for the known
   problems and assigns them to chapters. An incomplete or empty answer is an error (`IssuesUnavailable`), never an empty list.
 - `braunschweig/documentation/handbook/text.py`: the text of a page: `inert` shows text of others as typed, `public` replaces paths of
-  single machines, the name of the run server and e-mail addresses, `Linker` turns record text into Markdown with links.
+  single machines and of network shares, the name of the run server and e-mail addresses, `Linker` turns record text into Markdown
+  with links. Record text is common Markdown: directives and other markup of MyST appear as typed.
 - `braunschweig/documentation/handbook/site.py`: the facts all page builders share (records, chapters, settings of the composed
   production configuration, the merges of main, read at first use) and `SitePage`, the type of a finished page.
 - `braunschweig/documentation/handbook/record_pages.py`: writes the pages of features, calculation steps, data sets, decisions
@@ -46,7 +47,7 @@ modules of `tables/` that make tables.
 - `braunschweig/documentation/handbook/browser_check.py`: serves the built site on this computer and starts
   `docs/handbook/tests/browser.mjs`, which uses its pages in a browser.
 - `braunschweig/documentation/handbook/site_check.py`: looks through the built site for dead links and anchors, files of
-  other servers, home paths, e-mail addresses and leftovers of the generator.
+  other servers, home paths, network shares, e-mail addresses and leftovers of the generator.
 - `braunschweig/documentation/handbook/tables/__init__.py`: reads and validates the records of the committed tables
   (`TableRecord`, `load_table_records`). The modules of `tables/` that make a table come later and need the model environment.
 

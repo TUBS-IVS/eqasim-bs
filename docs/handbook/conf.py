@@ -17,6 +17,9 @@ handbook_built = _build["built"]
 handbook_data = _build["data"]
 
 myst_enable_extensions = ["colon_fence"]
+# The records and texts are common Markdown. These signs of MyST would hide a line that starts with "%", or turn a word in
+# braces before code into a call; without them the page shows what was typed (see text.py for directives).
+myst_disable_syntax = ["myst_line_comment", "myst_block_break", "myst_target", "myst_role", "footnote_def", "footnote_ref"]
 myst_heading_anchors = 4
 # The generator has resolved every link inside the site already (build.py), so Sphinx does not look them up again.
 myst_all_links_external = True
