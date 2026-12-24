@@ -29,6 +29,236 @@
    }
   }
  },
+ "fleet": {
+  "id": "fleet-powertrain-first-residents-2026-12-23",
+  "manifest": "docs/runs/fleet-powertrain-first-residents-2026-12-23.yml",
+  "commit": "0ed3647e8525f36ef6c602d63743693bf57f3a4b",
+  "sampling_rate": 1.0,
+  "sources": [
+   {
+    "file": "household_cars.csv",
+    "bytes": 44086801
+   },
+   {
+    "file": "vg250-ew_12-31.utm32s.gpkg.ebenen.zip",
+    "bytes": 72201300
+   }
+  ],
+  "figures": {
+   "household-cars": {
+    "household_cars": 579501,
+    "lights_on_the_horizon": {
+     "petrol": 60,
+     "diesel": 31,
+     "hybrid": 3,
+     "phev": 2,
+     "bev": 3,
+     "gas": 1
+    },
+    "examples": [
+     {
+      "district": "Braunschweig",
+      "segment": [
+       "Compact",
+       0.2313
+      ],
+      "drive_type": [
+       "Petrol",
+       0.6928
+      ],
+      "model_series": [
+       "VW Golf",
+       0.3056
+      ],
+      "age": [
+       "5 to 9 years",
+       0.3279
+      ],
+      "rated_power": [
+       "75 to 99 kW",
+       0.5418
+      ]
+     },
+     {
+      "district": "Wolfsburg",
+      "segment": [
+       "SUV",
+       0.1318
+      ],
+      "drive_type": [
+       "Battery-electric",
+       0.1191
+      ],
+      "model_series": [
+       "VW ID.4, ID.5",
+       0.1186
+      ],
+      "age": [
+       "Under 5 years",
+       0.8916
+      ],
+      "rated_power": [
+       "75 to 99 kW",
+       0.5409
+      ]
+     },
+     {
+      "district": "Goslar",
+      "segment": [
+       "Motorhome",
+       0.0193
+      ],
+      "drive_type": [
+       "Diesel",
+       0.9718
+      ],
+      "model_series": [
+       "Fiat Ducato",
+       0.4332
+      ],
+      "age": [
+       "5 to 9 years",
+       0.3391
+      ],
+      "rated_power": [
+       "100 to 124 kW",
+       0.5295
+      ]
+     },
+     {
+      "district": "Salzgitter",
+      "segment": [
+       "Supermini",
+       0.1916
+      ],
+      "drive_type": [
+       "Hybrid",
+       0.0243
+      ],
+      "model_series": [
+       "Toyota Yaris",
+       0.3622
+      ],
+      "age": [
+       "Under 5 years",
+       0.7989
+      ],
+      "rated_power": [
+       "50 to 74 kW",
+       1.0
+      ]
+     },
+     {
+      "district": "Peine",
+      "segment": [
+       "Utility",
+       0.0455
+      ],
+      "drive_type": [
+       "Gas",
+       0.0226
+      ],
+      "model_series": [
+       "VW Caddy",
+       0.581
+      ],
+      "age": [
+       "15 to 19 years",
+       0.3443
+      ],
+      "rated_power": [
+       "75 to 99 kW",
+       0.9762
+      ]
+     },
+     {
+      "district": "Helmstedt",
+      "segment": [
+       "Sports car",
+       0.0189
+      ],
+      "drive_type": [
+       "Petrol",
+       0.9474
+      ],
+      "model_series": [
+       "Porsche 911",
+       0.1739
+      ],
+      "age": [
+       "15 to 19 years",
+       0.2783
+      ],
+      "rated_power": [
+       "From 200 kW",
+       1.0
+      ]
+     },
+     {
+      "district": "Gifhorn",
+      "segment": [
+       "Mini",
+       0.0708
+      ],
+      "drive_type": [
+       "Battery-electric",
+       0.0866
+      ],
+      "model_series": [
+       "VW Up",
+       0.2225
+      ],
+      "age": [
+       "Under 5 years",
+       0.8658
+      ],
+      "rated_power": [
+       "50 to 74 kW",
+       1.0
+      ]
+     },
+     {
+      "district": "Wolfenbüttel",
+      "segment": [
+       "Mid-size",
+       0.1115
+      ],
+      "drive_type": [
+       "Diesel",
+       0.4664
+      ],
+      "model_series": [
+       "VW Passat",
+       0.2662
+      ],
+      "age": [
+       "10 to 14 years",
+       0.2857
+      ],
+      "rated_power": [
+       "100 to 124 kW",
+       0.5725
+      ]
+     }
+    ]
+   },
+   "electric-cars": {
+    "household_cars": 579501,
+    "battery_electric_cars": 19448,
+    "battery_electric_share": 0.0336,
+    "battery_electric_share_by_district": {
+     "Gifhorn": 0.0415,
+     "Wolfsburg": 0.0404,
+     "Peine": 0.0392,
+     "Wolfenbüttel": 0.0357,
+     "Helmstedt": 0.0324,
+     "Braunschweig": 0.0293,
+     "Goslar": 0.0247,
+     "Salzgitter": 0.02
+    }
+   }
+  }
+ },
  "registry": {
   "pipeline": {
    "stages": 115,
@@ -195,21 +425,6 @@
       2516
      ]
     ]
-   },
-   "electric-cars": {
-    "household_cars": 687549,
-    "battery_electric_cars": 28942,
-    "battery_electric_share": 0.0421,
-    "battery_electric_share_by_district": {
-     "Wolfsburg": 0.0831,
-     "Braunschweig": 0.0513,
-     "Gifhorn": 0.0374,
-     "Peine": 0.0367,
-     "Wolfenbüttel": 0.0362,
-     "Helmstedt": 0.0332,
-     "Goslar": 0.0268,
-     "Salzgitter": 0.0228
-    }
    },
    "terminal": {
     "stages": 110,

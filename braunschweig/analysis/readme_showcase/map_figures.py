@@ -1,7 +1,8 @@
-"""Map figures: commuters between municipalities and electric cars by place of residence."""
+"""Map figures: commuters between municipalities and the share of battery-electric cars."""
 
 from __future__ import annotations
 
+import json
 from typing import Dict, List, Tuple
 
 import numpy as np
@@ -20,7 +21,9 @@ DISTRICTS = {
 }
 FLOWS_DRAWN, FLOWS_LISTED = 150, 5
 COMMUTERS_PER_DOT = 500
-CARS_IN_LEGEND = (10, 100, 300)  # per square kilometer
+SHARES_IN_LEGEND = (0.02, 0.04, 0.06)
+TWINKLES = 6  # groups of dots that become bright one after the other
+SOFT, CORE = 2.1, 0.9  # diameter of the glow and of the dot at the highest share, relative to the distance between two dots
 HEADLINE, NOTE = 84, 27  # type sizes of the number at the top and the words below it
 
 
@@ -44,8 +47,8 @@ def _scale_and_north(right: float, bottom: float, scale: float) -> str:
     )
 
 
-def _headline(number: int, notes: List[str], x: float, wide: bool) -> str:
-    out = kit.text(f"{number:,}", x - 4, 116 if wide else 108, HEADLINE, kit.TEXT, 500)
+def _headline(number: str, notes: List[str], x: float, wide: bool) -> str:
+    out = kit.text(number, x - 4, 116 if wide else 108, HEADLINE, kit.TEXT, 500)
     return out + "".join(kit.text(note, x, (164 if wide else 154) + i * 35, NOTE, kit.MUTED) for i, note in enumerate(notes))
 
 
@@ -125,7 +128,7 @@ def commuters(region, facts: dict, width: int = kit.WIDE) -> Tuple[str, Dict[str
     body.append(_scale_and_north(width - (44 if wide else 34), top + map_height - 26, scale))
     total = facts["commuters_between_municipalities"]
     margin = 48 if wide else 36
-    body.append(_headline(total, ["commuters between municipalities"], margin, wide))
+    body.append(_headline(f"{total:,}", ["commuters between municipalities"], margin, wide))
     head, pitch, number_at = (266, 50, margin + 84) if wide else (top + map_height + 52, 50, margin + 96)
     size = kit.SMALL if wide else NOTE
     body.append(kit.text("Largest flows", margin, head, size, kit.MUTED))
@@ -179,67 +182,60 @@ def commuters(region, facts: dict, width: int = kit.WIDE) -> Tuple[str, Dict[str
     }
 
 
-def electric_cars(region, facts: dict, width: int = kit.WIDE) -> Tuple[str, Dict[str, float]]:
-    """Battery-electric cars at the homes of their owners, and the share per district."""
-    wide = width == kit.WIDE
+def electric_cars(fleet, width: int = kit.WIDE) -> Tuple[str, Dict[str, object]]:
+    """Share of the battery-electric cars among the household cars: per municipality on the map, per district in the bars."""
+    facts, wide = json.loads(str(fleet["facts"])), width == kit.WIDE
     left, top, map_height, height = (560, 26, 668, 720) if wide else (0, 216, 740, 1420)
-    west, south = region["kreis_xy"].min(0)
-    east, north = region["kreis_xy"].max(0)
+    west, south = fleet["kreis_xy"].min(0)
+    east, north = fleet["kreis_xy"].max(0)
     scale = map_height / (north - south)
     centre_x = (west + east) / 2
     box = (centre_x - (width - left) / scale / 2, south, centre_x + (width - left) / scale / 2, north)
-    cell, count = region["ev_cell"], region["ev_n"]
-    x, y = cell // 100000 // 2, cell % 100000 // 2  # 500 m cells to 1 km cells
-    key, index = np.unique(x * 100000 + y, return_inverse=True)
-    cars_in_cell = np.zeros(len(key))
-    np.add.at(cars_in_cell, index, count)
-    xy = network.to_screen(np.c_[key // 100000 * 1000 + 500, key % 100000 * 1000 + 500], box, left, top, scale)
-    body = [f'<path fill="{kit.PANEL}" stroke="{kit.LINE}" stroke-width="1.5" d="{_outline(region, box, left, top, scale)}"/>']
-    order = np.argsort(-cars_in_cell, kind="stable")
-    phase = (np.arange(len(order)) * 7919) % 6
-    css = "@keyframes tw{0%,100%{opacity:.35}50%{opacity:1}}" + "".join(
-        f".t{i}{{animation:tw 4.8s ease-in-out {kit.num(-i * .8)}s infinite}}" for i in range(6)
-    )
-    size = lambda cars: 0.55 + 8.2 * np.sqrt(cars / cars_in_cell.max())
-    disc = lambda px, py, r: (
-        f"M{kit.num(px - r)} {kit.num(py)}a{kit.num(r)} {kit.num(r)} 0 1 0 {kit.num(2 * r)} 0a{kit.num(r)} {kit.num(r)}"
-        f" 0 1 0 {kit.num(-2 * r)} 0"
-    )
+    xy, of_place = network.to_screen(fleet["point_xy"], box, left, top, scale), fleet["point_place"]
+    share_of_place = np.array([place["bev"] / place["cars"] for place in facts["gem"]])
+    spacing = np.diff(np.unique(fleet["point_xy"][:, 0])).min() * scale
+    body = [f'<path fill="{kit.PANEL}" stroke="{kit.LINE}" stroke-width="1.5" d="{_outline(fleet, box, left, top, scale)}"/>']
+    css = (
+        f"@keyframes tw{{0%,100%{{opacity:.3}}50%{{opacity:1}}}}.soft,.core{{stroke-linecap:round}}.soft{{stroke:{kit.EDUCATION};"
+        "stroke-opacity:.34}.core{stroke:#d8ffd6}"
+    ) + "".join(f".t{i}{{animation:tw 4.8s ease-in-out {kit.num(-i * .8)}s infinite}}" for i in range(TWINKLES))
 
-    def dots(points, radii, twinkle: str = "") -> str:
-        """A bright core in a soft disc; the disc twinkles."""
-        soft = "".join(disc(px, py, r * 1.5) for (px, py), r in zip(points, radii) if r > 1.6)
-        core = "".join(disc(px, py, max(r * 0.5, 0.9)) for (px, py), r in zip(points, radii))
-        return (
-            f'<path{twinkle} fill="{kit.EDUCATION}" fill-opacity=".22" d="{soft}"/><path fill="#d8ffd6" d="{core}"/>'
-        )
+    def dots(points, share: float, part: float) -> str:
+        """Dots whose diameter follows the share; the largest cores touch each other."""
+        line = "".join(f"M{kit.num(px)} {kit.num(py)}h0" for px, py in points)
+        return f'<path stroke-width="{kit.num(part * spacing * share / share_of_place.max(), 2)}" d="{line}"/>' if line else ""
 
-    for i in range(6):
-        chosen = order[phase == i]
-        body.append(dots(xy[chosen], size(cars_in_cell[chosen]), f' class="t{i}"'))
+    phase = (np.arange(len(xy)) * 7919) % TWINKLES
+    rising = np.argsort(share_of_place, kind="stable")
+    for i in range(TWINKLES):
+        soft = "".join(dots(xy[(of_place == place) & (phase == i)], share_of_place[place], SOFT) for place in rising)
+        body.append(f'<g class="soft t{i}">{soft}</g>')
+    body.append(f'<g class="core">{"".join(dots(xy[of_place == place], share_of_place[place], CORE) for place in rising)}</g>')
     place = {g["ags"]: (g["x"], g["y"], g["name"]) for g in facts["gem"]}
     names = [("03101000", 24, 8, "start"), ("03103000", 20, -8, "start"), ("03102000", -20, 14, "end"), ("03157006", -14, 6, "end")]
-    names += [("03151009", -16, -8, "end"), ("03154502", 0, 34, "middle"), ("03158037", 16, 24, "start"), ("03153017", 18, 20, "start")]
+    names += [("03151009", -16, -8, "end"), ("03154028", 12, 8, "start"), ("03158037", 16, 24, "start")]
+    names += [("03153017", 18, 20, "start")]
     for ags, dx, dy, anchor in names:
         px, py = network.to_screen(np.array([place[ags][:2]]), box, left, top, scale)[0]
         body.append(kit.label(place[ags][2], px + dx, py + dy, kit.SMALL if wide else 26, anchor=anchor))
     corner = width - (44 if wide else 34)
     body.append(_scale_and_north(corner, top + map_height - 4, scale))
     note = kit.SMALL if wide else 26
-    body.append(kit.text("Cars per km²", corner, top + 26, note, kit.MUTED, anchor="end"))
-    for i, cars in enumerate(CARS_IN_LEGEND):
-        line = top + 66 + i * 36
-        body.append(
-            dots([(corner - 10, line - 8)], [size(cars)]) + kit.text(str(cars), corner - 34, line, note, kit.TEXT, anchor="end")
-        )
+    for i, words in enumerate(("Share per", "municipality [%]")):
+        body.append(kit.text(words, corner, top + 26 + i * 30, note, kit.MUTED, anchor="end"))
+    for i, share in enumerate(SHARES_IN_LEGEND):
+        line = top + 98 + i * 36
+        example = [(corner - 10, line - 8)]
+        body.append(f'<g class="soft">{dots(example, share, SOFT)}</g><g class="core">{dots(example, share, CORE)}</g>')
+        body.append(kit.text(f"{100 * share:.0f}", corner - 34, line, note, anchor="end"))
     districts = facts["cars_kreis"]
     cars, electric = sum(k["n"] for k in districts.values()), sum(k["bev"] for k in districts.values())
     margin = 48 if wide else 36
-    body.append(_headline(electric, ["battery-electric cars", f"of {cars:,} household cars"], margin, wide))
+    body.append(_headline(f"{100 * electric / cars:.1f} %", ["battery-electric cars", "among the household cars"], margin, wide))
     ranking = sorted(((k["bev"] / k["n"], DISTRICTS[a]) for a, k in districts.items()), reverse=True)
     best = ranking[0][0]
     head, pitch, bar_from, bar_length = (282, 48, 214, 236) if wide else (top + map_height + 60, 46, 214, 380)
-    body.append(kit.text("Share of household cars [%]", margin, head, note, kit.MUTED))
+    body.append(kit.text("Share per district [%]", margin, head, note, kit.MUTED))
     for i, (share, name) in enumerate(ranking):
         line = head + 10 + (i + 1) * pitch
         length = bar_length * share / best
@@ -254,8 +250,8 @@ def electric_cars(region, facts: dict, width: int = kit.WIDE) -> Tuple[str, Dict
         " infinite both}"
     )
     description = (
-        "Map of the Braunschweig region with the battery-electric cars at the homes of their owners, one dot per square kilometer,"
-        " and the share of these cars per district, which is highest in Wolfsburg."
+        "Map of the Braunschweig region with the share of battery-electric cars among the household cars per municipality and bars"
+        f" with this share per district, which is highest in {ranking[0][1]} and lowest in {ranking[-1][1]}."
     )
     return kit.document(width, height, "Battery-electric cars", description, css, body), {
         "household_cars": cars,

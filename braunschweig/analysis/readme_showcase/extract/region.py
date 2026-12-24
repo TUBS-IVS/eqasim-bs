@@ -21,7 +21,7 @@ DISTRICTS = ["03101", "03102", "03103", "03151", "03153", "03154", "03157", "031
 PURPOSES = ["home", "work", "education", "shop", "leisure", "escort", "other", "outside"]
 GROUPS = {"home": 0, "work": 1, "education": 2}  # every other purpose inside the region: 3, out and about
 STEP_S, BINS = 300, 360  # five-minute bins, 00:00 to 30:00
-PRESENCE_CELL_M, CAR_CELL_M = 1000, 500
+PRESENCE_CELL_M = 1000
 FIRST_HOUR, LAST_HOUR = 3, 26
 FLOWS_KEPT = 400
 
@@ -95,31 +95,13 @@ def commuters(activities, places):
     }
 
 
-def cars(vehicle_path, home_path):
-    """Household cars at home; vehicles without a household are placeholders of agents without a car of their own."""
+def cars(vehicle_path):
+    """Household cars per district; vehicles without a household are placeholders of agents without a car of their own."""
     vehicles = pd.read_csv(
-        vehicle_path,
-        sep=";",
-        usecols=["household_id", "mode", "powertrain", "kreis_ags5"],
-        dtype={"kreis_ags5": str},
-        low_memory=False,
+        vehicle_path, sep=";", usecols=["household_id", "mode", "kreis_ags5"], dtype={"kreis_ags5": str}, low_memory=False
     )
     household_cars = vehicles[(vehicles["mode"] == "car") & vehicles.household_id.notna()]
-    homes = gpd.read_file(home_path)
-    homes = pd.DataFrame({"household_id": homes.household_id, "x": homes.geometry.x, "y": homes.geometry.y}).drop_duplicates(
-        "household_id"
-    )
-    placed = household_cars.merge(homes, on="household_id", how="inner")
-    if len(placed) != len(household_cars):
-        raise ValueError(f"{len(household_cars) - len(placed)} household cars have no home")
-    electric = placed[placed.powertrain == "bev"]
-    key = (electric.x // CAR_CELL_M).astype(np.int64) * 100000 + (electric.y // CAR_CELL_M).astype(np.int64)
-    cell, count = np.unique(key, return_counts=True)
-    facts = {
-        "cars_by_powertrain": {k: int(n) for k, n in placed.powertrain.value_counts().items()},
-        "cars_kreis": {k: {"n": len(g), "bev": int((g.powertrain == "bev").sum())} for k, g in placed.groupby("kreis_ags5")},
-    }
-    return facts, {"ev_cell": cell, "ev_n": count.astype(np.int32)}
+    return {"cars_kreis": {district: {"n": int(n)} for district, n in household_cars.groupby("kreis_ags5").size().items()}}
 
 
 def links(path):
@@ -155,7 +137,6 @@ def main(output, prefix, vg250):
         "persons": os.path.join(output, f"{prefix}_persons.csv"),
         "households": os.path.join(output, f"{prefix}_households.csv"),
         "vehicles": os.path.join(output, f"{prefix}_vehicles.csv"),
-        "homes": os.path.join(output, f"{prefix}_homes.gpkg"),
         "activities": os.path.join(simulation, "eqasim_activities.csv.gz"),
         "trips": os.path.join(simulation, "eqasim_trips.csv.gz"),
         "links": os.path.join(simulation, "output_links.csv.gz"),
@@ -215,12 +196,10 @@ def main(output, prefix, vg250):
         len(modes),
     )
     facts.update(commuters(activities, places))
-    car_facts, car_cells = cars(paths["vehicles"], paths["homes"])
-    facts.update(car_facts)
-    arrays.update(car_cells)
+    facts.update(cars(paths["vehicles"]))
     arrays.update(links(paths["links"]))
     facts["links"] = len(arrays["l_id"])
-    log("trips", facts["trips_residents"], "largest flows", facts["flows"][:3], "cars", facts["cars_by_powertrain"])
+    log("trips", facts["trips_residents"], "largest flows", facts["flows"][:3], "cars", facts["cars_kreis"])
     out = io.BytesIO()
     np.savez_compressed(
         out,
