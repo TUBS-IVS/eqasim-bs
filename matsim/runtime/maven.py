@@ -28,11 +28,23 @@ def build_environment(context):
     return build_env
 
 def version_output(context):
-    """Output of ``mvn -version`` in the build environment: Maven's version and the Java it runs on."""
+    """Output of ``mvn -version`` in the build environment: Maven's version and the Java it runs on.
+
+    Raises RuntimeError with Maven's own explanation when Maven cannot start, for example because
+    JAVA_HOME names a folder that does not exist.
+    """
     path = shutil.which(context.config("maven_binary"))
     if path in ["", None]:
         raise RuntimeError("Cannot find Maven binary at: %s" % context.config("maven_binary"))
-    return sp.check_output([path, "-version"], stderr = sp.STDOUT, env = build_environment(context)).decode("utf-8", "replace")
+    build_env = build_environment(context)
+    try:
+        return sp.check_output([path, "-version"], stderr = sp.STDOUT, env = build_env).decode("utf-8", "replace")
+    except sp.CalledProcessError as error:
+        raise RuntimeError(
+            "Maven (%s) does not start. JAVA_HOME is %s and has to be the folder of an installed JDK "
+            "(environment variable or config java_home). Maven says: %s" % (
+                path, build_env.get("JAVA_HOME") or "not set", error.output.decode("utf-8", "replace").strip())
+        ) from error
 
 def run(context, arguments = [], cwd = None):
     """

@@ -352,6 +352,22 @@ def test_maven_is_asked_for_its_version_in_the_build_environment(monkeypatch, tm
     assert env["PATH"].startswith(str(jdk / "bin") + os.pathsep)
 
 
+def test_a_maven_that_does_not_start_names_its_java_home_and_its_reason(monkeypatch, java_versions):
+    # An outdated JAVA_HOME: Maven explains it in its output, which the exit code alone would hide.
+    def refused(command, **kwargs):
+        raise maven.sp.CalledProcessError(1, command, output=b"The JAVA_HOME environment variable is not defined correctly\n")
+    monkeypatch.setattr(maven.shutil, "which", lambda name: "/m/bin/" + name)
+    monkeypatch.setattr(maven.sp, "check_output", refused)
+    monkeypatch.setenv("JAVA_HOME", "/removed/jdk-21")
+
+    class _Context:
+        def config(self, key):
+            return {"maven_binary": "mvn", "java_home": ""}[key]
+    with pytest.raises(RuntimeError) as error:
+        java_versions["real_version_output"](_Context())
+    assert "/removed/jdk-21" in str(error.value) and "is not defined correctly" in str(error.value)
+
+
 def test_build_environment_inherits_the_process_environment_without_java_home(monkeypatch):
     monkeypatch.setenv("EQASIM_PROBE", "1")
 
