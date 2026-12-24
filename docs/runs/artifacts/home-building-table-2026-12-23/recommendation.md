@@ -28,7 +28,7 @@ the height comparison.
 | **4. The building height separates the types no worse** (without recovered blocks) | | | | **met** | met |
 | height separation | 0.8590 | see earlier run | 0.8564 | 0.8669 | 0.8671 |
 | for information: municipalities outside the official range, multi-family | 49 | see earlier run | 61 | 35 | 36 |
-| for information: buildings typed multi-family / other | 46,750 / 7,457 | 43,884 / 6,196 | 46,063 / 8,674 | 45,594 / 9,901 | 45,578 / 10,125 |
+| for information: buildings typed multi-family / other | 46,750 / 7,457 | 43,884 / 6,196 | 46,060 / 8,672 | 45,594 / 9,901 | 45,588 / 10,117 |
 
 Distances are sums over 113 municipalities, in buildings. `_sq` columns of points 3 and 4 are means over ten seeds of the rounding.
 
