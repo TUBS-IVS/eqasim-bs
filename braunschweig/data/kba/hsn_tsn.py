@@ -832,9 +832,14 @@ class HsnTsnLookup:
         for key, positions in rows.items():
             if key not in pools:
                 pools[key] = VariantPool.from_group(variants.iloc[positions], key[2])
-        for (segment, series), positions in by_series.items():
-            for fuel, group in variants.iloc[positions].groupby("fuel"):
-                pools[segment, series, fuel] = VariantPool.from_group(group, fuel)
+        types = {key: (positions, None) for key, positions in by_series.items()}
+        if self.additions is not None:
+            types.update(self.additions.motorhome_types(variants, by_series))
+        for (segment, series), (positions, factors) in types.items():
+            group = variants.iloc[positions]
+            for fuel, places in group.groupby("fuel").indices.items():
+                pool = VariantPool.from_group(group.iloc[places], fuel)
+                pools[segment, series, fuel] = pool if factors is None else replace(pool, stock_factors=factors[places])
         return pools
 
     def _strict_pool(self, brand: Optional[str], model: str, drive: str,

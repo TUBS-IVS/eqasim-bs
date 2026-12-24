@@ -47,8 +47,6 @@ ATTRIBUTION = "Kraftfahrt-Bundesamt, Flensburg (dl-de/by-2-0), own calculation"
 
 #: The KBA renamed this marque between the marque table of 2025 and the series table of 2026.
 RENAMED_MARQUES = {"KGM": "SSANGYONG"}
-#: Name of a collective entry of the KBA without a marque.
-COLLECTIVE = "SONSTIGE SONSTIGE"
 
 RAKING_ROUNDS = 1000
 #: Largest gap in cars that the raking may leave at a marque.
@@ -65,7 +63,7 @@ def marques_of(models: pd.Series, marques) -> pd.Series:
         return next((m for m in longest_first if name.startswith(m + " ")), None)
 
     found = models.map(marque)
-    unknown = models[found.isna() & models.ne(COLLECTIVE)]
+    unknown = models[found.isna() & models.ne(ft.COLLECTIVE_ENTRY)]
     if len(unknown):
         raise ValueError(f"No marque of kba_brand_powertrain.csv for the series {sorted(set(unknown))}")
     return found
@@ -144,7 +142,7 @@ def gas_and_hydrogen(data_path: str, stock: dict) -> pd.DataFrame:
     series["built_for_gas"] = series.model.map(built).fillna(0.0) * (
         series.petrol / series.groupby("model").petrol.transform("sum").replace(0.0, 1.0))
     table["gas"] = gas_cars(series, marque_gas, segments.gas)
-    table["hydrogen"] = series.segment.map(segments.hydrogen).where(series.model.eq(COLLECTIVE), 0.0)
+    table["hydrogen"] = series.segment.map(segments.hydrogen).where(series.model.eq(ft.COLLECTIVE_ENTRY), 0.0)
     return table
 
 

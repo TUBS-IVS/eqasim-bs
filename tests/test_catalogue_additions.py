@@ -173,11 +173,11 @@ def test_a_gas_car_was_built_for_gas_or_converted_later(tmp_path):
         evidence.for_cars(cars.assign(fuel_detail="Benzin"))
 
 
-def _with_kba_types(rows):
-    """The committed additions with these rows in place of the types from the lists of the KBA."""
+def _with_kba_types(rows, **others):
+    """The committed additions with these rows in place of the types from the lists of the KBA, and with ``others`` replaced."""
     table = pd.DataFrame(rows, columns=["code", "registered_cars", "segment", "model"])
     table[["hsn", "tsn"]] = table.code.str.split("/", expand=True)
-    return dataclasses.replace(catalogue_additions.read(DATA_PATH), vehicle_types=table.assign(trade_name=table.code))
+    return dataclasses.replace(catalogue_additions.read(DATA_PATH), vehicle_types=table.assign(trade_name=table.code), **others)
 
 
 def test_the_lists_of_the_kba_bring_the_types_the_catalogue_lacks(tmp_path):
@@ -222,6 +222,55 @@ def test_the_lists_of_the_kba_bring_the_types_the_catalogue_lacks(tmp_path):
     assert list(pool_of("SONSTIGE SONSTIGE", "petrol", "sportwagen").power_kw) == [397]
     # A car without a type of its series still gets an engine from the catalogue.
     assert list(lookup.brand_fuel_pools["Fiat", "Diesel"].tsn) == ["BAA"]
+
+
+def test_motorhomes_without_a_published_type_get_the_types_of_similar_ones(tmp_path):
+    """The KBA publishes no rating for half of the motorhomes. Their entry only had the types it does publish, and a "VW
+    SONSTIGE" got the engine of any car of the marque. A type now counts as many cars as motorhomes it stands for."""
+    _write_catalogue(tmp_path, [("Fiat", "4136/BAA", "Fiat Ducato 2.3 JTD", "Diesel", 88),
+                                ("Fiat", "4136/BAB", "Fiat Ducato 2.8 JTD", "Diesel", 94),
+                                ("Fiat", "4136/BAX", "Fiat Panda 1.3", "Diesel", 51),
+                                ("Renault", "3333/CAB", "Renault Master 2.5", "Diesel", 84),
+                                ("Peugeot", "3003/EAA", "Peugeot J5 2.5", "Diesel", 55),
+                                ("Peugeot", "3003/EAB", "Peugeot Boxer 2.2", "Diesel", 88),
+                                ("MAN", "0005/CAX", "Mini Clubman One D", "Diesel", 66)])
+    campers = [("1727/AAC", 600, 132, "FIAT DUCATO"), ("4136/BAD", 20, 107, "FIAT SONSTIGE"),
+               ("3333/CAA", 400, 120, "RENAULT MASTER"), ("7731/DAA", 10, 206, "MAN SONSTIGE")]
+    stock = {("4136", "BAA", 88): 500, ("4136", "BAB", 94): 500, ("4136", "BAX", 51): 9_000, ("3333", "CAB", 84): 100,
+             ("3003", "EAB", 88): 60, **{(*code.split("/"), power_kw): cars for code, cars, power_kw, _ in campers}}
+    old = {("4136", "BAB", 94), ("3333", "CAB", 84)}
+    targets = VariantTargets({key: Period(cars, *((1995, 1999) if key in old else (2010, 2014)), "assignment")
+                              for key, cars in stock.items()}, {})
+    emissions = {key: {"0002": ("35J0",)} for key in stock}
+    registered = pd.DataFrame({"diesel": {"FIAT DUCATO": 1_000, "FIAT SONSTIGE": 122, "RENAULT MASTER": 300, "RENAULT TRAFIC": 7,
+                                          "PEUGEOT BOXER": 40, "PEUGEOT J5": 5, "MAN SONSTIGE": 30, "SONSTIGE SONSTIGE": 50}})
+    additions, targets = _with_kba_types([(code, cars, "wohnmobile", model) for code, cars, _, model in campers],
+                                         motorhomes=registered).with_registrations(emissions, targets)
+    lookup = hsn_tsn.HsnTsnLookup.from_data_path(str(tmp_path), fuel_codes={}, emissions=emissions, additions=additions)
+
+    def pool_of(model, segment="wohnmobile"):
+        pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split()[0]), model, "diesel", ["Diesel"], segment)
+        assert tier == "exact"
+        return pool
+
+    def shares(model, band):
+        pool = pool_of(model)
+        return {tsn: share for tsn, share in zip(pool.tsn, targets.prior(pool, band)[0]) if share}
+
+    # 400 of the 1,000 Ducato have no type of their own. All 1,600 cars of the series stand for them, each for a quarter.
+    assert shares("FIAT DUCATO", "10_to_14") == pytest.approx({"AAC": 750 / 875, "BAA": 125 / 875})
+    assert shares("FIAT DUCATO", "25_to_29") == {"BAB": 1}
+    # In the collective entry of the marque, 102 of 122 are like its own type (20 cars) and the 1,000 Ducato above.
+    assert shares("FIAT SONSTIGE", "10_to_14") == pytest.approx({"BAD": 22 / 109.5, "AAC": 75 / 109.5, "BAA": 12.5 / 109.5})
+    # The types of the Master explain all of them. Another type still counts for an age they do not have.
+    assert shares("RENAULT MASTER", "10_to_14") == {"CAA": 1} and shares("RENAULT MASTER", "25_to_29") == {"CAB": 1}
+    assert shares("RENAULT TRAFIC", "10_to_14") == {"CAA": 1}  # a series without a type
+    assert set(pool_of("PEUGEOT J5").tsn) == {"EAA"}  # its own type, although nothing gives its cars and years
+    assert shares("MAN SONSTIGE", "10_to_14") == {"DAA": 1}  # trucks, never a Mini that the catalogue files under MAN
+    assert shares("SONSTIGE SONSTIGE", "10_to_14").keys() == {"AAC", "BAA", "BAD", "CAA", "DAA", "EAB"}
+    # A Ducato that is no motorhome keeps the types of the series with their full stock.
+    pool = pool_of("FIAT DUCATO", "utilities")
+    assert (sorted(pool.tsn), pool.stock_factors) == (["BAA", "BAB"], None)
 
 
 def test_only_marques_without_a_type_are_reported_as_unmapped(lookups, caplog):
@@ -310,3 +359,11 @@ def test_the_registered_cars_find_the_types_of_their_series(caplog):
                 ("MITSUBISHI SPACE STAR", "petrol"), ("PEUGEOT 2008", "petrol"), ("PEUGEOT 308", "phev"),
                 ("RENAULT MEGANE", "petrol"), ("RENAULT SCENIC", "petrol"), ("TOYOTA COROLLA", "hybrid")):
         assert ratio[key] == pytest.approx(1, abs=0.02), key
+
+    # The types of a motorhome entry stand for as many cars as it has, no matter how many marques or entries list a type. Nothing
+    # gives the cars and years of the few types of two old series.
+    for model, cars in additions.motorhomes.diesel.items():
+        pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split()[0]), model, "diesel", ["Diesel"], "wohnmobile")
+        stock = [targets.periods[key].stock if key in targets.periods else 0 for key in zip(pool.hsn, pool.tsn, pool.power_kw)]
+        expected = 0 if model in ("CITROEN C25", "MERCEDES MB 100") else cars
+        assert (sum(stock * pool.stock_factors[:, 0]), tier) == (pytest.approx(expected, abs=2), "exact"), model

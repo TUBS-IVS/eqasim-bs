@@ -41,9 +41,11 @@ from braunschweig.data.kba import catalogue_additions, fleet_tables as ft, vehic
 from braunschweig.data.kba.hsn_tsn import HSN_TSN_RELATIVE_PATH, OFFICIAL_FUELS
 from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
 from scripts.build_fleet_variant_power import registered_types
-from scripts.build_kba_model_gas_hydrogen import COLLECTIVE, WORKBOOK, write
+from scripts.build_kba_model_gas_hydrogen import WORKBOOK, write
 
 LOG = logging.getLogger("build_kba_vehicle_types")
+
+COLLECTIVE = ft.COLLECTIVE_ENTRY
 
 _FIAT = {"": "FIAT DUCATO", "unbekannt": "FIAT SONSTIGE", "alfa romeo": None, "500 hybrid": None, "panda": None}
 _MERCEDES = {"": "MERCEDES SPRINTER", "marco polo": "MERCEDES V-KLASSE", "viano": "MERCEDES VIANO",
@@ -219,7 +221,7 @@ def _segment_and_series_by_name(types: pd.DataFrame, series) -> list[set[tuple[s
             names[entry], marques[entry], segments[entry] = starts, (marque,), segment
     rules = catalogue_additions.CatalogueAdditions(
         types=pd.DataFrame(), names=names, without_series=catalogue_additions.WITHOUT_SERIES, cars_by_age=pd.DataFrame(),
-        vehicle_types=pd.DataFrame(columns=["hsn", "tsn", "segment", "model"]), marques=marques)
+        vehicle_types=pd.DataFrame(columns=["hsn", "tsn", "segment", "model"]), motorhomes=pd.DataFrame(), marques=marques)
     found = [set() for _ in range(len(types))]
     for (_, model), rows in rules.rows_by_series(types)[0].items():
         for row in rows:

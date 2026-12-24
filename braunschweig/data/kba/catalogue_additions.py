@@ -15,7 +15,8 @@ The engine step looks up the vehicle types of a car by the name of its model ser
   with a source per row.
 
 The catalogue also knows only the types built for gas. Half of the gas cars left the factory as petrol cars and keep the type
-code of a petrol car (:meth:`CatalogueAdditions.with_registrations`).
+code of a petrol car (:meth:`CatalogueAdditions.with_registrations`). For half of the motorhomes the KBA publishes no rating.
+They get the types of similar motorhomes (:meth:`CatalogueAdditions.motorhome_types`).
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ import numpy as np
 import pandas as pd
 
 from braunschweig.data.kba import fleet_tables as ft
+from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
 from braunschweig.data.kba.hsn_tsn import (
     FLEET_BRAND_TO_HSN_TSN, OFFICIAL_FUELS, _model_tail, _technical_family, canonical_brand,
 )
@@ -333,6 +335,10 @@ WITHOUT_SERIES: dict[str, tuple[str, ...]] = {
     "MITSUBISHI": ("space gear", "space runner", "space wagon"),
 }
 
+_MOTORHOMES = "wohnmobile"
+#: These motorhomes are trucks. They have nothing in common with the only van of the marque, MAN TGE.
+_TRUCKS = "MAN SONSTIGE"
+
 _TYPE_CODE = re.compile("[0-9]{4}/[0-9A-Z]{3}")
 #: Claim of a series on a type that is listed by its code. A name counts less, see :meth:`CatalogueAdditions.rows_by_series`.
 _BY_CODE = 100
@@ -418,6 +424,9 @@ class CatalogueAdditions:
     cars_by_age: pd.DataFrame
     #: Types from the lists of the KBA (:func:`~braunschweig.data.kba.fleet_tables.load_vehicle_types`).
     vehicle_types: pd.DataFrame
+    #: Registered motorhomes per KBA series or collective entry (index) and drive type (columns). The KBA counts gas and hydrogen
+    #: cars as ``petrol``.
+    motorhomes: pd.DataFrame
     marques: Mapping[str, tuple[str, ...]] = field(default_factory=lambda: MARQUES)
     #: Share of the cars converted to gas among all cars with the type code of a petrol car, per age band. ``None`` before
     #: :meth:`with_registrations`: gas cars then only get types built for gas.
@@ -425,11 +434,14 @@ class CatalogueAdditions:
     #: Those of ``vehicle_types`` with a published rating and fuel, in the columns of the catalogue. ``None`` before
     #: :meth:`with_registrations`: the types that the catalogue lacks then stay out.
     rated_types: Optional[pd.DataFrame] = None
+    #: Registered cars per type code and rating. ``None`` before :meth:`with_registrations`: motorhomes then only get the types of
+    #: their own series.
+    cars_of_types: Optional[Mapping[tuple[str, str, int], int]] = None
 
     @cached_property
     def series(self) -> Mapping[str, tuple[str, ...]]:
         """Names of every KBA series that the additions know, empty where only the lists of the KBA give types."""
-        return {**dict.fromkeys(self.vehicle_types.model, ()), **self.names}
+        return {**dict.fromkeys([*self.motorhomes.index, *self.vehicle_types.model], ()), **self.names}
 
     def with_registrations(self, emissions: Mapping, targets: VariantTargets) -> tuple[CatalogueAdditions, VariantTargets]:
         """Add what the KBA publishes per vehicle type: the cars (FZ 6.1, in ``targets`` and ``vehicle_types``) and the rating,
@@ -464,7 +476,8 @@ class CatalogueAdditions:
         logger.info("[catalogue_additions] %d gas cars, %d of types built for gas. Converted later, per 1,000 cars with the type "
                     "of a petrol car: %s.", gas.sum(), built.sum(),
                     ", ".join(f"{band} {1000 * value:.1f}" for band, value in zip(ft.AGE_BAND_LABELS, share)))
-        return replace(self, converted_share=share, rated_types=rated), targets
+        cars_of_types = {key: period.stock for key, period in targets.periods.items()}
+        return replace(self, converted_share=share, rated_types=rated, cars_of_types=cars_of_types), targets
 
     def _with_ratings(self, emissions: Mapping, fuel_codes: Mapping) -> pd.DataFrame:
         """The types of ``vehicle_types`` with a published rating and fuel, in the columns of the catalogue. The displacement
@@ -601,6 +614,78 @@ class CatalogueAdditions:
              kept_out, "; ".join(without) or "none", found_by_code, len(listed))
         return by_series, best > 1
 
+    def motorhome_types(self, catalogue: pd.DataFrame, by_series: Mapping) -> dict[tuple[str, str], tuple[np.ndarray, np.ndarray]]:
+        """Per motorhome entry of the KBA the row positions of its types, and the share of their registered cars that counts.
+
+        ``by_series`` holds the types of each series, from :meth:`rows_by_series`. With the shares (types x age bands), the types
+        of an entry stand for as many cars as it has motorhomes of their drive type. The types that only its motorhomes have
+        count in full. ASSUMPTIONS for the motorhomes that these do not explain:
+
+        * In a series they have the types of the whole series, vans included.
+        * In the collective entry of a marque, and in a series without a type of the drive, they have the types of the other
+          motorhomes of the marque. Only the trucks of MAN keep to their own.
+        * In the collective entry without a marque they have the types of all other motorhomes.
+        """
+        if self.cars_of_types is None:
+            return {}
+        size, codes = len(catalogue), (catalogue.hsn + "/" + catalogue.tsn).to_numpy()
+        # The catalogue lists some types under two marques: only the first row counts.
+        cars, place, first = np.zeros(size), np.arange(size), {}
+        for row, key in enumerate(zip(catalogue.hsn, catalogue.tsn, catalogue.power_kw)):
+            if key in self.cars_of_types:
+                cars[row], place[row] = self.cars_of_types[key], first.setdefault(key, row)
+        drives = catalogue.fuel.map(FUEL_STRING_TO_POWERTRAIN)
+        drives = drives.where(drives.isin(self.motorhomes.columns), "petrol").to_numpy()
+        rows_of, stock, own_stock = {}, {}, {}
+        own_types = self.vehicle_types[self.vehicle_types.segment.eq(_MOTORHOMES)]
+        for entry in self.motorhomes.index:
+            rows = rows_of[entry] = place[by_series.get((_MOTORHOMES, entry), by_series[None, entry])]
+            types = own_types[own_types.model.eq(entry)]
+            own = rows[np.isin(codes[rows], (types.hsn + "/" + types.tsn).to_numpy())]
+            stock[entry], own_stock[entry] = np.zeros(size), np.zeros(size)
+            stock[entry][rows], own_stock[entry][own] = cars[rows], cars[own]
+        without_own, nothing = {}, np.zeros(size)
+
+        def spread(entry: str, similar: np.ndarray, way: str) -> np.ndarray:
+            """Motorhomes of the entry per type. ``similar`` are those per type of the entries that a collective one is like."""
+            motorhomes = np.zeros(size)
+            for drive, registered in self.motorhomes.loc[entry].items():
+                of_drive = drives == drive
+                own, types, source = own_stock[entry] * of_drive, stock[entry] * of_drive, "series"
+                has_types = of_drive[rows_of[entry]].any()  # maybe of unknown stock and years, which is no reason to look further
+                if entry.endswith("SONSTIGE") or not has_types:
+                    types, source = types + similar * of_drive, way
+                rest = max(registered - own.sum(), 0.0)
+                without_own[entry, drive] = source if has_types or types.any() else "no type", rest
+                if types.any():  # at least one car for the others, or an age without an own type would find none
+                    motorhomes += own + max(rest, 1.0) * types / types.sum()
+            return motorhomes
+
+        marques = {entry: entry.split(" ", 1)[0] for entry in self.motorhomes.index if entry != ft.COLLECTIVE_ENTRY}
+        of_marque = defaultdict(lambda: np.zeros(size))
+        for entry, marque in marques.items():
+            if not entry.endswith("SONSTIGE"):
+                of_marque[marque] += spread(entry, nothing, "marque")
+        motorhomes = {entry: spread(entry, nothing if entry == _TRUCKS else of_marque[marque], "marque")
+                      for entry, marque in marques.items()}
+        if ft.COLLECTIVE_ENTRY in self.motorhomes.index:
+            motorhomes[ft.COLLECTIVE_ENTRY] = spread(ft.COLLECTIVE_ENTRY, sum(motorhomes.values()), "all motorhomes")
+
+        by_source = Counter()
+        for source, rest in without_own.values():
+            by_source[source] += rest
+        registered = self.motorhomes.to_numpy().sum()
+        emit = logger.warning if by_source["no type"] > registered / 100 else logger.info
+        emit("[catalogue_additions] %d motorhomes, %.1f %% with a published type of their own. The others get the types of: %s.",
+             registered, 100 * (1 - sum(by_source.values()) / registered),
+             ", ".join(f"{source} {100 * rest / registered:.1f} %" for source, rest in by_source.items()))
+        found = {}
+        for entry, number in motorhomes.items():
+            rows = np.union1d(rows_of[entry], np.flatnonzero(number)).astype(int)
+            share = np.divide(number[rows], cars[rows], out=np.ones(len(rows)), where=cars[rows] > 0)
+            found[_MOTORHOMES, entry] = rows, np.tile(share[:, None], len(ft.AGE_BAND_LABELS))
+        return found
+
 
 def read_supplement(data_path: str) -> pd.DataFrame:
     """The types of :data:`TABLE` in the columns of the catalogue; an unusable row raises ``ValueError``."""
@@ -632,5 +717,9 @@ def read(data_path: str) -> CatalogueAdditions:
     """The committed additions; an unusable table raises."""
     types = read_supplement(data_path)
     cars_by_age = ft.load_age_fuel(data_path).pivot(index="age_band", columns="fuel", values="pkw_count")
+    stock = ft.load_segment_model(data_path).merge(ft.load_model_fuel(data_path), on=["segment", "model"], validate="one_to_one")
+    stock = stock[stock.segment.eq(_MOTORHOMES)].set_index("model")
+    drives = ["petrol", "diesel", "hybrid", "phev", "bev"]
+    motorhomes = stock[[f"{drive}_share" for drive in drives]].mul(stock["count"], axis=0).set_axis(drives, axis=1)
     return CatalogueAdditions(types, SERIES_NAMES, WITHOUT_SERIES, cars_by_age.loc[list(ft.AGE_BAND_LABELS), ["petrol", "gas"]],
-                              ft.load_vehicle_types(data_path))
+                              ft.load_vehicle_types(data_path), motorhomes)

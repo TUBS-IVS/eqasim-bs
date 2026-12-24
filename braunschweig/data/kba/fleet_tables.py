@@ -56,6 +56,8 @@ SEGMENT_MODEL_TABLE = "kba_segment_model.csv"
 MODEL_FUEL_TABLE = "kba_model_fuel.csv"
 MODEL_GAS_HYDROGEN_TABLE = "kba_model_gas_hydrogen.csv"
 MODEL_SERIES_TABLES: tuple[str, ...] = (SEGMENT_MODEL_TABLE, MODEL_FUEL_TABLE, MODEL_GAS_HYDROGEN_TABLE)
+#: Entry of a segment in these tables for the cars of small series of all marques.
+COLLECTIVE_ENTRY = "SONSTIGE SONSTIGE"
 
 #: Registered vehicle types with their series, where the type catalogue of the engine step is not enough.
 VEHICLE_TYPES_TABLE = "kba_vehicle_types.csv"

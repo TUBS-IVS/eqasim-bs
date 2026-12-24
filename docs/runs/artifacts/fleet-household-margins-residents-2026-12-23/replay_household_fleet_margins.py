@@ -663,9 +663,10 @@ def build_district_table(args) -> None:
 def build_catalogue_table(args) -> None:
     """Registered cars of a model series and drive type, and the cars behind the vehicle types found for them.
 
-    An empty cell: no type of the series has this drive type, so its cars get an engine of the marque or the segment. A zero:
-    the types have no known stock. Only the rows that the additions change and the rows still without a type. The collective
-    entries of the KBA ("SONSTIGE", the rest of a marque) are no series and left out.
+    ``segment`` is empty for the cars of a series in all segments but motorhomes. Motorhomes and the collective entries of a
+    segment ("SONSTIGE") only show the types that no other cars have. Where these have fewer cars than registered, the model
+    gives the rest of the motorhomes the types of similar ones (ADR-0291). An empty cell: no such type has this drive type. A
+    zero: the types have no known stock. Only the rows that the additions change and the rows still without a type.
     """
     activate_code(args.code_dir)
     from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions
@@ -673,44 +674,51 @@ def build_catalogue_table(args) -> None:
     from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets
 
     data_path, derived = str(args.data_path), args.data_path / fleet_tables.KBA_SUBDIR
-    targets = VariantTargets.read(derived / MODEL_TABLE, model_age=True)
     emissions = vehicle_emissions.read(derived / vehicle_emissions.TABLE)
+    additions, targets = catalogue_additions.read(data_path).with_registrations(
+        emissions, VariantTargets.read(derived / MODEL_TABLE, model_age=True))
     series = fleet_tables.load_segment_model(data_path).merge(
         fleet_tables.load_model_fuel(data_path), on=["segment", "model"], validate="one_to_one")
+    series = series[series.segment.ne("sonstige")]  # the fleet has none of these cars
+    collective, motorhomes = series.model.str.endswith("SONSTIGE"), series.segment.eq("wohnmobile")
+    group = pd.Series("series", series.index).mask(collective, "collective entries").mask(motorhomes, "motorhomes")
+    only_motorhomes = set(series.model[motorhomes & ~collective]) - set(series.model[~motorhomes])
     drives = ["petrol", "diesel", "hybrid", "phev", "bev"]
     cars = series[[f"{drive}_share" for drive in drives]].mul(series["count"], axis=0).set_axis(drives, axis=1)
-    table = cars.groupby(series.model).sum().rename_axis(columns="drive_type").stack().rename("registered_cars").reset_index()
-    collective = table.model.str.endswith("SONSTIGE")
-    LOG.info("[catalogue] %d of %d registered cars are in collective entries without a series",
-             round(table.registered_cars[collective].sum()), round(table.registered_cars.sum()))
-    table = table[~collective & table.registered_cars.gt(0)].reset_index(drop=True)
+    table = cars.groupby([group.rename("group"), series.segment.where(collective | motorhomes, ""), series.model]).sum()
+    table = table.rename_axis(columns="drive_type").stack().rename("registered_cars").reset_index()
+    table = table[table.registered_cars.gt(0)].reset_index(drop=True)
+    types = additions.vehicle_types
+    own_types = (types.hsn + "/" + types.tsn).groupby([types.segment, types.model]).agg(set)
 
-    def behind(lookup, model, drive):
-        found = np.nan
+    def behind(lookup, segment, model, drive):
+        keys = set()
         for name in (drive, "gas") if drive == "petrol" else (drive,):  # the KBA counts gas cars as petrol
             fuels = [fuel for fuel, value in FUEL_STRING_TO_POWERTRAIN.items() if value == name]
-            pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split(" ", 1)[0]), model, name, fuels, None)
+            pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(model.split(" ", 1)[0]), model, name, fuels, segment or None)
             if tier == "exact":
-                keys = set(zip(pool.hsn, pool.tsn, pool.power_kw)).intersection(targets.periods)
-                found = np.nansum([found, sum(targets.periods[key].stock for key in keys)])
-        return found
+                keys.update(zip(pool.hsn, pool.tsn, pool.power_kw))  # gas cars also have the types of petrol cars
+        if segment and model not in only_motorhomes:
+            keys = {key for key in keys if "/".join(key[:2]) in own_types.get((segment, model), ())}
+        return sum(targets.periods[key].stock for key in keys.intersection(targets.periods)) if keys else np.nan
 
-    for column, additions in (("cars_of_types_as_scraped", None),
-                              ("cars_of_types_with_additions", catalogue_additions.read(data_path))):
+    for column, chosen in (("cars_of_types_as_scraped", None), ("cars_of_types_with_additions", additions)):
         lookup = hsn_tsn.HsnTsnLookup.from_data_path(
-            data_path, fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
-        table[column] = [behind(lookup, model, drive) for model, drive in zip(table.model, table.drive_type)]
-        known = table[column].notna()
-        LOG.info("[catalogue] %s: %d of %d cars in a series have no type of their series and drive type", column,
-                 round(table.registered_cars[~known].sum()), round(table.registered_cars.sum()))
-        large = table[known & table.registered_cars.ge(1_000)]
-        close = (large[column] / large.registered_cars).between(0.9, 1.1)
-        LOG.info("[catalogue] %s: %.1f %% of %d cars in combinations with a type and 1000 or more cars have types with 0.9 to 1.1 "
-                 "times as many cars", column, 100 * large.registered_cars[close].sum() / large.registered_cars.sum(),
-                 large.registered_cars.sum())
+            data_path, fuel_codes=targets.fuel_codes, emissions=emissions, additions=chosen)
+        table[column] = [behind(lookup, *key) for key in zip(table.segment, table.model, table.drive_type)]
+        for name, part in table.groupby("group"):
+            known = part[column].notna()
+            large = part[known & part.registered_cars.ge(1_000)]
+            close = (large[column] / large.registered_cars).between(0.9, 1.1)
+            LOG.info("[catalogue] %s, %s: %d of %d cars have no type of their entry and drive type. Of the %d cars in combinations "
+                     "with a type and 1000 or more cars, %.1f %% have types with 0.9 to 1.1 times as many cars. All types: "
+                     "%d cars.",
+                     column, name, round(part.registered_cars[~known].sum()), round(part.registered_cars.sum()),
+                     large.registered_cars.sum(), 100 * large.registered_cars[close].sum() / max(1, large.registered_cars.sum()),
+                     round(part[column].sum()))
     changed = table.cars_of_types_as_scraped.fillna(-1) != table.cars_of_types_with_additions.fillna(-1)
-    rows = table[changed | table.cars_of_types_with_additions.isna()]
-    rows = rows[rows.registered_cars.ge(0.5)].round().astype({name: "Int64" for name in table.columns[2:]})
+    rows = table[changed | table.cars_of_types_with_additions.isna()].drop(columns="group")
+    rows = rows[rows.registered_cars.ge(0.5)].round().astype({name: "Int64" for name in rows.columns[3:]})
     args.output.parent.mkdir(parents=True, exist_ok=True)
     rows.to_csv(args.output, index=False, lineterminator="\n")
 
