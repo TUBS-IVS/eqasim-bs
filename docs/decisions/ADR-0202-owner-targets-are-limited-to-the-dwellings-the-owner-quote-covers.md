@@ -1,6 +1,7 @@
 # ADR-0202 · 2026-11-19 · Owner targets are limited to the dwellings the owner quote covers (issue #657)
 
 - **Status:** accepted (implemented on branch `fix/i657-popsim-tenure-dwellings`; key switched on by owner decision 2026-11-19 with a documented deviation from one pre-registered check, see "Evidence").
+- **Production since 2026-12-24:** key off by [ADR-0293](ADR-0293-denoised-census-cells-and-household-swap-become-the-default.md), because the cell file now carries this correction itself. The rule stays in the code for a file without it.
 - **Numbering:** ADR-0202. The highest id on any local or remote branch on 2026-11-18 was ADR-0200; ADR-0201 is left to the pending decision record of issue #646, which its work notes reserve.
 - **Issue:** #657. Pattern: [ADR-0198](ADR-0198-seed-records-are-resolved-into-the-census-control-categories-and-building-type-targets-count-households.md) (a dwelling-based census figure turned into a household target in the control build, mirrored in the control-fit validation).
 

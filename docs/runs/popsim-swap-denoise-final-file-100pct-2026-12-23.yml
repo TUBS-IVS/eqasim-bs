@@ -30,7 +30,7 @@ status:
   execution: completed
   notes: >-
     RESULT: fin3 (final denoised file and swap) meets all five conditions and the 3 % bound; the gain of the comparison
-    holds with the final file. No default was changed; that needs the owner's yes. The runs ended with exit 0 on
+    holds with the final file. This run changed no default; the switch is ADR-0293. The runs ended with exit 0 on
     2026-12-23 at 23:41 (fin2) and 2026-12-24 at 00:01 (fin3). Purpose: the comparison was made with CleanCensus ad77101;
     the last state changes age and tenure targets, so the gain has to be confirmed before the defaults change.
     Check, fixed before the run: (a) the five conditions of the decision rule of the comparison, with fin3 in the
@@ -77,6 +77,8 @@ artifacts:
 - docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/run_queue.sh
 - docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/check_cell_file.py
 - docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/cell_file_comparison.csv
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/compare_1km_file.py
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/one_km_file_comparison.csv
 - docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/yardstick.csv
 - docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/group_errors_100m.csv
 - docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/control_errors.csv
@@ -89,7 +91,9 @@ notes: >-
   Against the denoised file of ad77101 (cell_file_comparison.csv) of the PopulationSim targets only the ages and the
   owner and renter households change (406,548 households move between the two groups, national sums equal within 6
   households); household sizes and dwellings by building type are identical. Vacant dwellings and buildings by type
-  change too, they are no PopulationSim targets. Limits: one random draw per arm; the run has the controls of the
+  change too, they are no PopulationSim targets. 1 km file: both arms read the previous file
+  zensus2022_grid_1km_de_binned.parquet; added on 2026-12-24 for the decision ADR-0293: the columns the model reads from
+  it are identical in the 1 km file of the new build (one_km_file_comparison.csv). Limits: one random draw per arm; the run has the controls of the
   commit above, not those of today's main, so it is no production run; no trips, no MATSim.
 source: >-
   setup_runs.sh and run_queue.sh on the run server, then evaluate_arms.py of popsim-swap-denoise-100pct-2026-12-22
@@ -99,3 +103,4 @@ issues:
 - '#864'
 decisions:
 - ADR-0282
+- ADR-0293

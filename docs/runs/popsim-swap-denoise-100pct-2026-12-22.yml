@@ -212,6 +212,7 @@ issues:
 - '#864'
 decisions:
 - ADR-0282
+- ADR-0293
 notes: >-
   Limits: one random draw per arm, so the spread between two draws of the whole region is not measured. The 60
   batches are separate solves: arm 3 is at least 26.5 % below arm 0 in each of them, arm 1 at least 20 % below in 8
@@ -223,7 +224,7 @@ notes: >-
   municipal table, possibly the owner count), so whether the file of this run becomes the final one is open and
   decided by the owner. OWNER DECISION of 2026-12-23: swap and denoised targets become the default together, once the
   last CleanCensus state is delivered; until then no default changes. Cell file path, household_swap and
-  tenure_owner_limited_to_dwellings then change in one step, with a file built from that state. The first start of the queue stopped before any solve because the PopulationSim
+  tenure_owner_limited_to_dwellings then change in one step, with a file built from that state (done: ADR-0293). The first start of the queue stopped before any solve because the PopulationSim
   environments of the new checkouts were missing; they were installed and the queue was resumed.
 source: >-
   run_queue.sh on the run server, then evaluate_arms.py with the arms ref0 arm1 arm2 arm3 arm3e arm0 and the

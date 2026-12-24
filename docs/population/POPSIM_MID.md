@@ -45,7 +45,7 @@ local-only layout in `DATA_LAYOUT.md` and the committed popsimprep config):
 
 | Key | Meaning |
 |---|---|
-| `cells_100m_path` | prepared 100 m cell parquet (`.../popsim/cells/zensus2022_grid_100m_de_prepared.parquet`) |
+| `cells_100m_path` | prepared 100 m cell parquet (`.../popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet`) |
 | `mid_raw_path` | MiD 2023 raw dir (`.../popsim/mid2023_raw/`) — RESTRICTED, local-only |
 | `controls_path` | the control spec (`popsimprep/popsim/configs/_prep3_controls.csv`) |
 | `settings_path` / `logging_path` | the committed PopulationSim `settings.yaml` / `logging.yaml` |

@@ -300,7 +300,8 @@ HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT = 20.0
 FAMILY_CONTROLS_DEFAULT = "zensus_family5"
 # Swap whole households between the 100 m cells of one batch, 1 km square and Kreis after
 # PopulationSim, so that the cells fit their 100 m targets better (rule, weights and self-check:
-# braunschweig.popsim.household_swap). true | false. Default false in code: the output is unchanged (production: true, ADR-0293). Needs
+# braunschweig.popsim.household_swap). true | false. Default false in code: the output is
+# unchanged (production: true, ADR-0293). Needs
 # the "mid" source and no 100 m family-type controls (family_controls other than "zensus_family5");
 # both are refused before PopulationSim runs. Not part of the batch signature: the swap works on the
 # merged output, so switching it does not run PopulationSim again.
