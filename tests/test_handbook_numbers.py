@@ -8,6 +8,7 @@ being reported.
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from datetime import date
 from types import ModuleType, SimpleNamespace
 
@@ -18,13 +19,14 @@ from braunschweig.documentation.handbook import numbers as numbers_module
 from braunschweig.documentation.handbook.chapters import Chapter, Page, Part, load_handbook
 from braunschweig.documentation.handbook.checks import check_handbook
 from braunschweig.documentation.handbook.numbers import (NumberError, Sources, functions_of, holds, numbers_of,
-                                                         resolve, show, typed_numbers)
+                                                         resolve, show, text_problems, typed_numbers)
 from tests.handbook_repository import CHAPTERS, DRIVE_PART, FLEET_CHAPTER, OWNER_PART, TABLE, repo  # noqa: F401
 
 RUN = "docs/runs/some-run.yml"
 CSV = "data/shares.csv"
 SHARES = "# source: fixture\nags8,name,share,note\n03103000,Wolfsburg,0.04,\n03101000,Braunschweig,0.0255,x\n"
-FACTS = '{"run": {"residents": 1129483, "peak": [["A", 8113]], "share": 0.727, "empty": null, "ok": true}}'
+FACTS = ('{"run": {"residents": 1129483, "cities": [{"name": "A", "cars": 5}, {"name": "B", "cars": 8113}, '
+         '{"name": "C"}, {"name": "C"}], "share": 0.727, "empty": null, "ok": true}}')
 
 
 @pytest.fixture
@@ -41,6 +43,7 @@ def write(tmp_path):
 
 @pytest.mark.parametrize("value, form, shown", [
     (1100608, "count", "1,100,608"), ("10,665", "count", "10,665"), ("10665", "count", "10,665"), (12.0, "count", "12"),
+    ("12.0", "count", "12"), ("11.052", "decimal1", "11.1"), ("\u22123.71", "decimal1", "-3.7"),
     (0.772, "share0", "77 %"), (0.772, "share1", "77.2 %"), ("0.772", "share1", "77.2 %"),
     (67.68, "percent0", "68 %"), (67.68, "percent1", "67.7 %"),
     (11.052, "decimal0", "11"), (11.052, "decimal1", "11.1"), (11.052, "decimal2", "11.05"),
@@ -62,7 +65,8 @@ def test_a_value_is_shown_as_a_reader_expects(value, form, shown):
     ("", "count", "empty"), ("  ", "text", "empty"), (None, "text", "None"), (True, "text", "True"), ("nan", "text", "nan"),
     ("1,5", "decimal1", "1,5"), ("1.234,5", "decimal1", "1.234,5"), ("0,665", "decimal1", "0,665"),
     ("12,34", "count", "12,34"), ("1,2345", "count", "1,2345"), ("1.100.608", "count", "1.100.608"),
-    ("1 100", "count", "1 100"), ("77 %", "percent0", "77 %"), ("03103000", "count", "03103000"),
+    ("12.000", "count", "12.000"), ("5.000", "word", "5.000"), ("129.483", "million2", "129.483"), ("1 100", "count", "1 100"),
+    ("77 %", "percent0", "77 %"), ("03103000", "count", "03103000"),
     ("petrol", "count", "petrol"), ([1], "count", "[1]"), ({"a": 1}, "text", "a"), (10 ** 30, "count", "too large"),
     pytest.param(10 ** 400, "count", "too large", id="400 digits"),
     (0.772, "count", "whole number"), (2.5, "word", "whole number"), (13, "word", "zero to twelve"),
@@ -95,6 +99,28 @@ def test_two_different_numbers_are_never_guessed(write):                        
         resolve({"file": RUN, "find": r"from 28164 to (\d+)", "show": "count"}, sources, {})
 
 
+@pytest.mark.parametrize("find", [
+    r"Of 579501 household cars.* (\d+) changed", r"Of 579501 household cars.*? (\d+) changed", r"Of 579501[^.]* (\d+) changed",
+    r"Of 579501[\w ,]* (\d+) changed", r"Of 579501\D+(\d+) changed", r"Of 579501(?: \S+)+ (\d+) changed",
+    r"(?:cars, |In freight )(\d+) changed", r"cars, (\d+) changed|none", r"cars, (?=\d)(\d+)", r"(?i)cars, (\d+) changed",
+    r"cars,\s+(\d+)", r"Of 579501 (.+) changed", r"Of 579501 ([^.]+) changed", r"Of 579501 ([\w ,]+) changed"])
+def test_a_pattern_cannot_reach_into_another_passage(write, find):                                # review focus 2
+    sources = write(RUN, "Of 579501 household cars, 23555 changed, in freight 77 changed\n"
+                         "Of 579501 household cars, 21000 changed\n")
+    with pytest.raises(NumberError):
+        resolve({"file": RUN, "find": find, "show": "text"}, sources, {})
+
+
+@pytest.mark.parametrize("text, find, words", [
+    ("fell from 5 to 6 to 7", r"\d+ to (\d+)", ["6, 7"]),
+    ("Of 579501 cars, 23555 changed. Of 1100 cars, 77 changed", r"Of \d+ cars, (\d+) changed", ["23555, 77"]),
+    ("7 cars, later 10,665 cars", r"(\d+) cars", ["10,665"]), ("15 to 7", r"5 to (\d+)", ["'15'"])])
+def test_overlapping_passages_and_cut_edges_are_seen(write, text, find, words):
+    with pytest.raises(NumberError) as error:
+        resolve({"file": RUN, "find": find, "show": "count"}, write(RUN, text), {})
+    assert [word for word in words if word not in str(error.value)] == [], str(error.value)
+
+
 @pytest.mark.parametrize("text, form, shown", [
     ("of 10,665 cars and of 10665 cars", "count", "10,665"), ("of 0.77 cars, of 0.770 cars", "share0", "77 %")])
 def test_the_same_number_found_twice_is_one_number(write, text, form, shown):
@@ -103,7 +129,9 @@ def test_the_same_number_found_twice_is_one_number(write, text, form, shown):
 
 @pytest.mark.parametrize("text, find, whole", [
     ("to 22,983 cars", r"to (\d+)", "22,983"), ("is 26.769%", r"is (\d+)", "26.769"), ("LIMIT = 100_000", r"= (\d+)", "100_000"),
-    ("fell to 579501.", r"to.*(\d+)", "579501"), ("share of .772", r"of \.(\d+)", ".772"), ("by 1.2e-05", r"by ([\d.]+)", "1.2e-05"),
+    ("fell to 579501.", r"to \d+(\d)", "579501"), ("about 15 000 legs", r"about (\d+)", "15 000"),
+    ("control 12 247 h", r"(\d+) h", "12 247"), ("of 1\u00a0100\u202f608 cars", r"(\d+) cars", "1 100 608"),
+    ("share of .772", r"of \.(\d+)", ".772"), ("by 1.2e-05", r"by ([\d.]+)", "1.2e-05"),
 ])
 def test_a_piece_of_a_longer_number_is_refused(write, text, find, whole):
     with pytest.raises(NumberError) as error:
@@ -111,8 +139,20 @@ def test_a_piece_of_a_longer_number_is_refused(write, text, find, whole):
     assert f"'{whole}'" in str(error.value)
 
 
+@pytest.mark.parametrize("text, find", [
+    ("Goslar -3.71pp", r"Goslar -([\d.]+)pp"), ("Goslar \u22123.71pp", r"([\d.]+)pp"), ("(-3.71", r"([\d.]+)"),
+    ("-3.71pp", r"([\d.]+)pp"), ("aged 12-14", r"aged 12(-\d+)")])
+def test_a_sign_is_neither_dropped_nor_invented(write, text, find):
+    with pytest.raises(NumberError, match="sign"):
+        resolve({"file": RUN, "find": find, "show": "decimal2"}, write(RUN, text), {})
+
+
 @pytest.mark.parametrize("text, find, shown", [
-    ("fell to 8212.", r"to (\d+)", "8212"), ("CUTS = (65, 100)", r"\((\d+)", "65"), ("date: '2026-12-05'", r"'(.+)'", "2026-12-05"),
+    ("fell to 8212.", r"to (\d+)", "8212"), ("CUTS = (65, 100)", r"\((\d+)", "65"), ("date: '2026-12-05'", r"'([\d-]+)'",
+    "2026-12-05"),
+    ("aged 12-14 years", r"-(\d+) years", "14"), ("5%-10%", r"-(\d+)", "10"), ("Goslar -3.71pp", r"Goslar (-[\d.]+)pp", "-3.71"),
+    ("in 2025 665 cars", r"(\d+) cars", "665"),
+   
     ("100kW", r"(\d+)", "100"), ("**0.772 against", r"([\d.]+)", "0.772"), ("a 5-year proxy", r"a (\d)", "5")])
 def test_a_whole_number_is_not_taken_for_a_piece(write, text, find, shown):
     assert resolve({"file": RUN, "find": find, "show": "text"}, write(RUN, text), {}).shown == shown
@@ -123,7 +163,7 @@ def test_a_whole_number_is_not_taken_for_a_piece(write, text, find, shown):
     ({"table": CSV, "count": "rows", "show": "word"}, 2, "two", CSV),
     ({"table": CSV, "count": "name", "show": "count"}, 2, "2", CSV),
     ({"field": "facts.json", "path": "run/residents", "show": "million2"}, 1129483, "1.13 million", "facts.json"),
-    ({"field": "facts.json", "path": "run/peak/0/1", "show": "count"}, 8113, "8,113", "facts.json"),
+    ({"field": "facts.json", "path": "run/cities/name=B/cars", "show": "count"}, 8113, "8,113", "facts.json"),
     ({"field": "clock.yml", "path": "date", "show": "date"}, date(2026, 12, 5), "5 December 2026", "clock.yml"),
     ({"function": "largest_gap", "show": "decimal1"}, 2.25, "2.3", CSV),
 ])
@@ -187,8 +227,9 @@ FUNCTIONS = {"broken": _raises, "alone": lambda sources: 5, "gone": lambda sourc
     ({"table": CSV, "count": "ags", "show": "count"}, ["no column 'ags'"]),
     ({"table": CSV, "count": "rows", "where": {"ags8": "03103000"}, "show": "count"}, ["where", "is no binding"]),
     ({"field": "facts.json", "path": "run/persons", "show": "count"}, ["run/persons", "residents"]),
-    ({"field": "facts.json", "path": "run/peak/7/1", "show": "count"}, ["run/peak/7"]),
-    ({"field": "facts.json", "path": "run/peak/first", "show": "count"}, ["run/peak/first"]),
+    ({"field": "facts.json", "path": "run/cities/1/cars", "show": "count"}, ["run/cities/1", "position"]),
+    ({"field": "facts.json", "path": "run/cities/name=D/cars", "show": "count"}, ["run/cities/name=D", "0 entries"]),
+    ({"field": "facts.json", "path": "run/cities/name=C/name", "show": "text"}, ["run/cities/name=C", "2 entries"]),
     ({"field": "facts.json", "path": "run/residents/all", "show": "count"}, ["run/residents/all"]),
     ({"field": "facts.json", "path": "run", "show": "text"}, ["facts.json"]),
     ({"field": "facts.json", "path": "run/empty", "show": "count"}, ["None"]),
@@ -202,7 +243,7 @@ FUNCTIONS = {"broken": _raises, "alone": lambda sources: 5, "gone": lambda sourc
     (_passage(r"Of \d+"), ["exactly one group"]),
     (_passage(r"(Of) (\d+)"), ["exactly one group"]),
     (_passage(r"Of (\d+"), ["no valid pattern"]),
-    (_passage(r"Of 5795|(gone)"), ["group"]),
+    (_passage(r"Of.* (\d+)"), ["gap", r"\d+"]),
     (_passage(show="counts"), ["counts", "count", "share1"]),
     (_passage(r"household (\w+)"), ["cars", "no number"]),
     ({"function": "smallest_gap", "show": "count"}, ["smallest_gap", "alone"]),
@@ -268,8 +309,10 @@ def test_a_typed_number_is_found_and_a_name_is_not():
     "SrV 2023 and Zensus 2022, EPSG:25832.", "RegioStaR 17 types", "Euro 6 cars, Euro 6d-temp, stages 6ab, 6d-temp or 6d and 6e.",
     "Steps 6 to 10, steps 5 and 9, steps 1, 2 and 11.", "(1) Households own cars.\n\n(12) Cars have owners.",
     "### 10. Consistency", "Planned in issue #869 (issues #12 and #13).", "The survey MiD\n2023 is used.",
-    "``a 1 ` 2`` and `b\n3`", "```\nx = 5\n```", "~~~text\n```\n5\n~~~", "[text](/runs/2026.md#step-3) and [b](<a 5> \"title\")",
-    "<https://example.org/2026>, https://example.org/a?b=5", "[[eq: t = \\frac{1}{2} <limit>]] [[m: x_1]] [[fig:map2]] [[tab:t2|Caption]]",
+    "``a 1 ` 2`` and `b 3`, (`c4`)", "```\nx = 5\n```", "~~~text\n```\n5\n~~~",
+    "[text](/runs/2026.md#step-3) and [b](<a 5> \"title\")",
+    "<https://example.org/2026>, https://example.org/a?b=5",
+    "[[eq: t = \\frac{1}{2} <limit>]] [[m: x_1]] [[fig:map2]] [[tab:t2|Caption]]",
     "The type catalog (HSN/TSN) by FZ\n27.10, table A7.2."])
 def test_names_marks_code_and_link_targets_are_no_typed_numbers(text):
     assert typed_numbers(text, ["FZ 27.10", "A7.2"]) == []
@@ -282,7 +325,10 @@ def test_names_marks_code_and_link_targets_are_no_typed_numbers(text):
     ("Step\n\n4 districts", ["4"]), ("[12 districts](a.md)", ["12"]), ("[a](b.md \"12 districts\")", ["12"]),
     ("a](12 districts)", ["12"]), ("[[tab:t|The 12 districts]]", ["12"]), ("[[579,501]]", ["579,501"]),
     ("[[eq: x = 1\n12 districts ]]", ["1", "12"]), ("[[eq: x and 12 [[n:cars]]", ["12"]),
-    ("\\`12 districts\\`", ["12"]), ("A ` alone.\n\n12 districts and `b`", ["12"]), ("```{note}\nThe 12 districts\n```\n7 more\n```\n5\n```", ["12", "7"]),
+    ("\\`12 districts\\`", ["12"]), ("- a ` b\n- 12 cars ` c", ["12"]), ("## A ` b\n12 cars and `c`", ["12"]),
+    ("| a ` | 12 | ` |", ["12"]), ("it`s 12, isn`t it", ["12"]), ("x`12, b` y", ["12"]), ("|`|12|`|", ["12"]),
+    ("`a\nb` 12 `c`", ["12"]), ("[[x:12 districts]]", ["12"]),
+    ("A ` alone.\n\n12 districts and `b`", ["12"]), ("```{note}\nThe 12 districts\n```\n7 more\n```\n5\n```", ["12", "7"]),
     ("```\nx = 5\n\n12 districts", ["5", "12"]), (":::{note}\n12 districts\n:::", ["12"]), ("| 12 | [[n:x]] |", ["12"]),
     ("FZ 27.105 and 2FZ 27.10", ["27.105", "2", "27.10"])])
 def test_a_typed_number_is_found_beside_them(text, found):
@@ -347,7 +393,6 @@ def test_a_number_used_only_in_a_part_a_formula_a_headline_or_a_relation_is_used
     (_chapter("text", {5: CARS}), "", ["5", "name"]),
     (_chapter("[[n:car-s]]", {"car-s": CARS}), "", ["'car-s'", "name"]),
     (_chapter(numbers={"cars": 579501}), "", ["'cars'", "579501"]),
-    (_chapter(names=("579,501",)), "", ["'names'", "579,501"]),
     (_chapter(relations=("cars > 3",)), "", ["relation", "holds", "sentence"]),
     (_chapter(relations=({"holds": "cars > 3"},)), "", ["relation", "sentence"]),
     (_chapter(relations=({"holds": True, "sentence": "cars"},)), "", ["relation", "True"]),
@@ -362,6 +407,53 @@ def test_a_wrong_head_or_text_is_one_problem_with_file_and_part(files, item, par
     problem, = numbers_of(item, files, {}).problems
     assert (problem.file, problem.part) == (DRIVE_PART if part else item.file, part)
     assert [word for word in words if word not in problem.message] == [], problem.message
+
+
+@pytest.mark.parametrize("body, marks", [
+    ("[[x:12 districts]]", ["[[x:12 districts]]"]), ("[[N:cars]] and [[n:cars]", ["[[N:cars]]", "[[n:cars]"]),
+    ("[[glance]]", ["[[glance]]"]), ("[n:cars]] [n:cars]", ["[n:cars]", "[n:cars]"]), ("[[ n:cars]]", ["[[ n:cars]]"]),
+    ("[[eq: x\n= y]]", ["[[eq: x", "]]"]),
+    ("`[[x:a]]` [[n:cars]] [[tab:t|A [b]]] [[t:t]] [[eq: a [b] ]] [[m: a]] [[picture:p]] [[fig:f]] [[f:f]] [a](b.md)", [])])
+def test_a_mark_that_does_not_exist_is_a_problem(body, marks):
+    messages = [problem.message for problem in text_problems(_chapter(body)) if "mark" in problem.message]
+    assert len(messages) == len(marks) and all(mark in message for mark, message in zip(marks, messages)), messages
+
+
+@pytest.mark.parametrize("name", ["579,501", "77 %", "77%", "12 districts", "12 km", "12km", "5 km grid", "covers 12 districts",
+    "about 12",
+                                  "In Wolfsburg 12 cars", "In Wolfsburg 12km", "In Wolfsburg 12 MW", "Table 5 %", "46251-02"])
+def test_a_number_with_its_unit_is_no_name(name):
+    problem, = text_problems(_chapter(names=(name,)))
+    assert (problem.file, problem.part) == (FLEET_CHAPTER, "") and f"'{name}'" in problem.message and "'names'" in problem.message
+
+
+def test_a_name_with_its_own_letters_is_a_name():
+    names = ("FZ 27.10", "HBEFA 5.1", "A7.2", "SV 2.2.1", "Table 5", "Destatis 46251-02", "Districts (46251-02)", "CO2",
+    "RegioStaR")
+    assert text_problems(_chapter(names=names)) == []
+
+
+HEAD = {"title": "The 12 parts", "card": "In 12 parts", "headline": {"number": "cars", "label": "cars of 12"},
+        "source_groups": {"kba": {"title": "KBA", "note": "Of 12 tables", "colour": "work2"}}}
+PART_HEAD = {"title": "The 12 parts", "short": "12 parts", "text": "In 12 parts.", "gives": ("Number", "12 values"),
+             "brief": "12 values", "settings": {"limit_5": "Trips above 12 km"},
+             "sources": ({"data": "mid2023_b1", "label": "12 tables", "group": "mid"},)}
+
+
+@pytest.mark.parametrize("item, part, key", [
+    *((replace(_chapter(), **{key: value}), "", key) for key, value in HEAD.items()),
+    *((_chapter(part={key: value}), "drive", key) for key, value in PART_HEAD.items()),
+    (Page(id="about", file="docs/handbook/pages/about.md", title="The 12 parts", body=""), "", "title")])
+def test_a_number_typed_into_a_sentence_of_the_head_is_a_problem(item, part, key):
+    problem, = text_problems(item)
+    assert (problem.file, problem.part) == (DRIVE_PART if part else item.file, part)
+    assert f"'{key}'" in problem.message and "12 in " in problem.message
+
+
+def test_a_head_may_use_the_same_names_but_no_marks():
+    assert text_problems(_chapter(names=("Table 5",), part={"text": "Rows of Table 5 and Euro 6."})) == []
+    problem, = text_problems(_chapter(part={"text": "The [[n:cars]] cars of MiD 2023."}))
+    assert problem.part == "drive" and "mark" in problem.message and "[[n:cars]]" in problem.message
 
 
 def test_a_number_that_fails_is_missing_and_reported_once(files):

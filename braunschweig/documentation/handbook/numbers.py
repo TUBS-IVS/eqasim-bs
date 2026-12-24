@@ -5,8 +5,9 @@ is shown. A binding is one of these, and any other set of keys is an error:
 
 - ``{table, where, column, show}``: one cell of a CSV file; ``where`` must match exactly one row;
 - ``{table, count, show}``: the number of rows (``count: rows``) or of the different values of a column;
-- ``{field, path, show}``: a field of a JSON or YAML file, its keys and list positions joined by ``/``;
-- ``{file, find, show}``: a passage of any text file; ``find`` is a pattern with one group around the number;
+- ``{field, path, show}``: a field of a JSON or YAML file, its keys joined by ``/``; ``name=Wolfsburg`` chooses the
+  entry of a list that has this value;
+- ``{file, find, show}``: a passage of any text file; ``find`` holds its words and one group around the number;
 - ``{function, show}``: a function of the chapter (``NUMBERS`` in ``figures/<area>.py``), which returns value and source.
 
 A source that is missing, ambiguous or no number raises ``NumberError``; nothing is guessed and there is no default
@@ -30,9 +31,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-import yaml
-
-from braunschweig.documentation.handbook.chapters import Chapter, Page, Problem
+from braunschweig.documentation.handbook.chapters import Chapter, Page, Part, Problem, load_yaml, unique_keys
 
 
 class NumberError(ValueError):
@@ -63,7 +62,11 @@ class Bound:
 #: A number as text: digits with an optional decimal point, thousands separated by commas or not at all. A decimal
 #: comma (``1,5``, ``0,665``) and a key with a leading zero (``03103000``) do not match, so they are never read as
 #: another number.
-_NUMBER = re.compile(r"[+-]?(?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]{1,3})?")
+_MINUS = "\u2212"
+_NUMBER = re.compile(rf"[+{_MINUS}-]?(?:0|[1-9][0-9]*|[1-9][0-9]{{0,2}}(?:,[0-9]{{3}})+)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]{{1,3}})?")
+#: ``12.000`` is 12 in English and 12,000 in German. In a form for whole numbers it is refused; ``11.052 kW`` is fine.
+_EITHER_WAY = re.compile(rf"[+{_MINUS}-]?[1-9][0-9]{{0,2}}\.[0-9]{{3}}")
+_WHOLE_FORMS = ("count", "word", "million2")
 #: Form: digits after the decimal point, power of ten the value is multiplied by, unit.
 _ROUNDED = {"share0": (0, 2, " %"), "share1": (1, 2, " %"), "percent0": (0, 0, " %"), "percent1": (1, 0, " %"),
             "decimal0": (0, 0, ""), "decimal1": (1, 0, ""), "decimal2": (2, 0, ""), "million2": (2, -6, " million")}
@@ -83,7 +86,7 @@ def _decimal(value: object) -> Decimal:
         if not _NUMBER.fullmatch(text):
             raise NumberError(f"'{text}' is no number: expected digits with a decimal point, such as 1100608, 1,100,608 "
                               "or 0.772")
-        number = Decimal(text.replace(",", ""))
+        number = Decimal(text.replace(",", "").replace(_MINUS, "-"))
     elif (isinstance(value, bool) or not isinstance(value, (int, float))
           or (isinstance(value, float) and not math.isfinite(value))):
         raise NumberError(f"{_short(value)} is no number")
@@ -139,6 +142,9 @@ def show(value: object, form: str) -> str:
     if form == "date":
         day = _date(value)
         return f"{day.day} {_MONTHS[day.month - 1]} {day.year}"
+    if form in _WHOLE_FORMS and isinstance(value, str) and _EITHER_WAY.fullmatch(value.strip()):
+        raise NumberError(f"'{value.strip()}' may mean thousands, as in German, or a fraction: with 'show: {form}' the "
+                          "source must write it as 12000 or 12,000")
     number = _decimal(value)
     if form in _ROUNDED:
         digits, power, unit = _ROUNDED[form]
@@ -169,37 +175,6 @@ def _value(raw: object, form: str) -> object:
 
 #: A comment sign at the start of a line; ``#869`` is the number of an issue that a line break moved there.
 _COMMENT_SIGN = re.compile(r"^[ \t]*(?:#+:?|//+)(?![0-9])", re.M)
-_PLAIN_INTEGER = re.compile(r"[-+]?(?:0|[1-9][0-9_]*)")
-
-
-def _unique(pairs: Sequence[tuple[str, object]]) -> dict:
-    keys = [key for key, _ in pairs]
-    for key in keys:
-        if keys.count(key) > 1:
-            raise NumberError(f"the key '{key}' occurs twice in one mapping: keep one of them")
-    return dict(pairs)
-
-
-class _Loader(yaml.SafeLoader):
-    """The safe loader without its two silent misreadings.
-
-    PyYAML keeps the last of two equal keys, and it reads ``1:30`` as 90 and ``0123`` as 83 (YAML 1.1). Here a double
-    key is an error and such values stay text.
-    """
-
-    def construct_mapping(self, node, deep=False):
-        _unique([(key.value, None) for key, _ in node.value if isinstance(key, yaml.ScalarNode)])
-        return super().construct_mapping(node, deep)
-
-    def construct_yaml_int(self, node):
-        return super().construct_yaml_int(node) if _PLAIN_INTEGER.fullmatch(node.value) else node.value
-
-    def construct_yaml_float(self, node):
-        return node.value if ":" in node.value else super().construct_yaml_float(node)
-
-
-_Loader.add_constructor("tag:yaml.org,2002:int", _Loader.construct_yaml_int)
-_Loader.add_constructor("tag:yaml.org,2002:float", _Loader.construct_yaml_float)
 
 
 class Sources:
@@ -267,11 +242,11 @@ class Sources:
             raw = self._raw(path)
             try:
                 if path.endswith(".json"):
-                    return json.loads(raw, object_pairs_hook=_unique)
+                    return json.loads(raw, object_pairs_hook=unique_keys)
                 if path.endswith((".yml", ".yaml")):
-                    return yaml.load(raw, _Loader)  # a SafeLoader
-            except (ValueError, yaml.YAMLError) as error:
-                raise NumberError(f"{path} cannot be read: {' '.join(str(error).split())}") from error
+                    return load_yaml(raw)
+            except ValueError as error:
+                raise NumberError(f"{path} cannot be read: {error}") from error
             raise NumberError(f"{path} is neither JSON nor YAML: use 'file' and 'find' for a passage of another file")
         return self._once("tree", path, parse)
 
@@ -282,10 +257,20 @@ Functions = Mapping[str, Callable[[Sources], "tuple[object, str]"]]
 
 # -- the kinds of bindings; each reader returns the raw value and the path of its source --------------------------------
 
-#: A whole number as it stands in a file, to notice a pattern whose group takes only a piece of it.
-_WHOLE = re.compile(r"(?:(?<![\w.])\.)?[0-9]+(?:_[0-9]+)*(?:,[0-9]{3}(?![0-9]))*(?:\.[0-9]+)*(?:[eE][+-]?[0-9]+)?")
-#: Signs before and after a group that are searched for the whole number.
+#: A whole number as it stands in a file, thousands also separated by blanks, to notice a pattern that takes only a
+#: piece of it (``Sources.text`` has turned every kind of blank into a normal one).
+_WHOLE = re.compile(r"(?:(?<![\w.])\.)?(?:(?<![0-9])[0-9]{1,3}(?: [0-9]{3})+(?![0-9])"
+                    r"|[0-9]+(?:_[0-9]+)*(?:,[0-9]{3}(?![0-9]))*)(?:\.[0-9]+)*(?:[eE][+-]?[0-9]+)?")
+#: Signs before and after a match that are searched for the whole number.
 _NEIGHBORHOOD = 40
+_MINUS_SIGNS = "-\u2013" + _MINUS
+# What ``find`` may hold. No part of it can match a variable number of words, so it cannot reach from one passage into
+# another one, and all passages it fits are found.
+_WORDS_OF_PASSAGE = r"(?:[^\\.^$*+?{}\[\]|()]|\\[^\w\s]|\\ )"
+_OTHER_NUMBER = r"(?:\\d|\[(?:\\d|0-9|[.,])+\])(?:\+|\{[0-9]+(?:,[0-9]*)?\})?"
+_IN_GROUP = (rf"(?:{_WORDS_OF_PASSAGE}|\\[dw]|\[-?(?:\\[dw]|0-9|a-z|A-Z|[^\\\[\]^\s-])+-?\]"
+             r"|[+*?|]|\{[0-9]+(?:,[0-9]*)?\})")
+_FIND = re.compile(rf"(?:{_WORDS_OF_PASSAGE}|{_OTHER_NUMBER})*\({_IN_GROUP}+\)(?:{_WORDS_OF_PASSAGE}|{_OTHER_NUMBER})*")
 
 
 def _require_columns(rows: list[dict[str, str]], path: str, columns: Sequence[object]) -> None:
@@ -327,13 +312,38 @@ def _field(binding: Mapping, sources: Sources, functions: Functions) -> tuple[ob
     path = binding["field"]
     node, parts = sources.tree(path), binding["path"].split("/")
     for depth, part in enumerate(parts, 1):
-        entries = {str(index): entry for index, entry in enumerate(node)} if isinstance(node, list) else node
-        hits = [entry for key, entry in entries.items() if str(key) == part] if isinstance(entries, dict) else []
-        if len(hits) != 1:
-            there = _short([str(key) for key in entries]) if isinstance(entries, dict) else "a single value"
-            raise NumberError(f"{path} has no field '{'/'.join(parts[:depth])}': in its place there is {there}")
+        place = f"'{'/'.join(parts[:depth])}'"
+        if isinstance(node, list):  # never by position: a new entry would silently move the number to another one
+            key, _, wanted = part.partition("=")
+            hits = [entry for entry in node if isinstance(entry, dict) and key in entry and str(entry[key]) == wanted]
+            if len(hits) != 1:
+                raise NumberError(f"{len(hits)} entries of a list in {path} match {place}, exactly one is needed: choose "
+                                  "it by one of its keys, such as name=Wolfsburg, never by its position")
+        else:
+            hits = [entry for key, entry in node.items() if str(key) == part] if isinstance(node, dict) else []
+            if len(hits) != 1:
+                there = _short([str(key) for key in node]) if isinstance(node, dict) else "a single value"
+                raise NumberError(f"{path} has no field {place}: in its place there is {there}")
         node = hits[0]
     return node, path
+
+
+def _check_edges(text: str, hit: re.Match, path: str) -> None:
+    """Raise if a match cuts a number in two or leaves out its sign."""
+    start, end = hit.span(1)
+    edges = {hit.start(), start, end, hit.end()}
+    for whole in _WHOLE.finditer(text, max(0, hit.start() - _NEIGHBORHOOD), hit.end() + _NEIGHBORHOOD):
+        if any(whole.start() < edge < whole.end() for edge in edges):
+            raise NumberError(f"'find' takes only a piece of '{whole[0]}' in {path} ('{hit[0]}' with '{hit[1]}' in the "
+                              "group): let it cover the whole number, which must be written like 15000 or 15,000")
+    # A minus after a letter, a digit or a percent sign is a hyphen or a range (5-year, 12-14, 5%-10%), not a sign.
+    signed = hit[1][:1] and hit[1][0] in _MINUS_SIGNS
+    before = text[max(0, start - 2):start]
+    if signed and re.search(r"[\w%]$", before):
+        raise NumberError(f"the group of 'find' takes the hyphen before '{hit[1][1:]}' in {path} for a minus sign")
+    if re.match(r"[0-9.]", hit[1]) and before[-1:] and before[-1] in _MINUS_SIGNS and not re.match(r"[\w%].", before):
+        raise NumberError(f"the group of 'find' leaves out the minus sign before '{hit[1]}' in {path}: put the sign into "
+                          "the group, or use a function for the amount")
 
 
 def _passage(binding: Mapping, sources: Sources, functions: Functions) -> tuple[object, str]:
@@ -344,15 +354,19 @@ def _passage(binding: Mapping, sources: Sources, functions: Functions) -> tuple[
         raise NumberError(f"'find' is no valid pattern ({error}): {find}") from error
     if pattern.groups != 1:
         raise NumberError(f"'find' needs exactly one group ( ) around the number, it has {pattern.groups}: {find}")
-    text, found = sources.text(path), {}
-    for hit in pattern.finditer(text):
-        if hit[1] is None:
-            raise NumberError(f"'find' matches '{_short(hit[0])}' in {path} without its group: {find}")
-        start, end = hit.span(1)
-        for whole in _WHOLE.finditer(text, max(0, start - _NEIGHBORHOOD), end + _NEIGHBORHOOD):
-            if whole.start() < start < whole.end() or whole.start() < end < whole.end():
-                raise NumberError(f"the group of 'find' takes only '{hit[1]}' out of '{whole[0]}' in {path}: let it "
-                                  f"cover the whole number: {find}")
+    if not _FIND.fullmatch(find):
+        raise NumberError("'find' may hold the words of the passage, one group such as (\\d+) or ([\\d.,]+), and \\d+ or "
+                          "[\\d.,]+ for another number. A gap such as .* or \\s+ could reach into another passage: write "
+                          f"the words in between, one blank for any white space, and . ( ) as \\. \\( \\): {find}")
+    text, found, ends, position = sources.text(path), {}, set(), 0
+    # The search goes on behind the start of each match, not behind its end, so that overlapping passages are found.
+    # Its later starts inside the same passage end in the same group and are skipped.
+    while len(found) < 2 and (hit := pattern.search(text, position)):
+        position = hit.start() + 1
+        if hit.end(1) in ends:
+            continue
+        ends.add(hit.end(1))
+        _check_edges(text, hit, path)
         try:
             found.setdefault(_value(hit[1], binding["show"]), hit[1])
         except NumberError as error:
@@ -519,10 +533,16 @@ COMMON_NAMES = (
 )
 #: Numbers of paragraphs, ``(1)``, and of headings, ``### 1.``, at the start of a line.
 _LINE_NUMBERS = (r"^[ \t]*\([0-9]{1,2}\)(?=\s)", r"^\#{1,6}[ \t]+(?:[0-9]{1,2}\.)+(?=[ \t])")
-#: What is not examined: code in backticks (within one paragraph), marks, targets of links, addresses.
-_HIDDEN = re.compile(r"""
-    (?<![`\\])(?P<ticks>`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)(?P=ticks)(?!`)
-  | \[\[(?P<mark>[a-z]+)(?::(?P<content>(?:(?!\[\[|\]\])[^\n])*))?\]\]
+#: The marks a text can use, each with a colon and its content: number, table, reference to a table, formula in a line
+#: of its own or in the text, README picture, figure, reference to a figure.
+MARKS = ("n", "tab", "t", "eq", "m", "picture", "fig", "f")
+#: What is left of a mark that does not exist, after the existing ones are blanked.
+_LOOKS_LIKE_A_MARK = re.compile(rf"\[\[[^\n\[\]]*\]{{0,2}}|\]\]|\[(?:{'|'.join(MARKS)}):[^\n\[\]]*\]")
+#: What is not examined: code in backticks, marks, targets of links, addresses. Code stands in one line, touches its
+#: backticks and no word outside, and has no cell border: a stray backtick then never hides the text behind it.
+_HIDDEN = re.compile(rf"""
+    (?<![\w`\\])(?P<ticks>`+)(?![\s`])(?:(?!(?P=ticks))(?:\\\||[^\n|]))+(?<![\s`])(?P=ticks)(?![\w`])
+  | \[\[(?P<mark>{'|'.join(MARKS)}):(?P<content>(?:(?!\[\[|\]\])[^\n])*)\]\]
   | \]\([ \t]*(?:<[^<>\n]*>|[^\s()<>]*(?:\([^\s()]*\)[^\s()<>]*)*)(?=[ \t]*(?:\)|["']))
   | https?://[^\s<>()\[\]|"`]+
 """, re.X | re.S)
@@ -564,7 +584,7 @@ def _read_marks(text: str) -> tuple[str, dict[str, str]]:
     used: dict[str, str] = {}
 
     def hide(hit: re.Match) -> str:
-        mark, content = hit["mark"], hit["content"] or ""
+        mark, content = hit["mark"], hit["content"]
         if mark == "n":
             used.setdefault(content, hit[0])
         elif mark in ("eq", "m"):
@@ -576,6 +596,18 @@ def _read_marks(text: str) -> tuple[str, dict[str, str]]:
         return _blank(hit[0])
 
     return _HIDDEN.sub(hide, _without_code_blocks(text)), used
+
+
+#: A number in a name with what stands before and after it.
+_NUMBER_IN_NAME = re.compile(r"[0-9](?:[0-9.,:/-]*[0-9])?")
+#: The number follows its letters directly (A7.2) or a word with a capital letter (FZ 27.10, Districts (46251-02)).
+_BELONGS = re.compile(r"(?:[^\W\d_]|\b\w*[A-Z]\w*[^\w%]{1,2})$")
+
+
+def _is_name(name: str) -> bool:
+    """Whether every number in the name belongs to the letters before it, and no unit or other word follows it."""
+    return all(_BELONGS.search(name[:number.start()]) and not re.match(r"\s*%|\s+[^\W\d_]|[a-z]{2}", name[number.end():])
+               for number in _NUMBER_IN_NAME.finditer(name))
 
 
 def _names_pattern(names: Sequence[str]) -> re.Pattern:
@@ -617,6 +649,52 @@ class Numbers:
         return dict(self.bound[part])
 
 
+def _texts(item: Chapter | Page) -> list[tuple[Chapter | Page | Part, str]]:
+    """The chapter or page itself with "" and each part of a chapter with its id."""
+    return [(item, ""), *((part, part.id) for part in (item.parts if isinstance(item, Chapter) else ()))]
+
+
+def _sentences(text: Chapter | Page | Part) -> list[tuple[str, str]]:
+    """What a page shows of a head: each sentence with its key."""
+    shown = [("title", text.title)]
+    if isinstance(text, Chapter):
+        shown += [("card", text.card), ("headline", (text.headline or {}).get("label"))]
+        shown += [("source_groups", group.get(key)) for group in (text.source_groups or {}).values() for key in ("title", "note")]
+    elif isinstance(text, Part):
+        shown += [("short", text.short), ("text", text.text), ("brief", text.brief)]
+        shown += [("gives", entry) for entry in text.gives] + [("sources", source.get("label")) for source in text.sources]
+        shown += [("settings", sentence) for sentence in (text.settings or {}).values()]
+    return [(key, sentence) for key, sentence in shown if isinstance(sentence, str)]
+
+
+def text_problems(item: Chapter | Page) -> list[Problem]:
+    """What must not stand in the texts of a chapter with its parts, or of a page.
+
+    These are numbers typed into a text or into a sentence of the head that a page shows, marks that do not exist, marks
+    in a head, where they are not replaced, and entries of ``names`` that would only hide a typed number. The names of a
+    chapter apply in its parts too.
+    """
+    problems = []
+    for text, part in _texts(item):
+        names = (*item.names, *(text.names if part else ()))
+        messages = [f"'names' holds '{name}', whose number does not belong to a name such as FZ 27.10: bind the number "
+                    "under 'numbers', or list the name with its own letters only" for name in text.names if not _is_name(name)]
+        marks = ", ".join(f"[[{mark}:...]]" for mark in MARKS)
+        messages += [f"the text uses the mark {hit[0]}, which does not exist: the marks are {marks}"
+                     for hit in _LOOKS_LIKE_A_MARK.finditer(_read_marks(text.body)[0])]
+        messages += [f"a number is typed into the text: {hit}. Bind it under 'numbers' in the head and write [[n:<name>]], "
+                     "or add the name it is part of to 'names'" for hit in typed_numbers(text.body, names)]
+        for key, sentence in _sentences(text):
+            if re.search(r"\[\[|\]\]", sentence) or _LOOKS_LIKE_A_MARK.search(sentence):
+                messages.append(f"'{key}' in the head holds a mark, which is replaced only in the text below the head: "
+                                f"'{sentence}'. Write the sentence without it")
+            messages += [f"a number is typed into '{key}' in the head: {hit}. Marks are not possible there: write the "
+                         "sentence without the number, or add the name it is part of to 'names'"
+                         for hit in typed_numbers(sentence, names)]
+        problems += [Problem(text.file, part, message) for message in messages]
+    return problems
+
+
 def _relation_problems(relation: object, body: str, bound: Mapping[str, Bound], failed: set) -> list[str]:
     if not isinstance(relation, dict) or set(relation) != {"holds", "sentence"}:
         return [f"the relation {_short(relation)} must be a mapping with the keys holds and sentence"]
@@ -652,9 +730,7 @@ def numbers_of(item: Chapter | Page, sources: Sources, functions: Functions) -> 
     problems: list[Problem] = []
     bound: dict[str, dict[str, Bound]] = {}
     common, common_failed, common_used = {}, set(), set()
-    for text in (item, *(item.parts if isinstance(item, Chapter) else ())):
-        part = "" if text is item else text.id
-
+    for text, part in _texts(item):
         def report(message: str) -> None:
             problems.append(Problem(text.file, part, message))
 
@@ -671,10 +747,6 @@ def numbers_of(item: Chapter | Page, sources: Sources, functions: Functions) -> 
                 values.pop(name, None)
                 failed.add(name)
                 report(f"number {name!r}: {error}")
-        for name in text.names:
-            if _NUMBER.fullmatch(name.strip()):
-                report(f"'names' holds the plain number '{name}': bind it under 'numbers', or write the whole name it is "
-                       "part of")
         used = dict(_read_marks(text.body)[1])
         if isinstance(text, Chapter) and text.headline:
             used.setdefault(text.headline["number"], f"'{text.headline['number']}' as its headline")

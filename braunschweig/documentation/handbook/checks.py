@@ -4,7 +4,8 @@ H1 is the format of the files below ``docs/handbook/chapters/`` and ``pages/``: 
 chapter, and every head and every part is valid. A missing folder ``docs/handbook`` fails as well: in this repository
 it is part of the checkout, and a repository without it has no handbook to check.
 
-H2 is the numbers in the texts: every one is found at its source, every stated relation holds and no number is typed.
+H2 is the numbers in the texts: every one is found at its source, every stated relation holds, every mark exists and no
+number is typed, neither into a text nor into a sentence of a head.
 It covers the chapters that have a text, with their parts, and the written pages.
 """
 from __future__ import annotations
@@ -15,8 +16,8 @@ from typing import List
 
 from braunschweig.documentation.checks import FAIL, OK, CheckContext, Finding
 from braunschweig.documentation.handbook import HANDBOOK
-from braunschweig.documentation.handbook.chapters import Chapter, Handbook, Problem, load_handbook
-from braunschweig.documentation.handbook.numbers import Sources, functions_of, numbers_of, typed_numbers
+from braunschweig.documentation.handbook.chapters import Chapter, Handbook, load_handbook
+from braunschweig.documentation.handbook.numbers import Sources, functions_of, numbers_of, text_problems
 
 logger = logging.getLogger("braunschweig")
 
@@ -35,22 +36,16 @@ def check_chapters(handbook: Handbook) -> List[Finding]:
 
 
 def check_numbers(handbook: Handbook, repo_root: str | Path) -> List[Finding]:
-    """H2: one FAIL for each number without its source, each relation that no longer holds and each typed number."""
+    """H2: one FAIL for each number without its source, broken relation, typed number and mark that does not exist."""
     sources = Sources(repo_root)
     items = [*(chapter for chapter in handbook.chapters.values() if chapter.written), *handbook.pages.values()]
     problems, texts, count = [], 0, 0
     for item in items:
-        is_chapter = isinstance(item, Chapter)
-        numbers = numbers_of(item, sources, functions_of(item.area) if is_chapter else {})
-        problems += numbers.problems
-        for text in (item, *(item.parts if is_chapter else ())):
-            part = "" if text is item else text.id
-            # The names of a chapter apply in its parts, like its numbers.
-            problems += [Problem(text.file, part, f"a number is typed into the text: {hit}. Bind it under 'numbers' in the "
-                                                  "head and write [[n:<name>]], or add the name it is part of to 'names'")
-                         for hit in typed_numbers(text.body, (*item.names, *text.names))]
-            texts += 1
-            count += len(text.numbers or {})
+        parts = item.parts if isinstance(item, Chapter) else ()
+        numbers = numbers_of(item, sources, functions_of(item.area) if isinstance(item, Chapter) else {})
+        problems += [*numbers.problems, *text_problems(item)]
+        texts += 1 + len(parts)
+        count += sum(len(text.numbers or {}) for text in (item, *parts))
     logger.info("[handbook] %d numbers in %d texts, %d problems", count, texts, len(problems))
     if not problems:
         return [Finding(HANDBOOK, H2, OK, f"{count} numbers in {texts} texts are found at their sources")]

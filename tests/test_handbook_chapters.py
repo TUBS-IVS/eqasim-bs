@@ -62,6 +62,9 @@ def test_parts_with_the_same_order_are_sorted_by_name(repo):  # noqa: F811
     ("## Limitations", "## Limitations\n\n## Limitations", "section 'Limitations' occurs twice"),
     ("\n---\n", "\n", "the head does not end with ---"),
     ("area: fleet", "area: work", "'work'"),
+    ("order: 10", "order: 10\norder: 20", "'order' occurs twice"),
+    ("numbers:\n", "numbers:\n  cars: {function: f, show: count}\n", "'cars' occurs twice"),
+    ("card: Household cars with drive, age, engine and Euro class", "card: 2026-13-45", "the head is not valid YAML"),
 ])
 def test_an_error_names_its_file(repo, old, new, message):  # noqa: F811
     repo.replace(FLEET_CHAPTER, old, new)

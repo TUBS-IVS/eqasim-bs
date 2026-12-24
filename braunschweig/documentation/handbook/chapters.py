@@ -11,7 +11,7 @@ import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 import yaml
 
@@ -113,6 +113,53 @@ class Handbook:
     problems: tuple[Problem, ...]
 
 
+# -- YAML ------------------------------------------------------------------------------------------------------------
+
+_PLAIN_INTEGER = re.compile(r"[-+]?(?:0|[1-9][0-9_]*)")
+
+
+def unique_keys(pairs: Sequence[tuple[str, object]]) -> dict:
+    """The pairs as a mapping; a key that occurs twice is a ``ValueError``, because one of its values would be lost."""
+    keys = [key for key, _ in pairs]
+    for key in keys:
+        if keys.count(key) > 1:
+            raise ValueError(f"the key '{key}' occurs twice in one mapping: keep one of them")
+    return dict(pairs)
+
+
+class _StrictLoader(yaml.SafeLoader):
+    """The safe loader without its two silent misreadings.
+
+    PyYAML keeps the last of two equal keys, and it reads ``1:30`` as 90 and ``0123`` as 83 (YAML 1.1). Here a double
+    key is an error and such values stay text.
+    """
+
+    def construct_mapping(self, node, deep=False):
+        unique_keys([(key.value, None) for key, _ in node.value if isinstance(key, yaml.ScalarNode)])
+        return super().construct_mapping(node, deep)
+
+    def construct_yaml_int(self, node):
+        return super().construct_yaml_int(node) if _PLAIN_INTEGER.fullmatch(node.value) else node.value
+
+    def construct_yaml_float(self, node):
+        return node.value if ":" in node.value else super().construct_yaml_float(node)
+
+
+_StrictLoader.add_constructor("tag:yaml.org,2002:int", _StrictLoader.construct_yaml_int)
+_StrictLoader.add_constructor("tag:yaml.org,2002:float", _StrictLoader.construct_yaml_float)
+
+
+def load_yaml(text: str) -> Any:
+    """The content of a YAML text, for the heads and for the files that numbers come from.
+
+    Raises ``ValueError`` for whatever is no valid YAML, for a double key and for a date that does not exist.
+    """
+    try:
+        return yaml.load(text, _StrictLoader)  # a SafeLoader
+    except (yaml.YAMLError, ValueError) as error:
+        raise ValueError(" ".join(str(error).split())) from error
+
+
 class _FileError(Exception):
     """A file that cannot be read as head and text; the message says what to change."""
 
@@ -125,9 +172,9 @@ def _split(text: str) -> tuple[Any, str]:
     if end is None:
         raise _FileError("the head does not end with ---: close it with a line --- before the text")
     try:
-        head = yaml.safe_load("\n".join(lines[1:end]))
-    except yaml.YAMLError as error:
-        raise _FileError(f"the head is not valid YAML: {' '.join(str(error).split())}") from error
+        head = load_yaml("\n".join(lines[1:end]))
+    except ValueError as error:
+        raise _FileError(f"the head is not valid YAML: {error}") from error
     if not isinstance(head, dict) or any(not isinstance(key, str) for key in head):
         raise _FileError("the head must be a mapping with text keys")
     return head, "\n".join(lines[end + 1:]).strip()

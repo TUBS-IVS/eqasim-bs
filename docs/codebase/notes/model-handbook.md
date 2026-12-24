@@ -18,7 +18,8 @@ modules of `tables/` that make tables.
   `braunschweig/documentation/checks.py`; H1 (chapters and parts) and H2 (numbers in the texts) so far.
 - `braunschweig/documentation/handbook/numbers.py`: binds a name in a text, `[[n:name]]`, to its source, checks the
   relations a sentence rests on and finds numbers that are typed into a text. The kinds of sources are listed in its
-  docstring, the forms a value is shown in are `FORMS`, the names with digits every text may use are `COMMON_NAMES`.
+  docstring, the forms a value is shown in are `FORMS`, the marks of a text are `MARKS`, the names with digits every
+  text may use are `COMMON_NAMES`.
 
 Tests: `tests/test_handbook_chapters.py`, `tests/test_handbook_numbers.py`. The small repository that all handbook
 tests share (fixture `repo`) is `tests/handbook_repository.py`.
