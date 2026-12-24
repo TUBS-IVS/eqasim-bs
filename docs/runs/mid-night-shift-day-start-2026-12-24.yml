@@ -20,8 +20,8 @@ pipeline:
   notes: >-
     python scripts/measure_home_to_home_trips.py --raw <mid2023_raw> --out-dir <folder>. The replay called
     night_return.place_closures_in_the_morning twice on the same trips: as built, and without the inserted way out
-    and the way home behind it. It is an ad hoc script and is not committed. No PopulationSim solve with the rule and
-    no MATSim run.
+    and the way home behind it (docs/runs/artifacts/mid-night-shift-day-start-2026-12-24/replay.py, usage in its
+    docstring). No PopulationSim solve with the rule and no MATSim run.
 classification:
 - validation
 status:
@@ -48,3 +48,11 @@ validation:
   result: >-
     The replay as built gives the same 621. Without the invented way out and the way home behind it 5 of 4,715
     remain (0.1%). 917 of the 5,725 residents with an evening day had such an invented trip.
+  artifact: docs/runs/artifacts/mid-night-shift-day-start-2026-12-24/morning_return_replay.csv
+- metric: Residents whose reported morning way home the rule drops without a morning return in its place
+  reference: none, a count of the side effect
+  result: >-
+    Of the 917 residents with an evening day, 800 get a morning return and 117 do not, because their workplace has no
+    place in the model. A further 241 residents carry such a diary but have no evening day on the simulated day
+    (day replaced or removed, or the last stay not counted); the replay does not separate these reasons.
+  artifact: docs/runs/artifacts/mid-night-shift-day-start-2026-12-24/morning_return_replay.csv
