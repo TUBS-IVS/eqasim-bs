@@ -52,6 +52,9 @@ inputs:
 - education_role_mix
 - own_work_weekday_loss_factors
 - own_work_weekday_loss_factors_apprentices
+- zensus2022_households_size
+- zensus2022_employment_age
+- blended_kreis_targets
 input_pipelines:
   # popsim_open draws its donors from ENTD 2008 (braunschweig.population.popsim.source: entd).
   mid2023_b1: [popsim_mid]

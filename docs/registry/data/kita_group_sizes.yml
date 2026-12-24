@@ -37,3 +37,4 @@ limitations: |
 notes: See ADR-0259 and the linked establishment records in kita_capacity_evidence.
 distribution:
   route: provided
+  recompute: public_sources

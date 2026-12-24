@@ -410,3 +410,4 @@ notes: >-
   against the committed file by a test.
 distribution:
   route: provided
+  recompute: public_sources

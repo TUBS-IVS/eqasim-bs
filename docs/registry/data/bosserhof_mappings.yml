@@ -31,3 +31,4 @@ limitations: null
 notes: Maps building classes to secondary purposes (#27) and SrV location categories (#262).
 distribution:
   route: provided
+  recompute: public_sources

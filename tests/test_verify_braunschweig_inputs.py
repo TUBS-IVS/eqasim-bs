@@ -843,6 +843,55 @@ def test_unreadable_records_are_said_once_and_the_check_still_runs(tmp_path, mon
         assert "Route:  download" in _sections(output)["T1"]  # the readable records still serve
 
 
+@pytest.mark.parametrize("optional, production, readers, pipeline, expected", [
+    (False, "not_needed", (), "popsim_mid", False),
+    (False, "not_needed", ("popsim_open",), "popsim_mid", False),
+    (False, "not_needed", ("popsim_open",), "popsim_open", True),
+    (False, "required", ("popsim_mid",), "popsim_mid", True),
+    (False, "required", ("popsim_mid",), "simple_ipf_open", False),
+    (False, "required", (), "popsim_mid", True),  # record and graph disagree: the strict answer counts
+    (True, "optional", ("popsim_mid",), "popsim_mid", False),
+    (True, "required", ("popsim_mid",), "popsim_mid", True),
+    (True, "not_needed", ("simple_ipf_open",), "simple_ipf_open", True),
+    (True, "not_needed", ("simple_ipf_open",), "popsim_mid", False),
+])
+def test_an_entry_is_required_only_for_a_pipeline_that_reads_it(optional, production, readers, pipeline, expected):
+    verify = _load_script()
+    inp = verify.Input(name="T1 table", rel_path="t1.csv", optional=optional)
+    record = {"dataset": "d", "verification": {"verifier_entry": "T1"}, "requirements": {"production": production}}
+    assert verify.is_required(inp, [record], {"d": readers}, pipeline) is expected
+    assert verify.is_required(inp, [], {}, pipeline) is (not optional)  # no record: the entry decides
+
+
+def test_a_production_start_drops_exactly_these_entries_and_adds_exactly_these():
+    """A change of this list lets a production run start without a file, or stops it: look at the stages first."""
+    verify = _load_script()
+    records, problem = verify.load_records()
+    ways, ways_problem = verify.load_ways()
+    assert (problem, ways_problem) == ("", "")
+    needed = {inp.name: verify.is_required(inp, records, ways, "popsim_mid") for inp in verify.INPUTS}
+    dropped = {verify.entry_key(inp) for inp in verify.INPUTS if not inp.optional and not needed[inp.name]}
+    added = {verify.entry_key(inp) for inp in verify.INPUTS if inp.optional and needed[inp.name]}
+    assert dropped == {"A2", "A3", "B1b", "B4", "F9"}
+    assert added == {"B21", "B22", "B23", "B24", "B27"}
+
+
+def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path, monkeypatch, capsys):
+    verify = _load_script()
+    (tmp_path / "records").mkdir()
+    _write_record(tmp_path / "records", "unread", "T1", {"route": "download"})
+    inputs = [verify.Input(name="T1 unread", rel_path="t1.csv", source="x")]
+    argv = ("--data-path", str(tmp_path / "data"), "--records-dir", str(tmp_path / "records"))
+    monkeypatch.setattr(verify, "load_ways", lambda: ({"unread": ("popsim_open",)}, ""))
+    code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv)
+    assert code == 0 and "[NOT NEEDED] T1 unread" in output
+    code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv, "--pipeline", "popsim_open")
+    assert code == 1 and "[MISSING]    T1 unread" in output
+    monkeypatch.setattr(verify, "load_ways", lambda: ({}, "no graphs"))
+    code, output = _run_main(verify, monkeypatch, capsys, inputs, *argv)
+    assert code == 1 and "counts as required" in output
+
+
 def _version_inputs(verify):
     return [verify.Input(name=f"{key} {what}", rel_path=f"{key.lower()}.csv", source="prose", optional=key == "V5")
             for key, what in (("V1", "same file"), ("V2", "other file"), ("V3", "without files"),

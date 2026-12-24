@@ -64,3 +64,4 @@ notes: |
   section "Kindergarten units without any site".
 distribution:
   route: provided
+  recompute: public_sources

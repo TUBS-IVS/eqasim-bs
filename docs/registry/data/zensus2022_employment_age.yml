@@ -7,7 +7,8 @@ geography: Kreis (exact for kreisfreie Staedte)
 crs: null
 roles:
 - control
-used_by: []
+used_by:
+- data.census.filtered
 acquisition:
   method: manual_download
   source: https://ergebnisse.zensus2022.de
@@ -21,7 +22,7 @@ verification:
 requirements:
   synthesis: optional
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: dl-de/by-2-0
   restricted: false
@@ -30,3 +31,6 @@ limitations: Landkreise fall back to the national age structure (documented fall
 notes: 'Previous employment-grid age shape. Since ADR-0137 read only with
   braunschweig.population.popsim.employment_grid_age_shape_source: zensus2022_2000S_2001;
   production uses zensus2022_employed_by_age_kreis (exact for every Kreis, per sex).'
+distribution:
+  route: provided
+  recompute: public_sources

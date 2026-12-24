@@ -31,6 +31,15 @@ recorded path, `version_status`); `python -m braunschweig.documentation usage [-
 lists the datasets with route and pipelines. A further reader is the input check below; the guide page is
 described after it.
 
+## The input check asks only for what the run reads
+
+`--pipeline` (default `popsim_mid`, production) decides which entries count: `is_required` combines `Input.optional`
+with `distribution.pipelines_needing` and `requirements.production`. An unread file is `[NOT NEEDED]` and does not stop
+the start of a run. The answer is only as good as `inputs` in the stage records: a table that a stage reads and its
+record does not name would be dropped. `tests/test_verify_braunschweig_inputs.py` pins what production drops and adds;
+before you change that list, look into the code of the stages. A run config that switches on a stage of another workflow
+is not covered; the stage itself then names the missing file.
+
 ## The input check reads the block
 
 `scripts/verify_braunschweig_inputs.py` maps a record to its entry by `verification.verifier_entry` (the first word of

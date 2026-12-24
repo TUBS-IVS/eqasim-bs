@@ -46,3 +46,4 @@ notes: |
   25 preschool places at Inselweg.
 distribution:
   route: provided
+  recompute: public_sources

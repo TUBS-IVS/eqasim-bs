@@ -6,8 +6,7 @@ geography: null
 crs: null
 roles:
 - reference_table
-used_by:
-- braunschweig.data.education.student_share
+used_by: []
 acquisition:
   method: committed
   source: regenerated via scripts/extract_bbs_share_by_age.py

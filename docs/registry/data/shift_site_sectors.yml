@@ -67,3 +67,4 @@ notes: |
   braunschweig.synthesis.shift_days.workplace_exchange_stage (config key braunschweig.shift_days.site_sectors_path).
 distribution:
   route: provided
+  recompute: public_sources

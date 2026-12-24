@@ -59,3 +59,4 @@ notes: |
   ADR-0225). The sites without a division row are listed in the record shift_site_sectors.
 distribution:
   route: provided
+  recompute: public_sources

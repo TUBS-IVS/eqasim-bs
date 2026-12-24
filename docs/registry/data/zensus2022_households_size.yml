@@ -8,6 +8,7 @@ crs: null
 roles:
 - control
 used_by:
+- data.census.filtered
 - braunschweig.data.census.household_size
 acquisition:
   method: manual_download
@@ -22,7 +23,7 @@ verification:
 requirements:
   synthesis: required
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: dl-de/by-2-0
   restricted: false

@@ -695,11 +695,12 @@ A short signpost to these owners (preprocessing scripts, VRB zone build) is
 ## Verify your setup
 
 One canonical preflight checks every expected input and prints per dataset
-`[OK] / [MISSING] / [OPTIONAL] / [RESTRICTED] / [GENERATED]` with its source, or the route and the steps of its data record:
+`[OK] / [MISSING] / [OPTIONAL] / [NOT NEEDED] / [RESTRICTED] / [GENERATED]` with its source, or the route and the steps of its data record:
 
 ```powershell
 python scripts/verify_braunschweig_inputs.py            # synthesis inputs
 python scripts/verify_braunschweig_inputs.py --matsim   # + MATSim-only inputs
+python scripts/verify_braunschweig_inputs.py --pipeline simple_ipf_open   # another workflow than production
 ```
 
 `[RESTRICTED]` means "obtain via the usage agreement", `[GENERATED]` means "run

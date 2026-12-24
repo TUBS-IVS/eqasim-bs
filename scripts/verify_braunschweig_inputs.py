@@ -19,6 +19,12 @@ Two modes over the same ``INPUTS`` catalog:
     cannot be asked on a runner that has no data, but "did a portal move or rename
     our source" can. See ``docs/codebase/notes/ci-data-availability-checks.md``.
 
+*What a run needs* (from the registries and the stage graphs in ``docs/registry/``) --
+    ``--pipeline`` names the workflow, by default production (``popsim_mid``). A missing file that no stage of its
+    full configuration reads is ``[NOT NEEDED]`` and does not count as missing. A run config that switches on a
+    stage of another workflow is not covered: such a stage names its missing file itself. Without the registries
+    every entry that is not optional counts as required, and one line says so.
+
 *Routes and versions* (from the data records in ``docs/registry/data/``) --
     A missing entry names the route and the steps of its record (``distribution`` block); an entry whose record
     holds no block prints its own ``source`` text only. If the records cannot be read (no folder, no PyYAML, a broken
@@ -1559,7 +1565,10 @@ def _recorded_files(record: dict) -> List[dict]:
 def _is_file_of(inp: Input, recorded_path: str) -> bool:
     """Whether a path of a record (below ``eqasim-data/data/``) is the file of the entry or lies in its folder."""
     path = recorded_path.removeprefix(RECORDED_PATH_PREFIX)
-    return path in (inp.rel_path, *inp.alt_paths) or (inp.glob and path.startswith(inp.rel_path.rstrip("/") + "/"))
+    if inp.glob:
+        folder = inp.rel_path.rstrip("/") + "/"
+        return path.startswith(folder) and (not inp.required_files or path[len(folder):] in inp.required_files)
+    return path in (inp.rel_path, *inp.alt_paths)
 
 
 def records_of(inp: Input, records: List[dict]) -> List[dict]:
@@ -1571,6 +1580,43 @@ def records_of(inp: Input, records: List[dict]) -> List[dict]:
                if any(_is_file_of(inp, str(entry["path"])) for entry in _recorded_files(record))]
     return by_path or [record for record in records
                        if str((record.get("verification") or {}).get("verifier_entry")) == entry_key(inp)]
+
+
+PRODUCTION = "popsim_mid"
+
+
+def load_ways():
+    """``({dataset: pipelines that read it}, problem)`` from the registries and the stage graphs of this checkout."""
+    try:
+        root = add_repo_root_to_path()
+        from braunschweig.documentation import checks, distribution
+        context = checks.CheckContext(root, use_dag_extraction=False)
+        empty = [name for name, nodes in context.pipeline_nodes.items() if not nodes]
+        if empty:
+            return {}, f"no stage graph for {', '.join(empty)}"
+        return {record["dataset"]: distribution.pipelines_needing(record["dataset"], context)
+                for record in context.datasets}, ""
+    except Exception as error:  # noqa: BLE001 - the check must run without the registries; the caller says it
+        return {}, f"{type(error).__name__}: {error}"
+
+
+def is_required(inp: Input, records: List[dict], ways: dict, pipeline: str) -> bool:
+    """Whether a run of ``pipeline`` needs the entry.
+
+    ``Input.optional`` states it for production, the registries correct it. An entry whose records no stage of the
+    pipeline reads is not required (for production the records must also not say ``production: required``). An
+    optional entry is required when the pipeline reads it and either its record says ``production: required`` or
+    production does not read it (then "optional" was said from the view of production only). An entry without a
+    record keeps what ``Input.optional`` says.
+    """
+    own = [record for record in records_of(inp, records) if record.get("dataset") in ways]
+    if not own:
+        return not inp.optional
+    readers = {way for record in own for way in ways[record["dataset"]]}
+    in_production = any((record.get("requirements") or {}).get("production") == "required" for record in own)
+    if inp.optional:
+        return pipeline in readers and (in_production or PRODUCTION not in readers)
+    return pipeline in readers or (pipeline == PRODUCTION and in_production)
 
 
 def route_lines(inp: Input, records: List[dict]) -> List[str]:
@@ -1846,6 +1892,11 @@ def main() -> int:
              "and hashes the files, which takes time for large ones; never changes the exit code.",
     )
     parser.add_argument(
+        "--pipeline", default=PRODUCTION, choices=("popsim_mid", "popsim_open", "simple_ipf_open"),
+        help="Check what the full configuration of this pipeline reads (default: %(default)s, the production run). "
+             "A missing file that no stage of it reads is listed as [NOT NEEDED] and does not stop a run.",
+    )
+    parser.add_argument(
         "--records-dir", default=None,
         help="Folder of the data records that name routes and versions (default: docs/registry/data of this checkout).",
     )
@@ -1861,6 +1912,14 @@ def main() -> int:
         print(f"Note: cannot name the routes of the missing inputs ({records_problem}); "
               "the checklist shows the source texts only.\n")
 
+    ways, ways_problem = load_ways()
+    if ways_problem:
+        print(f"Note: cannot read which inputs {args.pipeline} needs ({ways_problem}); every entry that is not "
+              "optional counts as required.\n")
+
+    def required(inp: Input) -> bool:
+        return is_required(inp, records, ways, args.pipeline)
+
     syn_results, matsim_results = [], []
     for inp in INPUTS:
         r = check(inp, data_path)
@@ -1872,11 +1931,13 @@ def main() -> int:
             inp = r["input"]
             if r["status"] == "OK":
                 tag = "[OK]        "
+            elif not inp.optional and not required(inp):
+                tag = "[NOT NEEDED]"
             elif inp.restricted:
                 tag = "[RESTRICTED]"
             elif inp.generated:
                 tag = "[GENERATED] "
-            elif inp.optional:
+            elif not required(inp):
                 tag = "[OPTIONAL]  "
             else:
                 tag = "[MISSING]   "
@@ -1889,17 +1950,17 @@ def main() -> int:
         render("matsim.output (optional)", matsim_results)
 
     missing_required = [
-        r for r in syn_results if r["status"] != "OK" and not r["input"].optional
+        r for r in syn_results if r["status"] != "OK" and required(r["input"])
     ]
     if args.matsim:
         missing_required += [
-            r for r in matsim_results if r["status"] != "OK" and not r["input"].optional
+            r for r in matsim_results if r["status"] != "OK" and required(r["input"])
         ]
 
     missing_optional = [
         r
         for r in syn_results + (matsim_results if args.matsim else [])
-        if r["status"] != "OK" and r["input"].optional
+        if r["status"] != "OK" and r["input"].optional and not required(r["input"])
     ]
 
     if missing_required or missing_optional:

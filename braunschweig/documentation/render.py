@@ -333,7 +333,7 @@ _ROUTE_SECTIONS = (("download", "Download", "You fetch these from the provider y
                    ("on_request", "Request", "TUBS-IVS sends these after a request."),
                    ("generate", "Generate", "A script or a public pipeline builds these from other inputs."))
 _RECOMPUTE_TEXT = {"own_mid": "can be recomputed from your own MiD data",
-                   "public_sources": "can be rebuilt from public sources",
+                   "public_sources": "compiled from public sources",
                    "not_possible": "cannot be recomputed"}
 
 
@@ -445,7 +445,7 @@ def render_downloads(context) -> str:
         "that are built from the MiD package, so \"open data\" does not mean that no application is needed. "
         "With open data alone you can run the two small examples; they need no application and no request. The one of "
         "the simple IPF way is described in the [quick start](../../README.md#quick-start). The one of the "
-        "PopulationSim way also needs the prepared census cells and district controls (section Generate) and the open "
+        "PopulationSim way also needs the prepared census cells (section Generate) and the open "
         "100 m population grid (section Download); its configuration is "
         "`configs/fixtures/config_smoke_popsim_open_mini.yml`.", "",
         "This page holds no data. It says where each input comes from and how to get it.", "",

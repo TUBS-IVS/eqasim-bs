@@ -39,3 +39,4 @@ limitations: |
   No extrapolation to fleet shares, charging power or emissions.
 distribution:
   route: provided
+  recompute: public_sources

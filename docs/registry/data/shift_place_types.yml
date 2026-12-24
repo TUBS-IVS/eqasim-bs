@@ -64,3 +64,4 @@ notes: |
   are the record shift_place_weights.
 distribution:
   route: provided
+  recompute: public_sources

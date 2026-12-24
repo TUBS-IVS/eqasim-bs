@@ -74,3 +74,4 @@ notes: |
   sites of the workplaces (a site changes no type and no weight).
 distribution:
   route: provided
+  recompute: public_sources
