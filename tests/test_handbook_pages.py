@@ -16,7 +16,7 @@ import pytest
 
 from braunschweig.documentation.handbook.history import HistoryError
 from braunschweig.documentation.handbook.issues import Issue
-from braunschweig.documentation.handbook.record_pages import MEASURED, VALID, feature_status, flat, record_pages
+from braunschweig.documentation.handbook.record_pages import ADR_KIND, MEASURED, VALID, decision_kind, feature_status, flat, record_pages
 from braunschweig.documentation.handbook.site import SiteError, load_site
 from braunschweig.documentation.handbook.text import SERVER, Linker, cell, first_sentence, inert, public, slug, table
 from braunschweig.documentation.schema import VALIDATION_STATES
@@ -210,6 +210,24 @@ def test_no_page_shows_a_home_path_or_an_address(real_pages):
 
 def test_two_renders_are_identical(site, real_pages):
     assert [(page.path, page.text, page.indexed) for page in record_pages(site)] == [(page.path, page.text, page.indexed) for page in real_pages]
+
+
+@pytest.mark.parametrize("status, kind", [
+    ("accepted 2026-07-13. No output change. Supersedes the \"Phase 1\" clause in the feature.", "active"),
+    ("active; the \"rejected: a static memory cap\" alternative is superseded by ADR-0126", "active"),
+    ("active (its data source, the parquet of the old release, is superseded by ADR-0190; the strategy is unchanged)", "active"),
+    ("accepted (quality A/B vs float reference PENDING)", "active"),
+    ("accepted pending owner review at the PR; production flag ON", "active"),
+    ("accepted; production flag ON; superseded in part by ADR-0140 (2026-10-08)", "superseded in part"),
+    ("active (implemented); partly superseded by ADR-0152 (pt gates)", "superseded in part"),
+    ("active on PR #77. Part A (the derived `other` potential) is SUPERSEDED by ADR-0190: the other", "superseded in part"),
+    ("superseded by ADR-0139 (2026-09-30): the ring stays reproducible", "superseded"), ("**superseded** by ADR-0025", "superseded"),
+    ("Implemented on the worktree; maintainer acceptance pending. Originally drafted as ADR-0121", "proposed"),
+    ("proposed. The kind was chosen; the rest is confirmed by merging this record", "proposed"),
+    ("rejected (design only; recommend formal close)", "rejected"), ("experimental, off in production", "experimental"),
+    ("", "see text"), ("Option B, see the discussion of what was accepted", "see text")])
+def test_the_first_word_of_a_status_decides(status, kind):
+    assert decision_kind(status) == kind and kind in ADR_KIND
 
 
 def test_decisions_and_runs_ask_not_to_be_indexed(real_pages):

@@ -46,7 +46,7 @@ MEASURED = ("measured_vs_reference", "behaviourally_validated")
 VALID = {"unvalidated": ("not validated", "warn"), "measured_vs_reference": ("measured against reference", "good"),
          "behaviourally_validated": ("behavior validated", "good"),
          "not_applicable": ("no validation needed", "mute")}
-ADR_KIND = {"active": "good", "superseded": "mute", "rejected": "mute", "proposed": "warn", "experimental": "warn", "see text": "info"}
+ADR_KIND = {"active": "good", "superseded": "mute", "superseded in part": "info", "rejected": "mute", "proposed": "warn", "experimental": "warn", "see text": "info"}
 GENERAL = "General"
 
 
@@ -388,12 +388,25 @@ def data_index(site: Site) -> SitePage:
 
 # -- decisions ---------------------------------------------------------------------------------------------------------
 
+_STATUS = re.compile(r"[^a-z]*(?:(superseded)|(rejected)|(experimental)|(proposed|proposal|draft|pending)"
+                     r"|(accepted|active|implemented|enabled|adopted|decided|done|merged))\b")
+_IN_PART = re.compile(r"superseded in part|partly superseded|\bpart [a-z]\b[^.]*\bis superseded")
+
+
 def decision_kind(status: str) -> str:
+    """The state that the first word of a status names; what follows it may speak of other decisions or of a part.
+
+    Two remarks behind the first word change the state: a part that is superseded, and an acceptance that is still
+    pending although the code exists. A status without a known first word is shown as "see text", never guessed.
+    """
     low = status.lower()
-    for kind, words in (("superseded", "supersed"), ("experimental", "experimental"), ("proposed", "propos|draft|pending"), ("rejected", "reject")):
-        if re.search(words, low[:160 if kind == "superseded" else 60 if kind in ("experimental", "rejected") else 120]):
-            return kind
-    return "active" if re.search(r"accept|active|implement|enabled|adopt|decided|done|merged", low[:160]) else "see text"
+    first = _STATUS.match(low)
+    if not first:
+        return "see text"
+    kind = ("superseded", "rejected", "experimental", "proposed", "active")[first.lastindex - 1]
+    if kind == "active" and _IN_PART.search(low):
+        return "superseded in part"
+    return "proposed" if kind == "active" and "acceptance pending" in low else kind
 
 
 def decision_status(body: str) -> str:
