@@ -30,3 +30,11 @@ licensing:
 limitations: null
 notes: "Used for home-density weighting (braunschweig.home_density_weighting). The reading stage is not part of the production
   run (stage record braunschweig.data.zensus_grid.population), so production does not need the file (issue #686)."
+distribution:
+  route: download
+  version_used:
+    label: "Open Zensus 2022 100 m population grid (census day 2022-05-15); file dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/zensus_grid/population_100m.parquet"
+      sha256: 5b3a350ee85e454ae487a4e233acf5310964586fc175fdff6a98f616b6cc0a03
+      bytes: 9883794

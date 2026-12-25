@@ -1,0 +1,43 @@
+# Script: scripts/measure_pendler_pooled_flows.py
+# Date: 2026-12-24
+# Own calculations from data of the Statistik der Bundesagentur fuer Arbeit (https://statistik.arbeitsagentur.de) and Destatis table 13111-06-02-4. Not a validation.
+# Input (local-only) statistik_pendler_2026042493412.csv: sha256 e755253f9599d9ae97363f22ecb72bb102f19273017d48ce67eb8e0e3ba6f176
+# Input (local-only) statistik_pendler_2026042493430.csv: sha256 3baeda5663d2272e7d9b84e9e6afa0a6e8e2132eab0ba9244a6ab1840b931347
+# Input (local-only) 13111-06-02-4.xlsx: sha256 8f92958c0446be84d60d00831d814c2aa1837b96b5b60c33d88246cd2dc501ea
+upper_persons,candidates,scope,method,n_pairs,mean_absolute_error_persons,mean_error_persons,correlation,share_above_upper_plus_5
+20,all_unnamed,germany,equal,17228,5.85,-5.17,0.28,0.0
+20,all_unnamed,germany,by_size_of_work_district,17228,5.47,-2.41,0.36,0.044
+20,all_unnamed,germany,ipf_both_exports,17228,3.63,-1.7,0.6,0.0
+20,all_unnamed,region_homes,equal,312,6.5,-6.12,0.27,0.0
+20,all_unnamed,region_homes,by_size_of_work_district,312,5.46,-2.98,0.33,0.029
+20,all_unnamed,region_homes,ipf_both_exports,312,3.86,-2.06,0.57,0.0
+20,hidden_only,germany,equal,17228,3.77,0.0,0.5,0.0
+20,hidden_only,germany,by_size_of_work_district,17228,5.42,-0.0,0.38,0.096
+20,hidden_only,germany,ipf_both_exports,17228,2.33,-0.0,0.79,0.0
+20,hidden_only,region_homes,equal,312,3.47,0.0,0.55,0.0
+20,hidden_only,region_homes,by_size_of_work_district,312,5.56,0.0,0.36,0.09
+20,hidden_only,region_homes,ipf_both_exports,312,2.35,-0.0,0.79,0.0
+40,all_unnamed,germany,equal,26379,8.57,-6.33,0.39,0.0
+40,all_unnamed,germany,by_size_of_work_district,26379,7.52,-2.85,0.54,0.018
+40,all_unnamed,germany,ipf_both_exports,26379,5.1,-1.79,0.75,0.0
+40,all_unnamed,region_homes,equal,477,9.38,-8.29,0.31,0.0
+40,all_unnamed,region_homes,by_size_of_work_district,477,8.21,-4.05,0.44,0.01
+40,all_unnamed,region_homes,ipf_both_exports,477,5.54,-2.54,0.71,0.0
+40,hidden_only,germany,equal,26379,6.73,0.0,0.51,0.0
+40,hidden_only,germany,by_size_of_work_district,26379,7.6,-0.0,0.54,0.035
+40,hidden_only,germany,ipf_both_exports,26379,4.14,-0.0,0.82,0.0
+40,hidden_only,region_homes,equal,477,6.61,-0.0,0.5,0.0
+40,hidden_only,region_homes,by_size_of_work_district,477,8.25,0.0,0.47,0.027
+40,hidden_only,region_homes,ipf_both_exports,477,4.29,0.0,0.81,0.0
+90,all_unnamed,germany,equal,32966,13.31,-7.6,0.49,0.0
+90,all_unnamed,germany,by_size_of_work_district,32966,10.74,-3.21,0.69,0.007
+90,all_unnamed,germany,ipf_both_exports,32966,7.25,-1.81,0.85,0.0
+90,all_unnamed,region_homes,equal,565,13.54,-10.98,0.28,0.0
+90,all_unnamed,region_homes,by_size_of_work_district,565,10.86,-4.96,0.61,0.007
+90,all_unnamed,region_homes,ipf_both_exports,565,7.59,-2.66,0.81,0.0
+90,hidden_only,germany,equal,32966,12.37,0.0,0.55,0.0
+90,hidden_only,germany,by_size_of_work_district,32966,10.97,-0.0,0.68,0.011
+90,hidden_only,germany,ipf_both_exports,32966,6.58,-0.0,0.87,0.0
+90,hidden_only,region_homes,equal,565,11.24,0.0,0.49,0.0
+90,hidden_only,region_homes,by_size_of_work_district,565,11.42,-0.0,0.61,0.018
+90,hidden_only,region_homes,ipf_both_exports,565,6.64,0.0,0.86,0.0

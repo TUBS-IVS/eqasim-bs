@@ -105,7 +105,7 @@ def test_render_is_deterministic(context):
     second = render.render_all(context)
     assert first == second
     assert set(first) == {"STATUS.md", "PIPELINE.md", "STAGES.md", "FEATURES.md",
-                          "DATA.md", "LINEAGE.md", "DECISIONS.md", "RUNS.md"}
+                          "DATA.md", "LINEAGE.md", "DECISIONS.md", "RUNS.md", "DOWNLOADS.md"}
     for text in first.values():
         assert text.startswith("<!-- THIS FILE IS GENERATED.")
 
@@ -195,3 +195,142 @@ def test_check_cut_texts_reports_one_failure_per_cut_record(tmp_path):
     findings = checks.check_cut_texts(context)
     assert sorted((finding.record, finding.severity) for finding in findings) == sorted(
         (relative, checks.FAIL) for relative in cut)
+
+
+# -- D9-route: every input a pipeline reads has a route, and the route fits the record ----- #
+
+def _route_context(datasets, tracked=(), needed=("popsim_mid",)):
+    from types import SimpleNamespace
+    stages = [{"stage": "demo.stage", "inputs": [record["dataset"] for record in datasets]}]
+    return SimpleNamespace(
+        datasets=datasets, stages=stages,
+        pipeline_nodes={"popsim_mid": {"demo.stage"} if "popsim_mid" in needed else set(),
+                        "popsim_open": set(), "simple_ipf_open": set()},
+        is_tracked=lambda path: path in tracked)
+
+
+def _routed(route="download", committed=False, path="eqasim-data/data/demo.csv", read=True):
+    record = {"dataset": "demo", "used_by": [], "storage": {"expected_path": path, "committed": committed}}
+    if route:
+        record["distribution"] = {"route": route}
+    return record
+
+
+@pytest.mark.parametrize("record, tracked, severity", [
+    (_routed(), (), checks.OK),
+    (_routed(route=None), (), checks.FAIL),
+    (_routed(route="provided"), (), checks.FAIL),
+    (_routed(route="provided", committed=True), (), checks.OK),
+    (_routed(route="download", committed=True), (), checks.FAIL),
+    (_routed(path="downloads/demo.csv"), (), checks.FAIL),
+    (_routed(path="see the README"), (), checks.FAIL),
+    (_routed(route="provided", committed=True, path="docs/data/demo.csv"), ("docs/data/demo.csv",), checks.OK),
+    (_routed(route="provided", committed=True, path="docs/data/demo.csv"), (), checks.FAIL),
+])
+def test_route_check_rules(record, tracked, severity):
+    findings = checks.check_distribution_routes(_route_context([record], tracked))
+    assert ({finding.severity for finding in findings if finding.record == "demo"} or {checks.OK}) == {severity}
+    assert {finding.check for finding in findings} == {"D9-route"}
+
+
+def test_route_check_ignores_a_dataset_no_pipeline_reads():
+    record = _routed(route=None)
+    findings = checks.check_distribution_routes(_route_context([record], needed=()))
+    assert checks.FAIL not in {finding.severity for finding in findings}
+
+
+def test_route_check_is_registered_before_the_freshness_check():
+    names = [check.__name__ for check in checks.ALL_CHECKS]
+    assert names.index("check_distribution_routes") < names.index("check_generated_freshness")
+
+
+def test_every_dataset_a_pipeline_reads_has_a_route_in_the_real_registries(context):
+    findings = checks.check_distribution_routes(context)
+    assert [finding for finding in findings if finding.severity == checks.FAIL] == []
+    assert sum(1 for record in context.datasets if (record.get("distribution") or {}).get("route")) >= 113
+
+
+@pytest.mark.parametrize("config, pipeline", [
+    ("config_smoke_simple_ipf.yml", "simple_ipf_open"),
+    ("config_smoke_popsim_open_mini.yml", "popsim_open"),
+])
+def test_an_open_smoke_needs_no_applied_or_requested_dataset(context, config, pipeline):
+    """The README promises that these two smokes read neither the MiD package nor a request-only table."""
+    pytest.importorskip("synpp", reason="DAG extraction requires synpp (eqasim env)")
+    from braunschweig.documentation import dag, distribution
+    nodes = set(dag.extract(REPO_ROOT, os.path.join("configs", "fixtures", config), None)["nodes"])
+    stages = {stage["stage"]: stage for stage in context.stages}
+    blocked = sorted(record["dataset"] for record in context.datasets
+                     if (record.get("distribution") or {}).get("route") in ("apply", "on_request")
+                     and distribution.needed_in_graph(record["dataset"], pipeline, nodes, context))
+    assert blocked == []
+    assert stages, "stage records must load"
+
+
+# -- D10-download-guide: the record holds what the guide page needs ----------------------- #
+
+def _guide(route, **block):
+    record = _routed(route=route)
+    record["distribution"] = {"route": route, **block}
+    return record
+
+
+_STEP = {"action": "Open it.", "page": "https://example.org"}
+_VERSION = {"label": "x", "files": [{"path": "eqasim-data/data/a", "sha256": "a" * 64, "bytes": 1}]}
+_COMPLETE = [
+    _guide("provided", recompute="public_sources"),
+    _guide("download", steps=[_STEP], version_used=_VERSION, verified="2026-12-28"),
+    _guide("download", steps=[{"action": "Get it.", "file": "https://example.org/a", "save_as": "eqasim-data/data/a"}],
+           version_used=_VERSION, verified="unverified: no account"),
+    _guide("generate", prepare="python scripts/x.py", verified="2026-12-28"),
+    _guide("generate", steps=[{"action": "Run it."}], verified="2026-12-28"),
+    _guide("apply", steps=[_STEP]),
+    _guide("on_request", steps=[_STEP]),
+]
+_INCOMPLETE = [
+    (_guide("provided"), ["recompute"]),
+    (_guide("download"), ["steps", "version_used", "verified"]),
+    (_guide("download", steps=[{"action": "Do it."}], version_used={"label": "x"}, verified="2026-12-28"),
+     ["steps"]),
+    (_guide("generate"), ["prepare or steps", "verified"]),
+    (_guide("apply", steps=[{"action": "Ask."}]), ["steps"]),
+    (_guide("on_request"), ["steps"]),
+]
+
+
+@pytest.mark.parametrize("record", _COMPLETE)
+def test_a_complete_record_passes_the_guide_check(record):
+    findings = checks.check_distribution_complete(_route_context([record]))
+    assert [(finding.check, finding.severity) for finding in findings] == [("D10-download-guide", checks.OK)]
+
+
+@pytest.mark.parametrize("record, missing", _INCOMPLETE)
+def test_an_incomplete_record_gets_one_warning_that_lists_everything_missing(record, missing):
+    findings = checks.check_distribution_complete(_route_context([record]))
+    assert [(finding.record, finding.check, finding.severity) for finding in findings] == [
+        ("demo", "D10-download-guide", checks.WARN)]
+    assert all(word in findings[0].message for word in missing)
+
+
+def test_the_guide_check_ignores_a_dataset_no_pipeline_reads():
+    findings = checks.check_distribution_complete(_route_context([_guide("download")], needed=()))
+    assert [finding.severity for finding in findings] == [checks.OK]
+
+
+def test_the_guide_check_is_registered_before_the_freshness_check_and_never_fails(context):
+    names = [check.__name__ for check in checks.ALL_CHECKS]
+    assert names.index("check_distribution_complete") < names.index("check_generated_freshness")
+    assert checks.FAIL not in {finding.severity for finding in checks.check_distribution_complete(context)}
+
+
+@pytest.mark.parametrize("strict, severity", [(False, checks.WARN), (True, checks.FAIL)])
+def test_a_view_that_main_does_not_have_yet_warns_on_a_branch_and_fails_in_strict_mode(
+        context, monkeypatch, strict, severity):
+    # A branch may not commit a new view (ADR-0168), so a view absent from the branch is expected there.
+    views = render.render_all(context)
+    monkeypatch.setattr(context, "strict_views", strict)
+    monkeypatch.setattr(context, "exists", lambda path: not path.endswith("DOWNLOADS.md"))
+    monkeypatch.setattr(context, "read_repo_text", lambda path: views[os.path.basename(path)])
+    findings = checks.check_generated_freshness(context)
+    assert [(finding.record, finding.severity) for finding in findings] == [
+        ("docs/generated/DOWNLOADS.md".replace("/", os.sep), severity)]

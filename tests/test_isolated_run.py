@@ -425,6 +425,19 @@ def test_gate_writes_the_stale_list_and_refuses_a_popsim_recompute(root, label, 
     assert load_record(run_dir)["gate"]["stale_stages"] == expected
     verify_call = next(call for call in machine.calls if call[1].endswith("verify_braunschweig_inputs.py"))
     assert "--matsim" in verify_call, "the run includes MATSim stages, so MATSim inputs are checked"
+    assert "--config" not in verify_call, "the input check of an older commit does not know the option"
+
+
+def test_gate_tells_the_input_check_the_config_of_the_run(root):
+    run_dir, source = make_run_dir(root)
+    script = run_dir / tool.BS_DIR / tool.INPUTS_SCRIPT
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text((Path(tool.__file__).parents[1] / tool.INPUTS_SCRIPT).read_text(encoding="utf-8"), encoding="utf-8")
+    machine = FakeMachine()
+    assert tool.main(["overlay", str(run_dir), "--from", str(source)], host=machine.host(root)) == 0
+    tool.main(["gate", str(run_dir)], host=machine.host(root))
+    verify_call = next(call for call in machine.calls if call[1].endswith("verify_braunschweig_inputs.py"))
+    assert verify_call[verify_call.index("--config") + 1:] == [tool.BASE_CONFIG, str(run_dir / tool.RUN_YML)]
 
 
 @pytest.mark.parametrize("problem", ["missing-inputs", "explain-switched-off", "dryrun"])

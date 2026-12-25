@@ -1,0 +1,74 @@
+# Download guide: the `distribution` block of a dataset record
+
+One place answers "how do I get this input": the optional `distribution` block in
+`docs/registry/data/<dataset>.yml`. Provider, licence and what a table rests on stay in
+`provider`, `acquisition.source` and `licensing`; the block never repeats
+`licensing.redistribution` or `storage.local_only`.
+
+| Key | Meaning |
+|---|---|
+| `route` (required) | `provided` (committed), `download`, `generate`, `apply`, `on_request`: `schema.DISTRIBUTION_ROUTES` |
+| `account` | the account a person needs, when one is needed |
+| `steps` | in order: `action` (required), `page`, `file` (an address that returns the file, needs `save_as`), `save_as` (under `eqasim-data/data/`) |
+| `built_from` | route `generate` only: the recorded datasets a person needs to build this one; they then count as needed by the same pipelines |
+| `prepare` | committed command that turns the download into what the pipeline reads |
+| `recompute` | route `provided` only: `own_mid`, `public_sources`, `not_possible` (`schema.RECOMPUTE`) |
+| `version_used` | `label`, `newest_only`, `files` of `path`, `sha256` (64 hex characters), `bytes` (at least 1) |
+| `verified` | the day somebody carried the steps out, or `unverified: <why>` |
+
+Quote every text that holds ` #`: YAML reads an unquoted ` #123` as a comment and drops the rest.
+The check `R10-cut-text` covers the block like the rest of the record.
+
+Check `D9-route` (`checks.check_distribution_routes`): every dataset a pipeline reads has a route; `provided` needs
+`storage.committed: true` and the reverse; `storage.expected_path` starts with `eqasim-data/data/` or, for `provided`, names a tracked file.
+
+A stage whose code reads an input only in some pipelines says so in its stage record:
+`input_pipelines: {<dataset>: [<pipeline>, ...]}` (for example `mid2023_b1` in `data.census.filtered`). An empty list says that no committed configuration
+reads it; the guide then leaves the dataset out.
+
+Code: `braunschweig/documentation/distribution.py` (which pipeline needs a dataset, local path of a
+recorded path, `version_status`); `python -m braunschweig.documentation usage [--pipeline NAME]`
+lists the datasets with route and pipelines. A further reader is the input check below; the guide page is
+described after it.
+
+## The input check asks only for what the run reads
+
+`--config` (the stages of the run config, resolved with synpp) or `--pipeline` (the stored graph of a workflow) decides
+which entries count: `is_required`
+combines `Input.optional` with `distribution.pipelines_needing` and `requirements.production`. An unread file is
+`[NOT NEEDED]` and does not stop the start of a run. Without both options everything counts that some workflow
+needs. The
+guide page also lists what a generated input is built from (`built_from`); the check does not, because a run reads only
+the generated file (`build_sources=False`). The answer is only as good as `inputs` in the stage records: a table that a stage reads and its
+record does not name would be dropped. `tests/test_verify_braunschweig_inputs.py` pins what production drops and adds;
+before you change that list, look into the code of the stages. A setting that makes a stage read another file without adding a stage
+is not covered; the stage itself then names the missing file.
+
+## The input check reads the block
+
+`scripts/verify_braunschweig_inputs.py` maps a record to its entry by `verification.verifier_entry` (the first word of
+`Input.name`; one record can serve several entries and one entry several records). For a missing entry the checklist
+prints the route and the steps of the record (`Route:` and `Step 1:` lines), or, when the record has no steps
+yet and the entry keeps no `source` text, the recorded `acquisition.source`. An `Input.source` text is removed only
+where the steps say the same; an entry whose record has no block prints its `source` as before. If the records cannot
+be read (no `docs/registry`, no PyYAML, a broken record) one line says that the routes cannot be named and the check
+runs on with an unchanged result.
+
+`--versions` compares every present file of an OK entry with `version_used.files` of its record, through
+`distribution.version_status`: `[SAME VERSION]`, `[OTHER VERSION]` (exit code unchanged), `[NO RECORDED VERSION]`
+(nothing or no hash recorded) or `[NOT AT RECORDED PATH]`. It hashes the files (a file is read only when its size
+matches), so it takes time for large ones and is off by default; never run it on a full data folder unattended.
+`--records-dir` points at another folder of records (tests).
+
+## The guide page and its check
+
+`render.render_downloads` renders `docs/generated/DOWNLOADS.md` (ADR-0296): the three ways to run the model,
+then the datasets by route, then a table of the committed ones. Only datasets some pipeline reads appear.
+`D10-download-guide` (`checks.check_distribution_complete`, WARN) lists per record what the page still lacks.
+
+- **Add a dataset:** add the `distribution` block to its record. Route `download` needs a step with `page` or `file`,
+  `version_used` with a file hash and `verified`; `generate` needs `prepare` or steps and `verified`; `apply` and
+  `on_request` need a step with `page`; `provided` needs `recompute`.
+- **Record a new version:** replace `version_used` (label, files with `sha256` and `bytes`, hash of a downloaded file
+  from `braunschweig.synpp_tokens.file_sha256`), and set `verified` to the day somebody carried the steps out again.
+- Never edit the page: the generated-views workflow rebuilds it on main (ADR-0168).

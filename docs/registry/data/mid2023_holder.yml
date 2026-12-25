@@ -45,3 +45,6 @@ notes: |
   Read the first comment line as JSON for provenance, coverage, holdout
   comparisons and household diagnostics. CSV shares are unconditional on
   holder type within each supported cell. See ADR-0250 for selection.
+distribution:
+  route: provided
+  recompute: not_possible

@@ -34,3 +34,11 @@ notes: |-
   fetches the DESTATIS complement.
 
   Production does not read this file: with braunschweig.students.flows_enabled on, university_facilities reads the committed student flow tables (records student_od_balance and student_destination_points) instead (issue #686).
+distribution:
+  route: download
+  version_used:
+    label: "Higher-education statistics of Niedersachsen, summer term 2025 (record vintage); file dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/braunschweig/schools/nds_hochschulen.csv"
+      sha256: 1e9c5839f62901ed5d80a1f167cc905441609ba5ff3a09d4435baced28f7e843
+      bytes: 808

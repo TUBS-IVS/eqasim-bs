@@ -308,7 +308,7 @@ def convert_cold(export_path: str | Path, *,
 
 
 def _check_cold_patterns(name: str, seen_rows: set[tuple]) -> None:
-    """One temperature, and every (category, sub-segment, pollutant) with all 26 patterns."""
+    """One temperature, and every sub-segment with every pollutant of the export in all 26 patterns."""
     temperatures = sorted({situation.split(",")[0] for _, situation, _, _ in seen_rows})
     if len(temperatures) != 1:
         raise ValueError(f"{name}: patterns of more than one temperature {temperatures}; the contrib ignores the "
@@ -316,6 +316,15 @@ def _check_cold_patterns(name: str, seen_rows: set[tuple]) -> None:
     found = defaultdict(set)
     for component, situation, category, subsegment in seen_rows:
         found[(category, subsegment, component)].add(table_keys._parking_and_distance(situation))
+    # A pollutant a sub-segment has no row for at all is a gap too: it leaves no incomplete cell behind, and a small
+    # sub-segment stays below the tolerance of the weight check, so its average would silently be one of the others.
+    components = {component for _, _, component in found}
+    absent = sorted((category, subsegment, component) for category, subsegment in {key[:2] for key in found}
+                    for component in components if (category, subsegment, component) not in found)
+    if absent:
+        raise ValueError(f"{name}: {len(absent)} (category, sub-segment, component) cells have no row although the export "
+                         f"holds the component for other sub-segments, e.g. {absent[0]}; export every sub-segment with "
+                         "every pollutant")
     complete = set(table_keys.COLD_PATTERNS)
     gaps = {key: sorted(complete - patterns) for key, patterns in found.items() if patterns != complete}
     if gaps:
