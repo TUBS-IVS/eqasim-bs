@@ -443,9 +443,11 @@ def day_page(stage, views, *, scale: float) -> tuple:
     return page, pd.DataFrame(rows)
 
 
-def network_page(stage, views, links: pd.DataFrame, projector, sample_size: float, day_end: str) -> tuple:
+def network_page(stage, views, links: pd.DataFrame, projector, sample_size: float, day_end: str,
+                 known_defects: list = ()) -> tuple:
     """Daily volume classes of the links (final iteration, scaled by 1/sample size, whole simulated day,
-    which ends at ``day_end``, the qsim endTime of the run's config)."""
+    which ends at ``day_end``, the qsim endTime of the run's config). ``known_defects``: the text keys of the
+    defects found in this run (``views.known_defects``)."""
     for column in ("vol_car", "vol_truck"):
         missing = int(links[column].isna().sum())
         if missing:
@@ -498,10 +500,12 @@ def network_page(stage, views, links: pd.DataFrame, projector, sample_size: floa
             "decimals": {"index": views["decimals"]["TS03_index"], "speed": views["decimals"]["TS03_speed"]}}
     page = {"id": "network", "register": "outward", "headline": ts01["car"]["total"], "layers": layers,
             "counts": counts, "ts01": ts01, "groups": [*net["road_groups"], "other"], "other_classes": other_classes,
-            "sample_size": sample_size, "day_end": day_end, "ts03": ts03}
-    table = pd.DataFrame([{"vehicle": v, "road_group": g, "vehicle_km": km} for v, block in ts01.items()
-                          for g, km in block["groups"].items()])
-    return page, table
+            "sample_size": sample_size, "day_end": day_end, "ts03": ts03, "known_defects": list(known_defects)}
+    rows = [{"indicator_id": "TS01", "vehicle": v, "road_group": g, "value": km, "unit": "vehicle-km"}
+            for v, block in ts01.items() for g, km in {"all": block["total"], **block["groups"]}.items()]
+    rows += [{"indicator_id": f"TS03:{name}", "vehicle": "", "road_group": "all", "value": ts03[name], "unit": unit}
+             for name, unit in (("congestion_index", "index"), ("speed_kmh", "km/h"))]
+    return page, pd.DataFrame(rows)
 
 
 def form_page(stage, views, gemeinden) -> tuple:

@@ -9,13 +9,15 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import os
 import re
 import shutil
+import sys
 
 import pandas as pd
 import pytest
 
-from braunschweig.analysis.atlas import classes, compare, inputs, outward, text, tokens, views
+from braunschweig.analysis.atlas import classes, compare, inputs, outward, pro, text, tokens, views
 from braunschweig.analysis.atlas import build as build_module
 
 WEB = build_module.WEB_DIR
@@ -170,6 +172,8 @@ def test_the_page_opens_from_a_folder_and_keeps_every_colour_in_the_tokens():
     for source in (script, style):
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(", source)
         assert "Barlow" not in source and "Newsreader" not in source
+    # settings and texts of one run or manifest belong into views.yml, bound to it (never into the script)
+    assert "defect_a2" not in script and "bast_2024" not in script
     assert '<script src="data/package.js"></script>' in page
     fonts = sorted(path.name for path in (WEB / "fonts").iterdir())
     assert "OFL-Barlow.txt" in fonts and "OFL-Newsreader.txt" in fonts
@@ -415,10 +419,14 @@ def test_the_mid_rerun_fills_the_commute_mode_comparison_only_for_this_archive(r
     report.write_text(json.dumps(dict(data, eqasim_trips_path=None)), encoding="utf-8")
     with pytest.raises(ValueError, match="without --sim-cache"):
         inputs.read_mid_rerun(arguments["mid_rerun_dir"], archive)
+    # --sim-cache is free: the synthesis tables of this archive can meet the simulated trips of another run
+    other_trips = str(tmp_path / "other_run" / "matsim_output" / "eqasim_trips.csv.gz")
+    report.write_text(json.dumps(dict(data, eqasim_trips_path=other_trips)), encoding="utf-8")
+    with pytest.raises(ValueError, match="points at another run"):
+        inputs.read_mid_rerun(arguments["mid_rerun_dir"], archive)
 
 
 def test_the_definitions_ledger_recomputes_every_count_it_explains(run, tmp_path):
-    from braunschweig.analysis.atlas import pro
     pages = run["pages"]
     ledger = pages["run"]["ledger"]
     # 50,025 persons without a subpopulation, 5 of them with a trip across the border (isOutside true)
@@ -640,7 +648,6 @@ def test_about_page_lists_registry_sources_and_counts_the_comparisons_by_role(ru
 
 
 def test_cordon_scales_agents_to_the_full_population_before_comparing_with_the_ba_counts(run, tmp_path):
-    from braunschweig.analysis.atlas import pro
     folder = tmp_path / "analysis" / "cordon"
     folder.mkdir(parents=True)
     (folder / "gate_volumes.csv").write_text("gate_id,inbound,outbound,n_kreise,gate_x,gate_y\ng1,30,99,2,601000,5791000\n",
@@ -684,19 +691,140 @@ def test_counts_page_shows_bast_cordon_and_the_health_board(run):
     assert homes["share_pct"] == 0.04
 
 
-def test_a_build_with_every_optional_input_names_them_and_has_every_text(run, tmp_path):
-    arguments = dict(run["arguments"], out=tmp_path / "page")
-    arguments.update(fx.write_climate(tmp_path, arguments["runs_dir"]))
-    arguments.update(fx.write_mid_rerun(tmp_path, arguments["runs_dir"], arguments["archive_dir"]))
-    build_module.build(**arguments)  # the text check covers the climate and rerun branches of the script
+#: Files a build opened while OPENED["record"] is a list (an audit hook sees every open() of the process and cannot be
+#: removed; it does nothing outside the build of the fixture below).
+OPENED = {"record": None}
+
+
+def _record_open(event, arguments):
+    if event == "open" and OPENED["record"] is not None and isinstance(arguments[0], (str, bytes)):
+        OPENED["record"].append(os.path.realpath(os.fsdecode(arguments[0])))
+
+
+@pytest.fixture(scope="module")
+def full(run, tmp_path_factory):
+    """The page built with every optional input (climate stage, MiD rerun, video), and the archive files it opened."""
+    root = tmp_path_factory.mktemp("atlas_full")
+    arguments = dict(run["arguments"], out=root / "page")
+    arguments.update(fx.write_climate(root, arguments["runs_dir"]))
+    arguments.update(fx.write_mid_rerun(root, arguments["runs_dir"], arguments["archive_dir"]))
+    video = root / "morning.mp4"
+    video.write_bytes(b"not a real video")
+    fx.write_manifest(arguments["runs_dir"], "render-fixture", [video])
+    arguments.update(video=video, video_manifest_id="render-fixture")
+    sys.addaudithook(_record_open)
+    patch = pytest.MonkeyPatch()
+
+    def scan(path, *rest, original=inputs.head_lines):
+        # the health board looks at the first lines of EVERY table: those are counted, not read for a value
+        OPENED["record"], kept = None, OPENED["record"]
+        try:
+            return original(path, *rest)
+        finally:
+            OPENED["record"] = kept
+
+    patch.setattr(inputs, "head_lines", scan)
+    OPENED["record"] = []
+    try:
+        build_module.build(**arguments)  # the text check covers the climate, rerun and video branches of the script
+        opened = set(OPENED["record"])
+    finally:
+        OPENED["record"] = None
+        patch.undo()
     text_js = (arguments["out"] / "data" / "package.js").read_text(encoding="utf-8")
-    package = json.loads(text_js[len("window.ATLAS = "):].rstrip().rstrip(";"))
-    pages = {p["id"]: p for p in package["pages"]}
+    return {"arguments": arguments, "out": arguments["out"], "opened": opened,
+            "package": json.loads(text_js[len("window.ATLAS = "):].rstrip().rstrip(";"))}
+
+
+def test_a_build_with_every_optional_input_names_them_and_has_every_text(full, tmp_path):
+    arguments, pages = full["arguments"], {p["id"]: p for p in full["package"]["pages"]}
     assert pages["climate"]["emissions"]["state"] == "computed" and pages["compare"]["items"]["commute_mode"]["rows"]
-    provenance = (arguments["out"] / "PROVENANCE.txt").read_text(encoding="utf-8")
+    provenance = (full["out"] / "PROVENANCE.txt").read_text(encoding="utf-8")
     assert "climate stage: run manifest climate-fixture" in provenance and "MiD rerun: run manifest mid-rerun-fixture" in provenance
+    # a video of a render without texts of its own claims no time window, extent or colours
+    assert pages["region"]["video"] == {"src": "media/morning.mp4", "label_key": "region.video_label",
+                                        "caption_key": "region.video_caption"}
     with pytest.raises(ValueError, match="--climate-dir needs"):
         build_module.build(**dict(arguments, out=tmp_path / "x", climate_manifest_id=None))
+
+
+def test_the_provenance_lists_a_digest_of_every_table_the_pages_read(full):
+    # Regression: a changed verdict or analysis table left every digest of PROVENANCE.txt unchanged.
+    provenance = (full["out"] / "PROVENANCE.txt").read_text(encoding="utf-8")
+    root = os.path.realpath(full["arguments"]["archive_dir"])
+    read = {os.path.relpath(path, root).replace(os.sep, "/") for path in full["opened"] if path.startswith(root + os.sep)}
+    read.discard("matsim_output/ARCHIVE_INFO.json")  # its digest is the archive identity
+    assert "analysis/plan_structure_vs_srv/headline.csv" in read and "matsim_output/scorestats.csv" in read
+    assert {name for name in read if f"  archive/{name}: " not in provenance} == set()
+    verdict = "docs/runs/artifacts/counts-fixture/verdict_fixture_run.csv"
+    digest = inputs.sha256(full["arguments"]["repo_root"] / verdict)
+    assert f"  repository/{verdict}: {digest}" in provenance
+    assert "  repository/eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv: " in provenance
+
+
+def _rewrite(path, change):
+    """A change to an input file, undone by the returned function."""
+    original = path.read_bytes()
+    path.write_text(change(original.decode("utf-8")), encoding="utf-8")
+    return lambda: path.write_bytes(original)
+
+
+@pytest.mark.parametrize("target,change,message", [
+    # another run's run.json beside this archive: its name and commits would stand over this archive's results
+    ("run_record", lambda t: json.dumps(dict(json.loads(t), run_dir="/runs/another_run")), "those of another run"),
+    ("run_record", lambda t: json.dumps({k: v for k, v in json.loads(t).items() if k != "run_dir"}), "names no run_dir"),
+    # a manifest of other files than the ones given
+    (fx.INDICATOR_MANIFEST, lambda t: re.sub("sha256 [0-9a-f]{64}", "sha256 " + "0" * 64, t), "does not record the sha256"),
+    ("mid-rerun-fixture", lambda t: "id: mid-rerun-fixture\n", "does not record the sha256"),
+    ("render-fixture", lambda t: "id: render-fixture\n", "does not record the sha256"),
+    # a climate stage of another run of the same population: equal residents, its own summary report, its own manifest
+    ("climate-fixture", lambda t: t.replace(fx.INDICATOR_MANIFEST, "indicators-of-another-run"), "another compute stage"),
+])
+def test_inputs_of_another_run_stop_the_build_and_leave_the_old_page(full, target, change, message):
+    arguments = full["arguments"]
+    path = arguments["run_record"] if target == "run_record" else arguments["runs_dir"] / f"{target}.yml"
+    before = (full["out"] / "PROVENANCE.txt").read_bytes()
+    undo = _rewrite(path, change)
+    try:
+        with pytest.raises(ValueError, match=message):
+            build_module.build(**arguments, overwrite=True)
+    finally:
+        undo()
+    # Regression: --overwrite deleted the old page before the inputs were read
+    assert (full["out"] / "PROVENANCE.txt").read_bytes() == before
+
+
+def test_overwrite_swaps_the_page_only_when_the_new_one_is_complete(run, tmp_path):
+    arguments = dict(run["arguments"], out=tmp_path / "page", overwrite=True)
+    shutil.copytree(run["arguments"]["out"], arguments["out"])
+    stale = arguments["out"] / "data" / "stale.csv"
+    stale.write_text("from the old page\n", encoding="utf-8")
+    settings = tmp_path / "views.yml"
+    committed = run["arguments"]["views_path"].read_text(encoding="utf-8")
+    settings.write_text(re.sub(r"max_output_megabytes: .*", "max_output_megabytes: 0.001", committed), encoding="utf-8")
+    with pytest.raises(ValueError, match="max_output_megabytes"):  # the last check, after everything was written
+        build_module.build(**dict(arguments, views_path=settings))
+    assert stale.is_file()
+    build_module.build(**arguments)
+    assert not stale.exists() and (arguments["out"] / "index.html").is_file()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["page", "views.yml"]  # no half-built folder is left
+
+
+def test_texts_of_one_run_or_manifest_stand_only_where_they_were_found(run):
+    """The A2 defect, the rule and year of the counts and the video's time window are facts of one run or manifest;
+    the script stated them for every run."""
+    pages, committed = run["pages"], views.load()
+    assert pages["network"]["known_defects"] == [] and pages["counts"]["known_defects"] == []
+    assert views.known_defects(committed, "prod100_cold_20261205", "network") == [{"key": "network.defect_a2"}]
+    assert views.video_texts(committed, "renderer-morning-prod100-cold-20261205-2026-12-18")["caption_key"] == \
+        "region.video_caption_morning"
+    assert (pages["counts"]["year"], pages["counts"]["sqv_min"]) == (2031, 0.85)
+    with pytest.raises(ValueError, match="no entry for counts-fixture"):
+        views.count_comparison(committed, fx.COUNT_MANIFEST)
+    verdict = pd.DataFrame({"DZ_Nr": [1, 2, 3], "sqv": [0.9, 0.85, 0.7], "verdict": ["pass", "fail", "fail"]})
+    pro.check_count_rule(verdict, 0.85, "m")  # 0.850 may be a rounded 0.8496
+    with pytest.raises(ValueError, match=r"stations \[1\] do not follow the rule"):
+        pro.check_count_rule(verdict.assign(verdict="fail"), 0.85, "m")
 
 
 def test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write(run, tmp_path):

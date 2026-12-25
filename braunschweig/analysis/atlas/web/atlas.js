@@ -468,12 +468,12 @@
     paper.appendChild(noDataLegend(choro.no_value_counts));
     paper.appendChild(ro.node);
     if (page.video && page.video.src) {
-      paper.appendChild(blockHead(t('region.video_label'), 'model'));
+      paper.appendChild(blockHead(t(page.video.label_key), 'model'));
       var video = el('video', { src: page.video.src, poster: page.video.poster || null, controls: true,
         preload: 'metadata', playsinline: true });
       video.muted = true;
       paper.appendChild(video);
-      paper.appendChild(el('div', { class: 'caption', text: t('region.video_caption') }));
+      paper.appendChild(el('div', { class: 'caption', text: t(page.video.caption_key) }));
     }
     paper.appendChild(el('div', { class: 'about' }, [
       el('div', { class: 'label', text: t('region.about_title') }), el('p', { text: t('region.about_2') }),
@@ -929,7 +929,7 @@
       page.ts03.decimals.index), speed: num(page.ts03.speed_kmh, page.ts03.decimals.speed), types: page.ts03.road_types.join(', ') }) }));
     paper.appendChild(el('div', { class: 'box' }, [el('div', { class: 'label', text: t('network.missing_title') }),
       el('ul', {}, [el('li', { text: t('network.missing_lgv') }), el('li', { text: t('network.missing_bus') }),
-        el('li', { text: t('network.missing_hgv') }), el('li', { text: t('network.defect_a2') })])]));
+        el('li', { text: t('network.missing_hgv') })].concat(page.known_defects.map(function (d) { return el('li', { text: t(d.key) }); })))]));
     paper.appendChild(el('div', { class: 'caption', text: tf('network.caption', { sample: num(page.sample_size, 2), end: page.day_end,
       other: page.other_classes.join(', ') || '\u2013' }) }));
     var map = newMap({ aria: t('network.map_label'), onEmpty: function () { st.group = null; update(); } });
@@ -1743,8 +1743,8 @@
     var page = PAGES.counts, health = page.health, cordon = page.cordon;
     var st = state.counts || (state.counts = { sel: null, layer: 'stations' });
     paperHead(paper, page);
-    lead(paper, 'pro.counts.lead', { manifest: page.manifest });
-    headline(paper, tf('pro.counts.headline', { pass: page.passes, n: page.n }), 'pro.counts.headline_unit');
+    lead(paper, 'pro.counts.lead', { manifest: page.manifest, year: String(page.year) });
+    headline(paper, tf('pro.counts.headline', { pass: page.passes, n: page.n }), 'pro.counts.headline_unit', { sqv: num(page.sqv_min, 2) });
     paper.appendChild(segmented([{ id: 'stations', label: t('pro.counts.layer_stations') }, { id: 'gates', label: t('pro.counts.layer_gates') }],
       st.layer, function (id) { st.layer = id; st.sel = null; render(true); }));
     paper.appendChild(el('div', { class: 'caption', text: t(st.layer === 'stations' ? 'pro.counts.map_legend' : 'pro.counts.gates_legend') }));
@@ -1760,12 +1760,12 @@
     list.appendChild(table([t('pro.counts.road'), t('pro.counts.station'), t('pro.counts.count'), t('pro.common.model'),
       t('pro.common.delta'), 'SQV', t('pro.counts.rule'), t('pro.counts.hgv_share')], rows,
       { numeric: [false, false, true, true, true, true, false, true] }));
-    list.appendChild(el('div', { class: 'caption', text: t('pro.counts.caption') + ' ' +
-      tf('pro.counts.without_count', { n: page.without_count.length, names: page.without_count.join(', ') }) }));
+    list.appendChild(el('div', { class: 'caption', text: t(page.method_key) + (page.without_count.length ? ' ' +
+      tf('pro.counts.without_count', { n: page.without_count.length, names: page.without_count.join(', '), year: String(page.year) }) : '') }));
     grid.appendChild(list);
     var gaps = el('div', { class: 'box wide' }, [el('div', { class: 'label', text: t('pro.counts.missing_title') }), el('ul', {}, [
       el('li', { text: t('pro.counts.missing_lgv') }), el('li', { text: t('pro.counts.missing_bus') }),
-      el('li', { text: t('pro.counts.missing_hgv') }), el('li', { text: t('pro.counts.defect_a2') })])]);
+      el('li', { text: t('pro.counts.missing_hgv') })].concat(page.known_defects.map(function (d) { return el('li', { text: t(d.key) }); })))]);
     grid.appendChild(gaps);
     // cordon: in-commuters per gate, generated to the BA commuter counts (input-derived, a fit)
     var cb = el('div', { class: 'wide' });

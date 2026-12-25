@@ -9,7 +9,8 @@ Three municipalities of 3 km x 3 km (EPSG:25832, y 5,790,000 to 5,793,000):
 Hand-chosen values the tests assert on: MB03 car 52.46 % in the study area (shown as 52 on every page);
 MB01 numerator 100,000 trips; TS02 bus 1,000 + rail 500 vehicle-km; MB18 departures: 10 car trips at 07:00
 and 4 walk trips at 08:00 in A, 2 car trips at 07:00 in B. The archive, the analysis suite outputs, the
-VG250 archive, the land use, run.json, the run manifests and the BASt verdict are written by ``write_run``.
+VG250 archive, the land use, run.json, the run manifests (with the digests of the files they record), the BASt verdict
+and a ``views.yml`` that knows the fixture's count manifest are written by ``write_run``.
 
 Results page v2: 50,020 residents with isOutside false plus 5 with a trip across the border (the indicator stage
 leaves those 5 out); five stuck events on three links and one without a link (MATSim's "Stuck Agents" = 4 links);
@@ -27,10 +28,13 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import yaml
 from shapely.geometry import box
 
 from braunschweig import synpp_tokens
 from braunschweig.analysis import spatial
+from braunschweig.analysis.atlas import inputs as atlas_inputs
+from braunschweig.analysis.atlas import views as atlas_views
 from braunschweig.emissions import inputs as emissions_inputs
 from braunschweig.indicators import aggregate
 from braunschweig.indicators import catalogue as catalogue_module
@@ -320,6 +324,13 @@ def write_registry(repo_root: Path, dataset_ids: list) -> None:
             "licensing:\n  license: CC BY 4.0\n", encoding="utf-8")
 
 
+def write_manifest(runs_dir: Path, manifest_id: str, files: list, **fields) -> None:
+    """A run manifest that records the sha256 of ``files`` in its notes, as the committed ones do."""
+    notes = "; ".join(f"{path.name} sha256 {atlas_inputs.sha256(path)}" for path in files)
+    (runs_dir / f"{manifest_id}.yml").write_text(yaml.safe_dump({"id": manifest_id, "status": {"notes": notes}, **fields}),
+                                                 encoding="utf-8")
+
+
 def write_climate(root: Path, runs_dir: Path) -> dict:
     """A climate stage directory (CI rows of braunschweig.indicators.climate), the emission summary report and a run
     manifest; returns the keyword arguments of ``build.build`` that add them."""
@@ -349,7 +360,9 @@ def write_climate(root: Path, runs_dir: Path) -> dict:
                                      "hbefa_tables": {"cold_average": {"case": "HBEFA 5.1 fixture"}},
                                      "excluded_types": ["Bus"],
                                      "summary": {"pollutants": {"CO2_rep": {"total_kg": 7122430.0}}}}), encoding="utf-8")
-    (runs_dir / "climate-fixture.yml").write_text("id: climate-fixture\n", encoding="utf-8")
+    write_manifest(runs_dir, "climate-fixture", [stage / "climate_indicators_long.csv",
+                                                 stage / "climate_indicators_report.json", emissions],
+                   configuration={"notes": f"Compute stage: run {INDICATOR_MANIFEST}."})
     return {"climate_dir": stage, "climate_manifest_id": "climate-fixture", "emissions_report": emissions}
 
 
@@ -362,7 +375,7 @@ def write_mid_rerun(root: Path, runs_dir: Path, output_path: Path) -> dict:
               "mode_share_commute_vs_p12_1": [{"mode": "Car", "synthetic_pct": 78.04, "mid_pct": 70.0, "delta_pp": 8.04},
                                               {"mode": "PT", "synthetic_pct": 9.0, "mid_pct": 11.0, "delta_pp": -2.0}]}
     (folder / "report.json").write_text(json.dumps(report), encoding="utf-8")
-    (runs_dir / "mid-rerun-fixture.yml").write_text("id: mid-rerun-fixture\n", encoding="utf-8")
+    write_manifest(runs_dir, "mid-rerun-fixture", [folder / "report.json"])
     return {"mid_rerun_dir": folder, "mid_rerun_manifest_id": "mid-rerun-fixture"}
 
 
@@ -412,23 +425,30 @@ def write_landuse(path: Path) -> None:
                                box(600000, 5792000, 600500, 5792500)], crs="EPSG:25832").to_parquet(path)
 
 
-def write_records(runs_dir: Path, repo_root: Path, output_path: Path) -> Path:
+def write_records(runs_dir: Path, repo_root: Path, output_path: Path, stage_dir: Path) -> Path:
     runs_dir.mkdir(parents=True)
     artifact = "docs/runs/artifacts/counts-fixture/verdict_fixture_run.csv"
-    (runs_dir / f"{INDICATOR_MANIFEST}.yml").write_text(
-        f"id: {INDICATOR_MANIFEST}\nrepository:\n  commit: abc12345\n", encoding="utf-8")
-    (runs_dir / f"{COUNT_MANIFEST}.yml").write_text(
-        f"id: {COUNT_MANIFEST}\nartifacts:\n- {artifact}\n", encoding="utf-8")
+    write_manifest(runs_dir, INDICATOR_MANIFEST, [stage_dir / "indicators_long.csv.gz", stage_dir / "indicators_report.json"],
+                   repository={"commit": "abc12345"})
+    write_manifest(runs_dir, COUNT_MANIFEST, [], artifacts=[artifact])
     _write_csv(repo_root / artifact,
                "DZ_Nr,DZ_Name,road,count_kfz,model_kfz,relative_difference_pct,sqv,verdict,count_sv_share_pct,"
                "model_sv_share_pct\n1,Nord,A2,1000,900,-10.0,0.900,pass,20.0,15.0\n2,Sued,A39,,,,,,,\n")
     _write_csv(repo_root / "eqasim-data" / "data" / "braunschweig" / "counts" / "bast_dz_2024_study_area.csv",
                "DZ_Nr,Koor_UTM32_E,Koor_UTM32_N\n1,601000,5791000\n2,604000,5791500\n")
     record = output_path.parent / "run.json"
-    record.write_text(json.dumps({"run_name": RUN_ID, "setup": {"repositories": {
+    record.write_text(json.dumps({"run_name": RUN_ID, "run_dir": str(output_path.parent), "setup": {"repositories": {
         "eqasim-bs": {"commit": "7ce106acf29176ec"}, "eqasim-java-bs": {"commit": "8f0d5d75d6cff512"}}}}),
         encoding="utf-8")
     return record
+
+
+def write_views(path: Path) -> Path:
+    """The committed display settings plus what the count page states about the fixture's count manifest."""
+    settings = atlas_views.load()
+    settings["count_comparisons"].append({**settings["count_comparisons"][0], "manifest": COUNT_MANIFEST, "year": 2031})
+    path.write_text(yaml.safe_dump(settings, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return path
 
 
 def write_run(root: Path) -> dict:
@@ -438,10 +458,9 @@ def write_run(root: Path) -> dict:
     write_stage(root / "stage", output_path)
     write_vg250(root / "vg250.zip")
     write_landuse(root / "landuse.parquet")
-    record = write_records(root / "runs", root / "repo", output_path)
-    from braunschweig.analysis.atlas import views as _views
-    write_registry(root / "repo", _views.load()["about"]["data_sources"])
+    record = write_records(root / "runs", root / "repo", output_path, root / "stage")
+    write_registry(root / "repo", atlas_views.load()["about"]["data_sources"])
     return {"run_id": RUN_ID, "indicator_manifest_id": INDICATOR_MANIFEST, "count_manifest_id": COUNT_MANIFEST,
             "indicators_dir": root / "stage", "archive_dir": output_path, "run_record": record,
             "vg250_zip": root / "vg250.zip", "landuse": root / "landuse.parquet", "out": root / "page",
-            "runs_dir": root / "runs", "repo_root": root / "repo"}
+            "views_path": write_views(root / "views.yml"), "runs_dir": root / "runs", "repo_root": root / "repo"}

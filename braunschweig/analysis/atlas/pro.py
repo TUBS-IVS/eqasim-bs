@@ -23,6 +23,7 @@ from pathlib import Path
 import pandas as pd
 
 from braunschweig.analysis.atlas import inputs as _inputs
+from braunschweig.analysis.atlas import views as _views
 from braunschweig.indicators import archive_tables as _tables
 
 LOGGER = logging.getLogger(__name__)
@@ -37,6 +38,19 @@ _KMH_PER_MS = 3.6
 MATSIM_STUCK_ROWS = ("Total mobile Agents", "Stuck Agents")
 #: Tolerance (percentage points) when a ledger row's definition is recomputed from another file.
 _LEDGER_TOLERANCE_PP = 0.01
+#: Half a unit of the last decimal of the SQV in the verdict file: a station this close to the bound may be on either
+#: side of it after rounding.
+_SQV_ROUNDING = 0.0005
+#: Every archive table the run and count pages read, beside the persons and links tables and the synthesis' metadata
+#: file (digests in the provenance; a test compares the list with the files opened). The optional ones are absent in
+#: archives without the SimWrapper export.
+ARCHIVE_FILES = (
+    "matsim_output/output_config.xml", "matsim_output/scorestats.csv", "matsim_output/modestats.csv",
+    "matsim_output/stuck_analysis.csv", "matsim_output/stopwatch.csv", "matsim_output/eqasim_termination.csv",
+    "matsim_output/traveldistancestats.csv", "matsim_output/analysis/population/stuck_agents.csv",
+    "analysis/stuck/stuck_summary.json", "analysis/stuck/stuck_agents.csv", "analysis/cordon/gates.csv",
+    "analysis/cordon/commuter_validation.csv", "analysis/analysis_suite_summary.json")
+OPTIONAL_ARCHIVE_FILES = ("simwrapper/mode_share_final.csv", "simwrapper/overview_kpis.csv")
 
 
 def read_config(path: Path) -> dict:
@@ -75,13 +89,36 @@ def _json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def synthesis_meta(archive: Path) -> dict:
-    """The fields of the synthesis' ``*_meta.json`` in the archive root, as written (exactly one file)."""
+def _meta_file(archive: Path) -> Path:
     files = sorted(Path(archive).glob("*_meta.json"))
     if len(files) != 1:
         raise ValueError(f"expected one *_meta.json in {archive}, found {[f.name for f in files]}")
-    meta = json.loads(files[0].read_text(encoding="utf-8"))
-    return {"file": files[0].name, "fields": [{"name": k, "value": str(v)} for k, v in meta.items()]}
+    return files[0]
+
+
+def archive_files(archive: Path) -> list:
+    """Paths, relative to the archive, of every table the run and count pages read there."""
+    return [*ARCHIVE_FILES, *[name for name in OPTIONAL_ARCHIVE_FILES if (Path(archive) / name).is_file()],
+            _meta_file(archive).name]
+
+
+def synthesis_meta(archive: Path) -> dict:
+    """The fields of the synthesis' ``*_meta.json`` in the archive root, as written (exactly one file)."""
+    path = _meta_file(archive)
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    return {"file": path.name, "fields": [{"name": k, "value": str(v)} for k, v in meta.items()]}
+
+
+def by_iteration(table: pd.DataFrame, column: str, iterations: list, name: str) -> pd.DataFrame:
+    """The rows of one convergence table in the order of ``iterations`` (those of ``scorestats.csv``), matched by the
+    iteration number. A table with other, missing or repeated iterations raises: a value would stand at the wrong
+    iteration."""
+    own = table[column].astype(int)
+    if sorted(own) != sorted(iterations) or own.duplicated().any():
+        raise ValueError(f"{name} holds {len(own)} rows for iterations {own.min()} to {own.max()}, scorestats.csv "
+                         f"{len(iterations)} for {min(iterations)} to {max(iterations)}: the two do not name the same "
+                         "iterations once each")
+    return table.set_index(own).loc[iterations].reset_index(drop=True)
 
 
 def runtime_per_iteration(stopwatch: pd.DataFrame) -> dict:
@@ -243,10 +280,13 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
                                                    "smoothing": termination_module.get("smoothing")}},
         {"key": "pro.card.pt_engine", "params": {"flag": modules["eqasim"].get("useScheduleBasedTransport")}},
         {"key": "pro.card.day_end", "params": {"value": modules["qsim"].get("endTime", "")}},
-        {"key": "pro.card.crs", "params": {"value": modules["global"].get("coordinateSystem", "")}},
     ]
     for row in card:
         row["label_key"] = row["key"] + "_label"
+    # the config of a run names the CRS of its coordinates, or not (#772): the mark stands only where it does not
+    crs = modules["global"].get("coordinateSystem", "")
+    card.append({"key": "pro.card.crs" if crs == views["projection"]["crs"] else "pro.card.crs_other",
+                 "params": {"value": crs}, "label_key": "pro.card.crs_label"})
     strategies = [{**s, "subpopulation": "residents" if s["subpopulation"] in (None, "null") else s["subpopulation"]}
                   for s in config["strategies"]]
     missing_modes = [m for m in views["modes"] if m not in modestats.columns]
@@ -285,18 +325,35 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
     return page, table
 
 
+def count_files(count_manifest: dict, run_id: str, views) -> list:
+    """The two committed files of the count comparison, relative to the repository: the verdicts of this run (an
+    artifact of the count manifest) and the station table of that manifest (``views.yml count_comparisons``)."""
+    verdict = next((a for a in count_manifest.get("artifacts", []) if a.endswith(f"verdict_{run_id}.csv")), None)
+    if verdict is None:
+        raise ValueError(f"run manifest {count_manifest['id']} has no verdict artifact for {run_id}")
+    return [verdict, _views.count_comparison(views, count_manifest["id"])["station_table"]]
+
+
+def check_count_rule(verdict: pd.DataFrame, sqv_min: float, manifest_id: str) -> None:
+    """Raise unless every verdict follows the rule the page names (pass when the SQV is at least ``sqv_min``)."""
+    sqv, passes = verdict["sqv"].astype(float), verdict["verdict"] == "pass"
+    wrong = verdict[((sqv >= sqv_min) != passes) & ((sqv - sqv_min).abs() > _SQV_ROUNDING)]
+    if len(wrong):
+        raise ValueError(f"{manifest_id}: the verdicts of stations {wrong['DZ_Nr'].tolist()[:5]} do not follow the rule "
+                         f"SQV >= {sqv_min} of views.yml count_comparisons; the page would name a wrong rule")
+
+
 def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, stage, archive: Path, views,
                 sample_size: float) -> tuple:
     """BASt comparison of the committed count manifest, the cordon gates and the health board."""
-    artifact = next((a for a in count_manifest.get("artifacts", []) if a.endswith(f"verdict_{run_id}.csv")), None)
-    if artifact is None:
-        raise ValueError(f"run manifest {count_manifest['id']} has no verdict artifact for {run_id}")
-    verdict = pd.read_csv(repo_root / artifact)
-    stations = pd.read_csv(repo_root / "eqasim-data" / "data" / "braunschweig" / "counts" / "bast_dz_2024_study_area.csv")
-    stations = stations.set_index("DZ_Nr")
+    comparison = _views.count_comparison(views, count_manifest["id"])
+    verdict_file, station_file = count_files(count_manifest, run_id, views)
+    verdict = pd.read_csv(repo_root / verdict_file)
+    stations = pd.read_csv(repo_root / station_file).set_index("DZ_Nr")
     # Stations without a count of the year get no verdict in the manifest; they are listed, not drawn.
     without_count = verdict[verdict["count_kfz"].isna()]
     verdict = verdict[verdict["count_kfz"].notna()]
+    check_count_rule(verdict, comparison["sqv_min"], count_manifest["id"])
     rows = []
     for r in verdict.itertuples():
         if r.DZ_Nr not in stations.index:
@@ -308,7 +365,9 @@ def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, s
                      "count_sv_share": float(r.count_sv_share_pct), "model_sv_share": float(r.model_sv_share_pct)})
     rows.sort(key=lambda row: (row["road"], row["relative_pct"]))
     page = {"id": "counts", "register": "pro", "manifest": count_manifest["id"], "stations": rows,
-            "passes": sum(1 for row in rows if row["passes"]), "n": len(rows),
+            "passes": sum(1 for row in rows if row["passes"]), "n": len(rows), "year": comparison["year"],
+            "sqv_min": comparison["sqv_min"], "method_key": comparison["method_key"],
+            "known_defects": _views.known_defects(views, run_id, "counts"),
             "without_count": [f"{r.DZ_Name} ({int(r.DZ_Nr)})" for r in without_count.itertuples()],
             "cordon": cordon(archive, projector, views["pro"]["cordon_top_gates"], sample_size),
             "health": health(stage, archive, views["pro"]["stuck_top_links"])}
