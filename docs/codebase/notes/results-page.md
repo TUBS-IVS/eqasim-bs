@@ -39,8 +39,8 @@ person, subpopulation, isOutside) for the definitions ledger.
 Inputs of different runs are refused (ADR-0273 D14). So before a build: write the run manifest of every input
 (indicator stage, climate stage, MiD rerun, video) with the sha256 of its result files (`indicators_long.csv.gz` and
 `indicators_report.json`; `climate_indicators_long.csv`, `climate_indicators_report.json` and the emission summary
-report; `report.json`; video and poster), and name the indicator run in the climate manifest. For a new count
-manifest add its entry to `views.yml count_comparisons`.
+report; `report.json`; video and poster), and name the indicator run in the climate manifest and the run shown in the
+video manifest, by their whole ids. For a new count manifest add its entry to `views.yml count_comparisons`.
 
 ## Rules
 

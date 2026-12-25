@@ -182,18 +182,21 @@
   *One run.* The archive has to lie in the run folder `run.json` was written for (`run_dir`); the MiD rerun has to have
   read the archive's own `matsim_output`; the run manifests of the indicator stage, the climate stage, the rerun and the
   video have to record the sha256 of the files given beside them; the climate manifest has to name the indicator
-  run (an equal number of residents ties nothing: two runs of one population have it too). So a manifest is written
-  before the page is built. Reverse: drop the calls of `inputs.check_manifest_digests`, `check_climate_manifest`
+  run (an equal number of residents ties nothing: two runs of one population have it too) and the video manifest the run
+  shown. So a manifest is written
+  before the page is built. Reverse: drop the calls of `inputs.check_manifest_digests`, `check_manifest_names`
   and `check_run_folder` in `build`. The count manifest stays tied by its verdict file for this run.
   *Every shown number is in a CSV* (D2, completed): the page tables hold the municipality rows a click can show and the
   shown labels, never dot positions; `data/summary.csv` holds every other number of a page (headlines, class and
-  exclusion counts, captions, run card, ledger, cordon, health board). Left out: the histogram bins (a tally
-  of the municipality rows).
+  exclusion counts, captions, run card, ledger, cordon, health board) and, as `page` = `settings`, the settings that texts
+  of several pages name (the proximity radius, the number of residents in the note under the figures). Left out: the
+  histogram bins (a tally of the municipality rows).
   *Statements about one run or manifest* are bound to it in `views.yml`: `known_defects` (run), `video_texts` (render
   run; another video gets a neutral caption), `count_comparisons` (count manifest: station table, year, rule, method; the
   build checks the rule against the verdicts, and an unlisted count manifest stops the build).
-  *Incomplete tables stop the build:* the MB18 hour grid has to be complete, the convergence tables have to name the
-  same iterations and are joined by iteration.
+  *Incomplete tables stop the build:* the MB18 hour grid has to be complete up to the last hour the stage report states,
+  the convergence tables have to name the same iterations and are joined by iteration, and every counted station needs
+  its SQV and verdict.
   *Files:* PROVENANCE.txt lists the digest of every archive table and committed count file the pages read; `--overwrite`
   builds beside the old page and swaps the two when the new one is complete.
   **Tested** in `tests/test_atlas.py`; the script by `tests/atlas_browser_check.py` (Chrome or Edge, run by hand after a
