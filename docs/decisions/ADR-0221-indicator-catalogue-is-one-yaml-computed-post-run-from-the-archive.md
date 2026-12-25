@@ -396,6 +396,16 @@ each bullet says how to reverse it.
   writes two new files; the climate stage writes new qualifier rows; US07 is unchanged while its switch is off. No
   simulation stage changes.
 
+## Correction of 2026-12-25 (transit supply)
+
+- **TS02 and TS04 count one working day of supply.** The archived schedule repeats the departures before 06:00 at +24 h
+  for late riders of the 30 h simulation (`braunschweig.matsim.scenario.transit_next_day`). `read_transit_schedule` now
+  leaves these copies out (recognised by id suffix and by an original exactly 24 h earlier on the same route; the count is
+  in the stage report). The rides on them stay in the passenger-km. Effect on prod100_cold_20261205: TS02 -4.4 % (bus),
+  -6.7 % (rail), -6.1 % (tram); TS04 18.95 -> 19.83 %, 10.07 -> 10.79 %, 13.84 -> 14.73 % (run manifest
+  `transit-next-day-copies-prod100-cold-20261205-2026-12-25`). Reverse: return the copies from
+  `_split_next_day_copies` as regular departures.
+
 ## Open points (owner)
 
 - (2026-12-18.) The selection is now the four tiers of "Decisions of 2026-12-18" (it amends E1). Open for the
