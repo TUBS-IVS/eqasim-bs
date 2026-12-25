@@ -53,12 +53,10 @@ def _inventory(path):
 
 
 def _drivers(archive, members):
-    columns = ["person", "householdId", "age", "hasLicense", "carAvailability", "isOutside", "subpopulation"]
+    columns = ["person", "householdId", "age", "hasLicense", "carAvailability", "subpopulation"]
     persons = pd.read_csv(archive / archive_tables.PERSONS_FILE, sep=";", usecols=columns,
                           dtype=str, keep_default_na=False).set_index("person", verify_integrity=True)
-    # A resident with a trip beyond the cordon may also carry isOutside.
-    listed = persons.index.isin(members) & persons["subpopulation"].eq("")
-    residents = persons[listed | groups.resident_mask(persons)]
+    residents = persons[groups.resident_mask(persons)]
     if residents["householdId"].to_dict() != members:
         raise ValueError("C1 household membership disagrees with resident persons in output_persons")
     eligible = (residents["hasLicense"].eq("yes") & residents["carAvailability"].isin(["some", "all"])

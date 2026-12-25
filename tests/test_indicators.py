@@ -19,6 +19,7 @@ from shapely.geometry import box
 
 from braunschweig.emissions import totals as emission_totals
 from braunschweig.indicators import aggregate as aggregate_module
+from braunschweig.indicators import behaviour as behaviour_module
 from braunschweig.indicators import catalogue as catalogue_module
 from braunschweig.indicators import climate as climate_stage
 from braunschweig.indicators import compute as compute_stage
@@ -46,11 +47,8 @@ class _Context:
         return str(folder)
 
 
-@pytest.fixture(scope="module")
-def computed(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp("indicators")
-    indicators_archive.write_archive(tmp_path / "output")
-    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"))
+def _run_compute(tmp_path, **settings):
+    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"), **settings)
     stages = {compute_stage.MUNICIPALITIES_STAGE: indicators_archive.municipalities(),
               compute_stage.REGIOSTAR_STAGE: indicators_archive.regiostar()}
     context = _Context(tmp_path, values, stages)
@@ -63,6 +61,13 @@ def computed(tmp_path_factory):
     link_zones = pd.read_csv(stage_dir / result["link_zones_path"], dtype=str, keep_default_na=False)
     zone_areas = pd.read_csv(stage_dir / result["zone_areas_path"], dtype={"zone_id": str})
     return result, long, report, link_zones, zone_areas
+
+
+@pytest.fixture(scope="module")
+def computed(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("indicators")
+    indicators_archive.write_archive(tmp_path / "output")
+    return _run_compute(tmp_path)
 
 
 def _value(long, indicator, qualifier="", system="study_area", zone="study_area", dimension="all", group="all"):
@@ -87,6 +92,9 @@ def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
         ("MB16", "individual_motorised"): 4.0, ("MB16", "walking"): 4.0, ("MB16", "public_transport"): 0.0,
         ("CI11", ""): 100.0, ("CI11", "bev"): 100.0, ("CI12", ""): 0.0,
         ("CI13", "zev/none"): 2.0, ("CI13", "petrol_incl_hev/euro_5_6c"): 2.0,
+        # MB18: p1 drives at 08 and 17, p2 walks at 10 and 11 (scaled by 2); every other hour of the day is 0.
+        ("MB18", "car/08"): 2.0, ("MB18", "car/17"): 2.0, ("MB18", "walk/10"): 2.0, ("MB18", "walk/11"): 2.0,
+        ("MB18", "car/09"): 0.0, ("MB18", "other/00"): 0.0, ("MB18", "pt/23"): 0.0,
     }
     for (indicator, qualifier), value in expected.items():
         assert _value(long, indicator, qualifier) == pytest.approx(value), (indicator, qualifier)
@@ -115,6 +123,16 @@ def test_the_compute_stage_reproduces_the_hand_computed_indicators(computed):
         assert total == pytest.approx(8.0), system
     assert report["counts"]["workplaces_outside_municipalities"] == 0
     assert result["residents_scaled"] == pytest.approx(6.0)
+    # MB18: the in-commuter p4's 09:00 trip is not a resident's trip; residents at their home zone (p1, p2 in
+    # A); a complete hour x mode grid (24 hours, 7 modes + other) per zone, and the day's sum equals MB16.
+    mb18 = long[long["indicator_id"] == "MB18"]
+    assert _value(long, "MB18", "car/17", system="gemeinde", zone="03101000") == pytest.approx(2.0)
+    assert (mb18[mb18["zone_id"] == "03151001"]["value"] == 0).all()
+    assert len(mb18[mb18["zone_id"] == "study_area"]) == 24 * 8
+    assert "grid_1km" not in set(mb18["zone_system"])
+    mb16_total = long[(long["indicator_id"] == "MB16") & (long["zone_id"] == "study_area")]["value"].sum()
+    assert mb18[mb18["zone_id"] == "study_area"]["value"].sum() == pytest.approx(mb16_total)
+    assert report["counts"]["mb18_resident_trips"] == 4 and report["counts"]["mb18_departures_after_24h"] == 0
     assert report["coverage"]["produced"] == sorted(set(long["indicator_id"]))
     # The spatial key of CI14: links 1-3 start in A, the motorway link 4 lies outside the territory.
     by_link = link_zones.set_index("link")
@@ -278,6 +296,42 @@ def test_c1_reports_resource_wait_separately_from_traffic_and_standstill(tmp_pat
     assert execution.legs.loc[execution.legs.person.eq("B"), "standstill_s"].item() == 900
 
 
+def test_a_resident_with_a_trip_across_the_border_counts_with_the_two_trips_made(tmp_path):
+    """Regression (86,117 residents of prod100_cold_20261205 were left out): isOutside marks a plan that crosses the
+    border, not a home outside; and the cut turns two trips into four rows."""
+    indicators_archive.add_cross_border_resident(indicators_archive.write_archive(tmp_path / "output"))
+    result, long, report, _, _ = _run_compute(tmp_path)
+    # p1, p2, p3 as in the base archive plus p5: 4 residents (scaled 8); 4 + 2 trips, 22 + 13 km, 70 + 25 min.
+    expected = {
+        ("US01", ""): 4.0, ("MB01", ""): 6 / 4, ("MB02", ""): 75.0, ("MB03", "car"): 400 / 6, ("MB03", "outside"): 0.0,
+        ("MB04", "outside"): 0.0, ("MB05", ""): 35 / 4, ("MB06", ""): 95 / 4, ("MB13", "car"): 33 / 4,
+        ("MB17", ""): 33 / 4, ("MB16", "individual_motorised"): 8.0, ("MB16", "unknown_leaves_model"): 0.0,
+        ("MB18", "car/07"): 2.0, ("MB18", "car/17"): 4.0, ("MB18", "outside/07"): 0.0,
+    }
+    for (indicator, qualifier), value in expected.items():
+        assert _value(long, indicator, qualifier) == pytest.approx(value), (indicator, qualifier)
+    assert result["residents_scaled"] == pytest.approx(8.0)
+    counts = report["counts"]
+    assert (counts["residents"], counts["residents_with_trip_across_border"]) == (4, 1)
+    assert (counts["resident_trip_rows"], counts["resident_trips_counted"]) == (8, 6)
+    assert (counts["resident_trip_pieces_between_crossings"], counts["resident_outside_connectors_not_counted"]) == (1, 1)
+    assert counts["resident_outside_legs_km_left_out"] == pytest.approx(8.0)
+    assert counts["resident_outside_legs_hours_left_out"] == pytest.approx(7 / 3600)
+
+
+def test_an_archive_with_unlabelled_in_commuters_is_refused(tmp_path):
+    """Before ADR-0182 in-commuters carried no subpopulation; the cut leaves them no home activity. Counted as
+    residents they would lower every per-resident value."""
+    archive = indicators_archive.write_archive(tmp_path / "output")
+    with gzip.open(archive / "output_persons.csv.gz", "at", encoding="utf-8") as handle:
+        handle.write("p6;30;m;True;all;false;never_pt;h5;2000;true;;outside;602000;5790500\n")
+    # a bound of its own: a loose bound on homes outside the polygons does not let such an archive pass
+    with pytest.raises(ValueError, match="without a subpopulation have no home activity.*max_residents_without_home_share=0.01"):
+        _run_compute(tmp_path, indicators_max_unassigned_share=1.0)
+    _, _, report, _, _ = _run_compute(tmp_path, indicators_max_residents_without_home_share=0.25)
+    assert (report["counts"]["residents"], report["counts"]["residents_without_home"]) == (4, 1)
+
+
 def test_c1_counts_members_who_travel_outside_and_requires_their_inventory(tmp_path):
     archive = write_archive(tmp_path, handover=True)
     path = archive / "output_persons.csv.gz"
@@ -309,6 +363,47 @@ def test_income_quintiles_keep_households_together_and_never_rank_an_unknown_inc
     assert quintiles.iloc[6] == "unknown" and quintiles.iloc[5] == "q5"
 
 
+def test_departures_after_midnight_keep_their_own_hour_and_unknown_modes_count_as_other():
+    # The simulated day runs to 30:00: a 25:30 departure is hour 25 (never folded onto 01), the grid grows to
+    # hour 25 for every mode, and a main mode outside the list is "other", never dropped.
+    trips = pd.DataFrame({"person": ["a", "a", "b", "x"], "dep_time": ["07:10:00", "25:30:00", "07:59:59", "08:00:00"],
+                          "main_mode": ["car", "car", "ride_share", "car"]})
+    zones = pd.DataFrame({"person": ["a", "b"], "study_area": ["study_area", "study_area"]})
+    rows, counts = behaviour_module.departure_hour_rows(trips, zones, ["car", "walk"], 2.0, ["study_area"])
+    values = {row["qualifier"]: row["value"] for row in rows}
+    assert values["car/07"] == 2.0 and values["car/25"] == 2.0 and values["other/07"] == 2.0
+    assert values["car/01"] == 0.0 and values["walk/25"] == 0.0 and len(values) == 26 * 3
+    assert counts == {"mb18_resident_trips": 3, "mb18_departures_after_24h": 1, "mb18_last_hour": 25,
+                      "mb18_trips_of_residents_outside_municipalities": 0}
+    # x is a resident whose home lies in no municipality: in no row, so in no count of the rows and no hour of the grid
+    # (the day page showed more departures after midnight than its curve held)
+    trips.loc[3, "dep_time"] = "26:00:00"
+    zones.loc[2] = ["x", "unassigned"]
+    again, counts = behaviour_module.departure_hour_rows(trips, zones, ["car", "walk"], 2.0, ["study_area"])
+    assert again == rows
+    assert counts == {"mb18_resident_trips": 3, "mb18_departures_after_24h": 1, "mb18_last_hour": 25,
+                      "mb18_trips_of_residents_outside_municipalities": 1}
+    trips.loc[0, "dep_time"] = "not a time"
+    with pytest.raises(ValueError, match="dep_time"):
+        behaviour_module.departure_hour_rows(trips, zones, ["car", "walk"], 2.0, ["study_area"])
+
+
+def test_a_mode_list_without_outside_does_not_dilute_the_mean_distance_of_other_modes():
+    # One counted trip of mode outside (no distance) and one scooter trip of 2 km, both "other" in the modal split:
+    # the mean length of "other" is 2 km over the one trip that has a length, not 1 km over both.
+    residents = pd.DataFrame({"person": ["p"], "carAvailability": ["none"], "hasPtSubscription": ["false"]})
+    trips = pd.DataFrame({"person": ["p", "p"], "main_mode": ["outside", "scooter"], "traveled_distance": [1000.0, 2000.0],
+                          "trav_time_s": [2.0, 600.0], "start_activity_type": ["home", "home"],
+                          "end_activity_type": ["outside", "shop"]})
+    legs = pd.DataFrame({"person": ["p", "p"], "mode": ["outside", "scooter"], "distance": [1000.0, 2000.0],
+                         "trav_time_s": [2.0, 600.0]})
+    modes = ["car", "walk"]
+    metrics = behaviour_module.person_metrics(residents, trips, legs, modes).iloc[0]
+    ratios = {(r.indicator_id, r.qualifier): metrics[r.numerator] / metrics[r.denominator]
+              for r in behaviour_module.ratios(modes) if r.qualifier == "other"}
+    assert ratios["MB13", "other"] == 2.0 and ratios["MB03", "other"] == 1.0
+
+
 def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
     # Every config key of both stages has a catalogue entry under its exact name, with the code's default
     # (None = no default); a renamed key or a changed default cannot leave the partners' Excel view stale.
@@ -328,13 +423,13 @@ def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
 def test_every_entry_has_the_tier_of_the_ms21_selection_and_it_reaches_the_excel_view(tmp_path):
     # Decisions of 2026-12-18 (ADR-0221, amending owner decision E1): four tiers replace the core set.
     catalogue = catalogue_module.load()
-    assert len(catalogue["indicators"]) == 52
+    assert len(catalogue["indicators"]) == 53
     by_tier = catalogue_module.tier_ids(catalogue)
     assert list(by_tier) == ["A", "B", "C", "D"]
     assert by_tier["A"] == {"CI01", "CI02", "CI04", "CI07", "CI11", "CI14", "CI15", "CI16", "TS01", "TS06",
                             "MB17", "MB04"}
     assert by_tier["B"] == {f"US{index:02d}" for index in range(1, 14)} | {
-        "MB01", "MB02", "MB03", "MB05", "MB06", "MB08", "MB09", "MB10", "MB11", "MB13", "TS02"}
+        "MB01", "MB02", "MB03", "MB05", "MB06", "MB08", "MB09", "MB10", "MB11", "MB13", "MB18", "TS02"}
     assert by_tier["C"] == {"CI05", "CI08", "CI09", "CI10", "MB07", "MB15", "TS04"}
     assert by_tier["D"] == {"CI03", "CI06", "CI12", "CI13", "MB12", "MB14", "MB16", "TS03", "TS05"}
     rows = {row["ID"]: row for row in catalogue_module.indicator_rows(catalogue)}

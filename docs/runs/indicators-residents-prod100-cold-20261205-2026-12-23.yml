@@ -1,0 +1,95 @@
+id: indicators-residents-prod100-cold-20261205-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: cab84f19
+  branch: fix/resident-definition
+  notes: 'Code = commit cab84f19 (residents = persons without a subpopulation, trips cut at the area border counted at
+    their real ends; ADR-0221, decisions of 2026-12-23), fetched from a git bundle into a clean clone on the run server
+    (felix:~/felix_emissions/i842-results-page/repo_rd). The stage was called outside synpp through the driver of run
+    indicators-ts06-ts04-prod100-cold-20261205-2026-12-18 (felix:~/felix_emissions/r2-tiers/prod100/driver.py, sha256
+    32059b894458ba98f8cbaa97bbe5228d0f0a8be1b0c32dcdfa3ccc6d2a0605d5). The archive was only read; everything was
+    written to felix:~/felix_emissions/i842-results-page/indicators_rd_r3/stage. The first recorded run of 2026-12-23 (commit
+    c1f6b0ed, runtime 363 s) is kept in indicators_rd/stage.'
+configuration:
+  notes: 'Settings at the defaults of braunschweig/indicators/compute.py except indicators_ts06_enabled=false and
+    indicators_ts04_enabled=false: both count vehicles and rides, not residents, so their values are those of run
+    indicators-ts06-ts04-prod100-cold-20261205-2026-12-18, and the event pass costs about 48 min. Archive
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output (archive_info
+    sha256 24b122198b41b93155f121c96b717e0e1402e85553981e9dfbf470225f632aa3, events 4,256,681,941 bytes; sample size
+    1.0). Zone inputs: the pickles of run indicators-ts06-ts04-prod100-cold-20261205-2026-12-18.'
+sampling:
+  rate: 1.0
+  scope: 'Whole archive: 1,255,304 persons, of them 1,129,483 residents (1,043,366 under the former definition).'
+  notes: 'One simulation seed; no seed variance.'
+pipeline:
+  targets:
+  - braunschweig.indicators.compute
+  notes: 'Run outside synpp by the driver named above.'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'A first run of commit aaf86af4 the same day (before the review; kept in indicators_rd_v1) differs in 568 rows of
+    CI11 and CI12 only (drivers counted by car legs), none of them the study-area value at the shown precision. Recorded
+    run on 2026-12-25 with the review fixes, runtime 662 s (driver output, loaded server). 381,100 rows, 41,922 of them
+    low_sample. Against the first recorded run the unpacked long table and the relations are byte-identical; the report
+    differs in the catalogue digest, the new setting indicators_max_residents_without_home_share (0.01),
+    mb18_resident_trips (3,412,122 instead of 3,412,127) and the new count of the 5 trips of residents whose home lies in
+    no municipality.'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
+validation:
+- metric: trip counting rule against the uncut trips of the synthesis (consistency, not validation)
+  reference: 'braunschweig_100pct_allfeat_popsim_trips.csv of the same archive (the trips before eqasim cuts the plans)'
+  result: 'Residents with a trip across the border (86,117): 3.5295 uncut trips per person; rows of output_trips with at
+    least one real end 3.3855 (equal number for 85.5 % of the persons, more for 2.1 %, fewer for 12.4 %), all rows 6.0054,
+    rows of a mode other than outside 4.4647. Residents without a crossing (1,043,366): 2.9909 under every rule, equal
+    for every person. All residents: 3.0210 counted against 3.0320 uncut.'
+  artifact: docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/truth_probe.py
+  notes: 'The script compares the number of trips per person only, so an equal number can hide one too many and one too
+    few. ASSUMPTION, not checked trip by trip: the missing trips are those made wholly beyond the border, which the cut
+    removes from the plans; the surplus ones are trips inside that leave and re-enter the area and count twice.'
+- metric: homes left in the cut plans, per group (basis of the check for unlabelled in-commuters)
+  reference: none
+  result: 'Persons with a home activity: residents 1,129,483 of 1,129,483; incommuter 14,845 of 68,630 and
+    student_incommuter 99 of 827. So 54,513 of 69,457 in-commuters (78 %) have none; without their subpopulation they
+    would be 4.5 % of all persons without one, above the bound of 1 %.'
+  artifact: docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/probe3.py
+- metric: difference to the run with the former resident definition
+  reference: 'run indicators-mb18-prod100-cold-20261205-2026-12-18 (same archive)'
+  result: 'Study area, former to new: residents 1,043,366 to 1,129,483; trips per resident 2.991 to 3.021; person-km 24.9
+    to 30.2; travel time 58.3 to 64.8 min; car driver km 16.9 to 20.2; car share of trips 52.3 to 53.2 %, of person-km 67.9
+    to 66.7 %; public transport share of person-km 10.2 to 11.9 %; bicycle share of trips 11.1 to 10.5 %. Identical in
+    every row, none added or removed: TS01, TS02, TS03 and TS05. US04 is identical in its 2,626 common rows and has one
+    row more, without a value: a 1 km grid cell without a work, education or shop opportunity whose only resident has a trip across the
+    border. Trip rows: 3,637,749, of them 3,412,127 counted, 93,082 pieces between two
+    crossings and 132,540 connectors not counted; 141 counted trips of mode outside. The connector legs, left out of
+    distances and times, add up to 330,892 km in 84 h: teleports of a few seconds each between two crossing points, not
+    the time beyond the border (that is spent in the outside activities). MB13 has no row for mode outside any more
+    (5,562 rows fewer).'
+  artifact: 'felix:~/felix_emissions/i842-results-page/indicators_rd_r3/stage/indicators_long.csv.gz (sha256
+    b31394ab5aab80ee0feb50d066d48d316757b5955cdcaae1d22adf15a847a2b3); indicators_report.json (sha256
+    1d77af32ffee9e83df5fc0a18402e8be68d99fc0afdb02478a713641dcc6efc8); indicator_relations_gemeinde.csv (sha256
+    fc4e8ea32b729cb7841a3c0537e2d9e428efd36148be3d20991689753b6fac34); zone_areas.csv (sha256
+    1776d1b688bdc030eacc7d3df59af384abf91e5c38b0a429c62d95ac25a74e4f)'
+  notes: 'Comparison script: docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/cmp_rd.py.
+    Model output, compared to no observed value.'
+artifacts:
+- docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/truth_probe.py
+- docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/probe3.py
+- docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/cmp_rd.py
+features:
+- indicator_catalogue
+- results_page
+issues:
+- '#842'
+decisions:
+- ADR-0221
+- ADR-0273
+notes: 'Supersedes run indicators-mb18-prod100-cold-20261205-2026-12-18 as the input of the results page. Distances and
+  times per resident end at the area border and stay lower bounds.'
+source: 'python driver.py --code ~/felix_emissions/i842-results-page/repo_rd --output-path
+  ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim --municipalities
+  ~/own419_e_absence_20261217/upstream/data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p --regiostar
+  ~/own419_e_absence_20261217/upstream/braunschweig.data.bbsr.regiostar__6fdfd12307fe21a713de1a709c54e930.p
+  --stage-dir ~/felix_emissions/i842-results-page/indicators_rd_r3/stage --set indicators_ts06_enabled=false --set
+  indicators_ts04_enabled=false'

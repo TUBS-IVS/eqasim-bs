@@ -330,9 +330,9 @@ indicators:
   rationale: Standard key figure of German travel surveys; comparable with MiD and SrV only after aligning day type (one working day here), trips truncated at the model border and the survey's trip definition.
   model:
     status: computed
-    method: Count of output_trips rows per resident.
+    method: Count of the output_trips rows of a resident with at least one real activity at an end. A plan that crosses the area border is cut there; its rows between two crossings (activity outside at both ends) are pieces of a trip counted at its real end, or of a trip between two places beyond the border that passes through the area (ADR-0221).
     inputs: [output_trips, output_persons]
-  limitations: Trips are those of the synthetic plans after the simulation; trip definition follows the travel survey the plans come from.
+  limitations: Trips are those of the synthetic plans after the simulation; trip definition follows the travel survey the plans come from. A trip made wholly beyond the area border is not counted; a trip between two places inside that leaves and re-enters the area counts twice (ADR-0221 gives the size on prod100_cold_20261205).
 
 - id: MB02
   group: travel_behaviour
@@ -367,7 +367,7 @@ indicators:
     status: computed
     method: MATSim main_mode of each trip of the residents.
     inputs: [output_trips]
-  limitations: outside is a category of its own (trip leaves the modelled network); comparisons with surveys must decide how to treat it.
+  limitations: A trip across the area border counts with the mode of its part in the area. The few trips of mode outside (between the border and an activity in the area over links that lie outside it) are a category of their own.
 
 - id: MB04
   group: travel_behaviour
@@ -386,7 +386,7 @@ indicators:
     status: computed
     method: Leg distance of output_legs by leg mode over all leg distance of the residents.
     inputs: [output_legs]
-  limitations: Distances of outside legs cover the modelled part only.
+  limitations: Distances end at the area border; the connector leg of mode outside has no travelled distance and is left out.
 
 - id: MB05
   group: travel_behaviour
@@ -419,7 +419,7 @@ indicators:
   sources: [MID_2023]
   model:
     status: computed
-    method: Sum of trip travel times (including waiting) per resident.
+    method: Sum of trip travel times (including waiting) per resident, up to the area border.
     inputs: [output_trips]
 
 - id: MB07
@@ -455,7 +455,7 @@ indicators:
     status: computed
     method: Trips with start activity home and end activity work or education; mean of their travel times.
     inputs: [output_trips]
-  limitations: Only direct home-to-work trips; chained commutes (home, escort, work) are not counted.
+  limitations: Only direct home-to-work trips; chained commutes (home, escort, work) and commutes that cross the area border are not counted, whether the place of work lies beyond it or the way only leads across it.
 
 - id: MB09
   group: travel_behaviour
@@ -532,13 +532,13 @@ indicators:
   name_de: Mittlere Wegelänge je Verkehrsmittel
   definition: Mean travelled distance of the residents' trips by main mode.
   unit: km per trip
-  qualifiers: one row per mode of indicators_modes plus other
+  qualifiers: one row per mode of indicators_modes except outside, plus other
   spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
   person_groups: true
   sources: [SUM4ALL_2017, MID_2023]
   model:
     status: computed
-    method: traveled_distance of output_trips, mean per main mode.
+    method: traveled_distance of output_trips up to the area border, over the trips counted as in MB01, per main mode; no value for mode outside, whose trips are not in other either.
     inputs: [output_trips]
 
 - id: MB14
@@ -591,6 +591,26 @@ indicators:
     method: Leg distance of car legs per resident.
     inputs: [output_legs]
   limitations: Lower bound for residents driving beyond the network.
+
+- id: MB18
+  group: travel_behaviour
+  tier: B
+  plan_task: MOB-04
+  name_en: Trips by departure hour and main mode
+  name_de: Wege nach Abfahrtsstunde und Hauptverkehrsmittel
+  definition: Trips of the residents of the zone that depart in each hour of the simulated day, by main mode (time course of the departures, residents counted at their home zone).
+  unit: trips per hour and average working day (residents)
+  qualifiers: "<mode>/<hour> - each mode of indicators_modes plus other; hour with two digits from 00 to the last hour with a departure (at least 23); hours from 24 on are the part of the simulated day after midnight"
+  spatial_levels: [study_area, kreis, gemeinde, regiostar7]
+  person_groups: false
+  sources: [MID_2023, MATSIM_ANALYSIS_CODE]
+  rationale: The time course (Tagesgang) of travel that the work package promises for its maps and time courses (task MOB-29); travel surveys report trips by hour of departure and MATSim's own leg histogram shows the same quantity for all agents. Kept per mode so the peak of each mode can be read apart.
+  model:
+    status: computed
+    method: Count of the residents' output_trips rows, trips counted as in MB01, by the hour of dep_time (floor of seconds / 3600; the way back of a trip across the border departs at the crossing) and main_mode (a mode outside indicators_modes counts as other), per home zone, scaled by 1/sample size. Every zone carries the full grid of hours x modes, zeros included. The stage report counts, for the residents whose home lies in a municipality (the ones in the rows), their trips, those departing at or after 24:00 and the last hour, and apart from them the trips of residents whose home lies in no municipality (mb18_trips_of_residents_outside_municipalities, in no row).
+    inputs: [output_trips, output_persons]
+  assumptions: ["A trip counts in the hour its departure (dep_time, start of its first leg) falls into.", "Hours after 24:00 of the simulated day stay their own bins (24, 25, ...), not folded onto the morning - the model day is one working day that runs past midnight."]
+  limitations: One simulated working day, one seed. Residents only (in-commuters, freight and through traffic are not in it), so it is the time course of the residents' departures, not of the traffic on the roads. Not on the 1 km grid (hours x modes x cells would mostly hold a few trips per hour). Survey time courses count reported trips; comparing them needs the survey's trip definition and day type.
 
 # --- Transport system (supports MOB-04/05) ------------------------------------------------------
 - id: TS01
@@ -853,7 +873,7 @@ indicators:
   plan_task: MOB-05
   name_en: Car drivers using a low-emission car
   name_de: Anteil Pkw-Fahrende mit E-/Plug-in-Pkw
-  definition: Share of residents who drive a car on the simulated day and whose assigned fleet car has a low-emission HBEFA technology.
+  definition: Share of the residents who drive an assigned fleet car on the simulated day whose car has a low-emission HBEFA technology.
   unit: "%"
   spatial_levels: [study_area, kreis, gemeinde, regiostar7, grid_1km]
   person_groups: true
@@ -861,8 +881,8 @@ indicators:
   rationale: Global Mobility Report 'low emission vehicle share'; by income it shows who drives the clean fleet.
   model:
     status: computed
-    method: Vehicle id <person>:car:<n> of output_vehicles -> HbefaTechnology of its type, in indicators_low_emission_technologies (default electricity, plug-in hybrid petrol/electricity).
-    inputs: [output_vehicles, output_trips]
+    method: A driver is a resident with a car leg. Vehicle id <person>:car:<n> of output_vehicles -> HbefaTechnology of its type, in indicators_low_emission_technologies (default electricity, plug-in hybrid petrol/electricity).
+    inputs: [output_vehicles, output_legs]
   qualifiers: "'' (all configured low-emission technologies), bev, phev"
   limitations: Share of drivers, not of vehicle-km or of the registered fleet (a vehicle-km weighted share needs the per-vehicle emission events or the link events); drivers of default_car are left out (CI12). In the status quo the value is largely inherited from the fleet input (household fleet assignment), not a behavioural result of the simulation; it becomes a lever in scenarios that change the fleet.
 
@@ -880,8 +900,8 @@ indicators:
   rationale: Quality indicator of the fleet link; it bounds how far CI11 and every fleet-based emission can be trusted.
   model:
     status: computed
-    method: Car-driving residents without a <person>:car vehicle over all car-driving residents.
-    inputs: [output_vehicles, output_trips]
+    method: A driver is a resident with a car leg. Car-driving residents without a <person>:car vehicle over all car-driving residents.
+    inputs: [output_vehicles, output_legs]
 
 - id: MB16
   group: travel_behaviour
@@ -901,7 +921,7 @@ indicators:
     status: computed
     method: Sum of the residents' trips by main mode mapped to the EU classes (indicators_eu_su1_mode_classes), scaled by 1/sample size; residents counted at their home zone.
     inputs: [output_trips, output_persons]
-  assumptions: [car_passenger counts as individual motorised; trips with main mode outside (they leave the modelled network, mode unknown) are a separate class unknown_leaves_model, not other; residents' trips, not all trips in the area (in-commuters are cordon agents with truncated plans, through traffic is fragments).]
+  assumptions: [car_passenger counts as individual motorised; trips counted as in MB01, one across the area border with the mode of its part in the area; the few trips with main mode outside (between the border and an activity in the area over links that lie outside it) are a separate class unknown_leaves_model, not other; residents' trips, not all trips in the area (in-commuters are cordon agents with truncated plans, through traffic is fragments).]
   limitations: One average working day; the regulation does not fix the day type.
 
 - id: CI13
@@ -1291,9 +1311,12 @@ settings:
   indicators_max_unassigned_share:
     default: 0.01
     reason: ASSUMPTION - resident homes in no municipality polygon are counted as unassigned; above this share the stage raises, because it means a wrong polygon set or CRS (ADR-0221 D5).
+  indicators_max_residents_without_home_share:
+    default: 0.01
+    reason: ASSUMPTION - persons without a subpopulation and without a home activity are left out and counted; above this share the stage raises, because they are then the in-commuters of an archive that did not label them (before ADR-0182; 4.5 % on prod100_cold_20261205 if unlabelled, 0 with labels). A test of a share - it finds neither a few unlabelled in-commuters nor those whose cut plan keeps a home (ADR-0221, decisions of 2026-12-23).
   indicators_eu_su1_mode_classes:
     default: {walk: walking, bicycle: cycling, car: individual_motorised, car_passenger: individual_motorised, pt: public_transport, outside: unknown_leaves_model, truck: other, other: other}
-    reason: Model modes to the classes of EU indicator SU.1 (Implementing Regulation 2026/1554); outside trips leave the modelled network with unknown mode and form their own class (MB16).
+    reason: Model modes to the classes of EU indicator SU.1 (Implementing Regulation 2026/1554); trips of mode outside (cut plans, see MB03) have no known mode and form their own class (MB16).
   indicators_eu_ac1_peak_windows_seconds:
     default: [[25200, 28800], [57600, 61200]]
     reason: ASSUMPTION - peak windows 07-08 and 16-17 h for EU indicator AC.1; the Member State fixes them (ADR-0221 D11).

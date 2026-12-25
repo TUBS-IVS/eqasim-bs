@@ -1,0 +1,75 @@
+id: climate-stopandgo-prod100-cold-20261205-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: cec76c84
+  branch: feature/i842-results-page
+  notes: 'Stage code braunschweig/indicators/climate.py as of commit cec76c84 (this branch does not change it), in a
+    clone on the run server (felix:~/felix_emissions/i842-results-page/repo). The stage was called outside synpp by a
+    driver (felix:~/felix_emissions/i842-results-page/climate_driver.py, sha256
+    a46f2b5abff2995c6cad93cb09feb209df57acc2fa652b7678582bdaf24fae4d), as the emission chain itself was run: it
+    hands over the compute stage directory (result keys rebuilt from the stage''s file names and the residents of its
+    report), the summary of emissions_summary_report.json, the per-link and per-vehicle-type file names of
+    braunschweig.emissions.events and the lookups of emissions_inputs_report.json. The emission outputs were only
+    read; everything was written to felix:~/felix_emissions/i842-results-page/climate_sgf_v1/stage.'
+configuration:
+  notes: 'Settings at the stage defaults (indicators_co2_pollutant CO2_rep, indicators_energy_pollutant FC_MJ,
+    indicators_ci14_max_relative_difference 0.01) except indicators_air_pollutants, which has no default: PM2_5,
+    PM2_5_non_exhaust, PM_non_exhaust (the components of catalogue CI05 that the emission output delivers without
+    negative values; PM is identical to PM2_5 and left out). NOx was refused by the stage: 8 links carry negative
+    NOx (sum -0.21 g of 13,032 kg), 31 links negative NO2 (-0.18 g), from the HBEFA cold-start excess (ADR-0209 B7,
+    confirmed by the emissions lane, which changes the guard on its branch; NOx follows once that change is on
+    main). Inputs: compute stage felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
+    indicators-mb18-prod100-cold-20261205-2026-12-18); emission chain method StopAndGoFraction of the first HBEFA 5.1
+    run of the emissions lane on prod100_cold_20261205 (felix:~/felix_emissions/run_prod100_cold_hbefa51/
+    StopAndGoFraction/stages; its run manifest, planned on the emissions branch as
+    emissions-hbefa51-first-run-prod100-cold-2026-12-18, is not on this branch): emissions_per_link.csv sha256
+    79e224b918d7abcc6e85f4415525de5147e843362bdd4ce1ef93de756fe8e725, emissions_summary_report.json sha256
+    0933c2a76283662dc061421c4c328a57830a5e01de85e64fca8c94cc18fc3020. That output is to be deleted after a second
+    run of the emissions lane (v2, expected with identical numbers); a stage run on v2 needs a manifest of its own.'
+sampling:
+  rate: 1.0
+  scope: 'Whole simulated network (CI01, CI05, CI15: whole network and whole simulated time) and the links inside the
+    municipality union up to 24:00 (CI03, CI14): 175,713 links in the per-link file, all matched to the network of
+    the compute stage, 30,272 outside the territory.'
+  notes: 'One simulation seed; one emission method (no primary method decided, ADR-0209 D8).'
+pipeline:
+  targets:
+  - braunschweig.indicators.climate
+  notes: 'Run outside synpp by the driver named above, for the climate page of the results page (issue 842).'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'One run on 2026-12-18, runtime 6 s (driver result). Coverage check of the stage passed (CI01, CI03, CI04,
+    CI05, CI06, CI14, CI15 produced). Outputs: climate_indicators_long.csv sha256
+    e1844292cdf4d357dabff2b9859d99205072c5cb5b0f9ffb4a2d4372659b73da, climate_indicators_report.json sha256
+    41bb07dea5313f2a4cb81a5a39b140d496f49eda804ee67e50d3fad757319f85. A first attempt with NOx in the air list
+    stopped at the negative-value guard and wrote nothing usable.'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
+validation:
+- metric: climate indicators (model output, compared to nothing)
+  reference: none
+  result: 'CI01 7,122 t CO2_rep per working day (whole network, whole simulated time); CI14 study area 5,696 t
+    (territory, up to 24:00, 80.7 % of the 7,058 t on all links of the per-link file, which agrees with the summary''s
+    before-24:00 value of 7,058 t); CI03 5.46 kg per resident and day (territorial, over 1,043,366 residents of the
+    indicator stage); CI04 222 g per vehicle-km; CI06 3.30 MJ per vehicle-km; CI15 29,438 MWh per working day; CI05
+    PM2.5 exhaust 231 kg, PM2.5 wear 543 kg, PM10 wear 1,753 kg per working day. Known bias: false cold starts at the
+    cordon raise the emissions on border entry links (a correction is being built by the emissions lane). The
+    residents of CI03 carry the indicator stage''s resident defect (ADR-0273 D11).'
+  notes: 'No reference value; no validation. Values from the stage outputs above.'
+features:
+- indicator_catalogue
+- results_page
+issues:
+- '#842'
+decisions:
+- ADR-0221
+- ADR-0273
+notes: 'Verification run of the climate page on real data. The results page build of this branch shows the emission
+  block as pending, because the second emission run (v2) was not finished at build time; the page is rebuilt with
+  a climate stage on the final emission output. Superseded as the page''s input by run
+  climate-stopandgo-v2-prod100-cold-20261205-2026-12-19 (same values on the second emission output; this run''s
+  emission output was deleted on 2026-12-19).'
+source: 'python climate_driver.py --code repo --compute-stage indicators_mb18/stage --emissions-stages
+  ~/felix_emissions/run_prod100_cold_hbefa51/StopAndGoFraction/stages --stage-dir climate_sgf_v1/stage --air PM2_5
+  PM2_5_non_exhaust PM_non_exhaust (in felix:~/felix_emissions/i842-results-page)'

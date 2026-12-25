@@ -1,0 +1,64 @@
+id: results-page-residents-prod100-cold-20261205-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: 39f0af9c
+  branch: fix/resident-definition
+  notes: 'Builder = commit 39f0af9c (corrected resident definition, ADR-0221 decisions of 2026-12-23; the review fixes of
+    2026-12-25, ADR-0273 D14; origin/main 6bcd393d merged in), checked out cleanly in
+    felix:~/felix_emissions/i842-results-page/repo_rd (git status clean before and after). Later commits change records and
+    one comparison script only, not the builder. Output: felix:~/felix_emissions/i842-results-page/results_page_879_r3. The
+    previous recorded build (74104fb6, folder results_page_rd) is kept beside it.'
+configuration:
+  notes: 'As run results-page-prod100-cold-20261205-2026-12-18 with two other inputs: the indicator stage of run
+    indicators-residents-prod100-cold-20261205-2026-12-23 and the climate stage of run
+    climate-residents-prod100-cold-20261205-2026-12-23 with its emission summary report (sha256
+    5509ae9ce2693cea5bdddc1c3d347dbed32ecbfa36c0e0f72ff811ca1cd4a75b). The indicator stage ran on the catalogue of the
+    builder, so no page carries the stamp that definitions changed.'
+sampling:
+  rate: 1.0
+  scope: 'The whole archive as the indicator stage and the analysis suite summarised it.'
+  notes: 'One simulation seed.'
+pipeline:
+  targets:
+  - braunschweig.indicators.compute
+  notes: 'The page builder is no synpp stage; it reads the outputs of the indicator and climate stages.'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'Build on 2026-12-25 (PROVENANCE.txt built 2026-12-25T20:01:21+00:00; 3.53 MB page and data, 29.7 MB video), script
+    r3_build_879.sh; the checks of ADR-0273 D14 passed on these inputs. Test gate on 39f0af9c just before the build
+    (scripts/run_tests.py with tests/test_atlas.py, test_indicators.py, test_analysis_spatial.py and test_documentation_checks,
+    _dag, _registry, _schema): 247 passed, clean tree; documentation check 756 OK, 426 WARN, 0 FAIL. Compared with the package
+    of the previous recorded build every shown number is the same; the bins of the histogram legend of MB04 bicycle and
+    walk, eleven texts, one source title and the commit of the indicator run differ, and the number of trips behind the
+    after-midnight share is 3,412,122 instead of 3,412,127 (data/summary.csv; the shown share is unchanged). The page of this
+    build was used in headless Chrome from file:// (all twelve pages, the nine outward ones also in English, Escape, the
+    player of the day page) without a script error.'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); page checked in Chrome on Windows.'
+validation:
+- metric: what the page shows against its sources (consistency, not validation)
+  reference: none
+  result: 'Residents 1,129,480 on the region page (1,129,483 in the simulation; three homes lie in no municipality); the
+    run page holds one resident number, checked by the build against output_persons, stuck_summary.json and the indicator
+    stage, and 86,117 of them with a trip across the area border. MB03 car 53.2 %, MB01 3.0, MB05 30 km, MB17 20 km;
+    3,412,122 trips; climate per resident 5.0 kg CO2_rep and 11.3 g NOx. Vehicle-km, transit supply, network, counts,
+    cordon and territorial emissions as in run results-page-prod100-cold-20261205-2026-12-18.'
+  artifact: 'felix:~/felix_emissions/i842-results-page/results_page_879_r3/data/package.js (sha256
+    46f6302da462926261473fb8f4633db54eda13e0b35a54d32cfcb5657d744bd4), PROVENANCE.txt (sha256
+    4740babf87f07d26799a2c1b8c2be3c88df794661a62ab62d94fc3570e38f464)'
+  notes: 'Model output of a run not accepted as the status quo.'
+features:
+- results_page
+issues:
+- '#842'
+decisions:
+- ADR-0221
+- ADR-0273
+notes: 'Supersedes run results-page-prod100-cold-20261205-2026-12-18 as the current page; the checks by hand of the
+  definitions ledger stay recorded there. The page folder is not committed (run output).'
+source: 'felix:~/felix_emissions/i842-results-page/r3_build_879.sh: the command of run
+  results-page-prod100-cold-20261205-2026-12-18 with --indicator-manifest
+  indicators-residents-prod100-cold-20261205-2026-12-23 --indicators-dir ../indicators_rd_r3/stage --climate-dir
+  ../climate_rd_r3/stage --climate-manifest climate-residents-prod100-cold-20261205-2026-12-23 --emissions-report
+  ../summary_classes_rd/emissions_summary_report.json --out ../results_page_879_r3'
