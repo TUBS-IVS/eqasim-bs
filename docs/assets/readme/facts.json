@@ -1,0 +1,230 @@
+{
+ "film": {
+  "link_movements": 24587943,
+  "share_at_an_assumed_speed": 0.012,
+  "wide": {
+   "files": {
+    "city-day.avif": 5631667,
+    "city-day.webp": 262310
+   },
+   "still": {
+    "At home": 18620,
+    "At work": 11340,
+    "In education": 4750,
+    "Other activity": 1530,
+    "Vehicles": 1220
+   }
+  },
+  "phone": {
+   "files": {
+    "city-day-phone.avif": 2892597,
+    "city-day-phone.webp": 128180
+   },
+   "still": {
+    "At home": 10870,
+    "At work": 9270,
+    "In education": 3950,
+    "Other activity": 1080,
+    "Vehicles": 790
+   }
+  }
+ },
+ "registry": {
+  "pipeline": {
+   "stages": 115,
+   "links": 396,
+   "longest_chain": 24
+  },
+  "origins": {
+   "stages": 115,
+   "new": 69,
+   "replaced_or_extended": 32,
+   "used_as_it_is": 14,
+   "lineage": {
+    "braunschweig_new": 69,
+    "configured": 3,
+    "extended": 11,
+    "inherited": 11,
+    "overridden": 21
+   }
+  },
+  "graph": "0b1a1150fd42"
+ },
+ "run": {
+  "id": "prod100_cold_20261205",
+  "manifest": "docs/runs/prod100_cold_20261205.yml",
+  "commit": "7ce106acf29176eccb5bae1c5bb55dbec03fc54b",
+  "sampling_rate": 1.0,
+  "sources": [
+   {
+    "file": "Zensus2022_Groesse_des_privaten_Haushalts_in_Gitterzellen.zip",
+    "bytes": 24208870
+   },
+   {
+    "file": "alkis_buildings.parquet",
+    "bytes": 95695997
+   },
+   {
+    "file": "braunschweig_100pct_allfeat_popsim_homes.gpkg",
+    "bytes": 56422400
+   },
+   {
+    "file": "braunschweig_100pct_allfeat_popsim_households.csv",
+    "bytes": 32107049
+   },
+   {
+    "file": "braunschweig_100pct_allfeat_popsim_persons.csv",
+    "bytes": 153851736
+   },
+   {
+    "file": "braunschweig_100pct_allfeat_popsim_vehicles.csv",
+    "bytes": 384380800
+   },
+   {
+    "file": "eqasim_activities.csv.gz",
+    "bytes": 123495595
+   },
+   {
+    "file": "eqasim_trips.csv.gz",
+    "bytes": 281128254
+   },
+   {
+    "file": "lod2_heights.parquet",
+    "bytes": 9850129
+   },
+   {
+    "file": "output_events.xml.gz",
+    "bytes": 4256681941
+   },
+   {
+    "file": "output_links.csv.gz",
+    "bytes": 10265670
+   },
+   {
+    "file": "run_20261205T193845.log",
+    "bytes": 7956269
+   },
+   {
+    "file": "run_20261206T181453.log",
+    "bytes": 3540621
+   },
+   {
+    "file": "vg250-ew_12-31.utm32s.gpkg.ebenen.zip",
+    "bytes": 72201300
+   },
+   {
+    "file": "zensus2022_grid_100m_de_prepared.parquet",
+    "bytes": 8559972160
+   }
+  ],
+  "figures": {
+   "hero": {
+    "road_strokes": 1468,
+    "columns": 1579,
+    "people_in_the_fullest_cell": 15755,
+    "hour_of_exact_height": {
+     "At home": 3,
+     "At work": 11,
+     "In education": 10,
+     "Other activity": 17
+    }
+   },
+   "numbers": {
+    "residents": 1129483,
+    "households": 558166,
+    "household cars": 687549,
+    "trips on one weekday": 3505068
+   },
+   "census": {
+    "synthetic_residents": 1129483,
+    "cells_with_published_households": 38327,
+    "share_of_published_cells_with_consistent_household_sizes": 0.1415,
+    "share_of_harmonized_cells_with_consistent_household_sizes": 1.0,
+    "cells_drawn": 1369,
+    "synthetic_residents_drawn": 114444
+   },
+   "activities": {
+    "residents": 1129483,
+    "peak_away_from_home": 673163,
+    "peak_away_minute_of_day": 675
+   },
+   "departures": {
+    "departures_work": 388846,
+    "peak_work_minute_of_day": 440,
+    "departures_education": 219168,
+    "peak_education_minute_of_day": 445,
+    "departures_escort": 175958,
+    "peak_escort_minute_of_day": 460,
+    "departures_shop": 301217,
+    "peak_shop_minute_of_day": 600,
+    "departures_leisure": 542719,
+    "peak_leisure_minute_of_day": 960,
+    "departures_home": 1435078,
+    "peak_home_minute_of_day": 960,
+    "trips_not_shown": 442082
+   },
+   "commuters": {
+    "commuters_between_municipalities": 142213,
+    "flows_drawn": 150,
+    "share_of_commuters_drawn": 0.727,
+    "commuters_per_dot": 500,
+    "largest_flows": [
+     [
+      "Braunschweig",
+      "Wolfsburg",
+      8113
+     ],
+     [
+      "Salzgitter",
+      "Braunschweig",
+      5271
+     ],
+     [
+      "Braunschweig",
+      "Salzgitter",
+      4126
+     ],
+     [
+      "Wolfenbüttel",
+      "Braunschweig",
+      4073
+     ],
+     [
+      "Wolfsburg",
+      "Braunschweig",
+      2516
+     ]
+    ]
+   },
+   "electric-cars": {
+    "household_cars": 687549,
+    "battery_electric_cars": 28942,
+    "battery_electric_share": 0.0421,
+    "battery_electric_share_by_district": {
+     "Wolfsburg": 0.0831,
+     "Braunschweig": 0.0513,
+     "Gifhorn": 0.0374,
+     "Peine": 0.0367,
+     "Wolfenbüttel": 0.0362,
+     "Helmstedt": 0.0332,
+     "Goslar": 0.0268,
+     "Salzgitter": 0.0228
+    }
+   },
+   "terminal": {
+    "stages": 110,
+    "seconds_per_stage": {
+     "braunschweig.popsim.completed_donor": 1210,
+     "braunschweig.popsim.stage": 2900,
+     "braunschweig.popsim.trips_stage": 1310,
+     "braunschweig.freight.extraction": 6236,
+     "braunschweig.synthesis.incommuters": 1971,
+     "braunschweig.matsim.simulation.prepare": 8269,
+     "matsim.simulation.run": 122773,
+     "braunschweig.analysis.analysis_suite": 1648
+    },
+    "iterations": 58
+   }
+  }
+ }
+}

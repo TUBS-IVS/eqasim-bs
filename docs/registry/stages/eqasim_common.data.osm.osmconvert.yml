@@ -3,9 +3,10 @@ title: osmconvert runner
 layer: spatial
 description: Region-neutral osmconvert wrapper (ADR-0001).
 lineage:
-  type: inherited
+  type: extended
   upstream: null
   notes: Region-neutral code relocated from the inherited Bavaria tree into eqasim_common/ (ADR-0001).
+    The start check reads the version of the program and advises a newer one only for an old one.
 code:
 - eqasim_common/data/osm/osmconvert.py
 pipelines:

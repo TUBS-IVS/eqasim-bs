@@ -20,6 +20,7 @@ which fact, how the pieces connect, and how to maintain them.
 | Open work | **GitHub issues** on `TUBS-IVS/eqasim-bs` (the only backlog) |
 | Executed runs & validation evidence | **Run manifests** `docs/runs/*.yml` |
 | Public setup / install / data acquisition | **README.md** |
+| The model explained in words (purpose, method, assumptions, limits) | **Handbook chapters** `docs/handbook/chapters/<area>/`; the model handbook is built from them and from the records |
 | Human-readable current state | `docs/generated/*.md` — **generated, never hand-edited** |
 | History | `docs/archive/` — banner-marked, never authoritative |
 
@@ -66,6 +67,7 @@ The registry loaders and checker are also exercised by the test suite
 | complete a significant run | add `docs/runs/<run_id>.yml`; point feature `validation.runs` at it — **no validation claim without a manifest + committed reference** |
 | discover open work | quick fix: fix it now (no issue); larger work: open a GitHub issue on the fork after proposing it (fix-now-or-issue triage, CLAUDE.md; no parallel backlog files) |
 | change repo dependencies, env, inputs, paths, downloaders, canonical config, run commands, or outputs | assess README impact (checker D2–D4 cover scripts/configs/data paths) |
+| change code, settings or tables that a handbook chapter describes (check H6 of `python -m braunschweig.documentation check` names the parts) | read the named parts of `docs/handbook/chapters/` and correct them, or record that they need no change with `python -m braunschweig.documentation handbook checked <chapter>`; a new feature, step, data set or setting also goes into a part (`docs/codebase/notes/model-handbook.md`, "Something new in the model") |
 | finish any of the above | `python -m braunschweig.documentation check` at 0 FAIL; leave `docs/generated/` untouched, main's `generated-views` workflow commits the rebuilt views (ADR-0168) |
 
 The PR template carries this as a checklist; CI runs the metadata-only check.
@@ -90,6 +92,14 @@ The PR template carries this as a checklist; CI runs the metadata-only check.
   `mode_choice: false` everywhere, nothing currently qualifies.
 - Run classifications: smoke · wiring_proof · ab_test · calibration ·
   validation · production_candidate · production.
+- Plain language (optional, features, stages and data sets): `plain_title` and
+  `plain_text` come together; the limits are `PLAIN_TITLE_MAX_CHARS` and
+  `PLAIN_TEXT_MAX_CHARS` in `braunschweig/documentation/schema.py`.
+- Data-set chapter (optional): `area`, one of `DATASET_AREAS` in the same
+  file (the model areas plus `not_used`).
+- People (not checked): records name a role, never a person. `the model owner` and
+  `the co-maintainer` are the two people who decide on the model. `owner` alone
+  means the one of them that the record names; an older record may name neither.
 
 ## Migration from `feature/readiness-register` (2026-08-13, ADR-0077)
 

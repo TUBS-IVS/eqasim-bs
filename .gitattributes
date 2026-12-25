@@ -14,3 +14,17 @@ docs/generated/*.md text eol=lf merge=generated-view
 
 # Git hooks are run by sh and need LF on every platform.
 scripts/git-hooks/* text eol=lf
+
+# The README pictures are written by braunschweig/analysis/readme_showcase (ADR-0284). They are text, but
+# nobody reads their diff: git, GitHub and the automatic review then report a changed file instead of
+# megabytes of path data.
+docs/assets/readme/*.svg text eol=lf -diff linguist-generated
+docs/assets/readme/facts.json text eol=lf
+
+# Hashed by the stage token and by the tests: LF keeps the bytes of one commit equal on Windows and Linux.
+environments/populationsim/configs/* text eol=lf
+
+# The tables of the model handbook are written by its generator (ADR-0294): LF on every platform, no diff in
+# git, GitHub or the automatic review. The records <name>.yml beside them are written by hand and stay visible.
+docs/handbook/data/** text eol=lf
+docs/handbook/data/*.csv -diff linguist-generated

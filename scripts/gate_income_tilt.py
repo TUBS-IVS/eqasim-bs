@@ -850,7 +850,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--cells-100m",
         default=str(_REPO_ROOT / "eqasim-data" / "data" / "braunschweig" / "popsim" / "cells"
-                    / "zensus2022_grid_100m_de_prepared.parquet"),
+                    / "zensus2022_grid_100m_de_v6_denoised.parquet"),
         help="Path to the 100 m grid parquet (contains rent + Eigentümerquote cols).",
     )
     parser.add_argument(

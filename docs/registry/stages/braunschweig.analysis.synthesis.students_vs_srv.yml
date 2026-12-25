@@ -22,8 +22,8 @@ description: 'Measures the adult university students of the synthetic population
 lineage:
   type: braunschweig_new
   upstream: null
-  notes: eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the
-    population); the student measurement is Braunschweig-specific (issue #140).
+  notes: "eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the
+    population); the student measurement is Braunschweig-specific (issue #140)."
 code:
 - braunschweig/analysis/synthesis/students_vs_srv.py
 - braunschweig/analysis/student_measurement.py

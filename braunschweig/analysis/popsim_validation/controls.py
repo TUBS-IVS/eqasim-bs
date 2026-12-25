@@ -67,11 +67,11 @@ LOGGER = logging.getLogger("braunschweig.analysis.popsim_validation.controls")
 BACKBONE_AGE_BOUNDS: tuple[int, ...] = (10, 20, 30, 40, 50, 60, 70, 80)
 
 # Prepared parquet path relative to data root.
-_PARQUET_SUBPATH = "braunschweig/popsim/cells/zensus2022_grid_100m_de_prepared.parquet"
+_PARQUET_SUBPATH = "braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet"
 # 1 km census grid relative to the data root: the file of the production key
 # braunschweig.population.popsim.cells_1km_path (configs/base_bs.yml); read for the minor-child
 # family targets (#659).
-PARQUET_1KM_SUBPATH = "braunschweig/popsim/cells/zensus2022_grid_1km_de_binned.parquet"
+PARQUET_1KM_SUBPATH = "braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet"
 
 # ARS column name in the prepared parquet (after clean_col_name transliteration of ü→u).
 _ARS_COLUMN_CLEAN = "RegionalSchlussel_ARS"

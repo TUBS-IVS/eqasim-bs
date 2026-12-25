@@ -3,9 +3,10 @@ title: osmosis runner
 layer: spatial
 description: Upstream osmosis wrapper.
 lineage:
-  type: inherited
+  type: extended
   upstream: null
-  notes: null
+  notes: The memory of the Java process follows the machine (ADR-0126), and the start check advises a
+    newer version only for an old one.
 code:
 - data/osm/osmosis.py
 pipelines:

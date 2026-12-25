@@ -27,6 +27,7 @@ on:
       - "Claude PR review"
       - "Unit and integration tests"
       - "Model registry / documentation check"
+      - "Model handbook"
     types: [completed]
   # No pull_request_target trigger (edited description, removed label): GitHub blocks that event
   # by default in public repositories, and all its runs ended in startup_failure (ADR-0237).

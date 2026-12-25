@@ -170,10 +170,6 @@ config:
   # normalises per Gemeinde so inter-Gemeinde totals stay pinned.
   braunschweig.home_density_weighting: true
 
-  # External toolchain (Windows paths)
-  osmosis_binary: C:/Users/bienzeisler/tools/osmosis/osmosis-0.49.2/bin/osmosis.bat
-  osmconvert_binary: C:/Users/bienzeisler/tools/osmconvert/osmconvert.exe
-
   # --- Feature flags -----------------------------------------------------------
   # OFF (false, default): education locations come from the OSM per-person
   # sampler (eqasim_common.locations.synthesis.education) -> byte-identical to

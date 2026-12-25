@@ -38,8 +38,9 @@ _DEFERRED_HELPER_MODULE_NAMES = (
 # latest release) so the fallback is not misleading. An explicit eqasim_version config
 # still overrides everything.
 #
-# The fork targets Java 25 (upstream bumped maven.compiler source/target 21 -> 25);
-# ensure the build environment provides a JDK 25 (see docs/archive/UPGRADE_SYNPP_AND_JAVA.md).
+# The Java level the fork needs is the ``maven.compiler.source`` of its root pom: validate()
+# reads it (java_level_from_pom) and refuses a source build on an older Java, so no copy of
+# the number lives here (see docs/archive/UPGRADE_SYNPP_AND_JAVA.md for the history).
 DEFAULT_EQASIM_VERSION = "2.3.1"
 DEFAULT_EQASIM_BRANCH = "main"
 # Only used by the legacy upstream-clone path below, which builds upstream's bavaria
@@ -51,6 +52,8 @@ DEFAULT_EQASIM_COMMIT = "ab938aaac"
 
 #: Relative location of the module pom that decides the built jar's name.
 BRAUNSCHWEIG_POM = os.path.join("braunschweig", "pom.xml")
+#: Relative location of the root pom that decides the Java level of the build.
+ROOT_POM = "pom.xml"
 
 #: Byte-reproducible jars (issue #474): early cutoff (ADR-0149) spares the MATSim chain behind
 #: this stage only if a rebuild from the same source reproduces the stage's output hash.
@@ -204,6 +207,59 @@ def module_version_from_pom(pom_path):
     return version.group(1)
 
 
+def java_level_from_pom(pom_path):
+    """Java level the fork's build needs: ``<maven.compiler.source>`` of its root pom.
+
+    The pom owns the number (ADR-0098), so a source build is checked against it and not against
+    a copy in python. Read with a regex like :func:`module_version_from_pom`. Raises RuntimeError
+    when the file cannot be read or names no whole-number level.
+    """
+    try:
+        with open(pom_path, encoding = "utf-8") as f:
+            content = f.read()
+    except OSError as error:
+        raise RuntimeError("Cannot read the root pom at %s: %s" % (pom_path, error))
+
+    level = re.search(r"<maven\.compiler\.source>\s*(\d+)\s*</maven\.compiler\.source>", content)
+    if level is None:
+        raise RuntimeError("No whole-number <maven.compiler.source> in %s, so the Java level of the build "
+                           "is unknown" % pom_path)
+
+    return int(level.group(1))
+
+
+def _java_of_maven(context):
+    """``(major version, runtime path)`` of the Java that Maven runs on, as ``mvn -version`` states it."""
+    output = maven.version_output(context)
+    runtime = re.search(r"^\s*Java version:.*?runtime:\s*(.+?)\s*$", output, re.MULTILINE)
+    return java.major_version(output), runtime.group(1) if runtime else "unknown (not shown by mvn -version)"
+
+
+def _require_java_level(context, source_path):
+    """Refuse a source build when the Java of the run or the Java of Maven is older than the pom asks.
+
+    A newer Java passes. Without this check a run on the wrong Java computes for hours and dies in the
+    Maven build. The Java version does not enter the stage token: the bytecode level comes from the
+    pom, which the content digest covers.
+    """
+    pom_path = os.path.join(source_path, ROOT_POM)
+    level = java_level_from_pom(pom_path)
+    run_version, run_path = java.binary_version(context)
+    if run_version < level:
+        raise RuntimeError(
+            "The Java of the run is too old for eqasim_source_path: java_binary %s is Java %d, but "
+            "<maven.compiler.source> in %s needs at least Java %d. Put the bin folder of a JDK %d or newer "
+            "first on the PATH, or set java_binary to its java executable."
+            % (run_path, run_version, pom_path, level, level))
+    maven_version, maven_runtime = _java_of_maven(context)
+    if maven_version < level:
+        raise RuntimeError(
+            "The Java of Maven is too old for eqasim_source_path: Maven runs on Java %d (%s), but "
+            "<maven.compiler.source> in %s needs at least Java %d. Set JAVA_HOME (config java_home) to a JDK %d "
+            "or newer; the PATH decides only when JAVA_HOME is not set."
+            % (maven_version, maven_runtime, pom_path, level, level))
+
+
 def resolve_source_version(source_path, configured_version, log = print):
     """Version to expect from a source build of ``source_path``.
 
@@ -258,6 +314,8 @@ def configure(context):
     # maven.run actually read.
     git.configure(context)
     maven.configure(context)
+    # validate() asks the Java of the run for its version (same default as java.configure).
+    context.config("java_binary", "java")
 
 def run(context, command, arguments):
     # The eqasim stage returns the relative path of the built/provided jar (bavaria
@@ -336,7 +394,8 @@ def validate(context):
     if source_path != "":
         if not os.path.exists(source_path):
             raise RuntimeError("eqasim_source_path does not exist: %s" % source_path)
-        return {"provided": {"format": 1, "source": source_tree_digest(source_path, context.config("git_binary"))},
-                "helpers": helpers}
+        digest = source_tree_digest(source_path, context.config("git_binary"))
+        _require_java_level(context, source_path)
+        return {"provided": {"format": 1, "source": digest}, "helpers": helpers}
 
     return {"provided": True, "helpers": helpers}

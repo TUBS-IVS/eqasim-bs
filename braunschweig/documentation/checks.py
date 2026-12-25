@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import datetime
 import fnmatch
+import glob
+import json
 import logging
 import os
 import re
@@ -483,6 +485,58 @@ def check_new_parts(context: CheckContext) -> List[Finding]:
 
 
 # --------------------------------------------------------------------------- #
+# R -- record texts
+# --------------------------------------------------------------------------- #
+
+_CUT_AT_ISSUE_NUMBER = re.compile(r"\s+(#\d.*)$")
+_RECORD_TEXT_GLOBS = ("docs/registry/**/*.yml", "docs/runs/*.yml")
+
+
+def cut_texts(yaml_text: str) -> List[tuple]:
+    """Texts that YAML drops: an unquoted value followed by " #<digit>" ends there, the rest is a comment.
+
+    Returns (line, lost text) pairs, lines counted from 1. Quoted and block scalars keep the text and
+    a genuine comment (" # chosen by hand") is not reported: only "#" directly followed by a digit is
+    taken for the start of an issue or PR number. The number may also start the next line of a wrapped
+    text; that line is indented, a line starting with "#" in the first column is a comment.
+    """
+    lines = yaml_text.splitlines()
+    lost = []
+    for event in yaml.parse(yaml_text, Loader=yaml.SafeLoader):
+        if not isinstance(event, yaml.ScalarEvent) or event.style is not None:
+            continue
+        line = event.end_mark.line
+        if line >= len(lines):
+            continue
+        rest = lines[line][event.end_mark.column:]
+        while not rest.strip() and line + 1 < len(lines):
+            line += 1
+            rest = lines[line]
+        match = _CUT_AT_ISSUE_NUMBER.match(rest)
+        if match:
+            lost.append((line + 1, match.group(1)))
+    return lost
+
+
+def check_cut_texts(context: CheckContext) -> List[Finding]:
+    """No record text is cut off at an issue number (YAML reads " #871" as the start of a comment)."""
+    findings = []
+    paths = sorted(
+        os.path.relpath(path, context.repo_root).replace(os.sep, "/")
+        for pattern in _RECORD_TEXT_GLOBS
+        for path in glob.glob(os.path.join(context.repo_root, pattern), recursive=True))
+    for path in paths:
+        for line, rest in cut_texts(context.read_repo_text(path)):
+            findings.append(Finding(path, "R10-cut-text", FAIL,
+                                    f'{path}, line {line}: YAML drops "{rest}". '
+                                    "Put the text in double quotes or in a folded block (>)."))
+    if not findings:
+        findings.append(Finding("(records)", "R10-cut-text", OK,
+                                f"no text of {len(paths)} records is cut off at an issue number"))
+    return findings
+
+
+# --------------------------------------------------------------------------- #
 # K -- config / DAG state
 # --------------------------------------------------------------------------- #
 
@@ -917,6 +971,31 @@ def check_no_retired_dependencies(context: CheckContext) -> List[Finding]:
     return findings
 
 
+README_FACTS = os.path.join("docs", "assets", "readme", "facts.json")
+
+
+def check_readme_pictures(context: CheckContext) -> List[Finding]:
+    """D8 -- the README pictures of the production graph show today's stages.
+
+    Only a WARN: a branch that changes the graph need not redraw them, because two such
+    branches would conflict in the drawn files (the reason behind ADR-0168).
+    """
+    if not context.exists(README_FACTS):
+        return [Finding(README_FACTS, "D8-readme-pictures", FAIL,
+                        "missing -- the README pictures have no record of their numbers")]
+    drawn = json.loads(context.read_repo_text(README_FACTS))["registry"]
+    graph = context.snapshots["production"]
+    if drawn["graph"] != dag_module.fingerprint(graph, context.stages):
+        return [Finding(README_FACTS, "D8-readme-pictures", WARN,
+                        f"the README pictures show {drawn['pipeline']['stages']} stages with "
+                        f"{drawn['pipeline']['links']} links, the production graph has "
+                        f"{len(graph['nodes'])} with {len(graph['edges'])}, or a link, a layer or "
+                        "a lineage type changed -- redraw them with 'python -m "
+                        "braunschweig.analysis.readme_showcase registry'")]
+    return [Finding(README_FACTS, "D8-readme-pictures", OK,
+                    "the README pictures show the current production graph")]
+
+
 def check_generated_freshness(context: CheckContext) -> List[Finding]:
     """D1 -- docs/generated/* match a fresh render of the current registries.
 
@@ -948,6 +1027,16 @@ def check_generated_freshness(context: CheckContext) -> List[Finding]:
     return findings
 
 
+def check_handbook(context: CheckContext) -> List[Finding]:
+    """H1 to H6 -- the chapters of the handbook (docs/handbook/, braunschweig/documentation/handbook/checks.py).
+
+    The handbook checks import this module, so they are imported here only when the check runs, as
+    ``check_generated_freshness`` does with ``render``. A repository without ``docs/handbook`` fails H1.
+    """
+    from braunschweig.documentation.handbook import checks as handbook_checks
+    return handbook_checks.check_handbook(context)
+
+
 ALL_CHECKS = (
     check_feature_stage_refs,
     check_stage_dataset_refs,
@@ -956,6 +1045,7 @@ ALL_CHECKS = (
     check_paths_and_tests,
     check_stage_coverage,
     check_new_parts,
+    check_cut_texts,
     check_flags_resolve,
     check_production_state,
     check_pipeline_reachability,
@@ -972,7 +1062,9 @@ ALL_CHECKS = (
     check_verifier_entries,
     check_archive_banners,
     check_no_retired_dependencies,
+    check_readme_pictures,
     check_generated_freshness,
+    check_handbook,
 )
 
 

@@ -3,6 +3,7 @@
     python -m braunschweig.documentation check [--quiet] [--no-dag] [--strict-views]
     python -m braunschweig.documentation build
     python -m braunschweig.documentation dag [pipeline ...]
+    python -m braunschweig.documentation handbook <command> ...
 
 ``check`` resolves every declared pointer (registries, ADRs, run manifests,
 resolved production config, DAG snapshots, README references) and exits 1 when
@@ -11,6 +12,7 @@ measured yet" must stay reportable. A stale generated view is WARN on a branch
 and FAIL with ``--strict-views`` (ADR-0168). ``build`` regenerates
 docs/generated/*; only main's generated-views workflow commits them.
 ``dag`` re-extracts the synpp DAG snapshots (requires the scientific env).
+``handbook`` runs the commands of the model handbook (handbook/cli.py).
 """
 from __future__ import annotations
 
@@ -40,7 +42,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
-    args = _build_parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else list(argv)
+    handbook = argv[:1] == ["handbook"]  # has commands and options of its own
+    args = None if handbook else _build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
     # Registry notes legitimately quote Unicode from the historical documents;
@@ -48,6 +52,10 @@ def main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+    if handbook:
+        from braunschweig.documentation.handbook import cli
+        return cli.main(argv[1:])
 
     if args.command == "dag":
         from braunschweig.documentation import dag

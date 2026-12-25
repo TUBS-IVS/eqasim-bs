@@ -54,7 +54,7 @@ validation:
   state: unvalidated
   runs: []
   metric: null
-  note: No model run uses a release yet; the first full rerun (issue #709) will be its first use; the release is a data product, not a validation.
+  note: "No model run uses a release yet; the first full rerun (issue #709) will be its first use; the release is a data product, not a validation."
 assessment:
   status: pending
   by: null
