@@ -112,7 +112,7 @@ improvement.
 
 | Source | License | Used for |
 |---|---|---|
-| GeoBasis-DE / LGLN (2026), ALKIS and LoD2 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | buildings |
+| © GeoBasis-DE/LGLN 2026, data changed (ALKIS and LoD2) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | buildings |
 | [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 | roads |
 | [BKG](https://www.bkg.bund.de) (2026), VG250-EW, borders simplified | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | district borders |
 | Statistische Ämter des Bundes und der Länder, [Zensus 2022](https://www.zensus2022.de), harmonized with [cleancensus](https://github.com/TUBS-IVS/cleancensus) | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | census cells |

@@ -31,7 +31,10 @@ licensing:
     CC BY 4.0 since 9 June 2024 (LGLN slides "OpenData-Veranstaltung 06-2024",
     https://www.lgln.niedersachsen.de/download/209254/Folien_OpenData-Veranstaltung_06-2024.pdf); the tiles in use were fetched on 21 December 2026.
     Before 2026-12-25 this record named dl-de/zero-2-0. Every map or result that shows the data needs the
-    attribution "GeoBasis-DE / LGLN (year), CC BY 4.0".
+    source note "© GeoBasis-DE/LGLN <year>, data changed" and the licence: <year> is the year of the download,
+    "data changed" is left out only for unchanged data. Wording: LGLN terms of use (AGNB, 1 October 2024), section 7.2,
+    https://www.lgln.niedersachsen.de/download/59483/Allgemeine_Geschaefts-_und_Nutzungsbedingungen_AGNB_.pdf; a use
+    whose source note does not stand next to the picture must be reported to the LGLN (same section).
 limitations: null
 notes: >-
   Volume-weighted dwelling capacity and MFH typing (ADR-0009).
