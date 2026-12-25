@@ -1,5 +1,5 @@
 dataset: zensus2022_grid_cells
-title: cleancensus prepared Zensus 2022 grid (100 m + 1 km controls)
+title: cleancensus prepared Zensus 2022 grid, denoised (100 m + 1 km controls)
 inventory_id: B5
 provider: TUBS-IVS cleancensus (from Zensus 2022)
 vintage: '2022-05-15'
@@ -8,14 +8,13 @@ crs: EPSG:3035
 roles:
 - control
 used_by:
-- braunschweig.data.buildings
 - data.census.filtered
 acquisition:
   method: derived
   source: https://github.com/TUBS-IVS/cleancensus
   script: null
 storage:
-  expected_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_{100m_de_prepared,1km_de_binned}.parquet
+  expected_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_{100m,1km}_de_v6_denoised.parquet
   committed: false
   local_only: true
 verification:
@@ -31,19 +30,33 @@ licensing:
 limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are a DERIVED
   decomposition, not published counts, and carry fractional values. Method (cleancensus
   ages_stage.py, docs/AGES_GATE_REPORT.md): deterministic multiplicative trust-mixed fitting
-  of THREE overlapping published bin systems at once -- INFR (incl. 16-18, 19-24), 10-year
-  groups, 5 classes (incl. the 18 boundary) -- IPF-raked against the national single-year age
-  vector, then downscaled 10km -> 1km -> 100m with HARD row (cell total) and HARD column
-  (parent per-age) margins; no randomness. Verified 2026-08-18 (issue #320): the columns sum
+  of overlapping published bin systems at once -- 10-year groups, 5 classes (incl. the 18 boundary) and, in
+  the current file, the eleven fine INFR groups (incl. 16-18, 19-24) -- IPF-raked against the national
+  single-year age vector, then downscaled 10km -> 1km -> 100m with HARD row (cell total) and HARD column
+  (parent per-age) margins; no randomness. The current file uses the INFR groups at 10 km and 1 km only; a 100 m
+  cell takes the division inside the coarser classes from its 1 km square (cleancensus docs/METHOD.md, section 8).
+  The previous files were built without the INFR groups (measurement: run
+  cell-file-fine-ages-2026-12-23). The file is DENOISED (ADR-0293): the noisy published ages,
+  household sizes and household counts of a 100 m cell are replaced by a model estimate before the fits
+  (cleancensus docs/METHOD.md, section 7), so they are estimates, not published counts. Verified
+  2026-08-18 on the PREVIOUS file (issue #320) and not repeated on the current one: the columns sum
   to POP_TOTAL_100m_adj per cell to 2.6e-5, and aggregated over the ZGB-8 into the 17 DESTATIS
   12411-0018 classes they agree to a mean |delta| of 0.259pp (max 1.233pp at 50-54, total
   -0.43%). What is NOT verified is the age profile INSIDE a single cell. Note that the two
   published band systems are perturbed independently and are mutually inconsistent per cell:
-  a10bis19 - (Unter18 - Unter10) is negative in 510,719 of 3,148,482 cells. The tenure columns
+  a10bis19 - (Unter18 - Unter10) is negative in 510,719 of 3,148,482 cells.
+  BUILDINGS BY TYPE (columns *_Geb_Gebaeudetyp_*) are estimates in the current file too: types and totals the
+  census hides are completed from the dwellings by type of the same cell (TUBS-IVS/cleancensus#13). They are
+  fractional, their national sum lies above the published building total, and they are not independent of the
+  dwellings by type, so their agreement with dwelling-based types is no check against the census. The previous files
+  hold whole-number counts without this completion. Sums before and after: cell_file_comparison.csv of run
+  popsim-swap-denoise-final-file-100pct-2026-12-23; effect on the home placement: runs
+  home-building-table-2026-12-22 and home-building-table-2026-12-23. The tenure columns
   carry a second limitation: the owner quote behind them covers occupied dwellings in
-  residential buildings without dormitories, while the upstream columns apply it to ALL
-  households; the repair downstream is ADR-0202, which makes the stage read the rooms-table
-  dwelling column of this grid (control_spec.OWNER_QUOTE_DWELLING_COLUMN). The household
+  residential buildings without dormitories. The current file already limits the owners to the
+  dwellings (since TUBS-IVS/cleancensus#7), so the same rule in the stage (ADR-0202,
+  tenure_owner_limited_to_dwellings) must stay off with it; the previous files applied the quote to
+  ALL households and need the rule. The household
   counts carry a third limitation: in populated 100 m cells they can be suppressed and then read
   as 0 (ASSUMPTION that the households are counted in neighbouring cells; repair and its switch:
   braunschweig.popsim.household_less_cells, issue #659, ADR-0204). The two family-type
@@ -52,5 +65,21 @@ limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are 
   braunschweig.popsim.minor_child_targets, columns listed there) counts children under 18; the seed
   can observe only age, so only the 1 km table matches a seed definition.'
 notes: 'Source repository: https://github.com/TUBS-IVS/cleancensus. THE PopulationSim control totals: the _adj-reconciled cell marginals are the targets every
-  synthetic household/person is fitted to. Regenerate with the cleancensus pipeline (separate
-  repository).'
+  synthetic household/person is fitted to. CURRENT BUILD (since 2026-12-24, ADR-0293): CleanCensus commit 617d907
+  (merged with TUBS-IVS/cleancensus#13), profile config_denoise.toml, upstream names
+  zensus2022_grid_{100m,1km}_de_v6_midctrl_dn.parquet. sha256 100 m:
+  fe63d8fce46009705c5ab307e3f20b640049acbdd55848b8fd4da6e403db4866 (3,148,482 rows, 578 columns); sha256 1 km:
+  85f823ea7c5d5dd985a0ec9189b3ed14fcefa750cfa44a126cc950bc010b6b39 (212,758 rows, 343 columns). PREVIOUS FILES: 100m_de_prepared and
+  1km_de_binned (import of 2026-06-14, 100 m sha256 begins 31857326c85d); they stay in place under their names.
+  A new build gets a new file name.'
+distribution:
+  route: generate
+  version_used:
+    label: "CleanCensus cell grids version 6 (denoised), 100 m and 1 km, dated 2026-12-24 (census day 2022-05-15). Production reads them since that date; the reference run read the earlier build of 2026-06-16."
+    files:
+    - path: "eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet"
+      sha256: fe63d8fce46009705c5ab307e3f20b640049acbdd55848b8fd4da6e403db4866
+      bytes: 9055977410
+    - path: "eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet"
+      sha256: 85f823ea7c5d5dd985a0ec9189b3ed14fcefa750cfa44a126cc950bc010b6b39
+      bytes: 412255102

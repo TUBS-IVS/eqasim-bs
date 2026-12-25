@@ -4,7 +4,7 @@
 - **Numbering:** drafted as 0220 on 2026-12-04; renumbered to 0221 on 2026-12-07 when merging `origin/main`, which had taken 0220 meanwhile (checked free across all remote branches).
 - **Issue:** #728. **Feature record:** `indicator_catalogue`.
   **Method:** `docs/features/indicator-catalogue.md`.
-- **Who decided what:** Felix asked for a state-of-the-art catalogue for UCFL tasks MOB-03 to MOB-07 with a running
+- **Who decided what:** The co-maintainer asked for a state-of-the-art catalogue for UCFL tasks MOB-03 to MOB-07 with a running
   model link, computed offline after the simulation (2026-12-04). Every decision below was set by the implementing
   session (Claude), checked by an independent review (Fable model) and reported to the owner; each names how to
   reverse it.

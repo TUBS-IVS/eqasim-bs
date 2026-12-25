@@ -41,7 +41,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from braunschweig.calibration.srv_absence import (ABSENCE_BY_AGE_TABLE, ABSENCE_HOUSEHOLD_TABLE,
+from braunschweig.calibration.srv_absence import (ABSENCE_BY_AGE_TABLE, ABSENCE_HOUSEHOLD_TABLE, ADULT_MIN_AGE,
                                                   AGE_BAND_LABELS, ALL_BAND, HOUSEHOLD_SIZE_CLASS_TOP,
                                                   age_band, household_size_class)
 
@@ -65,6 +65,10 @@ ABSENCE_COLUMNS = ("person_id", "household_id", "day_absence_state", "age_band",
 #: ``ABSENCE_COLUMNS``, which keep their meaning (``age_band`` stays the person's age band).
 CELL_COLUMN = "absence_cell"
 CELL_ABSENCE_COLUMNS = ABSENCE_COLUMNS + (CELL_COLUMN,)
+#: Age (years) below which a child may not stay at home without a present adult because of a far commuter's
+#: absence (:func:`release_far_guardians`). ASSUMPTION of the far no-travel rule; the same child bound as
+#: ``commute_day_state_reference.MID_CHILD_MAX_AGE``.
+UNATTENDED_CHILD_AGE_LIMIT_YEARS = 14
 
 
 def _check_reference_coverage(name: str, values: dict, expected_keys: set, *, allow_nan: bool = False) -> None:
@@ -186,6 +190,61 @@ def load_absence_reference(srv_dir: str) -> AbsenceReference:
 
 def absent_person_ids(absence: pd.DataFrame) -> set:
     return set(absence.loc[absence["day_absence_state"] != STATE_PRESENT, "person_id"])
+
+
+def release_far_guardians(persons: pd.DataFrame, absence: pd.DataFrame, far_ids) -> list:
+    """The far-absent persons who must be at home instead, so that no child is left alone (issue #357).
+
+    ``persons`` (``person_id``, ``household_id``, ``age``), ``absence`` (the frame of :func:`draw_absence`) and
+    ``far_ids``, the persons a far commute keeps away. Someone is present if neither the general absence nor
+    ``far_ids`` takes them away. A household needs a release if a child under
+    :data:`UNATTENDED_CHILD_AGE_LIMIT_YEARS` is present, no adult (``ADULT_MIN_AGE`` or older) is present and
+    ``far_ids`` holds an adult of it who is not away for a general reason. Of those adults the one with the lowest
+    ``person_id`` is returned, one per household. A child who is alone through general absences only is not changed.
+    """
+    frame = persons[["person_id", "household_id", "age"]].merge(
+        absence[["person_id", "day_absence_state"]], on="person_id", how="left", validate="one_to_one")
+    if frame["day_absence_state"].isna().any():
+        raise ValueError(f"{_LOG_TAG} {int(frame['day_absence_state'].isna().sum())} persons have no absence state")
+    not_away = frame["day_absence_state"].eq(STATE_PRESENT)
+    far = frame["person_id"].isin(far_ids)
+    adult = frame["age"] >= ADULT_MIN_AGE
+    child = frame["age"] < UNATTENDED_CHILD_AGE_LIMIT_YEARS
+    household = frame["household_id"]
+    unattended = household.isin(household[not_away & ~far & child]) & ~household.isin(household[not_away & ~far & adult])
+    guardians = frame.loc[unattended & not_away & far & adult].sort_values("person_id")
+    return guardians.drop_duplicates("household_id")["person_id"].tolist()
+
+
+def count_far_absences(absence: pd.DataFrame, diagnostics: dict, far_person_ids) -> dict:
+    """Account for the far commuters on top of the general absence; each person counts once.
+
+    Writes ``combined_rate`` (general or far absence) and ``additional_far`` (far persons not away in general)
+    into every entry of the reports ``by_band``, ``by_size_class`` and, on the cells path, ``by_cell`` of
+    ``diagnostics``, and returns the totals ``far``, ``additional`` and ``combined``. All three reports stand beside
+    SrV rates that cover general and far absence.
+    """
+    absent = absence["day_absence_state"] != STATE_PRESENT
+    far = absence["person_id"].isin(far_person_ids)
+    for report, column in (("by_band", "age_band"), ("by_size_class", "household_size_class"),
+                           ("by_cell", CELL_COLUMN)):
+        for label, entry in diagnostics.get(report, {}).items():
+            in_unit = absence[column] == label
+            entry["combined_rate"] = float((absent | far)[in_unit].mean()) if in_unit.any() else 0.0
+            entry["additional_far"] = int((in_unit & far & ~absent).sum())
+    return {"far": int(far.sum()), "additional": int((far & ~absent).sum()), "combined": int((absent | far).sum())}
+
+
+def rate_text(entry: dict) -> str:
+    """The rate of one cell, band or household size that belongs beside its reference rate, for a log line.
+
+    With the joint far-commuter accounting the reference covers general AND far absence, so the combined rate comes
+    first and the general one is named as a part of it.
+    """
+    general = f"{100 * entry['realised_rate']:.2f}%"
+    if "combined_rate" not in entry:
+        return general
+    return f"{100 * entry['combined_rate']:.2f}% (general absence alone {general})"
 
 
 def _residual_probability_legacy(target: float, realised_hh: float) -> float:
@@ -443,9 +502,6 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
     for label in by_unit:
         in_unit = out[unit_column] == label
         by_unit[label]["realised_rate"] = float(absent[in_unit].mean()) if in_unit.any() else float("nan")
-        if far_person_ids is not None:
-            by_unit[label]["combined_rate"] = float((absent | far)[in_unit].mean()) if in_unit.any() else 0.0
-            by_unit[label]["additional_far"] = int((in_unit & far & is_present).sum())
     by_band = by_unit if cells is None else _band_report(out, reference, absent, is_hh_absent, is_eligible,
                                                          is_escort_removed, residual_by_unit)
     n_abs = int(absent.sum())
@@ -493,22 +549,21 @@ def draw_absence(persons: pd.DataFrame, reference: AbsenceReference, rng: np.ran
                    "n_persons_ineligible_individual_stage": n_persons_ineligible_individual_stage,
                    "n_persons_ineligible_household_size": n_persons_ineligible_household_size,
                    "n_persons_escort_protected": n_persons_escort_protected,
-                   "by_band": by_band, "by_size_class": by_size_class}
+                   "by_band": by_band, "by_size_class": by_size_class,
+                   **({} if cells is None else {"by_cell": by_unit})}
     if far_person_ids is not None:
-        diagnostics["joint"] = {"far": int(far.sum()), "additional": int((far & is_present).sum()),
-                                "combined": int((absent | far).sum())}
+        diagnostics["joint"] = count_far_absences(out, diagnostics, far_person_ids)
     logger.info("%s %d/%d persons absent (%.2f%%): %d by the household stage, %d by the individual stage; "
                 "%.1f%% of absent persons live in a fully absent household; per band %s; per household size "
                 "class (REPORTED, not targeted -- see ADR-0110 Assumptions) %s", _LOG_TAG, n_abs,
                 len(out), 100.0 * diagnostics["share_absent_total"], diagnostics["n_absent_household"],
                 diagnostics["n_absent_individual"], 100.0 * share_clustered if n_abs else float("nan"),
-                {b: f"{100 * v['realised_rate']:.2f}% vs {100 * v['reference_rate']:.2f}% "
+                {b: f"{rate_text(v)} vs {100 * v['reference_rate']:.2f}% "
                     f"(n_eligible={v['n_eligible_present']})" for b, v in by_band.items()},
-                {sc: f"{100 * v['realised_rate']:.2f}% (n={v['n']})" for sc, v in by_size_class.items()})
+                {sc: f"{rate_text(v)} (n={v['n']})" for sc, v in by_size_class.items()})
     if cells is not None:
-        diagnostics["by_cell"] = by_unit
         logger.info("%s cells path: the rates above per band are REPORTED, not targeted; drawn per cell %s",
-                    _LOG_TAG, {c: f"{100 * v['realised_rate']:.2f}% vs {100 * v['reference_rate']:.2f}% "
+                    _LOG_TAG, {c: f"{rate_text(v)} vs {100 * v['reference_rate']:.2f}% "
                                   f"(n={v['n']}, n_eligible={v['n_eligible_present']}, "
                                   f"residual_p={v['residual_p']:.6f})" for c, v in by_unit.items()})
     return out, diagnostics

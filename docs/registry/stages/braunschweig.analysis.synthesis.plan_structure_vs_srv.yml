@@ -24,9 +24,9 @@ description: 'Compares the realised daily plan structure of the synthetic popula
 lineage:
   type: braunschweig_new
   upstream: null
-  notes: eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the
+  notes: "eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the
     population); the plan-structure metric set and the harmonised comparison schema are
-    Braunschweig-specific (issue #369).
+    Braunschweig-specific (issue #369)."
 code:
 - braunschweig/analysis/synthesis/plan_structure_vs_srv.py
 - braunschweig/analysis/plan_structure.py

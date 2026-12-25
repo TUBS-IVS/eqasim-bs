@@ -3,6 +3,7 @@ title: Household-size margin
 area: population
 description: Per-commune household-size margin from Zensus 2022 in the legacy IPF (ADR-0003).
 stages:
+- braunschweig.data.census.households_type
 - braunschweig.ipf.prepare
 - braunschweig.ipf.model
 pipelines:
@@ -20,12 +21,14 @@ introduced:
   adr: ADR-0003
 detail_doc: docs/features/household-synthesis.md
 code_paths:
+- braunschweig/data/census/households_type.py
 - braunschweig/ipf/prepare.py
 - braunschweig/ipf/model.py
 - braunschweig/ipf/attributed.py
 evidence:
   tests:
   - tests/test_hh_size_margin.py
+  - tests/test_joint_age_size.py
   off_path_byte_identical:
     claimed: not_applicable
     note: No dedicated OFF-path byte-identity test name found; OFF-path coverage is indirect (feasibility
@@ -33,11 +36,11 @@ evidence:
   fallback_rate:
     instrumented: false
     note: |
-      No distinct fallback-rate log found for the size-margin constraint itself (only for the downstream hh_type-assignment draw that additionally consumes it, see ipf_synthesis_legacy.yml).
+      The margin itself has no fallback: a Gemeinde with a population but without a person in the table stops the run. braunschweig.ipf.prepare writes the rows that the margin leaves out to ipf_prepare_report.json. A rate is only logged for the downstream hh_type-assignment draw that additionally consumes the table, see ipf_synthesis_legacy.yml.
   reference:
     kind: none
     note: |
-      braunschweig/1000A-2081_de_flat.zip (Zensus 2022) is NOT committed to this repository and absent from disk.
+      The margin's INPUT, eqasim-data/data/braunschweig/1000A-2081_de_flat.zip (Zensus 2022, dataset zensus2022_households_type), is NOT committed to this repository. It is an input, not a reference for a validation.
 validation:
   state: unvalidated
   runs: []

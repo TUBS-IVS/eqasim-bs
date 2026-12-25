@@ -1,0 +1,112 @@
+id: fresh-clone-small-run-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: 530d352c481e6210089ee474a854e46357c42c1c
+  branch: chore/i874-portable-configs
+  notes: >-
+    Each run used a new checkout made with scripts/isolated_run.py setup, i.e. a folder without data, caches and build results.
+    The later commits of the branch merge main (b6da1150f), add checks of the two census tables, of the two margins of the household
+    size and of the JDK of an isolated run, search the programs of the user last, correct the advice to install newer programs, and
+    change comments, documents and figures. The examples were not repeated with these commits. The values read from the census tables
+    are unchanged (see validation).
+configuration:
+  config: configs/fixtures/config_smoke_simple_ipf.yml and configs/fixtures/config_smoke_popsim_open_mini.yml
+  notes: >-
+    Both files as committed, without an overlay and without an edit. random_seed 1234, processes 8, survey ENTD 2008 (hts entd),
+    freight off. The first example generates the population with the IPF of this repository, the second one with PopulationSim
+    (at most 3000 cells per batch, 3 workers).
+sampling:
+  rate: 1 % (sampling_rate 0.01)
+  scope: >-
+    first example: the eight districts of the region; second example: the city of Braunschweig (03101)
+pipeline:
+  targets:
+  - synthesis.output
+  notes: >-
+    68 stages in the first example and 53 in the second one, all of them executed (empty cache). Both examples end with the
+    population, its activities and their locations. They build no network and no public transport schedule and run no simulation.
+classification:
+- smoke
+status:
+  execution: completed
+  notes: >-
+    Clean runs, in a folder that held, besides the committed files, only the files that input_files.csv names for the example:
+    the first example ended with exit code 0 after 2029 s, the second one after 654 s. The list comes from an earlier run of
+    each example, whose opened files were recorded (first example on 530d352c4, exit code 0 after 2214 s; second
+    example on 0ec24704d, exit code 0 after 691 s). The first attempt of the first example (0ec24704d) stopped after 72 s in
+    braunschweig.data.census.population, because the reader of the census table 1000A-3082 dropped most of the persons (counts
+    under validation). This is corrected in 530d352c4 (ADR-0078, amendment of 2026-12-23). The run times were measured with a low
+    priority (nice 10) on a machine that also computed other work.
+source: logs of the isolated run folders on the run server (i874_fresh_20261223, i874_ipf_20261223, i874_proof_20261223,
+  i874_prod_20261223)
+environment: >-
+  Ubuntu 20.04, 64 cores, 94 GB; Python 3.10.10, numpy 1.23.5, pandas 1.5.3, geopandas 1.0.1 (the existing conda environment
+  eqasim of the server, not a new installation); uv 0.11.21, PopulationSim environment installed new with uv sync --frozen;
+  osmconvert 0.8.10, osmosis 0.47, Maven 3.6.3, JDK 25.0.3
+validation:
+- metric: the two small examples run to the end with public files only
+  reference: none, a technical check
+  result: >-
+    passed. First example: 5,679 households, 11,448 persons, 36,203 trips and 47,651 activities.
+    Second example: 1,397 households, 2,625 persons, 8,381 trips and 11,006 activities. git status was empty after both runs,
+    i.e. no tracked file was edited or written.
+  artifact: docs/runs/artifacts/fresh-clone-small-run-2026-12-23/input_files.csv
+  notes: >-
+    The list holds the 81 files that the two examples opened below eqasim-data/data, 26 of them not in the
+    repository. None of their data records is restricted. One committed table has no data record yet: student_share_by_age.csv, whose
+    source is named in scripts/seed_student_share_by_age.py. Neither example opened a file of the Java fork or of popsimprep. A
+    completed small run says nothing about the quality of the population.
+- metric: repetition of each example
+  reference: the output files of the earlier run of the same example
+  result: 'identical: in both examples, the ten output files besides the meta file are the same byte by byte'
+  notes: the meta file holds the time and the commit of the run
+- metric: persons read from the census table 1000A-3082
+  reference: the total rows of the table itself, 81,222,077 persons (data record zensus2022_age_sex_size)
+  result: >-
+    81,220,715 persons in 1,423,752 cells, before the correction 12,763,448 persons in 194,148 cells. After the scaling to the
+    municipalities, 1,135,730 of the 1,135,772 inhabitants of the eight districts are left (rounding).
+  notes: >-
+    The data record explains the difference to the total rows. In the eight districts of the region, the cells have 1,110,781
+    persons and the total rows 1,110,774. The checks that were added after the runs accept the published table: The reader of
+    b33fe45e8 returns the same table as the one of f8045a895, and the joint margin of age and household size is the same for all
+    400 districts of Germany (computed with the population and the household sizes of the table itself). The checks of 2026-12-24
+    also cover the table of the household sizes, 1000A-2081 (81,221,280 persons in 323,580 cells, total rows 81,222,077). They accept
+    it as well: compared with b185b946c, both tables and the two margins of the region (678 rows of household sizes, i.e. 113
+    municipalities with six sizes, and 288 cells of age and household size) are identical.
+- metric: start check of the production configuration (configs/base_bs.yml with configs/overlays/test_1pct.yml)
+  reference: the Java level in the pom.xml of the Java fork (25)
+  result: >-
+    With JDK 25 on the PATH, all 106 stages passed the check and no required input was missing. With Java 21, the default of the
+    server, the check refused the start within seconds and named the found version, the required one and what to do.
+  notes: only the checks before the first stage were executed, not the run
+- metric: programs found on the PATH (production settings; targets matsim.runtime.eqasim, matsim.runtime.pt2matsim, data.osm.cleaned)
+  reference: none, a technical check
+  result: >-
+    exit code 0 after 10 min 41 s, 10 stages: Maven built the Java fork (43 s) and pt2matsim (16 s), and osmosis cut the
+    OpenStreetMap extract of the region
+- metric: stages of the production configuration that the branch changes, i.e. that the next run computes again once
+  reference: main at 1de84c1b4
+  result: 76 of 115 stages with configs/overlays/test_100pct.yml, 68 of 106 stages with configs/overlays/test_1pct.yml
+  notes: >-
+    75 and 67 of these stages have new settings, namely the names of the external programs and of the PopulationSim files instead of
+    the paths of the run server. The last one, braunschweig.data.inkar.household_income, uses braunschweig.data.census.population,
+    whose code changed. The stage graphs of main and of the branch were built with build_registry (braunschweig/synpp_fork/registry.py).
+    For each stage, the settings, the code of the module and the code of its declared helper modules were compared. No run was started
+    for this.
+features:
+  note: >-
+    evidence that joint_age_size_margin executes with the complete census table; no evidence about its fit
+artifacts:
+- docs/runs/artifacts/fresh-clone-small-run-2026-12-23/input_files.csv
+issues:
+- '#874'
+decisions:
+- ADR-0070
+- ADR-0078
+- ADR-0098
+notes: >-
+  Changed after the runs, because the Quick start or a configuration did not say it: The census tables 1000A-2081 and 1000A-3082
+  were listed as optional, although the first example stops without them. The second example needs the prepared census grid. The
+  comments of four configurations asked for own paths, which are not necessary. Not tested: Windows, a new installation of the conda
+  environment, the downloads, and the scripts that prepare the buildings, the land use, the building heights, the points of interest
+  and the census grid (their existing results were used).

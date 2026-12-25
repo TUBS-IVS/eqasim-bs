@@ -1,9 +1,9 @@
 feature: fleet_wohnmobile_age_tilt
 title: Wohnmobile holder-age tilt (exact-marginal Bayes)
 area: fleet
-description: Tilts the per-car segment pmf's wohnmobile mass by the assigned owner's age
+description: "Tilts the per-car segment pmf's wohnmobile mass by the assigned owner's age
   class against the KBA 2025-04-01 holder-age reference; a global calibration scalar keeps
-  the expected national wohnmobile share exact (issue #315, ADR-0093).
+  the expected national wohnmobile share exact (issue #315, ADR-0093)."
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

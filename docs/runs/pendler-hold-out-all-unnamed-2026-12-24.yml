@@ -1,0 +1,57 @@
+id: pendler-hold-out-all-unnamed-2026-12-24
+date: '2026-12-24'
+repository:
+  commit: 7051090d55f79db42643d92808a98280c0c22b7e
+  branch: fix/review-leftovers
+  notes: Measured from the working tree minutes before this commit, with the same script and reader.
+configuration:
+  base: offline script, no pipeline run; reads no config file
+  overlays: []
+  notes: >-
+    Command: python scripts/measure_pendler_pooled_flows.py --data-path <eqasim-data/data> --out-dir <dir>
+    --generated-on 2026-12-24. Same input files as run pendler-pooled-flows-2026-12-23 (hashes in the artifact header).
+sampling:
+  rate: 1.0
+  scope: all German Kreise; reported for all homes and for the homes in the eight ZGB Kreise
+pipeline:
+  targets: []
+  notes: The reader and its fit called directly. No population, gravity or MATSim run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Repeats the hold-out comparison of run pendler-pooled-flows-2026-12-23 with the candidates the model has.
+environment: local
+validation:
+- metric: hold-out error of three ways to share out, mean absolute error in persons per hidden pair
+  reference: published flows of 10 to 20, 40 and 90 persons of the same exports, pooled artificially
+  result: >-
+    Candidates all_unnamed (the hidden pairs and the really unnamed ones, one remainder per export). Homes in the region,
+    flows up to 40 persons (477 pairs): both exports 5.54, by size of the work district 8.21, equal 9.38. The fit to both
+    exports has the smallest error for all three upper limits and both scopes; the size of the work district is second in
+    all six cases. All methods place too few persons on the hidden pairs (mean error of the fit -2.54 here), because part
+    of them goes to pairs that are really unnamed. With the former candidates (hidden_only) the values of 2026-12-23 come
+    out again: 4.29, 8.25, 6.61.
+  artifact: docs/runs/artifacts/pendler-hold-out-all-unnamed-2026-12-24/method_comparison.csv
+  notes: >-
+    The former comparison told every method which pairs hold commuters. The first place does not depend on it. The
+    errors of the fit and of equal shares are larger now, that of the size of the work district is about the same. The hidden flows are still larger than the pooled ones, whose values nobody
+    publishes: evidence for the ranking, no validation of single flows.
+- metric: persons of the two exports the fit misses, sum of absolute differences per remainder, all German Kreise
+  reference: the remainders of the same two exports (accounting check, no independent reference)
+  result: >-
+    Out-commuter export 1,775 of 323,330 persons (0.5 %), in-commuter export 11,861 of 321,010 (3.7 %), after 61
+    iterations with a last change below 0.01 persons. The two exports contradict each other by 12,420
+    persons, summed over the pairs of home region and work region (their totals differ by 2,320), and every fit misses at
+    least that many (ipf_persons_exports_contradict in the report, measured 2026-12-25 with the same files). The limit of
+    9 persons per pair adds the small rest. The sums per Kreis of the region are kept by the rounding afterwards.
+  artifact: none (pendler_report.json of the stage)
+features:
+  note: Evidence of feature pendler_pooled_flows.
+artifacts:
+- docs/runs/artifacts/pendler-hold-out-all-unnamed-2026-12-24/method_comparison.csv
+issues: []
+decisions:
+- ADR-0287
+source: review of the merged pull request 876, 2026-12-24
+notes: The table flows_by_kreis.csv of the same call equals the one of run pendler-pooled-flows-2026-12-23, so the flows of the model are unchanged.

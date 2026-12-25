@@ -41,6 +41,7 @@ evidence:
   - tests/test_srv_education_municipality_type.py
   - tests/test_srv_outbound_commute.py
   - tests/test_compare_outbound_commute_sources.py
+  - tests/test_measure_commute_band_yardstick.py
   off_path_byte_identical:
     claimed: not_applicable
     note: Analysis-only stages; they read cached synthesis stages and write a report, no pipeline output changes.
@@ -90,7 +91,7 @@ validation:
     section "Amendment 2026-09-04" for the full readout.
 assessment:
   status: reviewed
-  by: Lasse Bienzeisler with Claude (Fable 5.1)
+  by: the model owner with Claude (Fable 5.1)
   date: '2026-09-05'
   source: ADR-0103
   note: |
@@ -100,4 +101,5 @@ notes: 'Issues #357, #359, #279, #245: the reference preparation of 2026-12-22 (
   distance targets, school distances by municipality type, outbound commuting share) adds measured survey aggregates
   beside the targets; see run manifest srv-distance-reference-prep-2026-12-22. On 2026-12-23 the owner switched the weight of
   the distance targets to the school-corrected one (ADR-0285); the measurements above were taken against the plain
-  targets. Which source stands for commuting out of the region stays open.'
+  targets. Which source governs commuting out of the region, and which scopes judge commuting inside it (intra and
+  inter_zgb): ADR-0288 (2026-12-23), with the yardstick and the gap rule for far commuters.'

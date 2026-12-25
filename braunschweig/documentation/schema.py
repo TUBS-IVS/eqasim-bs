@@ -16,7 +16,9 @@ documentation checker runs in CI without the scientific stack.
 """
 from __future__ import annotations
 
+import datetime
 import os
+import re
 from typing import Any, Mapping, Sequence
 
 # --------------------------------------------------------------------------- #
@@ -29,6 +31,14 @@ MODEL_AREAS = (
     "secondary", "cordon", "freight", "matsim", "analysis", "validation",
     "infrastructure", "spatial",
 )
+
+#: Chapters of a data set in the handbook: a model area, or ``not_used`` for a data set
+#: that no model area uses.
+DATASET_AREAS = MODEL_AREAS + ("not_used",)
+
+#: Limits of the optional plain-language fields (``plain_title`` / ``plain_text``).
+PLAIN_TITLE_MAX_CHARS = 60
+PLAIN_TEXT_MAX_CHARS = 240
 
 #: Stage lineage relative to the eqasim-bavaria fork point (ADR-0000).
 LINEAGE_TYPES = (
@@ -75,6 +85,14 @@ ACQUISITION_METHODS = (
     "committed",
 )
 
+#: How a person gets an input (the ``distribution`` block of a dataset record).
+DISTRIBUTION_ROUTES = ("provided", "download", "generate", "apply", "on_request")
+
+#: Route ``provided`` only: whether the committed table can be rebuilt, and from what.
+RECOMPUTE = ("own_mid", "public_sources", "not_possible")
+
+DISTRIBUTION_PATH_PREFIX = "eqasim-data/data/"
+
 REQUIREMENT_LEVELS = ("required", "optional", "not_needed")
 
 REDISTRIBUTION = ("allowed", "restricted", "forbidden")
@@ -95,6 +113,9 @@ RUN_EXECUTION_STATES = ("completed", "partial", "killed", "running", "unknown")
 #: introduced ("pending", "reviewed") -- every value in use was grepped first so no
 #: existing record would be broken by adding this enum check.
 ASSESSMENT_STATUSES = ("pending", "reviewed", "assessed")
+
+
+_SHA256 = re.compile(r"[0-9a-fA-F]{64}")
 
 
 class SchemaError(ValueError):
@@ -137,6 +158,32 @@ def _check_str_list(value: Any, where: str, allow_empty: bool = True) -> None:
         raise SchemaError(f"{where}: must be a non-empty list")
 
 
+def _check_plain(doc: Mapping[str, Any], source_file: str) -> None:
+    """Check the optional plain-language pair: both keys or none.
+
+    A title has at most ``PLAIN_TITLE_MAX_CHARS`` characters and no final period; a text
+    is one sentence of at most ``PLAIN_TEXT_MAX_CHARS`` characters with a final period.
+    """
+    present = [key for key in ("plain_title", "plain_text") if doc.get(key) is not None]
+    if not present:
+        return
+    for key in ("plain_title", "plain_text"):
+        if not isinstance(doc.get(key), str) or not doc[key].strip():
+            raise SchemaError(
+                f"{source_file}: {key} must be a non-empty string, and plain_title and "
+                "plain_text must be given together")
+    # A ">" block scalar ends with a newline: judge the value without outer whitespace.
+    title, text = doc["plain_title"].strip(), doc["plain_text"].strip()
+    if len(title) > PLAIN_TITLE_MAX_CHARS or title.endswith("."):
+        raise SchemaError(
+            f"{source_file}: plain_title must have at most {PLAIN_TITLE_MAX_CHARS} "
+            "characters and no final period")
+    if len(text) > PLAIN_TEXT_MAX_CHARS or not text.endswith("."):
+        raise SchemaError(
+            f"{source_file}: plain_text must be one sentence of at most "
+            f"{PLAIN_TEXT_MAX_CHARS} characters with a final period")
+
+
 def _check_filename(record_id: str, source_file: str, id_key: str) -> None:
     expected = f"{record_id}.yml"
     if os.path.basename(source_file) != expected:
@@ -159,7 +206,8 @@ def _check_pipelines(value: Any, where: str) -> None:
 _FEATURE_REQUIRED = ("feature", "title", "area", "description", "stages",
                      "pipelines", "lifecycle", "production", "code_paths",
                      "evidence", "validation")
-_FEATURE_OPTIONAL = ("introduced", "detail_doc", "assessment", "notes")
+_FEATURE_OPTIONAL = ("introduced", "detail_doc", "assessment", "notes",
+                     "plain_title", "plain_text")
 _EVIDENCE_REQUIRED = ("tests", "off_path_byte_identical", "fallback_rate", "reference")
 
 
@@ -170,6 +218,7 @@ def parse_feature(doc: Any, source_file: str) -> dict:
 
     feature = str(doc["feature"])
     _check_filename(feature, source_file, "feature")
+    _check_plain(doc, source_file)
     _check_enum(doc["area"], MODEL_AREAS, f"{source_file}: area")
     _check_enum(doc["lifecycle"], LIFECYCLES, f"{source_file}: lifecycle")
     _check_str_list(doc["stages"], f"{source_file}: stages")
@@ -263,7 +312,8 @@ def parse_feature(doc: Any, source_file: str) -> dict:
 
 _STAGE_REQUIRED = ("stage", "title", "layer", "description", "lineage", "code",
                    "pipelines", "production")
-_STAGE_OPTIONAL = ("inputs", "features", "decisions", "notes", "resolves_to")
+_STAGE_OPTIONAL = ("inputs", "input_pipelines", "features", "decisions", "notes", "resolves_to",
+                   "plain_title", "plain_text")
 
 
 def parse_stage(doc: Any, source_file: str) -> dict:
@@ -273,6 +323,7 @@ def parse_stage(doc: Any, source_file: str) -> dict:
 
     stage = str(doc["stage"])
     _check_filename(stage, source_file, "stage")
+    _check_plain(doc, source_file)
     _check_enum(doc["layer"], MODEL_AREAS, f"{source_file}: layer")
     _check_str_list(doc["code"], f"{source_file}: code")
     _check_pipelines(doc["pipelines"], f"{source_file}: pipelines")
@@ -295,6 +346,16 @@ def parse_stage(doc: Any, source_file: str) -> dict:
     for key in ("inputs", "features", "decisions"):
         if key in doc and doc[key] is not None:
             _check_str_list(doc[key], f"{source_file}: {key}")
+    # An input that the same code reads only in some pipelines, because a setting differs. An empty list: only
+    # with a setting that no committed configuration uses.
+    limits = _require_mapping(doc.get("input_pipelines") or {}, f"{source_file}: input_pipelines")
+    for dataset, pipelines in limits.items():
+        at = f"{source_file}: input_pipelines.{dataset}"
+        if dataset not in (doc.get("inputs") or []):
+            raise SchemaError(f"{at}: the stage does not list this dataset in 'inputs'")
+        _check_str_list(pipelines, at)
+        for pipeline in pipelines:
+            _check_enum(pipeline, PIPELINES, at)
 
     record = dict(doc)
     record["_source"] = source_file
@@ -308,7 +369,8 @@ def parse_stage(doc: Any, source_file: str) -> dict:
 _DATASET_REQUIRED = ("dataset", "title", "provider", "roles", "acquisition",
                      "storage", "licensing", "requirements")
 _DATASET_OPTIONAL = ("inventory_id", "vintage", "geography", "crs", "used_by",
-                     "verification", "limitations", "notes")
+                     "verification", "limitations", "notes", "plain_title",
+                     "plain_text", "area", "distribution")
 
 
 def parse_dataset(doc: Any, source_file: str) -> dict:
@@ -318,6 +380,11 @@ def parse_dataset(doc: Any, source_file: str) -> dict:
 
     dataset = str(doc["dataset"])
     _check_filename(dataset, source_file, "dataset")
+    _check_plain(doc, source_file)
+    if doc.get("area") is not None:
+        if not isinstance(doc["area"], str):
+            raise SchemaError(f"{source_file}: area must be a string")
+        _check_enum(doc["area"], DATASET_AREAS, f"{source_file}: area")
 
     roles = doc["roles"]
     _check_str_list(roles, f"{source_file}: roles", allow_empty=False)
@@ -366,9 +433,90 @@ def parse_dataset(doc: Any, source_file: str) -> dict:
         _check_keys(verification, (), ("verifier_entry", "script", "notes"),
                     f"{source_file}: verification")
 
+    if doc.get("distribution") is not None:
+        _check_distribution(doc["distribution"], f"{source_file}: distribution")
+
     record = dict(doc)
     record["_source"] = source_file
     return record
+
+
+def _check_text(value: Any, where: str) -> None:
+    if not isinstance(value, str) or not value.strip():
+        raise SchemaError(f"{where}: must be a non-empty string")
+
+
+def _check_data_path(value: Any, where: str) -> None:
+    _check_text(value, where)
+    if not value.startswith(DISTRIBUTION_PATH_PREFIX):
+        raise SchemaError(f"{where}: '{value}' must start with '{DISTRIBUTION_PATH_PREFIX}'")
+
+
+def _check_distribution(block: Any, where: str) -> None:
+    """Validate the optional ``distribution`` block (how a person gets this input)."""
+    block = _require_mapping(block, where)
+    _check_keys(block, ("route",), ("account", "built_from", "steps", "prepare",
+                                    "recompute", "version_used", "verified"), where)
+    route = _check_enum(block["route"], DISTRIBUTION_ROUTES, f"{where}.route")
+    for key in ("account", "prepare"):
+        if block.get(key) is not None:
+            _check_text(block[key], f"{where}.{key}")
+    if block.get("built_from") is not None:
+        if route != "generate":
+            raise SchemaError(f"{where}.built_from: only the route 'generate' has it, not '{route}'")
+        _check_str_list(block["built_from"], f"{where}.built_from")
+    if block.get("recompute") is not None:
+        if route != "provided":
+            raise SchemaError(f"{where}.recompute: only the route 'provided' has it, not '{route}'")
+        _check_enum(block["recompute"], RECOMPUTE, f"{where}.recompute")
+
+    steps = block.get("steps")
+    if steps is not None:
+        if not isinstance(steps, list):
+            raise SchemaError(f"{where}.steps: must be a list")
+        for number, step in enumerate(steps, start=1):
+            at = f"{where}.steps[{number}]"
+            step = _require_mapping(step, at)
+            _check_keys(step, ("action",), ("page", "file", "save_as"), at)
+            _check_text(step["action"], f"{at}.action")
+            for key in ("page", "file"):
+                if step.get(key) is not None:
+                    _check_text(step[key], f"{at}.{key}")
+            if step.get("file") is not None and step.get("save_as") is None:
+                raise SchemaError(f"{at}: 'file' needs 'save_as', the place the file is saved to")
+            if step.get("save_as") is not None:
+                _check_data_path(step["save_as"], f"{at}.save_as")
+
+    version = block.get("version_used")
+    if version is not None:
+        at = f"{where}.version_used"
+        version = _require_mapping(version, at)
+        _check_keys(version, ("label",), ("newest_only", "files"), at)
+        _check_text(version["label"], f"{at}.label")
+        if version.get("newest_only") is not None and not isinstance(version["newest_only"], bool):
+            raise SchemaError(f"{at}.newest_only: must be a boolean")
+        files = version.get("files")
+        if files is not None and not isinstance(files, list):
+            raise SchemaError(f"{at}.files: must be a list")
+        for number, entry in enumerate(files or [], start=1):
+            entry_at = f"{at}.files[{number}]"
+            entry = _require_mapping(entry, entry_at)
+            _check_keys(entry, ("path", "sha256", "bytes"), (), entry_at)
+            _check_data_path(entry["path"], f"{entry_at}.path")
+            digest = entry["sha256"]
+            if not isinstance(digest, str) or not _SHA256.fullmatch(digest):
+                raise SchemaError(f"{entry_at}.sha256: must be 64 hexadecimal characters")
+            size = entry["bytes"]
+            if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+                raise SchemaError(f"{entry_at}.bytes: must be an integer of at least 1")
+
+    verified = block.get("verified")
+    if verified is not None:
+        if not isinstance(verified, (datetime.date, str)) or (
+                isinstance(verified, str) and not verified.startswith("unverified: ")):
+            raise SchemaError(f"{where}.verified: must be a date or start with 'unverified: '")
+        if isinstance(verified, str) and not verified[len("unverified: "):].strip():
+            raise SchemaError(f"{where}.verified: 'unverified: ' needs a reason")
 
 
 # --------------------------------------------------------------------------- #

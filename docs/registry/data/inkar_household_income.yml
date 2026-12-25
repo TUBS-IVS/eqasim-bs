@@ -31,3 +31,11 @@ licensing:
   redistribution: allowed
 limitations: null
 notes: Income level anchor for placement_income (ADR-0069) and the legacy income scaling.
+distribution:
+  route: download
+  version_used:
+    label: "INKAR household income table; file dated 2026-06-06. The edition is not stated in the file name or the record."
+    files:
+    - path: "eqasim-data/data/braunschweig/E_Haushaltseinkommen.xls"
+      sha256: 7c2892666bac21662e1eb62d6899178af6c24c7437066b9c2ee43c3a5b59a518
+      bytes: 201216

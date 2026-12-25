@@ -136,10 +136,9 @@ and requires JDK 25 and Maven on PATH. Missing prerequisites fail the command.
 `--pipeline --collect-only` can list the selected tests without these inputs.
 Network extraction tools must also be installed for an actual MATSim run.
 All four pipeline tests resolve `java`, `mvn`, `osmosis` and `osmconvert` from
-the active PATH and derive `java_home` from that Java executable. Their local
-fixture-specific binary paths are replaced in memory; scientific settings and
-baselines are unchanged. Put the actual JDK 25 and extraction tools on PATH on
-either platform; missing tools fail explicitly.
+the active PATH and derive `java_home` from that Java executable; scientific
+settings and baselines are unchanged. Put the actual JDK 25 and extraction tools
+on PATH on either platform; missing tools fail explicitly.
 The default runner clears inherited pipeline opt-in flags; direct pytest retains
 its original opt-in/skip semantics. The runner does not download data or configure
 Java. A small-data regression pass

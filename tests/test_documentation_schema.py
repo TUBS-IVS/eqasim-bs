@@ -299,6 +299,55 @@ def test_dataset_empty_roles_is_rejected():
 
 
 # --------------------------------------------------------------------------- #
+# plain-language fields and the chapter of a data set
+# --------------------------------------------------------------------------- #
+
+PLAIN = {"plain_title": "Holder",
+         "plain_text": "Each car is held by a private person, a company or another holder."}
+
+FEATURE_FILE = "docs/registry/features/demo_feature.yml"
+KINDS = [(schema.parse_feature, minimal_feature, FEATURE_FILE),
+         (schema.parse_stage, minimal_stage, "docs/registry/stages/braunschweig.demo.stage.yml"),
+         (schema.parse_dataset, minimal_dataset, "docs/registry/data/demo_dataset.yml")]
+
+
+@pytest.mark.parametrize("parse, record, file", KINDS)
+def test_plain_fields_come_together(parse, record, file):
+    assert parse(record(**PLAIN), file)["plain_title"] == "Holder"
+    with pytest.raises(schema.SchemaError, match="plain_text"):
+        parse(record(plain_title="Holder"), file)
+    with pytest.raises(schema.SchemaError, match="plain_title"):
+        parse(record(plain_text=PLAIN["plain_text"]), file)
+
+
+@pytest.mark.parametrize("parse, record, file", KINDS)
+def test_plain_fields_accept_their_limits_and_a_block_scalar(parse, record, file):
+    # exactly 60 and 240 characters; a ">" block ends its text with a newline
+    limits = {"plain_title": "x" * 60, "plain_text": "x" * 239 + ".\n"}
+    assert parse(record(**limits), file)["plain_text"] == limits["plain_text"]
+
+
+@pytest.mark.parametrize("field, value", [("plain_title", "x" * 61), ("plain_title", "Holder."),
+                                          ("plain_title", "Holder. "), ("plain_text", "No period\n"),
+                                          ("plain_title", 7), ("plain_text", "No period"),
+                                          ("plain_text", "x" * 240 + "."), ("plain_text", 7)])
+def test_plain_fields_keep_their_form(field, value):
+    with pytest.raises(schema.SchemaError, match=field):
+        schema.parse_feature(minimal_feature(**{**PLAIN, field: value}), FEATURE_FILE)
+
+
+@pytest.mark.parametrize("area, valid", [("fleet", True), ("not_used", True), ("cars", False),
+                                         (5, False), (["fleet"], False)])
+def test_area_of_a_dataset(area, valid):
+    file = "docs/registry/data/demo_dataset.yml"
+    if valid:
+        assert schema.parse_dataset(minimal_dataset(area=area), file)["area"] == area
+    else:
+        with pytest.raises(schema.SchemaError, match="area"):
+            schema.parse_dataset(minimal_dataset(area=area), file)
+
+
+# --------------------------------------------------------------------------- #
 # run manifests
 # --------------------------------------------------------------------------- #
 
@@ -352,3 +401,14 @@ def test_loader_reads_valid_directory(tmp_path):
     records = registries.load_features(str(tmp_path), directory="features")
     assert len(records) == 1
     assert records[0]["feature"] == "demo_feature"
+
+
+@pytest.mark.parametrize("limits, message", [
+    ({"other": ["popsim_mid"]}, "does not list this dataset"),
+    ({"demo": ["popsim_other"]}, "popsim_other"),
+])
+def test_stage_input_pipelines_are_validated(limits, message):
+    source = "docs/registry/stages/braunschweig.demo.stage.yml"
+    schema.parse_stage(minimal_stage(inputs=["demo"], input_pipelines={"demo": ["popsim_mid"]}), source)
+    with pytest.raises(schema.SchemaError, match=message):
+        schema.parse_stage(minimal_stage(inputs=["demo"], input_pipelines=limits), source)

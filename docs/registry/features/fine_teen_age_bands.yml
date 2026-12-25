@@ -10,8 +10,8 @@ description: 'Replaces the ten-year 10-19 age x sex controls of the PopulationSi
   on the 100% population, 15-17 came out +64% and 18-19 -75% against DESTATIS 12411-0018 while
   the band total was within +2.6%. Targets are row-summed from the single-year cell columns
   (census_source), whose fine structure is mass-exact per cell and matches the published
-  DESTATIS classes to a mean 0.259pp. The two new edges coincide with published Zensus bins
-  (5-class Unter18, INFR a16bis18). The three bands sum to the replaced one bit-for-bit, so
+  DESTATIS classes to a mean 0.259pp. The edge at 18 is also an edge of a published Zensus table
+  the cell file is fitted to (5-class Unter18). The three bands sum to the replaced one bit-for-bit, so
   the tier0 lossless-reduction property and the 100m->1km nesting are preserved.'
 stages:
 - data.census.filtered

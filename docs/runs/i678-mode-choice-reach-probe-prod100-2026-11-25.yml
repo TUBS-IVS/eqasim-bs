@@ -53,7 +53,7 @@ source: >-
   nothing else differs from the server log; no other file needed one.
 environment: 'the project server, conda env eqasim (Python 3.10)'
 validation:
-- metric: trips the mode choice never re-chooses, by group (residents, prepared population); the three rows of issue #678
+- metric: "trips the mode choice never re-chooses, by group (residents, prepared population); the three rows of issue #678"
   reference: 'none: a count of model output, NOT observed data'
   result: >-
     Trips at an outside activity: 83,209 tours, 444,614 trip pieces (trips_touching_outside; plain walks over 5 km not

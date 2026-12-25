@@ -1,0 +1,122 @@
+# Figures of the README
+
+This package draws all figures of the repository [README](../../../README.md). They are based on the output of one finished
+simulation run and on the stage registry, one figure also on the published census. The figures present the output of the model
+and do not validate it.
+
+## What is data and what is drawn
+
+All persons, households and cars are synthetic. Thus, no figure shows a real person.
+
+### Film of the city center
+
+| Element | Based on data | Assumption for the drawing |
+|---|---|---|
+| Buildings | Outlines from the cadaster (ALKIS) and heights from the LoD2 building model | Buildings without a LoD2 height are assigned an assumed height. Roofs, walls and windows are generic. |
+| Lit windows | Number of people who are inside each building during at least a part of a step of ten minutes, including in-commuters. A person who changes the building within a step counts in both. | The number of lit windows increases with the number of people according to a fixed rule (`city.people_light`). One window does not represent one person. |
+| Lights on the roads | Simulated cars and trucks on their own routes. In every frame, the number of lights with at least half of their strength equals the number of vehicles driving in the picture. Lights behind a building are hidden. | A light starts at a randomly chosen vehicle that drives at this time, and follows it for up to 2.5 seconds, including the time in which it fades in and out. Therefore, a vehicle can occasionally have two lights. The lights move slower than the clock, since a car would otherwise cross the picture within one frame. |
+| Clock and counters | People in the visible buildings, counted as for the lit windows, and vehicles driving in the picture, including those hidden by a building | Rounded to ten. |
+
+Buses, trams and trains are not included in the film, because the link events of the reference run do not contain them.
+
+### Other figures
+
+| Figure | Reading aid |
+|---|---|
+| Banner | A column represents the number of residents in one square kilometer, differentiated by activity. Its height is exact at the hour that `facts.json` states for the activity. At all other hours, it follows the daily curve of the whole region. The dots on the main roads indicate direction and volume, but not single vehicles. |
+| Size of the population | The trips are those of the residents on one weekday. The way beyond the border of the region is not simulated and thus not counted. |
+| Census and population synthesis | The maps show a section of 5 km x 5 km in the center of Braunschweig in cells of 100 m, whereas the numbers refer to the whole region. A cell is consistent if its household sizes add up to its number of households, whereby a dash in the published file counts as zero. Cells without a published number of households are not counted. The harmonized cells are brighter and the columns are higher if more residents live in the cell. The light between the maps and the moving households of the travel survey are illustrations without data. Since the census values are the input of PopulationSim, the similarity of the maps is a result of the method. |
+| Activities over the day | Number of residents in steps of five minutes. The areas add up to all residents away from home; activities outside the region are not differentiated. The outlines of the areas are slightly smoothed, whereas the counters and the maximum state exact numbers. |
+| Departure times | Each curve is smoothed and scaled to its own maximum. Therefore, the times can be compared, but not the heights. Trips with other purposes and trips to destinations outside the region are not shown. |
+| Commuters | Only the largest flows between municipalities are shown. The curved lines connect two places and do not follow a route. One moving dot represents 500 commuters, and flows below 250 commuters have no dot. The size of the white circles increases with the number of commuters who arrive. |
+| Battery-electric cars | One dot per square kilometer at the homes of the owners. The size of the dot increases with the number of cars. |
+| Stages and their origin | Production graph and stage records in `docs/registry/`. |
+| Run times | Measured run times of the reference run, which used its own copy of the overlay named in the command. |
+| Cards of the model components | Illustrations without data. |
+
+## Drawing the figures again
+
+**After a change of the production graph** (the check `D8-readme-pictures` of `python -m braunschweig.documentation check` warns).
+This takes a few seconds and does not require a simulation run:
+
+```bash
+python -m braunschweig.analysis.readme_showcase registry
+```
+
+**For a new reference run:**
+
+1. The tables are collected on the machine that holds the run. The scripts in `extract/` only read the output of the run and, for
+   the census figure, the census cells. Each script writes one `.npz` file to the standard output and describes its arguments in
+   its docstring.
+
+   ```bash
+   cd braunschweig/analysis/readme_showcase/extract
+   python -I - <matsim_output> <x> <y> <half width>                    < events.py    > events.npz
+   python -I - <pipeline output> <file prefix> <VG250 zip>             < region.py    > region.npz
+   python -I - <matsim_output> <building data> <x> <y> <half width>    < city.py      > city.npz
+   python -I - <log of the first launch> [<log of the next launch>]    < durations.py > durations.npz
+   python -I - <pipeline output> <file prefix> <cells of cleancensus> <published household sizes> < census.py > census.npz
+   ```
+
+   The film covers the box `604000 5791500 3200` (EPSG:25832, meters).
+
+2. The figures are drawn and the film is rendered:
+
+   ```bash
+   python -m braunschweig.analysis.readme_showcase run --manifest docs/runs/<run id>.yml --iterations <n> --tables <directory>
+   python -m braunschweig.analysis.readme_showcase film --tables <directory> --frames <empty directory>
+   ```
+
+   The film requires a Pillow build that writes AVIF, which the locked `eqasim` environment does not include. Therefore, this
+   command needs a separate environment.
+
+3. The sentences of the README are updated. `tests/test_readme_showcase.py` lists all sentences that do not match
+   `docs/assets/readme/facts.json` anymore.
+
+Since every version of the film remains in the git history, it should only be rendered for a new reference run or a visible
+improvement.
+
+## Files
+
+| File | Content |
+|---|---|
+| `__main__.py`, `build.py` | Command line; output of the figures and of `facts.json` |
+| `svgkit.py` | Text as outlines, colors, motion and the two layouts of each figure |
+| `hero.py`, `network.py` | Banner; links of the road network joined to long lines for the moving dots |
+| `census_figure.py` | From the census to the synthetic population |
+| `day_figures.py` | Activities over the day and departure times |
+| `map_figures.py` | Commuters and battery-electric cars |
+| `registry_figures.py` | Stages of a production run and their origin |
+| `strips.py`, `cards.py` | Size of the population and run times; cards of the model components |
+| `extract/events.py`, `extract/region.py`, `extract/city.py`, `extract/durations.py` | Tables of the simulation run, one `.npz` file each |
+| `extract/census.py` | Table of the census cells with the synthetic residents |
+| `film/scene.py`, `film/light.py` | Geometry per camera; light per frame |
+| `film/city.py`, `film/traffic.py` | Buildings with their people and windows; vehicles on their routes |
+| `film/compose.py`, `film/encode.py` | Frames with clock and counters; animation and still image |
+
+## Rules for the figures
+
+- **Static images:** GitHub displays an SVG without scripts, web fonts, linked files and embedded photos. Therefore, text is
+  stored as outlines (`svgkit.text`), and all motion is based on CSS.
+- **Two layouts:** Each figure exists as `<name>.svg` for a wide column and as `<name>-phone.svg` for a phone. The README
+  switches at 600 px.
+- **Reduced motion:** With `prefers-reduced-motion`, each figure shows one complete still image.
+- **Colors:** Each color has the same meaning in all figures and in the film (`HOME`, `WORK`, `EDUCATION`, `OUT`,
+  `OUTSIDE`, `DRIVING` and `CENSUS` in `svgkit.py`).
+- **Labels:** Titles and labels are short noun phrases, units are given in brackets, and maps have a scale bar and a north
+  arrow.
+- **Numbers:** Each figure returns the numbers it shows, and `build.py` writes them to `facts.json`. Of the running counters,
+  only the still image of the film is included.
+
+## Sources and licenses
+
+| Source | License | Used for |
+|---|---|---|
+| LGLN, ALKIS and LoD2 | [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0) | buildings |
+| [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 | roads |
+| [BKG](https://www.bkg.bund.de) (2026), VG250-EW, borders simplified | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | district borders |
+| Statistische Ämter des Bundes und der Länder, [Zensus 2022](https://www.zensus2022.de), harmonized with [cleancensus](https://github.com/TUBS-IVS/cleancensus) | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | census cells |
+| Barlow typeface, `fonts/` | SIL Open Font License 1.1 | text |
+
+The figures were revised according to the design guide [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky
+(CC BY 4.0). No part of the guide is included in this repository.

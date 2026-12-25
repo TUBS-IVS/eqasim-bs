@@ -1,7 +1,7 @@
 # ADR-0237 · 2026-12-13 · A model-free merge gate merges low-risk pull requests
 
 - **Status:** active
-- **Who decided what:** the owner (Felix Petre), 2026-12-13, in chat: small pull requests should merge without any
+- **Who decided what:** the owner (the co-maintainer), 2026-12-13, in chat: small pull requests should merge without any
   click, the proposed boundary is fine as a start, and waiting for the Claude review without making it a required
   check is fine. The implementing session (Claude) designed the mechanism below. Two end reviews and one outside
   review shaped decisions 2 to 6; the second end review replaced the first mechanism, a standing auto-merge request
@@ -51,6 +51,9 @@
    - no workflow run for the head commit is unfinished. A check of a newer run on the same commit (a re-run, a
      reopened pull request) does not exist until the jobs it needs have finished, so the older run's success would
      be read in its place. The second review replayed #791 (closed and reopened on 2026-12-12) and found exactly that;
+   - the newest run of the workflow `Model handbook` for the head commit, if there is one, did not fail and was not
+     cancelled. The workflow cannot be a required check, because it has no run for a pull request that touches none
+     of its paths. (Amended 2026-12-24, decided by the owner: before, a failed run held nothing.)
    - every run of the review workflow for the head commit has finished successfully. A review run also ends
      successfully when the review decided not to read the change (a draft, the round limit, a skip label). For the
      paths in `review_required_paths` the review's record must therefore show a complete round on the head commit
@@ -164,7 +167,7 @@
 
 ## Amendment 2026-12-14 · tools under `scripts/` no longer make a post-simulation file manual
 
-- **Who decided what:** the owner (Felix Petre), 2026-12-14, in chat: the gate sends pull requests to a person too
+- **Who decided what:** the owner (the co-maintainer), 2026-12-14, in chat: the gate sends pull requests to a person too
   often, more automatic merges are wanted. The implementing session (Claude) measured the cause and chose the change
   below; the owner confirms it by merging this amendment's pull request.
 - **Measured cause.** The import guard of decision 2 searched `scripts/` for importers. Of the 160 Python files of

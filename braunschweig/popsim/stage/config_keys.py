@@ -130,7 +130,7 @@ KEY_WRITE_DATA_DICTIONARY = "braunschweig.population.popsim.write_data_dictionar
 # Tracked PopulationSim integerizer options (the group's fork, version 0.10.0+bs.1, issue
 # #645). Each is written into every batch settings.yaml as a PopulationSim setting
 # (braunschweig.popsim.folders.apply_populationsim_overrides, always, also with the
-# neutral value) and fails the run when the server-local settings file already sets the
+# neutral value) and fails the run when the settings file already sets the
 # same key to another value. The code defaults are the upstream behaviour; configs/base_bs.yml
 # states the production values. None is volatile: each can change the synthetic
 # population, and each enters the work-dir batch signature (batch_cache).
@@ -300,7 +300,8 @@ HOUSEHOLD_LESS_CELL_MAX_PERSONS_DEFAULT = 20.0
 FAMILY_CONTROLS_DEFAULT = "zensus_family5"
 # Swap whole households between the 100 m cells of one batch, 1 km square and Kreis after
 # PopulationSim, so that the cells fit their 100 m targets better (rule, weights and self-check:
-# braunschweig.popsim.household_swap). true | false. Default false: the output is unchanged. Needs
+# braunschweig.popsim.household_swap). true | false. Default false in code: the output is
+# unchanged (production: true, ADR-0293). Needs
 # the "mid" source and no 100 m family-type controls (family_controls other than "zensus_family5");
 # both are refused before PopulationSim runs. Not part of the batch signature: the swap works on the
 # merged output, so switching it does not run PopulationSim again.
@@ -310,8 +311,9 @@ HOUSEHOLD_SWAP_DEFAULT = False
 # ``braunschweig.popsim.tenure_targets``): the Zensus owner quote covers only dwellings, so the
 # households of a dormitory or a home in a cell must not become owner targets. Needs the tier2
 # tenure control and the catalog controls source; with neither it logs one line and changes
-# nothing. Default False in code (the production switch follows the evidence run of the
-# issue); False keeps today's tenure targets byte-identically.
+# nothing. Default False in code and in production: the production cell file already carries
+# the correction (ADR-0293), so the rule (ADR-0202) is for a cell file without it; False keeps
+# the tenure targets of the cell file byte-identically.
 KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS = (
     "braunschweig.population.popsim.tenure_owner_limited_to_dwellings")
 # Households outside any dwelling (cell households minus rooms-table dwellings) a cell needs
@@ -332,9 +334,9 @@ KEY_SEED_CONTRACT_MODE = "braunschweig.population.popsim.seed_contract_mode"
 KEY_MID_PASSENGER_AVAILABILITY = "mid_passenger_availability"
 # Restricted MiD usual-use comparison. No empirical effect has been approved.
 KEY_HOUSEHOLD_DRIVER_PREFERENCE = "household_driver_preference_enabled"
-# Controls source: "csv" (default, byte-identical, reads the external hand-edited
-# file at KEY_CONTROLS) or "catalog" (renders from the typed control catalog via
-# control_spec; Task 5 of the control-catalog plan).
+# Controls source: "csv" (default, byte-identical, reads the hand-edited file at KEY_CONTROLS, the
+# committed environments/populationsim/configs/controls_open.csv) or "catalog" (renders from the
+# typed control catalog via control_spec; Task 5 of the control-catalog plan).
 KEY_CONTROLS_SOURCE = "braunschweig.population.popsim.controls_source"
 # Control tiers: comma-separated tier names included when controls_source="catalog".
 # Default "tier0" = byte-identical to the pre-Task-7 baseline.
@@ -737,16 +739,17 @@ DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG = True
 # braunschweig.popsim.mid.leg_repairs, reasons: ADR-0279). They act inside mid.donor.load_mid_wege, so EVERY stage
 # that loads the table must declare them through configure_mid_leg_repairs and pass mid_leg_repair_options --
 # otherwise seed, plan and distance pools read different diaries. Default OFF (the delivery as is);
-# configs/base_bs.yml sets all five switches to true. The two bounds apply only while their switch is on.
+# configs/base_bs.yml sets all six switches to true. The two bounds apply only while their switch is on.
 KEY_INFER_DAY_START_AWAY = "braunschweig.population.popsim.infer_day_start_away"
 KEY_DAY_START_AWAY_BEFORE_HOUR = "braunschweig.population.popsim.day_start_away_before_hour"
+KEY_INFER_DAY_START_FROM_NIGHT_SHIFT = "braunschweig.population.popsim.infer_day_start_from_night_shift"
 KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN = "braunschweig.population.popsim.return_legs_to_previous_origin"
 KEY_DROP_INSERTED_HOME_COPIES = "braunschweig.population.popsim.drop_inserted_home_copies"
 KEY_MERGE_HOME_STAGES = "braunschweig.population.popsim.merge_home_stages"
 KEY_HOME_STAGE_MAX_GAP_MINUTES = "braunschweig.population.popsim.home_stage_max_gap_minutes"
 KEY_INSERT_MISSING_OUTBOUND_LEGS = "braunschweig.population.popsim.insert_missing_outbound_legs"
-MID_LEG_REPAIR_SWITCHES = (KEY_INFER_DAY_START_AWAY, KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN,
-                           KEY_DROP_INSERTED_HOME_COPIES, KEY_MERGE_HOME_STAGES, KEY_INSERT_MISSING_OUTBOUND_LEGS)
+MID_LEG_REPAIR_SWITCHES = (KEY_INFER_DAY_START_AWAY, KEY_INFER_DAY_START_FROM_NIGHT_SHIFT,
+                           KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN, KEY_DROP_INSERTED_HOME_COPIES, KEY_MERGE_HOME_STAGES, KEY_INSERT_MISSING_OUTBOUND_LEGS)
 # ASSUMPTION: a cut in a gradual decline. More than half of the first legs before 02:00 lead home, about one in
 # a hundred later in the day; from this hour on the share is close to that level (measured: ADR-0279).
 DEFAULT_DAY_START_AWAY_BEFORE_HOUR = 4

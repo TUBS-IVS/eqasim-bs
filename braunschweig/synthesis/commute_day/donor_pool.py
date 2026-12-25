@@ -843,9 +843,10 @@ def attach_trip_derived_attributes(attributes: pd.DataFrame, trips: pd.DataFrame
       donor is only eligible for a receiving person who HAS an education location, because the
       transplanted activity would otherwise have nowhere to be anchored and the secondary
       chainsolver raises on the ``None`` origin/destination it then builds.
-    * ``has_work_leg`` -- the chain contains a ``work`` activity. Reported as a pool diagnostic
-      only, never used as a matching criterion: every receiving person is a worker with an
-      assigned workplace by construction, so a work leg can always be anchored.
+    * ``has_work_leg`` -- the chain contains a ``work`` activity. No matching criterion in general:
+      every receiving person is a worker with an assigned workplace by construction, so a work leg can
+      always be anchored. Only the far no-travel rule (``state_stage._match_far_home_days``) leaves these
+      donors out, for persons who must not travel to that workplace.
     """
     _require_columns(attributes, ("donor_id", "H_ID", "P_ID"), "attributes frame")
     _require_columns(wege, ("H_ID", "P_ID"), "wege frame")

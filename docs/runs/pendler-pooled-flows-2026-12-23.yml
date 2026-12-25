@@ -52,7 +52,7 @@ validation:
     Homes in the region, flows up to 40 persons (477 pairs): both exports 4.29, equal 6.61, by size of the work district
     8.25. The order of the first place is the same for all three upper limits and for all of Germany.
   artifact: docs/runs/artifacts/pendler-pooled-flows-2026-12-23/method_comparison.csv
-  notes: The held-out flows are larger than the pooled ones, whose true values are not published. The ranking is evidence, the error size is not transferable.
+  notes: The held-out flows are larger than the pooled ones, whose true values are not published. The ranking is evidence, the error size is not transferable. Every method was told here which pairs hold commuters (column value hidden_only today); run pendler-hold-out-all-unnamed-2026-12-24 repeats the comparison without that help.
 features:
   note: Evidence of feature pendler_pooled_flows.
 artifacts:

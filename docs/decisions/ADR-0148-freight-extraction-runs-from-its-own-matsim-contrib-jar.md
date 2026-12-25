@@ -29,7 +29,7 @@
   depend on the sampling rate). The estimate of about 45 min per trip category, four categories
   in all, is the one in `docs/features/freight.md`; it is not an observation of that run.
 - Size of the mtime scan, measured on 2026-10-21 against the main checkout of the fork
-  (`C:/Users/bienzeisler/Documents/GitHub/eqasim-java-bs`, read-only): the old rule (`os.walk`,
+  (`C:/Users/<user>/Documents/GitHub/eqasim-java-bs`, read-only): the old rule (`os.walk`,
   skipping paths containing `target` or `.git`, suffix `.java`/`.xml`/`.properties`) matched
   5973 files, of which 5328 lie under `.claude`. The file list of the new rule (below) has 640
   entries. The old count moves with the number of worktrees present.

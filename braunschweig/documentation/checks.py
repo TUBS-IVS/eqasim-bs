@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import datetime
 import fnmatch
+import glob
+import json
 import logging
 import os
 import re
@@ -151,12 +153,7 @@ class CheckContext:
         self.adr_ids = {record.id for record in self.adrs}
         self.stage_ids = {record["stage"] for record in self.stages}
         self.dataset_ids = {record["dataset"] for record in self.datasets}
-        self.pipeline_nodes = {
-            "popsim_mid": set(self.snapshots.get("production", {}).get("nodes", [])),
-            "popsim_open": set(self.snapshots.get("popsim_open", {}).get("nodes", [])),
-            "simple_ipf_open": set(
-                self.snapshots.get("simple_ipf_open", {}).get("nodes", [])),
-        }
+        self.pipeline_nodes = dag_module.nodes_by_pipeline(self.snapshots)
         self.dag_union = set().union(*self.pipeline_nodes.values())
 
     # -- lazily built repository facts --------------------------------------- #
@@ -479,6 +476,58 @@ def check_new_parts(context: CheckContext) -> List[Finding]:
         findings.append(Finding("(new parts)", "R9-new-parts", WARN if unnamed else OK,
                                 f"every new module and setting is named in a record or a note; {len(unnamed)} of "
                                 f"{len(settings)} settings are older and still named nowhere"))
+    return findings
+
+
+# --------------------------------------------------------------------------- #
+# R -- record texts
+# --------------------------------------------------------------------------- #
+
+_CUT_AT_ISSUE_NUMBER = re.compile(r"\s+(#\d.*)$")
+_RECORD_TEXT_GLOBS = ("docs/registry/**/*.yml", "docs/runs/*.yml")
+
+
+def cut_texts(yaml_text: str) -> List[tuple]:
+    """Texts that YAML drops: an unquoted value followed by " #<digit>" ends there, the rest is a comment.
+
+    Returns (line, lost text) pairs, lines counted from 1. Quoted and block scalars keep the text and
+    a genuine comment (" # chosen by hand") is not reported: only "#" directly followed by a digit is
+    taken for the start of an issue or PR number. The number may also start the next line of a wrapped
+    text; that line is indented, a line starting with "#" in the first column is a comment.
+    """
+    lines = yaml_text.splitlines()
+    lost = []
+    for event in yaml.parse(yaml_text, Loader=yaml.SafeLoader):
+        if not isinstance(event, yaml.ScalarEvent) or event.style is not None:
+            continue
+        line = event.end_mark.line
+        if line >= len(lines):
+            continue
+        rest = lines[line][event.end_mark.column:]
+        while not rest.strip() and line + 1 < len(lines):
+            line += 1
+            rest = lines[line]
+        match = _CUT_AT_ISSUE_NUMBER.match(rest)
+        if match:
+            lost.append((line + 1, match.group(1)))
+    return lost
+
+
+def check_cut_texts(context: CheckContext) -> List[Finding]:
+    """No record text is cut off at an issue number (YAML reads " #871" as the start of a comment)."""
+    findings = []
+    paths = sorted(
+        os.path.relpath(path, context.repo_root).replace(os.sep, "/")
+        for pattern in _RECORD_TEXT_GLOBS
+        for path in glob.glob(os.path.join(context.repo_root, pattern), recursive=True))
+    for path in paths:
+        for line, rest in cut_texts(context.read_repo_text(path)):
+            findings.append(Finding(path, "R10-cut-text", FAIL,
+                                    f'{path}, line {line}: YAML drops "{rest}". '
+                                    "Put the text in double quotes or in a folded block (>)."))
+    if not findings:
+        findings.append(Finding("(records)", "R10-cut-text", OK,
+                                f"no text of {len(paths)} records is cut off at an issue number"))
     return findings
 
 
@@ -917,14 +966,39 @@ def check_no_retired_dependencies(context: CheckContext) -> List[Finding]:
     return findings
 
 
+README_FACTS = os.path.join("docs", "assets", "readme", "facts.json")
+
+
+def check_readme_pictures(context: CheckContext) -> List[Finding]:
+    """D8 -- the README pictures of the production graph show today's stages.
+
+    Only a WARN: a branch that changes the graph need not redraw them, because two such
+    branches would conflict in the drawn files (the reason behind ADR-0168).
+    """
+    if not context.exists(README_FACTS):
+        return [Finding(README_FACTS, "D8-readme-pictures", FAIL,
+                        "missing -- the README pictures have no record of their numbers")]
+    drawn = json.loads(context.read_repo_text(README_FACTS))["registry"]
+    graph = context.snapshots["production"]
+    if drawn["graph"] != dag_module.fingerprint(graph, context.stages):
+        return [Finding(README_FACTS, "D8-readme-pictures", WARN,
+                        f"the README pictures show {drawn['pipeline']['stages']} stages with "
+                        f"{drawn['pipeline']['links']} links, the production graph has "
+                        f"{len(graph['nodes'])} with {len(graph['edges'])}, or a link, a layer or "
+                        "a lineage type changed -- redraw them with 'python -m "
+                        "braunschweig.analysis.readme_showcase registry'")]
+    return [Finding(README_FACTS, "D8-readme-pictures", OK,
+                    "the README pictures show the current production graph")]
+
+
 def check_generated_freshness(context: CheckContext) -> List[Finding]:
     """D1 -- docs/generated/* match a fresh render of the current registries.
 
     The views are committed on main only (ADR-0168): a pull request leaves them at
     main's state and the generated-views workflow rebuilds them after the merge. On a
     branch a stale view is therefore expected and only WARNs; ``strict_views`` (the
-    workflow's check after its rebuild) makes it FAIL. A missing view always FAILs,
-    and every view is rendered either way, so a registry that cannot render fails.
+    workflow's check after its rebuild) makes it FAIL. A missing view (a new page main does not have yet) is treated
+    the same way, and every view is rendered either way, so a registry that cannot render fails.
     """
     from braunschweig.documentation import render
     findings = []
@@ -932,8 +1006,10 @@ def check_generated_freshness(context: CheckContext) -> List[Finding]:
     for name, text in render.render_all(context).items():
         path = os.path.join("docs", "generated", name)
         if not context.exists(path):
-            findings.append(Finding(path, "D1-generated", FAIL,
-                                    "missing -- run 'python -m "
+            # A view that main does not have yet cannot be committed on a branch (ADR-0168).
+            findings.append(Finding(path, "D1-generated", stale_severity,
+                                    "missing -- on a branch expected for a new view, main builds it "
+                                    "after the merge; otherwise run 'python -m "
                                     "braunschweig.documentation build'"))
             continue
         committed = context.read_repo_text(path)
@@ -948,6 +1024,90 @@ def check_generated_freshness(context: CheckContext) -> List[Finding]:
     return findings
 
 
+def check_distribution_routes(context: CheckContext) -> List[Finding]:
+    """D9-route -- every input a pipeline reads has a route, and route, commit flag and path agree."""
+    from braunschweig.documentation import distribution, schema
+    findings = []
+    for dataset in context.datasets:
+        name = dataset["dataset"]
+        route = (dataset.get("distribution") or {}).get("route")
+        storage = dataset["storage"]
+        problems = []
+        if route is None:
+            if distribution.pipelines_needing(name, context):
+                problems.append("a pipeline reads this dataset but the record has no distribution.route")
+        else:
+            unknown = [source for source in dataset["distribution"].get("built_from") or []
+                       if source not in context.dataset_ids]
+            if unknown:
+                problems.append(f"distribution.built_from names unknown dataset id(s): {unknown}")
+            committed = bool(storage.get("committed"))
+            path = str(storage["expected_path"])
+            if route == "provided" and not committed:
+                problems.append("route 'provided' needs storage.committed: true")
+            if committed and route != "provided":
+                problems.append(f"storage.committed is true but the route is '{route}'")
+            if path.startswith(schema.DISTRIBUTION_PATH_PREFIX):
+                pass
+            elif route != "provided" or not context.is_tracked(path):
+                problems.append(f"expected_path '{path[:60]}' must start with "
+                                f"'{schema.DISTRIBUTION_PATH_PREFIX}' or, for route 'provided', name a tracked file")
+        for problem in problems:
+            findings.append(Finding(name, "D9-route", FAIL, problem))
+    if not findings:
+        findings.append(Finding("(datasets)", "D9-route", OK,
+                                "every dataset a pipeline reads has a route that fits its record"))
+    return findings
+
+
+def check_distribution_complete(context: CheckContext) -> List[Finding]:
+    """D10-download-guide -- the record holds what the download guide page needs (WARN until task 3.9)."""
+    from braunschweig.documentation import distribution
+    findings = []
+    for dataset in context.datasets:
+        block = dataset.get("distribution") or {}
+        route = block.get("route")
+        if route is None or not distribution.pipelines_needing(dataset["dataset"], context):
+            continue
+        steps = block.get("steps") or []
+        has_page_step = any(step.get("page") for step in steps)
+        missing = []
+        if route == "provided":
+            if not block.get("recompute"):
+                missing.append("recompute")
+        elif route == "download":
+            if not any(step.get("page") or step.get("file") for step in steps):
+                missing.append("steps with a page or a file")
+            if not block.get("version_used"):
+                missing.append("version_used")
+            if not block.get("verified"):
+                missing.append("verified")
+        elif route == "generate":
+            if not (block.get("prepare") or steps):
+                missing.append("prepare or steps")
+            if not block.get("verified"):
+                missing.append("verified")
+        elif not has_page_step:  # apply, on_request
+            missing.append("steps with a page")
+        if missing:
+            findings.append(Finding(dataset["dataset"], "D10-download-guide", WARN,
+                                    f"route '{route}': the guide page lacks " + "; ".join(missing)))
+    if not findings:
+        findings.append(Finding("(datasets)", "D10-download-guide", OK,
+                                "every record the guide page lists holds what the page needs"))
+    return findings
+
+
+def check_handbook(context: CheckContext) -> List[Finding]:
+    """H1 to H6 -- the chapters of the handbook (docs/handbook/, braunschweig/documentation/handbook/checks.py).
+
+    The handbook checks import this module, so they are imported here only when the check runs, as
+    ``check_generated_freshness`` does with ``render``. A repository without ``docs/handbook`` fails H1.
+    """
+    from braunschweig.documentation.handbook import checks as handbook_checks
+    return handbook_checks.check_handbook(context)
+
+
 ALL_CHECKS = (
     check_feature_stage_refs,
     check_stage_dataset_refs,
@@ -956,6 +1116,7 @@ ALL_CHECKS = (
     check_paths_and_tests,
     check_stage_coverage,
     check_new_parts,
+    check_cut_texts,
     check_flags_resolve,
     check_production_state,
     check_pipeline_reachability,
@@ -972,7 +1133,11 @@ ALL_CHECKS = (
     check_verifier_entries,
     check_archive_banners,
     check_no_retired_dependencies,
+    check_readme_pictures,
+    check_distribution_routes,
+    check_distribution_complete,
     check_generated_freshness,
+    check_handbook,
 )
 
 

@@ -93,9 +93,11 @@ DOCS_WORKFLOW = REPO / ".github" / "workflows" / "docs.yml"
 #: it does NOT scan it (it scans docs/features/), this file names the prefixes to test the key, and
 #: test_sync_main writes docs/generated/ only inside throw-away repositories and reads .gitattributes, and
 #: test_claude_review_setup names docs/generated/ only as the expected paths-ignore glob of the review caller,
-#: and test_merge_gate names paths under both prefixes only as changed-file names handed to the classifier.
+#: and test_merge_gate names paths under both prefixes only as changed-file names handed to the classifier,
+#: and handbook_repository.py (the fixture of the handbook tests) writes docs/decisions/ only inside a
+#: throw-away repository that it makes with git in a temporary folder.
 NOT_A_READ = {"test_no_german_pt_ticket_literals.py", "test_regression_input_key.py", "test_sync_main.py",
-              "test_claude_review_setup.py", "test_merge_gate.py"}
+              "test_claude_review_setup.py", "test_merge_gate.py", "handbook_repository.py"}
 
 
 def _docs_workflow_test_files() -> set:
@@ -125,10 +127,15 @@ def test_only_docs_workflow_tests_read_the_excluded_paths():
 #: of the real repository: the gate-evidence tests replace CheckContext and run_all_checks with fakes, the DAG
 #: tests use only braunschweig.documentation.dag, the other two name the package in prose, and
 #: test_configs_composed imports only the constant SCALE_ONLY_KEYS from braunschweig.documentation.checks;
-#: test_regular_locations_stage uses only braunschweig.documentation.dag.extract on the production configs.
+#: test_regular_locations_stage uses only braunschweig.documentation.dag.extract on the production configs;
+#: test_readme_showcase uses the constants of braunschweig.documentation.schema and, from its modules dag and
+#: registries, the production snapshot and the stage records, which live under docs/registry/;
+#: test_verify_braunschweig_inputs uses only braunschweig.documentation.distribution, whose load_facts reads
+#: docs/registry/ and nothing else.
 IMPORTS_DOCUMENTATION_WITHOUT_READING = {
     "test_configs_composed.py", "test_documentation_dag.py", "test_gate_evidence.py",
-    "test_ipf_config_parity.py", "test_regular_locations_stage.py", "test_simwrapper_dashboards_default.py",
+    "test_ipf_config_parity.py", "test_readme_showcase.py", "test_regular_locations_stage.py",
+    "test_simwrapper_dashboards_default.py", "test_verify_braunschweig_inputs.py",
 }
 
 
@@ -152,4 +159,6 @@ def test_the_documentation_readers_are_detected():
 
 
 def test_the_excluded_prefixes_are_exactly_the_documented_ones():
-    assert tool.REGRESSION_EXCLUDED_PREFIXES == ("docs/generated/", "docs/decisions/")
+    assert tool.REGRESSION_EXCLUDED_PREFIXES == (
+        "docs/generated/", "docs/decisions/", "docs/handbook/chapters/", "docs/handbook/pages/",
+        "docs/handbook/static/", "docs/handbook/tests/")  # docs/handbook/data/ stays out: a regression test reads it

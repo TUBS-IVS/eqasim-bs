@@ -29,4 +29,7 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: null
-notes: Cordon mode balancer reference (in-commuter mode split, ADR-0063). No stage reads the GENESIS downloads mikrozensus2024_*.csv themselves; the in-commuter stage reads the four committed tables (issue #686).
+notes: "Cordon mode balancer reference (in-commuter mode split, ADR-0063). No stage reads the GENESIS downloads mikrozensus2024_*.csv themselves; the in-commuter stage reads the four committed tables (issue #686)."
+distribution:
+  route: provided
+  recompute: public_sources

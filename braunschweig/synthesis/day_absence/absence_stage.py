@@ -25,6 +25,7 @@ the code before the switch, with the inputs it had before.
 """
 from __future__ import annotations
 
+import json
 import logging
 import numbers
 import os
@@ -41,8 +42,9 @@ from braunschweig.synthesis.day_absence import absence as _absence
 from braunschweig.synthesis.day_absence import cells
 from braunschweig.synthesis.day_absence import employment_cells
 from braunschweig.synthesis.day_absence.absence import (ABSENCE_COLUMNS, DAY_ABSENCE_SEED_OFFSET,
-                                                          REASON_DISABLED, STATE_PRESENT, draw_absence,
-                                                          load_absence_reference)
+                                                          REASON_DISABLED, STATE_PRESENT, count_far_absences,
+                                                          draw_absence, load_absence_reference,
+                                                          rate_text, release_far_guardians)
 
 logger = logging.getLogger(__name__)
 _LOG_TAG = "[day absence]"
@@ -144,6 +146,11 @@ _CELLS_TABLES = (
 #: Subdirectory of ``data_path`` holding the committed SrV reference tables.
 SRV_SUBDIR = ("braunschweig", "srv")
 KEY_JOINT = "day_absence_joint_far_enabled"
+#: Far no-travel rule of the commute-day state (issue #357). It makes more far commuters absent, so this stage
+#: keeps one of them at home where a child would otherwise be left alone. Declared with the joint accounting only.
+KEY_FAR_NO_TRAVEL = "commute_day_far_no_travel_enabled"
+#: Accounting of the far commuters in the stage folder; written with that rule on only.
+REPORT_NAME = "absence_stage_report.json"
 #: Issue #419 test: adults who are not students drawn by employment status
 #: (:mod:`braunschweig.synthesis.day_absence.employment_cells`). Applies only on the cells path. Default
 #: ON (house rule for new features); configs/base_bs.yml switches it off until the owner adopts it.
@@ -213,6 +220,7 @@ def configure(context):
         if not context.config(KEY_ENABLED):
             raise ValueError("Joint far accounting requires general day absence")
         context.stage(INITIAL_PRIMARY)
+        context.config(KEY_FAR_NO_TRAVEL, False)
     context.config(KEY_HOUSEHOLD_STAGE, DEFAULT_HOUSEHOLD_STAGE)
     context.config(KEY_MAX_BAND_DEVIATION_PP, DEFAULT_MAX_BAND_DEVIATION_PP)
     context.config(KEY_INDIVIDUAL_STAGE_MIN_HOUSEHOLD_SIZE, DEFAULT_INDIVIDUAL_STAGE_MIN_HOUSEHOLD_SIZE)
@@ -315,6 +323,14 @@ def execute(context):
     ``share_adults_unreadable_p_taet`` (adults of unknown status, drawn in ``<band>`` at the band's
     rate of all persons). A population without ``P_TAET`` is refused naming the key, and a household
     without a home zone raises (a broken join, no fallback).
+
+    Far commuters (``day_absence_joint_far_enabled``): the result carries ``far_ids``, the commuters who are away
+    without being in the absence frame, and the diagnostics their accounting (``joint``, ``combined_rate``,
+    ``additional_far``). With ``commute_day_far_no_travel_enabled`` the persons of
+    :func:`~braunschweig.synthesis.day_absence.absence.release_far_guardians` leave ``far_ids`` for
+    ``far_released_ids``; the accounting then counts the remaining far set and ``joint`` their number
+    (``released_for_child``) and the cells or bands in which they and the whole absent households exceed the reference rate
+    (``units_without_slots``, all also in :data:`REPORT_NAME`; the overshoot count of the draw is from before the release). Their absence slots stay empty, and the general absence is not redrawn.
     """
     persons = context.stage("synthesis.population.enriched")
     for column in ("person_id", "household_id", "age"):
@@ -379,6 +395,24 @@ def execute(context):
         f"{_LOG_TAG} the absence frame must carry exactly one row per person")
     # The deviation guard runs over the units the draw targets: the cells, or the age bands.
     unit_noun, by_unit = ("cell", diagnostics["by_cell"]) if student_cells else ("band", diagnostics["by_band"])
+    released_ids = None
+    if far_ids is not None and context.config(KEY_FAR_NO_TRAVEL):
+        released_ids = release_far_guardians(persons, absence, far_ids)
+        n_far_drawn, released = len(far_ids), set(released_ids)
+        far_ids = [person_id for person_id in far_ids if person_id not in released]
+        diagnostics["joint"] = {**count_far_absences(absence, diagnostics, far_ids),
+                                "released_for_child": len(released_ids),
+                                "units_without_slots": sum(
+                                    entry["realised_household_rate"] * entry["n"] + entry["additional_far"]
+                                    > entry["reference_rate"] * entry["n"] for entry in by_unit.values())}
+        with open(os.path.join(context.path(), REPORT_NAME), "w", encoding="utf-8") as file:
+            json.dump({"far_drawn": n_far_drawn, "joint": diagnostics["joint"]}, file, indent=2)
+        logger.info("%s far commuters: %d/%d (%.2f%%) stay at home instead of being absent, because a child would "
+                    "be left without a present adult; %d remain absent. In %d %ss they and the whole absent households "
+                    "still exceed the reference rate (the overshoot warnings above were written before)",
+                    _LOG_TAG, len(released_ids), n_far_drawn,
+                    100.0 * len(released_ids) / max(n_far_drawn, 1), len(far_ids),
+                    diagnostics["joint"]["units_without_slots"], unit_noun)
     n_guard_hits = 0
     for band, cell in by_unit.items():
         # Compact per-band line (final-review fix wave, MINOR finding 5): includes
@@ -386,8 +420,8 @@ def execute(context):
         # visible even when the deviation guard below does not fire.
         # The residual probability of the individual stage joins the line (it is NaN for a band drawn
         # in several cells, whose band entry is a report only).
-        logger.info("%s %s %s: realised %.2f%% vs reference %.2f%% (n=%d, n_eligible=%d, residual_p=%.6f)", _LOG_TAG,
-                    unit_noun, band, 100.0 * cell["realised_rate"], 100.0 * cell["reference_rate"], cell["n"],
+        logger.info("%s %s %s: realised %s vs reference %.2f%% (n=%d, n_eligible=%d, residual_p=%.6f)", _LOG_TAG,
+                    unit_noun, band, rate_text(cell), 100.0 * cell["reference_rate"], cell["n"],
                     cell["n_eligible_present"], cell["residual_p"])
         if cell["n"] >= MIN_PERSONS_FOR_BAND_GUARD:
             realised = cell.get("combined_rate", cell["realised_rate"])
@@ -400,9 +434,11 @@ def execute(context):
     # Fallback-transparency logging for the individual-stage eligibility gate (issue #388, CLAUDE.md
     # "no silent fallbacks"): a per-size-class realised-vs-SrV comparison and the ineligible share.
     for size_class, cell in diagnostics["by_size_class"].items():
-        logger.info("%s size %d: realised %.2f%% vs SrV %.2f%% (delta %.2f pp, n=%d)", _LOG_TAG,
-                   size_class, 100.0 * cell["realised_rate"], 100.0 * cell["reference_rate"],
-                   cell["delta_pp"], cell["n"])
+        # The rate beside the SrV rate counts the far commuters when they are accounted for jointly; delta_pp of the
+        # diagnostics stays the difference of the general absence alone.
+        delta_pp = 100.0 * (cell.get("combined_rate", cell["realised_rate"]) - cell["reference_rate"])
+        logger.info("%s size %d: realised %s vs SrV %.2f%% (delta %.2f pp, n=%d)", _LOG_TAG,
+                   size_class, rate_text(cell), 100.0 * cell["reference_rate"], delta_pp, cell["n"])
     n_total = diagnostics["n_persons"]
     n_ineligible = diagnostics["n_persons_ineligible_individual_stage"]
     n_by_size = diagnostics["n_persons_ineligible_household_size"]
@@ -448,6 +484,8 @@ def execute(context):
     result = {"absence": absence, "diagnostics": diagnostics}
     if far_ids is not None:
         result["far_ids"] = far_ids
+    if released_ids is not None:
+        result["far_released_ids"] = released_ids
     return result
 
 

@@ -18,10 +18,11 @@ module must work with PyYAML alone.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 import yaml
 
@@ -183,6 +184,25 @@ def load_snapshot(repo_root: str, pipeline: str) -> Optional[dict]:
         return None
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def fingerprint(graph: dict, stages: Iterable[dict]) -> str:
+    """Short hash of a graph with the layer and the lineage type of its stages.
+
+    Whoever draws the graph stores it, and a check compares it later: a moved link or a new
+    layer changes the drawing without changing the number of stages and links.
+    """
+    records = {stage["stage"]: stage for stage in stages}
+    nodes = [(name, records.get(name, {}).get("layer"), records.get(name, {}).get("lineage", {}).get("type"))
+             for name in sorted(graph["nodes"])]
+    content = json.dumps([nodes, sorted(list(edge) for edge in graph["edges"])])
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()[:12]
+
+
+def nodes_by_pipeline(snapshots) -> dict:
+    """``{pipeline: stage ids}``; the production snapshot is the graph of ``popsim_mid``."""
+    names = {"popsim_mid": "production", "popsim_open": "popsim_open", "simple_ipf_open": "simple_ipf_open"}
+    return {pipeline: set(snapshots.get(name, {}).get("nodes", [])) for pipeline, name in names.items()}
 
 
 def load_all_snapshots(repo_root: str) -> Dict[str, dict]:
