@@ -24,6 +24,11 @@ The draw order (spec component 4) is:
 3. **euro_class** from ``P(euro | powertrain)`` (KBA FZ 27.4, NDS).
 4. **age band** from ``P(age | powertrain)`` (KBA FZ 27.7), kept consistent with
    the Euro class (newer age <=> higher Euro; see :func:`_age_consistent_with_euro`).
+   Under ``consistency_v2`` steps 3 and 4 are ONE draw from a joint table of the two;
+   with ``euro_by_registration_year`` (config key
+   ``fleet_euro_by_registration_year_enabled``, ADR-0298) that table follows the years in
+   which the law introduced a class, and so does the part of Euro 6
+   (:class:`EuroByRegistrationYear`).
 5. **brand + model** (KBA model series; the model implies the brand). With
    ``powertrain_first`` (config key ``fleet_powertrain_first_enabled``, ADR-0291)
    from ``P(model | segment, powertrain)``, right after the powertrain
@@ -60,7 +65,7 @@ from braunschweig.data.kba import fleet_tables as ft
 from braunschweig.data.kba.feasible_fuels import FeasibleFuels
 from braunschweig.data.kba.hsn_tsn import canonical_brand, model_family
 from braunschweig.ipf.joint_age_size import rake_2d
-from braunschweig.synthesis.vehicles import hbefa
+from braunschweig.synthesis.vehicles import euro_phase_in, hbefa
 from braunschweig.synthesis.vehicles.age_income import AgeIncomeModel
 from braunschweig.synthesis.vehicles.model_given_powertrain import ModelGivenPowertrain
 from braunschweig.synthesis.vehicles.wohnmobile_age import (
@@ -309,8 +314,8 @@ EURO_INTRODUCTION_YEAR: dict[str, int] = {
     "other": 0,
 }
 
-#: Reference "current year" of the KBA stock (FZ tables are the 2024-01-01
-#: register). Registration year = REGISTER_YEAR - vehicle_age_years.
+#: Last registration year in the KBA stock: the FZ tables are the register of
+#: 2025-01-01. Registration year = REGISTER_YEAR - vehicle_age_years.
 REGISTER_YEAR = 2024
 
 
@@ -2314,6 +2319,70 @@ class LazyKreisEuroJoint(collections.abc.Mapping):
         return len(self._keys)
 
 
+def _joint_by_registration_year(
+    age_pmf: np.ndarray, euro_pmf: np.ndarray, parts_of_euro6: Optional[np.ndarray],
+) -> tuple[np.ndarray, Optional[np.ndarray]]:
+    """Joint of age band and Euro class that starts from the law and meets both KBA marginals (ADR-0298).
+
+    The fit starts from :func:`~braunschweig.synthesis.vehicles.euro_phase_in.start_table`, with the parts of Euro 6 as
+    columns of their own if ``parts_of_euro6`` gives their shares. No cell of that table is empty, so the fit always
+    converges. Returns the joint (age bands x :data:`ft.EURO_CLASS_LABELS`) and, with ``parts_of_euro6``, the shares of the
+    parts among the Euro 6 cars of every age band (age bands x :data:`ft.EURO6_SUBSTAGE_LABELS`).
+    """
+    parts, tolerance, iterations = list(ft.EURO6_SUBSTAGE_LABELS), 1e-9, 20_000
+    start, classes = euro_phase_in.start_table(), pd.Series(euro_pmf, list(ft.EURO_CLASS_LABELS))
+    if parts_of_euro6 is None:
+        start = start.drop(columns=parts).assign(euro6=start[parts].sum(axis=1))
+    else:
+        classes = pd.concat([classes.drop("euro6"), classes["euro6"] * pd.Series(parts_of_euro6, parts)])
+    target = classes[start.columns].to_numpy()
+    fitted = scale_joint(start.to_numpy(), age_pmf, target, iterations, tolerance)
+    gap = max(np.abs(fitted.sum(axis=1) - age_pmf).max(), np.abs(fitted.sum(axis=0) - target).max())
+    if gap >= tolerance:
+        raise RuntimeError(f"Ages and Euro classes of the KBA still differ by {gap:.1e} after {iterations} iterations")
+    joint = pd.DataFrame(fitted, columns=start.columns)
+    if parts_of_euro6 is None:
+        return joint[list(ft.EURO_CLASS_LABELS)].to_numpy(), None
+    euro6 = joint[parts].sum(axis=1)
+    shares = joint[parts].div(euro6.where(euro6 > 0, 1.0), axis=0)
+    return joint.assign(euro6=euro6)[list(ft.EURO_CLASS_LABELS)].to_numpy(), shares.to_numpy()
+
+
+class EuroByRegistrationYear(LazyKreisEuroJoint):
+    """The joints of :class:`LazyKreisEuroJoint` by the year of the first registration (ADR-0298).
+
+    Same marginals, keys and cache, but every joint starts from the years in which the law introduced a class instead of
+    a rule of allowed pairs (:func:`_joint_by_registration_year`). The same fit gives the parts of Euro 6 per age band.
+    """
+
+    def __init__(self, age_given_powertrain: Mapping[str, np.ndarray], euro_given_national: Mapping[str, np.ndarray],
+                 euro_given_kreis: "Mapping[tuple[str, str], np.ndarray]", substages: Euro6SubstageModel) -> None:
+        super().__init__(age_given_powertrain, euro_given_national, euro_given_kreis)
+        self._substages = substages
+
+    def _fit(self, kreis_ags5: str, fuel: str) -> tuple[np.ndarray, Optional[np.ndarray]]:
+        """Joint and parts of Euro 6; a Kreis without a row in the Euro table has the national ones."""
+        key = (kreis_ags5 if (kreis_ags5, fuel) in self._keys else "", fuel)
+        if key not in self._cache:
+            self._cache[key] = _joint_by_registration_year(
+                self._age_given_powertrain[fuel], self._euro_given_kreis.get(key, self._euro_given_national[fuel]),
+                self._substages.pmf_for(*key) if fuel in hbefa.COMBUSTION_POWERTRAINS else None)
+        return self._cache[key]
+
+    def __getitem__(self, key: tuple[str, str]) -> np.ndarray:
+        if key not in self._keys:
+            raise KeyError(key)
+        return self._fit(*key)[0]
+
+    def national(self) -> dict[str, np.ndarray]:
+        """powertrain -> joint with the national Euro classes, the fallback of a Kreis without a row."""
+        return {fuel: self._fit("", fuel)[0] for fuel in self._age_given_powertrain}
+
+    def parts_of_euro6(self, kreis_ags5: str, powertrain: str) -> Optional[np.ndarray]:
+        """Shares of the parts among the Euro 6 cars per age band; ``None`` where the KBA tables name no parts."""
+        return self._fit(kreis_ags5, powertrain)[1]
+
+
 def _age_given_powertrain(data_path: str) -> dict[str, np.ndarray]:
     """``P(age_band | powertrain)`` (FZ 27.7) as powertrain -> pmf over age band.
 
@@ -2982,11 +3051,15 @@ class FleetSampler:
     household_margins: bool = False
     #: With ``household_margins``: table -> Kreis -> ``source`` of its row (logged per draw).
     margin_sources: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: ADR-0298: the joints by registration year behind ``age_euro_joint`` and ``age_euro_joint_kreis``, which also know the
+    #: parts of Euro 6 per age; ``None`` = joints of allowed pairs. :func:`sample_fleet` refuses the other setting.
+    euro_by_registration_year: Optional[EuroByRegistrationYear] = None
 
     @classmethod
     def from_data_path(cls, data_path: str,
                        size_map: Optional[Mapping[str, str]] = None, *,
-                       household_margins: bool = False) -> "FleetSampler":
+                       household_margins: bool = False,
+                       euro_by_registration_year: bool = False) -> "FleetSampler":
         segment_model = SegmentModel.from_data_path(data_path)
         powertrain_model = PowertrainModel.from_data_path(
             data_path, segment_model.segments, household_margins=household_margins)
@@ -3089,6 +3162,11 @@ class FleetSampler:
             "%d national fuel(s).",
             len(euro6_substage.kreis_pmf), len(euro6_substage.national_pmf),
         )
+        by_year: Optional[EuroByRegistrationYear] = None
+        if euro_by_registration_year:
+            by_year = EuroByRegistrationYear(age_given, euro_given, euro_given_kreis or {}, euro6_substage)
+            if age_euro_joint_kreis is not None:
+                age_euro_joint_kreis = by_year
         # Issue #315: wohnmobile holder-age tilt reference. Built leniently here
         # (the sampler does not know the flag); sample_fleet raises when the
         # flag is ON and this stayed None.
@@ -3111,7 +3189,7 @@ class FleetSampler:
             powertrain_model=powertrain_model,
             euro_given_powertrain=euro_given,
             age_given_powertrain=age_given,
-            age_euro_joint=_age_euro_joint_matrices(age_given, euro_given),
+            age_euro_joint=by_year.national() if by_year is not None else _age_euro_joint_matrices(age_given, euro_given),
             model_given_segment=_model_given_segment(data_path),
             size_map=dict(size_map) if size_map is not None else {},
             feasible_fuels=feasible_fuels,
@@ -3122,6 +3200,7 @@ class FleetSampler:
             wohnmobile_age_tilt=wohnmobile_age_tilt_model,
             household_margins=household_margins,
             margin_sources=_household_margin_sources(data_path) if household_margins else {},
+            euro_by_registration_year=by_year,
         )
 
 
@@ -3378,6 +3457,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  kba_bev_only: bool = True, *,
                  household_margins: bool = False,
                  powertrain_first: bool = False,
+                 euro_by_registration_year: bool = False,
                  report: Optional[dict] = None,
                  ) -> "tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict]":
     """Draw a full vehicle specification for every household car.
@@ -3420,6 +3500,13 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         ``False`` (default) the series comes first and restricts the drive type
         (byte-identical to the draw before the switch). Both stages pass the config key
         ``fleet_powertrain_first_enabled`` (default on; ADR-0291).
+    euro_by_registration_year : when ``True`` AND ``consistency_v2=True``, the joint draw of age
+        and Euro class and the part of Euro 6 follow the years in which the law introduced a
+        class (:class:`EuroByRegistrationYear`), so both KBA marginals are met. When ``False``
+        (default) the joint only excludes a class that came after the oldest year of the age
+        band, and the part of Euro 6 does not depend on the age. A ``sampler`` built with the
+        other setting raises ``ValueError``. Both stages pass the config key
+        ``fleet_euro_by_registration_year_enabled`` (default on; ADR-0298).
     report : optional dict that receives counts of this draw for the report file of the stage:
         ``margins`` with ``household_margins`` (districts and cars per source of their row,
         Gemeinden without an own electric factor) and ``model_series`` with ``powertrain_first``
@@ -3525,16 +3612,17 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             f"sample_fleet: df_cars is missing required columns {sorted(missing)}"
         )
 
-    household_margins = bool(household_margins)
+    settings = {"household_margins": bool(household_margins),
+                "euro_by_registration_year": bool(euro_by_registration_year)}
     if sampler is None:
-        sampler = FleetSampler.from_data_path(
-            data_path, size_map=size_map, household_margins=household_margins)
+        sampler = FleetSampler.from_data_path(data_path, size_map=size_map, **settings)
     else:
-        if sampler.household_margins != household_margins:
-            raise ValueError(
-                f"sample_fleet: household_margins={household_margins}, but the given sampler was "
-                f"built with household_margins={sampler.household_margins}. Build it with "
-                f"FleetSampler.from_data_path(..., household_margins={household_margins}).")
+        for name, asked in settings.items():
+            built = bool(getattr(sampler, name))
+            if built != asked:
+                raise ValueError(
+                    f"sample_fleet: {name}={asked}, but the given sampler was built with {name}={built}. "
+                    f"Build it with FleetSampler.from_data_path(..., {name}={asked}).")
         if size_map is not None:
             sampler.size_map = dict(size_map)
 
@@ -4127,6 +4215,9 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                     # draw. The absent-data path (both fallbacks miss) returns
                     # None above and consumes NO rng here, keeping the
                     # not-applicable label (determinism / byte-identity).
+                    if sampler.euro_by_registration_year is not None:  # ADR-0298: the parts of this age band
+                        _substage_pmf = sampler.euro_by_registration_year.parts_of_euro6(
+                            car_kreis[i], powertrain)[ft.AGE_BAND_LABELS.index(age_band)]
                     _euro6_substage_label = _draw_categorical(
                         rng, sampler.euro6_substage.substages, _substage_pmf)
 
@@ -4243,6 +4334,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                 else None
             ),
             car_kreis=car_kreis,
+            euro_by_registration_year=sampler.euro_by_registration_year,
         )
         # Task A2 (review Finding 2): the segment draw target is the EFFECTIVE
         # per-car segment pmf accumulated in PASS 1 (status/raumtyp-
@@ -4330,6 +4422,7 @@ def _effective_expected(
     drawn_powertrains: Optional[Sequence[str]] = None,
     euro6_substage_model: "Optional[Euro6SubstageModel]" = None,
     car_kreis: Optional[Sequence[str]] = None,
+    euro_by_registration_year: Optional[EuroByRegistrationYear] = None,
 ) -> dict[str, dict[str, float]]:
     """Accumulate the effective per-car target PMFs for the three dimensions.
 
@@ -4383,6 +4476,8 @@ def _effective_expected(
     car_kreis : optional per-car home Kreis AGS-5 (same length as
         ``car_pmfs``), required together with ``euro6_substage_model`` to look
         up the per-(Kreis, powertrain) substage pmf.
+    euro_by_registration_year : the object the draw takes the parts of Euro 6 per
+        age band from (ADR-0298); ``None`` = one mix for all ages.
 
     Returns
     -------
@@ -4493,8 +4588,10 @@ def _effective_expected(
             substage_pmf = (euro6_substage_model.pmf_for(kreis, pt)
                             if euro6_mass > 0.0 else None)
             if substage_pmf is not None:
+                mass_of_part = (euro6_mass * np.asarray(substage_pmf) if euro_by_registration_year is None
+                                else M[:, euro6_col] @ euro_by_registration_year.parts_of_euro6(kreis, pt))
                 for k, ext_idx in enumerate(substage_ext_idx):
-                    acc_substage[ext_idx] += euro6_mass * float(substage_pmf[k])
+                    acc_substage[ext_idx] += mass_of_part[k]
                 acc_substage[substage_na_idx] += 1.0 - euro6_mass
             else:
                 acc_substage[substage_na_idx] += 1.0
