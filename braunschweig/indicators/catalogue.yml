@@ -1247,19 +1247,29 @@ settings:
       working-day value, per vehicle class, then summed over the classes. f_class = traffic of an average day of the year
       over traffic of a working day (Monday to Friday outside public and school holidays), observed 2024 at 37 BASt
       permanent count stations of the study area (data record bast_annual_factors_2024).
-      RECOMMENDED - f_light 0.93 for class car (range 0.91 to 0.95) and f_heavy 0.74 for class heavy_truck (range 0.72
-      to 0.75). Light is Kfz minus SV, a derived class that holds vans and motorcycles too; heavy is SV, above 3.5 t
-      with buses. Motorways and federal roads agree (light 0.950 / 0.954, heavy 0.738 / 0.714), so there is no factor
-      per road type; what differs is the A2, where light traffic is higher on an average day than on a working day
-      (light 1.05, heavy 0.75, against 0.91 and 0.72 at the other 31 stations). The traffic-weighted mean over all stations (light
-      0.95, heavy 0.74) gives the six A2 stations 30 % of the light weight, as much as ALL motorways hold of the modelled
-      car vehicle-km (31 %), so it is the upper end for light and the station median 0.93 is recommended; for heavy
-      the weighted mean is kept, because motorways carry 84 % of the modelled truck vehicle-km (TS01, run manifest
-      indicators-prod100-cold-20261205-2026-12-10).
+      RECOMMENDED - 0.93 for cars (range 0.90 to 0.95) and 0.74 for heavy trucks (range 0.72 to 0.75), one value per class.
+      Classes - car (class car of CI01 and CI15, mode car of TS01 and TS06) takes the light factor, Kfz minus SV, a
+      derived class that holds vans and motorcycles too; heavy truck (class heavy_truck, mode truck) takes the heavy
+      factor, SV, above 3.5 t with buses.
+      CARS 0.93 IS A JUDGEMENT (ASSUMPTION) - the station median, the same on both road types (0.927 motorways, 0.925
+      federal roads, 0.927 all). The traffic-weighted means differ by road - 1.050 on the A2, where light traffic is
+      higher on an average day than on a working day, 0.903 on the other motorways, 0.954 on federal roads, 0.951 over
+      all stations. Weighting is no way out - the model's own split of car vehicle-km (31 % motorway, 69 % other roads)
+      gives 0.953, but it puts the federal-road stations in place of all state, municipal and city roads, which have no
+      station. The A2 part of the modelled motorway traffic is too low (the A2 stations lie 27 to 60 % below the
+      counts, the other motorways together above them; run manifest bast-count-comparison-prod100-2026-12-08), which
+      speaks for a higher value too. So 0.93 may be too low by about 0.02. Range - 0.90 is the mean of the motorways without the A2 (commuter traffic; Berlin main roads
+      also have 0.90, for all motor vehicles), 0.95 the weighted mean of all stations. Report the range with the value.
+      HEAVY 0.74 is the traffic-weighted mean (motorways 0.738, federal roads 0.714, A2 0.749), kept because motorways
+      carry 84 % of the modelled truck vehicle-km. Both shares are model output (TS01 by road class, run manifest
+      indicators-prod100-cold-20261205-2026-12-10, addition of 2026-12-25).
       APPLIES TO daily network and territorial totals that have rows by vehicle class - TS01, TS06 (vehicle-km), CI01,
-      CI15. CI05, CI14 and the numerator of CI03 are such totals too but have no class rows; they need the
-      class split first, never one factor on the mixed total. TS02 (timetable supply) needs a timetable factor, not
-      this one. SHARES AND INTENSITIES (TS06 shares, CI04, CI06) get no factor of their own - they are ratios of the
+      CI15 (only the rows car and heavy_truck; the technology rows cannot be annualised one by one, because the
+      technology average mixes default_car and heavy_truck). CI05, CI14 and the numerator of CI03 are such totals too but
+      have no class rows; they need the class split first, never one factor on the mixed total. CI02 (not computed yet)
+      needs the class split for its road part and a timetable factor for its public transport part. TS02 (timetable
+      supply) needs that timetable factor, not this one.
+      SHARES AND INTENSITIES (TS06 shares, CI04, CI06) get no factor of their own - they are ratios of the
       annualised totals, so a value over both classes shifts with the class weights.
       PER-RESIDENT VALUES of the residents' own travel (MB01, MB05, MB06, MB07, MB16, MB17, CI07) need a separate
       weekday-to-year factor from a travel survey. It is MISSING - no committed MiD 2023 table gives a working-day to

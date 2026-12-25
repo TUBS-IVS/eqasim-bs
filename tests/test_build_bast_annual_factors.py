@@ -36,7 +36,7 @@ def _run(tmp_path, rows, working_day=None):
             writer.writerow([row[1].strip(), working_day or row[kfz].strip().replace(".", ""),
                              row[sv].strip().replace(".", "")])
     factors.main(["--bast", str(bast), "--stations", str(stations), "--out-dir", str(tmp_path / "out"),
-                  "--other-years", "", "--expected-sha256", ""])
+                  "--other-years", "", "--stricter-counted-days", "50", "--expected-sha256", ""])
     stem = tmp_path / "out" / "bast_dz_2024_annual_factors"
     with open(f"{stem}_by_station.csv", encoding="utf-8", newline="") as handle:
         by_station = {row["station_id"]: row for row in csv.DictReader(handle)}
@@ -67,6 +67,8 @@ def test_factors_and_every_exclusion_are_reported(tmp_path):
     assert (light["stations"], light["traffic_weighted_mean"], light["mean"]) == ("2", "0.9584", "1.0410")
     assert summary["working_day_incl_school_holidays", "motorway", "heavy"]["traffic_weighted_mean"] == "0.7895"
     assert summary["without_minimum_of_counted_days", "motorway", "heavy"]["stations"] == "2"
+    # This bound replaces the minimum of the main selection, so station 5 (89 days) is back in.
+    assert summary["at_least_50_counted_days", "motorway", "heavy"]["stations"] == "2"
     assert summary["without_A2", "all", "heavy"]["traffic_weighted_mean"] == "0.7000"
 
 

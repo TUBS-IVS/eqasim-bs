@@ -214,7 +214,7 @@ def build(bast: Path, stations: Path, out_dir: Path, year: str, other_years: lis
     summary = summarise(used, year, "main")
     summary += summarise(used, year, "working_day_incl_school_holidays", "working_day_incl_school_holidays")
     summary += summarise(with_values, year, "without_minimum_of_counted_days")
-    summary += summarise([row for row in used if row["counted_days"] >= stricter_counted_days], year,
+    summary += summarise([row for row in with_values if (row["counted_days"] or 0) >= stricter_counted_days], year,
                          f"at_least_{stricter_counted_days}_counted_days")
     summary += summarise([row for row in used if not row["bast_remark"]], year, "without_bast_remark")
     summary += summarise([row for row in used if row["road"] == transit_road], year, f"only_{transit_road}")
@@ -230,7 +230,7 @@ def build(bast: Path, stations: Path, out_dir: Path, year: str, other_years: lis
         "source": {"file": bast.name, "sha256": digest, "stations_file": stations.name,
                    "stations_sha256_lf": hashlib.sha256(stations.read_bytes().replace(b"\r\n", b"\n")).hexdigest()},
         "attribution": "Bundesanstalt fuer Strassen- und Verkehrswesen (BASt), automatische Dauerzaehlstellen, "
-                       "Jahresergebnisse, CC BY 4.0; stations and columns selected, ratios and Kfz minus SV derived",
+                       f"Jahresergebnisse {', '.join(sorted({year, *other_years}))}, CC BY 4.0; stations and columns selected, ratios and Kfz minus SV derived",
         "parameters": {"count_year": year, "minimum_counted_days": minimum_counted_days,
                        "stricter_counted_days": stricter_counted_days, "transit_road": transit_road,
                        "other_years": other_years},
@@ -270,7 +270,7 @@ def main(argv=None) -> None:
                         help="comma-separated years summarised as a stability check, may be empty")
     parser.add_argument("--minimum-counted-days", type=int, default=90,
                         help="ASSUMPTION: stations with fewer completely counted days are excluded (a quarter of a year)")
-    parser.add_argument("--stricter-counted-days", type=int, default=183, help="sensitivity: half a year")
+    parser.add_argument("--stricter-counted-days", type=int, default=183, help="sensitivity: the same selection with this bound instead (half a year)")
     parser.add_argument("--transit-road", default="A2",
                         help="road summarised on its own and left out: the A2 carries long-distance traffic, whose "
                              "light vehicles do not drop on weekends, and holds several stations in a row")

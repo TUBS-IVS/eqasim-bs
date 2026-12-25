@@ -406,18 +406,31 @@ the catalogue setting `annualisation`.
 - **Regional factors replace the Berlin assumption.** Ratio of all-days traffic to Monday-to-Friday traffic (the
   working-day column of the count comparison of issue #693) at 37 of the 44 BASt stations of the study area, 2024.
   Berlin 0.91 / 0.82 stays as a comparison only; no source for that pair is on record.
-- **Recommended: 0.93 for cars (range 0.91 to 0.95), 0.74 for heavy trucks (0.72 to 0.75), one value per class.** Motorways
-  and federal roads agree, so a split by road type adds nothing. The A2 differs: light vehicles 1.05 there, 0.91 at all
-  other stations. The traffic-weighted mean over the stations (0.95) weights the A2 with 30 %, about the share of all
-  motorways in the modelled car vehicle-km, so it is the upper end; the station median (0.93) lies between. For heavy
-  vehicles the weighted mean (0.74) is kept: most truck vehicle-km are on motorways.
+- **Recommended: 0.93 for cars (range 0.90 to 0.95), 0.74 for heavy trucks (0.72 to 0.75), one value per class.**
+  The car value is a judgement (ASSUMPTION): the station median, which is the same on both road types (0.927 motorways,
+  0.925 federal roads, 0.927 all). The weighted means are not the same: 1.050 on the A2, 0.903 on the other motorways,
+  0.954 on federal roads. Weighting the road types by the model's own split of car vehicle-km (31 % motorway, 69 %
+  other) gives 0.953, and the A2 part of the modelled motorway traffic is too low (A2 stations 27 to 60 % below the
+  counts, the other motorways together 22 % above them; run manifest `bast-count-comparison-prod100-2026-12-08`, same
+  archive); both speak for a higher value.
+  Against it: the 69 % are mostly state, municipal and city roads without any station, for which the federal-road
+  stations stand in. So 0.93 may be too low by about 0.02, and a report states the range: 0.90 is the mean of the
+  motorways without the A2 (commuter traffic) and the Berlin value of other main roads, 0.95 the weighted mean of all
+  stations. For heavy vehicles the weighted mean (0.74; motorways 0.738, federal roads 0.714) is kept: 84 % of the
+  modelled truck vehicle-km are on motorways (shares: run manifest `indicators-prod100-cold-20261205-2026-12-10`,
+  addition of 2026-12-25).
 - **Per-resident travel gets no factor yet.** It needs a survey ratio; no committed MiD 2023 table has one.
 - **Stations with fewer than 90 completely counted days are left out** (ASSUMPTION; removes station 3485 with 40 days,
   whose Sundays are four counted days). The rule was set after looking at the day counts; without it, and with a bound
   of 183 days, every weighted mean over all stations moves by less than 0.005.
-- **Rejected:** the weighted mean for both classes (overweights the A2 for cars); a factor for all motor vehicles
-  applied to cars (0.91, but it mixes in the trucks' weekend drop); a factor per road type (no difference to carry);
-  the working day with school holidays as denominator (the count comparison uses the one without; kept as a variant).
+- **Rejected:** the weighted mean for cars (0.95; its weights are the station sites, and the model's weights lean on
+  stations that do not stand for city streets; kept as the upper end of the range); a factor for all motor vehicles
+  applied to cars (0.91, but it mixes in the trucks' weekend drop); a factor per road type (the difference lies
+  between the A2 and the other motorways, which TS01 does not separate, and most other roads have no station); the
+  working day with school holidays as denominator (the count comparison uses the one without; kept as a variant).
+- **What cannot be annualised yet:** CI05, CI14 and CI03 (no rows by vehicle class), CI15 by technology (`average` mixes
+  `default_car` and `heavy_truck`; its class rows can), CI02 (needs the class split and a timetable factor for public
+  transport), TS02 (timetable factor).
 - **Effect on outputs:** none; only text and a reference table. Against Berlin a yearly car total is 2 % higher and a
   yearly truck total 10 % lower. Reverse: restore the former text of the setting `annualisation` and delete the
   data record, the three `bast_dz_2024_annual_factors_*` files and `scripts/build_bast_annual_factors.py` with its test.

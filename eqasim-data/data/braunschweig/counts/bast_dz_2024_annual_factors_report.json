@@ -5,7 +5,7 @@
     "stations_file": "bast_dz_2024_study_area.csv",
     "stations_sha256_lf": "20e3b9db2074eb1701a93d1253369d4d6e173b8bb4c7838f400587cfe4ac8232"
   },
-  "attribution": "Bundesanstalt fuer Strassen- und Verkehrswesen (BASt), automatische Dauerzaehlstellen, Jahresergebnisse, CC BY 4.0; stations and columns selected, ratios and Kfz minus SV derived",
+  "attribution": "Bundesanstalt fuer Strassen- und Verkehrswesen (BASt), automatische Dauerzaehlstellen, Jahresergebnisse 2022, 2023, 2024, 2025, CC BY 4.0; stations and columns selected, ratios and Kfz minus SV derived",
   "parameters": {
     "count_year": "2024",
     "minimum_counted_days": 90,
