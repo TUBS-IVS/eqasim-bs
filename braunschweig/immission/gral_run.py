@@ -66,6 +66,8 @@ _PARTICLES_LINE = re.compile(r"Using a total of (\d+) particles")
 #: Spelling of GRAL V26.01.
 _NOT_CONVERGED_LINE = re.compile(r"^GRAL Error: Convergence not fullfilled for flow field: (\d+)$")
 
+_REPLACE_LOCK = threading.Lock()
+
 #: Length of the only source of the flow pass; its emission is never used.
 _FLOW_PASS_SOURCE_METERS = 10.0
 
@@ -298,7 +300,8 @@ def _copy_atomically(source: str, target: str) -> None:
     # Several workers share one geometry file, so each writes its own part file.
     part = f"{target}.{os.getpid()}_{threading.get_ident()}.part"
     shutil.copyfile(source, part)
-    os.replace(part, target)
+    with _REPLACE_LOCK:  # Windows refuses two replacements of one file at the same moment
+        os.replace(part, target)
 
 
 def _start(catalogue: Catalogue, options: Options, name: str, situations: list, prepare=None) -> tuple:

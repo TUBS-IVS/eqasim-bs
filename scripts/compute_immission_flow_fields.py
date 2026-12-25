@@ -11,13 +11,16 @@ missing. It computes and reports no concentration.
 ``--work`` is a scratch folder for GRAL projects, input stages, ``flow_fields.jsonl`` (one line per finished or failed
 field) and the control files, which are read before every new field:
 
-* ``control/workers``: one number per worker, its CPU threads (written from ``--workers`` at the start);
+* ``control/workers``: one number per worker, its CPU threads (written from ``--workers`` at the start). An empty file
+  or ``control/stop`` ends the script after the running fields; an unreadable content is reported and ignored;
 * ``control/stop``: when it exists, the running fields finish and the script ends.
+
+Below the minimum of free disk or memory no new field starts, and the script waits until there is room or it is stopped.
 
 ``--command-prefix`` starts GRAL through other programs. On a shared Linux server, to give way in CPU and memory:
 ``--command-prefix "choom -n 1000 -- nice -n 19"``.
 
-The exit code is 0 only when every requested field is in the store. A field that fails stops nothing but itself,
+The exit code is 0 only when every requested field is in the store, also with ``--dry-run``. A field that fails stops nothing but itself,
 until three have failed.
 """
 from __future__ import annotations
@@ -94,15 +97,28 @@ class FlowFieldRun:
         self.minimum_disk_gb, self.minimum_memory_gb = minimum_disk_gb, minimum_memory_gb
         self.poll_seconds = poll_seconds
         self._lock = threading.Lock()
+        self._ended = threading.Event()
+        self._last_wanted = []
 
     def wanted_threads(self) -> list:
         """CPU threads per wanted worker; empty: end after the running fields."""
-        if (self.work / "control" / "stop").exists() or len(self.failed) >= MAXIMUM_FAILURES:
+        if self._ended.is_set() or (self.work / "control" / "stop").exists() or len(self.failed) >= MAXIMUM_FAILURES:
             return []
-        return [int(value) for value in (self.work / "control" / "workers").read_text().split()]
+        try:
+            wanted = [positive_integer(value) for value in (self.work / "control" / "workers").read_text().split()]
+        except (OSError, ValueError, argparse.ArgumentTypeError) as error:
+            # A typing error must not end a run of days, nor cost a field.
+            logger.warning("control/workers is not usable (%s): keeping %s", error, self._last_wanted)
+            return self._last_wanted
+        self._last_wanted = wanted
+        return wanted
 
     def _has_room(self) -> bool:
-        disk = shutil.disk_usage(self.options.store).free / 1e9
+        try:
+            disk = shutil.disk_usage(self.options.store).free / 1e9
+        except OSError as error:
+            logger.warning("no new field starts: the store is not readable (%s)", error)
+            return False
         memory = psutil.virtual_memory().available / 1e9
         if disk >= self.minimum_disk_gb and memory >= self.minimum_memory_gb:
             return True
@@ -111,10 +127,10 @@ class FlowFieldRun:
         return False
 
     def _compute(self, index: int, threads: int, situation: int) -> None:
-        settings = dataclasses.replace(self.catalogue.settings, threads=threads)  # not part of the fingerprint
-        options = dataclasses.replace(self.options, work_directory=str(self.work / f"worker_{index}"))
         started = time.monotonic()
         try:
+            settings = dataclasses.replace(self.catalogue.settings, threads=threads)  # not part of the fingerprint
+            options = dataclasses.replace(self.options, work_directory=str(self.work / f"worker_{index}"))
             record = gral_run.flow_fields(dataclasses.replace(self.catalogue, settings=settings), options, [situation])[0]
         except Exception as error:  # noqa: BLE001 - listed and counted; the other fields are independent of this one
             logger.exception("situation %d failed", situation)
@@ -132,7 +148,7 @@ class FlowFieldRun:
     def _work(self, index: int) -> None:
         while True:
             wanted = self.wanted_threads()
-            if index >= len(wanted):
+            if index >= len(wanted) or not self.waiting:
                 return
             if not self._has_room():
                 time.sleep(self.poll_seconds)
@@ -146,15 +162,19 @@ class FlowFieldRun:
     def run(self) -> None:
         """Start and replace workers until nothing waits, or the control file or the failures end the run."""
         workers = {}
-        while True:
-            wanted = len(self.wanted_threads())
-            for index in range(wanted):
-                if self.waiting and not (index in workers and workers[index].is_alive()):
-                    workers[index] = threading.Thread(target=self._work, args=(index,), name=f"worker_{index}")
-                    workers[index].start()
-            if not any(worker.is_alive() for worker in workers.values()) and not (wanted and self.waiting):
-                return
-            time.sleep(self.poll_seconds)
+        try:
+            while True:
+                wanted = len(self.wanted_threads())
+                idle = [i for i in range(wanted) if not (i in workers and workers[i].is_alive())]
+                if idle and self.waiting:
+                    # One per poll: the next worker then sees the memory the previous GRAL has taken.
+                    workers[idle[0]] = threading.Thread(target=self._work, args=(idle[0],), name=f"worker_{idle[0]}")
+                    workers[idle[0]].start()
+                if not any(worker.is_alive() for worker in workers.values()) and not (wanted and self.waiting):
+                    return
+                time.sleep(self.poll_seconds)
+        finally:  # also after Ctrl+C: the running fields finish, no worker takes another one
+            self._ended.set()
 
 
 def positive_integer(text: str) -> int:
@@ -201,7 +221,7 @@ def main(argv=None) -> int:
     missing = gral_run.missing_flow_fields(catalogue, options, order)
     logger.info("%d fields requested, %d stored, %d to compute", len(order), len(order) - len(missing), len(missing))
     if arguments.dry_run:
-        return 0
+        return 1 if missing else 0
 
     (work / "control" / "workers").write_text(" ".join(map(str, arguments.workers)) + "\n")
     run = FlowFieldRun(catalogue, options, work, missing, arguments.minimum_disk_gb, arguments.minimum_memory_gb,

@@ -454,6 +454,35 @@ def test_failed_or_stopped_flow_fields_are_not_reported_as_complete(fake, ahead,
     assert ahead.run() == 1 and fake.calls() == []
 
 
+@pytest.mark.parametrize("content", ["0", "8,8", None])
+def test_an_unusable_control_file_costs_no_field(fake, ahead, monkeypatch, content):
+    compute = run.flow_fields
+
+    def spoil_control_file(*arguments):
+        path = ahead.control / "workers"
+        path.unlink(missing_ok=True) if content is None else path.write_text(content)
+        return compute(*arguments)
+
+    monkeypatch.setattr(run, "flow_fields", spoil_control_file)
+    assert ahead.run() == 0
+    assert sorted(r["situation"] for r in ahead.records()) == [1, 2, 3]
+
+
+def test_a_full_disk_after_the_last_field_does_not_keep_the_script_waiting(fake, ahead, monkeypatch):
+    checked_in_vain = []
+
+    def disk_usage(_):
+        full = (ahead.control.parent / "flow_fields.jsonl").exists()  # the only requested field is stored
+        if full:
+            checked_in_vain.append(True)
+            (ahead.control / "stop").touch()  # ends the script where it would wait for ever
+        return types.SimpleNamespace(free=0 if full else 1e12)
+
+    monkeypatch.setattr(shutil, "disk_usage", disk_usage)
+    assert ahead.run("--situations", "2", "--minimum-disk-gb", "1") == 0
+    assert not checked_in_vain
+
+
 def _catalogue(**changes):
     area = domain_module.Domain(WEST, SOUTH, WEST + 40, SOUTH + 40, evaluation_buffer=0.0)
     heights = np.zeros((10, 10))
