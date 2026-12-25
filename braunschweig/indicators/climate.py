@@ -20,8 +20,9 @@ configured pollutant missing from the emission output raises.
 
 No annual value is written: the model simulates one average working day and the factor to a year
 differs by vehicle class (cars against trucks); the class rows below are the input such a factor
-needs, the factors themselves are not committed (issue 838). Annualisation is a documented
-post-processing step (catalogue, setting notes), not a silent default.
+needs. The regional factors are committed as a reference table (data record
+``bast_annual_factors_2024``, issue 838) and applied in reporting only: annualisation is a documented
+post-processing step (catalogue, setting note ``annualisation``), not a silent default.
 
 ``CI03`` is the TERRITORIAL emission divided by the residents (scaled to the full population): the
 study-area sum of ``CI14`` for the CO2 quantity (links inside the municipality union, up to 24:00)
