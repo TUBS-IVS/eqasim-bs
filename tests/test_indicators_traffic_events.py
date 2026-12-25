@@ -267,6 +267,7 @@ def test_the_compute_stage_writes_ts06_and_ts04_and_both_switches_off_leave_the_
     assert check["study_area/car"]["relative_difference_of_sum"] == pytest.approx(0.0, abs=1e-12)
     assert check["study_area/truck"]["relative_difference_of_sum"] == pytest.approx(0.0, abs=1e-12)
     assert report["ts04"]["per_mode"]["bus"]["capacity_km_offered"] == pytest.approx(360.0)
+    assert report["counts"]["transit_departures"] == 5 and report["counts"]["transit_next_day_copies_left_out"] == 1
     assert {"TS04", "TS06"} <= set(report["coverage"]["produced"])
     # OFF: byte for byte (decompressed) the ON table minus its TS06 and TS04 lines; the ids become optional.
     off_text, report, _ = _run(tmp_path / "off", indicators_ts06_enabled=False, indicators_ts04_enabled=False)
@@ -274,6 +275,14 @@ def test_the_compute_stage_writes_ts06_and_ts04_and_both_switches_off_leave_the_
     assert off_text == kept and long_text != kept
     assert "ts06" not in report and "ts04" not in report
     assert "TS06" not in report["coverage"]["produced"]
+
+
+def test_a_moving_next_day_copy_is_still_recognised_as_transit(tmp_path, monkeypatch):
+    # Left out of the supply, but its vehicle must not pass as a road vehicle of TS06: transit in the QSim stops TS04.
+    monkeypatch.setattr(indicators_archive, "_EVENT_ROWS",
+                        [*indicators_archive._EVENT_ROWS, (111700, "entered link", "2", 'vehicle="v1_d2"')])
+    with pytest.raises(ValueError, match="move in the QSim"):
+        _run(tmp_path)
 
 
 def test_ts04_is_skipped_with_a_warning_when_the_archive_lacks_its_transit_vehicles(tmp_path, caplog, monkeypatch):
