@@ -179,7 +179,18 @@ behind one interface: line sources in, concentration field out.
   situations on 0.64 km2 and one on 9 km2, tables in "Findings while building"). GRAL's stop criterion (0.012) is not met with either cap: the
   residual stays at about 0.02 from 1,700 iterations on, so a higher cap costs time and changes little. The
   residual is reported per situation. Still due before a result is reported: a comparison on a sample of
-  situations of the whole domain, with the largest tolerated change at the home receptors fixed BEFORE the run.
+  situations of the whole domain. **Its rule was fixed on 2026-12-25, before any field of the sample and any
+  concentration from real emissions existed (ASSUMPTIONS, no published tolerance is used):**
+  - *Sample:* 12 of the 734 situations, drawn in proportion to their hours: sort by stability class, wind speed and
+    wind direction, add up the hours, take the situations at 12 equidistant points, the first half a step in. Every
+    situation then carries the same weight and the sample mean estimates the annual mean.
+  - *Comparison:* 2,000 against 4,000 iterations, same NOx sources of the StopAndGoFraction run, same particles.
+    4,000 is the longer run, not a converged truth.
+  - *Passed when both hold:* the resident-weighted mean over the homes in the evaluation area changes by at most
+    2 %, and the ratio of every income quintile's mean to the mean of all residents changes by at most 0.01.
+  - *Reported, without a limit:* the distribution of the change over single homes, beside the same distribution for
+    two runs on the SAME fields with different particle numbers, because the cell values hold particle noise.
+  - *If it fails:* no concentration is reported from the 2,000 fields; the cap goes up and the sample is repeated.
   Reverse: `immission_flow_maximum_iterations: 500`; the flow time grows with the iterations, paid once because
   the `.gff` are reused.
 - **P6. Output quantity: NOx traffic increment only.** Annual mean of the domain's road traffic at about
