@@ -259,6 +259,25 @@ def test_links_that_emit_only_after_24_hours_are_counted_and_bounded(tmp_path, l
     assert report["links_only_after_24h"]["share_of_domain_emission"] == pytest.approx(10.0 / 8000.0, rel=1e-4)
 
 
+@pytest.mark.parametrize("grams, stops", [(6.0, False), (-60.0, True)])
+def test_links_drawn_as_a_point_are_counted_and_bounded(tmp_path, grams, stops):
+    """A loop with one node has a length attribute and emissions but no line; its loss must not be silent."""
+    context = _stage_context(tmp_path, f"linkId,NOx\n1,8000.0\n2,{grams}\n")
+    links_path = f"{context.results[sources.INPUTS_STAGE]['archive']}/output_links.csv.gz"
+    with gzip.open(links_path, "at", encoding="utf-8") as handle:
+        handle.write("2;1;1;66.0;1.0;car;0;0;residential;LINESTRING (200 300, 200 300)\n")
+    if stops:  # 60 g against 0.75 x 8800 g inside the domain, above the bound of 0.1 %
+        with pytest.raises(ValueError, match="immission_maximum_unplaced_share"):
+            sources.execute(context)
+        return
+    result = sources.execute(context)
+    assert set(result["segments"]["link"]) == {"1"}
+    report = json.loads((tmp_path / "cache" / sources.__name__ / sources.REPORT_FILE_NAME).read_text())
+    left_out = report["links_without_extent_with_emission"]
+    assert left_out["links"] == ["2"] and left_out["grams_before_24h"] == 6.0
+    assert left_out["share_of_domain_emission"] == pytest.approx(6.0 / 6600.0, rel=1e-4)
+
+
 def test_the_stage_refuses_a_domain_link_the_cordon_correction_lowered(tmp_path):
     with pytest.raises(ValueError, match="cordon-corrected"):
         sources.execute(_stage_context(tmp_path, "linkId,NOx\n1,7999.0\n"))

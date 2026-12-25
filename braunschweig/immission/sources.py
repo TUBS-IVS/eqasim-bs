@@ -46,6 +46,7 @@ KEY_LANE_WIDTH = "immission_lane_width_meters"
 KEY_MINIMUM_COVERAGE = "immission_minimum_shape_coverage"
 KEY_MAXIMUM_FALLBACK = "immission_maximum_shape_fallback_share"
 KEY_MAXIMUM_CLIPPED = "immission_maximum_clipped_share"
+KEY_MAXIMUM_UNPLACED = "immission_maximum_unplaced_share"
 KEY_LENGTH_TOLERANCE = "immission_link_length_tolerance_share"
 
 GROUP_MODES = ("hourly", "clusters")
@@ -57,6 +58,7 @@ DEFAULTS = {
     KEY_MINIMUM_COVERAGE: 0.1,  # ASSUMPTION
     KEY_MAXIMUM_FALLBACK: 0.02,  # ASSUMPTION
     KEY_MAXIMUM_CLIPPED: 0.001,  # ASSUMPTION
+    KEY_MAXIMUM_UNPLACED: 0.001,  # ASSUMPTION; links without geometric extent (loops drawn as a point)
     KEY_LENGTH_TOLERANCE: 0.1,  # report only: geometric against attribute length
 }
 
@@ -97,7 +99,7 @@ def read_settings(context) -> dict:
             raise ValueError(f"{key}={value!r} must be an integer in [{low}, {high}]")
     for key, low, high in ((KEY_LANE_WIDTH, 0.5, 10.0), (KEY_MINIMUM_COVERAGE, 1e-6, 1.0),
                            (KEY_MAXIMUM_FALLBACK, 0.0, 1.0), (KEY_MAXIMUM_CLIPPED, 0.0, 1.0),
-                           (KEY_LENGTH_TOLERANCE, 0.0, 1.0)):
+                           (KEY_MAXIMUM_UNPLACED, 0.0, 1.0), (KEY_LENGTH_TOLERANCE, 0.0, 1.0)):
         value = values[key]
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
             raise ValueError(f"{key}={value!r} must be a number in [{low}, {high}]")
@@ -168,9 +170,18 @@ def execute(context):
                        "the rate uses the geometric length", _LOG_TAG, int(length_off.sum()), len(length_off),
                        100.0 * settings[KEY_LENGTH_TOLERANCE])
     without_extent = corrected.reindex(clipped.counts["links_without_extent"]).fillna(0.0)
-    if (without_extent != 0).any():
-        raise ValueError(f"{_LOG_TAG} links without any geometric extent carry NOx (e.g. "
-                         f"{list(without_extent.index[without_extent != 0][:5])}); no line source can hold it")
+    unplaced = without_extent[without_extent != 0]
+    # Absolute values: a negative link must not hide a positive one.
+    unplaced_grams = float(unplaced.abs().sum())
+    unplaced_share = unplaced_grams / (1000.0 * day_kilograms)
+    if len(unplaced):
+        logger.warning("%s %d of %d links without any geometric extent carry NOx (%.3g g before 24:00, %.4f%% of the "
+                       "domain emission); no line source can hold it, they are left out", _LOG_TAG, len(unplaced),
+                       len(without_extent), unplaced_grams, 100.0 * unplaced_share)
+    if unplaced_share > settings[KEY_MAXIMUM_UNPLACED]:
+        raise ValueError(f"{_LOG_TAG} links without any geometric extent (e.g. {list(unplaced.index[:5])}) hold "
+                         f"{unplaced_share:.2%} of the domain emission and would be lost (bound "
+                         f"{KEY_MAXIMUM_UNPLACED}={settings[KEY_MAXIMUM_UNPLACED]})")
     if after_only.any():
         logger.warning("%s %d domain links emit only from 24:00 on (%.3g g, scaled); they have no value up to "
                        "24:00 and are left out", _LOG_TAG, int(after_only.sum()), after_only_grams)
@@ -197,6 +208,8 @@ def execute(context):
         "emissions": shares,
         "links_only_after_24h": {"links": int(after_only.sum()), "grams_scaled": after_only_grams,
                                  "share_of_domain_emission": after_only_share},
+        "links_without_extent_with_emission": {"links": list(unplaced.index), "grams_before_24h": unplaced_grams,
+                                               "share_of_domain_emission": unplaced_share},
         "group_mode": settings[KEY_GROUP_MODE],
         "clusters": clustering,
         "segments": int(len(segments)),
