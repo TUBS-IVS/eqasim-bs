@@ -87,6 +87,7 @@ validation:
   - emissions-road-type-parity-2026-11-26
   - emissions-events-tool-wiring-1pct-2026-11-27
   - emissions-events-named-pipe-1pct-2026-12-04
+  - emissions-events-averagespeed-prod100-cold-20261205-2026-12-25
   - bast-count-comparison-prod100-2026-12-08
   metric: null
   note: |

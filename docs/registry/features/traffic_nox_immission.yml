@@ -61,7 +61,7 @@ evidence:
     note: |
       Every replacement is counted in a stage report and bounded by a config key that raises: hourly shape of a link
       from its traffic instead of its emission events (at most 2 % of the domain's emission), clipped negative
-      emission (0.1 %), hours without usable weather (5 %) and hours moved to a neighbouring situation (5 %), buildings
+      emission (0.1 %), emission on links drawn as a point (0.1 %), hours without usable weather (5 %) and hours moved to a neighbouring situation (5 %), buildings
       without height (1 %), flow fields that GRAL reports as not converged (5 % of the hours), homes without an
       outdoor cell nearby (5 %). Homes that take the value of a shifted cell are the normal case, because homes are
       building centroids; their number is reported per person group. All bounds are ASSUMPTIONS.
@@ -72,17 +72,20 @@ evidence:
       order-of-magnitude check. They hold all sources, the model holds the road traffic of the domain only.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - emissions-events-averagespeed-prod100-cold-20261205-2026-12-25
+  - immission-sources-prod100-cold-20261205-2026-12-25
   metric: null
   note: |
-    No run on real emissions. A technical run with placeholder emissions tests that the chain works; its
-    concentrations mean nothing and are not reported.
+    The line sources exist for real emissions; a concentration from them does not. A technical run with placeholder
+    emissions tests that the chain works; its concentrations mean nothing and are not reported.
 assessment:
   status: pending
   by: null
   date: null
   pending_reason: |
-    The hourly emission events of a 100 % run do not exist yet (ADR-0297 P0), so there is no result to judge.
+    The flow fields of the year are still being computed and the convergence check of ADR-0297 P5 is due, so there is
+    no concentration to judge.
   source: ADR-0297
 notes: |
   The stages are in no run list and therefore in no DAG snapshot; their records carry
