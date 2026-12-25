@@ -376,6 +376,11 @@ emissions is stated.
   (4,803 s) and 4,000 (8,999 s) against 1,306 s at 500; at the rate of 2,000 the fields take 41 days. Its dispersion took
   913 s in one run and 399 s in the other, which shows how much the load of the machine matters. Fields and situations are independent, so several GRAL
   processes can share the work on a larger machine; how much faster the run server is was not measured.
+- **Cost on the run server (MEASURED 2026-12-25, the first finished field only; server fully loaded by other jobs, GRAL
+  at the lowest priority).** Situation 460 (101 hours of the year), 9 km2, 2,000 iterations, 4 threads: 6,173 s, residual
+  0.025, 90.8 MB stored, 3.4 GB memory while running. All 734 fields at that size would take about 67 GB
+  (EXTRAPOLATED). The fields are computed ahead of the emissions with `scripts/compute_immission_flow_fields.py`; that
+  script and the driver that started the year's run give the same fingerprint for all 734 situations.
 - **Time limit per situation.** 2,000 iterations on 9 km2 took 4,803 s, above the former limit of 3,600 s; `immission_situation_timeout_seconds` is now 14,400.
 - **New data.** A Data Registry record for the DWD hours (and AKTerm if needed), one for the observed
   station means, the LoD2 tiles of the domain. GRAL itself is a pinned external tool, like the HBEFA tables.
