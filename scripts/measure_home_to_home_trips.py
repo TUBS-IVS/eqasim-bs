@@ -13,7 +13,8 @@ long as the leg that had reached the place it returns to (against the leg direct
 a return leg straight after an arrival home is as long as that way home (against ordinary ways out); how
 often an exact copy of a home leg occurs per survey mode; whether the timed one of two paper legs home copies
 the way out; how many first legs lead home by hour of departure; how often the mode changes between two legs
-home by the gap between them; and the length and duration of the legs that lack a way out against ordinary
+home by the gap between them; whether the way home that begins a day ending with an evening arrival at work is as
+long as that way to work (the night shift rule); and the length and duration of the legs that lack a way out against ordinary
 ways out.
 
 This counts SURVEY diaries weighted with ``W_GEW``, not the synthetic population, which re-weights
@@ -32,16 +33,19 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+from braunschweig.calibration.work_time_classes import EVENING_ARRIVAL  # noqa: E402
 from braunschweig.popsim import diary_facts, trips  # noqa: E402
 from braunschweig.popsim.mid.csv_format import detect_csv_separator  # noqa: E402
 from braunschweig.popsim.mid.leg_repairs import (  # noqa: E402
-    HOME_CODE, LEGS_REMOVED_COLUMN, PAPER_MODE, RETURN_CODE, repair_reported_legs)
+    HOME_CODE, LEGS_REMOVED_COLUMN, OWN_WORKPLACE_CODE, PAPER_MODE, RETURN_CODE, STARTED_ELSEWHERE,
+    repair_reported_legs)
 from braunschweig.popsim.stage import config_keys  # noqa: E402
 
 STEPS = (       # (arm, repairs added in this arm), in the order the repairs run
     ("delivery_as_is", {}),
     ("day_start_away", {"infer_day_start_away": True,
                         "day_start_away_before_hour": config_keys.DEFAULT_DAY_START_AWAY_BEFORE_HOUR}),
+    ("night_shift_start", {"infer_day_start_from_night_shift": True}),
     ("return_legs_resolved", {"return_legs_to_previous_origin": True}),
     ("doubled_home_legs_dropped", {"drop_inserted_home_copies": True}),
     ("home_stages_merged", {"merge_home_stages": True,
@@ -138,6 +142,36 @@ def later_evidence(legs: pd.DataFrame, doubled_dropped: pd.DataFrame, merged: pd
     return pd.DataFrame(rows, columns=["check", "group", "n", "value"])
 
 
+def night_shift_evidence(raw: pd.DataFrame, day_start_inferred: pd.DataFrame) -> pd.DataFrame:
+    """The checks behind the night shift rule, as in ``evidence``: diaries whose last leg reaches the own workplace in
+    the evening. ``day_start_inferred`` is the table before the rule, ``raw`` separates the reported day starts."""
+    person, rows = ["H_ID", "P_ID"], []
+    kept = trips.legs_kept_by_the_trip_build(day_start_inferred, exclude_rbw_legs=True, drop_leading_arrive_home_leg=False)
+    kept = kept.sort_values([*person, "W_ID"])
+    for name, hour, minute in (("departure", "W_SZS", "W_SZM"), ("arrival", "W_AZS", "W_AZM")):
+        kept[name] = trips.mid_time_seconds(kept, hour, minute).astype(float) / 60
+    first, last = kept[~kept.duplicated(person)], kept[~kept.duplicated(person, keep="last")]
+    days = first[[*person, "W_ID", "W_ZWECK", "W_SO1", "wegkm_imp", "departure"]].merge(
+        last[[*person, "W_ID", "W_ZWECK", "wegkm_imp", "arrival"]], on=person, suffixes=("", "_last"), validate="1:1")
+    days = days.merge(raw[[*person, "W_ID", "W_SO1"]].rename(columns={"W_SO1": "reported_start"}),
+                      on=[*person, "W_ID"], how="left", validate="1:1")
+    evening = days["W_ZWECK_last"].eq(OWN_WORKPLACE_CODE) & days["arrival"].between(*EVENING_ARRIVAL)
+    home, elsewhere = days["W_ZWECK"].isin([HOME_CODE, RETURN_CODE]), days["W_SO1"].eq(STARTED_ELSEWHERE)
+    same = (days["wegkm_imp"] / days["wegkm_imp_last"]).between(*SAME_LENGTH)
+    several = days["W_ID"].ne(days["W_ID_last"])
+    for group, chosen in (("way_home_not_reported_as_started_elsewhere", home & ~elsewhere),
+                          ("way_home_reported_as_started_elsewhere", home & days["reported_start"].eq(STARTED_ELSEWHERE)),
+                          ("other_first_leg", ~home & ~elsewhere & several)):
+        rows.append(("first_leg_as_long_as_the_evening_way_to_work", group, int((evening & chosen).sum()),
+                     same[evening & chosen].mean()))
+    for name, chosen in (("evening_arrival_at_work_last", evening), ("other", ~evening)):
+        for low, high in ((4, 6), (6, 7), (7, 8), (8, 10), (10, 24)):
+            hour = days[chosen & ~elsewhere & several & days["departure"].between(60 * low, 60 * high, inclusive="left")]
+            rows.append((f"first_leg_leads_home_day_ends_with_{name}", f"hour_{low}_to_{high}", len(hour),
+                         hour["W_ZWECK"].isin([HOME_CODE, RETURN_CODE]).mean()))
+    return pd.DataFrame(rows, columns=["check", "group", "n", "value"])
+
+
 def evidence(raw: pd.DataFrame, resolved: pd.DataFrame) -> pd.DataFrame:
     """The two checks of the module docstring as (check, group, n, value) rows, all reporting days."""
     legs = _movement_legs(raw)
@@ -207,7 +241,8 @@ def main(argv=None) -> int:
     _write(pd.DataFrame(results), args.out_dir / "home_to_home_trips.csv",
            "Weekday diaries; each arm adds one repair to the arm above; unweighted except *_weighted (W_GEW).")
     checks = [evidence(tables["delivery_as_is"], tables["return_legs_resolved"]),
-              later_evidence(tables["delivery_as_is"], tables["doubled_home_legs_dropped"], tables["home_stages_merged"])]
+              later_evidence(tables["delivery_as_is"], tables["doubled_home_legs_dropped"], tables["home_stages_merged"]),
+              night_shift_evidence(tables["delivery_as_is"], tables["day_start_away"])]
     _write(pd.concat(checks, ignore_index=True),
            args.out_dir / "leg_repair_evidence.csv", "All reporting days without rbW records, unweighted.")
     return 0

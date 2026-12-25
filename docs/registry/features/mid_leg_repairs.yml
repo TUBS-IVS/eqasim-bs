@@ -1,7 +1,7 @@
 feature: mid_leg_repairs
 title: 'MiD legs that invent home-to-home trips are repaired when the trip table is loaded (#375)'
 area: behavior
-description: 'Five repairs of the MiD Wege table, applied where it is loaded (mid.donor.load_mid_wege), so every stage
+description: 'Six repairs of the MiD Wege table, applied where it is loaded (mid.donor.load_mid_wege), so every stage
   reads the same diary. Rules, reasons and limits: ADR-0279.'
 stages:
 - synthesis.population.trips
@@ -20,6 +20,7 @@ production:
   enabled: true
   flags:
   - braunschweig.population.popsim.infer_day_start_away
+  - braunschweig.population.popsim.infer_day_start_from_night_shift
   - braunschweig.population.popsim.return_legs_to_previous_origin
   - braunschweig.population.popsim.drop_inserted_home_copies
   - braunschweig.population.popsim.merge_home_stages
@@ -56,13 +57,16 @@ validation:
   state: unvalidated
   runs:
   - mid-home-to-home-legs-2026-12-22
+  - mid-night-shift-day-start-2026-12-24
   metric: null
-  note: Measured on the MiD diaries only. No PopulationSim or MATSim run has used the repairs.
+  note: Measured on the MiD diaries. One 100 % population was built with the first five repairs and stopped at the
+    check of the night shift days (run mid-night-shift-day-start-2026-12-24). No population has been built with the
+    night shift rule, and no MATSim run has used the repairs.
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: The owner has not assessed the repairs; a production-state run with the switches on is missing.
+  pending_reason: The owner has not assessed the repairs; a completed production-state run with all six switches on is missing.
   source: ADR-0279
 notes: The switches are MiD-only (config_keys.ENTD_REJECTED_KEYS); a stage that loads the MiD trip table must use
   config_keys.configure_mid_leg_repairs and mid_leg_repair_options, which tests/test_mid_leg_repairs.py enforces.
