@@ -123,7 +123,7 @@ validation:
     Heavy vehicles, main archive: the model share is below the counted share at 37 of 38 stations; on the A2 the
     model carries 10,383 to 14,189 heavy_truck per day against 26,475 to 29,942 counted SV (shares 17.4 % to
     36.6 % against 29.5 % to 34.5 %); on the A39 and A391 2.3 % to 12.2 % against 8.5 % to 20.7 %. Second archive:
-    on the A2 about 21,300 to 22,400 heavy_truck (shares 30.7 % to 63.3 %), elsewhere similar to the main archive.
+    on the A2 about 20,800 to 22,400 heavy_truck (shares 30.7 % to 63.3 %), elsewhere similar to the main archive.
     The counted SV includes buses and regional and urban heavy goods vehicles the model does not simulate.'
   artifact: 'docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/verdict_prod100_20260925.csv,
     docs/runs/artifacts/bast-count-comparison-prod100-2026-12-08/verdict_prod100_cold_20261205.csv'
