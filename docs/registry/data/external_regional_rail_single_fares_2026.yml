@@ -32,3 +32,6 @@ licensing:
   redistribution: allowed
 limitations: Published tariff distances are not physical distances; the fare model maps ridden stop-to-stop distance with an explicit factor (ASSUMPTION, ADR-0133 D7).
 notes: Only the Niedersachsentarif adult and child bands are used by the fare model v1.
+distribution:
+  route: provided
+  recompute: public_sources

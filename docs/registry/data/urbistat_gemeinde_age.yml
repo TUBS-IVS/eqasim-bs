@@ -39,3 +39,11 @@ notes: |
   is taken instead. This file remains only as the code-default fallback when that flag is
   off, and it is no longer needed to reproduce any committed configuration -- which also
   removes a redistribution-forbidden input from the reproducible path.
+distribution:
+  route: generate
+  version_used:
+    label: "Municipality age table scraped from the Urbistat site, file dated 2026-06-06. The record says no committed configuration reads it any more."
+    files:
+    - path: "eqasim-data/data/braunschweig/urbistat_age_gemeinden.csv"
+      sha256: 255890f519bd101ec860a9436376abffbc3e62e0c0baacdd5152874ff6c6738b
+      bytes: 392367

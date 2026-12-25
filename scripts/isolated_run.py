@@ -865,7 +865,13 @@ def cmd_gate(args, host: Host) -> int:
     else:
         with_matsim = any(stage.startswith(("matsim.", "braunschweig.matsim.")) for stage in report.statuses)
         inputs_log = logs / f"inputs_{stamp}.log"
-        result = host.run([args.python, INPUTS_SCRIPT] + (["--matsim"] if with_matsim else []), cwd=bs_dir, env=launch_env)
+        command = [args.python, INPUTS_SCRIPT] + (["--matsim"] if with_matsim else [])
+        script = bs_dir / INPUTS_SCRIPT
+        if script.is_file() and '"--config"' in script.read_text(encoding="utf-8"):
+            command += ["--config", BASE_CONFIG, str(run_yml)]
+        else:  # the script of an older commit asks for every entry that is not optional
+            print(f"inputs: {INPUTS_SCRIPT} of this commit cannot tell the workflows apart, it asks for every input")
+        result = host.run(command, cwd=bs_dir, env=launch_env)
         inputs_log.write_text(result.stdout + (result.stderr or ""), encoding="utf-8")
         inputs_ok = result.returncode == 0
         if inputs_ok:

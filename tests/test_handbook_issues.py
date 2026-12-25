@@ -177,5 +177,7 @@ def test_no_area_means_general_page_only():
     assert areas_of(Issue(1, "t", None, (), ("area:data", "area:tooling")), AREA_OF_STEP) == ()
 
 
-def test_no_issue_template_sets_a_label():  # otherwise everybody could put an issue on the site
-    assert [path.name for path in TEMPLATES.glob("*.yml") if "labels" in yaml.safe_load(path.read_text("utf-8"))] == []
+def test_no_issue_template_sets_an_area_label():  # otherwise everybody could put an issue on the site
+    labels = {path.name: yaml.safe_load(path.read_text("utf-8")).get("labels") or [] for path in TEMPLATES.glob("*.yml")}
+    assert labels["data-request.yml"] == ["data-request"]  # a label of its own is fine, the site does not read it
+    assert [name for name, value in labels.items() if "area:" in str(value)] == []

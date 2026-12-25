@@ -257,3 +257,17 @@ notes: >-
   braunschweig.parking.attach (activity attribute parkingDistrict, person attribute residentParkingDistrict) and priced
   by rule R2 of braunschweig.parking.cost (spec Amendment C3). The v1 resident zone (Stadthalle, its own tariff row in
   parking_tariffs_2026) is a zone and unchanged.
+distribution:
+  route: on_request
+  steps:
+  - action: "The layer is compiled from OpenStreetMap and own internet research; it is not distributed in the repository."
+  - action: "Open the issue form Data request. Name the file parking_resident_districts_2026.geojson (record parking_resident_districts_2026), the purpose, your institution and whether you will publish results. Do not post an e-mail address or personal data in the public issue."
+    page: "https://github.com/TUBS-IVS/eqasim-bs/issues/new?template=data-request.yml"
+  - action: "Save the delivered file at this place; the pipeline reads it from there."
+    save_as: "eqasim-data/data/braunschweig/parking/parking_resident_districts_2026.geojson"
+  version_used:
+    label: "Resident-parking districts built 2026-10-01, extended on 2026-10-14; file dated 2026-10-15."
+    files:
+    - path: "eqasim-data/data/braunschweig/parking/parking_resident_districts_2026.geojson"
+      sha256: 5cc8d31d6b78285adf8d5c7c990cf29f00b5e1fa88f0b7c74eab6aa0ef807dda
+      bytes: 371705
