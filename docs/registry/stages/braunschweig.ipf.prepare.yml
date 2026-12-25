@@ -1,7 +1,10 @@
 stage: braunschweig.ipf.prepare
 title: IPF margin preparation
 layer: population
-description: Assembles the margin tables for the IPF from the census data stages.
+description: Assembles the margin tables for the IPF from the census data stages. With the household-size
+  margin, writes the rows the margin leaves out to ipf_prepare_report.json, and with the joint age x
+  household-size margin also the Kreise skipped and the cells on the seed floor. A Gemeinde with a population
+  but without a person in the table of household sizes stops the run (ADR-0078, amendment of 2026-12-23).
 lineage:
   type: braunschweig_new
   upstream: null
@@ -20,3 +23,4 @@ features:
 decisions:
 - ADR-0003
 - ADR-0004
+- ADR-0078

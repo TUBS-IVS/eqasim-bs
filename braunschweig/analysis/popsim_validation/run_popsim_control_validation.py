@@ -76,11 +76,11 @@ def _parse_args(argv):
              "braunschweig.population.popsim.building_type_targets_to_households off")
     ap.add_argument(
         "--tenure-owner-limited-to-dwellings", action=argparse.BooleanOptionalAction,
-        default=True,
+        default=False,
         help="validate the tenure target with the owner households limited to the dwellings "
-             "of the cell (default, as in production); pass --no-tenure-owner-limited-to-"
-             "dwellings for a run with braunschweig.population.popsim."
-             "tenure_owner_limited_to_dwellings off")
+             "of the cell; pass it for a run with braunschweig.population.popsim."
+             "tenure_owner_limited_to_dwellings on (default off, as in production: the "
+             "denoised cell file already carries the correction, ADR-0293)")
     ap.add_argument(
         "--tenure-min-households-outside", type=float,
         default=DEFAULT_MIN_HOUSEHOLDS_OUTSIDE,

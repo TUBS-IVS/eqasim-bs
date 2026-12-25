@@ -134,7 +134,7 @@ validation:
     including input loading and used 4.42 GiB peak RSS. No transport rerun.
     This entry names no commit of the revised code and no script. It predates the later change in
     PR 857 that keeps a slot for every building when homes need more slots than
-    the census reports (ADR-0275). It must be re-run.
+    the census reports (ADR-0275). The measurement with the corrections is in home-building-table-2026-12-22.
 decisions: [ADR-0204, ADR-0278]
 notes: >-
   The original solver keys and the demographic attributes are unchanged.

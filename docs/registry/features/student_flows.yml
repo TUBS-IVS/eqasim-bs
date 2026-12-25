@@ -9,7 +9,7 @@ description: |-
   assignment fitted on the persons present on the simulated day, with the persons of a home Kreis allotted
   to the destinations by the straight-line distance from home (the default home-distance rule, owner
   decision of 2026-11-28; the rule by the length of the plan's education leg is selectable); the
-  in-commuters are the outside rows of T times the effective day factor, with the commute length T implies
+  in-commuters are the outside rows of T times the effective day factor, with the commute length of their home (ADR-0289) or, without one in the ring, the one T implies
   and the students' mode table. Method and rejected options: ADR-0213; method text: the detail doc. One
   switch, braunschweig.students.flows_enabled, default on; off keeps the behaviour before the flows. The
   acceptance table and the diagnostics are written by the analysis stage student_flows; the out-commuting

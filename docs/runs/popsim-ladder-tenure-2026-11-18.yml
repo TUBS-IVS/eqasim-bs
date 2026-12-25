@@ -115,7 +115,7 @@ validation:
     the two rows of control_fit.csv, per batch; bound arm 4 <= arm 3 + 0.02 (arm 3: batch_000 0.0698,
     batch_032 0.0241). The arm-4 targets are the corrected ones, so the two arms are fitted against
     different targets; the bound says only that the repair does not make the tenure fit worse
-  reference: arm 3 (model output); ASSUMPTION-grade design bound of the plan of issue #657
+  reference: "arm 3 (model output); ASSUMPTION-grade design bound of the plan of issue #657"
   result: >-
     NOT MET on batch_000, MET on batch_032. batch_000: 0.0902 against the bound 0.0898 (arm 3 0.0698 + 0.02), missed by 0.0004; abs_error 311 (owner) + 287 (renter) over 2,955 + 3,674 targets; synthetic sums 2,910 owner and 3,733 renter households. batch_032: 0.0276 against 0.0441. Descriptive context, the bound is not changed after the run: arm 4 is fitted against the corrected targets and arm 3 against the old ones, so the two values measure the fit to different targets. Where in the batch the larger tenure error arises is not analysed in this record.
   artifact: docs/runs/artifacts/popsim-ladder-tenure-2026-11-18/comparison.csv

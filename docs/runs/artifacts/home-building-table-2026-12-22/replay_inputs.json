@@ -1,0 +1,192 @@
+{
+  "environment": {
+    "geopandas": "1.0.1",
+    "numpy": "1.23.5",
+    "pandas": "1.5.3",
+    "python": "3.10.10"
+  },
+  "inputs": {
+    "braunschweig.data.alkis": {
+      "bytes": 95695997,
+      "file": "alkis_buildings.parquet",
+      "sha256": "4aac4b913c811f420a59fec1d34dd6b746cc2af08141305c950ce2149e562818"
+    },
+    "braunschweig.data.building_potentials": {
+      "bytes": 20260160,
+      "file": "braunschweig.data.building_potentials__e391cee43704288e3e7b79c09046b791.p",
+      "sha256": "19366fd112a997028f1fe6fb637763646ef6b90a009910c3b945549ea53119dc"
+    },
+    "braunschweig.data.buildings": {
+      "bytes": 83842202,
+      "file": "buildings_lod2.p",
+      "sha256": "5f4eaf30a749d341d1aafcd03d62c266c3d0bc0ead7725bb130de95610cb2774"
+    },
+    "cells_new": {
+      "bytes": 8703106023,
+      "file": "zensus2022_grid_100m_de_v3_midctrl_geb.parquet",
+      "sha256": "4106040e545ce3584ba609f0be67912130680d1d12338638467d0f7dcc1e730d"
+    },
+    "cells_today": {
+      "bytes": 8559972160,
+      "file": "zensus2022_grid_100m_de_prepared.parquet",
+      "sha256": "31857326c85d11288a9143caa8c7cfbe36e3582e64bffb9ec18f232865643177"
+    },
+    "eqasim_common.data.spatial.iris": {
+      "bytes": 360554,
+      "file": "eqasim_common.data.spatial.iris__c04db1943ae15b4681d256f4d6eee421.p",
+      "sha256": "7a65b40fa57a0d9d4b6a9046d0146ef305f177c2f27ca30c864e2ec4c7a7d59d"
+    },
+    "official_buildings": {
+      "bytes": 22088112,
+      "file": "Gebaeude_mit_Wohnraum_nach_Gebaeudetyp_Groesse.zip",
+      "sha256": "fa7cf1352405ffc6ee29671ecf22cb522198adfb4d4f6d6f226fd8918c05a1f2"
+    },
+    "official_dwellings": {
+      "bytes": 27285217,
+      "file": "Wohnungen_nach_Gebaeudetyp_Groesse.zip",
+      "sha256": "f7d026a8f071efe0fa4cec0be735af130b84fd2fba0319e08ebefcc5cc5f9d24"
+    },
+    "synthesis.population.sampled": {
+      "bytes": 643949951,
+      "file": "synthesis.population.sampled__8d7659497134596a3f3f8065d009908d.p",
+      "sha256": "c00e54390fed102eca4ebe9ec3cf29defc0d384f495dddfebdec2d86172f3869"
+    }
+  },
+  "runs": {
+    "dwellings_sq": {
+      "cells_changed_in_memory": 39072,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "db03e15b3c999ed32f1c601ec540703c007396ff06a5b4a373ef4e45f4103562",
+      "peak_memory_gib": 7.17,
+      "runtime_s": 1944.0,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T07:49:32+0100",
+      "typing_of_both_stages": {
+        "cells_both": 38335,
+        "cells_dwelling": 43257,
+        "cells_home": 38335,
+        "cells_rounded": 38679,
+        "cells_rounded_dwelling": 38679,
+        "cells_rounded_home": 37827,
+        "cells_with_other_buildings": 0,
+        "cells_with_other_types": 0
+      }
+    },
+    "new": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "55ad7eeb2dd9b4f53ca2742803f8a82b6208ff0f",
+      "fill_script_sha256": null,
+      "peak_memory_gib": 7.49,
+      "runtime_s": 963.7,
+      "script_sha256": "d45c302f0fd70f15fdc081fcc0669cf7215b647e55c8cfc7f17e7ba586af12a2",
+      "started": "2026-12-22T21:02:27+0100",
+      "typing_of_both_stages": null
+    },
+    "new_gaps_only": {
+      "cells_changed_in_memory": 21092,
+      "code_commit": "55ad7eeb2dd9b4f53ca2742803f8a82b6208ff0f",
+      "fill_script_sha256": null,
+      "peak_memory_gib": 7.47,
+      "runtime_s": 1004.4,
+      "script_sha256": "d45c302f0fd70f15fdc081fcc0669cf7215b647e55c8cfc7f17e7ba586af12a2",
+      "started": "2026-12-22T21:09:14+0100",
+      "typing_of_both_stages": null
+    },
+    "new_gaps_only_sq": {
+      "cells_changed_in_memory": 36887,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "db03e15b3c999ed32f1c601ec540703c007396ff06a5b4a373ef4e45f4103562",
+      "peak_memory_gib": 6.46,
+      "runtime_s": 1915.9,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T08:20:53+0100",
+      "typing_of_both_stages": {
+        "cells_both": 38335,
+        "cells_dwelling": 43257,
+        "cells_home": 38335,
+        "cells_rounded": 36820,
+        "cells_rounded_dwelling": 36820,
+        "cells_rounded_home": 36132,
+        "cells_with_other_buildings": 0,
+        "cells_with_other_types": 0
+      }
+    },
+    "new_keep_height": {
+      "cells_changed_in_memory": 4787,
+      "code_commit": "55ad7eeb2dd9b4f53ca2742803f8a82b6208ff0f",
+      "fill_script_sha256": null,
+      "peak_memory_gib": 7.1,
+      "runtime_s": 1011.8,
+      "script_sha256": "d45c302f0fd70f15fdc081fcc0669cf7215b647e55c8cfc7f17e7ba586af12a2",
+      "started": "2026-12-22T21:02:27+0100",
+      "typing_of_both_stages": null
+    },
+    "new_sq": {
+      "cells_changed_in_memory": 36815,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "db03e15b3c999ed32f1c601ec540703c007396ff06a5b4a373ef4e45f4103562",
+      "peak_memory_gib": 7.01,
+      "runtime_s": 1904.5,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T07:49:29+0100",
+      "typing_of_both_stages": {
+        "cells_both": 38335,
+        "cells_dwelling": 43257,
+        "cells_home": 38335,
+        "cells_rounded": 36815,
+        "cells_rounded_dwelling": 36815,
+        "cells_rounded_home": 36129,
+        "cells_with_other_buildings": 0,
+        "cells_with_other_types": 0
+      }
+    },
+    "today": {
+      "cells_changed_in_memory": 0,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "db03e15b3c999ed32f1c601ec540703c007396ff06a5b4a373ef4e45f4103562",
+      "peak_memory_gib": 6.5,
+      "runtime_s": 1745.7,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T08:22:37+0100",
+      "typing_of_both_stages": {
+        "cells_both": 38335,
+        "cells_dwelling": 43257,
+        "cells_home": 38335,
+        "cells_with_other_buildings": 0,
+        "cells_with_other_types": 0
+      }
+    },
+    "today_sq": {
+      "cells_changed_in_memory": 31786,
+      "code_commit": "61e287f067e323c0703de6d2f815816fe9b53899",
+      "fill_script_sha256": "db03e15b3c999ed32f1c601ec540703c007396ff06a5b4a373ef4e45f4103562",
+      "peak_memory_gib": 7.15,
+      "runtime_s": 1870.5,
+      "script_sha256": "1abe0c9727275756a67a60face6f3fabda8c9ce09ade5f8b61106f22123c14de",
+      "started": "2026-12-23T07:49:32+0100",
+      "typing_of_both_stages": {
+        "cells_both": 38335,
+        "cells_dwelling": 43257,
+        "cells_home": 38335,
+        "cells_rounded": 31786,
+        "cells_rounded_dwelling": 31786,
+        "cells_rounded_home": 31439,
+        "cells_with_other_buildings": 0,
+        "cells_with_other_types": 0
+      }
+    }
+  },
+  "settings": {
+    "braunschweig.home_matching": "typed",
+    "braunschweig.home_recover_mfh": true,
+    "braunschweig.home_residuals": true,
+    "braunschweig.home_residuals_allow_1km_overshoot": true,
+    "braunschweig.home_residuals_cell_only_warn_share": 0.7,
+    "braunschweig.home_residuals_long_move_m": 10000.0,
+    "braunschweig.performance.home_coordinates": true,
+    "braunschweig.population.popsim.household_less_cell_max_persons": 20.0,
+    "braunschweig.population.popsim.move_persons_of_household_less_cells": true,
+    "random_seed": 1234,
+    "sampling_rate": 1.0
+  }
+}

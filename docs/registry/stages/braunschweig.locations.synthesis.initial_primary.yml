@@ -1,9 +1,10 @@
 stage: braunschweig.locations.synthesis.initial_primary
-title: Primary locations with the #419 switches (joint far-commuter set, VerBindungen external Gemeinde)
+title: "Primary locations with the #419 switches (joint far-commuter set, VerBindungen external Gemeinde)"
 layer: work
 description: 'Runs the upstream primary-location step and, with day_absence_joint_far_enabled, draws the far
   commuters (workplace beyond commute_day_far_threshold_km, the commute-day state draw of
   braunschweig.synthesis.commute_day.state) before the general day absence, returning {"locations", "far_ids"}.
+  commute_day_far_no_travel_enabled (off, ADR-0292) changes that draw: feature record commute_day_far_no_travel.
   braunschweig.synthesis.day_absence.absence_stage reserves their absence slots and
   braunschweig.synthesis.commute_day.state_stage checks that it draws the same set. With
   braunschweig.verbindungen.external_workplaces_by_home it first redraws the external workers'' destination
@@ -28,6 +29,7 @@ production: true
 features:
 - commute_day_day_preferences
 - verbindungen_external_destinations
+- commute_day_far_no_travel
 notes: 'Runs in production for both switches; the external Gemeinde is redrawn before the far set is drawn, so
   the far set sees the final workplaces. Feature records commute_day_day_preferences and
   verbindungen_external_destinations.'

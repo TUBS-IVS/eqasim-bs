@@ -15,7 +15,7 @@ description: "Adds university student in-commuters from LSN enrollment with DEST
   ADR-0213) the count and the origin come from the outside rows of the origin-destination table T times
   the effective day factor and the sampling rate, per origin Kreis and site, rounded with the margins kept;
   each agent carries its site (destination_id), a building of the site drawn by capacity, the commute length
-  T implies (home_branch records the home rule per agent), and a car or public-transport mode from the
+  of its home or, without a home in the ring, the one T implies (ADR-0289; home_branch records the home rule per agent), and a car or public-transport mode from the
   students' mode table by distance band with thin bands pooled. The residual count and the reverse decay are
   the OFF path."
 lineage:
@@ -43,11 +43,14 @@ inputs:
 - student_level_table
 - srv2023_student_reference
 - mid2023_student_reference
+input_pipelines:
+  lsn_universities: []
 features:
 - student_incommuters
 - student_flows
 - incommuter_donor_demographics
 - incommuter_time_chronology
+- student_incommuter_homes
 decisions:
 - ADR-0120
 - ADR-0146
@@ -57,6 +60,7 @@ decisions:
 - ADR-0185
 - ADR-0196
 - ADR-0213
+- ADR-0289
 notes: |-
   ON path of braunschweig.students.flows_enabled: the effective day factor is the level-weighted mean of the
   residents' factors, read from the level table and the committed SrV tables (never typed into the
@@ -64,3 +68,10 @@ notes: |-
   (check_flow_settings). Config keys: the student flows block of configs/base_bs.yml. Rate logs under the
   [student_incommuters:flows] tag: the commute length (primary: commune curve; fallback: the distance of the
   cell of T) and the home rule per origin Kreis.
+  Homes and departure (ADR-0289, feature student_incommuter_homes): rules, switches and conditions are stated in the ADR. Keys:
+  braunschweig.student_incommuters.home_by_site_distance_enabled and
+  braunschweig.student_incommuters.direct_home_education_time_enabled. The stage writes
+  student_incommuters_report.json (blocks: ADR-0289, decision 5). The stage also declares the gate-time keys of
+  the external employees through incommuters.configure_gate_time; only with the timetable check switched off does the
+  direct-time switch add matsim.scenario.supply.processed as an input (with the check on, the stage already
+  requests it). Figures: run manifest student-incommuter-homes-2026-12-23.

@@ -31,7 +31,7 @@ reshuffling: (a) zone-level workplace-inflow (AO) margins -- the anchor fits
 origin-side row conditionals, NEVER destination margins, so movement toward
 the independently observed Statisch_AO margins is genuine corroboration
 (same 2019 SvB universe, share-based comparison; vintage caveat documented);
-and (b) flow-weighted distance distributions (MiD 2023 P13/P38.2 -- a fully
+and (b) flow-weighted distance distributions (MiD 2023 P13 -- a fully
 independent source), because destination zones within a Kreis differ in
 distance.
 
@@ -41,9 +41,10 @@ RULE v2: the default flips to ON only if
       measured fold noise of that srmse; AND
 (ii)  no P13-by-RS7 EMD worsens beyond THAT CLASS's measured fold noise
       (per-class noise, not the std of the cross-class mean).
-P38.2 per-Kreis vs the MiD reference (loaded via the tested
-``p38_2_band_target`` helper in the CLI) is reported as DIRECTIONAL evidence
-only (thin n per Kreis -- robust-references rule), never a gate. The held-out
+P13 per home Kreis (``kreis_distance_emd``) is reported as DIRECTIONAL evidence
+only (thin n per Kreis -- robust-references rule), never a gate. Until
+2026-12-23 this axis read MiD P38.2, which covers regular business trips and
+not commuting (note in ADR-0068). The held-out
 conditional TVD is retained ONLY as a HARNESS-LEAK DETECTOR: the CLI asserts
 ``cv_anchored == cv_baseline`` (any gap means the CV harness leaked training
 information) -- see the KNOWN LIMITATION below for why equality is the
@@ -79,14 +80,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-# P38.2 band edges in routed km (MiD 2023 Tabelle A P38.2 columns d_unter_5km
-# .. d_300km_plus) so that p38_band_shares() below bins MODEL flows onto the
-# same bands as the MiD P38.2 reference. This module does NOT load that
-# reference CSV or drop/renormalise its d_unplausibel_keine_angabe column --
-# p38_band_shares() only shares MODEL flow; the CLI scripts/run_anchor_holdout.py
-# loads the reference through ``trip_coherence.p38_2_band_target`` and compares.
-P38_BAND_EDGES_KM = [0.0, 5.0, 10.0, 20.0, 30.0, 50.0, 100.0, 200.0, 300.0,
-                     float("inf")]
+from braunschweig.calibration.metrics import band_shares, emd_on_bands
+
+# Output labels of the seven commute-distance bands (braunschweig.gravity.friction.BAND_EDGES_KM).
+DISTANCE_BAND_LABELS = ("0_5km", "5_10km", "10_20km", "20_30km", "30_50km",
+                        "50_100km", "100km_plus")
 
 
 def assign_folds(df_ref_rows: pd.DataFrame, k: int, seed: int) -> pd.Series:
@@ -149,15 +147,33 @@ def heldout_conditional_tvd(df_model_od_zones: pd.DataFrame,
     return num / den if den else float("nan")
 
 
-def p38_band_shares(distances_km: np.ndarray,
-                    weights: np.ndarray) -> np.ndarray:
-    """Flow-weighted shares over the P38.2 band edges (routed km)."""
-    idx = np.digitize(distances_km, P38_BAND_EDGES_KM[1:-1], right=False)
-    shares = np.zeros(len(P38_BAND_EDGES_KM) - 1)
-    for i, w in zip(idx, weights):
-        shares[i] += w
-    total = shares.sum()
-    return shares / total if total > 0 else shares
+def kreis_distance_emd(df_od: pd.DataFrame,
+                       targets: dict) -> tuple[pd.DataFrame, list[str]]:
+    """Commute-distance bands per home Kreis against the MiD P13 shares.
+
+    ``df_od`` carries ``origin_id`` (ARS), ``flow`` and ``km`` (routed); pairs
+    without a distance are left out. ``targets`` maps a Kreis code, and
+    "03ZGB" for the region, to its band shares
+    (``targets.load_p13_band_shares``). Returns one row per region with the
+    EMD and both band vectors, and the sorted home Kreise without a target.
+    """
+    d = df_od.dropna(subset=["km"])
+    home_kreis = d["origin_id"].astype(str).str[:5]
+    rows, without_target = [], []
+    for region, group in list(d.groupby(home_kreis)) + [("03ZGB", d)]:
+        if region not in targets:
+            without_target.append(region)
+            continue
+        model = band_shares(group["km"].to_numpy(),
+                            weights=group["flow"].to_numpy())
+        reference = targets[region]
+        rows.append({
+            "region": region,
+            "emd_vs_mid": emd_on_bands(model, reference),
+            **{f"model_{c}": v for c, v in zip(DISTANCE_BAND_LABELS, model, strict=True)},
+            **{f"mid_{c}": v for c, v in zip(DISTANCE_BAND_LABELS, reference, strict=True)},
+        })
+    return pd.DataFrame(rows), sorted(without_target)
 
 
 def verdict(ao_srmse_before: float, ao_srmse_after: float, ao_noise: float,

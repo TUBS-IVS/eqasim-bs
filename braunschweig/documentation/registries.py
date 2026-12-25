@@ -30,6 +30,9 @@ STAGES_DIRECTORY = os.path.join("docs", "registry", "stages")
 DATA_DIRECTORY = os.path.join("docs", "registry", "data")
 RUNS_DIRECTORY = os.path.join("docs", "runs")
 
+#: The parser of PyYAML in C reads the records about ten times as fast as the one in Python, with the same result. A
+#: PyYAML without it is slower only; the log says which one was used.
+_YAML_LOADER = yaml.CSafeLoader if yaml.__with_libyaml__ else yaml.SafeLoader
 
 #: Blank manifest under ``docs/runs/`` for a human to copy when recording a new run (issue
 #: #378). Skipped by :func:`load_manifests`: every OTHER ``*.yml`` in that directory is an
@@ -52,7 +55,7 @@ def _load_directory(repo_root: str, directory: str, parser: Callable, id_key: st
             continue
         path = os.path.join(absolute, name)
         with open(path, encoding="utf-8") as f:
-            doc = yaml.safe_load(f)
+            doc = yaml.load(f, Loader=_YAML_LOADER)
         record = parser(doc, os.path.join(directory, name).replace(os.sep, "/"))
         record_id = record[id_key]
         if record_id in seen:
@@ -61,7 +64,7 @@ def _load_directory(repo_root: str, directory: str, parser: Callable, id_key: st
         seen[record_id] = path
         records.append(record)
 
-    logger.info("[documentation] loaded %d record(s) from %s", len(records), directory)
+    logger.info("[documentation] loaded %d record(s) from %s with %s", len(records), directory, _YAML_LOADER.__name__)
     return records
 
 

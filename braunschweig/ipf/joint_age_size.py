@@ -21,21 +21,21 @@ adding it as a margin CANNOT make the IPF infeasible -- it only ties the two
 existing marginals together with the observed correlation.  The commune-level
 size detail stays with the existing 5th margin.
 
-Coarse age groups (default boundaries 15 / 30 / 40 / 50 / 60) all align with
+Coarse age groups (default boundaries 15 / 30 / 40 / 50 / 65) all align with
 native 1000A-3082 ALTKL2 band edges, so the 1000A side aggregates without band
-splitting::
+splitting; a configured boundary inside a band is refused::
 
     [0, 15)   children
     [15, 30)  young adults
     [30, 40)  young parents
     [40, 50)  established parents
-    [50, 60)  older middle-aged
-    [60, inf) older
+    [50, 65)  older middle-aged
+    [65, inf) older
 
-The middle band [30, 60) is deliberately split at the native ALTKL2 edges 40
+The middle band [30, 65) is deliberately split at the native ALTKL2 edges 40
 and 50 (rather than left coarse) so that the downstream age-aware household
 formation places young children with specifically young parents: a single coarse
-[30, 60) group lets the IPF put a 55-year-old into a family-size cell, which the
+[30, 65) group lets the IPF put a 55-year-old into a family-size cell, which the
 chunking can only resolve by pairing that adult with a young child (an
 implausibly large parent-child gap). The finer resolution removes that tail at
 the source without any band-splitting assumption.
@@ -53,25 +53,27 @@ import pandas as pd
 HH_SIZE_BINS: tuple[str, ...] = ("1", "2", "3", "4", "5", "6+")
 
 # Default coarse age-group lower boundaries. The implied groups are
-# [0,15) [15,30) [30,40) [40,50) [50,60) [60,inf). All edges are native
-# 1000A-3082 ALTKL2 band edges (0,5,10,15,20,25,30,40,50,60,75), so aggregating
+# [0,15) [15,30) [30,40) [40,50) [50,65) [65,inf). All edges are native
+# 1000A-3082 ALTKL2 band edges (households_size_age.ALTKL2_AGE_BOUNDS), so aggregating
 # the Zensus joint to groups never splits a band. The middle band is refined at
-# 40 and 50 so the IPF cannot put a near-60 adult into a family-size cell, which
+# 40 and 50 so the IPF cannot put a near-65 adult into a family-size cell, which
 # the age-aware chunking could otherwise only resolve with an implausibly large
 # parent-child age gap.
-DEFAULT_AGE_GROUP_BOUNDS: tuple[int, ...] = (15, 30, 40, 50, 60)
+DEFAULT_AGE_GROUP_BOUNDS: tuple[int, ...] = (15, 30, 40, 50, 65)
 
-# Tiny seed floor so a 2D rake stays feasible even when a Zensus joint cell is
-# zero (privacy-suppressed) while its row/column margins are positive.
+# Tiny seed floor so that a 2D rake stays feasible when a single cell of the Zensus joint is
+# empty while its row and column targets are positive. It only bridges single empty cells: an age
+# group or a household size without any person in the table would be raked from this constant, so
+# build_joint_age_size_margin refuses it.
 _SEED_FLOOR = 1e-9
 
 
 def age_group_lower(age: float, bounds: tuple[int, ...] = DEFAULT_AGE_GROUP_BOUNDS) -> int:
     """Lower bound of the coarse age group containing ``age``.
 
-    With the default ``bounds = (15, 30, 40, 50, 60)`` the groups are [0,15)
-    [15,30) [30,40) [40,50) [50,60) [60,inf): age 8 -> 0, 20 -> 15, 45 -> 40,
-    55 -> 50, 70 -> 60. Any non-negative age maps deterministically to exactly
+    With the default ``bounds = (15, 30, 40, 50, 65)`` the groups are [0,15)
+    [15,30) [30,40) [40,50) [50,65) [65,inf): age 8 -> 0, 20 -> 15, 45 -> 40,
+    55 -> 50, 70 -> 65. Any non-negative age maps deterministically to exactly
     one group lower bound.
     """
     a = int(age)
@@ -136,6 +138,7 @@ def build_joint_age_size_margin(
     df_size_margin: pd.DataFrame,
     bounds: tuple[int, ...] = DEFAULT_AGE_GROUP_BOUNDS,
     min_one_person_age: int = 16,
+    counts: dict | None = None,
 ) -> pd.DataFrame:
     """Per (Kreis, age_group, hh_size) target consistent with the IPF margins.
 
@@ -149,7 +152,11 @@ def build_joint_age_size_margin(
     df_size_margin : the commune x hh_size margin from
         ``braunschweig.ipf.prepare`` (``commune_id, hh_size, weight``; persons,
         already rescaled per commune to the population total).
-    bounds : coarse age-group lower boundaries (default 15/30/40/50/60).
+    bounds : coarse age-group lower boundaries (default 15/30/40/50/65). Each has
+        to be an edge of the bands of ``df_joint``; a RuntimeError names a band
+        that lies across a boundary.
+    counts : a dict that receives the numbers of Kreise and cells behind the printed rates, for
+        the report of the calling stage.
 
     Returns
     -------
@@ -157,6 +164,14 @@ def build_joint_age_size_margin(
     joint, with per-Kreis row marginals equal to the population age-group totals
     and column marginals equal to the size totals (so it is consistent with both
     existing IPF margins and therefore feasible).
+
+    Raises
+    ------
+    RuntimeError
+        If ``df_joint`` has no person in an age group or in a household size that has a positive
+        target in a Kreis (persons in structurally forbidden cells do not count), or if a band lies
+        across a boundary. Only a single empty cell is bridged by the seed floor; the rate of these
+        cells is printed.
     """
     g_lowers = group_lowers(bounds)
     sizes = list(HH_SIZE_BINS)
@@ -171,6 +186,16 @@ def build_joint_age_size_margin(
     for gi, upper in enumerate(g_uppers):
         if upper <= min_one_person_age:
             forbidden[gi, sizes.index("1")] = True
+
+    # A band across a boundary would count all its persons in the lower of the two groups.
+    bands = df_joint[["lower_age", "upper_age"]].drop_duplicates().itertuples(index=False, name=None)
+    split = [f"{lower}-{upper - 1}" for lower, upper in sorted(bands)
+             if age_group_lower(lower, bounds) != age_group_lower(upper - 1, bounds)]
+    if split:
+        raise RuntimeError(
+            f"braunschweig.ipf.joint_age_group_bounds {list(bounds)} cuts the Zensus age band(s) "
+            f"{', '.join(split)}; choose boundaries that are edges of the table's bands."
+        )
 
     joint = df_joint.copy()
     joint["departement_id"] = joint["commune_id"].astype(str).str[:5]
@@ -191,6 +216,8 @@ def build_joint_age_size_margin(
     # skip in real Zensus/IPF data is unexpected, so it is collected and reported
     # (CLAUDE.md "no silent fallbacks") rather than passing through unnoticed.
     skipped_departments: list[tuple[str, str]] = []
+    unobserved: list[str] = []  # one text per Kreis with an age group or size without a person in the table
+    cells_allowed = cells_observed = 0
     for dep in sorted(pop["departement_id"].unique()):
         # Row margin: population per age group (authoritative ages).
         pop_dep = pop[pop["departement_id"] == dep]
@@ -228,6 +255,19 @@ def build_joint_age_size_margin(
                 for si, s in enumerate(sizes):
                     seed[gi, si] = float(pivot.get((g, s), 0.0))
 
+        # Persons in a structurally forbidden cell are no observation the rake can use.
+        seed[forbidden] = 0.0
+        gaps = [f"age {g} and more" if g == g_lowers[-1] else f"age {g}-{upper - 1}"
+                for g, upper, target, observed in zip(g_lowers, g_uppers, row_targets, seed.sum(axis=1))
+                if target > 0 and not observed > 0]
+        gaps += [f"household size {s}" for s, target, observed in zip(sizes, col_targets, seed.sum(axis=0))
+                 if target > 0 and not observed > 0]
+        if gaps:
+            unobserved.append(f"{dep} ({', '.join(gaps)})")
+            continue
+        cells_allowed += int((~forbidden).sum())
+        cells_observed += int((seed > 0).sum())
+
         fitted = rake_2d(seed, row_targets, col_targets, forbidden=forbidden)
         for gi, g in enumerate(g_lowers):
             for si, s in enumerate(sizes):
@@ -243,6 +283,29 @@ def build_joint_age_size_margin(
             f"[joint_age_size] WARNING: {len(skipped_departments)} Kreis(e) skipped "
             "(no joint age x hh_size margin produced) due to a zero row/column total: "
             + ", ".join(f"{dep} ({reason})" for dep, reason in skipped_departments)
+        )
+
+    if unobserved:
+        raise RuntimeError(
+            f"Table 1000A-3082 has no person in an age group or household size that the population has, in "
+            f"{len(unobserved)} Kreis(e): {'; '.join(unobserved[:5])}{'; ...' if len(unobserved) > 5 else ''}. "
+            "The joint margin would start from a constant there. Usual causes: the file does not cover the Kreis, "
+            "or the municipality keys (commune_id) of the table and of the population do not match."
+        )
+    cells_on_floor = cells_allowed - cells_observed
+    if counts is not None:
+        counts.update({
+            "kreise": int(pop["departement_id"].nunique()),
+            "kreise_skipped_without_positive_total": len(skipped_departments),
+            "cells_allowed": cells_allowed,
+            "cells_with_persons_in_the_table": cells_observed,
+            "cells_on_the_seed_floor": cells_on_floor,
+        })
+    if cells_allowed:
+        print(
+            f"[joint_age_size] cells with persons in the table: primary {cells_observed}/{cells_allowed} "
+            f"({100.0 * cells_observed / cells_allowed:.1f} %), seed floor {cells_on_floor} "
+            f"({100.0 * cells_on_floor / cells_allowed:.1f} %)"
         )
 
     return pd.DataFrame(

@@ -13,8 +13,9 @@ ADR-0237). It writes its decision, with the reasons, to the job summary:
 - **manual**: a person merges, as before. The summary names the files or the condition that made it manual (also:
   the author has no write access to the repository).
 - **automatic, waiting**: a required check has not passed on the head commit, a workflow run for it is still
-  unfinished, the review has not read the head commit or holds an open finding, another review thread is
-  unresolved, a person requested changes, or the branch conflicts with `main`.
+  unfinished, the newest run of `Model handbook` for it failed or was cancelled, the review has not read the head
+  commit or holds an open finding, another review thread is unresolved, a person requested changes, or the branch
+  conflicts with `main`.
 - **automatic, ready**: the gate merges the pull request in that run, at the commit it evaluated, and says so in one
   comment on the pull request.
 

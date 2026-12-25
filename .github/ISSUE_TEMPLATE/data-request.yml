@@ -1,0 +1,49 @@
+name: Data request
+description: Ask TUBS-IVS for an input file that is not in the repository and cannot be downloaded (parking layers, building potentials)
+title: "Data request: <file or dataset>"
+type: Task
+labels: ["data-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for an input that the download guide marks "on request" (data records with `distribution.route: on_request`). The issue is public: **do not post an e-mail address, a phone number or any personal data here.** We answer in the issue and agree on the way of delivery there.
+  - type: textarea
+    id: files
+    attributes:
+      label: Which files
+      description: The file names or the dataset ids of the records (for example `parking_zones_2026`, `building_potentials_2025c`). One per line.
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: For which purpose
+      description: What you will use the files for, in a few plain sentences (study, thesis, reproduction of a run, teaching).
+    validations:
+      required: true
+  - type: input
+    id: institution
+    attributes:
+      label: Which institution
+      description: University, agency or company you work for. A name only, no contact details.
+    validations:
+      required: true
+  - type: dropdown
+    id: publication
+    attributes:
+      label: Will results be published
+      description: Results that are built on the files, for example a paper, a report or a public repository.
+      options:
+        - "Yes"
+        - "No"
+        - "Not decided yet"
+    validations:
+      required: true
+  - type: textarea
+    id: remarks
+    attributes:
+      label: Anything else
+      description: A release id, a deadline or a question about the licence of the data.
+    validations:
+      required: false

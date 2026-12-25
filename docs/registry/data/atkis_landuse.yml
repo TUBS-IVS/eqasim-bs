@@ -30,3 +30,14 @@ licensing:
 limitations: null
 notes: Secondary activity substrate; SrV landuse-point seeding (#262) draws green/open-space candidates
   from it.
+distribution:
+  route: download
+  version_used:
+    label: "ATKIS Basis-DLM land-use layer for Niedersachsen, edition of 2026-01-01 (from the file name FS_LN_03_NI_260101). Archive and compact parquet are dated 2026-06-06 and are the files the reference run read."
+    files:
+    - path: "eqasim-data/data/braunschweig/landuse/FS_LN_03_NI_260101.zip"
+      sha256: d47408ac474c78bc97ba47b9ebfc5d8727052304475ba595f915ba3f9f3ef702
+      bytes: 1156030193
+    - path: "eqasim-data/data/braunschweig/preprocessed/landuse.parquet"
+      sha256: 3fb29ed6888b35280a9db02e1452f09e889aa636689f062108e3d839540a3d12
+      bytes: 133659651

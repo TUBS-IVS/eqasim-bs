@@ -1,6 +1,6 @@
 dataset: shift_place_weights
 title: Pilot fit of the weight of shift places per work-time class (early, late, evening), with and without Wolfsburg and Salzgitter
-provider: derived in-repo from the SrV 2023 destination shares and the building potentials of release 2025c, the release production reads (since #748; the fit of release 2025b read since #720 was replaced)
+provider: "derived in-repo from the SrV 2023 destination shares and the building potentials of release 2025c, the release production reads (since #748; the fit of release 2025b read since #720 was replaced)"
 vintage: SrV 2023 survey year; building release 2025c (build of 2026-12-11; reference date 30 June 2025 for the municipal employees)
 geography: work-destination units of the SrV destination table (municipality and district_rest rows, 18 units in
   the fit, 16 without the two plant cities)
@@ -89,3 +89,6 @@ notes: |
   header lines changed (tests/test_shift_days_table_regeneration.py checks the rows and the named digests).
   On 11 December 2026 (issue #748) the three tables were replaced by the fit on release 2025c (see limitations
   for what changed in the values); the release switch itself is recorded in building_potentials_2025c.
+distribution:
+  route: provided
+  recompute: not_possible

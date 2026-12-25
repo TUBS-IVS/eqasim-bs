@@ -132,6 +132,7 @@ def _prepare_stubbed_run(tmp_path: Path, synpp_exit_code: int) -> dict[str, str]
         "while not os.path.exists('sampler.pid') and time.monotonic() < deadline:\n"
         "    time.sleep(0.02)\n"
         "open('synpp_args.txt', 'w').write('\\n'.join(sys.argv[1:]))\n"
+        "open('synpp_path.txt', 'w').write(os.environ['PATH'])\n"
         f"raise SystemExit({synpp_exit_code})\n", encoding="utf-8")
     return environment | {"EQASIM_SKIP_VERIFY": "1"}
 
@@ -178,6 +179,23 @@ def test_all_config_arguments_are_forwarded_to_run_synpp(tmp_path: Path):
 
 @pytest.mark.skipif(os.name != "posix" or BASH is None,
                     reason="run_pipeline.sh harness requires POSIX bash")
+def test_the_run_finds_the_tools_of_the_user_and_keeps_the_python_of_the_environment(tmp_path: Path):
+    """Same PATH order as the isolated launch: the JDK first, the tools installed for the user (uv) last."""
+    environment = _prepare_stubbed_run(tmp_path, 0)
+    user_tools = tmp_path / ".local" / "bin"
+    user_tools.mkdir(parents=True)
+    (user_tools / "python").write_text("#!/bin/sh\nexit 99\n", encoding="utf-8")  # e.g. of `uv python install`
+    (user_tools / "python").chmod(0o755)
+
+    subprocess.run([BASH, str(tmp_path / "run_pipeline.sh"), "config.yml"],
+                   cwd=tmp_path, env=environment, text=True, capture_output=True, check=True)
+
+    folders = (tmp_path / "synpp_path.txt").read_text().split(":")
+    assert folders[0] == str(tmp_path / "requested-jdk" / "bin") and folders[-1] == str(user_tools)
+
+
+@pytest.mark.skipif(os.name != "posix" or BASH is None,
+                    reason="run_pipeline.sh harness requires POSIX bash")
 def test_every_composed_config_is_preflight_checked(tmp_path: Path):
     """A java_home override in the overlay (second path) is rejected like one in the base."""
     environment, _ = _prepare_harness(
@@ -192,3 +210,17 @@ def test_every_composed_config_is_preflight_checked(tmp_path: Path):
 
     assert result.returncode == 1
     assert "config java_home does not match" in result.stdout + result.stderr
+
+
+@pytest.mark.skipif(os.name != "posix" or BASH is None,
+                    reason="run_pipeline.sh harness requires POSIX bash")
+def test_the_input_check_gets_the_config_of_the_run(tmp_path: Path):
+    """Without it the check could not know that an open workflow needs the French survey."""
+    environment = _prepare_stubbed_run(tmp_path, 0) | {"EQASIM_SKIP_VERIFY": "0"}
+    (tmp_path / "scripts" / "verify_braunschweig_inputs.py").write_text(
+        "import sys\nopen('verify_args.txt', 'w').write(' '.join(sys.argv[1:]))\n", encoding="utf-8")
+
+    subprocess.run([BASH, str(tmp_path / "run_pipeline.sh"), "config.yml", "overlay.yml"],
+                   cwd=tmp_path, env=environment, text=True, capture_output=True, check=True)
+
+    assert (tmp_path / "verify_args.txt").read_text() == "--matsim --config config.yml overlay.yml"

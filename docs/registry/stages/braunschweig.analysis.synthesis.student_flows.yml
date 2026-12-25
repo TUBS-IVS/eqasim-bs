@@ -20,8 +20,8 @@ description: |-
 lineage:
   type: braunschweig_new
   upstream: null
-  notes: eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the population);
-    the acceptance table is Braunschweig-specific (issue #140).
+  notes: "eqasim precedent analysis/synthesis/* (a comparison stage writing a report next to the population);
+    the acceptance table is Braunschweig-specific (issue #140)."
 code:
 - braunschweig/analysis/synthesis/student_flows.py
 - braunschweig/data/education/student_flows_inputs.py

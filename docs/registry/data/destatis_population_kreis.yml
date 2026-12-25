@@ -24,7 +24,7 @@ verification:
 requirements:
   synthesis: required
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: dl-de/by-2-0
   restricted: false
@@ -33,3 +33,11 @@ limitations: null
 notes: Official LEVEL of the population margins in the legacy IPF; the popsim workflows take their
   structure from the cleancensus grid instead. Also feeds student-in-commuter origins and validation
   scripts.
+distribution:
+  route: download
+  version_used:
+    label: "Destatis table 12411-0018, population on 2024-12-31 (record vintage); file dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/braunschweig/12411-0018_de.csv"
+      sha256: d54f734a9c1ad04788de918254c62061482cdadd0301054edd8743617a0923f9
+      bytes: 121288

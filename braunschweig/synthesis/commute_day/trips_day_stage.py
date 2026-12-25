@@ -128,6 +128,8 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     # (EXPECTED_UNCOVERED in tests/test_audit_synpp_helper_hash.py).
     "braunschweig.synthesis.commute_day.state_stage",
     "braunschweig.synthesis.commute_day.home_targets",
+    "braunschweig.synthesis.day_absence.absence",
+    "braunschweig.calibration.srv_absence",
     "braunschweig.calibration.commute_day_state_reference",
     "braunschweig.constants",
     "braunschweig.data.mid.status_by_hhtype",

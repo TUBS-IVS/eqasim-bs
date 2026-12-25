@@ -16,7 +16,11 @@ Output schema::
     hh_size    : str   "1" / "2" / "3" / "4" / "5" / "6+"
     hh_type    : str   "single" / "couple" / "couple_with_children" /
                        "single_parent" / "other_multi"
-    weight     : float persons in that cell (Insgesamt rows excluded)
+    weight     : float persons in that cell (Insgesamt rows excluded; 0 for ``-`` and ``.``)
+
+A table with other codes than the ones below, with a value that is no number, or with cells that do
+not add up to its own total rows stops the run. The functions for this are the ones of
+``braunschweig.data.census.households_size_age``, which reads the sister table 1000A-3082.
 
 Note: the value is PERSONS living in a household of the given (size, type), not
 household counts: the ZGB total lands in the ~1.135 M person range (the Zensus 2022
@@ -27,12 +31,23 @@ checkout; ADR-0053 records the fact.
 
 from __future__ import annotations
 
+import json
 import os
 import zipfile
 
 import pandas as pd
 
-from .households_size_age import HSHGR2_SIZE, _parse_value
+from braunschweig import synpp_tokens
+from braunschweig.data.census import households_size_age as _households_size_age
+from braunschweig.data.census.households_size_age import (
+    HSHGR2_SIZE,
+    _classified_cells,
+    _describe_counts,
+    _require_cells_that_add_up_to_the_totals,
+)
+
+# This stage reads its table with the functions of the sister module, so a change there has to devalidate it.
+_HELPER_MODULES = (_households_size_age,)
 
 
 # HSHTP1 (HH-Typ nach Familien) — 5 mutually exclusive classes.
@@ -45,6 +60,13 @@ HSHTP1_TYPE: dict[str, str] = {
     "ALLEINERZ":  "single_parent",         # Alleinerziehende
     "HSH-MEHR":   "other_multi",           # Mehrpersonenhaushalte ohne Kernfamilie
 }
+
+TABLE = "1000A-2081"
+# Code columns of the table and the codes this reader knows for them.
+KNOWN_CODES = {"hshgr2": HSHGR2_SIZE, "hshtp1": HSHTP1_TYPE}
+
+# Stage report (written into context.path()): rows the reader left out and cells it counted as zero.
+REPORT_FILE_NAME = "households_type_report.json"
 
 
 # Default 1000A-2081 archive name, kept in sync with the configure() default so a
@@ -99,28 +121,30 @@ def _read_csv_from_zip(path: str) -> pd.DataFrame:
                                encoding="utf-8-sig")
 
 
-def _parse_long(df: pd.DataFrame) -> pd.DataFrame:
-    """Parse the raw 1000A-2081 frame into ``commune_id x hh_size x hh_type``.
+def _parse_long(df: pd.DataFrame, path: str, report_path: str | None = None) -> tuple[pd.DataFrame, dict]:
+    """Parse the raw 1000A-2081 frame read from ``path`` into ``commune_id x hh_size x hh_type``.
 
     Shared by :func:`execute` and the context-free
-    :func:`load_household_size_by_commune` so both apply identical filtering and
-    suppression handling.
+    :func:`load_household_size_by_commune` so both apply identical checks and
+    suppression handling. Returns the table and its counts (rows left out, cells
+    counted as zero). ``report_path`` receives the counts before the comparison with
+    the total rows, so that a refused table leaves them as well.
     """
     df = df.rename(columns={
         "1_variable_attribute_code": "commune_id",
         "2_variable_attribute_code": "hshgr2",
         "3_variable_attribute_code": "hshtp1",
     })
-    df = df.dropna(subset=["commune_id", "hshgr2", "hshtp1"])
-    df = df[df["hshgr2"].isin(HSHGR2_SIZE)]
-    df = df[df["hshtp1"].isin(HSHTP1_TYPE)]
+    df, totals, report = _classified_cells(df, KNOWN_CODES, TABLE, path)
+    if report_path is not None:
+        with open(report_path, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2)
+    _require_cells_that_add_up_to_the_totals(df, totals, TABLE, path)
 
-    df = df.copy()
-    df["weight"]  = _parse_value(df["value"], df["value_q"])
     df["hh_size"] = df["hshgr2"].map(HSHGR2_SIZE).astype("category")
     df["hh_type"] = df["hshtp1"].map(HSHTP1_TYPE).astype("category")
 
-    return df[["commune_id", "hh_size", "hh_type", "weight"]].reset_index(drop=True)
+    return df[["commune_id", "hh_size", "hh_type", "weight"]].reset_index(drop=True), report
 
 
 def load_household_size_by_commune(data_path: str, scope_prefixes) -> pd.DataFrame:
@@ -137,7 +161,9 @@ def load_household_size_by_commune(data_path: str, scope_prefixes) -> pd.DataFra
     living in a household of that size class (the 1000A statistic reports persons,
     not household counts), suppressed cells = 0.
     """
-    df = _parse_long(_read_csv_from_zip(_path_for_data_path(data_path)))
+    path = _path_for_data_path(data_path)
+    df, report = _parse_long(_read_csv_from_zip(path), path)
+    print(f"[braunschweig.data.census.households_type] {path}: {_describe_counts(report)}")
     df["commune_id"] = df["commune_id"].astype(str)
     scope = {str(p) for p in scope_prefixes}
     df = df[df["commune_id"].str[:5].isin(scope)]
@@ -153,10 +179,10 @@ def load_household_size_by_commune(data_path: str, scope_prefixes) -> pd.DataFra
 
 def execute(context) -> pd.DataFrame:
     path = _resolve_path(context)
-    out = _parse_long(_read_csv_from_zip(path))
+    out, report = _parse_long(_read_csv_from_zip(path), path, os.path.join(context.path(), REPORT_FILE_NAME))
     print(
         "[braunschweig.data.census.households_type] "
-        f"loaded {len(out):,} cells, total persons = {out['weight'].sum():,.0f}"
+        f"loaded {len(out):,} cells, {_describe_counts(report)}"
     )
     return out
 
@@ -168,4 +194,7 @@ def validate(context):
             f"Missing Zensus 2022 1000A-2081 ZIP at {path}. "
             "Download from https://ergebnisse.zensus2022.de."
         )
-    return os.path.getsize(path)
+    return {
+        "table_size": os.path.getsize(path),
+        "helpers": synpp_tokens.source_token(_HELPER_MODULES, (), stage_label=__name__ + ".validate()"),
+    }

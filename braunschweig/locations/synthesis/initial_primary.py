@@ -4,7 +4,8 @@ The education replacement needs attendance. Base assignment does not, so share
 it before education gravity. With ``day_absence_joint_far_enabled`` the far
 commuters are drawn here, before the general day absence reserves their slots.
 The shift exchange preserves each worker's distance class and far side. The
-final state stage verifies the exact far set again.
+final state stage verifies the exact far set again. Both read the far
+no-travel rule (``commute_day_far_no_travel_enabled``) through ``state``.
 
 With ``braunschweig.verbindungen.external_workplaces_by_home`` (default off) the
 external workers' destination Gemeinde is redrawn here from the VerBindungen
@@ -54,6 +55,7 @@ def configure(context):
         context.config(external_destinations.WARN_FALLBACK_SHARE_KEY, external_destinations.WARN_FALLBACK_SHARE)
         context.stage("braunschweig.data.verbindungen.zones")
         context.stage("synthesis.locations.work")
+    state.configure_far_no_travel(context)
     if not joint:
         return
     context.stage("synthesis.population.trips")
@@ -90,7 +92,8 @@ def far_commuters(context, workplaces):
     initial, _ = state.draw_states(
         workers, table, rng, far_threshold_km=float(context.config("commute_day_far_threshold_km")),
         absent_share_far=float(context.config("commute_day_absent_share_far")),
-        escort_persons=escort_duty.escort_person_ids(trips))
+        escort_persons=escort_duty.escort_person_ids(trips),
+        far_no_travel_absent_share=state.far_no_travel_absent_share(context))
     return initial.loc[initial.commute_day_state.eq("absent"), "person_id"].tolist()
 
 

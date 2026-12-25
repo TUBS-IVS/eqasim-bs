@@ -1,11 +1,14 @@
 stage: matsim.runtime.maven
 title: Maven runtime probe
 layer: infrastructure
-description: Upstream Maven detection for the Java build.
+description: Upstream Maven detection for the Java build. maven_binary is the mvn command, found on
+  the PATH, or the path of another installation.
 lineage:
-  type: inherited
+  type: extended
   upstream: null
-  notes: null
+  notes: The optional java_home reaches every Maven call as JAVA_HOME and in front of the PATH
+    (build_environment), the version check included, so the version output names the Java that
+    the build will use.
 code:
 - matsim/runtime/maven.py
 pipelines:

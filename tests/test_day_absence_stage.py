@@ -91,7 +91,9 @@ def _config(**overrides):
             # Issue #419: the employment cells are passed OFF explicitly; their own tests switch them on.
             S.KEY_EMPLOYMENT_CELLS: False,
             # The joint far-commuter accounting of test state F is declared on every path; off here.
-            S.KEY_JOINT: False}
+            S.KEY_JOINT: False,
+            # Declared with the joint accounting only (#357).
+            S.KEY_FAR_NO_TRAVEL: False}
     base.update(overrides); return base
 
 
@@ -562,10 +564,34 @@ def test_employment_cells_off_is_byte_identical_to_f_with_unchanged_counters_and
     _, stages = _employment_population()
     with caplog.at_level("INFO"):
         out = S.execute(_context(stages, _employment_config(False, joint)))
+    # The far accounting per band and household size came after F: set it aside, everything else must be equal.
+    for report in ("by_band", "by_size_class"):
+        for entry in out["diagnostics"][report].values():
+            assert ("combined_rate" in entry) == joint and (entry.pop("additional_far", None) is not None) == joint
+            entry.pop("combined_rate", None)
     assert _digest(out) == _GOLDEN_F_CELLS_DIGESTS[joint]
     assert "employment_cells" not in out["diagnostics"]
     assert not [r for r in caplog.records if r.levelname == "WARNING" and "employment" in r.getMessage()]
     assert any("employment cells: DISABLED" in m for m in caplog.messages)
+
+
+def test_the_reports_per_band_and_household_size_count_the_far_commuters_on_the_cells_path(caplog):
+    """The production configuration: joint accounting with cells. Both lines stand beside SrV rates that cover far
+    absence."""
+    _, stages = _employment_population()
+    with caplog.at_level("INFO"):
+        out = S.execute(_context(stages, _employment_config(True)))
+    absence, far = out["absence"], stages[S.INITIAL_PRIMARY]["far_ids"]
+    away = absence["day_absence_state"].ne(D.STATE_PRESENT) | absence["person_id"].isin(far)
+    for report, column, label in (("by_band", "age_band", "30-44"), ("by_size_class", "household_size_class", 2)):
+        entry = out["diagnostics"][report][label]
+        assert entry["additional_far"] > 0
+        assert entry["combined_rate"] == pytest.approx(away[absence[column] == label].mean())
+        assert entry["combined_rate"] > entry["realised_rate"]
+        assert D.rate_text(entry) in caplog.text
+    size = out["diagnostics"]["by_size_class"][2]
+    assert f"size 2: realised {D.rate_text(size)} vs SrV" in caplog.text
+    assert f"'30-44': '{D.rate_text(out['diagnostics']['by_band']['30-44'])} vs" in caplog.text
 
 
 def test_employment_cells_move_only_non_student_adults_and_draw_them_at_the_srv_rate_of_their_status():
@@ -637,3 +663,52 @@ def test_joint_far_accounting_reads_the_far_set_of_initial_primary_and_forwards_
     assert S.INITIAL_PRIMARY in recorder.stages
     with pytest.raises(ValueError, match="requires general day absence"):
         S.configure(_ConfigureRecorder(config=_config(**{S.KEY_JOINT: True, S.KEY_ENABLED: False})))
+
+
+# --- Issue #357: no far commuter is absent if that leaves a child under 14 alone ------------------
+
+def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch, tmp_path, caplog):
+    """The general absences are certain here: every person of the band 75+ is away individually and every household
+    of five is away as a whole. person_id = 10 * household + position."""
+    monkeypatch.setattr(S, "load_absence_reference", lambda _srv_dir: D.AbsenceReference(
+        p_absent_by_band={band: float(band == "75+") for band in D.AGE_BAND_LABELS},
+        p_all_absent_by_size={size: float(size == 5) for size in range(1, 6)},
+        p_absent_person_by_size={size: float("nan") for size in range(1, 6)}))
+    ages = {11: 35, 12: 8,                                 # single parent far: released
+            22: 40, 21: 38, 23: 10,                        # both adults far: only the lower person_id is released
+            31: 36, 32: 80, 33: 5,                         # the other adult is away individually: released
+            41: 36, 42: 40, 43: 5,                         # the other adult is present: not released
+            51: 36, 52: 40, 53: 9, 54: 7, 55: 3,           # the whole household is away: not released
+            61: 36, 62: 14,                                # the youngest child is 14: not released
+            71: 80, 72: 6,                                 # child alone without a far person: untouched
+            81: 36, 82: 17, 83: 5}                         # a 17-year-old is no adult: released
+    persons = pd.DataFrame({"person_id": list(ages), "age": list(ages.values())})
+    persons["household_id"] = persons.person_id // 10
+    far = [61, 51, 41, 31, 22, 21, 11, 81]
+    stages = {"synthesis.population.enriched": persons, S.INITIAL_PRIMARY: {"far_ids": far}}
+    caplog.set_level("INFO")
+    off = S.execute(_context(stages, _config(**{S.KEY_JOINT: True})))
+    # 2 of 10 are away in general, 9 of 10 with the far persons: the rate the guard compares stands beside the reference.
+    assert "band 30-44: realised 90.00% (general absence alone 20.00%) vs reference 0.00%" in caplog.text
+    context = _context(stages, _config(**{S.KEY_JOINT: True, S.KEY_FAR_NO_TRAVEL: True}))
+    context.path = lambda: str(tmp_path)
+    on = S.execute(context)
+
+    assert set(on["far_released_ids"]) == {11, 21, 31, 81}
+    assert set(on["far_ids"]) == {22, 41, 51, 61} and len(on["far_ids"]) == 4   # hence disjoint from the released
+    # The general absence is not redrawn: the released slots are not refilled.
+    pd.testing.assert_frame_equal(on["absence"], off["absence"])
+    away = off["absence"].loc[off["absence"].day_absence_state.ne(D.STATE_PRESENT), "person_id"]
+    assert set(away) == {32, 71, 51, 52, 53, 54, 55}
+    # Ten persons are 30 to 44; 51 and 52 are away in general, the far persons 22, 41 and 61 come on top.
+    band = on["diagnostics"]["by_band"]["30-44"]
+    assert (band["n"], band["additional_far"], band["combined_rate"]) == (10, 3, 0.5)
+    assert on["diagnostics"]["joint"] == {"far": 4, "additional": 3, "combined": 10, "released_for_child": 4,
+                                          "units_without_slots": 3}    # 0-5, 6-17 and 30-44, at a rate of 0
+
+    assert json.loads((tmp_path / S.REPORT_NAME).read_text(encoding="utf-8")) == {
+        "far_drawn": 8, "joint": on["diagnostics"]["joint"]}
+
+    # Off: the far set and its accounting as before (the golden digests above pin the values of a larger case).
+    assert set(off) == {"absence", "diagnostics", "far_ids"} and off["far_ids"] == far
+    assert off["diagnostics"]["joint"] == {"far": 8, "additional": 7, "combined": 14}

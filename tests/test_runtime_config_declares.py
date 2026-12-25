@@ -50,10 +50,11 @@ def test_pt2matsim_declares_all_helper_config_options():
         f"pt2matsim.configure missing declarations: {sorted(required - ctx.declared)}")
 
 
-def test_eqasim_declares_git_and_maven_helper_options():
+def test_eqasim_declares_git_maven_and_java_helper_options():
+    # java_binary: validate() asks the Java of the run for its version before a source build starts.
     ctx = _RecordingContext()
     eqasim.configure(ctx)
-    required = {"git_binary", "maven_binary", "maven_skip_tests", "java_home"}
+    required = {"git_binary", "maven_binary", "maven_skip_tests", "java_home", "java_binary"}
     assert required <= ctx.declared, (
         f"eqasim.configure missing declarations: {sorted(required - ctx.declared)}")
 

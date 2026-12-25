@@ -38,6 +38,9 @@ manual_paths:
   - "docs/generated/**"
   # Model inputs kept next to the documentation (fare tables the simulation setup reads).
   - "docs/data/**"
+  # The model handbook: no chapter text goes public that nobody has read, and the tables below it are
+  # read by tests (ADR-0294).
+  - "docs/handbook/**"
   # Shared fixtures and skip rules, at any depth: an edit can switch tests off.
   - "tests/conftest.py"
   - "tests/**/conftest.py"

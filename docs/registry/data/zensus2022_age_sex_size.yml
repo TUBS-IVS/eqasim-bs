@@ -19,7 +19,7 @@ storage:
   committed: false
   local_only: true
 verification:
-  verifier_entry: null
+  verifier_entry: B38
 requirements:
   synthesis: optional
   matsim: not_needed
@@ -28,7 +28,12 @@ licensing:
   license: dl-de/by-2-0
   restricted: false
   redistribution: allowed
-limitations: Counts PERSONS, not households.
+limitations: |
+  Counts PERSONS, not households. For confidentiality, Destatis alters single values slightly (cell key method,
+  https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bevoelkerung/Zensus2022/Datenbank/geheimhaltung-cell-key-methode.html). Therefore, the
+  cells do not add up exactly to the total rows; the difference is at most 0.32 % of a district. '-' is a published zero. Since the
+  smallest published number is 3, it can also stand for one or two persons. '.' marks cells that are not shown, because the municipality is
+  very small: 17 municipalities with 409 persons in total, none of them in the region.
 notes: |
   Two independent consumers, both activated by issue #251, so this file is now required for
   every IPF run: (1) the joint age x household-size IPF margin
@@ -38,3 +43,11 @@ notes: |
   redistribution-forbidden urbistat table (dataset urbistat_gemeinde_age). It is local-only
   and not committed, so a fresh clone must download it before an IPF run; the popsim
   production path does not use it.
+distribution:
+  route: download
+  version_used:
+    label: "Zensus 2022 table 1000A-3082 (census day 2022-05-15); file dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/braunschweig/1000A-3082_de_flat.zip"
+      sha256: bd83417fe79389054046a9dddf073626ae3e9d30e77e2cf91832fe2a5298bcf9
+      bytes: 61484555
