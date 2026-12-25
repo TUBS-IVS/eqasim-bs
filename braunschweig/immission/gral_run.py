@@ -295,8 +295,10 @@ def _field_directory(options: Options, key: str) -> str:
 
 def _copy_atomically(source: str, target: str) -> None:
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    shutil.copyfile(source, target + ".part")
-    os.replace(target + ".part", target)
+    # Several workers share one geometry file, so each writes its own part file.
+    part = f"{target}.{os.getpid()}_{threading.get_ident()}.part"
+    shutil.copyfile(source, part)
+    os.replace(part, target)
 
 
 def _start(catalogue: Catalogue, options: Options, name: str, situations: list, prepare=None) -> tuple:
@@ -328,6 +330,11 @@ def _stored_field(catalogue: Catalogue, options: Options, situation: int) -> dic
         stored = json.load(handle)
     return {"situation": situation, "iterations": stored["iterations"], "residual": stored["residual"],
             "converged": stored["converged"], "sha256": stored["sha256"], "flow_field": "reused"}
+
+
+def missing_flow_fields(catalogue: Catalogue, options: Options, situations: list) -> list:
+    """The situations whose flow field is not in the store, in the given order."""
+    return [s for s in situations if _stored_field(catalogue, options, s) is None]
 
 
 def _flow_pass_catalogue(catalogue: Catalogue, situations: list) -> Catalogue:

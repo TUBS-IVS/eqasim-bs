@@ -37,6 +37,7 @@ code_paths:
 - braunschweig/immission/exposure.py
 - braunschweig/immission/home_exposure.py
 - scripts/fetch_lod2_buildings.py
+- scripts/compute_immission_flow_fields.py
 evidence:
   tests:
   - tests/test_immission_sources.py::test_the_stage_conserves_the_corrected_value_inside_the_domain
@@ -46,6 +47,7 @@ evidence:
   - tests/test_immission_dispersion.py::test_annual_sum_receptors_and_reuse
   - tests/test_immission_dispersion.py::test_a_run_that_exits_with_code_0_is_not_taken_as_done
   - tests/test_immission_dispersion.py::test_unconverged_flow_fields_are_bounded_by_their_hours
+  - tests/test_immission_dispersion.py::test_the_stage_finds_the_flow_fields_computed_ahead
   - tests/test_immission_dispersion.py::test_real_gral_round_trip_downwind_linearity_and_stored_fields
   - tests/test_immission_exposure.py::test_exposure_takes_income_quintile_limits_from_all_residents
   off_path_byte_identical:

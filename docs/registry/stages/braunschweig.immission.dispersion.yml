@@ -32,4 +32,5 @@ decisions:
 - ADR-0297
 notes: >-
   In no run list; requested explicitly, like the emission stages it reads. Needs the .NET 10 runtime. GRAL is a
-  separate program and not part of the repository.
+  separate program and not part of the repository. scripts/compute_immission_flow_fields.py can fill the flow-field store
+  ahead of the emissions.

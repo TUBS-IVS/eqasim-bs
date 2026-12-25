@@ -12,7 +12,8 @@ Defects caught here: wrong weights or a lost chunk in the annual sum, a mirrored
 a failed GRAL run taken as done (exit code 0), an interrupted run computed from the start or resumed under
 changed inputs, a flow field reused for other weather or computed inside a dispersion run, flow fields that do
 not converge passing unseen or stopping a run they hardly matter for, another GRAL binary, and (real run) wrong file formats,
-wind direction convention or a ``.gff`` that is not found again.
+wind direction convention or a ``.gff`` that is not found again. For scripts/compute_immission_flow_fields.py:
+fields stored under a fingerprint the stage does not look for, and failed fields reported as a complete store.
 """
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ import types
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 
 from braunschweig.immission import dispersion
 from braunschweig.immission import domain as domain_module
@@ -400,6 +402,56 @@ def test_a_changed_stored_field_is_refused(fake):
                 handle.write("x")
     with pytest.raises(RuntimeError, match="sha256"):
         dispersion.execute(context)
+
+
+@pytest.fixture
+def ahead(fake, tmp_path, monkeypatch):
+    """``run(*options)`` starts scripts/compute_immission_flow_fields.py on the inputs of ``fake.build()``."""
+    from scripts import compute_immission_flow_fields as script
+
+    context = fake.build()
+    config = tmp_path / "run.yml"
+    config.write_text(yaml.safe_dump({"config": context.values}), encoding="utf-8")
+
+    def write_buildings(stage_context):
+        shutil.copy(os.path.join(context.path(dispersion.BUILDINGS_STAGE), "building_heights.npz"), stage_context.path())
+        return context.results[dispersion.BUILDINGS_STAGE]
+
+    for module, execute in ((script.meteorology, lambda _: context.results[dispersion.METEOROLOGY_STAGE]),
+                            (script.buildings, write_buildings)):
+        monkeypatch.setattr(module, "configure", lambda _: None)
+        monkeypatch.setattr(module, "execute", execute)
+    work = tmp_path / "work"
+
+    def start(*options):
+        return script.main(["--config", str(config), "--work", str(work), "--minimum-disk-gb", "0",
+                            "--minimum-memory-gb", "0", "--poll-seconds", "0.05", *options])
+
+    def records():
+        return [json.loads(line) for line in (work / "flow_fields.jsonl").read_text().splitlines()]
+
+    return types.SimpleNamespace(run=start, records=records, context=context, control=work / "control")
+
+
+def test_the_stage_finds_the_flow_fields_computed_ahead(fake, ahead):
+    assert ahead.run("--situations", "2") == 0
+    assert fake.calls() == ["flow_00002_00002"]
+    assert ahead.run("--workers", "2", "3") == 0  # the other two, by two workers at once
+    assert sorted(fake.calls()) == ["flow_00001_00001", "flow_00003_00003"]
+    assert {r["situation"]: r["residual"] for r in ahead.records()} == pytest.approx({1: 0.027, 2: 0.009, 3: 0.018})
+    result = dispersion.execute(ahead.context)
+    assert fake.calls() == DISPERSION, "the stage computes no flow field again"
+    assert list(result["residuals"]["flow_field"]) == ["reused"] * 3
+    assert ahead.run() == 0 and fake.calls() == []
+
+
+def test_failed_or_stopped_flow_fields_are_not_reported_as_complete(fake, ahead, monkeypatch):
+    monkeypatch.setenv("FAKE_GRAL_MODE", "problem_report")  # GRAL still exits with code 0
+    assert ahead.run() == 1
+    assert [r["flow_field"] for r in ahead.records()] == ["failed"] * 3 and len(fake.calls()) == 3
+    monkeypatch.delenv("FAKE_GRAL_MODE")
+    (ahead.control / "stop").touch()
+    assert ahead.run() == 1 and fake.calls() == []
 
 
 def _catalogue(**changes):

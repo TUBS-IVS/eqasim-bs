@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import time
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -129,7 +130,7 @@ def _positive(context, key, whole=False):
     return int(value) if whole else float(value)
 
 
-def _binary(context):
+def binary(context):
     """The checked command of the configured GRAL: ``(command, sha256)``."""
     directory = context.config(KEY_GRAL_PATH)
     if not directory:
@@ -170,8 +171,8 @@ def _receptor_table(context, domain, heights) -> pd.DataFrame:
     return table
 
 
-def _weights(meteorology, factors, groups, active_groups):
-    """``w[s, g]`` for the emitting groups, and the situations in number order."""
+def _checked_weather(meteorology) -> tuple:
+    """``(situations in number order, hour_counts [situation, hour of day])`` of the meteorology stage."""
     situations = meteorology["situations"].sort_values("situation").reset_index(drop=True)
     count = len(situations)
     if not np.array_equal(situations["situation"].to_numpy(), np.arange(1, count + 1)):
@@ -181,11 +182,52 @@ def _weights(meteorology, factors, groups, active_groups):
     if hour_counts.shape != (count, 24) or valid_hours <= 0 or not np.isclose(hour_counts.sum(), valid_hours):
         raise ValueError(f"{_LOG_TAG} hour_counts {hour_counts.shape} must be [{count}, 24] and add up to "
                          f"valid_hours={valid_hours}")
+    return situations, hour_counts
+
+
+def flow_catalogue(context, digest, meteorology, buildings) -> tuple:
+    """``(catalogue, building heights, built flow cells)`` with everything a flow field depends on.
+
+    The catalogue has no sources, receptors or weights yet: ``execute`` adds them, and
+    ``scripts/compute_immission_flow_fields.py`` computes the flow fields without them. Both take the catalogue
+    from here, so a field computed ahead carries the fingerprint the stage looks for.
+    """
+    domain = _domain.read(context)
+    _project.check_domain(domain)
+    settings = _project.Settings(**{field: context.config(key) for field, key in SETTINGS_KEYS.items()})
+    with np.load(os.path.join(context.path(BUILDINGS_STAGE), buildings["height_path"])) as data:
+        heights = np.asarray(data["height_meters"], dtype=float)
+    if heights.shape != domain.shape(domain.flow_cell):
+        raise ValueError(f"{_LOG_TAG} building raster {heights.shape} is not the flow grid "
+                         f"{domain.shape(domain.flow_cell)}")
+    building_text, built_cells = None, 0
+    if buildings["enabled"]:
+        building_text, built_cells = _project.buildings_text(heights, domain)
+        building_text = building_text or None
+    if building_text is None:
+        logger.info("%s no buildings (enabled=%s): GRAL computes no microscale flow field", _LOG_TAG,
+                    buildings["enabled"])
+    situations, hour_counts = _checked_weather(meteorology)
+    catalogue = _run.Catalogue(
+        domain=domain, settings=settings, sources=None,
+        meteo_header=_project.meteo_header(meteorology["anemometer_height_meters"],
+                                           meteorology["sector_width_degrees"]),
+        meteo_lines=[_project.meteo_line(row.wind_direction_degrees, row.wind_speed_meters_per_second,
+                                         row.stability_class) for row in situations.itertuples()],
+        roughness_meters=float(meteorology["surface_roughness_meters"]), buildings=building_text, receptors=[],
+        receptor_height_meters=_positive(context, KEY_RECEPTOR_HEIGHT), weights=None,
+        hour_shares=hour_counts.sum(axis=1) / meteorology["valid_hours"], gral_sha256=digest)
+    return catalogue, heights, built_cells
+
+
+def _weights(meteorology, factors, groups, active_groups):
+    """``w[s, g]`` for the emitting groups."""
+    _, hour_counts = _checked_weather(meteorology)
     factors = np.asarray(factors, dtype=float)
     if factors.shape != (len(groups), 24) or not np.isfinite(factors).all() or (factors < 0).any():
         raise ValueError(f"{_LOG_TAG} group_hour_factors must be [{len(groups)}, 24], finite and not negative")
     rows = [groups.index(group) for group in active_groups]
-    return situations, hour_counts @ factors[rows].T / valid_hours
+    return hour_counts @ factors[rows].T / meteorology["valid_hours"]
 
 
 def _annual_mean_errors(table: pd.DataFrame) -> dict:
@@ -212,30 +254,16 @@ def _annual_mean_errors(table: pd.DataFrame) -> dict:
 
 def execute(context):
     started = time.monotonic()
-    command, digest = _binary(context)
+    command, digest = binary(context)
     store = context.config(KEY_STORE)
     if not store:
         raise ValueError(f"{KEY_STORE} is not set: name a folder outside the synpp cache for flow fields and "
                          f"checkpoints")
-    domain = _domain.read(context)
-    _project.check_domain(domain)
-    settings = _project.Settings(**{field: context.config(key) for field, key in SETTINGS_KEYS.items()})
     meteorology = context.stage(METEOROLOGY_STAGE)
     buildings = context.stage(BUILDINGS_STAGE)
     emissions = context.stage(SOURCES_STAGE)
-
-    with np.load(os.path.join(context.path(BUILDINGS_STAGE), buildings["height_path"])) as data:
-        heights = np.asarray(data["height_meters"], dtype=float)
-    if heights.shape != domain.shape(domain.flow_cell):
-        raise ValueError(f"{_LOG_TAG} building raster {heights.shape} is not the flow grid "
-                         f"{domain.shape(domain.flow_cell)}")
-    building_text, built_cells = None, 0
-    if buildings["enabled"]:
-        building_text, built_cells = _project.buildings_text(heights, domain)
-        building_text = building_text or None
-    if building_text is None:
-        logger.info("%s no buildings (enabled=%s): GRAL computes no microscale flow field", _LOG_TAG,
-                    buildings["enabled"])
+    flow, heights, built_cells = flow_catalogue(context, digest, meteorology, buildings)
+    domain, settings = flow.domain, flow.settings
 
     groups = [int(group) for group in emissions["groups"]]
     unknown = sorted(set(emissions["segments"]["source_group"]) - set(groups))
@@ -246,25 +274,16 @@ def execute(context):
     if silent:
         logger.warning("%s %d of %d source groups emit nothing (concentration 0): %s", _LOG_TAG, len(silent),
                        len(groups), silent)
-    situations, weights = _weights(meteorology, emissions["group_hour_factors"], groups, sources.groups)
-    receptors = _receptor_table(context, domain, heights if building_text else None)
+    weights = _weights(meteorology, emissions["group_hour_factors"], groups, sources.groups)
+    receptors = _receptor_table(context, domain, heights if flow.buildings else None)
     usable = receptors[receptors["status"] != "outside_domain"]
 
     from braunschweig.immission.line_sources import emission_share_inside_buildings
     share_in_buildings = float(emission_share_inside_buildings(
         emissions["segments"], emissions["group_hour_factors"], heights, domain))
 
-    catalogue = _run.Catalogue(
-        domain=domain, settings=settings, sources=sources,
-        meteo_header=_project.meteo_header(meteorology["anemometer_height_meters"],
-                                           meteorology["sector_width_degrees"]),
-        meteo_lines=[_project.meteo_line(row.wind_direction_degrees, row.wind_speed_meters_per_second,
-                                         row.stability_class) for row in situations.itertuples()],
-        roughness_meters=float(meteorology["surface_roughness_meters"]), buildings=building_text,
-        receptors=[(float(row.x), float(row.y)) for row in usable.itertuples()],
-        receptor_height_meters=_positive(context, KEY_RECEPTOR_HEIGHT), weights=weights,
-        hour_shares=np.asarray(meteorology["hour_counts"], dtype=float).sum(axis=1) / meteorology["valid_hours"],
-        gral_sha256=digest)
+    catalogue = replace(flow, sources=sources, weights=weights,
+                        receptors=[(float(row.x), float(row.y)) for row in usable.itertuples()])
     keep = context.config(KEY_KEEP_FIELDS)
     if not isinstance(keep, bool):
         raise ValueError(f"{KEY_KEEP_FIELDS}={keep!r} must be true or false")

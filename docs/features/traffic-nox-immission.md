@@ -32,6 +32,11 @@ runtime, `immission_flow_field_store` (a folder outside the synpp cache), the th
 records, and the emission chain with `braunschweig.emissions.vehicle_link_events` on the same archive. GRAL is started
 as a separate program (GPL-3.0) and is not part of this repository.
 
+The flow fields take days and need no emissions. `scripts/compute_immission_flow_fields.py --config <run config>
+--work <folder>` computes them ahead with several GRAL processes; the number of processes and their threads can be
+changed while it runs (its docstring describes the control files). The dispersion stage then finds the fields in the
+store, because both take the flow problem from `dispersion.flow_catalogue`.
+
 ## Limits
 
 - One pilot area, one weather year, one station outside the city; the transfer of its wind to the city rests on
