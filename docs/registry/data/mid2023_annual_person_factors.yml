@@ -1,0 +1,67 @@
+dataset: mid2023_annual_person_factors
+title: Working-day-to-year factors of the residents' own travel, MiD 2023 (trips, km by mode, minutes, share mobile)
+provider: derived in-repo from the restricted MiD 2023 B1 scientific-use delivery
+vintage: 2023 survey year (reporting days April 2023 to July 2024, about 8 % of the weight per month from July to June)
+geography: |
+  Germany (416,788 persons) and Lower Saxony (34,486 persons, BLAND 3). No row for the study area.
+crs: null
+roles:
+- reference_table
+used_by: []
+acquisition:
+  method: committed
+  source: |
+    Regenerate where the microdata lie (they never leave that machine): python scripts/extract_mid_annual_person_factors.py
+    --raw <MiD CSV directory> --source-commit <sha>. Reads MiD2023_Personen.csv and MiD2023_Wege.csv (record mid2023_b1).
+  script: scripts/extract_mid_annual_person_factors.py
+  notes: |
+    factor = mean per person and day over all reporting days / mean over the model's working day. Working day = the diary
+    universe the synthetic plans are drawn from (braunschweig.popsim.diary_plan_match.build_realisable_pool): kernwo 1 to 3
+    (Monday to Friday) without public holidays (exclude_holiday_plan_sources), school holidays included. The same rules
+    hold for every day type, numerator and denominator alike:
+    regular professional trips (W_RBW 1, 107,368 legs) are left out (exclude_rbw_legs), and so is a leading leg that only
+    arrives home (drop_leading_arrive_home_leg); 976,320 of 1,086,862 legs stay.
+    Persons at home count with zero (72,307). Mobile persons without a usable diary (44,993: not collected, only
+    professional trips, or emptied by the leading-leg rule) count as mobile and take the mean of the mobile persons of
+    their day type, as the plan build gives them a mobile person's diary. Unknown mobility (3,879) and 312 person rows
+    without a household are left out.
+    Weight P_GEW, on the legs as recorded (as in the plans). MiD's trip weight W_GEW, which also raises persons with
+    more trips than the diary holds, changes no factor by more than 0.001 (column factor_with_trip_weight).
+    Distances wegkm_imp and times wegmin_imp1 are fully imputed by MiD; the script stops on a missing-value code, so no
+    distance is dropped. Mode = hvm_imp, main mode of the trip, mapped as in the plans.
+storage:
+  expected_path: eqasim-data/data/braunschweig/mid/mid2023_annual_person_factors.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Committed with git add -f under the mid2023_*.csv rule of the .gitignore comment; read by no stage, so not listed in
+    scripts/verify_braunschweig_inputs.py. tests/test_extract_mid_annual_person_factors.py checks a hand-computed week
+    of synthetic persons and that the leg rules are the production settings.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: aggregate values only; the raw MiD B1 delivery is restricted
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Means of at least 4,000 persons per area and day type; the script refuses an area with fewer than 30 persons in a day type.
+limitations: |
+  Survey residents, not the study area; transfer to it is an ASSUMPTION. Kilometres are those the residents travel
+  anywhere, also outside the region. Minutes of walking and cycling are those of trips with that main mode; the model's
+  MB07 also holds access and egress walks. The interval comes from a bootstrap over households (500 draws, seed 838)
+  and ignores the sampling strata, so it is approximate; it does not cover reporting errors. The number of professional trips is
+  left out on both sides, as in the plans. A measurement for scaling, not a validation of any model value.
+notes: |
+  Factors for Germany (95 % interval), trips up to 100 km, then all trips:
+    trips 0.923 (0.919-0.926), 0.926; person-km 0.959 (0.952-0.967), 1.015; car driver km 0.890 (0.882-0.899), 0.941;
+    car passenger km 1.252 (1.219-1.290), 1.308; public transport km 0.885 (0.869-0.901), 0.955; bicycle km 0.979
+    (0.961-0.998), 0.985; walk km 1.091 (1.074-1.106), 1.091; active minutes 1.083 (1.069-1.097), 1.084; travel
+    minutes 0.990 (0.983-0.996), 1.004; share mobile 0.963 (0.960-0.965).
+  Lower Saxony, up to 100 km: trips 0.914, person-km 0.968 (0.941-1.001), car driver km 0.912 (0.874-0.955), public
+  transport km 0.872 (0.828-0.926). Every Germany value lies in the Lower Saxony interval.
+  Recommended: Germany, trips up to 100 km. Which indicator takes which row, and why: catalogue setting annualisation
+  (braunschweig/indicators/catalogue.yml) and ADR-0221, "Decisions of 2026-12-25 (annual values)".

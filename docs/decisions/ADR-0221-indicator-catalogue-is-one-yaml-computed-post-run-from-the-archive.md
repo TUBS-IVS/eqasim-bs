@@ -419,7 +419,16 @@ the catalogue setting `annualisation`.
   stations. For heavy vehicles the weighted mean (0.74; motorways 0.738, federal roads 0.714) is kept: 84 % of the
   modelled truck vehicle-km are on motorways (shares: run manifest `indicators-prod100-cold-20261205-2026-12-10`,
   addition of 2026-12-25).
-- **Per-resident travel gets no factor yet.** It needs a survey ratio; no committed MiD 2023 table has one.
+- **Per-resident travel has its own factors, from MiD 2023** (data record `mid2023_annual_person_factors`, script
+  `scripts/extract_mid_annual_person_factors.py`): all reporting days over Monday to Friday without public holidays, the
+  diary universe of the synthetic plans, with the plans' own rules for legs and unusable diaries on both sides.
+  Recommended row: Germany, trips up to 100 km (trips 0.92, person-km 0.96, car driver km 0.89, car passenger km 1.25,
+  public transport km 0.88, travel time 0.99, active minutes 1.08). Why Germany: Lower Saxony (34,486 persons) has
+  intervals three to five times as wide and all Germany values lie inside them. Why up to 100 km: the model ends at its border, so
+  the long weekend and holiday trips behind the all-trips values (car driver km 0.94, person-km 1.01) scale nothing
+  it holds; the all-trips rows stay in the table. They serve MB01, MB05, MB06, MB07, MB16, MB17 and CI07; the shares MB03
+  and MB04 are ratios of the annualised parts. Reverse: take the other rows, or delete the table, its record, script and
+  test and the paragraph in the setting `annualisation`.
 - **Stations with fewer than 90 completely counted days are left out** (ASSUMPTION; removes station 3485 with 40 days,
   whose Sundays are four counted days). The rule was set after looking at the day counts; without it, and with a bound
   of 183 days, every weighted mean over all stations moves by less than 0.005.
@@ -433,11 +442,10 @@ the catalogue setting `annualisation`.
   transport), TS02 (timetable factor).
 - **Effect on outputs:** none; only text and a reference table. Against Berlin a yearly car total is 2 % higher and a
   yearly truck total 10 % lower. Reverse: restore the former text of the setting `annualisation` and delete the
-  data record, the three `bast_dz_2024_annual_factors_*` files and `scripts/build_bast_annual_factors.py` with its test.
+  data record `bast_annual_factors_2024`, the three `bast_dz_2024_annual_factors_*` files and `scripts/build_bast_annual_factors.py` with its test.
 
 ## Open points (owner)
 
-- (2026-12-25.) A weekday-to-year factor for the residents' own travel, derived from the MiD 2023 microdata.
 
 - (2026-12-18.) The selection is now the four tiers of "Decisions of 2026-12-18" (it amends E1). Open for the
   owner: the GWP set (proposal: AR5 and AR6 side by side); in TS06 the rule for cordon agents (open) and the
