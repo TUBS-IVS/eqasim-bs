@@ -389,7 +389,7 @@ def write_stage(stage_dir: Path, output_path: Path, sample_size: float = 1.0) ->
                    "homes_from_plan_first_activity": 20, "residents_without_home": 0,
                    "resident homes_outside_municipalities": 0, "resident homes_total": 50020,
                    "links_outside_municipalities": 0, "workplaces_outside_municipalities": 0, "workplaces_total": 10,
-                   "mb18_departures_after_24h": 0, "mb18_resident_trips": 16},
+                   "mb18_departures_after_24h": 0, "mb18_resident_trips": 16, "mb18_last_hour": 23},
         "coverage": {"produced": sorted(set(long["indicator_id"])),
                      "by_status": {"computed": sorted(set(long["indicator_id"])), "pending_emission_factors": ["CI01"],
                                    "not_modellable": []}},
