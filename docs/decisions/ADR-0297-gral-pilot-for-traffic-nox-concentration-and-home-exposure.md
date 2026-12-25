@@ -381,6 +381,12 @@ emissions is stated.
   0.025, 90.8 MB stored, 3.4 GB memory while running. All 734 fields at that size would take about 67 GB
   (EXTRAPOLATED). The fields are computed ahead of the emissions with `scripts/compute_immission_flow_fields.py`; that
   script and the driver that started the year's run give the same fingerprint for all 734 situations.
+- **Road types of the two emission tools in the domain (P2, computed 2026-12-25 on the archive prod100_cold_20261205).**
+  205 of the 3,212 links in the domain get another road type from the events tool than from the view; they hold 0.65 % of
+  the NOx emitted in the domain before 24:00, under both computation methods (model output, cordon-corrected per-link
+  file). Only the time shape of these links is affected, their level is not. The replay takes the allowed speed where a
+  link has one and the free speed otherwise. No link of the domain has a negative NOx value, and the cordon correction
+  changes none (checked by the source stage).
 - **Time limit per situation.** 2,000 iterations on 9 km2 took 4,803 s, above the former limit of 3,600 s; `immission_situation_timeout_seconds` is now 14,400.
 - **New data.** A Data Registry record for the DWD hours (and AKTerm if needed), one for the observed
   station means, the LoD2 tiles of the domain. GRAL itself is a pinned external tool, like the HBEFA tables.
