@@ -1,0 +1,187 @@
+{
+  "classification": "model output of one average working day; compared to no reference value",
+  "clusters": null,
+  "domain": {
+    "concentration_cell": 4.0,
+    "crs": "EPSG:25832",
+    "east": 605600.0,
+    "evaluation_buffer": 200.0,
+    "flow_cell": 4.0,
+    "north": 5792900.0,
+    "south": 5789900.0,
+    "west": 602600.0
+  },
+  "emissions": {
+    "clipped_grams": 1.691210417984547,
+    "clipped_share": 9.626711976574316e-06,
+    "domain_emission_kg_per_day": 175.67892569134153,
+    "fallback_emission_share": 0.0,
+    "folded_after_24h_share": 0.003919387130636507,
+    "links_by_method": {
+      "event_shape": {
+        "emission_share": 1.0,
+        "links": 2943
+      },
+      "flat_shape": {
+        "emission_share": 0.0,
+        "links": 0
+      },
+      "negative_corrected": {
+        "emission_share": 0.0,
+        "links": 0
+      },
+      "traffic_shape": {
+        "emission_share": 0.0,
+        "links": 0
+      },
+      "zero": {
+        "emission_share": 0.0,
+        "links": 269
+      }
+    }
+  },
+  "event_parsing_seconds": 226.74614993692376,
+  "events": {
+    "cordon_cold_events_dropped": 0,
+    "cordon_cold_grams_dropped_sample": 0.0,
+    "cordon_vehicles": 94365,
+    "cordon_vehicles_without_leaves_traffic": 0,
+    "emission_events": 9320620,
+    "emission_events_on_domain_links": 9320620,
+    "event_lines": 32219933
+  },
+  "events_over_corrected_before_24h": 1.000061479532113,
+  "geometry": {
+    "domain_links": 3212,
+    "domain_links_with_a_per_link_value": 2943,
+    "length_mismatch_examples": [
+      "101391",
+      "103314",
+      "103315",
+      "109914",
+      "109915",
+      "109916",
+      "109917",
+      "110835",
+      "110842",
+      "110843"
+    ],
+    "links_cut_by_the_border": 140,
+    "links_read": 225507,
+    "links_with_length_mismatch": 662,
+    "links_without_extent": [
+      "208217",
+      "208218",
+      "366397",
+      "366398",
+      "pt_104917",
+      "pt_106069",
+      "pt_118405",
+      "pt_118649",
+      "pt_129304",
+      "pt_140093",
+      "pt_141993",
+      "pt_174940",
+      "pt_197373",
+      "pt_206601",
+      "pt_207798",
+      "pt_211973",
+      "pt_233250",
+      "pt_241788",
+      "pt_250417",
+      "pt_254553",
+      "pt_257379",
+      "pt_260689",
+      "pt_266443",
+      "pt_275430",
+      "pt_291744",
+      "pt_293253",
+      "pt_312709",
+      "pt_3260",
+      "pt_326051",
+      "pt_348363",
+      "pt_349499",
+      "pt_350184",
+      "pt_356038",
+      "pt_356136",
+      "pt_366635",
+      "pt_383081",
+      "pt_388040",
+      "pt_39831",
+      "pt_400839",
+      "pt_413824",
+      "pt_43116",
+      "pt_44429",
+      "pt_451509",
+      "pt_456727",
+      "pt_466656",
+      "pt_491109",
+      "pt_491180",
+      "pt_502838",
+      "pt_509974",
+      "pt_513382",
+      "pt_52290",
+      "pt_523578",
+      "pt_529228",
+      "pt_544921",
+      "pt_546251",
+      "pt_572824",
+      "pt_587149",
+      "pt_592406",
+      "pt_593161",
+      "pt_601338",
+      "pt_621076",
+      "pt_637593",
+      "pt_640414",
+      "pt_651288",
+      "pt_67108",
+      "pt_67251",
+      "pt_75808",
+      "pt_88984",
+      "pt_91363",
+      "pt_98244"
+    ],
+    "pieces": 3212,
+    "pieces_dropped_as_too_short": 0
+  },
+  "group_mode": "hourly",
+  "inputs": {
+    "archive": "/home/felix/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output",
+    "corrected_per_link": "/home/felix/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages_cordon/braunschweig.emissions.summary/emissions_per_link_cordon_corrected.csv",
+    "events": "/home/felix/felix_emissions/gral/filtered/StopAndGoFraction.xml.gz",
+    "sample_size": 1.0,
+    "tool_per_link": "/home/felix/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages/braunschweig.emissions.events/emissions_per_link.csv"
+  },
+  "links_only_after_24h": {
+    "grams_scaled": 0.009784939253939523,
+    "links": 1,
+    "share_of_domain_emission": 5.5697854568686704e-08
+  },
+  "links_without_extent_with_emission": {
+    "grams_before_24h": 24.4828,
+    "links": [
+      "208217",
+      "366397"
+    ],
+    "share_of_domain_emission": 0.00013936105257732968
+  },
+  "pollutant": "NOx",
+  "segment_kilograms_per_day": 175.67892569134267,
+  "segments": 63859,
+  "settings": {
+    "immission_lane_width_meters": 3.5,
+    "immission_link_length_tolerance_share": 0.1,
+    "immission_maximum_clipped_share": 0.001,
+    "immission_maximum_shape_fallback_share": 0.02,
+    "immission_maximum_unplaced_share": 0.001,
+    "immission_minimum_shape_coverage": 0.1,
+    "immission_profile_clusters": 8,
+    "immission_random_seed": 1234,
+    "immission_source_group_mode": "hourly"
+  },
+  "stage": "braunschweig.immission.sources",
+  "units": {
+    "emission_kg_per_hour_km": "kg NOx per hour and km of the group's factor 1",
+    "segment_kilograms_per_day": "kg NOx of the 24 hours inside the domain, after-24:00 part folded in"
+  }
+}

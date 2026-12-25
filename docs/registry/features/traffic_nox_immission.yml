@@ -1,0 +1,92 @@
+feature: traffic_nox_immission
+title: Traffic NOx concentration and home exposure by person group (GRAL pilot)
+area: analysis
+description: >-
+  Post-run stages that carry the road-traffic NOx emissions of a finished run to air quality in a 3 km x 3 km domain
+  of the Braunschweig city core: hourly line sources, weather of one year, buildings, GRAL dispersion, annual-mean
+  concentration increment and home exposure by person group. Read-only on the archive, no Java change, off unless
+  requested. A pilot (ADR-0297): no run on real emissions exists, so no concentration has been produced; the chain is
+  built and tested, nothing more.
+stages: []
+pipelines:
+  popsim_mid: supported
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: experimental
+production:
+  enabled: false
+introduced:
+  issue: '#760'
+  pr: null
+  adr: ADR-0297
+detail_doc: docs/features/traffic-nox-immission.md
+code_paths:
+- braunschweig/immission/domain.py
+- braunschweig/immission/meteorology.py
+- braunschweig/immission/dwd_weather.py
+- braunschweig/immission/buildings.py
+- braunschweig/immission/building_raster.py
+- braunschweig/immission/sources.py
+- braunschweig/immission/hourly_link_emissions.py
+- braunschweig/immission/line_sources.py
+- braunschweig/immission/dispersion.py
+- braunschweig/immission/gral_project.py
+- braunschweig/immission/gral_run.py
+- braunschweig/immission/concentration.py
+- braunschweig/immission/annual_mean.py
+- braunschweig/immission/exposure.py
+- braunschweig/immission/home_exposure.py
+- scripts/fetch_lod2_buildings.py
+- scripts/compute_immission_flow_fields.py
+evidence:
+  tests:
+  - tests/test_immission_sources.py::test_the_stage_conserves_the_corrected_value_inside_the_domain
+  - tests/test_immission_sources.py::test_fallbacks_are_counted_and_bounded
+  - tests/test_immission_meteorology.py::test_stage_reports_counts_and_raises_above_the_excluded_bound
+  - tests/test_immission_buildings.py::test_raster_takes_cell_centres_the_highest_building_and_clears_the_border
+  - tests/test_immission_dispersion.py::test_annual_sum_receptors_and_reuse
+  - tests/test_immission_dispersion.py::test_a_run_that_did_not_end_properly_is_not_taken_as_done
+  - tests/test_immission_dispersion.py::test_unconverged_flow_fields_are_bounded_by_their_hours
+  - tests/test_immission_dispersion.py::test_the_stage_finds_the_flow_fields_computed_ahead
+  - tests/test_immission_dispersion.py::test_real_gral_round_trip_downwind_linearity_and_stored_fields
+  - tests/test_immission_exposure.py::test_exposure_takes_income_quintile_limits_from_all_residents
+  off_path_byte_identical:
+    claimed: not_applicable
+    note: |
+      No flag and no OFF path: the stages are additional and run only when requested. That no production config
+      names them is asserted by tests/test_emissions_stages.py::test_the_vehicle_link_events_stage_is_off_unless_named.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'hourly shape of %d links with emission: primary (events) %d'
+    note: |
+      Every replacement is counted in a stage report and bounded by a config key that raises: hourly shape of a link
+      from its traffic instead of its emission events (at most 2 % of the domain's emission), clipped negative
+      emission (0.1 %), emission on links drawn as a point (0.1 %), hours without usable weather (5 %) and hours moved
+      to a neighbouring situation (5 %), buildings without height (1 %), flow fields that GRAL reports as not converged
+      (5 % of the hours), homes without an outdoor cell nearby (5 %, over all residents and per group). Homes that take the value of a shifted cell are the normal case, because homes are
+      building centroids; their number is reported per person group. All bounds are ASSUMPTIONS.
+  reference:
+    kind: none
+    note: |
+      Two observed annual means (data record luen_nox_annual_means_2024) stand beside the modelled increment as an
+      order-of-magnitude check. They hold all sources, the model holds the road traffic of the domain only.
+validation:
+  state: unvalidated
+  runs:
+  - emissions-events-averagespeed-prod100-cold-20261205-2026-12-25
+  - immission-sources-prod100-cold-20261205-2026-12-25
+  metric: null
+  note: |
+    The line sources exist for real emissions; a concentration from them does not. A technical run with placeholder
+    emissions tests that the chain works; its concentrations mean nothing and are not reported.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    The flow fields of the year are still being computed and the convergence check of ADR-0297 P5 is due, so there is
+    no concentration to judge.
+  source: ADR-0297
+notes: |
+  The stages are in no run list and therefore in no DAG snapshot; their records carry
+  `features: [traffic_nox_immission]`, like the post-run emission stages.

@@ -59,7 +59,9 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #: 2026-12-23 on branch fix/pendler-pooled-flows: 91 (+1 braunschweig.data.census.pendler, ADR-0287).
 #: 2026-12-24 on branch chore/i874-portable-configs: 92 (+1 braunschweig.data.census.households_type, which reads its
 #: table with the functions of braunschweig.data.census.households_size_age, ADR-0078).
-EXPECTED_SOURCE_HASHING_STAGES = 92
+#: 2026-12-23 on branch feature/i760-gral-pilot: 98 (+6 braunschweig.immission.{meteorology,buildings,sources,
+#:   dispersion,concentration,exposure}, ADR-0297).
+EXPECTED_SOURCE_HASHING_STAGES = 98
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {

@@ -1,0 +1,80 @@
+id: immission-sources-prod100-cold-20261205-2026-12-25
+date: '2026-12-25'
+repository:
+  commit: b7913314
+  branch: feature/i760-gral-pilot
+  notes: 'braunschweig.immission.sources of the commit above, called by sources_run.py through a minimal context; the results of the
+    upstream stages were rebuilt from the reports they wrote. Written below felix:~/felix_emissions/gral/sources. A first attempt
+    with the code of 60324ff6 stopped because two links drawn as a point carry NOx; the commit above counts and bounds them.'
+configuration:
+  notes: 'Every immission setting the stage default: domain 602600, 5789900 to 605600, 5792900 (EPSG:25832), 24 hourly source
+    groups. Level per link: cordon-corrected per-link files of run manifest
+    emissions-hbefa51-first-run-prod100-cold-2026-12-18. Time shape: event files of run manifest
+    emissions-events-averagespeed-prod100-cold-20261205-2026-12-25 and, for StopAndGoFraction, of run
+    emissions-events-prod100-cold-20261205-2026-12-25 (issue #833). The driver checked that archive, sample size, settings and table
+    sha256 of level and shape are equal. The event files were read as extracts made by follow_filter.sh: all lines of the links in
+    the domain, all lines "vehicle leaves traffic" and the closing tag.'
+sampling:
+  rate: 1.0
+  scope: '3,212 links in the domain (3 km x 3 km, inner city), 2,943 of them with NOx.'
+  notes: null
+pipeline:
+  targets:
+  - braunschweig.immission.sources
+  notes: 'Not through synpp (see repository.notes).'
+classification:
+- production_candidate
+status:
+  execution: completed
+  notes: 'MODEL OUTPUT of one average working day, NOT A VALIDATION. It holds emissions, no concentration; none may be reported before
+    the convergence check of ADR-0297 P5 has passed.'
+source: 'python domain_link_patterns.py <archive> <patterns>; bash follow_filter.sh <events> <pid> <patterns> <extract>; python
+  sources_run.py <method> <stage folder> run'
+environment: 'run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10.10), 343 s per method, 3.4 GB memory.'
+validation:
+- metric: NOx of the line sources inside the domain, kg per day with the hours from 24:00 on folded in
+  reference: 'none -- model output'
+  result: 'StopAndGoFraction 175.7 kg, AverageSpeed 176.2 kg; 0.39 % of it folded from after 24:00. Largest hourly shares: 9.9 % from
+    7 to 8 and 9.7 % from 16 to 17.'
+  artifact: docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/sources_report_StopAndGoFraction.json
+  notes: null
+- metric: events against the per-link file before 24:00, sum over the domain
+  reference: 'cordon-corrected per-link file (the level the sources take)'
+  result: 'StopAndGoFraction 1.0001, AverageSpeed 1.0004. No link of the domain is changed by the cordon correction, and no cold event of
+    a cordon departure lies in the domain.'
+  artifact: docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/sources_report_AverageSpeed.json
+  notes: null
+- metric: primary method and bounded losses
+  reference: 'bounds of the stage: fallback shape 2 %, clipped negative emission 0.1 %, links drawn as a point 0.1 % (ASSUMPTIONS)'
+  result: 'Hourly shape from the emission events on all 2,943 links with NOx (100 %), 0 on a fallback. Clipped 0.001 %. Two links drawn as
+    a point (loops with one node) left out: 24.5 g, 0.014 %. One link that emits only after 24:00 left out: 0.01 g.'
+  artifact: docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/sources_report_StopAndGoFraction.json
+  notes: 'LIMITATION: 662 links differ by more than 10 % between drawn and attribute length (links are straight lines). They keep their
+    emission, about 7 % of the domain''s, but on a shorter line.'
+- metric: emission on links the two emission tools give different road types
+  reference: 'braunschweig.emissions.road_types (the view''s rule)'
+  result: '205 of 3,212 links, 0.65 % of the domain''s NOx before 24:00 under both methods; only the time shape of these links is affected.'
+  artifact: docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/typing_share.py
+  notes: null
+- metric: the extract gives the same sums as the full event file
+  reference: 'the full file, first 150 MB (2,977,188 lines), StopAndGoFraction'
+  result: 'All hourly arrays of hourly_link_emissions.read_event_hours are equal, and so are the counts on domain links and of dropped cold
+    events. Not repeated on the whole file; the agreement with the per-link file above covers it.'
+  artifact: docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/follow_filter.sh
+  notes: 'The counts of all event lines and emission events in the reports refer to the extract.'
+features:
+- traffic_nox_immission
+artifacts:
+- docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/sources_run.py
+- docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/domain_link_patterns.py
+- docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/follow_filter.sh
+- docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/typing_share.py
+- docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/sources_report_AverageSpeed.json
+- docs/runs/artifacts/immission-sources-prod100-cold-20261205-2026-12-25/sources_report_StopAndGoFraction.json
+issues:
+- '#760'
+decisions:
+- ADR-0297
+notes: 'Server only: sources.pickle per method (sha256 StopAndGoFraction 389cc1e5, AverageSpeed 1fcebf5e) and the extracts in
+  felix:~/felix_emissions/gral/filtered. The full StopAndGoFraction event file of issue #833 was deleted on 2026-12-25 after the
+  extracts were complete; the extracts remain.'

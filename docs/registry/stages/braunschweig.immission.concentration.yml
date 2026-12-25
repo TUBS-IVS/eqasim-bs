@@ -1,0 +1,31 @@
+stage: braunschweig.immission.concentration
+title: Annual-mean NOx increment field and station table
+layer: analysis
+description: >-
+  Adds the source groups of braunschweig.immission.dispersion up to the annual-mean NOx increment of the road
+  traffic inside the domain, empties the building cells and writes the field (npz and ESRI ASCII grid in
+  EPSG:25832), a table with the modelled value beside the observed annual means of the stations, and
+  concentration_report.json with statistics of the evaluation area (200 m inside the domain). Raises when a
+  receptor lies more than 10 m from the station whose code it carries.
+lineage:
+  type: braunschweig_new
+  upstream: null
+  notes: null
+code:
+- braunschweig/immission/concentration.py
+- braunschweig/immission/annual_mean.py
+- braunschweig/immission/domain.py
+pipelines:
+  popsim_mid: not_used
+  popsim_open: not_used
+  simple_ipf_open: not_used
+production: false
+inputs:
+- luen_nox_annual_means_2024
+features:
+- traffic_nox_immission
+decisions:
+- ADR-0297
+notes: >-
+  In no run list; requested explicitly, like the emission stages it reads. No background, no NO2, no buses. The
+  station table is an order-of-magnitude check, never a validation (ADR-0297 P8).
