@@ -616,6 +616,24 @@ def test_outward_person_and_trip_counts_are_scaled_to_the_full_population(run):
     assert day["after_24h"] == 30
 
 
+def test_the_border_limit_is_named_under_distances_and_times_only_and_at_full_scale(run, tmp_path):
+    """Distances and times of residents who cross the border end there (ADR-0221). The note belongs under the figures
+    that add them up, not under trip shares or household attributes, and counts people, not sampled persons."""
+    pages = run["pages"]
+    limited = {key.partition(":")[0] for key in pages["car"]["ends_at_border"]}
+    assert limited == {"MB04", "MB12", "MB17"} and {"MB03:car", "MB10", "MB11"}.isdisjoint(pages["car"]["ends_at_border"])
+    # H01 density against car km, H02 against the share of person-km; H03 mix against walking trips, H07 against no car
+    relations = {r["id"]: r["ends_at_border"] for r in pages["form"]["relations"]}
+    assert relations == {"H01": True, "H02": True, "H03": False, "H04": False, "H05": False, "H06": False, "H07": False,
+                         "H08": True}
+    build_module.build(**fx.write_run(tmp_path, sample_size=0.5))
+    text_js = (tmp_path / "page" / "data" / "package.js").read_text(encoding="utf-8")
+    half = json.loads(text_js[len("window.ATLAS = "):].rstrip().rstrip(";"))
+    assert half["settings"]["residents_cross_border"] == 10  # 5 sampled persons
+    ledger = next(p for p in half["pages"] if p["id"] == "run")["ledger"]
+    assert (ledger["residents"]["cross_border"], ledger["sample_size"]) == (5, 0.5)  # the ledger counts the file
+
+
 def test_srv_cells_without_a_usable_reference_are_shown_without_numbers(run, tmp_path):
     # the analysis writes NaN EMD / noise floor, source none and classification no_reference or no_model for them
     analysis = tmp_path / "analysis"

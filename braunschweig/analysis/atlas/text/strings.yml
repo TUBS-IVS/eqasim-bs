@@ -602,7 +602,8 @@
 "pro.run.conv_distance": {de: "Mittlere Weglänge aller Agenten (km, traveldistancestats)"}
 "pro.ledger.residents": {de: "Einwohner: Personen ohne Teilpopulation in output_persons (gleich in stuck_summary.json und Indikatorstufe, vom Build geprüft)"}
 "pro.ledger.residents_cross_border": {de: "davon mit einer Fahrt über die Gebietsgrenze (isOutside = true)"}
-"pro.ledger.residents_rule": {de: "eqasim (PopulationCutter) schneidet Pläne an der Gebietsgrenze und setzt isOutside für jede Person mit einer Aktivität „outside“, also auch für Einwohner. Als Weg zählt eine Zeile, wenn mindestens ein Ende eine echte Aktivität ist; Stücke zwischen zwei Grenzübertritten zählen nur mit ihrer Entfernung und Zeit. Der Platzhalter „outside“ hat weder Entfernung noch Zeit (ADR-0221)."}
+"pro.ledger.residents_cutter": {de: "eqasim (PopulationCutter) schneidet Pläne an der Gebietsgrenze und setzt isOutside für jede Person mit einer Aktivität „outside“, also auch für Einwohner."}
+"pro.ledger.residents_rule": {de: "Zählregel der Indikatorstufe: Als Weg zählt eine Zeile, wenn mindestens ein Ende eine echte Aktivität ist; Stücke zwischen zwei Grenzübertritten zählen nur mit ihrer Entfernung und Zeit. Der Platzhalter „outside“ hat weder Entfernung noch Zeit (ADR-0221)."}
 "pro.ledger.stuck_events": {de: "Steckengebliebene Agenten: stuckAndAbort-Ereignisse der letzten Iteration, je Agent eines (stuck_summary.json)"}
 "pro.ledger.stuck_analysis": {de: "Letzte Zeile von stuck_analysis.csv (eqasim)"}
 "pro.ledger.stuck_matsim": {de: "„Stuck Agents“ in matsim_output/analysis/population/stuck_agents.csv (neben {mobile} mobilen Agenten)"}

@@ -1446,8 +1446,9 @@
     function evidenceText(check) {
       return ev && ev.checks.indexOf(check) >= 0 ? ' ' + tf('pro.ledger.evidence_' + check, { manifest: ev.manifest }) : '';
     }
-    ledger.appendChild(el('div', { class: 'caption', text: t('pro.ledger.residents_rule') +
-      evidenceText('cutter_bytecode') + ' ' + tf('pro.ledger.sample_note', { sample: num(led.sample_size, 2) }) }));
+    // the hand check in the bytecode covers the cutter only, not the counting rule of the indicator stage
+    ledger.appendChild(el('div', { class: 'caption', text: t('pro.ledger.residents_cutter') + evidenceText('cutter_bytecode') + ' ' +
+      t('pro.ledger.residents_rule') + ' ' + tf('pro.ledger.sample_note', { sample: num(led.sample_size, 2) }) }));
     ledger.appendChild(table([t('pro.common.definition'), t('pro.common.value')], [
       { cells: [t('pro.ledger.stuck_events'), num(s.events, 0)] },
       { cells: [t('pro.ledger.stuck_analysis'), num(s.stuck_analysis_last, 0)] },

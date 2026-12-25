@@ -12,8 +12,8 @@ and 4 walk trips at 08:00 in A, 2 car trips at 07:00 in B. The archive, the anal
 VG250 archive, the land use, run.json, the run manifests (with the digests of the files they record), the BASt verdict
 and a ``views.yml`` that knows the fixture's count manifest are written by ``write_run``.
 
-Results page v2: 50,020 residents, 5 of them with a trip across the border (the indicator stage
-leaves those 5 out); five stuck events on three links and one without a link (MATSim's "Stuck Agents" = 4 links);
+Results page v2: 50,020 residents, 5 of them with a trip across the border (the indicator stage counts
+them, ADR-0221); five stuck events on three links and one without a link (MATSim's "Stuck Agents" = 4 links);
 per-mode figures (walk teleported at 1.25 m/s), the EU SU.1 classes, every group value of views.yml (one low_sample
 cell), the comparison and cordon outputs, Data Registry records for the about page, and optional inputs written on
 demand: a climate stage (``write_climate``) and a rerun of the MiD validation (``write_mid_rerun``).
@@ -163,10 +163,10 @@ def long_table() -> pd.DataFrame:
     return pd.DataFrame(rows, columns=aggregate.LONG_COLUMNS)
 
 
-def _config() -> str:
+def _config(sample_size: float) -> str:
     modules = {
         "controller": {"lastIteration": "150"},
-        "eqasim": {"sampleSize": "1.0", "useScheduleBasedTransport": "true"},
+        "eqasim": {"sampleSize": str(sample_size), "useScheduleBasedTransport": "true"},
         "eqasim:termination": {"threshold": "0.001", "horizon": "10", "smoothing": "20"},
         "global": {"coordinateSystem": "EPSG:25832"},
         "qsim": {"flowCapacityFactor": "1.0", "storageCapacityFactor": "1.0", "endTime": "30:00:00"},
@@ -190,12 +190,12 @@ def _write_csv(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def write_archive(output_path: Path) -> None:
+def write_archive(output_path: Path, sample_size: float = 1.0) -> None:
     matsim = output_path / "matsim_output"
     matsim.mkdir(parents=True)
     (matsim / "output_events.xml.gz").write_bytes(gzip.compress(b"<events></events>"))
     (matsim / "ARCHIVE_INFO.json").write_text(json.dumps({"created": "2026-12-18"}), encoding="utf-8")
-    (matsim / "output_config.xml").write_text(_config(), encoding="utf-8")
+    (matsim / "output_config.xml").write_text(_config(sample_size), encoding="utf-8")
     links = ("link;from_node;to_node;length;lanes;modes;vol_car;vol_truck;osm:way:highway;geometry\n"
              "1;n1;n2;1000;2;car;50000;3000;motorway;LINESTRING (600500 5791000, 601500 5791000)\n"
              "2;n2;n3;500;1;car;3000;0;residential;LINESTRING (601500 5791000, 602000 5791000)\n"
@@ -237,7 +237,7 @@ def write_archive(output_path: Path) -> None:
                "x0;108000;walk;10;residents;True;True\nr1;108000;walk;10;residents;False;True\n"
                "r2;50000;pt;11;residents;False;False\nr3;108000;walk;12;residents;False;True\n"
                "r4;108000;;;residents;False;True\n")
-    _write_compare_outputs(output_path)
+    _write_compare_outputs(output_path, sample_size)
     (analysis / "analysis_suite_summary.json").write_text(json.dumps(
         {"ran": ["mid_validation"], "skipped": [], "failed": []}), encoding="utf-8")
     metrics = ["trips_per_person", "mobility_rate", "trips_per_mobile_person", "tours_per_mobile", "participation_work",
@@ -267,7 +267,7 @@ def write_archive(output_path: Path) -> None:
                quality.replace("fit_check", "partially_independent"))
 
 
-def _write_compare_outputs(output_path: Path) -> None:
+def _write_compare_outputs(output_path: Path, sample_size: float) -> None:
     """The analysis outputs of the comparisons and cordon pages (hand-chosen values the tests assert on)."""
     analysis = output_path / "analysis"
     _write_csv(analysis / "commute_day_state_phase_a" / "work_participation_by_kreis.csv",
@@ -309,7 +309,7 @@ def _write_compare_outputs(output_path: Path) -> None:
                "1,1,real_origin,ein,car,60,gate_0000\n604000,5791500,road_gate,ein,car,25,gate_0004\n"
                "1,1,real_origin,ein,pt,15,gate_0000\n2,2,rail_station,ein,pt,10,gate_0000\n3,3,road_gate,ein,car,3,\n")
     _write_csv(cordon / "commuter_validation.csv", "ars5,direction,n,n_target,n_scaled,abs_dev,pct_dev\n"
-               "1001,ein,10,10,10,0,0.0\n1002,ein,40,41,40,-1,-2.4\n")
+               f"1001,ein,10,10,{10 / sample_size:.0f},0,0.0\n1002,ein,40,41,{40 / sample_size:.0f},-1,-2.4\n")
 
 
 def write_registry(repo_root: Path, dataset_ids: list) -> None:
@@ -377,12 +377,12 @@ def write_mid_rerun(root: Path, runs_dir: Path, output_path: Path) -> dict:
     return {"mid_rerun_dir": folder, "mid_rerun_manifest_id": "mid-rerun-fixture"}
 
 
-def write_stage(stage_dir: Path, output_path: Path) -> None:
+def write_stage(stage_dir: Path, output_path: Path, sample_size: float = 1.0) -> None:
     stage_dir.mkdir(parents=True)
     long = long_table()
     long.to_csv(stage_dir / "indicators_long.csv.gz", index=False)
     report = {
-        "archive_info": emissions_inputs.archive_identity(output_path), "sample_size": 1.0,
+        "archive_info": emissions_inputs.archive_identity(output_path), "sample_size": sample_size,
         "catalogue_sha256": synpp_tokens.text_file_sha256(catalogue_module.CATALOGUE_FILE),
         "settings": {"proximity_threshold_meters": 1000.0},
         "counts": {"residents": RESIDENTS, "links_total": 3, "homes_from_activities": 50000,
@@ -449,11 +449,12 @@ def write_views(path: Path) -> Path:
     return path
 
 
-def write_run(root: Path) -> dict:
-    """Every input of a build under ``root``; returns the keyword arguments of ``build.build``."""
+def write_run(root: Path, sample_size: float = 1.0) -> dict:
+    """Every input of a build under ``root``; returns the keyword arguments of ``build.build``. ``sample_size`` is what
+    the config and the stage report say of the same small tables."""
     output_path = root / "output"
-    write_archive(output_path)
-    write_stage(root / "stage", output_path)
+    write_archive(output_path, sample_size)
+    write_stage(root / "stage", output_path, sample_size)
     write_vg250(root / "vg250.zip")
     write_landuse(root / "landuse.parquet")
     record = write_records(root / "runs", root / "repo", output_path, root / "stage")
