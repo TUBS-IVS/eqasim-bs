@@ -343,6 +343,12 @@ def test_day_page_profiles_circle_scale_and_the_hour_window(run):
     narrow["day"]["last_hour"] = 7  # the 08:00 walk trips would fall off the chart
     with pytest.raises(ValueError, match="outside the drawn hours"):
         outward.day_page(run["stage"], narrow, scale=1.0)
+    # a missing cell of the stage's full grid is a damaged table, never an hour without departures
+    cut = copy.copy(run["stage"])
+    long = run["stage"].long
+    cut.long = long[~((long["indicator_id"] == "MB18") & (long["qualifier"] == "car/07") & (long["zone_id"] == "study_area"))]
+    with pytest.raises(ValueError, match="profile is incomplete.*study_area"):
+        outward.day_page(cut, run["views"], scale=1.0)
 
 
 def test_network_page_classes_links_counts_the_rest_and_checks_its_sums(run):
@@ -544,6 +550,26 @@ def test_run_page_reads_runtime_termination_distance_and_synthesis_as_written(ru
     assert {"name": "hts", "value": "entd"} in page["synthesis"]["fields"]
 
 
+def test_convergence_series_are_joined_by_iteration_not_by_row(run, tmp_path):
+    archive = tmp_path / "output"
+    shutil.copytree(run["arguments"]["archive_dir"], archive)
+    record = inputs.read_run_record(run["arguments"]["run_record"])
+    manifest = inputs.read_run_manifest(fx.INDICATOR_MANIFEST, run["arguments"]["runs_dir"])
+    modestats = archive / "matsim_output" / "modestats.csv"
+    header, first, last = modestats.read_text(encoding="utf-8").splitlines()
+    modestats.write_text("\n".join([header, last, first]) + "\n", encoding="utf-8")
+    page, table = pro.run_page(archive, run["stage"], record, manifest, run["views"])
+    assert page["convergence"]["modes"]["car"] == [50.0, 52.5]
+    assert next(r["value"] for r in page["ledger"]["car"] if r["key"] == "pro.ledger.modestats") == 52.5
+    assert table.set_index("iteration")["share_car_pct"].to_dict() == {0: 50.0, 1: 52.5}
+    modestats.write_text("\n".join([header, first, "2" + last[1:]]) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="modestats.csv .* same iterations"):
+        pro.run_page(archive, run["stage"], record, manifest, run["views"])
+    # no iteration with a duration: no median and no sum (NaN would stop the build at the JSON, 0 h would be wrong)
+    runtime = pro.runtime_per_iteration(pd.DataFrame({"iteration": [0], "mobsim": [None], "iteration.1": [None]}))
+    assert (runtime["missing"], runtime["median_min"], runtime["sum_hours"], runtime["total_min"]) == (1, None, None, [None])
+
+
 def test_travel_page_per_mode_figures_mark_fixed_speeds_and_count_other_modes(run):
     travel = run["pages"]["travel"]
     per_mode = travel["per_mode"]
@@ -710,11 +736,11 @@ def test_cordon_scales_agents_to_the_full_population_before_comparing_with_the_b
                                              encoding="utf-8")
     (folder / "gates.csv").write_text("entry_x,entry_y,entry_kind,direction,mode,n,gate_id\n1,1,road_gate,ein,car,6,g1\n"
                                       "1,1,road_gate,aus,car,4,g1\n", encoding="utf-8")
-    # a 50 % sample: 5 agents are 10 people; the target of 12 is at full scale
+    # a 50 % sample: 5 agents are 10 people; the target of 12 is at full scale; out-commuters are no in-commuters
     (folder / "commuter_validation.csv").write_text("ars5,direction,n,n_target,n_scaled,abs_dev,pct_dev\n"
-                                                    "1001,ein,5,12,10,-2,-16.7\n", encoding="utf-8")
+                                                    "1001,ein,5,12,10,-2,-16.7\n1001,aus,20,50,40,-10,-20\n", encoding="utf-8")
     result = pro.cordon(tmp_path, _projector(), 5, 0.5)
-    assert (result["agents_scaled"], result["target"], result["max_abs_dev"]) == (10, 12, 2)
+    assert (result["agents_scaled"], result["target"], result["max_abs_dev"], result["origins"]) == (10, 12, 2, 1)
     assert [(g["gate"], g["entries"]) for g in result["gates"]] == [("g1", 12)] and result["entries_total"] == 12
     with pytest.raises(ValueError, match="another run"):
         pro.cordon(tmp_path, _projector(), 5, 1.0)

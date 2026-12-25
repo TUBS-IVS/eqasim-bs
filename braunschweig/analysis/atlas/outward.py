@@ -401,6 +401,27 @@ def car_page(stage, views, gemeinden) -> tuple:
     return page, pd.DataFrame(rows)
 
 
+def check_hour_grid(mb18: pd.DataFrame, modes: list) -> None:
+    """Raise unless every zone holds one value for every mode of the stage in every hour from 0 to the last one.
+
+    The stage writes this full grid, zeros included (``indicators.behaviour.departure_hour_rows``); a missing cell is a
+    damaged or cut table and would otherwise be drawn as an hour without departures. ``modes``: the shown modes."""
+    raw_modes, last_hour = sorted(set(mb18["raw_mode"])), int(mb18["hour"].max())
+    missing_modes = sorted(set(modes) - set(raw_modes))
+    if missing_modes:
+        raise ValueError(f"MB18: the long table holds no rows of the shown modes {missing_modes}")
+    expected = len(raw_modes) * (last_hour + 1)
+    keys = mb18[["zone_system", "zone_id", "raw_mode", "hour"]]
+    cells = keys.groupby(["zone_system", "zone_id"]).size()
+    broken = sorted("/".join(zone) for zone in cells.index[cells != expected])
+    if "study_area" not in set(mb18["zone_system"]):
+        raise ValueError("MB18: the long table holds no rows of the study area")
+    if broken or keys.duplicated().any() or (mb18["hour"] < 0).any() or mb18["value"].isna().any():
+        raise ValueError(f"MB18: the hour profile is incomplete (expected {len(raw_modes)} modes x hours 0 to {last_hour} "
+                         f"once per zone, every cell with a value; zones with another number of cells: {broken[:5]}); a "
+                         "missing cell is not an hour without departures")
+
+
 def day_page(stage, views, *, scale: float) -> tuple:
     """Departures by hour (MB18, already at full-population scale in the stage) for the study area and per
     municipality; the count of departures after 24:00 (a sampled count in the stage report) times ``scale``."""
@@ -411,7 +432,8 @@ def day_page(stage, views, *, scale: float) -> tuple:
         raise ValueError("the indicator stage holds no MB18 rows (departures by hour); run the indicator stage of a "
                          "version that computes MB18")
     split = mb18["qualifier"].str.split("/", n=1, expand=True)
-    mb18 = mb18.assign(mode=split[0], hour=split[1].astype(int))
+    mb18 = mb18.assign(raw_mode=split[0], mode=split[0], hour=split[1].astype(int))
+    check_hour_grid(mb18, views["modes"])
     # Modes outside the shown list go to "other" (the stage already sums unknown modes there).
     mb18["mode"] = mb18["mode"].where(mb18["mode"].isin(modes), "other")
     first, last = day["first_hour"], day["last_hour"]

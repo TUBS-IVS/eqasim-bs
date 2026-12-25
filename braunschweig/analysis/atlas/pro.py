@@ -133,10 +133,12 @@ def runtime_per_iteration(stopwatch: pd.DataFrame) -> dict:
     missing = int(total.isna().sum())
     if missing:
         LOGGER.warning("[atlas] stopwatch.csv: %d of %d iterations have no duration", missing, len(total))
+    measured = missing < len(total)  # without any duration there is no median and no sum, not a run of 0 hours
     return {"iterations": stopwatch.iloc[:, 0].astype(int).tolist(),
             "total_min": [None if math.isnan(v) else round(v, 1) for v in total],
             "mobsim_min": [None if math.isnan(v) else round(v, 1) for v in mobsim],
-            "missing": missing, "median_min": round(float(total.median()), 1), "sum_hours": round(float(total.sum()) / 60.0, 1)}
+            "missing": missing, "median_min": round(float(total.median()), 1) if measured else None,
+            "sum_hours": round(float(total.sum()) / 60.0, 1) if measured else None}
 
 
 def termination_by_mode(termination: pd.DataFrame, scores: pd.DataFrame, threshold: float) -> dict:
@@ -254,12 +256,15 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
     matsim = archive / "matsim_output"
     config = read_config(matsim / "output_config.xml")
     modules = config["modules"]
-    scores = _csv(matsim / "scorestats.csv", ";")
-    modestats = _csv(matsim / "modestats.csv", ";")
-    stuck = _csv(matsim / "stuck_analysis.csv", ";")
+    scores = _csv(matsim / "scorestats.csv", ";").sort_values("iteration", ignore_index=True)
+    iterations = scores["iteration"].astype(int).tolist()
+    modestats = by_iteration(_csv(matsim / "modestats.csv", ";"), "iteration", iterations, "modestats.csv")
+    stuck = by_iteration(_csv(matsim / "stuck_analysis.csv", ";"), "iteration", iterations, "stuck_analysis.csv")
     stopwatch = _csv(matsim / "stopwatch.csv", ";")
+    # its iteration labels are off by one (#772): read in file order, the mismatch is counted on the page
     termination = _csv(matsim / "eqasim_termination.csv", ";")
-    distances = _csv(matsim / "traveldistancestats.csv", ";")
+    distances = by_iteration(_csv(matsim / "traveldistancestats.csv", ";"), "ITERATION", iterations,
+                             "traveldistancestats.csv")
     stuck_summary = _json(archive / "analysis" / "stuck" / "stuck_summary.json")
     runtime = runtime_per_iteration(stopwatch)
     last_iteration = int(scores["iteration"].max())
@@ -297,7 +302,7 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
         raise ValueError(f"traveldistancestats.csv has no trip-distance column: {list(distances.columns)}")
     shown_modes = list(views["modes"])
     convergence = {
-        "iterations": scores["iteration"].astype(int).tolist(),
+        "iterations": iterations,
         "score": [round(v, 2) for v in scores["avg_executed"].astype(float)],  # shown with 2 decimals
         "modes": {m: [round(v * 100, 1) for v in modestats[m].astype(float)] for m in shown_modes},  # % with 1 decimal
         "stuck": stuck["count"].astype(int).tolist(),
@@ -388,8 +393,9 @@ def cordon(archive: Path, projector, top: int, sample_size: float) -> dict:
       without a gate_id cannot be put on one gate (the file groups by entry point and keeps the first agent's gate):
       they are counted apart, by kind. The BA gravity expectation per gate (``gate_volumes.csv``) distributes ALL
       in-commuters and is therefore not set against the road-gate entries;
-    * the agents per origin district against the BA target (``commuter_validation.csv``: ``n_scaled`` against
-      ``n_target``; generated from that target, so agreement is built in). ``n_scaled`` must be ``n`` / sample size.
+    * the agents per origin district against the BA target (``commuter_validation.csv``, direction ``ein`` like the
+      entries: ``n_scaled`` against ``n_target``; generated from that target, so agreement is built in). ``n_scaled``
+      must be ``n`` / sample size.
       When the file carries ``workplace_visitors`` (reporting days on: ``n`` is the registered stock of external
       workers, the visitors are that day's agents), both are reported and labelled.
     """
@@ -398,6 +404,8 @@ def cordon(archive: Path, projector, top: int, sample_size: float) -> dict:
     validation = _csv(folder / "commuter_validation.csv")
     scale = 1.0 / sample_size
     inbound = entries[entries["direction"] == "ein"]
+    outbound_origins = int((validation["direction"] != "ein").sum())
+    validation = validation[validation["direction"] == "ein"]
     has_gate = inbound["gate_id"].notna() & (inbound["gate_id"].astype(str).str.strip() != "")
     road = inbound[(inbound["entry_kind"] == ROAD_GATE_KIND) & has_gate]
     points = road.groupby("gate_id")[["entry_x", "entry_y"]].nunique()
@@ -418,8 +426,9 @@ def cordon(archive: Path, projector, top: int, sample_size: float) -> dict:
     stock = "workplace_visitors" in validation.columns
     deviation = (validation["n_scaled"] - validation["n_target"]).abs()
     LOGGER.info("[atlas] cordon: %d in-commuter entries (scaled), %d at %d road gates, apart: %s, without gate_id %d; "
-                "commuter_validation n is %s", int(round(total * scale)), sum(g["entries"] for g in gates), len(gates),
-                not_on_gate, without_gate_id, "the registered stock" if stock else "the agents")
+                "commuter_validation n is %s, %d rows of another direction left out", int(round(total * scale)),
+                sum(g["entries"] for g in gates), len(gates), not_on_gate, without_gate_id,
+                "the registered stock" if stock else "the agents", outbound_origins)
     return {"gates": gates, "top": top, "n_gates": len(gates), "entries_total": int(round(total * scale)),
             "road_gate_entries": sum(g["entries"] for g in gates), "not_on_gate": not_on_gate,
             "without_gate_id": without_gate_id, "mode_pct": by_mode, "entry_kinds": by_kind,
