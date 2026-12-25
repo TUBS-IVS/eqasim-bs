@@ -419,9 +419,10 @@ only: no simulation stage changes. Numbers: measured on prod100_cold_20261205 (1
   Reverse: restore the second condition of `resident_mask`.
 - **A row of `output_trips` counts as a trip when at least one end is a real activity.** The cut turns one trip into
   several rows. Compared with the uncut trips of the synthesis (3.53 per affected resident): all rows give 6.01, all
-  rows without the mode `outside` 4.46, this rule 3.39 (equal for 85.5 % of the affected residents, too many for 2.1 %: a trip
-  inside that leaves and re-enters the area counts twice,
-  too few for 12.4 %; ASSUMPTION for the latter: trips made wholly beyond the border, which the cut removes). For residents without a
+  rows without the mode `outside` 4.46, this rule 3.39 (equal number for 85.5 % of the affected residents, more for 2.1 %, fewer
+  for 12.4 %). Only the number per person was compared, so an equal number can hide one trip too many and one too few.
+  ASSUMPTION, not checked trip by trip, for both differences: more, because a trip inside that leaves and re-enters the
+  area counts twice; fewer, because trips made wholly beyond the border are removed by the cut. For residents without a
   crossing every rule gives the uncut number. Over all residents 3.021 against 3.032. Reverse: `behaviour.counted_trips`.
 - **Distances and times add up every piece in the area, and the connector has none.** Rows between two crossings add their
   distance and time to the figure of their mode without counting as a trip. The connector of mode `outside` is a

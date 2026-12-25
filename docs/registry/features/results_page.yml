@@ -107,13 +107,15 @@ validation:
   runs:
   - results-page-prod100-cold-20261205-2026-12-18
   - results-page-residents-prod100-cold-20261205-2026-12-23
+  - climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21
   - climate-residents-prod100-cold-20261205-2026-12-23
   - mid-validation-rerun-prod100-cold-20261205-2026-12-18
   metric: null
   note: |
     The two results-page runs show that the builder produces the page for prod100_cold_20261205; builds, no validation.
-    The second is the current page (corrected resident definition, ADR-0221); the other runs made its inputs (climate
-    stage, commute mode against MiD P12_1).
+    The second is the current page (corrected resident definition, ADR-0221). The other runs made their inputs: the
+    climate run of 2026-12-21 that of the first page, the one of 2026-12-23 that of the second, the MiD rerun (commute
+    mode against P12_1) that of both.
     The run is not accepted as the status quo, and every page says so.
 assessment:
   status: pending

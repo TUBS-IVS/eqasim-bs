@@ -36,12 +36,13 @@ validation:
 - metric: trip counting rule against the uncut trips of the synthesis (consistency, not validation)
   reference: 'braunschweig_100pct_allfeat_popsim_trips.csv of the same archive (the trips before eqasim cuts the plans)'
   result: 'Residents with a trip across the border (86,117): 3.5295 uncut trips per person; rows of output_trips with at
-    least one real end 3.3855 (equal for 85.5 % of the persons, too many for 2.1 %, too few for 12.4 %), all rows 6.0054,
+    least one real end 3.3855 (equal number for 85.5 % of the persons, more for 2.1 %, fewer for 12.4 %), all rows 6.0054,
     rows of a mode other than outside 4.4647. Residents without a crossing (1,043,366): 2.9909 under every rule, equal
     for every person. All residents: 3.0210 counted against 3.0320 uncut.'
   artifact: docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/truth_probe.py
-  notes: 'ASSUMPTION, not checked trip by trip: the missing trips are those made wholly beyond the border, which the cut
-    removes from the plans.'
+  notes: 'The script compares the number of trips per person only, so an equal number can hide one too many and one too
+    few. ASSUMPTION, not checked trip by trip: the missing trips are those made wholly beyond the border, which the cut
+    removes from the plans; the surplus ones are trips inside that leave and re-enter the area and count twice.'
 - metric: homes left in the cut plans, per group (basis of the check for unlabelled in-commuters)
   reference: none
   result: 'Persons with a home activity: residents 1,129,483 of 1,129,483; incommuter 14,845 of 68,630 and
