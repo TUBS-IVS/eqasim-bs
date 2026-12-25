@@ -6,7 +6,9 @@ working day). Definitions, units and literature sources: ``catalogue.yml``.
 Notes that bound the meaning of the values:
 
 * A plan that crosses the area border is cut there (eqasim PopulationCutter): each crossing becomes
-  an ``outside`` activity, and the time beyond the border a connector of mode ``outside``. One trip
+  an ``outside`` activity, and between the point where a plan leaves the area and the one where it enters
+  again lies a connector of mode ``outside``, a teleport of a few seconds. The time beyond the border is spent in
+  the ``outside`` activities, not in the connector. One trip
   can so fill several rows of ``output_trips``. A row COUNTS as a trip when at least one of its ends
   is a real activity (:func:`counted_trips`). A row between two ``outside`` activities does not: it is a
   piece of a trip counted at its real end, or of a trip between two places beyond the border that
@@ -84,6 +86,9 @@ def person_metrics(residents: pd.DataFrame, trips: pd.DataFrame, legs: pd.DataFr
     frame["trip_distance_km"] = frame["person"].map(by_person["traveled_distance"].sum() / 1000.0).fillna(0)
 
     main_mode = own_trips["main_mode"].where(own_trips["main_mode"].isin(modes), "other")
+    # Denominator of MB13:other: a ``modes`` list without ``outside`` puts its trips into "other", but they have no distance.
+    with_distance = own_trips[(main_mode == "other") & (own_trips["main_mode"] != OUTSIDE_MODE)].groupby("person").size()
+    frame["trips_other_with_distance"] = frame["person"].map(with_distance).fillna(0)
     travelled_mode = travelled["main_mode"].where(travelled["main_mode"].isin(modes), "other")
     for mode in [*modes, "other"]:
         frame[f"trips_{mode}"] = frame["person"].map(own_trips[main_mode == mode].groupby("person").size()).fillna(0)
@@ -130,8 +135,12 @@ def departure_hour_rows(trips: pd.DataFrame, resident_zones: pd.DataFrame, modes
     the hour its departure falls into; hours after 24:00 stay their own bins (the simulated day runs past
     midnight). A main mode outside ``modes`` counts as ``other``. Every zone gets the full grid of hours
     (0 to the last hour with a departure, at least 23) x modes, zeros included, so a profile never has gaps.
-    Returns the long-table rows and the counts for the stage report.
+    Returns the long-table rows and the counts for the stage report: the trips and the departures after 24:00 of the
+    study-area rows, and apart from them the trips of residents whose home lies in no municipality (in no row).
     """
+    placed = resident_zones["study_area"].astype(str) != "unassigned"
+    outside_municipalities = trips["person"].astype(str).isin(set(resident_zones.loc[~placed, "person"].astype(str)))
+    resident_zones = resident_zones[placed]
     persons = set(resident_zones["person"].astype(str))
     own = trips[trips["person"].astype(str).isin(persons)]
     seconds = pd.to_timedelta(own["dep_time"], errors="coerce").dt.total_seconds()
@@ -155,7 +164,8 @@ def departure_hour_rows(trips: pd.DataFrame, resident_zones: pd.DataFrame, modes
             rows.append({"indicator_id": "MB18", "qualifier": f"{mode}/{hour:02d}", "zone_system": system,
                          "zone_id": zone_id, "value": float(count) * scale, "unit": DEPARTURE_HOUR_UNIT})
     counts = {"mb18_resident_trips": int(len(frame)), "mb18_departures_after_24h": int((hours >= 24).sum()),
-              "mb18_last_hour": last_hour}
+              "mb18_last_hour": last_hour,
+              "mb18_trips_of_residents_outside_municipalities": int(outside_municipalities.sum())}
     return rows, counts
 
 
@@ -178,7 +188,8 @@ def ratios(modes: list) -> list:
         result.append(Ratio("MB03", mode, f"trips_{mode}", "trips", "%", 100.0))
         result.append(Ratio("MB04", mode, f"pkm_{mode}", "pkm_total", "%", 100.0))
         if mode != OUTSIDE_MODE:  # the connector has no travelled distance, so no mean length either
-            result.append(Ratio("MB13", mode, f"trip_km_{mode}", f"trips_{mode}", "km per trip"))
+            trips = "trips_other_with_distance" if mode == "other" else f"trips_{mode}"
+            result.append(Ratio("MB13", mode, f"trip_km_{mode}", trips, "km per trip"))
     for mode in SPEED_LEG_MODES:
         if mode in modes:
             result.append(Ratio("MB14", mode, f"pkm_{mode}", f"leg_hours_{mode}", "km/h"))

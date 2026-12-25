@@ -47,8 +47,8 @@ class _Context:
         return str(folder)
 
 
-def _run_compute(tmp_path):
-    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"))
+def _run_compute(tmp_path, **settings):
+    values = dict(compute_stage.DEFAULTS, output_path=str(tmp_path / "output"), **settings)
     stages = {compute_stage.MUNICIPALITIES_STAGE: indicators_archive.municipalities(),
               compute_stage.REGIOSTAR_STAGE: indicators_archive.regiostar()}
     context = _Context(tmp_path, values, stages)
@@ -325,8 +325,11 @@ def test_an_archive_with_unlabelled_in_commuters_is_refused(tmp_path):
     archive = indicators_archive.write_archive(tmp_path / "output")
     with gzip.open(archive / "output_persons.csv.gz", "at", encoding="utf-8") as handle:
         handle.write("p6;30;m;True;all;false;never_pt;h5;2000;true;;outside;602000;5790500\n")
-    with pytest.raises(ValueError, match="without a subpopulation have no home activity"):
-        _run_compute(tmp_path)
+    # a bound of its own: a loose bound on homes outside the polygons does not let such an archive pass
+    with pytest.raises(ValueError, match="without a subpopulation have no home activity.*max_residents_without_home_share=0.01"):
+        _run_compute(tmp_path, indicators_max_unassigned_share=1.0)
+    _, _, report, _, _ = _run_compute(tmp_path, indicators_max_residents_without_home_share=0.25)
+    assert (report["counts"]["residents"], report["counts"]["residents_without_home"]) == (4, 1)
 
 
 def test_c1_counts_members_who_travel_outside_and_requires_their_inventory(tmp_path):
@@ -370,10 +373,35 @@ def test_departures_after_midnight_keep_their_own_hour_and_unknown_modes_count_a
     values = {row["qualifier"]: row["value"] for row in rows}
     assert values["car/07"] == 2.0 and values["car/25"] == 2.0 and values["other/07"] == 2.0
     assert values["car/01"] == 0.0 and values["walk/25"] == 0.0 and len(values) == 26 * 3
-    assert counts == {"mb18_resident_trips": 3, "mb18_departures_after_24h": 1, "mb18_last_hour": 25}
+    assert counts == {"mb18_resident_trips": 3, "mb18_departures_after_24h": 1, "mb18_last_hour": 25,
+                      "mb18_trips_of_residents_outside_municipalities": 0}
+    # x is a resident whose home lies in no municipality: in no row, so in no count of the rows and no hour of the grid
+    # (the day page showed more departures after midnight than its curve held)
+    trips.loc[3, "dep_time"] = "26:00:00"
+    zones.loc[2] = ["x", "unassigned"]
+    again, counts = behaviour_module.departure_hour_rows(trips, zones, ["car", "walk"], 2.0, ["study_area"])
+    assert again == rows
+    assert counts == {"mb18_resident_trips": 3, "mb18_departures_after_24h": 1, "mb18_last_hour": 25,
+                      "mb18_trips_of_residents_outside_municipalities": 1}
     trips.loc[0, "dep_time"] = "not a time"
     with pytest.raises(ValueError, match="dep_time"):
         behaviour_module.departure_hour_rows(trips, zones, ["car", "walk"], 2.0, ["study_area"])
+
+
+def test_a_mode_list_without_outside_does_not_dilute_the_mean_distance_of_other_modes():
+    # One counted trip of mode outside (no distance) and one scooter trip of 2 km, both "other" in the modal split:
+    # the mean length of "other" is 2 km over the one trip that has a length, not 1 km over both.
+    residents = pd.DataFrame({"person": ["p"], "carAvailability": ["none"], "hasPtSubscription": ["false"]})
+    trips = pd.DataFrame({"person": ["p", "p"], "main_mode": ["outside", "scooter"], "traveled_distance": [1000.0, 2000.0],
+                          "trav_time_s": [2.0, 600.0], "start_activity_type": ["home", "home"],
+                          "end_activity_type": ["outside", "shop"]})
+    legs = pd.DataFrame({"person": ["p", "p"], "mode": ["outside", "scooter"], "distance": [1000.0, 2000.0],
+                         "trav_time_s": [2.0, 600.0]})
+    modes = ["car", "walk"]
+    metrics = behaviour_module.person_metrics(residents, trips, legs, modes).iloc[0]
+    ratios = {(r.indicator_id, r.qualifier): metrics[r.numerator] / metrics[r.denominator]
+              for r in behaviour_module.ratios(modes) if r.qualifier == "other"}
+    assert ratios["MB13", "other"] == 2.0 and ratios["MB03", "other"] == 1.0
 
 
 def test_the_setting_defaults_of_the_catalogue_are_those_of_the_stage():
