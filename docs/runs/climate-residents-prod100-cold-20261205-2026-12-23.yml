@@ -1,14 +1,16 @@
 id: climate-residents-prod100-cold-20261205-2026-12-23
 date: '2026-12-23'
 repository:
-  commit: c1f6b0ed
+  commit: cab84f19
   branch: fix/resident-definition
-  notes: 'Stage code braunschweig/indicators/climate.py as of commit c1f6b0ed (unchanged against main 236a39d4), in a clean
+  notes: 'Stage code braunschweig/indicators/climate.py as of commit cab84f19 (unchanged against main 6bcd393d), in a clean
     clone on the run server (felix:~/felix_emissions/i842-results-page/repo_rd). Called outside synpp by driver
     felix:~/felix_emissions/i842-results-page/climate_driver_v4.py (sha256
     13ea20f5f369624465df534bb0f5888ea4c0ac386eab68398a7a88f2f627f55b): the driver of run
     climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21 plus the stage default of
-    indicators_max_unclassified_vehicle_share. Written to felix:~/felix_emissions/i842-results-page/climate_rd/stage.'
+    indicators_max_unclassified_vehicle_share. Written to
+    felix:~/felix_emissions/i842-results-page/climate_rd_r3/stage; the first recorded run of 2026-12-23 (commit c1f6b0ed) is
+    kept in climate_rd/stage.'
 configuration:
   notes: 'Stage defaults; air pollutants NOx, PM2_5, PM2_5_non_exhaust, PM_non_exhaust. Compute stage: run
     indicators-residents-prod100-cold-20261205-2026-12-23. Emissions: the cordon-corrected files of method
@@ -34,10 +36,11 @@ classification:
 - smoke
 status:
   execution: completed
-  notes: 'One run on 2026-12-23. The negative-link guard logged 8 NOx links (sum -0.2067 g, 1.64e-08 of the total), within
+  notes: 'Recorded run on 2026-12-25 on the compute stage of the same day; its long table is byte-identical with that of the
+    run of 2026-12-23. The negative-link guard logged 8 NOx links (sum -0.2067 g, 1.64e-08 of the total), within
     the bound. Outputs: climate_indicators_long.csv sha256
     fb73057d218d2541f9ac450d4718ec2857dea1e952158d3ca31568249aad1887, climate_indicators_report.json sha256
-    2f553167a6817c7ab9f00574d8cd2b90836c7cf6fe192e13076c2c7e01874cb4.'
+    6c7b3515aedc68272396363183c0575bfce9305afabaa5c8a6502856b3a2250f.'
 environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
 validation:
 - metric: climate indicators (model output, compared to nothing)
@@ -58,7 +61,7 @@ decisions:
 - ADR-0209
 - ADR-0221
 notes: 'Supersedes run climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21 as the input of the results page.'
-source: 'python climate_driver_v4.py --code repo_rd --compute-stage indicators_rd/stage --emissions-stages
+source: 'python climate_driver_v4.py --code repo_rd --compute-stage indicators_rd_r3/stage --emissions-stages
   ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages --summary-report
-  summary_classes_rd/emissions_summary_report.json --stage-dir climate_rd/stage --air NOx PM2_5 PM2_5_non_exhaust
+  summary_classes_rd/emissions_summary_report.json --stage-dir climate_rd_r3/stage --air NOx PM2_5 PM2_5_non_exhaust
   PM_non_exhaust (in felix:~/felix_emissions/i842-results-page)'
