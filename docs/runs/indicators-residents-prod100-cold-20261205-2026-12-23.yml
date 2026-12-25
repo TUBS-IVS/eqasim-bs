@@ -39,7 +39,7 @@ validation:
     least one real end 3.3855 (equal for 85.5 % of the persons, too many for 2.1 %, too few for 12.4 %), all rows 6.0054,
     rows of a mode other than outside 4.4647. Residents without a crossing (1,043,366): 2.9909 under every rule, equal
     for every person. All residents: 3.0210 counted against 3.0320 uncut.'
-  artifact: 'felix:~/felix_emissions/i842-results-page/truth_probe.py (read-only on the archive)'
+  artifact: docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/truth_probe.py
   notes: 'ASSUMPTION, not checked trip by trip: the missing trips are those made wholly beyond the border, which the cut
     removes from the plans.'
 - metric: homes left in the cut plans, per group (basis of the check for unlabelled in-commuters)
@@ -47,22 +47,28 @@ validation:
   result: 'Persons with a home activity: residents 1,129,483 of 1,129,483; incommuter 14,845 of 68,630 and
     student_incommuter 99 of 827. So 54,513 of 69,457 in-commuters (78 %) have none; without their subpopulation they
     would be 4.5 % of all persons without one, above the bound of 1 %.'
-  artifact: 'felix:~/felix_emissions/i842-results-page/probe3.py (read-only on the archive)'
+  artifact: docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/probe3.py
 - metric: difference to the run with the former resident definition
   reference: 'run indicators-mb18-prod100-cold-20261205-2026-12-18 (same archive)'
   result: 'Study area, former to new: residents 1,043,366 to 1,129,483; trips per resident 2.991 to 3.021; person-km 24.9
     to 30.2; travel time 58.3 to 64.8 min; car driver km 16.9 to 20.2; car share of trips 52.3 to 53.2 %, of person-km 67.9
     to 66.7 %; public transport share of person-km 10.2 to 11.9 %; bicycle share of trips 11.1 to 10.5 %. Identical in
     every row: TS01, TS02, TS03, TS05 and US04. Trip rows: 3,637,749, of them 3,412,127 counted, 93,082 pieces between two
-    crossings and 132,540 connectors not counted; 141 counted trips of mode outside; 330,892 km and
-    84 h of connector legs left out of distances and times. MB13 has no row for mode outside any more (5,562 rows fewer).'
+    crossings and 132,540 connectors not counted; 141 counted trips of mode outside. The connector legs, left out of
+    distances and times, add up to 330,892 km in 84 h: teleports of a few seconds each between two crossing points, not
+    the time beyond the border (that is spent in the outside activities). MB13 has no row for mode outside any more
+    (5,562 rows fewer).'
   artifact: 'felix:~/felix_emissions/i842-results-page/indicators_rd/stage/indicators_long.csv.gz (sha256
     a8022dd97381f459c6d51b0394377d2845926f24000ec02b560ca2a781dcc58f); indicators_report.json (sha256
     66b9c7e4fc9d557558292ada944fb645050c34c825c2eb991859a811abeb5ae6); indicator_relations_gemeinde.csv (sha256
     fc4e8ea32b729cb7841a3c0537e2d9e428efd36148be3d20991689753b6fac34); zone_areas.csv (sha256
     1776d1b688bdc030eacc7d3df59af384abf91e5c38b0a429c62d95ac25a74e4f)'
-  notes: 'Comparison script: felix:~/felix_emissions/i842-results-page/cmp_rd.py. Model output, compared to no observed
-    value.'
+  notes: 'Comparison script: docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/cmp_rd.py.
+    Model output, compared to no observed value.'
+artifacts:
+- docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/truth_probe.py
+- docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/probe3.py
+- docs/runs/artifacts/indicators-residents-prod100-cold-20261205-2026-12-23/cmp_rd.py
 features:
 - indicator_catalogue
 - results_page

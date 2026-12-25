@@ -72,6 +72,7 @@ evidence:
   - tests/test_atlas.py::test_inputs_of_another_run_stop_the_build_and_leave_the_old_page
   - tests/test_atlas.py::test_overwrite_swaps_the_page_only_when_the_new_one_is_complete
   - tests/test_atlas.py::test_texts_of_one_run_or_manifest_stand_only_where_they_were_found
+  - tests/test_atlas.py::test_the_border_limit_is_named_under_distances_and_times_only_and_at_full_scale
   - tests/test_atlas.py::test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write
   - tests/test_atlas.py::test_the_committed_tokens_pass_the_colour_gates_and_weak_colours_are_refused
   - tests/test_atlas.py::test_values_are_classed_as_displayed_and_the_histogram_holds_every_municipality

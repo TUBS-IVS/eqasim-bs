@@ -51,6 +51,9 @@ evidence:
   tests:
   - tests/test_indicators.py::test_the_compute_stage_reproduces_the_hand_computed_indicators
   - tests/test_indicators.py::test_departures_after_midnight_keep_their_own_hour_and_unknown_modes_count_as_other
+  - tests/test_indicators.py::test_a_resident_with_a_trip_across_the_border_counts_with_the_two_trips_made
+  - tests/test_indicators.py::test_an_archive_with_unlabelled_in_commuters_is_refused
+  - tests/test_indicators.py::test_a_mode_list_without_outside_does_not_dilute_the_mean_distance_of_other_modes
   - tests/test_indicators.py::test_a_defective_catalogue_is_refused
   - tests/test_indicators.py::test_code_and_catalogue_cannot_drift
   - tests/test_indicators.py::test_the_climate_stage_scales_per_resident_values_and_names_its_pollutants
@@ -84,6 +87,14 @@ evidence:
     instrumented: true
     log_marker: 'primary %d/%d inside a municipality'
     note: |
+      Residents are the persons without a subpopulation (ADR-0221, decisions of 2026-12-23). Left out of their figures
+      and counted: residents without a home activity (residents_without_home; the stage raises above
+      indicators_max_residents_without_home_share, default 1 %, because a large share means in-commuters without their
+      subpopulation; a few of them, or those who keep a home in the cut plan, are not found); rows of output_trips between two
+      crossings of the area border as trips (resident_trip_pieces_between_crossings, their distance and time stay in), the
+      connectors of mode outside (resident_outside_connectors_not_counted and the resident_outside_legs_* counts), and
+      in MB18 the trips of residents whose home lies in no municipality
+      (mb18_trips_of_residents_outside_municipalities).
       Three replacements, each counted in indicators_report.json. (1) "unassigned" for points in no municipality
       polygon (homes, links, workplaces, facilities), in every zone system including the 1 km grid; never moved to
       the nearest polygon. Homes are logged as primary against unassigned and bounded by
@@ -121,9 +132,16 @@ validation:
   - indicators-residents-prod100-cold-20261205-2026-12-23
   - indicators-us07-network-prod100-cold-20261205-2026-12-18
   - indicators-ts06-ts04-prod100-cold-20261205-2026-12-18
+  - climate-stopandgo-prod100-cold-20261205-2026-12-18
+  - climate-stopandgo-v2-prod100-cold-20261205-2026-12-19
+  - climate-stopandgo-cordon-prod100-cold-20261205-2026-12-19
+  - climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21
+  - climate-residents-prod100-cold-20261205-2026-12-23
   metric: null
   note: |
-    The listed runs show that the stage runs on two 100 % archives and what it produces; model output, not validation.
+    The listed runs show that the stages run on two 100 % archives (the climate stage on one) and what they produce; model
+    output, not validation. Current are indicators-residents-* and climate-residents-* (resident definition of
+    2026-12-23); the earlier ones keep their values and their definition.
     The archive of the second run is not accepted as the status quo (see that manifest for the reason and its
     source).
 assessment:
@@ -133,8 +151,8 @@ assessment:
   pending_reason: |
     The owner decisions of 2026-12-11 (core set, CO2 quantity, BISKO 2024 factor table, the export contract as
     delivery format) are carried out (ADR-0221); on 2026-12-18 four tiers replaced the core set and TS06 was
-    added (ADR-0221, decisions of 2026-12-18). Still open: no run on the real HBEFA 5.1 tables exists (issue 688),
-    so no climate value exists and the tests of CI14 and CI15 use hand-made emission files only; CI02 is not
+    added (ADR-0221, decisions of 2026-12-18). The climate stage ran on the first HBEFA 5.1 emissions (issue 688; see the
+    climate runs above). Still open: no primary emission method is decided (ADR-0209 D8); CI02 is not
     computed; the GWP set of the CO2e; whether noise is computed; the TOPOI layer and its version.
   source: ADR-0221
 notes: |
