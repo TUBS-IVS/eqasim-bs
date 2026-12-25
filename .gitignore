@@ -162,7 +162,9 @@ zensus_hh_inspect.txt
 # shift_place_weights_leave_one_out.csv; records docs/registry/data/shift_place_types.yml,
 # shift_place_weights.yml and shift_place_weights_leave_one_out.yml), the BASt count extract of issue #693
 # (eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv, CC BY 4.0; record
-# docs/registry/data/bast_permanent_counts_2024.yml), the three hand-read shift-work floor tables of issue #709
+# docs/registry/data/bast_permanent_counts_2024.yml) and the working-day-to-year factors derived from the same file by
+# scripts/build_bast_annual_factors.py (bast_dz_2024_annual_factors_by_station.csv, _summary.csv and _report.json in the
+# same folder; record docs/registry/data/bast_annual_factors_2024.yml), the three hand-read shift-work floor tables of issue #709
 # (eqasim-data/data/braunschweig/svb/mikrozensus_shift_work_by_division.csv, Mikrozensus 2023 as printed in
 # Bundestag Drucksache 20/14004, and shift_site_sectors.csv, the division of 15 pinned sites from public
 # statements; records docs/registry/data/mikrozensus_shift_work_by_division.yml and

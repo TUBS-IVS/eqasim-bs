@@ -1,0 +1,78 @@
+dataset: bast_annual_factors_2024
+title: Working-day-to-year traffic factors by vehicle class at the BASt count stations of the study area, 2024
+provider: derived in-repo from the BASt annual file of the permanent count stations
+vintage: |
+  Count year 2024; the years 2022, 2023 and 2025 of the same raw file are summarised as a stability check.
+geography: |
+  The 44 stations of record bast_permanent_counts_2024 (same extract, no new selection). 37 give a factor: 25 on
+  motorways, 12 on federal roads.
+crs: null
+roles:
+- reference_table
+used_by: []
+acquisition:
+  method: derived
+  source: |
+    Raw file and download as in record bast_permanent_counts_2024 (Jawe2023.csv, SHA-256
+    939ce314542079002c91eda76d90674d0b02c7dd185f88759ba12afd13c4debe, not committed; the script refuses another file).
+    Rebuild: python scripts/build_bast_annual_factors.py --bast <path>/Jawe2023.csv
+  script: scripts/build_bast_annual_factors.py
+  notes: |
+    Factor = DTV of all days (DTV_<class>_MobisSo_Q) / DTV of the working days Monday to Friday
+    (DTV_<class>_W_MobisFr_Q, the column of the count comparison of issue #693). Classes: all motor vehicles (Kfz),
+    heavy (SV, above 3.5 t, buses included), light = Kfz minus SV (derived here: cars, vans, motorcycles).
+    Column texts: BASt "Automatische Dauerzaehlstellen - Beschreibung der CSV-Ergebnistabelle" (link in record
+    bast_permanent_counts_2024; SHA-256 of the PDF read on 25 December 2026
+    70d7d253106f44b1b03fad8b99f3a89420ff8625d09fe6007b2bcb14771a2216).
+    The text does not define "werktags" against "urlaubswerktags". Read here as Monday to Saturday outside and inside
+    the school holidays, because the day counts fit: in Lower Saxony at most 219 "werktags" and 84 "urlaubswerktags"
+    were counted, 304 Monday-to-Saturday working days in 2024 minus 84 is 220. With 220, 84 and 62 Sundays and public
+    holidays the three day-type averages of the raw file give its all-days average back within 0.03 % at each of the
+    38 stations with values. So BASt weights the day types by the calendar, and a gap in counting does not shift the
+    all-days average through the mix of day types.
+storage:
+  expected_path: eqasim-data/data/braunschweig/counts/bast_dz_2024_annual_factors_*
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+  notes: |
+    Not listed in scripts/verify_braunschweig_inputs.py: no pipeline stage reads it. Three files: _by_station.csv (all 44
+    stations with volumes, factors, BASt remark, exclusion reason), _summary.csv (87 rows of the main selection and
+    variants) and _report.json (hashes, parameters, counts of every exclusion). Committed with git add -f; the .gitignore
+    comment lists them. tests/test_build_bast_annual_factors.py checks that the tables match the station extract.
+requirements:
+  synthesis: not_needed
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: CC BY 4.0
+  restricted: false
+  redistribution: allowed
+  notes: |
+    Terms as in record bast_permanent_counts_2024. Attribution: "Bundesanstalt fuer Strassen- und Verkehrswesen (BASt),
+    automatische Dauerzaehlstellen, Jahresergebnisse 2024, CC BY 4.0"; changes: columns and stations selected,
+    Kfz minus SV and all ratios derived.
+limitations: |
+  Station cross-sections, mostly motorways (19 used stations lie on the A39, A391, A392 and A36, mostly as consecutive
+  sections, 6 on the A2), so the stations are not independent and the minimum-to-maximum spread is no confidence interval.
+  No state or municipal road and no city street. Light vehicles are not cars alone. The working day is Monday to Friday
+  outside school holidays, the model day is built on survey days Tuesday to Thursday (ADR-0106); the difference is not
+  quantified. Observed ratios, no validation of any model value.
+notes: |
+  Results 2024 (all-days / working-day; n = 37): traffic-weighted mean, median, minimum to maximum
+    light 0.951, 0.927, 0.825 to 1.179; heavy 0.737, 0.720, 0.683 to 0.758; all motor vehicles 0.912, 0.899, 0.809 to 1.108.
+  Weighted means by road type: light 0.950 motorway (n = 25), 0.954 federal road (n = 12); heavy 0.738, 0.714.
+  A2 alone (n = 6): light 1.050, heavy 0.749. Without the A2 (n = 31): light 0.908, heavy 0.718. The highest light
+  factors are on the Harz roads B4 and B242 (1.12 to 1.18), the lowest on the A39 at Wolfsburg (0.825) and the A392.
+  Other years, weighted over all stations: light 0.947 (2022), 0.950 (2023), 0.958 (2025); heavy 0.732, 0.734, 0.736.
+  Excluded: 6 stations without 2024 values (3341, 3366, 3407, 3408, 3415, 3424) and station 3485 (40 counted days, bound 90,
+  ASSUMPTION). No station lacks SV alone, all are recording type 8+1. 11 used stations carry a BASt remark on road works
+  and are kept: leaving them out gives light 0.947, heavy 0.737.
+  Which value a report uses, for which indicators, and why: catalogue setting annualisation
+  (braunschweig/indicators/catalogue.yml) and ADR-0221, "Decisions of 2026-12-25 (annual values)".
+  Comparison: VMZ Berlin (2017), Aufbereitung der Verkehrsdaten fuer den Luftreinhalte- und Laermaktionsplan, Tabelle 2
+  and 3 (pages 13 and 14), working day to all days: all motor vehicles 0.91 motorway, 0.90 other main roads; above
+  3.5 t with buses 0.78 and 0.81.
+  https://www.berlin.de/sen/uvk/_assets/umwelt/luft/luftreinhaltung/luftreinhalteplan-2-fortschreibung/1-bericht_lrp_berlin_aufbereitung_verkehrsdaten.pdf
+  (read 25 December 2026). The pair 0.91 / 0.82 the catalogue used before was not found there.

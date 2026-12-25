@@ -64,7 +64,8 @@ licensing:
     selected, number format converted.
 limitations: |
   Federal roads only (motorways and B roads); no municipal or state road is counted. Monday-to-Friday working days
-  of 2024 outside holidays ("werktags"); the model day is one average weekday built on survey days Tuesday to
+  of 2024 outside public and school holidays ("werktags", as against "urlaubswerktags"; the day counts behind this
+  reading are in record bast_annual_factors_2024); the model day is one average weekday built on survey days Tuesday to
   Thursday (ADR-0106). The BASt "Kfz" class includes vehicle classes the model does not simulate on the road network
   (motorcycles, light goods vehicles up to 3.5 t, buses), and "SV" includes buses and regional heavy goods traffic;
   the comparison manifest states what this means for each figure.
@@ -72,3 +73,4 @@ notes: |
   Reference of the count comparison of issue #693 (bound pre-registered in comment 7408528081; run manifest
   bast-count-comparison-prod100-2026-12-08). Independent of the model as far as the repository shows: no stage
   reads traffic counts and the long-haul freight is explicitly not calibrated against BASt (ADR-0030).
+  The all-days columns of the same raw file and stations: record bast_annual_factors_2024 (issue #838).
