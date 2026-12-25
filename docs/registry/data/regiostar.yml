@@ -40,3 +40,11 @@ limitations: >-
 notes: >-
   Until ADR-0180 the stage read Gebietsstand 2020 of the BMV bundle regiostar_referenzdatei.xlsx (Langelsheim 03153019
   missing). Sheet comparison: run manifest regiostar-gebietsstand-comparison-2026-11-05.
+distribution:
+  route: download
+  version_used:
+    label: "RegioStaR reference workbook 2024, Gebietsstand 2023 (sheet ReferenzGebietsstand2023); file dated 2026-11-05."
+    files:
+    - path: "eqasim-data/data/regiostar/regiostar_referenzdateien_2024.xlsx"
+      sha256: a55b217b3b5b8723bf970e4d89b7df6ea80b9c75846fc626de97320326b4990d
+      bytes: 12358872

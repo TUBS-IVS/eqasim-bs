@@ -38,3 +38,6 @@ limitations: |
   matching BEV and PHEV figures are reported for context only.
   Reporting precision limits the size of the identifiable power contrast.
   The full-stock check measures fit to the same target, without independent validation.
+distribution:
+  route: provided
+  recompute: public_sources

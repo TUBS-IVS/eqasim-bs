@@ -179,8 +179,9 @@ evidence:
       parking_coverage_register_2026; the zone polygons of parking_zones_2026 are a local restricted file, not in the
       repository) and the free shares a committed SrV 2023
       aggregate (srv2023_commute_parking_by_workplace_class). They are model inputs, not an observed
-      behavioural reference: this feature compares no model output with observed behaviour yet.
-      srv2023_city_center_parking is a comparison quantity of the planned runs with a universe caveat (SrV asks
+      behavioural reference. Model output was compared with committed SrV tables in the 1 % smoke and in the v3 runs
+      (validation.note); these comparisons are no validation.
+      srv2023_city_center_parking is a comparison quantity of the runs with a universe caveat (SrV asks
       Braunschweig residents, the model counts all car arrivals), not a validation; since v2 its garage share is
       the CALIBRATION TARGET of the garage decay length (ADR-0140, parking_garage_decay_calibration_2026; its state:
       validation.note)

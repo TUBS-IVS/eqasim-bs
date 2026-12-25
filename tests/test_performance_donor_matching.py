@@ -417,6 +417,7 @@ def test_completed_donor_execute_forwards_matching_performance_flag(
             "braunschweig.population.popsim.return_legs_to_previous_origin": False,
             "braunschweig.population.popsim.drop_inserted_home_copies": False,
             "braunschweig.population.popsim.infer_day_start_away": False,
+            "braunschweig.population.popsim.infer_day_start_from_night_shift": False,
             "braunschweig.population.popsim.merge_home_stages": False,
             "braunschweig.population.popsim.insert_missing_outbound_legs": False,
             "braunschweig.population.popsim.diary_match_hard_employment": True,

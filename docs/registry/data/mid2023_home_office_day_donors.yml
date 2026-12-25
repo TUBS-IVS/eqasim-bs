@@ -24,11 +24,12 @@ acquisition:
     plan_replacement, keyed by the RECEIVING person, never by the donor).
   script: null
 storage:
-  expected_path: <synpp cache of braunschweig.synthesis.commute_day.home_office_donors_stage; no file>
+  expected_path: eqasim-data/data/braunschweig/popsim/mid2023_raw
   committed: false
   local_only: true
   notes: |
-    Never written to eqasim-data/data or to any file: this is the in-memory (attributes, trips,
+    expected_path names the folder of the MiD 2023 B1 package (record mid2023_b1) that the run builds the pool from;
+    the pool itself has no file. Never written to eqasim-data/data or to any file: this is the in-memory (attributes, trips,
     diagnostics) tuple synpp caches as the output of
     braunschweig.synthesis.commute_day.home_office_donors_stage, keyed under the run's own
     working_directory cache. A downstream consumer reads it exclusively via
@@ -86,3 +87,8 @@ notes: |
   Decision record: ADR-0104 (register vs reporting-day universe of out-commuters). Tests:
   tests/test_commute_day_donor_pool.py (the pure builder), tests/test_commute_day_stages.py (the
   stage's I/O and OFF path).
+distribution:
+  route: generate
+  built_from: [mid2023_b1]
+  version_used:
+    label: "Donor pool built at every pipeline run from the MiD 2023 B1 files (record mid2023_b1). No file is stored, so no hash is given."

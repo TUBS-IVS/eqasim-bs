@@ -18,6 +18,9 @@ production: true
 inputs:
 - building_potentials_redistribution
 - building_potentials_workplaces_2025
+input_pipelines:
+  # Previous release; every committed configuration reads 2025c.
+  building_potentials_workplaces_2025: []
 features:
 - building_potentials_secondary
 - building_potentials_work

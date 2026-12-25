@@ -206,8 +206,8 @@ settings for the full population. The simulation with 58 iterations took 34 h 06
    [Installation](#installation)).
 2. **Data:** Most of the input data are openly available. However, the production model also requires the travel survey MiD
    2023, whose access is restricted, and building and parking data, which are available from TUBS-IVS on request. All files are
-   listed in [Data setup](#data-setup), and `python scripts/verify_braunschweig_inputs.py --matsim` reports the missing files
-   of the production model.
+   listed in [Data setup](#data-setup), and `python scripts/verify_braunschweig_inputs.py --matsim --pipeline popsim_mid` reports the
+   missing files of the production model.
 3. **Small example:** The population of a 1 % sample can be generated from public data only, i.e. without the travel survey and
    without files from TUBS-IVS. Of the external programs, this example only needs `git` and `osmconvert`; Java and the Java fork
    are not necessary. Its input files are listed in the [run record](docs/runs/fresh-clone-small-run-2026-12-23.yml). On the run server,
@@ -698,11 +698,13 @@ A short signpost to these owners (preprocessing scripts, VRB zone build) is
 ## Verify your setup
 
 One canonical preflight checks every expected input and prints per dataset
-`[OK] / [MISSING] / [OPTIONAL] / [RESTRICTED] / [GENERATED]` with its source:
+`[OK] / [MISSING] / [OPTIONAL] / [NOT NEEDED] / [RESTRICTED] / [GENERATED]` with its source, or the route and the steps of its data record:
 
 ```powershell
-python scripts/verify_braunschweig_inputs.py            # synthesis inputs
-python scripts/verify_braunschweig_inputs.py --matsim   # + MATSim-only inputs
+python scripts/verify_braunschweig_inputs.py --pipeline popsim_mid            # production, synthesis inputs
+python scripts/verify_braunschweig_inputs.py --pipeline popsim_mid --matsim   # + MATSim-only inputs
+python scripts/verify_braunschweig_inputs.py --pipeline simple_ipf_open       # a workflow with open data
+python scripts/verify_braunschweig_inputs.py                                  # everything that some workflow needs
 ```
 
 `[RESTRICTED]` means "obtain via the usage agreement", `[GENERATED]` means "run

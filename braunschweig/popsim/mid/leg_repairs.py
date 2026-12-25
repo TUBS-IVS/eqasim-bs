@@ -7,6 +7,10 @@ rejected alternatives are in ADR-0279. In the order they run:
 1. ``infer_day_start_away``: a day whose first leg leads home and departs before
    ``day_start_away_before_hour``, or that began abroad (``W_SO1`` 810 with ``W_SO2`` 2 or 3), did not start at home. ``W_SO1`` is set to 2
    ("elsewhere"), which the leading arrive-home rule of ``trips`` reads.
+   ``infer_day_start_from_night_shift`` (a switch of its own, before rule 2): the same for a day whose first leg
+   leads home and whose last leg reaches the own workplace in the arrival window of a night shift
+   (``work_time_classes.EVENING_ARRIVAL``), at whatever hour the way home departs. That way home comes from
+   the shift of the night before; rule 5 would otherwise put an invented way out before it.
 2. ``return_legs_to_previous_origin``: ``W_ZWECK`` 9 ("Rueckweg vom vorherigen Weg") leads back to
    the place the previous leg STARTED from. ``trips.PURPOSE_BY_W_ZWECK`` maps it to "home", which is
    right only when that place was home. When it was not, the code is replaced by the code of the leg
@@ -44,6 +48,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from braunschweig.calibration.work_time_classes import EVENING_ARRIVAL
 from braunschweig.popsim.plan_validation import MAX_PLAN_TIME_SECONDS
 from braunschweig.popsim.time_imputation import (
     MID_CLOCK_COLUMNS, OUTCOME_GAP_FILLED, chain_evidence, plan_chain_imputation)
@@ -51,6 +56,7 @@ from braunschweig.popsim.trips import mid_time_seconds, rbw_leg_mask
 
 logger = logging.getLogger(__name__)
 
+OWN_WORKPLACE_CODE = 1     # W_ZWECK "Erreichen des Arbeitsplatzes"
 HOME_CODE = 8              # W_ZWECK "nach Hause"
 RETURN_CODE = 9            # W_ZWECK "Rueckweg vom vorherigen Weg"
 STARTED_ELSEWHERE = 2      # W_SO1: the first leg of the day did not start at home
@@ -140,6 +146,22 @@ def _infer_day_start_away(wege: pd.DataFrame, before_hour: float) -> tuple[pd.Da
     values[legs.index[abroad | night]] = STARTED_ELSEWHERE
     return wege.assign(W_SO1=values), {
         "diaries": len(legs), "began_abroad": int(abroad.sum()), "night_arrival_home": int(night.sum())}
+
+
+def _infer_day_start_from_night_shift(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    legs = _with_clocks(_diary_order(wege), wege)
+    first, last = legs[~legs.duplicated(_PERSON)], legs[~legs.duplicated(_PERSON, keep="last")]
+    # Both hold one row per person in the same order.
+    evening = last["code"].eq(OWN_WORKPLACE_CODE).to_numpy() & last["arrival"].between(*EVENING_ARRIVAL).to_numpy()
+    start = wege["W_SO1"].to_numpy()[first.index]
+    returns = evening & first["code"].isin([HOME_CODE, RETURN_CODE]).to_numpy() & (start != STARTED_ELSEWHERE)
+    logger.info("[popsim.mid] day start: of %d diaries that end with an evening arrival at the own workplace %d begin "
+                "with a way home and were not read as started elsewhere; read as home from the night shift before",
+                int(evening.sum()), int(returns.sum()))
+    values = wege["W_SO1"].to_numpy(copy=True)
+    values[first.index[returns]] = STARTED_ELSEWHERE
+    return wege.assign(W_SO1=values), {
+        "evening_work_last": int(evening.sum()), "morning_return_home": int(returns.sum())}
 
 
 def _return_to_previous_origin(wege: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
@@ -350,6 +372,7 @@ def _insert_missing_outbound_legs(wege: pd.DataFrame) -> tuple[pd.DataFrame, dic
 
 def repair_reported_legs(wege: pd.DataFrame, *, infer_day_start_away: bool = False,
                          day_start_away_before_hour: float | None = None,
+                         infer_day_start_from_night_shift: bool = False,
                          return_legs_to_previous_origin: bool = False, drop_inserted_home_copies: bool = False,
                          merge_home_stages: bool = False,
                          home_stage_max_gap_minutes: float | None = None,
@@ -367,14 +390,16 @@ def repair_reported_legs(wege: pd.DataFrame, *, infer_day_start_away: bool = Fal
                                 (merge_home_stages, "home_stage_max_gap_minutes", home_stage_max_gap_minutes)):
         if active and bound is None:
             raise ValueError(f"[popsim.mid] the switched-on leg repair needs {name}")
-    if not (infer_day_start_away or return_legs_to_previous_origin or drop_inserted_home_copies or merge_home_stages
-            or insert_missing_outbound_legs):
+    if not (infer_day_start_away or infer_day_start_from_night_shift or return_legs_to_previous_origin
+            or drop_inserted_home_copies or merge_home_stages or insert_missing_outbound_legs):
         return wege
     person = ["H_ID", "P_ID"]
     reported = wege.groupby(person).size()
     n_read, counts = len(wege), {}
     if infer_day_start_away:
         wege, counts["infer_day_start_away"] = _infer_day_start_away(wege, day_start_away_before_hour)
+    if infer_day_start_from_night_shift:
+        wege, counts["infer_day_start_from_night_shift"] = _infer_day_start_from_night_shift(wege)
     if return_legs_to_previous_origin:
         wege, counts["return_legs_to_previous_origin"] = _return_to_previous_origin(wege)
     if drop_inserted_home_copies:

@@ -50,3 +50,5 @@ limitations: |
 notes: |
   Part of the adult-education venues and role entries plan (issue #746). Provenance: run manifest
   docs/runs/mid-diary-compatibility-2026-12-07.yml (new-rule arm).
+distribution:
+  route: provided

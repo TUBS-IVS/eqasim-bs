@@ -1,0 +1,43 @@
+dataset: student_share_by_age
+title: Student share by age (committed table of pinned bands)
+inventory_id: null
+provider: derived in-repo from pinned shares (Destatis Bildungsbeteiligung / Mikrozensus 2023, per the seed script)
+vintage: Mikrozensus 2023 (as named in the seed script)
+geography: null
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.data.education.student_share
+acquisition:
+  method: committed
+  source: |
+    Written by scripts/seed_student_share_by_age.py from nine pinned age bands (ages 6 to 200, share 0.00 to 1.00).
+    The docstring of the script names the source as Destatis "Bildungsbeteiligung der Bevoelkerung" / Mikrozensus 2023
+    (broad education-participation quotas by single age, aggregated to bands); the script downloads nothing.
+    Which table of that publication the values come from is not documented.
+  script: scripts/seed_student_share_by_age.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/mikrozensus/student_share_by_age.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: null
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: not_needed
+licensing:
+  license: unknown
+  restricted: false
+  redistribution: allowed
+limitations: |
+  The shares are pinned by hand in the seed script and rounded; the script gives the source but no table number,
+  no reference date and no check against it. Ages below 6 get the share 0.0 in the loader
+  (braunschweig.data.education.student_share.share_for_age).
+notes: |
+  Read by the stage braunschweig.data.education.student_share and, through it, by the attribute
+  `studies` in braunschweig.ipf.attributed.derive_studies (pipeline simple_ipf_open only). Do not edit the values by hand:
+  change the seed script and run it again.
+distribution:
+  route: provided
