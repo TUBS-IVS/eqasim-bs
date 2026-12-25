@@ -59,7 +59,9 @@ validation:
   result: 'Study area, former to new: residents 1,043,366 to 1,129,483; trips per resident 2.991 to 3.021; person-km 24.9
     to 30.2; travel time 58.3 to 64.8 min; car driver km 16.9 to 20.2; car share of trips 52.3 to 53.2 %, of person-km 67.9
     to 66.7 %; public transport share of person-km 10.2 to 11.9 %; bicycle share of trips 11.1 to 10.5 %. Identical in
-    every row: TS01, TS02, TS03, TS05 and US04. Trip rows: 3,637,749, of them 3,412,127 counted, 93,082 pieces between two
+    every row, none added or removed: TS01, TS02, TS03 and TS05. US04 is identical in its 2,626 common rows and has one
+    row more, without a value: a 1 km grid cell without a place of activity whose only resident has a trip across the
+    border. Trip rows: 3,637,749, of them 3,412,127 counted, 93,082 pieces between two
     crossings and 132,540 connectors not counted; 141 counted trips of mode outside. The connector legs, left out of
     distances and times, add up to 330,892 km in 84 h: teleports of a few seconds each between two crossing points, not
     the time beyond the border (that is spent in the outside activities). MB13 has no row for mode outside any more
