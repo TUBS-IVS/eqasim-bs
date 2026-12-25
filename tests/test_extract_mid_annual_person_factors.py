@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-import yaml
 
 from scripts import extract_mid_annual_person_factors as extract
 
@@ -17,7 +16,9 @@ def _person(day, mobil=1, legs=(), feiertag=0, anzwege1=None, weight=1.0):
 
 
 def _leg(km, minutes=10, hvm=4, rbw=0, so1=1, purpose=4):
-    return dict(wegkm_imp=km, wegmin_imp1=minutes, hvm_imp=hvm, W_RBW=rbw, W_SO1=so1, W_ZWECK=purpose)
+    # A paper diary (MODE 3) without clock times (99).
+    return dict(wegkm_imp=km, wegmin_imp1=minutes, hvm_imp=hvm, W_RBW=rbw, W_SO1=so1, W_SO2=809, W_ZWECK=purpose,
+                HP_ALTER=40, MODE=3, W_FOLGETAG=0, W_SZS=99, W_SZM=99, W_AZS=99, W_AZM=99)
 
 
 def _run(tmp_path, people):
@@ -41,13 +42,15 @@ def test_factors_of_a_hand_computed_week(tmp_path):
     table, text = _run(tmp_path, [
         # Working days: one mobile diary (30 km by car, 10 km on foot), one immobile, one mobile without a diary, one
         # with professional trips only, one of unknown mobility. Mobile share 3/4, so 0.75 x 40 = 30 km per person.
-        _person(1, legs=(_leg(30), _leg(10, minutes=60, hvm=1))),
-        _person(2, mobil=0),
+        _person(2, legs=(_leg(30), _leg(10, minutes=60, hvm=1))),
+        _person(1, mobil=0),
         _person(3, anzwege1=803),
         _person(4, legs=(_leg(500, rbw=1, purpose=2),)),
         _person(5, mobil=9, anzwege1=804),
-        # Saturday: 200 km by train in one leg plus 20 km by car; the leg that only arrives home first is dropped.
-        _person(6, legs=(_leg(999, so1=2, purpose=8), _leg(200, hvm=5), _leg(20)), weight=2.0),
+        # Saturday: 200 km by train in one leg plus 20 km home by car; the leg that only arrives home first is dropped,
+        # and so is the doubled way home (a production leg repair).
+        _person(6, legs=(_leg(999, so1=2, purpose=8), _leg(200, hvm=5), _leg(20, purpose=8), _leg(20, purpose=8)),
+                weight=2.0),
         # Sunday, and a public holiday on a Wednesday, which is no working day.
         _person(7, mobil=0),
         _person(3, legs=(_leg(12),), feiertag=1),
@@ -58,13 +61,21 @@ def test_factors_of_a_hand_computed_week(tmp_path):
     assert km["mean_sunday_or_public_holiday"] == pytest.approx(6.0)
     # Person weight per day type 5, 2, 2: (5 x 30 + 2 x 220 + 2 x 6) / 9 = 66.8889 km.
     assert km["factor"] == pytest.approx(66.8889 / 30, abs=1e-3)
+    # Tuesday to Thursday has no immobile person of known mobility: 1 x 40 km.
+    assert km["factor_tuesday_to_thursday"] == pytest.approx(66.8889 / 40, abs=1e-3)
     assert km["factor_with_trip_weight"] == pytest.approx(km["factor"], abs=1e-3)
     assert km["factor_ci95_low"] <= km["factor"] <= km["factor_ci95_high"]
-    capped = table.loc["germany", "up_to_maximum_km", "person_km_all_modes"]
-    assert capped["mean_saturday"] == pytest.approx(20.0)
-    assert table.loc[("germany", "up_to_maximum_km", "public_transport_km"), "mean_saturday"] == 0
+    saturday = table["mean_saturday"].loc["germany"]
+    assert saturday["up_to_100_km", "person_km_all_modes"] == pytest.approx(20.0)
+    assert saturday["first_100_km", "person_km_all_modes"] == pytest.approx(120.0)
+    assert saturday["first_50_km", "public_transport_km"] == pytest.approx(50.0)
+    assert saturday["first_50_km", "travel_minutes"] == pytest.approx(12.5)  # 10 x 50 / 200 + 10
+    assert (saturday["up_to_100_km", "trips"], saturday["first_100_km", "trips"]) == (1, 2)
+    # No train on a working day: the factor is an empty cell, never infinite.
+    assert pd.isna(table.loc[("germany", "all", "public_transport_km"), "factor"]) and "inf" not in text.split("area,")[1]
     assert table.loc[("germany", "all", "active_minutes"), "mean_working_day"] == pytest.approx(45.0)
     assert table.loc[("germany", "all", "walk_trips"), "mean_working_day"] == pytest.approx(0.75)
+    assert table.loc[("germany", "all", "individual_motorised_trips"), "mean_working_day"] == pytest.approx(0.75)
     assert table.loc[("germany", "all", "share_mobile"), "mean_working_day"] == pytest.approx(0.75)
     assert km["persons_all_days"] == 7 * COPIES and km["persons_working_day"] == 4 * COPIES
     assert table.loc[("lower_saxony", "all", "trips"), "factor"] == table.loc[("germany", "all", "trips"), "factor"]
@@ -76,9 +87,12 @@ def test_a_missing_code_never_becomes_a_distance(tmp_path):
         _run(tmp_path, [_person(1, legs=(_leg(9994),)), _person(6), _person(7)])
 
 
-def test_the_leg_rules_are_those_of_the_production_plans():
-    config = yaml.safe_load((ROOT / "configs/base_bs.yml").read_text(encoding="utf-8"))["config"]
-    prefix = "braunschweig.population.popsim."
-    assert config[prefix + "exclude_holiday_plan_sources"] is extract.EXCLUDE_HOLIDAY_PLAN_SOURCES
-    assert config[prefix + "exclude_rbw_legs"] is extract.EXCLUDE_RBW_LEGS
-    assert config[prefix + "drop_leading_arrive_home_leg"] is extract.DROP_LEADING_ARRIVE_HOME_LEG
+def test_plans_with_public_holidays_are_refused(tmp_path):
+    # The working day of the table is defined without them; with the flag off it would describe another day than the plans.
+    text = (ROOT / "configs/base_bs.yml").read_text(encoding="utf-8")
+    flag = "braunschweig.population.popsim.exclude_holiday_plan_sources: "
+    assert flag + "true" in text
+    config = tmp_path / "config.yml"
+    config.write_text(text.replace(flag + "true", flag + "false"), encoding="utf-8")
+    with pytest.raises(ValueError, match="public holidays"):
+        extract.main(["--raw", str(tmp_path), "--source-commit", "test", "--config", str(config)])
