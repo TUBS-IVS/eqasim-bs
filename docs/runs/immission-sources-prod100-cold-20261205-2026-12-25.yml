@@ -76,4 +76,5 @@ issues:
 decisions:
 - ADR-0297
 notes: 'Server only: sources.pickle per method (sha256 StopAndGoFraction 389cc1e5, AverageSpeed 1fcebf5e) and the extracts in
-  felix:~/felix_emissions/gral/filtered.'
+  felix:~/felix_emissions/gral/filtered. The full StopAndGoFraction event file of issue #833 was deleted on 2026-12-25 after the
+  extracts were complete; the extracts remain.'
