@@ -16,8 +16,9 @@ import pandas as pd
 import pytest
 
 from braunschweig.freight import extraction as freight_extraction
+from braunschweig.indicators import archive_tables, traffic_events
 from braunschweig.indicators import compute as compute_stage
-from braunschweig.indicators import traffic_events
+from braunschweig.matsim.scenario import transit_next_day
 from tests import indicators_archive
 from tests.indicators_archive import events_xml
 from tests.test_indicators import _Context
@@ -187,6 +188,21 @@ def test_ts04_divides_scaled_passenger_km_by_unscaled_capacity_km_offered(tmp_pa
     without_rail = offered[offered["transit_mode"] != "rail"]
     with pytest.raises(ValueError, match="'rail' carries .* but offers no capacity-km"):
         traffic_events.occupancy_rows(scan, without_rail, SCALE)
+
+
+def test_only_a_true_next_day_copy_is_left_out_of_the_schedule(tmp_path):
+    # The archive fixture holds one copy (d1_d2, 24 h after d1): TS02, TS04 and the stop service must not see it.
+    archive = indicators_archive.write_archive(tmp_path / "output")
+    schedule = archive_tables.read_transit_schedule(archive)
+    assert archive_tables.NEXT_DAY_SUFFIX == transit_next_day.NEXT_DAY_VEHICLE_SUFFIX
+    assert schedule["next_day_copies"] == 1 and schedule["next_day_vehicle_ids"] == {"v1_d2"}
+    routes = schedule["routes"].set_index("route_id")
+    assert routes.loc["r1", "n_departures"] == 4 and max(routes.loc["r1", "departure_times_s"]) < 86400
+    # An id that only looks like a copy (no original 24 h earlier) is a real departure and stays.
+    path = archive / archive_tables.SCHEDULE_FILE
+    text = gzip.decompress(path.read_bytes()).decode("utf-8").replace('departureTime="31:00:00"', 'departureTime="30:59:00"')
+    path.write_bytes(gzip.compress(text.encode("utf-8")))
+    assert archive_tables.read_transit_schedule(archive)["next_day_copies"] == 0
 
 
 @pytest.mark.parametrize("rows,match", [
