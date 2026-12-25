@@ -1271,24 +1271,35 @@ settings:
       supply) needs that timetable factor, not this one.
       SHARES AND INTENSITIES (TS06 shares, CI04, CI06) get no factor of their own - they are ratios of the
       annualised totals, so a value over both classes shifts with the class weights.
-      PER-RESIDENT VALUES of the residents' own travel take a separate factor from MiD 2023 (data record
-      mid2023_annual_person_factors) - all reporting days over the working days the synthetic plans come from (Monday to
-      Friday without public holidays). RECOMMENDED - Germany, trips up to 100 km, because the model ends at its border and
-      holds no long-distance travel. MB01 trips 0.92; MB05 person-km 0.96; MB06 travel time 0.99; MB07 active minutes
-      1.08; MB17 car driver km 0.89; MB16 by mode (walk 0.98, bicycle 0.88, public transport 0.85, car driver 0.87 and
-      car passenger 1.07, summed for individual motorised); CI07 car part 0.89 and public transport part 0.88, assuming
-      the same emission per km on all days. With all trips - person-km 1.01, car driver km 0.94, car passenger km 1.31 (against
-      1.25), public transport km 0.95,
-      travel time 1.00, the others within 0.01. A yearly value from the 0.89 leaves out the residents' long trips; it is
-      not their whole yearly travel. The Lower Saxony rows agree within their wider intervals. SHARES get no factor of
-      their own - MB03 and MB04 are ratios of the annualised parts (trips by mode; person-km by mode, car passenger
-      1.25, walk 1.09, bicycle 0.98), MB02 on an average day of the year is 0.96 of the working-day share.
-      Cross-check of the car traffic factor - residents' car driver km give 0.89 (up to 100 km) and 0.94 (all trips),
-      the range around 0.93; residents only, km driven anywhere.
-      LIMITATIONS - station cross-sections of motorways and federal roads, no state or municipal road and no city
+      PER-RESIDENT VALUES of the residents' own travel take separate factors from MiD 2023 (data record
+      mid2023_annual_person_factors) - all reporting days over the days the plans are drawn from (Monday to Friday without
+      public holidays). Central value (range) - MB01 trips 0.925 (0.92 to 0.93); MB05 person-km 0.99 (0.96 to 1.01);
+      MB06 travel time 1.00 (0.99 to 1.00); MB07 active minutes 1.08; MB17 car driver km 0.92 (0.89 to 0.94). Range and
+      centre come from the long trips - the model cuts them at its border and keeps the inner part; the lower end leaves
+      trips over 100 km out, the upper end counts them whole, the centre counts their first 100 km (ASSUMPTION; with 50 km
+      car driver km 0.90). A report gives the range with the value. Germany is used; Lower Saxony agrees within its wider
+      intervals.
+      MB02 on an average day of the year is 0.96 of the working-day share. MB03, MB04, MB09 and MB12 are ratios
+      of the annualised parts, by mode - trips walk 0.98, bicycle 0.88, car driver 0.88, car passenger 1.08, public transport 0.86; km walk
+      1.09, bicycle 0.98, car driver 0.92, car passenger 1.29 (1.25 to 1.31), public transport 0.91 (0.89 to 0.95).
+      MB16 is a total of trips per class, not a value per resident - walking, cycling and public transport take the trip
+      factors of their mode, individual_motorised (driver and passenger together) 0.93; other and unknown_leaves_model have
+      no factor, so they and the sum of all classes stay working-day values.
+      CI07 - the MEAN only, car part 0.92 and public transport part 0.91, assuming the same emission per km on all days;
+      never the percentiles or the Gini, which a day factor does not carry over to a year.
+      MB04 and MB07 count the walks to stops and parked cars as walking, MiD counts by main mode; those walks fall on
+      weekends with public transport, so the walk km and active-minute factors are too high here (active minutes about 1.06
+      with 10 min of walking per public transport trip, ASSUMPTION).
+      MODELLED DAY - neither source has exactly the day of the model (ADR-0221, decisions of 2026-12-25). The BASt working
+      day leaves school holidays out, the MiD one holds them; with them the station means are 0.96 (light) and 0.76
+      (heavy) instead of 0.95 and 0.74. Over Tuesday to Thursday the MiD factors are trips 0.94, person-km 1.00, car driver
+      km 0.92, public transport km 0.90, active minutes 1.10, car passenger km 1.42.
+      Plausibility check of the car traffic factor, no cross-check of the same quantity - 0.93 lies in the range of
+      the residents' car driver km, which cover residents only and km driven anywhere.
+      LIMITATIONS OF THE TRAFFIC FACTORS - station cross-sections of motorways and federal roads, no state or municipal road and no city
       street; the factor for city streets is an ASSUMPTION carried over. It assumes that the emission per vehicle-km
-      and the spatial pattern of a class are the same on all days. With school holidays counted as working days the
-      weighted means rise by 0.01 to 0.02; the plans' own working day (MiD) includes them. Observed ratios used for scaling, not a validation of any model value.
+      and the spatial pattern of a class are the same on all days. Observed ratios used for scaling,
+      not a validation of any model value.
       COMPARISON ONLY - Berlin 0.91 (cars) / 0.82 (HGV > 3.5 t), the transferred assumption used until 2026-12-25; no
       source for that pair is on record. A Berlin report (VMZ 2017, cited in the data record) gives 0.90 to 0.91 for ALL
       motor vehicles and 0.78 to 0.81 above 3.5 t; the regional value for all motor vehicles is 0.91 as well.

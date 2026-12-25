@@ -57,8 +57,9 @@ limitations: |
   Station cross-sections, mostly motorways (19 used stations lie on the A39, A391, A392 and A36, mostly as consecutive
   sections, 6 on the A2), so the stations are not independent and the minimum-to-maximum spread is no confidence interval.
   No state or municipal road and no city street. Light vehicles are not cars alone. The working day is Monday to Friday
-  outside school holidays, the model day is built on survey days Tuesday to Thursday (ADR-0106); the difference is not
-  quantified. Observed ratios, no validation of any model value.
+  outside school holidays; the modelled day is close to it but not the same (ADR-0221, "Decisions of 2026-12-25", "The
+  modelled day"). With school holidays the weighted means are 0.962 (light) and 0.758 (heavy).
+  Observed ratios, no validation of any model value.
 notes: |
   Results 2024 (all-days / working-day; n = 37): traffic-weighted mean, median, minimum to maximum
     light 0.951, 0.927, 0.825 to 1.179; heavy 0.737, 0.720, 0.683 to 0.758; all motor vehicles 0.912, 0.899, 0.809 to 1.108.

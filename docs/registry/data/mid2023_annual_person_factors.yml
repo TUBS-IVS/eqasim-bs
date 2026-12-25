@@ -15,13 +15,18 @@ acquisition:
     --raw <MiD CSV directory> --source-commit <sha>. Reads MiD2023_Personen.csv and MiD2023_Wege.csv (record mid2023_b1).
   script: scripts/extract_mid_annual_person_factors.py
   notes: |
-    factor = mean per person and day over all reporting days / mean over the model's working day. Working day = the diary
-    universe the synthetic plans are drawn from (braunschweig.popsim.diary_plan_match.build_realisable_pool): kernwo 1 to 3
-    (Monday to Friday) without public holidays (exclude_holiday_plan_sources), school holidays included. The same rules
-    hold for every day type, numerator and denominator alike:
-    regular professional trips (W_RBW 1, 107,368 legs) are left out (exclude_rbw_legs), and so is a leading leg that only
-    arrives home (drop_leading_arrive_home_leg); 976,320 of 1,086,862 legs stay.
-    Persons at home count with zero (72,307). Mobile persons without a usable diary (44,993: not collected, only
+    factor = mean per person and day over all reporting days / mean over the working day. Working day = the diary universe
+    the synthetic plans are drawn from (braunschweig.popsim.diary_plan_match.build_realisable_pool): kernwo 1 to 3
+    (Monday to Friday) without public holidays, school holidays included. The controls steer the modelled day further
+    (ADR-0221, "Decisions of 2026-12-25", "The modelled day"), hence the columns factor_tuesday_to_thursday (kernwo 2).
+    The legs are those of the plans, on every day type, numerator and denominator alike: loaded with the production leg
+    repairs (ADR-0279), then regular professional trips are left out (W_RBW 1), and so is a leading leg that only arrives
+    home; 970,403 of 1,081,961 legs stay. Without the leg repairs no Germany factor changes by more than 0.004, no
+    Lower Saxony factor by more than 0.008 (option --without-leg-repairs, run of 25 December 2026).
+    Column legs, three readings of long trips: all = whole length; up_to_100_km = longer legs left out; first_100_km and
+    first_50_km = longer legs counted once, with that length and the same share of their minutes (ASSUMPTION for the
+    part inside the model border).
+    Persons at home count with zero (72,307). Mobile persons without a usable diary (45,221: not collected, only
     professional trips, or emptied by the leading-leg rule) count as mobile and take the mean of the mobile persons of
     their day type, as the plan build gives them a mobile person's diary. Unknown mobility (3,879) and 312 person rows
     without a household are left out.
@@ -38,7 +43,7 @@ verification:
   notes: |
     Committed with git add -f under the mid2023_*.csv rule of the .gitignore comment; read by no stage, so not listed in
     scripts/verify_braunschweig_inputs.py. tests/test_extract_mid_annual_person_factors.py checks a hand-computed week
-    of synthetic persons and that the leg rules are the production settings.
+    of synthetic persons; the script reads the plan flags from configs/base_bs.yml, so test and table follow production.
 requirements:
   synthesis: not_needed
   matsim: not_needed
@@ -52,16 +57,25 @@ licensing:
 limitations: |
   Survey residents, not the study area; transfer to it is an ASSUMPTION. Kilometres are those the residents travel
   anywhere, also outside the region. Minutes of walking and cycling are those of trips with that main mode; the model's
-  MB07 also holds access and egress walks. The interval comes from a bootstrap over households (500 draws, seed 838)
-  and ignores the sampling strata, so it is approximate; it does not cover reporting errors. The number of professional trips is
+  MB04 and MB07 also count access and egress walks, so the walk km and active-minute factors are too high for them: with
+  10 min per public transport trip (ASSUMPTION) active minutes are about 1.06 instead of 1.08. A factor fits a mean or a
+  total, not percentiles or a Gini. The interval comes from a bootstrap over households (500 draws, seed 838)
+  and ignores the sampling strata, so it is approximate; it does not cover reporting errors. Regular professional trips are
   left out on both sides, as in the plans. A measurement for scaling, not a validation of any model value.
 notes: |
-  Factors for Germany (95 % interval), trips up to 100 km, then all trips:
-    trips 0.923 (0.919-0.926), 0.926; person-km 0.959 (0.952-0.967), 1.015; car driver km 0.890 (0.882-0.899), 0.941;
-    car passenger km 1.252 (1.219-1.290), 1.308; public transport km 0.885 (0.869-0.901), 0.955; bicycle km 0.979
-    (0.961-0.998), 0.985; walk km 1.091 (1.074-1.106), 1.091; active minutes 1.083 (1.069-1.097), 1.084; travel
-    minutes 0.990 (0.983-0.996), 1.004; share mobile 0.963 (0.960-0.965).
-  Lower Saxony, up to 100 km: trips 0.914, person-km 0.968 (0.941-1.001), car driver km 0.912 (0.874-0.955), public
-  transport km 0.872 (0.828-0.926). Every Germany value lies in the Lower Saxony interval.
-  Recommended: Germany, trips up to 100 km. Which indicator takes which row, and why: catalogue setting annualisation
+  Factors for Germany: first_100_km (95 % interval); up_to_100_km; all; Tuesday to Thursday with first_100_km.
+    trips 0.925 (0.922-0.929); 0.922; 0.925; 0.936
+    person-km 0.987 (0.978-0.996); 0.959; 1.013; 1.003
+    car driver km 0.918 (0.908-0.930); 0.890; 0.940; 0.921
+    car passenger km 1.288 (1.252-1.331); 1.253; 1.306; 1.423
+    public transport km 0.909 (0.892-0.927); 0.885; 0.951; 0.902
+    bicycle km 0.983 (0.965-1.004); 0.978; 0.985; 0.968
+    walk km 1.092 (1.075-1.108) in every reading; 1.108
+    individual motorised trips 0.927 (0.921-0.932); 0.922; 0.927; 0.946
+    active minutes 1.084 (1.071-1.098); 1.083; 1.084; 1.098
+    travel minutes 0.997 (0.990-1.003); 0.990; 1.003; 1.009
+    share mobile 0.963 (0.960-0.965); Tuesday to Thursday 0.965
+  Lower Saxony, first_100_km: trips 0.917 (0.903-0.933), person-km 0.999 (0.957-1.050), car driver km 0.945 (0.893-1.015),
+  public transport km 0.923 (0.868-0.989). Every Germany value lies in the Lower Saxony interval.
+  Recommended: Germany, first_100_km as the central value, up_to_100_km and all as the range. Which indicator takes which row, and why: catalogue setting annualisation
   (braunschweig/indicators/catalogue.yml) and ADR-0221, "Decisions of 2026-12-25 (annual values)".
