@@ -23,7 +23,7 @@ requirements:
   matsim: not_needed
   production: not_needed
 licensing:
-  license: derived from dl-de/zero-2-0 + ODbL
+  license: derived from CC BY 4.0 (LGLN) + ODbL
   restricted: false
   redistribution: restricted
 limitations: Modelled weights, not observed headcounts; aggregate references (GENESIS SvB, LSN)

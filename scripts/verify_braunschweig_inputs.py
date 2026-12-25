@@ -804,7 +804,7 @@ INPUTS: List[Input] = [
         generated=True,
         rel_path="braunschweig/preprocessed/alkis_buildings.parquet",
         source="Run python scripts/preprocess_alkis_landuse.py (raw input: braunschweig/buildings/gebaeude-ni.zip from https://opengeodata.lgln.niedersachsen.de)",
-        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/alkis.py. OI is the key of the LoD2 height join; "
+        notes="CC BY 4.0 (LGLN). Read by braunschweig/data/alkis.py. OI is the key of the LoD2 height join; "
               "builds before OI was kept lack it and must be rebuilt.",
         required_columns=["AGS", "GFK", "OI", "geometry", "area_m2", "activity"],
     ),
@@ -813,7 +813,7 @@ INPUTS: List[Input] = [
         generated=True,
         rel_path="braunschweig/preprocessed/landuse.parquet",
         source="Run python scripts/preprocess_alkis_landuse.py (raw input: braunschweig/landuse/FS_LN_03_NI_*.zip from https://opengeodata.lgln.niedersachsen.de)",
-        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/landuse.py.",
+        notes="CC BY 4.0 (LGLN). Read by braunschweig/data/landuse.py.",
     ),
     Input(
         name="C3  OSM POIs preprocessed parquet",
@@ -827,7 +827,7 @@ INPUTS: List[Input] = [
         generated=True,
         rel_path="braunschweig/preprocessed/lod2_heights.parquet",
         source="Run python scripts/preprocess_lod2_heights.py (downloads the LoD2 tiles from https://opengeodata.lgln.niedersachsen.de)",
-        notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/buildings.py, which only warns without it: every "
+        notes="CC BY 4.0 (LGLN). Read by braunschweig/data/buildings.py, which only warns without it: every "
               "building then has no height for the building typing and the home placement. Needs the OI column in C1.",
         required_columns=["OI", "height_m"],
     ),

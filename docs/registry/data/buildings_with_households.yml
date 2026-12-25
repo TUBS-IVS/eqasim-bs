@@ -23,7 +23,7 @@ requirements:
   matsim: not_needed
   production: optional
 licensing:
-  license: derived from dl-de/zero-2-0
+  license: derived from CC BY 4.0 (LGLN)
   restricted: false
   redistribution: restricted
 limitations: null
