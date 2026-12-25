@@ -133,7 +133,7 @@ LIMITATION, cold start: the tool counts the cold-start excess only up to a trip 
 (HBEFA distance classes 0-1 and 1-2 km). Against HBEFA 5.1's longer trip classes, at average
 parking time, it keeps for cars most of the excess of CO and HC, 82 % of NOx and about half of CO2;
 for heavy goods vehicles 27-63 %. After more than 12 h of parking (+10 °C) it keeps a little less
-(car NOx 78 %, heavy goods vehicle NOx 30 %). This cut is stated, not corrected (ADR-0209 B5, B9).
+(car NOx 79 %, heavy goods vehicle NOx 29 %). This cut is stated, not corrected (ADR-0209 B5, B9).
 A vehicle's first departure counts as a start after more than 12 h of parking, also where it
 enters the model at the cordon already warm; the summary takes exactly these cold starts out
 again (ADR-0209 B9). ASSUMPTION: every vehicle entering at the cordon is warm; a car that leaves

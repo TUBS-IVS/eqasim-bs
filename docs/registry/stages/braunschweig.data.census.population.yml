@@ -23,5 +23,8 @@ inputs:
 - urbistat_gemeinde_age
 - vg250_ew
 - zensus2022_age_sex_size
+input_pipelines:
+  # Only without braunschweig.census.use_zensus_gemeinde_shares.
+  urbistat_gemeinde_age: []
 decisions:
 - ADR-0078

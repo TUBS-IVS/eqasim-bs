@@ -36,3 +36,7 @@ limitations: null
 notes: >-
   Volume-weighted dwelling capacity and MFH typing (ADR-0009).
   Requires the OI column in alkis_buildings.parquet to join building heights.
+distribution:
+  route: download
+  version_used:
+    label: "LoD2 building heights from the LGLN tiles, as a compact parquet. The parquet was rebuilt on 2026-12-21, after the reference run started; the file of the reference run is no longer kept, so no hash is given."

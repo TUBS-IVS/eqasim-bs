@@ -25,3 +25,6 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: Residence-based estimates. Rules for sparse cells, mixed days and transfer to external workers are in ADR-0256.
+distribution:
+  route: provided
+  recompute: own_mid
