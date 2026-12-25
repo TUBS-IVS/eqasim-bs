@@ -10,7 +10,7 @@
   var REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var OUTWARD = ['region', 'travel', 'groups', 'car', 'day', 'network', 'form', 'climate', 'about'];
   var PRO = ['run', 'compare', 'counts'];
-  var PAGES = {};
+  var PAGES = Object.create(null);  // no inherited names: #constructor is no page
   A.pages.forEach(function (p) { PAGES[p.id] = p; });
   var GEM = {};
   A.geo.gemeinden.forEach(function (g) { GEM[g.id] = g; });
@@ -61,7 +61,10 @@
     if (v === null || v === undefined || isNaN(v)) { return '\u2013'; }
     return new Intl.NumberFormat(locale(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
   }
-  function pct(v, d) { return num(v, d === undefined ? 0 : d) + '\u00a0%'; }
+  function pct(v, d) {
+    var text = num(v, d === undefined ? 0 : d);
+    return text === '\u2013' ? text : text + '\u00a0%';  // no value: a dash without a percent sign
+  }
   function big(v) {
     if (Math.abs(v) >= 1e6) { return num(v / 1e6, 1) + '\u00a0' + t('common.million'); }
     return num(v, 0);
@@ -387,7 +390,8 @@
           num(b.lo, choro.decimals) + '\u2013' + num(b.hi, choro.decimals)) + ': ' + b.n,
         style: { height: (b.n === 0 ? 1 : Math.max(3, 60 * b.n / maxN)) + 'px', background: classColour(b.cls, n) } }));
     });
-    var first = choro.histogram[0], last = choro.histogram[choro.histogram.length - 1];
+    // no municipality with a value of this indicator: no bins and no axis ends, the classes and the counts stay
+    var first = choro.histogram[0] || { lo: null }, last = choro.histogram[choro.histogram.length - 1] || { hi: null };
     var axis = el('div', { class: 'histo-axis' }, [
       el('span', { text: first.lo === null ? '' : num(first.lo, choro.decimals) }),
       el('span', { text: unitText }),
@@ -501,6 +505,8 @@
   function pageTravel(paper) {
     var page = PAGES.travel;
     var st = state.travel || (state.travel = { ind: 'MB03', type: null, gem: null });
+    // a municipality chosen under the other indicator may have no value of this one: it could not be drawn nor unselected
+    if (st.gem && !page.shares[st.ind].gemeinde[st.gem]) { st.gem = null; }
     paperHead(paper, page);
     lead(paper, 'travel.lead');
     headline(paper, num(page.headline, 1), 'travel.headline_unit');
@@ -858,16 +864,17 @@
         circles[id].classList.toggle('hot', id === st.gem);
       });
     }
+    var ticker = null;  // the one running interval: pausing ends it at once, not at its next step
     function togglePlay() {
       st.playing = !st.playing;
+      clearInterval(ticker);
       if (st.playing) {
-        var id = setInterval(function () {
-          if (!st.playing || state.page !== 'day') { clearInterval(id); return; }
+        ticker = setInterval(function () {
           var i = page.hours.indexOf(st.hour);
           st.hour = page.hours[(i + 1) % page.hours.length];
           update();
         }, REDUCED ? TOK.motion.playStepMs * 2 : TOK.motion.playStepMs);
-        state.timers.push(id);
+        state.timers.push(ticker);  // render() clears it when the page is left
       }
       update();
     }
@@ -1681,7 +1688,7 @@
     p.series.forEach(function (s) { all = all.concat(s); });
     var f = function (v) { return p.log ? Math.log10(Math.max(v, 1)) : v; };
     var lo = Math.min.apply(null, all.map(f)), hi = Math.max.apply(null, all.map(f));
-    var X = function (i) { return left + i / (its.length - 1) * (right - left); };
+    var X = function (i) { return left + i / (its.length - 1 || 1) * (right - left); };  // one iteration: at the left end
     var Y = function (v) { return top + h - (f(v) - lo) / (hi - lo || 1) * h; };
     svg.appendChild(sv('text', { x: left, y: p.top + 16, text: p.label }));
     svg.appendChild(sv('line', { x1: left, x2: right, y1: top + h, y2: top + h, 'stroke-opacity': 0.5 }));
@@ -1717,9 +1724,10 @@
     var all = [];
     series.forEach(function (s) { all = all.concat(s.values); });
     // an iteration without a value (null) breaks the line: drawn as a gap, never as zero
-    var hi = Math.max.apply(null, all.filter(function (v) { return v !== null; })) * 1.05, x0 = xs[0], x1 = xs[xs.length - 1];
-    var X = function (v) { return padL + (v - x0) / (x1 - x0) * (W - padL - 6); };
-    var Y = function (v) { return H - padB - v / hi * (H - padB - padT); };
+    var known = all.filter(function (v) { return v !== null; });
+    var hi = known.length ? Math.max.apply(null, known) * 1.05 : null, x0 = xs[0], x1 = xs[xs.length - 1];
+    var X = function (v) { return padL + (v - x0) / (x1 - x0 || 1) * (W - padL - 6); };
+    var Y = function (v) { return H - padB - v / (hi || 1) * (H - padB - padT); };
     var svg = sv('svg', { class: 'chart', viewBox: '0 0 ' + W + ' ' + H, width: '100%' });
     svg.appendChild(sv('line', { class: 'axis', x1: padL, x2: W - 6, y1: H - padB, y2: H - padB }));
     (opts.ticks || [0, 6, 12, 18, 24]).forEach(function (h) {
@@ -1751,7 +1759,8 @@
     var grid = el('div', { class: 'pro-grid' });
     paper.appendChild(grid);
     var list = el('div', { class: 'wide' });
-    list.appendChild(blockHead(t('pro.counts.stations_label'), 'independent', obsModelLegend()));
+    // no hollow/filled legend here: on the map those marks mean below and above the count
+    list.appendChild(blockHead(t('pro.counts.stations_label'), 'independent'));
     var rows = page.stations.map(function (s) {
       return { cls: s.id === st.sel ? 'hot' : null, cells: [s.road, s.name, num(s.count, 0), num(s.model, 0),
         devCell(s.relative_pct, 1, ' %'), num(s.sqv, 3), s.passes ? t('pro.counts.rule_met') : '',
@@ -1856,8 +1865,21 @@
   var RENDER = { region: pageRegion, travel: pageTravel, groups: pageGroups, car: pageCar, day: pageDay, network: pageNetwork,
     form: pageForm, climate: pageClimate, about: pageAbout, run: pageRun, compare: pageCompare, counts: pageCounts };
 
+  /* The selection of every page (Escape), or only what the pointer or focus is on. Travel and car keep the chosen
+     indicator in `ind` as a string, form keeps the state of its second view there as an object. */
+  function clearMarks(names) {
+    Object.keys(state).forEach(function (key) {
+      if (!PAGES[key] || !state[key]) { return; }
+      [state[key], state[key].ind].forEach(function (st) {
+        if (st && typeof st === 'object') { names.forEach(function (name) { if (name in st) { st[name] = null; } }); }
+      });
+    });
+  }
+
   function render(keepScroll) {
     clearTimers();
+    // the elements are rebuilt, so no mouseleave or blur will end a highlight that was on when this began
+    clearMarks(['hover']);
     var page = PAGES[state.page];
     var sheet = document.getElementById('sheet');
     sheet.classList.toggle('pro', page.register === 'pro');
@@ -1876,9 +1898,11 @@
     later(function () { state.seen[state.page] = true; }, TOK.motion.revealStepMs * 4);
   }
 
-  /* The page and the chosen language live in the address, so a reload or a shared link keeps both. */
+  /* The page and the chosen language live in the address, so a reload or a shared link keeps both. German is written
+     out only where the query (?lang=en) would else bring English back. */
+  var QUERY_ENGLISH = /[?&]lang=en(&|$)/.test(location.search);
   function remember() {
-    history.replaceState(null, '', '#' + state.page + (state.lang === 'en' ? '?en' : ''));
+    history.replaceState(null, '', '#' + state.page + (state.lang === 'en' ? '?en' : QUERY_ENGLISH ? '?de' : ''));
   }
 
   function go(id) {
@@ -1891,12 +1915,11 @@
   function init() {
     var hash = location.hash.replace('#', '');
     var parts = hash.split('?');
-    if (parts[1] === 'en' || /[?&]lang=en/.test(location.search)) { state.lang = 'en'; }
+    // the language in the fragment is the reader's last choice and wins over the query of the first link
+    if (parts[1] === 'en' || (parts[1] !== 'de' && QUERY_ENGLISH)) { state.lang = 'en'; }
     state.page = PAGES[parts[0]] ? parts[0] : 'region';
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { ['region', 'travel', 'groups', 'car', 'day', 'network', 'form', 'climate', 'counts'].forEach(function (k) {
-        if (state[k]) { state[k].sel = null; state[k].gem = null; state[k].type = null; state[k].group = null; }
-        if (state[k] && state[k].ind) { state[k].ind.sel = null; state[k].ind.type = null; } }); render(true); }
+      if (e.key === 'Escape') { clearMarks(['sel', 'gem', 'type', 'group']); render(true); }
     });
     render();
   }
