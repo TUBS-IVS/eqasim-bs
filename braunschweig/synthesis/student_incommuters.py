@@ -295,6 +295,7 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.synthesis.vehicles.fleet_sampling_de",
     "braunschweig.synthesis.vehicles.fleet_validation",
     "braunschweig.synthesis.vehicles.hbefa",
+    "braunschweig.synthesis.vehicles.model_given_powertrain",
     "braunschweig.synthesis.vehicles.power",
     "braunschweig.synthesis.vehicles.segment",
     "braunschweig.synthesis.vehicles.wohnmobile_age",

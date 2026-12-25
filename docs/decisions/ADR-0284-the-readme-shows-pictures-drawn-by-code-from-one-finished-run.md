@@ -4,6 +4,8 @@
 - **Who decided what:** the owner asked on 2026-12-22 for an animated README that impresses at first sight. The implementing
   session (Claude) chose the pictures, the formats and the rules below. On 2026-12-23 the owner chose the dark neon style, kept
   all animations and asked for texts in the style of scientific papers.
+- **Amended on 2026-12-24** (owner's request, #869): rule 2 allows the figures of the household cars to come from a later draw of
+  the fleet. See the end of rule 2.
 - **Numbering:** ADR-0284 is the next free id. Checked on 2026-12-22 across all local and remote branches: `main` ends at
   ADR-0282, a local branch holds ADR-0283.
 - **Related:** [ADR-0077](ADR-0077-model-registry-and-documentation-system.md) (one owner per fact),
@@ -22,6 +24,10 @@ for anything better: it shows an SVG as a locked image (no scripts, fonts, linke
    them again.
 2. **One run at a time.** Every simulated number on the page comes from the run that `facts.json` names. Numbers of different
    runs are never mixed.
+   *Exception since 2026-12-24:* the two figures of the household cars and their sentences may come from a draw of the fleet
+   alone, which has a section and a run manifest of its own (`fleet` in `facts.json`). The fleet model can be replayed without a
+   simulation, so an improved fleet need not wait for the next reference run. The page says at both figures that the population
+   differs, no figure combines numbers of both, and the next reference run draws all figures again.
 3. **Two formats.** Charts are SVG files animated with CSS. The city film is an animated AVIF with a WebP still. Every picture
    has a phone layout, and a complete still for visitors who switch motion off.
 4. **The text cannot drift away from the pictures.** `facts.json` records the numbers shown, except for the running counters,

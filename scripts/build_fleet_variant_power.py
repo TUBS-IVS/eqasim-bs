@@ -134,21 +134,27 @@ def _lines(path):
             page.close()
 
 
-def stock_counts(path):
+def registered_types(path):
+    """``hsn, tsn, trade_name, registered_cars`` of every vehicle type in KBA FZ 6.1, 1 January 2026."""
     book = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
         if book["Impressum"]["C9"].value != "1. Januar 2026":
             raise ValueError(f"{path}: expected FZ 6 for 1 January 2026")
-        counts = {}
-        for _, hsn, _, tsn, _, count in book["FZ 6.1"].iter_rows(min_row=9, values_only=True):
+        types = {}
+        for _, hsn, _, tsn, name, count in book["FZ 6.1"].iter_rows(min_row=9, values_only=True):
             if tsn is None and count is None:
                 continue
-            if (hsn, tsn) in counts or type(count) is not int or count < 1:
+            if (hsn, tsn) in types or type(count) is not int or count < 1:
                 raise ValueError(f"{path}: duplicate or invalid FZ 6.1 count for {hsn}/{tsn}")
-            counts[hsn, tsn] = count
-        return counts
+            types[hsn, tsn] = str(name).strip(), count
     finally:
         book.close()
+    return pd.DataFrame([(*code, *row) for code, row in types.items()], columns=["hsn", "tsn", "trade_name", "registered_cars"])
+
+
+def stock_counts(path):
+    types = registered_types(path)
+    return dict(zip(zip(types.hsn, types.tsn), types.registered_cars.tolist()))
 
 
 def survey_cars(path):

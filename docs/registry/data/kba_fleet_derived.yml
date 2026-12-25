@@ -15,7 +15,7 @@ acquisition:
   method: committed
   source: |
     Regenerate with, in this order:
-      python scripts/extract_kba_fleet.py                      (19 tables from kba/ + kba/raw/)
+      python scripts/extract_kba_fleet.py                      (the tables of kba/derived that come from kba/ + kba/raw/, see kba/README.md)
       python scripts/build_mid_age_by_segment_status.py        (MiD Autos micro-data)
       python scripts/build_mid_antrieb_by_status.py            (MiD Autos micro-data)
     The two MiD builders need --mid-path unless the B1 package sits at their default location
@@ -27,7 +27,8 @@ storage:
   committed: true
   local_only: false
 verification:
-  verifier_entry: null
+  verifier_entry: B34
+  notes: B34 covers the two tables of model series only (kba_model_fuel.csv, kba_segment_model.csv).
 requirements:
   synthesis: optional
   matsim: not_needed
@@ -65,15 +66,25 @@ limitations: |
     from (evidence: docs/runs/prod100-fleet-composition-accounting-2026-11-04.yml). Wolfsburg is the sole Gemeinde of
     its Kreis, so its cell has no modelling consequence (ADR-0125 decision 7); the seven others carry no composition
     factor.
+  * The segment shares (kba_segment_powertrain.csv) are of 2025-01-01, the model series of 2026-01-01.
+    SEGMENT_OF_THE_SHARES in braunschweig/synthesis/vehicles/model_given_powertrain.py bridges the difference
+    (ADR-0291, decision 1). Drop it once an update gives both the same date.
   KBA counts vehicles REGISTERED in a Kreis (company cars at the business seat), the synthesis
-  produces HOUSEHOLD cars: spatial patterns are comparable, exact levels are not.
+  produces HOUSEHOLD cars: spatial patterns are comparable, exact levels are not. For drive type and
+  Euro class the two household tables of the dataset kba_household_fleet_margins (ADR-0290) estimate
+  the household cars instead and are the margins with fleet_household_margins_enabled on (production);
+  the registered tables here are their input and the margins of the switch off.
 notes: |
-  19 tables. Powertrain and Euro class per Kreis (kba_kreis_fuel.csv 403 Kreise, kba_kreis_euro.csv),
+  Powertrain and Euro class per Kreis (kba_kreis_fuel.csv 403 Kreise, kba_kreis_euro.csv),
   Euro-6 substage split (kba_fuel_euro6_substage_nds.csv), segment x powertrain, brand x powertrain,
   segment -> model series and per-model fuel weights (kba_segment_model.csv / kba_model_fuel.csv,
-  658 series), per-Gemeinde EV 2026 and the 5 km EV grid (kba_gemeinde_ev.csv, kba_ev_grid.csv),
+  658 series; with fleet_powertrain_first_enabled on (production, ADR-0291) the source of the model series
+  of a car by segment and drive type; their petrol cars include gas and hydrogen cars, which the dataset
+  kba_model_gas_hydrogen splits off), per-Gemeinde EV 2026 and the 5 km EV grid (kba_gemeinde_ev.csv, kba_ev_grid.csv),
   the FZ 27.17 private BEV/PHEV sheet (kba_gemeinde_private_bev.csv, the Kreis-mean denominator
-  weight source AND, since issue #317 / ADR-0125, the per-Gemeinde BEV:PHEV composition source --
+  weight source AND, since issue #317 / ADR-0125, the per-Gemeinde BEV:PHEV composition source;
+  with fleet_household_margins_enabled on (production, ADR-0290) it is the source of the municipal
+  battery-electric and plug-in factors and of their district denominator --
   the 2026 per-Gemeinde EV export publishes only the combined electric share, so FZ 27.17 supplies
   the structure the level signal cannot; 105/113 ZGB Gemeinden carry a usable ratio, and each Gemeinde occurs
   once, also under another spelling of its name: the loader refuses a repeated raw key
@@ -82,6 +93,9 @@ notes: |
   the national age anchor (kba_age_national.csv), the RegioStaR-7 EV cross-check
   (kba_ev_regiostar7.csv, logging only) and four MiD cross tables including
   mid2023_antrieb_by_status.csv (P(powertrain | economic status), the EV-income tilt input).
+  The private cars per district (kba_kreis_holder.csv) and the state tables by holder and by Euro class
+  (kba_state_holder_fuel.csv, kba_state_fuel_euro.csv) are written by the extractor too and are inputs of
+  scripts/build_household_fleet_margins.py.
   scripts/measure_combustion_split.py, scripts/measure_gemeinde_join_coverage.py and
-  scripts/measure_gemeinde_bev_composition.py check the realised fleet against these tables. kba_wohnmobile_holder_age.csv (holder-age reference for the
+  scripts/measure_gemeinde_bev_composition.py check the realised fleet against these tables (the registered ones, not the household tables). kba_wohnmobile_holder_age.csv (holder-age reference for the
   wohnmobile tilt, see the kba_wohnmobile_holder_age dataset entry; issue #315, ADR-0093).

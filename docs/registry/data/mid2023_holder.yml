@@ -45,3 +45,5 @@ notes: |
   Read the first comment line as JSON for provenance, coverage, holdout
   comparisons and household diagnostics. CSV shares are unconditional on
   holder type within each supported cell. See ADR-0250 for selection.
+  The company shares are also an input of scripts/build_household_fleet_margins.py (ADR-0290). Through its
+  tables (kba_household_fleet_margins) they reach braunschweig.synthesis.incommuters as well.

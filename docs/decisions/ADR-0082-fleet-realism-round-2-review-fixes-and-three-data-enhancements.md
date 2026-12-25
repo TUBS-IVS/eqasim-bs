@@ -1,6 +1,7 @@
 # ADR-0082 · 2026-07-02 · Fleet realism round 2 — whole-model review fixes + three data enhancements (originally numbered ADR-0051 on `feature/fleet-quality-and-data`; renumbered at merge -- ADR-0051 on `main` is a different, unrelated record)
 
 - **Status:** active — implemented on `feature/fleet-quality-and-data` (Plan 3, tasks A1–A4, B1–B6).
+- **Amendment 2026-12-23:** finding 3 (source of the municipal electric tilt) describes the switch `fleet_household_margins_enabled` off. With it on (production) the factors come from the private cars of FZ 27.17 for battery-electric and plug-in cars apart, and the 2026 series is the fallback, see [ADR-0290](ADR-0290-household-fleet-margins.md).
 - **Renumbering (resolved at merge, 2026-08-17):** this record was drafted as
   `ADR-0051` and its companion as `ADR-0050` on `feature/fleet-quality-and-data`.
   On `main`, `ADR-0050` is an unrelated record (TAZ per-RS7 gravity friction) and

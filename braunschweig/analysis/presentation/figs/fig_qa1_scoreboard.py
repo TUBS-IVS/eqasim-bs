@@ -94,6 +94,8 @@ def row(ctrl, name, ref, graded, value=None, grade=None, cov=None, n_cells=None)
                 grade=grade, cov=cov, n_cells=n_cells)
 
 GROUP_A = [
+    # The reference the run of CSV was scored against. Later runs are scored against the household cars (ADR-0290): change
+    # this label only together with CSV.
     row("bev_share", "E-Auto-Anteil", "KBA FZ 27.15 (Kreis)", True),
     row("sex", "Geschlecht", "DESTATIS 12411 (Kreis)", True),
     row("age_group", "Altersgruppen", "DESTATIS 12411 (Kreis)", True),

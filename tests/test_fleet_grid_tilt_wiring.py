@@ -352,7 +352,8 @@ class TestSampleFleetGridColumnsOptional:
             r_same[["powertrain"]],
         )
 
-    def test_with_grid_columns_high_share_household_gets_more_ev_mass(self, sampler):
+    @pytest.mark.parametrize("powertrain_first", [False, True])
+    def test_with_grid_columns_high_share_household_gets_more_ev_mass(self, sampler, powertrain_first):
         """When grid_ev_share >> gemeinde_grid_mean for every car, the expected
         bev/phev share of the sampled fleet should exceed the no-grid baseline."""
         _skip_if_no_data()
@@ -361,7 +362,8 @@ class TestSampleFleetGridColumnsOptional:
 
         # Baseline: no grid columns
         r_base, _, _ = fs.sample_fleet(
-            df_cars.copy(), DATA_PATH_REAL, random_seed=11, consistency_v2=True, sampler=sampler)
+            df_cars.copy(), DATA_PATH_REAL, random_seed=11, consistency_v2=True, sampler=sampler,
+            powertrain_first=powertrain_first)
         base_electric = float(
             r_base["powertrain"].isin(["bev", "phev"]).mean()
         )
@@ -372,7 +374,8 @@ class TestSampleFleetGridColumnsOptional:
         df_high["grid_ev_share"] = 0.10
         df_high["gemeinde_grid_mean"] = 0.02
         r_high, _, _ = fs.sample_fleet(
-            df_high, DATA_PATH_REAL, random_seed=11, consistency_v2=True, sampler=sampler)
+            df_high, DATA_PATH_REAL, random_seed=11, consistency_v2=True, sampler=sampler,
+            powertrain_first=powertrain_first)
         high_electric = float(
             r_high["powertrain"].isin(["bev", "phev"]).mean()
         )
@@ -483,6 +486,8 @@ def test_missing_ev_grid_csv_logs_exactly_one_warning(monkeypatch, caplog):
               "fleet_regional_power_enabled": False,
               "fleet_strict_engine_matching_enabled": False,
               "fleet_kba_bev_only_enabled": False,
+              "fleet_household_margins_enabled": False,
+              "fleet_powertrain_first_enabled": False,
               "fleet_home_parking_charging_enabled": False,
               "fleet_regional_parking_charging_enabled": False,
               "fleet_district_parking_enabled": False,

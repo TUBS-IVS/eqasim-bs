@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 import logging
 import os
-from typing import Callable, Dict, Tuple
+from typing import Callable, Dict, Iterable, Tuple
 
 import numpy as np
 import yaml
 
-from braunschweig.analysis.readme_showcase import cards, census_figure, day_figures, hero, map_figures, registry_figures, strips
-from braunschweig.analysis.readme_showcase import svgkit as kit
+from braunschweig.analysis.readme_showcase import cards, census_figure, day_figures, fleet_figure, hero, map_figures
+from braunschweig.analysis.readme_showcase import registry_figures, strips, svgkit as kit
 from braunschweig.documentation import dag
 
 logger = logging.getLogger("braunschweig")
@@ -72,10 +72,37 @@ def build_registry_figures(root: str, output: str) -> None:
     update_facts(output, "registry", {**numbers, "graph": dag.fingerprint(registry, registry["stages"].values())})
 
 
-def build_run_figures(root: str, manifest: str, tables: str, iterations: int, output: str) -> None:
-    """The figures drawn from the tables of one finished run; ``manifest`` is the path of its run manifest."""
+def update_run_facts(root: str, manifest: str, output: str, section: str, tables: Iterable, numbers: Dict[str, dict]) -> None:
+    """Record the numbers of the figures together with the run and the files they come from."""
     with open(os.path.join(root, manifest), encoding="utf-8") as handle:
         run = yaml.safe_load(handle)
+    sources = sorted({tuple(source) for table in tables for source in json.loads(str(table["sources"]))})
+    content = {
+        "id": run["id"],
+        "manifest": manifest,
+        "commit": run["repository"]["commit"],
+        "sampling_rate": run["sampling"]["rate"],
+        "sources": [{"file": name, "bytes": size} for name, size in sources],
+        "figures": numbers,
+    }
+    update_facts(output, section, content)
+
+
+def build_fleet_figures(root: str, manifest: str, tables: str, output: str) -> None:
+    """The figures of the household cars. Their run can be a draw of the fleet alone, so it has a manifest of its own."""
+    fleet = load_table(tables, "fleet")
+    numbers = write_figures(
+        {
+            "household-cars": lambda width: fleet_figure.household_cars(fleet, width),
+            "electric-cars": lambda width: map_figures.electric_cars(fleet, width),
+        },
+        output,
+    )
+    update_run_facts(root, manifest, output, "fleet", [fleet], numbers)
+
+
+def build_run_figures(root: str, manifest: str, tables: str, iterations: int, output: str) -> None:
+    """The figures drawn from the tables of one finished run; ``manifest`` is the path of its run manifest."""
     loaded = [load_table(tables, name) for name in TABLES]
     region, events, _, durations, census = loaded
     if not np.array_equal(events["link_ids"], region["l_id"]):
@@ -94,21 +121,8 @@ def build_run_figures(root: str, manifest: str, tables: str, iterations: int, ou
             "activities": lambda width: day_figures.activities(region, facts, width),
             "departures": lambda width: day_figures.departures(region, facts, width),
             "commuters": lambda width: map_figures.commuters(region, facts, width),
-            "electric-cars": lambda width: map_figures.electric_cars(region, facts, width),
             "terminal": lambda width: strips.terminal(stage_seconds, iterations, width),
         },
         output,
     )
-    sources = sorted({tuple(source) for table in loaded for source in json.loads(str(table["sources"]))})
-    update_facts(
-        output,
-        "run",
-        {
-            "id": run["id"],
-            "manifest": manifest,
-            "commit": run["repository"]["commit"],
-            "sampling_rate": run["sampling"]["rate"],
-            "sources": [{"file": name, "bytes": size} for name, size in sources],
-            "figures": numbers,
-        },
-    )
+    update_run_facts(root, manifest, output, "run", loaded, numbers)

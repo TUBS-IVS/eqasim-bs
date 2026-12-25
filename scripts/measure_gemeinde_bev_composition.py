@@ -1,6 +1,7 @@
 """Measure the per-Gemeinde BEV:PHEV composition tilt against its reference.
 
-Diagnostic for issue #317 / ADR-0125. The 2026 per-Gemeinde EV export publishes
+Diagnostic for issue #317 / ADR-0125, for the setting ``fleet_household_margins_enabled: false``
+(with it on, production, the composition step is not reached, ADR-0290). The 2026 per-Gemeinde EV export publishes
 only the COMBINED electric share, so ADR-0086 tilts both electric powertrains by
 one factor; the composition tilt restores the BEV-vs-PHEV structure from the FZ
 27.17 private-car table. This script reports, per ZGB Kreis:

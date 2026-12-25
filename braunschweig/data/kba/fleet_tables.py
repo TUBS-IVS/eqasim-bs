@@ -3,7 +3,10 @@
 The derived CSVs live under ``<data_path>/braunschweig/kba/derived/`` and are
 produced by ``scripts/extract_kba_fleet.py`` (the only supported way to update
 them; hand-editing is part of the provenance trail but re-running the extractor
-is preferred). This module is the single read path for the downstream fleet
+is preferred); the two household tables come from
+``scripts/build_household_fleet_margins.py``, the gas and hydrogen cars per model series from
+``scripts/build_kba_model_gas_hydrogen.py`` and the vehicle types from
+``scripts/build_kba_vehicle_types.py``. This module is the single read path for the downstream fleet
 synthesis (segment IPF, per-vehicle generative chain, HBEFA mapping), mirroring
 the role of ``braunschweig.data.mid.reference_tables`` for the per-person MiD
 constraints.
@@ -36,6 +39,37 @@ logger = logging.getLogger(__name__)
 
 # Subdirectory inside the synpp ``data_path`` where the derived CSVs live.
 KBA_SUBDIR = os.path.join("braunschweig", "kba", "derived")
+
+#: The per-Kreis drive type and Euro class of all registered cars (Regionalstatistik 46251).
+REGISTERED_FUEL_TABLE = "kba_kreis_fuel.csv"
+REGISTERED_EURO_TABLE = "kba_kreis_euro.csv"
+
+#: The same two tables for household cars (private cars plus the company cars households use),
+#: read with ``household=True`` (ADR-0290). They have the registered columns plus ``source``.
+HOUSEHOLD_FUEL_TABLE = "kba_kreis_fuel_household.csv"
+HOUSEHOLD_EURO_TABLE = "kba_kreis_euro_household.csv"
+HOUSEHOLD_MARGIN_TABLES: tuple[str, ...] = (HOUSEHOLD_FUEL_TABLE, HOUSEHOLD_EURO_TABLE)
+
+#: The national stock of model series: the cars of every series by segment, their drive types, and the gas and hydrogen
+#: cars that the KBA counts as petrol cars there.
+SEGMENT_MODEL_TABLE = "kba_segment_model.csv"
+MODEL_FUEL_TABLE = "kba_model_fuel.csv"
+MODEL_GAS_HYDROGEN_TABLE = "kba_model_gas_hydrogen.csv"
+MODEL_SERIES_TABLES: tuple[str, ...] = (SEGMENT_MODEL_TABLE, MODEL_FUEL_TABLE, MODEL_GAS_HYDROGEN_TABLE)
+#: Entry of a segment in these tables for the cars of small series of all marques.
+COLLECTIVE_ENTRY = "SONSTIGE SONSTIGE"
+
+#: Registered vehicle types with their series, where the type catalogue of the engine step is not enough.
+VEHICLE_TYPES_TABLE = "kba_vehicle_types.csv"
+#: Registered cars by age band and drive type.
+AGE_FUEL_TABLE = "kba_age_fuel.csv"
+
+#: The scripts that write the derived tables, named in the error messages.
+_EXTRACTOR = "scripts/extract_kba_fleet.py"
+_BUILDERS = {HOUSEHOLD_FUEL_TABLE: "scripts/build_household_fleet_margins.py",
+             HOUSEHOLD_EURO_TABLE: "scripts/build_household_fleet_margins.py",
+             MODEL_GAS_HYDROGEN_TABLE: "scripts/build_kba_model_gas_hydrogen.py",
+             VEHICLE_TYPES_TABLE: "scripts/build_kba_vehicle_types.py"}
 
 # --------------------------------------------------------------------------- #
 # Canonical label sets (kept identical to scripts/extract_kba_fleet.py)
@@ -80,7 +114,8 @@ EURO6_SUBSTAGE_LABELS: tuple[str, ...] = ("euro6ab", "euro6dtemp", "euro6d")
 EURO6_SUBSTAGE_NOT_APPLICABLE: str = "not_applicable"
 
 #: The three additive Euro-6 substage COUNT columns on ``kba_kreis_euro.csv``
-#: (Task B4). OPTIONAL for backward compatibility -- see :func:`load_kreis_euro`.
+#: (Task B4). OPTIONAL there for backward compatibility, required on the household
+#: table -- see :func:`load_kreis_euro`.
 EURO6_SUBSTAGE_COLUMNS: tuple[str, ...] = ("euro6d", "euro6dtemp", "euro6ab")
 
 #: Canonical vehicle-age band labels (FZ 27.7).
@@ -140,20 +175,37 @@ def _path(data_path: str, filename: str) -> str:
     return os.path.join(data_path, KBA_SUBDIR, filename)
 
 
+def _builder_of(filename: str) -> str:
+    return _BUILDERS.get(filename, _EXTRACTOR)
+
+
+def _existing_path(data_path: str, filename: str) -> str:
+    """Path of a derived CSV; a missing one raises and names the script that writes it."""
+    path = _path(data_path, filename)
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"KBA fleet table not found: {path} (run {_builder_of(filename)} "
+            f"to (re)generate the derived CSVs)."
+        )
+    return path
+
+
+def existing_paths(data_path: str, filenames: Iterable[str]) -> dict[str, str]:
+    """File name -> path of derived tables, for the cache tokens of the fleet stages.
+
+    Raises ``FileNotFoundError`` with the message of the loaders if one is missing.
+    """
+    return {filename: _existing_path(data_path, filename) for filename in filenames}
+
+
 def _read(data_path: str, filename: str) -> pd.DataFrame:
     """Read a derived CSV, tolerating ``# ...`` comment header lines.
 
     Kreis-code columns are read as strings to preserve the leading zero of the
     ``"03..."`` AGS-5 codes.
     """
-    path = _path(data_path, filename)
-    if not os.path.exists(path):
-        raise FileNotFoundError(
-            f"KBA fleet table not found: {path} (run scripts/extract_kba_fleet.py "
-            f"to (re)generate the derived CSVs)."
-        )
     dtype = {"kreis_ags5": str}
-    return pd.read_csv(path, comment="#", dtype=dtype)
+    return pd.read_csv(_existing_path(data_path, filename), comment="#", dtype=dtype)
 
 
 def _require_columns(df: pd.DataFrame, expected: Iterable[str], filename: str) -> None:
@@ -162,7 +214,7 @@ def _require_columns(df: pd.DataFrame, expected: Iterable[str], filename: str) -
         raise RuntimeError(
             f"{filename}: missing columns {sorted(missing)} "
             f"(have {sorted(df.columns)}) -- schema drift; re-run "
-            f"scripts/extract_kba_fleet.py."
+            f"{_builder_of(filename)}."
         )
 
 
@@ -357,7 +409,7 @@ def load_age_fuel(data_path: str) -> pd.DataFrame:
 
     Provides ``P(age | powertrain)``.
     """
-    filename = "kba_age_fuel.csv"
+    filename = AGE_FUEL_TABLE
     df = _read(data_path, filename)
     _require_columns(df, ["age_band", "fuel", "pkw_count", "share"], filename)
     _require_labels(df["fuel"], POWERTRAIN_LABELS, "fuel", filename)
@@ -385,7 +437,7 @@ def load_segment_model(data_path: str) -> pd.DataFrame:
     Provides ``P(model | segment)`` (model implies brand) for the additive
     brand/model attributes.
     """
-    filename = "kba_segment_model.csv"
+    filename = SEGMENT_MODEL_TABLE
     df = _read(data_path, filename)
     _require_columns(df, ["segment", "model", "count", "share"], filename)
     _require_labels(df["segment"], SEGMENT_LABELS, "segment", filename)
@@ -417,7 +469,7 @@ def load_model_fuel(data_path: str) -> pd.DataFrame:
         RuntimeError: If required columns are missing or any ``segment`` label
             is outside ``SEGMENT_LABELS``.
     """
-    filename = "kba_model_fuel.csv"
+    filename = MODEL_FUEL_TABLE
     df = _read(data_path, filename)
     _require_columns(
         df,
@@ -426,6 +478,43 @@ def load_model_fuel(data_path: str) -> pd.DataFrame:
         filename,
     )
     _require_labels(df["segment"], SEGMENT_LABELS, "segment", filename)
+    return df
+
+
+def load_model_gas_hydrogen(data_path: str) -> pd.DataFrame:
+    """Gas and hydrogen cars per segment and model series, which :func:`load_model_fuel` counts as petrol cars.
+
+    Estimate of ``scripts/build_kba_model_gas_hydrogen.py`` from the KBA counts by vehicle type, marque and segment.
+    """
+    df = _read(data_path, MODEL_GAS_HYDROGEN_TABLE)
+    _require_columns(df, ["segment", "model", "gas", "hydrogen"], MODEL_GAS_HYDROGEN_TABLE)
+    _require_labels(df["segment"], SEGMENT_LABELS, "segment", MODEL_GAS_HYDROGEN_TABLE)
+    return df
+
+
+def load_vehicle_types(data_path: str) -> pd.DataFrame:
+    """Registered vehicle types (KBA FZ 6.1) that the type catalogue lacks, cannot date or files under no series.
+
+    Columns: the type code ``hsn`` and ``tsn``, ``trade_name``, ``registered_cars`` and the KBA series ``model`` as in
+    :func:`load_segment_model`. ``segment`` is empty for a type of the series in all its segments and ``wohnmobile`` for one
+    that only its motorhomes have. The series "SONSTIGE SONSTIGE" is the collective entry of the ``segment``. A type of
+    several series has a row for each. Written by ``scripts/build_kba_vehicle_types.py``.
+    """
+    filename = VEHICLE_TYPES_TABLE
+    df = pd.read_csv(_existing_path(data_path, filename), comment="#", dtype={"hsn": str, "tsn": str}, keep_default_na=False)
+    _require_columns(df, ["hsn", "tsn", "trade_name", "registered_cars", "segment", "model"], filename)
+    wrong = ~(df.hsn.str.fullmatch("[0-9]{4}") & df.tsn.str.fullmatch("[A-Z0-9]{3}"))
+    if wrong.any():
+        raise RuntimeError(f"{filename}: unusable type code in {df[wrong].head(5).to_dict('records')}")
+    if not (pd.api.types.is_integer_dtype(df.registered_cars) and df.registered_cars.gt(0).all()):
+        raise RuntimeError(f"{filename}: registered_cars must be whole numbers above 0")
+    _require_labels(df["segment"], ("", *SEGMENT_LABELS), "segment", filename)
+    require_unique_keys(df, ["hsn", "tsn", "segment", "model"], filename)
+    series = load_segment_model(data_path)
+    known = {*zip(series.segment, series.model), *(("", model) for model in series.model)}
+    unknown = set(zip(df.segment, df.model)) - known
+    if unknown:
+        raise RuntimeError(f"{filename}: no such row in {SEGMENT_MODEL_TABLE}: {sorted(unknown)[:5]}")
     return df
 
 
@@ -564,7 +653,7 @@ def load_wohnmobile_holder_age(data_path: str) -> pd.DataFrame:
     return df
 
 
-def load_kreis_fuel(data_path: str) -> pd.DataFrame:
+def load_kreis_fuel(data_path: str, household: bool = False) -> pd.DataFrame:
     """Regionalstatistik 46251-02: per-Kreis fuel counts + within-Kreis shares.
 
     Real per-Kreis powertrain marginal (petrol/diesel/gas/bev/phev/hybrid/other),
@@ -573,17 +662,23 @@ def load_kreis_fuel(data_path: str) -> pd.DataFrame:
     (Task B3): validated to carry at least all 8 ZGB Kreise; extra (non-ZGB)
     Kreis rows are allowed and are how cross-cordon in-commuters get their real
     home-Kreis fuel mix instead of the national fallback.
+
+    ``household=True`` reads ``kba_kreis_fuel_household.csv`` instead: the household cars per
+    Kreis, derived from the registered table by ``scripts/build_household_fleet_margins.py``
+    (ADR-0290), with the same checks and the additional column ``source``. If it is missing,
+    ``FileNotFoundError`` names that script.
     """
-    filename = "kba_kreis_fuel.csv"
+    filename = HOUSEHOLD_FUEL_TABLE if household else REGISTERED_FUEL_TABLE
     df = _read(data_path, filename)
     _require_columns(
         df, ["kreis_ags5", "kreis_name", "stichtag", "petrol", "diesel", "gas",
-             "bev", "phev", "hybrid", "other", "total"], filename)
+             "bev", "phev", "hybrid", "other", "total", *(["source"] if household else [])],
+        filename)
     _require_zgb_subset(df["kreis_ags5"], filename)
     return df
 
 
-def load_kreis_euro(data_path: str) -> pd.DataFrame:
+def load_kreis_euro(data_path: str, household: bool = False) -> pd.DataFrame:
     """Regionalstatistik 46251-03: per-Kreis Euro-group counts + shares.
 
     ``teil`` is ``all`` (all fuels) or ``diesel``; euro columns are euro1..euro6 +
@@ -604,13 +699,20 @@ def load_kreis_euro(data_path: str) -> pd.DataFrame:
     0.0 and LOGGING the fallback (no-silent-fallback rule) instead of raising,
     so the per-Kreis powertrain rake and age-euro joint keep working unchanged
     on pre-B4 data.
+
+    ``household=True`` reads ``kba_kreis_euro_household.csv`` instead (ADR-0290, see
+    :func:`load_kreis_fuel`), with the same checks and the additional column ``source``.
+    There ``all`` is the diesel group plus the petrol group (petrol, gas, other) and
+    contains NO electric cars and NO hybrids. The three substage columns are required there:
+    the builder always writes them, so a household table without them is broken and raises
+    ``RuntimeError`` with the name of the builder instead of taking the fallback above.
     """
-    filename = "kba_kreis_euro.csv"
+    filename = HOUSEHOLD_EURO_TABLE if household else REGISTERED_EURO_TABLE
     df = _read(data_path, filename)
     _require_columns(
         df, ["kreis_ags5", "kreis_name", "stichtag", "teil",
              "euro1", "euro2", "euro3", "euro4", "euro5", "euro6", "other",
-             "total"], filename)
+             "total", *([*EURO6_SUBSTAGE_COLUMNS, "source"] if household else [])], filename)
     _require_zgb_subset(df.loc[df["teil"] == "all", "kreis_ags5"], filename)
     unexpected = set(df["teil"]) - {"all", "diesel"}
     if unexpected:
@@ -622,8 +724,8 @@ def load_kreis_euro(data_path: str) -> pd.DataFrame:
             "[load_kreis_euro] %s: Euro-6 substage column(s) %s absent (pre-Task-B4 "
             "schema, fallback path); filling with 0.0 for all %d rows so the "
             "per-Kreis powertrain/euro logic keeps working unchanged. Re-run "
-            "scripts/extract_kba_fleet.py to populate the real substage counts.",
-            filename, missing_substage, len(df),
+            "%s to populate the real substage counts.",
+            filename, missing_substage, len(df), _builder_of(filename),
         )
         for column in EURO6_SUBSTAGE_COLUMNS:
             if column not in df.columns:

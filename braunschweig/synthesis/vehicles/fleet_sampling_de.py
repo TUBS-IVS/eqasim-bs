@@ -17,15 +17,19 @@ The draw order (spec component 4) is:
    the home Gemeinde's private BEV/PHEV share (KBA FZ 27.17). The
    income->segment->powertrain path carries the income correlation of the
    electric share; the rake + tilt enforce the LOCAL electric share. See
-   :class:`PowertrainModel`.
+   :class:`PowertrainModel`. With ``household_margins`` (config key
+   ``fleet_household_margins_enabled``, ADR-0290) the per-Kreis totals and the
+   Euro classes of petrol and diesel cars are those of HOUSEHOLD cars instead of
+   all registered cars, and the Gemeinde factors come from private cars alone.
 3. **euro_class** from ``P(euro | powertrain)`` (KBA FZ 27.4, NDS).
 4. **age band** from ``P(age | powertrain)`` (KBA FZ 27.7), kept consistent with
    the Euro class (newer age <=> higher Euro; see :func:`_age_consistent_with_euro`).
-5. **brand + model** from ``P(model | segment)`` (KBA FZ 12.1; the model implies
-   the brand), reconciled with ``P(brand | powertrain)`` (KBA FZ 27.11) where
-   feasible. Brand/model are ADDITIVE (not HBEFA-critical) attributes; they are
-   sampled in an isolated, fully guarded step with its own fallback so a parsing
-   or edge issue there can never break the emissions-relevant chain.
+5. **brand + model** (KBA model series; the model implies the brand). With
+   ``powertrain_first`` (config key ``fleet_powertrain_first_enabled``, ADR-0291)
+   from ``P(model | segment, powertrain)``, right after the powertrain
+   (:mod:`braunschweig.synthesis.vehicles.model_given_powertrain`). Without it from
+   ``P(model | segment)``: under ``consistency_v2`` before the powertrain, which the
+   model then restricts; in the legacy draw last and without any link to it.
 6. The ``(powertrain, euro_class, segment)`` triple is mapped to a canonical
    HBEFA :class:`VehicleType` (:mod:`braunschweig.synthesis.vehicles.hbefa`).
 
@@ -41,9 +45,11 @@ prohibited (see CLAUDE.md).
 from __future__ import annotations
 
 import collections.abc
+import copy
 import logging
 import re
 import time
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Mapping, Optional, Sequence
 
@@ -56,6 +62,7 @@ from braunschweig.data.kba.hsn_tsn import canonical_brand, model_family
 from braunschweig.ipf.joint_age_size import rake_2d
 from braunschweig.synthesis.vehicles import hbefa
 from braunschweig.synthesis.vehicles.age_income import AgeIncomeModel
+from braunschweig.synthesis.vehicles.model_given_powertrain import ModelGivenPowertrain
 from braunschweig.synthesis.vehicles.wohnmobile_age import (
     WOHNMOBILE_SEGMENT, WohnmobileHolderAgeTilt)
 from braunschweig.synthesis.vehicles.segment import SegmentModel
@@ -310,6 +317,48 @@ REGISTER_YEAR = 2024
 # --------------------------------------------------------------------------- #
 # Powertrain model: P(powertrain | segment) raked per Kreis + Gemeinde tilt
 # --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class MunicipalFactorCoverage:
+    """How many Gemeinden of the tilt reference have their own factor for ONE electric powertrain.
+
+    The three states of ``docs/codebase/notes/fallback-counter-states.md``: ``own`` is the
+    primary method, ``missing`` names the Gemeinden (``"<kreis>/<name>"``) that keep factor 1
+    because the source hides their value, and ``not_applicable`` counts the sole Gemeinde of a
+    Kreis, whose factor is 1 by construction.
+    """
+
+    own: int
+    missing: tuple[str, ...]
+    not_applicable: int
+
+    def __str__(self) -> str:
+        return "%d/%d" % (self.own, self.own + len(self.missing))
+
+
+def _municipal_factor_coverage(
+    keys: Sequence[tuple[str, str]],
+    gemeinde_shares: Mapping[tuple[str, str], Mapping[str, float]],
+    kreis_shares: Mapping[str, Mapping[str, float]],
+) -> dict[str, MunicipalFactorCoverage]:
+    """Coverage per electric powertrain over the ``(kreis, normalised Gemeinde)`` keys of the source."""
+    sizes = Counter(kreis for kreis, _ in keys)
+    applicable = [key for key in keys if sizes[key[0]] > 1]
+
+    def has_factor(key: tuple[str, str], share: str) -> bool:
+        return (gemeinde_shares.get(key, {}).get(share) is not None
+                and kreis_shares.get(key[0], {}).get(share, 0.0) > 0.0)
+
+    out: dict[str, MunicipalFactorCoverage] = {}
+    for powertrain in ELECTRIC_POWERTRAINS:
+        missing = tuple(sorted(
+            "%s/%s" % key for key in applicable
+            if not has_factor(key, powertrain) and not has_factor(key, COMBINED_ELECTRIC_KEY)))
+        out[powertrain] = MunicipalFactorCoverage(
+            own=len(applicable) - len(missing), missing=missing,
+            not_applicable=len(keys) - len(applicable))
+    return out
+
+
 @dataclass
 class PowertrainModel:
     """``P(powertrain | segment, kreis)`` raked to the per-Kreis KBA marginal.
@@ -319,7 +368,8 @@ class PowertrainModel:
     whose row marginal matches the national ``P(segment)`` (so the seed's
     income->segment->powertrain association is preserved). The per-car draw is
     the segment row of that Kreis joint, optionally tilted to the home Gemeinde's
-    private electric share (FZ 27.17).
+    private electric share (FZ 27.17). With ``household_margins`` the column
+    marginal is the one of household cars (:meth:`from_data_path`).
     """
 
     segments: list[str]
@@ -351,6 +401,12 @@ class PowertrainModel:
     # False keeps the pre-#317 behaviour: both electric powertrains tilted by the
     # single combined factor.
     gemeinde_bev_composition_tilt: bool = True
+    # True when the BEV and the PHEV factor of a Gemeinde both come from its private cars
+    # (household margins, ADR-0290): the split is then in the factors, the composition map is
+    # empty and ``gemeinde_bev_composition_tilt`` has nothing to act on.
+    private_electric_split: bool = False
+    # Electric powertrain -> Gemeinden with and without their own factor (logged per draw).
+    municipal_factor_coverage: dict[str, MunicipalFactorCoverage] = field(default_factory=dict)
     # Mutable fallback counters.
     _kreis_primary: int = field(default=0)
     _kreis_fallback: int = field(default=0)
@@ -384,7 +440,8 @@ class PowertrainModel:
     @classmethod
     def from_data_path(cls, data_path: str, segments: Sequence[str],
                        max_iterations: int = 200,
-                       tolerance: float = 1e-9) -> "PowertrainModel":
+                       tolerance: float = 1e-9, *,
+                       household_margins: bool = False) -> "PowertrainModel":
         """Build the per-Kreis powertrain model from the committed KBA CSVs.
 
         Per-Kreis powertrain marginal source selection (no-silent-fallback rule):
@@ -397,6 +454,20 @@ class PowertrainModel:
         * **Fallback** — if the file is absent (``FileNotFoundError``), the
           existing FZ 27.15 + NDS petrol:diesel split path is used unchanged.
           A log message records which source was actually used.
+
+        ``household_margins=True`` (ADR-0290) reads the household cars per Kreis from
+        ``kba_kreis_fuel_household.csv`` and has NO fallback: a missing table raises and
+        names its builder script.
+
+        Source of the Gemeinde electric tilt:
+
+        * ``household_margins=False`` — **primary** is the 2026 series
+          (``kba_gemeinde_ev.csv``, combined electric share) with the BEV:PHEV
+          composition of FZ 27.17 on top; **fallback** is FZ 27.17
+          (``kba_gemeinde_private_bev.csv``) against the FZ 27.15 Kreis share.
+        * ``household_margins=True`` — **primary** is FZ 27.17 on both sides
+          (:meth:`_kreis_private_car_electric_share` is the denominator), BEV and PHEV
+          apart, without a composition; **fallback**, with a warning, is the 2026 series.
         """
         df_seg = ft.load_segment_powertrain(data_path)
         df_kreis = ft.load_kreis_powertrain(data_path)
@@ -428,15 +499,23 @@ class PowertrainModel:
         # Per-Kreis powertrain marginal target: prefer real 46251-02 fuel counts;
         # fall back to FZ 27.15 + NDS split when the file is absent.
         try:
-            df_kreis_fuel = ft.load_kreis_fuel(data_path)
+            df_kreis_fuel = ft.load_kreis_fuel(data_path, household=household_margins)
             kreis_marginal = cls._kreis_powertrain_marginal_from_fuel(
                 df_kreis_fuel, powertrains)
-            logger.info(
-                "[fleet_de] per-Kreis powertrain marginal: primary source = "
-                "Regionalstatistik 46251-02 fuel counts (kba_kreis_fuel.csv); "
-                "real petrol:diesel ratio used per Kreis."
-            )
+            if household_margins:
+                logger.info(
+                    "[fleet_de] per-Kreis powertrain marginal: household cars (%s).",
+                    ft.HOUSEHOLD_FUEL_TABLE,
+                )
+            else:
+                logger.info(
+                    "[fleet_de] per-Kreis powertrain marginal: primary source = "
+                    "Regionalstatistik 46251-02 fuel counts (kba_kreis_fuel.csv); "
+                    "real petrol:diesel ratio used per Kreis."
+                )
         except FileNotFoundError:
+            if household_margins:
+                raise
             kreis_marginal = cls._kreis_powertrain_marginal(
                 df_kreis, powertrains, petrol_fraction)
             logger.warning(
@@ -495,8 +574,10 @@ class PowertrainModel:
         # for the FZ27.17-fallback path (both 2025 -- already same-vintage).
         kreis_priv_fz2715 = cls._kreis_private_electric_share(df_kreis)
 
-        # Per-Gemeinde electric shares: prefer the 2026 kba_gemeinde_ev.csv source;
-        # fall back to the FZ 27.17 kba_gemeinde_private_bev.csv when absent.
+        # Per-Gemeinde electric shares, registered margins: prefer the 2026
+        # kba_gemeinde_ev.csv source; fall back to the FZ 27.17
+        # kba_gemeinde_private_bev.csv when absent. Household margins: the other way
+        # round (see the docstring), and with FZ 27.17 on BOTH sides of the ratio.
         #
         # Review Finding 3: the 2026 Gemeinde numerator must NOT be tilted against
         # the 2025 FZ27.15 Kreis share -- EV grew 2025->2026, so that ratio is
@@ -508,59 +589,82 @@ class PowertrainModel:
         gem_composition: dict[tuple[str, str], dict[str, float]] = {}
         kreis_composition: dict[str, float] = {}
         composition_not_applicable: frozenset[str] = frozenset()
-        try:
-            df_gem_ev = ft.load_gemeinde_ev(data_path)
-            gem_priv = _gemeinde_electric_share_2026(df_gem_ev)
+        df_private: Optional[pd.DataFrame] = None
+        if household_margins:
             try:
-                df_gem_fz27_weights = ft.load_gemeinde_private_bev(data_path)
-            except FileNotFoundError:
-                df_gem_fz27_weights = None
+                df_private = ft.load_gemeinde_private_bev(data_path)
+            except FileNotFoundError as exc:
                 logger.warning(
-                    "[fleet_de] gemeinde EV tilt: FZ27.17 private_total weights "
-                    "absent (kba_gemeinde_private_bev.csv not found); the 2026 "
-                    "same-vintage Kreis-mean denominator will be UNWEIGHTED "
-                    "(every Gemeinde weight = 1)."
+                    "[fleet_de] gemeinde EV tilt, household cars: no private cars per "
+                    "Gemeinde (kba_gemeinde_private_bev.csv absent) -> fallback to the "
+                    "2026 series of kba_gemeinde_ev.csv for every Gemeinde. Missing "
+                    "input: %s.", exc,
                 )
-            if df_gem_fz27_weights is not None:
-                require_unique_gemeinde_keys(df_gem_fz27_weights)
-            kreis_priv = cls._kreis_private_electric_share_2026(
-                df_gem_ev, df_gem_fz27_weights)
-            # Issue #317: the 2026 source publishes no BEV/PHEV split, so the tilt
-            # runs on the combined share (ADR-0086). FZ 27.17 still carries the
-            # split, and supplies the STRUCTURE the combined share cannot
-            # (ADR-0125). Only built on this branch: on the FZ 27.17 fallback
-            # branch below the per-powertrain path fires, which already carries
-            # the structure, so a composition map would never be applied.
-            if df_gem_fz27_weights is not None:
-                gem_composition, kreis_composition = _gemeinde_electric_composition(
-                    df_gem_fz27_weights)
-                composition_not_applicable = _single_gemeinde_kreise(
-                    df_gem_fz27_weights)
-            else:
+        if df_private is not None:
+            require_unique_gemeinde_keys(df_private)
+            gem_priv = cls._gemeinde_private_electric_share(df_private)
+            kreis_priv = cls._kreis_private_car_electric_share(df_private)
+            municipalities = cls._municipality_keys(df_private, "gemeinde")
+        else:
+            try:
+                df_gem_ev = ft.load_gemeinde_ev(data_path)
+                gem_priv = _gemeinde_electric_share_2026(df_gem_ev)
+                municipalities = cls._municipality_keys(df_gem_ev, "gemeinde_norm")
+                try:
+                    df_gem_fz27_weights = ft.load_gemeinde_private_bev(data_path)
+                except FileNotFoundError:
+                    df_gem_fz27_weights = None
+                    logger.warning(
+                        "[fleet_de] gemeinde EV tilt: FZ27.17 private_total weights "
+                        "absent (kba_gemeinde_private_bev.csv not found); the 2026 "
+                        "same-vintage Kreis-mean denominator will be UNWEIGHTED "
+                        "(every Gemeinde weight = 1)."
+                    )
+                if df_gem_fz27_weights is not None:
+                    require_unique_gemeinde_keys(df_gem_fz27_weights)
+                kreis_priv = cls._kreis_private_electric_share_2026(
+                    df_gem_ev, df_gem_fz27_weights)
+                # Issue #317: the 2026 source publishes no BEV/PHEV split, so the tilt
+                # runs on the combined share (ADR-0086). FZ 27.17 still carries the
+                # split, and supplies the STRUCTURE the combined share cannot
+                # (ADR-0125). Only built on this branch: on the FZ 27.17 fallback
+                # branch below the per-powertrain path fires, which already carries
+                # the structure, so a composition map would never be applied.
+                if df_gem_fz27_weights is not None:
+                    gem_composition, kreis_composition = _gemeinde_electric_composition(
+                        df_gem_fz27_weights)
+                    composition_not_applicable = _single_gemeinde_kreise(
+                        df_gem_fz27_weights)
+                else:
+                    logger.warning(
+                        "[fleet_de] gemeinde BEV/PHEV composition: FZ 27.17 table "
+                        "absent -> composition tilt INACTIVE; both electric "
+                        "powertrains keep the single combined factor (ADR-0086 "
+                        "behaviour)."
+                    )
+                logger.info(
+                    "[fleet_de] gemeinde EV tilt: 2026 source (kba_gemeinde_ev); "
+                    "%d Gemeinden loaded; same-vintage (2026/2026) weighted "
+                    "Kreis-mean denominator (pure relative tilt, no EV level shift).",
+                    len(gem_priv)
+                )
+            except FileNotFoundError as exc:
+                df_gem_fz27 = ft.load_gemeinde_private_bev(data_path)
+                require_unique_gemeinde_keys(df_gem_fz27)
+                gem_priv = cls._gemeinde_private_electric_share(df_gem_fz27)
+                kreis_priv = kreis_priv_fz2715
+                municipalities = cls._municipality_keys(df_gem_fz27, "gemeinde")
                 logger.warning(
-                    "[fleet_de] gemeinde BEV/PHEV composition: FZ 27.17 table "
-                    "absent -> composition tilt INACTIVE; both electric "
-                    "powertrains keep the single combined factor (ADR-0086 "
-                    "behaviour)."
+                    "[fleet_de] gemeinde EV tilt: FZ27.17 fallback "
+                    "(kba_gemeinde_ev.csv absent); %d Gemeinden loaded; "
+                    "same-vintage (2025/2025) FZ27.15 Kreis denominator. "
+                    "Missing input: %s.",
+                    len(gem_priv), exc
                 )
-            logger.info(
-                "[fleet_de] gemeinde EV tilt: 2026 source (kba_gemeinde_ev); "
-                "%d Gemeinden loaded; same-vintage (2026/2026) weighted "
-                "Kreis-mean denominator (pure relative tilt, no EV level shift).",
-                len(gem_priv)
-            )
-        except FileNotFoundError as exc:
-            df_gem_fz27 = ft.load_gemeinde_private_bev(data_path)
-            require_unique_gemeinde_keys(df_gem_fz27)
-            gem_priv = cls._gemeinde_private_electric_share(df_gem_fz27)
-            kreis_priv = kreis_priv_fz2715
-            logger.warning(
-                "[fleet_de] gemeinde EV tilt: FZ27.17 fallback "
-                "(kba_gemeinde_ev.csv absent); %d Gemeinden loaded; "
-                "same-vintage (2025/2025) FZ27.15 Kreis denominator. "
-                "Missing input: %s.",
-                len(gem_priv), exc
-            )
+
+        coverage = _municipal_factor_coverage(municipalities, gem_priv, kreis_priv)
+        if df_private is not None:
+            cls._log_private_factor_coverage(df_private, coverage)
 
         return cls(
             segments=segments,
@@ -572,6 +676,8 @@ class PowertrainModel:
             gemeinde_electric_composition=gem_composition,
             kreis_electric_composition=kreis_composition,
             composition_not_applicable_kreise=composition_not_applicable,
+            private_electric_split=df_private is not None,
+            municipal_factor_coverage=coverage,
         )
 
     # -- construction helpers ------------------------------------------------
@@ -744,7 +850,12 @@ class PowertrainModel:
 
     @staticmethod
     def _kreis_private_electric_share(df_kreis: pd.DataFrame) -> dict[str, dict[str, float]]:
-        """Per-Kreis electric share used as the Gemeinde-tilt denominator (2025 path).
+        """Per-Kreis electric share, the Gemeinde-tilt denominator of the 2025 path.
+
+        Used only with the margins of ALL registered cars and an absent
+        ``kba_gemeinde_ev.csv``; household margins never use it, because an
+        all-ownership denominator would lower every private factor in a Kreis with many
+        electric company cars (:meth:`_kreis_private_car_electric_share` instead).
 
         FZ 27.15 ``bev_share`` / ``phev_share`` are the 2025 all-ownership shares;
         the FZ27.17 Gemeinde table (also 2025) reports the PRIVATE shares. Using
@@ -766,6 +877,66 @@ class PowertrainModel:
                 "phev": float(row["phev_share"]),
             }
         return out
+
+    #: Private electric cars per Gemeinde in FZ 27.17: powertrain -> (count, share) column.
+    _PRIVATE_ELECTRIC_COLUMNS = {"bev": ("private_bev", "private_bev_share"),
+                                 "phev": ("private_phev", "private_phev_share")}
+
+    @classmethod
+    def _kreis_private_car_electric_share(cls, df_gem: pd.DataFrame) -> dict[str, dict[str, float]]:
+        """Per-Kreis mean electric share of PRIVATE cars, the denominator of the household tilt.
+
+        For each electric powertrain the sum of the private electric cars over the sum of the
+        private cars, both over the Gemeinden that publish a value for that powertrain. These
+        are the rows of the numerator (:meth:`_gemeinde_private_electric_share`), so the factors
+        have the mean 1, weighted with private cars, in every Kreis and for both powertrains: a
+        pure within-Kreis tilt. A powertrain without any value in a Kreis is omitted.
+        """
+        out: dict[str, dict[str, float]] = {}
+        for powertrain, (count, share) in cls._PRIVATE_ELECTRIC_COLUMNS.items():
+            published = df_gem[df_gem[share].notna()]
+            sums = published.groupby("kreis_ags5")[[count, "private_total"]].sum()
+            for kreis, row in sums.iterrows():
+                if row["private_total"] > 0:
+                    out.setdefault(str(kreis), {})[powertrain] = float(
+                        row[count] / row["private_total"])
+        return out
+
+    @staticmethod
+    def _municipality_keys(df: pd.DataFrame, name_column: str) -> list[tuple[str, str]]:
+        """``(kreis, normalised Gemeinde)`` of every row of a Gemeinde table, without the
+        gemeindefreie Gebiete (empty normalised name)."""
+        keys = [(str(kreis), normalize_gemeinde_name(name))
+                for kreis, name in zip(df["kreis_ags5"], df[name_column])]
+        return [key for key in keys if key[1]]
+
+    @classmethod
+    def _log_private_factor_coverage(
+            cls, df_gem: pd.DataFrame, coverage: Mapping[str, MunicipalFactorCoverage]) -> None:
+        """One line per electric powertrain: Gemeinden with and without their own private factor.
+
+        A car of a Gemeinde that hides only ONE of the two values counts as tilted in the rate of
+        the draw, so the missing half is visible only here.
+        """
+        cars = dict(zip(("%s/%s" % (kreis, normalize_gemeinde_name(name)) for kreis, name in
+                         zip(df_gem["kreis_ags5"], df_gem["gemeinde"])), df_gem["private_total"]))
+        sizes = df_gem.groupby("kreis_ags5")["kreis_ags5"].transform("size")
+        applicable_cars = float(df_gem.loc[sizes > 1, "private_total"].sum())
+        for powertrain, covered in coverage.items():
+            applicable = covered.own + len(covered.missing)
+            rate = len(covered.missing) / applicable if applicable else 0.0
+            missing_cars = float(sum(cars[name] for name in covered.missing))
+            (logger.warning if rate > 0.5 else logger.info)(
+                "[fleet_de] gemeinde EV tilt, household cars: %s factors from the private cars "
+                "(kba_gemeinde_private_bev.csv): primary %d/%d Gemeinden (%.1f%%, %.0f private "
+                "cars), fallback %d (%.1f%%, %.0f private cars) without a published value -> "
+                "factor 1.0%s; not applicable %d (sole Gemeinde of its Kreis, factor 1.0 by "
+                "construction)",
+                powertrain, covered.own, applicable, 100.0 * (1.0 - rate) if applicable else 0.0,
+                applicable_cars - missing_cars, len(covered.missing), 100.0 * rate, missing_cars,
+                (": " + ", ".join(covered.missing)) if covered.missing else "",
+                covered.not_applicable,
+            )
 
     @staticmethod
     def _kreis_private_electric_share_2026(
@@ -1257,7 +1428,14 @@ class PowertrainModel:
         # (docs/codebase/notes/fallback-counter-states.md).
         ctot = self._gemeinde_composition_primary + self._gemeinde_composition_fallback
         n_not_applicable = self._gemeinde_composition_not_applicable
-        if not self.gemeinde_bev_composition_tilt:
+        if self.private_electric_split:
+            logger.info(
+                "%s powertrain Gemeinde BEV/PHEV composition tilt: NOT APPLICABLE; the "
+                "BEV and the PHEV factor both come from the private cars of the Gemeinde, so "
+                "the split is already in the factors "
+                "(fleet_gemeinde_bev_composition_tilt has no effect).", tag,
+            )
+        elif not self.gemeinde_bev_composition_tilt:
             # Report the DISABLED state explicitly. Silence would be
             # indistinguishable from "the tilt ran and did nothing", and counting
             # every car as a fallback (the pre-review behaviour) reported a
@@ -1892,13 +2070,14 @@ def _euro_all_other(euros: Sequence[str]) -> np.ndarray:
 
 
 def _euro_given_kreis_powertrain(
-    data_path: str,
+    data_path: str, *, household_margins: bool = False,
 ) -> "Optional[dict[tuple[str, str], np.ndarray]]":
     """``P(euro | kreis, powertrain)`` from Regionalstatistik 46251-03.
 
     Returns a dict keyed by ``(kreis_ags5, powertrain)`` -> normalised euro pmf,
     or ``None`` if ``kba_kreis_euro.csv`` is absent (caller falls back to the
-    national FZ 27.4 pmf).
+    national FZ 27.4 pmf). ``household_margins=True`` reads the household cars from
+    ``kba_kreis_euro_household.csv`` (ADR-0290) and raises if that table is absent.
 
     **Assumptions (46251-03 coverage):**
 
@@ -1907,12 +2086,15 @@ def _euro_given_kreis_powertrain(
       class as a non-diesel combustion proxy. 46251-03 does not break down euro by
       individual fuel type, so petrol / gas / other all share this non-diesel shape.
       This is an intentional modelling assumption; document it explicitly.
-      F12 NOTE: 46251-03 ``all`` is ALL Pkw (not combustion-only), so ``all-diesel``
+      F12 NOTE, registered table only: 46251-03 ``all`` is ALL Pkw (not combustion-only), so ``all-diesel``
       still contains the euro grouping of electrified Pkw (bev/phev/hybrid). The
       petrol/gas/other euro SHAPE is therefore slightly contaminated by electrified
       vehicles' euro classes. The effect is small (electrified are a minority and
       their euro is overridden to "electric" for bev/hydrogen at draw time) and
       acknowledged; a per-fuel-per-Kreis euro table would be needed to remove it.
+      In the household table ``all`` contains no electric cars and no hybrids, so
+      ``all-diesel`` is the petrol group (petrol, gas, other) without them and needs no
+      correction.
     * *bev*, *phev*, *hybrid*, *hydrogen*: 46251-03 covers only combustion; fall
       back to the national pmf from :func:`_euro_given_powertrain` for every Kreis.
 
@@ -1921,8 +2103,10 @@ def _euro_given_kreis_powertrain(
     """
     euros = list(ft.EURO_CLASS_LABELS)
     try:
-        df = ft.load_kreis_euro(data_path)
+        df = ft.load_kreis_euro(data_path, household=household_margins)
     except FileNotFoundError:
+        if household_margins:
+            raise
         return None
 
     national = _euro_given_powertrain(data_path)
@@ -2275,7 +2459,9 @@ def _draw_age_euro_joint(rng: np.random.Generator, joint_matrix: np.ndarray,
 # --------------------------------------------------------------------------- #
 # Task B5: Euro-6 substage (6ab / 6d-temp / 6d) conditional draw
 # --------------------------------------------------------------------------- #
-def _euro6_substage_given_kreis(data_path: str) -> "dict[tuple[str, str], np.ndarray]":
+def _euro6_substage_given_kreis(
+    data_path: str, *, household_margins: bool = False,
+) -> "dict[tuple[str, str], np.ndarray]":
     """``P(substage | euro6, kreis, powertrain)`` from the Euro-6 substage
     columns on ``kba_kreis_euro.csv`` (Task B4: ``euro6d``, ``euro6dtemp``,
     ``euro6ab``), composed diesel-vs-non-diesel EXACTLY like the headline euro
@@ -2295,11 +2481,16 @@ def _euro6_substage_given_kreis(data_path: str) -> "dict[tuple[str, str], np.nda
     genuinely Euro-6-substage-free Kreis-fuel) is OMITTED from the returned
     dict rather than stored as a degenerate 0/0 pmf (no-silent-fallback rule):
     a missing key is the caller's signal to fall back to the national pmf.
+
+    ``household_margins=True`` reads ``kba_kreis_euro_household.csv`` (ADR-0290) and raises
+    if that table is absent.
     """
     substages = list(ft.EURO6_SUBSTAGE_LABELS)
     try:
-        df = ft.load_kreis_euro(data_path)
+        df = ft.load_kreis_euro(data_path, household=household_margins)
     except FileNotFoundError:
+        if household_margins:
+            raise
         logger.info(
             "[fleet_de] Euro-6 substage: kba_kreis_euro.csv absent -> "
             "per-Kreis substage composition disabled (national fallback / "
@@ -2348,10 +2539,11 @@ def _euro6_substage_given_kreis(data_path: str) -> "dict[tuple[str, str], np.nda
 
     n_kreis = n_diesel_ok + n_diesel_zero
     logger.info(
-        "[fleet_de] Euro-6 substage per-Kreis composition (kba_kreis_euro.csv, "
+        "[fleet_de] Euro-6 substage per-Kreis composition (%s, "
         "%d Kreise): diesel cells %d/%d usable (%d all-zero/NaN -> national "
         "fallback); non-diesel-combustion cells %d/%d usable (%d all-zero/NaN "
         "-> national fallback).",
+        ft.HOUSEHOLD_EURO_TABLE if household_margins else ft.REGISTERED_EURO_TABLE,
         n_kreis, n_diesel_ok, n_kreis, n_diesel_zero,
         n_nondiesel_ok, n_kreis, n_nondiesel_zero,
     )
@@ -2371,7 +2563,8 @@ class Euro6SubstageModel:
     ``"electric"`` before this stage runs).
 
     Both sources degrade gracefully to an empty dict when their CSV is absent
-    (:func:`_euro6_substage_given_kreis` / :meth:`_national_pmf`), so this class
+    (:func:`_euro6_substage_given_kreis` / :meth:`_national_pmf`; only a missing
+    household table raises, with ``household_margins=True``), so this class
     is ALWAYS constructed (never ``None``): :meth:`substage_pmf` simply returns
     ``None`` when neither source has a usable pmf for a given (Kreis,
     powertrain), and the caller then keeps the plain ``"euro6"`` label without
@@ -2393,10 +2586,12 @@ class Euro6SubstageModel:
     _absent_fallback: int = field(default=0)
 
     @classmethod
-    def from_data_path(cls, data_path: str) -> "Euro6SubstageModel":
+    def from_data_path(cls, data_path: str, *,
+                       household_margins: bool = False) -> "Euro6SubstageModel":
         return cls(
             substages=list(ft.EURO6_SUBSTAGE_LABELS),
-            kreis_pmf=_euro6_substage_given_kreis(data_path),
+            kreis_pmf=_euro6_substage_given_kreis(
+                data_path, household_margins=household_margins),
             national_pmf=cls._national_pmf(data_path),
         )
 
@@ -2782,13 +2977,19 @@ class FleetSampler:
     #: in that state when its flag is ON (absence of a committed file is a
     #: checkout/wiring defect, never a normal state; ADR-0093).
     wohnmobile_age_tilt: Optional[WohnmobileHolderAgeTilt] = None
+    #: ADR-0290: True when the per-Kreis drive type and Euro class margins are those of
+    #: household cars. :func:`sample_fleet` refuses a sampler built with the other setting.
+    household_margins: bool = False
+    #: With ``household_margins``: table -> Kreis -> ``source`` of its row (logged per draw).
+    margin_sources: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @classmethod
     def from_data_path(cls, data_path: str,
-                       size_map: Optional[Mapping[str, str]] = None) -> "FleetSampler":
+                       size_map: Optional[Mapping[str, str]] = None, *,
+                       household_margins: bool = False) -> "FleetSampler":
         segment_model = SegmentModel.from_data_path(data_path)
         powertrain_model = PowertrainModel.from_data_path(
-            data_path, segment_model.segments)
+            data_path, segment_model.segments, household_margins=household_margins)
         # Task 6: build the feasible-fuels model from the HSN/TSN lookup when the
         # (local-only) CSV is present; absence only disables the feasibility mask.
         feasible_fuels: Optional[FeasibleFuels] = None
@@ -2805,7 +3006,9 @@ class FleetSampler:
         age_given = _age_given_powertrain(data_path)
         # Task 6b: try to build the per-Kreis euro joint from 46251-03.
         # Returns None when kba_kreis_euro.csv is absent -- fallback to national.
-        euro_given_kreis = _euro_given_kreis_powertrain(data_path)
+        # (With household_margins an absent household table raises instead.)
+        euro_given_kreis = _euro_given_kreis_powertrain(
+            data_path, household_margins=household_margins)
         if euro_given_kreis is not None:
             logger.info(
                 "[fleet_de] per-Kreis euro joint (46251-03): building per-"
@@ -2873,12 +3076,14 @@ class FleetSampler:
                 "behaviour). Missing input: %s.",
                 exc,
             )
-        # Task B5: Euro-6 substage model. Always constructed (never raises);
+        # Task B5: Euro-6 substage model. Always constructed (raises only for a
+        # missing household table);
         # both its sources degrade gracefully to an empty dict when their CSV
         # is absent, so building it here has no effect on RNG/determinism --
         # only actually DRAWING from it (gated by the ``euro6_substage`` flag
         # in :func:`sample_fleet`) can.
-        euro6_substage = Euro6SubstageModel.from_data_path(data_path)
+        euro6_substage = Euro6SubstageModel.from_data_path(
+            data_path, household_margins=household_margins)
         logger.info(
             "[fleet_de] Euro-6 substage model built: %d per-Kreis cell(s), "
             "%d national fuel(s).",
@@ -2915,7 +3120,57 @@ class FleetSampler:
             ev_income_tilt=ev_income_tilt,
             euro6_substage=euro6_substage,
             wohnmobile_age_tilt=wohnmobile_age_tilt_model,
+            household_margins=household_margins,
+            margin_sources=_household_margin_sources(data_path) if household_margins else {},
         )
+
+
+def _household_margin_sources(data_path: str) -> dict[str, dict[str, str]]:
+    """``{"drive type" | "Euro class": {kreis_ags5: source}}`` of the two household tables."""
+    df_fuel = ft.load_kreis_fuel(data_path, household=True)
+    df_euro = ft.load_kreis_euro(data_path, household=True)
+    df_euro = df_euro[df_euro["teil"] == "all"]
+    return {name: dict(zip(df["kreis_ags5"].astype(str), df["source"].astype(str)))
+            for name, df in (("drive type", df_fuel), ("Euro class", df_euro))}
+
+
+def _log_margins_of_draw(sampler: FleetSampler, kreise: pd.Series, tag: str) -> dict:
+    """One line per draw: which pair of margin tables it uses and what stands behind them.
+
+    Household margins: the districts and cars of THIS draw per ``source`` of their row, so an
+    estimated or registered mix (the builder's fallbacks) is visible in the run. A district
+    without a row takes the national mix and is counted in the Kreis lookup rate as well.
+    These counts are returned for the report file of the stage (empty for the registered cars).
+    """
+    cars = kreise.astype(str).value_counts()
+    coverage = sampler.powertrain_model.municipal_factor_coverage
+    counts = {}
+    if sampler.household_margins:
+        tables = "household cars (%s, %s)" % ft.HOUSEHOLD_MARGIN_TABLES
+        parts = []
+        for name, source_of in sampler.margin_sources.items():
+            source = cars.index.map(lambda kreis: source_of.get(kreis, "no row"))
+            by_source = cars.groupby(source).agg(["size", "sum"]).sort_values("sum", ascending=False)
+            counts["%s_by_source" % name.lower().replace(" ", "_")] = {
+                label: {"districts": int(row["size"]), "cars": int(row["sum"])} for label, row in by_source.iterrows()}
+            parts.append("%s by source: %s" % (name, ", ".join(
+                "%s %d (%d cars)" % (label, row["size"], row["sum"])
+                for label, row in by_source.iterrows())))
+        districts = "; ".join(parts)
+        counts["municipalities_without_an_own_factor"] = {
+            powertrain: list(covered.missing) for powertrain, covered in coverage.items()}
+    else:
+        tables = "all registered cars (%s, %s)" % (ft.REGISTERED_FUEL_TABLE, ft.REGISTERED_EURO_TABLE)
+        n_rows = sum(kreis in sampler.powertrain_model.kreis_segment_powertrain for kreis in cars.index)
+        districts = "%d of them with a row" % n_rows
+    logger.info(
+        "%s margins of drive type and Euro class: %s; %d district(s), %s; Gemeinden with an own "
+        "electric factor: %s", tag, tables, len(cars), districts,
+        ", ".join("%s %s (%d without, %d not applicable)" % (
+            powertrain, covered, len(covered.missing), covered.not_applicable)
+            for powertrain, covered in coverage.items()) or "none",
+    )
+    return counts
 
 
 def _draw_categorical(rng: np.random.Generator, labels: Sequence[str],
@@ -2954,7 +3209,7 @@ def _draw_age_consistent_with_euro(rng: np.random.Generator,
 def _powertrain_rake_factors(
     pmfs: np.ndarray, kreis_target_share: dict[str, float],
     target_idx: dict[str, int], max_iterations: int = 50,
-    tolerance: float = 1e-9, kreis: str = "?",
+    tolerance: float = 1e-9, kreis: str = "?", weights: Optional[np.ndarray] = None,
 ) -> tuple[np.ndarray, dict[str, float]]:
     """Per-powertrain multiplicative scale factors for ONE Kreis.
 
@@ -2983,6 +3238,8 @@ def _powertrain_rake_factors(
     target_idx : {powertrain -> column index in ``pmfs``} for every powertrain to rake.
     kreis : Kreis code, used only to make the WARNING log messages below
         traceable; has no effect on the computed factors/residuals.
+    weights : cars behind every row of ``pmfs``, where a row is not one car
+        (:func:`_shares_by_home_and_segment`); ``None`` = one each.
 
     Returns
     -------
@@ -3032,7 +3289,7 @@ def _powertrain_rake_factors(
         # A car whose whole pmf is zero cannot happen (masked pmfs sum to 1), but
         # guard anyway so a degenerate row contributes nothing.
         np.divide(scaled, denom, out=scaled, where=denom > 0)
-        achieved = scaled[:, cols].mean(axis=0)
+        achieved = np.average(scaled[:, cols], axis=0, weights=weights)
         # Update factors towards the target; clip the denominator so a Kreis with
         # zero feasible mass for an electric powertrain does not divide by zero.
         ratio = np.divide(
@@ -3052,7 +3309,7 @@ def _powertrain_rake_factors(
     scaled[:, cols] *= alpha
     denom = scaled.sum(axis=1, keepdims=True)
     np.divide(scaled, denom, out=scaled, where=denom > 0)
-    achieved = scaled[:, cols].mean(axis=0)
+    achieved = np.average(scaled[:, cols], axis=0, weights=weights)
 
     for j, e in enumerate(target_idx):
         factors[cols[j]] = alpha[j]
@@ -3079,6 +3336,33 @@ def _powertrain_rake_factors(
     return factors, residuals
 
 
+def _shares_by_home_and_segment(
+    homes: Sequence[tuple], segments: Sequence[str], powertrain_model: PowertrainModel,
+    ev_income_tilt: Optional[EvIncomeTiltModel], series_model: ModelGivenPowertrain,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Drive type shares of every home in EVERY segment, the rows of the rake with ``powertrain_first`` (ADR-0291).
+
+    A home is ``(kreis_ags5, gemeinde, grid_ev_share, gemeinde_grid_mean, economic_status)``. Both results have the
+    shape ``(homes, segments, powertrains)``. The first holds the shares a car is drawn from before the rake: those of
+    the place for this segment, with the income tilt and the petrol:diesel split of the segment. The second holds the
+    shares the rake has to reach on average: those of the place alone, and without the BEV:PHEV composition of the
+    Gemeinde, which must not move the aggregate of the Kreis (:func:`_neutralise_composition_aggregate`).
+    """
+    # Copies: the fallback rates the models log count the cars of the draw, not these look-ups.
+    of_place, asked_of_place = copy.copy(powertrain_model), copy.copy(powertrain_model)
+    asked_of_place.gemeinde_bev_composition_tilt = False
+    income = copy.copy(ev_income_tilt)
+    drawn, asked = np.empty((2, len(homes), len(segments), len(POWERTRAINS)))
+    for row, (kreis, gemeinde, grid_ev_share, gemeinde_grid_mean, status) in enumerate(homes):
+        grid = dict(grid_ev_share=grid_ev_share, gemeinde_grid_mean=gemeinde_grid_mean)
+        tilt = income.tilt(status) if income is not None else 1.0
+        for column, segment in enumerate(segments):
+            asked[row, column] = asked_of_place.powertrain_probabilities(segment, kreis, gemeinde, **grid)
+            drawn[row, column] = series_model.condition(
+                segment, of_place.powertrain_probabilities(segment, kreis, gemeinde, **grid) * tilt)
+    return drawn / drawn.sum(axis=2, keepdims=True), asked
+
+
 def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  size_map: Optional[Mapping[str, str]] = None,
                  sampler: Optional[FleetSampler] = None,
@@ -3091,7 +3375,10 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  gemeinde_bev_composition_tilt: bool = True,
                  euro6_substage: bool = True,
                  population_label: str = "",
-                 kba_bev_only: bool = True,
+                 kba_bev_only: bool = True, *,
+                 household_margins: bool = False,
+                 powertrain_first: bool = False,
+                 report: Optional[dict] = None,
                  ) -> "tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict]":
     """Draw a full vehicle specification for every household car.
 
@@ -3118,6 +3405,25 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         Driven by the ``fleet_model_brands`` config key (default ``True``).
     kba_bev_only : constrain model series with BEV count equal to total KBA
         stock to BEV before the consistency-v2 district rake, even without HSN/TSN.
+    household_margins : when ``True``, drive type and Euro class per Kreis follow the
+        household cars (``kba_kreis_fuel_household.csv``, ``kba_kreis_euro_household.csv``;
+        a missing table raises) and the Gemeinde electric factors the private cars; when
+        ``False`` (default) all registered cars. A ``sampler`` built with the other setting
+        raises ``ValueError``. Both stages pass the config key
+        ``fleet_household_margins_enabled`` (default on; ADR-0290).
+    powertrain_first : when ``True`` AND ``consistency_v2=True``, the drive type is drawn from
+        the shares of the place and the household, and the model series afterwards from the
+        national stock of its segment and drive type
+        (:class:`~braunschweig.synthesis.vehicles.model_given_powertrain.ModelGivenPowertrain`;
+        a missing series table raises). ``kba_bev_only`` then has no effect: a series that is
+        only registered as a battery-electric car cannot be drawn for another drive type. When
+        ``False`` (default) the series comes first and restricts the drive type
+        (byte-identical to the draw before the switch). Both stages pass the config key
+        ``fleet_powertrain_first_enabled`` (default on; ADR-0291).
+    report : optional dict that receives counts of this draw for the report file of the stage:
+        ``margins`` with ``household_margins`` (districts and cars per source of their row,
+        Gemeinden without an own electric factor) and ``model_series`` with ``powertrain_first``
+        (cars with and without a model series).
     consistency_v2 : when ``True`` (default), vehicles whose segment draw lands on
         ``"sonstige"`` are redistributed: a replacement segment is redrawn from
         the KBA segment marginal restricted to the modelled (model-bearing)
@@ -3157,7 +3463,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         -- it redistributes within the electric mass, it never changes its
         level. ``False`` restores the pre-#317 behaviour exactly; the tilt
         consumes no RNG, so the OFF path is byte-identical. Driven by the stage
-        config key ``fleet_gemeinde_bev_composition_tilt``.
+        config key ``fleet_gemeinde_bev_composition_tilt``. Without effect under
+        ``household_margins``, where BEV and PHEV have their own private factor.
     wohnmobile_age_tilt : when ``True`` (default) AND ``consistency_v2=True``,
         PASS 1 tilts the segment pmf's ``wohnmobile`` mass by the owner's age
         class against the KBA 2025-04-01 holder-age reference, with a global
@@ -3218,10 +3525,18 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             f"sample_fleet: df_cars is missing required columns {sorted(missing)}"
         )
 
+    household_margins = bool(household_margins)
     if sampler is None:
-        sampler = FleetSampler.from_data_path(data_path, size_map=size_map)
-    elif size_map is not None:
-        sampler.size_map = dict(size_map)
+        sampler = FleetSampler.from_data_path(
+            data_path, size_map=size_map, household_margins=household_margins)
+    else:
+        if sampler.household_margins != household_margins:
+            raise ValueError(
+                f"sample_fleet: household_margins={household_margins}, but the given sampler was "
+                f"built with household_margins={sampler.household_margins}. Build it with "
+                f"FleetSampler.from_data_path(..., household_margins={household_margins}).")
+        if size_map is not None:
+            sampler.size_map = dict(size_map)
 
     # Issue #317: the composition map is always BUILT (it is 113 rows and its
     # coverage log is useful either way); the flag decides whether the draw
@@ -3295,6 +3610,11 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # Task 8 hook: promoted to a df_spec column in the v2 assembly block.
     brand_source_list: list[str] = ["kba_model"] * n
 
+    # ADR-0291: with powertrain_first PASS 1 draws no model series; PASS 2 takes it from here.
+    series_model: Optional[ModelGivenPowertrain] = None
+    if consistency_v2 and powertrain_first:
+        series_model = ModelGivenPowertrain.from_data_path(data_path)
+
     # Feature B (Task 3): income-age tilt model — built once per call, used only
     # in the v2 age draw when age_income_coupling=True.
     age_model: Optional[AgeIncomeModel] = None
@@ -3340,7 +3660,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # When the HSN/TSN-derived feasible-fuels model is available we draw the
     # model BEFORE the powertrain and mask the powertrain pmf to the model's
     # feasible powertrain set. powertrain_feasibility_list carries per-row
-    # provenance ("model_constrained" | "segment_fallback") for the Task 8 hook;
+    # provenance ("model_constrained" | "segment_fallback") for the Task 8 hook
+    # (with powertrain_first: whether a series is registered with the drive type);
     # _feasibility_fallback counts cars whose mask zeroed the whole pmf (no
     # overlap) so the unmasked pmf was kept. Count KBA BEV-only rows separately.
     # _feasibility_tier_count splits catalogue hits into Tier 1 (family) vs Tier 2
@@ -3462,10 +3783,12 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         # Issue #317: raw BEV/PHEV composition factors per car, kept so the
         # aggregate-neutrality correction below can invert the composition back out
         # of each car's electric split. ``None`` where the Gemeinde has no usable
-        # ratio (unit factors) or the tilt is off.
+        # ratio (unit factors) or the tilt is off. Not needed with powertrain_first,
+        # whose rake aims at the shares without the composition.
         car_composition_factors: list[Optional[dict[str, float]]] = [None] * n
         composition_active = bool(
-            sampler.powertrain_model.gemeinde_bev_composition_tilt
+            series_model is None
+            and sampler.powertrain_model.gemeinde_bev_composition_tilt
             and sampler.powertrain_model.gemeinde_electric_composition)
         _log_tag = ("[fleet_de][%s]" % population_label
                     if population_label else "[fleet_de]")
@@ -3481,6 +3804,10 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         # conditioned + sonstige-redistributed distribution PASS 1 actually
         # draws from, not the raw national KBA FZ 27.10 marginal.
         _exp_segment = np.zeros(len(segments))
+        # ADR-0291: with powertrain_first the rake below needs the home of every car
+        # and that pmf, summed over the cars of a home.
+        car_home: list[tuple] = [()] * n
+        expected_cars: dict[tuple, np.ndarray] = defaultdict(lambda: np.zeros(len(segments)))
         for i, car in enumerate(records):
             status = car["economic_status"]
             kreis = str(car["kreis_ags5"])
@@ -3512,6 +3839,10 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                 for j, seg_name in enumerate(_modelled_segments):
                     eff_seg[segments.index(seg_name)] += mass * float(_modelled_seg_pmf[j])
             _exp_segment += eff_seg / eff_seg.sum()
+            if series_model is not None:
+                car_home[i] = tuple(None if pd.isna(value) else value for value in (
+                    kreis, gemeinde, car.get("grid_ev_share"), car.get("gemeinde_grid_mean"), status))
+                expected_cars[car_home[i]] += eff_seg / eff_seg.sum()
 
             # Task 5: if sonstige drawn, redraw from modelled segments.
             if segment == "sonstige" and _modelled_seg_pmf is not None:
@@ -3521,7 +3852,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                 sonstige_redistributed_count += 1
 
             # 2. brand + model <- P(model | segment) (isolated, guarded, additive).
-            if model_brands:
+            # With powertrain_first they follow the drive type in PASS 2.
+            if model_brands and series_model is None:
                 brand, model = _draw_brand_model(rng, sampler, segment)
                 if not model:
                     brand_model_fallback += 1
@@ -3656,21 +3988,35 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         for i in range(n):
             rows_by_kreis.setdefault(car_kreis[i], []).append(i)
         for kreis, rows in rows_by_kreis.items():
-            pmfs = np.array([car_pmf[i] for i in rows], dtype=float)
-            unmasked = np.array([car_unmasked_pmf[i] for i in rows], dtype=float)
+            if series_model is None:
+                pmfs = np.array([car_pmf[i] for i in rows], dtype=float)
+                unmasked = np.array([car_unmasked_pmf[i] for i in rows], dtype=float)
+                weights = None
+            else:
+                # ADR-0291: a row is a home in one of the segments its cars can draw, with the shares of the place for
+                # THIS segment and the number of cars expected there. Rows of the drawn segments only would let the few
+                # cars of a small district undo what their segments do to petrol and diesel.
+                homes = {home: row for row, home in enumerate(dict.fromkeys(car_home[i] for i in rows))}
+                pmfs, unmasked = _shares_by_home_and_segment(
+                    list(homes), segments, sampler.powertrain_model,
+                    sampler.ev_income_tilt if ev_income_tilt else None, series_model)
+                for i in rows:
+                    car_pmf[i] = pmfs[homes[car_home[i]], segments.index(car_segment[i])]
+                pmfs, unmasked = pmfs.reshape(-1, len(POWERTRAINS)), unmasked.reshape(-1, len(POWERTRAINS))
+                weights = np.concatenate([expected_cars[home] for home in homes])
             # Target = mean UNMASKED (Gemeinde/grid/income-tilted) pmf. That vector
             # is what PowertrainModel already raked onto the per-Kreis KBA marginal,
             # so raking back onto it restores the reference distribution while
             # keeping the tilts and using the model-fuel weights only as a
             # WITHIN-support preference.
             target = {
-                e: float(unmasked[:, idx].mean())
+                e: float(np.average(unmasked[:, idx], weights=weights))
                 for e, idx in target_idx.items()
             }
             # Unreachable-target WARNINGs (both under- and over-shoot, F5) are
             # logged inside _powertrain_rake_factors itself, keyed by ``kreis``.
             rake_idx = target_idx
-            fixed_bev = float((pmfs[:, bev_idx] == 1.0).mean()) if kba_bev_only else 0.0
+            fixed_bev = float((pmfs[:, bev_idx] == 1.0).mean()) if kba_bev_only and series_model is None else 0.0
             if fixed_bev > target["bev"]:
                 logger.warning(
                     "[fleet_de] Kreis %s BEV target %.4f is below fixed model share %.4f",
@@ -3680,7 +4026,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                     # one, since a zero multiplier would erase their sole option.
                     rake_idx = {name: j for name, j in target_idx.items() if name != "bev"}
             factors, residuals = _powertrain_rake_factors(
-                pmfs, target, rake_idx, kreis=kreis)
+                pmfs, target, rake_idx, kreis=kreis, weights=weights)
             kreis_factors[kreis] = factors
 
         # PASS 2: apply the per-Kreis rake factor, draw the powertrain, then
@@ -3701,6 +4047,12 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         for i in range(n):
             pmf = car_pmf[i] * kreis_factors[car_kreis[i]]
             powertrain = _draw_categorical(rng, list(POWERTRAINS), pmf)
+            if series_model is not None:
+                car_brand[i], car_model[i] = series_model.draw(rng, car_segment[i], powertrain)
+                if car_model[i]:
+                    powertrain_feasibility_list[i] = "model_constrained"
+                else:
+                    brand_model_fallback += 1
             # Draw (age, euro) JOINTLY from the per-fuel IPF joint so BOTH KBA
             # marginals (age|fuel, euro|fuel) are honoured on the Euro-age
             # consistency support -- this fixes the euro-first age collapse that
@@ -3819,6 +4171,12 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     )
 
     # Fallback observability (project no-silent-fallback rule).
+    report = {} if report is None else report
+    margins = _log_margins_of_draw(
+        sampler, df_cars["kreis_ags5"],
+        "[fleet_de][%s]" % population_label if population_label else "[fleet_de]")
+    if margins:
+        report["margins"] = margins
     sampler.powertrain_model.log_fallback_rate(population_label)
     if age_model is not None:
         age_model.log_fallback_rate()
@@ -3846,7 +4204,9 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # rising Tier1 -> Tier2 drift (the HSN/TSN lookup losing family-level
     # resolution for more of the fleet) is observable, not hidden inside a
     # single combined count.
-    if consistency_v2 and (_feasible_fuels is not None or bev_only_count):
+    if series_model is not None:
+        report["model_series"] = series_model.log_draw(_log_tag)
+    elif consistency_v2 and (_feasible_fuels is not None or bev_only_count):
         n_constrained = sum(
             1 for s in powertrain_feasibility_list if s == "model_constrained")
         c_rate = n_constrained / n if n else 0.0

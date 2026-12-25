@@ -1,8 +1,9 @@
 # Figures of the README
 
 This package draws all figures of the repository [README](../../../README.md). They are based on the output of one finished
-simulation run and on the stage registry, one figure also on the published census. The figures present the output of the model
-and do not validate it.
+simulation run and on the stage registry, one figure also on the published census. The figures of the household cars can be based
+on a later draw of the vehicle fleet, which `facts.json` names separately. The figures present the output of the model and do not
+validate it.
 
 ## What is data and what is drawn
 
@@ -29,7 +30,8 @@ Buses, trams and trains are not included in the film, because the link events of
 | Activities over the day | Number of residents in steps of five minutes. The areas add up to all residents away from home; activities outside the region are not differentiated. The outlines of the areas are slightly smoothed, whereas the counters and the maximum state exact numbers. |
 | Departure times | Each curve is smoothed and scaled to its own maximum. Therefore, the times can be compared, but not the heights. Trips with other purposes and trips to destinations outside the region are not shown. |
 | Commuters | Only the largest flows between municipalities are shown. The curved lines connect two places and do not follow a route. One moving dot represents 500 commuters, and flows below 250 commuters have no dot. The size of the white circles increases with the number of commuters who arrive. |
-| Battery-electric cars | One dot per square kilometer at the homes of the owners. The size of the dot increases with the number of cars. |
+| Synthesis of the household cars | The eight combinations exist in the synthetic fleet, one per district. A bar shows the shares among the synthetic cars that agree with all values above it: segment and drive type among the cars of the district, model series, age and rated power among the cars of the whole region. Thus, the numbers are shares of the finished fleet and not the probabilities of the draw. Model series without a part of their own share the part "Other", and a part that is too narrow for its name has no label. The 100 lights on the horizon represent the drive types of all household cars, one light per percent. The houses, the shape of the cars, their engines and batteries, the drivers and the landmarks are illustrations without data. |
+| Battery-electric cars | The dots form a regular grid of 2 km and do not represent single cars. Their diameter increases with the share of battery-electric cars among the household cars of the municipality. Since small municipalities only have a few hundred cars, their share also contains the random variation of one draw. Areas without a municipality, such as the forests of the Harz, have no dots. |
 | Stages and their origin | Production graph and stage records in `docs/registry/`. |
 | Run times | Measured run times of the reference run, which used its own copy of the overlay named in the command. |
 | Cards of the model components | Illustrations without data. |
@@ -70,8 +72,25 @@ python -m braunschweig.analysis.readme_showcase registry
    The film requires a Pillow build that writes AVIF, which the locked `eqasim` environment does not include. Therefore, this
    command needs a separate environment.
 
-3. The sentences of the README are updated. `tests/test_readme_showcase.py` lists all sentences that do not match
+3. The figures of the household cars are drawn from the same run as described below.
+
+4. The sentences of the README are updated. `tests/test_readme_showcase.py` lists all sentences that do not match
    `docs/assets/readme/facts.json` anymore.
+
+**For a new draw of the household cars,** a simulation is not required. The car table is either `<file prefix>_vehicles.csv` of a
+pipeline run or the table of a replay of the fleet model with the same columns. Tables of single cars remain on the local
+machine, since `fleet.py` only writes counts:
+
+```bash
+python -I - <car table> <VG250 zip> < braunschweig/analysis/readme_showcase/extract/fleet.py > <directory>/fleet.npz
+python -m braunschweig.analysis.readme_showcase fleet --manifest docs/runs/<run id>.yml --tables <directory>
+```
+
+The replay writes `cars.pkl`, which is converted beforehand:
+
+```bash
+python -c "import pandas as pd; pd.read_pickle('cars.pkl').to_csv('household_cars.csv', sep=';', index=False)"
+```
 
 Since every version of the film remains in the git history, it should only be rendered for a new reference run or a visible
 improvement.
@@ -86,10 +105,12 @@ improvement.
 | `census_figure.py` | From the census to the synthetic population |
 | `day_figures.py` | Activities over the day and departure times |
 | `map_figures.py` | Commuters and battery-electric cars |
+| `fleet_figure.py`, `fleet_drawings.py` | Synthesis of the household cars; drawings of the cars, their engines and batteries, and the landmarks |
 | `registry_figures.py` | Stages of a production run and their origin |
 | `strips.py`, `cards.py` | Size of the population and run times; cards of the model components |
 | `extract/events.py`, `extract/region.py`, `extract/city.py`, `extract/durations.py` | Tables of the simulation run, one `.npz` file each |
 | `extract/census.py` | Table of the census cells with the synthetic residents |
+| `extract/fleet.py` | Table with counts of the household cars |
 | `film/scene.py`, `film/light.py` | Geometry per camera; light per frame |
 | `film/city.py`, `film/traffic.py` | Buildings with their people and windows; vehicles on their routes |
 | `film/compose.py`, `film/encode.py` | Frames with clock and counters; animation and still image |
@@ -102,7 +123,8 @@ improvement.
   switches at 600 px.
 - **Reduced motion:** With `prefers-reduced-motion`, each figure shows one complete still image.
 - **Colors:** Each color has the same meaning in all figures and in the film (`HOME`, `WORK`, `EDUCATION`, `OUT`,
-  `OUTSIDE`, `DRIVING` and `CENSUS` in `svgkit.py`).
+  `OUTSIDE`, `DRIVING` and `CENSUS` in `svgkit.py`). In the figures of the household cars, the same colors denote the drive
+  types instead (`DRIVE_TYPES` in `fleet_figure.py`).
 - **Labels:** Titles and labels are short noun phrases, units are given in brackets, and maps have a scale bar and a north
   arrow.
 - **Numbers:** Each figure returns the numbers it shows, and `build.py` writes them to `facts.json`. Of the running counters,
@@ -116,6 +138,7 @@ improvement.
 | [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 | roads |
 | [BKG](https://www.bkg.bund.de) (2026), VG250-EW, borders simplified | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | district borders |
 | Statistische Ämter des Bundes und der Länder, [Zensus 2022](https://www.zensus2022.de), harmonized with [cleancensus](https://github.com/TUBS-IVS/cleancensus) | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | census cells |
+| [Kraftfahrt-Bundesamt](https://www.kba.de), registered cars | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | input of the synthetic household cars |
 | Barlow typeface, `fonts/` | SIL Open Font License 1.1 | text |
 
 The figures were revised according to the design guide [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky

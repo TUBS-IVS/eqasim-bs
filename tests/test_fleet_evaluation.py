@@ -139,6 +139,7 @@ def fleet_result(tmp_path_factory):
     out = tmp_path_factory.mktemp("fleet_eval_happy")
     df = _make_fleet(n=600)
     df.loc[df.index[0], "powertrain"] = "other"
+    df.loc[df.engine_power_kw.eq(80), "displacement_ccm"] = np.nan  # unknown for types from the lists of the KBA
     result = FE.build_fleet_evaluation(df, out, DATA_PATH)
     return result, out
 
@@ -163,6 +164,11 @@ class TestHappyPath:
         csv_path = out / "fleet_summary.csv"
         assert csv_path.exists(), "fleet_summary.csv not written"
         assert csv_path.stat().st_size > 0, "fleet_summary.csv is empty"
+
+    def test_engines_of_unknown_displacement_count_in_the_top_fingerprint(self, fleet_result):
+        _, out = fleet_result
+        summary = pd.read_csv(out / "fleet_summary.csv").set_index("key").value
+        assert float(summary["top_fingerprint_share"]) == 0.1
 
     def test_summary_csv_has_expected_columns(self, fleet_result):
         _, out = fleet_result

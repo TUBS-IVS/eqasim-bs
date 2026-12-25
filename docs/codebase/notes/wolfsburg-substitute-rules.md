@@ -25,7 +25,10 @@ an ASSUMPTION under its own ADR.
 | Commute and education distance reference | (d): the SrV pool of RegioStaR-7 type 72 (Braunschweig plus Salzgitter) | `braunschweig.calibration.srv_distance_targets` (`WOLFSBURG_KREIS`, `PROXY_RS7`) | ADR-0102 | no |
 | Free workplace parking (share of free places) | (d): the Braunschweig-centre class (`bs_zentrum`) instead of Wolfsburg's own in-commuter share | `parking_free_share_proxy_classes` in `configs/base_bs.yml` | ADR-0140 (assumption A1-b) | no |
 | Secondary-destination references (SrV shares by home Kreis) | no substitute: Wolfsburg households are not in the sample, so there is no Wolfsburg home-area row; the scorer comparison leaves such a home area out when a side has no comparable row, and the scorer's distance weights are one per activity group, region-wide | `braunschweig.calibration.srv_secondary_destinations` (module docstring, `comparable_rows`) | none; a calibration comparison, not a target | no |
+| Company-held share of household cars by drive type | none of the letters: the base of this quantity is MiD 2023 (Germany), SrV adjusts it only where it surveyed (ADR-0250), so Wolfsburg keeps the MiD value, in the holder step and in the margins. With another share in the margins, the private cars left after the holder step would no longer match the register | `scripts/build_household_fleet_margins.py` `company_shares`, `braunschweig/synthesis/vehicles/holder.py` | ADR-0250, ADR-0290 | no |
 | Home parking | (c): SrV has no observation for Wolfsburg city; the regional table applies without a local coefficient | `braunschweig.synthesis.vehicles.residential_parking` (log line `[home_parking] pooled SrV transfer to Wolfsburg`) | ADR-0240 | no |
+
+The drive type split and the Euro classes of Wolfsburg's household cars replace the city's own register values because of its company fleet; that is no SrV substitute, see ADR-0290.
 
 ## Reading the table
 

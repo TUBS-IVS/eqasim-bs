@@ -162,31 +162,42 @@ class VariantTargets:
                 raise ValueError(f"{path}: missing SV 4.2 fuel codes")
         return cls(periods, shares, codes, age_margins=margins if age_margins else {}, segment_means=means)
 
-    def prior(self, pool, band):
-        """Return stock mass per unique code overlapping the registration band."""
+    def cars_by_age(self, key):
+        """Registered cars of a type code per age band, in the order of ``AGE_BAND_LABELS``."""
+        return np.array([self._cars_in(key, *registration_window(band)) for band in AGE_BAND_LABELS])
+
+    def _cars_in(self, key, lower, upper):
         # Defer the import because fleet_sampling_de imports the HSN/TSN matcher.
         from braunschweig.synthesis.vehicles.fleet_sampling_de import REGISTER_YEAR
 
+        period = self.periods[key]
+        overlap = max(0, min(upper, period.end) - max(lower, period.start) + 1)
+        extra = ()
+        if period.source == "assignment" and key in self.adac_years:
+            # The public catalogue lists individual trims. A missing trim
+            # cannot establish that the engine was unavailable that year.
+            extra = [y for y in self.adac_years[key] if period.end < y <= REGISTER_YEAR]
+            overlap += sum(lower <= y <= upper for y in extra)
+        if overlap <= 0:
+            return 0.0
+        # Uniform exposure over the observed or proxy interval up to
+        # the fleet reference year. Never count future exposure.
+        years = min(REGISTER_YEAR, period.end) - period.start + 1 + len(extra)
+        return period.stock * overlap / years
+
+    def prior(self, pool, band):
+        """Return stock mass per unique code overlapping the registration band."""
         lower, upper = registration_window(band)
         weights = np.zeros(len(pool.hsn))
         seen = set()
         for i, key in enumerate(zip(pool.hsn, pool.tsn, pool.power_kw)):
-            period = self.periods.get(key)
-            if period is None or key in seen:
+            if key not in self.periods or key in seen:
                 continue
             seen.add(key)
-            overlap = max(0, min(upper, period.end) - max(lower, period.start) + 1)
-            extra = ()
-            if period.source == "assignment" and key in self.adac_years:
-                # The public catalogue lists individual trims. A missing trim
-                # cannot establish that the engine was unavailable that year.
-                extra = [y for y in self.adac_years[key] if period.end < y <= REGISTER_YEAR]
-                overlap += sum(lower <= y <= upper for y in extra)
-            if overlap > 0:
-                # Uniform exposure over the observed or proxy interval up to
-                # the fleet reference year. Never count future exposure.
-                years = min(REGISTER_YEAR, period.end) - period.start + 1 + len(extra)
-                weights[i] = period.stock * overlap / years
+            weights[i] = self._cars_in(key, lower, upper)
+        factors = getattr(pool, "stock_factors", None)
+        if factors is not None:
+            weights *= factors[:, AGE_BAND_LABELS.index(band)]
         if not weights.any():
             return None, "no_overlap" if seen else "no_stock_period"
         return weights / weights.sum(), "stock"

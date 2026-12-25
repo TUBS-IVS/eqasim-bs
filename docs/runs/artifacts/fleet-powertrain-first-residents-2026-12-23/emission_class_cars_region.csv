@@ -1,0 +1,31 @@
+hbefa_tech,hbefa_emission,cars_before,cars_after,difference
+bifuel CNG/petrol,PC CNG Euro-0,136,119,-17
+bifuel CNG/petrol,PC CNG Euro-1,58,62,4
+bifuel CNG/petrol,PC CNG Euro-2,231,231,0
+bifuel CNG/petrol,PC CNG Euro-3,167,175,8
+bifuel CNG/petrol,PC CNG Euro-4,1220,1179,-41
+bifuel CNG/petrol,PC CNG Euro-5,1000,987,-13
+bifuel CNG/petrol,PC CNG Euro-6ab,924,908,-16
+bifuel CNG/petrol,PC CNG Euro-6d,608,608,0
+bifuel CNG/petrol,PC CNG Euro-6d-temp,468,523,55
+diesel,PC diesel Euro-0,2862,2801,-61
+diesel,PC diesel Euro-1,841,858,17
+diesel,PC diesel Euro-2,5275,5342,67
+diesel,PC diesel Euro-3,12900,12960,60
+diesel,PC diesel Euro-4,22327,22772,445
+diesel,PC diesel Euro-5,54547,54533,-14
+diesel,PC diesel Euro-6ab,47094,47188,94
+diesel,PC diesel Euro-6d,17318,17494,176
+diesel,PC diesel Euro-6d-temp,17509,17288,-221
+electricity,PC BEV,19442,19448,6
+petrol (4S),PC petrol Euro-0,8484,8473,-11
+petrol (4S),PC petrol Euro-1,3227,3190,-37
+petrol (4S),PC petrol Euro-2,15522,15297,-225
+petrol (4S),PC petrol Euro-3,11155,11067,-88
+petrol (4S),PC petrol Euro-4,85593,84847,-746
+petrol (4S),PC petrol Euro-5,72120,72206,86
+petrol (4S),PC petrol Euro-6ab,69196,69174,-22
+petrol (4S),PC petrol Euro-6d,44895,45291,396
+petrol (4S),PC petrol Euro-6d-temp,36903,37081,178
+petrol (hybrid),PC P-Hybrid,16926,16796,-130
+plug-in hybrid petrol/electricity,PC PHEV petrol,10553,10603,50

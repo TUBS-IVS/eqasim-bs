@@ -46,6 +46,8 @@ licensing:
   restricted: true
   redistribution: restricted
 limitations: |
+  With fleet_powertrain_first_enabled on, types without a period get an
+  estimated one at run time (ADR-0295).
   FZ 6 counts surviving stock nationally. Most period estimates use the
   administrative type-code assignment year and an assumed window. No complete
   series of observed build periods or stock by age and variant is implied.

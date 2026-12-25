@@ -1,0 +1,75 @@
+feature: fleet_household_margins
+title: Household fleet margins (drive type and Euro class of household cars)
+area: fleet
+description: |
+  Household cars and the cars of in-commuters draw drive type and Euro class from two
+  tables of household cars (private cars plus the company cars that households use)
+  instead of the tables of all registered cars, and the municipal electric factors
+  follow the private cars of FZ 27.17 for battery-electric and plug-in cars apart.
+  Setting: fleet_household_margins_enabled. Rule, assumptions and limits: ADR-0290.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_household_margins_enabled
+introduced:
+  issue: 869
+  pr: null
+  adr: ADR-0290
+detail_doc: null
+code_paths:
+- scripts/build_household_fleet_margins.py
+- braunschweig/data/kba/fleet_tables.py
+- braunschweig/synthesis/vehicles/fleet_sampling_de.py
+- braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/incommuters.py
+evidence:
+  tests:
+  - tests/test_fleet_household_margins.py
+  - tests/test_household_fleet_margins.py
+  - tests/test_run_fleet_stage.py
+  - tests/test_incommuters.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_fleet_household_margins.py::test_off_draws_the_same_cars_with_and_without_the_household_tables
+    note: |
+      With the setting off the fleet is the one of origin/main. The run manifest
+      fleet-household-margins-residents-2026-12-23 compares the car table, the vehicle type table
+      and the household report of the switch off with the code of main.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'margins of drive type and Euro class'
+    note: |
+      The builder logs the districts that keep their registered row by reason, and warns for a
+      drive type of Wolfsburg above its registered cars (marker [drive type]). Each draw logs
+      its districts and cars per source of the margin rows, and the municipalities without an own
+      electric factor. These counts are also in the report file of the stage (key margins; for in-commuters
+      under fleet). A missing household table raises; the municipal factors fall back to the
+      2026 series with a warning.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/kba/derived/kba_kreis_fuel_household.csv
+    note: Together with kba_kreis_euro_household.csv; data record kba_household_fleet_margins.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-household-margins-residents-2026-12-23
+  metric: null
+  note: |
+    The run manifest is a measurement on one archived inventory. It shows that the draw follows the
+    tables and compares the drive types with MiD and SrV as a consistency check. It does not show
+    that the tables are right.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    No owner verdict on the realised fleet; the company shares are pooled survey values (ADR-0290).
+  source: ADR-0290

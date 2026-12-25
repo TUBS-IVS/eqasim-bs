@@ -5,7 +5,8 @@ description: >-
   Preserve the number of each sampled model in each district, segment and
   drive while minimising age conflicts before engine selection. Use reviewed
   periods and KBA electrified fuel codes. Requires strict age-specific engine
-  matching with power conditioning.
+  matching with power conditioning. With fleet_powertrain_first_enabled on
+  (production) some periods are estimated (ADR-0295).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

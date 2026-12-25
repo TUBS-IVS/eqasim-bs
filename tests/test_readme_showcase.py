@@ -5,14 +5,18 @@ import datetime
 import json
 import re
 import xml.etree.ElementTree as ElementTree
+from collections import Counter
 from pathlib import Path
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
+from shapely.geometry import box
 
-from braunschweig.analysis.readme_showcase import build, day_figures, registry_figures
+from braunschweig.analysis.readme_showcase import build, day_figures, fleet_figure, registry_figures
 from braunschweig.analysis.readme_showcase.extract.durations import durations
+from braunschweig.analysis.readme_showcase.extract.fleet import per_municipality
 from braunschweig.analysis.readme_showcase.extract.region import BINS, PURPOSES, STEP_S, trips_inside
 from braunschweig.analysis.readme_showcase.film import compose, traffic
 from braunschweig.documentation import dag, registries, schema
@@ -27,9 +31,10 @@ def _clock(minute_of_day: int) -> str:
 
 def test_the_readme_states_the_numbers_of_its_pictures():
     """A new reference run redraws the pictures; this lists every sentence that still tells the numbers of the old one."""
-    run = json.loads((ASSETS / build.FACTS_FILE).read_text(encoding="utf-8"))["run"]
-    shown = run["figures"]
-    totals, day, commuters, cars = (shown[name] for name in ("numbers", "activities", "commuters", "electric-cars"))
+    facts = json.loads((ASSETS / build.FACTS_FILE).read_text(encoding="utf-8"))
+    run, fleet = facts["run"], facts["fleet"]
+    shown, cars = run["figures"], fleet["figures"]["electric-cars"]
+    totals, day, commuters = (shown[name] for name in ("numbers", "activities", "commuters"))
     published, harmonized = (
         shown["census"][f"share_of_{kind}_cells_with_consistent_household_sizes"] for kind in ("published", "harmonized")
     )
@@ -44,6 +49,8 @@ def test_the_readme_states_the_numbers_of_its_pictures():
     simulation_minutes = round(shown["terminal"]["seconds_per_stage"]["matsim.simulation.run"] / 60)
     expected = [
         f"[`{run['id']}`]({run['manifest']})",
+        f"[`{fleet['id']}`]({fleet['manifest']})",
+        f"[separate draw of the household cars]({fleet['manifest']})",
         f"{totals['residents'] / 1e6:.2f} million residents",
         f"{totals['residents']:,} residents, {totals['households']:,} households, {totals['household cars']:,} household cars"
         f" and {totals['trips on one weekday']:,} trips",
@@ -66,8 +73,9 @@ def test_the_readme_states_the_numbers_of_its_pictures():
         f"the {commuters['flows_drawn']} largest flows, which cover {100 * commuters['share_of_commuters_drawn']:.0f} % of these"
         " commuters",
         f"from {100 * share[first]:.1f} % in {first} to {100 * share[last]:.1f} % in {last}",
-        f"Of {cars['household_cars']:,} household cars, {cars['battery_electric_cars']:,} are battery-electric. Their share is"
-        f" highest in {first} with {100 * share[first]:.1f} % and lowest in {last} with {100 * share[last]:.1f} %.",
+        f"Of {cars['household_cars']:,} household cars, {cars['battery_electric_cars']:,} are battery-electric, i.e."
+        f" {100 * cars['battery_electric_share']:.1f} %. Their share is highest in {first} with {100 * share[first]:.1f} % and"
+        f" lowest in {last} with {100 * share[last]:.1f} %.",
         f"The simulation with {shown['terminal']['iterations']} iterations took {simulation_minutes // 60} h"
         f" {simulation_minutes % 60:02d} min.",
     ]
@@ -135,6 +143,55 @@ def test_the_census_table_of_another_run_is_refused(tmp_path):
     manifest = json.loads((ASSETS / build.FACTS_FILE).read_text(encoding="utf-8"))["run"]["manifest"]
     with pytest.raises(ValueError, match="census.npz counts"):
         build.build_run_figures(str(ROOT), manifest, str(tmp_path), 58, str(tmp_path / "figures"))
+
+
+def _car_table(cars):
+    """Counts as ``extract/fleet.py`` writes them, from rows of (district, segment, drive type, series, age, class of the power)."""
+    place, car = Counter(row[:3] for row in cars), Counter(row[1:] for row in cars)
+    facts = {"cars": len(cars), "power_limits_kw": [50, 75, 100, 125, 150, 200]}
+    return {
+        "facts": json.dumps(facts),
+        "place_key": np.array(list(place)), "place_n": np.array(list(place.values())),
+        "car_key": np.array(list(car)), "car_n": np.array(list(car.values())),
+    }
+
+
+def test_the_first_two_shares_of_a_car_refer_to_its_district_and_the_others_to_the_region():
+    """The README says so. A bar over the wrong cars would still look right."""
+    examples = [(e.district, e.segment, e.drive, e.series, e.age, str(e.power)) for e in fleet_figure.EXAMPLES]
+    district, segment, drive, series, age, power = examples[0]
+    others = [
+        (district, "suv", "diesel", "BMW X1", age, power),  # half of the district has another segment
+        ("03102", segment, "diesel", "VW GOLF", age, power),  # another drive type, but not in the district
+        ("03102", segment, drive, "OPEL ASTRA", age, power),  # another series, age and power in the rest of the region
+        ("03102", segment, drive, series, "under_5", power),
+        ("03102", segment, drive, series, age, "3"),
+    ]
+    _, numbers = fleet_figure.household_cars(_car_table(examples + others))
+    shares = {name: value[1] for name, value in numbers["examples"][0].items() if name != "district"}
+    expected = {"segment": 1 / 2, "drive_type": 1, "model_series": 3 / 4, "age": 2 / 3, "rated_power": 1 / 2}
+    assert shares == pytest.approx(expected, abs=1e-4)
+    with pytest.raises(ValueError, match="no car with"):  # an example that a later fleet no longer contains
+        fleet_figure.household_cars(_car_table(examples[1:]))
+
+
+def test_cars_of_a_forest_do_not_count_for_the_town_of_the_same_name():
+    """Three towns of the district of Helmstedt share their name with an area that belongs to no municipality."""
+    square = [box(i, 0, i + 1, 1) for i in range(3)]
+    places = gpd.GeoDataFrame(
+        {"AGS": ["03154028", "03154502", "03154019"], "GEN": ["Helmstedt", "Helmstedt", "Schöningen"],
+         "BEZ": ["Stadt", "Gemeindefreies Gebiet", "Stadt"]},
+        geometry=square,
+    )
+    cars = pd.DataFrame({
+        "kreis_ags5": "03154",
+        "gemeinde": 3 * ["HELMSTEDT, STADT"] + 2 * ["HELMSTEDT, GEMFR. GEBIET"] + ["SCHÖNINGEN, STADT"],
+        "powertrain": ["bev", "petrol", "diesel", "bev", "bev", "petrol"],
+    })
+    joined = per_municipality(cars, places).set_index("AGS")
+    assert joined[["cars", "bev"]].to_dict("index") == {"03154028": {"cars": 3, "bev": 1}, "03154019": {"cars": 1, "bev": 0}}
+    with pytest.raises(ValueError, match="only one of both files"):
+        per_municipality(cars[cars.gemeinde != "SCHÖNINGEN, STADT"], places)
 
 
 def test_figures_work_as_locked_images():

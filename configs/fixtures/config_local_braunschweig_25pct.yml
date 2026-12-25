@@ -45,7 +45,9 @@ config:
   # (or vehicles_method:"default") reproduces the legacy single default_car fleet
   # byte-identically. fleet_model_brands toggles the additive (non-HBEFA)
   # brand/model attributes. fleet_electric_calibration selects the electric-share
-  # model (per-Kreis KBA FZ 27.15 mix + per-Gemeinde FZ 27.17 BEV tilt).
+  # model (per-Kreis KBA FZ 27.15 mix + per-Gemeinde FZ 27.17 BEV tilt). This fixture does not name
+  # fleet_household_margins_enabled, so it gets the default true (household cars, ADR-0290); the same holds
+  # for fleet_powertrain_first_enabled (drive type before model series, ADR-0291).
   fleet_model_enabled: true
   fleet_model_brands: true
   # Additive HSN/TSN engine attributes (power kW/PS, displacement ccm, a

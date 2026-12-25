@@ -1,0 +1,7 @@
+way,engine,types,mean_error_years,mean_abs_error_years,within_1_year_pct,within_2_years_pct
+emission codes,combustion,13751,-0.09,0.77,85.0,96.6
+emission codes,electric,503,0.58,1.57,61.6,79.7
+interpolated,combustion,117,-0.2,0.79,83.8,90.6
+interpolated,electric,11,-0.27,1.0,72.7,100.0
+neighbours,combustion,15253,0.0,0.04,99.8,100.0
+neighbours,electric,561,-0.01,0.11,99.5,99.6

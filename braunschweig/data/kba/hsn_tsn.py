@@ -60,7 +60,7 @@ import logging
 import os
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Callable, Optional
 
@@ -76,6 +76,7 @@ from braunschweig.synthesis.vehicles.power import (
 )
 
 if TYPE_CHECKING:
+    from braunschweig.data.kba.catalogue_additions import CatalogueAdditions
     from braunschweig.synthesis.vehicles.variant_power import VariantTargets
 
 # Relative path of the KBA segment-model CSV inside the synpp ``data_path``.
@@ -412,6 +413,8 @@ class VariantPool:
     mixed_fuels: Optional[np.ndarray] = None
     non_plug_in: Optional[np.ndarray] = None
     undated_pool: Optional["VariantPool"] = None
+    #: Share of the registered cars of every type (rows) that counts here, per age band (columns). ``None``: all of them.
+    stock_factors: Optional[np.ndarray] = None
 
     @classmethod
     def from_group(cls, group: pd.DataFrame, fuel_detail: str) -> "VariantPool":
@@ -446,13 +449,19 @@ class VariantPool:
         if not keep.any():
             return None
         return VariantPool(self.power_kw[keep], self.power_ps[keep], self.displacement[keep],
-                           self.fuel_detail, self.hsn[keep], self.tsn[keep], fuel_specific=True)
+                           self.fuel_detail, self.hsn[keep], self.tsn[keep], fuel_specific=True,
+                           stock_factors=None if self.stock_factors is None else self.stock_factors[keep])
 
     @classmethod
     def combine(cls, pools: list["VariantPool"]) -> "VariantPool":
         """Pool compatible fuels of one family for a single dated stock draw."""
         if len(pools) == 1:
             return pools[0]
+        factors = None
+        if any(p.stock_factors is not None for p in pools):
+            bands = next(p.stock_factors.shape[1] for p in pools if p.stock_factors is not None)
+            factors = np.concatenate([np.ones((len(p.hsn), bands)) if p.stock_factors is None else p.stock_factors
+                                      for p in pools])
         return cls(
             power_kw=np.concatenate([p.power_kw for p in pools]),
             power_ps=np.concatenate([p.power_ps for p in pools]),
@@ -462,7 +471,14 @@ class VariantPool:
             tsn=np.concatenate([p.tsn for p in pools]),
             mixed_fuels=np.concatenate([np.repeat(p.fuel_detail, len(p.hsn)) for p in pools]),
             undated_pool=pools[0],
+            stock_factors=factors,
         )
+
+    def converted_to_gas(self, share: np.ndarray) -> "VariantPool":
+        """These petrol types as cars converted to liquefied gas later, with the ``share`` of converted cars per age band."""
+        factors = np.tile(share, (len(self.hsn), 1))
+        return replace(self, fuel_detail="Benzin/Autogas",
+                       stock_factors=factors if self.stock_factors is None else factors * self.stock_factors)
 
 
 def _draw_record(pool: VariantPool, rng: np.random.Generator, *, row_fuel: bool = False) -> EngineRecord:
@@ -581,15 +597,21 @@ class HsnTsnLookup:
     _variants: Optional[pd.DataFrame] = field(default=None, repr=False, compare=False)
     original_fuels: dict[VariantKey, str] = field(default_factory=dict, repr=False)
     fuel_conflicts: dict[VariantKey, tuple[str, ...]] = field(default_factory=dict)
+    additions: Optional[CatalogueAdditions] = field(default=None, repr=False, compare=False)
 
     @classmethod
-    def from_data_path(cls, data_path: str, *, fuel_codes=None, emissions=None) -> "HsnTsnLookup":
+    def from_data_path(cls, data_path: str, *, fuel_codes=None, emissions=None,
+                       additions: Optional[CatalogueAdditions] = None) -> "HsnTsnLookup":
         """Build the lookup from ``<data_path>/braunschweig/kba/hsn_tsn_lookup.csv``.
 
         Also loads ``kba_segment_model.csv`` (when present) to build
         segment-conditioned engine pools (Task 3: segment tier between brand
         and global). The segment tagging is opportunistic; a missing
         kba_segment_model.csv only suppresses the segment tier.
+
+        ``additions`` (:mod:`braunschweig.data.kba.catalogue_additions`) puts the types the
+        catalogue lacks into every pool and tells strict matching the names of the types of a
+        model series. ``None`` (default) leaves the catalogue as scraped.
         """
         path = os.path.join(data_path, HSN_TSN_RELATIVE_PATH)
         if not os.path.exists(path):
@@ -609,8 +631,12 @@ class HsnTsnLookup:
                 f"{sorted(df.columns)}) -- schema drift; re-run scrape_hsn_tsn.py."
             )
 
+        if additions is not None:
+            df = additions.with_types(df)
         if emissions is not None:
             df, original, conflicts = _official_catalogue(df, fuel_codes or {}, emissions)
+            if additions is not None:
+                df = additions.with_petrol_types(df)
         elif fuel_codes is not None:
             fuels = [ELECTRIFIED_FUELS.get(fuel_codes.get((r.hsn, r.tsn, r.power_kw)), r.fuel)
                      for r in df.itertuples()]
@@ -652,6 +678,7 @@ class HsnTsnLookup:
             )
 
         lookup = cls.from_frame(df, family_to_segment=family_to_segment)
+        lookup.additions = additions
         if emissions is not None:
             lookup.original_fuels = original
             lookup.fuel_conflicts = conflicts
@@ -775,27 +802,44 @@ class HsnTsnLookup:
         )
 
     @cached_property
-    def _technical_pools(self) -> dict[tuple[str, str, str], VariantPool]:
-        """Split ambiguous pools once. Preserve unambiguous direct matches and their draws."""
+    def _technical_pools(self) -> dict[tuple[Optional[str], str, str], VariantPool]:
+        """Split ambiguous pools once. Preserve unambiguous direct matches and their draws.
+
+        Keys are (marque, family, fuel), and for the series the additions know (None, KBA series, fuel), or
+        (segment, KBA series, fuel) where its cars in this segment have further types.
+        """
         pools = self.brand_model_fuel_pools.copy()
-        if self._variants is None:
+        variants = self._variants
+        if variants is None:
             raise ValueError("Strict matching requires a lookup built from variant rows")
+        by_series, named = {}, np.zeros(len(variants), dtype=bool)
+        if self.additions is not None:
+            variants = self.additions.with_rated_types(variants)
+            by_series, named = self.additions.rows_by_series(variants)
         rows = defaultdict(list)
         columns = ["brand", "model", "_family", "fuel"]
         for i, (brand, model, old, fuel) in enumerate(
-            self._variants[columns].itertuples(index=False, name=None)
+            variants[columns].itertuples(index=False, name=None)
         ):
             family = _technical_family(brand, model)
-            if old != family:
+            if old != family or named[i]:
                 # Both the old pool and an existing destination (e.g. I 5 and I5)
                 # change membership. Rebuild both from their complete row sets.
                 pools.pop((brand, old, fuel), None)
                 pools.pop((brand, family, fuel), None)
-            if family:
+            if family and not named[i]:
                 rows[brand, family, fuel].append(i)
         for key, positions in rows.items():
             if key not in pools:
-                pools[key] = VariantPool.from_group(self._variants.iloc[positions], key[2])
+                pools[key] = VariantPool.from_group(variants.iloc[positions], key[2])
+        types = {key: (positions, None) for key, positions in by_series.items()}
+        if self.additions is not None:
+            types.update(self.additions.motorhome_types(variants, by_series))
+        for (segment, series), (positions, factors) in types.items():
+            group = variants.iloc[positions]
+            for fuel, places in group.groupby("fuel").indices.items():
+                pool = VariantPool.from_group(group.iloc[places], fuel)
+                pools[segment, series, fuel] = pool if factors is None else replace(pool, stock_factors=factors[places])
         return pools
 
     def _strict_pool(self, brand: Optional[str], model: str, drive: str,
@@ -806,20 +850,33 @@ class HsnTsnLookup:
             # distinguishes vehicles running on LPG or natural gas alone.
             fuels = [*fuels, "Autogas", "Erdgas"]
 
+        if self.additions is not None and model in self.additions.series:
+            families = [(None, model)]  # its marque needs no counterpart in the catalogue
+            if segment:
+                families.insert(0, (segment, model))
+        elif brand:
+            # KBA groups Cupra under SEAT. Cross marques only for a matching family.
+            family = _technical_family(brand, model)
+            families = [(marque, family) for marque in (("Seat", "Cupra") if brand == "Seat" else (brand,))]
+        else:
+            families = []
+
         def candidates():
+            for key in families:
+                if self.original_fuels and drive in ("hybrid", "phev", "gas"):
+                    pools = [p.compatible for fuel in fuels
+                             if (p := self._technical_pools.get((*key, fuel))) is not None
+                             and p.compatible is not None]
+                    if drive == "gas" and self.additions is not None and self.additions.converted_share is not None:
+                        petrol = self._technical_pools.get((*key, "Benzin"))
+                        if petrol is not None:
+                            pools.append(petrol.converted_to_gas(self.additions.converted_share))
+                    if pools:
+                        yield VariantPool.combine(pools), "exact"
+                    continue
+                for fuel in fuels:
+                    yield self._technical_pools.get((*key, fuel)), "exact"
             if brand:
-                family = _technical_family(brand, model)
-                # KBA groups Cupra under SEAT. Cross marques only for a matching family.
-                for marque in (("Seat", "Cupra") if brand == "Seat" else (brand,)):
-                    if self.original_fuels and drive in ("hybrid", "phev", "gas"):
-                        pools = [p.compatible for fuel in fuels
-                                 if (p := self._technical_pools.get((marque, family, fuel))) is not None
-                                 and p.compatible is not None]
-                        if pools:
-                            yield VariantPool.combine(pools), "exact"
-                        continue
-                    for fuel in fuels:
-                        yield self._technical_pools.get((marque, family, fuel)), "exact"
                 for fuel in fuels:
                     yield self.brand_fuel_pools.get((brand, fuel)), "brand"
             if segment:
@@ -1227,6 +1284,8 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
             if vehicle_tier != strict_tier:
                 lookup._tier_counts[vehicle_tier] -= 1
                 lookup._tier_counts[strict_tier] += 1
+                if strict_tier == "exact" and canonical_brand(brand) is None:
+                    lookup._unmapped_brands[str(brand)] -= 1  # the additions name its series
                 vehicle_tier = strict_tier
 
         if power_targets is not None:
@@ -1316,7 +1375,7 @@ def attach_hsn_tsn(df_vehicles: pd.DataFrame,
     # Log the per-vehicle tier rates from the attached column (authoritative;
     # independent of the lookup's own internal counter, which the spec-cache
     # short-circuits on repeats).
-    _log_tier_rates_from_column(tier, lookup._unmapped_brands, report=report)
+    _log_tier_rates_from_column(tier, +lookup._unmapped_brands, report=report)  # "+" drops the zeros
 
     if not keep_tier:
         out = out.drop(columns="hsn_tsn_match_tier")

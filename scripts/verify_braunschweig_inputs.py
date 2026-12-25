@@ -755,6 +755,51 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
+    Input(
+        name="B33 Household cars per district by drive type and by Euro class",
+        rel_path="braunschweig/kba/derived/kba_kreis_fuel_household.csv",
+        source="Committed with the repository (docs/registry/data/kba_household_fleet_margins.yml); regenerate with "
+               "python scripts/build_household_fleet_margins.py (committed inputs only).",
+        notes="Required when fleet_household_margins_enabled is on (ADR-0290): the fleet stage and the in-commuter "
+              "stage raise if one of the two tables is missing.",
+        optional=True,
+        companion_files=["kba_kreis_euro_household.csv"],
+    ),
+    Input(
+        name="B34 National cars per model series by segment and by drive type",
+        rel_path="braunschweig/kba/derived/kba_model_fuel.csv",
+        source="Committed with the repository (docs/registry/data/kba_fleet_derived.yml); regenerate with "
+               "python scripts/extract_kba_fleet.py from the local KBA raw files.",
+        notes="Required when fleet_powertrain_first_enabled is on (ADR-0291): the fleet stage and the in-commuter "
+              "stage raise if one of the two tables is missing.",
+        optional=True,
+        companion_files=["kba_segment_model.csv"],
+    ),
+    Input(
+        name="B35 Vehicle types that the HSN/TSN lookup lacks",
+        rel_path="braunschweig/kba/derived/type_catalogue_supplement.csv",
+        source="Committed with the repository, one public source per row (type_catalogue_supplement.yml).",
+        notes="Required when fleet_powertrain_first_enabled is on together with strict engine matching (ADR-0295): the "
+              "fleet stage raises if it is missing.",
+        optional=True,
+    ),
+    Input(
+        name="B36 Registered vehicle types that the HSN/TSN lookup lacks, with their model series",
+        rel_path="braunschweig/kba/derived/kba_vehicle_types.csv",
+        source="Committed with the repository (docs/registry/data/kba_vehicle_types.yml); regenerate with "
+               "python scripts/build_kba_vehicle_types.py from the KBA list FZ 6 and the local type data.",
+        notes="Required under the same settings as B35: the fleet stage raises if it is missing.",
+        optional=True,
+    ),
+    Input(
+        name="B37 National gas and hydrogen cars per model series",
+        rel_path="braunschweig/kba/derived/kba_model_gas_hydrogen.csv",
+        source="Committed with the repository (docs/registry/data/kba_model_gas_hydrogen.yml); regenerate with "
+               "python scripts/build_kba_model_gas_hydrogen.py after a change of B34 or B36.",
+        notes="Required under the same setting as B34: the fleet stage and the in-commuter stage raise if it is missing.",
+        optional=True,
+    ),
+
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",

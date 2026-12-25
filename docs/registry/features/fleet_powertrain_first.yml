@@ -1,0 +1,87 @@
+feature: fleet_powertrain_first
+title: Drive type of a car drawn before its model series
+area: fleet
+description: |
+  The drive type of a household car or an in-commuter's car is drawn from the shares of its place and
+  household, and the model series afterwards from the national stock of its segment and drive type.
+  Before, the series came first and restricted the drive type, so series that exist only as
+  battery-electric cars had the same share of the cars everywhere.
+  The registrations per series decide the drive types, and the engine step knows the vehicle types of every
+  series, also those that the scraped type catalogue lacks.
+  Setting: fleet_powertrain_first_enabled. Rule, assumptions and limits: ADR-0291 for the drive type and the
+  series, ADR-0295 for the vehicle types.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_powertrain_first_enabled
+introduced:
+  issue: 869
+  pr: null
+  adr: ADR-0291
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/vehicles/model_given_powertrain.py
+- braunschweig/data/kba/catalogue_additions.py
+- braunschweig/data/kba/hsn_tsn.py
+- braunschweig/data/kba/fleet_tables.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- braunschweig/synthesis/vehicles/emission_evidence.py
+- braunschweig/synthesis/vehicles/emission_variants.py
+- braunschweig/synthesis/vehicles/fleet_sampling_de.py
+- braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/incommuters.py
+- scripts/build_kba_vehicle_types.py
+- scripts/build_kba_model_gas_hydrogen.py
+evidence:
+  tests:
+  - tests/test_fleet_powertrain_first.py
+  - tests/test_catalogue_additions.py
+  - tests/test_build_kba_vehicle_types.py
+  - tests/test_build_kba_model_gas_hydrogen.py
+  - tests/test_fleet_household_margins.py
+  - tests/test_run_fleet_stage.py
+  - tests/test_incommuters.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_fleet_sampling_de.py::test_age_income_off_unchanged
+    note: |
+      The switch off is the default of sample_fleet. The test compares only the ages of its draw (kba_bev_only
+      false) with a fleet drawn before the switch existed. The full comparison of the household fleet is the one
+      in the run manifest fleet-powertrain-first-residents-2026-12-23.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'drive type before model series'
+    note: |
+      Each draw logs the cars with and without a series. The line [model_given_powertrain] gives the gas and
+      hydrogen cars taken out of the petrol cars. The lines [catalogue_additions] count the added types, their
+      ratings and estimated years, the converted gas cars and the source of the types of motorhomes, and warn
+      about a listed name without a type. The line [hsn_tsn] match tier rates counts the cars with an engine of
+      another series. household_report.json holds the counts of the draw (model_series) and of the additions
+      (type_catalogue), incommuters_report.json those of its draw (fleet). A missing table raises.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/kba/derived/kba_model_fuel.csv
+    note: Together with kba_segment_model.csv; data record kba_fleet_derived.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-powertrain-first-residents-2026-12-23
+  metric: null
+  note: |
+    The run manifest is a measurement on one archived inventory. It shows how far districts, municipalities,
+    incomes and segments follow their tables in both orders. It does not show that the tables are right.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    No owner verdict on the realised fleet; the mix of model series is national (ADR-0291).
+  source: ADR-0291

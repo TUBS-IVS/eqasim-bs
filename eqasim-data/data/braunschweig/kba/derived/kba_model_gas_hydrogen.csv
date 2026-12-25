@@ -1,0 +1,661 @@
+# Gas and hydrogen cars per KBA model series, which the KBA counts as petrol cars of the series. Gas and hydrogen: stock of 1 January 2025; series: 1 January 2026. Estimate, not a KBA count.
+# Source: Kraftfahrt-Bundesamt, Flensburg (dl-de/by-2-0), own calculation. Built by scripts/build_kba_model_gas_hydrogen.py.
+segment,model,gas,hydrogen
+minis,AUSTIN MINI,5.9,0.0
+minis,CHEVROLET MATIZ,841.5,0.0
+minis,CHEVROLET SPARK,1176.3,0.0
+minis,CITROEN C-ZERO,0.0,0.0
+minis,CITROEN C1,419.9,0.0
+minis,DACIA SPRING,0.0,0.0
+minis,DAIHATSU CUORE,71.7,0.0
+minis,DAIHATSU TREVIS,14.1,0.0
+minis,FIAT 500,1629.3,0.0
+minis,FIAT CINQUECENTO,8.7,0.0
+minis,FIAT PANDA,1930.4,0.0
+minis,FIAT SEICENTO,30.5,0.0
+minis,FORD KA,284.5,0.0
+minis,HYUNDAI ATOS,60.3,0.0
+minis,HYUNDAI I 10,2594.9,0.0
+minis,KIA PICANTO,1413.9,0.0
+minis,LEAPMOTOR T03,0.0,0.0
+minis,NISSAN PIXO,21.5,0.0
+minis,OPEL ADAM,913.8,0.0
+minis,OPEL AGILA,230.8,0.0
+minis,OPEL KARL,254.3,0.0
+minis,PEUGEOT 106,21.1,0.0
+minis,PEUGEOT 107,107.0,0.0
+minis,PEUGEOT 108,81.8,0.0
+minis,PEUGEOT ION,0.0,0.0
+minis,RENAULT TWINGO,914.4,0.0
+minis,SEAT AROSA,24.5,0.0
+minis,SEAT MII,1109.4,0.0
+minis,SKODA CITIGO,1986.1,0.0
+minis,SMART FORTWO,77.3,0.0
+minis,SONSTIGE SONSTIGE,12.4,1.0
+minis,SUZUKI ALTO,20.5,0.0
+minis,SUZUKI CELERIO,18.6,0.0
+minis,SUZUKI SPLASH,29.5,0.0
+minis,SUZUKI WAGON R,8.9,0.0
+minis,TOYOTA AYGO,353.1,0.0
+minis,TOYOTA IQ,20.3,0.0
+minis,VW FOX,206.6,0.0
+minis,VW LUPO,147.1,0.0
+minis,VW UP,5140.0,0.0
+kleinwagen,ALFA ROMEO ALFA MITO,36.9,0.0
+kleinwagen,AUDI A1,597.1,0.0
+kleinwagen,AUDI A2,81.0,0.0
+kleinwagen,BMW I3,0.0,0.0
+kleinwagen,BYD DOLPHIN SURF,0.0,0.0
+kleinwagen,CHEVROLET AVEO,589.3,0.0
+kleinwagen,CHEVROLET KALOS,133.1,0.0
+kleinwagen,CITROEN C2,74.1,0.0
+kleinwagen,CITROEN C3,801.3,0.0
+kleinwagen,CITROEN SAXO,17.6,0.0
+kleinwagen,DACIA SANDERO,36285.6,0.0
+kleinwagen,DAIHATSU CHARADE,9.5,0.0
+kleinwagen,DAIHATSU COPEN,12.0,0.0
+kleinwagen,DAIHATSU MATERIA,21.4,0.0
+kleinwagen,DAIHATSU SIRION,112.5,0.0
+kleinwagen,DS 3,32.9,0.0
+kleinwagen,FIAT GRANDE PANDA,0.0,0.0
+kleinwagen,FIAT PUNTO,1240.5,0.0
+kleinwagen,FORD FIESTA,2465.8,0.0
+kleinwagen,FORD FUSION,179.9,0.0
+kleinwagen,FORD PUMA,50.1,0.0
+kleinwagen,HONDA E,0.0,0.0
+kleinwagen,HONDA JAZZ,966.4,0.0
+kleinwagen,HONDA LOGO,13.4,0.0
+kleinwagen,HYUNDAI GETZ,183.2,0.0
+kleinwagen,HYUNDAI I 20,1451.5,0.0
+kleinwagen,HYUNDAI INSTER,0.0,0.0
+kleinwagen,KIA RIO,369.0,0.0
+kleinwagen,LANCIA YPSILON,95.2,0.0
+kleinwagen,MAZDA 2,306.8,0.0
+kleinwagen,MAZDA DEMIO,8.9,0.0
+kleinwagen,MG ROEWE 3,0.1,0.0
+kleinwagen,MINI MINI,198.6,0.0
+kleinwagen,MITSUBISHI COLT,507.2,0.0
+kleinwagen,"MITSUBISHI MIRAGE, SPACE STAR",1122.2,0.0
+kleinwagen,NISSAN JUKE,146.0,0.0
+kleinwagen,NISSAN MICRA,459.6,0.0
+kleinwagen,OPEL CORSA,5879.9,0.0
+kleinwagen,OPEL TIGRA,84.7,0.0
+kleinwagen,PEUGEOT 205,8.2,0.0
+kleinwagen,PEUGEOT 206,307.1,0.0
+kleinwagen,PEUGEOT 207,310.0,0.0
+kleinwagen,PEUGEOT 208,298.2,0.0
+kleinwagen,RENAULT CLIO,2373.5,0.0
+kleinwagen,RENAULT R4,0.0,0.0
+kleinwagen,RENAULT R5,1.4,0.0
+kleinwagen,RENAULT WIND,9.9,0.0
+kleinwagen,RENAULT ZOE,0.0,0.0
+kleinwagen,SEAT CORDOBA,6.6,0.0
+kleinwagen,SEAT IBIZA,3817.9,0.0
+kleinwagen,SKODA FABIA,2481.8,0.0
+kleinwagen,SKODA FELICIA,3.7,0.0
+kleinwagen,SMART FORFOUR,17.1,0.0
+kleinwagen,SMART ROADSTER,2.4,0.0
+kleinwagen,SONSTIGE SONSTIGE,25.4,7.0
+kleinwagen,SUBARU JUSTY,225.7,0.0
+kleinwagen,SUZUKI BALENO,9.7,0.0
+kleinwagen,SUZUKI IGNIS,43.7,0.0
+kleinwagen,SUZUKI SWIFT,127.3,0.0
+kleinwagen,SUZUKI SX4 CLASSIC,34.6,0.0
+kleinwagen,TOYOTA STARLET,11.8,0.0
+kleinwagen,TOYOTA YARIS,398.7,0.0
+kleinwagen,TOYOTA YARIS VERSO,19.5,0.0
+kleinwagen,VW POLO,4300.9,0.0
+kompaktklasse,ALFA ROMEO ALFA 147,22.3,0.0
+kompaktklasse,ALFA ROMEO ALFA GIULIETTA,79.7,0.0
+kompaktklasse,ALFA ROMEO ALFA GT,4.7,0.0
+kompaktklasse,AUDI A3,2732.1,0.0
+kompaktklasse,BMW 1ER,1378.8,0.0
+kompaktklasse,BMW 2ER,600.7,0.0
+kompaktklasse,BYD DOLPHIN,0.0,0.0
+kompaktklasse,CHEVROLET CRUZE,490.6,0.0
+kompaktklasse,CHEVROLET LACETTI,74.3,0.0
+kompaktklasse,CHEVROLET NUBIRA,153.0,0.0
+kompaktklasse,CITROEN C-ELYSEE,7.0,0.0
+kompaktklasse,CITROEN C4,378.4,0.0
+kompaktklasse,CITROEN XSARA,20.8,0.0
+kompaktklasse,DACIA LOGAN,4162.7,0.0
+kompaktklasse,DODGE CALIBER,212.5,0.0
+kompaktklasse,DS 4,6.9,0.0
+kompaktklasse,FIAT 124 SPIDER,47.4,0.0
+kompaktklasse,FIAT BARCHETTA,64.5,0.0
+kompaktklasse,FIAT BRAVO,99.2,0.0
+kompaktklasse,FIAT STILO,24.8,0.0
+kompaktklasse,FIAT TIPO,307.8,0.0
+kompaktklasse,FORD ESCORT,33.0,0.0
+kompaktklasse,FORD FOCUS,2499.6,0.0
+kompaktklasse,GWM ORA 03,0.0,0.0
+kompaktklasse,HONDA CIVIC,1099.9,0.0
+kompaktklasse,HONDA INSIGHT,0.6,0.0
+kompaktklasse,HYUNDAI ACCENT,28.5,0.0
+kompaktklasse,HYUNDAI I 30,2168.7,0.0
+kompaktklasse,HYUNDAI IONIQ,0.0,0.0
+kompaktklasse,INFINITI Q30,18.7,0.0
+kompaktklasse,KIA CEED,1881.0,0.0
+kompaktklasse,KIA CERATO,16.3,0.0
+kompaktklasse,LADA GRANTA,140.9,0.0
+kompaktklasse,LADA VESTA,161.7,0.0
+kompaktklasse,LANCIA DELTA,52.5,0.0
+kompaktklasse,LEXUS CT,0.1,0.0
+kompaktklasse,MAZDA 3,371.2,0.0
+kompaktklasse,MAZDA 323,23.6,0.0
+kompaktklasse,MAZDA MX-5,254.1,0.0
+kompaktklasse,MERCEDES A-KLASSE,2423.0,0.0
+kompaktklasse,MG ROEWE 4,0.0,0.0
+kompaktklasse,"MG ROVER MGF, MG TF",46.3,0.0
+kompaktklasse,MITSUBISHI LANCER,131.7,0.0
+kompaktklasse,MITSUBISHI SPACE STAR,75.6,0.0
+kompaktklasse,NISSAN ALMERA,34.7,0.0
+kompaktklasse,NISSAN LEAF,0.0,0.0
+kompaktklasse,NISSAN PULSAR,66.5,0.0
+kompaktklasse,NISSAN TIIDA,14.9,0.0
+kompaktklasse,OPEL AMPERA,0.0,0.0
+kompaktklasse,OPEL ASTRA,4940.1,0.0
+kompaktklasse,OPEL KADETT,19.6,0.0
+kompaktklasse,PEUGEOT 306,35.3,0.0
+kompaktklasse,PEUGEOT 307,137.3,0.0
+kompaktklasse,PEUGEOT 308,239.5,0.0
+kompaktklasse,RENAULT MEGANE,650.4,0.0
+kompaktklasse,RENAULT R19,10.8,0.0
+kompaktklasse,SEAT BORN,0.0,0.0
+kompaktklasse,SEAT LEON,7634.5,0.0
+kompaktklasse,SEAT TOLEDO,38.1,0.0
+kompaktklasse,SKODA OCTAVIA,6506.5,0.0
+kompaktklasse,SKODA RAPID,398.4,0.0
+kompaktklasse,SKODA SCALA,782.2,0.0
+kompaktklasse,SONSTIGE SONSTIGE,124.8,0.0
+kompaktklasse,SUBARU IMPREZA,346.3,0.0
+kompaktklasse,SUZUKI LIANA,6.3,0.0
+kompaktklasse,SUZUKI SWACE,0.0,0.0
+kompaktklasse,TOYOTA AURIS,178.9,0.0
+kompaktklasse,TOYOTA COROLLA,154.3,0.0
+kompaktklasse,TOYOTA PRIUS,0.5,0.0
+kompaktklasse,VOLVO C30,59.5,0.0
+kompaktklasse,VW BEETLE,355.6,0.0
+kompaktklasse,VW EOS,129.0,0.0
+kompaktklasse,VW GOLF,14549.6,0.0
+kompaktklasse,VW ID.3,0.0,0.0
+kompaktklasse,VW JETTA,144.7,0.0
+mittelklasse,ALFA ROMEO ALFA 156,24.8,0.0
+mittelklasse,ALFA ROMEO ALFA 159,23.9,0.0
+mittelklasse,ALFA ROMEO ALFA BRERA,8.8,0.0
+mittelklasse,ALFA ROMEO GIULIA,70.5,0.0
+mittelklasse,AUDI A4,4399.0,0.0
+mittelklasse,AUDI A5,1378.8,0.0
+mittelklasse,BMW 3ER,4146.9,0.0
+mittelklasse,BMW 4ER,544.5,0.0
+mittelklasse,BYD SEAL,0.0,0.0
+mittelklasse,CHRYSLER SEBRING,191.4,0.0
+mittelklasse,CHRYSLER STRATUS,183.4,0.0
+mittelklasse,CITROEN C5,273.1,0.0
+mittelklasse,CITROEN XANTIA,19.6,0.0
+mittelklasse,DS 5,1.2,0.0
+mittelklasse,FIAT COUPE,20.9,0.0
+mittelklasse,FIAT CROMA,16.4,0.0
+mittelklasse,FORD MONDEO,875.6,0.0
+mittelklasse,FORD PROBE,11.3,0.0
+mittelklasse,HONDA ACCORD,537.6,0.0
+mittelklasse,HONDA PRELUDE,47.3,0.0
+mittelklasse,HYUNDAI COUPE,55.5,0.0
+mittelklasse,HYUNDAI I 40,273.6,0.0
+mittelklasse,HYUNDAI IONIQ6,0.0,0.0
+mittelklasse,HYUNDAI SONATA,31.9,0.0
+mittelklasse,JAGUAR X-TYPE,8.5,0.0
+mittelklasse,JAGUAR XE,14.5,0.0
+mittelklasse,KIA OPTIMA,54.1,0.0
+mittelklasse,KIA STINGER,70.3,0.0
+mittelklasse,LEXUS IS,140.1,0.0
+mittelklasse,MAZDA 6,474.8,0.0
+mittelklasse,MAZDA 626,37.3,0.0
+mittelklasse,MAZDA RX-8,15.5,0.0
+mittelklasse,MERCEDES 190,283.7,0.0
+mittelklasse,MERCEDES C-KLASSE,5874.4,0.0
+mittelklasse,MERCEDES CLA-KLASSE,1103.5,0.0
+mittelklasse,MG ROEWE 5,0.0,0.0
+mittelklasse,"MG ROVER 75, MG ZT",30.0,0.0
+mittelklasse,MITSUBISHI CARISMA,102.9,0.0
+mittelklasse,MITSUBISHI GALANT,40.0,0.0
+mittelklasse,NISSAN PRIMERA,61.0,0.0
+mittelklasse,OPEL CALIBRA,64.6,0.0
+mittelklasse,OPEL CASCADA,156.7,0.0
+mittelklasse,OPEL INSIGNIA,952.0,0.0
+mittelklasse,OPEL SIGNUM,89.5,0.0
+mittelklasse,OPEL VECTRA,643.7,0.0
+mittelklasse,PEUGEOT 406,32.2,0.0
+mittelklasse,PEUGEOT 407,37.8,0.0
+mittelklasse,PEUGEOT 408,19.9,0.0
+mittelklasse,PEUGEOT 508,55.8,0.0
+mittelklasse,POLESTAR 2,0.0,0.0
+mittelklasse,RENAULT LAGUNA,138.7,0.0
+mittelklasse,RENAULT TALISMAN,78.9,0.0
+mittelklasse,SAAB 9-3,482.7,0.0
+mittelklasse,SEAT EXEO,28.7,0.0
+mittelklasse,SKODA SUPERB,470.7,0.0
+mittelklasse,SONSTIGE SONSTIGE,165.5,0.0
+mittelklasse,SUBARU LEGACY,663.9,0.0
+mittelklasse,SUBARU LEVORG,190.2,0.0
+mittelklasse,SUZUKI KIZASHI,5.2,0.0
+mittelklasse,TESLA MODEL 3,0.0,0.0
+mittelklasse,TOYOTA AVENSIS,301.8,0.0
+mittelklasse,TOYOTA CARINA,10.4,0.0
+mittelklasse,TOYOTA CELICA,24.3,0.0
+mittelklasse,VOLVO 40,835.4,0.0
+mittelklasse,VOLVO 60,423.3,0.0
+mittelklasse,VOLVO V50,257.9,0.0
+mittelklasse,VW ARTEON,158.9,0.0
+mittelklasse,VW CORRADO,42.1,0.0
+mittelklasse,VW PASSAT,6437.3,0.0
+mittelklasse,VW SCIROCCO,228.6,0.0
+obere_mittelklasse,AUDI A6,2214.2,0.0
+obere_mittelklasse,BMW 5ER,3502.2,0.0
+obere_mittelklasse,CHRYSLER 300C,560.6,0.0
+obere_mittelklasse,FORD SCORPIO,31.5,0.0
+obere_mittelklasse,JAGUAR S-TYPE,17.3,0.0
+obere_mittelklasse,JAGUAR XF,24.0,0.0
+obere_mittelklasse,LEXUS GS,133.2,0.0
+obere_mittelklasse,MERCEDES CLE,0.2,0.0
+obere_mittelklasse,MERCEDES E-KLASSE,9183.5,0.0
+obere_mittelklasse,OPEL OMEGA,528.7,0.0
+obere_mittelklasse,SAAB 9-5,303.2,0.0
+obere_mittelklasse,SAAB 9000,78.0,0.0
+obere_mittelklasse,SONSTIGE SONSTIGE,376.0,709.0
+obere_mittelklasse,SUBARU OUTBACK,2033.2,0.0
+obere_mittelklasse,TOYOTA CAMRY,21.0,0.0
+obere_mittelklasse,VOLVO 70,4008.6,0.0
+obere_mittelklasse,VOLVO 80,328.2,0.0
+obere_mittelklasse,VOLVO 90,1017.7,0.0
+obere_mittelklasse,VW ID.7,0.0,0.0
+oberklasse,AUDI A7,93.8,0.0
+oberklasse,AUDI A8,373.1,0.0
+oberklasse,AUDI E-TRON GT,0.0,0.0
+oberklasse,BENTLEY CONTINENTAL,9.8,0.0
+oberklasse,BMW 6ER,427.4,0.0
+oberklasse,BMW 7ER,224.7,0.0
+oberklasse,BMW 8ER,329.1,0.0
+oberklasse,JAGUAR XJ,168.7,0.0
+oberklasse,MASERATI GHIBLI,6.2,0.0
+oberklasse,MASERATI QUATTROPORTE,6.6,0.0
+oberklasse,MERCEDES CL-KLASSE,133.9,0.0
+oberklasse,MERCEDES CLS,646.3,0.0
+oberklasse,MERCEDES S-KLASSE,1550.1,0.0
+oberklasse,PORSCHE PANAMERA,103.3,0.0
+oberklasse,PORSCHE TAYCAN,0.0,0.0
+oberklasse,SONSTIGE SONSTIGE,114.6,0.0
+oberklasse,TESLA MODEL S,0.0,0.0
+oberklasse,VW PHAETON,64.5,0.0
+suv,ALFA ROMEO JUNIOR,0.0,0.0
+suv,ALFA ROMEO STELVIO,33.5,0.0
+suv,ALFA ROMEO TONALE,0.0,0.0
+suv,AUDI Q2,366.8,0.0
+suv,AUDI Q4,0.0,0.0
+suv,AUDI Q6,0.0,0.0
+suv,BMW IX,0.0,0.0
+suv,BMW X1,394.9,0.0
+suv,BMW X2,82.5,0.0
+suv,BMW XM,0.0,0.0
+suv,BYD ATTO 3,0.0,0.0
+suv,BYD SEAL U,0.0,0.0
+suv,BYD SEALION 7,0.0,0.0
+suv,CHEVROLET CAPTIVA,319.6,0.0
+suv,CHEVROLET TRAX,138.9,0.0
+suv,CITROEN C-CROSSER,0.7,0.0
+suv,CITROEN C4 CACTUS,84.8,0.0
+suv,DACIA BIGSTER,476.0,0.0
+suv,DACIA DUSTER,13165.6,0.0
+suv,DAIHATSU TERIOS,54.2,0.0
+suv,DS 7,3.1,0.0
+suv,FIAT 600,0.1,0.0
+suv,FIAT SEDICI,32.6,0.0
+suv,FORD CAPRI,0.0,0.0
+suv,FORD ECOSPORT,386.0,0.0
+suv,FORD EDGE,0.8,0.0
+suv,FORD EXPLORER,5.8,0.0
+suv,FORD KUGA,558.7,0.0
+suv,FORD MUSTANG MACH-E,0.0,0.0
+suv,GWM WEY 05,0.0,0.0
+suv,HONDA CR-V,411.7,0.0
+suv,HONDA E:NY1,0.0,0.0
+suv,HONDA HR-V,215.6,0.0
+suv,HONDA ZR-V,0.0,0.0
+suv,HYUNDAI BAYON,74.8,0.0
+suv,HYUNDAI GV70,5.1,0.0
+suv,HYUNDAI IONIQ5,0.0,0.0
+suv,HYUNDAI IX 35,402.8,0.0
+suv,HYUNDAI IX 55,0.0,0.0
+suv,HYUNDAI KONA,652.8,0.0
+suv,HYUNDAI TUCSON,1110.9,0.0
+suv,"INFINITI FX, QX70",21.4,0.0
+suv,JEEP AVENGER,92.9,0.0
+suv,KGM KORANDO,22.5,0.0
+suv,KGM TIVOLI,53.5,0.0
+suv,KGM TORRES,5.2,0.0
+suv,KIA EV3,0.0,0.0
+suv,KIA EV6,0.0,0.0
+suv,KIA EV9,0.0,0.0
+suv,KIA NIRO,0.0,0.0
+suv,KIA SPORTAGE,694.8,0.0
+suv,KIA STONIC,291.6,0.0
+suv,LADA NIVA,1365.3,0.0
+suv,LEAPMOTOR C10,0.0,0.0
+suv,LEXUS LBX,0.0,0.0
+suv,LEXUS NX,3.2,0.0
+suv,LEXUS RX,10.4,0.0
+suv,LEXUS UX,2.6,0.0
+suv,LYNK & CO 01,0.0,0.0
+suv,MASERATI GRECALE,0.2,0.0
+suv,MASERATI LEVANTE,0.6,0.0
+suv,MAZDA CX-3,205.5,0.0
+suv,MAZDA CX-30,0.1,0.0
+suv,MAZDA CX-5,231.1,0.0
+suv,MAZDA CX-60,0.0,0.0
+suv,MAZDA CX-7,3.3,0.0
+suv,MAZDA CX-80,0.0,0.0
+suv,MAZDA MX-30,0.0,0.0
+suv,MAZDA TRIBUTE,5.1,0.0
+suv,MERCEDES GLA,353.8,0.0
+suv,MERCEDES GLB,73.7,0.0
+suv,"MERCEDES GLK, GLC",219.8,0.0
+suv,MERCEDES R-KLASSE,8.8,0.0
+suv,MG ROEWE MARVEL,0.0,0.0
+suv,MG ROEWE RX6,0.4,0.0
+suv,MG ROEWE S5,0.0,0.0
+suv,MG ROEWE ZS,0.4,0.0
+suv,MITSUBISHI ASX,485.8,0.0
+suv,MITSUBISHI ECLIPSE CROSS,219.1,0.0
+suv,MITSUBISHI GRANDIS,13.0,0.0
+suv,MITSUBISHI OUTLANDER,207.4,0.0
+suv,NISSAN ARIYA,0.0,0.0
+suv,NISSAN MURANO,4.7,0.0
+suv,NISSAN QASHQAI,545.2,0.0
+suv,OPEL ANTARA,8.8,0.0
+suv,OPEL CROSSLAND X,734.9,0.0
+suv,OPEL FRONTERA,14.1,0.0
+suv,OPEL GRANDLAND X,386.6,0.0
+suv,OPEL MOKKA,2028.0,0.0
+suv,PEUGEOT 2008,333.5,0.0
+suv,PEUGEOT 4007,0.5,0.0
+suv,POLESTAR 4,0.0,0.0
+suv,RENAULT ARKANA,0.0,0.0
+suv,RENAULT AUSTRAL,0.0,0.0
+suv,RENAULT CAPTUR,1471.2,0.0
+suv,RENAULT KADJAR,190.9,0.0
+suv,RENAULT KOLEOS,10.7,0.0
+suv,RENAULT RAFALE,0.0,0.0
+suv,RENAULT SYMBIOZ,0.0,0.0
+suv,SEAT ARONA,3899.1,0.0
+suv,SEAT ATECA,488.7,0.0
+suv,SEAT FORMENTOR,233.1,0.0
+suv,SEAT TARRACO,51.5,0.0
+suv,SEAT TAVASCAN,0.0,0.0
+suv,SEAT TERRAMAR,18.7,0.0
+suv,SKODA ELROQ,0.0,0.0
+suv,SKODA ENYAQ,0.0,0.0
+suv,SKODA KAMIQ,1427.7,0.0
+suv,SKODA KAROQ,655.8,0.0
+suv,SKODA YETI,429.7,0.0
+suv,SMART 1,0.0,0.0
+suv,SMART 3,0.0,0.0
+suv,SMART 5,0.0,0.0
+suv,SONSTIGE SONSTIGE,52.7,781.0
+suv,SUBARU CROSSTREK,513.9,0.0
+suv,SUZUKI ACROSS,0.0,0.0
+suv,SUZUKI S-CROSS,40.0,0.0
+suv,SUZUKI SAMURAI,7.0,0.0
+suv,SUZUKI VITARA,74.7,0.0
+suv,TESLA MODEL X,0.0,0.0
+suv,TESLA MODEL Y,0.0,0.0
+suv,TOYOTA BZ4,0.0,0.0
+suv,TOYOTA C-HR,15.6,0.0
+suv,TOYOTA RAV 4,90.4,0.0
+suv,TOYOTA URBAN CRUISER,5.6,0.0
+suv,VOLVO C40,0.0,0.0
+suv,VOLVO EX30,0.0,0.0
+suv,VOLVO EX90,0.0,0.0
+suv,VOLVO XC70,2.8,0.0
+suv,"VW ID.4, ID.5",0.0,0.0
+suv,VW T-CROSS,758.1,0.0
+suv,VW T-ROC,1433.9,0.0
+suv,VW TAIGO,309.9,0.0
+suv,VW TAYRON,8.5,0.0
+suv,XPENG G6,0.0,0.0
+suv,XPENG G9,0.0,0.0
+gelaendewagen,AUDI Q3,1381.6,0.0
+gelaendewagen,AUDI Q5,235.2,0.0
+gelaendewagen,AUDI Q7,38.7,0.0
+gelaendewagen,AUDI Q8,46.3,0.0
+gelaendewagen,BMW X3,369.1,0.0
+gelaendewagen,BMW X4,86.2,0.0
+gelaendewagen,BMW X5,92.4,0.0
+gelaendewagen,BMW X6,33.0,0.0
+gelaendewagen,BMW X7,7.4,0.0
+gelaendewagen,CADILLAC ESCALADE,518.5,0.0
+gelaendewagen,DODGE NITRO,319.6,0.0
+gelaendewagen,FORD MAVERICK,33.9,0.0
+gelaendewagen,HUMMER H2,733.7,0.0
+gelaendewagen,HYUNDAI SANTA FE,144.5,0.0
+gelaendewagen,HYUNDAI TERRACAN,0.0,0.0
+gelaendewagen,INEOS GRENADIER,0.0,0.0
+gelaendewagen,JAGUAR E-PACE,18.8,0.0
+gelaendewagen,JAGUAR F-PACE,15.6,0.0
+gelaendewagen,JEEP CHEROKEE,184.5,0.0
+gelaendewagen,JEEP COMMANDER,5.8,0.0
+gelaendewagen,JEEP COMPASS,973.0,0.0
+gelaendewagen,JEEP GRAND CHEROKEE,458.9,0.0
+gelaendewagen,JEEP RENEGADE,990.7,0.0
+gelaendewagen,JEEP WRANGLER,744.3,0.0
+gelaendewagen,KGM REXTON,1.0,0.0
+gelaendewagen,KIA SORENTO,32.1,0.0
+gelaendewagen,LAMBORGHINI URUS,2.0,0.0
+gelaendewagen,LAND ROVER DEFENDER,26.0,0.0
+gelaendewagen,LAND ROVER DISCOVERY,7.0,0.0
+gelaendewagen,LAND ROVER DISCOVERY SPORT,19.2,0.0
+gelaendewagen,LAND ROVER FREELANDER,41.2,0.0
+gelaendewagen,LAND ROVER RANGE ROVER,56.7,0.0
+gelaendewagen,LAND ROVER RANGE ROVER EVOQUE,57.4,0.0
+gelaendewagen,LAND ROVER RANGE ROVER SPORT,40.8,0.0
+gelaendewagen,LAND ROVER RANGE ROVER VELAR,33.4,0.0
+gelaendewagen,MERCEDES G-KLASSE,244.1,0.0
+gelaendewagen,"MERCEDES GL-KLASSE, GLS",30.1,0.0
+gelaendewagen,"MERCEDES ML-KLASSE, GLE",289.6,0.0
+gelaendewagen,MITSUBISHI PAJERO,21.9,0.0
+gelaendewagen,MITSUBISHI PAJERO PININ,55.8,0.0
+gelaendewagen,NISSAN PATHFINDER,3.0,0.0
+gelaendewagen,NISSAN PATROL,0.1,0.0
+gelaendewagen,NISSAN X-TRAIL,133.0,0.0
+gelaendewagen,PORSCHE CAYENNE,102.9,0.0
+gelaendewagen,PORSCHE MACAN,111.9,0.0
+gelaendewagen,SKODA KODIAQ,699.5,0.0
+gelaendewagen,SONSTIGE SONSTIGE,73.3,38.0
+gelaendewagen,SUBARU FORESTER,2785.6,0.0
+gelaendewagen,SUZUKI GRAND VITARA,77.1,0.0
+gelaendewagen,SUZUKI JIMNY,344.8,0.0
+gelaendewagen,TOYOTA LANDCRUISER,2.0,0.0
+gelaendewagen,VOLVO XC40,565.5,0.0
+gelaendewagen,VOLVO XC60,214.1,0.0
+gelaendewagen,VOLVO XC90,99.0,0.0
+gelaendewagen,VW TIGUAN,3549.9,0.0
+gelaendewagen,VW TOUAREG,42.4,0.0
+sportwagen,ALFA ROMEO ALFA SPIDER,73.5,0.0
+sportwagen,ALPINE A110,0.0,0.0
+sportwagen,ASTON MARTIN V8,0.0,0.0
+sportwagen,AUDI R8,40.4,0.0
+sportwagen,AUDI TT,697.3,0.0
+sportwagen,BMW I8,0.0,0.0
+sportwagen,BMW Z1,20.4,0.0
+sportwagen,BMW Z3,290.2,0.0
+sportwagen,BMW Z4,402.9,0.0
+sportwagen,BMW Z8,11.5,0.0
+sportwagen,CHEVROLET CAMARO,396.5,0.0
+sportwagen,CHEVROLET CORVETTE,566.3,0.0
+sportwagen,CHRYSLER CROSSFIRE,305.3,0.0
+sportwagen,FERRARI 488,0.5,0.0
+sportwagen,FERRARI F 430,0.5,0.0
+sportwagen,FORD MUSTANG,287.6,0.0
+sportwagen,HONDA CR-Z,0.1,0.0
+sportwagen,HONDA S2000,41.1,0.0
+sportwagen,HYUNDAI VELOSTER,40.0,0.0
+sportwagen,JAGUAR F-TYPE,27.9,0.0
+sportwagen,JAGUAR XK,31.4,0.0
+sportwagen,LOTUS ELISE,0.0,0.0
+sportwagen,MASERATI GRANTURISMO,1.1,0.0
+sportwagen,MERCEDES AMG GT,77.1,0.0
+sportwagen,MERCEDES CLK,679.2,0.0
+sportwagen,MERCEDES E-KLASSE COUPE,313.9,0.0
+sportwagen,MERCEDES SL,641.9,0.0
+sportwagen,"MERCEDES SLK, SLC",1431.9,0.0
+sportwagen,MERCEDES SLS AMG,22.0,0.0
+sportwagen,MORGAN 4/4,1.0,0.0
+sportwagen,NISSAN 350Z,18.4,0.0
+sportwagen,NISSAN 370Z,16.1,0.0
+sportwagen,OPEL GT,35.4,0.0
+sportwagen,OPEL SPEEDSTER,14.8,0.0
+sportwagen,PEUGEOT RCZ,28.8,0.0
+sportwagen,PORSCHE 911,297.3,0.0
+sportwagen,PORSCHE 928,2.4,0.0
+sportwagen,PORSCHE 968,3.7,0.0
+sportwagen,PORSCHE BOXSTER,78.8,0.0
+sportwagen,PORSCHE CAYMAN,25.4,0.0
+sportwagen,SONSTIGE SONSTIGE,119.8,1.0
+sportwagen,SUBARU BRZ,105.0,0.0
+sportwagen,TOYOTA GR 86,6.0,0.0
+sportwagen,TOYOTA GT 86,16.8,0.0
+sportwagen,TOYOTA MR-2,19.1,0.0
+sportwagen,TOYOTA SUPRA,9.6,0.0
+mini_vans,CHRYSLER PT CRUISER,200.1,0.0
+mini_vans,DACIA LODGY,3944.0,0.0
+mini_vans,FIAT IDEA,20.8,0.0
+mini_vans,FORD B-MAX,376.8,0.0
+mini_vans,FORD C-MAX,881.3,0.0
+mini_vans,HONDA FR-V,39.3,0.0
+mini_vans,HYUNDAI IX 20,785.1,0.0
+mini_vans,HYUNDAI MATRIX,105.8,0.0
+mini_vans,KIA SOUL,95.5,0.0
+mini_vans,KIA VENGA,426.8,0.0
+mini_vans,LANCIA MUSA,63.8,0.0
+mini_vans,MAZDA PREMACY,13.7,0.0
+mini_vans,MERCEDES B-KLASSE,2935.7,0.0
+mini_vans,MERCEDES VANEO,21.9,0.0
+mini_vans,NISSAN ALMERA TINO,28.1,0.0
+mini_vans,NISSAN NOTE,219.7,0.0
+mini_vans,OPEL MERIVA,3124.5,0.0
+mini_vans,PEUGEOT 1007,36.7,0.0
+mini_vans,PEUGEOT 3008,162.5,0.0
+mini_vans,RENAULT MODUS,259.5,0.0
+mini_vans,RENAULT SCENIC,558.3,0.0
+mini_vans,SEAT ALTEA,238.8,0.0
+mini_vans,SKODA ROOMSTER,473.6,0.0
+mini_vans,SONSTIGE SONSTIGE,38.8,1.0
+mini_vans,SUBARU TREZIA,52.1,0.0
+mini_vans,TOYOTA VERSO-S,36.2,0.0
+grossraum_vans,CHEVROLET ORLANDO,344.3,0.0
+grossraum_vans,CHRYSLER VOYAGER,97.8,0.0
+grossraum_vans,CITROEN C8,10.8,0.0
+grossraum_vans,DACIA JOGGER,19420.7,0.0
+grossraum_vans,FIAT FREEMONT,2.1,0.0
+grossraum_vans,FIAT ULYSSE,3.9,0.0
+grossraum_vans,FORD GALAXY,64.4,0.0
+grossraum_vans,FORD GRAND C-MAX,201.4,0.0
+grossraum_vans,FORD S-MAX,105.4,0.0
+grossraum_vans,KIA CARENS,106.9,0.0
+grossraum_vans,KIA CARNIVAL,2.1,0.0
+grossraum_vans,LANCIA VOYAGER,4.7,0.0
+grossraum_vans,MAZDA 5,129.6,0.0
+grossraum_vans,MERCEDES V-KLASSE,0.1,0.0
+grossraum_vans,MERCEDES VIANO,3.2,0.0
+grossraum_vans,OPEL ZAFIRA,5094.9,0.0
+grossraum_vans,PEUGEOT 5008,72.4,0.0
+grossraum_vans,PEUGEOT 807,4.9,0.0
+grossraum_vans,RENAULT ESPACE,43.6,0.0
+grossraum_vans,SEAT ALHAMBRA,120.0,0.0
+grossraum_vans,SONSTIGE SONSTIGE,250.7,0.0
+grossraum_vans,TOYOTA COROLLA VERSO,52.8,0.0
+grossraum_vans,TOYOTA PREVIA,3.6,0.0
+grossraum_vans,TOYOTA PRIUS PLUS,0.0,0.0
+grossraum_vans,TOYOTA VERSO,87.3,0.0
+grossraum_vans,VW SHARAN,157.8,0.0
+grossraum_vans,VW TOURAN,4927.5,0.0
+utilities,CITROEN BERLINGO,709.2,0.0
+utilities,CITROEN JUMPER,0.2,0.0
+utilities,CITROEN JUMPY,2.0,0.0
+utilities,CITROEN NEMO,12.5,0.0
+utilities,DACIA DOKKER,5281.0,0.0
+utilities,FIAT DOBLO,669.4,0.0
+utilities,FIAT DUCATO,11.3,0.0
+utilities,FIAT FIORINO,579.8,0.0
+utilities,FIAT SCUDO,1.5,0.0
+utilities,FIAT TALENTO,0.0,0.0
+utilities,FORD TRANSIT CONNECT,79.3,0.0
+utilities,FORD TRANSIT COURIER,207.8,0.0
+utilities,FORD TRANSIT CUSTOM,0.1,0.0
+utilities,"FORD TRANSIT, TOURNEO",3.3,0.0
+utilities,HYUNDAI H-1 STAREX,0.6,0.0
+utilities,HYUNDAI STARIA,0.0,0.0
+utilities,MAN TGE,0.0,0.0
+utilities,MERCEDES CITAN,100.3,0.0
+utilities,MERCEDES SPRINTER,30.3,0.0
+utilities,MERCEDES VITO,4.5,0.0
+utilities,NISSAN NV200,25.4,0.0
+utilities,NISSAN NV300,0.0,0.0
+utilities,NISSAN PRIMASTAR,0.1,0.0
+utilities,NISSAN TOWNSTAR,56.9,0.0
+utilities,OPEL COMBO,2233.5,0.0
+utilities,OPEL MOVANO,0.0,0.0
+utilities,OPEL VIVARO,2.8,0.0
+utilities,OPEL ZAFIRA LIFE,0.0,0.0
+utilities,PEUGEOT BIPPER,4.9,0.0
+utilities,PEUGEOT BOXER,0.1,0.0
+utilities,PEUGEOT EXPERT,0.5,0.0
+utilities,PEUGEOT PARTNER,90.2,0.0
+utilities,PEUGEOT RIFTER,58.2,0.0
+utilities,RENAULT KANGOO,613.5,0.0
+utilities,RENAULT MASTER,0.0,0.0
+utilities,RENAULT TRAFIC,2.1,0.0
+utilities,SONSTIGE SONSTIGE,104.6,0.0
+utilities,TOYOTA HIACE,0.5,0.0
+utilities,TOYOTA PROACE,38.1,0.0
+utilities,VW CADDY,18610.3,0.0
+utilities,VW CRAFTER,0.0,0.0
+utilities,VW ID. BUZZ,0.0,0.0
+utilities,VW LT,0.7,0.0
+utilities,VW TRANSPORTER,265.8,0.0
+utilities,VW TYP 2,18.7,0.0
+wohnmobile,CITROEN C25,0.5,0.0
+wohnmobile,CITROEN JUMPER,15.0,0.0
+wohnmobile,CITROEN JUMPY,0.4,0.0
+wohnmobile,FIAT DUCATO,56.8,0.0
+wohnmobile,FIAT SONSTIGE,21.5,0.0
+wohnmobile,FORD SONSTIGE,57.3,0.0
+wohnmobile,FORD TRANSIT CUSTOM,2.1,0.0
+wohnmobile,"FORD TRANSIT, TOURNEO",33.0,0.0
+wohnmobile,IVECO DAILY,2.5,0.0
+wohnmobile,LAND ROVER DEFENDER,0.3,0.0
+wohnmobile,MAN SONSTIGE,1.6,0.0
+wohnmobile,MAN TGE,0.2,0.0
+wohnmobile,MERCEDES L 300-REIHE,11.5,0.0
+wohnmobile,MERCEDES MB 100,0.1,0.0
+wohnmobile,MERCEDES SONSTIGE,83.5,0.0
+wohnmobile,MERCEDES SPRINTER,17.4,0.0
+wohnmobile,MERCEDES V-KLASSE,0.0,0.0
+wohnmobile,MERCEDES VARIO,0.0,0.0
+wohnmobile,MERCEDES VIANO,1.5,0.0
+wohnmobile,MERCEDES VITO,3.6,0.0
+wohnmobile,OPEL MOVANO,0.1,0.0
+wohnmobile,OPEL VIVARO,1.4,0.0
+wohnmobile,OPEL ZAFIRA LIFE,0.0,0.0
+wohnmobile,PEUGEOT BOXER,5.9,0.0
+wohnmobile,PEUGEOT J5,3.0,0.0
+wohnmobile,PEUGEOT SONSTIGE,10.3,0.0
+wohnmobile,RENAULT MASTER,10.6,0.0
+wohnmobile,RENAULT TRAFIC,4.4,0.0
+wohnmobile,SONSTIGE SONSTIGE,497.6,0.0
+wohnmobile,VW CADDY,70.4,0.0
+wohnmobile,VW CRAFTER,0.5,0.0
+wohnmobile,VW LT,9.7,0.0
+wohnmobile,VW SONSTIGE,1206.1,0.0
+wohnmobile,VW TRANSPORTER,366.0,0.0
+wohnmobile,VW TYP 2,81.0,0.0
+sonstige,SONSTIGE SONSTIGE,15528.0,270.0

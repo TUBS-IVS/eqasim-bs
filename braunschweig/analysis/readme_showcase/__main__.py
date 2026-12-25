@@ -36,13 +36,15 @@ def main() -> None:
     parser.add_argument("--output", default=ASSETS, help="directory of the figures (default: docs/assets/readme)")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("registry", help="pipeline, origins and overview cards, from docs/registry")
-    run = commands.add_parser("run", help="all figures of a simulation run")
-    run.add_argument("--manifest", required=True, help="run manifest, e.g. docs/runs/<run id>.yml")
+    run = commands.add_parser("run", help="all figures of a simulation run, except for the household cars")
+    fleet = commands.add_parser("fleet", help="the household cars, from a simulation run or a draw of the fleet alone")
+    for command in (run, fleet):
+        command.add_argument("--manifest", required=True, help="run manifest, e.g. docs/runs/<run id>.yml")
     run.add_argument("--iterations", type=int, required=True, help="number of simulated iterations, iteration 0 included")
     film = commands.add_parser("film", help="the city film; needs several minutes and about 6 GB of memory")
     film.add_argument("--frames", required=True, help="directory for the rendered frames (about 2 GB)")
     film.add_argument("--workers", type=int, default=6)
-    for command in (run, film):
+    for command in (run, fleet, film):
         command.add_argument("--tables", required=True, help="directory of the .npz files written by extract/")
     arguments = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -53,6 +55,8 @@ def main() -> None:
         build.build_registry_figures(ROOT, arguments.output)
     elif arguments.command == "run":
         build.build_run_figures(ROOT, arguments.manifest, arguments.tables, arguments.iterations, arguments.output)
+    elif arguments.command == "fleet":
+        build.build_fleet_figures(ROOT, arguments.manifest, arguments.tables, arguments.output)
     else:
         _film(arguments)
 

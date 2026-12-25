@@ -7,7 +7,9 @@ description: "Restores the spatial BEV-vs-PHEV differential the ADR-0086 combine
   both counts per Gemeinde and supplies the STRUCTURE. Both enter as relative factors,
   the Kreis reference is weighted by each Gemeinde's electric stock so the factors average
   to exactly 1.0, and the pair is rescaled per Gemeinde so the electric TOTAL is untouched
-  (issue #317, ADR-0125)."
+  (issue #317, ADR-0125). This record describes fleet_household_margins_enabled off. With it on
+  (production) the tilt has no effect, because battery-electric and plug-in cars have their own factor from the
+  private cars, and the composition step is never reached (ADR-0290, decision 7)."
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

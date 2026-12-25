@@ -4,6 +4,10 @@
 
 Enabled for strict household matches in [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
 
+Pointer 2026-12-24: with `fleet_powertrain_first_enabled` on (production) more types have
+registered cars and a period, some of them estimated, and for gas cars and motorhomes a type
+counts with only a part of its cars ([ADR-0295](ADR-0295-engine-types-for-every-model-series.md)).
+
 ## Context
 
 The previous exact draw was uniform over a model family and compatible fuel.

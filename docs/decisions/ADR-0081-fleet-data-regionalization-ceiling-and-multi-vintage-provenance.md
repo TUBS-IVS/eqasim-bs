@@ -1,6 +1,8 @@
 # ADR-0081 · 2026-07-02 · Fleet data-regionalization ceiling + multi-vintage provenance discipline (originally numbered ADR-0050 on `feature/fleet-quality-and-data`; renumbered at merge -- ADR-0050 on `main` is a different, unrelated record)
 
 - **Status:** active — fleet regionalization complete on `feature/fleet-quality-and-data`.
+- **Pointer 2026-12-23:** the per-district fuel and Euro tables of this record count all registered cars. With `fleet_household_margins_enabled` on (production) the fleet draws from tables of household cars instead, see [ADR-0290](ADR-0290-household-fleet-margins.md); this record describes the switch off.
+- **Pointer 2026-12-24:** with `fleet_powertrain_first_enabled` on (production) point A4 below no longer holds for three attributes of the vehicle type of a car: displacement (`displacement_ccm`), type code (`hsn`, `tsn`) and fuel label of the type catalogue (`catalogue_fuel`). Each is empty where the source of the type gives none, see [ADR-0295](ADR-0295-engine-types-for-every-model-series.md).
 - **Context:** The household-fleet synthesis requires per-Kreis vehicle characteristics to
   regionalise the national-level KBA reference tables.  Four dimensions were evaluated:
   fuel/powertrain type, Euro emission class, vehicle age band, and segment.  Regional
