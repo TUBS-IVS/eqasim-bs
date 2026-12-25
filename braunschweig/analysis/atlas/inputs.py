@@ -4,14 +4,17 @@ All inputs are explicit paths, never discovered (ADR on the results page): the i
 directory, the run archive (``<output_path>`` holding ``matsim_output/`` and ``analysis/``), the run
 record ``run.json``, the VG250 archive, the land-use layer and the run manifests in ``docs/runs``.
 Before anything is drawn the builder checks that the archive is the one the indicator stage read
-(``archive_info`` of ``indicators_report.json`` against the archive's identity): no silent mixing
-of runs.
+(``archive_info`` of ``indicators_report.json`` against the archive's identity), that ``run.json`` was
+written for the run folder the archive lies in, that the MiD rerun read this archive, and that every run
+manifest records the digests of the files given beside it (the climate manifest also names the indicator
+run it divided by): no silent mixing of runs.
 """
 from __future__ import annotations
 
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -115,8 +118,9 @@ class ClimateTables(LongTable):
 
 def read_mid_rerun(folder: Path, archive_dir: Path) -> dict:
     """The rerun of ``run_mid_validation`` with the simulated trips: its all-trip mode shares and the work-trip
-    comparison with MiD P12_1. It must have read THIS archive (``output_dir`` of its report) and a simulated trip
-    table (``eqasim_trips_path``); otherwise it is refused."""
+    comparison with MiD P12_1. It must have read THIS archive: its synthesis tables (``output_dir`` of its report)
+    and its simulated trips (``eqasim_trips_path``, a file of the archive's ``matsim_output``: ``--sim-cache`` may
+    point anywhere); otherwise it is refused."""
     folder = Path(folder)
     report_path = folder / "report.json"
     if not report_path.is_file():
@@ -126,6 +130,10 @@ def read_mid_rerun(folder: Path, archive_dir: Path) -> dict:
         raise ValueError(f"the MiD rerun read {report.get('output_dir')}, not the archive {archive_dir}")
     if not report.get("eqasim_trips_path"):
         raise ValueError(f"{report_path} names no eqasim_trips_path: the rerun ran without --sim-cache")
+    matsim = Path(archive_dir) / "matsim_output"
+    if Path(report["eqasim_trips_path"]).parent.resolve() != matsim.resolve():
+        raise ValueError(f"the MiD rerun read the simulated trips {report['eqasim_trips_path']}, not those of {matsim}: "
+                         "its --sim-cache points at another run")
     commute = []
     for row in report.get("mode_share_commute_vs_p12_1") or []:
         commute.append({"mode": str(row["mode"]), "model": round(float(row["synthetic_pct"]), 1),
@@ -166,6 +174,37 @@ def read_run_manifest(manifest_id: str, runs_dir: Path = RUNS_DIR) -> dict:
     return manifest
 
 
+def check_manifest_digests(manifest: dict, files: dict) -> None:
+    """Raise unless the run manifest records the sha256 of every file of ``files`` (``{label: digest}``), so a
+    manifest given on the command line is the record of the files given beside it, not of another run's."""
+    recorded = json.dumps(manifest, default=str)
+    missing = sorted(label for label, digest in files.items() if digest not in recorded)
+    if missing:
+        raise ValueError(f"run manifest {manifest['id']} does not record the sha256 of {missing}: it belongs to other "
+                         "files, or the digests still have to be written into it")
+
+
+def check_climate_manifest(manifest: dict, indicator_manifest_id: str) -> None:
+    """Raise unless the climate run manifest names the indicator run as its compute stage. An equal number of
+    residents does not tie the two stages: two runs of one population have it too."""
+    if indicator_manifest_id not in json.dumps(manifest, default=str):
+        raise ValueError(f"run manifest {manifest['id']} does not name the indicator run {indicator_manifest_id}: the "
+                         "climate stage was run on another compute stage, or its manifest has to say which one it read")
+
+
+def check_run_folder(record: dict, archive_dir: Path) -> None:
+    """Raise unless the archive lies in the run folder ``run.json`` was written for (its ``run_dir``): the run name
+    and the simulation commits on the page come from that file. A folder reached through a link counts as inside."""
+    if not record.get("run_dir"):
+        raise ValueError("run.json names no run_dir: the builder cannot check that it belongs to the archive")
+    folder, archive = Path(record["run_dir"]), Path(archive_dir)
+    inside = (Path(os.path.abspath(archive)).is_relative_to(os.path.abspath(folder))
+              or archive.resolve().is_relative_to(folder.resolve()))
+    if not inside:
+        raise ValueError(f"run.json was written for the run folder {folder}, the archive is {archive}: the run name and "
+                         "the commits would be those of another run")
+
+
 def read_run_record(path: Path) -> dict:
     """Simulation identity from the run folder's ``run.json`` (written by the run launcher)."""
     record = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -173,7 +212,7 @@ def read_run_record(path: Path) -> dict:
     commits = {name: (info or {}).get("commit") for name, info in repositories.items()}
     if not commits.get("eqasim-bs"):
         raise ValueError(f"{path} names no eqasim-bs commit")
-    return {"run_name": record.get("run_name"), "commits": commits}
+    return {"run_name": record.get("run_name"), "run_dir": record.get("run_dir"), "commits": commits}
 
 
 def head_lines(path: Path, count: int = 2) -> list:

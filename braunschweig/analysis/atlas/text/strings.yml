@@ -141,8 +141,10 @@
 "region.fact_stop_access": {de: "der Einwohner wohnen nahe einer Haltestelle (Luftlinie)", en: "of residents live near a stop (straight line)"}
 "region.fact_links": {de: "Abschnitte im Straßen- und Schienennetz", en: "sections in the road and rail network"}
 "region.map_label": {de: "Einwohnerdichte je Gemeinde", en: "Residential density by municipality"}
-"region.video_label": {de: "Der Morgen im Modell", en: "The morning in the model"}
-"region.video_caption": {de: "Jeder Pkw (weiß) und jeder schwere Lkw im Fernverkehr (orange) des Laufs zwischen 6 und 9:30 Uhr im Raum Braunschweig, im Zeitraffer. Bus und Bahn fahren im Modell nach Fahrplan und sind nicht als Fahrzeuge simuliert; Rad- und Fußwege sind nicht gezeigt.", en: "Every car (white) and every long-haul heavy truck (orange) of the run between 6:00 and 9:30 around Braunschweig, in time-lapse. Public transport runs by timetable in the model and is not simulated as vehicles; cycling and walking are not shown."}
+"region.video_label": {de: "Der Verkehr im Modell", en: "Traffic in the model"}
+"region.video_label_morning": {de: "Der Morgen im Modell", en: "The morning in the model"}
+"region.video_caption": {de: "Fahrzeuge des Laufs auf dem Straßennetz, im Zeitraffer.", en: "Vehicles of the run on the road network, in time-lapse."}
+"region.video_caption_morning": {de: "Jeder Pkw (weiß) und jeder schwere Lkw im Fernverkehr (orange) des Laufs zwischen 6 und 9:30 Uhr im Raum Braunschweig, im Zeitraffer. Bus und Bahn fahren im Modell nach Fahrplan und sind nicht als Fahrzeuge simuliert; Rad- und Fußwege sind nicht gezeigt.", en: "Every car (white) and every long-haul heavy truck (orange) of the run between 6:00 and 9:30 around Braunschweig, in time-lapse. Public transport runs by timetable in the model and is not simulated as vehicles; cycling and walking are not shown."}
 "region.about_title": {de: "Was das Modell ist und was nicht", en: "What the model is and is not"}
 "region.about_2": {de: "Alle Zahlen gelten für einen simulierten durchschnittlichen Werktag aus einem einzigen Lauf. Sie sind Modellergebnisse, keine Messungen und keine Prognose.", en: "Every number refers to one simulated average working day from a single run. They are model results, not measurements and not a forecast."}
 
@@ -269,7 +271,8 @@
 "pro.card.pt_engine_label": {de: "ÖV im Mobsim"}
 "pro.card.day_end": {de: "{value}"}
 "pro.card.day_end_label": {de: "Simulierter Tag bis"}
-"pro.card.crs": {de: "{value} (#772)"}
+"pro.card.crs": {de: "{value}"}
+"pro.card.crs_other": {de: "{value} (nicht das Koordinatensystem des Netzes, #772)"}
 "pro.card.crs_label": {de: "global.coordinateSystem"}
 "pro.run.agents_label": {de: "Agenten je Teilpopulation"}
 "pro.run.strategies_label": {de: "Replanning-Strategien"}
@@ -305,18 +308,18 @@
 "pro.run.conv_modes": {de: "Verkehrsmittelanteile aller Agenten (modestats, %)"}
 "pro.run.conv_stuck": {de: "Steckengebliebene Agenten (log. Skala)"}
 
-"pro.counts.lead": {de: "Modellbelastung gegen die BASt-Dauerzählstellen 2024, die Einpendler an den Gebietsgrenzen und die Prüfungen, die Defekte finden. Vergleichsregel und Zuordnung der Zählstellen wurden vor dem Lesen der Modellwerte festgelegt ({manifest})."}
+"pro.counts.lead": {de: "Modellbelastung gegen die BASt-Dauerzählstellen {year}, die Einpendler an den Gebietsgrenzen und die Prüfungen, die Defekte finden. Vergleichsregel und Zuordnung der Zählstellen wurden vor dem Lesen der Modellwerte festgelegt ({manifest})."}
 "pro.counts.headline": {de: "{pass} von {n}"}
-"pro.counts.headline_unit": {de: "Zählstellen erfüllen die vorab festgelegte Regel (SQV mindestens 0,85, Kfz am Werktag)"}
-"pro.counts.stations_label": {de: "Zählstellen: Zählung (hohl) und Modell (gefüllt)"}
+"pro.counts.headline_unit": {de: "Zählstellen erfüllen die vorab festgelegte Regel (SQV mindestens {sqv}, Kfz am Werktag)"}
+"pro.counts.stations_label": {de: "Zählstellen: Zählung und Modell"}
 "pro.counts.road": {de: "Straße"}
 "pro.counts.station": {de: "Zählstelle"}
 "pro.counts.count": {de: "Zählung Kfz/Tag"}
 "pro.counts.rule": {de: "Regel"}
 "pro.counts.rule_met": {de: "erfüllt"}
 "pro.counts.hgv_share": {de: "SV-Anteil Zählung / Modell"}
-"pro.counts.caption": {de: "Modell: Einfahrten auf die zugeordneten Abschnitte 0 bis 24 Uhr, beide Richtungen, letzte Iteration. Die Zählung enthält Verkehr, den das Modell nicht hat (unten); Zähltage Mo bis Fr, Modelltag aus Di bis Do."}
-"pro.counts.without_count": {de: "Ohne Zählwert 2024 und daher ohne Urteil: {n} Zählstellen ({names})."}
+"pro.counts.method_bast_2024": {de: "Modell: Einfahrten auf die zugeordneten Abschnitte 0 bis 24 Uhr, beide Richtungen, letzte Iteration. Die Zählung enthält Verkehr, den das Modell nicht hat (unten); Zähltage Mo bis Fr, Modelltag aus Di bis Do."}
+"pro.counts.without_count": {de: "Ohne Zählwert {year} und daher ohne Urteil: {n} Zählstellen ({names})."}
 "pro.counts.missing_title": {de: "Nicht im Modell und bekannte Defekte"}
 "pro.counts.missing_lgv": {de: "Keine leichten Nutzfahrzeuge bis 3,5 t, keine Motorräder (#830)."}
 "pro.counts.missing_bus": {de: "Keine Busse im Straßennetz: der ÖV läuft nach Fahrplan, ohne Link-Ereignisse (#830)."}
@@ -480,7 +483,7 @@
 "climate.map_caption": {de: "CO2 je km²: alle Fahrzeuge auf den Abschnitten der Gemeinde (Territorialprinzip, Abschnitt zählt nach seinem ersten Punkt), bis 24 Uhr; Gemeinden mit Autobahn tragen den Durchgangsverkehr. Pkw-Anteile: Einwohner, die am simulierten Tag selbst fahren.", en: "CO2 per km²: every vehicle on the municipality's sections (territorial principle, a section counts by its first point), up to midnight; municipalities with a motorway carry the through traffic. Car shares: residents who drive on the simulated day."}
 "climate.map_caption_fleet": {de: "Pkw-Anteile: Einwohner, die am simulierten Tag selbst fahren, nach dem Auto, das ihnen die synthetische Flotte zuordnet.", en: "Car shares: residents who drive on the simulated day, by the car the synthetic fleet assigns to them."}
 "climate.warn_title": {de: "Bekannter Fehler an der Gebietsgrenze", en: "Known error at the area border"}
-"climate.warn_cordon": {de: "Viele Lkw und ein Teil der Pkw beginnen ihre erste Fahrt an der Gebietsgrenze und bekommen dort fälschlich einen langen Kaltstart angerechnet. Das erzeugt künstliche Spitzen auf den Einfahrtsabschnitten am Rand des Modellnetzes. Sie erhöhen die Werte des ganzen Netzes und, wo ein solcher Abschnitt in einer Gemeinde liegt, auch deren Wert. Eine Korrektur ist in Arbeit.", en: "Many trucks and some cars start their first trip at the area border and are wrongly charged a long cold start there. This creates artificial peaks on the entry sections at the edge of the model network. They raise the values of the whole network and, where such a section lies in a municipality, its value too. A correction is in progress."}
+"climate.warn_cordon": {de: "Viele Lkw und ein Teil der Pkw beginnen ihre erste Fahrt an der Gebietsgrenze und bekommen dort fälschlich einen langen Kaltstart angerechnet. Das erzeugt künstliche Spitzen auf den Einfahrtsabschnitten am Rand des Modellnetzes. Sie erhöhen die Werte des ganzen Netzes und, wo ein solcher Abschnitt in einer Gemeinde liegt, auch deren Wert. In dieser Emissionsrechnung sind sie nicht korrigiert.", en: "Many trucks and some cars start their first trip at the area border and are wrongly charged a long cold start there. This creates artificial peaks on the entry sections at the edge of the model network. They raise the values of the whole network and, where such a section lies in a municipality, its value too. This emission calculation does not correct them."}
 "climate.corrected_title": {de: "Korrigiert: falsche Kaltstarts an der Gebietsgrenze", en: "Corrected: false cold starts at the area border"}
 "climate.corrected_cordon": {de: "Lkw, die von außen ins Gebiet fahren oder es durchqueren, und Pkw nach einem Aufenthalt außerhalb beginnen ihre erste Fahrt im Modell an der Gebietsgrenze. Der Kaltstart, der ihnen dort fälschlich angerechnet wurde, ist abgezogen: Sie gelten beim Einfahren als warm. Spätere Fahrten nach einem Aufenthalt außerhalb behalten ihren Kaltstart. Die Korrektur ist Abschnitt für Abschnitt abgezogen, also in den Werten des ganzen Netzes und in den Werten je Gemeinde. Sie ist eine Nachrechnung der Emissionsrechnung, keine Messung.", en: "Trucks entering or crossing the area from outside, and cars after a stay outside, start their first trip in the model at the area border. The cold start wrongly charged to them there is subtracted: they count as warm when they enter. Later trips after a stay outside keep their cold start. The correction is subtracted section by section, so it is in the values of the whole network and in the values per municipality. It is a recomputation by the emission chain, not a measurement."}
 "climate.emissions_label": {de: "Emissionen und Energie des Straßenverkehrs", en: "Emissions and energy of road traffic"}
@@ -504,7 +507,7 @@
 "climate.col_g_resident": {de: "g je Einwohner", en: "g per resident"}
 "climate.col_territory": {de: "kg in den Gemeinden", en: "kg in the municipalities"}
 "climate.pollutant_caption": {de: "Ausstoß, keine Konzentration und keine Belastung der Menschen. Je Einwohner: Netzsumme geteilt durch die Einwohner der Gemeinden (zwei verschiedene Gebiete).", en: "Emissions, not concentration and not people's exposure. Per resident: network total divided by the residents of the municipalities (two different areas)."}
-"climate.not_reported": {de: "Noch nicht ausgewiesen: {names} (die Klimastufe hat diese Spalten der Emissionsrechnung abgewiesen; Grund im Laufprotokoll).", en: "Not yet reported: {names} (the climate stage refused these columns of the emission calculation; reason in the run record)."}
+"climate.not_reported": {de: "Nicht ausgewiesen: {names} (in der Klimaauswertung dieses Laufs nicht enthalten).", en: "Not reported: {names} (not part of this run's climate evaluation)."}
 "climate.col_technology": {de: "Antriebstechnik (HBEFA)", en: "Technology (HBEFA)"}
 "climate.col_mwh_day": {de: "MWh je Werktag", en: "MWh per working day"}
 "climate.method": {de: "Emissionsfaktoren: {tables}; Berechnungsart {method}. Die Gemeinden tragen {territory} % des CO2 aller Abschnitte; {after} % des CO2 fallen nach 24 Uhr an und fehlen in den Werten je Gemeinde.", en: "Emission factors: {tables}; calculation method {method}. The municipalities carry {territory} % of the CO2 on all sections; {after} % of the CO2 falls after midnight and is missing from the per-municipality values."}
@@ -612,7 +615,7 @@
 "pro.compare.lead": {de: "Jeder Vergleich des Laufs mit einer festgeschriebenen Erhebung, nach Frage geordnet und mit seiner Rolle: Bei einem Kalibrierziel ist Übereinstimmung erwartet und kein Beleg. Abweichungen wie die Analyse sie schreibt; keine Ampel ohne vorab festgelegte Regel."}
 "pro.compare.roles": {de: "{independent} unabhängig, {partial} teils unabhängig, {fit} Kalibrierziel, {model} nur Modell."}
 "pro.compare.gap_title": {de: "Lücke"}
-"pro.compare.gap_commute_mode": {de: "Pendelverkehrsmittel gegen MiD P12_1: auf diesem Archiv leer (Analyse ohne simulierte Wege gelaufen); der Neulauf von run_mid_validation mit --sim-cache ist hier nicht eingebunden."}
+"pro.compare.gap_commute_mode": {de: "Pendelverkehrsmittel gegen MiD P12_1: hier nicht eingebunden. Der Vergleich braucht einen Neulauf von run_mid_validation mit den simulierten Wegen (--sim-cache)."}
 "pro.compare.without_reference": {de: "Ohne Referenzwert und daher nicht gezeichnet: {names}."}
 "pro.compare.region_row": {de: "Gebiet gesamt: Modell {model}, SrV {reference}, Abweichung {delta}."}
 "pro.compare.noise_floor": {de: "Rauschgrenze"}

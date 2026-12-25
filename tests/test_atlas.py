@@ -9,14 +9,16 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import os
 import re
 import shutil
+import sys
 import types
 
 import pandas as pd
 import pytest
 
-from braunschweig.analysis.atlas import classes, compare, inputs, outward, text, tokens, views
+from braunschweig.analysis.atlas import classes, compare, inputs, outward, pro, text, tokens, views
 from braunschweig.analysis.atlas import build as build_module
 
 WEB = build_module.WEB_DIR
@@ -84,6 +86,8 @@ def test_fractional_bins_hold_the_largest_value_and_every_bin_has_the_class_of_i
     (lambda v: v["classes"]["MB17"].update(breaks=[15, 15, 25, 30]), "strictly increasing"),
     (lambda v: v["classes"]["MB17"].update(breaks=[1, 2, 3, 4, 5]), "classes"),
     (lambda v: v["classes"]["US07"].update(histogram_bin=2), "not whole multiples"),
+    # values are binned as displayed (whole percent): half-point bins stayed empty and were labelled "3-3"
+    (lambda v: v["classes"]["MB04:walk"].update(histogram_bin=0.5), "no whole multiple of the display step"),
     (lambda v: v["network"]["road_groups"]["local"].append("motorway"), "road class motorway"),
     (lambda v: v.update(other_mode_bound_pp=-1), "other_mode_bound_pp"),
 ])
@@ -171,6 +175,8 @@ def test_the_page_opens_from_a_folder_and_keeps_every_colour_in_the_tokens():
     for source in (script, style):
         assert not re.search(r"#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(", source)
         assert "Barlow" not in source and "Newsreader" not in source
+    # settings and texts of one run or manifest belong into views.yml, bound to it (never into the script)
+    assert "defect_a2" not in script and "bast_2024" not in script
     assert '<script src="data/package.js"></script>' in page
     fonts = sorted(path.name for path in (WEB / "fonts").iterdir())
     assert "OFL-Barlow.txt" in fonts and "OFL-Newsreader.txt" in fonts
@@ -226,6 +232,54 @@ def test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance
     empty = pd.read_csv(out / "data" / "counts_empty_tables.csv")
     assert set(zip(empty["path"], empty["state"])) == {("matsim_output/analysis/general/run_info.csv", "header_only"),
                                                        ("simwrapper", "missing_folder")}
+
+
+def _numbers(value, left_out: tuple, path: str = "") -> dict:
+    """``{path: number}`` of every number in a page block, without the entries named in ``left_out``."""
+    if path.rsplit(".", 1)[-1] in left_out or path in left_out:
+        return {}
+    if isinstance(value, dict):
+        parts = [_numbers(v, left_out, f"{path}.{k}" if path else str(k)) for k, v in value.items()]
+    elif isinstance(value, list):
+        parts = [_numbers(v, left_out, f"{path}[{i}]") for i, v in enumerate(value)]
+    else:
+        return {path: float(value)} if isinstance(value, (int, float)) and not isinstance(value, bool) else {}
+    return {k: v for part in parts for k, v in part.items()}
+
+
+#: Entries of the package that are no shown value: class index and histogram bins (a tally of the municipality rows),
+#: display formats, dot positions of the scatter (its labels are the shown numbers).
+NOT_SHOWN = ("classes", "histogram", "decimals", "formats", "form.values")
+
+
+def test_every_number_of_every_page_is_in_a_csv_as_shown(full):
+    """ADR-0273 D2. Regression: travel.csv lacked the municipality rows of the statistics and of MB13/MB14, form.csv
+    held the dot positions, climate.csv lacked the BEV/PHEV split, the technologies and two pollutant columns,
+    network.csv lacked TS03, and no file held the headlines, captions and the ledger."""
+    data = full["out"] / "data"
+    summary = pd.read_csv(data / "summary.csv", dtype=str)
+    for page in full["package"]["pages"]:
+        table = pd.read_csv(data / f"{page['id']}.csv", dtype=str)
+        written = pd.concat([table.stack(), summary.loc[summary["page"] == page["id"], "value"]])
+        written = set(pd.to_numeric(written, errors="coerce").dropna())
+        numbers = _numbers({page["id"]: page}, NOT_SHOWN)
+        assert {path for path, number in numbers.items() if number not in written} == set(), page["id"]
+
+    travel = pd.read_csv(data / "travel.csv", dtype={"zone_id": str})
+    assert set(travel["zone_system"]) == {"study_area", "regiostar7", "gemeinde"}
+    in_a = travel[(travel["zone_id"] == fx.A)].fillna({"qualifier": ""}).set_index(["indicator_id", "qualifier"])["value"]
+    assert (in_a["MB13", "car"], in_a["MB14", "walk"], in_a["MB02", ""], in_a["MB03", "car"]) == (11.1, 4.5, 82, 52)
+    form = pd.read_csv(data / "form.csv", dtype={"zone_id": str})
+    form = form[form["hypothesis_id"].notna()].set_index(["hypothesis_id", "zone_id"])  # the others are the maps of their own
+    assert form.loc[("H02", fx.A), "outcome"] == 52  # the shown label; the dot sits at 52.5
+    # B has a land-use mix and no reliable walking share: on the map and in the readout with one number, no dot
+    assert form.loc[("H03", fx.B), "explanatory"] == 0.3 and pd.isna(form.loc[("H03", fx.B), "outcome"])
+    climate = pd.read_csv(data / "climate.csv").set_index(["series", "zone_id"])["value"]
+    assert [climate[key, "study_area"] for key in ("CI11:bev", "CI11:phev", "CI15:FC_MJ/petrol", "CI05:NOx",
+                                                   "CI05:NOx/per_resident", "CI14:NOx")] == [4.3, 1.6, 20001, 13138, 12.59, 9000]
+    values = summary.set_index(["page", "field"])["value"]
+    assert values["region", "headline"] == "50020" and values["travel", "per_mode.other_trips"] == str(fx.OUTSIDE_TRIPS)
+    assert values["run", "ledger.stuck.links"] == "4" and values["counts", "cordon.entries_total"] == "113"
 
 
 def test_the_same_quantity_shows_the_same_number_on_every_page(run):
@@ -287,6 +341,12 @@ def test_day_page_profiles_circle_scale_and_the_hour_window(run):
     narrow["day"]["last_hour"] = 7  # the 08:00 walk trips would fall off the chart
     with pytest.raises(ValueError, match="outside the drawn hours"):
         outward.day_page(run["stage"], narrow, scale=1.0)
+    # a missing cell of the stage's full grid is a damaged table, never an hour without departures
+    cut = copy.copy(run["stage"])
+    long = run["stage"].long
+    cut.long = long[~((long["indicator_id"] == "MB18") & (long["qualifier"] == "car/07") & (long["zone_id"] == "study_area"))]
+    with pytest.raises(ValueError, match="profile is incomplete.*study_area"):
+        outward.day_page(cut, run["views"], scale=1.0)
 
 
 def test_network_page_classes_links_counts_the_rest_and_checks_its_sums(run):
@@ -328,6 +388,11 @@ def test_form_page_shows_exactly_the_municipalities_the_correlation_used(run):
     stage.relations.loc[stage.relations["hypothesis_id"] == "H01", "n_municipalities"] = 2
     with pytest.raises(ValueError, match="H01: 1 municipalities with both values"):
         outward.form_page(stage, run["views"], run["gemeinden"])
+    # MB17 is the outcome of H01 and here also the explanatory side of H02: the later relation needs its map
+    stage.relations = run["stage"].relations.copy()
+    stage.relations.loc[stage.relations["hypothesis_id"] == "H02", "explanatory"] = "MB17"
+    chained, _ = outward.form_page(stage, run["views"], run["gemeinden"])
+    assert chained["maps"]["MB17"]["values"] == {fx.A: 17}
 
 
 def test_travel_and_car_pages_take_every_value_from_the_long_table(run):
@@ -372,9 +437,10 @@ def test_comparisons_keep_the_role_of_each_source_and_the_values_the_analysis_wr
     distance = items["mode_by_distance"]
     # residents only (the freight row is left out), the cordon pseudo-mode counted apart, classes ordered by distance
     assert distance["rows"][0]["trips"] == 100 and distance["rows"][0]["shares"] == {
-        "car": 20.0, "car_passenger": 0.0, "pt": 0.0, "bicycle": 10.0, "walk": 70.0, "other": 0.0}
+        "car": 20, "car_passenger": 0, "pt": 0, "bicycle": 10, "walk": 70, "other": 0}
+    # 5,246 of 10,000 trips: 52 % on the bar and in the CSV, not 52.5 here and "53 %" on the bar
     assert (distance["rows"][1]["group"], distance["rows"][1]["high_m"], distance["rows"][1]["shares"]["car"]) == \
-        ("20000+", None, 75.0)
+        ("20000+", None, 52)
     assert distance["outside_trips"] == 5
     assert items["integerizer"]["rows"] == [{"kreis": "03101", "mean_abs_error": 16.4, "cells": 4726}]
     assert items["students"]["rows"] == [{"kreis": "03101", "model": 5.5, "reference": 7.8, "delta": -2.2,
@@ -413,10 +479,14 @@ def test_the_mid_rerun_fills_the_commute_mode_comparison_only_for_this_archive(r
     report.write_text(json.dumps(dict(data, eqasim_trips_path=None)), encoding="utf-8")
     with pytest.raises(ValueError, match="without --sim-cache"):
         inputs.read_mid_rerun(arguments["mid_rerun_dir"], archive)
+    # --sim-cache is free: the synthesis tables of this archive can meet the simulated trips of another run
+    other_trips = str(tmp_path / "other_run" / "matsim_output" / "eqasim_trips.csv.gz")
+    report.write_text(json.dumps(dict(data, eqasim_trips_path=other_trips)), encoding="utf-8")
+    with pytest.raises(ValueError, match="points at another run"):
+        inputs.read_mid_rerun(arguments["mid_rerun_dir"], archive)
 
 
 def test_the_definitions_ledger_recomputes_every_count_it_explains(run, tmp_path):
-    from braunschweig.analysis.atlas import pro
     pages = run["pages"]
     ledger = pages["run"]["ledger"]
     # 50,020 persons without a subpopulation, 5 of them with a trip across the border (isOutside true)
@@ -479,6 +549,26 @@ def test_run_page_reads_runtime_termination_distance_and_synthesis_as_written(ru
     assert page["convergence"]["trip_km"] == [10.95, 11.2]
     assert page["synthesis"]["file"] == "fixture_meta.json"
     assert {"name": "hts", "value": "entd"} in page["synthesis"]["fields"]
+
+
+def test_convergence_series_are_joined_by_iteration_not_by_row(run, tmp_path):
+    archive = tmp_path / "output"
+    shutil.copytree(run["arguments"]["archive_dir"], archive)
+    record = inputs.read_run_record(run["arguments"]["run_record"])
+    manifest = inputs.read_run_manifest(fx.INDICATOR_MANIFEST, run["arguments"]["runs_dir"])
+    modestats = archive / "matsim_output" / "modestats.csv"
+    header, first, last = modestats.read_text(encoding="utf-8").splitlines()
+    modestats.write_text("\n".join([header, last, first]) + "\n", encoding="utf-8")
+    page, table = pro.run_page(archive, run["stage"], record, manifest, run["views"])
+    assert page["convergence"]["modes"]["car"] == [50.0, 52.5]
+    assert next(r["value"] for r in page["ledger"]["car"] if r["key"] == "pro.ledger.modestats") == 52.5
+    assert table.set_index("iteration")["share_car_pct"].to_dict() == {0: 50.0, 1: 52.5}
+    modestats.write_text("\n".join([header, first, "2" + last[1:]]) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="modestats.csv .* same iterations"):
+        pro.run_page(archive, run["stage"], record, manifest, run["views"])
+    # no iteration with a duration: no median and no sum (NaN would stop the build at the JSON, 0 h would be wrong)
+    runtime = pro.runtime_per_iteration(pd.DataFrame({"iteration": [0], "mobsim": [None], "iteration.1": [None]}))
+    assert (runtime["missing"], runtime["median_min"], runtime["sum_hours"], runtime["total_min"]) == (1, None, None, [None])
 
 
 def test_travel_page_per_mode_figures_mark_fixed_speeds_and_count_other_modes(run):
@@ -641,18 +731,17 @@ def test_about_page_lists_registry_sources_and_counts_the_comparisons_by_role(ru
 
 
 def test_cordon_scales_agents_to_the_full_population_before_comparing_with_the_ba_counts(run, tmp_path):
-    from braunschweig.analysis.atlas import pro
     folder = tmp_path / "analysis" / "cordon"
     folder.mkdir(parents=True)
     (folder / "gate_volumes.csv").write_text("gate_id,inbound,outbound,n_kreise,gate_x,gate_y\ng1,30,99,2,601000,5791000\n",
                                              encoding="utf-8")
     (folder / "gates.csv").write_text("entry_x,entry_y,entry_kind,direction,mode,n,gate_id\n1,1,road_gate,ein,car,6,g1\n"
                                       "1,1,road_gate,aus,car,4,g1\n", encoding="utf-8")
-    # a 50 % sample: 5 agents are 10 people; the target of 12 is at full scale
+    # a 50 % sample: 5 agents are 10 people; the target of 12 is at full scale; out-commuters are no in-commuters
     (folder / "commuter_validation.csv").write_text("ars5,direction,n,n_target,n_scaled,abs_dev,pct_dev\n"
-                                                    "1001,ein,5,12,10,-2,-16.7\n", encoding="utf-8")
+                                                    "1001,ein,5,12,10,-2,-16.7\n1001,aus,20,50,40,-10,-20\n", encoding="utf-8")
     result = pro.cordon(tmp_path, _projector(), 5, 0.5)
-    assert (result["agents_scaled"], result["target"], result["max_abs_dev"]) == (10, 12, 2)
+    assert (result["agents_scaled"], result["target"], result["max_abs_dev"], result["origins"]) == (10, 12, 2, 1)
     assert [(g["gate"], g["entries"]) for g in result["gates"]] == [("g1", 12)] and result["entries_total"] == 12
     with pytest.raises(ValueError, match="another run"):
         pro.cordon(tmp_path, _projector(), 5, 1.0)
@@ -685,19 +774,140 @@ def test_counts_page_shows_bast_cordon_and_the_health_board(run):
     assert homes["share_pct"] == 0.04
 
 
-def test_a_build_with_every_optional_input_names_them_and_has_every_text(run, tmp_path):
-    arguments = dict(run["arguments"], out=tmp_path / "page")
-    arguments.update(fx.write_climate(tmp_path, arguments["runs_dir"]))
-    arguments.update(fx.write_mid_rerun(tmp_path, arguments["runs_dir"], arguments["archive_dir"]))
-    build_module.build(**arguments)  # the text check covers the climate and rerun branches of the script
+#: Files a build opened while OPENED["record"] is a list (an audit hook sees every open() of the process and cannot be
+#: removed; it does nothing outside the build of the fixture below).
+OPENED = {"record": None}
+
+
+def _record_open(event, arguments):
+    if event == "open" and OPENED["record"] is not None and isinstance(arguments[0], (str, bytes)):
+        OPENED["record"].append(os.path.realpath(os.fsdecode(arguments[0])))
+
+
+@pytest.fixture(scope="module")
+def full(run, tmp_path_factory):
+    """The page built with every optional input (climate stage, MiD rerun, video), and the archive files it opened."""
+    root = tmp_path_factory.mktemp("atlas_full")
+    arguments = dict(run["arguments"], out=root / "page")
+    arguments.update(fx.write_climate(root, arguments["runs_dir"]))
+    arguments.update(fx.write_mid_rerun(root, arguments["runs_dir"], arguments["archive_dir"]))
+    video = root / "morning.mp4"
+    video.write_bytes(b"not a real video")
+    fx.write_manifest(arguments["runs_dir"], "render-fixture", [video])
+    arguments.update(video=video, video_manifest_id="render-fixture")
+    sys.addaudithook(_record_open)
+    patch = pytest.MonkeyPatch()
+
+    def scan(path, *rest, original=inputs.head_lines):
+        # the health board looks at the first lines of EVERY table: those are counted, not read for a value
+        OPENED["record"], kept = None, OPENED["record"]
+        try:
+            return original(path, *rest)
+        finally:
+            OPENED["record"] = kept
+
+    patch.setattr(inputs, "head_lines", scan)
+    OPENED["record"] = []
+    try:
+        build_module.build(**arguments)  # the text check covers the climate, rerun and video branches of the script
+        opened = set(OPENED["record"])
+    finally:
+        OPENED["record"] = None
+        patch.undo()
     text_js = (arguments["out"] / "data" / "package.js").read_text(encoding="utf-8")
-    package = json.loads(text_js[len("window.ATLAS = "):].rstrip().rstrip(";"))
-    pages = {p["id"]: p for p in package["pages"]}
+    return {"arguments": arguments, "out": arguments["out"], "opened": opened,
+            "package": json.loads(text_js[len("window.ATLAS = "):].rstrip().rstrip(";"))}
+
+
+def test_a_build_with_every_optional_input_names_them_and_has_every_text(full, tmp_path):
+    arguments, pages = full["arguments"], {p["id"]: p for p in full["package"]["pages"]}
     assert pages["climate"]["emissions"]["state"] == "computed" and pages["compare"]["items"]["commute_mode"]["rows"]
-    provenance = (arguments["out"] / "PROVENANCE.txt").read_text(encoding="utf-8")
+    provenance = (full["out"] / "PROVENANCE.txt").read_text(encoding="utf-8")
     assert "climate stage: run manifest climate-fixture" in provenance and "MiD rerun: run manifest mid-rerun-fixture" in provenance
+    # a video of a render without texts of its own claims no time window, extent or colours
+    assert pages["region"]["video"] == {"src": "media/morning.mp4", "label_key": "region.video_label",
+                                        "caption_key": "region.video_caption"}
     with pytest.raises(ValueError, match="--climate-dir needs"):
         build_module.build(**dict(arguments, out=tmp_path / "x", climate_manifest_id=None))
+
+
+def test_the_provenance_lists_a_digest_of_every_table_the_pages_read(full):
+    # Regression: a changed verdict or analysis table left every digest of PROVENANCE.txt unchanged.
+    provenance = (full["out"] / "PROVENANCE.txt").read_text(encoding="utf-8")
+    root = os.path.realpath(full["arguments"]["archive_dir"])
+    read = {os.path.relpath(path, root).replace(os.sep, "/") for path in full["opened"] if path.startswith(root + os.sep)}
+    read.discard("matsim_output/ARCHIVE_INFO.json")  # its digest is the archive identity
+    assert "analysis/plan_structure_vs_srv/headline.csv" in read and "matsim_output/scorestats.csv" in read
+    assert {name for name in read if f"  archive/{name}: " not in provenance} == set()
+    verdict = "docs/runs/artifacts/counts-fixture/verdict_fixture_run.csv"
+    digest = inputs.sha256(full["arguments"]["repo_root"] / verdict)
+    assert f"  repository/{verdict}: {digest}" in provenance
+    assert "  repository/eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv: " in provenance
+
+
+def _rewrite(path, change):
+    """A change to an input file, undone by the returned function."""
+    original = path.read_bytes()
+    path.write_text(change(original.decode("utf-8")), encoding="utf-8")
+    return lambda: path.write_bytes(original)
+
+
+@pytest.mark.parametrize("target,change,message", [
+    # another run's run.json beside this archive: its name and commits would stand over this archive's results
+    ("run_record", lambda t: json.dumps(dict(json.loads(t), run_dir="/runs/another_run")), "those of another run"),
+    ("run_record", lambda t: json.dumps({k: v for k, v in json.loads(t).items() if k != "run_dir"}), "names no run_dir"),
+    # a manifest of other files than the ones given
+    (fx.INDICATOR_MANIFEST, lambda t: re.sub("sha256 [0-9a-f]{64}", "sha256 " + "0" * 64, t), "does not record the sha256"),
+    ("mid-rerun-fixture", lambda t: "id: mid-rerun-fixture\n", "does not record the sha256"),
+    ("render-fixture", lambda t: "id: render-fixture\n", "does not record the sha256"),
+    # a climate stage of another run of the same population: equal residents, its own summary report, its own manifest
+    ("climate-fixture", lambda t: t.replace(fx.INDICATOR_MANIFEST, "indicators-of-another-run"), "another compute stage"),
+])
+def test_inputs_of_another_run_stop_the_build_and_leave_the_old_page(full, target, change, message):
+    arguments = full["arguments"]
+    path = arguments["run_record"] if target == "run_record" else arguments["runs_dir"] / f"{target}.yml"
+    before = (full["out"] / "PROVENANCE.txt").read_bytes()
+    undo = _rewrite(path, change)
+    try:
+        with pytest.raises(ValueError, match=message):
+            build_module.build(**arguments, overwrite=True)
+    finally:
+        undo()
+    # Regression: --overwrite deleted the old page before the inputs were read
+    assert (full["out"] / "PROVENANCE.txt").read_bytes() == before
+
+
+def test_overwrite_swaps_the_page_only_when_the_new_one_is_complete(run, tmp_path):
+    arguments = dict(run["arguments"], out=tmp_path / "page", overwrite=True)
+    shutil.copytree(run["arguments"]["out"], arguments["out"])
+    stale = arguments["out"] / "data" / "stale.csv"
+    stale.write_text("from the old page\n", encoding="utf-8")
+    settings = tmp_path / "views.yml"
+    committed = run["arguments"]["views_path"].read_text(encoding="utf-8")
+    settings.write_text(re.sub(r"max_output_megabytes: .*", "max_output_megabytes: 0.001", committed), encoding="utf-8")
+    with pytest.raises(ValueError, match="max_output_megabytes"):  # the last check, after everything was written
+        build_module.build(**dict(arguments, views_path=settings))
+    assert stale.is_file()
+    build_module.build(**arguments)
+    assert not stale.exists() and (arguments["out"] / "index.html").is_file()
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["page", "views.yml"]  # no half-built folder is left
+
+
+def test_texts_of_one_run_or_manifest_stand_only_where_they_were_found(run):
+    """The A2 defect, the rule and year of the counts and the video's time window are facts of one run or manifest;
+    the script stated them for every run."""
+    pages, committed = run["pages"], views.load()
+    assert pages["network"]["known_defects"] == [] and pages["counts"]["known_defects"] == []
+    assert views.known_defects(committed, "prod100_cold_20261205", "network") == [{"key": "network.defect_a2"}]
+    assert views.video_texts(committed, "renderer-morning-prod100-cold-20261205-2026-12-18")["caption_key"] == \
+        "region.video_caption_morning"
+    assert (pages["counts"]["year"], pages["counts"]["sqv_min"]) == (2031, 0.85)
+    with pytest.raises(ValueError, match="no entry for counts-fixture"):
+        views.count_comparison(committed, fx.COUNT_MANIFEST)
+    verdict = pd.DataFrame({"DZ_Nr": [1, 2, 3], "sqv": [0.9, 0.85, 0.7], "verdict": ["pass", "fail", "fail"]})
+    pro.check_count_rule(verdict, 0.85, "m")  # 0.850 may be a rounded 0.8496
+    with pytest.raises(ValueError, match=r"stations \[1\] do not follow the rule"):
+        pro.check_count_rule(verdict.assign(verdict="fail"), 0.85, "m")
 
 
 def test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write(run, tmp_path):

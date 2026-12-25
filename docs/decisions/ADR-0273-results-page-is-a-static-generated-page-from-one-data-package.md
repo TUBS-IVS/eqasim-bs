@@ -32,7 +32,8 @@
   of modes and its bound, exclusions and their counts, the circle scale of the day page and the archive identity
   check are made in Python; every shown value is rounded once there, to the precision the page shows, so one
   quantity shows the same number on every page (the scatter alone places its dots one decimal finer, its labels
-  use the once-rounded values). The per-page CSVs hold the shown, rounded values; full precision stays in the
+  use the once-rounded values). The per-page CSVs hold the shown, rounded values, and `data/summary.csv` the single
+  numbers that are no row of a page table (D14); full precision stays in the
   indicator stage tables they come from. The script selects, draws and formats. Every value is a catalogue
   value of the indicator stage, a run output of the archive (per-link volumes with scaling and time window stated;
   the convergence tables; the analysis suite's outputs) or a validation artifact with a run manifest (BASt). The
@@ -118,7 +119,12 @@
   the share of car drivers WITH an assigned fleet vehicle (`indicators/traffic.fleet_ratios`: denominator
   `car_drivers_fleet_vehicle`; drivers of `default_car` are CI12), and the headline without emissions is the size
   of the residents' fleet (sum of the CI13 rows), not CI11 (end review 2026-12-18). The cold-start cut-off at 2 km
-  is ADR-0209 B5.
+  is ADR-0209 B5. **Done since 2026-12-21** (PR 850 on main; climate run
+  `climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21`): the climate stage bounds tiny negative link values
+  (`indicators_max_negative_link_share`) instead of refusing the column, so NOx is reported, and it reads the emission
+  files with the false cold starts at the cordon subtracted, so the page shows the corrected note instead of the
+  warning. Both follow the input: an emission output without the correction keeps the warning, and a component the
+  climate stage does not hold is named as not reported.
 - **D11 (added 2026-12-18). The definitions ledger says how each definition is known.** One word, several numbers,
   each with what it counts and a mark: "recomputed by the build" (the build stops when the statement no longer
   holds) or "read in the code on 2026-12-18". Checks made by hand for one run (the termination indicator recounted from
@@ -174,6 +180,27 @@
   pollutants), every comparison with its role and values and the district check, the MiD rerun and its refusal for
   another archive or a run without simulated trips, the about page's registry rows and role counts, the cordon and
   the extended health board, and one end-to-end build with every optional input (text check of those branches).
+- **D14 (added 2026-12-25, after the outside reviews). What the builder takes on trust, and what stands on a page.**
+  Set by the implementing session (Claude).
+  *One run.* The archive has to lie in the run folder `run.json` was written for (`run_dir`); the MiD rerun has to have
+  read the archive's own `matsim_output`; the run manifests of the indicator stage, the climate stage, the rerun and the
+  video have to record the sha256 of the files given beside them; the climate manifest has to name the indicator
+  run (an equal number of residents ties nothing: two runs of one population have it too). So a manifest is written
+  before the page is built. Reverse: drop the calls of `inputs.check_manifest_digests`, `check_climate_manifest`
+  and `check_run_folder` in `build`. The count manifest stays tied by its verdict file for this run.
+  *Every shown number is in a CSV* (D2, completed): the page tables hold the municipality rows a click can show and the
+  shown labels, never dot positions; `data/summary.csv` holds every other number of a page (headlines, class and
+  exclusion counts, captions, run card, ledger, cordon, health board). Left out: the histogram bins (a tally
+  of the municipality rows).
+  *Statements about one run or manifest* are bound to it in `views.yml`: `known_defects` (run), `video_texts` (render
+  run; another video gets a neutral caption), `count_comparisons` (count manifest: station table, year, rule, method; the
+  build checks the rule against the verdicts, and an unlisted count manifest stops the build).
+  *Incomplete tables stop the build:* the MB18 hour grid has to be complete, the convergence tables have to name the
+  same iterations and are joined by iteration.
+  *Files:* PROVENANCE.txt lists the digest of every archive table and committed count file the pages read; `--overwrite`
+  builds beside the old page and swaps the two when the new one is complete.
+  **Tested** in `tests/test_atlas.py`; the script by `tests/atlas_browser_check.py` (Chrome or Edge, run by hand after a
+  change to the script or the style, one scenario per defect found).
 
 ## Consequences
 
@@ -183,8 +210,8 @@
   `link_zones.csv.gz`), so page and long table cannot disagree.
 - Every page carries the status stamp (run not accepted as the status quo) in the panel and on the field picture.
 - Publication figures from the same data and tokens, the flows page (O7) and a print layout are follow-ups. The
-  climate page (O8) and the commute mode against MiD P12_1 are built (D9, D10, D12); still open: NOx on the climate
-  page (D10), the corrected cold starts at the cordon, V08, V10, CI02/CI07/CI08/CI16, PT boardings (#773), seed
+  climate page (O8) with NOx and the corrected cold starts at the cordon (D10) and the commute mode against MiD P12_1
+  are built (D9, D12); still open: V08, V10, CI02/CI07/CI08/CI16, PT boardings (#773), seed
   spread (#831), hourly link volumes, an overall modal-split reference.
 - The indicator stage's resident definition (D11) is a defect of the post-simulation evaluation: fixing it changes
   every per-resident indicator and needs a new indicator run and page build.

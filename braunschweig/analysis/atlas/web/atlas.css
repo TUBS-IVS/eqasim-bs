@@ -148,7 +148,7 @@ h1 { margin: 2px 0 0; font-weight: 300; font-size: 42px; line-height: 1; text-tr
 .bar-val { text-align: right; }
 .stack { display: flex; height: 18px; gap: 2px; }
 .stack .s { height: 100%; transition: flex-basis var(--change) var(--ease); position: relative; overflow: hidden;
-  color: var(--paper); font-size: 12px; font-weight: 500; line-height: 18px; padding-left: 3px; white-space: nowrap; }
+  color: var(--paper); font-size: 12px; font-weight: 500; line-height: 18px; text-indent: 3px; white-space: nowrap; }  /* no padding: a share of 0 has no width */
 .stack-row { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; font-size: 13px;
   cursor: pointer; transition: opacity var(--change) var(--ease); }
 .stack-row.dim { opacity: .45; }

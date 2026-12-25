@@ -9,7 +9,7 @@ description: >-
   every survey comparison with its role; network and data: BASt counts of their run manifest, cordon gates, health
   board). The climate page shows the residents' fleet always and the emissions from an optional climate stage
   (pending without it); the commute mode against MiD P12_1 comes from an optional rerun of the MiD validation. Python makes every number decision and writes one data
-  package (data/package.js) plus one CSV per page and PROVENANCE.txt; the page (plain HTML, one classic script,
+  package (data/package.js) plus one CSV per page, data/summary.csv and PROVENANCE.txt; the page (plain HTML, one classic script,
   shipped fonts) only selects, draws and formats and opens by double-click without a server or network. Reads the
   indicator stage directory, the run archive, VG250, the ATKIS land use and committed validation artifacts;
   writes only its output folder. Post-simulation only, no stage, no Java.
@@ -47,6 +47,7 @@ code_paths:
 evidence:
   tests:
   - tests/test_atlas.py::test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance
+  - tests/test_atlas.py::test_every_number_of_every_page_is_in_a_csv_as_shown
   - tests/test_atlas.py::test_the_same_quantity_shows_the_same_number_on_every_page
   - tests/test_atlas.py::test_only_municipalities_without_a_value_of_the_shown_indicator_are_hatched
   - tests/test_atlas.py::test_region_page_scales_the_trip_count_and_sums_every_transit_mode
@@ -58,6 +59,7 @@ evidence:
   - tests/test_atlas.py::test_the_mid_rerun_fills_the_commute_mode_comparison_only_for_this_archive
   - tests/test_atlas.py::test_the_definitions_ledger_recomputes_every_count_it_explains
   - tests/test_atlas.py::test_run_page_reads_runtime_termination_distance_and_synthesis_as_written
+  - tests/test_atlas.py::test_convergence_series_are_joined_by_iteration_not_by_row
   - tests/test_atlas.py::test_travel_page_per_mode_figures_mark_fixed_speeds_and_count_other_modes
   - tests/test_atlas.py::test_groups_page_rounds_once_counts_low_cells_and_refuses_unlisted_values
   - tests/test_atlas.py::test_region_network_and_form_pages_show_the_new_catalogue_values
@@ -66,6 +68,10 @@ evidence:
   - tests/test_atlas.py::test_cordon_scales_agents_to_the_full_population_before_comparing_with_the_ba_counts
   - tests/test_atlas.py::test_counts_page_shows_bast_cordon_and_the_health_board
   - tests/test_atlas.py::test_a_build_with_every_optional_input_names_them_and_has_every_text
+  - tests/test_atlas.py::test_the_provenance_lists_a_digest_of_every_table_the_pages_read
+  - tests/test_atlas.py::test_inputs_of_another_run_stop_the_build_and_leave_the_old_page
+  - tests/test_atlas.py::test_overwrite_swaps_the_page_only_when_the_new_one_is_complete
+  - tests/test_atlas.py::test_texts_of_one_run_or_manifest_stand_only_where_they_were_found
   - tests/test_atlas.py::test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write
   - tests/test_atlas.py::test_the_committed_tokens_pass_the_colour_gates_and_weak_colours_are_refused
   - tests/test_atlas.py::test_values_are_classed_as_displayed_and_the_histogram_holds_every_municipality
@@ -84,8 +90,9 @@ evidence:
   fallback_rate:
     instrumented: false
     note: |
-      No fallback: every missing input, unknown mode, class or group value, missing text key, archive mismatch,
-      relation whose municipalities differ from the stored count, or ledger definition that no longer holds stops
+      No fallback: every missing input, unknown mode, class or group value, missing text key, input of another run,
+      incomplete hour profile, relation whose municipalities differ from the stored count, or ledger definition that no
+      longer holds stops
       the build. What the page leaves out is counted on the page (municipalities without value, links below the
       first volume class, stations without a count, trips of other main modes, low-sample group cells). Optional
       inputs that are absent are named on the page (climate block pending, commute-mode gap), never filled in.
@@ -99,11 +106,13 @@ validation:
   runs:
   - results-page-prod100-cold-20261205-2026-12-18
   - results-page-residents-prod100-cold-20261205-2026-12-23
-  - climate-stopandgo-prod100-cold-20261205-2026-12-18
+  - climate-residents-prod100-cold-20261205-2026-12-23
   - mid-validation-rerun-prod100-cold-20261205-2026-12-18
   metric: null
   note: |
-    The listed run shows that the builder produces the page for prod100_cold_20261205; a build, not a validation.
+    The two results-page runs show that the builder produces the page for prod100_cold_20261205; builds, no validation.
+    The second is the current page (corrected resident definition, ADR-0221); the other runs made its inputs (climate
+    stage, commute mode against MiD P12_1).
     The run is not accepted as the status quo, and every page says so.
 assessment:
   status: pending

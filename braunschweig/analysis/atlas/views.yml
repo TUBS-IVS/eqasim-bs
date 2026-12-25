@@ -28,7 +28,8 @@ city_label_min_residents: 40000
 # len(breaks) + 1 classes (at most five: the field ramp has five steps). A value is classed after
 # rounding to its display decimals, so the label and the class agree. histogram_bin: width of the
 # bins of the small histogram of all municipalities shown as the legend (null = one bin per class,
-# for skewed indicators). axis: log draws the scatter axis of the indicator on a log scale.
+# for skewed indicators); a whole multiple of the display step, because values are binned as displayed.
+# axis: log draws the scatter axis of the indicator on a log scale.
 classes:
   "US01":          {breaks: [50, 100, 200, 500], decimals: 0, histogram_bin: null, axis: log}
   "US04":          {breaks: [0.2, 0.3, 0.4, 0.5], decimals: 2, histogram_bin: 0.05}
@@ -44,8 +45,8 @@ classes:
   "MB04:car":      {breaks: [65, 70, 75, 80], decimals: 0, histogram_bin: 1}
   "MB04:car_passenger": {breaks: [10, 12, 14, 16], decimals: 0, histogram_bin: 1}
   "MB04:pt":       {breaks: [5, 8, 11, 14], decimals: 0, histogram_bin: 1}
-  "MB04:bicycle":  {breaks: [2, 3, 4, 5], decimals: 0, histogram_bin: 0.5}
-  "MB04:walk":     {breaks: [2, 3, 4, 5], decimals: 0, histogram_bin: 0.5}
+  "MB04:bicycle":  {breaks: [2, 3, 4, 5], decimals: 0, histogram_bin: 1}
+  "MB04:walk":     {breaks: [2, 3, 4, 5], decimals: 0, histogram_bin: 1}
   "MB17":          {breaks: [15, 20, 25, 30], decimals: 0, histogram_bin: 1}
   "MB10":          {breaks: [3, 6, 10, 15], decimals: 0, histogram_bin: 1}
   "MB11":          {breaks: [10, 13, 16, 19], decimals: 0, histogram_bin: 1}
@@ -126,6 +127,30 @@ ledger_evidence:
   - run_id: prod100_cold_20261205
     manifest: results-page-prod100-cold-20261205-2026-12-18
     checks: [termination_events, cutter_bytecode, stuck_bytecode]
+
+# Defects found in ONE run (recorded in the run manifest named here), stated on the pages of that run only: the text
+# key per page (network: outward, counts: modeller page).
+known_defects:
+  - run_id: prod100_cold_20261205
+    manifest: bast-count-comparison-prod100-2026-12-08   # observation Peine-Ost (3487), issue 829
+    texts: {network: network.defect_a2, counts: pro.counts.defect_a2}
+
+# Label and caption of the overview video per render run: time window, extent and colours are facts of one render.
+# A video of a render not listed here gets a neutral label and caption.
+video_texts:
+  - manifest: renderer-morning-prod100-cold-20261205-2026-12-18
+    label_key: region.video_label_morning
+    caption_key: region.video_caption_morning
+
+# What the count page states about ONE count manifest: the committed station table (coordinates), the year of the
+# counts, the pre-registered per-station rule (SQV at least sqv_min; checked by the build against the verdicts) and the
+# text on how counts and model volumes were taken. A count manifest not listed here stops the build.
+count_comparisons:
+  - manifest: bast-count-comparison-prod100-2026-12-08
+    station_table: eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv
+    year: 2024
+    sqv_min: 0.85
+    method_key: pro.counts.method_bast_2024
 
 # Modeller pages: rows shown before "and n more" (the full lists are in the page CSVs).
 pro:

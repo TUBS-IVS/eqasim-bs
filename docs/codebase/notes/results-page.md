@@ -36,6 +36,12 @@ the committed `eqasim-data/data/braunschweig/counts/bast_dz_2024_study_area.csv`
 Registry records listed in `views.yml about.data_sources`. The builder also reads `output_persons.csv.gz` (columns
 person, subpopulation, isOutside) for the definitions ledger.
 
+Inputs of different runs are refused (ADR-0273 D14). So before a build: write the run manifest of every input
+(indicator stage, climate stage, MiD rerun, video) with the sha256 of its result files (`indicators_long.csv.gz` and
+`indicators_report.json`; `climate_indicators_long.csv`, `climate_indicators_report.json` and the emission summary
+report; `report.json`; video and poster), and name the indicator run in the climate manifest. For a new count
+manifest add its entry to `views.yml count_comparisons`.
+
 ## Rules
 
 - **The page computes nothing.** A new number is a builder change (tested), a new quantity is a catalogue entry
@@ -72,17 +78,24 @@ person, subpopulation, isOutside) for the definitions ledger.
   carries no "checked" mark (nothing was checked).
 - **Outward counts are at full-population scale.** Every person, trip or entry count an outward page shows is the
   sampled count times 1 / sample size (`scale` in `build`); a modeller page names the scale of each count it shows.
-- **Every shown value is in a CSV.** `data/compare.csv` is a long table (`comparison, role, key, field, value`):
+- **Every shown value is in a CSV, equal to the screen.** The table a page builder returns holds the values the page
+  can show, municipality rows included; numbers that are no row of it (headlines, counts in captions, run card, ledger,
+  cordon, health board) go to `data/summary.csv` by themselves (`build.summary_rows`), unless their entry is listed there
+  as part of the page table. `data/compare.csv` is a long table (`comparison, role, key, field, value`):
   one row per value of the comparisons page, table rows by their identity, summaries with an empty key.
+- **A statement about one run or one manifest is bound to it in `views.yml`** (`known_defects`, `video_texts`,
+  `count_comparisons`, `ledger_evidence`), never written into a text that every build shows.
 - **Distances and times that end at the area border are named under every such figure** (`crossBorderNote` in the
   script, the number of residents concerned in the package settings; ADR-0221). A stage with another resident
   definition stops the build (`pro.residents_ledger`).
 - **Optional inputs never fill in silently.** Without a climate stage the emission block says pending; without the
   MiD rerun the commute-mode comparison is a named gap; a CI05 component the climate stage did not report is named as
-  not yet reported (NOx on prod100_cold_20261205, until the emissions lane's change of the climate stage's guard for
-  tiny negative cold-start values is on main). Keep the emission input a command-line input. The border warning
+  not reported. Keep the emission input a command-line input. The border warning
   (false cold starts at the cordon) turns into a "corrected" note only when `--emissions-report` carries the
   emissions lane's `cordon_cold_start_correction` block, i.e. the climate stage read the corrected emission files.
 - Tests: `tests/test_atlas.py` on the synthetic run of `tests/atlas_fixture.py` (page data, fail-fast checks, one
-  end-to-end build, page policy); what is tested is listed in ADR-0273 D2. The build on a real archive runs on the
-  server and is recorded in a run manifest.
+  end-to-end build, page policy); what is tested is listed in ADR-0273 D2, D13 and D14. The build on a real archive runs
+  on the server and is recorded in a run manifest.
+- After a change to `web/atlas.js` or `web/atlas.css`: `python -m tests.atlas_browser_check` uses the page of the
+  synthetic run in Chrome or Edge (keys, clicks, language, unusual data) and exits with 1 when a scenario fails. A new
+  defect of the script gets a scenario there, because the test environment has no browser.

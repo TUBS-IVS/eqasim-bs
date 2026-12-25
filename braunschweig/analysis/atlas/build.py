@@ -7,7 +7,8 @@ Output folder::
     assets/atlas.css      generated :root block and font faces from the tokens + the hand-written style
     assets/fonts/         Barlow and Newsreader (woff2) with their OFL licence texts
     data/package.js       window.ATLAS = {...}: the data package, loaded by <script>, not fetch
-    data/<page>.csv       the rows each page shows (the machine-readable copy)
+    data/<page>.csv       the values each page shows, one row each (the machine-readable copy)
+    data/summary.csv      the single numbers of every page that are no row of its table (headlines, counts, ledger)
     media/                the optional video of the overview page
     PROVENANCE.txt        run, commits, manifests, every input with its sha256
 
@@ -18,6 +19,7 @@ from __future__ import annotations
 import datetime as _datetime
 import json
 import logging
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -56,6 +58,21 @@ PAGE_ORDER = ("region", "travel", "groups", "car", "day", "network", "form", "cl
               "run", "compare", "counts")
 
 
+#: Entries of a page block that ``data/summary.csv`` leaves out, by name at any depth: they are rows of the page's own
+#: table, geometry, display formats, or a tally of those rows (the histogram bins).
+_IN_PAGE_TABLE = {"values", "classes", "no_value", "histogram", "paths", "rs7", "study", "gemeinde", "formats", "decimals"}
+#: The same per page, by path in the page block.
+_IN_PAGE_TABLE_BY_PAGE = {
+    "region": {"facts"}, "travel": {"shares", "stats", "per_mode.MB13", "per_mode.MB14", "eu_su1"},
+    "groups": {"dimensions", "whole"}, "day": {"hours"},
+    "network": {"ts01", "ts03.congestion_index", "ts03.speed_kmh"}, "form": {"labels"},
+    "climate": {"fleet.ci11_split", "fleet.ci13.matrix", "emissions.totals", "emissions.pollutants",
+                "emissions.by_technology"},
+    "about": {"sources"}, "run": {"convergence", "runtime.iterations", "runtime.total_min", "runtime.mobsim_min"},
+    "compare": {"items"}, "counts": {"stations", "health.empty"},
+}
+
+
 def is_previous_output(folder: Path) -> bool:
     """True when ``folder`` holds a PROVENANCE.txt written by this builder."""
     marker = Path(folder) / "PROVENANCE.txt"
@@ -79,15 +96,7 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     if (mid_rerun_dir is None) != (not mid_rerun_manifest_id):
         raise ValueError("--mid-rerun-dir and --mid-rerun-manifest go together")
     out = Path(out)
-    if out.exists() and any(out.iterdir()):
-        if not overwrite:
-            raise FileExistsError(f"{out} exists and is not empty; pass --overwrite to replace it")
-        if not is_previous_output(out):
-            # --overwrite deletes the folder: only ever one this builder wrote (its PROVENANCE.txt marker)
-            raise FileExistsError(f"{out} is not a results page folder (no {PROVENANCE_MARKER!r} in PROVENANCE.txt); "
-                                  "refusing to delete it")
-        LOGGER.warning("%s replacing the existing output folder %s", _TAG, out)
-        shutil.rmtree(out)
+    check_output_folder(out, overwrite)
     views = _views.load(views_path)
     tokens = _tokens.load()
     strings = _text.load()
@@ -99,11 +108,15 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     if catalogue["mismatch"]:
         LOGGER.warning("%s the catalogue changed since the indicator run (run %s, labels %s): the page says so",
                        _TAG, catalogue["run"], catalogue["labels"])
+    stage_files = stage.files()
     indicator_manifest = _inputs.read_run_manifest(indicator_manifest_id, runs_dir)
+    _inputs.check_manifest_digests(indicator_manifest, {name: stage_files[f"indicator stage/{name}"] for name in
+                                                        ("indicators_long.csv.gz", "indicators_report.json")})
     count_manifest = _inputs.read_run_manifest(count_manifest_id, runs_dir)
     record = _inputs.read_run_record(run_record)
     if record["run_name"] != run_id:
         raise ValueError(f"{run_record} names run {record['run_name']!r}, not {run_id!r}")
+    _inputs.check_run_folder(record, archive_dir)
     matsim = archive_dir / "matsim_output"
     sample_size = _emissions_inputs.archive_sample_size(matsim)
     if sample_size is None or abs(sample_size - float(stage.report["sample_size"])) > 1e-12:
@@ -137,22 +150,26 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     stuck_summary = json.loads((archive_dir / "analysis" / "stuck" / "stuck_summary.json").read_text(encoding="utf-8"))
     residents = _pro.residents_ledger(matsim, stage, stuck_summary)
 
-    climate, climate_manifest, emissions = None, None, None
+    climate, climate_files, emissions = None, {}, None
     if climate_dir is not None:
         climate = _inputs.ClimateTables(climate_dir)
+        climate_files = {**climate.files(), "emissions_summary_report.json": _inputs.sha256(emissions_report)}
         climate_manifest = _inputs.read_run_manifest(climate_manifest_id, runs_dir)
+        _inputs.check_manifest_digests(climate_manifest, climate_files)
+        _inputs.check_climate_manifest(climate_manifest, indicator_manifest_id)
         emissions = json.loads(Path(emissions_report).read_text(encoding="utf-8"))
     else:
         LOGGER.info("%s no --climate-dir given: the climate page shows the emission block as pending", _TAG)
-    mid_rerun, mid_rerun_manifest = None, None
+    mid_rerun = None
     if mid_rerun_dir is not None:
         mid_rerun = _inputs.read_mid_rerun(mid_rerun_dir, archive_dir)
-        mid_rerun_manifest = _inputs.read_run_manifest(mid_rerun_manifest_id, runs_dir)
+        _inputs.check_manifest_digests(_inputs.read_run_manifest(mid_rerun_manifest_id, runs_dir),
+                                       {"report.json of the MiD rerun": mid_rerun["report_sha256"]})
     else:
         LOGGER.info("%s no --mid-rerun-dir given: commute mode vs MiD P12_1 is shown as a gap", _TAG)
     basemap, basemap_counts = _basemap(views, landuse, links, union, projector)
 
-    media, video_manifest = None, None
+    media, video_manifest, video_files = None, None, {}
     if video is not None:
         video = Path(video)
         if not video.is_file():
@@ -160,12 +177,15 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         if not video_manifest_id:
             raise ValueError("a video needs --video-manifest: the run manifest that records how it was rendered")
         video_manifest = _inputs.read_run_manifest(video_manifest_id, runs_dir)
-        media = {"src": f"media/{video.name}"}
+        media = {"src": f"media/{video.name}", **_views.video_texts(views, video_manifest_id)}
+        video_files["video " + video.name] = _inputs.sha256(video)
         if video_poster is not None:
             video_poster = Path(video_poster)
             if not video_poster.is_file():
                 raise FileNotFoundError(f"video poster {video_poster} does not exist")
             media["poster"] = f"media/{video_poster.name}"
+            video_files["video poster " + video_poster.name] = _inputs.sha256(video_poster)
+        _inputs.check_manifest_digests(video_manifest, video_files)
     else:
         LOGGER.info("%s no --video given: the overview page leaves the video slot out", _TAG)
 
@@ -175,7 +195,8 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         "groups": _outward.groups_page(stage, views, scale=scale),
         "car": _outward.car_page(stage, views, layer),
         "day": _outward.day_page(stage, views, scale=scale),
-        "network": _outward.network_page(stage, views, links, projector, sample_size, day_end),
+        "network": _outward.network_page(stage, views, links, projector, sample_size, day_end,
+                                         _views.known_defects(views, run_id, "network")),
         "form": _outward.form_page(stage, views, layer),
         "climate": _climate.climate_page(stage, views, layer, climate, emissions, sample_size, climate_manifest_id),
         "run": _pro.run_page(archive_dir, stage, record, indicator_manifest, views, mid_rerun, residents),
@@ -183,19 +204,17 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         "counts": _pro.counts_page(count_manifest, run_id, projector, repo_root, stage, archive_dir, views, sample_size),
     }
 
-    files = {**stage.files(), "VG250 archive": _inputs.sha256(vg250_zip), "land use": _inputs.sha256(landuse),
-             "run.json": _inputs.sha256(run_record),
-             "output_links.csv.gz": _inputs.sha256(matsim / _tables.LINKS_FILE),
-             "output_persons.csv.gz": _inputs.sha256(matsim / _tables.PERSONS_FILE)}
-    if climate is not None:
-        files.update(climate.files())
-        files["emissions_summary_report.json"] = _inputs.sha256(emissions_report)
+    files = {**stage_files, **climate_files, **video_files,
+             "VG250 archive": _inputs.sha256(vg250_zip), "land use": _inputs.sha256(landuse),
+             "run.json": _inputs.sha256(run_record)}
     if mid_rerun is not None:
         files["MiD rerun report.json"] = mid_rerun["report_sha256"]
-    if video is not None:
-        files["video " + video.name] = _inputs.sha256(video)
-        if video_poster is not None:
-            files["video poster " + video_poster.name] = _inputs.sha256(video_poster)
+    # every archive table and committed count file whose values the pages show
+    archive_tables = [f"matsim_output/{_tables.LINKS_FILE}", f"matsim_output/{_tables.PERSONS_FILE}",
+                      *_pro.archive_files(archive_dir), *_compare.ARCHIVE_FILES]
+    files.update({f"archive/{name}": _inputs.sha256(archive_dir / name) for name in archive_tables})
+    files.update({f"repository/{name}": _inputs.sha256(Path(repo_root) / name)
+                  for name in _pro.count_files(count_manifest, run_id, views)})
     builder_commit = _git_commit(repo_root)
     provenance = {
         "run_id": run_id, "simulation_commits": record["commits"],
@@ -228,19 +247,57 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
     script = (WEB_DIR / "atlas.js").read_text(encoding="utf-8")
     _check_texts(strings, script, package, views)
     package["text"] = _text.resolve(strings)
-    _write(out, package, pages_and_tables, tokens, [p for p in (video, video_poster) if p is not None], provenance)
-    # The budget bounds the page and its data; the optional video is an asset of its own size (logged).
-    size = sum(path.stat().st_size for path in out.rglob("*")
-               if path.is_file() and path.relative_to(out).parts[0] != "media")
-    media_size = sum(path.stat().st_size for path in (out / "media").rglob("*")) if (out / "media").is_dir() else 0
-    limit = views["max_output_megabytes"] * 1e6
-    if size > limit:
-        raise ValueError(f"the page and its data hold {size / 1e6:.1f} MB, above max_output_megabytes "
-                         f"{views['max_output_megabytes']}; raise the volume thresholds or the limit knowingly")
+    # Written beside the target and moved into place when complete: a build that fails leaves an existing page as it is.
+    target = out.resolve()
+    staging = target.with_name(f".{target.name}.building-{os.getpid()}")
+    staging.mkdir(parents=True)
+    try:
+        _write(staging, package, pages_and_tables, tokens, [p for p in (video, video_poster) if p is not None], provenance)
+        # The budget bounds the page and its data; the optional video is an asset of its own size (logged).
+        size = sum(path.stat().st_size for path in staging.rglob("*")
+                   if path.is_file() and path.relative_to(staging).parts[0] != "media")
+        media_size = sum(path.stat().st_size for path in (staging / "media").rglob("*")) if media else 0
+        limit = views["max_output_megabytes"] * 1e6
+        if size > limit:
+            raise ValueError(f"the page and its data hold {size / 1e6:.1f} MB, above max_output_megabytes "
+                             f"{views['max_output_megabytes']}; raise the volume thresholds or the limit knowingly")
+        check_output_folder(target, overwrite)  # again: the folder may have been filled since the start of the build
+        _swap(staging, target)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     LOGGER.info("%s wrote %s (%.1f MB page and data, %.1f MB media, %d pages)", _TAG, out, size / 1e6,
                 media_size / 1e6, len(pages))
     return {"out": str(out), "megabytes": round(size / 1e6, 2), "media_megabytes": round(media_size / 1e6, 2),
             "pages": [page["id"] for page in pages]}
+
+
+def check_output_folder(out: Path, overwrite: bool) -> None:
+    """Refuse an output folder with content, unless ``--overwrite`` is given and this builder wrote that content
+    (its PROVENANCE.txt marker): the folder is deleted when the new page is complete."""
+    if not out.exists() or not any(out.iterdir()):
+        return
+    if not overwrite:
+        raise FileExistsError(f"{out} exists and is not empty; pass --overwrite to replace it")
+    if not is_previous_output(out):
+        raise FileExistsError(f"{out} is not a results page folder (no {PROVENANCE_MARKER!r} in PROVENANCE.txt); "
+                              "refusing to delete it")
+
+
+def _swap(staging: Path, target: Path) -> None:
+    """Move the finished page to ``target``; an existing page is moved aside first and deleted last."""
+    if not target.exists():
+        staging.rename(target)
+        return
+    LOGGER.warning("%s replacing the existing output folder %s", _TAG, target)
+    previous = target.with_name(f"{staging.name}-previous")
+    target.rename(previous)
+    try:
+        staging.rename(target)
+    except OSError:
+        previous.rename(target)
+        raise
+    shutil.rmtree(previous)
 
 
 def _basemap(views, landuse_path: Path, links: pd.DataFrame, union, projector) -> tuple:
@@ -339,6 +396,29 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
     _text.check_used(strings, used - prefixes)
 
 
+def summary_rows(pages: list) -> list:
+    """The single values of every page block that are no row of the page's own table: headline, class and exclusion
+    counts, coverage, run card, ledger, cordon, health board. With the page tables every number on the page is in a
+    CSV, equal to the package (ADR-0273 D2)."""
+    rows = []
+
+    def collect(page_id: str, path: str, value) -> None:
+        if path in _IN_PAGE_TABLE_BY_PAGE.get(page_id, ()) or path.rsplit(".", 1)[-1] in _IN_PAGE_TABLE:
+            return
+        if isinstance(value, dict):
+            for name, inner in value.items():
+                collect(page_id, f"{path}.{name}" if path else str(name), inner)
+        elif isinstance(value, (list, tuple)):
+            for index, inner in enumerate(value):
+                collect(page_id, f"{path}[{index}]", inner)
+        else:
+            rows.append({"page": page_id, "field": path, "value": value})
+
+    for page in pages:
+        collect(page["id"], "", {name: value for name, value in page.items() if name not in ("id", "register")})
+    return rows
+
+
 def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list, provenance: dict) -> None:
     (out / "assets" / "fonts").mkdir(parents=True, exist_ok=True)
     (out / "data").mkdir(parents=True, exist_ok=True)
@@ -363,6 +443,9 @@ def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list
                                  columns=["path", "state"])
             empty.insert(0, "run_id", provenance["run_id"])
             empty.to_csv(out / "data" / "counts_empty_tables.csv", index=False)
+    summary = pd.DataFrame(summary_rows(package["pages"]), columns=["page", "field", "value"])
+    summary.insert(0, "run_id", provenance["run_id"])
+    summary.to_csv(out / "data" / "summary.csv", index=False)
     if media:
         (out / "media").mkdir()
         for path in media:
@@ -387,7 +470,7 @@ def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list
         *([f"  {provenance['video_notes']}"] if provenance["video_notes"] else []),
         "inputs (sha256):",
         *[f"  {name}: {digest}" for name, digest in sorted(provenance["files"].items())],
-        "pages and their rows: data/<page>.csv",
+        "pages and their rows: data/<page>.csv; single numbers of the pages: data/summary.csv",
     ]
     (out / "PROVENANCE.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 

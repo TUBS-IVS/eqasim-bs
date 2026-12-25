@@ -23,6 +23,7 @@ from pathlib import Path
 import pandas as pd
 
 from braunschweig.analysis.atlas import inputs as _inputs
+from braunschweig.analysis.atlas import views as _views
 from braunschweig.indicators import archive_tables as _tables
 
 LOGGER = logging.getLogger(__name__)
@@ -37,6 +38,19 @@ _KMH_PER_MS = 3.6
 MATSIM_STUCK_ROWS = ("Total mobile Agents", "Stuck Agents")
 #: Tolerance (percentage points) when a ledger row's definition is recomputed from another file.
 _LEDGER_TOLERANCE_PP = 0.01
+#: Half a unit of the last decimal of the SQV in the verdict file: a station this close to the bound may be on either
+#: side of it after rounding.
+_SQV_ROUNDING = 0.0005
+#: Every archive table the run and count pages read, beside the persons and links tables and the synthesis' metadata
+#: file (digests in the provenance; a test compares the list with the files opened). The optional ones are absent in
+#: archives without the SimWrapper export.
+ARCHIVE_FILES = (
+    "matsim_output/output_config.xml", "matsim_output/scorestats.csv", "matsim_output/modestats.csv",
+    "matsim_output/stuck_analysis.csv", "matsim_output/stopwatch.csv", "matsim_output/eqasim_termination.csv",
+    "matsim_output/traveldistancestats.csv", "matsim_output/analysis/population/stuck_agents.csv",
+    "analysis/stuck/stuck_summary.json", "analysis/stuck/stuck_agents.csv", "analysis/cordon/gates.csv",
+    "analysis/cordon/commuter_validation.csv", "analysis/analysis_suite_summary.json")
+OPTIONAL_ARCHIVE_FILES = ("simwrapper/mode_share_final.csv", "simwrapper/overview_kpis.csv")
 
 
 def read_config(path: Path) -> dict:
@@ -75,13 +89,36 @@ def _json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def synthesis_meta(archive: Path) -> dict:
-    """The fields of the synthesis' ``*_meta.json`` in the archive root, as written (exactly one file)."""
+def _meta_file(archive: Path) -> Path:
     files = sorted(Path(archive).glob("*_meta.json"))
     if len(files) != 1:
         raise ValueError(f"expected one *_meta.json in {archive}, found {[f.name for f in files]}")
-    meta = json.loads(files[0].read_text(encoding="utf-8"))
-    return {"file": files[0].name, "fields": [{"name": k, "value": str(v)} for k, v in meta.items()]}
+    return files[0]
+
+
+def archive_files(archive: Path) -> list:
+    """Paths, relative to the archive, of every table the run and count pages read there."""
+    return [*ARCHIVE_FILES, *[name for name in OPTIONAL_ARCHIVE_FILES if (Path(archive) / name).is_file()],
+            _meta_file(archive).name]
+
+
+def synthesis_meta(archive: Path) -> dict:
+    """The fields of the synthesis' ``*_meta.json`` in the archive root, as written (exactly one file)."""
+    path = _meta_file(archive)
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    return {"file": path.name, "fields": [{"name": k, "value": str(v)} for k, v in meta.items()]}
+
+
+def by_iteration(table: pd.DataFrame, column: str, iterations: list, name: str) -> pd.DataFrame:
+    """The rows of one convergence table in the order of ``iterations`` (those of ``scorestats.csv``), matched by the
+    iteration number. A table with other, missing or repeated iterations raises: a value would stand at the wrong
+    iteration."""
+    own = table[column].astype(int)
+    if sorted(own) != sorted(iterations) or own.duplicated().any():
+        raise ValueError(f"{name} holds {len(own)} rows for iterations {own.min()} to {own.max()}, scorestats.csv "
+                         f"{len(iterations)} for {min(iterations)} to {max(iterations)}: the two do not name the same "
+                         "iterations once each")
+    return table.set_index(own).loc[iterations].reset_index(drop=True)
 
 
 def runtime_per_iteration(stopwatch: pd.DataFrame) -> dict:
@@ -96,10 +133,12 @@ def runtime_per_iteration(stopwatch: pd.DataFrame) -> dict:
     missing = int(total.isna().sum())
     if missing:
         LOGGER.warning("[atlas] stopwatch.csv: %d of %d iterations have no duration", missing, len(total))
+    measured = missing < len(total)  # without any duration there is no median and no sum, not a run of 0 hours
     return {"iterations": stopwatch.iloc[:, 0].astype(int).tolist(),
             "total_min": [None if math.isnan(v) else round(v, 1) for v in total],
             "mobsim_min": [None if math.isnan(v) else round(v, 1) for v in mobsim],
-            "missing": missing, "median_min": round(float(total.median()), 1), "sum_hours": round(float(total.sum()) / 60.0, 1)}
+            "missing": missing, "median_min": round(float(total.median()), 1) if measured else None,
+            "sum_hours": round(float(total.sum()) / 60.0, 1) if measured else None}
 
 
 def termination_by_mode(termination: pd.DataFrame, scores: pd.DataFrame, threshold: float) -> dict:
@@ -216,12 +255,15 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
     matsim = archive / "matsim_output"
     config = read_config(matsim / "output_config.xml")
     modules = config["modules"]
-    scores = _csv(matsim / "scorestats.csv", ";")
-    modestats = _csv(matsim / "modestats.csv", ";")
-    stuck = _csv(matsim / "stuck_analysis.csv", ";")
+    scores = _csv(matsim / "scorestats.csv", ";").sort_values("iteration", ignore_index=True)
+    iterations = scores["iteration"].astype(int).tolist()
+    modestats = by_iteration(_csv(matsim / "modestats.csv", ";"), "iteration", iterations, "modestats.csv")
+    stuck = by_iteration(_csv(matsim / "stuck_analysis.csv", ";"), "iteration", iterations, "stuck_analysis.csv")
     stopwatch = _csv(matsim / "stopwatch.csv", ";")
+    # its iteration labels are off by one (#772): read in file order, the mismatch is counted on the page
     termination = _csv(matsim / "eqasim_termination.csv", ";")
-    distances = _csv(matsim / "traveldistancestats.csv", ";")
+    distances = by_iteration(_csv(matsim / "traveldistancestats.csv", ";"), "ITERATION", iterations,
+                             "traveldistancestats.csv")
     stuck_summary = _json(archive / "analysis" / "stuck" / "stuck_summary.json")
     runtime = runtime_per_iteration(stopwatch)
     last_iteration = int(scores["iteration"].max())
@@ -242,10 +284,13 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
                                                    "smoothing": termination_module.get("smoothing")}},
         {"key": "pro.card.pt_engine", "params": {"flag": modules["eqasim"].get("useScheduleBasedTransport")}},
         {"key": "pro.card.day_end", "params": {"value": modules["qsim"].get("endTime", "")}},
-        {"key": "pro.card.crs", "params": {"value": modules["global"].get("coordinateSystem", "")}},
     ]
     for row in card:
         row["label_key"] = row["key"] + "_label"
+    # the config of a run names the CRS of its coordinates, or not (#772): the mark stands only where it does not
+    crs = modules["global"].get("coordinateSystem", "")
+    card.append({"key": "pro.card.crs" if crs == views["projection"]["crs"] else "pro.card.crs_other",
+                 "params": {"value": crs}, "label_key": "pro.card.crs_label"})
     strategies = [{**s, "subpopulation": "residents" if s["subpopulation"] in (None, "null") else s["subpopulation"]}
                   for s in config["strategies"]]
     missing_modes = [m for m in views["modes"] if m not in modestats.columns]
@@ -256,7 +301,7 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
         raise ValueError(f"traveldistancestats.csv has no trip-distance column: {list(distances.columns)}")
     shown_modes = list(views["modes"])
     convergence = {
-        "iterations": scores["iteration"].astype(int).tolist(),
+        "iterations": iterations,
         "score": [round(v, 2) for v in scores["avg_executed"].astype(float)],  # shown with 2 decimals
         "modes": {m: [round(v * 100, 1) for v in modestats[m].astype(float)] for m in shown_modes},  # % with 1 decimal
         "stuck": stuck["count"].astype(int).tolist(),
@@ -284,18 +329,35 @@ def run_page(archive: Path, stage, run_record: dict, indicator_manifest: dict, v
     return page, table
 
 
+def count_files(count_manifest: dict, run_id: str, views) -> list:
+    """The two committed files of the count comparison, relative to the repository: the verdicts of this run (an
+    artifact of the count manifest) and the station table of that manifest (``views.yml count_comparisons``)."""
+    verdict = next((a for a in count_manifest.get("artifacts", []) if a.endswith(f"verdict_{run_id}.csv")), None)
+    if verdict is None:
+        raise ValueError(f"run manifest {count_manifest['id']} has no verdict artifact for {run_id}")
+    return [verdict, _views.count_comparison(views, count_manifest["id"])["station_table"]]
+
+
+def check_count_rule(verdict: pd.DataFrame, sqv_min: float, manifest_id: str) -> None:
+    """Raise unless every verdict follows the rule the page names (pass when the SQV is at least ``sqv_min``)."""
+    sqv, passes = verdict["sqv"].astype(float), verdict["verdict"] == "pass"
+    wrong = verdict[((sqv >= sqv_min) != passes) & ((sqv - sqv_min).abs() > _SQV_ROUNDING)]
+    if len(wrong):
+        raise ValueError(f"{manifest_id}: the verdicts of stations {wrong['DZ_Nr'].tolist()[:5]} do not follow the rule "
+                         f"SQV >= {sqv_min} of views.yml count_comparisons; the page would name a wrong rule")
+
+
 def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, stage, archive: Path, views,
                 sample_size: float) -> tuple:
     """BASt comparison of the committed count manifest, the cordon gates and the health board."""
-    artifact = next((a for a in count_manifest.get("artifacts", []) if a.endswith(f"verdict_{run_id}.csv")), None)
-    if artifact is None:
-        raise ValueError(f"run manifest {count_manifest['id']} has no verdict artifact for {run_id}")
-    verdict = pd.read_csv(repo_root / artifact)
-    stations = pd.read_csv(repo_root / "eqasim-data" / "data" / "braunschweig" / "counts" / "bast_dz_2024_study_area.csv")
-    stations = stations.set_index("DZ_Nr")
+    comparison = _views.count_comparison(views, count_manifest["id"])
+    verdict_file, station_file = count_files(count_manifest, run_id, views)
+    verdict = pd.read_csv(repo_root / verdict_file)
+    stations = pd.read_csv(repo_root / station_file).set_index("DZ_Nr")
     # Stations without a count of the year get no verdict in the manifest; they are listed, not drawn.
     without_count = verdict[verdict["count_kfz"].isna()]
     verdict = verdict[verdict["count_kfz"].notna()]
+    check_count_rule(verdict, comparison["sqv_min"], count_manifest["id"])
     rows = []
     for r in verdict.itertuples():
         if r.DZ_Nr not in stations.index:
@@ -307,7 +369,9 @@ def counts_page(count_manifest: dict, run_id: str, projector, repo_root: Path, s
                      "count_sv_share": float(r.count_sv_share_pct), "model_sv_share": float(r.model_sv_share_pct)})
     rows.sort(key=lambda row: (row["road"], row["relative_pct"]))
     page = {"id": "counts", "register": "pro", "manifest": count_manifest["id"], "stations": rows,
-            "passes": sum(1 for row in rows if row["passes"]), "n": len(rows),
+            "passes": sum(1 for row in rows if row["passes"]), "n": len(rows), "year": comparison["year"],
+            "sqv_min": comparison["sqv_min"], "method_key": comparison["method_key"],
+            "known_defects": _views.known_defects(views, run_id, "counts"),
             "without_count": [f"{r.DZ_Name} ({int(r.DZ_Nr)})" for r in without_count.itertuples()],
             "cordon": cordon(archive, projector, views["pro"]["cordon_top_gates"], sample_size),
             "health": health(stage, archive, views["pro"]["stuck_top_links"])}
@@ -328,8 +392,9 @@ def cordon(archive: Path, projector, top: int, sample_size: float) -> dict:
       without a gate_id cannot be put on one gate (the file groups by entry point and keeps the first agent's gate):
       they are counted apart, by kind. The BA gravity expectation per gate (``gate_volumes.csv``) distributes ALL
       in-commuters and is therefore not set against the road-gate entries;
-    * the agents per origin district against the BA target (``commuter_validation.csv``: ``n_scaled`` against
-      ``n_target``; generated from that target, so agreement is built in). ``n_scaled`` must be ``n`` / sample size.
+    * the agents per origin district against the BA target (``commuter_validation.csv``, direction ``ein`` like the
+      entries: ``n_scaled`` against ``n_target``; generated from that target, so agreement is built in). ``n_scaled``
+      must be ``n`` / sample size.
       When the file carries ``workplace_visitors`` (reporting days on: ``n`` is the registered stock of external
       workers, the visitors are that day's agents), both are reported and labelled.
     """
@@ -338,6 +403,8 @@ def cordon(archive: Path, projector, top: int, sample_size: float) -> dict:
     validation = _csv(folder / "commuter_validation.csv")
     scale = 1.0 / sample_size
     inbound = entries[entries["direction"] == "ein"]
+    outbound_origins = int((validation["direction"] != "ein").sum())
+    validation = validation[validation["direction"] == "ein"]
     has_gate = inbound["gate_id"].notna() & (inbound["gate_id"].astype(str).str.strip() != "")
     road = inbound[(inbound["entry_kind"] == ROAD_GATE_KIND) & has_gate]
     points = road.groupby("gate_id")[["entry_x", "entry_y"]].nunique()
@@ -358,8 +425,9 @@ def cordon(archive: Path, projector, top: int, sample_size: float) -> dict:
     stock = "workplace_visitors" in validation.columns
     deviation = (validation["n_scaled"] - validation["n_target"]).abs()
     LOGGER.info("[atlas] cordon: %d in-commuter entries (scaled), %d at %d road gates, apart: %s, without gate_id %d; "
-                "commuter_validation n is %s", int(round(total * scale)), sum(g["entries"] for g in gates), len(gates),
-                not_on_gate, without_gate_id, "the registered stock" if stock else "the agents")
+                "commuter_validation n is %s, %d rows of another direction left out", int(round(total * scale)),
+                sum(g["entries"] for g in gates), len(gates), not_on_gate, without_gate_id,
+                "the registered stock" if stock else "the agents", outbound_origins)
     return {"gates": gates, "top": top, "n_gates": len(gates), "entries_total": int(round(total * scale)),
             "road_gate_entries": sum(g["entries"] for g in gates), "not_on_gate": not_on_gate,
             "without_gate_id": without_gate_id, "mode_pct": by_mode, "entry_kinds": by_kind,

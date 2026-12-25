@@ -61,6 +61,8 @@ def fleet_block(stage, views, gemeinde_ids: list) -> tuple:
     shown_euros = [euro for euro in euros if any(matrix[energy][euro] for energy in energies)]
     rows.extend({"series": f"CI13:{energy}/{euro}", "zone_system": "study_area", "zone_id": "study_area", "value": n}
                 for energy, row in matrix.items() for euro, n in row.items() if n)
+    rows.extend({"series": f"CI11:{q}", "zone_system": "study_area", "zone_id": "study_area", "value": v}
+                for q, v in split.items())
     LOGGER.info("[atlas] climate fleet: CI13 %d vehicles of residents in %d classes", total, len(ci13))
     return {"series": series, "formats": formats, "keys": list(series), "ci11_split": split,
             "ci13": {"energies": energies, "euros": shown_euros, "matrix": matrix, "row_totals": row_totals,
@@ -155,10 +157,13 @@ def emissions_block(climate, stage, views, gemeinde_ids: list, emissions_report:
         raise ValueError("the emission summary report names no computation_method; the page must name the method")
     LOGGER.info("[atlas] climate: cordon cold-start correction %s", "applied (corrected emission files)"
                 if method["cordon_corrected"] else "NOT applied: the page warns about the border values")
-    rows += [{"series": f"{t['id']}:{t['qualifier']}", "zone_system": "study_area", "zone_id": "study_area",
-              "value": t["value"]} for t in totals]
-    rows += [{"series": f"CI05:{p['pollutant']}", "zone_system": "study_area", "zone_id": "study_area",
-              "value": p["kg_day"]} for p in pollutants]
+    shown = [(f"{t['id']}:{t['qualifier']}", t["value"]) for t in totals]
+    for p in pollutants:
+        shown += [(f"CI05:{p['pollutant']}", p["kg_day"]), (f"CI05:{p['pollutant']}/per_resident", p["g_resident_day"]),
+                  (f"CI14:{p['pollutant']}", p["territory_kg_day"])]
+    shown += [(f"CI15:{energy}/{r['technology']}", r["mwh_day"]) for r in by_technology]
+    rows += [{"series": series_key, "zone_system": "study_area", "zone_id": "study_area", "value": value}
+             for series_key, value in shown]
     LOGGER.info("[atlas] climate emissions: method %s, %d links in the emission file, %d outside the territory; "
                 "territory holds %.1f %% of the %s on all links", method["computation_method"], coverage["links_in_file"],
                 coverage["links_outside_territory"], coverage["territory_share_pct"], co2)
