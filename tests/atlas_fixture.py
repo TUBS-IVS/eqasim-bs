@@ -329,6 +329,7 @@ def write_climate(root: Path, runs_dir: Path) -> dict:
             ("CI06", "FC_MJ", "study_area", "study_area", 3.298), ("CI15", "FC_MJ", "study_area", "study_area", 29438.3),
             ("CI15", "FC_MJ/electricity", "study_area", "study_area", 100.4),
             ("CI15", "FC_MJ/petrol", "study_area", "study_area", 20000.6),
+            ("CI15", "FC_MJ/car", "study_area", "study_area", 19562.6),  # by vehicle class: no technology row
             ("CI05", "NOx", "study_area", "study_area", 13137.8), ("CI05", "NOx/per_resident", "study_area", "study_area", 12.592),
             ("CI14", "CO2_rep", "study_area", "study_area", 5000.4), ("CI14", "NOx", "study_area", "study_area", 9000.2),
             ("CI14", "CO2_rep/per_km2", "study_area", "study_area", 1.9),

@@ -21,6 +21,7 @@ import logging
 import pandas as pd
 
 from braunschweig.analysis.atlas import outward as _outward
+from braunschweig.emissions import totals as _totals
 
 LOGGER = logging.getLogger(__name__)
 
@@ -118,7 +119,10 @@ def emissions_block(climate, stage, views, gemeinde_ids: list, emissions_report:
                    "g_resident_day": round(climate.value("CI05", f"{name}/per_resident"), decimals["CI05_per_resident"]),
                    "territory_kg_day": round(climate.value("CI14", name), decimals["CI05"]),
                    "decimals": {"kg": decimals["CI05"], "g": decimals["CI05_per_resident"]}} for name in air]
+    # CI15 also carries <energy>/<vehicle class> rows (issue 837): another split of the same total, no technology
+    class_rows = [f"{energy}/{name}" for name in (*_totals.VEHICLE_CLASSES, _totals.UNCLASSIFIED)]
     technology = climate.long[(climate.long["indicator_id"] == "CI15") & climate.long["qualifier"].str.startswith(energy + "/")
+                              & ~climate.long["qualifier"].isin(class_rows)
                               & (climate.long["zone_system"] == "study_area")]
     by_technology = [{"technology": q.split("/", 1)[1], "mwh_day": round(float(v), decimals["CI15"]),
                       "decimals": decimals["CI15"]}
