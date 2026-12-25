@@ -237,8 +237,8 @@ braunschweig.emissions.summary + emissions.vehicle_link_events (+ the run's even
 - **GRAL is pinned and never committed.** A config key names the GRAL directory; the stage checks the
   sha256 of the binary against a committed value (as the jar proof of ADR-0209) and records it in the run
   manifest. GRAL is called as a separate program, so its GPL does not extend to this code (ASSUMED; to be
-  stated in the feature doc). Running it on the run server needs the .NET 10 runtime there and a test on
-  Linux (`dotnet GRAL.dll`), both untested.
+  stated in the feature doc). It runs on the run server too (Linux, .NET 10 runtime): the test
+  with the real GRAL passed there on 2026-12-25 with the exit-code rule below.
 - **No silent failure.** A GRAL run counts as done only with the expected number of `.con` files and no
   `Problemreport_GRAL.txt` (one exception: "Findings while building", convergence); exit code 0 is
   never taken as success, and any other code stops the run (added 2026-12-25). Our segment count, total emission and number of building cells are checked against GRAL's log. Reported and bounded: segments GRAL drops (an
@@ -378,12 +378,14 @@ emissions is stated.
   The step from 500 to 2,000 takes the time as proportional to the iterations. One situation was also measured at 2,000
   (4,803 s) and 4,000 (8,999 s) against 1,306 s at 500; at the rate of 2,000 the fields take 41 days. Its dispersion took
   913 s in one run and 399 s in the other, which shows how much the load of the machine matters. Fields and situations are independent, so several GRAL
-  processes can share the work on a larger machine; how much faster the run server is was not measured.
-- **Cost on the run server (MEASURED 2026-12-25, the first finished field only; server fully loaded by other jobs, GRAL
-  at the lowest priority).** Situation 460 (101 hours of the year), 9 km2, 2,000 iterations, 4 threads: 6,173 s, residual
-  0.025, 90.8 MB stored, 3.4 GB memory while running. All 734 fields at that size would take about 67 GB
-  (EXTRAPOLATED). The fields are computed ahead of the emissions with `scripts/compute_immission_flow_fields.py`; that
-  script and the driver that started the year's run give the same fingerprint for all 734 situations.
+  processes can share the work on a larger machine (measured below).
+- **Cost on the run server (MEASURED 2026-12-25, 9 km2, 2,000 iterations; server fully loaded by other jobs, GRAL at the
+  lowest priority).** With six GRAL processes of 8 threads each, the 40 fields started and finished in that setting took
+  3,112 to 3,556 s, mean 3,268 s; one process holds about 3.4 GB memory. The first field of the year took 6,173 s on 4
+  threads. All 59 fields finished by 20:31 on that day meet the convergence flag, residual 0.023 to 0.027, and take 77 MB
+  each on average. All 734 fields would take 4.6 days and 56 GB at these means (EXTRAPOLATED; the most frequent weather
+  is computed first, rarer weather may take another time). The fields are computed ahead of the emissions with
+  `scripts/compute_immission_flow_fields.py`; it finds all 59 fields that the driver of the year's run had stored.
 - **Road types of the two emission tools in the domain (P2, computed 2026-12-25 on the archive prod100_cold_20261205).**
   205 of the 3,212 links in the domain get another road type from the events tool than from the view; they hold 0.65 % of
   the NOx emitted in the domain before 24:00, under both computation methods (model output, cordon-corrected per-link
