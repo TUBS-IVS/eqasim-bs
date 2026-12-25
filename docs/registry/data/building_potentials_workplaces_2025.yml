@@ -61,7 +61,7 @@ requirements:
   matsim: not_needed
   production: not_needed
 licensing:
-  license: derived from the delivered potentials (dl-de/zero-2-0 ALKIS, LGLN, and ODbL OpenStreetMap)
+  license: derived from the delivered potentials (CC BY 4.0 ALKIS, LGLN, and ODbL OpenStreetMap)
   restricted: false
   redistribution: restricted
   notes: Like the delivered file it is not distributed in the repository; available on request from TUBS-IVS.

@@ -233,7 +233,7 @@ based on one simulation run, [`prod100_cold_20261205`](docs/runs/prod100_cold_20
 [stage registry](docs/generated/STAGES.md). In addition, Figure 2 is based on the published census. Except for the running
 counters, the numbers shown are listed in [`facts.json`](docs/assets/readme/facts.json).
 
-Buildings: LGLN (ALKIS, LoD2), [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0). Roads:
+Buildings: GeoBasis-DE / LGLN (2026) (ALKIS, LoD2), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Roads:
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. District borders:
 © [BKG](https://www.bkg.bund.de) (2026) [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), simplified,
 [data sources](https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_vg_nuts.pdf). Census:

@@ -24,9 +24,14 @@ requirements:
   matsim: not_needed
   production: required
 licensing:
-  license: dl-de/zero-2-0
+  license: CC BY 4.0
   restricted: false
   redistribution: allowed
+  notes: |
+    CC BY 4.0 since 9 June 2024 (LGLN slides "OpenData-Veranstaltung 06-2024",
+    https://www.lgln.niedersachsen.de/download/209254/Folien_OpenData-Veranstaltung_06-2024.pdf); the tiles in use were fetched on 21 December 2026.
+    Before 2026-12-25 this record named dl-de/zero-2-0. Every map or result that shows the data needs the
+    attribution "GeoBasis-DE / LGLN (year), CC BY 4.0".
 limitations: null
 notes: >-
   Volume-weighted dwelling capacity and MFH typing (ADR-0009).
