@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from braunschweig.data.kba import fleet_tables, hsn_tsn
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
 from braunschweig.data.kba.vehicle_emissions import STAGES
+from braunschweig.synthesis.vehicles.euro_phase_in import classes_of_years
 from braunschweig.synthesis.vehicles.fleet_sampling_de import EURO_INTRODUCTION_YEAR
-from braunschweig.synthesis.vehicles.variant_power import registration_window, supports
+from braunschweig.synthesis.vehicles.variant_power import DRIVES, registration_window, supports
 
 LOG = logging.getLogger(__name__)
 # No evidence specific to these variants of Euro 6e in the 2024 register.
 FUTURE = {"36EB", "36EC"}
+FUEL_CODES = {name: code for code, name in hsn_tsn.OFFICIAL_FUELS.items()}
 POOLED = {"euro6c": "euro6ab", "euro6e": "euro6d"}
 # Earliest documented code references in SV 1, pp. 52, 88–90 (VkBl. or
 # KBA notice). These bound evidence at year resolution, not the date when
@@ -80,12 +82,17 @@ def _proxy(drive, fuel, detail):
 
 
 class Evidence:
-    """Cache only the type keys and age bands used during this household draw."""
+    """Cache only the type keys and age bands used during this household draw.
 
-    def __init__(self, emissions, targets, *, substages):
+    ``catalogue_fuels`` (type key -> fuel name) belongs to the Euro classes by registration year (ADR-0298): a petrol or diesel
+    type without a published code then has the classes of its years, and a move needs no floor beyond the years of its code.
+    """
+
+    def __init__(self, emissions, targets, *, substages, catalogue_fuels=None):
         self.emissions = emissions
         self.targets = targets
         self.substages = substages
+        self.catalogue_fuels = catalogue_fuels
         self._matches = {}
 
     def groups(self, key, band):
@@ -96,24 +103,11 @@ class Evidence:
             self._matches[key, band] = self._resolve(key, band)
         return self._matches[key, band]
 
-    def _resolve(self, key, band):
-        official = self.emissions.get(key)
-        sv42 = self.targets.fuel_codes.get(key)
-        if not official:
-            return Match(sv42 or "", "sv42" if sv42 else "catalogue", "no_code")
-        if len(official) != 1 or (sv42 and sv42 not in official):
-            raise ValueError(f"Quarantined KBA fuel key selected: {key}")
-        fuel, codes = next(iter(official.items()))
-        source = "sv42+sv221" if sv42 else "sv221"
-        if not band:
-            return Match(fuel, source, "weak")
-        if fuel in ("0004", "0015"):
-            return Match(fuel, source, "not_applicable")
-        if not codes:
-            return Match(fuel, source, "no_code")
+    def _years(self, key, band):
+        """Registration years of a type within the band and their source; empty without a date in the band."""
         period = self.targets.periods.get(key)
-        if period is None:
-            return Match(fuel, source, "undated")
+        if period is None or not band:
+            return set(), ""
         lower, upper = registration_window(band)
         # Match the stock prior: only actual additional ADAC offering years
         # extend assignment proxies. Never bridge a gap between listings.
@@ -124,6 +118,36 @@ class Evidence:
             if extra:
                 origin = "assignment+adac" if years else "adac"
                 years.update(extra)
+        return years, origin
+
+    def _without_code(self, key, band, fuel, source):
+        match = Match(fuel, source, "no_code")
+        if self.catalogue_fuels is None:
+            return match
+        name = hsn_tsn.OFFICIAL_FUELS.get(fuel, self.catalogue_fuels.get(key))
+        years, origin = self._years(key, band)
+        if not years or FUEL_STRING_TO_POWERTRAIN.get(name) not in DRIVES:
+            return match
+        groups = tuple(sorted({"euro6" if label in fleet_tables.EURO6_SUBSTAGE_LABELS and not self.substages else label
+                               for label in classes_of_years(years)}))
+        return replace(match, fuel=fuel or FUEL_CODES.get(name, ""), groups=groups, move_groups=groups, period=origin)
+
+    def _resolve(self, key, band):
+        official = self.emissions.get(key)
+        sv42 = self.targets.fuel_codes.get(key)
+        if not official:
+            return self._without_code(key, band, sv42 or "", "sv42" if sv42 else "catalogue")
+        if len(official) != 1 or (sv42 and sv42 not in official):
+            raise ValueError(f"Quarantined KBA fuel key selected: {key}")
+        fuel, codes = next(iter(official.items()))
+        source = "sv42+sv221" if sv42 else "sv221"
+        if not band:
+            return Match(fuel, source, "weak")
+        if fuel in ("0004", "0015"):
+            return Match(fuel, source, "not_applicable")
+        if not codes:
+            return self._without_code(key, band, fuel, source)
+        years, origin = self._years(key, band)
         if not years:
             return Match(fuel, source, "undated")
         candidates = set(codes) - FUTURE
@@ -142,9 +166,10 @@ class Evidence:
             if last_year is None:
                 continue
             valid.append(code)
-            # The same offering year must also meet the model's floor with its one-year allowance.
+            # The same offering year must also meet the floor of the former table of ages
+            # and classes with its one-year allowance.
             headline = "euro6" if stage.startswith("euro6") else stage
-            if last_year >= EURO_INTRODUCTION_YEAR[headline] - 1:
+            if self.catalogue_fuels is not None or last_year >= EURO_INTRODUCTION_YEAR[headline] - 1:
                 move_stages.add(stage)
         if not valid:
             reason = "future_only" if all(max(years) < DOCUMENTED[c] for c in candidates) else "expired"
@@ -181,10 +206,11 @@ class Evidence:
         cars["catalogue_fuel"] = [original_fuels.get(key, "") for key in
                                   zip(cars.hsn, cars.tsn, cars.engine_power_kw)]
         cars["kba_fuel_source"] = [m.source for m in matches]
-        cars["kba_fuel_code"] = [m.fuel for m in matches]
+        cars["kba_fuel_code"] = ["" if m.source == "catalogue" else m.fuel for m in matches]
         cars["kba_period_source"] = [m.period for m in matches]
         cars["kba_emission_stages"] = ["|".join(m.stages) for m in matches]
-        cars["kba_emission_groups"] = ["|".join(m.groups) for m in matches]
+        # The classes of a type without a code come from its years, not from the KBA.
+        cars["kba_emission_groups"] = ["" if m.reason else "|".join(m.groups) for m in matches]
         cars["kba_emission_code"] = [m.code_for(label) for m, label in zip(matches, final)]
         cars["kba_emission_status"] = [m.status(label) for m, label in zip(matches, final)]
         cars["hbefa_proxy"] = [_proxy(drive, m.fuel, fuel)

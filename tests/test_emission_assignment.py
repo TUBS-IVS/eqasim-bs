@@ -283,6 +283,13 @@ def test_only_one_of_several_equivalent_donors_moves_independently_of_row_order(
     pd.testing.assert_frame_equal(result, reversed_result.iloc[::-1])
 
 
+def test_classes_before_euro_3_are_exchanged_as_well():
+    # Types without a code have these classes since ADR-0298: the older car gets the older class.
+    cars = _cars("euro2", "other", "euro1")
+    result, _ = reconcile(cars, [("other",), ("euro1", "euro2"), ("euro1",)], 1234)
+    assert result.euro_class.tolist() == ["other", "euro2", "euro1"]
+
+
 def test_invalid_evidence_or_packets_are_rejected_even_without_any_exchange():
     cars = _cars("euro5")
     for allowed in [(), (("euro6c",),)]:

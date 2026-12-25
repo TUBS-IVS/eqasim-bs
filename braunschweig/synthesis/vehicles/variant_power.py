@@ -391,7 +391,7 @@ class VariantTargets:
                         group = record["euro6_substage"]
                     rating = int(kw[i])
                     supported = allowed((hsn[i], tsn[i], rating), band)
-                    if not supported or group == "other":
+                    if not supported:
                         counts["unresolved"] += 1
                         continue
                     if supports(supported, group):
@@ -403,7 +403,8 @@ class VariantTargets:
                         alternatives[rating, group] = candidates, np.cumsum(prior[candidates])
                     candidates, cdf = alternatives[rating, group]
                     if not candidates:
-                        counts["no_alternative"] += 1
+                        # No emission code of the KBA stands for "other".
+                        counts["unresolved" if group == "other" else "no_alternative"] += 1
                         continue
                     counts["replaced"] += 1
                     j = candidates[0]
