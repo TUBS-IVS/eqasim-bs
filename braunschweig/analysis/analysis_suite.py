@@ -47,7 +47,8 @@ KEY_METHOD = "braunschweig.population.method"
 # (mirrors the popsim stage key; default as in the stage).
 KEY_BUILDING_TYPE_TO_HOUSEHOLDS = "braunschweig.population.popsim.building_type_targets_to_households"
 # The tenure target is validated with the owner households limited to the dwellings of the cell
-# when the run limited them (issue #657; mirrors the two popsim stage keys, same defaults).
+# when the run limited them (issue #657; mirrors the two popsim stage keys, same defaults; production
+# has the limit off because the denoised cell file carries the correction, ADR-0293).
 KEY_TENURE_OWNER_LIMITED = "braunschweig.population.popsim.tenure_owner_limited_to_dwellings"
 KEY_TENURE_MIN_HOUSEHOLDS_OUTSIDE = (
     "braunschweig.population.popsim.tenure_min_households_outside_dwellings")

@@ -153,18 +153,17 @@ def test_default_catalog_has_no_tenure() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Issue #320: fine teen age bands (10-15 / 16-17 / 18-19) in the tier0 backbone
+# Issue #320: fine teen age bands (10-14 / 15-17 / 18-19) in the tier0 backbone
 # ---------------------------------------------------------------------------
 
 
-def test_tier0_splits_the_teen_band_at_the_published_bin_edges() -> None:
-    """The 10-19 band is replaced by 10-15 / 16-17 / 18-19 per sex.
+def test_tier0_splits_the_teen_band_at_the_destatis_class_edges() -> None:
+    """The 10-19 band is replaced by 10-14 / 15-17 / 18-19 per sex, the classes of DESTATIS 12411-0018.
 
     The backbone controls age in nine ten-year bands, so the composition INSIDE a band
-    is unconstrained. Measured on the 100% population (issue #307): 15-17 is +64% and
-    18-19 is -75% against DESTATIS 12411-0018 (5,297 synthetic persons against 21,582),
-    while the 10-19 total is fine. The two new edges sit on published Zensus bins (the
-    5-class Unter18 and the INFR a16bis18), so the targets rest on published data.
+    is unconstrained. Of the two new edges, only the one at 18 is also an edge of a published
+    Zensus table that the cell file is fitted to. Measurements and the choice of the edges:
+    ADR-0088 with its amendment and its correction.
 
     The old band is REPLACED, not kept alongside: the three new controls sum to it
     exactly (verified bit-for-bit on the cell parquet), so keeping it would re-introduce

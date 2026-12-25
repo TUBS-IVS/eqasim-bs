@@ -46,7 +46,7 @@ validation:
   - popsim-ladder-tenure-2026-11-18
   metric: null
   note: |
-    Tenure-target limit (issue #657, rule and key: ADR-0202; the key's state is in configs/base_bs.yml): evidence is the control fit of two batches against the committed controls, in the run record above. One pre-registered check of that record was missed and the owner accepted the miss (ADR-0202). This is NOT a behavioural validation. The MiD tenure distribution itself (ADR-0017) has no recorded run.
+    Tenure-target limit (issue #657, rule and key: ADR-0202; the key's state is in configs/base_bs.yml): its evidence is the control fit of two batches against the committed controls, in the run record above. One pre-registered check of that record was missed and the owner accepted the miss (ADR-0202). The key is off since ADR-0293, because the cell file carries the correction itself. This is NOT a behavioural validation. The MiD tenure distribution itself (ADR-0017) has no recorded run.
 assessment:
   status: pending
   by: null

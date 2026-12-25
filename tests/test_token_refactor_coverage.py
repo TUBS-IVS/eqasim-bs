@@ -57,9 +57,11 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #:   the joint far-commuter accounting; its token also holds the workday location table and, with VerBindungen
 #:   workplaces on, their input digests).
 #: 2026-12-23 on branch fix/pendler-pooled-flows: 91 (+1 braunschweig.data.census.pendler, ADR-0287).
-#: 2026-12-23 on branch feature/i760-gral-pilot: 97 (+6 braunschweig.immission.{meteorology,buildings,sources,
+#: 2026-12-24 on branch chore/i874-portable-configs: 92 (+1 braunschweig.data.census.households_type, which reads its
+#: table with the functions of braunschweig.data.census.households_size_age, ADR-0078).
+#: 2026-12-23 on branch feature/i760-gral-pilot: 98 (+6 braunschweig.immission.{meteorology,buildings,sources,
 #:   dispersion,concentration,exposure}, ADR-0297).
-EXPECTED_SOURCE_HASHING_STAGES = 97
+EXPECTED_SOURCE_HASHING_STAGES = 98
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.
 _COMPOSITE_STAGES = {
@@ -107,6 +109,8 @@ _COMPOSITE_STAGES = {
     # suppressed-cell priors table next to the module digest (ADR-0215).
     "braunschweig.data.census.employees",
     "braunschweig.data.census.pendler",
+    # Holds the size of the census table next to the module digest.
+    "braunschweig.data.census.households_type",
     # Holds the raw-byte digest of the MiD person file next to the module digests while the fixed-workplace source
     # is the MiD (#203).
     "braunschweig.synthesis.regular_locations.stage",

@@ -1,5 +1,5 @@
 import subprocess as sp
-import os, shutil
+import os, re, shutil
 
 import matsim.runtime.process_watchdog as process_watchdog
 
@@ -102,6 +102,33 @@ def run(context, entry_point, arguments = [], class_path = None, vm_arguments = 
     else:
         raise RuntimeError("Mode is expected to be one of 'raise', 'return_code' or 'output'")
 
+#: ``Java version: 21.0.7, vendor: ...`` in the output of ``mvn -version``.
+_MAVEN_JAVA_VERSION = re.compile(r"^\s*Java version:\s*(\d+)(?:\.(\d+))?", re.MULTILINE)
+#: ``openjdk version "25.0.4.1" 2026-08-18 LTS`` and ``java version "1.8.0_292"`` in the output of ``java -version``.
+_JAVA_VERSION = re.compile(r'\bversion\s+"(\d+)(?:\.(\d+))?')
+
+def major_version(version_text):
+    """Major Java version named in the output of ``java -version`` or ``mvn -version``.
+
+    Maven's own version stands in the first line of ``mvn -version``, so the line ``Java version: ...`` is
+    looked for first. The legacy scheme ``1.8.0_292`` means Java 8. Raises RuntimeError when the text
+    names no Java version: a guess here would let a wrong JDK through to the Maven build.
+    """
+    for pattern in (_MAVEN_JAVA_VERSION, _JAVA_VERSION):
+        found = pattern.search(version_text)
+        if found:
+            first, second = found.groups()
+            return int(second) if first == "1" and second is not None else int(first)
+    raise RuntimeError("Cannot read a Java version from this output of `java -version` / `mvn -version`: %r"
+                       % version_text.strip()[:300])
+
+def binary_version(context):
+    """``(major version, path)`` of the Java that ``java.run`` starts: ``java_binary`` looked up on the PATH."""
+    path = shutil.which(context.config("java_binary"))
+    if path in ["", None]:
+        raise RuntimeError("Cannot find Java binary at: %s" % context.config("java_binary"))
+    return major_version(sp.check_output([path, "-version"], stderr = sp.STDOUT).decode("utf-8", "replace")), path
+
 def validate(context):
     """Check the Java binary and include the watchdog's source in the stage cache identity (ADR-0136).
 
@@ -110,14 +137,9 @@ def validate(context):
     cache only where the re-executed parent reproduces its output byte for byte (not measured). The
     operational thresholds stay volatile config keys (ADR-0095), so tuning them still re-executes nothing.
     """
-    if shutil.which(context.config("java_binary")) in ["", None]:
-        raise RuntimeError("Cannot find Java binary at: %s" % context.config("java_binary"))
-
-    if not b"11" in sp.check_output([
-        shutil.which(context.config("java_binary")),
-        "-version"
-    ], stderr = sp.STDOUT):
-        print("WARNING! A Java JDK of at least version 11 is recommended.")
+    major, path = binary_version(context)
+    if major < 11:
+        print("WARNING! A Java JDK of at least version 11 is recommended; %s is Java %d." % (path, major))
 
     return synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,

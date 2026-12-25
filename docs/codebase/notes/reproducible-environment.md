@@ -45,8 +45,8 @@ can evolve independently. Apply a committed scope overlay with
 `scripts/run_synpp.py`; its CLI accepts one config or base plus one overlay,
 not three config arguments. Only reduce worker counts and Java memory for local
 capacity; preserve model flags, calibration values, seeds and input definitions.
-An environment mirror alone does not provision input data, popsimprep or Java
-build tools.
+An environment mirror alone does not provision input data, the PopulationSim
+environment or the Java build tools.
 
 The Linux shell wrappers require JDK 25. Bootstrap installs the captured Linux
 snapshot for a new environment and preserves an existing one; it never re-solves the server from the Windows source

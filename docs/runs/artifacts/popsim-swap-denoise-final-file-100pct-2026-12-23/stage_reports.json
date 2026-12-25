@@ -1,0 +1,224 @@
+{
+ "arms": {
+  "ref0": {
+   "persons": 1129511,
+   "households": 558192,
+   "cells": 38483,
+   "common_cells": 38483,
+   "cells_in_another_batch": 0
+  },
+  "arm1": {
+   "persons": 1129511,
+   "households": 558192,
+   "cells": 38483,
+   "common_cells": 38483,
+   "cells_in_another_batch": 0
+  },
+  "fin2": {
+   "persons": 1129525,
+   "households": 558198,
+   "cells": 38483,
+   "common_cells": 38483,
+   "cells_in_another_batch": 0
+  },
+  "fin3": {
+   "persons": 1129525,
+   "households": 558198,
+   "cells": 38483,
+   "common_cells": 38483,
+   "cells_in_another_batch": 0
+  }
+ },
+ "missing_targets_read_as_zero": {
+  "ref0": {
+   "age targets of the perfect population": [
+    0,
+    833294
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of ref0": [
+    0,
+    1918312
+   ]
+  },
+  "arm1": {
+   "age targets of the perfect population": [
+    0,
+    833294
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of arm1": [
+    0,
+    1918312
+   ],
+   "exact targets of ref0": [
+    0,
+    1918312
+   ]
+  },
+  "fin2": {
+   "age targets of the perfect population": [
+    0,
+    833294
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of fin2": [
+    0,
+    1918312
+   ],
+   "exact targets of ref0": [
+    0,
+    1918312
+   ]
+  },
+  "fin3": {
+   "age targets of the perfect population": [
+    0,
+    833294
+   ],
+   "solver targets ZENSUS100m": [
+    0,
+    1918312
+   ],
+   "solver targets ZENSUS1km": [
+    0,
+    28920
+   ],
+   "solver targets KREIS": [
+    0,
+    16954
+   ],
+   "exact targets of fin3": [
+    0,
+    1918312
+   ],
+   "exact targets of ref0": [
+    0,
+    1918312
+   ]
+  }
+ },
+ "ref0": {
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ },
+ "arm1": {
+  "household_swap": {
+   "groups": 1926,
+   "groups_with_a_single_cell": 323,
+   "households": 558192,
+   "missing_target_values": 0,
+   "missing_target_values_by_column": {},
+   "moved": 270314,
+   "objective_after": 903847.7495366847,
+   "objective_after_by_group": {
+    "age": 314044.9866361556,
+    "building": 72113.70166768046,
+    "employed": 107679.71941332576,
+    "persons": 100837.94030161006,
+    "size": 246985.39818391015,
+    "tenure": 62186.00333400271
+   },
+   "objective_before": 1285732.994486954,
+   "objective_before_by_group": {
+    "age": 489896.97674219066,
+    "building": 83805.10981918553,
+    "employed": 147624.45982246427,
+    "persons": 156191.4533264535,
+    "size": 322566.0022627765,
+    "tenure": 85648.99251388351
+   },
+   "target_values": 1654769
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ },
+ "fin2": {
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ },
+ "fin3": {
+  "household_swap": {
+   "groups": 1926,
+   "groups_with_a_single_cell": 323,
+   "households": 558198,
+   "missing_target_values": 0,
+   "missing_target_values_by_column": {},
+   "moved": 259203,
+   "objective_after": 813405.1099280982,
+   "objective_after_by_group": {
+    "age": 287172.57769807137,
+    "building": 78535.47895032704,
+    "employed": 104847.87248716231,
+    "persons": 76932.28265110962,
+    "size": 201161.49562786208,
+    "tenure": 64755.40251356578
+   },
+   "objective_before": 1173948.1124733905,
+   "objective_before_by_group": {
+    "age": 450249.46738548984,
+    "building": 86409.16821485796,
+    "employed": 144793.7386537861,
+    "persons": 116738.25581992714,
+    "size": 287108.4895101264,
+    "tenure": 88648.99288920291
+   },
+   "target_values": 1654769
+  },
+  "tenure_owner_limited_to_dwellings": {
+   "enabled": false,
+   "min_households_outside": 10.0,
+   "reason": null,
+   "report": null,
+   "status": "disabled"
+  }
+ }
+}

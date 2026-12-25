@@ -55,9 +55,10 @@ CONTROL_GEOGRAPHIES: Sequence[str] = (GEO_100M, GEO_1KM, GEO_STAAT, GEO_WELT)
 def validate_settings_geographies(settings_yaml: str, controls_df) -> None:
     """Fail fast when the PopulationSim settings do not declare every control geography.
 
-    The settings file is a LOCAL-ONLY path (it lives in the popsimprep repo, not here) and
-    is copied into every batch folder as raw text, so nothing used to relate it to the
-    control set this run actually renders. PopulationSim itself DOES catch the mismatch --
+    The settings file is a tracked file of this repository (``environments/populationsim/configs``;
+    the config key names which one) and is copied into every batch folder as raw text, so nothing
+    used to relate it to the control set this run actually renders. PopulationSim itself DOES catch
+    the mismatch --
     ``populationsim.steps.setup_data_structures`` raises ``RuntimeError("unknown geography
     column '<geo>' in control file")`` -- so this check does not prevent a silently wrong
     population; a mismatched pair always crashed. What it changes is WHEN and HOW: the
@@ -128,7 +129,7 @@ def drop_data_dictionary_step(settings_yaml: str) -> str:
 
     The removal is textual: exactly one block-list line ``- write_data_dictionary`` is cut
     and every other byte of the settings text stays as it was (comments, key order and
-    quoting included), so the batch ``settings.yaml`` differs from the server-local source
+    quoting included), so the batch ``settings.yaml`` differs from the configured source
     file by that one line only. The result is then parsed and checked: its ``models`` list
     must equal the original list without the step, and every other top-level key must be
     unchanged.
@@ -489,7 +490,7 @@ def apply_populationsim_overrides(
         If a value is invalid for its setting; if the raw text already sets an override
         key, or the alias ``INTEGIZER_TIMEOUT`` for the timeout, to another value (the
         error names the key: the tracked config would silently lose against the
-        server-local file otherwise); or if the textual append changed any other key.
+        settings file otherwise); or if the textual append changed any other key.
     """
     _validate_overrides(overrides)
     original = _parse_settings_mapping(settings_yaml)

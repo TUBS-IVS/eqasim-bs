@@ -1,7 +1,8 @@
 # Figures of the README
 
 This package draws all figures of the repository [README](../../../README.md). They are based on the output of one finished
-simulation run and on the stage registry. The figures present the output of the model and do not validate it.
+simulation run and on the stage registry, one figure also on the published census. The figures present the output of the model
+and do not validate it.
 
 ## What is data and what is drawn
 
@@ -24,6 +25,7 @@ Buses, trams and trains are not included in the film, because the link events of
 |---|---|
 | Banner | A column represents the number of residents in one square kilometer, differentiated by activity. Its height is exact at the hour that `facts.json` states for the activity. At all other hours, it follows the daily curve of the whole region. The dots on the main roads indicate direction and volume, but not single vehicles. |
 | Size of the population | The trips are those of the residents on one weekday. The way beyond the border of the region is not simulated and thus not counted. |
+| Census and population synthesis | The maps show a section of 5 km x 5 km in the center of Braunschweig in cells of 100 m, whereas the numbers refer to the whole region. A cell is consistent if its household sizes add up to its number of households, whereby a dash in the published file counts as zero. Cells without a published number of households are not counted. The harmonized cells are brighter and the columns are higher if more residents live in the cell. The light between the maps and the moving households of the travel survey are illustrations without data. Since the census values are the input of PopulationSim, the similarity of the maps is a result of the method. |
 | Activities over the day | Number of residents in steps of five minutes. The areas add up to all residents away from home; activities outside the region are not differentiated. The outlines of the areas are slightly smoothed, whereas the counters and the maximum state exact numbers. |
 | Departure times | Each curve is smoothed and scaled to its own maximum. Therefore, the times can be compared, but not the heights. Trips with other purposes and trips to destinations outside the region are not shown. |
 | Commuters | Only the largest flows between municipalities are shown. The curved lines connect two places and do not follow a route. One moving dot represents 500 commuters, and flows below 250 commuters have no dot. The size of the white circles increases with the number of commuters who arrive. |
@@ -43,8 +45,9 @@ python -m braunschweig.analysis.readme_showcase registry
 
 **For a new reference run:**
 
-1. The tables are collected on the machine that holds the run. The scripts in `extract/` only read the output of the run. Each
-   script writes one `.npz` file to the standard output and describes its arguments in its docstring.
+1. The tables are collected on the machine that holds the run. The scripts in `extract/` only read the output of the run and, for
+   the census figure, the census cells. Each script writes one `.npz` file to the standard output and describes its arguments in
+   its docstring.
 
    ```bash
    cd braunschweig/analysis/readme_showcase/extract
@@ -52,6 +55,7 @@ python -m braunschweig.analysis.readme_showcase registry
    python -I - <pipeline output> <file prefix> <VG250 zip>             < region.py    > region.npz
    python -I - <matsim_output> <building data> <x> <y> <half width>    < city.py      > city.npz
    python -I - <log of the first launch> [<log of the next launch>]    < durations.py > durations.npz
+   python -I - <pipeline output> <file prefix> <cells of cleancensus> <published household sizes> < census.py > census.npz
    ```
 
    The film covers the box `604000 5791500 3200` (EPSG:25832, meters).
@@ -79,11 +83,13 @@ improvement.
 | `__main__.py`, `build.py` | Command line; output of the figures and of `facts.json` |
 | `svgkit.py` | Text as outlines, colors, motion and the two layouts of each figure |
 | `hero.py`, `network.py` | Banner; links of the road network joined to long lines for the moving dots |
+| `census_figure.py` | From the census to the synthetic population |
 | `day_figures.py` | Activities over the day and departure times |
 | `map_figures.py` | Commuters and battery-electric cars |
 | `registry_figures.py` | Stages of a production run and their origin |
 | `strips.py`, `cards.py` | Size of the population and run times; cards of the model components |
 | `extract/events.py`, `extract/region.py`, `extract/city.py`, `extract/durations.py` | Tables of the simulation run, one `.npz` file each |
+| `extract/census.py` | Table of the census cells with the synthetic residents |
 | `film/scene.py`, `film/light.py` | Geometry per camera; light per frame |
 | `film/city.py`, `film/traffic.py` | Buildings with their people and windows; vehicles on their routes |
 | `film/compose.py`, `film/encode.py` | Frames with clock and counters; animation and still image |
@@ -96,7 +102,7 @@ improvement.
   switches at 600 px.
 - **Reduced motion:** With `prefers-reduced-motion`, each figure shows one complete still image.
 - **Colors:** Each color has the same meaning in all figures and in the film (`HOME`, `WORK`, `EDUCATION`, `OUT`,
-  `OUTSIDE` and `DRIVING` in `svgkit.py`).
+  `OUTSIDE`, `DRIVING` and `CENSUS` in `svgkit.py`).
 - **Labels:** Titles and labels are short noun phrases, units are given in brackets, and maps have a scale bar and a north
   arrow.
 - **Numbers:** Each figure returns the numbers it shows, and `build.py` writes them to `facts.json`. Of the running counters,
@@ -109,6 +115,7 @@ improvement.
 | LGLN, ALKIS and LoD2 | [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0) | buildings |
 | [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 | roads |
 | [BKG](https://www.bkg.bund.de) (2026), VG250-EW, borders simplified | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | district borders |
+| Statistische Ämter des Bundes und der Länder, [Zensus 2022](https://www.zensus2022.de), harmonized with [cleancensus](https://github.com/TUBS-IVS/cleancensus) | [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0) | census cells |
 | Barlow typeface, `fonts/` | SIL Open Font License 1.1 | text |
 
 The figures were revised according to the design guide [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky

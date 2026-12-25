@@ -51,6 +51,9 @@
    - no workflow run for the head commit is unfinished. A check of a newer run on the same commit (a re-run, a
      reopened pull request) does not exist until the jobs it needs have finished, so the older run's success would
      be read in its place. The second review replayed #791 (closed and reopened on 2026-12-12) and found exactly that;
+   - the newest run of the workflow `Model handbook` for the head commit, if there is one, did not fail and was not
+     cancelled. The workflow cannot be a required check, because it has no run for a pull request that touches none
+     of its paths. (Amended 2026-12-24, decided by the owner: before, a failed run held nothing.)
    - every run of the review workflow for the head commit has finished successfully. A review run also ends
      successfully when the review decided not to read the change (a draft, the round limit, a skip label). For the
      paths in `review_required_paths` the review's record must therefore show a complete round on the head commit

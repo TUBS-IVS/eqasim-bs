@@ -1027,6 +1027,16 @@ def check_generated_freshness(context: CheckContext) -> List[Finding]:
     return findings
 
 
+def check_handbook(context: CheckContext) -> List[Finding]:
+    """H1 to H6 -- the chapters of the handbook (docs/handbook/, braunschweig/documentation/handbook/checks.py).
+
+    The handbook checks import this module, so they are imported here only when the check runs, as
+    ``check_generated_freshness`` does with ``render``. A repository without ``docs/handbook`` fails H1.
+    """
+    from braunschweig.documentation.handbook import checks as handbook_checks
+    return handbook_checks.check_handbook(context)
+
+
 ALL_CHECKS = (
     check_feature_stage_refs,
     check_stage_dataset_refs,
@@ -1054,6 +1064,7 @@ ALL_CHECKS = (
     check_no_retired_dependencies,
     check_readme_pictures,
     check_generated_freshness,
+    check_handbook,
 )
 
 

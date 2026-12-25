@@ -1,0 +1,107 @@
+id: popsim-swap-denoise-final-file-100pct-2026-12-23
+date: '2026-12-23'
+repository:
+  commit: 55ad7eeb2
+  branch: main
+  notes: >-
+    PRE-REGISTRATION: configuration and checks were committed before the cell file existed; after the run only results
+    were added. The commit is that of the comparison
+    popsim-swap-denoise-100pct-2026-12-22, so that its arms can serve as reference; later changes of the
+    PopulationSim controls on main (for example the car and bicycle targets, #868) are not in this run. CleanCensus
+    commit of the cell file: 617d907, entered while the file was being built and before any value of it was seen.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - server-local overlay per arm, as in popsim-swap-denoise-100pct-2026-12-22
+  notes: >-
+    Two arms with the denoised cell file of the last CleanCensus state: fin2 without and fin3 with the household
+    swap. All other keys as in arms 2 and 3 of the comparison (tenure_owner_limited_to_dwellings false). fin3
+    reuses the solved batches of fin2; fin2 is needed to check that the swap changes no sum.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per arm
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: completed
+  notes: >-
+    RESULT: fin3 (final denoised file and swap) meets all five conditions and the 3 % bound; the gain of the comparison
+    holds with the final file. This run changed no default; the switch is ADR-0293. The runs ended with exit 0 on
+    2026-12-23 at 23:41 (fin2) and 2026-12-24 at 00:01 (fin3). Purpose: the comparison was made with CleanCensus ad77101;
+    the last state changes age and tenure targets, so the gain has to be confirmed before the defaults change.
+    Check, fixed before the run: (a) the five conditions of the decision rule of the comparison, with fin3 in the
+    place of arm 3, against its arm 0 (directory ref0, not run again), condition 3 against fin2; (b) m1_years
+    of fin3 over the whole region at most 3 % above arm 3 of the comparison (2.462 years, so at most 2.536). The 3 %
+    are an ASSUMPTION; for scale, arm 3 and the extra arm of the comparison differ by 0.6 %. Scored on the
+    cells with modelled persons in ref0, arm1, fin2 and fin3. If a condition fails, no default is changed and the
+    owner decides.
+environment: run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10)
+validation:
+- metric: mean-age error per cell, m1_years (condition 1 and check b)
+  reference: >-
+    Zensus 2022, published mean age per 100 m cell (perturbed values), with the limits stated in the record of the
+    comparison
+  result: >-
+    Ladder batches together: ref0 3.130, fin2 2.772 (-11.4 %), fin3 1.972 (-37.0 %). Batches 000 / 013 / 028 / 032: ref0
+    5.807 / 5.321 / 1.771 / 3.109, fin3 3.834 / 2.931 / 1.279 / 1.887. Condition 1 met by fin3, missed by fin2 (denoising
+    alone, less than 20 %). Whole region: ref0 3.801, fin2 3.216, fin3 2.469 (-35.1 %); that is 0.3 % above arm 3 of the
+    comparison, bound 3 %: check b met. In all 60 batches fin3 is at least 24.2 % below ref0. Scored on 38,483 cells
+    with modelled persons in ref0, arm1, fin2 and fin3, of which 37,877 (2,494 on the ladder) meet the published
+    conditions of the measure.
+  artifact: docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/yardstick.csv
+- metric: error in persons per household, m2_percent (condition 2)
+  reference: Zensus 2022, published mean household size per 100 m cell; a consistency check, household sizes are targets
+  result: 'Ladder: ref0 7.436, fin2 6.570, fin3 3.651. Whole region: 8.206, 6.845, 4.639. Met.'
+  artifact: docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/yardstick.csv
+- metric: 1 km and Kreis sums of the 100 m controls through the swap (condition 3)
+  reference: 'none -- the partner arm without the swap'
+  result: >-
+    No sum differs between fin3 and fin2. Met. Reported: the Kreis controls after the income balance differ (summed
+    absolute difference 8,338), because that step draws again after the swap.
+  artifact: docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/swap_sums.csv
+- metric: 100 m deviation from each arm's own exact targets, WAPE on the ladder (conditions 4 and 5)
+  reference: 'none -- the targets of the arm itself, not observed data'
+  result: >-
+    ref0 against fin3: tenure 6.27 / 4.56 % (limit 7.84), building type 6.38 / 7.13 % (limit 7.97), employed 17.08 /
+    12.09 % (limit 17.08). Met. Every age band of the employed is smaller in fin3. Building type is worse than in ref0 on the
+    ladder (batch_013 1.34 times, batch_028 1.21 times, the four together 1.12 times) and better over the whole region
+    (7.04 against 7.51 %). Reported, against the ROUNDED targets of the solver: employed 8.06 / 11.61 % on the ladder,
+    8.79 / 16.00 % in the region, as in the comparison.
+  artifact: docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/group_errors_100m.csv
+artifacts:
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/setup_runs.sh
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/run_queue.sh
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/check_cell_file.py
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/cell_file_comparison.csv
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/compare_1km_file.py
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/one_km_file_comparison.csv
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/yardstick.csv
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/group_errors_100m.csv
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/control_errors.csv
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/swap_sums.csv
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/perfect_population.csv
+- docs/runs/artifacts/popsim-swap-denoise-final-file-100pct-2026-12-23/stage_reports.json
+notes: >-
+  Cell file: zensus2022_grid_100m_de_v6_midctrl_dn.parquet, 3,148,482 rows, 578 columns, sha256
+  fe63d8fce46009705c5ab307e3f20b640049acbdd55848b8fd4da6e403db4866, built on the run server with config_denoise.toml.
+  Against the denoised file of ad77101 (cell_file_comparison.csv) of the PopulationSim targets only the ages and the
+  owner and renter households change (406,548 households move between the two groups, national sums equal within 6
+  households); household sizes and dwellings by building type are identical. Vacant dwellings and buildings by type
+  change too; they are no PopulationSim targets, but the home placement reads buildings by type and occupied dwellings, and
+  that step is not part of this run. 1 km file: both arms read the previous file
+  zensus2022_grid_1km_de_binned.parquet; added on 2026-12-24 for the decision ADR-0293: the columns the model reads from
+  it are identical in the 1 km file of the new build (one_km_file_comparison.csv). Limits: one random draw per arm; the run has the controls of the
+  commit above, not those of today's main, so it is no production run; no trips, no MATSim.
+source: >-
+  setup_runs.sh and run_queue.sh on the run server, then evaluate_arms.py of popsim-swap-denoise-100pct-2026-12-22
+  (unchanged) with the arms ref0 arm1 fin2 fin3 and the production 100 m file for the published values. The figures of
+  ref0 and arm1 are identical to those of the comparison.
+issues:
+- '#864'
+decisions:
+- ADR-0282
+- ADR-0293

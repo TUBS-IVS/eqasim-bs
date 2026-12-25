@@ -102,3 +102,18 @@
   `production.enabled: true` in the registry — check K2 derives production state
   from `popsim_mid` applicability, so the honest value stays `false`.
 - **Issue / PR:** #251 · PR #305
+
+
+## Amendment 2026-12-23 · the reader of table 1000A-3082 dropped most of the persons (#874)
+
+- **Context:** The small example of the README stopped in a fresh clone, because the municipal population was 84.1 % below the official district totals. `braunschweig.data.census.households_size_age` expected age and sex codes that the published table does not have, since its first commit of 2026-04-27. Its filter dropped the other rows without a message. Only the age bands 25-29, 30-39 and 40-49 of the men were left, i.e. 15.7 % of the persons in Germany.
+- **Consequence for the evidence above:** The joint margin of 2026-08-17 was raked from this rest. The totals were right, because the rake takes them from the population and the household sizes. However, the relation between age and household size came from the table only for men aged 25 to 49. For the age groups below 15 and from 50, the rake started from a constant, i.e. without an observation. The municipal shares of decision 2 were not executed then, as stated under "Limitations".
+- **Decision:**
+  1. The reader has the codes of the published table (`ALTKL2_AGE_BOUNDS`, `GESCH1_SEX` and `HSHGR2_SIZE` in `braunschweig/data/census/households_size_age.py`). A table with an unknown or a missing code stops the run instead of losing rows. The same holds for a table whose cells do not add up to its own total rows (`MAXIMUM_TOTAL_DEVIATION`). The reader of the household sizes (table 1000A-2081, `braunschweig/data/census/households_type.py`) had the same kind of filter and now uses the same checks. However, it already had the published codes, i.e. it did not lose persons.
+  2. Each of the 17 DESTATIS age classes lies completely in one of the age bands. Therefore, the municipal shares need no split of a class.
+  3. The last bound of the joint margin is 65 instead of 60, because 60 lies inside the band 50-64 and the module may only use edges of the table (ADR-0004). A configured bound inside a band is refused.
+  4. The joint margin needs persons of the table in every age group and in every household size of a district. Otherwise, the run stops. Before, the rake started from a constant without a message, which hid the defect.
+  5. A municipality with a population but without a person in table 1000A-2081 stops the run in `braunschweig/ipf/prepare.py`. Otherwise, the IPF would get the target zero for each of its household sizes. This contradicts the population, i.e. the IPF would not converge and would not name the reason. The published table covers all 113 municipalities of the region.
+- **Evidence:** With the corrected codes, all persons of the table are read, and the small example runs to the end ([run manifest](../runs/fresh-clone-small-run-2026-12-23.yml), which holds the counts).
+- **Not covered:** The household structure of the IPF workflow was not compared with observed data, before or after the correction. The production workflow does not read this table.
+- **Rejected:** Keeping the bound 60 and splitting the band 50-64 with an assumed share, because it would add an assumption without a source.

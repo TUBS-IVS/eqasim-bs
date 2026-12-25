@@ -1,6 +1,6 @@
 # ADR-0282 · 2026-12-22 · Swap whole households between 100 m cells after PopulationSim
 
-- **Status:** accepted, not yet production-enabled. The key `braunschweig.population.popsim.household_swap` defaults to false; whether it becomes the production default is decided after the comparison run (see "Why the default is off").
+- **Status:** accepted; on in production since 2026-12-24 by [ADR-0293](ADR-0293-denoised-census-cells-and-household-swap-become-the-default.md), together with the denoised cell file. The code default of the key stays false.
 - **Numbering:** drafted as ADR-0280 and renumbered before the merge, because ADR-0280 and ADR-0281 are taken by the freight boundary-trip decision on other branches (checked across all branches and worktrees on 2026-12-22).
 - **Related:** [ADR-0204](ADR-0204-household-targets-use-the-universes-and-definitions-the-seed-can-match.md) (household universes, person move), [ADR-0277](ADR-0277-balance-household-incomes-after-placement.md) (income balance, runs after the swap), [ADR-0278](ADR-0278-improve-residual-home-cells-within-municipalities.md) (residual home placement, runs later). Mechanics: [household-swap note](../codebase/notes/household-swap.md). State: feature record `household_swap`.
 
@@ -18,7 +18,7 @@ After the merge of the PopulationSim batches and before the cell attributes are 
 - **Groups.** Households trade only inside one PopulationSim batch, one 1 km square and one Kreis. The totals PopulationSim fitted per 1 km square and per Kreis therefore stay as they are; the step checks this itself and stops the run on a violation (note).
 - **Objective.** Household size (six classes), age bands with men and women added up, persons of the cell, employed persons per age band with both sexes added up, tenure and building type. What a household contributes to a column comes from the control expressions PopulationSim uses, so there is no second definition.
 - **Weights.** 3 for household size, 1.4 for age, 1 for persons, 1.4 for employed, 2 for tenure, 2 for building type (`WEIGHTS` in `household_swap.py`).
-- **Switch.** `braunschweig.population.popsim.household_swap`, default false, which leaves the output unchanged.
+- **Switch.** `braunschweig.population.popsim.household_swap`; the code default false leaves the output unchanged (production: [ADR-0293](ADR-0293-denoised-census-cells-and-household-swap-become-the-default.md)).
 
 ## Why
 
@@ -34,7 +34,9 @@ After the merge of the PopulationSim batches and before the cell attributes are 
 - **Weights.** ASSUMPTION: chosen, not estimated. The values were approved in the design of the step; they are not derived from data, carry no uncertainty estimate, and no derivation is recorded. The comparison run is where their effect is seen.
 - **Same batch, same 1 km square, same Kreis.** A batch is one PopulationSim solve and its households stay in it; inside it, the square keeps every 1 km total and the Kreis keeps the Kreis totals, which differ from the square at a Kreis border where one square can lie in two Kreise.
 
-## Why the default is off
+## Why the default was off at first
+
+Answered since then: the comparison run is recorded and [ADR-0293](ADR-0293-denoised-census-cells-and-household-swap-become-the-default.md) switched the key on. The reasoning of 2026-12-22 stays below.
 
 Whether the swap pays off in the finished population, and together with which targets, is the question of the comparison run on the server (arms with and without the swap, on the targets of today and on denoised targets). That decision is not taken here. The run is judged by a rule fixed before it: the yardstick measures (mean age, persons per household, slope; each with the weight "What the judgement can show" gives it), the 1 km and Kreis sums, tenure and building type against their targets, and employed persons per age band, each compared with the arm without the swap. Its thresholds are proposals until the run plan fixes them. After the run the key may become the production default; its manifest owns every figure. This ADR states no measured result.
 
@@ -54,8 +56,7 @@ Whether the swap pays off in the finished population, and together with which ta
 
 ## Open points
 
-- The weights are an assumption and may be revisited after the comparison run.
+- The weights are an assumption. The comparison run tested one set of weights only.
 - The simplification of the person move above (receiving cells have lower swap targets than PopulationSim had).
 - The swap is a local search: the result depends on the random generator and is not the best possible assignment. Its random draws are seeded from the run seed, the batch and the square, so a run reproduces independently of the number of workers.
-- The decision whether the key becomes the production default, with the comparison run and its manifest.
 - Whether the swap and the residual home placement use the same cell file is a convention (the same key), not enforced by a check.
