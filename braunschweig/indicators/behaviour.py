@@ -73,6 +73,52 @@ def person_metrics(residents: pd.DataFrame, trips: pd.DataFrame, legs: pd.DataFr
     return frame
 
 
+#: Zone systems of MB18. The 1 km grid is left out: hours x modes x cells would multiply the long table
+#: by about twenty for cells that mostly hold a handful of trips per hour.
+DEPARTURE_HOUR_ZONE_SYSTEMS = ("study_area", "kreis", "gemeinde", "regiostar7", "settlement_type")
+DEPARTURE_HOUR_UNIT = "trips per hour and average working day (residents)"
+#: The grid always covers the first 24 hours, so a day without late departures still has a full profile.
+_MIN_LAST_HOUR = 23
+
+
+def departure_hour_rows(trips: pd.DataFrame, resident_zones: pd.DataFrame, modes: list, scale: float,
+                        zone_systems: list) -> tuple:
+    """MB18: trips of the residents by departure hour and main mode, per home zone, scaled by ``scale``.
+
+    ``trips`` needs ``person``, ``dep_time`` (``HH:MM:SS``, hours may exceed 23) and ``main_mode``;
+    ``resident_zones`` one row per resident with ``person`` and a column per zone system. A trip counts in
+    the hour its departure falls into; hours after 24:00 stay their own bins (the simulated day runs past
+    midnight). A main mode outside ``modes`` counts as ``other``. Every zone gets the full grid of hours
+    (0 to the last hour with a departure, at least 23) x modes, zeros included, so a profile never has gaps.
+    Returns the long-table rows and the counts for the stage report.
+    """
+    persons = set(resident_zones["person"].astype(str))
+    own = trips[trips["person"].astype(str).isin(persons)]
+    seconds = pd.to_timedelta(own["dep_time"], errors="coerce").dt.total_seconds()
+    invalid = seconds.isna() | (seconds < 0)
+    if invalid.any():
+        raise ValueError(f"MB18: {int(invalid.sum())} resident trips have no valid dep_time "
+                         f"(e.g. {own.loc[invalid, 'dep_time'].head(3).tolist()})")
+    hours = (seconds // 3600).astype(int).to_numpy()
+    last_hour = max(_MIN_LAST_HOUR, int(hours.max()) if len(hours) else 0)
+    frame = pd.DataFrame({"person": own["person"].astype(str).to_numpy(), "hour": hours,
+                          "mode": own["main_mode"].where(own["main_mode"].isin(modes), "other").to_numpy()})
+    frame = frame.merge(resident_zones.assign(person=resident_zones["person"].astype(str)), on="person", how="left")
+    all_modes = [*modes, "other"]
+    rows = []
+    for system in [s for s in zone_systems if s in DEPARTURE_HOUR_ZONE_SYSTEMS]:
+        zones = sorted(z for z in resident_zones[system].astype(str).unique() if z != "unassigned")
+        counted = frame.groupby([frame[system].astype(str), "mode", "hour"]).size()
+        grid = pd.MultiIndex.from_product([zones, all_modes, range(last_hour + 1)], names=["zone", "mode", "hour"])
+        counted = counted.reindex(grid, fill_value=0)
+        for (zone_id, mode, hour), count in counted.items():
+            rows.append({"indicator_id": "MB18", "qualifier": f"{mode}/{hour:02d}", "zone_system": system,
+                         "zone_id": zone_id, "value": float(count) * scale, "unit": DEPARTURE_HOUR_UNIT})
+    counts = {"mb18_resident_trips": int(len(frame)), "mb18_departures_after_24h": int((hours >= 24).sum()),
+              "mb18_last_hour": last_hour}
+    return rows, counts
+
+
 def ratios(modes: list) -> list:
     """The behaviour ratios; ids and units match ``catalogue.yml``."""
     result = [

@@ -42,3 +42,34 @@ def test_strict_loaders_raise_naming_the_archive_and_the_fix(monkeypatch, tmp_pa
 
     assert str(missing_zip) in str(excinfo.value)
     assert "Re-run the synpp data download" in str(excinfo.value)
+
+
+def test_load_gemeinden_default_is_unchanged_and_an_explicit_archive_adds_names(monkeypatch, tmp_path):
+    """The results page reads VG250 from an explicit archive and needs the names; every existing caller
+    keeps the default call, whose output must stay commune_id + geometry, dissolved per municipality."""
+    import zipfile
+
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    layer = gpd.GeoDataFrame(
+        {"ARS": ["031010000000", "031010000000", "031510001001", "032410001001"],
+         "GEN": ["Braunschweig", "Braunschweig", "Gifhorn", "Hannover"]},
+        geometry=[box(0, 0, 1000, 1000), box(1000, 0, 1500, 1000), box(2000, 0, 3000, 1000), box(5000, 0, 6000, 1000)],
+        crs="EPSG:25832")
+    gpkg = tmp_path / "DE_VG250.gpkg"
+    layer.to_file(gpkg, layer="vg250_gem", driver="GPKG")
+    archive = tmp_path / "vg250.zip"
+    with zipfile.ZipFile(archive, "w") as handle:
+        handle.write(gpkg, spatial.VG250_INNER)
+    monkeypatch.setattr(spatial, "VG250_ZIP", archive)
+    monkeypatch.setattr(spatial, "VG250_CACHE", tmp_path / "cache" / "DE_VG250.gpkg")
+
+    default = spatial.load_gemeinden("EPSG:25832")
+    named = spatial.load_gemeinden("EPSG:25832", archive, with_names=True)
+
+    assert list(default.columns) == ["commune_id", "geometry"]
+    assert list(default["commune_id"]) == ["03101000", "03151001"]
+    assert default.geometry.area.tolist() == [1_500_000.0, 1_000_000.0]
+    assert list(named["name"]) == ["Braunschweig", "Gifhorn"]
+    assert named.drop(columns="name").geom_equals(default).all()

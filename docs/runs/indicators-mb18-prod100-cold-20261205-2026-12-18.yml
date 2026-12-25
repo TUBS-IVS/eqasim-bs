@@ -1,0 +1,75 @@
+id: indicators-mb18-prod100-cold-20261205-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: 960b36d3
+  branch: feature/i842-results-page
+  notes: 'Code = the tree 236625320eb7d3e083300dc474c92431bb6a1769 of commit 960b36d3 (catalogue entry MB18,
+    departures by hour and mode), copied as git stores it (LF) into felix:~/felix_emissions/i842-results-page/repo
+    on top of a clone of 8909b92d; git write-tree there printed the same tree. The stage was called through the
+    driver of run indicators-prod100-cold-20261205-2026-12-10 (byte-identical copy, sha256
+    bc7abb6a7f92dada5983b99664c16755db2b1941a9928341fad8e451d452eb51). The archive was only read; everything was
+    written to felix:~/felix_emissions/i842-results-page/indicators_mb18/stage.'
+configuration:
+  notes: 'All indicators_* settings at the defaults of braunschweig/indicators/compute.py (DEFAULTS), as in run
+    indicators-prod100-cold-20261205-2026-12-10. Archive
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim/matsim_output (archive_info
+    sha256 24b12219..., events 4,256,681,941 bytes; sample size 1.0), produced by eqasim-bs 7ce106ac and
+    eqasim-java-bs 8f0d5d75. Zone inputs: the run''s own synpp cache (felix:~/prod100_cold_20261205/cache) no
+    longer exists, so the pickles with the SAME synpp cache keys were read from another run folder of the same
+    pipeline inputs (felix:~/i419_vb_rank_20261218/run/cache/data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p,
+    sha256 c2751ad150084c6c0cc2e0dc2a9d399cad768008d56e907952387e7f3b5dc90b, and
+    braunschweig.data.bbsr.regiostar__6fdfd12307fe21a713de1a709c54e930.p, sha256
+    f393d17476ff3ba3b4973afdd2caeecf43584e9d2e592e6199d08e1cb9b77b7a; the municipalities pickle has the same
+    digest in felix:~/own419_e_absence_20261217/upstream). That these zone inputs equal the ones of the earlier
+    run is checked by the result, not assumed (first validation entry).'
+sampling:
+  rate: 1.0
+  scope: 'Whole archive: 1,255,304 persons, of them 1,043,366 residents; 225,507 links.'
+  notes: 'One simulation seed; no seed variance.'
+pipeline:
+  targets:
+  - braunschweig.indicators.compute
+  notes: 'Run outside synpp by the driver named above, to add MB18 for the results page (issue 842) without
+    overwriting the stage directory of run indicators-prod100-cold-20261205-2026-12-10.'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'One run on 2026-12-18, runtime 458 s (driver output runtime_seconds=458).'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10).'
+validation:
+- metric: identity with the earlier indicator run on the same archive
+  reference: 'felix:~/felix_emissions/indicators_run_prod100_cold/stage (run indicators-prod100-cold-20261205-2026-12-10)'
+  result: 'Every row that is not MB18 is identical: the same 353,167 keys (indicator, qualifier, zone system, zone,
+    group), 0 value differences, identical unit, numerator, denominator, person count and low_sample columns;
+    indicator_relations_gemeinde.csv byte-identical; archive_info equal; every report count of the earlier run
+    unchanged. New: 31,920 MB18 rows and the report counts mb18_resident_trips, mb18_departures_after_24h,
+    mb18_last_hour. Coverage: 35 indicators computed (34 before, plus MB18).'
+  artifact: 'felix:~/felix_emissions/i842-results-page/indicators_mb18/stage/indicators_long.csv.gz (sha256
+    adbd2914c3764a10dc58e4181060552fc139226d853bef6364c1ba84723d4945); indicators_report.json (sha256
+    4352021873f4d95595e28761dc216d5a9528972a8ed41627cd6657a12b2b7a22); link_zones.csv.gz (sha256
+    2ef9cd4642982a5ec2c30c52335d4ef2ed354d8d1b3963fb0367b846d4e67a83); zone_areas.csv (sha256
+    1776d1b688bdc030eacc7d3df59af384abf91e5c38b0a429c62d95ac25a74e4f); indicator_relations_gemeinde.csv (sha256
+    7212c6167fa83479dabeab0e4539b9b0597174548b9909724ec9774937f0a4cb)'
+  notes: 'Comparison script: felix:~/felix_emissions/i842-results-page/compare_stage.py (read-only on both stage
+    directories). Not a validation of any indicator value.'
+- metric: MB18 departures by hour and mode, study area (model output, compared to nothing)
+  reference: none
+  result: '3,120,581 resident trips by departure hour, equal to the MB01 numerator (the trips of the residents);
+    11,108 of them depart at or after 24:00, the last at hour 29. Busiest hour 07:00-08:00 with 327,489 departures
+    (car driver 142,461); a second, flatter peak 15:00-17:00. outside, truck and other are 0 in every hour for
+    residents.'
+  artifact: 'felix:~/felix_emissions/i842-results-page/indicators_mb18/stage/indicators_long.csv.gz (sha256 above)'
+  notes: 'One simulated working day, residents at their home zone; not a comparison with any survey time course.'
+features:
+- indicator_catalogue
+issues:
+- '#842'
+decisions:
+- ADR-0221
+notes: 'Input of the results page of issue 842 (outward page A day in the region).'
+source: 'python driver.py --code ~/felix_emissions/i842-results-page/repo --output-path
+  ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim --municipalities
+  ~/i419_vb_rank_20261218/run/cache/data.spatial.municipalities__c04db1943ae15b4681d256f4d6eee421.p --regiostar
+  ~/i419_vb_rank_20261218/run/cache/braunschweig.data.bbsr.regiostar__6fdfd12307fe21a713de1a709c54e930.p
+  --stage-dir ~/felix_emissions/i842-results-page/indicators_mb18/stage'

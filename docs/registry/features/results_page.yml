@@ -1,0 +1,129 @@
+feature: results_page
+title: Results page of a run - outward and modeller pages from one data package (MOB-29)
+area: analysis
+description: >-
+  A builder (python -m braunschweig.analysis.atlas build) that turns a finished run into a folder with one static
+  page: nine outward pages in German and English (region, travel, who travels how, car use, a day in the region,
+  network, urban form, climate and air, about the model) in the style "Feld und Papier" and three modeller pages in
+  German (run: run card, runtime, convergence as stability, termination per mode, definitions ledger; comparisons:
+  every survey comparison with its role; network and data: BASt counts of their run manifest, cordon gates, health
+  board). The climate page shows the residents' fleet always and the emissions from an optional climate stage
+  (pending without it); the commute mode against MiD P12_1 comes from an optional rerun of the MiD validation. Python makes every number decision and writes one data
+  package (data/package.js) plus one CSV per page, data/summary.csv and PROVENANCE.txt; the page (plain HTML, one classic script,
+  shipped fonts) only selects, draws and formats and opens by double-click without a server or network. Reads the
+  indicator stage directory, the run archive, VG250, the ATKIS land use and committed validation artifacts;
+  writes only its output folder. Post-simulation only, no stage, no Java.
+stages: []
+pipelines:
+  popsim_mid: supported
+  popsim_open: not_used
+  simple_ipf_open: not_used
+lifecycle: experimental
+production:
+  enabled: false
+introduced:
+  issue: '#842'
+  pr: null
+  adr: ADR-0273
+code_paths:
+- braunschweig/analysis/atlas/__main__.py
+- braunschweig/analysis/atlas/build.py
+- braunschweig/analysis/atlas/inputs.py
+- braunschweig/analysis/atlas/geometry.py
+- braunschweig/analysis/atlas/classes.py
+- braunschweig/analysis/atlas/outward.py
+- braunschweig/analysis/atlas/climate.py
+- braunschweig/analysis/atlas/about.py
+- braunschweig/analysis/atlas/pro.py
+- braunschweig/analysis/atlas/compare.py
+- braunschweig/analysis/atlas/text.py
+- braunschweig/analysis/atlas/tokens.py
+- braunschweig/analysis/atlas/views.py
+- braunschweig/analysis/atlas/views.yml
+- braunschweig/analysis/atlas/design/tokens.json
+- braunschweig/analysis/atlas/text/strings.yml
+- braunschweig/analysis/atlas/web/atlas.js
+- braunschweig/analysis/atlas/web/atlas.css
+evidence:
+  tests:
+  - tests/test_atlas.py::test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance
+  - tests/test_atlas.py::test_every_number_of_every_page_is_in_a_csv_as_shown
+  - tests/test_atlas.py::test_the_same_quantity_shows_the_same_number_on_every_page
+  - tests/test_atlas.py::test_only_municipalities_without_a_value_of_the_shown_indicator_are_hatched
+  - tests/test_atlas.py::test_region_page_scales_the_trip_count_and_sums_every_transit_mode
+  - tests/test_atlas.py::test_day_page_profiles_circle_scale_and_the_hour_window
+  - tests/test_atlas.py::test_network_page_classes_links_counts_the_rest_and_checks_its_sums
+  - tests/test_atlas.py::test_form_page_shows_exactly_the_municipalities_the_correlation_used
+  - tests/test_atlas.py::test_travel_and_car_pages_take_every_value_from_the_long_table
+  - tests/test_atlas.py::test_comparisons_keep_the_role_of_each_source_and_the_values_the_analysis_wrote
+  - tests/test_atlas.py::test_the_mid_rerun_fills_the_commute_mode_comparison_only_for_this_archive
+  - tests/test_atlas.py::test_the_definitions_ledger_recomputes_every_count_it_explains
+  - tests/test_atlas.py::test_run_page_reads_runtime_termination_distance_and_synthesis_as_written
+  - tests/test_atlas.py::test_convergence_series_are_joined_by_iteration_not_by_row
+  - tests/test_atlas.py::test_travel_page_per_mode_figures_mark_fixed_speeds_and_count_other_modes
+  - tests/test_atlas.py::test_groups_page_rounds_once_counts_low_cells_and_refuses_unlisted_values
+  - tests/test_atlas.py::test_region_network_and_form_pages_show_the_new_catalogue_values
+  - tests/test_atlas.py::test_climate_page_is_pending_without_a_stage_and_rounds_the_stage_values_with_one
+  - tests/test_atlas.py::test_about_page_lists_registry_sources_and_counts_the_comparisons_by_role
+  - tests/test_atlas.py::test_cordon_scales_agents_to_the_full_population_before_comparing_with_the_ba_counts
+  - tests/test_atlas.py::test_counts_page_shows_bast_cordon_and_the_health_board
+  - tests/test_atlas.py::test_a_build_with_every_optional_input_names_them_and_has_every_text
+  - tests/test_atlas.py::test_the_provenance_lists_a_digest_of_every_table_the_pages_read
+  - tests/test_atlas.py::test_inputs_of_another_run_stop_the_build_and_leave_the_old_page
+  - tests/test_atlas.py::test_overwrite_swaps_the_page_only_when_the_new_one_is_complete
+  - tests/test_atlas.py::test_texts_of_one_run_or_manifest_stand_only_where_they_were_found
+  - tests/test_atlas.py::test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write
+  - tests/test_atlas.py::test_the_committed_tokens_pass_the_colour_gates_and_weak_colours_are_refused
+  - tests/test_atlas.py::test_values_are_classed_as_displayed_and_the_histogram_holds_every_municipality
+  - tests/test_atlas.py::test_fractional_bins_hold_the_largest_value_and_every_bin_has_the_class_of_its_values
+  - tests/test_atlas.py::test_modes_outside_the_shown_list_are_summed_and_bounded_never_dropped
+  - tests/test_atlas.py::test_the_page_refuses_an_archive_the_indicator_stage_did_not_read
+  - tests/test_atlas.py::test_every_text_key_the_page_script_names_exists_in_both_languages
+  - tests/test_atlas.py::test_the_page_opens_from_a_folder_and_keeps_every_colour_in_the_tokens
+  - tests/test_analysis_spatial.py::test_load_gemeinden_default_is_unchanged_and_an_explicit_archive_adds_names
+  off_path_byte_identical:
+    claimed: "false"
+    note: |
+      The builder is an additional command with no flag inside any stage. Its one change to shared code,
+      braunschweig.analysis.spatial.load_gemeinden (optional archive path and name column), keeps the default call
+      content-identical (commune_id and geometry only), pinned by the spatial test above.
+  fallback_rate:
+    instrumented: false
+    note: |
+      No fallback: every missing input, unknown mode, class or group value, missing text key, input of another run,
+      incomplete hour profile, relation whose municipalities differ from the stored count, or ledger definition that no
+      longer holds stops
+      the build. What the page leaves out is counted on the page (municipalities without value, links below the
+      first volume class, stations without a count, trips of other main modes, low-sample group cells). Optional
+      inputs that are absent are named on the page (climate block pending, commute-mode gap), never filled in.
+  reference:
+    kind: none
+    note: |
+      The page shows model output; the modeller pages show the comparisons the archive's validation outputs and the
+      BASt run manifest hold, each with the role its output states. The page itself adds no reference value.
+validation:
+  state: unvalidated
+  runs:
+  - results-page-prod100-cold-20261205-2026-12-18
+  - climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21
+  - mid-validation-rerun-prod100-cold-20261205-2026-12-18
+  metric: null
+  note: |
+    The first run shows that the builder produces the page for prod100_cold_20261205; a build, not a validation. The
+    others made its inputs (climate stage, commute mode against MiD P12_1).
+    The run is not accepted as the status quo, and every page says so.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    Owner review of the v2 pages (look, wording, content) is open; follow-ups named in ADR-0273 (publication
+    figures, flows page, print layout, V08, V10) and
+    the defect of the indicator stage's resident definition (ADR-0273 D11).
+  source: ADR-0273
+notes: |
+  The builder is in no run list and therefore in no DAG snapshot. Layout and rules:
+  docs/codebase/notes/results-page.md. Datasets it reads directly (not listed under their used_by, which names
+  stages only): vg250_ew (municipality and district outlines), atkis_landuse (forest and water of the base map),
+  bast_permanent_counts_2024 (through the count comparison manifest); the about page lists the Data Registry
+  records of views.yml about.data_sources (title, provider, vintage, licence).

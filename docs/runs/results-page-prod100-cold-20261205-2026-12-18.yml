@@ -1,0 +1,122 @@
+id: results-page-prod100-cold-20261205-2026-12-18
+date: '2026-12-18'
+repository:
+  commit: 165dff9f
+  branch: feature/i842-results-page
+  notes: 'Builder = commit 165dff9f (results page v2, ADR-0273 D9 to D14: the build of 2026-12-23 from 9c3eb1e0 plus
+    origin/main 6bcd393d merged in and the fixes of the review rounds of 2026-12-25), fetched from a git bundle and checked
+    out cleanly in a clone on the run server
+    (felix:~/felix_emissions/i842-results-page/repo; git status clean before and after); PROVENANCE.txt of the output
+    names this commit without a -dirty mark. Later commits change run manifests only, not the builder. The archive,
+    the stage directories and the MiD rerun were only read; the output was written to
+    felix:~/felix_emissions/i842-results-page/results_page_852_r3. The previous recorded build (9c3eb1e0, folder
+    results_page_v2_climate) is kept beside it. The v1 builds (0083c0ab, 0a1a92d8) and the earlier v2 builds (95c9d792,
+    aa1121ab, af494745, 2bbb8ead, ef22f074, eab21fd2, ff4fbe10, ac3daf30, 3b1e4d60, 29008866) are superseded.'
+configuration:
+  notes: 'All display settings at the committed braunschweig/analysis/atlas/views.yml and design/tokens.json of that
+    commit. Inputs: indicator stage directory felix:~/felix_emissions/i842-results-page/indicators_mb18/stage (run
+    indicators-mb18-prod100-cold-20261205-2026-12-18); archive
+    felix:~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim (archive_info sha256
+    24b12219..., the one the stage read, checked by the builder); run.json of the run folder; VG250 and land use of
+    the shared data folder (sha256 in PROVENANCE.txt); count manifest bast-count-comparison-prod100-2026-12-08; video
+    of run renderer-morning-prod100-cold-20261205-2026-12-18 with its 07:30 still as poster; the MiD rerun of run
+    mid-validation-rerun-prod100-cold-20261205-2026-12-18 (commute mode against MiD P12_1); the climate stage of run
+    climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21 (with NOx) on the cordon-corrected final emission
+    output (method
+    StopAndGoFraction of the emissions lane''s second HBEFA 5.1 run on this archive with its correction of the false
+    cold starts at the cordon, run manifest emissions-hbefa51-first-run-prod100-cold-2026-12-18, on main since PR 850) with the corrected emissions_summary_report.json (sha256
+    376fa4b2eb52fb06832842f79d968db22b04d6cd333d49f3ba9d35894a09fe48, carrying the cordon_cold_start_correction
+    block: the page shows the corrected note instead of the border warning). The page shows NOx (NO2 is not among the
+    pollutants the page expects, views.yml expected_air). The indicator stage ran on a catalogue.yml that main has
+    since extended (MS2.1 tiers, TS06; definition texts of US07, CI04 and CI07; methods of TS01, TS04 and the climate
+    entries); the values on the page are those of the run, and every page carries the stamp that definitions changed
+    since the run.'
+sampling:
+  rate: 1.0
+  scope: 'The whole archive as the indicator stage and the analysis suite summarised it; 116 of 123 municipalities
+    carry person-based values (5 without residents, 2 below the stage''s 30 sampled persons); 25,059 of 225,507 links
+    drawn for cars (at least 2,000 cars a day); 24 group cells, none low_sample; 3,120,581 residents'' trips in the
+    per-mode table, none of another main mode.'
+  notes: 'One simulation seed.'
+pipeline:
+  targets: []
+  notes: 'python -m braunschweig.analysis.atlas build (no pipeline stage).'
+classification:
+- smoke
+status:
+  execution: completed
+  notes: 'Build on 2026-12-25 (PROVENANCE.txt built 2026-12-25T19:42:57+00:00): 3.53 MB page and data plus 29.7 MB
+    video, 12 pages; the checks of ADR-0273 D14 passed on these inputs (run folder, manifests, digests, hour grid,
+    iterations, count rule). Compared with the package of the previous recorded build (9c3eb1e0) every shown number is the
+    same. What differs: the histogram legend of MB04 bicycle and walk has bins of one percentage point (half-point bins
+    before, every second one empty); the mode shares by distance class are rounded once, to the whole percent the bars
+    already showed; ten texts (video, count page, CRS of the run card, gap and climate notes) and the title of one data
+    source from the Data Registry. New files: data/summary.csv and complete page tables.
+    The page of this build was used in headless Chrome from file:// (all twelve pages, the outward ones in both languages,
+    Escape, the player of the day page: no script error), and tests/atlas_browser_check.py holds in its 11 scenarios on
+    the synthetic run. The map controls were driven on an earlier build; their code is unchanged. The build
+    log states the exclusions per map and the recomputations of the ledger ([atlas] lines).
+    Test gate on 165dff9f on the server, run by the same script just before the build: scripts/run_tests.py with
+    tests/test_atlas.py, test_indicators.py, test_analysis_spatial.py and the four test_documentation_* files (checks, dag,
+    registry, schema), 243 passed, clean tree; documentation check after the build 756 OK, 426 WARN, 0 FAIL.'
+environment: 'server (felix, Linux), conda eqasim (Python 3.10.10); page checked in Chrome on Windows.'
+validation:
+- metric: what the page shows against its sources (consistency, not validation)
+  reference: none
+  result: 'Headline and study-area values equal the long table of the indicator run (e.g. MB03 car 52 %, MB01 3.0,
+    TS01 car 24.8 million vehicle-km, MB18 3,120,581 resident trips, TS05 7,250 access nodes, CI11 5.9 %); the count
+    page shows 9 of 38 stations meeting the pre-registered rule, as in its manifest; the comparisons page shows 16
+    items (13 calibration targets, 1 partly independent, 1 independent: MiD P12_1, 1 model only); the about page
+    counts 17 comparisons with reference data (those 15 plus BASt, independent, and the cordon, calibration target)
+    and lists the model-only item beside them; the cordon block shows 15,334 in-commuter entries at 47 road gates and
+    counts the 53,210 entries at real origins and 86 at rail stations apart (68,630 in all); commuter_validation.csv
+    has no workplace_visitors column, so its n are the agents; the climate page shows the values of its climate run
+    (CI01 7,100 t CO2 per working day on the whole network, CI14 5,696 t inside the municipalities up to 24:00, CI03
+    5.5 kg per resident, CI04 221 g and CI06 3.29 MJ per vehicle-km, CI15 29,347 MWh; PM2.5 exhaust 215 kg, PM2.5
+    wear 543 kg, PM10 wear 1,753 kg; NOx 12,734 kg on the whole network, 12.2 g per resident, 10,311 kg inside the
+    municipalities; the municipalities carry 81.0 % of the CO2 on all sections), says that NOx is understated because
+    the cold-start excess beyond the first 2 km is missing (ADR-0209 B9 step 2) and says that the false cold starts at the area border are subtracted. Model output of a run not accepted as the status quo; no value on the page is a validation of the
+    model.'
+  artifact: 'felix:~/felix_emissions/i842-results-page/results_page_852_r3/data/package.js (sha256
+    ec890e8ac16736a528046b96a67ad26a86f3eee4ab4c864a547a8788f793814d), PROVENANCE.txt (sha256
+    9bb53d55bff20db8d2f6a703b765303f7aabe5b435b5db1f8fb49a5274b0e598)'
+- metric: definitions ledger (residents, stuck and the SimWrapper car share recomputed by the builder; the other car
+    shares read in the code, the termination indicator also recounted from the events)
+  reference: none
+  result: 'Residents: 1,129,483 persons without a subpopulation in output_persons (= stuck_summary.json) against
+    1,043,366 with isOutside false as well (= the indicator stage); the 86,117 others are residents whose plan holds
+    an outside activity (eqasim PopulationCutter sets isOutside for them: bytecode of
+    org/eqasim/core/scenario/cutter/population/PopulationCutter$Worker.class in the run jar
+    braunschweig_100pct_allfeat_popsim_run.jar compares the activity type with outside and puts isOutside; 86,114 of them have a trip touching an
+    outside activity, 86,115 have a home district in the synthesis table, 67 % employed against 47 % of all residents): a defect of the
+    indicator stage''s resident definition, shown on the page. Stuck: 255 stuckAndAbort events (= 255 persons, =
+    stuck_analysis.csv last row) against "Stuck Agents" 139 in matsim_output/analysis/population/stuck_agents.csv,
+    which is the number of distinct links of those events (138 links and one "unknown"; StuckAgentAnalysis writes
+    allStuckLinks.keySet().size(), read in the bytecode of the run jar): an upstream labelling defect. Car share:
+    MB03 52.3 % (indicator residents), modestats 50.4 % (all agents with trucks and outside), SimWrapper 52.5 %
+    (modestats without outside, recomputed), termination indicator 63.0 % (departures including access and egress
+    legs by routing mode, all agents, five modes: eqasim ModeShareTracker; recounted from the final events:
+    5,878,334 car-routed of 9,333,089 departures of the five modes = 63.0 %), MiD rerun 53.35 % (all agents but
+    freight, without outside).'
+  artifact: 'build log felix:~/felix_emissions/i842-results-page/r3_852/build.log (script r3_build_852.sh); trace scripts ledger_trace.py and
+    count_departures.sh with their outputs in felix:~/felix_emissions/i842-results-page (read-only on the archive)'
+features:
+- results_page
+issues:
+- '#842'
+decisions:
+- ADR-0273
+notes: 'The page folder is not committed (run output). Rebuild with the command under source.'
+source: 'python -m braunschweig.analysis.atlas build --run-id prod100_cold_20261205 --indicator-manifest
+  indicators-mb18-prod100-cold-20261205-2026-12-18 --count-manifest bast-count-comparison-prod100-2026-12-08
+  --indicators-dir ~/felix_emissions/i842-results-page/indicators_mb18/stage --archive-dir
+  ~/prod100_cold_20261205/eqasim-bs/eqasim-data/output_bs_100pct_allfeat_popsim --run-record
+  ~/prod100_cold_20261205/run.json --vg250 ~/eqasim-bs/eqasim-data/data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip
+  --landuse ~/eqasim-bs/eqasim-data/data/braunschweig/preprocessed/landuse.parquet --video
+  ../media/bs_morning_blue.mp4 --video-poster ../media/bs_morning_blue_0730.png --video-manifest
+  renderer-morning-prod100-cold-20261205-2026-12-18 --mid-rerun-dir ~/felix_emissions/i842-results-page/mid_rerun
+  --mid-rerun-manifest mid-validation-rerun-prod100-cold-20261205-2026-12-18 --climate-dir
+  ~/felix_emissions/i842-results-page/climate_sgf_v3_nox/stage --climate-manifest
+  climate-stopandgo-cordon-nox-prod100-cold-20261205-2026-12-21 --emissions-report
+  ~/felix_emissions/run_prod100_cold_hbefa51_v2/StopAndGoFraction/stages_cordon/braunschweig.emissions.summary/emissions_summary_report.json
+  --out ../results_page_852_r3 (in felix:~/felix_emissions/i842-results-page/repo; script ../r3_build_852.sh)'
