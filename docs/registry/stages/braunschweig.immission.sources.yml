@@ -9,8 +9,9 @@ description: >-
   optional: a few shared daily profiles (immission_source_group_mode: clusters). Returns segments, groups and
   hourly factors and writes sources_report.json. Links whose events do not fit their value get the link's hourly
   traffic instead (counted, bounded); negative values are clipped (counted, bounded);
-  links drawn as a point (loops with one node) are left out (counted, bounded). Raises when the cordon
-  correction changed a link of the domain and when the mass of the segments differs from the mass of the links.
+  links without extent (loops drawn as a point, links shorter than 1 mm) are left out (counted, bounded). Raises
+  when the events hold a NOx value that is not finite, when the cordon correction changed a link of the domain and
+  when the mass of the segments differs from the mass of the links.
 lineage:
   type: braunschweig_new
   upstream: null
