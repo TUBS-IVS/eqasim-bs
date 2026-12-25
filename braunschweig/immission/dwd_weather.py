@@ -137,7 +137,8 @@ def radiation_of_wind_hours(radiation: pd.DataFrame, hours: pd.DatetimeIndex) ->
     """``radiation`` (W/m2) and ``zenith`` of each wind hour from the overlapping one-hour radiation intervals.
 
     The radiation is NaN when an overlapping interval has no value or the intervals cover too little of the
-    hour; the zenith uses whatever intervals overlap.
+    hour. The zenith is NaN when the intervals with a zenith cover too little of it: an hour of which only the dark
+    part is known must not count as night.
     """
     minute = pd.Timedelta(minutes=1)
     origin = pd.Timestamp("1970-01-01", tz="UTC")
@@ -166,7 +167,7 @@ def radiation_of_wind_hours(radiation: pd.DataFrame, hours: pd.DatetimeIndex) ->
     with np.errstate(invalid="ignore", divide="ignore"):
         mean_value = np.where((covered >= _MINIMUM_RADIATION_COVERAGE_MINUTES) & ~incomplete,
                               value_sum / covered, np.nan)
-        mean_zenith = np.where(zenith_weight > 0, zenith_sum / zenith_weight, np.nan)
+        mean_zenith = np.where(zenith_weight >= _MINIMUM_RADIATION_COVERAGE_MINUTES, zenith_sum / zenith_weight, np.nan)
     return pd.DataFrame({"radiation": mean_value, "zenith": mean_zenith}, index=hours)
 
 
@@ -228,7 +229,8 @@ def classify_hours(weather: pd.DataFrame, year: int, *, minimum_wind_speed: floa
     """Status, speed, direction and stability class of every hour of ``year``.
 
     An hour is excluded for the FIRST of: no speed; no direction within the persistence; no radiation while the
-    sun is above the horizon; no cloud cover when the night-time class needs it (speed below 3 m/s).
+    sun is above the horizon; no cloud cover when the night-time class needs it (speed below 3 m/s). Missing
+    radiation with the sun below the horizon is 0 (``radiation_set_to_zero``).
     """
     if night_gradient not in NIGHT_GRADIENT_MODES:
         raise ValueError(f"immission weather: night_gradient={night_gradient!r} must be one of {NIGHT_GRADIENT_MODES}")
@@ -241,8 +243,9 @@ def classify_hours(weather: pd.DataFrame, year: int, *, minimum_wind_speed: floa
     table["direction"] = direction[selected]
     table["speed_raised"] = table["speed"] < minimum_wind_speed
     table["speed"] = table["speed"].mask(table["speed_raised"], minimum_wind_speed)
-    sun_down = table["zenith"] >= SUN_BELOW_HORIZON_ZENITH_DEGREES
-    table["radiation"] = table["radiation"].mask(table["radiation"].isna() & sun_down, 0.0)
+    table["radiation_set_to_zero"] = (table["radiation"].isna()
+                                      & (table["zenith"] >= SUN_BELOW_HORIZON_ZENITH_DEGREES))
+    table["radiation"] = table["radiation"].mask(table["radiation_set_to_zero"], 0.0)
     table["night"] = table["radiation"] < DAYTIME_RADIATION_WATT_PER_SQUARE_METER
 
     needs_cloud = (night_gradient == "cloud_cover") & table["night"] & (table["speed"] < NIGHT_SPEED_LIMITS[-1])

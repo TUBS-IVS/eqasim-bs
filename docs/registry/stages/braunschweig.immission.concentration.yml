@@ -5,7 +5,8 @@ description: >-
   Adds the source groups of braunschweig.immission.dispersion up to the annual-mean NOx increment of the road
   traffic inside the domain, empties the building cells and writes the field (npz and ESRI ASCII grid in
   EPSG:25832), a table with the modelled value beside the observed annual means of the stations, and
-  concentration_report.json with statistics of the evaluation area (200 m inside the domain).
+  concentration_report.json with statistics of the evaluation area (200 m inside the domain). Raises when a
+  receptor lies more than 10 m from the station whose code it carries.
 lineage:
   type: braunschweig_new
   upstream: null

@@ -83,6 +83,14 @@ def test_a_truncated_events_file_raises(tmp_path):
         hourly.read_event_hours(path, ["a"])
 
 
+@pytest.mark.parametrize("grams", ["NaN", "Infinity"])
+def test_an_emission_event_that_is_not_finite_raises(tmp_path, grams):
+    """As a shape it would end in the traffic fallback, although the emission tool is broken."""
+    path = _events_file(tmp_path / "events.xml.gz", [_warm(100.0, "1", 1.0), _warm(200.0, "1", grams)])
+    with pytest.raises(ValueError, match="not finite"):
+        hourly.read_event_hours(path, ["1"])
+
+
 def test_after_24_hours_fold_with_the_same_factor():
     # Sample 0.1: T = 10 x events = 40 g at 07:00, 10 g at 01:00 of the next day; corrected 80 g -> k = 2.
     events = _hours(day={(0, 7): 4.0}, late={(0, 1): 1.0})
@@ -259,13 +267,14 @@ def test_links_that_emit_only_after_24_hours_are_counted_and_bounded(tmp_path, l
     assert report["links_only_after_24h"]["share_of_domain_emission"] == pytest.approx(10.0 / 8000.0, rel=1e-4)
 
 
-@pytest.mark.parametrize("grams, stops", [(6.0, False), (-60.0, True)])
-def test_links_drawn_as_a_point_are_counted_and_bounded(tmp_path, grams, stops):
+@pytest.mark.parametrize("grams, end, stops", [(6.0, "200 300", False), (-60.0, "200 300", True),
+                                               (6.0, "200.0005 300", False)])  # below GRAL's shortest segment
+def test_links_drawn_as_a_point_are_counted_and_bounded(tmp_path, grams, end, stops):
     """A loop with one node has a length attribute and emissions but no line; its loss must not be silent."""
     context = _stage_context(tmp_path, f"linkId,NOx\n1,8000.0\n2,{grams}\n")
     links_path = f"{context.results[sources.INPUTS_STAGE]['archive']}/output_links.csv.gz"
     with gzip.open(links_path, "at", encoding="utf-8") as handle:
-        handle.write("2;1;1;66.0;1.0;car;0;0;residential;LINESTRING (200 300, 200 300)\n")
+        handle.write(f"2;1;1;66.0;1.0;car;0;0;residential;LINESTRING (200 300, {end})\n")
     if stops:  # 60 g against 0.75 x 8800 g inside the domain, above the bound of 0.1 %
         with pytest.raises(ValueError, match="immission_maximum_unplaced_share"):
             sources.execute(context)

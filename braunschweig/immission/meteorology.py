@@ -171,9 +171,11 @@ def compute(weather: pd.DataFrame, settings: dict) -> tuple:
     calm = int(valid["speed_raised"].sum())
     persisted = int(valid["direction_persisted"].sum())
     night = int(valid["night"].sum())
+    dark = int(valid["radiation_set_to_zero"].sum())
     logger.info("%s of %d valid hours: night %d (%.1f%%), speed raised to the minimum %d (%.1f%%), direction "
-                "persisted %d (%.1f%%)", _LOG_TAG, valid_count, night, 100 * night / valid_count, calm,
-                100 * calm / valid_count, persisted, 100 * persisted / valid_count)
+                "persisted %d (%.1f%%), missing radiation set to 0 with the sun down %d (%.1f%%)", _LOG_TAG, valid_count,
+                night, 100 * night / valid_count, calm, 100 * calm / valid_count, persisted,
+                100 * persisted / valid_count, dark, 100 * dark / valid_count)
 
     if settings[KEY_HEIGHT_METHOD] == "equivalent":
         height = _weather.equivalent_anemometer_height(
@@ -212,6 +214,7 @@ def compute(weather: pd.DataFrame, settings: dict) -> tuple:
         "night_share": night / valid_count,
         "speed_raised_to_minimum_hours": calm,
         "direction_persisted_hours": persisted,
+        "missing_radiation_set_to_zero_hours": dark,
         "sky_obscured_hours": int(valid["sky_obscured"].sum()),
         "mean_wind_speed_meters_per_second": float(valid["speed"].mean()),
         "anemometer_height_meters": height,

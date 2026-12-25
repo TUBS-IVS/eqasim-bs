@@ -3,14 +3,14 @@ title: Annual NOx concentration per source group with GRAL
 layer: analysis
 description: >-
   Runs the external program GRAL V26.01 (immission_gral_path; sha256 of GRAL.dll checked) over the weather
-  situations in two passes: first every missing flow field, stored outside the cache
+  situations in two passes: first every missing flow field, one process each, stored outside the cache
   (immission_flow_field_store) under a hash of weather, buildings, grid and settings, then the dispersion on the
   stored fields in chunks with checkpoints. Adds the concentration fields up with the hours of the year and the
   hourly factors and writes accumulated_concentration.npz (source group x row x column, ug/m3) and
   dispersion_report.json (GRAL log figures per chunk, residual and sha256 of every flow field, situations that
   did not converge with their share of the hours, statistical error at the receptors, share of the emission
-  released on roofs). GRAL's exit code is never trusted: files, problem report, segment count, emission,
-  building cells and the particle raise are checked, and any mismatch raises.
+  released on roofs). GRAL's exit code 0 is never trusted and any other code raises: files, problem report,
+  segment count, emission, building cells and the particle raise are checked, and any mismatch raises.
 lineage:
   type: braunschweig_new
   upstream: null

@@ -6,7 +6,8 @@ description: >-
   mean increment at the home (nearest outdoor cell with one free cell to every wall, within 50 m) and writes
   home_exposure_by_group.csv (mean, p10, p50, p90 per income quintile, age band, sex, employment, car
   availability and ticket type) and exposure_report.json. Income quintiles come from all residents of the study
-  area. Groups below 100 persons get no statistic. Raises when more than 5 % of the homes have no value.
+  area. Groups below 100 persons get no statistic. Raises when more than 5 % of
+  the evaluated residents have no value, over all of them or within one group of at least 100.
 lineage:
   type: braunschweig_new
   upstream: null

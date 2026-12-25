@@ -6,7 +6,9 @@ chain and no infiltration.
 Facade rule: home coordinates are building centroids, and the GRAL authors advise against concentrations
 directly at facades (Recommendation guide 21.09, section 2: one grid point shall lie between the point of
 interest and the wall). A home therefore takes the value of the nearest outdoor cell whose neighbourhood of
-``clearance_cells`` cells in every direction is outdoor too.
+``clearance_cells`` cells in every direction is outdoor too. The evaluation area selects the HOMES. The cell of a home
+near its edge may lie up to the maximum distance beyond it: the nearest cell describes the home better than a farther
+one, and the border strip is much wider than that distance.
 """
 from __future__ import annotations
 

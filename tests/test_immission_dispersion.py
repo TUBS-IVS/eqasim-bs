@@ -9,8 +9,9 @@ The real-GRAL test needs ``IMMISSION_GRAL_PATH`` (folder with GRAL.dll V26.01) a
 All emissions are placeholders.
 
 Defects caught here: wrong weights or a lost chunk in the annual sum, a mirrored or shifted result raster,
-a failed GRAL run taken as done (exit code 0), an interrupted run computed from the start or resumed under
-changed inputs, a flow field reused for other weather or computed inside a dispersion run, flow fields that do
+a failed GRAL run taken as done (exit code 0) or a killed one whose files look complete, an interrupted run computed from the start or resumed under
+changed inputs or beside other flow fields, a flow field reused for other weather, computed inside a dispersion run
+or replaced by a second process, flow fields that do
 not converge passing unseen or stopping a run they hardly matter for, another GRAL binary, and (real run) wrong file formats,
 wind direction convention or a ``.gff`` that is not found again. For scripts/compute_immission_flow_fields.py:
 fields stored under a fingerprint the stage does not look for, and failed fields reported as a complete store.
@@ -106,7 +107,8 @@ FAKE_GRAL = textwrap.dedent(r'''
             out.write("header\n" * 6)
             for s in range(1, last + 1):
                 out.write("" if s < first else "".join(
-                    "%d\t" % (100 * s + g + 1000 * r) for g in groups for r in range(len(receptors))))
+                    "NaN\t" if mode == "nan_receptor" and (s, g) == (2, 1) else "%d\t" % (100 * s + g + 1000 * r)
+                    for g in groups for r in range(len(receptors))))
                 out.write("\n")
         with open("Receptor_Timeseries_Transient.txt", "w", encoding="utf-16") as out:
             out.write("header\n" * 5 + "\nEst. statistical error [%%] SimulationSpan:(%d_%d)\t" % (first, last))
@@ -118,6 +120,8 @@ FAKE_GRAL = textwrap.dedent(r'''
         problems.append("GRAL Error: something fatal")
     if problems:
         open("Problemreport_GRAL.txt", "w").write("\n".join(problems) + "\n")
+    if mode == "killed":
+        sys.exit(137)
 ''')
 
 
@@ -206,7 +210,7 @@ def fake(tmp_path, monkeypatch):
     return types.SimpleNamespace(build=build, calls=started)
 
 
-FLOW = ["flow_00001_00002", "flow_00003_00003"]
+FLOW = ["flow_00001", "flow_00002", "flow_00003"]  # one process per field
 DISPERSION = ["gral_00001_00002", "gral_00003_00003"]
 
 
@@ -259,7 +263,7 @@ def test_annual_sum_receptors_and_reuse(fake):
 
     # Other weather in situation 2 only: dispersion runs again, only that flow field is computed.
     changed = dispersion.execute(fake.build(second_speed=2.5))
-    assert fake.calls() == ["flow_00002_00002"] + DISPERSION
+    assert fake.calls() == ["flow_00002"] + DISPERSION
     assert list(changed["residuals"]["flow_field"]) == ["reused", "computed", "reused"]
     assert list(changed["residuals"]["residual"]) == pytest.approx([0.027, 0.009, 0.018])
 
@@ -271,8 +275,9 @@ def test_annual_sum_receptors_and_reuse(fake):
 @pytest.mark.parametrize("mode, message", [
     ("problem_report", "something fatal"), ("missing_file", "00002-102.con"), ("dropped_segment", "dropped some"),
     ("wrong_emission", "total emission"), ("wrong_cells", "blocked 0 flow cells"),
-    ("raised_particles", "raises the particles by 50"), ("refused_field", "did not accept")])
-def test_a_run_that_exits_with_code_0_is_not_taken_as_done(fake, monkeypatch, mode, message):
+    ("raised_particles", "raises the particles by 50"), ("refused_field", "did not accept"),
+    ("killed", "exit code 137")])
+def test_a_run_that_did_not_end_properly_is_not_taken_as_done(fake, monkeypatch, mode, message):
     monkeypatch.setenv("FAKE_GRAL_MODE", mode)
     context = fake.build()
     with pytest.raises(RuntimeError, match=message):
@@ -323,8 +328,8 @@ def test_the_corner_cell_takes_the_mean_of_its_neighbours(corner, spoilt):
     assert field[0, 0] == 3.0
 
 
-@pytest.mark.parametrize("mode", ["nan_east", "nan_north"])
-def test_nan_in_any_other_cell_stops_the_run(fake, monkeypatch, mode):
+@pytest.mark.parametrize("mode", ["nan_east", "nan_north", "nan_receptor"])
+def test_nan_in_any_other_cell_or_at_a_receptor_stops_the_run(fake, monkeypatch, mode):
     monkeypatch.setenv("FAKE_GRAL_MODE", mode)
     with pytest.raises(ValueError, match="negative or non-finite"):
         dispersion.execute(fake.build())
@@ -370,26 +375,64 @@ def test_a_wrong_target_error_stops_before_gral_runs(fake):
     assert fake.calls() == []
 
 
+def _replace_stored_fields(store):
+    """What another run leaves that computed the same fields again: other bytes, with a fitting ``field.json``."""
+    for base, _, names in os.walk(os.path.join(store, "fields")):
+        if "field.gff" in names:
+            field, note = os.path.join(base, "field.gff"), os.path.join(base, "field.json")
+            with open(field, "a") as handle:
+                handle.write("x")
+            with open(note) as handle:
+                content = json.load(handle)
+            with open(note, "w") as handle:
+                json.dump({**content, "sha256": file_sha256(field)}, handle)
+
+
 def test_a_field_replaced_by_another_run_is_refused(fake, monkeypatch):
     """Field and ``field.json`` fit each other, but not the record of the run that reads them."""
     computed = run.flow_fields
 
     def replaced_after(catalogue, options, situations):
         records = computed(catalogue, options, situations)
-        for base, _, names in os.walk(os.path.join(options.store, "fields")):
-            if "field.gff" in names:
-                field, note = os.path.join(base, "field.gff"), os.path.join(base, "field.json")
-                with open(field, "a") as handle:
-                    handle.write("x")
-                with open(note) as handle:
-                    content = json.load(handle)
-                with open(note, "w") as handle:
-                    json.dump({**content, "sha256": file_sha256(field)}, handle)
+        _replace_stored_fields(options.store)
         return records
 
     monkeypatch.setattr(run, "flow_fields", replaced_after)
     with pytest.raises(RuntimeError, match="sha256"):
         dispersion.execute(fake.build())
+
+
+def test_a_checkpoint_of_another_flow_field_is_computed_again(fake):
+    """Otherwise a comparison of two emission inputs would hold a difference of the wind as well."""
+    context = fake.build()
+    dispersion.execute(context)
+    fake.calls()
+    _replace_stored_fields(context.values[dispersion.KEY_STORE])
+    with pytest.raises(RuntimeError, match="did not accept"):  # the fake GRAL knows only its own bytes
+        dispersion.execute(fake.build())
+    assert fake.calls() == DISPERSION[:1]
+
+
+def test_a_field_stored_by_a_second_process_in_the_meantime_is_kept(fake, tmp_path, monkeypatch):
+    """The parallel solver never repeats a field, so replacing it would spoil what the other run computes on it."""
+    catalogue = _catalogue(gral_sha256="a")
+    options = run.Options([sys.executable, str(tmp_path / "gral" / "GRAL.dll")], str(tmp_path / "store"),
+                          str(tmp_path / "work"))
+    process, others = run.run_process, []
+
+    def second_process_is_faster(*arguments):
+        lines = process(*arguments)
+        if not others:
+            others.append(None)  # the nested call below must not nest again
+            run.flow_fields(catalogue, run.Options(options.command, options.store, str(tmp_path / "work_2")), [1])
+            _replace_stored_fields(options.store)
+        return lines
+
+    monkeypatch.setattr(run, "run_process", second_process_is_faster)
+    record, = run.flow_fields(catalogue, options, [1])
+    field, = (tmp_path / "store" / "fields").rglob("field.gff")
+    assert field.read_text().endswith("x") and record["sha256"] == file_sha256(field)
+    assert {path.name for path in field.parent.iterdir()} == {"field.gff", "field.json"}
 
 
 def test_a_changed_stored_field_is_refused(fake):
@@ -436,14 +479,16 @@ def ahead(fake, tmp_path, monkeypatch):
 
 def test_the_stage_finds_the_flow_fields_computed_ahead(fake, ahead):
     assert ahead.run("--situations", "2") == 0
-    assert fake.calls() == ["flow_00002_00002"]
+    assert fake.calls() == ["flow_00002"]
     assert ahead.run("--workers", "2", "3") == 0  # the other two, by two workers at once
-    assert sorted(fake.calls()) == ["flow_00001_00001", "flow_00003_00003"]
+    assert sorted(fake.calls()) == ["flow_00001", "flow_00003"]
     assert {r["situation"]: r["residual"] for r in ahead.records()} == pytest.approx({1: 0.027, 2: 0.009, 3: 0.018})
     result = dispersion.execute(ahead.context)
     assert fake.calls() == DISPERSION, "the stage computes no flow field again"
     assert list(result["residuals"]["flow_field"]) == ["reused"] * 3
     assert ahead.run() == 0 and fake.calls() == []
+    next(ahead.control.parents[1].glob("store/fields/*/field.gff")).unlink()
+    assert ahead.run("--dry-run") == 1, "field.json alone is no stored field"
 
 
 def test_failed_or_stopped_flow_fields_are_not_reported_as_complete(fake, ahead, monkeypatch):
@@ -494,6 +539,17 @@ def test_a_full_disk_after_the_last_field_does_not_keep_the_script_waiting(fake,
     monkeypatch.setattr(shutil, "disk_usage", disk_usage)
     assert ahead.run("--situations", "2", "--minimum-disk-gb", "1") == 0
     assert not checked_in_vain
+
+
+def test_a_full_work_folder_on_its_own_volume_stops_new_fields(fake, ahead, monkeypatch):
+    def disk_usage(path):
+        full = os.path.samefile(path, ahead.control.parent)
+        if full:
+            (ahead.control / "stop").touch()  # ends the script where it would wait for room
+        return types.SimpleNamespace(free=0 if full else 1e12)
+
+    monkeypatch.setattr(shutil, "disk_usage", disk_usage)
+    assert ahead.run("--minimum-disk-gb", "1") == 1 and fake.calls() == []
 
 
 def _catalogue(**changes):

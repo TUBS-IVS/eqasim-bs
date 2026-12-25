@@ -374,6 +374,8 @@ def read_receptor_concentrations(path, situations, groups: int, receptors: int) 
             raise ValueError(f"GRAL: {path} holds {len(cells)} instead of {groups * receptors} values "
                              f"for situation {situation}")
         values[position] = np.array([float(cell.replace(",", ".")) for cell in cells]).reshape(groups, receptors)
+        if not np.isfinite(values[position]).all() or (values[position] < 0).any():
+            raise ValueError(f"GRAL: {path} holds a negative or non-finite concentration for situation {situation}")
     return values
 
 

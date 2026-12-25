@@ -8,7 +8,8 @@ residents are a named, selected subset of each quintile.
 Writes ``home_exposure_by_group.csv`` and ``exposure_report.json`` into its stage directory. Person counts are
 persons of the synthetic population in the archive (NOT scaled by the sample size, which the report states).
 Raises when the share of evaluated residents without a value exceeds
-``immission_maximum_homes_without_value_share``.
+``immission_maximum_homes_without_value_share``, over all of them or within one group of at least
+``immission_minimum_group_persons`` evaluated residents: a gap in one group would distort the comparison of groups.
 """
 from __future__ import annotations
 
@@ -152,6 +153,10 @@ def execute(context):
         "groups_below_minimum_size": int(table["below_minimum_group_size"].sum()),
         "groups": int(len(table)),
     })
+    compared = table[table["persons_evaluation_area"] >= settings[KEY_MINIMUM_GROUP]]
+    group_share = compared["persons_without_value"] / compared["persons_evaluation_area"]
+    incomplete = {f"{row.dimension}={row.group}": float(group_share[row.Index])
+                  for row in compared[group_share > settings[KEY_MAXIMUM_WITHOUT_VALUE]].itertuples()}
     report = {
         "statement": STATEMENT,
         "domain": domain.as_dict(),
@@ -160,6 +165,7 @@ def execute(context):
         "person_counts_unit": "persons of the synthetic population in the archive, not scaled",
         "counts": counts,
         "homes_without_value_share": without_share,
+        "groups_above_the_share_without_value": incomplete,
     }
     stage_dir = context.path()
     table.to_csv(os.path.join(stage_dir, TABLE_FILE_NAME), index=False)
@@ -176,4 +182,7 @@ def execute(context):
         raise ValueError(f"{_LOG_TAG} {100.0 * without_share:.2f}% of the residents in the evaluation area have no "
                          f"outdoor cell within {settings[KEY_MAXIMUM_DISTANCE]} m "
                          f"({KEY_MAXIMUM_WITHOUT_VALUE}={settings[KEY_MAXIMUM_WITHOUT_VALUE]})")
+    if incomplete:
+        raise ValueError(f"{_LOG_TAG} the share of residents without a value is above {KEY_MAXIMUM_WITHOUT_VALUE}="
+                         f"{settings[KEY_MAXIMUM_WITHOUT_VALUE]} in the groups {incomplete}")
     return {"table_path": TABLE_FILE_NAME, "report_path": REPORT_FILE_NAME}

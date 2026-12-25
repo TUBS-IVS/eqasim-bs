@@ -95,8 +95,9 @@ def clip_links(links: pd.DataFrame, domain: Domain, lane_width_meters: float) ->
     if not (np.isfinite(attribute).all() and (attribute > 0).all()):
         raise ValueError("output_links holds a domain link without a positive length")
     inside_length = np.bincount(pieces["link_index"], weights=pieces["length"], minlength=len(used))
-    # A link without any extent (identical vertices) cannot carry a rate; counted, its emission is checked.
-    degenerate = near[(geometric == 0)]
+    # A link without extent (identical vertices, or shorter than GRAL's minimum) cannot carry a rate; counted, its
+    # emission is checked. A longer link loses at most the millimetre of a dropped piece.
+    degenerate = near[geometric < MINIMUM_SEGMENT_METERS]
     degenerate_ids = [links["link"].iloc[i] for i in degenerate
                       if domain.contains(*shapely.get_coordinates(lines[i])[0])]
     return ClippedLinks(

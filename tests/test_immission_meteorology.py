@@ -72,6 +72,8 @@ def test_reading_codes_radiation_overlap_and_units(tmp_path):
     assert hour["zenith"] == pytest.approx(45.0)
     # Stamp 11 UTC overlaps the missing interval: no radiation, but the sun is up.
     assert np.isnan(table.loc[pd.Timestamp("2024-06-01 11:00", tz="UTC"), "radiation"])
+    # Stamp 9 UTC: only half of the wind hour is covered, so its zenith cannot tell day from night.
+    assert np.isnan(table.loc[pd.Timestamp("2024-06-01 09:00", tz="UTC"), "zenith"])
 
 
 def test_local_hour_in_winter_and_summer_and_across_the_change():
@@ -110,6 +112,7 @@ def test_every_excluded_hour_has_one_reason_and_persistence_is_bounded():
     assert list(hours["status"]) == [m, m, m, m, weather.MISSING_DIRECTION, weather.MISSING_SPEED,
                                      weather.MISSING_RADIATION, m, weather.MISSING_CLOUD, m]
     assert hours["direction_persisted"].sum() == 3 and hours["speed_raised"].sum() == 1
+    assert list(np.flatnonzero(hours["radiation_set_to_zero"])) == [7]
     assert hours["speed"].iloc[1] == 0.5
     assert list(hours["stability_class"].iloc[[0, 1, 7, 9]]) == [6, 7, 6, 4]
     positive = weather.classify_hours(table, 2024, minimum_wind_speed=0.5, persistence_hours=3,
@@ -176,12 +179,14 @@ def test_stage_reports_counts_and_raises_above_the_excluded_bound(tmp_path):
         data,
         wind=[(stamp, 4.5 if stamp == in_year[200] else 3.5, 90) for stamp in stamps if stamp not in absent],
         cloud=[(stamp, 8) for stamp in stamps],
-        radiation=[(f"{stamp}:20", 0, 120) for stamp in stamps])
+        # One interval without a value touches two wind hours, at night: both get radiation 0 and are counted.
+        radiation=[(f"{stamp}:20", -999 if stamp == in_year[300] else 0, 120) for stamp in stamps])
     context = _Context(tmp_path)
     result = meteorology.execute(context)
     report = json.loads((context.directory / meteorology.REPORT_FILE_NAME).read_text())
     assert result["valid_hours"] == 8784 - 10 == int(result["hour_counts"].sum())
     assert report["excluded_hours"][weather.MISSING_SPEED] == 10
+    assert report["missing_radiation_set_to_zero_hours"] == 2
     assert result["situations"]["stability_class"].tolist() == [4, 4]  # night, 3 m/s or more: D; two speed classes
     assert len(result["hours"]) == 8784 and result["hours"]["situation"].isna().sum() == 10
     assert result["anemometer_height_meters"] == pytest.approx(17.9, abs=0.05)

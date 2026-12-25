@@ -116,10 +116,10 @@ class FlowFieldRun:
         return wanted
 
     def _has_room(self) -> bool:
-        try:
-            disk = shutil.disk_usage(self.options.store).free / 1e9
+        try:  # the store and the work folder can lie on two volumes, and GRAL needs room on both
+            disk = min(shutil.disk_usage(path).free for path in (self.options.store, self.work)) / 1e9
         except OSError as error:
-            logger.warning("no new field starts: the store is not readable (%s)", error)
+            logger.warning("no new field starts: the store or the work folder is not readable (%s)", error)
             return False
         memory = psutil.virtual_memory().available / 1e9
         if disk >= self.minimum_disk_gb and memory >= self.minimum_memory_gb:
@@ -200,7 +200,7 @@ def main(argv=None) -> int:
     parser.add_argument("--situations", type=positive_integer, nargs="+",
                         help="only these situation numbers (default: all, the most frequent weather first)")
     parser.add_argument("--command-prefix", default="", help="programs that start GRAL, for example 'nice -n 19'")
-    parser.add_argument("--minimum-disk-gb", type=float, default=60.0, help="free disk below which no field starts")
+    parser.add_argument("--minimum-disk-gb", type=float, default=60.0, help="free disk in the store and the work folder below which no field starts")
     parser.add_argument("--minimum-memory-gb", type=float, default=9.0, help="free memory below which no field starts")
     parser.add_argument("--poll-seconds", type=float, default=15.0, help="how often the control files are read")
     parser.add_argument("--dry-run", action="store_true", help="only count the stored and the missing fields")
@@ -218,7 +218,7 @@ def main(argv=None) -> int:
 
     catalogue, command, timeout = build_catalogue(values, work / "stages")
     options = gral_run.Options(command=shlex.split(arguments.command_prefix) + command, store=os.path.abspath(store),
-                               work_directory=str(work), situations_per_chunk=1, situation_timeout_seconds=timeout)
+                               work_directory=str(work), situation_timeout_seconds=timeout)
     order = [int(s) + 1 for s in np.argsort(-catalogue.hour_shares, kind="stable")]
     if arguments.situations:
         unknown = sorted(set(arguments.situations) - set(order))

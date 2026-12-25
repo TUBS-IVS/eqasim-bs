@@ -7,7 +7,7 @@ description: >-
   situation (sector x speed class x stability class), and returns the situations, the hours per situation and
   local clock hour, and the anemometer height for GRAL (transfer from open land to the city by logarithmic
   profiles). Writes meteorology_report.json: excluded hours by reason and by local hour, moved hours, hours per
-  stability class, night share. Raises when more hours are excluded or moved than allowed.
+  stability class, night share, night hours whose missing radiation was set to 0. Raises when more hours are excluded or moved than allowed.
 lineage:
   type: braunschweig_new
   upstream: null

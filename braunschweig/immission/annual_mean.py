@@ -15,6 +15,9 @@ from braunschweig.immission import domain as _domain
 
 NODATA_VALUE = -9999.0
 STATION_NOTE = "order-of-magnitude check, not a validation"
+#: Largest distance between a station and the receptor with its code (ASSUMPTION). A receptor may be moved a few metres
+#: off a wall; farther away it stands for another place.
+MAXIMUM_STATION_OFFSET_METERS = 10.0
 NO_OBSERVED_FILE_NOTE = "no observed file"
 
 OBSERVED_COLUMNS = ["station_code", "station_name", "station_type", "x", "y", "year", "pollutant",
@@ -110,7 +113,8 @@ def station_table(receptors: pd.DataFrame, observed: pd.DataFrame | None, domain
     """Modelled value beside the observed one per station, and the counts for the report.
 
     ``observed`` is None without an observed file. Only NOx rows are comparable with the model. A receptor
-    matches the station with ``station_code == receptor_id``. No ratio of the two values is formed.
+    matches the station with ``station_code == receptor_id``; raises when the two lie more than
+    ``MAXIMUM_STATION_OFFSET_METERS`` apart. No ratio of the two values is formed.
     """
     modelled = receptor_annual_means(receptors).set_index("receptor_id")
     modelled.index = modelled.index.astype(str)
@@ -125,6 +129,11 @@ def station_table(receptors: pd.DataFrame, observed: pd.DataFrame | None, domain
             code = str(entry.station_code)
             value = modelled["concentration"].get(code, np.nan)
             if code in modelled.index:
+                receptor = modelled.loc[code]
+                offset = float(np.hypot(entry.x - receptor["x"], entry.y - receptor["y"]))
+                if offset > MAXIMUM_STATION_OFFSET_METERS:
+                    raise ValueError(f"receptor {code} lies {offset:.0f} m from the station of that code (at most "
+                                     f"{MAXIMUM_STATION_OFFSET_METERS:.0f} m): check immission_receptor_points")
                 matched.add(code)
             else:
                 counts["observed_rows_without_receptor"] += 1

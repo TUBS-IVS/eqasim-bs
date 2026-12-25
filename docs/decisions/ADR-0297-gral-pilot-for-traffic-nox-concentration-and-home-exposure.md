@@ -108,7 +108,8 @@ behind one interface: line sources in, concentration field out.
   (h mod 24) with the same k, so the GRAL day exceeds the corrected file by exactly the after-24:00 share,
   which is reported. The shape keeps congestion-dependent factors and the timing of cold starts, which a
   pure vehicle-km profile would lose.
-  Fallback: a link whose denominator is zero, negative or below a configured share of its corrected value,
+  Fallback: a link whose denominator is zero, negative, below a configured share of its corrected value or above the
+  inverse of that share (both say that events and file do not fit),
   or whose corrected value is negative (the corrected file holds a few negative links), gets the hourly
   vehicle-km profile of the link from the run's events instead of k. Negative link-hour values (the HBEFA
   cold excess can be negative, ADR-0209 B7) are clipped to zero before GRAL, which allocates particles by
@@ -209,7 +210,7 @@ behind one interface: line sources in, concentration field out.
   outdoor cell (façade rule) within a configured distance, with one free cell between it and any wall, because the
   authors advise against concentrations directly at a wall (Recommendation guide 21.09, section 2); homes that need the rule and homes beyond the
   distance are counted, logged and bounded, by group, because the shift depends on building size (bounded are the homes without a value; shifted homes are the normal case and are
-  counted). Income
+  counted; the bound holds for all residents and for every group that is large enough to be compared). Income
   quintiles keep the study-area limits, so the domain residents are a named, selected subset of each
   quintile. Outdoor concentration at the address, no infiltration factor. Dynamic exposure along the day
   (activities and trips) is the next step after the pilot, not part of it (OWNER may pull it in).
@@ -239,14 +240,16 @@ braunschweig.emissions.summary + emissions.vehicle_link_events (+ the run's even
   stated in the feature doc). Running it on the run server needs the .NET 10 runtime there and a test on
   Linux (`dotnet GRAL.dll`), both untested.
 - **No silent failure.** A GRAL run counts as done only with the expected number of `.con` files and no
-  `Problemreport_GRAL.txt` (one exception: "Findings while building", convergence); the exit code is never
-  trusted. Our segment count, total emission and number of building cells are checked against GRAL's log. Reported and bounded: segments GRAL drops (an
+  `Problemreport_GRAL.txt` (one exception: "Findings while building", convergence); exit code 0 is
+  never taken as success, and any other code stops the run (added 2026-12-25). Our segment count, total emission and number of building cells are checked against GRAL's log. Reported and bounded: segments GRAL drops (an
   end point outside the domain, shorter than 1 mm), the automatic particle raise (the manual tolerates
   20 %), the meteorology hours of P4, the residual per flow field, the fallback and clipping of P2, the
   façade rule of P7.
 - **A stored flow field is reused only when it is the same one.** GRAL keys a `.gff` by situation number
-  and checks only the grid. The stage writes beside each `.gff` the hash of its `meteopgt.all` line, the
-  building raster and the grid, and refuses a mismatch.
+  and checks only the grid. The store therefore names the folder of each field by a hash of the GRAL binary and of the
+  input files the field is computed from (weather line, buildings, grids, flow settings), so another flow problem never
+  finds it. The sha256 of the field itself lies beside it and is checked when a dispersion reads it. A checkpoint of the
+  dispersion names the sha256 of its fields too and is computed again when the store holds another field by now.
 - **Fields are added up during the run (added 2026-12-23).** One situation holds 24 fields of 562,500 cells; kept
   for several hundred situations they would fill on the order of 100 GB (extrapolated from 12 bytes per cell). The
   annual mean is a weighted sum over situations and source groups, so the dispersion stage runs GRAL in chunks of

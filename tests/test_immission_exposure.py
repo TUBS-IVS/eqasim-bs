@@ -138,12 +138,16 @@ def test_station_difference_needs_both_stations_in_the_domain():
         [["DENI075", "a", "traffic", 10.0, 10.0, 2024, "NOx", 40.0, "s"],
          ["DENI011", "b", "background", 30.0, 30.0, 2024, "NOx", 15.0, "s"],
          ["DENI075", "a", "traffic", 10.0, 10.0, 2024, "NO2", 30.0, "s"]], columns=annual_mean.OBSERVED_COLUMNS)
-    receptors = pd.concat([_receptors(), _receptors().assign(receptor_id="DENI011", concentration=[0.5, 0.5])])
+    receptors = pd.concat([_receptors(), _receptors().assign(receptor_id="DENI011", x=30.0, y=34.0,
+                                                             concentration=[0.5, 0.5])])  # 4 m off the station
     table, counts = annual_mean.station_table(receptors, observed, DOMAIN)
     assert counts["observed_rows_other_pollutant"] == 1
     difference, = annual_mean.traffic_background_differences(table)
     assert (difference["observed_difference_ug_m3"], difference["modelled_difference_ug_m3"]) == (25.0, 4.0)
     observed.loc[1, "x"] = 500.0   # background outside the domain
+    with pytest.raises(ValueError, match="DENI011 lies 470 m"):  # a receptor at another place with the same code
+        annual_mean.station_table(receptors, observed, DOMAIN)
+    receptors.loc[receptors["receptor_id"] == "DENI011", "x"] = 500.0
     table, _ = annual_mean.station_table(receptors, observed, DOMAIN)
     assert annual_mean.traffic_background_differences(table) == []
 
@@ -232,6 +236,20 @@ def test_exposure_raises_above_the_share_of_homes_without_value(tmp_path):
         exposure.execute(context)
     report = json.loads(open(f"{context.path()}/{exposure.REPORT_FILE_NAME}").read())
     assert report["counts"]["residents_without_value"] == 1
+
+
+def test_exposure_raises_when_one_group_lacks_values_although_the_whole_does_not(tmp_path):
+    """Two residents in the domain: q1 has a value, q5 none. Half of all is within the bound, all of q5 is not."""
+    residents = ([((9.0, 29.0), 1000), ((17.0, 18.0), 10000)]
+                 + [((500.0, 500.0), 1000 * income) for income in range(2, 10)])
+    values = {"immission_maximum_facade_distance_meters": 5.0, "immission_maximum_homes_without_value_share": 0.5}
+    context = _exposure_context(tmp_path, residents, **values)
+    with pytest.raises(ValueError, match="income_quintile=q5"):
+        exposure.execute(context)
+    report = json.loads(open(f"{context.path()}/{exposure.REPORT_FILE_NAME}").read())
+    assert report["groups_above_the_share_without_value"] == {"income_quintile=q5": 1.0}
+    context.values["immission_minimum_group_persons"] = 2  # the group is too small to be compared
+    exposure.execute(context)
 
 
 def test_exposure_settings_reuse_the_indicator_defaults_and_reject_wrong_types(tmp_path):

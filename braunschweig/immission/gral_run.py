@@ -1,7 +1,8 @@
 """Run a weather catalogue through GRAL: chunks, checks, stored flow fields, checkpoints (#760, ADR-0297).
 
 GRAL is an external program. Its exit code is 0 after a fatal input error (read: the ``Environment.Exit(0)``
-branches of the readers), so a chunk of situations counts as computed only when there is no
+branches of the readers); any other code is a crash or a kill and stops the run. A chunk of situations counts as
+computed only when there is no
 ``Problemreport_GRAL.txt``, every expected concentration file exists, the log reports our segment count and
 total emission and our number of building cells, and the automatic particle raise stays within its bound.
 
@@ -172,7 +173,8 @@ def _kill_tree(process: subprocess.Popen) -> None:
 def run_process(command: list, directory: str, situation_timeout_seconds: float) -> list:
     """Run the command in ``directory`` and return its console lines.
 
-    The timeout applies to ONE situation: it restarts with every ``Weather number:`` line.
+    The timeout applies to ONE situation: it restarts with every ``Weather number:`` line. Raises when the process
+    ends with another exit code than 0: a crash or a kill can leave files that are cut off and still look complete.
     """
     try:
         process = subprocess.Popen(
@@ -208,6 +210,9 @@ def run_process(command: list, directory: str, situation_timeout_seconds: float)
     finally:
         _kill_tree(process)
         reader.join(timeout=10)
+    if process.returncode != 0:
+        raise RuntimeError(f"{_LOG_TAG} GRAL ended with exit code {process.returncode} (crashed or killed; project kept "
+                           f"in {directory}); console:\n" + "\n".join(lines[-15:]))
     return lines
 
 
@@ -295,10 +300,14 @@ def _field_directory(options: Options, key: str) -> str:
     return os.path.join(options.store, "fields", key)
 
 
+def _part_path(target: str) -> str:
+    """Where this thread of this process writes ``target`` first: several workers and runs share one store."""
+    return f"{target}.{os.getpid()}_{threading.get_ident()}.part"
+
+
 def _copy_atomically(source: str, target: str) -> None:
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    # Several workers share one geometry file, so each writes its own part file.
-    part = f"{target}.{os.getpid()}_{threading.get_ident()}.part"
+    part = _part_path(target)
     shutil.copyfile(source, part)
     with _REPLACE_LOCK:  # Windows refuses two replacements of one file at the same moment
         os.replace(part, target)
@@ -326,10 +335,12 @@ def _geometry_path(catalogue: Catalogue, options: Options) -> str:
 
 def _stored_field(catalogue: Catalogue, options: Options, situation: int) -> dict | None:
     """The record of a stored flow field, or None. ``field.json`` is written last, so the field is complete."""
-    path = os.path.join(_field_directory(options, field_fingerprint(catalogue, situation)), "field.json")
-    if not (os.path.exists(path) and os.path.exists(_geometry_path(catalogue, options))):
+    directory = _field_directory(options, field_fingerprint(catalogue, situation))
+    note = os.path.join(directory, "field.json")
+    needed = (note, os.path.join(directory, "field.gff"), _geometry_path(catalogue, options))
+    if not all(os.path.exists(path) for path in needed):
         return None
-    with open(path, encoding="utf-8") as handle:
+    with open(note, encoding="utf-8") as handle:
         stored = json.load(handle)
     return {"situation": situation, "iterations": stored["iterations"], "residual": stored["residual"],
             "converged": stored["converged"], "sha256": stored["sha256"], "flow_field": "reused"}
@@ -362,7 +373,10 @@ def _flow_pass_catalogue(catalogue: Catalogue, situations: list) -> Catalogue:
 
 
 def flow_fields(catalogue: Catalogue, options: Options, situations: list) -> list:
-    """The flow pass: compute and store the flow fields that are missing; one record per situation."""
+    """The flow pass: compute and store the flow fields that are missing; one record per situation.
+
+    One GRAL process per field, so an interruption costs the running field only (a field can take an hour).
+    """
     if not catalogue.buildings:
         return [{"situation": s, "iterations": None, "residual": None, "converged": None, "sha256": None,
                  "flow_field": "none"}
@@ -371,50 +385,62 @@ def flow_fields(catalogue: Catalogue, options: Options, situations: list) -> lis
     missing = [s for s in situations if records[s] is None]
     logger.info("%s flow fields: %d of %d stored, %d to compute", _LOG_TAG, len(situations) - len(missing),
                 len(situations), len(missing))
-    for start in range(0, len(missing), options.situations_per_chunk):
+    number = 1  # of the only situation in the project of the flow pass
+    for position, situation in enumerate(missing, start=1):
         started = time.monotonic()
-        chunk = missing[start:start + options.situations_per_chunk]
-        numbers = list(range(1, len(chunk) + 1))
-        flow = _flow_pass_catalogue(catalogue, chunk)
-        directory, fields, console = _start(flow, options, f"flow_{chunk[0]:05d}_{chunk[-1]:05d}", numbers)
+        flow = _flow_pass_catalogue(catalogue, [situation])
+        directory, fields, console = _start(flow, options, f"flow_{situation:05d}", [number])
         unconverged = unconverged_situations(directory)
         # The particle number of the tiny source does not matter, so its automatic raise is not bounded.
-        check_run(flow, directory, numbers, console, maximum_raise=float("inf"))
+        check_run(flow, directory, [number], console, maximum_raise=float("inf"))
         computed = residuals_from_console(console)
-        absent = [s for number, s in zip(numbers, chunk) if number not in computed]
-        if absent:
-            raise RuntimeError(f"{_LOG_TAG} GRAL printed no flow-field iteration for the situations {absent} "
+        if number not in computed:
+            raise RuntimeError(f"{_LOG_TAG} GRAL printed no flow-field iteration for situation {situation} "
                                f"(project kept in {directory})")
-        for number, situation in zip(numbers, chunk):
-            iterations, residual = computed[number]
-            record = {"situation": situation, "iterations": iterations, "residual": residual,
-                      "converged": number not in unconverged, "sha256": None, "flow_field": "computed"}
-            _store_field(catalogue, options, directory, os.path.join(fields, f"{number:05d}.gff"), record)
-            records[situation] = record
+        iterations, residual = computed[number]
+        records[situation] = _store_field(
+            catalogue, options, directory, os.path.join(fields, f"{number:05d}.gff"),
+            {"situation": situation, "iterations": iterations, "residual": residual,
+             "converged": number not in unconverged, "sha256": None, "flow_field": "computed"})
         shutil.rmtree(directory, ignore_errors=True)
-        logger.info("%s flow fields %d..%d of %d missing ones computed in %.0f s", _LOG_TAG, start + 1,
-                    start + len(chunk), len(missing), time.monotonic() - started)
+        logger.info("%s flow field %d of %d missing ones computed in %.0f s", _LOG_TAG, position, len(missing),
+                    time.monotonic() - started)
     return [records[s] for s in situations]
 
 
-def _store_field(catalogue: Catalogue, options: Options, directory: str, computed: str, record: dict) -> None:
-    """Copy a freshly computed flow field (and the geometry GRAL reads with it) into the store.
+def _store_field(catalogue: Catalogue, options: Options, directory: str, computed: str, record: dict) -> dict:
+    """Copy a freshly computed flow field (and the geometry GRAL reads with it) into the store; its final record.
 
-    Its sha256 goes into ``record`` and beside the field: the parallel solver does not repeat a field bit by bit.
+    Its sha256 goes into the record and beside the field: the parallel solver does not repeat a field bit by bit. For
+    the same reason a field that another process has stored in the meantime is kept, and its record returned. Should two
+    processes still replace the two files at the same moment, the sha256 no longer fits and :func:`run_chunk` refuses
+    the field.
     """
     geometry = os.path.join(directory, project.GEOMETRY_FILE_NAME)
     if not os.path.exists(computed) or not os.path.exists(geometry):
         raise RuntimeError(f"{_LOG_TAG} GRAL computed situation {record['situation']} but wrote no "
                            f"{os.path.basename(computed)} or {project.GEOMETRY_FILE_NAME} (project kept in {directory})")
     _copy_atomically(geometry, _geometry_path(catalogue, options))
-    record["sha256"] = file_sha256(computed)
+    record = {**record, "sha256": file_sha256(computed)}
     target = _field_directory(options, field_fingerprint(catalogue, record["situation"]))
-    _copy_atomically(computed, os.path.join(target, "field.gff"))
-    with open(os.path.join(target, "field.json.part"), "w", encoding="utf-8") as handle:
+    os.makedirs(target, exist_ok=True)
+    field, note = os.path.join(target, "field.gff"), os.path.join(target, "field.json")
+    shutil.copyfile(computed, _part_path(field))
+    with open(_part_path(note), "w", encoding="utf-8") as handle:
         json.dump({"iterations": record["iterations"], "residual": record["residual"],
                    "converged": record["converged"], "sha256": record["sha256"],
                    "meteo_line": catalogue.meteo_lines[record["situation"] - 1]}, handle)
-    os.replace(os.path.join(target, "field.json.part"), os.path.join(target, "field.json"))
+    with _REPLACE_LOCK:
+        stored = _stored_field(catalogue, options, record["situation"])
+        if stored is None:
+            os.replace(_part_path(field), field)
+            os.replace(_part_path(note), note)
+            return record
+    logger.warning("%s another process has stored the flow field of situation %d in the meantime; that one is kept",
+                   _LOG_TAG, record["situation"])
+    for path in (field, note):
+        os.remove(_part_path(path))
+    return stored
 
 
 def require_convergence(catalogue: Catalogue, records: list, maximum_hour_share: float) -> float:
@@ -504,18 +530,34 @@ def run_chunk(catalogue: Catalogue, options: Options, records: list, run_directo
 
 
 def _save_chunk(path: str, result: dict) -> None:
-    with open(path + ".part", "wb") as handle:
+    part = _part_path(path)
+    with open(part, "wb") as handle:
         np.savez_compressed(
             handle, concentration=result["concentration"], receptor=result["receptor"],
             receptor_error=result["receptor_error"],
             meta=np.array(json.dumps({key: result[key] for key in ("error_problem", "records", "figures")})))
-    os.replace(path + ".part", path)
+    os.replace(part, path)
 
 
 def _chunk_records(path: str) -> list:
     """The flow-field records of a checkpoint, without loading its arrays."""
     with np.load(path, allow_pickle=False) as data:
         return json.loads(str(data["meta"]))["records"]
+
+
+def _checkpoint_fits_store(catalogue: Catalogue, options: Options, path: str) -> bool:
+    """False when the store holds another flow field than the one the checkpoint was computed on.
+
+    Two computations of one field differ slightly, and that difference must not enter a comparison of two emission
+    inputs. A field that is no longer in the store says nothing against the checkpoint.
+    """
+    for record in _chunk_records(path) if catalogue.buildings else []:
+        stored = _stored_field(catalogue, options, record["situation"])
+        if stored is not None and stored["sha256"] != record["sha256"]:
+            logger.warning("%s %s was computed on another flow field of situation %d than the stored one: computed again",
+                           _LOG_TAG, os.path.basename(path), record["situation"])
+            return False
+    return True
 
 
 def _load_chunk(path: str) -> dict:
@@ -555,7 +597,7 @@ def run_catalogue(catalogue: Catalogue, options: Options) -> dict:
         run_directory, f"chunk_{start + 1}_{min(start + size, len(situations))}.npz"))
         for start in range(0, len(situations), size)]
     # A finished chunk needs no flow field any more, so fields deleted from the store are not computed for it.
-    finished = {path for _, path in chunks if os.path.exists(path)}
+    finished = {path for _, path in chunks if os.path.exists(path) and _checkpoint_fits_store(catalogue, options, path)}
     records = [record for _, path in chunks if path in finished for record in _chunk_records(path)]
     records += flow_fields(catalogue, options, [s for chunk, path in chunks if path not in finished for s in chunk])
     records.sort(key=lambda record: record["situation"])

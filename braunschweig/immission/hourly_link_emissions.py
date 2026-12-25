@@ -78,7 +78,7 @@ def read_event_hours(events_path: str | Path, link_ids: Sequence[str],
     Cold events of a vehicle in ``cordon_vehicle_ids`` before its first ``vehicle leaves traffic`` are
     dropped (its first departure starts at the cordon and arrives warm, ADR-0209 B9) and counted.
     Raises ``ValueError`` when the file holds no emission event, lacks the closing ``</events>`` tag or
-    an emission event lacks NOx.
+    an emission event lacks NOx or has a value that is not finite.
     """
     index = {escape_id(link): position for position, link in enumerate(link_ids)}
     pending = {escape_id(vehicle) for vehicle in cordon_vehicle_ids}
@@ -128,6 +128,10 @@ def read_event_hours(events_path: str | Path, link_ids: Sequence[str],
     if not emission_events:
         raise ValueError(f"{events_path} holds no warm or cold emission event")
     grams = np.array(emissions, dtype=float).reshape(len(index), 2 * HOURS)
+    broken = ~np.isfinite(grams).all(axis=1)
+    if broken.any():  # a sum keeps every NaN and infinity; as a shape it would end unseen in the fallback
+        raise ValueError(f"{events_path} holds {POLLUTANT} values that are not finite on {int(broken.sum())} links "
+                         f"(e.g. {[link_ids[i] for i in np.flatnonzero(broken)[:5]]})")
     counted = np.array(entries, dtype=float).reshape(len(index), 2 * HOURS)
     counts = {
         "event_lines": lines,
