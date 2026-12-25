@@ -401,12 +401,14 @@ def car_page(stage, views, gemeinden) -> tuple:
     return page, pd.DataFrame(rows)
 
 
-def check_hour_grid(mb18: pd.DataFrame, modes: list) -> None:
-    """Raise unless every zone holds one value for every mode of the stage in every hour from 0 to the last one.
+def check_hour_grid(mb18: pd.DataFrame, modes: list, last_hour: int) -> None:
+    """Raise unless every zone holds one value for every mode of the stage in every hour from 0 to ``last_hour``.
 
     The stage writes this full grid, zeros included (``indicators.behaviour.departure_hour_rows``); a missing cell is a
-    damaged or cut table and would otherwise be drawn as an hour without departures. ``modes``: the shown modes."""
-    raw_modes, last_hour = sorted(set(mb18["raw_mode"])), int(mb18["hour"].max())
+    damaged or cut table and would otherwise be drawn as an hour without departures. ``modes``: the shown modes;
+    ``last_hour``: what the stage report states (``mb18_last_hour``), because a table cut at its end in every zone still
+    looks complete by itself."""
+    raw_modes = sorted(set(mb18["raw_mode"]))
     missing_modes = sorted(set(modes) - set(raw_modes))
     if missing_modes:
         raise ValueError(f"MB18: the long table holds no rows of the shown modes {missing_modes}")
@@ -416,7 +418,7 @@ def check_hour_grid(mb18: pd.DataFrame, modes: list) -> None:
     broken = sorted("/".join(zone) for zone in cells.index[cells != expected])
     if "study_area" not in set(mb18["zone_system"]):
         raise ValueError("MB18: the long table holds no rows of the study area")
-    if broken or keys.duplicated().any() or (mb18["hour"] < 0).any() or mb18["value"].isna().any():
+    if broken or keys.duplicated().any() or not mb18["hour"].between(0, last_hour).all() or mb18["value"].isna().any():
         raise ValueError(f"MB18: the hour profile is incomplete (expected {len(raw_modes)} modes x hours 0 to {last_hour} "
                          f"once per zone, every cell with a value; zones with another number of cells: {broken[:5]}); a "
                          "missing cell is not an hour without departures")
@@ -433,7 +435,8 @@ def day_page(stage, views, *, scale: float) -> tuple:
                          "version that computes MB18")
     split = mb18["qualifier"].str.split("/", n=1, expand=True)
     mb18 = mb18.assign(raw_mode=split[0], mode=split[0], hour=split[1].astype(int))
-    check_hour_grid(mb18, views["modes"])
+    counts = stage.report["counts"]
+    check_hour_grid(mb18, views["modes"], int(counts["mb18_last_hour"]))
     # Modes outside the shown list go to "other" (the stage already sums unknown modes there).
     mb18["mode"] = mb18["mode"].where(mb18["mode"].isin(modes), "other")
     first, last = day["first_hour"], day["last_hour"]
@@ -454,7 +457,7 @@ def day_page(stage, views, *, scale: float) -> tuple:
     radius_per_sqrt = day["max_circle_radius"] / math.sqrt(peak) if peak > 0 else 0.0
     page = {"id": "day", "register": "outward", "hours": hours, "modes": modes, "study": profile(study),
             "gemeinde": gemeinde, "radius_per_sqrt_trip": radius_per_sqrt,
-            "after_24h": round(float(stage.report["counts"].get("mb18_departures_after_24h", 0)) * scale),
+            "after_24h": round(float(counts["mb18_departures_after_24h"]) * scale),
             "headline": round(total)}
     rows = [{"zone_system": "study_area", "zone_id": "study_area", "mode": m, "hour": h, "trips": v}
             for m in modes for h, v in zip(hours, page["study"][m])]

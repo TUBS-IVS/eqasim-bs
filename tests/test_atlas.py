@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -247,22 +248,98 @@ def _numbers(value, left_out: tuple, path: str = "") -> dict:
 
 
 #: Entries of the package that are no shown value: class index and histogram bins (a tally of the municipality rows),
-#: display formats, dot positions of the scatter (its labels are the shown numbers).
-NOT_SHOWN = ("classes", "histogram", "decimals", "formats", "form.values")
+#: display formats, dot positions of the scatter (its labels are the shown numbers), the hour axis (an identity column).
+NOT_SHOWN = ("classes", "histogram", "decimals", "formats", "form.values", "day.hours")
+#: Identity columns of the page tables: with them every value is found as the thing it is, not only as a number.
+IDENTITY = {"region": ["zone_id", "indicator_id"], "travel": ["indicator_id", "zone_system", "zone_id", "qualifier"],
+            "groups": ["group_dimension", "group_value", "indicator_id", "qualifier"],
+            "car": ["series", "zone_system", "zone_id"], "climate": ["series", "zone_system", "zone_id"],
+            "day": ["zone_system", "zone_id", "mode", "hour"], "network": ["indicator_id", "vehicle", "road_group"]}
+
+
+def _series_cells(key: str, series_map: dict, rs7: dict, study) -> dict:
+    cells = {(key, "gemeinde", zone): value for zone, value in series_map["values"].items()}
+    cells.update({(key, "regiostar7", zone): value for zone, value in rs7.items()})
+    return {**cells, (key, "study_area", "study_area"): study}
+
+
+def _cells_by_identity(pages: dict) -> dict:
+    """``{page: {identity: number}}`` of what the script reads from the entries that are rows of the page tables."""
+    region, travel, groups, car, day, network, climate = (pages[name] for name in (
+        "region", "travel", "groups", "car", "day", "network", "climate"))
+    cells = {page: {} for page in IDENTITY}
+    cells["region"] = {**{(zone, "US01"): v for zone, v in region["map"]["values"].items()},
+                       **{("study_area", f["key"]): f["value"] for f in region["facts"]}}
+    blocks = {**travel["shares"], **travel["stats"], **{i: travel["per_mode"][i] for i in ("MB13", "MB14")}}
+    for indicator, block in blocks.items():
+        zones = [("study_area", "study_area", block["study_area"])] + [
+            (system, zone, cell) for level, system in (("rs7", "regiostar7"), ("gemeinde", "gemeinde"))
+            for zone, cell in block[level].items()]
+        for system, zone, cell in zones:
+            for qualifier, value in (cell if isinstance(cell, dict) else {"": cell}).items():
+                cells["travel"][indicator, system, zone, qualifier] = value
+    cells["travel"].update({("MB16", "study_area", "study_area", r["class"]): r["trips"] for r in travel["eu_su1"]})
+    whole = {"shares": groups["whole"]["shares"], "figures": groups["whole"]["figures"], "persons": None}
+    for dimension, value, cell in [("all", "all", whole)] + [(d["id"], c["value"], c) for d in groups["dimensions"]
+                                                             for c in d["values"]]:
+        cells["groups"].update({(dimension, value, "MB03", mode): v for mode, v in (cell["shares"] or {}).items()})
+        cells["groups"].update({(dimension, value, figure, ""): v for figure, v in cell["figures"].items()})
+        if cell["persons"] is not None:
+            cells["groups"][dimension, value, "persons", ""] = cell["persons"]
+    for key in car["series"]:
+        cells["car"].update(_series_cells(key, car["maps"][key], car["rs7"][key], car["study"][key]))
+    for system, zone, profile in [("study_area", "study_area", day["study"])] + [("gemeinde", z, p) for z, p in
+                                                                                day["gemeinde"].items()]:
+        cells["day"].update({(system, zone, mode, str(hour)): n for mode, series in profile.items()
+                             for hour, n in zip(day["hours"], series)})
+    for vehicle, block in network["ts01"].items():
+        cells["network"].update({("TS01", vehicle, group): v for group, v in {"all": block["total"], **block["groups"]}.items()})
+    cells["network"].update({(f"TS03:{name}", "", "all"): network["ts03"][name] for name in ("congestion_index", "speed_kmh")})
+    fleet, emissions = climate["fleet"], climate["emissions"]
+    for key, series in {**fleet["series"], emissions["map_series"]: emissions["map"]}.items():
+        cells["climate"].update(_series_cells(key, series["map"], series["rs7"], series["study"]))
+    single = {**{f"CI11:{q}": v for q, v in fleet["ci11_split"].items()},
+              **{f"CI13:{energy}/{euro}": n for energy, row in fleet["ci13"]["matrix"].items() for euro, n in row.items() if n},
+              **{f"{t['id']}:{t['qualifier']}": t["value"] for t in emissions["totals"]},
+              **{f"CI15:{emissions['energy']}/{r['technology']}": r["mwh_day"] for r in emissions["by_technology"]}}
+    for p in emissions["pollutants"]:
+        single.update({f"CI05:{p['pollutant']}": p["kg_day"], f"CI05:{p['pollutant']}/per_resident": p["g_resident_day"],
+                       f"CI14:{p['pollutant']}": p["territory_kg_day"]})
+    cells["climate"].update({(key, "study_area", "study_area"): v for key, v in single.items()})
+    return cells
 
 
 def test_every_number_of_every_page_is_in_a_csv_as_shown(full):
     """ADR-0273 D2. Regression: travel.csv lacked the municipality rows of the statistics and of MB13/MB14, form.csv
     held the dot positions, climate.csv lacked the BEV/PHEV split, the technologies and two pollutant columns,
-    network.csv lacked TS03, and no file held the headlines, captions and the ledger."""
+    network.csv lacked TS03, and no file held the headlines, captions and the ledger.
+
+    Compared by identity: summary.csv (page and path) and the tables of IDENTITY. The tables of the pages form, run,
+    compare, counts and about are searched for the number only, so a value in the wrong row of these is not seen here
+    (form: asserted below; compare: by key in the build test; run: in the convergence test)."""
     data = full["out"] / "data"
-    summary = pd.read_csv(data / "summary.csv", dtype=str)
-    for page in full["package"]["pages"]:
-        table = pd.read_csv(data / f"{page['id']}.csv", dtype=str)
-        written = pd.concat([table.stack(), summary.loc[summary["page"] == page["id"], "value"]])
-        written = set(pd.to_numeric(written, errors="coerce").dropna())
-        numbers = _numbers({page["id"]: page}, NOT_SHOWN)
-        assert {path for path, number in numbers.items() if number not in written} == set(), page["id"]
+    pages = {page["id"]: page for page in full["package"]["pages"]}
+    summary = pd.read_csv(data / "summary.csv", dtype=str, keep_default_na=False)
+    summary = summary.set_index(["page", "field"])["value"].to_dict()
+    assert {name: float(summary["settings", name]) for name in full["package"]["settings"]} == full["package"]["settings"]
+    by_identity = _cells_by_identity(pages)
+    for page_id, page in pages.items():
+        # a fleet class without a car is drawn as a dash, not as 0
+        numbers = {path: number for path, number in _numbers({page_id: page}, NOT_SHOWN).items()
+                   if number != 0 or ".ci13.matrix." not in path}
+        in_summary = {path: number for path, number in numbers.items() if (page_id, path[len(page_id) + 1:]) in summary}
+        assert {path: float(summary[page_id, path[len(page_id) + 1:]]) for path in in_summary} == in_summary
+        table = pd.read_csv(data / f"{page_id}.csv", dtype=str, keep_default_na=False)
+        if page_id in IDENTITY:
+            written = table.set_index(IDENTITY[page_id])["trips" if page_id == "day" else "value"]
+            assert written.index.is_unique, page_id
+            expected = {key: float(v) for key, v in by_identity[page_id].items() if v is not None}
+            found = {key: float(v) for key, v in written.items() if v != "" and key[0] != "trips"}
+            assert found == expected, page_id
+            table_numbers = set(expected.values())
+        else:
+            table_numbers = set(pd.to_numeric(table.stack(), errors="coerce").dropna())
+        assert {path for path, number in numbers.items() if path not in in_summary and number not in table_numbers} == set()
 
     travel = pd.read_csv(data / "travel.csv", dtype={"zone_id": str})
     assert set(travel["zone_system"]) == {"study_area", "regiostar7", "gemeinde"}
@@ -276,9 +353,9 @@ def test_every_number_of_every_page_is_in_a_csv_as_shown(full):
     climate = pd.read_csv(data / "climate.csv").set_index(["series", "zone_id"])["value"]
     assert [climate[key, "study_area"] for key in ("CI11:bev", "CI11:phev", "CI15:FC_MJ/petrol", "CI05:NOx",
                                                    "CI05:NOx/per_resident", "CI14:NOx")] == [4.3, 1.6, 20001, 13138, 12.59, 9000]
-    values = summary.set_index(["page", "field"])["value"]
-    assert values["region", "headline"] == "50020" and values["travel", "per_mode.other_trips"] == str(fx.OUTSIDE_TRIPS)
-    assert values["run", "ledger.stuck.links"] == "4" and values["counts", "cordon.entries_total"] == "113"
+    assert summary["region", "headline"] == "50020" and summary["travel", "per_mode.other_trips"] == str(fx.OUTSIDE_TRIPS)
+    assert summary["run", "ledger.stuck.links"] == "4" and summary["counts", "cordon.entries_total"] == "113"
+    assert summary["settings", "proximity_km"] == "1.0"  # named in an indicator label, in no page block
 
 
 def test_the_same_quantity_shows_the_same_number_on_every_page(run):
@@ -348,6 +425,10 @@ def test_day_page_profiles_circle_scale_and_the_hour_window(run):
     long = run["stage"].long
     cut.long = long[~((long["indicator_id"] == "MB18") & (long["qualifier"] == "car/07") & (long["zone_id"] == "study_area"))]
     with pytest.raises(ValueError, match="profile is incomplete.*study_area"):
+        outward.day_page(cut, run["views"], scale=1.0)
+    # cut at the end in every zone the table looks complete by itself; the stage report knows the last hour
+    cut.long = long[~((long["indicator_id"] == "MB18") & long["qualifier"].str.endswith(("/22", "/23")))]
+    with pytest.raises(ValueError, match="hours 0 to 23"):
         outward.day_page(cut, run["views"], scale=1.0)
 
 
@@ -792,7 +873,7 @@ def full(run, tmp_path_factory):
     arguments.update(fx.write_mid_rerun(root, arguments["runs_dir"], arguments["archive_dir"]))
     video = root / "morning.mp4"
     video.write_bytes(b"not a real video")
-    fx.write_manifest(arguments["runs_dir"], "render-fixture", [video])
+    fx.write_manifest(arguments["runs_dir"], "render-fixture", [video], sampling={"scope": f"Vehicles of {fx.RUN_ID}."})
     arguments.update(video=video, video_manifest_id="render-fixture")
     sys.addaudithook(_record_open)
     patch = pytest.MonkeyPatch()
@@ -861,6 +942,10 @@ def _rewrite(path, change):
     ("render-fixture", lambda t: "id: render-fixture\n", "does not record the sha256"),
     # a climate stage of another run of the same population: equal residents, its own summary report, its own manifest
     ("climate-fixture", lambda t: t.replace(fx.INDICATOR_MANIFEST, "indicators-of-another-run"), "another compute stage"),
+    # the id of a later run that begins with this one's is another run
+    ("climate-fixture", lambda t: t.replace(fx.INDICATOR_MANIFEST, fx.INDICATOR_MANIFEST + "-rerun"), "another compute stage"),
+    # the right video file, recorded as the render of another run
+    ("render-fixture", lambda t: t.replace(fx.RUN_ID, fx.RUN_ID + "_v2"), "the video shows another run"),
 ])
 def test_inputs_of_another_run_stop_the_build_and_leave_the_old_page(full, target, change, message):
     arguments = full["arguments"]
@@ -876,7 +961,7 @@ def test_inputs_of_another_run_stop_the_build_and_leave_the_old_page(full, targe
     assert (full["out"] / "PROVENANCE.txt").read_bytes() == before
 
 
-def test_overwrite_swaps_the_page_only_when_the_new_one_is_complete(run, tmp_path):
+def test_overwrite_swaps_the_page_only_when_the_new_one_is_complete(run, tmp_path, monkeypatch, caplog):
     arguments = dict(run["arguments"], out=tmp_path / "page", overwrite=True)
     shutil.copytree(run["arguments"]["out"], arguments["out"])
     stale = arguments["out"] / "data" / "stale.csv"
@@ -887,9 +972,32 @@ def test_overwrite_swaps_the_page_only_when_the_new_one_is_complete(run, tmp_pat
     with pytest.raises(ValueError, match="max_output_megabytes"):  # the last check, after everything was written
         build_module.build(**dict(arguments, views_path=settings))
     assert stale.is_file()
+
+    def interrupted(source, destination, rename=Path.rename):
+        if ".building-" in source.name and not source.name.endswith("-previous"):
+            raise KeyboardInterrupt  # Ctrl-C between moving the old page aside and the new one in
+        return rename(source, destination)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "rename", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            build_module.build(**arguments)
+    assert stale.is_file()
     build_module.build(**arguments)
     assert not stale.exists() and (arguments["out"] / "index.html").is_file()
     assert sorted(path.name for path in tmp_path.iterdir()) == ["page", "views.yml"]  # no half-built folder is left
+    # the new page stands, the old folder cannot be deleted: said by name, not a failed build
+    rmtree = shutil.rmtree
+
+    def locked(path, *rest, **options):
+        if str(path).endswith("-previous"):
+            raise PermissionError("in use")
+        return rmtree(path, *rest, **options)
+
+    monkeypatch.setattr(shutil, "rmtree", locked)
+    build_module.build(**arguments)
+    left = [path for path in tmp_path.iterdir() if path.name.endswith("-previous")]
+    assert (arguments["out"] / "index.html").is_file() and len(left) == 1 and left[0].name in caplog.text
 
 
 def test_texts_of_one_run_or_manifest_stand_only_where_they_were_found(run):
@@ -907,6 +1015,10 @@ def test_texts_of_one_run_or_manifest_stand_only_where_they_were_found(run):
     pro.check_count_rule(verdict, 0.85, "m")  # 0.850 may be a rounded 0.8496
     with pytest.raises(ValueError, match=r"stations \[1\] do not follow the rule"):
         pro.check_count_rule(verdict.assign(verdict="fail"), 0.85, "m")
+    # a counted station the rule was not applied to keeps no verdict of its own
+    for broken in (verdict.assign(sqv=[0.9, None, 0.7], verdict="pass"), verdict.assign(verdict=["pass", None, "fail"])):
+        with pytest.raises(ValueError, match=r"stations \[2\] have a count but no SQV or no verdict"):
+            pro.check_count_rule(broken, 0.85, "m")
 
 
 def test_the_builder_refuses_text_prefixes_it_cannot_enumerate_and_folders_it_did_not_write(run, tmp_path):

@@ -340,8 +340,12 @@ def count_files(count_manifest: dict, run_id: str, views) -> list:
 
 
 def check_count_rule(verdict: pd.DataFrame, sqv_min: float, manifest_id: str) -> None:
-    """Raise unless every verdict follows the rule the page names (pass when the SQV is at least ``sqv_min``)."""
+    """Raise unless every verdict follows the rule the page names (pass when the SQV is at least ``sqv_min``).
+    ``verdict``: the stations with a count; each needs an SQV and a verdict, or the rule was not applied to it."""
     sqv, passes = verdict["sqv"].astype(float), verdict["verdict"] == "pass"
+    unjudged = verdict[sqv.isna() | ~verdict["verdict"].isin(("pass", "fail"))]
+    if len(unjudged):
+        raise ValueError(f"{manifest_id}: stations {unjudged['DZ_Nr'].tolist()[:5]} have a count but no SQV or no verdict")
     wrong = verdict[((sqv >= sqv_min) != passes) & ((sqv - sqv_min).abs() > _SQV_ROUNDING)]
     if len(wrong):
         raise ValueError(f"{manifest_id}: the verdicts of stations {wrong['DZ_Nr'].tolist()[:5]} do not follow the rule "

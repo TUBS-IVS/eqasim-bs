@@ -156,7 +156,9 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
         climate_files = {**climate.files(), "emissions_summary_report.json": _inputs.sha256(emissions_report)}
         climate_manifest = _inputs.read_run_manifest(climate_manifest_id, runs_dir)
         _inputs.check_manifest_digests(climate_manifest, climate_files)
-        _inputs.check_climate_manifest(climate_manifest, indicator_manifest_id)
+        # an equal number of residents does not tie the two stages: two runs of one population have it too
+        _inputs.check_manifest_names(climate_manifest, indicator_manifest_id, "the climate stage was run on another "
+                                     "compute stage, or its manifest has to say which one it read")
         emissions = json.loads(Path(emissions_report).read_text(encoding="utf-8"))
     else:
         LOGGER.info("%s no --climate-dir given: the climate page shows the emission block as pending", _TAG)
@@ -186,6 +188,8 @@ def build(*, run_id: str, indicator_manifest_id: str, count_manifest_id: str, in
             media["poster"] = f"media/{video_poster.name}"
             video_files["video poster " + video_poster.name] = _inputs.sha256(video_poster)
         _inputs.check_manifest_digests(video_manifest, video_files)
+        _inputs.check_manifest_names(video_manifest, run_id, "the video shows another run, or its manifest has to say "
+                                                             "which one was rendered")
     else:
         LOGGER.info("%s no --video given: the overview page leaves the video slot out", _TAG)
 
@@ -285,19 +289,25 @@ def check_output_folder(out: Path, overwrite: bool) -> None:
 
 
 def _swap(staging: Path, target: Path) -> None:
-    """Move the finished page to ``target``; an existing page is moved aside first and deleted last."""
+    """Move the finished page to ``target``; an existing page is moved aside first and deleted last. Whatever stops the
+    swap (an interrupt included), one of the two pages is at ``target`` afterwards."""
     if not target.exists():
         staging.rename(target)
         return
     LOGGER.warning("%s replacing the existing output folder %s", _TAG, target)
     previous = target.with_name(f"{staging.name}-previous")
-    target.rename(previous)
     try:
+        target.rename(previous)
         staging.rename(target)
-    except OSError:
-        previous.rename(target)
+    except BaseException:
+        if previous.exists() and not target.exists():
+            previous.rename(target)
         raise
-    shutil.rmtree(previous)
+    try:
+        shutil.rmtree(previous)
+    except OSError as error:
+        LOGGER.warning("%s the new page is in place, but the previous one could not be deleted (%s): remove %s by hand",
+                       _TAG, error, previous)
 
 
 def _basemap(views, landuse_path: Path, links: pd.DataFrame, union, projector) -> tuple:
@@ -396,11 +406,12 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
     _text.check_used(strings, used - prefixes)
 
 
-def summary_rows(pages: list) -> list:
+def summary_rows(pages: list, settings: dict) -> list:
     """The single values of every page block that are no row of the page's own table: headline, class and exclusion
-    counts, coverage, run card, ledger, cordon, health board. With the page tables every number on the page is in a
-    CSV, equal to the package (ADR-0273 D2)."""
-    rows = []
+    counts, coverage, run card, ledger, cordon, health board; and the package settings that texts of several pages name
+    (``page`` = ``settings``). With the page tables every number on the page is in a CSV, equal to the package
+    (ADR-0273 D2)."""
+    rows = [{"page": "settings", "field": name, "value": value} for name, value in settings.items()]
 
     def collect(page_id: str, path: str, value) -> None:
         if path in _IN_PAGE_TABLE_BY_PAGE.get(page_id, ()) or path.rsplit(".", 1)[-1] in _IN_PAGE_TABLE:
@@ -443,7 +454,7 @@ def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list
                                  columns=["path", "state"])
             empty.insert(0, "run_id", provenance["run_id"])
             empty.to_csv(out / "data" / "counts_empty_tables.csv", index=False)
-    summary = pd.DataFrame(summary_rows(package["pages"]), columns=["page", "field", "value"])
+    summary = pd.DataFrame(summary_rows(package["pages"], package["settings"]), columns=["page", "field", "value"])
     summary.insert(0, "run_id", provenance["run_id"])
     summary.to_csv(out / "data" / "summary.csv", index=False)
     if media:

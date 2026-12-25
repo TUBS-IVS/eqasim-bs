@@ -15,6 +15,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -184,12 +185,21 @@ def check_manifest_digests(manifest: dict, files: dict) -> None:
                          "files, or the digests still have to be written into it")
 
 
-def check_climate_manifest(manifest: dict, indicator_manifest_id: str) -> None:
-    """Raise unless the climate run manifest names the indicator run as its compute stage. An equal number of
-    residents does not tie the two stages: two runs of one population have it too."""
-    if indicator_manifest_id not in json.dumps(manifest, default=str):
-        raise ValueError(f"run manifest {manifest['id']} does not name the indicator run {indicator_manifest_id}: the "
-                         "climate stage was run on another compute stage, or its manifest has to say which one it read")
+def _manifest_texts(node) -> list:
+    """Every text of a parsed manifest, its values only."""
+    if isinstance(node, dict):
+        return [text for value in node.values() for text in _manifest_texts(value)]
+    if isinstance(node, list):
+        return [text for item in node for text in _manifest_texts(item)]
+    return [str(node)]
+
+
+def check_manifest_names(manifest: dict, run_id: str, meaning: str) -> None:
+    """Raise unless a run manifest names ``run_id`` (a run or the manifest id of one) as a whole id: ``compute-2026``
+    is not named by ``compute-2026-rerun``. ``meaning``: what it means that it does not."""
+    whole_id = re.compile(rf"(?<![\w-]){re.escape(run_id)}(?![\w-])")
+    if not any(whole_id.search(text) for text in _manifest_texts(manifest)):
+        raise ValueError(f"run manifest {manifest['id']} does not name {run_id}: {meaning}")
 
 
 def check_run_folder(record: dict, archive_dir: Path) -> None:
