@@ -18,6 +18,7 @@ from __future__ import annotations
 import gzip
 import io
 import logging
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -132,6 +133,9 @@ def read_event_hours(events_path: str | Path, link_ids: Sequence[str],
     if broken.any():  # a sum keeps every NaN and infinity; as a shape it would end unseen in the fallback
         raise ValueError(f"{events_path} holds {POLLUTANT} values that are not finite on {int(broken.sum())} links "
                          f"(e.g. {[link_ids[i] for i in np.flatnonzero(broken)[:5]]})")
+    if not math.isfinite(dropped_grams):
+        raise ValueError(f"{events_path} holds {POLLUTANT} values that are not finite in the dropped cold events of "
+                         f"cordon vehicles")
     counted = np.array(entries, dtype=float).reshape(len(index), 2 * HOURS)
     counts = {
         "event_lines": lines,

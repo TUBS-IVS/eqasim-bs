@@ -435,6 +435,30 @@ def test_a_field_stored_by_a_second_process_in_the_meantime_is_kept(fake, tmp_pa
     assert {path.name for path in field.parent.iterdir()} == {"field.gff", "field.json"}
 
 
+def test_a_store_step_killed_halfway_leaves_no_record_of_an_older_field(fake, tmp_path, monkeypatch):
+    """A record whose field is gone must not survive beside a new field: its sha256 would refuse that one for good."""
+    catalogue = _catalogue(gral_sha256="a")
+    options = run.Options([sys.executable, str(tmp_path / "gral" / "GRAL.dll")], str(tmp_path / "store"),
+                          str(tmp_path / "work"))
+    run.flow_fields(catalogue, options, [1])
+    field, = (tmp_path / "store" / "fields").rglob("field.gff")
+    field.unlink()
+    replace = os.replace
+
+    def killed_before_the_record(source, target):
+        if os.path.basename(target) == "field.json":
+            raise KeyboardInterrupt
+        replace(source, target)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", killed_before_the_record)
+        with pytest.raises(KeyboardInterrupt):
+            run.flow_fields(catalogue, options, [1])
+    assert run.missing_flow_fields(catalogue, options, [1]) == [1]
+    record, = run.flow_fields(catalogue, options, [1])
+    assert record["flow_field"] == "computed" and record["sha256"] == file_sha256(field)
+
+
 def test_a_changed_stored_field_is_refused(fake):
     context = fake.build()
     dispersion.execute(context)

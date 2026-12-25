@@ -91,6 +91,13 @@ def test_an_emission_event_that_is_not_finite_raises(tmp_path, grams):
         hourly.read_event_hours(path, ["1"])
 
 
+def test_a_dropped_cordon_cold_event_that_is_not_finite_raises_too(tmp_path):
+    path = _events_file(tmp_path / "events.xml.gz", [
+        _warm(100.0, "1", "NaN", "c", kind="cold"), _warm(200.0, "1", 1.0, "c")])
+    with pytest.raises(ValueError, match="not finite"):
+        hourly.read_event_hours(path, ["1"], {"c"})
+
+
 def test_after_24_hours_fold_with_the_same_factor():
     # Sample 0.1: T = 10 x events = 40 g at 07:00, 10 g at 01:00 of the next day; corrected 80 g -> k = 2.
     events = _hours(day={(0, 7): 4.0}, late={(0, 1): 1.0})

@@ -433,6 +433,8 @@ def _store_field(catalogue: Catalogue, options: Options, directory: str, compute
     with _REPLACE_LOCK:
         stored = _stored_field(catalogue, options, record["situation"])
         if stored is None:
+            if os.path.exists(note):  # of a field that is gone: beside the new one it would name the wrong sha256
+                os.remove(note)
             os.replace(_part_path(field), field)
             os.replace(_part_path(note), note)
             return record
