@@ -45,7 +45,7 @@ evidence:
   - tests/test_immission_meteorology.py::test_stage_reports_counts_and_raises_above_the_excluded_bound
   - tests/test_immission_buildings.py::test_raster_takes_cell_centres_the_highest_building_and_clears_the_border
   - tests/test_immission_dispersion.py::test_annual_sum_receptors_and_reuse
-  - tests/test_immission_dispersion.py::test_a_run_that_exits_with_code_0_is_not_taken_as_done
+  - tests/test_immission_dispersion.py::test_a_run_that_did_not_end_properly_is_not_taken_as_done
   - tests/test_immission_dispersion.py::test_unconverged_flow_fields_are_bounded_by_their_hours
   - tests/test_immission_dispersion.py::test_the_stage_finds_the_flow_fields_computed_ahead
   - tests/test_immission_dispersion.py::test_real_gral_round_trip_downwind_linearity_and_stored_fields
