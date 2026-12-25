@@ -251,14 +251,14 @@ def _distance_group_bounds(label: str) -> tuple:
 
 def mode_by_distance(archive: Path, views) -> dict:
     """Model only: main-mode shares of the residents' trips (empty subpopulation) per distance class of MATSim's
-    trip analysis, in %. Trips with the cordon pseudo-mode ``outside`` and modes outside the shown five are counted
-    apart (``other``), never dropped."""
+    trip analysis, in %, rounded once to the whole percent the bars show. Trips with the cordon pseudo-mode
+    ``outside`` and modes outside the shown five are counted apart (``other``), never dropped."""
     frame = _csv(archive / "matsim_output" / "analysis" / "population" / "mode_share.csv")
     frame = frame[frame["subpopulation"].isna() | (frame["subpopulation"].astype(str).str.strip() == "")]
     count_column = next((c for c in frame.columns if c.lower().startswith("count")), None)
     if count_column is None or frame.empty:
         raise ValueError("mode_share.csv: no count column or no rows of the residents (empty subpopulation)")
-    modes = list(views["modes"])
+    modes, percent = list(views["modes"]), views["decimals"]["percent"]
     groups = sorted(set(frame["dist_group"]), key=lambda g: _distance_group_bounds(g)[0])
     rows, outside_total = [], 0
     for group in groups:
@@ -270,8 +270,8 @@ def mode_by_distance(archive: Path, views) -> dict:
         total = sum(counted.values()) + other
         low, high = _distance_group_bounds(group)
         rows.append({"group": str(group), "low_m": low, "high_m": high, "trips": int(total),
-                     "shares": {**{m: round(100.0 * v / total, 1) if total else 0.0 for m, v in counted.items()},
-                                "other": round(100.0 * other / total, 1) if total else 0.0}})
+                     "shares": {m: round(100.0 * v / total, percent) if total else 0.0
+                                for m, v in {**counted, "other": other}.items()}})
     LOGGER.info("[atlas] mode by distance class: %d classes, %d residents' trips with the pseudo-mode outside counted "
                 "apart", len(rows), outside_total)
     return {"rows": rows, "outside_trips": outside_total, "modes": modes}

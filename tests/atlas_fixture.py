@@ -227,7 +227,7 @@ def write_archive(output_path: Path) -> None:
     _write_csv(population / "mode_share.csv", "dist_group,main_mode,subpopulation,groupOfSubpopulation,modelType,"
                                               "Count [trip_id],share_total\n"
                "0 - 1000,walk,,u,u,70,0\n0 - 1000,car,,u,u,20,0\n0 - 1000,bicycle,,u,u,10,0\n0 - 1000,outside,,u,u,5,0\n"
-               "0 - 1000,car,freight,u,u,99,0\n20000+,car,,u,u,30,0\n20000+,pt,,u,u,10,0\n")
+               "0 - 1000,car,freight,u,u,99,0\n20000+,car,,u,u,5246,0\n20000+,pt,,u,u,4754,0\n")
     _write_csv(matsim / "analysis" / "general" / "run_info.csv", "info;value\n")  # header only: a defect to report
     analysis = output_path / "analysis"
     (analysis / "stuck").mkdir(parents=True)

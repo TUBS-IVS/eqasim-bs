@@ -85,6 +85,8 @@ def test_fractional_bins_hold_the_largest_value_and_every_bin_has_the_class_of_i
     (lambda v: v["classes"]["MB17"].update(breaks=[15, 15, 25, 30]), "strictly increasing"),
     (lambda v: v["classes"]["MB17"].update(breaks=[1, 2, 3, 4, 5]), "classes"),
     (lambda v: v["classes"]["US07"].update(histogram_bin=2), "not whole multiples"),
+    # values are binned as displayed (whole percent): half-point bins stayed empty and were labelled "3-3"
+    (lambda v: v["classes"]["MB04:walk"].update(histogram_bin=0.5), "no whole multiple of the display step"),
     (lambda v: v["network"]["road_groups"]["local"].append("motorway"), "road class motorway"),
     (lambda v: v.update(other_mode_bound_pp=-1), "other_mode_bound_pp"),
 ])
@@ -231,6 +233,54 @@ def test_the_build_writes_a_folder_that_opens_alone_with_its_rows_and_provenance
                                                        ("simwrapper", "missing_folder")}
 
 
+def _numbers(value, left_out: tuple, path: str = "") -> dict:
+    """``{path: number}`` of every number in a page block, without the entries named in ``left_out``."""
+    if path.rsplit(".", 1)[-1] in left_out or path in left_out:
+        return {}
+    if isinstance(value, dict):
+        parts = [_numbers(v, left_out, f"{path}.{k}" if path else str(k)) for k, v in value.items()]
+    elif isinstance(value, list):
+        parts = [_numbers(v, left_out, f"{path}[{i}]") for i, v in enumerate(value)]
+    else:
+        return {path: float(value)} if isinstance(value, (int, float)) and not isinstance(value, bool) else {}
+    return {k: v for part in parts for k, v in part.items()}
+
+
+#: Entries of the package that are no shown value: class index and histogram bins (a tally of the municipality rows),
+#: display formats, dot positions of the scatter (its labels are the shown numbers).
+NOT_SHOWN = ("classes", "histogram", "decimals", "formats", "form.values")
+
+
+def test_every_number_of_every_page_is_in_a_csv_as_shown(full):
+    """ADR-0273 D2. Regression: travel.csv lacked the municipality rows of the statistics and of MB13/MB14, form.csv
+    held the dot positions, climate.csv lacked the BEV/PHEV split, the technologies and two pollutant columns,
+    network.csv lacked TS03, and no file held the headlines, captions and the ledger."""
+    data = full["out"] / "data"
+    summary = pd.read_csv(data / "summary.csv", dtype=str)
+    for page in full["package"]["pages"]:
+        table = pd.read_csv(data / f"{page['id']}.csv", dtype=str)
+        written = pd.concat([table.stack(), summary.loc[summary["page"] == page["id"], "value"]])
+        written = set(pd.to_numeric(written, errors="coerce").dropna())
+        numbers = _numbers({page["id"]: page}, NOT_SHOWN)
+        assert {path for path, number in numbers.items() if number not in written} == set(), page["id"]
+
+    travel = pd.read_csv(data / "travel.csv", dtype={"zone_id": str})
+    assert set(travel["zone_system"]) == {"study_area", "regiostar7", "gemeinde"}
+    in_a = travel[(travel["zone_id"] == fx.A)].fillna({"qualifier": ""}).set_index(["indicator_id", "qualifier"])["value"]
+    assert (in_a["MB13", "car"], in_a["MB14", "walk"], in_a["MB02", ""], in_a["MB03", "car"]) == (11.1, 4.5, 82, 52)
+    form = pd.read_csv(data / "form.csv", dtype={"zone_id": str})
+    form = form[form["hypothesis_id"].notna()].set_index(["hypothesis_id", "zone_id"])  # the others are the maps of their own
+    assert form.loc[("H02", fx.A), "outcome"] == 52  # the shown label; the dot sits at 52.5
+    # B has a land-use mix and no reliable walking share: on the map and in the readout with one number, no dot
+    assert form.loc[("H03", fx.B), "explanatory"] == 0.3 and pd.isna(form.loc[("H03", fx.B), "outcome"])
+    climate = pd.read_csv(data / "climate.csv").set_index(["series", "zone_id"])["value"]
+    assert [climate[key, "study_area"] for key in ("CI11:bev", "CI11:phev", "CI15:FC_MJ/petrol", "CI05:NOx",
+                                                   "CI05:NOx/per_resident", "CI14:NOx")] == [4.3, 1.6, 20001, 13138, 12.59, 9000]
+    values = summary.set_index(["page", "field"])["value"]
+    assert values["region", "headline"] == "50020" and values["travel", "per_mode.other_trips"] == str(fx.OUTSIDE_TRIPS)
+    assert values["run", "ledger.stuck.links"] == "4" and values["counts", "cordon.entries_total"] == "113"
+
+
 def test_the_same_quantity_shows_the_same_number_on_every_page(run):
     # Regression: MB03 car 52.46 % was rounded to 52.5 on the travel page and again to "53 %" by the script, while
     # the car page showed 52. Python now rounds once, to what is shown.
@@ -334,6 +384,11 @@ def test_form_page_shows_exactly_the_municipalities_the_correlation_used(run):
     stage.relations.loc[stage.relations["hypothesis_id"] == "H01", "n_municipalities"] = 2
     with pytest.raises(ValueError, match="H01: 1 municipalities with both values"):
         outward.form_page(stage, run["views"], run["gemeinden"])
+    # MB17 is the outcome of H01 and here also the explanatory side of H02: the later relation needs its map
+    stage.relations = run["stage"].relations.copy()
+    stage.relations.loc[stage.relations["hypothesis_id"] == "H02", "explanatory"] = "MB17"
+    chained, _ = outward.form_page(stage, run["views"], run["gemeinden"])
+    assert chained["maps"]["MB17"]["values"] == {fx.A: 17}
 
 
 def test_travel_and_car_pages_take_every_value_from_the_long_table(run):
@@ -378,9 +433,10 @@ def test_comparisons_keep_the_role_of_each_source_and_the_values_the_analysis_wr
     distance = items["mode_by_distance"]
     # residents only (the freight row is left out), the cordon pseudo-mode counted apart, classes ordered by distance
     assert distance["rows"][0]["trips"] == 100 and distance["rows"][0]["shares"] == {
-        "car": 20.0, "car_passenger": 0.0, "pt": 0.0, "bicycle": 10.0, "walk": 70.0, "other": 0.0}
+        "car": 20, "car_passenger": 0, "pt": 0, "bicycle": 10, "walk": 70, "other": 0}
+    # 5,246 of 10,000 trips: 52 % on the bar and in the CSV, not 52.5 here and "53 %" on the bar
     assert (distance["rows"][1]["group"], distance["rows"][1]["high_m"], distance["rows"][1]["shares"]["car"]) == \
-        ("20000+", None, 75.0)
+        ("20000+", None, 52)
     assert distance["outside_trips"] == 5
     assert items["integerizer"]["rows"] == [{"kreis": "03101", "mean_abs_error": 16.4, "cells": 4726}]
     assert items["students"]["rows"] == [{"kreis": "03101", "model": 5.5, "reference": 7.8, "delta": -2.2,

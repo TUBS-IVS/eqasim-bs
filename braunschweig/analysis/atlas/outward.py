@@ -1,7 +1,9 @@
 """Data of the outward pages (German and English): region, travel, car use, a day, network, urban form.
 
 Each builder returns ``(page, table)``: ``page`` is the block of the data package the page script
-draws, ``table`` the rows it shows (written as ``data/<page>.csv`` beside the page). Every value is
+draws, ``table`` the values it shows, one row each and rounded as shown (written as ``data/<page>.csv``
+beside the page; single numbers such as a headline or a count in a caption are in ``data/summary.csv``,
+``build.summary_rows``). Every value is
 a catalogue value of the indicator stage (or, for the network picture, the per-link volumes of the
 run archive, with scaling and time window stated); nothing here invents a value, and every row
 left out of a map is counted.
@@ -275,24 +277,16 @@ def travel_page(stage, views, gemeinden, teleported: dict | None = None, *, scal
             "eu_su1": eu_su1(stage, views),
             "no_value": no_value, "no_value_counts": {k: _reason_counts(v) for k, v in no_value.items()}}
     rows = []
-    for indicator_id, by_level in shares.items():
-        for level in ("rs7", "gemeinde"):
-            for zone_id, values in by_level[level].items():
-                rows.extend({"indicator_id": indicator_id, "zone_system": level, "zone_id": zone_id,
-                             "qualifier": mode, "value": value} for mode, value in values.items())
-        rows.extend({"indicator_id": indicator_id, "zone_system": "study_area", "zone_id": "study_area",
-                     "qualifier": mode, "value": value} for mode, value in by_level["study_area"].items())
-    for indicator_id, block in stats.items():
-        rows.append({"indicator_id": indicator_id, "zone_system": "study_area", "zone_id": "study_area",
-                     "qualifier": "", "value": block["study_area"]})
-        rows.extend({"indicator_id": indicator_id, "zone_system": "regiostar7", "zone_id": z, "qualifier": "",
-                     "value": v} for z, v in block["rs7"].items())
-    for indicator_id in PER_MODE:
-        block = per_mode[indicator_id]
-        rows.extend({"indicator_id": indicator_id, "zone_system": "study_area", "zone_id": "study_area",
-                     "qualifier": m, "value": v} for m, v in block["study_area"].items())
-        rows.extend({"indicator_id": indicator_id, "zone_system": "regiostar7", "zone_id": z, "qualifier": m,
-                     "value": v} for z, row in block["rs7"].items() for m, v in row.items())
+    # one block per indicator, with a value (statistics) or a value per mode (shares, per-mode figures) for the whole
+    # area, every settlement type and every municipality the page can select
+    by_indicator = {**shares, **stats, **{indicator_id: per_mode[indicator_id] for indicator_id in PER_MODE}}
+    for indicator_id, block in by_indicator.items():
+        for level, zone_system in (("study_area", "study_area"), ("rs7", "regiostar7"), ("gemeinde", "gemeinde")):
+            zones = {"study_area": block["study_area"]} if level == "study_area" else block[level]
+            for zone_id, cell in zones.items():
+                for qualifier, value in (cell if isinstance(cell, dict) else {"": cell}).items():
+                    rows.append({"indicator_id": indicator_id, "zone_system": zone_system, "zone_id": zone_id,
+                                 "qualifier": qualifier, "value": value})
     rows.extend({"indicator_id": "MB16", "zone_system": "study_area", "zone_id": "study_area",
                  "qualifier": r["class"], "value": r["trips"]} for r in page["eu_su1"])
     # the trip counts of the per-mode caption (full-population scale), so every shown number is in the CSV
@@ -321,6 +315,10 @@ def groups_page(stage, views, *, scale: float) -> tuple:
     dimensions, rows, low_cells = [], [], 0
     whole = {"shares": mode_shares(stage, "MB03", "study_area", modes, bound, percent)[0]["study_area"],
              "figures": {f: round(stage.value(f), decimals[f]) for f in figures}}
+    rows.extend({"group_dimension": "all", "group_value": "all", "indicator_id": "MB03", "qualifier": m, "value": v}
+                for m, v in whole["shares"].items())
+    rows.extend({"group_dimension": "all", "group_value": "all", "indicator_id": f, "qualifier": "", "value": v}
+                for f, v in whole["figures"].items())
     for dimension, listed in views["groups"]["dimensions"].items():
         listed = [str(v) for v in listed]
         car = _group_rows(stage, "MB03", modes[0], dimension)
@@ -509,6 +507,9 @@ def network_page(stage, views, links: pd.DataFrame, projector, sample_size: floa
 
 
 def form_page(stage, views, gemeinden) -> tuple:
+    """Scatter and map of the relations plus the urban-form maps. The CSV holds the numbers the page names
+    (``labels``), not the dot positions (``values``, one decimal finer): one row per municipality with a value of the
+    explanatory indicator, whose map and readout show it also where the outcome has none (no dot there)."""
     ids = [g["id"] for g in gemeinden]
     relations = stage.relations.set_index("hypothesis_id")
     shown, values, labels, maps, rows, decimals_of = [], {}, {}, {}, [], {}
@@ -530,11 +531,12 @@ def form_page(stage, views, gemeinden) -> tuple:
                 # the shown number is rounded once, from the stage value, like on every other page
                 labels[key] = {zone: round(value, decimals) for zone, value in series.items()}
                 decimals_of[key] = decimals
-                if side == "explanatory":
-                    if spec is None:
-                        raise ValueError(f"views.yml has no classes for {key}, the explanatory side of {hypothesis_id}")
-                    maps[key] = map_block(stage, ids, indicator_id, qualifier, spec)
         x, y = str(relation["explanatory"]), str(relation["outcome"])
+        if x not in maps:  # also when x was read before as the outcome of an earlier relation
+            if x not in views["classes"]:
+                raise ValueError(f"views.yml has no classes for {x}, the explanatory side of {hypothesis_id}")
+            indicator_id, _, qualifier = x.partition(":")
+            maps[x] = map_block(stage, ids, indicator_id, qualifier, views["classes"][x])
         common = sorted(set(values[x]) & set(values[y]))
         if len(common) != int(relation["n_municipalities"]):
             raise ValueError(f"{hypothesis_id}: {len(common)} municipalities with both values, the relation used "
@@ -543,8 +545,8 @@ def form_page(stage, views, gemeinden) -> tuple:
                       "n": int(relation["n_municipalities"]), "expected_sign": relation["expected_sign"],
                       "mechanism": relation["mechanism"],
                       "log_x": bool((views["classes"].get(x) or {}).get("axis") == "log")})
-        rows.extend({"hypothesis_id": hypothesis_id, "zone_id": z, "explanatory": values[x][z], "outcome": values[y][z]}
-                    for z in common)
+        rows.extend({"hypothesis_id": hypothesis_id, "zone_system": "gemeinde", "zone_id": z,
+                     "explanatory": labels[x][z], "outcome": labels[y].get(z)} for z in sorted(labels[x]))
     # urban-form indicators of their own (no relation names them): map, settlement types and whole area
     indicators, formats = {}, {}
     for key in views["form_indicators"]:

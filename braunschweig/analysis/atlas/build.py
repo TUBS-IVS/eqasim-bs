@@ -7,7 +7,8 @@ Output folder::
     assets/atlas.css      generated :root block and font faces from the tokens + the hand-written style
     assets/fonts/         Barlow and Newsreader (woff2) with their OFL licence texts
     data/package.js       window.ATLAS = {...}: the data package, loaded by <script>, not fetch
-    data/<page>.csv       the rows each page shows (the machine-readable copy)
+    data/<page>.csv       the values each page shows, one row each (the machine-readable copy)
+    data/summary.csv      the single numbers of every page that are no row of its table (headlines, counts, ledger)
     media/                the optional video of the overview page
     PROVENANCE.txt        run, commits, manifests, every input with its sha256
 
@@ -55,6 +56,21 @@ PROVENANCE_MARKER = "Results page: provenance"
 #: Pages in navigation order: outward pages (German and English), then the modeller pages (German).
 PAGE_ORDER = ("region", "travel", "groups", "car", "day", "network", "form", "climate", "about",
               "run", "compare", "counts")
+
+
+#: Entries of a page block that ``data/summary.csv`` leaves out, by name at any depth: they are rows of the page's own
+#: table, geometry, display formats, or a tally of those rows (the histogram bins).
+_IN_PAGE_TABLE = {"values", "classes", "no_value", "histogram", "paths", "rs7", "study", "gemeinde", "formats", "decimals"}
+#: The same per page, by path in the page block.
+_IN_PAGE_TABLE_BY_PAGE = {
+    "region": {"facts"}, "travel": {"shares", "stats", "per_mode.MB13", "per_mode.MB14", "eu_su1"},
+    "groups": {"dimensions", "whole"}, "day": {"hours"},
+    "network": {"ts01", "ts03.congestion_index", "ts03.speed_kmh"}, "form": {"labels"},
+    "climate": {"fleet.ci11_split", "fleet.ci13.matrix", "emissions.totals", "emissions.pollutants",
+                "emissions.by_technology"},
+    "about": {"sources"}, "run": {"convergence", "runtime.iterations", "runtime.total_min", "runtime.mobsim_min"},
+    "compare": {"items"}, "counts": {"stations", "health.empty"},
+}
 
 
 def is_previous_output(folder: Path) -> bool:
@@ -380,6 +396,29 @@ def _check_texts(strings: dict, script: str, package: dict, views) -> None:
     _text.check_used(strings, used - prefixes)
 
 
+def summary_rows(pages: list) -> list:
+    """The single values of every page block that are no row of the page's own table: headline, class and exclusion
+    counts, coverage, run card, ledger, cordon, health board. With the page tables every number on the page is in a
+    CSV, equal to the package (ADR-0273 D2)."""
+    rows = []
+
+    def collect(page_id: str, path: str, value) -> None:
+        if path in _IN_PAGE_TABLE_BY_PAGE.get(page_id, ()) or path.rsplit(".", 1)[-1] in _IN_PAGE_TABLE:
+            return
+        if isinstance(value, dict):
+            for name, inner in value.items():
+                collect(page_id, f"{path}.{name}" if path else str(name), inner)
+        elif isinstance(value, (list, tuple)):
+            for index, inner in enumerate(value):
+                collect(page_id, f"{path}[{index}]", inner)
+        else:
+            rows.append({"page": page_id, "field": path, "value": value})
+
+    for page in pages:
+        collect(page["id"], "", {name: value for name, value in page.items() if name not in ("id", "register")})
+    return rows
+
+
 def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list, provenance: dict) -> None:
     (out / "assets" / "fonts").mkdir(parents=True, exist_ok=True)
     (out / "data").mkdir(parents=True, exist_ok=True)
@@ -404,6 +443,9 @@ def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list
                                  columns=["path", "state"])
             empty.insert(0, "run_id", provenance["run_id"])
             empty.to_csv(out / "data" / "counts_empty_tables.csv", index=False)
+    summary = pd.DataFrame(summary_rows(package["pages"]), columns=["page", "field", "value"])
+    summary.insert(0, "run_id", provenance["run_id"])
+    summary.to_csv(out / "data" / "summary.csv", index=False)
     if media:
         (out / "media").mkdir()
         for path in media:
@@ -428,7 +470,7 @@ def _write(out: Path, package: dict, pages_and_tables, tokens: dict, media: list
         *([f"  {provenance['video_notes']}"] if provenance["video_notes"] else []),
         "inputs (sha256):",
         *[f"  {name}: {digest}" for name, digest in sorted(provenance["files"].items())],
-        "pages and their rows: data/<page>.csv",
+        "pages and their rows: data/<page>.csv; single numbers of the pages: data/summary.csv",
     ]
     (out / "PROVENANCE.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
