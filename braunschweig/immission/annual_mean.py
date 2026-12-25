@@ -1,4 +1,4 @@
-"""Annual-mean NOx increment field and its station table (#760, ADR-0293 P6, P8). Pure functions.
+"""Annual-mean NOx increment field and its station table (#760, ADR-0297 P6, P8). Pure functions.
 
 Input is the accumulated concentration ``A[g, row, column]`` of the dispersion stage in ug/m3, already
 weighted with the hours of the year, so the annual mean is the sum over the source groups. The quantity is
@@ -145,7 +145,7 @@ def traffic_background_differences(table: pd.DataFrame) -> list:
     """Traffic minus background per year, observed and modelled, only for stations inside the domain.
 
     Needs exactly one station of type ``traffic`` and one of type ``background`` of that year, both inside
-    the domain and both modelled. Empty when that is not the case (ADR-0293 P8).
+    the domain and both modelled. Empty when that is not the case (ADR-0297 P8).
     """
     usable = table[table["in_domain"] & table["observed_annual_mean_ug_m3"].notna()
                    & table["modelled_nox_increment_ug_m3"].notna()]

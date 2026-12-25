@@ -1,16 +1,13 @@
-# ADR-0293 · 2026-12-21 · GRAL pilot: traffic NOx concentration and home exposure by person group, post-run
+# ADR-0297 · 2026-12-21 · GRAL pilot: traffic NOx concentration and home exposure by person group, post-run
 
-- **Status:** proposed (draft, not in force). Waits for three owner decisions: the priority of #760, the
-  model choice (with Lasse), and P1 below. The stages are built on the branch `feature/i760-gral-pilot`
-  (2026-12-23) and have never run on real emissions. The status vocabulary of
-  `docs/decisions/README.md` has no "proposed": the record stays on its branch until the owner decides, then
-  becomes active or rejected.
+- **Status:** active (owner decision of 2026-12-25: go ahead as recommended). No run on real emissions exists yet.
 - **Who decided what:** written by Claude from the GRAL trial (2026-12-14 to 2026-12-21) and the emission
-  chain (#688). Every item marked **OWNER** is open. Items marked **PROPOSED** are the author's
-  recommendation; each says how to reverse it.
-- **Numbering:** drafted as ADR-0274 on 2026-12-21, then ADR-0288; renumbered each time that id was taken on
-  `main` (0288 on 2026-12-24, #880). ADR-0293 was free on 2026-12-24 across all remote and local branches
-  (highest taken: ADR-0292; no file uses 0290 or 0291, left out in case another session reserved them).
+  chain (#688). Felix Petre accepted the recommendations on 2026-12-25: priority of #760 (O1), GRAL (O2), the
+  domain (P1), the flow-field cap (P5) and the run server for the computation. Lasse Bienzeisler has not been
+  asked about the model; the pull request puts it before him. Items marked **PROPOSED** below were accepted with
+  the record as a whole, not one by one; each says how to reverse it.
+- **Numbering:** drafted as ADR-0274, then ADR-0288, then ADR-0293; renumbered each time that id was taken on `main`.
+  ADR-0297 was free on 2026-12-25 on all branches and open pull requests (0295 and 0296 are taken by #890 and #892).
 - **Issue:** #760. Builds on ADR-0209 (post-run emissions) and ADR-0221 (indicator catalogue, CI09).
 - **Numbers:** runtimes and sizes are MEASURED in the trial on a laptop with synthetic inputs and
   placeholder emissions, or ASSUMED extrapolations, as marked. No concentration from the trial is stated:
@@ -49,18 +46,18 @@
 - Observed context, not a reference: Braunschweig has two continuous stations (DENI075 traffic,
   DENI011 background). Their annual means are in the LÜN annual report 2024, which is not committed.
 
-## Decision (proposed)
+## Decision
 
 A pilot on a city-core domain, post-run and read-only on the archive, requested explicitly and off by
 default (same contract as ADR-0209 and ADR-0221). Python stages only; no Java. GRAL is an external program
 behind one interface: line sources in, concentration field out.
 
-### Owner decisions this record needs
+### Owner decisions
 
-- **O1. Priority of #760 (OWNER).** The pilot is post-simulation work (Felix's side) and takes about two to
+- **O1. Priority of #760 (decided 2026-12-25: go).** The pilot is post-simulation work (Felix's side) and takes about two to
   three weeks of session time plus run-server time (ASSUMED). It competes with the open
   post-sim work (AUSWERTUNG #842, MS2.1 indicators).
-- **O2. Model (OWNER, with Lasse).** Recommendation: GRAL. It is the only open, maintained,
+- **O2. Model (decided 2026-12-25: GRAL).** It is the only open, maintained,
   building-resolving model with a published city-wide evaluation (Berchet et al. 2017, Zurich) and it ran
   scripted in the trial. Alternatives: SIRANE (eqasim precedent, Tirico et al. 2026 in Lyon; closed, licence
   on request), MUNICH (no licence file in its repository), a Gaussian line-source screening (no street
@@ -80,7 +77,7 @@ behind one interface: line sources in, concentration field out.
   therefore starts with: a pre-check of the tool's own ramp keys, then one 100 % run per method with size,
   runtime and disk measured, written into a run manifest. No runtime is assumed for it until then. If the
   file does not fit, P2 streams the events into hourly link sums during the run instead of keeping the file.
-- **P1. Domain and buildings (OWNER to confirm the domain).** About 3 km x 3 km over the city core,
+- **P1. Domain and buildings (domain confirmed 2026-12-25).** About 3 km x 3 km over the city core,
   containing DENI075 (Altewiekring) and the inner ring; one projected system for all files,
   EPSG:25832 (the network's system). Buildings from LGLN LoD2 (data record `lod2_buildings_core`, licence
   CC BY 4.0), rasterised by us to a 4 m flow grid; 2 m as a sensitivity on a subset of situations.

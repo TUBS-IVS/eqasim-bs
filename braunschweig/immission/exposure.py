@@ -1,4 +1,4 @@
-"""synpp stage: home exposure of the residents to the traffic NOx increment by person group (#760, ADR-0293 P7).
+"""synpp stage: home exposure of the residents to the traffic NOx increment by person group (#760, ADR-0297 P7).
 
 Post-run and read-only on the run archive and the concentration field. Residents, homes and person groups are
 those of the indicator stages (``braunschweig.indicators``): income quintile limits come from ALL residents of

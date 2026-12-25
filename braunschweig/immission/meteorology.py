@@ -1,4 +1,4 @@
-"""synpp stage: the weather situations of the reference year and their hours (#760, ADR-0293 P4).
+"""synpp stage: the weather situations of the reference year and their hours (#760, ADR-0297 P4).
 
 Reads the three DWD zips of one station, classifies every hour (``braunschweig.immission.dwd_weather``) and
 returns the situations GRAL computes, the match of each hour of the year and the number of hours per situation

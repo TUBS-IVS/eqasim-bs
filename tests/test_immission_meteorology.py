@@ -1,4 +1,4 @@
-"""The weather stage of the dispersion pilot (#760, ADR-0293 P4) on synthetic DWD zips.
+"""The weather stage of the dispersion pilot (#760, ADR-0297 P4) on synthetic DWD zips.
 
 Defects these tests catch: a shifted row or column of the stability table, radiation taken from the wrong
 hour or unit, traffic hours paired with UTC weather (also across daylight saving), hours that vanish without

@@ -1,4 +1,4 @@
-"""synpp stage: annual NOx concentration per source group from a GRAL weather catalogue (#760, ADR-0293).
+"""synpp stage: annual NOx concentration per source group from a GRAL weather catalogue (#760, ADR-0297).
 
 Inputs: ``braunschweig.immission.meteorology`` (catalogue and hour matching), ``.buildings`` (flow-grid raster)
 and ``.sources`` (hourly line sources). GRAL computes one steady concentration field ``C[s, g]`` per weather
@@ -87,14 +87,14 @@ DEFAULTS = {
     KEY_DOTNET: "dotnet",
     KEY_STORE: None,
     KEY_CHUNK: 10,
-    #: One flow field of the 9 km2 pilot took 4,803 s at 2,000 iterations on a loaded laptop (ADR-0293).
+    #: One flow field of the 9 km2 pilot took 4,803 s at 2,000 iterations on a loaded laptop (ADR-0297).
     KEY_TIMEOUT: 14400,
     KEY_KEEP_FIELDS: False,
     #: The GRAL manual (5.3) advises a new run with more particles above this automatic raise.
     KEY_PARTICLE_RAISE: 0.2,
     #: ASSUMPTION: share of the hours whose flow field may end with a higher residual than after iteration 100.
     KEY_UNCONVERGED: 0.05,
-    #: ASSUMPTION (ADR-0293 P3): statistical error of the annual mean at a receptor above which a warning asks for
+    #: ASSUMPTION (ADR-0297 P3): statistical error of the annual mean at a receptor above which a warning asks for
     #: more particles. A warning and no error, because the computed fields stay usable.
     KEY_RECEPTOR_ERROR: 0.1,
     KEY_RECEPTORS: DEFAULT_RECEPTORS,

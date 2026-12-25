@@ -46,6 +46,6 @@ licensing:
     their citation, not the report.
 limitations: |
   Two stations and one year: enough for an order-of-magnitude check, never a validation or a calibration target
-  (ADR-0293 P8). The values hold every source, not only the city's road traffic, and the background station holds
+  (ADR-0297 P8). The values hold every source, not only the city's road traffic, and the background station holds
   a part of the city's own traffic.
-notes: Observed data for ADR-0293 P8 (#760).
+notes: Observed data for ADR-0297 P8 (#760).

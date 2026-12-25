@@ -2,7 +2,7 @@ dataset: lod2_buildings_core
 title: LGLN LoD2 building footprints and heights of the air-quality pilot domain
 provider: LGLN
 vintage: Tiles fetched on 23 December 2026; the date of each tile is in the report beside the parquet file
-geography: Tiles that cut the pilot domain of ADR-0293 P1 (config immission_domain_bounds_meters)
+geography: Tiles that cut the pilot domain of ADR-0297 P1 (config immission_domain_bounds_meters)
 crs: EPSG:25832
 roles:
 - spatial_input

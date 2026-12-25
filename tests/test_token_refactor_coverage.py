@@ -58,7 +58,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 #:   workplaces on, their input digests).
 #: 2026-12-23 on branch fix/pendler-pooled-flows: 91 (+1 braunschweig.data.census.pendler, ADR-0287).
 #: 2026-12-23 on branch feature/i760-gral-pilot: 97 (+6 braunschweig.immission.{meteorology,buildings,sources,
-#:   dispersion,concentration,exposure}, ADR-0293).
+#:   dispersion,concentration,exposure}, ADR-0297).
 EXPECTED_SOURCE_HASHING_STAGES = 97
 
 #: Stages whose token holds a non-source part (data files, sizes) next to the module digests.

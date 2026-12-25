@@ -1,4 +1,4 @@
-"""Model domain and grids shared by the immission stages (#760, ADR-0293 P1).
+"""Model domain and grids shared by the immission stages (#760, ADR-0297 P1).
 
 One rectangular domain in EPSG:25832 (metres), one concentration grid and one flow-field grid. GRAL's
 input files carry no coordinate system, so every coordinate handed to it must come from this frame.
@@ -19,7 +19,7 @@ KEY_FLOW_CELL = "immission_flow_cell_size_meters"
 KEY_CONCENTRATION_CELL = "immission_concentration_cell_size_meters"
 KEY_EVALUATION_BUFFER = "immission_evaluation_buffer_meters"
 
-#: West, south, east, north. PROPOSED, the owner confirms it (ADR-0293 P1): 3 km x 3 km that hold the inner
+#: West, south, east, north. Confirmed by the owner (ADR-0297 P1): 3 km x 3 km that hold the inner
 #: ring of Braunschweig and the traffic station DENI075 (605127, 5791823; LUEN annual report 2024, table 2.1).
 DEFAULT_DOMAIN = (602600.0, 5789900.0, 605600.0, 5792900.0)
 DEFAULT_FLOW_CELL = 4.0

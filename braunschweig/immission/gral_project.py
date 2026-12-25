@@ -1,4 +1,4 @@
-"""GRAL V26.01 file formats: write a project folder, read its concentration and receptor files (#760, ADR-0293).
+"""GRAL V26.01 file formats: write a project folder, read its concentration and receptor files (#760, ADR-0297).
 
 Every format detail here was read in the GRAL V26.01 C# source (``GralDispersionModel/GRAL``, tag ``V26.01``);
 the class that parses or writes it is named beside each function. GRAL reads no coordinate system: all
@@ -67,7 +67,7 @@ class Settings:
     vertical_layers: int = 40
     flow_minimum_iterations: int = 100
     #: Above GRAL's own default of 500, which left the concentrations 14 % too low with the real buildings; 4,000 change
-    #: the area mean by less than 1 % (measured, ADR-0293 P5).
+    #: the area mean by less than 1 % (measured, ADR-0297 P5).
     flow_maximum_iterations: int = 2000
     latitude_degrees: float = 52.3
     sub_domain_factor: int = 15
