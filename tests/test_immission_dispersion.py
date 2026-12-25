@@ -23,6 +23,7 @@ import os
 import shutil
 import sys
 import textwrap
+import time
 import types
 
 import numpy as np
@@ -466,6 +467,18 @@ def test_an_unusable_control_file_costs_no_field(fake, ahead, monkeypatch, conte
     monkeypatch.setattr(run, "flow_fields", spoil_control_file)
     assert ahead.run() == 0
     assert sorted(r["situation"] for r in ahead.records()) == [1, 2, 3]
+
+
+def test_workers_that_waited_for_memory_do_not_start_together(fake, ahead, monkeypatch):
+    """Each must see the memory the previous GRAL has taken, or they overfill a shared server at once."""
+    from scripts import compute_immission_flow_fields as script
+
+    begin, starts, compute = time.monotonic(), [], run.flow_fields
+    monkeypatch.setattr(script.psutil, "virtual_memory", lambda: types.SimpleNamespace(
+        available=0 if time.monotonic() - begin < 1.0 else 1e12))
+    monkeypatch.setattr(run, "flow_fields", lambda *a: (starts.append(time.monotonic()), compute(*a))[1])
+    assert ahead.run("--workers", "1", "1", "1", "--minimum-memory-gb", "1") == 0
+    assert len(starts) == 3 and min(np.diff(sorted(starts))) > 0.1  # 4 polls of 0.05 s, less the scheduler's jitter
 
 
 def test_a_full_disk_after_the_last_field_does_not_keep_the_script_waiting(fake, ahead, monkeypatch):

@@ -49,6 +49,8 @@ from braunschweig.immission import buildings, dispersion, gral_run, meteorology
 logger = logging.getLogger("compute_immission_flow_fields")
 
 MAXIMUM_FAILURES = 3
+#: Polls between the starts of two fields, so that the memory check sees what the previous GRAL has allocated.
+POLLS_BETWEEN_STARTS = 4
 
 
 class InputContext:
@@ -90,15 +92,15 @@ def build_catalogue(values: dict, directory: Path) -> tuple:
 class FlowFieldRun:
     """Workers that take the waiting situations one after the other."""
 
-    def __init__(self, catalogue, options, work: Path, waiting: list, minimum_disk_gb: float, minimum_memory_gb: float,
-                 poll_seconds: float):
+    def __init__(self, catalogue, options, work: Path, waiting: list, workers: list, minimum_disk_gb: float,
+                 minimum_memory_gb: float, poll_seconds: float):
         self.catalogue, self.options, self.work = catalogue, options, work
         self.waiting, self.failed = list(waiting), []
         self.minimum_disk_gb, self.minimum_memory_gb = minimum_disk_gb, minimum_memory_gb
         self.poll_seconds = poll_seconds
         self._lock = threading.Lock()
         self._ended = threading.Event()
-        self._last_wanted = []
+        self._last_wanted, self._last_start = list(workers), -float("inf")
 
     def wanted_threads(self) -> list:
         """CPU threads per wanted worker; empty: end after the running fields."""
@@ -110,7 +112,7 @@ class FlowFieldRun:
             # A typing error must not end a run of days, nor cost a field.
             logger.warning("control/workers is not usable (%s): keeping %s", error, self._last_wanted)
             return self._last_wanted
-        self._last_wanted = wanted
+        self._last_wanted = wanted or self._last_wanted
         return wanted
 
     def _has_room(self) -> bool:
@@ -145,18 +147,24 @@ class FlowFieldRun:
                 handle.write(json.dumps(record) + "\n")
         logger.info("finished %s, %d waiting", record, len(self.waiting))
 
+    def _take(self) -> int | None:
+        """The next situation, or None while there is no room, the last start is too recent or nothing waits."""
+        with self._lock:
+            recent = time.monotonic() - self._last_start < POLLS_BETWEEN_STARTS * self.poll_seconds
+            if not self.waiting or recent or not self._has_room():
+                return None
+            self._last_start = time.monotonic()
+            return self.waiting.pop(0)
+
     def _work(self, index: int) -> None:
         while True:
             wanted = self.wanted_threads()
             if index >= len(wanted) or not self.waiting:
                 return
-            if not self._has_room():
+            situation = self._take()
+            if situation is None:
                 time.sleep(self.poll_seconds)
                 continue
-            with self._lock:
-                if not self.waiting:
-                    return
-                situation = self.waiting.pop(0)
             self._compute(index, wanted[index], situation)
 
     def run(self) -> None:
@@ -165,11 +173,10 @@ class FlowFieldRun:
         try:
             while True:
                 wanted = len(self.wanted_threads())
-                idle = [i for i in range(wanted) if not (i in workers and workers[i].is_alive())]
-                if idle and self.waiting:
-                    # One per poll: the next worker then sees the memory the previous GRAL has taken.
-                    workers[idle[0]] = threading.Thread(target=self._work, args=(idle[0],), name=f"worker_{idle[0]}")
-                    workers[idle[0]].start()
+                for index in range(wanted):
+                    if self.waiting and not (index in workers and workers[index].is_alive()):
+                        workers[index] = threading.Thread(target=self._work, args=(index,), name=f"worker_{index}")
+                        workers[index].start()
                 if not any(worker.is_alive() for worker in workers.values()) and not (wanted and self.waiting):
                     return
                 time.sleep(self.poll_seconds)
@@ -224,8 +231,8 @@ def main(argv=None) -> int:
         return 1 if missing else 0
 
     (work / "control" / "workers").write_text(" ".join(map(str, arguments.workers)) + "\n")
-    run = FlowFieldRun(catalogue, options, work, missing, arguments.minimum_disk_gb, arguments.minimum_memory_gb,
-                       arguments.poll_seconds)
+    run = FlowFieldRun(catalogue, options, work, missing, arguments.workers, arguments.minimum_disk_gb,
+                       arguments.minimum_memory_gb, arguments.poll_seconds)
     run.run()
     missing = gral_run.missing_flow_fields(catalogue, options, order)
     logger.log(logging.WARNING if missing else logging.INFO, "end: %d of %d requested fields stored, failed: %s",
