@@ -6,7 +6,11 @@ consistency_checks.csv: one row per check of popsim_input_consistency.csv, summe
 contradictions_by_cell.csv: households, their sum over the size classes, persons, and the two checks of persons against
 household sizes (definition: ``cell_contradictions`` of braunschweig/popsim/input_consistency.py), by the number of
 households the cell has in the new file. "filled" are the cells that have households only there.
+household_less_batches.csv: per batch and arm, the persons moved out of cells without a household and those left there
+(from the stage report in the folder "cache" beside the work folder), and whether the rule before
+HOUSEHOLD_LESS_PERSONS_WARN_SHARE warned.
 """
+import json
 import sys
 from pathlib import Path
 
@@ -37,9 +41,22 @@ def cells(work_dir: Path) -> pd.DataFrame:
     return out
 
 
+def household_less(work_dir: Path) -> pd.DataFrame:
+    (report,) = (work_dir.parent / "cache").glob("braunschweig.popsim.stage__*.cache/census_filtered_report.json")
+    table = pd.DataFrame(json.loads(report.read_text(encoding="utf-8"))["household_less_cells"]["batches"])
+    persons = [pd.read_csv(work_dir / b / "data/control_totals_ZENSUS100m.csv", usecols=list(ic.ALL_BAND_COLUMNS))
+               .to_numpy().sum() for b in table.batch]
+    left = table.large_cell_persons + table.persons_in_parents_without_households
+    return pd.DataFrame({"batch": table.batch, "persons": persons, "moved": table.persons_moved.round(1),
+                         "left": left.round(1), "share_left": (left / persons).round(4),
+                         "former_rule_warned": left > 0.5 * (left + table.persons_moved)})
+
+
 if __name__ == "__main__":
     folders, out_dir = [Path(p) for p in sys.argv[1:3]], Path(sys.argv[3])
     pd.concat(dict(zip(("previous", "new"), map(checks, folders))), axis=1).to_csv(out_dir / "consistency_checks.csv")
+    pd.concat(dict(zip(("previous", "new"), map(household_less, folders))), names=["arm", None]).reset_index(
+        level="arm").to_csv(out_dir / "household_less_batches.csv", index=False)
     previous, new = map(cells, folders)
     previous = previous.reindex(new.index)
     classes = ["none", "1 to 3", "4 to 6", "7 to 9", "10 to 14", "15 to 29", "30 and more"]

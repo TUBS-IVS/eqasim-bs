@@ -6,11 +6,12 @@ COLUMNS.json holds {"100m": [...], "1km": [...]}: the cleaned names that ``censu
 ``minor_child_square_columns`` of scripts/verify_braunschweig_inputs.py return for the production config.
 OUT.csv has one row per column and area (the eight Kreise of the model region, Germany): both sums, half the sum of
 the absolute differences per cell (what moves between cells or appears) and the number of cells that change by more
-than 0.01. The 1 km rows cover Germany only, since the 1 km file has no municipal key. Exits with 1 when a column is
-missing or the rows differ.
+than 0.01. The 1 km rows cover Germany only, since the 1 km file has no municipal key. cells_without_household.csv in the
+same folder counts the 100 m cells with residents and no household. Exits with 1 when a column is missing or the rows differ.
 """
 import json
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -31,7 +32,7 @@ def column(path, name):
 
 
 wanted = json.load(open(sys.argv[1], encoding="utf-8"))
-rows, missing = [], []
+rows, missing, empty = [], [], []
 for level, old, new in (("100m", *sys.argv[2:4]), ("1km", *sys.argv[4:6])):
     names = [{clean(n): n for n in pq.ParquetFile(path).schema_arrow.names} for path in (old, new)]
     missing += [(level, c, "previous" if c not in names[0] else "new") for c in wanted[level]
@@ -50,6 +51,8 @@ for level, old, new in (("100m", *sys.argv[2:4]), ("1km", *sys.argv[4:6])):
             for area, where in areas.items():
                 h, p = households[where], people[where]
                 small, large = (h <= 0) & (p > 0) & (p < 20), (h <= 0) & (p >= 20)
+                for size, cells in (("below 20", small), ("20 and more", large)):
+                    empty.append((label, area, size, int(cells.sum()), round(p[cells].sum())))
                 print(f"{label:8s} {area:8s} cells with residents and no household: below 20 residents {small.sum():,} "
                       f"with {p[small].sum():,.0f} persons, from 20 on {large.sum():,} with {p[large].sum():,.0f} persons")
     for name in wanted[level]:
@@ -67,6 +70,8 @@ for level, old, new in (("100m", *sys.argv[2:4]), ("1km", *sys.argv[4:6])):
                          int((np.abs(x - y) > 0.01).sum())))
 table = pd.DataFrame(rows, columns=["level", "area", "column", "sum_previous", "sum_new", "moved", "cells_changed"])
 table.to_csv(sys.argv[6], index=False)
+pd.DataFrame(empty, columns=["file", "area", "residents", "cells", "persons"]).to_csv(
+    Path(sys.argv[6]).with_name("cells_without_household.csv"), index=False)
 changed = table[pd.to_numeric(table.cells_changed) > 0]
 print("columns compared:", table.groupby(["level", "area"]).size().to_dict(), "| changed:",
       changed.groupby(["level", "area"]).size().to_dict(), "| missing:", missing)

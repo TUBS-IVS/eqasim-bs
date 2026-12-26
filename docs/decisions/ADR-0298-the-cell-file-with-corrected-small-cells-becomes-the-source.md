@@ -1,6 +1,6 @@
 # ADR-0298 · 2026-12-25 · The cell file with corrected small cells becomes the source
 
-- **Status:** accepted (owner decision of 2026-12-24). Production values: `configs/base_bs.yml`. **The files become the default only after a passed control run of PopulationSim, which is still to come** (see Consequences).
+- **Status:** accepted (owner decision of 2026-12-24). Production values: `configs/base_bs.yml`. **Condition of the merge: a passed control run of PopulationSim** (see Consequences).
 - **Numbering:** ADR-0295 and ADR-0297 are taken by open pull requests (checked on 2026-12-26).
 - **Issue:** #864.
 - **Related:** [ADR-0293](ADR-0293-denoised-census-cells-and-household-swap-become-the-default.md) (the former files, the household swap and the owner limit), [ADR-0204](ADR-0204-household-targets-use-the-universes-and-definitions-the-seed-can-match.md) (moves the persons of cells without a household).
@@ -33,7 +33,8 @@ CleanCensus corrected the first point in TUBS-IVS/cleancensus#17 and the second 
 
 ## Consequences
 
-- **One control run of PopulationSim has to pass before this change is merged**, with its conditions fixed beforehand. ADR-0293 asks for it with every later file. Until then, the files of ADR-0293 stay the default.
+- **This change is merged only after a passed control run of PopulationSim**, with its conditions fixed beforehand. ADR-0293 asks for it with every later file. The run record of the control run is linked here before the merge.
+- **TUBS-IVS/cleancensus#18 is merged before this change**, with a merge commit, so that the build commit named in the data record stays reachable from `main` there.
 - **Residents and household sizes of one cell contradict each other slightly more often** than with the former file, and still less often than without denoising. PopulationSim cannot meet both targets of such a cell. Causes and figures: same run record.
 - **The warning about persons without a household now compares them with all persons of the batch.** Before, it compared them with the persons in cells without a household. In the new file these are almost only the residents of large cells (mostly homes), who stay there on purpose, so the former rule warns in most batches although nothing is wrong. Bound: `HOUSEHOLD_LESS_PERSONS_WARN_SHARE`.
 - PopulationSim solves all batches again, and every stage after it recomputes.

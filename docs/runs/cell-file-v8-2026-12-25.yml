@@ -46,6 +46,7 @@ validation:
     520,054 before, 232 now). From 20 residents on: 93 before, 92 now, mostly homes. Households of the region: 558,167
     before, 558,157 now.
   artifact: docs/runs/artifacts/cell-file-v8-2026-12-25/cell_file_comparison.csv
+  notes: 'Cells without a household: cells_without_household.csv in the same folder.'
 - metric: >-
     Solver inputs. The checks of braunschweig/popsim/input_consistency_guard.py and the counts the stage reports, over
     all batches
@@ -58,7 +59,7 @@ validation:
     their Kreis, a counted fallback for 0.04 % of all households.
   artifact: docs/runs/artifacts/cell-file-v8-2026-12-25/stage_reports.csv
   notes: >-
-    The highest share of a batch is the basis of HOUSEHOLD_LESS_PERSONS_WARN_SHARE. Both arms still ran with the rule
+    Per batch: household_less_batches.csv. The highest share is the basis of HOUSEHOLD_LESS_PERSONS_WARN_SHARE. Both arms still ran with the rule
     before it (more than half of the persons in cells without a household stay there). It warned in 45 of 60 batches
     with the new files and in 7 with the former ones.
 - metric: >-
@@ -83,6 +84,8 @@ validation:
 artifacts:
 - docs/runs/artifacts/cell-file-v8-2026-12-25/compare_cell_files.py
 - docs/runs/artifacts/cell-file-v8-2026-12-25/cell_file_comparison.csv
+- docs/runs/artifacts/cell-file-v8-2026-12-25/cells_without_household.csv
+- docs/runs/artifacts/cell-file-v8-2026-12-25/household_less_batches.csv
 - docs/runs/artifacts/cell-file-v8-2026-12-25/input_check_overlay.yml
 - docs/runs/artifacts/cell-file-v8-2026-12-25/compare_stage_reports.py
 - docs/runs/artifacts/cell-file-v8-2026-12-25/stage_reports.csv
