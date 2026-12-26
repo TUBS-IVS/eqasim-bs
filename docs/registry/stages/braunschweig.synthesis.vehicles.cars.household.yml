@@ -13,7 +13,8 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   the default, ages, model series and vehicle types stay near those of the registered cars (ADR-0300).
   Survey tables condition holder, intact age and emission
   packets, compatible engines, residential parking and household charging access.
-  Match sampled models to final ages within each district, segment and drive.
+  Match sampled models to final ages within each segment and drive; with fleet_registered_proportions_enabled off,
+  also within each district.
   Exact engine variants use stock counts and age overlap where available.
   Petrol and diesel class probabilities also reflect age-specific MiD
   shares across segments and the regional share at or above 100 kW.

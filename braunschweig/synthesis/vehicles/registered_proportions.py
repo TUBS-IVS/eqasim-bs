@@ -38,10 +38,10 @@ def limit_or_none(enabled: bool, max_ratio: float) -> Optional[float]:
     return float(max_ratio)
 
 
-def limit_shares(shares: np.ndarray, registered: np.ndarray, max_ratio: float) -> np.ndarray:
+def limit_shares(shares: np.ndarray, registered: np.ndarray, max_ratio: float | np.ndarray) -> np.ndarray:
     """Cut each share to ``max_ratio`` times the registered one and give the rest to the other columns of its row.
 
-    ``registered`` holds one row for each row of ``shares``, or a single one for all.
+    ``registered`` holds one row for each row of ``shares``, or a single one for all. So can ``max_ratio``.
     The rest follows the shares of these columns, or their registered shares if they hold nothing. Every row keeps its
     sum, which must not exceed ``max_ratio`` times the registered sum of the row.
     """

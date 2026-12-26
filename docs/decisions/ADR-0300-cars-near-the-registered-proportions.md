@@ -20,8 +20,12 @@ A car for which its series had no type of its age kept a type drawn at random.
 With `fleet_registered_proportions_enabled` (default, production):
 
 1. **The register gives the ages of a segment, the survey the differences between households.** The KBA publishes no ages per segment. They are built from the registered cars and years of the vehicle types (`kba_segment_age.csv`) and scaled to the KBA counts by segment, by age and by drive type. The survey still says how much older the cars of poor households are than those of rich ones. The statuses of a segment add up to its registered ages.
-2. **A model series has the ages of its registered cars.** Within a district, segment and drive type, the series and the ages are matched in these proportions. The number of cars of every series and of every age stays.
-3. **One bound for everything the register does not say.** `fleet_registered_proportions_max_ratio` is the bound. No economic status gets more than this multiple of the registered share of an age band. No power class gets more than this multiple of its registered share within a series and age. And a car may only change to types that together hold enough registered cars of its series and age: if all its cars did so, no type would exceed the multiple. The exchange that also changes ages gives no series more cars of an age than this multiple of its registered share. Cars that a series already has beyond this may stay.
+2. **A model series has the ages of its registered cars.** Within a segment and drive type, the series and the ages of the region are matched in these proportions. Every car keeps its age, and the number of cars of every series stays, except where point 3 cuts it. The series are drawn from national counts, so the districts have no mix of their own that this could blur.
+3. **One bound for everything the register does not say.** `fleet_registered_proportions_max_ratio` is the bound. It holds in each of these steps:
+   - No economic status gets more than this multiple of the registered share of an age band.
+   - No model series gets more cars of an age than this multiple of its registered share, neither in the match of point 2 nor in the exchange that also changes ages. In the match, the other series of the segment and drive type take the rest. If all of them together may not have enough, they all get the same multiple. In the exchange, cars that a series already has beyond the bound may stay.
+   - No power class gets more than this multiple of its registered share within a series and age.
+   - A car may only change to types that together hold enough registered cars of its series and age: if all its cars did so, no type would exceed the multiple.
 4. **A car without a type of its years** gets the types of its series that were sold closest to them, by registered cars. `power_source` calls them `stock_nearest`.
 5. **In-commuters** have no engine step. For them only the ages change.
 
@@ -42,7 +46,8 @@ None of these is validated.
 1. **The ages of the segment from the survey, only bounded.** This was tried first. Germany as a whole then has the KBA ages, but the cars of 30 years and more that the survey misses in the larger segments end up in all of them. Small cars of this age became several times too common, and with them their few types.
 2. **The registered ages without the survey.** The register does not know the income of the households. The difference between poor and rich ones would be lost.
 3. **Fitting the cars of the region to the KBA ages.** These are the ages of Germany. The region has its own mix of segments and households, so its cars may be older or younger.
-4. **A bound on the cars of each type over all steps.** The steps would have to be solved together for the whole region. The bound on every single step removes nearly all of the pattern.
+4. **Drawing the series by the age of a car alone.** The number of cars per series would then follow the estimated years of the vehicle types and move away from the KBA counts.
+5. **A bound on the cars of each type over all steps.** The steps would have to be solved together for the whole region. The bound on every single step removes nearly all of the pattern.
 
 ## Limits
 
