@@ -255,7 +255,7 @@ def event_indicators(archive, settings: dict, links: pd.DataFrame, link_zones: p
     if not (ts06_on or ts04_on):
         return rows, blocks
     started = time.monotonic()
-    scheduled = {vehicle for ids in schedule["routes"]["vehicle_ids"] for vehicle in ids}
+    scheduled = {vehicle for ids in schedule["routes"]["vehicle_ids"] for vehicle in ids} | schedule["next_day_vehicle_ids"]
     codes = _traffic_events.zone_codes(link_zones, zone_systems) if ts06_on else None
     offered, route_modes = None, None
     if ts04_on:
@@ -536,6 +536,9 @@ def execute(context):
     trips, legs = _tables.read_trips(archive), _tables.read_legs(archive)
     metrics = _behaviour.person_metrics(residents, trips, legs, settings["modes"])
     schedule = _tables.read_transit_schedule(archive)
+    counts["transit_departures"] = int(schedule["routes"]["n_departures"].sum())
+    counts["transit_next_day_copies_left_out"] = schedule["next_day_copies"]
+    counts["transit_next_day_suffix_without_original"] = schedule["next_day_suffix_without_original"]
     facilities = _tables.read_facilities(archive)
     stops = _structure.stop_service(schedule)
     workplaces = activities[activities["activity_type"] == "work"].drop_duplicates(["person", "facility_id"])

@@ -118,6 +118,7 @@ validation:
   - indicators-prod100-cold-20261205-2026-12-10
   - indicators-us07-network-prod100-cold-20261205-2026-12-18
   - indicators-ts06-ts04-prod100-cold-20261205-2026-12-18
+  - transit-next-day-copies-prod100-cold-20261205-2026-12-25
   metric: null
   note: |
     The listed runs show that the stage runs on two 100 % archives and what it produces; model output, not validation.

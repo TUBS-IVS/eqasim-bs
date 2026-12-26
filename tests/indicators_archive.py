@@ -14,7 +14,8 @@ Network: L1 (n1 -> n2, 1 km, 3 cars and 1 truck), L2 (n2 -> n3, 1 km, 1 car), L3
 500 m), all starting in A; n2 has three neighbours. L4 (2 km motorway, 5 cars and 5 trucks) lies
 outside both municipalities: outside the territory, it must not reach any vehicle-km total. Schedule: line l1, route r1 serves S1 then
 S2 (2 min later) at 07:00/07:15/07:30/07:45 over L2; route r2 serves S1 (another link copy) at
-16:00 over L3. S1 lies 100 m from the p1/p2 home, S2 is 900 m from p3's home.
+16:00 over L3. The 07:00 departure has a next-day copy at 31:00 (id suffix ``_d2``, as the pipeline writes it
+for the early departures), which no supply indicator may count. S1 lies 100 m from the p1/p2 home, S2 is 900 m from p3's home.
 
 Events (read only by TS06 and TS04; a hand-made day that reproduces the territorial link volumes, not
 the trip tables): p1 drives L3 -> L1 -> L2 (enters L1, L2) and back L2 -> L1 (enters L1); p4 comes from
@@ -101,6 +102,7 @@ _SCHEDULE = """<?xml version="1.0" encoding="UTF-8"?>
 \t\t\t\t<departure id="d2" departureTime="07:15:00" vehicleRefId="v1"/>
 \t\t\t\t<departure id="d3" departureTime="07:30:00" vehicleRefId="v1"/>
 \t\t\t\t<departure id="d4" departureTime="07:45:00" vehicleRefId="v1"/>
+\t\t\t\t<departure id="d1_d2" departureTime="31:00:00" vehicleRefId="v1_d2"/>
 \t\t\t</departures>
 \t\t</transitRoute>
 \t\t<transitRoute id="r2">
@@ -163,6 +165,7 @@ _TRANSIT_VEHICLES = """<?xml version="1.0" encoding="UTF-8"?>
 \t</vehicleType>
 \t<vehicle id="v1" type="Bus"/>
 \t<vehicle id="v2" type="Bus"/>
+\t<vehicle id="v1_d2" type="Bus"/>
 </vehicleDefinitions>
 """
 

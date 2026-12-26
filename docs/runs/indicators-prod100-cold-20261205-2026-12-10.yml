@@ -74,7 +74,9 @@ validation:
     default_car (no technology).'
   artifact: 'felix:~/felix_emissions/indicators_run_prod100_cold/stage/indicators_long.csv.gz (sha256
     9180294e6fb01c80cca5c457436f42e0f163a32abeec2477a81b86c9e5817334)'
-  notes: 'Against run indicators-prod100-20260925-2026-12-04 the opportunity-based values moved most (US04
+  notes: 'CORRECTED 2026-12-25: the TS02 values count 708 next-day copies of departures; the values to quote are in
+    run manifest transit-next-day-copies-prod100-cold-20261205-2026-12-25. Against run
+    indicators-prod100-20260925-2026-12-04 the opportunity-based values moved most (US04
     0.494 -> 0.300, US08 shop 163 -> 367 m, US09 shop 98.1 -> 93.1 %); the two archives come from different
     pipeline versions, and the difference is recorded, not analysed.'
 - metric: MOB-06 gradient check, Spearman rho across municipalities

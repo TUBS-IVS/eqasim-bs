@@ -16,8 +16,9 @@ import pandas as pd
 import pytest
 
 from braunschweig.freight import extraction as freight_extraction
+from braunschweig.indicators import archive_tables, traffic_events
 from braunschweig.indicators import compute as compute_stage
-from braunschweig.indicators import traffic_events
+from braunschweig.matsim.scenario import transit_next_day
 from tests import indicators_archive
 from tests.indicators_archive import events_xml
 from tests.test_indicators import _Context
@@ -189,6 +190,45 @@ def test_ts04_divides_scaled_passenger_km_by_unscaled_capacity_km_offered(tmp_pa
         traffic_events.occupancy_rows(scan, without_rail, SCALE)
 
 
+def test_only_a_true_next_day_copy_is_left_out_of_the_schedule(tmp_path):
+    # The archive fixture holds one copy (d1_d2, 24 h after d1): TS02, TS04 and the stop service must not see it.
+    archive = indicators_archive.write_archive(tmp_path / "output")
+    schedule = archive_tables.read_transit_schedule(archive)
+    assert archive_tables.NEXT_DAY_SUFFIX == transit_next_day.NEXT_DAY_VEHICLE_SUFFIX
+    assert schedule["next_day_copies"] == 1 and schedule["next_day_vehicle_ids"] == {"v1_d2"}
+    routes = schedule["routes"].set_index("route_id")
+    assert routes.loc["r1", "n_departures"] == 4 and max(routes.loc["r1", "departure_times_s"]) < 86400
+    # An id that only looks like a copy (no original 24 h earlier) is a real departure and stays.
+    path = archive / archive_tables.SCHEDULE_FILE
+    text = gzip.decompress(path.read_bytes()).decode("utf-8").replace('departureTime="31:00:00"', 'departureTime="30:59:00"')
+    path.write_bytes(gzip.compress(text.encode("utf-8")))
+    schedule = archive_tables.read_transit_schedule(archive)
+    assert schedule["next_day_copies"] == 0 and schedule["next_day_suffix_without_original"] == 1
+
+
+def test_the_reader_finds_every_copy_the_schedule_extension_writes(tmp_path):
+    # Reader and writer agree on ids and times: the real extension of a schedule with real late departures.
+    archive = indicators_archive.write_archive(tmp_path / "output")
+    path = archive / archive_tables.SCHEDULE_FILE
+    text = gzip.decompress(path.read_bytes()).decode("utf-8")
+    copy = '<departure id="d1_d2" departureTime="31:00:00" vehicleRefId="v1_d2"/>'
+    assert text.count(copy) == 1
+    late = "".join(f'<departure id="n{i}" departureTime="{time}" vehicleRefId="v1"/>'
+                   for i, time in enumerate(("00:00:00", "05:59:59", "06:00:00", "24:10:00", "29:59:59")))
+    source = tmp_path / "schedule.xml.gz"
+    source.write_bytes(gzip.compress(text.replace(copy, late).encode("utf-8")))
+    vehicles = tmp_path / "vehicles_in.xml.gz"  # without the vehicle of the hand-written copy
+    vehicles.write_bytes(gzip.compress(gzip.decompress(
+        (archive / archive_tables.TRANSIT_VEHICLES_FILE).read_bytes()).replace(b'<vehicle id="v1_d2" type="Bus"/>', b"")))
+    counts = transit_next_day.extend_schedule(str(source), str(vehicles), str(path), str(tmp_path / "vehicles.xml.gz"),
+                                              next_day_hours=6.0)
+    schedule = archive_tables.read_transit_schedule(archive)
+    assert schedule["next_day_copies"] == counts["n_duplicated"] == 2
+    assert schedule["next_day_suffix_without_original"] == 0
+    # 4 departures of the fixture and the 5 added here, among them the two real ones after 24:00.
+    assert schedule["routes"].set_index("route_id").loc["r1", "n_departures"] == 9
+
+
 @pytest.mark.parametrize("rows,match", [
     (_BUS_ROWS + _PT_ROWS, "move in the QSim"),
     ([(5, "pt_transit", None, 'person="r4" line="l1" route="r7" travelDistance="10.0"')], "does not hold"),
@@ -251,6 +291,7 @@ def test_the_compute_stage_writes_ts06_and_ts04_and_both_switches_off_leave_the_
     assert check["study_area/car"]["relative_difference_of_sum"] == pytest.approx(0.0, abs=1e-12)
     assert check["study_area/truck"]["relative_difference_of_sum"] == pytest.approx(0.0, abs=1e-12)
     assert report["ts04"]["per_mode"]["bus"]["capacity_km_offered"] == pytest.approx(360.0)
+    assert report["counts"]["transit_departures"] == 5 and report["counts"]["transit_next_day_copies_left_out"] == 1
     assert {"TS04", "TS06"} <= set(report["coverage"]["produced"])
     # OFF: byte for byte (decompressed) the ON table minus its TS06 and TS04 lines; the ids become optional.
     off_text, report, _ = _run(tmp_path / "off", indicators_ts06_enabled=False, indicators_ts04_enabled=False)
@@ -258,6 +299,14 @@ def test_the_compute_stage_writes_ts06_and_ts04_and_both_switches_off_leave_the_
     assert off_text == kept and long_text != kept
     assert "ts06" not in report and "ts04" not in report
     assert "TS06" not in report["coverage"]["produced"]
+
+
+def test_a_moving_next_day_copy_is_still_recognised_as_transit(tmp_path, monkeypatch):
+    # Left out of the supply, but its vehicle must not pass as a road vehicle of TS06: transit in the QSim stops TS04.
+    monkeypatch.setattr(indicators_archive, "_EVENT_ROWS",
+                        [*indicators_archive._EVENT_ROWS, (111700, "entered link", "2", 'vehicle="v1_d2"')])
+    with pytest.raises(ValueError, match="move in the QSim"):
+        _run(tmp_path)
 
 
 def test_ts04_is_skipped_with_a_warning_when_the_archive_lacks_its_transit_vehicles(tmp_path, caplog, monkeypatch):
