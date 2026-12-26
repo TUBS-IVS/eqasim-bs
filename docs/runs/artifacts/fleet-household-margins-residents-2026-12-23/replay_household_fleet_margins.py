@@ -1,7 +1,9 @@
-"""Measure the household fleet before and after two changes of the draw (#869).
+"""Measure the household fleet before and after three changes of the draw (#869).
 
-The household margins (ADR-0290) and the drive type before the model series (ADR-0291). Each comparison has its own
-run manifest: ``fleet-household-margins-residents-2026-12-23`` and ``fleet-powertrain-first-residents-2026-12-23``.
+The household margins (ADR-0290), the drive type before the model series (ADR-0291), and the Euro classes by registration year
+with the cars near the registered proportions (ADR-0299, ADR-0300). Each comparison has its own run manifest:
+``fleet-household-margins-residents-2026-12-23``, ``fleet-powertrain-first-residents-2026-12-23`` and
+``fleet-registered-proportions-residents-2026-12-26``.
 The parts, no local path inside:
 
 ``arm``     Replay the whole household vehicle stage (``household.execute``) of one code state on an
@@ -16,8 +18,12 @@ The parts, no local path inside:
 ``catalogue``  Registered cars per model series and drive type against the cars behind the vehicle types that the engine
             step finds for them, for the type catalogue as scraped and with the names and types of ADR-0295.
 ``type-displacements``  Displacement of the most similar vehicle type against the published one (ADR-0295).
+``proportions``  Every aggregate table of the third comparison from the saved arms: ages, Euro classes, rare vehicle types and
+            the arms with another limit.
+``euro-years``  Checks of the years of the Euro classes (ADR-0299) on the KBA tables, without a fleet.
 
-Arms: see ``ARMS``. ``on_again`` is the folder of arm ``on`` replayed with the code that knows the second switch.
+Arms: see ``ARMS``. ``on_again`` is the folder of arm ``on`` replayed with the code that knows the second switch,
+``first_again`` that of arm ``first`` replayed with the code that knows the other two.
 
 Switched off in every arm because the inventory lacks the input: the motorhome age tilt (owner age),
 the 5 km electric grid (home coordinates) and home parking and charging (housing type).
@@ -46,13 +52,19 @@ import pandas as pd
 
 LOG = logging.getLogger("household_margins_replay")
 
-#: Arm -> the fleet switches it sets. ``main`` runs the code of origin/main, which knows neither of them.
+SWITCHES = ("fleet_household_margins_enabled", "fleet_powertrain_first_enabled", "fleet_euro_by_registration_year_enabled",
+            "fleet_registered_proportions_enabled")
+#: Arm -> the fleet switches it sets. ``main`` runs the code of origin/main, which knows none of them.
 ARMS = {
     "main": {},
-    "off": {"fleet_household_margins_enabled": False, "fleet_powertrain_first_enabled": False},
-    "on": {"fleet_household_margins_enabled": True, "fleet_powertrain_first_enabled": False},
-    "first": {"fleet_household_margins_enabled": True, "fleet_powertrain_first_enabled": True},
+    "off": dict(zip(SWITCHES, (False, False, False, False))),
+    "on": dict(zip(SWITCHES, (True, False, False, False))),
+    "first": dict(zip(SWITCHES, (True, True, False, False))),
+    "registered": dict(zip(SWITCHES, (True, True, True, True))),
 }
+MAX_RATIO = "fleet_registered_proportions_max_ratio"
+# ``registered`` with another limit than the default. No share comes near the last one.
+ARMS.update({f"limit_{ratio}": {**ARMS["registered"], MAX_RATIO: ratio} for ratio in (3, 10, 1000)})
 #: Comparison -> the two folders that must hold the same cars, the arms in the tables, the states before and after.
 COMPARISONS = {
     "margins": dict(same=("main", "off"), shown=("main", "off", "on"), before="main", after="on"),
@@ -214,7 +226,7 @@ def run_arm(args) -> None:
     config.update(data_path=str(args.data_path), output_path=str(out), random_seed=args.seed)
     config.update(fleet_wohnmobile_age_tilt=False, fleet_electric_calibration="kreis_mix_gemeinde_bev_tilt",
                   fleet_home_parking_charging_enabled=False)
-    known = sorted(set(ARMS["first"]) & set(config))
+    known = sorted(set(SWITCHES) & set(config))
     if args.arm == "main" and known:
         raise ValueError(f"The code of origin/main must not know {known}")
     config.update(ARMS[args.arm])
@@ -253,7 +265,7 @@ def run_arm(args) -> None:
                 household_execute_seconds=round(elapsed, 3), process_seconds=round(time.perf_counter() - started, 3),
                 peak_working_set_bytes=peak, inventory_sha256=sha256_of(args.inventory),
                 python=platform.python_version(), pandas=pd.__version__, numpy=np.__version__,
-                **{switch: context.values.get(switch) for switch in ARMS["first"]},
+                **{key: context.values.get(key) for key in (*SWITCHES, MAX_RATIO)},
                 overrides=dict(fleet_wohnmobile_age_tilt=False,
                                fleet_electric_calibration="kreis_mix_gemeinde_bev_tilt",
                                fleet_home_parking_charging_enabled=False))
@@ -647,8 +659,8 @@ def registered_types(data_path: Path):
         vehicle_type_codes.read(derived / vehicle_type_codes.TABLE))
 
 
-def types_on_sale(data_path: Path) -> pd.DataFrame:
-    """Was a vehicle type (hsn, tsn, kW) registered as a new car in the years of an age band (columns)?
+def types_on_sale(data_path: Path) -> tuple[pd.DataFrame, np.ndarray]:
+    """Was a vehicle type (hsn, tsn, kW) registered as a new car in the years of an age band (columns)? And its cars in Germany.
 
     The years of ADR-0295 for every fleet: those of the KBA and of the ADAC catalogue.
     """
@@ -660,17 +672,19 @@ def types_on_sale(data_path: Path) -> pd.DataFrame:
         str(data_path), fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
     targets = replace(targets, adac_years=adac.read(
         data_path / fleet_tables.KBA_SUBDIR / adac.TABLE, lookup._variants, targets.periods).years)
-    return pd.DataFrame([targets.cars_by_age(key) > 0 for key in targets.periods],
-                        index=pd.MultiIndex.from_tuples(targets.periods), columns=list(fleet_tables.AGE_BAND_LABELS))
+    on_sale = pd.DataFrame([targets.cars_by_age(key) > 0 for key in targets.periods],
+                           index=pd.MultiIndex.from_tuples(targets.periods), columns=list(fleet_tables.AGE_BAND_LABELS))
+    return on_sale, np.array([period.stock for period in targets.periods.values()])
 
 
-def engine_table(before: pd.DataFrame, after: pd.DataFrame, on_sale: pd.DataFrame) -> pd.DataFrame:
+def engine_table(before: pd.DataFrame, after: pd.DataFrame, on_sale: pd.DataFrame, registered: np.ndarray) -> pd.DataFrame:
     """Engines of all cars and of the groups that the type catalogue as scraped knows little about, before and after.
 
     ``type_of_another_entry``: the vehicle type is not one of the KBA entry of the car (match tier other than ``exact``) but of
     its marque, its segment or any car. ``type_not_on_sale``: no new car of the type was registered when the car was new, by
-    ``types_on_sale``. ``type_of_unknown_year``: the car has a type without a year, or none. ``displacement_of_a_similar_type``:
-    neither a list nor a public page gives the displacement of the type.
+    ``types_on_sale``. ``type_of_unknown_year``: the car has a type without a year, or none. ``beyond_german_stock``: the cars of
+    a type in the group beyond all its registered cars in Germany, summed over the types with a year.
+    ``displacement_of_a_similar_type``: neither a list nor a public page gives the displacement of the type.
     """
     bands = {band: column for column, band in enumerate(on_sale.columns)}
     rows = []
@@ -681,11 +695,14 @@ def engine_table(before: pd.DataFrame, after: pd.DataFrame, on_sale: pd.DataFram
                          "collective entries": cars.model.str.endswith("SONSTIGE") & ~motorhomes}[name]]
             place = on_sale.index.get_indexer(pd.MultiIndex.from_arrays([cars.hsn, cars.tsn, cars.engine_power_kw.astype(int)]))
             sold = on_sale.to_numpy()[place, cars.age_band.map(bands)]
+            of_type = np.bincount(place[place >= 0], minlength=len(on_sale))
             rows.append(dict(
                 group=name, fleet=fleet, cars=len(cars), type_of_another_entry=int(cars.hsn_tsn_match_tier.ne("exact").sum()),
                 type_not_on_sale=int((~sold[place >= 0]).sum()), type_of_unknown_year=int((place < 0).sum()),
+                beyond_german_stock=int(np.maximum(of_type - registered, 0).sum()),
                 unknown_displacement=int(cars.displacement_ccm.isna().sum()),
-                displacement_of_a_similar_type=int((cars.displacement_source == "similar_type").sum()) if fleet == "after" else 0,
+                displacement_of_a_similar_type=(
+                    int(cars.displacement_source.eq("similar_type").sum()) if "displacement_source" in cars else 0),
                 mean_power_kw=round(float(cars.engine_power_kw.mean()), 1)))
     return pd.DataFrame(rows)
 
@@ -992,7 +1009,7 @@ def build_tables(args) -> None:
             out / "drive_type_by_segment.csv", index=False, lineterminator="\n")
         status_table(before, after, fleet_tables.load_mid_antrieb_by_status(str(data_path))).to_csv(
             out / "bev_share_by_economic_status.csv", index=False, lineterminator="\n")
-        engine_table(before, after, types_on_sale(data_path)).to_csv(
+        engine_table(before, after, *types_on_sale(data_path)).to_csv(
             out / "engine_types_by_group.csv", index=False, lineterminator="\n")
         gas_table(before, after, fleet_tables.load_brand_powertrain(str(data_path)).set_index("brand").gas, marques_of).to_csv(
             out / "gas_cars_by_marque.csv", index=False, lineterminator="\n")
@@ -1008,6 +1025,185 @@ def build_tables(args) -> None:
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=float) + "\n", encoding="utf-8")
     LOG.info("[tables] %s equals %s: %s; private battery-electric share of arm %s within tolerance: %s",
              same[1], same[0], c3["passed"], name_after, c5_after["passed"])
+
+
+# --------------------------------------------------------------------------------------------------
+# the Euro classes by registration year and the cars near the registered proportions
+# --------------------------------------------------------------------------------------------------
+def distance(left: np.ndarray, right: np.ndarray) -> float:
+    """Percent of the cars that would have to change their class to turn one distribution into the other."""
+    return 50 * float(np.abs(left / left.sum() - right / right.sum()).sum())
+
+
+def rare_type_row(name: str, arm: dict, survey, on_sale: pd.DataFrame, registered: np.ndarray) -> dict:
+    """How close one fleet is to the registered cars of the vehicle types and to the power classes of the survey.
+
+    ``*_beyond_german_stock``: types with more cars in the region than registered in Germany, and the cars above that number.
+    ``*_above_5_times`` and ``*_above_10_times``: the same against 5 and 10 times the expected cars plus 5 cars, which keeps
+    single cars of a rare type out. The expected cars are the registered ones times the share of the region in the cars of all
+    types with a year. ``survey_distance_*``: ``distance`` between the power classes of the fleet and those of MiD 2023, mean
+    over the cars.
+    """
+    from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES
+
+    cars = arm["cars"]
+    exact = cars[cars.hsn_tsn_match_tier.eq("exact")]
+    place = on_sale.index.get_indexer(
+        pd.MultiIndex.from_arrays([exact.hsn, exact.tsn, exact.engine_power_kw.astype(int)]))
+    dated = place >= 0
+    of_type = np.bincount(place[dated], minlength=len(on_sale))
+    expected = registered / registered.sum() * dated.sum()  # this order: the product overflows the integers of Windows
+    row = dict(arm=name, max_ratio=arm["meta"].get(MAX_RATIO) if arm["meta"].get(SWITCHES[3]) else None)
+    for label, top in (("beyond_german_stock", registered), ("above_10_times", 10 * expected + 5),
+                       ("above_5_times", 5 * expected + 5)):
+        excess = np.maximum(of_type - top, 0)
+        row.update({f"types_{label}": int((excess > 0).sum()), f"cars_{label}": int(round(excess.sum()))})
+    bands = {band: column for column, band in enumerate(on_sale.columns)}
+    row["cars_type_not_on_sale"] = int((~on_sale.to_numpy()[place[dated], exact.age_band[dated].map(bands)]).sum())
+    row["euro_conflicts"] = json.loads(arm["report"])["joint_age_power_euro"]["conflicts_after"]
+    engines = cars[cars.powertrain.isin(DRIVES)]
+    classes = np.searchsorted(CUTS_KW, engines.engine_power_kw, side="right")
+    for label, keys in (("by_age", ["powertrain", "age_band"]), ("by_segment_and_age", ["segment", "powertrain", "age_band"])):
+        surveyed = survey.age_margins if label == "by_age" else survey.shares
+        total = weight = 0.0
+        for key, rows in engines.groupby(keys, observed=True).indices.items():
+            target = surveyed.get(key, surveyed.get((*key[:-1], "all")))
+            if target is not None:
+                total += len(rows) * distance(np.bincount(classes[rows], minlength=len(CUTS_KW) + 1), np.asarray(target))
+                weight += len(rows)
+        row[f"survey_distance_{label}_pct"] = round(total / weight, 2)
+    for drive in DRIVES:
+        power = engines.engine_power_kw[engines.powertrain == drive]
+        row.update({f"mean_power_{drive}_kw": round(float(power.mean()), 2),
+                    f"share_from_100_kw_{drive}_pct": pct((power >= 100).mean())})
+    return row
+
+
+def build_proportion_tables(args) -> None:
+    activate_code(args.code_dir)
+    from braunschweig.data.kba import fleet_tables
+    from braunschweig.synthesis.vehicles import emission_evidence, euro_phase_in
+    from braunschweig.synthesis.vehicles.fleet_sampling_de import _age_given_powertrain
+    from braunschweig.synthesis.vehicles.registered_proportions import registered_cars
+    from braunschweig.synthesis.vehicles.variant_power import MODEL_TABLE, VariantTargets, registration_window
+
+    data_path, out = args.data_path, args.output_dir
+    out.mkdir(parents=True, exist_ok=True)
+    limits = [name for name in ARMS if name.startswith("limit_")]
+    arms = {name: load_arm(args.arms_dir / name, args.arms_dir / f"{name}.log")
+            for name in ("first", "first_again", "registered", *limits)}
+    before, after = arms["first"]["cars"], arms["registered"]["cars"]
+    summary = dict(arms={name: arm["meta"] for name, arm in arms.items()},
+                   first_again_equals_first=same_fleet(arms["first"], arms["first_again"]),
+                   changed_columns={column: differing_rows(before[column], after[column]) for column in before.columns},
+                   reports={name: json.loads(arms[name]["report"]) for name in ("first", "registered")})
+
+    on_sale, registered = types_on_sale(data_path)
+    survey = VariantTargets.read(data_path / fleet_tables.KBA_SUBDIR / MODEL_TABLE, model_age=True, age_margins=True)
+    rows = [rare_type_row(name, arms[name], survey, on_sale, registered) for name in ("first", "registered", *limits)]
+    pd.DataFrame(rows).to_csv(out / "rare_vehicle_types.csv", index=False, lineterminator="\n")
+    engine_table(before, after, on_sale, registered).to_csv(out / "engine_types_by_group.csv", index=False, lineterminator="\n")
+    euro, emission = euro_tables(before, after)
+    euro.to_csv(out / "euro_class_by_fuel_group.csv", index=False, lineterminator="\n")
+    emission.to_csv(out / "emission_class_cars_region.csv", index=False, lineterminator="\n")
+
+    bands, ages = list(fleet_tables.AGE_BAND_LABELS), _age_given_powertrain(str(data_path))
+    of_germany = registered_cars(str(data_path), ages)
+    rows = []
+    for keys in (["powertrain"], ["powertrain", "segment"]):
+        drawn = [fleet.groupby([*keys, "age_band"]).size().unstack(fill_value=0).reindex(columns=bands, fill_value=0)
+                 for fleet in (before, after)]
+        for key in drawn[0].index:
+            drive, segment = (key, "all") if len(keys) == 1 else key
+            reference = ages.get(drive) if segment == "all" else of_germany.get((segment, drive))
+            if reference is None or drive in ("hydrogen", "other"):
+                continue
+            counts = [table.loc[key].to_numpy() for table in drawn]
+            rows += [dict(powertrain=drive, segment=segment, age_band=band, cars=int(counts[0].sum()),
+                          germany_pct=pct(reference[i] / reference.sum()), before_pct=pct(counts[0][i] / counts[0].sum()),
+                          after_pct=pct(counts[1][i] / counts[1].sum())) for i, band in enumerate(bands)]
+    pd.DataFrame(rows).to_csv(out / "age_by_segment.csv", index=False, lineterminator="\n")
+
+    counts = []
+    for column, fleet in (("cars_before", before), ("cars_after", after)):
+        fleet = fleet[fleet.powertrain.isin(["petrol", "diesel", "gas"])]
+        label = emission_evidence.labels(fleet).rename("euro_class")
+        counts.append(fleet.groupby(["powertrain", "age_band", label]).size().rename(column))
+    table = pd.concat(counts, axis=1).fillna(0).astype(int).reset_index()
+    years = {band: set(euro_phase_in.classes_of_years(range(max(first, 1980), last + 1)))
+             for band in bands for first, last in [registration_window(band)]}
+    table["class_of_these_years"] = [label in years[band] for band, label in zip(table.age_band, table.euro_class)]
+    order = {label: i for i, label in enumerate([*bands, *euro_phase_in.CLASSES])}
+    table = table.sort_values(["powertrain", "age_band", "euro_class"], key=lambda column: column.replace(order))
+    table.to_csv(out / "euro_class_by_age.csv", index=False, lineterminator="\n")
+    (out / "summary.json").write_text(json.dumps(summary, indent=2, default=float) + "\n", encoding="utf-8")
+    LOG.info("[proportions] first_again equals first: %s", summary["first_again_equals_first"]["passed"])
+
+
+def build_euro_year_tables(args) -> None:
+    """The two checks of the years of the Euro classes: against the emission codes of the KBA and against its counts."""
+    from scipy.optimize import linprog
+
+    activate_code(args.code_dir)
+    from braunschweig.data.kba import fleet_tables, vehicle_emissions
+    from braunschweig.synthesis.vehicles import emission_evidence, euro_phase_in
+    from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
+    from braunschweig.synthesis.vehicles.variant_power import registration_window
+
+    data_path, out = args.data_path, args.output_dir
+    out.mkdir(parents=True, exist_ok=True)
+    emissions, _, targets = registered_types(data_path)
+    classes = list(euro_phase_in.CLASSES)
+    lowest, highest = {}, {}
+    for key, fuels in emissions.items():
+        period = targets.periods.get(key)
+        if period is None or len(fuels) != 1 or (period.source != "engine" and period.end - period.start > 4):
+            continue
+        fuel, codes = next(iter(fuels.items()))
+        if fuel not in ("0001", "0002"):  # petrol, diesel
+            continue
+        known = [code for code in set(codes) - emission_evidence.FUTURE
+                 if code in vehicle_emissions.STAGES and code in emission_evidence.DOCUMENTED]
+        years = range(period.start, min(period.end, fleet.REGISTER_YEAR) + 1)
+        for year in years:
+            possible = sorted(classes.index(emission_evidence.POOLED.get(stage, stage)) for code in known
+                              for stage, last in [vehicle_emissions.STAGES[code]]
+                              if emission_evidence.DOCUMENTED[code] <= year and (last is None or year <= last))
+            if possible:
+                for table, place in ((lowest, possible[0]), (highest, possible[-1])):
+                    table.setdefault(year, np.zeros(len(classes)))[place] += period.stock / len(years)
+    rows = []
+    for year in sorted(lowest):
+        shares = euro_phase_in.shares_of_year(year)
+        for place in range(classes.index("euro3"), len(classes)):
+            low, high = (table[year][place:].sum() / table[year].sum() for table in (lowest, highest))
+            if 0 < shares[place:].sum() < 1 or 0 < high and low < 1:
+                rows.append(dict(registration_year=year, class_or_newer=classes[place],
+                                 registered_cars=int(round(lowest[year].sum())), codes_lowest_pct=pct(low),
+                                 codes_highest_pct=pct(high), assumed_pct=pct(shares[place:].sum())))
+    pd.DataFrame(rows).to_csv(out / "euro_phase_in_check.csv", index=False, lineterminator="\n")
+
+    names = [euro_phase_in.classes_of_years(range(max(first, 1980), last + 1))
+             for first, last in map(registration_window, fleet_tables.AGE_BAND_LABELS)]
+    possible = np.array([[any(name.startswith(label) for name in of_band) for label in fleet_tables.EURO_CLASS_LABELS]
+                         for of_band in names])
+    sums = np.vstack((np.kron(np.eye(len(possible)), np.ones(possible.shape[1])),
+                      np.tile(np.eye(possible.shape[1]), len(possible))))
+    rows = []
+    for margins in ("household", "registered"):
+        joints = fleet.FleetSampler.from_data_path(
+            str(data_path), household_margins=margins == "household", euro_by_registration_year=True).age_euro_joint_kreis
+        for drive in ("petrol", "diesel", "gas", "hybrid", "phev", "other"):
+            tables = [joints[key] for key in joints if key[1] == drive]
+            # The least share that the ages and the classes of the KBA leave outside, and the share in the fitted table.
+            least = np.array([linprog((~possible).ravel().astype(float), A_eq=sums, b_eq=sums @ table.ravel(), method="highs").fun
+                              for table in tables])
+            fitted = np.array([table[~possible].sum() for table in tables])
+            rows.append(dict(counts=margins, powertrain=drive, districts=len(tables),
+                             districts_that_need_cars_outside=int((least > 1e-6).sum()),
+                             least_share_median_pct=pct(np.median(least)), least_share_largest_pct=pct(least.max()),
+                             fitted_share_median_pct=pct(np.median(fitted)), fitted_share_largest_pct=pct(fitted.max())))
+    pd.DataFrame(rows).to_csv(out / "euro_outside_registration_years.csv", index=False, lineterminator="\n")
 
 
 def register_table_commands(sub):
@@ -1042,6 +1238,15 @@ def register_table_commands(sub):
     displacements.add_argument("--data-path", type=Path, required=True)
     displacements.add_argument("--output", type=Path, required=True)
     displacements.set_defaults(run=build_type_displacement_table)
+    proportions = sub.add_parser("proportions", help="tables of the cars near the registered proportions, from the saved arms")
+    proportions.add_argument("--arms-dir", type=Path, required=True, help="Folder with one folder and one <arm>.log per arm")
+    proportions.set_defaults(run=build_proportion_tables)
+    euro_years = sub.add_parser("euro-years", help="check the years of the Euro classes on the KBA tables")
+    euro_years.set_defaults(run=build_euro_year_tables)
+    for command in (proportions, euro_years):
+        command.add_argument("--code-dir", type=Path, required=True, help="Repository root of the branch")
+        command.add_argument("--data-path", type=Path, required=True)
+        command.add_argument("--output-dir", type=Path, required=True)
 
 
 def main(argv=None) -> None:
