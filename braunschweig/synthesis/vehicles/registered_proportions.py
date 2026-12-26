@@ -1,4 +1,4 @@
-"""Keep the household fleet near the proportions of the cars registered in Germany (ADR-0299).
+"""Keep the household fleet near the proportions of the cars registered in Germany (ADR-0300).
 
 The survey tells which households have the older cars, and how strong the engines are. It knows neither the segments of the
 KBA nor the vehicle types, so its effect alone can ask for cars that hardly exist. :func:`limit_shares` bounds the effect:
@@ -22,7 +22,7 @@ from braunschweig.synthesis.vehicles.model_given_powertrain import ModelGivenPow
 
 logger = logging.getLogger(__name__)
 
-#: Default of the config key ``fleet_registered_proportions_max_ratio``. ASSUMPTION: see ADR-0299.
+#: Default of the config key ``fleet_registered_proportions_max_ratio``. ASSUMPTION: see ADR-0300.
 DEFAULT_MAX_RATIO = 5.0
 #: The fit of the ages ends once a segment has its registered ages within this share of its cars, or after this many rounds.
 TOLERANCE, ROUNDS = 1e-5, 1000

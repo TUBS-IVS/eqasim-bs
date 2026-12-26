@@ -111,8 +111,8 @@ class VariantTargets:
     adac_years: dict[tuple[str, str, int], set[int]] = field(default_factory=dict)
     age_margins: dict[tuple[str, str], tuple[float, ...]] = field(default_factory=dict)
     segment_means: dict[tuple[str, str, str], float] = field(default_factory=dict)
-    #: The survey and the Euro classes lift a power class or a type to at most this multiple of its registered share within
-    #: series and age (ADR-0299). ``None``: no limit.
+    #: The survey and the Euro classes lift a power class, a type or an age to at most this multiple of its registered share
+    #: within a series (ADR-0300). ``None``: no limit.
     max_ratio: Optional[float] = None
 
     @classmethod
@@ -248,12 +248,12 @@ class VariantTargets:
             cars = counted
         return cars / cars.sum()
 
-    def common_enough(self, share):
-        """May cars of a series and age move to types that hold this ``share`` of its registered cars?
+    def common_enough(self, registered, drawn=1.0):
+        """May cars move to something with this ``registered`` share, if its share of the fleet can become ``drawn`` by that?
 
-        If all of them did, each of these types would have ``1 / share`` times its registered share.
+        Types of a series and age can get all its cars, so ``drawn`` is 1 for them.
         """
-        return self.max_ratio is None or share * self.max_ratio >= 1 - 1e-9
+        return self.max_ratio is None or registered * self.max_ratio >= drawn * (1 - 1e-9)
 
     def _balance(self, families, records, regional_rates, regional_kw):
         """Reconcile the segment fits with the survey margins at fixed family sizes."""

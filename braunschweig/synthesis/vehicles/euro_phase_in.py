@@ -1,4 +1,4 @@
-"""Euro classes by the year of the first registration (ADR-0298).
+"""Euro classes by the year of the first registration (ADR-0299).
 
 The KBA tables of the model count the cars per age and the cars per Euro class, never both together. The law links the two: a
 class appears with its first types and is complete once no car of the class before may be registered any more. :data:`PHASE_IN`

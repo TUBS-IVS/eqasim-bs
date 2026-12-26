@@ -79,7 +79,7 @@ from braunschweig.synthesis.shift_days import site_floors as _site_floors
 # The night days of the commuters from outside (issue #709): the SrV morning-departure table and its draw, owned by the
 # residents' night shift day (ADR-0219 decision 13).
 from braunschweig.synthesis.shift_days import night_return as _night_return
-# The limit on the ages of the cars, from the config keys of the residents' fleet (ADR-0299).
+# The limit on the ages of the cars, from the config keys of the residents' fleet (ADR-0300).
 from braunschweig.synthesis.vehicles import registered_proportions as _registered_proportions
 
 logger = logging.getLogger(__name__)
@@ -2781,9 +2781,9 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
         ``fleet_household_margins_enabled``.
     powertrain_first : draw the drive type before the model series (``sample_fleet``, ADR-0291).
         The stage passes ``fleet_powertrain_first_enabled``.
-    euro_by_registration_year : draw the Euro class from the registration years (``sample_fleet``, ADR-0298). The stage
+    euro_by_registration_year : draw the Euro class from the registration years (``sample_fleet``, ADR-0299). The stage
         passes ``fleet_euro_by_registration_year_enabled``.
-    max_ratio_to_registered : draw the ages of the registered cars (``sample_fleet``, ADR-0299). The stage passes
+    max_ratio_to_registered : draw the ages of the registered cars (``sample_fleet``, ADR-0300). The stage passes
         ``fleet_registered_proportions_max_ratio``, or ``None`` without ``fleet_registered_proportions_enabled``.
     report : optional dict that receives the counts of the draw (``sample_fleet``).
 
@@ -3184,7 +3184,7 @@ def configure(context):
     context.config("fleet_household_margins_enabled", True)
     # The residents' switch: the drive type before the model series (ADR-0291).
     context.config("fleet_powertrain_first_enabled", True)
-    # The residents' switches: Euro classes by registration year (ADR-0298), ages near the registered cars (ADR-0299).
+    # The residents' switches: Euro classes by registration year (ADR-0299), ages near the registered cars (ADR-0300).
     context.config("fleet_euro_by_registration_year_enabled", True)
     _registered_proportions.limit_or_none(
         context.config("fleet_registered_proportions_enabled", True),

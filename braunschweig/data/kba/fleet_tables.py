@@ -65,7 +65,7 @@ VEHICLE_TYPES_TABLE = "kba_vehicle_types.csv"
 AGE_FUEL_TABLE = "kba_age_fuel.csv"
 #: Registered cars per segment, drive type and age band. The KBA publishes no such table.
 SEGMENT_AGE_TABLE = "kba_segment_age.csv"
-#: What the ages near the registered cars are built from (ADR-0299).
+#: What the ages near the registered cars are built from (ADR-0300).
 REGISTERED_AGE_TABLES: tuple[str, ...] = (SEGMENT_AGE_TABLE, *MODEL_SERIES_TABLES)
 #: Electric share per cell of the 5 km grid.
 EV_GRID_TABLE = "kba_ev_grid.csv"

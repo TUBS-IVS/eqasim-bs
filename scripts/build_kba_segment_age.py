@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ages of the registered cars per segment and drive type, from the years of the vehicle types (ADR-0299).
+"""Ages of the registered cars per segment and drive type, from the years of the vehicle types (ADR-0300).
 
 The KBA publishes the ages of all cars per drive type (FZ 27.7), but not per segment. ``kba_segment_age.csv`` counts them from
 the vehicle types: every type of a model series has its registered cars and the years in which it was on sale. The cars of a

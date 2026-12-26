@@ -12,6 +12,7 @@ from scipy.sparse import coo_matrix
 
 from braunschweig.data.kba import hsn_tsn
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
+from braunschweig.data.kba.fleet_tables import AGE_BAND_LABELS
 from braunschweig.synthesis.vehicles import age_assignment, emission_evidence
 from braunschweig.synthesis.vehicles.emission_variants import dated_variants, preserves_dates
 from braunschweig.synthesis.vehicles.fleet_sampling_de import AGE_BAND_MIDPOINT_YEARS
@@ -21,15 +22,22 @@ from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES, suppo
 LOG = logging.getLogger(__name__)
 
 
-def _candidates(family, bands, lookup, evidence):
-    """Keep the age-specific stock prior within each admissible combination."""
+def _candidates(family, segment_ages, lookup, evidence):
+    """Keep the age-specific stock prior within each admissible combination.
+
+    ``segment_ages`` holds the share of each age band in the cars of the segment and drive type. With a limit in the targets no
+    car takes an age that is too rare among the registered cars of its series, compared with these shares (ADR-0300).
+    """
     brand, model, segment, drive, fuel, period, listed = family
     fuels = [name for name, value in FUEL_STRING_TO_POWERTRAIN.items() if value == drive]
     pool, tier = lookup._strict_pool(hsn_tsn.canonical_brand(brand), model, drive, fuels, segment)
     if tier != "exact":
         raise ValueError(f"Lost exact engine family for {brand} {model} ({drive})")
-    choices = defaultdict(list)
-    for band in bands:
+    targets, choices = evidence.targets, defaultdict(list)
+    registered = targets.registered_ages(pool)
+    for band, share in segment_ages.items():
+        if not targets.common_enough(registered[AGE_BAND_LABELS.index(band)], share * registered.sum()):
+            continue
         for j, match, weight, source in dated_variants(pool, band, evidence):
             if match.fuel != fuel or not preserves_dates(period, listed, match, source):
                 continue
@@ -38,7 +46,7 @@ def _candidates(family, bands, lookup, evidence):
                 choices[band, bisect_right(CUTS_KW, record.power_kw), label].append(
                     (record, match, weight, source))
     return {combination: options for combination, options in choices.items()
-            if evidence.targets.common_enough(sum(option[2] for option in options))}
+            if targets.common_enough(sum(option[2] for option in options))}
 
 
 def _plan(existing, alternatives):
@@ -114,6 +122,7 @@ def assign(cars, matches, evidence, lookup, seed):
     if "euro6_substage" in cars and (labels != cars.euro_class.to_numpy()).any():
         eligible &= labels != "euro6"
     bands = sorted(set(cars.age_band[eligible]))
+    ages = cars.groupby(["segment", "powertrain"], observed=True).age_band.value_counts(normalize=True)
     cells = [c for c in ("raumtyp", "holder_type") if c in cars]
     cell = cars.groupby(cells, dropna=False).ngroup() if cells else np.zeros(len(cars), dtype=int)
     names = cars[["brand", "model", "segment", "powertrain"]].itertuples(index=False, name=None)
@@ -124,7 +133,7 @@ def assign(cars, matches, evidence, lookup, seed):
 
     @cache
     def candidates(family):
-        return _candidates(family, bands, lookup, evidence)
+        return _candidates(family, ages[family[2], family[3]].reindex(bands).dropna(), lookup, evidence)
 
     order = np.empty(len(cars), dtype=int)
     rng = np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(316, 5)))

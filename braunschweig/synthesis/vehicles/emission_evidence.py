@@ -84,7 +84,7 @@ def _proxy(drive, fuel, detail):
 class Evidence:
     """Cache only the type keys and age bands used during this household draw.
 
-    ``catalogue_fuels`` (type key -> fuel name) belongs to the Euro classes by registration year (ADR-0298): a petrol or diesel
+    ``catalogue_fuels`` (type key -> fuel name) belongs to the Euro classes by registration year (ADR-0299): a petrol or diesel
     type without a published code then has the classes of its years, and a move needs no floor beyond the years of its code.
     """
 

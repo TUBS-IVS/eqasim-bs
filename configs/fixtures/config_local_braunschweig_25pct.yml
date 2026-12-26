@@ -47,7 +47,7 @@ config:
   # brand/model attributes. fleet_electric_calibration selects the electric-share
   # model (per-Kreis KBA FZ 27.15 mix + per-Gemeinde FZ 27.17 BEV tilt). This fixture does not name
   # fleet_household_margins_enabled, so it gets the default true (household cars, ADR-0290); the same holds
-  # for the other fleet switches it leaves out (ADR-0291, ADR-0298, ADR-0299).
+  # for the other fleet switches it leaves out (ADR-0291, ADR-0299, ADR-0300).
   fleet_model_enabled: true
   fleet_model_brands: true
   # Additive HSN/TSN engine attributes (power kW/PS, displacement ccm, a

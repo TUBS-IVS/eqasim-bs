@@ -64,18 +64,31 @@ def test_with_a_limit_an_exchange_does_not_lead_to_a_rare_type(step, max_ratio, 
     assert (report["conflicts_before"], report["conflicts_after"]) == (1, int(tsn == "COM"))
 
 
-def test_joint_age_fit_needs_two_families_and_conserves_survey_cells():
-    from braunschweig.synthesis.vehicles import emission_evidence, fleet_joint
-
-    # A cannot take Euro 5. Its 2013 key cannot receive 6ab either. Only
-    # moving both families to another age and power class solves this.
+def _two_families(max_ratio=None, cars_of_2013=1):
+    """A cannot take Euro 5. Its 2013 key cannot receive 6ab either. Only moving both to another age and power class helps."""
     cars = _cars("euro5", "euro6ab").assign(
         household_id=[1, 2], brand="VW", model=["A", "B"], raumtyp=72, holder_type="private",
         hsn="0001", tsn=["AAA", "BBB"], fuel_detail="Benzin", hsn_tsn_match_tier="exact",
         power_source="mid_drive_age_engine", engine_power_kw=[80., 101.], engine_power_ps=[109., 137.],
         displacement_ccm=[1400., 1800.], age_band=["10_to_14", "5_to_9"], age=[12, 7])
-    lookup, view = _dated_types({"A": [("AAA", 80, 2013, "36W0", 1), ("AAB", 110, 2017, "36ZA", 1)],
-                                 "B": [("BBB", 101, 2016, "36ZA", 1), ("BBC", 75, 2012, "35J0", 1)]})
+    return cars, *_dated_types({"A": [("AAA", 80, 2013, "36W0", cars_of_2013), ("AAB", 110, 2017, "36ZA", 1)],
+                                "B": [("BBB", 101, 2016, "36ZA", 1), ("BBC", 75, 2012, "35J0", 1)]}, max_ratio)
+
+
+@pytest.mark.parametrize("max_ratio, cars_of_2013, conflicts", [(None, 99, 0), (5.0, 1, 0), (5.0, 99, 1)])
+def test_with_a_limit_no_car_takes_an_age_at_which_its_series_hardly_exists(max_ratio, cars_of_2013, conflicts):
+    # Every second car of the segment is of 2015 to 2019. In the last case only one in 100 of series A is.
+    from braunschweig.synthesis.vehicles import fleet_joint
+
+    cars, lookup, view = _two_families(max_ratio, cars_of_2013)
+    report = fleet_joint.assign(cars, view.for_cars(cars), view, lookup, 1234)
+    assert (report["conflicts_after"], report["age_changes"]) == (conflicts, 2 - 2 * conflicts)
+
+
+def test_joint_age_fit_needs_two_families_and_conserves_survey_cells():
+    from braunschweig.synthesis.vehicles import emission_evidence, fleet_joint
+
+    cars, lookup, view = _two_families()
     separate = cars.assign(holder_type=["private", "company"])
     original = separate.copy()
     fleet_joint.assign(separate, view.for_cars(separate), view, lookup, 1234)
@@ -305,7 +318,7 @@ def test_only_one_of_several_equivalent_donors_moves_independently_of_row_order(
 
 
 def test_classes_before_euro_3_are_exchanged_as_well():
-    # Types without a code have these classes since ADR-0298: the older car gets the older class.
+    # Types without a code have these classes since ADR-0299: the older car gets the older class.
     cars = _cars("euro2", "other", "euro1")
     result, _ = reconcile(cars, [("other",), ("euro1", "euro2"), ("euro1",)], 1234)
     assert result.euro_class.tolist() == ["other", "euro2", "euro1"]

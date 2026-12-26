@@ -11,7 +11,7 @@ TOURAN = ("36AG", "36DG", "36AP", "36EA", "36EB")
 
 def evidence(codes=TOURAN, *, fuel="0001", period=Period(56, 2019, 2024, "engine"),
              years=(), substages=True, catalogue_fuel=None):
-    """Evidence on one type; ``catalogue_fuel`` switches on the classes by registration year (ADR-0298)."""
+    """Evidence on one type; ``catalogue_fuel`` switches on the classes by registration year (ADR-0299)."""
     from braunschweig.synthesis.vehicles.emission_evidence import Evidence
 
     targets = VariantTargets({KEY: period}, {}, adac_years={KEY: set(years)})

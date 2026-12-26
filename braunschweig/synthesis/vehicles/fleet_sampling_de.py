@@ -26,10 +26,10 @@ The draw order (spec component 4) is:
    the Euro class (newer age <=> higher Euro; see :func:`_age_consistent_with_euro`).
    Under ``consistency_v2`` steps 3 and 4 are ONE draw from a joint table of the two;
    with ``euro_by_registration_year`` (config key
-   ``fleet_euro_by_registration_year_enabled``, ADR-0298) that table follows the years in
+   ``fleet_euro_by_registration_year_enabled``, ADR-0299) that table follows the years in
    which the law introduced a class, and so does the part of Euro 6
    (:class:`EuroByRegistrationYear`). With ``max_ratio_to_registered`` (config key
-   ``fleet_registered_proportions_enabled``, ADR-0299) the ages of a segment stay near those
+   ``fleet_registered_proportions_enabled``, ADR-0300) the ages of a segment stay near those
    of its registered cars (:mod:`braunschweig.synthesis.vehicles.registered_proportions`).
 5. **brand + model** (KBA model series; the model implies the brand). With
    ``powertrain_first`` (config key ``fleet_powertrain_first_enabled``, ADR-0291)
@@ -2325,7 +2325,7 @@ class LazyKreisEuroJoint(collections.abc.Mapping):
 def _joint_by_registration_year(
     age_pmf: np.ndarray, euro_pmf: np.ndarray, parts_of_euro6: Optional[np.ndarray],
 ) -> tuple[np.ndarray, Optional[np.ndarray]]:
-    """Joint of age band and Euro class that starts from the law and meets both KBA marginals (ADR-0298).
+    """Joint of age band and Euro class that starts from the law and meets both KBA marginals (ADR-0299).
 
     The fit starts from :func:`~braunschweig.synthesis.vehicles.euro_phase_in.start_table`, with the parts of Euro 6 as
     columns of their own if ``parts_of_euro6`` gives their shares. No cell of that table is empty, so the fit always
@@ -2352,7 +2352,7 @@ def _joint_by_registration_year(
 
 
 class EuroByRegistrationYear(LazyKreisEuroJoint):
-    """The joints of :class:`LazyKreisEuroJoint` by the year of the first registration (ADR-0298).
+    """The joints of :class:`LazyKreisEuroJoint` by the year of the first registration (ADR-0299).
 
     Same marginals, keys and cache, but every joint starts from the years in which the law introduced a class instead of
     a rule of allowed pairs (:func:`_joint_by_registration_year`). The same fit gives the parts of Euro 6 per age band.
@@ -3054,7 +3054,7 @@ class FleetSampler:
     household_margins: bool = False
     #: With ``household_margins``: table -> Kreis -> ``source`` of its row (logged per draw).
     margin_sources: dict[str, dict[str, str]] = field(default_factory=dict)
-    #: ADR-0298: the joints by registration year behind ``age_euro_joint`` and ``age_euro_joint_kreis``, which also know the
+    #: ADR-0299: the joints by registration year behind ``age_euro_joint`` and ``age_euro_joint_kreis``, which also know the
     #: parts of Euro 6 per age; ``None`` = joints of allowed pairs. :func:`sample_fleet` refuses the other setting.
     euro_by_registration_year: Optional[EuroByRegistrationYear] = None
 
@@ -3510,7 +3510,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         (default) the joint only excludes a class that came after the oldest year of the age
         band, and the part of Euro 6 does not depend on the age. A ``sampler`` built with the
         other setting raises ``ValueError``. Both stages pass the config key
-        ``fleet_euro_by_registration_year_enabled`` (default on; ADR-0298).
+        ``fleet_euro_by_registration_year_enabled`` (default on; ADR-0299).
     max_ratio_to_registered : with a number AND ``consistency_v2=True``, a segment and drive type
         has the ages of its registered cars. The survey effect of ``age_income_coupling`` then only
         orders the economic statuses, and none of them gets more than this multiple of the registered
@@ -3519,7 +3519,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         table raises). ``None`` (default) leaves the ages of a segment to the survey effect, too.
         Both stages pass the config key
         ``fleet_registered_proportions_max_ratio`` if ``fleet_registered_proportions_enabled``
-        (default on; ADR-0299).
+        (default on; ADR-0300).
     report : optional dict that receives counts of this draw for the report file of the stage:
         ``margins`` with ``household_margins`` (districts and cars per source of their row,
         Gemeinden without an own electric factor), ``model_series`` with ``powertrain_first``
@@ -3722,7 +3722,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     age_model: Optional[AgeIncomeModel] = None
     if consistency_v2 and age_income_coupling:
         age_model = AgeIncomeModel.from_data_path(data_path)
-    # ADR-0299: the ages of the registered cars, ordered by the same effect.
+    # ADR-0300: the ages of the registered cars, ordered by the same effect.
     registered_ages: Optional[RegisteredAges] = None
     if consistency_v2 and max_ratio_to_registered is not None:
         registered_ages = RegisteredAges.from_data_path(
@@ -4235,7 +4235,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                     # draw. The absent-data path (both fallbacks miss) returns
                     # None above and consumes NO rng here, keeping the
                     # not-applicable label (determinism / byte-identity).
-                    if sampler.euro_by_registration_year is not None:  # ADR-0298: the parts of this age band
+                    if sampler.euro_by_registration_year is not None:  # ADR-0299: the parts of this age band
                         _substage_pmf = sampler.euro_by_registration_year.parts_of_euro6(
                             car_kreis[i], powertrain)[ft.AGE_BAND_LABELS.index(age_band)]
                     _euro6_substage_label = _draw_categorical(
@@ -4499,7 +4499,7 @@ def _effective_expected(
         ``car_pmfs``), required together with ``euro6_substage_model`` to look
         up the per-(Kreis, powertrain) substage pmf.
     euro_by_registration_year : the object the draw takes the parts of Euro 6 per
-        age band from (ADR-0298); ``None`` = one mix for all ages.
+        age band from (ADR-0299); ``None`` = one mix for all ages.
 
     Returns
     -------

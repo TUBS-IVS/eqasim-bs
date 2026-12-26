@@ -1,5 +1,5 @@
 """The switch ``fleet_registered_proportions_enabled``: the ages of the household cars stay near those of the cars registered in
-Germany (ADR-0299).
+Germany (ADR-0300).
 
 Its other two effects are tested with the steps they change: the limit for power classes and vehicle types in
 test_fleet_variant_power.py and test_emission_assignment.py, the ages of a model series in test_fleet_model_age.py. How the

@@ -713,11 +713,11 @@ def configure(context):
     # which then restricts the drive type (byte-identical to the fleet before the switch). Only
     # active with fleet_consistency_v2 and fleet_model_brands.
     context.config("fleet_powertrain_first_enabled", True)
-    # ADR-0298: the Euro class and the part of Euro 6 follow the registration years of a car, and petrol and diesel types
+    # ADR-0299: the Euro class and the part of Euro 6 follow the registration years of a car, and petrol and diesel types
     # without a KBA emission code have the classes of their years. False -> a class is only excluded if it came after the
     # oldest year of the age band (byte-identical to the fleet before the switch).
     context.config("fleet_euro_by_registration_year_enabled", True)
-    # ADR-0299: ages, model series, power classes and vehicle types stay near the cars registered in Germany; the ratio
+    # ADR-0300: ages, model series, power classes and vehicle types stay near the cars registered in Germany; the ratio
     # bounds how far the survey and the Euro classes lift a share. False -> no bound (byte-identical to the fleet before
     # the switch). An unusable ratio stops the build of the stage graph.
     registered_proportions.limit_or_none(

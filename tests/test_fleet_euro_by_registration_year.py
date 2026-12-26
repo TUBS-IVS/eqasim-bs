@@ -1,5 +1,5 @@
 """The switch ``fleet_euro_by_registration_year_enabled``: the Euro class and the part of Euro 6 follow the years in which a
-car was registered (ADR-0298).
+car was registered (ADR-0299).
 
 The expected values are the counts of the committed KBA tables and the years of
 :data:`braunschweig.synthesis.vehicles.euro_phase_in.PHASE_IN`. The register is that of the end of 2024.

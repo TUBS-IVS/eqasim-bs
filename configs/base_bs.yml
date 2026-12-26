@@ -1157,10 +1157,10 @@ config:
   # With fleet_strict_engine_matching_enabled it also adds the vehicle types that the type catalogue lacks (ADR-0295).
   fleet_powertrain_first_enabled: true
   # Euro class and part of Euro 6 from the years in which the class could be registered, so the KBA counts by age and by Euro
-  # class both hold. Petrol and diesel types without a KBA emission code have the classes of their years (ADR-0298).
+  # class both hold. Petrol and diesel types without a KBA emission code have the classes of their years (ADR-0299).
   # false: a class is only excluded if it came after the oldest year of the age band.
   fleet_euro_by_registration_year_enabled: true
-  # Keep the fleet near the cars registered in Germany (ADR-0299): segments and model series have their registered ages, and
+  # Keep the fleet near the cars registered in Germany (ADR-0300): segments and model series have their registered ages, and
   # the survey and the Euro classes lift no age band, power class or vehicle type to more than max_ratio times its registered
   # share. false: the ages follow the survey, a model series changes them only where none of its types was on sale, no bound.
   fleet_registered_proportions_enabled: true

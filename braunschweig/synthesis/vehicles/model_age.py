@@ -58,7 +58,7 @@ def _assign(current, masks, n_categories=len(AGE_BAND_LABELS), *, preferred=None
 
 
 def _by_registered_cars(current, series, registered, rng):
-    """New age per model record: every series gets the ages of its registered cars (ADR-0299).
+    """New age per model record: every series gets the ages of its registered cars (ADR-0300).
 
     ``registered`` holds the cars of every series (rows) per age band. The number of records per series and per age stays, so
     the ages of the registered cars are scaled to these counts (iterative proportional fitting) and rounded at random without
