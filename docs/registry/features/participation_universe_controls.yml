@@ -209,6 +209,7 @@ evidence:
 validation:
   state: measured_vs_reference
   runs:
+  - far-commuter-factors-100pct-2026-12-26
   - own-work-weekday-100pct-2026-12-16
   - own-work-four-status-100pct-2026-12-16
   - own-work-by-status-100pct-2026-12-15

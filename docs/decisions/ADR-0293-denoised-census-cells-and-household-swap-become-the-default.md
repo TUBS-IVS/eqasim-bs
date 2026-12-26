@@ -39,7 +39,7 @@ The previous files stay where they are under their old names.
 - PopulationSim solves all batches again, and every stage after it recomputes.
 - The two new files must lie in `popsim/cells/` before a run. `scripts/verify_braunschweig_inputs.py` checks for them and names a missing one.
 - The control-fit validation (`braunschweig.analysis.popsim_validation`) reads the new files and expects the owner limit off. A run made with the previous files has to be validated with a checkout from before this change.
-- In the first production run, compare `home_cell_report.json` and the fallback rates of the home placement with the previous run.
+- In the first production run, compare `home_cell_report.json` and the fallback rates of the home placement with the previous run. **Done on 2026-12-26** on a full population without MATSim: none of the compared rates got worse (run [`far-commuter-factors-100pct-2026-12-26`](../runs/far-commuter-factors-100pct-2026-12-26.yml)).
 - The rule of ADR-0202 stays in the code for a cell file without the correction.
 - CleanCensus is being extended further. A later file gets its own version name, its own control run and a new entry in the data record.
 

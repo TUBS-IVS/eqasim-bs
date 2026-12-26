@@ -96,9 +96,9 @@ notes: 'Config keys and defaults: commute_day_state_enabled (true), commute_day_
   reason "home_redraw". A distance class of gt200 reads the workday-location table''s 100_200 row
   (MiD carries no gt200 row at all -- it cannot resolve anything past its own top-code).
 
-  Far no-travel rule (commute_day_far_no_travel_enabled, code default and production false; ADR-0292): every
+  Far no-travel rule (commute_day_far_no_travel_enabled, code default false, production true; ADR-0292): every
   person beyond commute_day_far_threshold_km gets one of four reasons INSTEAD of those above. far_absent:
-  absent, second draw < commute_day_far_no_travel_absent_share (0.397). far_home: home. far_home_child: home,
+  absent, second draw < commute_day_far_no_travel_absent_share (0.30). far_home: home. far_home_child: home,
   released by the day-absence stage (far_released_ids) because a child would be alone. far_absent_no_donor:
   absent because no donor without a work leg fits. commute_day_absent_share_far is then unused. Two guards
   raise: far home persons without a donor above commute_day_far_no_travel_max_without_donor_share (0.02), or any

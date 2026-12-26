@@ -1,0 +1,10 @@
+# Home placement of this run (home_cell_report.json) against the production run prod100-sumo-20261219 (its log).
+# Shares of all households, 0..1. The later run has the denoised cell files and the household swap (ADR-0293).
+measure,prod100_sumo_20261219,this_run
+households,558195,558187
+in_cell_rate,0.997,0.9974
+type_match_rate,0.836,0.9612
+no_building_counts_rate,0.114,0.0010
+no_dwelling_counts_rate,0.001,0.0006
+slot_share_reapportioned_rate,0.938,0.9219
+zero_building_households,1481,1449
