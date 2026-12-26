@@ -35,7 +35,8 @@ Model status per indicator: `computed`, `pending_emission_factors` (implemented,
 ## How to read a value
 
 - Every value refers to ONE simulated average working day of one simulation seed; no annual value
-  and no uncertainty interval is produced yet.
+  and no uncertainty interval is produced. How a report turns a daily total into a yearly one (factors by
+  vehicle class, and what they do not cover) is in the catalogue's setting note `annualisation`.
 - Person-based indicators are ratios over the residents of a cell (zone x person group); the table
   keeps numerator, denominator and the number of sampled residents. `low_sample` cells are kept and
   flagged.

@@ -1,0 +1,75 @@
+{
+  "source": {
+    "file": "Jawe2023.csv",
+    "sha256": "939ce314542079002c91eda76d90674d0b02c7dd185f88759ba12afd13c4debe",
+    "stations_file": "bast_dz_2024_study_area.csv",
+    "stations_sha256_lf": "20e3b9db2074eb1701a93d1253369d4d6e173b8bb4c7838f400587cfe4ac8232"
+  },
+  "attribution": "Bundesanstalt fuer Strassen- und Verkehrswesen (BASt), automatische Dauerzaehlstellen, Jahresergebnisse 2022, 2023, 2024, 2025, CC BY 4.0; stations and columns selected, ratios and Kfz minus SV derived",
+  "parameters": {
+    "count_year": "2024",
+    "minimum_counted_days": 90,
+    "stricter_counted_days": 183,
+    "transit_road": "A2",
+    "other_years": [
+      "2022",
+      "2023",
+      "2025"
+    ]
+  },
+  "stations": 44,
+  "used": 37,
+  "used_by_road_type": {
+    "federal_road": 12,
+    "motorway": 25
+  },
+  "excluded": {
+    "no_traffic_value": 6,
+    "too_few_counted_days": 1
+  },
+  "excluded_stations": {
+    "3341": "no_traffic_value",
+    "3366": "no_traffic_value",
+    "3407": "no_traffic_value",
+    "3408": "no_traffic_value",
+    "3415": "no_traffic_value",
+    "3424": "no_traffic_value",
+    "3485": "too_few_counted_days"
+  },
+  "used_with_bast_remark": {
+    "Baustelle im Umfeld in 2024": 1,
+    "Baustelle im Umfeld zeitweise in 2024": 3,
+    "Baustelle in 2024": 2,
+    "Baustelle zeitweise in 2024": 5
+  },
+  "counted_days_of_used_stations": {
+    "minimum": 122,
+    "median": 303,
+    "maximum": 357
+  },
+  "other_years": {
+    "2022": {
+      "stations": 44,
+      "used": 36,
+      "excluded": {
+        "no_traffic_value": 6,
+        "too_few_counted_days": 2
+      }
+    },
+    "2023": {
+      "stations": 44,
+      "used": 39,
+      "excluded": {
+        "no_traffic_value": 4,
+        "too_few_counted_days": 1
+      }
+    },
+    "2025": {
+      "stations": 44,
+      "used": 38,
+      "excluded": {
+        "no_traffic_value": 6
+      }
+    }
+  }
+}

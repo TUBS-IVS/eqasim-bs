@@ -1242,7 +1242,68 @@ settings:
     reason: DG REGIO (Poelman et al. 2020) proximity - 30 minutes at 15 km/h for public transport and bicycle.
   annualisation (no key):
     default: null
-    reason: "No annual value is produced by the stages. For reporting: annual = 365 x f_class x working-day value per vehicle class, f from DTV/DTVw ratios of BASt permanent count stations in the region (to be committed as a reference table); until then the Berlin factors 0.91 (cars) / 0.82 (HGV > 3.5 t) as a transferred ASSUMPTION (cross-check: MATSim ImpactAnalysis uses 334/302 days without source). Residents' person-based indicators need a weekday-to-year factor from MiD instead."
+    reason: >-
+      No annual value is produced by the stages; the factor is applied in reporting. annual = 365 x f_class x
+      working-day value, per vehicle class, then summed over the classes. f_class = traffic of an average day of the year
+      over traffic of a working day (Monday to Friday outside public and school holidays), observed 2024 at 37 BASt
+      permanent count stations of the study area (data record bast_annual_factors_2024).
+      RECOMMENDED - 0.93 for cars (range 0.90 to 0.95) and 0.74 for heavy trucks (range 0.72 to 0.75), one value per class.
+      Classes - car (class car of CI01 and CI15, mode car of TS01 and TS06) takes the light factor, Kfz minus SV, a
+      derived class that holds vans and motorcycles too; heavy truck (class heavy_truck, mode truck) takes the heavy
+      factor, SV, above 3.5 t with buses.
+      CARS 0.93 IS A JUDGEMENT (ASSUMPTION) - the station median, the same on both road types (0.927 motorways, 0.925
+      federal roads, 0.927 all). The traffic-weighted means differ by road - 1.050 on the A2, where light traffic is
+      higher on an average day than on a working day, 0.903 on the other motorways, 0.954 on federal roads, 0.951 over
+      all stations. Weighting is no way out - the model's own split of car vehicle-km (31 % motorway, 69 % other roads)
+      gives 0.953, but it puts the federal-road stations in place of all state, municipal and city roads, which have no
+      station. The A2 part of the modelled motorway traffic is too low (the A2 stations lie 27 to 60 % below the
+      counts, the other motorways together above them; run manifest bast-count-comparison-prod100-2026-12-08), which
+      speaks for a higher value too. So 0.93 may be too low by about 0.02. Range - 0.90 is the mean of the motorways without the A2 (commuter traffic; Berlin main roads
+      also have 0.90, for all motor vehicles), 0.95 the weighted mean of all stations. Report the range with the value.
+      HEAVY 0.74 is the traffic-weighted mean (motorways 0.738, federal roads 0.714, A2 0.749), kept because motorways
+      carry 84 % of the modelled truck vehicle-km. Both shares are model output (TS01 by road class, run manifest
+      indicators-prod100-cold-20261205-2026-12-10, addition of 2026-12-25).
+      APPLIES TO daily network and territorial totals that have rows by vehicle class - TS01, TS06 (vehicle-km), CI01,
+      CI15 (only the rows car and heavy_truck; the technology rows cannot be annualised one by one, because the
+      technology average mixes default_car and heavy_truck). CI05, CI14 and the numerator of CI03 are such totals too but
+      have no class rows; they need the class split first, never one factor on the mixed total. CI02 (not computed yet)
+      needs the class split for its road part and a timetable factor for its public transport part. TS02 (timetable
+      supply) needs that timetable factor, not this one.
+      SHARES AND INTENSITIES (TS06 shares, CI04, CI06) get no factor of their own - they are ratios of the
+      annualised totals, so a value over both classes shifts with the class weights.
+      PER-RESIDENT VALUES of the residents' own travel take separate factors from MiD 2023 (data record
+      mid2023_annual_person_factors) - all reporting days over the days the plans are drawn from (Monday to Friday without
+      public holidays). Central value (range) - MB01 trips 0.925 (0.92 to 0.93); MB05 person-km 0.99 (0.96 to 1.01);
+      MB06 travel time 1.00 (0.99 to 1.00); MB07 active minutes 1.08; MB17 car driver km 0.92 (0.89 to 0.94). Range and
+      centre come from the long trips - the model cuts them at its border and keeps the inner part; the lower end leaves
+      trips over 100 km out, the upper end counts them whole, the centre counts their first 100 km (ASSUMPTION; with 50 km
+      car driver km 0.90). A report gives the range with the value. Germany is used; Lower Saxony agrees within its wider
+      intervals.
+      MB02 on an average day of the year is 0.96 of the working-day share. MB03, MB04, MB09 and MB12 are ratios
+      of the annualised parts, by mode - trips walk 0.98, bicycle 0.88, car driver 0.88, car passenger 1.08, public transport 0.86; km walk
+      1.09, bicycle 0.98, car driver 0.92, car passenger 1.29 (1.25 to 1.31), public transport 0.91 (0.89 to 0.95).
+      MB16 is a total of trips per class, not a value per resident - walking, cycling and public transport take the trip
+      factors of their mode, individual_motorised (driver and passenger together) 0.93; other and unknown_leaves_model have
+      no factor, so they and the sum of all classes stay working-day values.
+      CI07 - the MEAN only, car part 0.92 and public transport part 0.91, assuming the same emission per km on all days;
+      never the percentiles or the Gini, which a day factor does not carry over to a year.
+      MB04 and MB07 count the walks to stops and parked cars as walking, MiD counts by main mode; those walks fall on
+      weekends with public transport, so the walk km and active-minute factors are too high here (active minutes about 1.06
+      with 10 min of walking per public transport trip, ASSUMPTION).
+      MODELLED DAY - neither source has exactly the day of the model (ADR-0221, decisions of 2026-12-25). The BASt working
+      day leaves school holidays out, the MiD one holds them; with them the station means are 0.96 (light) and 0.76
+      (heavy) instead of 0.95 and 0.74. Over Tuesday to Thursday the MiD factors are trips 0.94, person-km 1.00, car driver
+      km 0.92, public transport km 0.90, active minutes 1.10, car passenger km 1.42.
+      Plausibility check of the car traffic factor, no cross-check of the same quantity - 0.93 lies in the range of
+      the residents' car driver km, which cover residents only and km driven anywhere.
+      LIMITATIONS OF THE TRAFFIC FACTORS - station cross-sections of motorways and federal roads, no state or municipal road and no city
+      street; the factor for city streets is an ASSUMPTION carried over. It assumes that the emission per vehicle-km
+      and the spatial pattern of a class are the same on all days. Observed ratios used for scaling,
+      not a validation of any model value.
+      COMPARISON ONLY - Berlin 0.91 (cars) / 0.82 (HGV > 3.5 t), the transferred assumption used until 2026-12-25; no
+      source for that pair is on record. A Berlin report (VMZ 2017, cited in the data record) gives 0.90 to 0.91 for ALL
+      motor vehicles and 0.78 to 0.81 above 3.5 t; the regional value for all motor vehicles is 0.91 as well.
+      MATSim ImpactAnalysis uses 334/302 days without source.
   indicators_proximity_threshold_meters:
     default: 1000
     reason: ASSUMPTION - about 12-15 minutes walk with detours; a setting for US09, not a norm.

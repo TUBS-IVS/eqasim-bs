@@ -53,6 +53,7 @@
   (a BISKO comparison ratio); CI07 = the residents' own footprint (headline per capita, needs per-vehicle events).
 - **D9. No annual values in the stages.** Annualisation is class-specific (cars vs trucks) and documented in the
   catalogue settings (BASt count-station ratios to be committed; Berlin 0.91 / 0.82 as transferred ASSUMPTION).
+  (Ratios committed 2026-12-25, see "Decisions of 2026-12-25 (annual values)".)
 - **D10. SDG 11.2.1 distances, straight line, with a detour bracket** (radius / 1.3, ASSUMPTION); the indicator name
   says it is not the SDG network method.
 - **D11. EU AC.1 by line and access node** (GTFS stop id; per-link schedule copies merged), both readings of "in
@@ -396,7 +397,72 @@ each bullet says how to reverse it.
   writes two new files; the climate stage writes new qualifier rows; US07 is unchanged while its switch is off. No
   simulation stage changes.
 
+## Decisions of 2026-12-25 (annual values)
+
+Set by the implementing session (Claude) for issue #838; not owner decisions. D9 stays: no stage computes an annual
+value. The tables, their methods and their exclusions are in data records `bast_annual_factors_2024` and
+`mid2023_annual_person_factors`, the rule for reports in the catalogue setting `annualisation`.
+
+- **Regional factors replace the Berlin assumption.** Ratio of all-days traffic to Monday-to-Friday traffic (the
+  working-day column of the count comparison of issue #693) at 37 of the 44 BASt stations of the study area, 2024.
+  Berlin 0.91 / 0.82 stays as a comparison only; no source for that pair is on record.
+- **Recommended: 0.93 for cars (range 0.90 to 0.95), 0.74 for heavy trucks (0.72 to 0.75), one value per class.**
+  The car value is a judgement (ASSUMPTION): the station median, which is the same on both road types (0.927 motorways,
+  0.925 federal roads, 0.927 all). The weighted means are not the same: 1.050 on the A2, 0.903 on the other motorways,
+  0.954 on federal roads. Weighting the road types by the model's own split of car vehicle-km (31 % motorway, 69 %
+  other) gives 0.953, and the A2 part of the modelled motorway traffic is too low (A2 stations 27 to 60 % below the
+  counts, the other motorways together 22 % above them; run manifest `bast-count-comparison-prod100-2026-12-08`, same
+  archive); both speak for a higher value.
+  Against it: the 69 % are mostly state, municipal and city roads without any station, for which the federal-road
+  stations stand in. So 0.93 may be too low by about 0.02, and a report states the range: 0.90 is the mean of the
+  motorways without the A2 (commuter traffic) and the Berlin value of other main roads, 0.95 the weighted mean of all
+  stations. For heavy vehicles the weighted mean (0.74; motorways 0.738, federal roads 0.714) is kept: 84 % of the
+  modelled truck vehicle-km are on motorways (shares: run manifest `indicators-prod100-cold-20261205-2026-12-10`,
+  addition of 2026-12-25).
+- **The modelled day, and the day of each factor** (the one statement of it; ADR-0106, "Universe statement"). The plans
+  are drawn from MiD diaries of Monday to Friday without public holidays; school holidays are among them and MiD does not
+  mark them. The controls steer participation to Tuesday to Thursday outside school holidays, so the modelled day is a
+  normal weekday by construction for public holidays and only in expectation for school holidays. No source has exactly
+  this day: the BASt working day is Monday to Friday outside school holidays, the MiD working day holds them. Size: with
+  school holidays the BASt weighted means are 0.96 (light) and 0.76 (heavy) instead of 0.95 and 0.74; over Tuesday
+  to Thursday the MiD factors (first 100 km) are trips 0.936 instead of 0.925, person-km 1.003 (0.987), car driver km
+  0.921 (0.918), public transport km 0.902 (0.909), active minutes 1.098 (1.084), car passenger km 1.42 (1.29).
+- **Per-resident travel has its own factors, from MiD 2023** (data record `mid2023_annual_person_factors`, script
+  `scripts/extract_mid_annual_person_factors.py`): all reporting days over the MiD working day above, with the legs of the
+  plans (leg repairs of ADR-0279, no regular professional trips) and their treatment of unusable diaries on both
+  sides. A report gives a central value with its range: trips 0.925 (0.92 to 0.93), person-km 0.99 (0.96 to 1.01), car
+  driver km 0.92 (0.89 to 0.94), car passenger km 1.29 (1.25 to 1.31), public transport km 0.91 (0.89 to 0.95), travel
+  time 1.00 (0.99 to 1.00), active minutes 1.08.
+  - *Why a range:* the model cuts a long trip at its border and keeps the inner part, which MiD cannot show. The lower end
+    leaves trips over 100 km out, the upper end counts them whole. The centre counts each with its first 100 km, because
+    that is the only one of the three readings that keeps a part; the 100 km are an ASSUMPTION (50 km: car driver km 0.90,
+    person-km 0.97).
+  - *Why Germany:* Lower Saxony (34,486 persons) has intervals about three to six times as wide, and all Germany values
+    lie inside them.
+  - *What they serve:* MB01, MB05, MB06, MB07, MB17; MB02 to MB04 through their parts; the classes of MB16 except `other`
+    and `unknown_leaves_model` (individual motorised trips 0.93, driver and passenger together); of CI07 the mean, not
+    its percentiles or Gini.
+  - *Known bias:* the model counts walks to stops and parked cars as walking, MiD does not. The factors for walk km (MB04)
+    and active minutes (MB07) are therefore too high; about 1.06 with 10 min per public transport trip (ASSUMPTION).
+  - *Reverse:* take the other rows, or delete the table, its record, script and test and the paragraph in the setting
+    `annualisation`.
+- **Stations with fewer than 90 completely counted days are left out** (ASSUMPTION; removes station 3485 with 40 days,
+  whose Sundays are four counted days). The rule was set after looking at the day counts; without it, and with a bound
+  of 183 days, every weighted mean over all stations moves by less than 0.005.
+- **Rejected:** the weighted mean for cars (0.95; its weights are the station sites, and the model's weights lean on
+  stations that do not stand for city streets; kept as the upper end of the range); a factor for all motor vehicles
+  applied to cars (0.91, but it mixes in the trucks' weekend drop); a factor per road type (the difference lies
+  between the A2 and the other motorways, which TS01 does not separate, and most other roads have no station); the
+  BASt working day with school holidays as denominator (the count comparison uses the one without; kept as a variant).
+- **What cannot be annualised yet:** CI05, CI14 and CI03 (no rows by vehicle class), CI15 by technology (`average` mixes
+  `default_car` and `heavy_truck`; its class rows can), CI02 (needs the class split and a timetable factor for public
+  transport), TS02 (timetable factor).
+- **Effect on outputs:** none; only text and two reference tables. Against Berlin a yearly car total is 2 % higher and a
+  yearly truck total 10 % lower. Reverse: restore the former text of the setting `annualisation` and delete the
+  data record `bast_annual_factors_2024`, the three `bast_dz_2024_annual_factors_*` files and `scripts/build_bast_annual_factors.py` with its test.
+
 ## Open points (owner)
+
 
 - (2026-12-18.) The selection is now the four tiers of "Decisions of 2026-12-18" (it amends E1). Open for the
   owner: the GWP set (proposal: AR5 and AR6 side by side); in TS06 the rule for cordon agents (open) and the
