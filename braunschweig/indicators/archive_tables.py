@@ -138,11 +138,14 @@ def read_transit_schedule(archive) -> dict:
     The next-day copies of the early departures (``_split_next_day_copies``) are left out of the routes:
     every indicator of the supply means one working day. ``"next_day_copies"`` holds their number and
     ``"next_day_vehicle_ids"`` their vehicles, which are transit vehicles too if they ever move.
+    ``"next_day_suffix_without_original"`` counts the kept departures whose id carries the suffix although no
+    original leaves 24 h earlier: above 0, the copy rule may no longer fit what ``transit_next_day`` writes.
     """
     path = Path(archive) / SCHEDULE_FILE
     if not path.exists():
         raise ValueError(f"{path} is missing from the run archive")
     stops, routes, next_day_vehicle_ids = [], [], []
+    suffix_without_original = 0
     line_id = route = None
     departures = []
     for event, element in _iterparse(path):
@@ -175,6 +178,7 @@ def read_transit_schedule(archive) -> dict:
             route["departure_times_s"] = [seconds for _, seconds, _ in kept]
             route["vehicle_ids"] = [vehicle for _, _, vehicle in kept]
             next_day_vehicle_ids += [vehicle for _, _, vehicle in copies]
+            suffix_without_original += sum(str(departure_id).endswith(NEXT_DAY_SUFFIX) for departure_id, _, _ in kept)
             for key in ("stop_ids", "link_ids", "stop_offsets_s", "departure_times_s", "vehicle_ids"):
                 route[key] = tuple(route[key])
             routes.append(route)
@@ -183,6 +187,10 @@ def read_transit_schedule(archive) -> dict:
     if not stops or not routes:
         raise ValueError(f"{path} holds {len(stops)} stops and {len(routes)} routes; the indicators need both")
     n_kept = sum(route["n_departures"] for route in routes)
+    if suffix_without_original:
+        logger.warning("[indicators.archive_tables] schedule: %d departures carry the next-day suffix %s but have no "
+                       "original 24 h earlier on their route; they count as supply of the working day",
+                       suffix_without_original, NEXT_DAY_SUFFIX)
     logger.info("[indicators.archive_tables] schedule: %d departures of the working day, %d next-day copies left out "
                 "(%.1f%%)", n_kept, len(next_day_vehicle_ids),
                 100.0 * len(next_day_vehicle_ids) / max(n_kept + len(next_day_vehicle_ids), 1))
@@ -191,6 +199,7 @@ def read_transit_schedule(archive) -> dict:
         "routes": pd.DataFrame(routes),
         "next_day_copies": len(next_day_vehicle_ids),
         "next_day_vehicle_ids": frozenset(next_day_vehicle_ids),
+        "next_day_suffix_without_original": suffix_without_original,
     }
 
 

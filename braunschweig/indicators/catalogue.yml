@@ -1221,7 +1221,7 @@ settings:
     reason: SDG 11.2.1 walking distance to high-capacity stops (rail); here straight line.
   indicators_pt_min_departures_per_day:
     default: 0
-    reason: SDG 11.2.1 counts every stop; a frequency criterion is a variant the owner may set.
+    reason: SDG 11.2.1 counts every stop; a frequency criterion is a variant the owner may set. The departures are those of one working day, without the next-day copies of the early departures (ADR-0221, correction of 2026-12-25).
   indicators_pt_detour_factor:
     default: 1.3
     reason: ASSUMPTION - network walking distance over straight line; the US07 detour variant is a quick sensitivity without the OSM extract. It does not bound the network value (on archive prod100_cold_20261205 the network qualifier lay below it in every district, run manifest indicators-us07-network-prod100-cold-20261205-2026-12-18); use the qualifier network where the walking distance matters.

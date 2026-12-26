@@ -33,7 +33,7 @@ validation:
     241 departures after 24:00 belong to the timetable itself and stay.'
   artifact: 'docs/runs/artifacts/transit-next-day-copies-prod100-cold-20261205-2026-12-25/effect.json'
   notes: 'The number of originals before 06:00 and of the 241 late departures was counted from the departure ids and times of
-    the schedule file directly and repeated by the branch review; effect.json holds the two totals only.'
+    the schedule file on the server; no committed file holds these two counts, effect.json holds the totals only.'
 - metric: effect on TS02 and TS04 (model output, compared to nothing)
   reference: 'The same functions with the copies counted, equal to the values of run manifests
     indicators-prod100-cold-20261205-2026-12-10 (TS02) and indicators-ts06-ts04-prod100-cold-20261205-2026-12-18

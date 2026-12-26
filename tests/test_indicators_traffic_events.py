@@ -202,7 +202,31 @@ def test_only_a_true_next_day_copy_is_left_out_of_the_schedule(tmp_path):
     path = archive / archive_tables.SCHEDULE_FILE
     text = gzip.decompress(path.read_bytes()).decode("utf-8").replace('departureTime="31:00:00"', 'departureTime="30:59:00"')
     path.write_bytes(gzip.compress(text.encode("utf-8")))
-    assert archive_tables.read_transit_schedule(archive)["next_day_copies"] == 0
+    schedule = archive_tables.read_transit_schedule(archive)
+    assert schedule["next_day_copies"] == 0 and schedule["next_day_suffix_without_original"] == 1
+
+
+def test_the_reader_finds_every_copy_the_schedule_extension_writes(tmp_path):
+    # Reader and writer agree on ids and times: the real extension of a schedule with real late departures.
+    archive = indicators_archive.write_archive(tmp_path / "output")
+    path = archive / archive_tables.SCHEDULE_FILE
+    text = gzip.decompress(path.read_bytes()).decode("utf-8")
+    copy = '<departure id="d1_d2" departureTime="31:00:00" vehicleRefId="v1_d2"/>'
+    assert text.count(copy) == 1
+    late = "".join(f'<departure id="n{i}" departureTime="{time}" vehicleRefId="v1"/>'
+                   for i, time in enumerate(("00:00:00", "05:59:59", "06:00:00", "24:10:00", "29:59:59")))
+    source = tmp_path / "schedule.xml.gz"
+    source.write_bytes(gzip.compress(text.replace(copy, late).encode("utf-8")))
+    vehicles = tmp_path / "vehicles_in.xml.gz"  # without the vehicle of the hand-written copy
+    vehicles.write_bytes(gzip.compress(gzip.decompress(
+        (archive / archive_tables.TRANSIT_VEHICLES_FILE).read_bytes()).replace(b'<vehicle id="v1_d2" type="Bus"/>', b"")))
+    counts = transit_next_day.extend_schedule(str(source), str(vehicles), str(path), str(tmp_path / "vehicles.xml.gz"),
+                                              next_day_hours=6.0)
+    schedule = archive_tables.read_transit_schedule(archive)
+    assert schedule["next_day_copies"] == counts["n_duplicated"] == 2
+    assert schedule["next_day_suffix_without_original"] == 0
+    # 4 departures of the fixture and the 5 added here, among them the two real ones after 24:00.
+    assert schedule["routes"].set_index("route_id").loc["r1", "n_departures"] == 9
 
 
 @pytest.mark.parametrize("rows,match", [

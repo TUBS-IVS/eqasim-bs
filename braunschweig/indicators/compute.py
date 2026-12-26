@@ -538,6 +538,7 @@ def execute(context):
     schedule = _tables.read_transit_schedule(archive)
     counts["transit_departures"] = int(schedule["routes"]["n_departures"].sum())
     counts["transit_next_day_copies_left_out"] = schedule["next_day_copies"]
+    counts["transit_next_day_suffix_without_original"] = schedule["next_day_suffix_without_original"]
     facilities = _tables.read_facilities(archive)
     stops = _structure.stop_service(schedule)
     workplaces = activities[activities["activity_type"] == "work"].drop_duplicates(["person", "facility_id"])
