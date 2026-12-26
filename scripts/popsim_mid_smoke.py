@@ -28,7 +28,7 @@ from braunschweig.popsim import mid
 
 REPO = Path(__file__).resolve().parents[1]
 POP = REPO / "eqasim-data" / "data" / "braunschweig" / "popsim"
-CELLS_100M = POP / "cells" / "zensus2022_grid_100m_de_v6_denoised.parquet"
+CELLS_100M = POP / "cells" / "zensus2022_grid_100m_de_v8_denoised.parquet"
 MID = POP / "mid2023_raw"
 
 # Portable: popsimprep is a sibling of the eqasim-bs repo (reproduces the previous

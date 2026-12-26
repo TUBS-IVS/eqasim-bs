@@ -62,7 +62,7 @@ evidence:
   reference:
     kind: none
     note: |
-      The Zensus 100m grid parquet (eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet) is NOT committed -- no cells/ subdirectory exists under eqasim-data/data/braunschweig/popsim/.
+      The Zensus 100m grid parquet (eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet) is NOT committed -- no cells/ subdirectory exists under eqasim-data/data/braunschweig/popsim/.
 validation:
   state: unvalidated
   runs: [home-residuals-2026-12-21]

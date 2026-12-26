@@ -1,6 +1,6 @@
 # ADR-0293 · 2026-12-24 · Denoised census cells and the household swap become the default together
 
-- **Status:** accepted (owner decision of 2026-12-23, confirmed on 2026-12-24 after the control run). Production values: `configs/base_bs.yml`.
+- **Status:** accepted (owner decision of 2026-12-23, confirmed on 2026-12-24 after the control run). Production values: `configs/base_bs.yml`. The cell files of point 1 are replaced by those of [ADR-0298](ADR-0298-the-cell-file-with-corrected-small-cells-becomes-the-source.md); the other points stay.
 - **Numbering:** ADR-0290 and ADR-0291 are taken by a fleet branch, ADR-0292 by main (checked across all branches and worktrees on 2026-12-24).
 - **Issue:** #864.
 - **Related:** [ADR-0282](ADR-0282-swap-whole-households-between-100-m-cells-after-populationsim.md) (the swap itself), [ADR-0202](ADR-0202-owner-targets-are-limited-to-the-dwellings-the-owner-quote-covers.md) (owner limit, now off), [ADR-0204](ADR-0204-household-targets-use-the-universes-and-definitions-the-seed-can-match.md) (person move, unchanged).

@@ -333,8 +333,8 @@ def _write_columns(tmp_path, entry, columns, n_rows=1):
 def test_census_entries_are_blocking_generated_and_name_the_cleancensus_source():
     verify = _load_script()
     paths = {
-        "H1a": "braunschweig/popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet",
-        "H1b": "braunschweig/popsim/cells/zensus2022_grid_1km_de_v6_denoised.parquet",
+        "H1a": "braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet",
+        "H1b": "braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet",
         "H2a": "braunschweig/popsim/kreis_controls/kreis_erwerbsstatus.parquet",
         "H2b": "braunschweig/popsim/kreis_controls/kreis_schulabschluss.parquet",
         "H2c": "braunschweig/popsim/kreis_controls/kreis_berufl_abschluss.parquet",

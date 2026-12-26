@@ -164,11 +164,16 @@ def filter_zgb_cells(
 # Control totals (notebook-faithful: per-geography suffix, integerized)
 # --------------------------------------------------------------------------- #
 
-def _log_household_less_report(move_report: dict) -> None:
-    """Log the household-less-cell move as rates; warn when most such persons stay (no silent fallback)."""
+# ASSUMPTION: more than this share of the persons of a batch in cells without a household means that the household
+# column is broken. Some persons always stay in such cells, because large ones (mostly homes) keep theirs by design;
+# the highest share of a batch lies far below (docs/runs/cell-file-v8-2026-12-25.yml).
+HOUSEHOLD_LESS_PERSONS_WARN_SHARE = 0.10
+
+
+def _log_household_less_report(move_report: dict, persons: float) -> None:
+    """Log the household-less-cell move; warn when many of all ``persons`` stay without one (no silent fallback)."""
     left = (move_report["large_cell_persons"]
             + move_report["persons_in_parents_without_households"])
-    household_less = move_report["persons_moved"] + left
     message = (
         "[popsim.controls] household-less cells: moved %.0f persons from %d cells; left: "
         "%d large cells (%.0f persons), %d cells in %d squares without households (%.0f persons)")
@@ -177,10 +182,10 @@ def _log_household_less_report(move_report: dict) -> None:
         move_report["large_cells"], move_report["large_cell_persons"],
         move_report["stuck_cells"], move_report["parents_without_households"],
         move_report["persons_in_parents_without_households"])
-    if household_less > 0 and left > 0.5 * household_less:
+    if left > HOUSEHOLD_LESS_PERSONS_WARN_SHARE * persons:
         logger.warning(
-            message + ". More than 50%% of the household-less persons (%.0f of %.0f) stay "
-            "in place -- check the household column.", *args, left, household_less)
+            message + ". %.0f of %.0f persons stay in cells without a household -- check the household column.",
+            *args, left, persons)
     else:
         logger.info(message, *args)
 
@@ -314,7 +319,7 @@ def build_control_totals(
                 f"[popsim.controls] the household-less-cell move changed a 1 km person total by "
                 f"{max_change}; the integerisation must keep the pre-move parent totals")
         move_report["max_parent_sum_change"] = max_change
-        _log_household_less_report(move_report)
+        _log_household_less_report(move_report, float(work[list(threshold_cols or person_cols)].to_numpy().sum()))
         if report is not None:
             report.update(move_report)
 
