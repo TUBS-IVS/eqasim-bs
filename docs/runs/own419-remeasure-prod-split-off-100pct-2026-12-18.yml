@@ -41,7 +41,9 @@ environment: Linux project server, locked eqasim Python 3.10.
 validation:
 - metric: Weekday factors against the values measured on test state F
   reference: >-
-    The factors of run own419-rule-b-100pct-2026-12-18 (test state F), which this run replaces.
+    The factors measured on the archived run of test state F (variant-e-absence, no manifest in this
+    repository; ADR-0272), which this measurement replaces. Run own419-rule-b-100pct-2026-12-18 used
+    them; it is F plus the weekday split, not F itself.
   result: >-
     Full-time: Tue-Thu 1.0375 (F 1.0408), Mon/Fri 0.9632 (0.9631). Part-time: 1.0277 (1.0284),
     0.9635 (0.9635). Apprentices: 1.0242 (1.0218), 1.1619 (1.1619). Replacement loss of the Tue-Thu
@@ -51,7 +53,7 @@ validation:
     expectation from the shorter out-commutes of PR 841, but this is an expectation, not a finding:
     the two states also differ by the employment absence cells (ADR-0270) and other changes on main,
     with one seed each and no ablation. Unrounded values: the two committed factor tables; F values:
-    run own419-rule-b-100pct-2026-12-18 and its rules.json.
+    rules.json in the artifacts of run own419-rule-b-100pct-2026-12-18, measured on F.
 - metric: Finished-day full-time own-workplace share without the split, present, 44 SrV municipalities, Tue-Thu
   reference: SrV 2023 69.09 % +/- 1.07 (school-corrected), 68.61 % +/- 0.98 (plain).
   result: >-

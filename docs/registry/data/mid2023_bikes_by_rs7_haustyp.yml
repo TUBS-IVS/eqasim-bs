@@ -74,3 +74,6 @@ notes: |
   by the same double-implementation gate as the cars sibling
   (tests/test_extract_mid_ownership_by_rs7_haustyp.py), pinning this committed file against an
   INDEPENDENT aggregation run separately against the same raw B1 file (the 2026-08-19 spike).
+distribution:
+  route: provided
+  recompute: own_mid

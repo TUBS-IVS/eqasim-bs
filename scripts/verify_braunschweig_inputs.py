@@ -19,6 +19,23 @@ Two modes over the same ``INPUTS`` catalog:
     cannot be asked on a runner that has no data, but "did a portal move or rename
     our source" can. See ``docs/codebase/notes/ci-data-availability-checks.md``.
 
+*What a run needs* (from the registries and the stage graphs in ``docs/registry/``) --
+    ``--config`` (the config files of the run) resolves the stages of that config and asks only for what they read;
+    ``scripts/run_pipeline.sh`` and ``scripts/isolated_run.py gate`` pass it. ``--pipeline`` does the same for the full
+    configuration of a workflow (``popsim_mid`` is production) from the stored graphs, without synpp. A missing file
+    that is not read is ``[NOT NEEDED]``. Without an option, or if the stages cannot be resolved, everything counts
+    that is not optional or that some workflow needs. Without the registries only "not optional" is left, and one
+    line says so. A setting that makes a stage read another file without another stage is not covered; the stage
+    itself then names the missing file.
+
+*Routes and versions* (from the data records in ``docs/registry/data/``) --
+    A missing entry names the route and the steps of its record (``distribution`` block); an entry whose record
+    holds no block prints its own ``source`` text only. If the records cannot be read (no folder, no PyYAML, a broken
+    record), one line says that the routes cannot be named; the check runs on and its result is unchanged.
+    ``--versions`` additionally compares every present file with ``distribution.version_used.files`` of its record
+    (``[SAME VERSION]``, ``[OTHER VERSION]``, ``[NO RECORDED VERSION]``). It hashes the files, which takes time for
+    large ones, so it is off by default; it never changes the exit code.
+
 What OK means for an entry: the file exists and is not zero bytes (a glob entry's required_files likewise), a
 ``.gz`` file starts with the gzip magic bytes, and where columns are required (``required_columns`` plus
 ``column_source()``) the parquet footer or the CSV header holds them and the file has at least one row. A column
@@ -29,6 +46,8 @@ adding or replacing pipeline inputs.
 """
 
 import argparse
+import contextlib
+import io
 import os
 import sys
 from dataclasses import dataclass, field
@@ -39,7 +58,9 @@ from typing import Callable, List, Optional, Sequence
 class Input:
     name: str
     rel_path: str
-    source: str
+    #: Where the file comes from, for an entry whose data record does not hold it. Empty where the record's
+    #: ``distribution.steps`` say it (the checklist then prints route and steps from the record).
+    source: str = ""
     notes: str = ""
     matsim_only: bool = False
     glob: bool = False
@@ -483,6 +504,28 @@ INPUTS: List[Input] = [
         source="https://ergebnisse.zensus2022.de (Tabelle 5000H-2001, Flat-File)",
         notes="dl-de/by-2-0. Required by household_size / households_size_age / households_type stages.",
     ),
+    # B38 and B39: read by the stages of the simple IPF workflow only (data records zensus2022_age_sex_size and
+    # zensus2022_households_type: required for pipeline simple_ipf_open, not needed by the production popsim run), so
+    # a missing file is listed as optional here and never blocks a production launch.
+    Input(
+        name="B38 Zensus 2022 1000A-3082 persons by age, sex and household size (simple IPF workflow)",
+        rel_path="braunschweig/1000A-3082_de_flat.zip",
+        source="https://ergebnisse.zensus2022.de (Tabelle 1000A-3082, Flat-File)",
+        notes="dl-de/by-2-0. Read by braunschweig.data.census.households_size_age (config key "
+              "braunschweig.households_size_age_path); the stage raises without it. Needed only by the simple IPF "
+              "workflow (joint age x household-size margin, Gemeinde shares), not by the production popsim run.",
+        optional=True,
+    ),
+    Input(
+        name="B39 Zensus 2022 1000A-2081 persons by household size and type (simple IPF workflow)",
+        rel_path="braunschweig/1000A-2081_de_flat.zip",
+        source="https://ergebnisse.zensus2022.de (Tabelle 1000A-2081, Flat-File)",
+        notes="dl-de/by-2-0. Read by braunschweig.data.census.households_type (config key "
+              "braunschweig.households_type_path); the stage raises without it. Needed only by the simple IPF "
+              "workflow (household-size margin, incl. the small README example) and the population validation, "
+              "not by the production popsim run.",
+        optional=True,
+    ),
     Input(
         name="B8  BBSR INKAR household income (E_Haushaltseinkommen.xls)",
         rel_path="braunschweig/E_Haushaltseinkommen.xls",
@@ -794,9 +837,6 @@ INPUTS: List[Input] = [
         name="F4  Building activity potentials, redistribution release 08",
         restricted=True,
         rel_path="braunschweig/buildings/08_redistribution.gpkg",
-        source="Delivered by the TUBS-IVS Activities-and-Potentials-Calculation-Pipeline; not distributed in the "
-               "repository, available on request (open an issue in TUBS-IVS/eqasim-bs). Copy the file unchanged to "
-               "this path and verify it against the SHA-256 in data record building_potentials_redistribution.",
         notes="Input of the release script scripts/prepare_workplace_potentials.py (ADR-0216); layer buildings (ADR-0190).",
     ),
     Input(
@@ -804,11 +844,6 @@ INPUTS: List[Input] = [
         restricted=True,
         generated=True,
         rel_path="braunschweig/buildings/releases/2025c/workplace/workplace_potentials.gpkg",
-        source="Run python scripts/prepare_building_potentials_2025.py --as-of 2025-12-31 --release-id 2025c "
-               "--manifest <local manifest localized from corrections_2025/manifest.portable.json> "
-               "--out-dir eqasim-data/data/braunschweig/buildings/releases/2025c "
-               "(ADR-0231, procedure in docs/codebase/notes/building-potential-corrections.md); hashes in the "
-               "release's release.json. The previous release 2025b (ADR-0216) is no longer read by production.",
         notes="Read by braunschweig.data.building_potentials (config building_potentials_path). The shift-days "
               "workplace exchange refuses it without its release.json and building_changes.csv beside it.",
         companion_files=["release.json", "building_changes.csv"],
@@ -888,12 +923,12 @@ INPUTS: List[Input] = [
     # naming the config key when a file is missing. D6-D8 are committed with the repository (force-added per
     # the .gitignore allowlist). D5, D10 and D11 are NOT (owner decision 2026-10-08, issue #436): their sources
     # are not cleared for redistribution, so they stay local like the other raw data and are available on
-    # request (RESTRICTED_PARKING_SOURCE). The sources are prose on purpose: --check-urls skips them, since a
+    # request (RESTRICTED_PARKING_SOURCE; D5, D10 and D11 keep no source text: their records
+    # hold the request steps). The sources are prose on purpose: --check-urls skips them, since a
     # moved municipal page does not break a local file.
     Input(
         name="D5  Parking cost zone polygons 2026 (restricted, local)",
         rel_path="braunschweig/parking/parking_zones_2026.geojson",
-        source=RESTRICTED_PARKING_SOURCE.format(record="parking_zones_2026, docs/registry/data/parking_zones_2026.yml"),
         notes=(
             "Config key parking_zones_path. OSM-derived polygons (also the OSM campus grounds of the TU zones): "
             "ODbL 1.0, (c) OpenStreetMap contributors; Braunschweig 1a/1b and the BgA car parks, the TU detection "
@@ -955,8 +990,6 @@ INPUTS: List[Input] = [
     Input(
         name="D10 Parking resident districts 2026 (restricted, local)",
         rel_path="braunschweig/parking/parking_resident_districts_2026.geojson",
-        source=RESTRICTED_PARKING_SOURCE.format(
-            record="parking_resident_districts_2026, docs/registry/data/parking_resident_districts_2026.yml"),
         notes=(
             "Config key parking_resident_districts_path. Resident parking districts of Braunschweig (A, B, C), "
             "Goslar (A, B, C, F, G, H, J), Wolfsburg (A-G, K, VO, FA), Peine (A-G), Helmstedt (HE_RING) and "
@@ -975,7 +1008,6 @@ INPUTS: List[Input] = [
     Input(
         name="D11 Parking garages 2026 (restricted, local)",
         rel_path="braunschweig/parking/parking_garages_2026.geojson",
-        source=RESTRICTED_PARKING_SOURCE.format(record="parking_garages_2026, docs/registry/data/parking_garages_2026.yml"),
         notes=(
             "Config key parking_garages_path. The garages and the large public surface lots of eight ZGB towns with their "
             "own tariff, every row priced (column facility_kind): where the published structure maps exactly to the garage "
@@ -1469,6 +1501,219 @@ def check(inp: Input, data_path: str) -> dict:
 
 
 # --------------------------------------------------------------------------- #
+# Routes and versions from the data records (download guide, ``distribution`` block)
+# --------------------------------------------------------------------------- #
+
+RECORDS_DIRECTORY = os.path.join("docs", "registry", "data")
+#: What a recorded path starts with (``braunschweig.documentation.schema.DISTRIBUTION_PATH_PREFIX``).
+RECORDED_PATH_PREFIX = "eqasim-data/data/"
+
+
+def entry_key(inp: Input) -> str:
+    """The first word of the entry name: the value of ``verification.verifier_entry`` of its record(s)."""
+    return inp.name.split()[0]
+
+
+def _check_block(record) -> None:
+    """Raise when a record or its ``distribution`` block lacks the shape the functions below rely on."""
+    def expect(value, kind, what):
+        if value is not None and not isinstance(value, kind):
+            raise ValueError(f"{what} is no {kind.__name__}")
+        return value or kind()
+    if not isinstance(record, dict):
+        raise ValueError("the record is no dict")
+    expect(record.get("verification"), dict, "verification")
+    expect(record.get("acquisition"), dict, "acquisition")
+    block = expect(record.get("distribution"), dict, "distribution")
+    for step in expect(block.get("steps"), list, "steps"):
+        expect(step, dict, "a step")
+    for entry in expect(expect(block.get("version_used"), dict, "version_used").get("files"), list, "files"):
+        if not all(expect(entry, dict, "a file").get(key) for key in ("path", "sha256", "bytes")):
+            raise ValueError("a file lacks path, sha256 or bytes")
+
+
+def load_records(records_dir: Optional[str] = None):
+    """``(records, problem)`` from the YAML files of the data registry.
+
+    ``problem`` is "" when every record was read, else a short reason (no folder, no PyYAML, the names of the
+    records that failed). A record that fails never stops the others; the caller says the problem once. The
+    records are read with ``yaml`` alone (no schema check): the check must run in a fresh clone and on a machine
+    that has nothing but PyYAML.
+    """
+    folder = records_dir if records_dir is not None else os.path.join(add_repo_root_to_path(), RECORDS_DIRECTORY)
+    try:
+        import yaml
+    except ImportError:
+        return [], "PyYAML is not installed"
+    if not os.path.isdir(folder):
+        return [], f"no data records folder at {folder}"
+    records: List[dict] = []
+    unreadable: List[str] = []
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith(".yml"):
+            continue
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                record = yaml.safe_load(handle)
+            _check_block(record)
+        except Exception:  # noqa: BLE001 - any broken record is reported by name, never stops the check
+            unreadable.append(name)
+            continue
+        records.append(record)
+    return records, (f"unreadable record(s): {', '.join(unreadable)}" if unreadable else "")
+
+
+def _recorded_files(record: dict) -> List[dict]:
+    return ((record.get("distribution") or {}).get("version_used") or {}).get("files") or []
+
+
+def _is_file_of(inp: Input, recorded_path: str) -> bool:
+    """Whether a path of a record (below ``eqasim-data/data/``) is the file of the entry or lies in its folder."""
+    path = recorded_path.removeprefix(RECORDED_PATH_PREFIX)
+    if inp.glob:
+        folder = inp.rel_path.rstrip("/") + "/"
+        return path.startswith(folder) and (not inp.required_files or path[len(folder):] in inp.required_files)
+    return path in (inp.rel_path, *inp.alt_paths)
+
+
+def records_of(inp: Input, records: List[dict]) -> List[dict]:
+    """The records that list the file of the entry in ``version_used.files``, else those that name the entry.
+
+    The path comes first: a record can name the entry of another file that it is computed from.
+    """
+    by_path = [record for record in records
+               if any(_is_file_of(inp, str(entry["path"])) for entry in _recorded_files(record))]
+    return by_path or [record for record in records
+                       if str((record.get("verification") or {}).get("verifier_entry")) == entry_key(inp)]
+
+
+PRODUCTION = "popsim_mid"
+WORKFLOWS = (PRODUCTION, "popsim_open", "simple_ipf_open")
+#: Reader name of the run config given with ``--config``.
+RUN = "run"
+
+
+def load_ways(pipeline: Optional[str] = None, run_nodes: Optional[set] = None):
+    """``({dataset: readers}, problem)`` from the registries and the stage graphs of this checkout.
+
+    The readers are the workflows whose stored graph reads the dataset, and ``RUN`` when a stage in ``run_nodes``
+    (the stages of a run config of ``pipeline``) does.
+    """
+    try:
+        root = add_repo_root_to_path()
+        from braunschweig.documentation import distribution
+        context = distribution.load_facts(root)
+        empty = [name for name, nodes in context.pipeline_nodes.items() if not nodes]
+        if empty:
+            return {}, f"no stage graph for {', '.join(empty)}"
+        ways = {}
+        for record in context.datasets:
+            dataset = record["dataset"]
+            ways[dataset] = distribution.pipelines_needing(dataset, context, build_sources=False)
+            if run_nodes and distribution.needed_in_graph(dataset, pipeline, run_nodes, context, build_sources=False):
+                ways[dataset] += (RUN,)
+        return ways, ""
+    except Exception as error:  # noqa: BLE001 - the check must run without the registries; the caller says it
+        return {}, f"{type(error).__name__}: {error}"
+
+
+def pipeline_of(config_paths: List[str]) -> str:
+    """The workflow of a run config: one complete file, or a base and an overlay (``braunschweig.population.method``)."""
+    import yaml
+    add_repo_root_to_path()
+    from braunschweig.config_compose import deep_merge
+    from braunschweig.population.methods import DEFAULT_POPULATION_METHOD, is_valid_method
+    merged: dict = {}
+    for path in config_paths:
+        with open(path, encoding="utf-8") as handle:
+            merged, _ = deep_merge(merged, yaml.safe_load(handle) or {})
+    method = (merged.get("config") or {}).get("braunschweig.population.method", DEFAULT_POPULATION_METHOD)
+    if not is_valid_method(method):
+        raise ValueError(f"unknown braunschweig.population.method {method!r}")
+    return method
+
+
+def stages_of(config_paths: List[str]) -> set:
+    """The stages this run config resolves to (needs synpp, takes about half a minute, runs no stage)."""
+    root = add_repo_root_to_path()
+    from braunschweig.documentation import dag
+    if len(config_paths) > 2:
+        raise ValueError("at most a base and an overlay")
+    with contextlib.redirect_stdout(io.StringIO()):  # synpp prints its own progress
+        return set(dag.extract(root, *[os.path.abspath(path) for path in config_paths])["nodes"])
+
+
+def is_required(inp: Input, records: List[dict], ways: dict, pipeline: Optional[str], *, run: bool = False) -> bool:
+    """Whether the full configuration of ``pipeline`` needs the entry, or with ``run`` the run config behind ``RUN``.
+
+    Without a pipeline every entry counts that is not optional or that one of the three workflows needs.
+    ``Input.optional`` states it for production, the registries correct it. An entry that is read is required, except
+    an optional one that production reads without its record saying ``production: required``. An entry that is not
+    read is not required, except for ``popsim_mid`` when its record says ``production: required`` and no stage record
+    of production names it: the stage records have a gap then. An entry without a record keeps what
+    ``Input.optional`` says.
+    """
+    own = [record for record in records_of(inp, records) if record.get("dataset") in ways]
+    if not own:
+        return not inp.optional
+    if pipeline is None:
+        return not inp.optional or any(is_required(inp, records, ways, way) for way in WORKFLOWS)
+    readers = {way for record in own for way in ways[record["dataset"]]}
+    in_production = any((record.get("requirements") or {}).get("production") == "required" for record in own)
+    if (RUN if run else pipeline) in readers:
+        return not inp.optional or in_production or PRODUCTION not in readers
+    return not inp.optional and pipeline == PRODUCTION and in_production and PRODUCTION not in readers
+
+
+def route_lines(inp: Input, records: List[dict]) -> List[str]:
+    """Checklist lines from the ``distribution`` blocks of the records of ``inp``: route, then the steps.
+
+    A record without a block adds nothing. A record without steps adds its recorded source, but only for an entry
+    that keeps no ``source`` text of its own.
+    """
+    lines: List[str] = []
+    for record in records_of(inp, records):
+        block = record.get("distribution") or {}
+        if not block.get("route"):
+            continue
+        lines.append(f"    Route:  {block['route']} (data record {record.get('dataset')})")
+        steps = block.get("steps") or []
+        for number, step in enumerate(steps, start=1):
+            where = step.get("page") or step.get("file")
+            lines.append(f"    Step {number}: {' '.join(str(step.get('action', '')).split())}"
+                         + (f" ({where})" if where else ""))
+        if not steps and not inp.source:
+            recorded = (record.get("acquisition") or {}).get("source")
+            if recorded:
+                lines.append(f"    Recorded source: {' '.join(str(recorded).split())}")
+    return lines
+
+
+def version_rows(results: list, records: List[dict], data_path: str) -> List[str]:
+    """One line per recorded file of every OK entry, or one that says why there is nothing to compare.
+
+    A file belongs to an entry by its path, because several entries can share one key and one record.
+    ``version_status`` reads the size first and hashes only when the size matches.
+    """
+    add_repo_root_to_path()
+    from braunschweig.documentation import distribution
+
+    rows: List[str] = []
+    for inp in (result["input"] for result in results if result["status"] == "OK"):
+        own = records_of(inp, records)
+        files = [entry for record in own for entry in _recorded_files(record) if _is_file_of(inp, str(entry["path"]))]
+        if not files:
+            reason = "its data record holds no hash of this file" if own else "no data record names this entry"
+            rows.append(f"  [NO RECORDED VERSION] {inp.name:<55} -> {inp.rel_path}  ({reason})")
+        for entry in files:
+            status = distribution.version_status(distribution.local_path(str(entry["path"]), data_path), entry)
+            tag = {"same": "[SAME VERSION]", "other_version": "[OTHER VERSION]",
+                   "missing": "[NOT AT RECORDED PATH]"}[status]
+            rows.append(f"  {tag} {inp.name:<55} -> {entry['path']}")
+    return rows
+
+
+# --------------------------------------------------------------------------- #
 # --check-urls mode: is each documented DOWNLOAD SOURCE still reachable?
 #
 # Deliberately separate from the file-presence mode above: it touches no local
@@ -1686,6 +1931,28 @@ def main() -> int:
         help="Instead of local file presence, check that the documented download source "
              "URLs are still reachable (needs network, touches no data; used by CI).",
     )
+    parser.add_argument(
+        "--versions", action="store_true",
+        help="Also compare every present file with the version the data record says the reference run read "
+             "(distribution.version_used.files): [SAME VERSION], [OTHER VERSION] or [NO RECORDED VERSION]. Reads "
+             "and hashes the files, which takes time for large ones; never changes the exit code.",
+    )
+    workflow = parser.add_mutually_exclusive_group()
+    workflow.add_argument(
+        "--pipeline", default=None, choices=WORKFLOWS,
+        help="Ask only for what the full configuration of this workflow reads (popsim_mid is production). A missing "
+             "file that no stage of it reads is listed as [NOT NEEDED] and does not stop a run. Without --pipeline "
+             "and --config everything counts that some workflow needs.",
+    )
+    workflow.add_argument(
+        "--config", nargs="+", default=None, metavar="YML",
+        help="Ask only for what the stages of this run config read (one complete file, or a base and an overlay). "
+             "Needs synpp and about half a minute; if the stages cannot be resolved, the strict list counts.",
+    )
+    parser.add_argument(
+        "--records-dir", default=None,
+        help="Folder of the data records that name routes and versions (default: docs/registry/data of this checkout).",
+    )
     args = parser.parse_args()
 
     if args.check_urls:
@@ -1693,6 +1960,31 @@ def main() -> int:
 
     data_path = os.path.abspath(args.data_path)
     print(f"Checking Braunschweig inputs in: {data_path}\n")
+    records, records_problem = load_records(args.records_dir)
+    if records_problem:
+        print(f"Note: cannot name the routes of the missing inputs ({records_problem}); "
+              "the checklist shows the source texts only.\n")
+
+    pipeline, run_nodes = args.pipeline, None
+    what = f"the workflow {pipeline} reads" if pipeline else "some workflow needs"
+    if args.config:
+        config_name = " + ".join(args.config)
+        try:
+            pipeline = pipeline_of(args.config)
+            run_nodes = stages_of(args.config)
+            what = f"the stages of {config_name} read ({pipeline})"
+        except Exception as error:  # noqa: BLE001 - the strict list is the safe answer, and the line names it
+            pipeline = None
+            print(f"Note: cannot resolve the stages of {config_name} ({type(error).__name__}: {error}).\n")
+    ways, ways_problem = load_ways(pipeline, run_nodes)
+    if ways_problem:
+        print(f"Note: cannot read which inputs a workflow needs ({ways_problem}); every entry that is not "
+              "optional counts as required.\n")
+    else:
+        print(f"Required is what {what}.\n")
+
+    def required(inp: Input) -> bool:
+        return is_required(inp, records, ways, pipeline, run=run_nodes is not None)
 
     syn_results, matsim_results = [], []
     for inp in INPUTS:
@@ -1705,11 +1997,13 @@ def main() -> int:
             inp = r["input"]
             if r["status"] == "OK":
                 tag = "[OK]        "
+            elif not inp.optional and not required(inp):
+                tag = "[NOT NEEDED]"
             elif inp.restricted:
                 tag = "[RESTRICTED]"
             elif inp.generated:
                 tag = "[GENERATED] "
-            elif inp.optional:
+            elif not required(inp):
                 tag = "[OPTIONAL]  "
             else:
                 tag = "[MISSING]   "
@@ -1722,17 +2016,17 @@ def main() -> int:
         render("matsim.output (optional)", matsim_results)
 
     missing_required = [
-        r for r in syn_results if r["status"] != "OK" and not r["input"].optional
+        r for r in syn_results if r["status"] != "OK" and required(r["input"])
     ]
     if args.matsim:
         missing_required += [
-            r for r in matsim_results if r["status"] != "OK" and not r["input"].optional
+            r for r in matsim_results if r["status"] != "OK" and required(r["input"])
         ]
 
     missing_optional = [
         r
         for r in syn_results + (matsim_results if args.matsim else [])
-        if r["status"] != "OK" and r["input"].optional
+        if r["status"] != "OK" and r["input"].optional and not required(r["input"])
     ]
 
     if missing_required or missing_optional:
@@ -1741,7 +2035,10 @@ def main() -> int:
             inp = r["input"]
             print(f"\n[ ] {inp.name}")
             print(f"    Target: {os.path.join(data_path, inp.rel_path)}")
-            print(f"    Source: {inp.source}")
+            if inp.source:
+                print(f"    Source: {inp.source}")
+            for line in route_lines(inp, records):
+                print(line)
             if inp.notes:
                 print(f"    Note:   {inp.notes}")
         if missing_optional:
@@ -1750,9 +2047,22 @@ def main() -> int:
                 inp = r["input"]
                 print(f"\n[?] {inp.name}")
                 print(f"    Target: {os.path.join(data_path, inp.rel_path)}")
-                print(f"    Source: {inp.source}")
+                if inp.source:
+                    print(f"    Source: {inp.source}")
+                for line in route_lines(inp, records):
+                    print(line)
                 if inp.notes:
                     print(f"    Note:   {inp.notes}")
+
+    if args.versions:
+        print("\n=== Versions of the present files (--versions) ===")
+        print("Note: hashing large files takes time (a file is read only when its size matches the record).")
+        try:
+            for row in version_rows(syn_results + (matsim_results if args.matsim else []), records, data_path):
+                print(row)
+        except ImportError as error:
+            print(f"Cannot compare versions: the documentation package cannot be imported ({error}).")
+        print()
 
     if missing_required:
         return 1

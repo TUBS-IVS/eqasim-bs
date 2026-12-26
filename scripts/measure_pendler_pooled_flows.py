@@ -11,6 +11,10 @@ Outputs (``--out-dir``):
 * ``method_comparison.csv``: hold-out comparison of three ways to share out. The published flows of 10 to
   ``upper`` persons are treated as if the register had pooled them, shared out again, and compared with their
   published values. This tests the method on flows one size class ABOVE the pooled ones, not on the pooled ones.
+  Column ``candidates``: ``all_unnamed`` = as in the model: the persons are shared out over the hidden AND the really
+  unnamed pairs, with one remainder from each export; the error is measured on the hidden pairs, because only their
+  values are published. ``hidden_only`` = only the hidden pairs may receive persons and both remainders are sums of the
+  same values, so every method is told which pairs hold commuters (easier than the model's task).
 
 Usage::
 
@@ -96,6 +100,32 @@ def flows_by_kreis(data_path):
     return pd.concat([table, total], ignore_index=True)[table.columns], raw_out, raw_in
 
 
+def _open_candidates(raw_out, raw_in, hidden, region_of):
+    """All pairs that would be unnamed if ``hidden`` were pooled too, with the remainder of each export.
+
+    A remainder is what the export pools already plus its own published values of the hidden pairs.
+    """
+    districts = sorted(region_of)
+    named = set()
+    for raw in (raw_out, raw_in):
+        named |= set(zip(raw["orig_ars"], raw["dest_ars"]))
+    named -= set(zip(hidden["orig_ars"], hidden["dest_ars"]))
+    cells = pd.MultiIndex.from_product([districts, districts], names=["orig_ars", "dest_ars"]).to_frame(index=False)
+    cells = cells[[o != d and (o, d) not in named for o, d in zip(cells["orig_ars"], cells["dest_ars"])]]
+    cells = cells.assign(orig_region=cells["orig_ars"].map(region_of), dest_region=cells["dest_ars"].map(region_of))
+    cells = cells.merge(hidden[["orig_ars", "dest_ars", "persons"]], on=["orig_ars", "dest_ars"], how="left")
+    published_in = raw_in.assign(persons_in=raw_in["total"].str.replace(".", "", regex=False).astype(float))
+    cells = cells.merge(published_in[["orig_ars", "dest_ars", "persons_in"]], on=["orig_ars", "dest_ars"], how="left")
+    hidden_in = cells["persons_in"].where(cells["persons"].notna())
+    for side, raw, own, other, values in (("by_home", raw_out, "orig_ars", "dest_ars", cells["persons"]),
+                                          ("by_work", raw_in, "dest_ars", "orig_ars", hidden_in)):
+        pooled, _ = pendler_pooled.remainders(raw, own, other, region_of, mixes_countries=side == "by_work")
+        keys = [own, other.replace("_ars", "_region")]
+        already = pooled.reindex(pd.MultiIndex.from_frame(cells[keys])).fillna(0).to_numpy()
+        cells[side] = already + values.fillna(0).groupby([cells[k] for k in keys]).transform("sum").to_numpy()
+    return cells.reset_index(drop=True)
+
+
 def method_comparison(raw_out, raw_in):
     raw = raw_out.rename(columns={"dest_name": "other_name"})
     named = raw[raw["orig_ars"].str.fullmatch(r"\d{5}", na=False) & raw["dest_ars"].str.fullmatch(r"\d{5}", na=False)]
@@ -104,30 +134,36 @@ def method_comparison(raw_out, raw_in):
     region_of = pendler_pooled.region_lookup(raw, "orig_ars", "dest_ars", sorted(set(pairs["orig_ars"])))
     pairs["orig_region"] = pairs["orig_ars"].map(region_of)
     pairs["dest_region"] = pairs["dest_ars"].map(region_of)
-    size = pendler_pooled.stated_totals(raw_in.rename(columns={"orig_name": "other_name"}), "dest_ars", "orig_ars")["stated"]
+    raw_in = raw_in.rename(columns={"orig_name": "other_name"})
+    size = pendler_pooled.stated_totals(raw_in, "dest_ars", "orig_ars")["stated"]
     rows = []
     for upper in HOLD_OUT_UPPER_PERSONS:
-        cells = pairs[pairs["persons"] <= upper]
+        hidden = pairs[pairs["persons"] <= upper]
         # A pool of one or two pairs leaves nothing or little to decide.
-        cells = cells[cells.groupby(["orig_ars", "dest_region"])["persons"].transform("size") >= 3].reset_index(drop=True)
-        home = cells.groupby(["orig_ars", "dest_region"])
-        work = cells.groupby(["dest_ars", "orig_region"])
-        cells = cells.assign(by_home=home["persons"].transform("sum"), by_work=work["persons"].transform("sum"))
-        weight = cells["dest_ars"].map(size)
-        estimates = {
-            "equal": cells["by_home"] / home["persons"].transform("size"),
-            "by_size_of_work_district": cells["by_home"] * weight / weight.groupby(home.ngroup()).transform("sum"),
-            "ipf_both_exports": pd.Series(pendler_pooled.fit_pairs(
-                cells, home.ngroup().to_numpy(), work.ngroup().to_numpy(), cap=upper + 5)[0]),
-        }
-        for scope, selected in (("germany", np.ones(len(cells), dtype=bool)),
-                                ("region_homes", cells["orig_ars"].isin(REGION).to_numpy())):
-            for method, estimate in estimates.items():
-                error = (estimate - cells["persons"])[selected]
-                rows.append({"upper_persons": upper, "scope": scope, "method": method, "n_pairs": int(selected.sum()),
-                             "mean_absolute_error_persons": round(float(error.abs().mean()), 2),
-                             "correlation": round(float(np.corrcoef(estimate[selected], cells["persons"][selected])[0, 1]), 2),
-                             "share_above_upper_plus_5": round(float((estimate[selected] > upper + 5.001).mean()), 3)})
+        hidden = hidden[hidden.groupby(["orig_ars", "dest_region"])["persons"].transform("size") >= 3].reset_index(drop=True)
+        only = hidden.assign(by_home=hidden.groupby(["orig_ars", "dest_region"])["persons"].transform("sum"),
+                             by_work=hidden.groupby(["dest_ars", "orig_region"])["persons"].transform("sum"))
+        for candidates, cells in (("all_unnamed", _open_candidates(raw, raw_in, hidden, region_of)), ("hidden_only", only)):
+            home = cells.groupby(["orig_ars", "dest_region"])
+            work = cells.groupby(["dest_ars", "orig_region"])
+            weight = cells["dest_ars"].map(size)
+            estimates = {
+                "equal": cells["by_home"] / home["by_home"].transform("size"),
+                "by_size_of_work_district": cells["by_home"] * weight / weight.groupby(home.ngroup()).transform("sum"),
+                "ipf_both_exports": pd.Series(pendler_pooled.fit_pairs(
+                    cells, home.ngroup().to_numpy(), work.ngroup().to_numpy(), cap=upper + 5)[0]),
+            }
+            published = cells["persons"].notna().to_numpy()
+            for scope, selected in (("germany", published),
+                                    ("region_homes", published & cells["orig_ars"].isin(REGION).to_numpy())):
+                for method, estimate in estimates.items():
+                    error = (estimate - cells["persons"])[selected]
+                    rows.append({"upper_persons": upper, "candidates": candidates, "scope": scope, "method": method,
+                                 "n_pairs": int(selected.sum()),
+                                 "mean_absolute_error_persons": round(float(error.abs().mean()), 2),
+                                 "mean_error_persons": round(float(error.mean()), 2),
+                                 "correlation": round(float(np.corrcoef(estimate[selected], cells["persons"][selected])[0, 1]), 2),
+                                 "share_above_upper_plus_5": round(float((estimate[selected] > upper + 5.001).mean()), 3)})
     return pd.DataFrame(rows)
 
 

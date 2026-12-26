@@ -17,7 +17,6 @@ production: true
 inputs:
 - alkis_buildings
 - lod2_heights
-- zensus2022_grid_cells
 features:
 - alkis_home_matching
 - lod2_height_volume_typing

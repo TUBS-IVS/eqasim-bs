@@ -61,3 +61,6 @@ limitations: |
 notes: |
   Reference for the outside-tour mode plausibility rule (issue #453, ADR-0145). Read by
   braunschweig.synthesis.outside_tour_modes.stage through braunschweig.synthesis.outside_tour_modes.srv_table.
+distribution:
+  route: provided
+  recompute: not_possible
