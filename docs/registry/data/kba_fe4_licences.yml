@@ -30,3 +30,11 @@ licensing:
 limitations: null
 notes: Legacy licence seeding; superseded by the MiD P17.1 raking (ADR-0013) but still read by
   the legacy IPF path.
+distribution:
+  route: download
+  version_used:
+    label: "KBA table FE4 on driving licences, edition 2024; file dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/germany/fe4_2024.xlsx"
+      sha256: 9547ad02cdaac332da124d42c593798f95fcbf30969930ebe12b59f38b4ab568
+      bytes: 126473

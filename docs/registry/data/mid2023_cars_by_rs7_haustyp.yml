@@ -69,3 +69,6 @@ notes: |
   marginal of this table's car-free share reproduces the pre-existing
   mid2023_cars_by_raumtyp.csv aggregate (a different, coarser committed table) to within the
   provenance-verification tolerance used at design time.
+distribution:
+  route: provided
+  recompute: own_mid

@@ -1,0 +1,58 @@
+id: mid-night-shift-day-start-2026-12-24
+date: '2026-12-24'
+repository:
+  commit: 332bd8b07e50b4d67340e3c1462b2787689c6f5e
+  branch: fix/i375-night-workers-start-away
+configuration:
+  base: configs/base_bs.yml
+  overlays: []
+  notes: >-
+    Survey tables: only the leg-repair switches vary (ADR-0279), one more per arm; the arm night_shift_start is new.
+    Replay of the morning return: seed, reference table and minimum stay at home as in production.
+sampling:
+  rate: 1.0
+  scope: >-
+    The two tables count MiD 2023 B1 survey diaries (home_to_home_trips.csv: weekday diaries; leg_repair_evidence.csv:
+    all reporting days). The replay uses the residents with an evening day of a 100 percent population built before
+    this rule (commit 418e8ddbe), taken from its trip table.
+pipeline:
+  targets: []
+  notes: >-
+    python scripts/measure_home_to_home_trips.py --raw <mid2023_raw> --out-dir <folder>. The replay called
+    night_return.place_closures_in_the_morning twice on the same trips: as built, and without the inserted way out
+    and the way home behind it (docs/runs/artifacts/mid-night-shift-day-start-2026-12-24/replay.py, usage in its
+    docstring). No PopulationSim solve with the rule and no MATSim run.
+classification:
+- validation
+status:
+  execution: completed
+  notes: The effect of the rule on a newly built population is not measured.
+source: MiD 2023 B1 Wege (local raw delivery, restricted; only aggregates are committed).
+environment: Linux server, eqasim Python 3.10.
+validation:
+- metric: Is the morning way home of a night worker the way home from work?
+  reference: Night workers who reported that their day started elsewhere (90.1% of 233)
+  result: >-
+    Of 95 diaries that begin with a way home, end with an evening arrival at the own workplace and were not read as
+    started elsewhere, 88.4% have a way home as long as the evening way to work (ratio 0.8 to 1.25). For another
+    first leg the share is 21.7% of 217.
+  artifact: docs/runs/artifacts/mid-night-shift-day-start-2026-12-24/leg_repair_evidence.csv
+- metric: Home-to-home trips in the weekday diaries
+  reference: none, the arm without the rule is the comparison
+  result: >-
+    The rule removes 85 of them. After all repairs 1,272 remain, as without the rule; the diaries have 170 trips
+    fewer than in mid-home-to-home-legs-2026-12-22 (85 ways home and 85 invented ways out).
+  artifact: docs/runs/artifacts/mid-night-shift-day-start-2026-12-24/home_to_home_trips.csv
+- metric: Night shift days without a fitting morning return
+  reference: The stage result of the same population (621 of 4,715, 13.2%)
+  result: >-
+    The replay as built gives the same 621. Without the invented way out and the way home behind it 5 of 4,715
+    remain (0.1%). 917 of the 5,725 residents with an evening day had such an invented trip.
+  artifact: docs/runs/artifacts/mid-night-shift-day-start-2026-12-24/morning_return_replay.csv
+- metric: Residents whose reported morning way home the rule drops without a morning return in its place
+  reference: none, a count of the side effect
+  result: >-
+    Of the 917 residents with an evening day, 800 get a morning return and 117 do not, because their workplace has no
+    place in the model. A further 241 residents carry such a diary but have no evening day on the simulated day
+    (day replaced or removed, or the last stay not counted); the replay does not separate these reasons.
+  artifact: docs/runs/artifacts/mid-night-shift-day-start-2026-12-24/morning_return_replay.csv

@@ -89,3 +89,6 @@ limitations: |
 notes: |
   Reference table R4 of Phase 0 of the student-commuting feature (issue #140). Pattern:
   mid2023_workday_location (same extraction conventions, --source-commit, header provenance).
+distribution:
+  route: provided
+  recompute: own_mid

@@ -188,8 +188,8 @@ its JDK, and `launch` refuses another one. Not covered: a tool from the conda ac
 script, which the launch finds first and the gate not at all.
 
 **Inputs are checked before launch.** `gate` runs `scripts/verify_braunschweig_inputs.py` in
-the worktree, with `--matsim` when MATSim stages are in the stage graph, and refuses missing
-required inputs (`--skip-input-check` to override). Local-only inputs added on `main` do not
+the worktree, with `--matsim` when MATSim stages are in the stage graph and with the config of the run
+(`--config`, if the script of that commit knows it), and refuses missing required inputs (`--skip-input-check` to override). Local-only inputs added on `main` do not
 reach felix by themselves: the first launch of the #444 A/B died after about 40 minutes on a
 missing `zensus2022_employed_by_age_kreis.csv`
 ([run manifest](../../runs/freight-boundary-links-ab-1pct-2026-10-16.yml)).

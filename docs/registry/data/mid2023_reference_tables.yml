@@ -19,7 +19,7 @@ acquisition:
   script: null
 storage:
   expected_path: eqasim-data/data/braunschweig/mid/mid2023_*.csv
-  committed: false
+  committed: true
   local_only: false
 verification:
   verifier_entry: B10a
@@ -59,3 +59,6 @@ notes: |
   Consumer: braunschweig.analysis.population_validation.trip_coherence (load_passive_purpose_fold ->
   apply_escort_active_adjustment); the fold is measured on MiD DONOR legs, not on the synthetic
   population (assumption recorded in ADR-0112).
+distribution:
+  route: provided
+  recompute: own_mid
