@@ -75,14 +75,19 @@ def _two_families(max_ratio=None, cars_of_2013=1):
                                 "B": [("BBB", 101, 2016, "36ZA", 1), ("BBC", 75, 2012, "35J0", 1)]}, max_ratio)
 
 
-@pytest.mark.parametrize("max_ratio, cars_of_2013, conflicts", [(None, 99, 0), (5.0, 1, 0), (5.0, 99, 1)])
-def test_with_a_limit_no_car_takes_an_age_at_which_its_series_hardly_exists(max_ratio, cars_of_2013, conflicts):
-    # Every second car of the segment is of 2015 to 2019. In the last case only one in 100 of series A is.
+@pytest.mark.parametrize("max_ratio, cars_of_2013, conflicts", [(None, 9, 0), (5.0, 1, 0), (5.0, 9, 2)])
+def test_with_a_limit_a_series_does_not_gather_at_an_age_that_few_of_its_registered_cars_have(
+        max_ratio, cars_of_2013, conflicts):
+    # All four cars of series A would have to become cars of 2015 to 2019, three in one stock and one in another. In the last
+    # case one in ten registered cars of the series is of these years, so only 5 x 10 % x 4 = 2 cars may.
     from braunschweig.synthesis.vehicles import fleet_joint
 
-    cars, lookup, view = _two_families(max_ratio, cars_of_2013)
+    pair, lookup, view = _two_families(max_ratio, cars_of_2013)
+    cars = pd.concat([pair] * 4, ignore_index=True).assign(
+        vehicle_id=[f"car_{i}" for i in range(8)], household_id=range(8), economic_status=["low"] * 6 + ["high"] * 2)
     report = fleet_joint.assign(cars, view.for_cars(cars), view, lookup, 1234)
-    assert (report["conflicts_after"], report["age_changes"]) == (conflicts, 2 - 2 * conflicts)
+    assert (report["conflicts_before"], report["conflicts_after"]) == (4, conflicts)
+    assert (cars.model.eq("A") & cars.age_band.eq("5_to_9")).sum() == 4 - conflicts
 
 
 def test_joint_age_fit_needs_two_families_and_conserves_survey_cells():
