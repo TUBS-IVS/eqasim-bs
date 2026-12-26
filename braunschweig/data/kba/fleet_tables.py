@@ -63,13 +63,29 @@ COLLECTIVE_ENTRY = "SONSTIGE SONSTIGE"
 VEHICLE_TYPES_TABLE = "kba_vehicle_types.csv"
 #: Registered cars by age band and drive type.
 AGE_FUEL_TABLE = "kba_age_fuel.csv"
+#: Registered cars per segment, drive type and age band. The KBA publishes no such table.
+SEGMENT_AGE_TABLE = "kba_segment_age.csv"
+#: What the ages near the registered cars are built from (ADR-0299).
+REGISTERED_AGE_TABLES: tuple[str, ...] = (SEGMENT_AGE_TABLE, *MODEL_SERIES_TABLES)
+#: Electric share per cell of the 5 km grid.
+EV_GRID_TABLE = "kba_ev_grid.csv"
+
+#: The tables that every draw of the fleet reads, and those of all registered cars that it reads without
+#: ``HOUSEHOLD_MARGIN_TABLES``.
+DRAW_TABLES: tuple[str, ...] = (
+    SEGMENT_MODEL_TABLE, MODEL_FUEL_TABLE, AGE_FUEL_TABLE, "kba_segment_powertrain.csv", "kba_kreis_powertrain.csv",
+    "kba_gemeinde_private_bev.csv", "kba_fuel_euro_nds.csv", "kba_fuel_euro6_substage_nds.csv", "kba_wohnmobile_holder_age.csv",
+    "mid2023_segment_by_status_bundesland.csv", "mid2023_segment_by_status_raumtyp.csv", "mid2023_age_by_segment_status.csv",
+    "mid2023_antrieb_by_status.csv")
+REGISTERED_MARGIN_TABLES: tuple[str, ...] = (REGISTERED_FUEL_TABLE, REGISTERED_EURO_TABLE, "kba_gemeinde_ev.csv")
 
 #: The scripts that write the derived tables, named in the error messages.
 _EXTRACTOR = "scripts/extract_kba_fleet.py"
 _BUILDERS = {HOUSEHOLD_FUEL_TABLE: "scripts/build_household_fleet_margins.py",
              HOUSEHOLD_EURO_TABLE: "scripts/build_household_fleet_margins.py",
              MODEL_GAS_HYDROGEN_TABLE: "scripts/build_kba_model_gas_hydrogen.py",
-             VEHICLE_TYPES_TABLE: "scripts/build_kba_vehicle_types.py"}
+             VEHICLE_TYPES_TABLE: "scripts/build_kba_vehicle_types.py",
+             SEGMENT_AGE_TABLE: "scripts/build_kba_segment_age.py"}
 
 # --------------------------------------------------------------------------- #
 # Canonical label sets (kept identical to scripts/extract_kba_fleet.py)
@@ -196,6 +212,19 @@ def existing_paths(data_path: str, filenames: Iterable[str]) -> dict[str, str]:
     Raises ``FileNotFoundError`` with the message of the loaders if one is missing.
     """
     return {filename: _existing_path(data_path, filename) for filename in filenames}
+
+
+def draw_paths(data_path: str, *, household_margins: bool, powertrain_first: bool, registered_ages: bool) -> dict[str, str]:
+    """File name -> path of the tables that a draw of the fleet reads, for the cache tokens of the fleet stages.
+
+    The tables of the three switches must exist (:func:`existing_paths`). Without one of the others the draw falls back or
+    stops by itself, so a missing one is left out.
+    """
+    switched = [*(HOUSEHOLD_MARGIN_TABLES if household_margins else ()), *(MODEL_SERIES_TABLES if powertrain_first else ()),
+                *(REGISTERED_AGE_TABLES if registered_ages else ())]
+    others = [*DRAW_TABLES, *(() if household_margins else REGISTERED_MARGIN_TABLES)]
+    return existing_paths(data_path, switched) | {
+        filename: _path(data_path, filename) for filename in others if os.path.exists(_path(data_path, filename))}
 
 
 def _read(data_path: str, filename: str) -> pd.DataFrame:
@@ -515,6 +544,23 @@ def load_vehicle_types(data_path: str) -> pd.DataFrame:
     unknown = set(zip(df.segment, df.model)) - known
     if unknown:
         raise RuntimeError(f"{filename}: no such row in {SEGMENT_MODEL_TABLE}: {sorted(unknown)[:5]}")
+    return df
+
+
+def load_segment_age(data_path: str) -> pd.DataFrame:
+    """Registered cars per segment, drive type and age band, counted by the years of their vehicle types.
+
+    A car whose type has no known year is missing, so use the proportions and not the level. The three keys are complete for
+    every segment and drive type listed. Written by ``scripts/build_kba_segment_age.py``.
+    """
+    df = _read(data_path, SEGMENT_AGE_TABLE)
+    _require_columns(df, ["segment", "powertrain", "age_band", "cars"], SEGMENT_AGE_TABLE)
+    _require_labels(df["segment"], SEGMENT_LABELS, "segment", SEGMENT_AGE_TABLE)
+    _require_labels(df["powertrain"], POWERTRAIN_LABELS, "powertrain", SEGMENT_AGE_TABLE)
+    _require_labels(df["age_band"], AGE_BAND_LABELS, "age_band", SEGMENT_AGE_TABLE)
+    require_unique_keys(df, ["segment", "powertrain", "age_band"], SEGMENT_AGE_TABLE)
+    if not df["cars"].ge(0).all():
+        raise RuntimeError(f"{SEGMENT_AGE_TABLE}: cars must be numbers of at least 0")
     return df
 
 
@@ -843,7 +889,7 @@ def load_ev_grid(data_path: str) -> pd.DataFrame:
             ``scripts/extract_kba_fleet.py`` on the server to generate it).
         RuntimeError: If any required column is missing (schema drift).
     """
-    filename = "kba_ev_grid.csv"
+    filename = EV_GRID_TABLE
     df = _read(data_path, filename)
     _require_columns(
         df,

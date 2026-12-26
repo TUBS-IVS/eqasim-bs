@@ -79,6 +79,8 @@ from braunschweig.synthesis.shift_days import site_floors as _site_floors
 # The night days of the commuters from outside (issue #709): the SrV morning-departure table and its draw, owned by the
 # residents' night shift day (ADR-0219 decision 13).
 from braunschweig.synthesis.shift_days import night_return as _night_return
+# The limit on the ages of the cars, from the config keys of the residents' fleet (ADR-0299).
+from braunschweig.synthesis.vehicles import registered_proportions as _registered_proportions
 
 logger = logging.getLogger(__name__)
 
@@ -685,6 +687,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             night_min_home_stay_s=_night_return.DEFAULT_MIN_HOME_STAY_S,
                             night_max_unplaced_share=_night_return.DEFAULT_MAX_UNPLACED_SHARE,
                             kba_bev_only=True, household_margins=False, powertrain_first=False,
+                            euro_by_registration_year=False, max_ratio_to_registered=None,
                             day_reference=None, day_seed=None,
                             origin_weights=None, gate_beta=DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM,
                             gate_capacity_exponent=1.0, home_random_seed=None,
@@ -1677,7 +1680,9 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
         vehicle_types, vehicles = build_incommuter_fleet(
             person_ids, modes, orig_ars, donors["economic_status"].to_numpy(),
             persons["age"].to_numpy(dtype=float), data_path, rng, kba_bev_only=kba_bev_only,
-            household_margins=household_margins, powertrain_first=powertrain_first, report=fleet_report)
+            household_margins=household_margins, powertrain_first=powertrain_first,
+            euro_by_registration_year=euro_by_registration_year, max_ratio_to_registered=max_ratio_to_registered,
+            report=fleet_report)
     else:
         vehicle_types = pd.DataFrame(columns=["type_id", "length", "width", "mode",
                                               "hbefa_cat", "hbefa_tech", "hbefa_size",
@@ -2745,7 +2750,8 @@ def _incommuter_kreis_ags5(orig_ars):
 
 
 def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, data_path, rng,
-                           *, kba_bev_only=True, household_margins=False, powertrain_first=False, report=None):
+                           *, kba_bev_only=True, household_margins=False, powertrain_first=False,
+                           euro_by_registration_year=False, max_ratio_to_registered=None, report=None):
     """Draw cross-cordon in-commuter cars from the German NDS fleet (Task F6).
 
     Replaces the legacy single hardcoded ``Gazole/euro6`` row: each car-mode
@@ -2775,6 +2781,10 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
         ``fleet_household_margins_enabled``.
     powertrain_first : draw the drive type before the model series (``sample_fleet``, ADR-0291).
         The stage passes ``fleet_powertrain_first_enabled``.
+    euro_by_registration_year : draw the Euro class from the registration years (``sample_fleet``, ADR-0298). The stage
+        passes ``fleet_euro_by_registration_year_enabled``.
+    max_ratio_to_registered : keep the ages near the registered cars (``sample_fleet``, ADR-0299). The stage passes
+        ``fleet_registered_proportions_max_ratio``, or ``None`` without ``fleet_registered_proportions_enabled``.
     report : optional dict that receives the counts of the draw (``sample_fleet``).
 
     Returns
@@ -2834,7 +2844,8 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     # distinguishable from the residents' one.
     _fleet_result = fleet.sample_fleet(
         df_cars, data_path, random_seed=fleet_seed, kba_bev_only=kba_bev_only,
-        household_margins=household_margins, powertrain_first=powertrain_first, report=report,
+        household_margins=household_margins, powertrain_first=powertrain_first,
+        euro_by_registration_year=euro_by_registration_year, max_ratio_to_registered=max_ratio_to_registered, report=report,
         population_label="in-commuters (origin outside ZGB)")
     if len(_fleet_result) == 3:
         df_spec, df_vehicle_types, _ = _fleet_result
@@ -2945,7 +2956,7 @@ def _empty_frames(crs, bound_s=None):
 _HELPER_MODULES = (worker_days, _home_choice, _plans, _constants, _demand, _donor_draw, _gate_assignment, _mode_balancer,
                    _mode_reference, _mikrozensus_reference, _pt_connections, _day_end_margin,
                    _pt_reachability, _network_times, _gate_facility_links, _incommuter_classes, _site_floors,
-                   _night_return)
+                   _night_return, _registered_proportions)
 
 #: The same requirement for the four helpers reached through FUNCTION-LEVEL imports, hashed by
 #: dotted NAME because no module object exists at this file's top level (``pt_reachability``,
@@ -2976,11 +2987,13 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.hsn_tsn",
     "braunschweig.ipf.joint_age_size",
     "braunschweig.synthesis.vehicles.age_income",
+    "braunschweig.synthesis.vehicles.euro_phase_in",
     "braunschweig.synthesis.vehicles.fleet_validation",
     "braunschweig.synthesis.vehicles.hbefa",
     "braunschweig.synthesis.vehicles.model_given_powertrain",
     "braunschweig.synthesis.vehicles.power",
     "braunschweig.synthesis.vehicles.segment",
+    "braunschweig.synthesis.vehicles.variant_power",
     "braunschweig.synthesis.vehicles.wohnmobile_age",
     # The timetable check of the pt days (#488, function-level imports of _pt_check): the batch pt router and
     # its connection rule, the schedule reader, the walk limit (plan_check) and the end of the simulated day
@@ -3097,11 +3110,10 @@ def validate(context):
     ``incommuter_origin_weights``; a missing or invalid table, or one built for another ring, stops the DAG build.
     With the switch off it is neither read nor digested.
 
-    With the cordon on and ``vehicles_method`` ``household``, the tables of two fleet switches enter ``files`` under
-    their file names: the household cars (``fleet_tables.HOUSEHOLD_MARGIN_TABLES``, ADR-0290) with
-    ``fleet_household_margins_enabled`` and the model series (``fleet_tables.MODEL_SERIES_TABLES``, ADR-0291) with
-    ``fleet_powertrain_first_enabled``; a missing table stops the DAG build and names its builder. The other fleet
-    tables are not digested here.
+    With the cordon on and ``vehicles_method`` ``household``, the tables that the fleet draw reads enter ``files`` under
+    their file names (``fleet_tables.draw_paths``); a missing table of a fleet switch stops the DAG build and names its
+    builder. The local type catalogue enters where it exists and decides the drive types, that is without
+    ``fleet_powertrain_first_enabled``.
     """
     reads_vg250 = bool(context.config("cordon_enabled")) and bool(
         context.config("cordon_incommuter_real_origin"))
@@ -3140,15 +3152,16 @@ def validate(context):
                              f"rebuild the table, or set {KEY_HOME_CHOICE_ENABLED} false")
         token["files"]["incommuter_origin_weights"] = synpp_tokens.text_file_sha256(path)
     if context.config("cordon_enabled") and context.config("vehicles_method") == "household":
-        from braunschweig.data.kba import fleet_tables
+        from braunschweig.data.kba import fleet_tables, hsn_tsn
 
-        tables = []
-        if context.config("fleet_household_margins_enabled"):
-            tables.extend(fleet_tables.HOUSEHOLD_MARGIN_TABLES)
-        if context.config("fleet_powertrain_first_enabled"):
-            tables.extend(fleet_tables.MODEL_SERIES_TABLES)
-        token["files"].update({name: synpp_tokens.text_file_sha256(path) for name, path in
-                               fleet_tables.existing_paths(context.config("data_path"), tables).items()})
+        powertrain_first = context.config("fleet_powertrain_first_enabled")
+        token["files"].update({name: synpp_tokens.text_file_sha256(path) for name, path in fleet_tables.draw_paths(
+            context.config("data_path"), household_margins=context.config("fleet_household_margins_enabled"),
+            powertrain_first=powertrain_first,
+            registered_ages=context.config("fleet_registered_proportions_enabled")).items()})
+        catalogue = os.path.join(context.config("data_path"), hsn_tsn.HSN_TSN_RELATIVE_PATH)
+        if not powertrain_first and os.path.exists(catalogue):
+            token["files"]["hsn_tsn_lookup"] = synpp_tokens.input_file_sha256(catalogue, "type catalogue")
     return token
 
 
@@ -3171,6 +3184,11 @@ def configure(context):
     context.config("fleet_household_margins_enabled", True)
     # The residents' switch: the drive type before the model series (ADR-0291).
     context.config("fleet_powertrain_first_enabled", True)
+    # The residents' switches: Euro classes by registration year (ADR-0298), ages near the registered cars (ADR-0299).
+    context.config("fleet_euro_by_registration_year_enabled", True)
+    _registered_proportions.limit_or_none(
+        context.config("fleet_registered_proportions_enabled", True),
+        context.config("fleet_registered_proportions_max_ratio", _registered_proportions.DEFAULT_MAX_RATIO))
     context.config("cordon_gate_speed_kmh", 30.0)
     # PT in-commuter boarding: accessibility multiplier for one-transfer rail stations.
     # direct stations weight 1.0; transfer stations weight ``cordon_pt_transfer_penalty``.
@@ -3590,6 +3608,9 @@ def execute(context):
         kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
         household_margins=bool(context.config("fleet_household_margins_enabled")),
         powertrain_first=bool(context.config("fleet_powertrain_first_enabled")),
+        euro_by_registration_year=bool(context.config("fleet_euro_by_registration_year_enabled")),
+        max_ratio_to_registered=_registered_proportions.limit_or_none(
+            context.config("fleet_registered_proportions_enabled"), context.config("fleet_registered_proportions_max_ratio")),
         real_origin=real_origin,
         gemeinden=gemeinden_df,
         zgb_polygon=zgb_polygon,

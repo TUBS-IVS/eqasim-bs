@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
+from typing import Iterator
 
 import numpy as np
 import pandas as pd
@@ -45,6 +46,8 @@ class ModelGivenPowertrain:
     def __init__(self, series: pd.DataFrame, cars: np.ndarray):
         """``series`` has one row per series (``segment``, ``model``); ``cars`` holds its cars per drive type."""
         self._models = series["model"].to_numpy()
+        self._segments = series["segment"].to_numpy()
+        self._cars = cars
         self._electric_only = cars[:, _BEV] == cars.sum(axis=1)
         self._factors: dict[str, np.ndarray] = {}
         self._choices: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
@@ -94,6 +97,11 @@ class ModelGivenPowertrain:
                     len(series), int(numbers[:, 0].sum()), *(int(n) for n in (counted_as_petrol.sum(), *split_off.sum(axis=0))))
         series["segment"] = series.model.map(SEGMENT_OF_THE_SHARES).fillna(series.segment)
         return cls(series, cars)
+
+    def registered(self) -> Iterator[tuple[str, str, str, float]]:
+        """``(segment, drive type, model series, cars in Germany)`` of every combination with cars."""
+        for row, column in zip(*np.nonzero(self._cars > 0)):
+            yield self._segments[row], ft.POWERTRAIN_LABELS[column], self._models[row], self._cars[row, column]
 
     def condition(self, segment: str, pmf: np.ndarray) -> np.ndarray:
         """Drive type shares ``pmf`` of a place, for a car of ``segment``; one row or many, not normalised.

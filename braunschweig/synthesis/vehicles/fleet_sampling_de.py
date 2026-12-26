@@ -28,7 +28,9 @@ The draw order (spec component 4) is:
    with ``euro_by_registration_year`` (config key
    ``fleet_euro_by_registration_year_enabled``, ADR-0298) that table follows the years in
    which the law introduced a class, and so does the part of Euro 6
-   (:class:`EuroByRegistrationYear`).
+   (:class:`EuroByRegistrationYear`). With ``max_ratio_to_registered`` (config key
+   ``fleet_registered_proportions_enabled``, ADR-0299) the ages of a segment stay near those
+   of its registered cars (:mod:`braunschweig.synthesis.vehicles.registered_proportions`).
 5. **brand + model** (KBA model series; the model implies the brand). With
    ``powertrain_first`` (config key ``fleet_powertrain_first_enabled``, ADR-0291)
    from ``P(model | segment, powertrain)``, right after the powertrain
@@ -68,6 +70,7 @@ from braunschweig.ipf.joint_age_size import rake_2d
 from braunschweig.synthesis.vehicles import euro_phase_in, hbefa
 from braunschweig.synthesis.vehicles.age_income import AgeIncomeModel
 from braunschweig.synthesis.vehicles.model_given_powertrain import ModelGivenPowertrain
+from braunschweig.synthesis.vehicles.registered_proportions import RegisteredAges
 from braunschweig.synthesis.vehicles.wohnmobile_age import (
     WOHNMOBILE_SEGMENT, WohnmobileHolderAgeTilt)
 from braunschweig.synthesis.vehicles.segment import SegmentModel
@@ -3458,6 +3461,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  household_margins: bool = False,
                  powertrain_first: bool = False,
                  euro_by_registration_year: bool = False,
+                 max_ratio_to_registered: Optional[float] = None,
                  report: Optional[dict] = None,
                  ) -> "tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict]":
     """Draw a full vehicle specification for every household car.
@@ -3507,10 +3511,19 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         band, and the part of Euro 6 does not depend on the age. A ``sampler`` built with the
         other setting raises ``ValueError``. Both stages pass the config key
         ``fleet_euro_by_registration_year_enabled`` (default on; ADR-0298).
+    max_ratio_to_registered : with a number AND ``consistency_v2=True``, no age band gets more than
+        this multiple of its share in the registered cars of the segment and drive type, and
+        motorhomes, which the survey hardly has, start from their registered ages
+        (:class:`~braunschweig.synthesis.vehicles.registered_proportions.RegisteredAges`; a missing
+        table raises). ``None`` (default) leaves the ages to the survey effect of
+        ``age_income_coupling``. Both stages pass the config key
+        ``fleet_registered_proportions_max_ratio`` if ``fleet_registered_proportions_enabled``
+        (default on; ADR-0299).
     report : optional dict that receives counts of this draw for the report file of the stage:
         ``margins`` with ``household_margins`` (districts and cars per source of their row,
-        Gemeinden without an own electric factor) and ``model_series`` with ``powertrain_first``
-        (cars with and without a model series).
+        Gemeinden without an own electric factor), ``model_series`` with ``powertrain_first``
+        (cars with and without a model series) and ``ages`` with ``max_ratio_to_registered``
+        (cars per source of their ages, gap of Germany to the KBA ages).
     consistency_v2 : when ``True`` (default), vehicles whose segment draw lands on
         ``"sonstige"`` are redistributed: a replacement segment is redrawn from
         the KBA segment marginal restricted to the modelled (model-bearing)
@@ -3708,6 +3721,11 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     age_model: Optional[AgeIncomeModel] = None
     if consistency_v2 and age_income_coupling:
         age_model = AgeIncomeModel.from_data_path(data_path)
+    # ADR-0299: the same effect, near the ages of the registered cars.
+    registered_ages: Optional[RegisteredAges] = None
+    if consistency_v2 and max_ratio_to_registered is not None:
+        registered_ages = RegisteredAges.from_data_path(
+            data_path, sampler.age_given_powertrain, age_model, max_ratio_to_registered)
 
     # Issue #315: wohnmobile holder-age tilt (consistency_v2 path only). MUST
     # sit AFTER the model_brands downgrade above so it keys on the EFFECTIVE
@@ -4141,6 +4159,12 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                     powertrain_feasibility_list[i] = "model_constrained"
                 else:
                     brand_model_fallback += 1
+            if registered_ages is not None:
+                tilt = registered_ages.tilt(car_segment[i], car_status[i], powertrain)
+            elif age_model is not None:
+                tilt = age_model.age_tilt(car_segment[i], car_status[i])
+            else:
+                tilt = None
             # Draw (age, euro) JOINTLY from the per-fuel IPF joint so BOTH KBA
             # marginals (age|fuel, euro|fuel) are honoured on the Euro-age
             # consistency support -- this fixes the euro-first age collapse that
@@ -4153,8 +4177,6 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             # from the joint in _effective_expected) would diverge from the actual
             # euro-first+mask draw and false-alarm -- acceptable for a test-only path.
             if age_euro_joint:
-                tilt = (age_model.age_tilt(car_segment[i], car_status[i])
-                        if age_model is not None else None)
                 # Task 6b: select the per-Kreis joint when available; fall back
                 # to the national per-powertrain joint otherwise. Use the SAME
                 # selected joint for both the draw and the _v3_joints recording
@@ -4185,11 +4207,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                 if powertrain in hbefa.ELECTRIC_EURO_POWERTRAINS:
                     euro_class = hbefa.ELECTRIC_EURO
                 age_pmf = sampler.age_given_powertrain[powertrain]
-                if age_model is not None:
-                    tilt = age_model.age_tilt(car_segment[i], car_status[i])
+                if tilt is not None:
                     age_pmf = age_pmf * tilt   # multiplicative; _draw_age renormalises
-                else:
-                    tilt = None
                 age_band = _draw_age_consistent_with_euro(
                     rng, age_pmf, euro_class, powertrain)
                 _selected_joint = sampler.age_euro_joint[powertrain]
@@ -4269,7 +4288,9 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     if margins:
         report["margins"] = margins
     sampler.powertrain_model.log_fallback_rate(population_label)
-    if age_model is not None:
+    if registered_ages is not None:
+        report["ages"] = registered_ages.log_draw(_log_tag)
+    elif age_model is not None:
         age_model.log_fallback_rate()
     if consistency_v2 and ev_income_tilt and sampler.ev_income_tilt is not None:
         sampler.ev_income_tilt.log_fallback_rate()

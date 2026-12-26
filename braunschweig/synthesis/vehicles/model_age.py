@@ -9,8 +9,14 @@ from scipy.optimize import linprog
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
 from braunschweig.data.kba.fleet_tables import AGE_BAND_LABELS
 from braunschweig.data.kba.hsn_tsn import canonical_brand
+from braunschweig.synthesis.locations.university_assignment import controlled_round
+from braunschweig.synthesis.vehicles.fleet_sampling_de import scale_joint
 
 logger = logging.getLogger(__name__)
+
+#: Share of an age band without registered cars of a series. It lets the table of :func:`_by_registered_cars` meet all counts,
+#: and puts a car there only where no other series is left.
+NOT_REGISTERED = 1e-6
 
 
 def _assign(current, masks, n_categories=len(AGE_BAND_LABELS), *, preferred=None):
@@ -51,8 +57,40 @@ def _assign(current, masks, n_categories=len(AGE_BAND_LABELS), *, preferred=None
     return destination
 
 
+def _by_registered_cars(current, series, registered, rng):
+    """New age per model record: every series gets the ages of its registered cars (ADR-0299).
+
+    ``registered`` holds the cars of every series (rows) per age band. The number of records per series and per age stays, so
+    the ages of the registered cars are scaled to these counts (iterative proportional fitting) and rounded at random without
+    bias. A record keeps its age where the table allows it.
+    """
+    names, series, sizes = np.unique(series, return_inverse=True, return_counts=True)
+    bands, band, slots = np.unique(current, return_inverse=True, return_counts=True)
+    if len(names) < 2 or len(bands) < 2:
+        return current
+    ages = registered[names] / registered[names].sum(axis=1, keepdims=True)
+    table = scale_joint(np.maximum(ages[:, bands], NOT_REGISTERED) * sizes[:, None], sizes, slots, 5000, 1e-6)
+    # The columns are exact. Move the rest of the rows, so that both counts hold (Altschuler et al. 2017, Algorithm 2).
+    table *= np.minimum(1, sizes / table.sum(axis=1))[:, None]
+    missing, open_slots = np.maximum(sizes - table.sum(axis=1), 0), np.maximum(slots - table.sum(axis=0), 0)
+    if missing.any():
+        table += np.outer(missing, open_slots) / missing.sum()
+    table = controlled_round(pd.DataFrame(table), rng).to_numpy()
+    present = np.zeros_like(table)
+    np.add.at(present, (series, band), 1)
+    keep = np.minimum(table, present)
+    free = np.flatnonzero(pd.Series(current).groupby([series, band]).cumcount().to_numpy() >= keep[series, band])
+    destination = current.copy()
+    destination[free[np.argsort(series[free], kind="stable")]] = np.repeat(np.tile(bands, len(names)), (table - keep).ravel())
+    return destination
+
+
 def match_models(cars, targets, lookup, seed, *, report=None):
-    """Exchange model records within district, segment and drive. Leave weak pools fixed."""
+    """Exchange model records within district, segment and drive. Leave weak pools fixed.
+
+    Without a limit in ``targets`` as few records as possible move, only to avoid ages without a type of the series. With
+    one the series take the ages of their registered cars.
+    """
     if cars.empty:
         if report is not None:
             report.update(cars=0, exact=0, weak_or_other=0, conflicts=0, moved=0, unresolved=0, supported=0)
@@ -61,18 +99,20 @@ def match_models(cars, targets, lookup, seed, *, report=None):
     if (age < 0).any() or cars.kreis_ags5.isna().any() or not cars.vehicle_id.is_unique:
         raise ValueError("Model/age matching requires known ages, districts and unique vehicle IDs")
     families = ["brand", "model", "segment", "powertrain"]
-    masks = np.zeros(len(cars), dtype=int)
+    masks, series = np.zeros((2, len(cars)), dtype=int)
+    registered = []
     exact = 0
-    for (brand, model, segment, drive), rows in cars.groupby(
-            families, observed=True, sort=False).indices.items():
+    for (brand, model, segment, drive), rows in sorted(cars.groupby(families, observed=True).indices.items()):
         fuels = [fuel for fuel, name in FUEL_STRING_TO_POWERTRAIN.items() if name == drive]
         if not fuels:
             continue
         pool, tier = lookup._strict_pool(canonical_brand(brand), model, drive, fuels, segment)
         if tier == "exact":
             exact += len(rows)
-            masks[rows] = sum(1 << i for i, band in enumerate(AGE_BAND_LABELS)
-                              if targets.prior(pool, band)[0] is not None)
+            series[rows] = len(registered)
+            registered.append(targets.registered_ages(pool))
+            masks[rows] = sum(1 << i for i in np.flatnonzero(registered[-1]))
+    registered = np.array(registered)
 
     # Break ties independently of frame order and the engine RNG.
     rng = np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(316,)))
@@ -82,7 +122,10 @@ def match_models(cars, targets, lookup, seed, *, report=None):
     for rows in cars.groupby(["kreis_ags5", "segment", "powertrain"], observed=True).indices.values():
         rows = rows[masks[rows] != 0]
         rows = rows[np.argsort(order[rows])]
-        destination = _assign(age[rows], masks[rows])
+        if targets.max_ratio is None:
+            destination = _assign(age[rows], masks[rows])
+        else:
+            destination = _by_registered_cars(age[rows], series[rows], registered, rng)
         moving = destination != age[rows]
         if moving.any():
             models = rows[moving]

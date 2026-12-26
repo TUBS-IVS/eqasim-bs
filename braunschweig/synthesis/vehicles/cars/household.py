@@ -91,7 +91,8 @@ from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, ve
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
 from braunschweig.synthesis.vehicles import (
-    adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, hbefa_detail, model_age, variant_power,
+    adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, hbefa_detail, model_age,
+    registered_proportions, variant_power,
 )
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
@@ -103,13 +104,14 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # covers its output, not this code (ADR-0194).
 _HELPER_MODULES = (hsn_tsn, catalogue_additions, fleet, _regiostar, age_assignment, holder, power, residential_parking,
                    variant_power, model_age, adac, vehicle_emissions, vehicle_type_codes, emission_evidence,
-                   emission_assignment, emission_variants, fleet_joint, hbefa_detail)
+                   emission_assignment, emission_variants, fleet_joint, hbefa_detail, registered_proportions)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
     "braunschweig.ipf.joint_age_size",
     "braunschweig.synthesis.locations.university_assignment",
     "braunschweig.synthesis.vehicles.age_income",
+    "braunschweig.synthesis.vehicles.euro_phase_in",
     "braunschweig.synthesis.vehicles.fleet_validation",
     "braunschweig.synthesis.vehicles.hbefa",
     "braunschweig.synthesis.vehicles.model_given_powertrain",
@@ -711,6 +713,16 @@ def configure(context):
     # which then restricts the drive type (byte-identical to the fleet before the switch). Only
     # active with fleet_consistency_v2 and fleet_model_brands.
     context.config("fleet_powertrain_first_enabled", True)
+    # ADR-0298: the Euro class and the part of Euro 6 follow the registration years of a car, and petrol and diesel types
+    # without a KBA emission code have the classes of their years. False -> a class is only excluded if it came after the
+    # oldest year of the age band (byte-identical to the fleet before the switch).
+    context.config("fleet_euro_by_registration_year_enabled", True)
+    # ADR-0299: ages, model series, power classes and vehicle types stay near the cars registered in Germany; the ratio
+    # bounds how far the survey and the Euro classes lift a share. False -> no bound (byte-identical to the fleet before
+    # the switch). An unusable ratio stops the build of the stage graph.
+    registered_proportions.limit_or_none(
+        context.config("fleet_registered_proportions_enabled", True),
+        context.config("fleet_registered_proportions_max_ratio", registered_proportions.DEFAULT_MAX_RATIO))
     # Task 4 (Plan-2): income->age tilt flag. When True (default) the v2 path
     # applies the economic_status -> age gradient (Feature B); False -> no tilt,
     # byte-identical to pre-Feature-B. Only active when consistency_v2 is also
@@ -769,12 +781,8 @@ def validate(context):
     """Hash the consumed empirical inputs, including local replacements in the same path."""
     tables = []
     local_inputs = []
-    if context.config("fleet_model_enabled"):
-        if context.config("fleet_household_margins_enabled"):
-            tables.extend(fleet_tables.HOUSEHOLD_MARGIN_TABLES)
-        if (context.config("fleet_powertrain_first_enabled") and context.config("fleet_consistency_v2")
-                and context.config("fleet_model_brands")):
-            tables.extend(fleet_tables.MODEL_SERIES_TABLES)
+    model_enabled = context.config("fleet_model_enabled")
+    if model_enabled:
         if context.config("fleet_holder_enabled"):
             tables.extend(holder.HOLDER_FILES)
         if context.config("fleet_area_age_enabled") and context.config("fleet_consistency_v2"):
@@ -811,21 +819,30 @@ def validate(context):
     token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
-    if tables or local_inputs:
+    if model_enabled:
         override = context.config("kba_fleet_paths")
         root = Path(override if override is not None else context.config("data_path"))
         derived = root / fleet_tables.KBA_SUBDIR
-        # A missing table of the two fleet switches names the script that writes it.
-        switched = {*fleet_tables.HOUSEHOLD_MARGIN_TABLES, *fleet_tables.MODEL_SERIES_TABLES, fleet_tables.VEHICLE_TYPES_TABLE}
-        fleet_tables.existing_paths(root, [name for name in tables if name in switched])
+        consistent = context.config("fleet_consistency_v2") and context.config("fleet_model_brands")
+        paths = fleet_tables.draw_paths(
+            root, household_margins=context.config("fleet_household_margins_enabled"),
+            powertrain_first=consistent and context.config("fleet_powertrain_first_enabled"),
+            registered_ages=consistent and context.config("fleet_registered_proportions_enabled"))
+        if fleet_tables.VEHICLE_TYPES_TABLE in tables:  # a missing one names the script that writes it
+            fleet_tables.existing_paths(root, [fleet_tables.VEHICLE_TYPES_TABLE])
+        if (context.config("fleet_electric_calibration") == "kreis_mix_gemeinde_grid_bev_tilt"
+                and (derived / fleet_tables.EV_GRID_TABLE).exists()):
+            tables.append(fleet_tables.EV_GRID_TABLE)
+        paths.update({name: derived / name for name in tables})
         # Git may convert line endings on checkout. Local builds retain byte identity.
         token["fleet_inputs"] = {
-            name: synpp_tokens.text_file_sha256(derived / name) for name in tables
+            name: synpp_tokens.text_file_sha256(path) for name, path in paths.items()
         } | {
             name: synpp_tokens.input_file_sha256(derived / name, name) for name in local_inputs
         }
-        if power.PLUG_IN_POWER_FILE in tables:
-            catalogue = root / hsn_tsn.HSN_TSN_RELATIVE_PATH
+        # Only strict matching requires the type catalogue; the other settings use it where it exists.
+        catalogue = root / hsn_tsn.HSN_TSN_RELATIVE_PATH
+        if power.PLUG_IN_POWER_FILE in tables or catalogue.exists():
             token["fleet_inputs"][catalogue.name] = synpp_tokens.input_file_sha256(catalogue, catalogue.name)
     return token
 
@@ -871,6 +888,9 @@ def execute(context):
             f"(supported: {FLEET_ELECTRIC_CALIBRATIONS})"
         )
 
+    euro_by_registration_year = bool(context.config("fleet_euro_by_registration_year_enabled"))
+    max_ratio = registered_proportions.limit_or_none(
+        context.config("fleet_registered_proportions_enabled"), context.config("fleet_registered_proportions_max_ratio"))
     draw_holder = context.config("fleet_holder_enabled")
     draw_parking = context.config("fleet_home_parking_charging_enabled")
     df_cars = build_household_car_frame(df_persons, df_homes, df_regiostar,
@@ -973,6 +993,8 @@ def execute(context):
         kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
         household_margins=bool(context.config("fleet_household_margins_enabled")),
         powertrain_first=bool(context.config("fleet_powertrain_first_enabled")),
+        euro_by_registration_year=euro_by_registration_year,
+        max_ratio_to_registered=max_ratio,
         age_income_coupling=age_income_coupling,
         ev_income_tilt=ev_income_tilt,
         wohnmobile_age_tilt=wohnmobile_age_tilt,
@@ -1058,9 +1080,9 @@ def execute(context):
                     separate_plug_in_power=strict, separate_hybrid_power=match_age)
                 if use_variants:
                     table = variant_power.MODEL_TABLE if match_age else variant_power.TABLE
-                    variants = variant_power.VariantTargets.read(
+                    variants = replace(variant_power.VariantTargets.read(
                         root / table, model_age=match_age,
-                        age_margins=match_age and context.config("fleet_power_age_margins_enabled"))
+                        age_margins=match_age and context.config("fleet_power_age_margins_enabled")), max_ratio=max_ratio)
                 if match_age:
                     codes = (vehicle_emissions.read(root / vehicle_emissions.TABLE)
                              if consistency_v2 and context.config("fleet_kba_emissions_enabled") else None)
@@ -1074,7 +1096,8 @@ def execute(context):
                         variants = replace(variants, adac_years=catalogue.years)
                     if codes is not None:
                         evidence = emission_evidence.Evidence(
-                            codes, variants, substages=euro6_substage)
+                            codes, variants, substages=euro6_substage,
+                            catalogue_fuels=lookup.original_fuels if euro_by_registration_year else None)
                     report["model_age"] = {}
                     df_spec = model_age.match_models(
                         df_spec, variants, lookup, random_seed, report=report["model_age"])

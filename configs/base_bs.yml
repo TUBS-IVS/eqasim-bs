@@ -1156,6 +1156,17 @@ config:
   # national stock of its segment and drive type (ADR-0291). false: series first, which then restricts the drive type.
   # With fleet_strict_engine_matching_enabled it also adds the vehicle types that the type catalogue lacks (ADR-0295).
   fleet_powertrain_first_enabled: true
+  # Euro class and part of Euro 6 from the years in which the class could be registered, so the KBA counts by age and by Euro
+  # class both hold. Petrol and diesel types without a KBA emission code have the classes of their years (ADR-0298).
+  # false: a class is only excluded if it came after the oldest year of the age band.
+  fleet_euro_by_registration_year_enabled: true
+  # Keep ages, model series, power classes and vehicle types near the cars registered in Germany: the survey and the Euro
+  # classes lift no share to more than max_ratio times its registered one (ADR-0299). false: no bound, and a model series
+  # changes its ages only where none of its types was on sale.
+  fleet_registered_proportions_enabled: true
+  # At least 1, no unit. ASSUMPTION, not calibrated: a lower value keeps rare types rarer, but fits the power classes of the
+  # survey and the Euro classes less closely.
+  fleet_registered_proportions_max_ratio: 5
   fleet_hsn_tsn_attributes: true
   # Fleet realism upgrade (issue #277, ADR-0081..ADR-0086). Stated explicitly here
   # even though configure() registers the same defaults: the resolved canonical

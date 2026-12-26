@@ -37,7 +37,8 @@ def _candidates(family, bands, lookup, evidence):
             for label in match.move_groups:
                 choices[band, bisect_right(CUTS_KW, record.power_kw), label].append(
                     (record, match, weight, source))
-    return choices
+    return {combination: options for combination, options in choices.items()
+            if evidence.targets.common_enough(sum(option[2] for option in options))}
 
 
 def _plan(existing, alternatives):

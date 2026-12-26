@@ -66,6 +66,8 @@ def _options(cars, rows, matches, evidence, lookup, choices):
                         continue
                     for label in match.move_groups:
                         candidates[GROUPS.index(label)].append((j, match, weight, source))
+                candidates = {group: variants for group, variants in candidates.items()
+                              if evidence.targets.common_enough(sum(v[2] for v in variants))}
                 cache[key] = sum(1 << group for group in candidates), candidates
             bits, candidates = cache[key]
             if bits & ~choices[i]:

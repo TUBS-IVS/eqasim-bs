@@ -1,5 +1,6 @@
 """Reconcile technical evidence with the realised household fleet (#316)."""
 
+import importlib
 import json
 import logging
 
@@ -25,9 +26,46 @@ def _cars(*groups, drive="petrol"):
     return pd.DataFrame(rows, index=range(10, 10 + len(rows)))
 
 
-def test_joint_age_fit_needs_two_families_and_conserves_survey_cells():
+def _dated_types(types, max_ratio=None):
+    """Lookup and evidence for ``series -> [(tsn, kW, year, KBA emission code, cars in Germany)]`` of petrol cars."""
     from braunschweig.data.kba.hsn_tsn import VariantPool
-    from braunschweig.synthesis.vehicles import emission_evidence, fleet_joint, variant_power
+    from braunschweig.synthesis.vehicles import emission_evidence, variant_power
+
+    pools, periods, codes = {}, {}, {}
+    for model, records in types.items():
+        kw = np.array([r[1] for r in records], dtype=float)
+        pools[model] = VariantPool(kw, np.rint(kw * 1.36), kw * 17, "Benzin", np.repeat("0001", len(kw)),
+                                   np.array([r[0] for r in records]))
+        for tsn, power, year, code, cars in records:
+            periods["0001", tsn, power] = variant_power.Period(cars, year, year, "engine")
+            codes["0001", tsn, power] = {"0001": (code,)}
+
+    class Lookup:
+        def _strict_pool(self, brand, model, drive, fuels, segment):
+            return pools[model], "exact"
+
+    targets = variant_power.VariantTargets(periods, {}, max_ratio=max_ratio)
+    return Lookup(), emission_evidence.Evidence(codes, targets, substages=True)
+
+
+@pytest.mark.parametrize("step", ["emission_variants", "fleet_joint"])
+@pytest.mark.parametrize("max_ratio, tsn", [(None, "RAR"), (5.0, "COM")])
+def test_with_a_limit_an_exchange_does_not_lead_to_a_rare_type(step, max_ratio, tsn):
+    # The Euro 5 car has a Euro 6 type. The only Euro 5 type of its series has one car in 100.
+    module = importlib.import_module(f"braunschweig.synthesis.vehicles.{step}")
+    lookup, view = _dated_types({"A": [("COM", 80, 2014, "36W0", 990), ("RAR", 80, 2012, "35J0", 10)]}, max_ratio)
+    cars = _cars("euro5").assign(
+        household_id=1, brand="VW", model="A", hsn="0001", tsn="COM", fuel_detail="Benzin", hsn_tsn_match_tier="exact",
+        power_source="mid_drive_age_engine", engine_power_kw=80., engine_power_ps=109., displacement_ccm=1360.,
+        age_band="10_to_14", age=12)
+    report = getattr(module, {"emission_variants": "exchange", "fleet_joint": "assign"}[step])(
+        cars, view.for_cars(cars), view, lookup, 1234)
+    assert cars.tsn.tolist() == [tsn]
+    assert (report["conflicts_before"], report["conflicts_after"]) == (1, int(tsn == "COM"))
+
+
+def test_joint_age_fit_needs_two_families_and_conserves_survey_cells():
+    from braunschweig.synthesis.vehicles import emission_evidence, fleet_joint
 
     # A cannot take Euro 5. Its 2013 key cannot receive 6ab either. Only
     # moving both families to another age and power class solves this.
@@ -36,31 +74,14 @@ def test_joint_age_fit_needs_two_families_and_conserves_survey_cells():
         hsn="0001", tsn=["AAA", "BBB"], fuel_detail="Benzin", hsn_tsn_match_tier="exact",
         power_source="mid_drive_age_engine", engine_power_kw=[80., 101.], engine_power_ps=[109., 137.],
         displacement_ccm=[1400., 1800.], age_band=["10_to_14", "5_to_9"], age=[12, 7])
-    pools = {}
-    periods, codes = {}, {}
-    for model, records in {
-        "A": [("AAA", 80, 2013, "36W0"), ("AAB", 110, 2017, "36ZA")],
-        "B": [("BBB", 101, 2016, "36ZA"), ("BBC", 75, 2012, "35J0")],
-    }.items():
-        kw = np.array([r[1] for r in records], dtype=float)
-        pools[model] = VariantPool(kw, np.rint(kw * 1.36), kw * 17, "Benzin",
-                                   np.repeat("0001", 2), np.array([r[0] for r in records]))
-        for tsn, power, year, code in records:
-            key = "0001", tsn, power
-            periods[key] = variant_power.Period(1, year, year, "engine")
-            codes[key] = {"0001": (code,)}
-    view = emission_evidence.Evidence(codes, variant_power.VariantTargets(periods, {}), substages=True)
-
-    class Lookup:
-        def _strict_pool(self, brand, model, drive, fuels, segment):
-            return pools[model], "exact"
-
+    lookup, view = _dated_types({"A": [("AAA", 80, 2013, "36W0", 1), ("AAB", 110, 2017, "36ZA", 1)],
+                                 "B": [("BBB", 101, 2016, "36ZA", 1), ("BBC", 75, 2012, "35J0", 1)]})
     separate = cars.assign(holder_type=["private", "company"])
     original = separate.copy()
-    fleet_joint.assign(separate, view.for_cars(separate), view, Lookup(), 1234)
+    fleet_joint.assign(separate, view.for_cars(separate), view, lookup, 1234)
     pd.testing.assert_frame_equal(separate, original)
     matches = view.for_cars(cars)
-    report = fleet_joint.assign(cars, matches, view, Lookup(), 1234)
+    report = fleet_joint.assign(cars, matches, view, lookup, 1234)
     assert (report["conflicts_before"], report["conflicts_after"]) == (1, 0)
     assert cars.age.tolist() == [7, 12]
     assert cars.age_band.tolist() == ["5_to_9", "10_to_14"]

@@ -28,10 +28,14 @@ DERIVED = Path(DATA_PATH) / ft.KBA_SUBDIR
 SWITCH = "fleet_household_margins_enabled"
 FUEL_TABLE, EURO_TABLE = "kba_kreis_fuel_household.csv", "kba_kreis_euro_household.csv"
 BUILDER = "scripts/build_household_fleet_margins.py"
-#: Switch -> keyword of ``sample_fleet``, the tables it reads and the script that writes them. The second one draws the
-#: drive type before the model series (ADR-0291, test_fleet_powertrain_first.py) and reaches the draw the same way.
+#: Switch -> keyword of ``sample_fleet``, the tables that must exist with it and the script that writes them. The other
+#: switches (test_fleet_powertrain_first.py, test_fleet_euro_by_registration_year.py, test_fleet_registered_proportions.py)
+#: reach the draw the same way.
 SWITCHES = {SWITCH: ("household_margins", (FUEL_TABLE, EURO_TABLE), BUILDER),
-            "fleet_powertrain_first_enabled": ("powertrain_first", ft.MODEL_SERIES_TABLES, "extract_kba_fleet.py")}
+            "fleet_powertrain_first_enabled": ("powertrain_first", ft.MODEL_SERIES_TABLES, "build_kba_model_gas_hydrogen.py"),
+            "fleet_euro_by_registration_year_enabled": ("euro_by_registration_year", (), None),
+            "fleet_registered_proportions_enabled": ("max_ratio_to_registered", ft.REGISTERED_AGE_TABLES,
+                                                     "build_kba_segment_age.py")}
 DRIVE_TYPES = ["petrol", "diesel", "gas", "bev", "phev", "hybrid", "other"]
 HANNOVER, WIESBADEN = "03241", "06414"
 
@@ -240,9 +244,12 @@ def test_a_household_euro_table_without_the_euro_6_stages_raises_and_names_the_b
 
 
 def test_a_sampler_of_the_other_setting_is_refused(household_sampler, committed_fleet_sampler):
-    for sampler, setting in ((household_sampler, False), (committed_fleet_sampler, True)):
-        with pytest.raises(ValueError, match="household_margins"):
-            fs.sample_fleet(make_fleet_cars(1), DATA_PATH, random_seed=8, sampler=sampler, household_margins=setting)
+    for sampler, name, settings in (
+            (household_sampler, "household_margins", {}),
+            (committed_fleet_sampler, "household_margins", {"household_margins": True}),
+            (committed_fleet_sampler, "euro_by_registration_year", {"euro_by_registration_year": True})):
+        with pytest.raises(ValueError, match=name):
+            fs.sample_fleet(make_fleet_cars(1), DATA_PATH, random_seed=8, sampler=sampler, **settings)
 
 
 class _Drawn(Exception):
@@ -263,14 +270,16 @@ def test_both_stages_pass_each_switch_to_the_draw(tmp_path, monkeypatch, stage, 
     received = []
 
     def draw(*_args, **kwargs):
-        received.append({switch: kwargs[keyword] for switch, (keyword, *_) in SWITCHES.items()})
+        received.append({keyword: kwargs[keyword] for keyword, *_ in SWITCHES.values()})
         raise _Drawn
 
     monkeypatch.setattr(fs, "sample_fleet", draw)
-    config = {switch: switch == on for switch in SWITCHES}
     with pytest.raises(_Drawn):
-        _run_stage(stage, tmp_path, monkeypatch, **config)
-    assert received == [config]
+        _run_stage(stage, tmp_path, monkeypatch, fleet_registered_proportions_max_ratio=3,
+                   **{switch: switch == on for switch in SWITCHES})
+    # The limit is a number, or None without its switch.
+    expected = {keyword: switch == on for switch, (keyword, *_) in SWITCHES.items()}
+    assert received == [{**expected, "max_ratio_to_registered": 3 if expected["max_ratio_to_registered"] else None}]
 
 
 def _stage_context(stage, data_path, **config):
@@ -286,7 +295,29 @@ def _stage_context(stage, data_path, **config):
     return _context(data_path, **{_SWITCH: False, "vehicles_method": "household", **config})
 
 
-@pytest.mark.parametrize("switch", SWITCHES)
+@pytest.mark.parametrize("stage", ["household", "in-commuters"])
+def test_an_unusable_limit_stops_the_build_of_the_stage_graph(tmp_path, stage):
+    with pytest.raises(ValueError, match="fleet_registered_proportions_max_ratio"):
+        _stage_context(stage, tmp_path, fleet_registered_proportions_max_ratio=0.5)
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_the_token_names_every_table_the_draw_reads(monkeypatch, on):
+    # Builds two samplers (a few seconds): only a real draw shows what is read.
+    opened, open_file = set(), open
+
+    def spy(file, *args, **kwargs):
+        opened.add(Path(str(file)).name)
+        return open_file(file, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", spy)
+    fs.sample_fleet(make_fleet_cars(1), DATA_PATH, random_seed=1, household_margins=on, powertrain_first=on,
+                    euro_by_registration_year=on, max_ratio_to_registered=5.0 if on else None)
+    declared = ft.draw_paths(DATA_PATH, household_margins=on, powertrain_first=on, registered_ages=on)
+    assert opened & {path.name for path in DERIVED.iterdir()} == set(declared)
+
+
+@pytest.mark.parametrize("switch", [switch for switch, (_, tables, _) in SWITCHES.items() if tables])
 @pytest.mark.parametrize("stage, module", [("household", household), ("in-commuters", incommuters)])
 def test_the_tables_of_a_switch_enter_the_token_only_with_it(tmp_path, monkeypatch, stage, module, switch):
     from braunschweig import synpp_tokens
@@ -297,6 +328,9 @@ def test_the_tables_of_a_switch_enter_the_token_only_with_it(tmp_path, monkeypat
     monkeypatch.setattr(synpp_tokens, "source_token", lambda *_args, **_kwargs: {"modules": {}})
     derived = tmp_path / ft.KBA_SUBDIR
     derived.mkdir(parents=True)
+    for name in set(ft.DRAW_TABLES) & set(tables):  # the draw reads these with every setting
+        shutil.copy(DERIVED / name, derived)
+    tables = [name for name in tables if name not in ft.DRAW_TABLES]
     on = _stage_context(stage, tmp_path, **others_off)
     assert on.cfg[switch] is True  # a new feature is on by default
     off = [_stage_context(stage, tmp_path, **others_off, **{switch: False})]

@@ -43,6 +43,38 @@ def test_reassign_after_final_age_preserves_district_model_packets(caplog):
     assert "moved=3" in caplog.text and "unresolved=2" in caplog.text
 
 
+def test_series_take_the_ages_of_their_registered_cars():
+    from braunschweig.synthesis.vehicles.model_age import match_models
+
+    # Cars in Germany of 2020 to 2024 and of 2015 to 2019: Golf 900 and 100, Polo 100 and 900, Up only new ones.
+    types = [("Golf", "GNE", 900, 2020), ("Golf", "GOL", 100, 2015), ("Polo", "PNE", 100, 2020), ("Polo", "POL", 900, 2015),
+             ("Up", "UNE", 500, 2020)]
+    lookup = HsnTsnLookup.from_frame(pd.DataFrame(
+        [("VW", "0603", tsn, f"VW {name}", 60, 82, 1000, "Benzin") for name, tsn, *_ in types],
+        columns=["brand", "hsn", "tsn", "model", "power_kw", "power_ps", "displacement_ccm", "fuel"]))
+    periods = {("0603", tsn, 60): Period(stock, start, start + 4, "engine") for _, tsn, stock, start in types}
+    # Every second car of every series is new, in a district with all series and in one with only the Golf.
+    models = ["VW GOLF"] * 300 + ["VW POLO"] * 300 + ["VW UP"] * 100 + ["VW UNKNOWN"] * 10 + ["VW GOLF"] * 50
+    fleet = pd.DataFrame({
+        "vehicle_id": [f"car_{i}" for i in range(760)], "brand": "VW", "model": models, "brand_source": "kba_model",
+        "powertrain_feasibility": "model_constrained", "powertrain": "petrol", "segment": "example",
+        "kreis_ags5": ["03101"] * 710 + ["03102"] * 50, "age_band": ["under_5", "5_to_9"] * 380})
+    report = {}
+    result = match_models(fleet, VariantTargets(periods, {}, max_ratio=5.0), lookup, 1234, report=report)
+    new = result[result.age_band.eq("under_5")].groupby(["kreis_ags5", "model"]).size()
+    # The 350 new cars of the first district: all 100 Up, and x Golf with x (50 + x) = 81 (300 - x) (250 - x).
+    assert new["03101", "VW UP"] == 100
+    assert new["03101", "VW GOLF"] in (236, 237) and new["03101", "VW GOLF"] + new["03101", "VW POLO"] == 250
+    assert new["03101", "VW UNKNOWN"] == 5 and new["03102", "VW GOLF"] == 25
+    assert report["unresolved"] == 0 and report["exact"] == 750
+    # The ages of the cars and the number of cars of every series in every district stay.
+    pd.testing.assert_frame_equal(result.drop(columns="model"), fleet.drop(columns="model"))
+    series = ["kreis_ags5", "model"]
+    pd.testing.assert_series_equal(result.groupby(series).size(), fleet.groupby(series).size())
+    backwards = match_models(fleet.iloc[::-1], VariantTargets(periods, {}, max_ratio=5.0), lookup, 1234)
+    pd.testing.assert_frame_equal(backwards.iloc[::-1], result)
+
+
 def test_transport_does_not_transfer_an_age_conflict_to_a_different_car():
     from braunschweig.synthesis.vehicles.model_age import _assign
 
