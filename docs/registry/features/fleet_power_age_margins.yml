@@ -5,7 +5,9 @@ description: >-
   Balance engine class probabilities against weighted MiD shares across
   segments by drive and age. Limit the shift by the supported segment mean.
   Count fixed contributions to the regional share at or above 100 kW. Requires
-  age-aware model matching. Applies to petrol and diesel only.
+  age-aware model matching. Applies to petrol and diesel only. With
+  fleet_registered_proportions_enabled on (production) a class is lifted only
+  up to a limit (ADR-0300).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

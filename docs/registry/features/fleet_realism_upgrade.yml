@@ -11,6 +11,7 @@ description: Regionalises the household fleet's powertrain and Euro-class refere
   first on (production) the district fuel and Euro margins are the household cars and the municipal factors
   follow the private cars (ADR-0290). With the second on (production) the drive type is drawn before the model
   series, so the per-model fuel weights and the constraint on BEV-only series have no effect (ADR-0291).
+  With fleet_euro_by_registration_year_enabled on (production) the Euro-6 substage follows the age, too (ADR-0299).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 - braunschweig.synthesis.incommuters

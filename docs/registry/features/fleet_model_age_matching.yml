@@ -6,7 +6,9 @@ description: >-
   drive while minimising age conflicts before engine selection. Use reviewed
   periods and KBA electrified fuel codes. Requires strict age-specific engine
   matching with power conditioning. With fleet_powertrain_first_enabled on
-  (production) some periods are estimated (ADR-0295).
+  (production) some periods are estimated (ADR-0295). With
+  fleet_registered_proportions_enabled on (production) the models take the
+  ages of their registered cars instead (ADR-0300).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

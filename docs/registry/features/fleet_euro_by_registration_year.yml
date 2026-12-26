@@ -1,0 +1,70 @@
+feature: fleet_euro_by_registration_year
+title: Euro class of a car from the years in which the class could be registered
+area: fleet
+description: |
+  The Euro class of a household car or an in-commuter's car, and its part of Euro 6, follow the years in which the
+  class could be registered. So the KBA counts by age and by Euro class both hold. Petrol and diesel types without a
+  published emission code have the classes of their registration years.
+  Before, a class was only excluded if it came after the oldest year of the age band.
+  Setting: fleet_euro_by_registration_year_enabled. Rule, assumptions and limits: ADR-0299.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_euro_by_registration_year_enabled
+introduced:
+  issue: 869
+  pr: null
+  adr: ADR-0299
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/vehicles/euro_phase_in.py
+- braunschweig/synthesis/vehicles/fleet_sampling_de.py
+- braunschweig/synthesis/vehicles/emission_evidence.py
+- braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/incommuters.py
+evidence:
+  tests:
+  - tests/test_fleet_euro_by_registration_year.py
+  - tests/test_emission_assignment.py
+  - tests/test_fleet_household_margins.py
+  - tests/test_run_fleet_stage.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_fleet_consistency_e2e.py
+    note: |
+      The switch off is the default of sample_fleet. The full comparison of the household fleet is the one in the run
+      manifest fleet-registered-proportions-residents-2026-12-26.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[fleet_emission]'
+    note: |
+      A table of a district and drive type that misses one of the two counts of the KBA raises. The draw logs the cars per
+      source of their part of Euro 6. The household stage logs the cars whose vehicle type supports no class at all
+      (frozen) and those left in conflict; household_report.json holds the same counts.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/kba/derived/kba_age_fuel.csv
+    note: Together with the Euro classes per district, data record kba_household_fleet_margins.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-registered-proportions-residents-2026-12-26
+  metric: null
+  note: |
+    The run manifest compares the assumed years with the emission codes of the registered types and counts the cars
+    outside the years of their class. It does not show that the class of a single car is right.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    No owner verdict on the realised fleet; the growth of a class between its two years is an assumption (ADR-0299).
+  source: ADR-0299

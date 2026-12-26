@@ -807,6 +807,15 @@ INPUTS: List[Input] = [
                "(docs/registry/data/fleet_type_codes.yml).",
         notes="Required under the same settings as B35 when B29 is read, too: the fleet stage raises if it is missing.",
     ),
+    Input(
+        name="B41 Ages of the registered cars per segment and drive type",
+        rel_path="braunschweig/kba/derived/kba_segment_age.csv",
+        source="Committed with the repository (docs/registry/data/kba_segment_age.yml); regenerate with "
+               "python scripts/build_kba_segment_age.py after a change of B34 to B37, B40 or the local type data.",
+        notes="Required when fleet_registered_proportions_enabled is on (ADR-0300): the fleet stage and the in-commuter "
+              "stage raise if it is missing.",
+        optional=True,
+    ),
 
     # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
     Input(

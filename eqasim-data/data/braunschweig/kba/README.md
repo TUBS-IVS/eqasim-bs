@@ -100,6 +100,14 @@ The household tables are read with `fleet_household_margins_enabled` (default on
 
 All of them are read with `fleet_powertrain_first_enabled` (default on).
 
+### Ages per segment (2026-12)
+
+| File | Source | Content | Builder |
+|------|--------|---------|---------|
+| `kba_segment_age.csv` | FZ 6.1, Stichtag 01.01.2026; SV 4.2 of 15.08.2025; `kba_segment_model.csv`, `kba_model_fuel.csv` | Registered cars per segment, drive type and age band, estimated from the years in which their vehicle types were on sale (ADR-0300) | `scripts/build_kba_segment_age.py` (needs the type data, all local; run it after the other builders) |
+
+It is read with `fleet_registered_proportions_enabled` (default on).
+
 ### Legacy outputs (present before 2026-07-02)
 
 | File | Source | Content |

@@ -1,0 +1,81 @@
+feature: fleet_registered_proportions
+title: Ages, model series and vehicle types near the registered cars
+area: fleet
+description: |
+  The cars of a segment and of a model series have the ages of the cars registered in Germany. The survey only says how
+  the ages differ between the economic statuses. Neither the survey nor the exchange of Euro classes may lift an age
+  band, a power class or a vehicle type to more than a fixed multiple of its registered share.
+  Before, the ages of a segment followed the survey, and a step could give any number of cars to a type with only a few
+  registered ones.
+  Settings: fleet_registered_proportions_enabled, fleet_registered_proportions_max_ratio. Rule, assumptions and limits:
+  ADR-0300.
+stages:
+- braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_registered_proportions_enabled
+  - fleet_registered_proportions_max_ratio
+introduced:
+  issue: 869
+  pr: null
+  adr: ADR-0300
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/vehicles/registered_proportions.py
+- braunschweig/synthesis/vehicles/model_age.py
+- braunschweig/synthesis/vehicles/variant_power.py
+- braunschweig/synthesis/vehicles/emission_variants.py
+- braunschweig/synthesis/vehicles/fleet_joint.py
+- braunschweig/synthesis/vehicles/fleet_sampling_de.py
+- braunschweig/data/kba/fleet_tables.py
+- braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/incommuters.py
+- scripts/build_kba_segment_age.py
+evidence:
+  tests:
+  - tests/test_fleet_registered_proportions.py
+  - tests/test_fleet_model_age.py
+  - tests/test_fleet_variant_power.py
+  - tests/test_emission_assignment.py
+  - tests/test_fleet_household_margins.py
+  - tests/test_run_fleet_stage.py
+  off_path_byte_identical:
+    claimed: true
+    test: tests/test_fleet_consistency_e2e.py
+    note: |
+      The switch off is the default of sample_fleet. The full comparison of the household fleet is the one in the run
+      manifest fleet-registered-proportions-residents-2026-12-26.
+  fallback_rate:
+    instrumented: true
+    log_marker: 'registered ages of segment and drive type'
+    note: |
+      Each draw logs the cars per source of their ages and warns when many have none from the register. The household
+      stage logs the cars that change their series or keep it at an age without a type, and the engines of a type that was
+      not on sale. household_report.json holds these counts (ages, model_age, engines), incommuters_report.json the
+      one of its draw (fleet). A missing table raises.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/kba/derived/kba_segment_age.csv
+    note: Data record kba_segment_age.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-registered-proportions-residents-2026-12-26
+  metric: null
+  note: |
+    The run manifest is a measurement on one archived inventory. It compares the ages, the vehicle types and the power
+    classes with the tables that the model reads. It does not show that these tables are right.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: |
+    No owner verdict on the realised fleet; the limit of the multiple is an assumption (ADR-0300).
+  source: ADR-0300

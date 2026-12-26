@@ -49,7 +49,9 @@ limitations: |
     codes (Minis .. Utilities, plus 95 "nicht zuzuordnen") and motorhomes are not among them, while
     the KBA Pkw segmentation (FZ 27.10) does have a Wohnmobile segment worth 1.99% of the national
     stock. Those cars therefore draw their age from the STATUS-only pool, i.e. the age profile of an
-    average car of that economic status. No source at hand closes this: FZ 27.7 breaks age down by
+    average car of that economic status. With fleet_registered_proportions_enabled on (production) only
+    the difference between the statuses comes from this pool, the ages from the dataset kba_segment_age
+    (ADR-0300). No KBA count at hand closes this: FZ 27.7 breaks age down by
     Fahrzeugklasse, where motorhomes sit inside "Sonstige Kfz" together with ambulances and fire
     engines (a different universe), and FZ 12.1 / FZ 13.x name Wohnmobile without an age dimension.
     MEASURED BOUND (24000-car draw, 2026-08-17): motorhomes are 2.15% of drawn cars at a mean age of

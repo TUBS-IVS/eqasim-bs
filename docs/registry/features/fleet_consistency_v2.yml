@@ -2,7 +2,10 @@ feature: fleet_consistency_v2
 title: Fleet consistency v2 + income-age
 area: fleet
 description: 'Internal fleet consistency v2: vehicle counts, types and income-coupled vehicle
-  age are reconciled within each household (ADR-0020).'
+  age are reconciled within each household (ADR-0020). Two parts describe a switch that is off: with
+  fleet_registered_proportions_enabled on (production) the registered cars give the ages of a segment
+  (ADR-0300), and with fleet_euro_by_registration_year_enabled on (production) the registration years give
+  the Euro classes of an age (ADR-0299).'
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

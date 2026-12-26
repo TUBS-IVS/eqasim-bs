@@ -7,7 +7,8 @@ description: >-
   distributions across families with fixed family totals. Requires strict
   engine matching and fleet power conditioning. With
   fleet_powertrain_first_enabled on (production) the types that the KBA lists
-  add take part, too (ADR-0295).
+  add take part, too (ADR-0295). With fleet_registered_proportions_enabled on
+  (production) the survey lifts a class only up to a limit (ADR-0300).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 pipelines:

@@ -8,7 +8,10 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   conditional Euro-6 substage in its own column, and an all-powertrain per-Kreis rake
   (ADR-0081/0082/0083/0084/0085/0086). With fleet_powertrain_first_enabled on, the default, the drive type
   is drawn before the model series (ADR-0291), and the engine step knows the vehicle types of every series,
-  also those that the scraped type catalogue lacks (ADR-0295). Survey tables condition holder, intact age and emission
+  also those that the scraped type catalogue lacks (ADR-0295). With fleet_euro_by_registration_year_enabled on, the default,
+  the Euro class follows the years in which it could be registered (ADR-0299). With fleet_registered_proportions_enabled on,
+  the default, ages, model series and vehicle types stay near those of the registered cars (ADR-0300).
+  Survey tables condition holder, intact age and emission
   packets, compatible engines, residential parking and household charging access.
   Match sampled models to final ages within each district, segment and drive.
   Exact engine variants use stock counts and age overlap where available.
@@ -28,7 +31,8 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   when the cross-age exchange is off. With the settings of ADR-0290 and
   ADR-0291 it also counts the cars per source of the household margins
   (margins), the cars without a model series (model_series) and what is added
-  to or changed in the type catalogue (type_catalogue). Parking levels count cars and charging
+  to or changed in the type catalogue (type_catalogue), and with ADR-0300 the
+  source of the ages (ages). Parking levels count cars and charging
   access levels count households. The optional cross-age exchange retains its
   top-level counters. After the final audit, prepare
   optional HBEFA target attributes in the inventory. Archived types are unchanged.'
@@ -40,6 +44,8 @@ code:
 - braunschweig/synthesis/vehicles/cars/household.py
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
 - braunschweig/synthesis/vehicles/model_given_powertrain.py
+- braunschweig/synthesis/vehicles/registered_proportions.py
+- braunschweig/synthesis/vehicles/euro_phase_in.py
 - braunschweig/synthesis/vehicles/fleet_validation.py
 - braunschweig/synthesis/vehicles/holder.py
 - braunschweig/synthesis/vehicles/age_assignment.py
@@ -69,6 +75,7 @@ inputs:
 - type_catalogue_supplement
 - kba_vehicle_types
 - kba_model_gas_hydrogen
+- kba_segment_age
 - mid2023_b1
 - kba_wohnmobile_holder_age
 - mid2023_holder
@@ -95,6 +102,8 @@ features:
 - fleet_gemeinde_bev_composition_tilt
 - fleet_household_margins
 - fleet_powertrain_first
+- fleet_euro_by_registration_year
+- fleet_registered_proportions
 - fleet_hsn_tsn_attributes
 - fleet_realism_upgrade
 - fleet_segment_brand_mix
@@ -125,6 +134,8 @@ decisions:
 - ADR-0290
 - ADR-0291
 - ADR-0295
+- ADR-0299
+- ADR-0300
 - ADR-0093
 - ADR-0250
 - ADR-0238
