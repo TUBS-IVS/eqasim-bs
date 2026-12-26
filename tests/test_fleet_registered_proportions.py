@@ -47,11 +47,12 @@ def test_an_unusable_limit_stops_the_run(limit):
     assert limit_or_none(False, limit) is None
 
 
-def test_ages_follow_the_survey_within_the_limit_and_add_up_to_the_kba_ages():
+def test_a_segment_keeps_its_registered_ages_and_the_survey_orders_the_statuses():
     cars = {("suv", "petrol"): np.array([600.0, 300, 90, 10, 0, 0, 0]),
             ("wohnmobile", "petrol"): np.array([50.0, 30, 10, 5, 3, 1, 1])}
     kba_ages = {"petrol": sum(cars.values()) / 1100}
-    # The survey has only SUVs. Poor households have older ones, some of them from years without any registered SUV.
+    # The survey has only SUVs, and older ones than the register, some of them from years without any registered SUV. Poor
+    # households have the oldest.
     survey = {"very_low": (10, 20, 30, 20, 10, 5, 5), "low": (30, 30, 20, 10, 5, 3, 2), "medium": (40, 30, 15, 10, 3, 1, 1),
               "high": (50, 30, 10, 7, 1, 1, 1), "very_high": (70, 20, 5, 5, 0, 0, 0)}
     effect = AgeIncomeModel._from_dataframe(pd.DataFrame(
@@ -60,21 +61,18 @@ def test_ages_follow_the_survey_within_the_limit_and_add_up_to_the_kba_ages():
     statuses = pd.DataFrame(0.2, index=["suv", "wohnmobile"], columns=ft.STATUS_LABELS)
     ages = RegisteredAges(cars, kba_ages, effect, statuses, 2.0)
 
-    drawn = {(segment, status): ages.tilt(segment, status, "petrol") * kba_ages["petrol"]
-             for segment, _ in cars for status in ft.STATUS_LABELS}
-    germany = sum(0.2 * cars[segment, "petrol"].sum() * shares for (segment, _), shares in drawn.items()) / 1100
-    assert germany == pytest.approx(kba_ages["petrol"], abs=1e-5)
-    for (segment, status), shares in drawn.items():
+    # Motorhomes have no survey cell of their own and take the effect of the status over all segments.
+    for segment in ("suv", "wohnmobile"):
         registered = cars[segment, "petrol"] / cars[segment, "petrol"].sum()
-        assert shares.sum() == pytest.approx(1) and (shares <= 2 * registered + 1e-9).all(), (segment, status)
-    assert drawn["suv", "very_low"][0] < 0.5 < 0.7 < drawn["suv", "very_high"][0]
-    # No survey cell: the ages of the registered motorhomes, not those of all petrol cars, which are SUVs here.
-    assert drawn["wohnmobile", "medium"][4:].sum() > 0.03
+        drawn = np.array([ages.tilt(segment, status, "petrol") * kba_ages["petrol"] for status in ft.STATUS_LABELS])
+        assert drawn.mean(axis=0) == pytest.approx(registered, abs=1e-5), segment
+        assert drawn.sum(axis=1) == pytest.approx(1) and (drawn <= 2 * registered + 1e-9).all(), segment
+        assert (np.diff(drawn[:, 0]) > 0).all(), segment
 
     # Without registered ages the effect of the survey is left.
     assert ages.tilt("suv", "low", "hydrogen") == pytest.approx(effect.age_tilt("suv", "low"))
     report = ages.log_draw("[test]")
-    assert (report["own_survey_cell"], report["registered_ages_of_the_segment"], report["without_registered_ages"]) == (5, 5, 1)
+    assert (report["own_survey_cell"], report["effect_over_all_segments"], report["without_registered_ages"]) == (5, 5, 1)
 
 
 def test_a_draw_near_the_registered_ages():
@@ -84,10 +82,10 @@ def test_a_draw_near_the_registered_ages():
     cars, _, summary = fs.sample_fleet(make_fleet_cars(1000), DATA_PATH, random_seed=3, sampler=sampler, **settings,
                                        powertrain_first=True, max_ratio_to_registered=LIMIT, report=report)
     assert not summary["any_flagged"]
-    # Every car but the few of hydrogen or an unknown drive type has registered ages, the motorhomes those of their segment.
+    # Every car but the few of hydrogen or an unknown drive type has registered ages. The survey hardly has motorhomes.
     ages = report["ages"]
-    assert ages["registered_ages_of_the_segment"] == cars.segment.eq("wohnmobile").sum() > 100
-    assert ages["own_survey_cell"] + ages["registered_ages_of_the_segment"] + ages["without_registered_ages"] == len(cars)
+    assert ages["effect_over_all_segments"] == cars.segment.eq("wohnmobile").sum() > 100
+    assert ages["own_survey_cell"] + ages["effect_over_all_segments"] + ages["without_registered_ages"] == len(cars)
     assert ages["without_registered_ages"] <= cars.powertrain.isin(["hydrogen", "other"]).sum() < 0.01 * len(cars)
     # Two in five of the registered diesel motorhomes are younger than five years, and one in seven of all diesel cars.
     motorhomes = cars[cars.segment.eq("wohnmobile") & cars.powertrain.eq("diesel")]

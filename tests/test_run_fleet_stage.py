@@ -548,7 +548,7 @@ def test_survey_report_without_engines_counts_cars_and_homes_separately(_hsn_tsn
     assert report["cars"] == report["holder"]["n"] == report["area_age"]["cars"] == len(real)
     assert report["model_series"]["cars_with_a_series"] == len(real)
     assert sum(report["ages"][source] for source in (
-        "own_survey_cell", "registered_ages_of_the_segment", "without_registered_ages")) == len(real)
+        "own_survey_cell", "effect_over_all_segments", "without_registered_ages")) == len(real)
     assert sum(source["cars"] for source in report["margins"]["drive_type_by_source"].values()) == len(real)
     assert report["holder"]["sampled"] == real.holder_type.value_counts().reindex(
         hh.holder.HOLDERS, fill_value=0).to_dict()

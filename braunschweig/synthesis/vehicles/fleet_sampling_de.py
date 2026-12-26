@@ -3511,12 +3511,13 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         band, and the part of Euro 6 does not depend on the age. A ``sampler`` built with the
         other setting raises ``ValueError``. Both stages pass the config key
         ``fleet_euro_by_registration_year_enabled`` (default on; ADR-0298).
-    max_ratio_to_registered : with a number AND ``consistency_v2=True``, no age band gets more than
-        this multiple of its share in the registered cars of the segment and drive type, and
-        motorhomes, which the survey hardly has, start from their registered ages
+    max_ratio_to_registered : with a number AND ``consistency_v2=True``, a segment and drive type
+        has the ages of its registered cars. The survey effect of ``age_income_coupling`` then only
+        orders the economic statuses, and none of them gets more than this multiple of the registered
+        share of an age band
         (:class:`~braunschweig.synthesis.vehicles.registered_proportions.RegisteredAges`; a missing
-        table raises). ``None`` (default) leaves the ages to the survey effect of
-        ``age_income_coupling``. Both stages pass the config key
+        table raises). ``None`` (default) leaves the ages of a segment to the survey effect, too.
+        Both stages pass the config key
         ``fleet_registered_proportions_max_ratio`` if ``fleet_registered_proportions_enabled``
         (default on; ADR-0299).
     report : optional dict that receives counts of this draw for the report file of the stage:
@@ -3721,7 +3722,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     age_model: Optional[AgeIncomeModel] = None
     if consistency_v2 and age_income_coupling:
         age_model = AgeIncomeModel.from_data_path(data_path)
-    # ADR-0299: the same effect, near the ages of the registered cars.
+    # ADR-0299: the ages of the registered cars, ordered by the same effect.
     registered_ages: Optional[RegisteredAges] = None
     if consistency_v2 and max_ratio_to_registered is not None:
         registered_ages = RegisteredAges.from_data_path(

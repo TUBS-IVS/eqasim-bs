@@ -2783,7 +2783,7 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
         The stage passes ``fleet_powertrain_first_enabled``.
     euro_by_registration_year : draw the Euro class from the registration years (``sample_fleet``, ADR-0298). The stage
         passes ``fleet_euro_by_registration_year_enabled``.
-    max_ratio_to_registered : keep the ages near the registered cars (``sample_fleet``, ADR-0299). The stage passes
+    max_ratio_to_registered : draw the ages of the registered cars (``sample_fleet``, ADR-0299). The stage passes
         ``fleet_registered_proportions_max_ratio``, or ``None`` without ``fleet_registered_proportions_enabled``.
     report : optional dict that receives the counts of the draw (``sample_fleet``).
 

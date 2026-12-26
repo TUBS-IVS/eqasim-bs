@@ -1160,9 +1160,9 @@ config:
   # class both hold. Petrol and diesel types without a KBA emission code have the classes of their years (ADR-0298).
   # false: a class is only excluded if it came after the oldest year of the age band.
   fleet_euro_by_registration_year_enabled: true
-  # Keep ages, model series, power classes and vehicle types near the cars registered in Germany: the survey and the Euro
-  # classes lift no share to more than max_ratio times its registered one (ADR-0299). false: no bound, and a model series
-  # changes its ages only where none of its types was on sale.
+  # Keep the fleet near the cars registered in Germany (ADR-0299): segments and model series have their registered ages, and
+  # the survey and the Euro classes lift no age band, power class or vehicle type to more than max_ratio times its registered
+  # share. false: the ages follow the survey, a model series changes them only where none of its types was on sale, no bound.
   fleet_registered_proportions_enabled: true
   # At least 1, no unit. ASSUMPTION, not calibrated: a lower value keeps rare types rarer, but fits the power classes of the
   # survey and the Euro classes less closely.
