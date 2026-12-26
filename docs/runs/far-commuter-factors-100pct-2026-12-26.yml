@@ -6,7 +6,8 @@ repository:
   notes: >-
     Two isolated runs, far_measure and far_measure_30, eqasim-java-bs 344cbc8f08328f2585be4a45002bc5357b3bfc28. The measurement
     script is that of the commit for the model output; the factors sub-command is that of this change, which takes the net drop
-    where transition cells are withheld.
+    where transition cells are withheld. day_summary.json was written by scripts/day_summary.py of the artifacts on the caches
+    of the two runs and of the population of 2026-12-17.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -34,7 +35,9 @@ status:
     First arm started 2026-12-24, stopped by the check on night shifts, finished 2026-12-26 18:28; second arm finished 19:29,
     both with exit 0. Limits: one seed. The runs do not contain the night shift fix of PR 893 (917 of about 382,000 workers with a
     day state concerned; effect on the factors not measured). PR 894 came later and changed only reports in the commuter
-    flows and the absence stage. The factors were not yet used in a solve.
+    flows and the absence stage. The factors were not yet used in a solve. The runs
+    used the cell files of ADR-0293; the later cell files (ADR-0298) and the fixed household counts (ADR-0301) are not in them,
+    and their effect on the factors was not measured.
 source: >-
   MiD 2023 donor plans; SrV 2023 (Tue-Thu); BA commuter flows with the pooled flows shared out (ADR-0287). Only protected
   aggregates left the server.
@@ -46,8 +49,9 @@ validation:
     set to this value, so this is a calibration and no validation.
   result: >-
     Absent share 0.397: 7,087 of 528,492 employed, 1.34 %. Absent share 0.30: 5,348, 1.01 %. Of the 19,528 persons with a
-    workplace beyond 200 km 14,180 are at home in the second arm, 1,327 persons have escort duty, 73 stay at home for a
-    child, none lacks a donor. The population of 2026-12-17 had 13,746 such persons.
+    workplace beyond 200 km 14,180 are at home in the second arm, 1,327 persons have escort duty
+    (state_stage_report.json of the run), 73 stay at home for a child, none lacks a donor. All absences together, for the
+    distance or in general: 55,744 and 55,801 persons. The population of 2026-12-17 had 13,746 such persons.
   artifact: docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/day_summary.json
 - metric: Share of the day's commuters by assigned routed distance
   reference: >-
@@ -65,7 +69,7 @@ validation:
     persons: full-time 8.05 % (3.93 %), part-time 4.89 % (2.86 %), apprentices 3.73 % (1.33 %). Of the persons with an own
     visit in their diary, those beyond 200 km now lose it. The part-time transitions are withheld for disclosure; the loss is
     the net drop. The full-time value nears the fixed upper limit of 1.10. With the absent share 0.397 the Tue-Thu factors
-    were 1.0774, 1.0471 and 1.0460.
+    were 1.0774, 1.0471 and 1.0460 (factors_absent_share_0397.csv and factors_apprentices_absent_share_0397.csv).
   artifact: docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/rules.json
 - metric: Finished-day full-time own-workplace share without the split, present, 44 SrV municipalities, Tue-Thu
   reference: SrV 2023 69.09 % (school-corrected).
@@ -93,6 +97,9 @@ artifacts:
 - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/model.json
 - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/rules.json
 - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/day_summary.json
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/scripts/day_summary.py
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/factors_absent_share_0397.csv
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/factors_apprentices_absent_share_0397.csv
 - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/home_placement.csv
 - eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors.csv
 - eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors_apprentices.csv

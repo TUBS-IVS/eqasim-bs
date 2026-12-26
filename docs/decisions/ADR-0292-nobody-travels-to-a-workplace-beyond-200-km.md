@@ -36,10 +36,11 @@ Two full populations of the state of 2026-12-24, one with 0.397 and one with 0.3
 
 ## Assumptions
 
-- The MiD row of 100 km and more also holds beyond 200 km. Only 202 persons in it report the top code.
+- The Microcensus share of second homes, which covers all distances and does not ask about a single day, stands for the absences beyond 200 km on the simulated day.
+- The MiD row of 100 km and more (starting value only) also holds beyond 200 km. Only 202 persons in it report the top code.
 - Who works there that day stays there overnight.
 - A home-office day also stands for a day off.
-- The figures of 2007 and 2008 still hold. No newer ones were found.
+- The figures of 2007 to 2009 still hold. No newer ones were found.
 
 ## Rejected
 
