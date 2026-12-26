@@ -30,3 +30,23 @@ licensing:
 limitations: null
 notes: Open activity-chain donor of simple_ipf_open and popsim_open, inherited from the upstream
   eqasim pipeline.
+distribution:
+  route: download
+  version_used:
+    label: "ENTD 2008 survey as published by the French transport ministry, the five tables the pipeline reads, files dated 2026-06-06. Only the open workflows read them."
+    files:
+    - path: "eqasim-data/data/entd_2008/Q_individu.csv"
+      sha256: de04b838f2029d59e96c3bd07c2576514ff68d20d155b3fcd5d1e707d73572d3
+      bytes: 17131412
+    - path: "eqasim-data/data/entd_2008/Q_tcm_individu.csv"
+      sha256: e9e1e31e00a1af5e641b44720c63aaa90e8ecbcdd83d08c0da87216f10ca8bfa
+      bytes: 18777924
+    - path: "eqasim-data/data/entd_2008/Q_menage.csv"
+      sha256: 8b9890b48e54baa7ddc735ee11cdd6a4e23eae84f4670af69fba7af83bb6faae
+      bytes: 8437575
+    - path: "eqasim-data/data/entd_2008/Q_tcm_menage_0.csv"
+      sha256: 7b98db94dbf230e982a864fdf45aebf6ed1b546b3c80d90c9bb5a230256abfe5
+      bytes: 10098320
+    - path: "eqasim-data/data/entd_2008/K_deploc.csv"
+      sha256: c59f4f85fbb0dabee707abb9adbcf76e12686fae9ad48306902f76039814920e
+      bytes: 64258806

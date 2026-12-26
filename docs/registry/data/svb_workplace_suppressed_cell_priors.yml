@@ -67,3 +67,6 @@ limitations: |
 notes: |
   Part A of umbrella issue #709. The rule is owned by ADR-0215; the stage record is
   braunschweig.data.census.employees; the suppressed workbook is genesis_svb_workplace.
+distribution:
+  route: provided
+  recompute: public_sources

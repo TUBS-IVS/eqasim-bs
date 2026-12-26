@@ -42,3 +42,6 @@ limitations: |
 notes: |
   Read with fleet_registered_proportions_enabled and fleet_consistency_v2 on. A missing table raises. Build it again after a
   change of one of its sources.
+distribution:
+  route: provided
+  recompute: public_sources

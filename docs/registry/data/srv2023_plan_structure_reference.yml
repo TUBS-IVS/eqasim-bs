@@ -165,3 +165,6 @@ notes: |
   extraction; the header id was deliberately left at 1a841550 then, since a rewrite would only
   have churned the header and cost the byte-identity evidence). Anything re-extracted from a
   commit that carries EMPLOYED_V_ERW = (8, 9, 10, 11) must reproduce the current table.
+distribution:
+  route: provided
+  recompute: not_possible

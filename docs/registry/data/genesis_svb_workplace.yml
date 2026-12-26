@@ -31,3 +31,11 @@ limitations: null
 notes: Attraction mass of the work gravity model; the building potentials only distribute it within
   the zone. Cells marked "." are estimated from the Landkreis residual (ADR-0215; priors in
   svb_workplace_suppressed_cell_priors).
+distribution:
+  route: download
+  version_used:
+    label: "GENESIS table 13111-01-03-5 (employees at workplace by municipality, reference day 30 June); file dated 2026-06-06, the year is not part of the file name."
+    files:
+    - path: "eqasim-data/data/braunschweig/13111-01-03-5.xlsx"
+      sha256: 045932305a5d58492a5b777b2db16559849e6600ccfd93bcad45954853598076
+      bytes: 673894

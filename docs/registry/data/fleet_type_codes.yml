@@ -11,12 +11,10 @@ used_by:
 acquisition:
   method: derived
   source: |
-    KBA list SV 4.2 of the type codes of cars and buses, edition of 15 August 2025, archived copy
-    https://www.trabantteam-freital.de/extra/schluesselnummern/pdfs/kba_sv42_20250815.pdf
-    Save it as eqasim-data/data/braunschweig/kba/raw/kba_sv42_20250815.pdf and run the script with pypdfium2. The
-    script checks the SHA-256 digest of the PDF, which braunschweig/data/kba/vehicle_type_codes.py holds with the
-    number of types. A newer edition has to be reviewed and entered there first. No network or PDF reader is needed
-    at synthesis time.
+    KBA list SV 4.2 of the type codes of cars and buses, archived copy (block distribution). The script needs
+    pypdfium2 and checks the SHA-256 digest of the PDF, which braunschweig/data/kba/vehicle_type_codes.py holds with
+    the number of types. A newer edition has to be reviewed and entered there first. No network or PDF reader is
+    needed at synthesis time.
   script: scripts/build_fleet_type_codes.py
 storage:
   expected_path: eqasim-data/data/braunschweig/kba/derived/fleet_type_codes.json
@@ -45,3 +43,17 @@ limitations: |
 notes: |
   Read with fleet_powertrain_first_enabled, strict engine matching, fleet_consistency_v2 and
   fleet_kba_emissions_enabled on. A missing or unusable table raises.
+distribution:
+  route: generate
+  steps:
+  - action: "Save the KBA list SV 4.2, edition of 15 August 2025."
+    file: https://www.trabantteam-freital.de/extra/schluesselnummern/pdfs/kba_sv42_20250815.pdf
+    save_as: eqasim-data/data/braunschweig/kba/raw/kba_sv42_20250815.pdf
+  prepare: python scripts/build_fleet_type_codes.py
+  version_used:
+    label: "Built from the KBA list SV 4.2, edition of 15 August 2025."
+    files:
+    - path: eqasim-data/data/braunschweig/kba/derived/fleet_type_codes.json
+      sha256: 49ebd2e2445cd25afe15628e0ae084fd906ff793735b2026f944f0eda58f4506
+      bytes: 934530
+  verified: 2026-12-24

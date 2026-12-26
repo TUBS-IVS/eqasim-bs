@@ -36,7 +36,11 @@ evidence:
   off_path_byte_identical:
     claimed: 'true'
     test: tests/test_pendler_pooled_flows.py::test_switch_off_keeps_only_the_named_flows
-    note: Comparison with the former reader on the real exports in the notes of run pendler-pooled-flows-2026-12-23.
+    note: >-
+      Covers the flow table of the reader with braunschweig.pendler_share_out_pooled_flows false: the test on rendered
+      exports, and once the former reader on the real exports (notes of run pendler-pooled-flows-2026-12-23). It does not
+      cover the list of workplaces: the former model also needs braunschweig.external_work_min_flow 50, and the reader now
+      writes pendler_report.json on both paths.
   fallback_rate:
     instrumented: true
     log_marker: '[braunschweig.data.census.pendler]'
@@ -44,6 +48,7 @@ evidence:
       Per direction: persons stated, named, shared out, of these without IPF support (fallback), without room, not passed
       on; the same in pendler_report.json. Limits that warn or stop the run: the constants
       MAX_SHARE_WITHOUT_ROOM, WARN_/MAX_SHARE_WITHOUT_IPF_SUPPORT and WARN_SHARE_UNEXPLAINED of the reader.
+      The persons of each export the IPF misses are logged and in the report, without a limit.
       Dropped districts of the second stage: external_workplaces_report.json.
   reference:
     kind: none
@@ -52,6 +57,7 @@ validation:
   state: unvalidated
   runs:
   - pendler-pooled-flows-2026-12-23
+  - pendler-hold-out-all-unnamed-2026-12-24
   metric: null
   note: Offline measurement of the register frame; no population built with it yet.
 assessment:

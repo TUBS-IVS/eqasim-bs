@@ -179,7 +179,7 @@ mkdir -p logs
 # partial data tree feeding only cached stages).
 if [[ "${EQASIM_SKIP_VERIFY:-0}" != "1" ]]; then
     echo "==> Preflight: verifying pipeline input data (EQASIM_SKIP_VERIFY=1 to skip)"
-    if ! PYTHONUTF8=1 python scripts/verify_braunschweig_inputs.py --matsim; then
+    if ! PYTHONUTF8=1 python scripts/verify_braunschweig_inputs.py --matsim --config "${CONFIGS[@]}"; then
         echo "ERROR: input verification failed. Fix the missing inputs above" >&2
         echo "       (download sources are listed per dataset), or re-run with" >&2
         echo "       EQASIM_SKIP_VERIFY=1 if the missing inputs are known to be" >&2

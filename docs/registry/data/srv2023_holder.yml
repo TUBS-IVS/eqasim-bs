@@ -47,3 +47,6 @@ notes: |
   and the support and holdout diagnostics described in ADR-0250.
   The company shares are also an input of scripts/build_household_fleet_margins.py (ADR-0290). Through its
   tables (kba_household_fleet_margins) they reach braunschweig.synthesis.incommuters as well.
+distribution:
+  route: provided
+  recompute: not_possible

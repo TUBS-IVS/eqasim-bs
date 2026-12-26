@@ -44,3 +44,6 @@ notes: |
   Read with fleet_powertrain_first_enabled, strict engine matching and fleet_consistency_v2 on. A missing or
   unusable table raises. An empty segment stands for the cars of a series in all its segments. How the engine step
   uses the types: ADR-0295.
+distribution:
+  route: provided
+  recompute: public_sources

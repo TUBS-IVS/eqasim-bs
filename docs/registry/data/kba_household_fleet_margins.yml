@@ -39,3 +39,6 @@ notes: |
   kba_kreis_holder.csv, kba_state_holder_fuel.csv, kba_state_fuel_euro.csv (all in kba_fleet_derived),
   srv2023_holder.json and mid2023_holder.csv (company shares). Results per district: the two tables and
   the run manifest fleet-household-margins-residents-2026-12-23.
+distribution:
+  route: provided
+  recompute: public_sources

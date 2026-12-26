@@ -43,3 +43,8 @@ limitations: |
   administrative type-code assignment year and an assumed window. No complete
   series of observed build periods or stock by age and variant is implied.
   Multiline or unmatched SV entries and absent keys can limit coverage.
+distribution:
+  route: generate
+  built_from: [hsn_tsn_lookup, mid2023_b1]
+  version_used:
+    label: "Variant power table from KBA FZ 6.1 (2026-01-01), SV 4.2 (2025-08-15) and MiD 2023 B1. The file is not among the inputs listed on the server for the reference run, so no hash is given."

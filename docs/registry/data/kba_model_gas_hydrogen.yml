@@ -41,3 +41,6 @@ limitations: |
 notes: |
   Read with fleet_powertrain_first_enabled. A missing table raises. The table must list every model series of
   kba_segment_model.csv, so build it again after a change there.
+distribution:
+  route: provided
+  recompute: public_sources

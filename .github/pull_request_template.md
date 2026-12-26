@@ -40,6 +40,7 @@
 - [ ] README/setup impact assessed (new inputs, paths, commands)
 - [ ] `docs/generated/` left untouched (main's `generated-views` workflow rebuilds it, ADR-0168)
 - [ ] `python -m braunschweig.documentation check` passes (0 FAIL)
+- [ ] Handbook: the parts that check H6 names were read and corrected, or a commit says `Handbook-checked: <chapter>` (`docs/handbook/`)
 
 ## Reviewer checklist (CLAUDE.md)
 - [ ] All code/comments/docs in English; units explicit in names

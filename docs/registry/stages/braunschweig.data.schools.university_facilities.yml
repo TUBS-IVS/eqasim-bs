@@ -27,6 +27,8 @@ inputs:
 - lsn_universities
 - student_od_balance
 - student_destination_points
+input_pipelines:
+  lsn_universities: []
 features:
 - building_potentials_education
 - student_flows

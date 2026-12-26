@@ -72,3 +72,11 @@ notes: >-
   matched to the wrong Gemeinde. The polygons decide zone membership; the price stage of a
   relation still comes from the VRB price-stage matrix (VRB terms 2026 section 2.2), for which
   the polygon adjacency graph is a consistency check, not a replacement.
+distribution:
+  route: download
+  version_used:
+    label: "VRB tariff-zone polygons from the regional web service (portal item of 2023-11 and 2023-12), retrieved 2026-09-24."
+    files:
+    - path: "eqasim-data/data/vrb/vrb_tarifzonen_rgb_25832.geojson"
+      sha256: 75765a03fa9235b40e7df2f3ee29889257c3d9e8cbbb3036cbde452b9206aa4a
+      bytes: 3354544

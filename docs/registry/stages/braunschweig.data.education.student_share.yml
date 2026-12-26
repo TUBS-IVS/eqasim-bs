@@ -14,4 +14,4 @@ pipelines:
   simple_ipf_open: active
 production: false
 inputs:
-- lsn_bbs_share_by_age
+- student_share_by_age

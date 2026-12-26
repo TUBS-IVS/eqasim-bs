@@ -35,3 +35,6 @@ limitations: |
   Local averages estimate sizes only where group counts are known and a provider limit is absent.
   They do not measure utilisation or define separate age ceilings.
 notes: See ADR-0259 and the linked establishment records in kita_capacity_evidence.
+distribution:
+  route: provided
+  recompute: public_sources

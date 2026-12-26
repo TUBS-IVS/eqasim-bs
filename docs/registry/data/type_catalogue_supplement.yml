@@ -48,3 +48,6 @@ notes: |
   are used with fleet_kba_emissions_enabled, too. A missing or unusable table raises. A type whose code a newer
   scrape lists is left out and counted in the log. The names of the types per model series are code:
   braunschweig.data.kba.catalogue_additions.SERIES_NAMES (ADR-0295).
+distribution:
+  route: provided
+  recompute: public_sources

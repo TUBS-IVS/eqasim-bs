@@ -12,7 +12,6 @@ used_by:
 - braunschweig.data.hts.mid_donor
 - braunschweig.popsim.completed_donor
 - data.census.filtered
-- braunschweig.synthesis.vehicles.cars.household
 - braunschweig.synthesis.commute_day.home_office_donors_stage
 - braunschweig.synthesis.commute_day.state_stage
 - braunschweig.synthesis.regular_locations.stage
@@ -28,21 +27,17 @@ acquisition:
     where the mid2023_mit_tables exports come from.
   script: null
 storage:
-  expected_path: |
-    The B1 package lives OUTSIDE this repository, in the sibling popsimprep checkout:
-      <popsimprep>/inputs/MiD2023/MiD2023_B1_Datensatzpaket/CSV/MiD2023_{Haushalte,Personen,Wege,
-      Autos,Etappen,Reisen,Tagesreisen}.csv
-    That is the default path of scripts/build_mid_age_by_segment_status.py and
-    scripts/build_mid_antrieb_by_status.py (override with --mid-path). The three files the popsim
-    donor path needs are additionally synced to
-    eqasim-data/data/braunschweig/popsim/mid2023_raw/MiD2023_{Haushalte,Personen,Wege}.csv on the run
-    host; the Autos file is NOT synced there.
+  expected_path: eqasim-data/data/braunschweig/popsim/mid2023_raw
+  notes: |
+    The B1 package is a restricted delivery and never part of the repository. Its CSV files are
+    MiD2023_{Haushalte,Personen,Wege,Autos,Etappen,Reisen,Tagesreisen}.csv. The three files the popsim
+    donor path needs (Haushalte, Personen, Wege) lie in the folder named in expected_path on the run
+    host; the Autos file is NOT synced there. scripts/build_mid_age_by_segment_status.py and
+    scripts/build_mid_antrieb_by_status.py read the Autos file from the folder given with --mid-path.
     The CODEBOOK package (MiD2023_Codeplaene_B1_Standard_v1.1.xlsx, MiD2023_HandbuchZurDatennutzung.pdf)
-    is synced to eqasim-data/data/braunschweig/popsim/mid2023_raw/codebook/ from
-    X:/ivs/14_Daten/MiD/MiD2023/MiD2023_B1_Codebook_HandbuchDatennutzung. Local-only like the
-    microdata; it is the authority for variable value labels and settled the W_ZWECK 13-16 labels
-    for issue #241 (sheet "Wege"), which had previously been inferred from MiD's own derived
-    variables.
+    lies in the subfolder codebook/ of that folder. Local-only like the microdata; it is the authority
+    for variable value labels and settled the W_ZWECK 13-16 labels for issue #241 (sheet "Wege"),
+    which had previously been inferred from MiD's own derived variables.
   committed: false
   local_only: true
 verification:
@@ -56,7 +51,11 @@ licensing:
   restricted: true
   redistribution: forbidden
 limitations: |
-  Never committed, never redistributed. popsim_open and simple_ipf_open run without it. Only the
+  Never committed, never redistributed. The small examples of popsim_open and simple_ipf_open run without
+  it. Their full configurations do not take their population from it, but need tables built
+  from its Autos file for the engine power of the cars (mid2023_power, fleet_model_age), and
+  popsim_open with cordon_enabled reads it for the commuters from outside
+  (braunschweig.data.hts.mid_donor). Only the
   AGGREGATE cross tables derived from it are committed (kba/derived/mid2023_*.csv).
 notes: |
   THE popsim_mid donor: every synthetic person carries a real MiD donor's attributes and travel-day
@@ -89,7 +88,7 @@ notes: |
   mid2023_age_by_segment_status.csv and mid2023_antrieb_by_status.csv -- the latter built 2026-08-17
   for issue #277 to activate the EV-income tilt. Recording the location matters: this entry
   previously listed only the three popsim files, which is why the Autos file was believed to be
-  missing while it sat in the popsimprep checkout all along.
+  missing although it had been delivered.
 
   Variables newly consumed since the plan-structure fix (#365 / #366 / #367; ADR-0106 / ADR-0107 /
   ADR-0108), all from the B1 Personen and Wege files that are already synced:
@@ -111,7 +110,7 @@ notes: |
   - Wege `W_SO1` (start of the first leg): `== 2` marks a chain whose first leg ARRIVES home, i.e.
     the person came home from elsewhere. Now REQUIRED in `MID_WEGE_REQUIRED_COLS`; the leading leg
     is dropped rather than turned into a fabricated home->home first trip (ADR-0108).
-  The codebook package named under storage.expected_path is the authority for all five value
+  The codebook package named under storage.notes is the authority for all five value
   ranges; none of them is inferred.
 
   Further Autos variables not yet used, each a concrete modelling opportunity: A_HALTER
@@ -119,3 +118,24 @@ notes: |
   (vehicle age at micro level, joinable to oek_status and RegioStaR -- the axis ADR-0081 had to leave
   national), A_KW / A_PS (engine attributes, currently approximated via the HSN/TSN scrape),
   A_STELL / A_LADEN / anzladen (parking and home-charging context), A_JAHRESFL (annual mileage).
+distribution:
+  route: apply
+  account: "An application to the BASt MobilityData-Campus with a signed usage agreement for the scientific-use file."
+  steps:
+  - action: "Check whether you need the package at all. Production needs it. The full configurations of the two open workflows need it as well: for the engine power of the cars (the tables mid2023_power and fleet_model_age, fleet_power_conditioning_enabled) and, in the PopulationSim workflow, for the commuters from outside (cordon_enabled). Both small examples run without it; then skip the other steps."
+  - action: "Apply for the MiD 2023 scientific-use data, package B1, and sign the usage agreement."
+    page: "https://www.bast.de/DE/Publikationen/Daten/VerhaltenundSicherheit/MDC/MobilityData-Campus_node.html"
+  - action: "Save MiD2023_Haushalte.csv, MiD2023_Personen.csv, MiD2023_Wege.csv and MiD2023_Autos.csv of the delivery in this folder. The pipeline reads the first three; the Autos file is only needed to build the engine power tables of the cars. The folder is not part of the repository and the files must never be committed."
+    save_as: "eqasim-data/data/braunschweig/popsim/mid2023_raw"
+  version_used:
+    label: "MiD 2023, package B1 (survey year 2023): the three files the popsim donor path reads, dated 2026-06-16. The Autos file is not in this list."
+    files:
+    - path: "eqasim-data/data/braunschweig/popsim/mid2023_raw/MiD2023_Haushalte.csv"
+      sha256: a40b41b26654831b4296d8f34c709bda40f8a7d323fcf4e25106be6acde0f3c3
+      bytes: 54925662
+    - path: "eqasim-data/data/braunschweig/popsim/mid2023_raw/MiD2023_Personen.csv"
+      sha256: fcb458bf720a0686aa63a5a00e36f489e23b42b6c4b02a7210636da58dc4a0cb
+      bytes: 349281354
+    - path: "eqasim-data/data/braunschweig/popsim/mid2023_raw/MiD2023_Wege.csv"
+      sha256: 78be5d58354cb88b04906a03856a7c1df9745fd67036abb3c4f5e83e4e5fa0b6
+      bytes: 702892132

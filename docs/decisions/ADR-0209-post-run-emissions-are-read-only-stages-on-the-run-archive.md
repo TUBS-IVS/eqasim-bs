@@ -262,7 +262,7 @@ already carries the contrib's level-of-service suffixes (`Satur.`, `St+Go`, `St+
     beyond 2 km at average temperature, so such a correction would scale the 1-2km factor by the
     trip-length ratio of patterns 211-215: an assumption to be stated. The shares above are at average parking
     time; at +10 °C after more than 12 h of parking (the class a first departure gets) the contrib keeps a
-    little less (car NOx 78 % instead of 82 %, heavy goods vehicle NOx 30 % instead of 36 %), which does not
+    little less (car NOx 79 % instead of 82 %, heavy goods vehicle NOx 29 % instead of 36 %), which does not
     change the decision. Reverse by opening that work earlier.
 - **Still open** (cold-start conversion done 2026-12-17/18, B7):
   `CO2(total)`, `NO2` and PM2.5 (missing in the first exports; the `AirPollutionAnalysis` raster needs

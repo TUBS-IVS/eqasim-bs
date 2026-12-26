@@ -156,3 +156,6 @@ notes: >-
   the car parks Hexenritt and Wurmberg-Seilbahn/Eisstadion, so there is no separate option; Koenigslutter am Elm and Schoeningen:
   the documented free car parks have no position and the towns no paid zone, so an option would be inert (an option competes only
   with a paid street product) and none is added.
+distribution:
+  route: provided
+  recompute: public_sources

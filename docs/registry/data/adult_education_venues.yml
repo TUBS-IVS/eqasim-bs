@@ -92,3 +92,6 @@ notes: |
   places attributable to adult teaching, not daily arrivals or simultaneous occupancy.
   The facility id of a venue is adult_<site_id> (venue_location_id in
   braunschweig/data/schools/adult_learning_venues.py).
+distribution:
+  route: provided
+  recompute: public_sources

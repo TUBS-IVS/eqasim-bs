@@ -29,7 +29,8 @@
    (`--match-head-commit`). The main ruleset requires a pull request with 0 approvals, so a direct bot push would be
    refused; the repository allows Actions to create pull requests.
 3. **Check D1-generated** renders every view as before, but a stale view is WARN by default (the expected state on a
-   branch) and FAIL only with `--strict-views`. A missing view still FAILs.
+   branch) and FAIL only with `--strict-views`. A missing view still FAILs
+   (changed by [ADR-0296](ADR-0296-the-download-guide-is-rendered-from-the-dataset-records.md): it is treated like a stale one).
 4. **`git sync-main`** merges `origin/main` and sets the views to the merged main's state (`git restore
    --source=MERGE_HEAD`); when the branch is already up to date it still resets views the branch changed itself (a
    branch from before this ADR). The merge driver stays so that such branches merge without conflict markers.

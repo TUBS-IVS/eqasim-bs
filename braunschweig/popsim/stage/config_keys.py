@@ -739,16 +739,17 @@ DEFAULT_DROP_LEADING_ARRIVE_HOME_LEG = True
 # braunschweig.popsim.mid.leg_repairs, reasons: ADR-0279). They act inside mid.donor.load_mid_wege, so EVERY stage
 # that loads the table must declare them through configure_mid_leg_repairs and pass mid_leg_repair_options --
 # otherwise seed, plan and distance pools read different diaries. Default OFF (the delivery as is);
-# configs/base_bs.yml sets all five switches to true. The two bounds apply only while their switch is on.
+# configs/base_bs.yml sets all six switches to true. The two bounds apply only while their switch is on.
 KEY_INFER_DAY_START_AWAY = "braunschweig.population.popsim.infer_day_start_away"
 KEY_DAY_START_AWAY_BEFORE_HOUR = "braunschweig.population.popsim.day_start_away_before_hour"
+KEY_INFER_DAY_START_FROM_NIGHT_SHIFT = "braunschweig.population.popsim.infer_day_start_from_night_shift"
 KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN = "braunschweig.population.popsim.return_legs_to_previous_origin"
 KEY_DROP_INSERTED_HOME_COPIES = "braunschweig.population.popsim.drop_inserted_home_copies"
 KEY_MERGE_HOME_STAGES = "braunschweig.population.popsim.merge_home_stages"
 KEY_HOME_STAGE_MAX_GAP_MINUTES = "braunschweig.population.popsim.home_stage_max_gap_minutes"
 KEY_INSERT_MISSING_OUTBOUND_LEGS = "braunschweig.population.popsim.insert_missing_outbound_legs"
-MID_LEG_REPAIR_SWITCHES = (KEY_INFER_DAY_START_AWAY, KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN,
-                           KEY_DROP_INSERTED_HOME_COPIES, KEY_MERGE_HOME_STAGES, KEY_INSERT_MISSING_OUTBOUND_LEGS)
+MID_LEG_REPAIR_SWITCHES = (KEY_INFER_DAY_START_AWAY, KEY_INFER_DAY_START_FROM_NIGHT_SHIFT,
+                           KEY_RETURN_LEGS_TO_PREVIOUS_ORIGIN, KEY_DROP_INSERTED_HOME_COPIES, KEY_MERGE_HOME_STAGES, KEY_INSERT_MISSING_OUTBOUND_LEGS)
 # ASSUMPTION: a cut in a gradual decline. More than half of the first legs before 02:00 lead home, about one in
 # a hundred later in the day; from this hour on the share is close to that level (measured: ADR-0279).
 DEFAULT_DAY_START_AWAY_BEFORE_HOUR = 4
