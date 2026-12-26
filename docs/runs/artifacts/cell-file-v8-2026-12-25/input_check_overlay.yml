@@ -1,0 +1,20 @@
+# Overlay of the input check in docs/runs/cell-file-v8-2026-12-25.yml, on top of configs/base_bs.yml.
+# RUN_DIR is the working folder of the arm. This is the arm "new"; "previous" reads the v6 files instead.
+working_directory: RUN_DIR/cache
+run:
+- braunschweig.popsim.stage
+config:
+  sampling_rate: 1.0
+  output_path: RUN_DIR/output
+  analysis_working_directory: RUN_DIR/cache
+  output_prefix: input_check
+  matsim_last_iteration: 0
+  braunschweig.population.popsim.work_dir: RUN_DIR/popsim_work
+  braunschweig.population.popsim.max_cells: 750
+  braunschweig.population.popsim.num_workers: 4
+  braunschweig.population.popsim.assemble_batches_only: true
+  braunschweig.population.popsim.cells_100m_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet
+  braunschweig.population.popsim.cells_1km_path: eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet
+  cache_share_enabled: false
+  cache_share_export: false
+  cache_share_recompute: []

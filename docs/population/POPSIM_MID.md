@@ -41,7 +41,7 @@ local-only layout in `DATA_LAYOUT.md`):
 
 | Key | Meaning |
 |---|---|
-| `cells_100m_path` | prepared 100 m cell parquet (`.../popsim/cells/zensus2022_grid_100m_de_v6_denoised.parquet`) |
+| `cells_100m_path` | prepared 100 m cell parquet (`.../popsim/cells/zensus2022_grid_100m_de_v8_denoised.parquet`) |
 | `mid_raw_path` | MiD 2023 raw dir (`.../popsim/mid2023_raw/`) — RESTRICTED, local-only |
 | `controls_path` | the controls file, read only with `controls_source: csv`; `popsim_mid` takes its controls from the catalog (`controls_source: catalog`) |
 | `settings_path` / `logging_path` | PopulationSim settings and logging file, committed in `environments/populationsim/configs/` |

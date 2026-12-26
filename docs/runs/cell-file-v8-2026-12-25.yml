@@ -1,0 +1,98 @@
+id: cell-file-v8-2026-12-25
+date: '2026-12-25'
+repository:
+  commit: 600ac036780fff1883b7f658169e42414bf3edf1
+  branch: main
+  notes: >-
+    Own clone of main with one uncommitted change, the names of the two new cell files in place of the former ones (as
+    in the pull request of this record). CleanCensus commit of the new files: data record zensus2022_grid_cells.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - docs/runs/artifacts/cell-file-v8-2026-12-25/input_check_overlay.yml
+  notes: >-
+    Two arms that differ only in the two cell files: "previous" reads the files of ADR-0293, "new" those of ADR-0298.
+    assemble_batches_only is true (ADR-0211), so the stage builds the inputs of all PopulationSim batches and stops
+    before PopulationSim.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8, inputs of all 60 PopulationSim batches; the file comparison also covers Germany
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  notes: >-
+    Step 1 compares the columns the model reads in both pairs of files (compare_cell_files.py). Step 2 builds the
+    PopulationSim inputs from each pair and compares the reports and checks of the stage (compare_stage_reports.py,
+    compare_consistency.py). No PopulationSim run, no home placement, no MATSim.
+classification: [wiring_proof]
+status:
+  execution: completed
+  notes: >-
+    RESULT: the model reads the new files without a change in the calculation, and the inputs of all batches pass its
+    consistency checks. This is no evidence on the fit of the finished population: that is the task of the control run
+    ADR-0298 asks for. Both arms end with AssembleBatchesOnlyStop, as this mode intends. "previous" ran on 2026-12-25,
+    "new" on 2026-12-26.
+environment: run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10)
+validation:
+- metric: >-
+    Files. Sums and changes of the 269 columns at 100 m and 7 at 1 km that the model reads, and the populated 100 m
+    cells without a household
+  reference: >-
+    The cell files of ADR-0293. No observed data. How well both files meet the expected number of households per cell
+    is measured in CleanCensus (docs/METHOD.md, "Household total").
+  result: >-
+    Both pairs hold every column. 47 of them change at 100 m, none at 1 km. Populated cells of the region without a
+    household and with fewer than 20 residents: 4,645 with 21,161 persons before, 1 with 3 persons now (Germany:
+    520,054 before, 232 now). From 20 residents on: 93 before, 92 now, mostly homes. Households of the region: 558,167
+    before, 558,157 now.
+  artifact: docs/runs/artifacts/cell-file-v8-2026-12-25/cell_file_comparison.csv
+- metric: >-
+    Solver inputs. The checks of braunschweig/popsim/input_consistency_guard.py and the counts the stage reports, over
+    all batches
+  reference: The bounds of the guard and the arm "previous"; no observed data
+  result: >-
+    Both arms write 60 batches, and no row lies above a bound. Persons moved out of cells without a household: 20,499
+    before, 12 now. Persons left in such cells: 8,224 before, 7,537 now, all but 3 of them in cells with 20 or more
+    residents. At most 3.7 % of the persons of a batch are left before and 3.6 % now (0.7 % of all persons in both).
+    158 squares of 1 km now hold 214 households although their family table is empty; they take the family shares of
+    their Kreis, a counted fallback for 0.04 % of all households.
+  artifact: docs/runs/artifacts/cell-file-v8-2026-12-25/stage_reports.csv
+  notes: >-
+    The highest share of a batch is the basis of HOUSEHOLD_LESS_PERSONS_WARN_SHARE. Both arms still ran with the rule
+    before it (more than half of the persons in cells without a household stay there). It warned in 45 of 60 batches
+    with the new files and in 7 with the former ones.
+- metric: >-
+    Contradictions between the targets of one cell. Persons above the maximum or below the minimum that the household
+    sizes of their cell allow, as a share of all persons (reported by the stage, no bound)
+  reference: >-
+    The arm "previous", and for scale the file without denoising (popsim-full-rerun-20261120, diagnostics/new); no
+    observed data
+  result: >-
+    WORSE than before, and still better than without denoising. Above the maximum: 5.3 % (previous 4.7 %, without
+    denoising 8.6 %). Below the minimum: 6.0 % (previous 5.4 %, without denoising 8.4 %). The first increase comes
+    almost only from the 4,643 cells that now have households: their number and sizes are averages and do not follow
+    the residents of the single cell. The second one comes from the cells with 7 or more households. Their number of
+    households now stays closer to the published one and so keeps more of its noise. What the filled cells add below the
+    minimum, the cells with 1 to 6 households lose.
+  artifact: docs/runs/artifacts/cell-file-v8-2026-12-25/contradictions_by_cell.csv
+  notes: >-
+    PopulationSim cannot meet both targets of such a cell. Whether this costs fit is a question for the control run.
+    There is a second contradiction in the filled cells: after rounding, their size classes add up to only 4,124 of
+    their 6,057 households, because most of the expected values per class lie below 0.5 and round to 0. The other
+    checks per cell are in consistency_checks.csv.
+artifacts:
+- docs/runs/artifacts/cell-file-v8-2026-12-25/compare_cell_files.py
+- docs/runs/artifacts/cell-file-v8-2026-12-25/cell_file_comparison.csv
+- docs/runs/artifacts/cell-file-v8-2026-12-25/input_check_overlay.yml
+- docs/runs/artifacts/cell-file-v8-2026-12-25/compare_stage_reports.py
+- docs/runs/artifacts/cell-file-v8-2026-12-25/stage_reports.csv
+- docs/runs/artifacts/cell-file-v8-2026-12-25/compare_consistency.py
+- docs/runs/artifacts/cell-file-v8-2026-12-25/consistency_checks.csv
+- docs/runs/artifacts/cell-file-v8-2026-12-25/contradictions_by_cell.csv
+source: >-
+  docs/runs/artifacts/cell-file-v8-2026-12-25; the batch folders and logs of both arms are kept on the run server only
+issues:
+- '#864'
+decisions:
+- ADR-0293
+- ADR-0298

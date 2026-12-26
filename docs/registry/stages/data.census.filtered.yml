@@ -86,6 +86,7 @@ features:
 - shift_days
 decisions:
 - ADR-0293
+- ADR-0298
 - ADR-0070
 - ADR-0282
 - ADR-0277
