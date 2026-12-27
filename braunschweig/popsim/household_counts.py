@@ -49,6 +49,22 @@ def read_batch_targets(work_dir, field: str, expected_cells: pd.Series) -> pd.Se
     return targets
 
 
+def _check_repair_paths(rows: pd.DataFrame, path: Path) -> None:
+    """Validate a parent outcome against the fork's choice of repair path."""
+    excess = rows[["cell_floor_excess", "donor_floor_excess"]].max(axis=1)
+    repaired = rows.trigger.isin(["floor_excess", "mismatch"])
+    valid_path = (
+        (rows.trigger.eq("valid") & rows.path.eq("unchanged"))
+        | (rows.trigger.eq("empty") & rows.path.eq("empty") & rows.zones.eq(0))
+        | (repaired & rows.path.isin(["ceil", "expanded", "reopened"]))
+    )
+    # A withdrawn unit can resolve excess in both margins at once.
+    if (not valid_path.all() or (rows.trigger.eq("floor_excess") != excess.gt(0)).any()
+            or (rows.withdrawn_units < excess).any()
+            or (repaired & (rows.path.eq("reopened") != rows.reopened_units.gt(0))).any()):
+        raise ValueError(f"Inconsistent household repair record in {path}")
+
+
 def summarize_repairs(work_dir, field: str) -> dict:
     """Count last-level repairs separately from solver fallbacks, including reused batches."""
     records = []
@@ -84,9 +100,10 @@ def summarize_repairs(work_dir, field: str) -> dict:
                 or not rows.trigger.isin(["valid", "empty", "floor_excess", "mismatch"]).all()
                 or not rows[["cell_diff", "donor_diff"]].eq(0).all().all()):
             raise ValueError(f"Invalid household margin outcomes in {path}")
-        units = rows[["withdrawn_units", "reopened_units"]]
+        units = rows[["withdrawn_units", "reopened_units", "cell_floor_excess", "donor_floor_excess"]]
         if units.isna().any().any() or (units < 0).any().any() or (units % 1 != 0).any().any():
             raise ValueError(f"Invalid household repair counts in {path}")
+        _check_repair_paths(rows, path)
         records.append(rows)
     if not records:
         raise ValueError(f"No household margin records found in {work_dir}.")

@@ -819,6 +819,37 @@ def test_trial_reports_every_integer_control_before_and_after_swap(monkeypatch, 
             "target_h": [1, 1, 0], "actual_h": [1, 1, 0], "difference": [0, 0, 0]}
 
 
+@pytest.mark.parametrize("replacement", [
+    "valid,reopened,2,0,0,0,2,1",
+    "mismatch,unchanged,0,0,0,0,0,0",
+    "mismatch,reopened,2,0,0,0,2,1",
+    "floor_excess,ceil,2,0,0,0,2,1",
+    "floor_excess,reopened,2,0,0,0,1,1",
+])
+def test_inconsistent_repair_record_cannot_pass(monkeypatch, tmp_path, replacement):
+    _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    work = tmp_path / "work"
+    path = work / "batch_000" / "output" / "household_margins.csv"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original.replace("floor_excess,reopened,2,0,0,0,2,1", replacement), encoding="utf-8")
+    controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
+    field = pd.read_csv(controls, nrows=0).columns[1]
+    with pytest.raises(ValueError, match="Inconsistent household"):
+        stage.household_counts.summarize_repairs(work, field)
+
+
+def test_repaired_mismatch_can_use_positive_edges_without_excess(monkeypatch, tmp_path):
+    _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    work = tmp_path / "work"
+    path = work / "batch_000" / "output" / "household_margins.csv"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original.replace("floor_excess,reopened,2,0,0,0,2,1",
+                                     "mismatch,expanded,0,0,0,0,0,0"), encoding="utf-8")
+    controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
+    field = pd.read_csv(controls, nrows=0).columns[1]
+    assert stage.household_counts.summarize_repairs(work, field)["mismatch"] == 1
+
+
 def test_truncated_repair_count_cannot_pass(monkeypatch, tmp_path):
     _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
     work = tmp_path / "work"
