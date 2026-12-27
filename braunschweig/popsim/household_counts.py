@@ -51,18 +51,22 @@ def read_batch_targets(work_dir, field: str, expected_cells: pd.Series) -> pd.Se
 
 def _check_repair_paths(rows: pd.DataFrame, households: pd.Series, path: Path) -> None:
     """Validate a parent outcome against the fork's choice of repair path."""
-    excess = rows[["cell_floor_excess", "donor_floor_excess"]].max(axis=1)
+    excess = rows[["cell_floor_excess", "donor_floor_excess"]]
+    allocated = rows.trace_label.map(households)
     repaired = rows.trigger.isin(["floor_excess", "mismatch"])
     valid_path = (
         (rows.trigger.eq("valid") & rows.path.eq("unchanged"))
         | (rows.trigger.eq("empty") & rows.path.eq("empty") & rows.zones.eq(0))
         | (repaired & rows.path.isin(["ceil", "expanded", "reopened"]))
     )
-    # A withdrawn unit can resolve excess in both margins at once.
-    if (not valid_path.all() or (rows.trigger.eq("floor_excess") != excess.gt(0)).any()
-            or (rows.withdrawn_units < excess).any()
+    # Each margin bounds the floor sum by its total plus its excess.
+    # A withdrawal can resolve excess in both margins at once.
+    lower = excess.max(axis=1)
+    if (not valid_path.all() or (rows.trigger.eq("floor_excess") != lower.gt(0)).any()
+            or (rows.withdrawn_units < lower).any()
+            or (rows.withdrawn_units - excess.min(axis=1) > allocated).any()
             or (rows.path.eq("reopened") != rows.reopened_units.gt(0)).any()
-            or (rows.reopened_units > rows.trace_label.map(households)).any()):
+            or (rows.reopened_units > allocated).any()):
         raise ValueError(f"Inconsistent household repair record in {path}")
 
 
