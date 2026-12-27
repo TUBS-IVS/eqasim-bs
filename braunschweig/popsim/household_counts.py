@@ -55,7 +55,7 @@ def _check_repair_paths(rows: pd.DataFrame, households: pd.Series, outcomes: pd.
     allocated = rows.trace_label.map(households)
     repaired = rows.trigger.isin(["floor_excess", "mismatch"])
     valid_path = (
-        (rows.trigger.eq("valid") & rows.path.eq("unchanged"))
+        (rows.trigger.eq("valid") & rows.path.eq("unchanged") & rows.withdrawn_units.eq(0))
         | (rows.trigger.eq("empty") & rows.path.eq("empty") & rows.zones.eq(0))
         | (repaired & rows.path.isin(["ceil", "expanded", "reopened"]))
     )
@@ -66,7 +66,7 @@ def _check_repair_paths(rows: pd.DataFrame, households: pd.Series, outcomes: pd.
     # bypass the ordinary solver and therefore cannot be sequential fallbacks.
     single = rows.zones.eq(1)
     direct = rows.trigger.eq("floor_excess")
-    if (not valid_path.all() or (rows.trigger.eq("floor_excess") != lower.gt(0)).any()
+    if (not valid_path.all() or (direct != lower.gt(0)).any()
             or (single & rows.withdrawn_units.ne(rows.donor_floor_excess)).any()
             or (direct & rows.trace_label.map(outcomes).ne("simultaneous")).any()
             or (rows.withdrawn_units < lower).any()

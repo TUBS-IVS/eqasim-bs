@@ -845,6 +845,17 @@ def test_inconsistent_repair_record_cannot_pass(monkeypatch, tmp_path, replaceme
         stage.household_counts.summarize_repairs(work, field)
 
 
+def test_unchanged_two_cell_result_keeps_all_floors(tmp_path):
+    rows = pd.DataFrame([{
+        "trace_label": "s1", "zones": 2, "trigger": "valid", "path": "unchanged",
+        "cell_floor_excess": 0, "donor_floor_excess": 0, "withdrawn_units": 0, "reopened_units": 0,
+    }])
+    args = (pd.Series({"s1": 2}), pd.Series({"s1": "simultaneous"}), tmp_path)
+    stage.household_counts._check_repair_paths(rows, *args)
+    with pytest.raises(ValueError, match="Inconsistent household"):
+        stage.household_counts._check_repair_paths(rows.assign(withdrawn_units=1), *args)
+
+
 def test_direct_repair_cannot_be_a_sequential_fallback(monkeypatch, tmp_path):
     _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
     work = tmp_path / "work"
