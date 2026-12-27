@@ -4790,7 +4790,7 @@ def execute(context) -> pd.DataFrame:
     if enforce_margins:
         field = controls_df.loc[controls_df["target"] == total_hh_control, "control_field"].item()
         targets = household_counts.read_batch_targets(work_dir, field, cells[folders.GEO_100M])
-        context.set_info("popsim_household_repairs", household_counts.summarize_repairs(work_dir))
+        context.set_info("popsim_household_repairs", household_counts.summarize_repairs(work_dir, field))
         household_counts.check_household_counts(context, targets, merge_report.combined, "before_swap")
     if household_swap_on:
         # Before the join: the ARS and RegioStaR7 joined next belong to the cell, so they must be those of

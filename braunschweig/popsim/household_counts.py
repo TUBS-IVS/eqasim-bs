@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 
 from braunschweig.popsim.batch import HOUSEHOLD_MARGINS_RECORD, INTEGERIZER_PATH_RECORD
-from braunschweig.popsim.folders import GEO_100M
+from braunschweig.popsim.folders import GEO_100M, GEO_1KM
 
 
 def compare_household_counts(targets: pd.Series, placed: pd.DataFrame) -> pd.DataFrame:
@@ -42,7 +42,7 @@ def read_batch_targets(work_dir, field: str, expected_cells: pd.Series) -> pd.Se
     return targets
 
 
-def summarize_repairs(work_dir) -> dict:
+def summarize_repairs(work_dir, field: str) -> dict:
     """Count last-level repairs separately from solver fallbacks, including reused batches."""
     records = []
     for controls in sorted(Path(work_dir).glob(f"batch_*/data/control_totals_{GEO_100M}.csv")):
@@ -53,11 +53,22 @@ def summarize_repairs(work_dir) -> dict:
                             dtype={"trace_label": str})
         parents = paths.loc[paths.row_type.eq("outcome") & paths.geography.eq(GEO_100M)
                             & paths.outcome.ne("single_failed_smart_round")]
-        expected = parents.set_index("trace_label").zones.sort_index()
+        # Either output can be truncated on retry. Derive the expected parent
+        # labels and positive zone counts from the inputs, independently of both.
+        walk = pd.read_csv(controls.with_name("geo_cross_walk.csv"), dtype=str,
+                           usecols=[GEO_100M, GEO_1KM]).set_index(GEO_100M, verify_integrity=True)
+        targets = pd.read_csv(controls, usecols=[GEO_100M, field], dtype={GEO_100M: str}).set_index(
+            GEO_100M, verify_integrity=True)[field]
+        if (set(walk.index) != set(targets.index) or walk[GEO_1KM].isna().any()
+                or targets.isna().any() or (targets < 0).any() or (targets % 1 != 0).any()):
+            raise ValueError(f"Invalid household control or crosswalk in {controls.parent}")
+        occupied = walk.loc[targets[targets > 0].index, GEO_1KM]
+        expected = (GEO_1KM + "_" + occupied).value_counts().sort_index()
+        outcomes = parents.set_index("trace_label").zones.sort_index()
         actual = rows.set_index("trace_label").zones.sort_index()
-        if (not actual.index.equals(expected.index) or expected.isna().any()
-                or not actual.eq(expected).all()):
-            raise ValueError(f"Household margin rows disagree with parent outcomes in {path}")
+        for recorded in (outcomes, actual):
+            if not recorded.index.equals(expected.index) or not recorded.eq(expected).all():
+                raise ValueError(f"Household records disagree with expected parent outcomes in {path}")
         if (rows.empty or not rows.geography.eq(GEO_100M).all() or rows.trace_label.isna().any()
                 or rows.trace_label.duplicated().any()
                 or not rows.trigger.isin(["valid", "empty", "floor_excess", "mismatch"]).all()
