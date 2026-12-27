@@ -190,6 +190,21 @@ def test_execute_validates_the_integerizer_and_gate_settings_before_the_seed_bui
 
 # --- execute: batches, then the solver-path gate -----------------------------------------
 
+def test_trial_refuses_a_fork_without_margin_support_before_batches(monkeypatch, tmp_path):
+    calls = []
+    _stub_early_steps(monkeypatch, calls, tmp_path / "settings.yaml")
+
+    def incompatible(uv_path, project_dir, commit, settings):
+        assert (uv_path, project_dir, commit) == ("uv", "popsimprep", _COMMIT)
+        assert "INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS: true" in settings
+        raise RuntimeError("INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS")
+
+    monkeypatch.setattr(tool_version, "require_household_margins", incompatible)
+    with pytest.raises(RuntimeError, match="INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS"):
+        stage.execute(_context(_values(**{stage.KEY_ENFORCE_HOUSEHOLD_MARGINS: True})))
+    assert calls == ["environment check"]
+
+
 def _stub_execute_up_to_the_batches(monkeypatch, tmp_path, calls, tenure_limit=False, *,
                                     employment_grid_on=False, cells=None,
                                     tier3_kreis=(None, None, set()), real_load_columns=True):
@@ -695,7 +710,7 @@ def test_run_populationsim_batches_passes_the_move_to_run_popsim_mid(monkeypatch
 # --- execute: the household swap -------------------------------------------------------------
 
 def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="minor_child_1km",
-                                         calls=None):
+                                         calls=None, margins=False, corrupt=None):
     """Run ``execute`` until the cell attributes are joined; returns what the steps were given.
 
     ``swap`` is the value of the key, ``None`` leaves the key out. ``swap_households`` is a dummy.
@@ -705,7 +720,8 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
         "catalog", None, "mid", fixture.CONTROL_TIERS, False, [], fixture.IMPORTANCE_PROFILE,
         fine_teen_age_bands=True, ownership_grid_on=False, family_controls=family)
     calls = [] if calls is None else calls
-    seen = _stub_execute_steps(monkeypatch, tmp_path, calls)
+    cells = pd.DataFrame({"ZENSUS100m": ["a", "b", "c"]}) if margins else None
+    seen = _stub_execute_steps(monkeypatch, tmp_path, calls, cells=cells)
     seen["calls"] = calls
     seen["infos"] = {}
     seen["merge_report"] = merge.MergeReport(
@@ -713,9 +729,23 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
         n_missing=0, missing_folders=[], n_rows=2, n_cells=2)
     seen["swapped"] = seen["merge_report"].combined.assign(ZENSUS100m=["b", "a"])
     monkeypatch.setattr(stage, "_build_control_frame", lambda *a, **k: (controls_df, []))
+    if margins:
+        monkeypatch.setattr(tool_version, "require_household_margins", lambda *a: None)
+        field = control_spec.HH_TOTAL_CENSUS_COLUMN + "_ZENSUS100m"
+        target = controls_df.loc[controls_df.control_field == field, "target"].item()
+        monkeypatch.setattr(stage, "_read_total_hh_control", lambda path: target)
+        data = tmp_path / "work" / "batch_000" / "data"
+        data.mkdir(parents=True)
+        pd.DataFrame({"ZENSUS100m": ["b", "c", "a"], field: [1, 0, 1]}).to_csv(
+            data / "control_totals_ZENSUS100m.csv", index=False)
+        if corrupt == "before_swap":
+            seen["merge_report"].combined["ZENSUS100m"] = "a"
+        if corrupt == "after_swap":
+            seen["swapped"]["ZENSUS100m"] = "b"
 
     def batches(*args, **kwargs):
         calls.append("batches")
+        seen["batch_settings"] = args[-2]
         return seen["merge_report"]
 
     def swap_households(*args, **kwargs):
@@ -734,6 +764,8 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
     monkeypatch.setattr(stage, "_load_inkar_income_scale", lambda context: None)
     monkeypatch.setattr(stage, "_join_cell_attributes_onto_merged_output", join)
     values = _values(**({} if swap is None else {stage.KEY_HOUSEHOLD_SWAP: swap}))
+    if margins:
+        values[stage.KEY_ENFORCE_HOUSEHOLD_MARGINS] = True
     context = SimpleNamespace(config=_context(values).config, set_info=seen["infos"].__setitem__,
                               path=lambda: str(tmp_path))
     with pytest.raises(_Stop):
@@ -756,6 +788,29 @@ def test_execute_swaps_before_the_cell_attributes_are_joined(monkeypatch, tmp_pa
     assert seen["swap_args"][0] is seen["merge_report"].combined
     assert seen["swap_kwargs"] == {"random_seed": 1, "num_workers": 1}
     assert seen["report_file"]["household_swap"] == seen["infos"]["popsim_household_swap"] == {"moved": 2}
+    assert not list(tmp_path.glob("household_counts_*.csv"))
+
+
+def test_trial_reports_every_integer_control_before_and_after_swap(monkeypatch, tmp_path):
+    seen = _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    for settings in (seen["batch_settings"], seen["purge_args"][-3]):
+        assert settings["INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS"] is True
+    for phase in ("before_swap", "after_swap"):
+        counts = pd.read_csv(tmp_path / f"household_counts_{phase}.csv", index_col="ZENSUS100m")
+        assert counts.sort_index().to_dict("list") == {
+            "target_h": [1, 1, 0], "actual_h": [1, 1, 0], "difference": [0, 0, 0]}
+
+
+@pytest.mark.parametrize("phase", ["before_swap", "after_swap"])
+def test_trial_stops_on_offsetting_errors_and_keeps_evidence(monkeypatch, tmp_path, phase):
+    calls = []
+    with pytest.raises(RuntimeError, match=phase):
+        _run_execute_to_the_cell_attributes(
+            monkeypatch, tmp_path, swap=True, margins=True, corrupt=phase, calls=calls)
+    assert ("swap" in calls) == (phase == "after_swap")
+    counts = pd.read_csv(tmp_path / f"household_counts_{phase}.csv", index_col="ZENSUS100m")
+    assert counts.sort_index().difference.tolist() == (
+        [1, -1, 0] if phase == "before_swap" else [-1, 1, 0])
 
 
 def test_the_swap_key_does_not_change_the_batch_signature(monkeypatch, tmp_path):
