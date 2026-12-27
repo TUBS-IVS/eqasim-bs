@@ -82,7 +82,8 @@ def _check_repair_paths(rows: pd.DataFrame, households: pd.DataFrame, outcomes: 
         raise ValueError(f"Inconsistent household repair record in {path}")
 
 
-def _check_solver_calls(paths: pd.DataFrame, rows: pd.DataFrame, parents: pd.DataFrame, path: Path) -> None:
+def _check_solver_calls(paths: pd.DataFrame, rows: pd.DataFrame, parents: pd.DataFrame, path: Path,
+                        occupied: pd.Series) -> None:
     """Match the regular and retry calls to each occupied parent."""
     calls = paths.loc[paths.row_type.eq("call") & paths.kind.eq("simul")]
     initial = calls.loc[calls.trace_label.str.startswith(GEO_1KM + "_", na=False)]
@@ -114,6 +115,26 @@ def _check_solver_calls(paths: pd.DataFrame, rows: pd.DataFrame, parents: pd.Dat
     rounded = rounded.mask(other.outcome.eq("sequential_single_feasible_subzone"), other.zones - 1)
     if rounded.isna().any() or not other.rounded_zones.eq(rounded).all():
         raise ValueError(f"Inconsistent household rounded zone count in {path}")
+
+    # A failed simultaneous solve first runs every occupied cell individually.
+    # A failed backstopped attempt requires an ordinary call for the same cell.
+    fallback = reported.loc[reported.outcome.ne("simultaneous")]
+    labels = GEO_1KM + "_" + occupied
+    labels = labels[labels.isin(fallback.index)]
+    labels.index = labels + "_" + GEO_100M + "_" + labels.index
+    singles = paths.loc[paths.row_type.eq("call") & paths.kind.eq("single")].set_index("trace_label").status
+    prefix = GEO_1KM + "_"
+    ordinary_calls = singles[singles.index.str.startswith(prefix, na=False)]
+    backed = singles[singles.index.str.startswith("backstopped_" + prefix, na=False)]
+    backed.index = backed.index.str.removeprefix("backstopped_")
+    final = pd.concat([ordinary_calls, backed[backed.isin(successful)]])
+    if (backed.index.has_duplicates or backed.isna().any() or not backed.index.isin(labels.index).all()
+            or final.index.has_duplicates or final.isna().any()
+            or not final.index.sort_values().equals(labels.index.sort_values())):
+        raise ValueError(f"Inconsistent household single calls in {path}")
+    failed = (~final.isin(successful)).groupby(labels).sum()
+    if not fallback.rounded_zones.eq(failed.reindex(fallback.index)).all():
+        raise ValueError(f"Inconsistent household single outcomes in {path}")
 
 
 def summarize_repairs(work_dir, field: str) -> dict:
@@ -155,7 +176,7 @@ def summarize_repairs(work_dir, field: str) -> dict:
         units = rows[["withdrawn_units", "reopened_units", "cell_floor_excess", "donor_floor_excess"]]
         if units.isna().any().any() or (units < 0).any().any() or (units % 1 != 0).any().any():
             raise ValueError(f"Invalid household repair counts in {path}")
-        _check_solver_calls(paths, rows, parents, path)
+        _check_solver_calls(paths, rows, parents, path, occupied)
         households = targets.loc[occupied.index].groupby(GEO_1KM + "_" + occupied).agg(["sum", "min", "max"])
         _check_repair_paths(rows, households, parents.set_index("trace_label").outcome, path)
         records.append(rows)

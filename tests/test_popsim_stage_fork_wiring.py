@@ -885,7 +885,8 @@ def test_inconsistent_solver_evidence(monkeypatch, tmp_path, changed):
 
 
 @pytest.mark.parametrize("outcome", ["retry_simultaneous", "sequential_retry_failed"])
-def test_retry_for_two_of_three_zones_keeps_its_parent(tmp_path, outcome):
+@pytest.mark.parametrize("backstop", [False, True])
+def test_retry_for_two_of_three_zones_keeps_its_parent(tmp_path, outcome, backstop):
     label = "ZENSUS1km_s1"
     success = outcome == "retry_simultaneous"
     paths = pd.DataFrame({"row_type": "call", "kind": "simul",
@@ -893,17 +894,36 @@ def test_retry_for_two_of_three_zones_keeps_its_parent(tmp_path, outcome):
                           "trace_label": [label, "retry_" + label], "zones": [3, 2]})
     rows = pd.DataFrame({"trace_label": [label], "zones": [3], "trigger": ["mismatch"]})
     parents = rows.assign(outcome=outcome, rounded_zones=1)
-    stage.household_counts._check_solver_calls(paths, rows, parents, tmp_path)
+    occupied = pd.Series("s1", index=["a", "b", "c"])
+    singles = pd.DataFrame({"row_type": "call", "kind": "single",
+                            "trace_label": label + "_ZENSUS100m_" + occupied.index,
+                            "status": ["OPTIMAL", "FEASIBLE", "NOT_SOLVED"]})
+    if backstop:
+        # A failed backstopped attempt falls through to the ordinary call.
+        singles.loc[0, "trace_label"] = "backstopped_" + singles.loc[0, "trace_label"]
+        singles.loc[3] = ["call", "single", "backstopped_" + singles.loc[1, "trace_label"], "INFEASIBLE"]
+    paths = pd.concat([paths, singles], ignore_index=True)
+
+    def check(calls, outcomes=parents):
+        stage.household_counts._check_solver_calls(calls, rows, outcomes, tmp_path, occupied)
+
+    check(paths)
+    all_feasible = paths.copy()
+    all_feasible.loc[4, "status"] = "OPTIMAL"
+    for incomplete in (paths.iloc[:2], paths.drop(index=4), paths.drop(index=3), all_feasible,
+                       pd.concat([paths, paths.iloc[[2]]])):
+        with pytest.raises(ValueError, match="single"):
+            check(incomplete)
     for bad in (None, 0, 2):
         with pytest.raises(ValueError, match="solver retries"):
-            stage.household_counts._check_solver_calls(
-                paths, rows, parents.assign(rounded_zones=bad), tmp_path)
-    wrong = paths.assign(status=["INFEASIBLE", "NOT_SOLVED" if success else "OPTIMAL"])
+            check(paths, parents.assign(rounded_zones=bad))
+    wrong = paths.copy()
+    wrong.loc[1, "status"] = "NOT_SOLVED" if success else "OPTIMAL"
     with pytest.raises(ValueError, match="solver retries"):
-        stage.household_counts._check_solver_calls(wrong, rows, parents, tmp_path)
+        check(wrong)
     paths.loc[1, "zones"] = 3
     with pytest.raises(ValueError, match="solver retries"):
-        stage.household_counts._check_solver_calls(paths, rows, parents, tmp_path)
+        check(paths)
 
 
 @pytest.mark.parametrize("route,units,capacity", [("expanded", 0, 1), ("expanded", 0, 2), ("reopened", 1, 1)])
