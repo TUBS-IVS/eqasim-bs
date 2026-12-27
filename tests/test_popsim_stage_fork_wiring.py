@@ -747,9 +747,10 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
             "outcome,ZENSUS100m,ZENSUS1km_s1,simultaneous,1\n"
             "outcome,ZENSUS100m,ZENSUS1km_s2,simultaneous,1\n", encoding="utf-8")
         (output / "household_margins.csv").write_text(
-            "geography,trace_label,trigger,path,withdrawn_units,reopened_units,cell_diff,donor_diff,zones\n"
-            "ZENSUS100m,ZENSUS1km_s1,floor_excess,reopened,2,1,0,0,1\n"
-            "ZENSUS100m,ZENSUS1km_s2,valid,unchanged,0,0,0,0,1\n", encoding="utf-8")
+            "geography,trace_label,zones,trigger,path,cell_floor_excess,donor_floor_excess,"
+            "cell_diff,donor_diff,withdrawn_units,reopened_units,elapsed_s\n"
+            "ZENSUS100m,ZENSUS1km_s1,1,floor_excess,reopened,2,0,0,0,2,1,0.007277\n"
+            "ZENSUS100m,ZENSUS1km_s2,1,valid,unchanged,0,0,0,0,0,0,0.003\n", encoding="utf-8")
         if corrupt == "before_swap":
             seen["merge_report"].combined["ZENSUS100m"] = "a"
         if corrupt == "after_swap":
@@ -816,6 +817,19 @@ def test_trial_reports_every_integer_control_before_and_after_swap(monkeypatch, 
         counts = pd.read_csv(tmp_path / f"household_counts_{phase}.csv", index_col="ZENSUS100m")
         assert counts.sort_index().to_dict("list") == {
             "target_h": [1, 1, 0], "actual_h": [1, 1, 0], "difference": [0, 0, 0]}
+
+
+def test_truncated_repair_count_cannot_pass(monkeypatch, tmp_path):
+    _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    work = tmp_path / "work"
+    path = work / "batch_000" / "output" / "household_margins.csv"
+    header, repair, valid = path.read_text(encoding="utf-8").splitlines()
+    # Keep both parents, but cut the last row in the middle of reopened_units.
+    path.write_text("\n".join([header, valid, repair.rsplit(",", 2)[0] + ",1"]), encoding="utf-8")
+    controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
+    field = pd.read_csv(controls, nrows=0).columns[1]
+    with pytest.raises(ValueError, match="Incomplete household"):
+        stage.household_counts.summarize_repairs(work, field)
 
 
 @pytest.mark.parametrize("both", [False, True])

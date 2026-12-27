@@ -7,6 +7,13 @@ import pandas as pd
 from braunschweig.popsim.batch import HOUSEHOLD_MARGINS_RECORD, INTEGERIZER_PATH_RECORD
 from braunschweig.popsim.folders import GEO_100M, GEO_1KM
 
+# PopulationSim writes these columns in order. A truncated penultimate field
+# can still parse as a valid integer when pandas pads the last field with NaN.
+_MARGIN_COLUMNS = (
+    "geography", "trace_label", "zones", "trigger", "path", "cell_floor_excess",
+    "donor_floor_excess", "cell_diff", "donor_diff", "withdrawn_units", "reopened_units", "elapsed_s",
+)
+
 
 def compare_household_counts(targets: pd.Series, placed: pd.DataFrame) -> pd.DataFrame:
     """Count household instances in target order, including cells with no placements."""
@@ -48,6 +55,9 @@ def summarize_repairs(work_dir, field: str) -> dict:
     for controls in sorted(Path(work_dir).glob(f"batch_*/data/control_totals_{GEO_100M}.csv")):
         path = controls.parent.parent / HOUSEHOLD_MARGINS_RECORD
         rows = pd.read_csv(path, dtype={"trace_label": str})
+        if (tuple(rows.columns) != _MARGIN_COLUMNS or rows.isna().any().any()
+                or not isinstance(rows.index, pd.RangeIndex)):
+            raise ValueError(f"Incomplete household margin record in {path}")
         paths = pd.read_csv(controls.parent.parent / INTEGERIZER_PATH_RECORD,
                             usecols=["geography", "row_type", "trace_label", "zones", "outcome"],
                             dtype={"trace_label": str})
