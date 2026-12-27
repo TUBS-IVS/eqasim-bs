@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from braunschweig.popsim.batch import HOUSEHOLD_MARGINS_RECORD
 from braunschweig.popsim.folders import GEO_100M
 
 
@@ -39,6 +40,32 @@ def read_batch_targets(work_dir, field: str, expected_cells: pd.Series) -> pd.Se
     if not expected_cells.is_unique or set(targets.index) != set(expected_cells):
         raise ValueError(f"Batch household targets do not cover the input {GEO_100M} cells exactly.")
     return targets
+
+
+def summarize_repairs(work_dir) -> dict:
+    """Count last-level repairs separately from solver fallbacks, including reused batches."""
+    records = []
+    for controls in sorted(Path(work_dir).glob(f"batch_*/data/control_totals_{GEO_100M}.csv")):
+        path = controls.parent.parent / HOUSEHOLD_MARGINS_RECORD
+        rows = pd.read_csv(path)
+        if (rows.empty or not rows.geography.eq(GEO_100M).all() or rows.trace_label.isna().any()
+                or rows.trace_label.duplicated().any()
+                or not rows.trigger.isin(["valid", "empty", "floor_excess", "mismatch"]).all()
+                or not rows[["cell_diff", "donor_diff"]].eq(0).all().all()):
+            raise ValueError(f"Invalid household margin outcomes in {path}")
+        units = rows[["withdrawn_units", "reopened_units"]]
+        if units.isna().any().any() or (units < 0).any().any() or (units % 1 != 0).any().any():
+            raise ValueError(f"Invalid household repair counts in {path}")
+        records.append(rows)
+    if not records:
+        raise ValueError(f"No household margin records found in {work_dir}.")
+    all_rows = pd.concat(records, ignore_index=True)
+    triggers = all_rows.trigger.value_counts()
+    excess = int(triggers.get("floor_excess", 0))
+    mismatch = int(triggers.get("mismatch", 0))
+    return {"parents": len(all_rows), "repaired": excess + mismatch, "floor_excess": excess,
+            "mismatch": mismatch, "withdrawn_units": int(all_rows.withdrawn_units.sum()),
+            "reopened_units": int(all_rows.reopened_units.sum())}
 
 
 def check_household_counts(context, targets: pd.Series, placed: pd.DataFrame, phase: str) -> None:

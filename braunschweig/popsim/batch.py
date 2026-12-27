@@ -572,10 +572,14 @@ def make_populationsim_run_one(
             return BatchResult(str(folder), "succeeded", "dry run",
                                time.monotonic() - start)
 
-        for record in (INTEGERIZER_PATH_RECORD, HOUSEHOLD_MARGINS_RECORD):
+        for record in (HOUSEHOLD_MARGINS_RECORD, INTEGERIZER_PATH_RECORD):
             stale_record = folder_path / record
             if stale_record.is_file():
-                stale_record.unlink()
+                try:
+                    stale_record.unlink()
+                except OSError as error:
+                    return BatchResult(str(folder), "failed", f"Cannot remove {record}: {error}",
+                                       time.monotonic() - start)
                 logger.warning(
                     "[popsim.batch] %s was not completed but holds %s from an earlier attempt "
                     "(partial record); deleted it before the re-run.",

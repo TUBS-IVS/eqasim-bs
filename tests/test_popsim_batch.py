@@ -392,6 +392,23 @@ def _partial_records(folder):
     return records
 
 
+def test_locked_margin_record_fails_only_the_affected_batch(tmp_path, monkeypatch):
+    folder = _completed_folder(tmp_path, "batch_007")
+    _, margins = _partial_records(folder)
+    unlink = type(margins).unlink
+
+    def remove(path):
+        if path == margins:
+            raise PermissionError("locked")
+        unlink(path)
+
+    monkeypatch.setattr(type(margins), "unlink", remove)
+    run_one = batch.make_populationsim_run_one(subprocess_run=lambda *a, **kw: pytest.fail("launched"))
+    result = run_one(str(folder))
+    assert result.status == "failed"
+    assert "household_margins.csv" in result.message and "locked" in result.message
+
+
 def test_subprocess_run_one_removes_stale_records_before_a_rerun(tmp_path, caplog):
     # The fork appends to both files, so partial records would duplicate keys on retry.
     folder = _completed_folder(tmp_path, "batch_007")

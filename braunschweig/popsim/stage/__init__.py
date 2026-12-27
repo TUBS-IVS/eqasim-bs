@@ -3893,7 +3893,8 @@ def _join_cell_attributes_onto_merged_output(merge_report, cells: pd.DataFrame) 
 
 
 def _swap_households_between_cells(context, merge_report, cells: pd.DataFrame, controls_df: pd.DataFrame,
-        seed_households: pd.DataFrame, seed_persons: pd.DataFrame, random_seed: int, num_workers: int):
+        seed_households: pd.DataFrame, seed_persons: pd.DataFrame, random_seed: int, num_workers: int,
+        *, targets=None):
     """Swap whole households between 100 m cells of the merged output (``household_swap``).
 
     Returns: ``merge_report`` with the swapped household table; its counts stay valid, because no
@@ -3901,9 +3902,13 @@ def _swap_households_between_cells(context, merge_report, cells: pd.DataFrame, c
     Mutates: nothing in place; writes the stage report entry ``household_swap`` and the run info.
     Draws from no generator of this stage (the swap seeds its own from ``random_seed``).
     """
+    checks = {}
+    if targets is not None:
+        checks["check_candidate"] = lambda placed: household_counts.check_household_counts(
+            context, targets, placed, "after_swap")
     combined, report = household_swap.swap_households(
         merge_report.combined, cells, controls_df, seed_households, seed_persons,
-        random_seed=random_seed, num_workers=num_workers)
+        random_seed=random_seed, num_workers=num_workers, **checks)
     _update_stage_report(context, "household_swap", report)
     context.set_info("popsim_household_swap", report)
     return dataclasses.replace(merge_report, combined=combined)
@@ -4785,15 +4790,15 @@ def execute(context) -> pd.DataFrame:
     if enforce_margins:
         field = controls_df.loc[controls_df["target"] == total_hh_control, "control_field"].item()
         targets = household_counts.read_batch_targets(work_dir, field, cells[folders.GEO_100M])
+        context.set_info("popsim_household_repairs", household_counts.summarize_repairs(work_dir))
         household_counts.check_household_counts(context, targets, merge_report.combined, "before_swap")
     if household_swap_on:
         # Before the join: the ARS and RegioStaR7 joined next belong to the cell, so they must be those of
         # the final cell. The household ids (cell + occurrence) and the income reallocation are also
         # derived from the cells after this point. The plain ``cells``: the swap needs no universe weights.
         merge_report = _swap_households_between_cells(
-            context, merge_report, cells, controls_df, seed_households, seed_persons, random_seed, num_workers)
-        if enforce_margins:
-            household_counts.check_household_counts(context, targets, merge_report.combined, "after_swap")
+            context, merge_report, cells, controls_df, seed_households, seed_persons, random_seed, num_workers,
+            targets=targets if enforce_margins else None)
     combined = _join_cell_attributes_onto_merged_output(merge_report, cells)
     donor_households, donor_persons = _load_donor_tables(
         context, source, source_name, mid_dir, complete_members,

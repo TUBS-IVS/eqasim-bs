@@ -738,6 +738,12 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
         data.mkdir(parents=True)
         pd.DataFrame({"ZENSUS100m": ["b", "c", "a"], field: [1, 0, 1]}).to_csv(
             data / "control_totals_ZENSUS100m.csv", index=False)
+        output = data.parent / "output"
+        output.mkdir(exist_ok=True)
+        (output / "household_margins.csv").write_text(
+            "geography,trace_label,trigger,path,withdrawn_units,reopened_units,cell_diff,donor_diff\n"
+            "ZENSUS100m,s1,floor_excess,reopened,2,1,0,0\n"
+            "ZENSUS100m,s2,valid,unchanged,0,0,0,0\n", encoding="utf-8")
         if corrupt == "before_swap":
             seen["merge_report"].combined["ZENSUS100m"] = "a"
         if corrupt == "after_swap":
@@ -751,6 +757,8 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
     def swap_households(*args, **kwargs):
         calls.append("swap")
         seen["swap_args"], seen["swap_kwargs"] = args, kwargs
+        if "check_candidate" in kwargs:
+            kwargs["check_candidate"](seen["swapped"])
         return seen["swapped"], {"moved": 2}
 
     def join(merge_report, cells):
@@ -793,6 +801,9 @@ def test_execute_swaps_before_the_cell_attributes_are_joined(monkeypatch, tmp_pa
 
 def test_trial_reports_every_integer_control_before_and_after_swap(monkeypatch, tmp_path):
     seen = _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    assert seen["infos"]["popsim_household_repairs"] == {
+        "parents": 2, "repaired": 1, "floor_excess": 1, "mismatch": 0,
+        "withdrawn_units": 2, "reopened_units": 1}
     for settings in (seen["batch_settings"], seen["purge_args"][-3]):
         assert settings["INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS"] is True
     for phase in ("before_swap", "after_swap"):
