@@ -49,7 +49,7 @@ def read_batch_targets(work_dir, field: str, expected_cells: pd.Series) -> pd.Se
     return targets
 
 
-def _check_repair_paths(rows: pd.DataFrame, path: Path) -> None:
+def _check_repair_paths(rows: pd.DataFrame, households: pd.Series, path: Path) -> None:
     """Validate a parent outcome against the fork's choice of repair path."""
     excess = rows[["cell_floor_excess", "donor_floor_excess"]].max(axis=1)
     repaired = rows.trigger.isin(["floor_excess", "mismatch"])
@@ -61,7 +61,8 @@ def _check_repair_paths(rows: pd.DataFrame, path: Path) -> None:
     # A withdrawn unit can resolve excess in both margins at once.
     if (not valid_path.all() or (rows.trigger.eq("floor_excess") != excess.gt(0)).any()
             or (rows.withdrawn_units < excess).any()
-            or (repaired & (rows.path.eq("reopened") != rows.reopened_units.gt(0))).any()):
+            or (rows.path.eq("reopened") != rows.reopened_units.gt(0)).any()
+            or (rows.reopened_units > rows.trace_label.map(households)).any()):
         raise ValueError(f"Inconsistent household repair record in {path}")
 
 
@@ -103,7 +104,8 @@ def summarize_repairs(work_dir, field: str) -> dict:
         units = rows[["withdrawn_units", "reopened_units", "cell_floor_excess", "donor_floor_excess"]]
         if units.isna().any().any() or (units < 0).any().any() or (units % 1 != 0).any().any():
             raise ValueError(f"Invalid household repair counts in {path}")
-        _check_repair_paths(rows, path)
+        households = targets.groupby(GEO_1KM + "_" + walk[GEO_1KM]).sum()
+        _check_repair_paths(rows, households, path)
         records.append(rows)
     if not records:
         raise ValueError(f"No household margin records found in {work_dir}.")

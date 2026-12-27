@@ -820,6 +820,8 @@ def test_trial_reports_every_integer_control_before_and_after_swap(monkeypatch, 
 
 
 @pytest.mark.parametrize("replacement", [
+    "valid,unchanged,0,0,0,0,0,1",
+    "mismatch,reopened,0,0,0,0,0,2",
     "valid,reopened,2,0,0,0,2,1",
     "mismatch,unchanged,0,0,0,0,0,0",
     "mismatch,reopened,2,0,0,0,2,1",
