@@ -1,0 +1,81 @@
+id: popsim-household-margins-v8
+date: '2026-12-27'
+repository:
+  commit: 8c2235974e60d324fc036db056c8da9678808dde
+  branch: feature/v8-validated-synthesis
+  notes: >-
+    Local experiment over the archive of popsim-cell-file-v8-100pct-2026-12-26.
+    This records the A and B arms of that comparison. The isolated integration
+    change was extracted afterwards and adds retry cleanup. This was not a run
+    of the final PR checkout.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: >-
+    Same v8 inputs, batch seeds, seed 1234 and incumbent swap. A used the production
+    solver a5de8c0a75465ca66df8cabe73f5d8f99a7d5ace. B enabled
+    braunschweig.population.popsim.enforce_household_margins with the experimental
+    PopulationSim commit d01acb6603dd62bdcc6697040553d4c5f1281ae7.
+    No production pin or default changed.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per arm
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  - braunschweig.synthesis.locations.home_cell
+  notes: >-
+    A private replay adapter checked the assembled inputs and supplied solved
+    batches through the existing reuse path. Compare counts before home placement.
+    Home placement deliberately moves whole households between cells.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    Seven pilot batches ran on the first implementation. The last level on the
+    final fork reproduced all 21 output files from checkpoints. The remaining
+    53 full solves matched all 159 archive files used for B. The upstream weighting
+    still missed its tolerance in 2,596 of 2,624 areas in both arms.
+environment: Linux, Python 3.10.10 for eqasim and 3.12.4 for PopulationSim
+validation:
+- metric: Household counts by cell and selected row
+  reference: Integer household targets and selected parent row multiplicities before expansion
+  result: >-
+    A overfilled six cells by 57 households. B met all 43,598 cell targets before
+    and after swapping with 558,148 households and 1,129,431 persons. Of 2,391
+    occupied squares, 2,387 retained the existing assignment. Two needed a repair
+    within ceiling capacities and two required reopening admissible zero-weight
+    links for 76 units. No residual cell or row difference and no fallback.
+  artifact: docs/runs/artifacts/popsim-household-margins-v8/regional_receipts.csv
+- metric: Control fit after the incumbent swap
+  reference: Fixed unrounded v8 targets and common age and household masks
+  result: >-
+    Size WAPE rose from 13.342278 to 13.343504 percent and mean household size
+    error M2 from 4.152179 to 4.158691 percent. The sum of absolute resident errors
+    fell from 87599.03 to 87572.85. Correct counts do not guarantee a better size fit.
+  artifact: docs/runs/artifacts/popsim-household-margins-v8/swap_metrics.csv
+- metric: Residents at assigned home addresses
+  reference: Common 100 m grid and published resident counts where present
+  result: >-
+    Absolute error against published counts rose from 79,969 to 79,970. Including
+    1,344 and 1,338 residents outside the grid against zero, absolute error against
+    the harmonized targets fell from 82578.98 to 82559.39. The table covers only
+    addresses on the grid. All rosters were conserved.
+  artifact: docs/runs/artifacts/popsim-household-margins-v8/homes_common_metrics.csv
+artifacts:
+- docs/runs/artifacts/popsim-household-margins-v8/regional_receipts.csv
+- docs/runs/artifacts/popsim-household-margins-v8/swap_metrics.csv
+- docs/runs/artifacts/popsim-household-margins-v8/homes_common_metrics.csv
+notes: >-
+  The stage counts placements before location choice. No mobility claim.
+source: >-
+  Aggregate batch checks and regional scores. The fixed 100 m target file has
+  SHA-256 2479c0057c606c483c492f2dde7a9e6c9ce2ef48889c9a823ff07f2dca7d7520.
+issues:
+- '#646'
+- '#864'
+decisions:
+- ADR-0293
+- ADR-0298

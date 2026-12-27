@@ -55,6 +55,7 @@ validation:
   - popsim-ladder-arm3-2026-11-18
   - popsim-full-rerun-20261120
   - popsim-bs3-release-2026-11-25
+  - popsim-household-margins-v8
   metric: 'control-fit vs committed controls (category shares): census-scale families mean ~0.25pp,
     KREIS/SrV families mean ~1.1pp, car/bike ~3.6-4.7pp urban-concentrated'
   note: Control fit against committed control tables; NOT a behavioural validation.
@@ -66,6 +67,10 @@ assessment:
     ADR-0002 documents all three methods; configs/base_bs.yml:155 confirms popsim_mid is the active production method. No owner verdict on realised popsim_mid fit quality has been recorded in this register (see also placement_income_l2.yml and srv_participation_controls.yml, which layer on top of this method).
   source: ADR-0002
 notes: |
+  The optional enforce_household_margins trial checks both the selected row frequencies
+  in the fork and the emitted household counts by 100 m cell in the stage. It defaults
+  to false and requires a compatible fork. See the household-swap note and the
+  popsim-household-margins-v8 run for the count correction and the size fit tradeoff.
   Household-type controls (issue #659, ADR-0204): the family-type controls of the households
   (control_spec, group household_type, hh_type5) have three modes via braunschweig.population.popsim.family_controls:
   zensus_family5 (legacy), none, and minor_child_1km (two 1 km controls of households with a minor, seed column
