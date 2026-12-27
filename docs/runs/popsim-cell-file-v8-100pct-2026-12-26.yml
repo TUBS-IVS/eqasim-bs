@@ -1,0 +1,115 @@
+id: popsim-cell-file-v8-100pct-2026-12-26
+date: '2026-12-26'
+repository:
+  commit: c0fe8a3b842f28f2e3c6bca8be987c16fda709e2
+  branch: feature/i864-cell-file-v8
+  notes: >-
+    All four arms ran the same commit, based on main 6bcd393d0. CleanCensus builds 617d907 (v6) and
+    7541e8e (v8). The four grid checksums in cells_sha256.txt match data record zensus2022_grid_cells.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Per-arm server overlays derived from configs/overlays/test_100pct.yml, limited to braunschweig.popsim.stage
+  notes: >-
+    prev_off and prev_on read the 100 m and 1 km v6 grids of ADR-0293. new_off and new_on read the v8 grids
+    of ADR-0298. The off arms solve all 60 batches without the household swap. The on arms reuse the
+    corresponding solved batches and apply the swap. new_on uses the proposed production settings.
+    The owner limit is off, movement of persons from cells without households is on, random_seed is
+    1234 and the batch size is 750 cells. All comparisons below use prev_on and new_on unless stated.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per arm
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  notes: PopulationSim output after income balancing, before home placement, trips and MATSim.
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: completed
+  notes: >-
+    All four arms and the evaluation completed with queue exit code 0 on 2026-12-27 at 01:13 CET.
+    All six conditions fixed before the first arm passed. The original rule and its checksum are in
+    preregistration.yml and queue.txt. The execution field in that snapshot predates the results.
+    The ladder is batches 000, 013, 028 and 032 of prev_off together. No cell changed batch.
+    The 3 percent tolerance, the factor 1.25 and the halving threshold are assumptions.
+environment: run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10)
+validation:
+- metric: Mean age error per 100 m cell in years (condition 1)
+  reference: Zensus 2022 published mean age, population weighted with an offset, at most 3 percent above prev_on
+  result: >-
+    Region 2.4643 to 2.5062 (+1.70 percent, limit 2.5382). Ladder 1.9909 to 2.0091 (+0.91 percent,
+    limit 2.0506). Both pass. Of 38,473 cells with residents in every arm, 37,877 meet the base
+    filters of the yardstick, 2,494 on the ladder.
+  artifact: docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/yardstick.csv
+- metric: Error in persons per household (condition 2)
+  reference: Zensus 2022 published mean household size, at most 3 percent above prev_on
+  result: >-
+    Region 4.644 to 4.152 percent (limit 4.783). Ladder 3.636 to 3.243 percent (limit 3.745).
+    Both pass. M2 requires at least 15 published households in addition to the base filters.
+    The published mean depends on counts also used to build the targets.
+  artifact: docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/yardstick.csv
+- metric: Sums of the 100 m controls by 1 km square and Kreis after the swap (condition 3)
+  reference: new_off with the same targets and solved batches
+  result: >-
+    No sum changes at either level in new_on. Pass. The separate Kreis controls after the income
+    balance differ in 131 zones (absolute difference 8,440). These are outside this condition.
+  artifact: docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/swap_sums.csv
+- metric: Tenure and building type, 100 m WAPE on the ladder (condition 4)
+  reference: Each arm's own unrounded targets, limits from the comparison of 2026-12-22
+  result: >-
+    Tenure 4.799 to 4.833 percent (limit 7.840). Building type 7.205 to 7.343 percent
+    (limit 7.974). Both pass.
+  artifact: docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/group_errors_100m.csv
+- metric: Employment by age band, sexes combined, 100 m WAPE on the ladder (condition 5)
+  reference: Each arm's own unrounded targets, limit 17.079 percent or prev_on plus 3 percent if already above
+  result: >-
+    The pooled error falls from 12.093 to 11.563 percent. Pass. The 60+ band is above 17.079 percent
+    in both arms and falls from 21.393 to 21.368 percent. The other bands stay below 17.079 percent.
+  artifact: docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/group_errors_100m.csv
+- metric: Estimated households in cells of the wrong size class in the region (condition 6)
+  reference: >-
+    Half the sum of absolute differences from the expected household totals across twelve cell classes.
+    Expected counts use published grid aggregates. The calculation is in the preregistration.
+  result: >-
+    6,652 to 1,549 (ratio 0.233, limit 0.5). Pass. In the 4,791 cells with fewer than 20 published
+    residents and no published household count, the model places 6,358 households instead of 288
+    and 17,710 residents instead of 492. The group has 21,663 published residents.
+  artifact: docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/small_cells_population.txt
+- metric: Household size distribution, regional 100 m WAPE (reported separately)
+  reference: Six household sizes against each arm's own exact targets across all 43,598 cells
+  result: >-
+    With the swap, 11.962 to 13.342 percent. Without it, 17.129 to 18.187 percent. The six sizes
+    describe households within cells. Condition 6 groups cells by their total households or residents.
+    M2 excludes the smallest cells. This measure had no acceptance threshold.
+  artifact: docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/group_errors_100m.csv
+artifacts:
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/cells_sha256.txt
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/control_errors.csv
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/group_errors_100m.csv
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/perfect_population.csv
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/preregistration.yml
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/queue.txt
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/small_cells_population.txt
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/stage_reports.json
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/swap_sums.csv
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/yardstick.csv
+notes: >-
+  The final v8 arm has 1,129,495 persons in 558,205 households and 43,116 populated cells. The swap
+  moved 263,381 households. The evaluation reports no missing targets filled with zero. The small-cell
+  report groups cells by published counts. Its 4,791 cells without a published household count and
+  below 20 residents differ from the 4,643 cells newly assigned a positive integer household target
+  (cell-file-v8-2026-12-25). The archive does not give a separate age statistic for that exact subset.
+  This single comparison measures fit to perturbed census data and model targets. It cannot establish
+  household-level accuracy, convergence, effects on home locations or travel behaviour.
+source: >-
+  Aggregate archive of control_cells_v8_20261226 on the run server. setup_runs.sh and run_queue.sh
+  ran the four arms. The hashes of evaluate_arms.py and export_exact_targets.py match the scripts in
+  docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22. The queue also records the hashes of
+  the server-only scripts, including small_cells_population.py. No donor or person records are included.
+issues:
+- '#864'
+decisions:
+- ADR-0293
+- ADR-0298
