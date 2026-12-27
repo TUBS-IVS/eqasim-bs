@@ -852,14 +852,16 @@ def test_unchanged_two_cell_result_keeps_all_floors(tmp_path):
         "trace_label": "s1", "zones": 2, "trigger": "valid", "path": "unchanged",
         "cell_floor_excess": 0, "donor_floor_excess": 0, "withdrawn_units": 0, "reopened_units": 0,
     }])
-    totals = pd.DataFrame({"sum": [2], "min": [1]}, index=["s1"])
+    totals = pd.DataFrame({"sum": [2], "min": [1], "max": [1]}, index=["s1"])
     args = (totals, pd.Series({"s1": "simultaneous"}), tmp_path)
     stage.household_counts._check_repair_paths(rows, *args)
     with pytest.raises(ValueError, match="Inconsistent household"):
         stage.household_counts._check_repair_paths(rows.assign(withdrawn_units=1), *args)
 
 
-@pytest.mark.parametrize("changed", ["sequential", "extra_call", "missing_call"])
+@pytest.mark.parametrize("changed", [
+    "sequential", "extra_call", "missing_call", "extra_retry", "missing_retry",
+])
 def test_inconsistent_solver_evidence(monkeypatch, tmp_path, changed):
     _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
     work = tmp_path / "work"
@@ -869,6 +871,10 @@ def test_inconsistent_solver_evidence(monkeypatch, tmp_path, changed):
         original = original.replace("simultaneous", "sequential_no_infeasible_subzones", 1)
     elif changed == "extra_call":
         original += "call,simul,,ZENSUS1km_s1,,1\n"
+    elif changed == "missing_retry":
+        original = original.replace("ZENSUS1km_s2,simultaneous", "ZENSUS1km_s2,retry_simultaneous")
+    elif changed == "extra_retry":
+        original += "call,simul,,retry_ZENSUS1km_s1,,1\n"
     else:
         original = original.replace("call,simul,,ZENSUS1km_s2,,1\n", "")
     path.write_text(original, encoding="utf-8")
@@ -878,8 +884,21 @@ def test_inconsistent_solver_evidence(monkeypatch, tmp_path, changed):
         stage.household_counts.summarize_repairs(work, field)
 
 
-@pytest.mark.parametrize("route,units", [("expanded", 0), ("reopened", 1)])
-def test_repaired_mismatch_without_excess(monkeypatch, tmp_path, route, units):
+@pytest.mark.parametrize("outcome", ["retry_simultaneous", "sequential_retry_failed"])
+def test_retry_for_two_of_three_zones_keeps_its_parent(tmp_path, outcome):
+    label = "ZENSUS1km_s1"
+    paths = pd.DataFrame({"row_type": "call", "kind": "simul",
+                          "trace_label": [label, "retry_" + label], "zones": [3, 2]})
+    rows = pd.DataFrame({"trace_label": [label], "zones": [3], "trigger": ["mismatch"]})
+    parents = rows.assign(outcome=outcome)
+    stage.household_counts._check_solver_calls(paths, rows, parents, tmp_path)
+    paths.loc[1, "zones"] = 3
+    with pytest.raises(ValueError, match="solver retries"):
+        stage.household_counts._check_solver_calls(paths, rows, parents, tmp_path)
+
+
+@pytest.mark.parametrize("route,units,capacity", [("expanded", 0, 1), ("expanded", 0, 2), ("reopened", 1, 1)])
+def test_repaired_mismatch_without_excess(monkeypatch, tmp_path, route, units, capacity):
     _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
     work = tmp_path / "work"
     path = work / "batch_000" / "output" / "household_margins.csv"
@@ -890,6 +909,13 @@ def test_repaired_mismatch_without_excess(monkeypatch, tmp_path, route, units):
         handle.write("call,simul,,ZENSUS1km_s1,,1\n")
     controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
     field = pd.read_csv(controls, nrows=0).columns[1]
+    if route == "expanded" and capacity == 1:
+        with pytest.raises(ValueError, match="Inconsistent household"):
+            stage.household_counts.summarize_repairs(work, field)
+        return
+    targets = pd.read_csv(controls)
+    targets.loc[targets.ZENSUS100m.eq("a"), field] = capacity
+    targets.to_csv(controls, index=False)
     result = stage.household_counts.summarize_repairs(work, field)
     assert result["mismatch"] == 1 and result["reopened_units"] == units
 

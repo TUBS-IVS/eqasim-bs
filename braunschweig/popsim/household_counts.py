@@ -72,6 +72,7 @@ def _check_repair_paths(rows: pd.DataFrame, households: pd.DataFrame, outcomes: 
     single = rows.zones.eq(1)
     direct = rows.trigger.eq("floor_excess")
     if (not valid_path.all() or (direct != lower.gt(0)).any()
+            or (rows.path.eq("expanded") & rows.trace_label.map(households["max"]).le(1)).any()
             or (single & rows.withdrawn_units.ne(rows.donor_floor_excess)).any()
             or (direct & rows.trace_label.map(outcomes).ne("simultaneous")).any()
             or (rows.withdrawn_units < lower).any()
@@ -79,6 +80,27 @@ def _check_repair_paths(rows: pd.DataFrame, households: pd.DataFrame, outcomes: 
             or (rows.path.eq("reopened") != rows.reopened_units.gt(0)).any()
             or (rows.reopened_units > allocated - retained).any()):
         raise ValueError(f"Inconsistent household repair record in {path}")
+
+
+def _check_solver_calls(paths: pd.DataFrame, rows: pd.DataFrame, parents: pd.DataFrame, path: Path) -> None:
+    """Match the regular and retry calls to each occupied parent."""
+    calls = paths.loc[paths.row_type.eq("call") & paths.kind.eq("simul")]
+    initial = calls.loc[calls.trace_label.str.startswith(GEO_1KM + "_", na=False)]
+    called = initial.set_index("trace_label").zones.sort_index()
+    ordinary = rows.loc[rows.trigger.isin(["valid", "mismatch"])]
+    needed = ordinary.set_index("trace_label").zones.sort_index()
+    if not called.index.equals(needed.index) or not called.eq(needed).all():
+        raise ValueError(f"Inconsistent household solver calls in {path}")
+
+    retry = calls.loc[calls.trace_label.str.startswith("retry_" + GEO_1KM + "_", na=False)]
+    retried = retry.set_index("trace_label").zones.sort_index()
+    retried.index = retried.index.str.removeprefix("retry_")
+    expected = parents.loc[parents.outcome.isin(["retry_simultaneous", "sequential_retry_failed"])]
+    original = expected.set_index("trace_label").zones.sort_index()
+    # The fork retries only if at least two, but not all, zones were feasible.
+    if (not retried.index.equals(original.index) or not retried.ge(2).all()
+            or not retried.lt(original).all()):
+        raise ValueError(f"Inconsistent household solver retries in {path}")
 
 
 def summarize_repairs(work_dir, field: str) -> dict:
@@ -119,16 +141,8 @@ def summarize_repairs(work_dir, field: str) -> dict:
         units = rows[["withdrawn_units", "reopened_units", "cell_floor_excess", "donor_floor_excess"]]
         if units.isna().any().any() or (units < 0).any().any() or (units % 1 != 0).any().any():
             raise ValueError(f"Invalid household repair counts in {path}")
-        # A retry has a different label. Each ordinary initial call uses the
-        # parent label, while the direct flow bypasses the solver entirely.
-        calls = paths.loc[paths.row_type.eq("call") & paths.kind.eq("simul")
-                          & paths.trace_label.str.startswith(GEO_1KM + "_", na=False)]
-        called = calls.set_index("trace_label").zones.sort_index()
-        ordinary = rows.loc[rows.trigger.isin(["valid", "mismatch"])]
-        needed = ordinary.set_index("trace_label").zones.sort_index()
-        if not called.index.equals(needed.index) or not called.eq(needed).all():
-            raise ValueError(f"Inconsistent household solver calls in {path}")
-        households = targets.loc[occupied.index].groupby(GEO_1KM + "_" + occupied).agg(["sum", "min"])
+        _check_solver_calls(paths, rows, parents, path)
+        households = targets.loc[occupied.index].groupby(GEO_1KM + "_" + occupied).agg(["sum", "min", "max"])
         _check_repair_paths(rows, households, parents.set_index("trace_label").outcome, path)
         records.append(rows)
     if not records:
