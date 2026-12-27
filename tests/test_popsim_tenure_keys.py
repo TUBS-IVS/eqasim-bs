@@ -296,9 +296,9 @@ def test_production_config_couples_denoised_cell_file_owner_limit_and_swap():
     config = compose(str(root / "configs" / "base_bs.yml"),
                      str(root / "configs" / "overlays" / "test_100pct.yml"))["config"]
     path = str(config["braunschweig.population.popsim.cells_100m_path"])
-    assert os.path.basename(path) == "zensus2022_grid_100m_de_v6_denoised.parquet"
+    assert os.path.basename(path) == "zensus2022_grid_100m_de_v8_denoised.parquet"
     assert os.path.basename(str(config["braunschweig.population.popsim.cells_1km_path"])
-                            ) == "zensus2022_grid_1km_de_v6_denoised.parquet"
+                            ) == "zensus2022_grid_1km_de_v8_denoised.parquet"
     assert str(config[ck.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS]).lower() == "false", (
         "the denoised 100 m cell file already carries the owner correction (ADR-0293): "
         "tenure_owner_limited_to_dwellings must be false, else owners are corrected twice")
