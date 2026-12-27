@@ -89,18 +89,31 @@ def _check_solver_calls(paths: pd.DataFrame, rows: pd.DataFrame, parents: pd.Dat
     called = initial.set_index("trace_label").zones.sort_index()
     ordinary = rows.loc[rows.trigger.isin(["valid", "mismatch"])]
     needed = ordinary.set_index("trace_label").zones.sort_index()
-    if not called.index.equals(needed.index) or not called.eq(needed).all():
+    successful = ("OPTIMAL", "FEASIBLE")
+    reported = parents.set_index("trace_label")
+    first_success = initial.trace_label.map(reported.outcome).eq("simultaneous")
+    if (not called.index.equals(needed.index) or not called.eq(needed).all()
+            or initial.status.isna().any() or not initial.status.isin(successful).eq(first_success).all()):
         raise ValueError(f"Inconsistent household solver calls in {path}")
 
     retry = calls.loc[calls.trace_label.str.startswith("retry_" + GEO_1KM + "_", na=False)]
-    retried = retry.set_index("trace_label").zones.sort_index()
+    retried = retry.set_index("trace_label").sort_index()
     retried.index = retried.index.str.removeprefix("retry_")
-    expected = parents.loc[parents.outcome.isin(["retry_simultaneous", "sequential_retry_failed"])]
-    original = expected.set_index("trace_label").zones.sort_index()
+    is_retry = reported.outcome.isin(["retry_simultaneous", "sequential_retry_failed"])
+    expected = reported.loc[is_retry].sort_index()
     # The fork retries only if at least two, but not all, zones were feasible.
-    if (not retried.index.equals(original.index) or not retried.ge(2).all()
-            or not retried.lt(original).all()):
+    if (not retried.index.equals(expected.index) or not retried.zones.ge(2).all()
+            or not retried.zones.lt(expected.zones).all() or not retried.zones.mod(1).eq(0).all()
+            or not expected.rounded_zones.eq(expected.zones - retried.zones).all()
+            or retried.status.isna().any()
+            or not retried.status.isin(successful).eq(expected.outcome.eq("retry_simultaneous")).all()):
         raise ValueError(f"Inconsistent household solver retries in {path}")
+    other = reported.loc[~is_retry]
+    rounded = other.outcome.map({"simultaneous": 0, "sequential_no_infeasible_subzones": 0})
+    rounded = rounded.mask(other.outcome.eq("smart_round_all_subzones"), other.zones)
+    rounded = rounded.mask(other.outcome.eq("sequential_single_feasible_subzone"), other.zones - 1)
+    if rounded.isna().any() or not other.rounded_zones.eq(rounded).all():
+        raise ValueError(f"Inconsistent household rounded zone count in {path}")
 
 
 def summarize_repairs(work_dir, field: str) -> dict:
@@ -113,7 +126,8 @@ def summarize_repairs(work_dir, field: str) -> dict:
                 or not isinstance(rows.index, pd.RangeIndex)):
             raise ValueError(f"Incomplete household margin record in {path}")
         paths = pd.read_csv(controls.parent.parent / INTEGERIZER_PATH_RECORD,
-                            usecols=["geography", "row_type", "kind", "trace_label", "zones", "outcome"],
+                            usecols=["geography", "row_type", "kind", "trace_label", "zones", "outcome",
+                                     "status", "rounded_zones"],
                             dtype={"trace_label": str})
         parents = paths.loc[paths.row_type.eq("outcome") & paths.geography.eq(GEO_100M)
                             & paths.outcome.ne("single_failed_smart_round")]

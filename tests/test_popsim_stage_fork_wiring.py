@@ -743,10 +743,10 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
         output = data.parent / "output"
         output.mkdir(exist_ok=True)
         (output / "integerizer_paths.csv").write_text(
-            "row_type,kind,geography,trace_label,outcome,zones\n"
-            "outcome,,ZENSUS100m,ZENSUS1km_s1,simultaneous,1\n"
-            "call,simul,,ZENSUS1km_s2,,1\n"
-            "outcome,,ZENSUS100m,ZENSUS1km_s2,simultaneous,1\n", encoding="utf-8")
+            "row_type,kind,geography,trace_label,outcome,zones,status,rounded_zones\n"
+            "outcome,,ZENSUS100m,ZENSUS1km_s1,simultaneous,1,,0\n"
+            "call,simul,,ZENSUS1km_s2,,1,FEASIBLE,\n"
+            "outcome,,ZENSUS100m,ZENSUS1km_s2,simultaneous,1,,0\n", encoding="utf-8")
         (output / "household_margins.csv").write_text(
             "geography,trace_label,zones,trigger,path,cell_floor_excess,donor_floor_excess,"
             "cell_diff,donor_diff,withdrawn_units,reopened_units,elapsed_s\n"
@@ -870,13 +870,13 @@ def test_inconsistent_solver_evidence(monkeypatch, tmp_path, changed):
     if changed == "sequential":
         original = original.replace("simultaneous", "sequential_no_infeasible_subzones", 1)
     elif changed == "extra_call":
-        original += "call,simul,,ZENSUS1km_s1,,1\n"
+        original += "call,simul,,ZENSUS1km_s1,,1,FEASIBLE,\n"
     elif changed == "missing_retry":
         original = original.replace("ZENSUS1km_s2,simultaneous", "ZENSUS1km_s2,retry_simultaneous")
     elif changed == "extra_retry":
-        original += "call,simul,,retry_ZENSUS1km_s1,,1\n"
+        original += "call,simul,,retry_ZENSUS1km_s1,,1,FEASIBLE,\n"
     else:
-        original = original.replace("call,simul,,ZENSUS1km_s2,,1\n", "")
+        original = original.replace("call,simul,,ZENSUS1km_s2,,1,FEASIBLE,\n", "")
     path.write_text(original, encoding="utf-8")
     controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
     field = pd.read_csv(controls, nrows=0).columns[1]
@@ -887,11 +887,20 @@ def test_inconsistent_solver_evidence(monkeypatch, tmp_path, changed):
 @pytest.mark.parametrize("outcome", ["retry_simultaneous", "sequential_retry_failed"])
 def test_retry_for_two_of_three_zones_keeps_its_parent(tmp_path, outcome):
     label = "ZENSUS1km_s1"
+    success = outcome == "retry_simultaneous"
     paths = pd.DataFrame({"row_type": "call", "kind": "simul",
+                          "status": ["INFEASIBLE", "FEASIBLE" if success else "NOT_SOLVED"],
                           "trace_label": [label, "retry_" + label], "zones": [3, 2]})
     rows = pd.DataFrame({"trace_label": [label], "zones": [3], "trigger": ["mismatch"]})
-    parents = rows.assign(outcome=outcome)
+    parents = rows.assign(outcome=outcome, rounded_zones=1)
     stage.household_counts._check_solver_calls(paths, rows, parents, tmp_path)
+    for bad in (None, 0, 2):
+        with pytest.raises(ValueError, match="solver retries"):
+            stage.household_counts._check_solver_calls(
+                paths, rows, parents.assign(rounded_zones=bad), tmp_path)
+    wrong = paths.assign(status=["INFEASIBLE", "NOT_SOLVED" if success else "OPTIMAL"])
+    with pytest.raises(ValueError, match="solver retries"):
+        stage.household_counts._check_solver_calls(wrong, rows, parents, tmp_path)
     paths.loc[1, "zones"] = 3
     with pytest.raises(ValueError, match="solver retries"):
         stage.household_counts._check_solver_calls(paths, rows, parents, tmp_path)
@@ -906,7 +915,7 @@ def test_repaired_mismatch_without_excess(monkeypatch, tmp_path, route, units, c
     path.write_text(original.replace("floor_excess,ceil,1,1,0,0,1,0",
                                      f"mismatch,{route},0,0,0,0,0,{units}"), encoding="utf-8")
     with path.with_name("integerizer_paths.csv").open("a", encoding="utf-8") as handle:
-        handle.write("call,simul,,ZENSUS1km_s1,,1\n")
+        handle.write("call,simul,,ZENSUS1km_s1,,1,FEASIBLE,\n")
     controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
     field = pd.read_csv(controls, nrows=0).columns[1]
     if route == "expanded" and capacity == 1:
