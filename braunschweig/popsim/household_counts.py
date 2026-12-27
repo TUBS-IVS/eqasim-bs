@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from braunschweig.popsim.batch import HOUSEHOLD_MARGINS_RECORD
+from braunschweig.popsim.batch import HOUSEHOLD_MARGINS_RECORD, INTEGERIZER_PATH_RECORD
 from braunschweig.popsim.folders import GEO_100M
 
 
@@ -47,7 +47,17 @@ def summarize_repairs(work_dir) -> dict:
     records = []
     for controls in sorted(Path(work_dir).glob(f"batch_*/data/control_totals_{GEO_100M}.csv")):
         path = controls.parent.parent / HOUSEHOLD_MARGINS_RECORD
-        rows = pd.read_csv(path)
+        rows = pd.read_csv(path, dtype={"trace_label": str})
+        paths = pd.read_csv(controls.parent.parent / INTEGERIZER_PATH_RECORD,
+                            usecols=["geography", "row_type", "trace_label", "zones", "outcome"],
+                            dtype={"trace_label": str})
+        parents = paths.loc[paths.row_type.eq("outcome") & paths.geography.eq(GEO_100M)
+                            & paths.outcome.ne("single_failed_smart_round")]
+        expected = parents.set_index("trace_label").zones.sort_index()
+        actual = rows.set_index("trace_label").zones.sort_index()
+        if (not actual.index.equals(expected.index) or expected.isna().any()
+                or not actual.eq(expected).all()):
+            raise ValueError(f"Household margin rows disagree with parent outcomes in {path}")
         if (rows.empty or not rows.geography.eq(GEO_100M).all() or rows.trace_label.isna().any()
                 or rows.trace_label.duplicated().any()
                 or not rows.trigger.isin(["valid", "empty", "floor_excess", "mismatch"]).all()

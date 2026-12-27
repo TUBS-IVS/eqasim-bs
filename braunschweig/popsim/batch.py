@@ -574,16 +574,17 @@ def make_populationsim_run_one(
 
         for record in (HOUSEHOLD_MARGINS_RECORD, INTEGERIZER_PATH_RECORD):
             stale_record = folder_path / record
-            if stale_record.is_file():
-                try:
-                    stale_record.unlink()
-                except OSError as error:
-                    return BatchResult(str(folder), "failed", f"Cannot remove {record}: {error}",
-                                       time.monotonic() - start)
-                logger.warning(
-                    "[popsim.batch] %s was not completed but holds %s from an earlier attempt "
-                    "(partial record); deleted it before the re-run.",
-                    folder_path.name, record)
+            try:
+                if not stale_record.is_file():
+                    continue
+                stale_record.unlink()
+            except OSError as error:
+                return BatchResult(str(folder), "failed", f"Cannot remove {record}: {error}",
+                                   time.monotonic() - start)
+            logger.warning(
+                "[popsim.batch] %s was not completed but holds %s from an earlier attempt "
+                "(partial record); deleted it before the re-run.",
+                folder_path.name, record)
 
         command = [*command_prefix, "-w", str(folder)]
         run_cwd = str(cwd) if cwd is not None else str(folder_path.parent)

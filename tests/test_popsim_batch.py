@@ -392,17 +392,18 @@ def _partial_records(folder):
     return records
 
 
-def test_locked_margin_record_fails_only_the_affected_batch(tmp_path, monkeypatch):
+@pytest.mark.parametrize("operation", ["is_file", "unlink"])
+def test_locked_margin_record_fails_only_the_affected_batch(tmp_path, monkeypatch, operation):
     folder = _completed_folder(tmp_path, "batch_007")
     _, margins = _partial_records(folder)
-    unlink = type(margins).unlink
+    original = getattr(type(margins), operation)
 
     def remove(path):
         if path == margins:
             raise PermissionError("locked")
-        unlink(path)
+        return original(path)
 
-    monkeypatch.setattr(type(margins), "unlink", remove)
+    monkeypatch.setattr(type(margins), operation, remove)
     run_one = batch.make_populationsim_run_one(subprocess_run=lambda *a, **kw: pytest.fail("launched"))
     result = run_one(str(folder))
     assert result.status == "failed"

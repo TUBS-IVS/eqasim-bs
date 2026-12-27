@@ -740,10 +740,14 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
             data / "control_totals_ZENSUS100m.csv", index=False)
         output = data.parent / "output"
         output.mkdir(exist_ok=True)
+        (output / "integerizer_paths.csv").write_text(
+            "row_type,geography,trace_label,outcome,zones\n"
+            "outcome,ZENSUS100m,s1,simultaneous,2\n"
+            "outcome,ZENSUS100m,s2,simultaneous,1\n", encoding="utf-8")
         (output / "household_margins.csv").write_text(
-            "geography,trace_label,trigger,path,withdrawn_units,reopened_units,cell_diff,donor_diff\n"
-            "ZENSUS100m,s1,floor_excess,reopened,2,1,0,0\n"
-            "ZENSUS100m,s2,valid,unchanged,0,0,0,0\n", encoding="utf-8")
+            "geography,trace_label,trigger,path,withdrawn_units,reopened_units,cell_diff,donor_diff,zones\n"
+            "ZENSUS100m,s1,floor_excess,reopened,2,1,0,0,2\n"
+            "ZENSUS100m,s2,valid,unchanged,0,0,0,0,1\n", encoding="utf-8")
         if corrupt == "before_swap":
             seen["merge_report"].combined["ZENSUS100m"] = "a"
         if corrupt == "after_swap":
@@ -810,6 +814,15 @@ def test_trial_reports_every_integer_control_before_and_after_swap(monkeypatch, 
         counts = pd.read_csv(tmp_path / f"household_counts_{phase}.csv", index_col="ZENSUS100m")
         assert counts.sort_index().to_dict("list") == {
             "target_h": [1, 1, 0], "actual_h": [1, 1, 0], "difference": [0, 0, 0]}
+
+
+def test_missing_parent_repair_record_cannot_pass(monkeypatch, tmp_path):
+    _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    work = tmp_path / "work"
+    path = work / "batch_000" / "output" / "household_margins.csv"
+    pd.read_csv(path).iloc[1:].to_csv(path, index=False)
+    with pytest.raises(ValueError, match="parent outcomes"):
+        stage.household_counts.summarize_repairs(work)
 
 
 @pytest.mark.parametrize("phase", ["before_swap", "after_swap"])
