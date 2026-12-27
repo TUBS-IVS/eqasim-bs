@@ -84,6 +84,19 @@ validation:
     describe households within cells. Condition 6 groups cells by their total households or residents.
     M2 excludes the smallest cells. This measure had no acceptance threshold.
   artifact: docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/group_errors_100m.csv
+- metric: Household size distribution on common targets and in newly populated cells (post hoc)
+  reference: >-
+    The original check used each file's own targets. This additional comparison also holds the v8
+    targets fixed. Household sizes counted from members reproduce the original six-class errors in
+    all four arms. The groups overlap except for newly_occupied and other, which partition the region.
+  result: >-
+    With the swap, the 4,643 cells populated only in v8 contribute 7,266.23 of the 7,705.09 increase
+    in summed absolute deviation against own targets (94.3 percent). They contain 6,068 households
+    and 17,229 persons, or 2.84 persons per household, with a modelled mean age of 43.13 years.
+    None qualifies for M2. On the 10,770 M2 cells the own-target WAPE rises from 6.660 to 6.780 percent.
+    Against the same v8 targets the regional error falls from 13.518 to 13.342 percent. Neither set
+    of model targets is independent evidence of the true distribution in a cell.
+  artifact: docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/size_groups.csv
 artifacts:
 - docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/cells_sha256.txt
 - docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/control_errors.csv
@@ -91,7 +104,13 @@ artifacts:
 - docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/perfect_population.csv
 - docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/preregistration.yml
 - docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/queue.txt
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/run_queue.sh
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/setup_runs.sh
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/size_groups.csv
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/size_groups.py
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/small_cells_population.py
 - docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/small_cells_population.txt
+- docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/solver_warnings.txt
 - docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/stage_reports.json
 - docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/swap_sums.csv
 - docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26/yardstick.csv
@@ -99,15 +118,19 @@ notes: >-
   The final v8 arm has 1,129,495 persons in 558,205 households and 43,116 populated cells. The swap
   moved 263,381 households. The evaluation reports no missing targets filled with zero. The small-cell
   report groups cells by published counts. Its 4,791 cells without a published household count and
-  below 20 residents differ from the 4,643 cells newly assigned a positive integer household target
-  (cell-file-v8-2026-12-25). The archive does not give a separate age statistic for that exact subset.
+  below 20 residents differ from the 4,643 newly populated cells in size_groups.csv. PopulationSim
+  continued with the last weights in 2,450 of 2,465 parent zones in prev_on and 2,596 of 2,624 in
+  new_on. Income balancing kept the best allocation after 60 sweeps in both arms (solver_warnings.txt).
   This single comparison measures fit to perturbed census data and model targets. It cannot establish
   household-level accuracy, convergence, effects on home locations or travel behaviour.
 source: >-
   Aggregate archive of control_cells_v8_20261226 on the run server. setup_runs.sh and run_queue.sh
   ran the four arms. The hashes of evaluate_arms.py and export_exact_targets.py match the scripts in
   docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22. The queue also records the hashes of
-  the server-only scripts, including small_cells_population.py. No donor or person records are included.
+  setup_runs.sh, run_queue.sh and small_cells_population.py. The launcher matches scripts/isolated_run.py
+  at the recorded commit. evaluate_arms.py and the supplementary size_groups.py use the same published
+  values in zensus2022_grid_100m_de_prepared.parquet. The latter was run after the decision checks on
+  2026-12-27. Only aggregate outputs are included.
 issues:
 - '#864'
 decisions:
