@@ -49,10 +49,15 @@ def read_batch_targets(work_dir, field: str, expected_cells: pd.Series) -> pd.Se
     return targets
 
 
-def _check_repair_paths(rows: pd.DataFrame, households: pd.Series, outcomes: pd.Series, path: Path) -> None:
+def _check_repair_paths(rows: pd.DataFrame, households: pd.DataFrame, outcomes: pd.Series, path: Path) -> None:
     """Validate a parent outcome against the fork's choice of repair path."""
     excess = rows[["cell_floor_excess", "donor_floor_excess"]]
-    allocated = rows.trace_label.map(households)
+    allocated = rows.trace_label.map(households["sum"])
+    # An overfull cell already contains at least its target plus its excess.
+    # Floors left after withdrawals occupy slots unavailable to reopened links.
+    minimum = rows.trace_label.map(households["min"])
+    retained = (minimum + rows.cell_floor_excess - rows.withdrawn_units).clip(lower=0)
+    retained = retained.where(rows.cell_floor_excess.gt(0), 0)
     repaired = rows.trigger.isin(["floor_excess", "mismatch"])
     valid_path = (
         (rows.trigger.eq("valid") & rows.path.eq("unchanged") & rows.withdrawn_units.eq(0))
@@ -72,7 +77,7 @@ def _check_repair_paths(rows: pd.DataFrame, households: pd.Series, outcomes: pd.
             or (rows.withdrawn_units < lower).any()
             or (rows.withdrawn_units - excess.min(axis=1) > allocated).any()
             or (rows.path.eq("reopened") != rows.reopened_units.gt(0)).any()
-            or (rows.reopened_units > allocated).any()):
+            or (rows.reopened_units > allocated - retained).any()):
         raise ValueError(f"Inconsistent household repair record in {path}")
 
 
@@ -86,7 +91,7 @@ def summarize_repairs(work_dir, field: str) -> dict:
                 or not isinstance(rows.index, pd.RangeIndex)):
             raise ValueError(f"Incomplete household margin record in {path}")
         paths = pd.read_csv(controls.parent.parent / INTEGERIZER_PATH_RECORD,
-                            usecols=["geography", "row_type", "trace_label", "zones", "outcome"],
+                            usecols=["geography", "row_type", "kind", "trace_label", "zones", "outcome"],
                             dtype={"trace_label": str})
         parents = paths.loc[paths.row_type.eq("outcome") & paths.geography.eq(GEO_100M)
                             & paths.outcome.ne("single_failed_smart_round")]
@@ -114,7 +119,16 @@ def summarize_repairs(work_dir, field: str) -> dict:
         units = rows[["withdrawn_units", "reopened_units", "cell_floor_excess", "donor_floor_excess"]]
         if units.isna().any().any() or (units < 0).any().any() or (units % 1 != 0).any().any():
             raise ValueError(f"Invalid household repair counts in {path}")
-        households = targets.groupby(GEO_1KM + "_" + walk[GEO_1KM]).sum()
+        # A retry has a different label. Each ordinary initial call uses the
+        # parent label, while the direct flow bypasses the solver entirely.
+        calls = paths.loc[paths.row_type.eq("call") & paths.kind.eq("simul")
+                          & paths.trace_label.str.startswith(GEO_1KM + "_", na=False)]
+        called = calls.set_index("trace_label").zones.sort_index()
+        ordinary = rows.loc[rows.trigger.isin(["valid", "mismatch"])]
+        needed = ordinary.set_index("trace_label").zones.sort_index()
+        if not called.index.equals(needed.index) or not called.eq(needed).all():
+            raise ValueError(f"Inconsistent household solver calls in {path}")
+        households = targets.loc[occupied.index].groupby(GEO_1KM + "_" + occupied).agg(["sum", "min"])
         _check_repair_paths(rows, households, parents.set_index("trace_label").outcome, path)
         records.append(rows)
     if not records:
