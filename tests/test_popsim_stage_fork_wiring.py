@@ -749,7 +749,7 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
         (output / "household_margins.csv").write_text(
             "geography,trace_label,zones,trigger,path,cell_floor_excess,donor_floor_excess,"
             "cell_diff,donor_diff,withdrawn_units,reopened_units,elapsed_s\n"
-            "ZENSUS100m,ZENSUS1km_s1,1,floor_excess,reopened,1,0,0,0,1,1,0.007277\n"
+            "ZENSUS100m,ZENSUS1km_s1,1,floor_excess,ceil,1,1,0,0,1,0,0.007277\n"
             "ZENSUS100m,ZENSUS1km_s2,1,valid,unchanged,0,0,0,0,0,0,0.003\n", encoding="utf-8")
         if corrupt == "before_swap":
             seen["merge_report"].combined["ZENSUS100m"] = "a"
@@ -810,7 +810,7 @@ def test_trial_reports_every_integer_control_before_and_after_swap(monkeypatch, 
     seen = _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
     assert seen["infos"]["popsim_household_repairs"] == {
         "parents": 2, "repaired": 1, "floor_excess": 1, "mismatch": 0,
-        "withdrawn_units": 1, "reopened_units": 1}
+        "withdrawn_units": 1, "reopened_units": 0}
     for settings in (seen["batch_settings"], seen["purge_args"][-3]):
         assert settings["INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS"] is True
     for phase in ("before_swap", "after_swap"):
@@ -820,6 +820,8 @@ def test_trial_reports_every_integer_control_before_and_after_swap(monkeypatch, 
 
 
 @pytest.mark.parametrize("replacement", [
+    "valid,unchanged,0,0,0,0,1,0",
+    "floor_excess,reopened,1,0,0,0,1,1",
     "valid,unchanged,0,0,0,0,3,0",
     "floor_excess,ceil,2,0,0,0,2,0",
     "floor_excess,ceil,0,2,0,0,2,0",
@@ -836,23 +838,38 @@ def test_inconsistent_repair_record_cannot_pass(monkeypatch, tmp_path, replaceme
     work = tmp_path / "work"
     path = work / "batch_000" / "output" / "household_margins.csv"
     original = path.read_text(encoding="utf-8")
-    path.write_text(original.replace("floor_excess,reopened,1,0,0,0,1,1", replacement), encoding="utf-8")
+    path.write_text(original.replace("floor_excess,ceil,1,1,0,0,1,0", replacement), encoding="utf-8")
     controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
     field = pd.read_csv(controls, nrows=0).columns[1]
     with pytest.raises(ValueError, match="Inconsistent household"):
         stage.household_counts.summarize_repairs(work, field)
 
 
-def test_repaired_mismatch_can_use_positive_edges_without_excess(monkeypatch, tmp_path):
+def test_direct_repair_cannot_be_a_sequential_fallback(monkeypatch, tmp_path):
+    _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    work = tmp_path / "work"
+    path = work / "batch_000" / "output" / "integerizer_paths.csv"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original.replace("simultaneous", "sequential_no_infeasible_subzones", 1),
+                    encoding="utf-8")
+    controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
+    field = pd.read_csv(controls, nrows=0).columns[1]
+    with pytest.raises(ValueError, match="Inconsistent household"):
+        stage.household_counts.summarize_repairs(work, field)
+
+
+@pytest.mark.parametrize("route,units", [("expanded", 0), ("reopened", 1)])
+def test_repaired_mismatch_without_excess(monkeypatch, tmp_path, route, units):
     _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
     work = tmp_path / "work"
     path = work / "batch_000" / "output" / "household_margins.csv"
     original = path.read_text(encoding="utf-8")
-    path.write_text(original.replace("floor_excess,reopened,1,0,0,0,1,1",
-                                     "mismatch,expanded,0,0,0,0,0,0"), encoding="utf-8")
+    path.write_text(original.replace("floor_excess,ceil,1,1,0,0,1,0",
+                                     f"mismatch,{route},0,0,0,0,0,{units}"), encoding="utf-8")
     controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
     field = pd.read_csv(controls, nrows=0).columns[1]
-    assert stage.household_counts.summarize_repairs(work, field)["mismatch"] == 1
+    result = stage.household_counts.summarize_repairs(work, field)
+    assert result["mismatch"] == 1 and result["reopened_units"] == units
 
 
 def test_truncated_repair_count_cannot_pass(monkeypatch, tmp_path):

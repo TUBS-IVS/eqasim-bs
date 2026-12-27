@@ -49,7 +49,7 @@ def read_batch_targets(work_dir, field: str, expected_cells: pd.Series) -> pd.Se
     return targets
 
 
-def _check_repair_paths(rows: pd.DataFrame, households: pd.Series, path: Path) -> None:
+def _check_repair_paths(rows: pd.DataFrame, households: pd.Series, outcomes: pd.Series, path: Path) -> None:
     """Validate a parent outcome against the fork's choice of repair path."""
     excess = rows[["cell_floor_excess", "donor_floor_excess"]]
     allocated = rows.trace_label.map(households)
@@ -62,7 +62,13 @@ def _check_repair_paths(rows: pd.DataFrame, households: pd.Series, path: Path) -
     # Each margin bounds the floor sum by its total plus its excess.
     # A withdrawal can resolve excess in both margins at once.
     lower = excess.max(axis=1)
+    # A single cell receives the entire donor total. Direct floor repairs
+    # bypass the ordinary solver and therefore cannot be sequential fallbacks.
+    single = rows.zones.eq(1)
+    direct = rows.trigger.eq("floor_excess")
     if (not valid_path.all() or (rows.trigger.eq("floor_excess") != lower.gt(0)).any()
+            or (single & rows.withdrawn_units.ne(rows.donor_floor_excess)).any()
+            or (direct & rows.trace_label.map(outcomes).ne("simultaneous")).any()
             or (rows.withdrawn_units < lower).any()
             or (rows.withdrawn_units - excess.min(axis=1) > allocated).any()
             or (rows.path.eq("reopened") != rows.reopened_units.gt(0)).any()
@@ -109,7 +115,7 @@ def summarize_repairs(work_dir, field: str) -> dict:
         if units.isna().any().any() or (units < 0).any().any() or (units % 1 != 0).any().any():
             raise ValueError(f"Invalid household repair counts in {path}")
         households = targets.groupby(GEO_1KM + "_" + walk[GEO_1KM]).sum()
-        _check_repair_paths(rows, households, path)
+        _check_repair_paths(rows, households, parents.set_index("trace_label").outcome, path)
         records.append(rows)
     if not records:
         raise ValueError(f"No household margin records found in {work_dir}.")
