@@ -140,7 +140,7 @@ config:
   # uv executable (used to launch PopulationSim in its own venv), found on the PATH.
   braunschweig.population.popsim.uv_path: uv
   # Required PopulationSim version (KEY_POPSIM_VERSION in config_keys.py).
-  braunschweig.population.popsim.populationsim_version: "0.10.0+bs.3"
+  braunschweig.population.popsim.populationsim_version: "0.10.0+bs.4"
 
   # Working directory for per-batch PopulationSim folder trees.
   braunschweig.population.popsim.work_dir: eqasim-data/cache_bs_popsim_open/popsim_work

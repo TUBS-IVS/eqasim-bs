@@ -88,6 +88,7 @@ features:
 decisions:
 - ADR-0293
 - ADR-0298
+- ADR-0301
 - ADR-0070
 - ADR-0282
 - ADR-0277
@@ -322,11 +323,11 @@ notes: >-
   The stage freezes border slots and checks every active margin before expanding persons.
   Decision and current state: ADR-0204 (feature minor_child_family_controls); evidence: the
   pre-registered run record popsim-ladder-inputs-b-2026-11-19.
-  The opt-in braunschweig.population.popsim.enforce_household_margins experiment requires
-  a compatible PopulationSim fork. It checks every 100 m cell against the integer household
+  With braunschweig.population.popsim.enforce_household_margins (ADR-0301), the fork
+  preserves the selected rows and the stage checks every 100 m cell against the integer household
   targets written to the batches, including unoccupied cells. The stage writes
   household_counts_before_swap.csv and, when swapping is enabled, household_counts_after_swap.csv
-  to its cache. A single mismatch stops the experiment. See the household-swap note for scope.
+  to its cache. A single mismatch stops the run. See the household-swap note for scope.
   HOUSEHOLD SWAP (ADR-0282, ADR-0293, note household-swap.md; feature household_swap): the key
   braunschweig.population.popsim.household_swap (value: configs/base_bs.yml, ADR-0293) exchanges the 100 m cells of whole households
   inside a batch, 1 km square and Kreis after the merge (braunschweig.popsim.household_swap); the report file
