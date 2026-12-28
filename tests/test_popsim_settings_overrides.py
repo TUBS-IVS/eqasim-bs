@@ -495,6 +495,7 @@ def test_base_config_states_the_tracked_values():
     # release that has the controlled rounding.
     assert config[config_keys.KEY_INTEGERIZER_ROUNDING] == "controlled"
     assert config[config_keys.KEY_POPSIM_VERSION] == "0.10.0+bs.4"
+    assert config[config_keys.KEY_ENFORCE_HOUSEHOLD_MARGINS] is True
     # The search method's options state the fork's defaults.
     assert config[config_keys.KEY_INTEGERIZER_CONTROLLED_METHOD] == "search"
     assert config[config_keys.KEY_INTEGERIZER_SEARCH_MAX_SWEEPS] == 200

@@ -854,6 +854,9 @@ config:
   # populationsim_version 0.10.0+bs.2 or later. The penalty values are the code defaults and only
   # read with "controlled".
   braunschweig.population.popsim.integerizer_rounding: "controlled"
+  # Preserve the integer household count of each 100 m cell and each selected parent row.
+  # Check the cell counts before and after the swap, before home placement (ADR-0301).
+  braunschweig.population.popsim.enforce_household_margins: true
   braunschweig.population.popsim.integerizer_penalty_floor: 100.0
   braunschweig.population.popsim.integerizer_penalty_cap: 100000.0
   braunschweig.population.popsim.integerizer_parent_total_factor: 10.0

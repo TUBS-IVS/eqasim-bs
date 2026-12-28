@@ -1,0 +1,4 @@
+version,mkl,omp,openblas,inputs_same,outputs_same,households,persons,household_l1_to_target,households_l1_to_bs3,persons_l1_to_bs3,row_cells_l1_to_bs3
+bs.3,1,1,1,11,3,6667,11053,40,0,0,0
+bs.4,1,1,1,11,3,6667,11053,40,0,0,0
+bs.4,2,2,2,11,0,6667,11053,40,0,34,610

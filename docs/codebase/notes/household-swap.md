@@ -16,8 +16,8 @@ follow the final cell. Only the column `ZENSUS100m` of the result differs from t
 
 ## Checking the number of households
 
-With controlled rounding, the optional `braunschweig.population.popsim.enforce_household_margins`
-setting asks a compatible PopulationSim fork to preserve both the household count of each 100 m
+With controlled rounding, the `braunschweig.population.popsim.enforce_household_margins`
+setting asks PopulationSim to preserve both the household count of each 100 m
 cell and the multiplicity of each selected row in the parent square. A row can represent several
 interchangeable donors before expansion. When the original allocation already meets both margins
 the fork keeps it. Otherwise a constrained assignment can undo whole units and reopen admissible
@@ -32,9 +32,10 @@ the target, actual count and signed difference for every cell. A single mismatch
 even when the errors cancel across cells. This check ends before home location choice. It does
 not guarantee a particular household size distribution or resident count.
 
-The setting defaults to off. The pinned production fork remains unchanged. Use a separate
-environment locked to a compatible commit for trials. See the
-[fork release procedure](populationsim-fork.md) before updating the pin.
+Production enables this check with the [pinned fork](populationsim-fork.md).
+Set the key to `false` in an overlay to use the previous allocation. A standalone
+configuration that omits the key still leaves it off. See
+[ADR-0301](../../decisions/ADR-0301-preserve-household-counts-in-the-100-m-grid.md) for the v8 comparison.
 
 ## Objective
 
