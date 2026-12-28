@@ -14,6 +14,28 @@ It works on the merged PopulationSim output (one row per placed household, colum
 RegioStaR7 joined next, the household ids (cell plus occurrence) and the income reallocation therefore
 follow the final cell. Only the column `ZENSUS100m` of the result differs from the input.
 
+## Checking the number of households
+
+With controlled rounding, the optional `braunschweig.population.popsim.enforce_household_margins`
+setting asks a compatible PopulationSim fork to preserve both the household count of each 100 m
+cell and the multiplicity of each selected row in the parent square. A row can represent several
+interchangeable donors before expansion. When the original allocation already meets both margins
+the fork keeps it. Otherwise a constrained assignment can undo whole units and reopen admissible
+links whose weights fell to zero. An infeasible assignment stops the run.
+
+The stage reads the targets from the batch inputs. Run info `popsim_household_repairs`
+counts repaired parents, the two triggers and the units withdrawn or reopened from
+each batch's `household_margins.csv`. These counts are separate from solver fallbacks.
+Inspect `household_counts_before_swap.csv`
+and, when swapping is enabled, `household_counts_after_swap.csv` in the stage cache. Both list
+the target, actual count and signed difference for every cell. A single mismatch stops the run,
+even when the errors cancel across cells. This check ends before home location choice. It does
+not guarantee a particular household size distribution or resident count.
+
+The setting defaults to off. The pinned production fork remains unchanged. Use a separate
+environment locked to a compatible commit for trials. See the
+[fork release procedure](populationsim-fork.md) before updating the pin.
+
 ## Objective
 
 `build_objective` evaluates the `ZENSUS100m` rows of the control table of the run on the seed tables, with

@@ -183,6 +183,28 @@ def test_penalty_cap_below_floor_is_rejected_naming_the_setting():
     _from_config(integerizer_penalty_floor=500.0, integerizer_penalty_cap=500.0)
 
 
+def test_margin_setting_invalidates_batch_cache():
+    legacy = _overrides(INTEGERIZER_ROUNDING="controlled")
+    off = _from_config(integerizer_rounding="controlled", enforce_household_margins=False)
+    on = _from_config(integerizer_rounding="controlled", enforce_household_margins=True)
+    assert off == legacy
+    assert folders.apply_populationsim_overrides(SETTINGS, off).encode() == (
+        folders.apply_populationsim_overrides(SETTINGS, legacy).encode())
+    assert _base_signature(settings_overrides=off) == _base_signature(settings_overrides=legacy)
+    assert _base_signature(settings_overrides=on) != _base_signature(settings_overrides=off)
+    key = "INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS"
+    assert yaml.safe_load(folders.apply_populationsim_overrides(SETTINGS, on))[key] is True
+    with pytest.raises(ValueError, match=key):
+        folders.apply_populationsim_overrides(f"{key}: true\n", off)
+
+
+def test_margins_require_explicit_boolean_and_controlled_rounding():
+    with pytest.raises(ValueError, match="ENFORCE_HOUSEHOLD_MARGINS"):
+        _from_config(integerizer_rounding="controlled", enforce_household_margins=0)
+    with pytest.raises(ValueError, match="controlled"):
+        _from_config(enforce_household_margins=True)
+
+
 def test_controlled_rounding_settings_are_written_quoted_into_the_batch_settings():
     result = folders.apply_populationsim_overrides(
         SETTINGS, _overrides(INTEGERIZER_ROUNDING="controlled"))
@@ -365,6 +387,7 @@ def _values(**changes):
         config_keys.KEY_INTEGERIZER_DRAW: "off",
         config_keys.KEY_INTEGERIZER_TIMEOUT_S: 7200,
         config_keys.KEY_INTEGERIZER_ROUNDING: "round",
+        config_keys.KEY_ENFORCE_HOUSEHOLD_MARGINS: False,
         config_keys.KEY_INTEGERIZER_PENALTY_FLOOR: 100.0,
         config_keys.KEY_INTEGERIZER_PENALTY_CAP: 100000.0,
         config_keys.KEY_INTEGERIZER_PARENT_TOTAL_FACTOR: 10.0,
@@ -444,6 +467,7 @@ def test_stage_declares_neutral_defaults_non_volatile():
         (config_keys.KEY_INTEGERIZER_DRAW, "off"),
         (config_keys.KEY_INTEGERIZER_TIMEOUT_S, 60),
         (config_keys.KEY_INTEGERIZER_ROUNDING, "round"),
+        (config_keys.KEY_ENFORCE_HOUSEHOLD_MARGINS, False),
         (config_keys.KEY_INTEGERIZER_PENALTY_FLOOR, 100.0),
         (config_keys.KEY_INTEGERIZER_PENALTY_CAP, 100000.0),
         (config_keys.KEY_INTEGERIZER_PARENT_TOTAL_FACTOR, 10.0),

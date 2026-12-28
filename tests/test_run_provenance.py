@@ -33,7 +33,7 @@ def test_controlled_rounding_keys_are_recorded(tmp_path) -> None:
              "controlled_method", "search_max_sweeps", "search_shortlist")
     # The run-time options are not integerizer options, so they have another prefix.
     keys = {prefix + name: f"v_{name}" for name in names}
-    for name in ("store_positive_weight_rows_only", "fast_paths"):
+    for name in ("store_positive_weight_rows_only", "fast_paths", "enforce_household_margins"):
         keys["braunschweig.population.popsim." + name] = f"v_{name}"
     config = tmp_path / "config_rounding.yml"
     config.write_text(yaml.safe_dump({"config": keys}), encoding="utf-8")
