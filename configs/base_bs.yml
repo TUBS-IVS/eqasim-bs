@@ -838,7 +838,7 @@ config:
   # uv is found on the PATH (see "External tools" below).
   braunschweig.population.popsim.uv_path: uv
   # Required PopulationSim version (meaning and format: KEY_POPSIM_VERSION in config_keys.py).
-  braunschweig.population.popsim.populationsim_version: "0.10.0+bs.3"
+  braunschweig.population.popsim.populationsim_version: "0.10.0+bs.4"
   # Tracked PopulationSim integerizer options (meaning: KEY_KEEP_FRACTIONAL_SAMPLE_WEIGHTS,
   # KEY_INTEGERIZER_DRAW, KEY_INTEGERIZER_TIMEOUT_S in config_keys.py); written into every
   # batch settings.yaml, so the settings file must not set them. Evidence for the
