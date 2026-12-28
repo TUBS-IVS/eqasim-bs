@@ -16,8 +16,12 @@ configuration:
     Seed 1234, incumbent household swap, controlled rounding, v8 grid files
     verified against zensus2022_grid_cells. The overlay enabled
     braunschweig.population.popsim.enforce_household_margins before promotion.
-    Use python scripts/run_synpp.py with the base and overlay in that order.
-    Use a dedicated checkout with its own batches and cache.
+    The overlay was supplied separately and committed with this record.
+    Before checking out the pin commit, copy v8-felix.yml from the artifact
+    directory above to the parent of the dedicated checkout. From the pin
+    checkout run python scripts/run_synpp.py configs/base_bs.yml ../v8-felix.yml.
+    Use a private cache and batches. The overlay SHA-256 with LF endings is
+    61f523913e10160a3d3a791e6b3698c1331804ed66a1c971795eee3471905943.
 sampling:
   rate: 1.0
   scope: Entire ZGB-8 population, one draw for each version
@@ -58,7 +62,7 @@ validation:
   reference: Per-area convergence flags and iteration counts in the archived bs.3 logs
   result: >-
     All 2,391 final allocations used the simultaneous solver. No fallback.
-    All 2,684 balancer calls used fast paths. In the preceding weighting step
+    All 2,684 balancer calls used fast paths (fallbacks.csv). In the preceding weighting step
     only 28 of 2,624 areas met tolerance. The 2,596 misses (98.9 percent)
     and iteration counts were unchanged. This limits conclusions about fit.
   artifact: docs/runs/artifacts/popsim-bs4-v8-2026-12-28/batches.csv
@@ -88,12 +92,13 @@ validation:
     outside instead of 1,344. Resident L1 against published counts rose from
     79,969 to 79,970. Cell aggregates matched the corrected experiment.
   notes: >-
-    The placement stage reported 1,635 households without buildings in their
+    The placement stage (fallbacks.csv) reported 1,635 households without buildings in their
     original cell. It used a neighbouring building for 1,453 and a random point
     for 182. The high share with reapportioned building slots persisted
     (514,901 households or 92.3 percent, previously 92.2 percent).
   artifact: docs/runs/artifacts/popsim-bs4-v8-2026-12-28/homes.csv
 artifacts:
+- docs/runs/artifacts/popsim-bs4-v8-2026-12-28/fallbacks.csv
 - docs/runs/artifacts/popsim-bs4-v8-2026-12-28/v8-felix.yml
 - docs/runs/artifacts/popsim-bs4-v8-2026-12-28/batches.csv
 - docs/runs/artifacts/popsim-bs4-v8-2026-12-28/off.csv
