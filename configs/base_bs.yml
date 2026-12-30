@@ -1163,6 +1163,10 @@ config:
   # national stock of its segment and drive type (ADR-0291). false: series first, which then restricts the drive type.
   # With fleet_strict_engine_matching_enabled it also adds the vehicle types that the type catalogue lacks (ADR-0295).
   fleet_powertrain_first_enabled: true
+  # Every district keeps its own drive type shares; the electric factors of the municipality and of the 5 km grid cell only
+  # move electric cars between its places (issue #913). Needs fleet_powertrain_first_enabled, without effect otherwise.
+  # false: a district whose cells differ much gets fewer electric cars than its table has.
+  fleet_district_shares_after_place_factors_enabled: true
   # Euro class and part of Euro 6 from the years in which the class could be registered, so the KBA counts by age and by Euro
   # class both hold. Petrol and diesel types without a KBA emission code have the classes of their years (ADR-0299).
   # false: a class is only excluded if it came after the oldest year of the age band.
@@ -1248,6 +1252,10 @@ config:
   # input kba_ev_grid.csv (714 cells) is committed since #277. Falls back to
   # Gemeinde-only (logged) if the CSV or the home-location geometry is missing.
   fleet_electric_calibration: kreis_mix_gemeinde_grid_bev_tilt
+  # No factor of the 5 km grid for homes in Braunschweig and Wolfsburg (issue #913). ASSUMPTION: the registrations of these two
+  # cities describe company fleets, and the grid counts all registrations without a split by holder, so its pattern there is
+  # that of the company sites and not of the homes. false: the factor applies there as everywhere else.
+  fleet_grid_tilt_skips_company_fleet_cities_enabled: true
 
   # --- Parking costs (ADR-0139, issue #436) ---
   # Zone-based parking costs replace the legacy 8 km ring (ADR-0039). The two flags are mutually

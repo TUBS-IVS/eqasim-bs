@@ -1,0 +1,9 @@
+arm,site_id,company_cars,of_listed_marques,of_listed_marques_pct,to_all_marques,to_all_marques_for_their_age
+base,vw_wolfsburg_stammwerk,5125,4919,95.98,,
+base,vw_braunschweig,452,428,94.69,,
+base,vw_salzgitter,352,335,95.17,,
+base,all listed sites,5929,5682,95.834,247,131
+ab,vw_wolfsburg_stammwerk,5125,4925,96.098,,
+ab,vw_braunschweig,452,433,95.796,,
+ab,vw_salzgitter,352,336,95.455,,
+ab,all listed sites,5929,5694,96.036,235,123

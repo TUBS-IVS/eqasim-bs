@@ -1,0 +1,212 @@
+id: fleet-district-shares-residents-2026-12-30
+date: '2026-12-30'
+repository:
+  commit: dba02a2304ce5720cae57efc3846f8b9d3becce1
+  branch: fix/i913-fleet-district-electric-share
+  notes: |
+    Every arm ran on this commit, with no changed tracked file. The later commits of the branch up to e4ed9e653 change
+    nothing under braunschweig/synthesis/vehicles, braunschweig/data/kba, braunschweig/synthesis/regular_locations,
+    braunschweig/matsim, configs, eqasim-data and matsim/scenario/population.py (git diff --stat is empty). After that only
+    a docstring and comments of fleet_sampling_de.py and the module docstring of fleet_validation.py changed there.
+    The comparison ran twice on the same arms. The second time the script also wrote report_own_shares_against_tables.csv,
+    and the counts of check_4_grid_factor.csv as whole numbers. summary.json and all other tables were the same.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Seed 1234 in every arm. The arms differ in two settings:
+    fleet_district_shares_after_place_factors_enabled (the rake aims at the district's own shares) and
+    fleet_grid_tilt_skips_company_fleet_cities_enabled (no 5 km grid factor in Braunschweig, 03101, and Wolfsburg, 03103).
+    base: both false. a: true and false. ab: both true, the production setting. ab_again repeats ab for check 7.
+    old_order_ab is ab with fleet_holder_first_enabled and fleet_site_marques_enabled false.
+    No other setting differs from production. SHA-256 of every input table: input_sha256 in summary.json.
+sampling:
+  rate: 1.0
+  scope: 687548 household cars of the residents in all eight districts of Grossraum Braunschweig
+  notes: |
+    The population of the run prod100_i748_joint_20261211b, made by the code of 11 December 2026.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: |
+    configure, validate and execute of the stage, called directly, one process per arm. The stored results of its
+    parents in that run went in unchanged (names in summary.json, stored_results). The pipeline did not run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: |
+    Five full-size replays of one stage. 193 of the 194 conditions fixed before the run passed. One condition of check 5
+    FAILED. This is a measurement, no validation claim.
+source: |
+  replay_district_shares.py (part arm), then compare_district_shares.py, both in the artifact folder. They use the scripts of
+  the run fleet-holder-first-residents-2026-12-30. For the replacement of check 5: record_drive_type_probabilities.py, then
+  compare_drive_type_probabilities.py. These two ran under the names diag_check5_record.py and diag_check5_compare.py, with
+  the same code and another docstring. The vehicles and the recorded probabilities stay on the server; the tables hold
+  aggregates only. test_compare_district_shares.py runs the checks on synthetic arms.
+environment: Linux, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: 'Check 1: both switches off equal the fleet before'
+  reference: |
+    Arm on of the run fleet-holder-first-residents-2026-12-30
+  result: |
+    Passed. Vehicles (1176023 rows with the routing cars, 57 columns) and vehicle types (91 rows) are equal.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_1_7_equal_frames.csv
+- metric: 'Check 2: drawn electric shares against the own shares of the district'
+  reference: |
+    Mean of the model's own shares of the district over its cars, without the factors of municipality and grid cell. Arms
+    a and ab, battery-electric and plug-in, private with other cars and company cars. Limit: three binomial standard errors
+  result: |
+    Passed for all 64 shares. Nearest to its limit: plug-in, private and other cars of 03102, 0.072 points off with a limit
+    of 0.102 (2.1 standard errors), the same in a and ab.
+    Company cars of 03103, battery-electric, own share 12.44 %: drawn 11.12 % in base (2.9 standard errors low), 12.72 % in
+    a, 12.34 % in ab.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_2_own_shares_by_district.csv
+- metric: 'Check 3: drive types per district against the register'
+  reference: |
+    kba_kreis_fuel_private.csv and, for company cars, kba_kreis_fuel_household.csv minus it, inputs of the draw. Arms a and
+    ab. Limits: private battery-electric 0.5 points; company 1.5 for battery-electric and plug-in, 2.5 for petrol and diesel
+  result: |
+    Passed for all 80 shares. Largest differences in points: private battery-electric 0.09 (03151, ab); company
+    battery-electric 0.76 (03102, a and ab), plug-in 0.86 (03101, ab), petrol 0.72 (03157, a), diesel 1.71 (03157, ab).
+    Register | base / a / ab in %, battery-electric: company 03103 12.55 | 11.12 / 12.72 / 12.34, company 03101
+    8.98 | 9.14 / 9.58 / 9.06, private 03103 3.12 | 2.95 / 3.07 / 3.12, private 03101 2.39 | 2.41 / 2.41 / 2.37.
+    Plug-in: company 03103 9.51 | 8.76 / 9.42 / 10.32, company 03101 12.73 | 12.94 / 13.29 / 13.59, private 03103
+    0.91 | 0.88 / 0.89 / 0.89, private 03101 0.90 | 0.95 / 0.95 / 0.95.
+    Company plug-in and diesel cars move away from the register: drawn minus register, base / a / ab in points, mean over
+    the eight districts weighted with their cars, plug-in +0.16 / +0.37 / +0.56 and diesel -0.48 / -0.98 / -0.90, in ab 3.9
+    and 4.1 binomial standard errors. In 03101 plug-in has +0.21 / +0.56 / +0.86, 3.1 standard errors. The loss in base had
+    partly hidden the gap of the own shares (metric below). Battery-electric cars come closer: mean absolute difference
+    from base to ab, company 0.39 to 0.28 points, private 0.049 to 0.035.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_3_tables_by_district.csv
+- metric: 'Check 4: cars without the grid factor'
+  reference: |
+    Household cars at homes in 03101 and 03103, and the fallbacks of the grid factor in arm a
+  result: |
+    Passed. grid_factor_not_applied of arm ab counts 145090 cars in 03101 and 71964 in 03103, exactly the cars at homes
+    there, and no other district. The grid factor has 240 fallbacks in a and in ab.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_4_grid_factor.csv
+- metric: 'Check 5: cars outside the two cities keep segment and drive type from a to ab'
+  reference: |
+    Arm a. Limit, fixed before the run: no car with another segment and no car with another drive type
+  result: |
+    FAILED for the drive type: 94638 of 470494 cars outside the two cities have another one. Passed for the segment: 0 cars.
+    Cause: all cars of a draw take their random numbers from one sequence in row order, and how many a car takes depends
+    on its own result. Once a car of the two cities gets another drive type, the later cars of the draw get other random
+    numbers. In both draws the first car with another drive type is at home in one of the two cities, and none of the
+    214763 outside cars before it changed. The condition was wrong for this sampler. It stays recorded as failed; the next
+    entry is its replacement.
+    Consequence: two arms of this stage can be compared by shares and by probabilities, not car by car.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_5_6_changed_cars.csv
+- metric: 'Replacement of check 5: probabilities of the drive type outside the two cities, a to ab'
+  reference: |
+    The probabilities every car's drive type is drawn from, recorded in a repeat of the arms a and ab. Limit: no car outside
+    the two cities with another probability, compared exactly. Added after check 5 had failed, and fixed before its own result
+  result: |
+    Passed. 0 of 470494 cars outside the two cities have another probability (438246 private and other, 32248 company cars).
+    All 217054 cars in the two cities have another one, by up to 0.29.
+    The repeated arms are the measured ones: vehicles (1176023 rows, 57 columns), vehicle types (91 rows, 10 columns) and
+    household_report.json are equal for a and for ab.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_5_probabilities_a_to_ab.json
+- metric: 'Check 6: household, owner, holder and segment of every car'
+  reference: |
+    base against a, and a against ab. Limit: no car
+  result: |
+    Passed. No car differs in any of the four.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_5_6_changed_cars.csv
+- metric: 'Check 7: repeatable'
+  reference: |
+    Arm ab, repeated with the same seed
+  result: |
+    Passed. Vehicles and vehicle types are equal.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_1_7_equal_frames.csv
+- metric: 'Check 8: both switches without the holder drawn first'
+  reference: |
+    Arm old_order_ab, all household cars as one group. Own shares of the district within three binomial standard errors, and
+    kba_kreis_fuel_household.csv within 0.5 points, battery-electric and plug-in
+  result: |
+    Passed for all 32 shares. Nearest to its limit: battery-electric in 03102, 0.098 points from the own share with a limit
+    of 0.167 (check_2_own_shares_by_district.csv). Largest difference from the register: plug-in in 03154, 0.12 points.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_3_tables_by_district.csv
+- metric: 'Own shares of the districts against the register (no pass mark)'
+  reference: |
+    The tables of check 3. Segments of arm ab, which are those of base and a (check 6); no draw is involved
+  result: |
+    Company cars, mean over the eight districts weighted with their cars, own share minus register in points:
+    battery-electric +0.23, plug-in +0.47, petrol -0.22, diesel -0.54. Largest in one district: diesel -0.71 and plug-in
+    +0.67, both 03101. Private cars: at most 0.03 in the mean and 0.09 in one district.
+    Cause, read from the code: PowertrainModel.from_data_path fits the shares per segment to the district for the national
+    size mix of the holder, and the company cars of the model have another size mix. The rake aims at these own shares,
+    so this difference remains in every arm.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/report_own_shares_against_tables.csv
+- metric: 'Electric cars by 5 km cell of the home (no pass mark)'
+  reference: |
+    Electric share of the cell in kba_ev_grid.csv, all registrations. Cells of a district with the same share are one row.
+    Electric: battery-electric and plug-in
+  result: |
+    Wolfsburg, cell share (household cars): base / a / ab in %.
+    4.5 (1191): 3.0 / 3.1 / 5.3
+    5.2 (31221): 2.7 / 2.9 / 5.3
+    6.1 (5389): 3.6 / 3.5 / 5.5
+    6.3 (1329): 3.6 / 4.2 / 4.5
+    6.4 (8819): 3.5 / 3.5 / 4.7
+    7.3 (2880): 3.6 / 4.2 / 6.1
+    7.6 (3473): 3.9 / 4.4 / 6.1
+    8.5 (2430): 4.7 / 4.8 / 6.0
+    29.8 (15232): 11.9 / 12.6 / 5.4
+    Without the grid factor the residents of the cell of 29.8 % are as electric as their neighbours. In Braunschweig the cell
+    of 12.7 % (41582 cars) goes from 7.3 and 7.4 to 5.1 %.
+    Salzgitter keeps the factor: its cell of 15.9 % (1918 cars) has 9.6 / 9.6 / 9.6 % electric cars, the cells with 100 cars
+    or more otherwise 1.9 to 5.2 %.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/report_electric_share_by_cell.csv
+- metric: 'Marques of company cars at listed work sites (no pass mark)'
+  reference: |
+    Arm base. fleet_site_marques.csv (ASSUMPTION)
+  result: |
+    Of 5929 company cars of persons who work at the three listed sites, 95.8 % (base) and 96.0 % (ab) have a listed marque.
+    Matched to all marques: 247 and 235 cars, of these because of their age 131 and 123.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/report_marques_at_listed_sites.csv
+- metric: 'Rare vehicle types (no pass mark)'
+  reference: |
+    Arm base. Definitions: fleet-registered-proportions-residents-2026-12-26
+  result: |
+    Cars, base to ab: beyond the registered cars of their type in Germany 163 to 160, above 5 times the expected number 1249
+    to 1180, above 5 times the expected number of their series and age 6 to 8, with a type that was not on sale 242 to 253,
+    with an emission class that does not fit 6926 to 6914.
+  artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/report_rare_vehicle_types.csv
+features:
+  note: |
+    household.execute with two arms at a time and other programs running: base 436 s, a 438 s, ab 513 s, ab_again 560 s,
+    old_order_ab 474 s. Peak memory 5.7 to 5.9 GB, old_order_ab 5.2 GB.
+    Fallbacks of the grid factor (homes without a usable cell): 240 cars in every arm, of 687548 cars in base and a and of
+    470494 in ab and old_order_ab, where the cars of the two cities are not counted.
+artifacts:
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/replay_district_shares.py
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/compare_district_shares.py
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/test_compare_district_shares.py
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/record_drive_type_probabilities.py
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/compare_drive_type_probabilities.py
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/summary.json
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/household_report_base.json
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/household_report_ab.json
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_1_7_equal_frames.csv
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_2_own_shares_by_district.csv
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_3_tables_by_district.csv
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_4_grid_factor.csv
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_5_6_changed_cars.csv
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_5_probabilities_a_to_ab.json
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/report_electric_share_by_cell.csv
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/report_marques_at_listed_sites.csv
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/report_own_shares_against_tables.csv
+- docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/report_rare_vehicle_types.csv
+issues:
+- '#913'
+decisions:
+- ADR-0304
+notes: |
+  Limits: a replay of one stage on the population of the run of 11 December 2026, whose earlier stages ran with the code of
+  that day; one seed; the pipeline as a whole not run; in-commuters not covered, they have no place factors. The register
+  tables are inputs of the draw, so meeting them shows only that the draw follows them. No source has private registrations
+  per cell, so the pattern inside the cities is not tested. Salzgitter keeps its cell pattern.
+  The limits of the eight checks were fixed before the run and not changed after it.
