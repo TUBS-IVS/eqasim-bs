@@ -42,7 +42,6 @@ constraint-dependencies = [
     "protobuf==6.31.1",
     "psutil==7.2.1",
     "py-cpuinfo==9.0.0",
-    "pyarrow==23.0.1",
     "pycparser==3.0",
     "pyinstrument==5.1.2",
     "python-dateutil==2.9.0.post0",
@@ -59,6 +58,11 @@ constraint-dependencies = [
     "tzdata==2025.3",
     "urllib3==2.8.0",
 ]
+
+# PopulationSim declares pyarrow but never imports it. Every pyarrow before 26.0.1 bundles a Brotli decoder with an
+# out-of-bounds write (CVE-2026-111497), and 26.0.1 needs NumPy 2, which the fork excludes; so it is not installed.
+# The marker is never true. Why and evidence: docs/codebase/notes/populationsim-fork.md, "Security updates".
+override-dependencies = ["pyarrow ; sys_platform == 'never'"]
 
 [tool.uv.sources]
 populationsim = { git = "https://github.com/TUBS-IVS/populationsim", tag = "v0.10.0+bs.4" }
