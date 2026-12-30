@@ -23,14 +23,14 @@
     },
     "on_again": {
       "arm": "on",
-      "code_commit": "cc161ec49801fa2206e0378980748a9d20aed68d",
+      "code_commit": "b3e3a82eb577f3e56f40854a5284bcc2582f6394",
       "seed": 1234,
       "cars": 579501,
       "households": 427625,
       "household_modulus": 1,
-      "household_execute_seconds": 956.652,
-      "process_seconds": 988.075,
-      "peak_working_set_bytes": 2743422976,
+      "household_execute_seconds": 742.252,
+      "process_seconds": 767.442,
+      "peak_working_set_bytes": 2739470336,
       "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
       "python": "3.10.10",
       "pandas": "1.5.3",
@@ -45,14 +45,14 @@
     },
     "first": {
       "arm": "first",
-      "code_commit": "cc161ec49801fa2206e0378980748a9d20aed68d",
+      "code_commit": "b3e3a82eb577f3e56f40854a5284bcc2582f6394",
       "seed": 1234,
       "cars": 579501,
       "households": 427625,
       "household_modulus": 1,
-      "household_execute_seconds": 876.789,
-      "process_seconds": 909.121,
-      "peak_working_set_bytes": 2764861440,
+      "household_execute_seconds": 675.705,
+      "process_seconds": 699.787,
+      "peak_working_set_bytes": 2757943296,
       "inventory_sha256": "c906c02cbd3e8c78ae266d6b6923337fd48e64cfc9b8f3dc28b845aeffb9eeef",
       "python": "3.10.10",
       "pandas": "1.5.3",
@@ -302,8 +302,8 @@
         "model": 69,
         "segment": 1
       },
-      "model_age_conflicts": 58332,
-      "conflicts_after_joint_step": 4826
+      "model_age_conflicts": 58387,
+      "conflicts_after_joint_step": 4823
     }
   },
   "electric_level_overall": {

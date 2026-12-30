@@ -366,8 +366,8 @@ def same_fleet(left: dict, right: dict) -> dict:
     cars = compare_frames(left["cars"], right["cars"])
     types = compare_frames(left["types"], right["types"])
     before, after = (json.loads(fleet["report"]) for fleet in (left, right))
-    report = dict(sections_equal=before == {name: after[name] for name in before if name in after},
-                  later_sections=sorted(after.keys() - before.keys()))
+    differing = sorted(name for name in before if name not in after or before[name] != after[name])
+    report = dict(sections_equal=not differing, differing_sections=differing, later_sections=sorted(after.keys() - before.keys()))
     return dict(cars=cars, types=types, household_report=report,
                 passed=bool(cars["equals"] and types["equals"] and report["sections_equal"]),
                 cars_rows=len(left["cars"]), car_columns=len(left["cars"].columns),
@@ -659,22 +659,42 @@ def registered_types(data_path: Path):
         vehicle_type_codes.read(derived / vehicle_type_codes.TABLE))
 
 
-def types_on_sale(data_path: Path) -> tuple[pd.DataFrame, np.ndarray]:
-    """Was a vehicle type (hsn, tsn, kW) registered as a new car in the years of an age band (columns)? And its cars in Germany.
-
-    The years of ADR-0295 for every fleet: those of the KBA and of the ADAC catalogue.
-    """
+def dated_catalogue(data_path: Path):
+    """The type catalogue and the registered types with the years of ADR-0295: those of the KBA and of the ADAC catalogue."""
     from braunschweig.data.kba import fleet_tables, hsn_tsn
     from braunschweig.synthesis.vehicles import adac
 
     emissions, additions, targets = registered_types(data_path)
     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
         str(data_path), fuel_codes=targets.fuel_codes, emissions=emissions, additions=additions)
-    targets = replace(targets, adac_years=adac.read(
+    return lookup, replace(targets, adac_years=adac.read(
         data_path / fleet_tables.KBA_SUBDIR / adac.TABLE, lookup._variants, targets.periods).years)
+
+
+def types_on_sale(targets) -> tuple[pd.DataFrame, np.ndarray]:
+    """Was a vehicle type (hsn, tsn, kW) registered as a new car in the years of an age band (columns)? And its cars in Germany."""
+    from braunschweig.data.kba import fleet_tables
+
     on_sale = pd.DataFrame([targets.cars_by_age(key) > 0 for key in targets.periods],
                            index=pd.MultiIndex.from_tuples(targets.periods), columns=list(fleet_tables.AGE_BAND_LABELS))
     return on_sale, np.array([period.stock for period in targets.periods.values()])
+
+
+def ages_of_series(data_path: Path, lookup, targets) -> pd.DataFrame:
+    """Share of the age bands (columns) in the registered cars of each model series, segment and drive type with dated types."""
+    from braunschweig.data.kba import fleet_tables
+    from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
+    from braunschweig.data.kba.hsn_tsn import canonical_brand
+    from braunschweig.synthesis.vehicles.model_given_powertrain import ModelGivenPowertrain
+
+    ages = {}
+    for segment, drive, model, _ in ModelGivenPowertrain.from_data_path(str(data_path)).registered():
+        fuels = [fuel for fuel, powertrain in FUEL_STRING_TO_POWERTRAIN.items() if powertrain == drive]
+        if fuels:
+            pool, tier = lookup._strict_pool(canonical_brand(model.split(" ", 1)[0]), model, drive, fuels, segment)
+            ages[model, segment, drive] = targets.registered_ages(pool) if tier == "exact" else 0
+    table = pd.DataFrame({key: cars for key, cars in ages.items() if np.any(cars)}, index=list(fleet_tables.AGE_BAND_LABELS)).T
+    return table.div(table.sum(axis=1), axis=0)
 
 
 def engine_table(before: pd.DataFrame, after: pd.DataFrame, on_sale: pd.DataFrame, registered: np.ndarray) -> pd.DataFrame:
@@ -685,14 +705,19 @@ def engine_table(before: pd.DataFrame, after: pd.DataFrame, on_sale: pd.DataFram
     ``types_on_sale``. ``type_of_unknown_year``: the car has a type without a year, or none. ``beyond_german_stock``: the cars of
     a type in the group beyond all its registered cars in Germany, summed over the types with a year.
     ``displacement_of_a_similar_type``: neither a list nor a public page gives the displacement of the type.
+    The group of the cars without a segment (ADR-0300) is left out if neither fleet has one.
     """
     bands = {band: column for column, band in enumerate(on_sale.columns)}
     rows = []
-    for name in ("all cars", "gas cars", "collective entries", "motorhomes"):
+    groups = ["all cars", "gas cars", "collective entries", "motorhomes"]
+    if after.segment.eq("sonstige").any():
+        groups.append("cars without a segment")
+    for name in groups:
         for fleet, cars in (("before", before), ("after", after)):
-            motorhomes = cars.segment.eq("wohnmobile")
+            motorhomes, no_segment = cars.segment.eq("wohnmobile"), cars.segment.eq("sonstige")
             cars = cars[{"all cars": cars.segment.notna(), "gas cars": cars.powertrain.eq("gas"), "motorhomes": motorhomes,
-                         "collective entries": cars.model.str.endswith("SONSTIGE") & ~motorhomes}[name]]
+                         "collective entries": cars.model.str.endswith("SONSTIGE") & ~motorhomes & ~no_segment,
+                         "cars without a segment": no_segment}[name]]
             place = on_sale.index.get_indexer(pd.MultiIndex.from_arrays([cars.hsn, cars.tsn, cars.engine_power_kw.astype(int)]))
             sold = on_sale.to_numpy()[place, cars.age_band.map(bands)]
             of_type = np.bincount(place[place >= 0], minlength=len(on_sale))
@@ -703,7 +728,7 @@ def engine_table(before: pd.DataFrame, after: pd.DataFrame, on_sale: pd.DataFram
                 unknown_displacement=int(cars.displacement_ccm.isna().sum()),
                 displacement_of_a_similar_type=(
                     int(cars.displacement_source.eq("similar_type").sum()) if "displacement_source" in cars else 0),
-                mean_power_kw=round(float(cars.engine_power_kw.mean()), 1)))
+                mean_power_kw=round(float(cars.engine_power_kw.mean()), 1) if len(cars) else None))
     return pd.DataFrame(rows)
 
 
@@ -768,7 +793,7 @@ def build_catalogue_table(args) -> None:
     emissions, additions, targets = registered_types(args.data_path)
     series = fleet_tables.load_segment_model(data_path).merge(
         fleet_tables.load_model_fuel(data_path), on=["segment", "model"], validate="one_to_one")
-    series = series[series.segment.ne("sonstige")]  # the fleet has none of these cars
+    series = series[series.segment.ne("sonstige")]  # cars without a segment have no series (ADR-0300)
     collective, motorhomes = series.model.str.endswith("SONSTIGE"), series.segment.eq("wohnmobile")
     group = pd.Series("series", series.index).mask(collective, "collective entries").mask(motorhomes, "motorhomes")
     only_motorhomes = set(series.model[motorhomes & ~collective]) - set(series.model[~motorhomes])
@@ -1009,7 +1034,7 @@ def build_tables(args) -> None:
             out / "drive_type_by_segment.csv", index=False, lineterminator="\n")
         status_table(before, after, fleet_tables.load_mid_antrieb_by_status(str(data_path))).to_csv(
             out / "bev_share_by_economic_status.csv", index=False, lineterminator="\n")
-        engine_table(before, after, *types_on_sale(data_path)).to_csv(
+        engine_table(before, after, *types_on_sale(dated_catalogue(data_path)[1])).to_csv(
             out / "engine_types_by_group.csv", index=False, lineterminator="\n")
         gas_table(before, after, fleet_tables.load_brand_powertrain(str(data_path)).set_index("brand").gas, marques_of).to_csv(
             out / "gas_cars_by_marque.csv", index=False, lineterminator="\n")
@@ -1035,16 +1060,21 @@ def distance(left: np.ndarray, right: np.ndarray) -> float:
     return 50 * float(np.abs(left / left.sum() - right / right.sum()).sum())
 
 
-def rare_type_row(name: str, arm: dict, survey, on_sale: pd.DataFrame, registered: np.ndarray) -> dict:
+def rare_type_row(name: str, arm: dict, survey, evidence, on_sale: pd.DataFrame, registered: np.ndarray,
+                  ages: pd.DataFrame) -> dict:
     """How close one fleet is to the registered cars of the vehicle types and to the power classes of the survey.
 
     ``*_beyond_german_stock``: types with more cars in the region than registered in Germany, and the cars above that number.
     ``*_above_5_times`` and ``*_above_10_times``: the same against 5 and 10 times the expected cars plus 5 cars, which keeps
     single cars of a rare type out. The expected cars are the registered ones times the share of the region in the cars of all
-    types with a year. ``survey_distance_*``: ``distance`` between the power classes of the fleet and those of MiD 2023, mean
-    over the cars.
+    types with a year. ``cars_of_an_age_above_5_times``: the same for the ages of a model series. Its expected cars of an age are
+    its cars in the region times the registered share of this age (``ages_of_series``). ``euro_conflicts``: petrol and diesel
+    cars with a Euro class that their vehicle type cannot have, by the rule of ADR-0299 in every arm. The report of arm
+    ``first`` counts fewer, because its code knows nothing about types without a published emission code.
+    ``survey_distance_*``: ``distance`` between the power classes of the fleet and those of MiD 2023, mean over the cars.
     """
-    from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES
+    from braunschweig.synthesis.vehicles.emission_evidence import labels
+    from braunschweig.synthesis.vehicles.variant_power import CUTS_KW, DRIVES, supports
 
     cars = arm["cars"]
     exact = cars[cars.hsn_tsn_match_tier.eq("exact")]
@@ -1058,10 +1088,22 @@ def rare_type_row(name: str, arm: dict, survey, on_sale: pd.DataFrame, registere
                        ("above_5_times", 5 * expected + 5)):
         excess = np.maximum(of_type - top, 0)
         row.update({f"types_{label}": int((excess > 0).sum()), f"cars_{label}": int(round(excess.sum()))})
+    series = cars.groupby(["model", "segment", "powertrain", "age_band"], observed=True).size().unstack(fill_value=0)
+    series = series.reindex(columns=ages.columns, fill_value=0).loc[lambda table: table.index.isin(ages.index)]
+    top = 5 * ages.loc[series.index].mul(series.sum(axis=1), axis=0) + 5
+    row["cars_of_an_age_above_5_times"] = int(round(np.maximum(series.to_numpy() - top.to_numpy(), 0).sum()))
     bands = {band: column for column, band in enumerate(on_sale.columns)}
     row["cars_type_not_on_sale"] = int((~on_sale.to_numpy()[place[dated], exact.age_band[dated].map(bands)]).sum())
-    row["euro_conflicts"] = json.loads(arm["report"])["joint_age_power_euro"]["conflicts_after"]
     engines = cars[cars.powertrain.isin(DRIVES)]
+    kinds = engines.assign(euro=labels(engines)).groupby(
+        ["hsn", "tsn", "engine_power_kw", "age_band", "hsn_tsn_match_tier", "powertrain", "fuel_detail", "euro"],
+        observed=True, dropna=False).size().reset_index(name="cars")
+    conflict = [
+        bool(match.groups) and not supports(match.groups, euro)
+        for match, euro in zip(evidence.for_cars(kinds), kinds.euro)
+    ]
+    row["euro_conflicts"] = int(kinds.cars[conflict].sum())
+    row["euro_conflicts_30_plus"] = int(kinds.cars[conflict & kinds.age_band.eq("30_plus")].sum())
     classes = np.searchsorted(CUTS_KW, engines.engine_power_kw, side="right")
     for label, keys in (("by_age", ["powertrain", "age_band"]), ("by_segment_and_age", ["segment", "powertrain", "age_band"])):
         surveyed = survey.age_margins if label == "by_age" else survey.shares
@@ -1079,9 +1121,26 @@ def rare_type_row(name: str, arm: dict, survey, on_sale: pd.DataFrame, registere
     return row
 
 
+def drive_type_level_table(before: pd.DataFrame, after: pd.DataFrame, fuel: pd.DataFrame) -> pd.DataFrame:
+    """Cars per district and drive type before and after, against the shares of the table that the draw aims at."""
+    asked, rows = fuel.set_index("kreis_ags5"), []
+    later = dict(with_region(after))
+    asked.loc["region"] = asked.loc[DISTRICTS].mul(after.kreis_ags5.value_counts() / len(after), axis=0).sum()
+    for scope, cars in with_region(before):
+        for drive in asked.columns:
+            share = float(asked.at[scope, drive])
+            row = dict(scope=scope, powertrain=drive, cars_total=len(cars), table_pct=pct(share, 3))
+            for state, fleet in (("before", cars), ("after", later[scope])):
+                n = int(fleet.powertrain.eq(drive).sum())
+                row.update({f"cars_{state}": n, f"{state}_pct": pct(n / len(fleet), 3)})
+            row["standard_error_points"] = pct(math.sqrt(share * (1 - share) / len(cars)), 3)
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def build_proportion_tables(args) -> None:
     activate_code(args.code_dir)
-    from braunschweig.data.kba import fleet_tables
+    from braunschweig.data.kba import fleet_tables, vehicle_emissions
     from braunschweig.synthesis.vehicles import emission_evidence, euro_phase_in
     from braunschweig.synthesis.vehicles.fleet_sampling_de import _age_given_powertrain
     from braunschweig.synthesis.vehicles.registered_proportions import registered_cars
@@ -1098,14 +1157,27 @@ def build_proportion_tables(args) -> None:
                    changed_columns={column: differing_rows(before[column], after[column]) for column in before.columns},
                    reports={name: json.loads(arms[name]["report"]) for name in ("first", "registered")})
 
-    on_sale, registered = types_on_sale(data_path)
+    lookup, targets = dated_catalogue(data_path)
+    (on_sale, registered), of_series = types_on_sale(targets), ages_of_series(data_path, lookup, targets)
+    evidence = emission_evidence.Evidence(vehicle_emissions.read(data_path / fleet_tables.KBA_SUBDIR / vehicle_emissions.TABLE),
+                                          targets, substages=True, catalogue_fuels=lookup.original_fuels)
     survey = VariantTargets.read(data_path / fleet_tables.KBA_SUBDIR / MODEL_TABLE, model_age=True, age_margins=True)
-    rows = [rare_type_row(name, arms[name], survey, on_sale, registered) for name in ("first", "registered", *limits)]
+    rows = [rare_type_row(name, arms[name], survey, evidence, on_sale, registered, of_series)
+            for name in ("first", "registered", *limits)]
     pd.DataFrame(rows).to_csv(out / "rare_vehicle_types.csv", index=False, lineterminator="\n")
     engine_table(before, after, on_sale, registered).to_csv(out / "engine_types_by_group.csv", index=False, lineterminator="\n")
     euro, emission = euro_tables(before, after)
     euro.to_csv(out / "euro_class_by_fuel_group.csv", index=False, lineterminator="\n")
     emission.to_csv(out / "emission_class_cars_region.csv", index=False, lineterminator="\n")
+    private = private_bev_share({name: arms[name] for name in ("first", "registered")}, register_private_bev_percent(data_path))
+    private.to_csv(out / "private_bev_share_by_kreis.csv", index=False, lineterminator="\n")
+    summary["private_bev_share_registered"] = dict(
+        passed=bool(private.within_tolerance[private.arm.eq("registered")].all()),
+        max_abs_difference_points=float(private.difference_points[private.arm.eq("registered")].abs().max()))
+    fuel = fleet_tables.load_kreis_fuel(str(data_path), household=True)
+    shares = fuel[[f"{drive}_share" for drive in ("petrol", "diesel", "gas", "bev", "phev", "hybrid", "other")]]
+    shares = shares.rename(columns=lambda name: name.replace("_share", "")).assign(kreis_ags5=fuel.kreis_ags5.astype(str))
+    drive_type_level_table(before, after, shares).to_csv(out / "drive_type_by_kreis.csv", index=False, lineterminator="\n")
 
     bands, ages = list(fleet_tables.AGE_BAND_LABELS), _age_given_powertrain(str(data_path))
     of_germany = registered_cars(str(data_path), ages)
@@ -1113,15 +1185,16 @@ def build_proportion_tables(args) -> None:
     for keys in (["powertrain"], ["powertrain", "segment"]):
         drawn = [fleet.groupby([*keys, "age_band"]).size().unstack(fill_value=0).reindex(columns=bands, fill_value=0)
                  for fleet in (before, after)]
-        for key in drawn[0].index:
+        for key in drawn[1].index:
             drive, segment = (key, "all") if len(keys) == 1 else key
             reference = ages.get(drive) if segment == "all" else of_germany.get((segment, drive))
             if reference is None or drive in ("hydrogen", "other"):
                 continue
-            counts = [table.loc[key].to_numpy() for table in drawn]
-            rows += [dict(powertrain=drive, segment=segment, age_band=band, cars=int(counts[0].sum()),
-                          germany_pct=pct(reference[i] / reference.sum()), before_pct=pct(counts[0][i] / counts[0].sum()),
-                          after_pct=pct(counts[1][i] / counts[1].sum())) for i, band in enumerate(bands)]
+            counts = [table.loc[key].to_numpy() if key in table.index else np.zeros(len(bands)) for table in drawn]
+            shares = [n / n.sum() if n.any() else np.full(len(bands), np.nan) for n in counts]  # empty: no such car before
+            rows += [dict(powertrain=drive, segment=segment, age_band=band, cars_before=int(counts[0].sum()),
+                          cars_after=int(counts[1].sum()), germany_pct=pct(reference[i] / reference.sum()),
+                          before_pct=pct(shares[0][i]), after_pct=pct(shares[1][i])) for i, band in enumerate(bands)]
     pd.DataFrame(rows).to_csv(out / "age_by_segment.csv", index=False, lineterminator="\n")
 
     counts = []
@@ -1137,7 +1210,9 @@ def build_proportion_tables(args) -> None:
     table = table.sort_values(["powertrain", "age_band", "euro_class"], key=lambda column: column.replace(order))
     table.to_csv(out / "euro_class_by_age.csv", index=False, lineterminator="\n")
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=float) + "\n", encoding="utf-8")
-    LOG.info("[proportions] first_again equals first: %s", summary["first_again_equals_first"]["passed"])
+    same = summary["first_again_equals_first"]
+    LOG.info("[proportions] first_again equals first: cars %s, vehicle types %s, report sections that differ: %s",
+             same["cars"]["equals"], same["types"]["equals"], same["household_report"]["differing_sections"])
 
 
 def build_euro_year_tables(args) -> None:
