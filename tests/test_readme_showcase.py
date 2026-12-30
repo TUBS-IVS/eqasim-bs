@@ -12,14 +12,17 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
-from shapely.geometry import box
+from shapely.geometry import Polygon, box
 
-from braunschweig.analysis.readme_showcase import build, day_figures, fleet_figure, registry_figures
+from braunschweig.analysis.readme_showcase import build, day_figures, fleet_figure, registry_figures, relief, share_figure
+from braunschweig.analysis.readme_showcase.extract import places as places_table
 from braunschweig.analysis.readme_showcase.extract.durations import durations
 from braunschweig.analysis.readme_showcase.extract.fleet import household_cars, per_municipality
 from braunschweig.analysis.readme_showcase.extract.region import BINS, PURPOSES, STEP_S, trips_inside
 from braunschweig.analysis.readme_showcase.film import compose, traffic
+from braunschweig.data.kba import fleet_tables
 from braunschweig.documentation import dag, registries, schema
+from braunschweig.synthesis.vehicles.cars.household import gemeinde_grid_mean
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "docs" / "assets" / "readme"
@@ -46,6 +49,9 @@ def test_the_readme_states_the_numbers_of_its_pictures():
     origin, destination, largest_flow = commuters["largest_flows"][0]
     share = cars["battery_electric_share_by_district"]
     first, last = max(share, key=share.get), min(share, key=share.get)
+    steps = fleet["figures"]["electric-share"]
+    in_district, in_municipality = steps["registered_share_of_the_district"], steps["registered_share_of_the_municipality"]
+    low, high = steps["factors_of_its_cells"]
     simulation_minutes = round(shown["terminal"]["seconds_per_stage"]["matsim.simulation.run"] / 60)
     expected = [
         f"[`{run['id']}`]({run['manifest']})",
@@ -74,6 +80,15 @@ def test_the_readme_states_the_numbers_of_its_pictures():
         f"from {100 * share[first]:.1f} % in {first} to {100 * share[last]:.1f} % in {last}",
         f"Among the household cars, {100 * cars['battery_electric_share']:.1f} % are battery-electric. Their share is highest"
         f" in {first} with {100 * share[first]:.1f} % and lowest in {last} with {100 * share[last]:.1f} %.",
+        f"In the district of {steps['district']}, {100 * in_district:.1f} % of the registered private cars are battery-electric.",
+        f"In {steps['example']}, {100 * in_municipality:.1f} % of the registered private cars are battery-electric. The ratio of"
+        f" both shares, {in_municipality / in_district:.1f}, is the factor of the municipality.",
+        f"a second factor, which ranges from {low:.1f} to {high:.1f} in {steps['example']}.",
+        f"In the model, {100 * steps['share_of_the_household_cars']:.1f} % of the household cars in {steps['example']} are"
+        " battery-electric.",
+        f"For {steps['example']}, the maps show {100 * in_district:.1f} % in its district, {100 * in_municipality:.1f} % in the"
+        f" municipality, factors from {low:.1f} to {high:.1f} in its cells and"
+        f" {100 * steps['share_of_the_household_cars']:.1f} % of the household cars.",
         f"The simulation with {shown['terminal']['iterations']} iterations took {simulation_minutes // 60} h"
         f" {simulation_minutes % 60:02d} min.",
     ]
@@ -203,6 +218,59 @@ def test_cars_of_a_forest_do_not_count_for_the_town_of_the_same_name():
     assert joined[["cars", "bev"]].to_dict("index") == {"03154028": {"cars": 3, "bev": 1}, "03154019": {"cars": 1, "bev": 0}}
     with pytest.raises(ValueError, match="only one of both files"):
         per_municipality(cars[cars.gemeinde != "SCHÖNINGEN, STADT"], places)
+
+
+def test_the_registered_shares_of_the_example_are_those_of_the_committed_tables():
+    """The figure is drawn from tables that the model reads. A new edition of them has to redraw it."""
+    shown = json.loads((ASSETS / build.FACTS_FILE).read_text(encoding="utf-8"))["fleet"]["figures"]["electric-share"]
+    data = str(ROOT / "eqasim-data" / "data")
+    district = fleet_tables.load_kreis_fuel(data, household=True, holder="private").set_index("kreis_ags5").bev_share
+    listed = fleet_tables.load_gemeinde_private_bev(data)
+    private = listed[(listed.kreis_ags5 == share_figure.EXAMPLE[:5]) & (listed.gemeinde == shown["example"].upper())]
+    assert shown["registered_share_of_the_district"] == round(float(district[share_figure.EXAMPLE[:5]]), 4)
+    assert shown["registered_share_of_the_municipality"] == round(float(private.private_bev_share.item()), 4)
+
+
+def test_the_factor_of_a_cell_in_the_figure_is_the_one_of_the_model():
+    """The model divides the share of a cell by the mean of the homes and not by the mean of the cells."""
+    east, north = 1000 * share_figure.WEST, 1000 * share_figure.SOUTH
+    # row of the area, corner of the cell, households
+    homes = [[1, east, north, 300], [1, east + 5000, north, 100], [0, east + 5000, north, 900]]
+    table = {
+        "facts": json.dumps({"places": [{"ags": "03101000"}, {"ags": share_figure.EXAMPLE}]}),
+        "households": np.array(homes),
+    }
+    south = share_figure.SIDE - share_figure.CELL
+    share = np.repeat([0.04, 0.08], [300, 100])
+    cars = pd.DataFrame({"household_id": range(400), "commune_id": share_figure.EXAMPLE, "grid_ev_share": share})
+    of_the_model = np.unique(share / gemeinde_grid_mean(cars).to_numpy())
+    assert share_figure._factors(table, {f"0/{south}": 0.04, f"5/{south}": 0.08}) == pytest.approx(of_the_model)
+    assert of_the_model == pytest.approx([0.8, 1.6])
+
+
+def test_blocks_are_drawn_from_the_back_to_the_front_and_cover_their_areas():
+    """A wall is drawn longer than it is high. It only looks right if everything in front of it is drawn later."""
+    bay = Polygon([(0, 0), (4, 0), (4, 3), (3, 3), (3, 1), (1, 1), (1, 3), (0, 3)])  # open to the front
+    areas = {"bay": bay, "inside": box(1, 1, 3, 3), "front": box(0, 3, 4, 4)}
+    pieces = relief.pieces(areas, 10, 3, 4)
+    for name, area in areas.items():
+        drawn = [Polygon(np.r_[p.back, p.front[::-1]]).area for p in pieces if p.area == name]
+        assert sum(drawn) == pytest.approx(area.area * 2 * 10 * 3), name
+    assert all((np.diff(edge[:, 0]) >= 0).all() for p in pieces for edge in (p.back, p.front))
+    for x in np.linspace(-39.7, 39.3, 80):
+        depths = [p.middle(x) for p in pieces if p.back[0, 0] < x < p.back[-1, 0]]
+        assert depths and depths == sorted(depths), x
+
+
+def test_simplified_municipalities_neither_overlap_nor_leave_gaps():
+    """Each outline simplified on its own would tear the common border apart."""
+    border = [(5000 + 300 * (i % 2), 1000 * i) for i in range(11)]
+    west, east = Polygon([(0, 0), *border, (0, 10000)]), Polygon([(12000, 0), (12000, 10000), *border[::-1]])
+    places = gpd.GeoDataFrame({"GEN": ["West", "East"]}, geometry=[west, east], crs=places_table.GRID_CRS)
+    points, start, row = places_table.simplified(places)
+    shapes = [Polygon(points[a:b]) for a, b in zip(start, start[1:])]
+    assert sorted(row) == [0, 1] and len(points) < 14
+    assert shapes[0].intersection(shapes[1]).area == pytest.approx(0) and sum(s.area for s in shapes) == pytest.approx(1.2e8)
 
 
 def test_figures_work_as_locked_images():
