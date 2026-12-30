@@ -1,0 +1,228 @@
+id: fleet-registered-proportions-residents-2026-12-26
+date: '2026-12-30'
+repository:
+  commit: 2f056024d386aedff2ae96131852018da5f1d92f
+  branch: fix/i869-household-fleet-margins
+  notes: |
+    Every arm except arm first ran on this commit. Arm first is the arm of
+    fleet-powertrain-first-residents-2026-12-23, which names its commit.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Seed 1234 and the three inputs that are off for lack of columns are those of
+    fleet-household-margins-residents-2026-12-23. The household margins and the drive type before the model
+    are on in every arm. The arms differ in fleet_euro_by_registration_year_enabled,
+    fleet_registered_proportions_enabled and fleet_registered_proportions_max_ratio: first_again has both
+    switches off, registered has both on with the default bound of 5, and limit_3, limit_10 and limit_1000
+    have both on with a bound of 3, 10 and 1000. A bound of 1000 is as good as none. The code of arm first
+    does not know these settings.
+    Local-only inputs are those of the first manifest, except for two that are new since then, by SHA-256:
+    fleet_type_codes.json 49ebd2e2445cd25afe15628e0ae084fd906ff793735b2026f944f0eda58f4506,
+    fleet_variant_power.json eaef00d316ce3a30af79ce3b1deff4354335375a74349fd796c657d47c0393bc.
+    New committed tables, by SHA-256 of the committed content (line ends LF): kba_segment_age.csv
+    70953b7ca33753d6f4d1b6940606481e2fd605c70beadec76d7571306c0fea0a, kba_vehicle_types.csv
+    669104eaf17890cb254d1a80cf7cf30707d4b7280f4e5929c664ccf42ca5fc85, kba_model_gas_hydrogen.csv
+    2a4fd6eeddc78efbe3200b0588dc0ac3d633b225ace20b60edca309b0ea90c04.
+sampling:
+  rate: 1.0
+  scope: 579501 household cars of 427625 households in all eight districts of Grossraum Braunschweig
+  notes: |
+    Limits of the inventory: fleet-household-margins-residents-2026-12-23. The archived inventory of that
+    manifest no longer exists. For the arms of this manifest it was put together again from the car table of
+    arm first, which holds its seven columns unchanged. The SHA-256 of the new file is
+    20b7570602a17aeaa9b53067800fbbb26d24d45eff139637ad5c22e73a25c977. Arm first read the old file and arm
+    first_again the new one, and both give the same cars.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: |
+    household.execute with the inventory in place of build_household_car_frame, one process per arm. The
+    stages themselves did not run.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Five full-size household replays on Windows. This is a measurement, no validation claim.
+source: |
+  Run script of docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/replay_household_fleet_margins.py:
+  arm (first_again, registered, limit_3, limit_10, limit_1000), tables with proportions, euro-years. Car-level
+  tables stay local.
+environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: 'Both switches off equal the fleet before'
+  reference: |
+    Arm first, whose code knows neither switch
+  result: |
+    Arm first_again equals arm first in every column of the car table (579501 rows, 53 columns, values and
+    dtypes) and in the vehicle type table (90 rows). household_report.json differs in the section
+    type_catalogue only: the names of some model series were corrected in between, so 4926 instead of 4941
+    types are found by name and 111 instead of 59 are kept out of every series. No car changes by that. The
+    artifact counts the report, too, and therefore says that the comparison did not pass.
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/summary.json
+- metric: 'Vehicle types with too many cars (no pass mark)'
+  reference: |
+    Registered cars per vehicle type in Germany (KBA FZ 6.1; fleet_model_age, local, and
+    kba_vehicle_types.csv). The expected cars of a type are its registered cars times the share of the region.
+    A multiple of them counts as exceeded from 5 further cars on, so that single cars of a rare type stay out
+  result: |
+    Arm first to arm registered (limit_3, limit_10, limit_1000).
+    Types with more cars in the region than registered in Germany: 179 to 7 (7, 10, 38). Cars above that
+    number: 4399 to 134 (123, 101, 680). The seven types belong to motorhomes, four to the Peugeot J5 and
+    three to MAN.
+    Cars above 10 times the expected number: 12388 to 234 (100, 257, 4065), above 5 times: 21206 to 1049
+    (323, 2794, 8897).
+    Cars of a model series above 5 times the expected number of their age: 14393 to 0 (1, 215, 198).
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/rare_vehicle_types.csv
+- metric: 'Power classes against the survey (no pass mark)'
+  reference: |
+    MiD 2023 (mid2023_power.csv, local). The distance is the share of the petrol and diesel cars that would
+    have to change their power class. The survey is an input of the model, so this is no validation
+  result: |
+    Distance in %, arm first to arm registered (limit_3, limit_10, limit_1000): by age 3.59 to 4.36 (4.38,
+    4.31, 4.31), by segment and age 6.59 to 6.50 (7.26, 6.06, 5.94). A higher bound follows the survey more
+    closely.
+    Mean power in kW: petrol 89.4 to 89.0, diesel 111.4 to 111.0.
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/rare_vehicle_types.csv
+- metric: 'Euro class against the vehicle type (no pass mark)'
+  reference: |
+    Emission codes of the types (KBA SV 2.2.1; fleet_emissions, local). A type without a code can have the
+    classes of its years (ADR-0299). This rule judges every arm. The report of arm first counts only 4823
+    conflicts, because its code leaves out the types without a code
+  result: |
+    Petrol and diesel cars with a class that their type cannot have, arm first to arm registered (limit_3,
+    limit_10, limit_1000): 20753 to 6072 (7453, 4692, 2727). Of the 6072 cars, 3862 are 30 years old or older
+    (1879 in arm first): ADR-0299 explains them.
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/rare_vehicle_types.csv
+- metric: 'Euro class against the years of the age band (no pass mark)'
+  reference: |
+    Registration years of the Euro classes in ADR-0299
+  result: |
+    Cars whose class was not registered in the years of their age band, arm first to arm registered: petrol
+    5380 to 2401, diesel 6944 to 840, gas 393 to 61. Of the 2401 petrol cars, 2269 are 30 years old or older
+    and have Euro 2.
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/euro_class_by_age.csv
+- metric: 'The new table of ages and Euro classes on the KBA tables (no pass mark)'
+  reference: |
+    Household cars by drive type and Euro class (kba_kreis_fuel_household.csv, kba_kreis_euro_household.csv)
+    and the national ages by drive type (kba_age_fuel.csv), 403 districts
+  result: |
+    In most districts no table can hold the ages, the classes and the registration years at once. Districts
+    that need cars outside the years: petrol 332, diesel 241, gas 323. The least share of such cars is, as
+    the median (largest) of the districts, petrol 0.48 % (3.03), diesel 0.05 % (1.57), gas 0.31 % (6.45). The
+    table of the model has 0.49 % (3.43), 0.06 % (1.87) and 0.44 % (6.61), so it is close to the least.
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/euro_outside_registration_years.csv
+- metric: 'Assumed phase-in of the Euro classes (no pass mark)'
+  reference: |
+    Lowest and highest share of the cars of a year that the emission codes of their types allow
+  result: |
+    Of the 19 assumed shares, 12 lie within this range and five miss it by less than 0.2 points. The other two
+    are Euro 6d-TEMP or newer in 2019 (75 %, at least 94 %) and Euro 6d or newer in 2020 (75 %, at most 72 %).
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/euro_phase_in_check.csv
+- metric: 'Ages of the segments against the KBA (no pass mark)'
+  reference: |
+    Registered cars in Germany by segment, drive type and age band (kba_segment_age.csv). They are an input
+    of arm registered, so this shows that they arrive. The region has other households and segments than
+    Germany, so the ages need not agree
+  result: |
+    Cars that would have to change their age band in %, mean over the segments weighted with the cars, arm
+    first to arm registered: petrol 8.1 to 2.2, diesel 9.6 to 2.5, gas 23.5 to 4.2, hybrid 4.1 to 1.1, bev 3.6
+    to 0.6, phev 3.7 to 0.8. All segments of a drive type taken together: petrol 5.6 to 2.3, diesel 2.4 to 2.8.
+    Largest changes: diesel motorhomes 28.3 to 2.2, petrol cars of obere_mittelklasse 28.9 to 3.3, of
+    gelaendewagen 26.4 to 3.7 and of sportwagen 22.1 to 3.0. Diesel motorhomes under 5 years: 15.8 to 39.9 %
+    (Germany 42.1 %).
+    Cars of 30 years and more: petrol 1.82 to 4.09 % (Germany 4.25 %), diesel 1.18 to 1.24 % (1.21 %).
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/age_by_segment.csv
+- metric: 'Engines of the groups that the type catalogue knows little about (no pass mark)'
+  reference: |
+    Arm first. Definitions: fleet-powertrain-first-residents-2026-12-23
+  result: |
+    Arm first to arm registered. Cars with a type that was not on sale when they were new: all cars 1333 to
+    273, gas cars 204 to 4, collective entries 17 to 5, motorhomes 12 to 4.
+    Cars beyond the registered cars of their type in Germany: all cars 4400 to 134, gas cars 5 to 0, collective
+    entries 57 to 0, motorhomes 36 to 134.
+    Mean power in kW: all cars 98.0 to 97.6, gas cars 94.0 to 90.9, collective entries 148.6 to 161.3,
+    motorhomes 106.7 to 108.4.
+    The new group without a segment has 13030 cars (2.2 % of the cars, 2.3 % in Germany) with 100.8 kW on
+    average. Nine of them have a type of another entry, because their drive type is other.
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/engine_types_by_group.csv
+- metric: 'Drive types per district against the household table (no pass mark)'
+  reference: |
+    kba_kreis_fuel_household.csv and the binomial standard error of one draw
+  result: |
+    Share in the region in % (table), arm registered: petrol 60.01 (59.88), diesel 31.25 (31.22), gas 0.84
+    (0.84), bev 3.28 (3.31), phev 1.76 (1.84), hybrid 2.84 (2.90). Largest difference in a district in points:
+    petrol 0.38 (03157), diesel 0.25 (03102), phev 0.21 (03102), bev 0.19 (03154), hybrid 0.16 (03102).
+    The share of phev lies 4.2 standard errors below the table, for two reasons. First, the draw meets the
+    table for the segments of Germany (ADR-0291, point 3), but the households of the region have fewer SUVs
+    and cars of the two middle classes. So the draw aims at 1.80 % phev, 2.86 % hybrid and 3.29 % bev. In arm
+    first the cars without a segment were drawn as cars of the other segments, and the draw aimed at 1.84, 2.92
+    and 3.35 %. Second, this seed drew few of them: with the seeds 1234 and 1 to 5 the share is 1.76 to
+    1.82 %, 1.79 % on average.
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/drive_type_by_kreis.csv
+- metric: 'Private battery-electric share against the register, arm registered'
+  reference: |
+    Private battery-electric share of the registered cars per district from kba_kreis_holder.csv (tolerance
+    0.5 percentage points, as in fleet-household-margins-residents-2026-12-23)
+  result: |
+    Passed in all eight districts. Share in % (register): 03101 2.28 (2.39), 03102 1.60 (1.65), 03103 3.06
+    (3.12), 03151 3.35 (3.45), 03153 1.97 (2.07), 03154 2.43 (2.69), 03157 3.10 (3.21), 03158 3.02 (3.03).
+    The register is an input of the household margins, so this shows that the draw follows its tables.
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/private_bev_share_by_kreis.csv
+- metric: 'Euro classes of the region (no pass mark)'
+  reference: |
+    Diesel cars by Euro class in kba_kreis_euro_household.csv, weighted with the cars of the districts
+  result: |
+    Share of the diesel cars in %, arm first to arm registered (table): Euro 1 0.5 to 0.4 (0.3), Euro 2 3.0 to
+    2.9 (2.6), Euro 3 7.2 to 7.0 (6.4), Euro 4 12.6 to 12.3 (11.5), Euro 5 30.1 to 32.1 (31.1), Euro 6 45.2 to
+    44.3 (47.0), without a class 1.6 to 1.1 (1.1). The later steps move ages and classes away from the table
+    in both arms. The shares of the petrol cars change by at most 0.6 points.
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/euro_class_by_fuel_group.csv
+- metric: 'Emission classes of the region (no pass mark)'
+  reference: |
+    Arm first
+  result: |
+    Largest changes in cars: diesel Euro 5 54533 to 58166, petrol Euro 6d 45291 to 42820, petrol Euro 6ab 69174
+    to 70707, diesel Euro 6d 17494 to 16033, petrol Euro 4 84847 to 85926. Battery-electric 19448 to 18998,
+    plug-in hybrid 10603 to 10225, hybrid 16796 to 16463.
+  artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/emission_class_cars_region.csv
+features:
+  note: |
+    household.execute with five arms at the same time and other programs running: first_again 654 s, registered
+    632 s, limit_3 615 s, limit_10 632 s, limit_1000 638 s. Peak working set 2.76 to 2.78 GB per arm.
+    Log lines of arm registered: ages from the survey cell of the segment and status for 567590 cars, from the
+    status alone for 11821 motorhomes, and 90 cars of a drive type without registered ages. The match of
+    series and ages moved 119941 cars to another series of their segment and drive type (69900 in arm first),
+    279 of them because of the bound; 342 cars keep a series without a type of their age (1479 in arm first).
+    208 cars got the types of the years closest to theirs.
+    Vehicle types: 1754 added from the lists of the KBA with 480431 registered cars; 7225 types of the lists
+    are assigned by their code. Years from SV 4.2 for 1738 types, 80 types are younger than that list.
+    Displacement of the cars: 550335 from the type catalogue, 9715 from SV 4.2, 452 looked up by hand, 18999
+    without a combustion engine.
+    Warnings of unreachable rake targets: 0.
+artifacts:
+- docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/replay_household_fleet_margins.py
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/summary.json
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/age_by_segment.csv
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/drive_type_by_kreis.csv
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/emission_class_cars_region.csv
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/engine_types_by_group.csv
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/euro_class_by_age.csv
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/euro_class_by_fuel_group.csv
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/euro_outside_registration_years.csv
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/euro_phase_in_check.csv
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/private_bev_share_by_kreis.csv
+- docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/rare_vehicle_types.csv
+- braunschweig/data/kba/catalogue_additions.py
+- braunschweig/synthesis/vehicles/euro_phase_in.py
+- braunschweig/synthesis/vehicles/registered_proportions.py
+issues:
+- '#869'
+decisions:
+- ADR-0299
+- ADR-0300
+notes: |
+  The replay measures how both decisions change the household fleet of one inventory. Not covered: the in-commuters,
+  whose ages change, too, and the inputs that are off for lack of columns. The seeds 1 to 5 were drawn with
+  arm registered up to the drive types; every other number is from seed 1234.
