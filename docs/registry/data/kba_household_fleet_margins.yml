@@ -15,7 +15,7 @@ acquisition:
   source: scripts/build_household_fleet_margins.py (committed inputs only; the row source says how each row arose)
   script: scripts/build_household_fleet_margins.py
 storage:
-  expected_path: eqasim-data/data/braunschweig/kba/derived/{kba_kreis_fuel_household.csv,kba_kreis_euro_household.csv}
+  expected_path: eqasim-data/data/braunschweig/kba/derived/{kba_kreis_fuel_household.csv,kba_kreis_euro_household.csv,kba_kreis_fuel_private.csv,kba_kreis_euro_private.csv}
   committed: true
   local_only: false
 verification:
@@ -39,6 +39,8 @@ notes: |
   kba_kreis_holder.csv, kba_state_holder_fuel.csv, kba_state_fuel_euro.csv (all in kba_fleet_derived),
   srv2023_holder.json and mid2023_holder.csv (company shares). Results per district: the two tables and
   the run manifest fleet-household-margins-residents-2026-12-23.
+  The two private tables (kba_kreis_fuel_private.csv, kba_kreis_euro_private.csv) are written by the same builder and read
+  with fleet_holder_first_enabled (ADR-0303): company cars are the household tables minus these.
 distribution:
   route: provided
   recompute: public_sources
