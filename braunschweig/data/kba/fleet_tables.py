@@ -83,6 +83,8 @@ SEGMENT_AGE_TABLE = "kba_segment_age.csv"
 REGISTERED_AGE_TABLES: tuple[str, ...] = (SEGMENT_AGE_TABLE, *MODEL_SERIES_TABLES)
 #: Electric share per cell of the 5 km grid.
 EV_GRID_TABLE = "kba_ev_grid.csv"
+#: Marques of the company cars of a pinned work site (#910), an assumption written by hand.
+SITE_MARQUES_TABLE = "fleet_site_marques.csv"
 
 #: The tables that every draw of the fleet reads, and those of all registered cars that it reads without
 #: ``HOUSEHOLD_MARGIN_TABLES``.
@@ -102,7 +104,8 @@ _BUILDERS = {HOUSEHOLD_FUEL_TABLE: "scripts/build_household_fleet_margins.py",
              MODEL_GAS_HYDROGEN_TABLE: "scripts/build_kba_model_gas_hydrogen.py",
              VEHICLE_TYPES_TABLE: "scripts/build_kba_vehicle_types.py",
              SEGMENT_AGE_TABLE: "scripts/build_kba_segment_age.py",
-             SEGMENT_BY_HOLDER_TABLE: "scripts/build_mid_segment_by_holder.py"}
+             SEGMENT_BY_HOLDER_TABLE: "scripts/build_mid_segment_by_holder.py",
+             SITE_MARQUES_TABLE: "git restore on it, a committed table without a builder,"}
 
 # --------------------------------------------------------------------------- #
 # Canonical label sets (kept identical to scripts/extract_kba_fleet.py)
@@ -586,6 +589,29 @@ def load_model_gas_hydrogen(data_path: str) -> pd.DataFrame:
     _require_columns(df, ["segment", "model", "gas", "hydrogen"], MODEL_GAS_HYDROGEN_TABLE)
     _require_labels(df["segment"], SEGMENT_LABELS, "segment", MODEL_GAS_HYDROGEN_TABLE)
     return df
+
+
+def load_site_marques(data_path: str) -> dict[str, tuple[str, ...]]:
+    """Work site -> marques that the company cars of its employees have (#910).
+
+    ``marques`` holds the first words of model series in :func:`load_segment_model`, separated by ``|``. ASSUMPTION: every row.
+    Raises ``RuntimeError`` for a site without an id or with two rows, without marques, or with a marque that no series has.
+    """
+    filename = SITE_MARQUES_TABLE
+    df = _read(data_path, filename)
+    _require_columns(df, ["site_id", "marques", "basis", "note"], filename)
+    if df.site_id.isna().any():
+        raise RuntimeError(f"{filename}: {int(df.site_id.isna().sum())} row(s) without a site_id")
+    require_unique_keys(df, ["site_id"], filename)
+    known = set(load_segment_model(data_path)["model"].str.split(" ").str[0])
+    sites = {}
+    for site, marques in zip(df.site_id, df.marques.fillna("")):
+        sites[site] = tuple(marques.split("|"))
+        unknown = [marque for marque in sites[site] if marque not in known]
+        if unknown:
+            raise RuntimeError(f"{filename}: site {site!r} lists {unknown}. It needs at least one marque, and each has to be the "
+                               f"first word of a model series in {SEGMENT_MODEL_TABLE}.")
+    return sites
 
 
 def load_vehicle_types(data_path: str) -> pd.DataFrame:

@@ -3463,6 +3463,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  euro_by_registration_year: bool = False,
                  max_ratio_to_registered: Optional[float] = None,
                  keep_unassigned: bool = True,
+                 marques_of: Optional[Mapping[str, Sequence[str]]] = None,
                  report: Optional[dict] = None,
                  ) -> "tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict]":
     """Draw a full vehicle specification for every household car.
@@ -3476,7 +3477,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         name; may be missing/``NaN``) and ``raumtyp`` (RegioStaR-7 code 71..77;
         may be missing/``NaN``); optionally ``owner_age`` (assigned owner's age
         in years; consumed by the wohnmobile holder-age tilt; an absent column
-        is a loud 100%-fallback batch).
+        is a loud 100%-fallback batch) and ``marque_group`` (a key of ``marques_of``,
+        missing for a car without one).
     data_path : the synpp ``data_path`` (the parent of ``braunschweig/kba/...``).
     random_seed : seed for the single :class:`numpy.random.Generator` used for
         every draw (reproducible).
@@ -3526,10 +3528,18 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     keep_unassigned : ``False`` moves the cars that the KBA assigns to no segment to the other
         segments in any case, for a caller whose engine step does not know their types. The
         household stage passes the config key ``fleet_strict_engine_matching_enabled``.
+    marques_of : marques per value of the column ``marque_group``
+        (:func:`braunschweig.data.kba.fleet_tables.load_site_marques`). Such a car draws its model series
+        among those of the marques, or among all if they have none for its segment and drive type
+        (:meth:`~braunschweig.synthesis.vehicles.model_given_powertrain.ModelGivenPowertrain.draw`).
+        Nothing else changes for any car. The column stays on the returned frame for
+        :func:`braunschweig.synthesis.vehicles.model_age.match_models`. A group without marques
+        here, or without ``powertrain_first`` in effect, raises ``ValueError``.
     report : optional dict that receives counts of this draw for the report file of the stage:
         ``margins`` with ``household_margins`` (districts and cars per source of their row,
         Gemeinden without an own electric factor), ``model_series`` with ``powertrain_first``
-        (cars with and without a model series) and ``ages`` with ``max_ratio_to_registered``
+        (cars with and without a model series, with ``marques_of`` also the cars of listed marques and
+        those that these have no series for) and ``ages`` with ``max_ratio_to_registered``
         (cars per source of their ages, gap of Germany to the KBA ages).
     consistency_v2 : when ``True`` (default), vehicles whose segment draw lands on
         ``"sonstige"`` are redistributed, unless ``max_ratio_to_registered``,
@@ -3632,6 +3642,17 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         raise ValueError(
             f"sample_fleet: df_cars is missing required columns {sorted(missing)}"
         )
+    marques_of_car: list[Optional[tuple[str, ...]]] = [None] * len(df_cars)
+    if "marque_group" in df_cars and df_cars["marque_group"].notna().any():
+        groups = df_cars["marque_group"]
+        if not (powertrain_first and consistency_v2 and model_brands):
+            raise ValueError(
+                "sample_fleet: the column marque_group needs powertrain_first with consistency_v2 and model_brands, because "
+                "only then the model series is drawn after the segment and the drive type")
+        unknown = sorted(set(groups.dropna()) - set(marques_of or ()))
+        if unknown:
+            raise ValueError(f"sample_fleet: marques_of has no marques for the marque_group {unknown[:5]}")
+        marques_of_car = [None if pd.isna(group) else tuple(marques_of[group]) for group in groups]
 
     settings = {"household_margins": bool(household_margins),
                 "euro_by_registration_year": bool(euro_by_registration_year)}
@@ -4165,7 +4186,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             pmf = car_pmf[i] * kreis_factors[car_kreis[i]]
             powertrain = _draw_categorical(rng, list(POWERTRAINS), pmf)
             if series_model is not None:
-                car_brand[i], car_model[i] = series_model.draw(rng, car_segment[i], powertrain)
+                car_brand[i], car_model[i] = series_model.draw(
+                    rng, car_segment[i], powertrain, marques_of_car[i])
                 if car_model[i]:
                     powertrain_feasibility_list[i] = "model_constrained"
                 else:
@@ -4328,7 +4350,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # resolution for more of the fleet) is observable, not hidden inside a
     # single combined count.
     if series_model is not None:
-        report["model_series"] = series_model.log_draw(_log_tag)
+        report["model_series"] = series_model.log_draw(_log_tag, with_marques=marques_of is not None)
     elif consistency_v2 and (_feasible_fuels is not None or bev_only_count):
         n_constrained = sum(
             1 for s in powertrain_feasibility_list if s == "model_constrained")

@@ -101,6 +101,10 @@ def match_models(cars, targets, lookup, seed, *, report=None):
     Without a limit in ``targets`` as few model records as possible change places, only to avoid ages without a type of the
     series, and each district keeps its number of cars per series. With one the series take the ages of their registered cars
     in the region. The series are drawn from national counts, so they say nothing about a district.
+
+    Cars with the same value in the optional column ``marque_group`` exchange series only among themselves, so they keep the
+    marques they were drawn from (#910). The cars without a value do the same. The report then has ``marque_groups``: the cars
+    with a value, how many of them moved and, with a limit, for how many it had to rise. The other counts are of all cars.
     """
     if cars.empty:
         if report is not None:
@@ -132,8 +136,13 @@ def match_models(cars, targets, lookup, seed, *, report=None):
     order[np.argsort(cars.vehicle_id.to_numpy())] = rng.permutation(len(cars))
     donor = np.arange(len(cars))
     limited, to_other_series, raised, highest = targets.max_ratio is not None, 0, 0, targets.max_ratio
-    for rows in cars.groupby(["segment", "powertrain"] if limited else ["kreis_ags5", "segment", "powertrain"],
-                             observed=True).indices.values():
+    pools = ["segment", "powertrain"] if limited else ["kreis_ags5", "segment", "powertrain"]
+    # As a number (-1 without a group), because pandas would leave the cars without a group out of all pools. Sorted, so that
+    # the order of the rows does not decide which pool takes the first random numbers.
+    group = pd.factorize(cars.marque_group, sort=True)[0] if "marque_group" in cars else np.full(len(cars), -1)
+    grouped = group >= 0
+    raised_in_groups, highest_in_groups = 0, targets.max_ratio
+    for rows in cars.groupby([*pools, group] if grouped.any() else pools, observed=True).indices.values():
         rows = rows[masks[rows] != 0]
         if not len(rows):
             continue
@@ -141,6 +150,8 @@ def match_models(cars, targets, lookup, seed, *, report=None):
         if limited:
             new, cars_above, multiple = _by_registered_cars(age[rows], series[rows], registered, targets.max_ratio, rng)
             raised, highest = raised + cars_above, max(highest, multiple)
+            if grouped[rows[0]]:
+                raised_in_groups, highest_in_groups = raised_in_groups + cars_above, max(highest_in_groups, multiple)
             moving = new != series[rows]
             donor[rows[moving]] = a_car_of[new[moving]]
             more = np.bincount(new, minlength=len(registered)) - np.bincount(series[rows], minlength=len(registered))
@@ -162,6 +173,13 @@ def match_models(cars, targets, lookup, seed, *, report=None):
                       conflicts=initial, moved=moved, unresolved=unresolved, supported=exact - unresolved)
         if limited:
             report.update(to_other_series=to_other_series, limit_raised=dict(cars=raised, highest=highest))
+    if grouped.any():
+        of_groups = dict(cars=int(grouped.sum()), moved=int((donor != np.arange(len(cars)))[grouped].sum()))
+        if limited:
+            of_groups["limit_raised"] = dict(cars=raised_in_groups, highest=highest_in_groups)
+        if report is not None:
+            report["marque_groups"] = of_groups
+        logger.info("[fleet_model_age] cars with a marque group, matched among themselves: %s", of_groups)
     emit = logger.warning if unsupported.sum() > len(cars) / 2 else logger.info
     emit("[fleet_model_age] total=%d exact=%d weak_or_other=%d conflicts=%d moved=%d (%.1f%%) "
          "unresolved=%d (%.1f%% of exact) supported=%d (%.1f%%)", len(cars), exact,
