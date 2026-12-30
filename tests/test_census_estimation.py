@@ -1,0 +1,72 @@
+"""Annual preparation is opt-in. Test the files the existing stage actually reads."""
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+import yaml
+
+from braunschweig.data.census import estimation as annual
+from braunschweig.popsim import mid, minor_child_targets as children
+from braunschweig.popsim.stage.config_keys import KEY_WORK_DIR
+
+
+def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(tmp_path):
+    ids = ["CRS3035RES100mN3238000E4355000", "CRS3035RES100mN3238100E4355000"]
+    parent = "CRS3035RES1000mN3238000E4355000"
+    town = "031010000000"
+    fields = {annual.CELL: ids, annual.ARS: town, annual.PARENT: parent, "year": 2025,
+              "POP_TOTAL_100m_adj": [3., 1.], "private_estimate": [2., 1.],
+              "outside_estimate": [1., 0.], "M_AGE_15_17_agg": [2., 0.]}
+    fields.update({f"private_{sex}_AGE_{age}": 0. for sex in "MF" for age in range(101)})
+    fields["private_M_AGE_16"] = [1., 0.]
+    fields["private_F_AGE_40"] = [1., 1.]
+    squares = pd.DataFrame({name: [0.] for name in children.SQUARE_COLUMNS})
+    squares[annual.PARENT] = parent
+    squares[children.LONE_PARENT_SOURCES[0]] = 1.
+    units = pd.DataFrame(dict(ars=[town], parent=[parent], households=[2.]), index=["pool"])
+    keys = pd.DataFrame(dict(cell_id=ids, control_id="pool", parent=parent, ars=town,
+                             resolution="1km_within_ars"))
+    tables = {"cells_100m": pd.DataFrame(fields), "cells_1km": squares, "control_keys": keys,
+              "household_controls": units,
+              "with_minors_soft": pd.DataFrame(dict(with_minors_by_size=[1.]), index=units.index)}
+    checks = {}
+    for name, table in tables.items():
+        path = tmp_path / (name + ".parquet")
+        table.to_parquet(path)
+        checks[path.name] = annual.digest(path)
+    manifest = dict(method="district_calibration", year=2025, reference_date="2025-12-31",
+                    conflicts=dict(unresolved_cells=0, unassigned_ars=[]), outputs_sha256=checks,
+                    family_warnings=0, population=dict(private_estimate=3, outside_estimate=1, households=2))
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    base = {"config": {annual.KEY_METHOD: "popsim_mid", annual.KEY_KREISE: ["03101"],
+                       annual.KEY_FAMILY_CONTROLS: "minor_child_1km", KEY_WORK_DIR: "original"}}
+    output = tmp_path / "annual"
+    report = annual.prepare(tmp_path, output, 2025, base)
+    assert report["pooled_cells"] == 2 and report["with_minors"] == 1
+    assert base["config"][KEY_WORK_DIR] == "original" and annual.KEY_CELLS_100M not in base["config"]
+    config = yaml.safe_load((output / "run.yml").read_text())["config"]
+    assert not config["cache_share_enabled"] and config[KEY_WORK_DIR] != "original"
+    cells = mid.load_control_cells(config[annual.KEY_CELLS_100M], ["M_AGE_15_17_agg"])
+    np.testing.assert_array_equal(cells.POP_TOTAL_100m_adj, [2, 1])
+    np.testing.assert_array_equal(cells.M_AGE_15_17_agg, [1, 0])
+    assert pd.read_parquet(config[annual.KEY_CELLS_1KM])[children.FAMILY_TABLE_HOUSEHOLDS].sum() == 2
+    with pytest.raises(ValueError, match="December"):
+        annual.verify(tmp_path, 2024)
+    (tmp_path / "control_keys.parquet").write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="checksum"):
+        annual.verify(tmp_path, 2025)
+
+
+def test_absent_family_split_is_reported_without_repeating_a_pool():
+    squares = pd.DataFrame({name: [0., 0.] for name in children.SQUARE_COLUMNS})
+    squares[annual.PARENT] = ["A", "B"]
+    squares[children.COUPLE_SOURCES[0]] = [2., 0.]
+    units = pd.DataFrame(dict(parent=["A", "A", "B"], households=[4., 1., 2.]))
+    soft = pd.DataFrame(dict(with_minors_by_size=[1., 0., 1.]))
+    result, report = annual.family_grid(squares, units, soft)
+    assert result[children.COUPLE_SOURCES[0]].tolist() == [1., 1.]
+    assert report == dict(regional_split_squares=1, regional_split_households=1., with_minors=2.)
+    with pytest.raises(ValueError, match="Misaligned"):
+        annual.family_grid(squares, units, soft.iloc[::-1])

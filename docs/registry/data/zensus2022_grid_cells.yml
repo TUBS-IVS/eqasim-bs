@@ -27,7 +27,11 @@ licensing:
   license: dl-de/by-2-0 (source data)
   restricted: false
   redistribution: restricted
-limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are a DERIVED
+limitations: 'This record describes the census-date input. An optional annual configuration
+  prepared by braunschweig.data.census.estimation uses the dated CleanCensus regional
+  export instead. Its local report.json records the source manifest hash, population
+  balance and use of the regional family split. See docs/population/DATA_LAYOUT.md.
+  The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are a DERIVED
   decomposition, not published counts, and carry fractional values. Method (cleancensus
   ages_stage.py, docs/AGES_GATE_REPORT.md): deterministic multiplicative trust-mixed fitting
   of overlapping published bin systems at once -- 10-year groups, 5 classes (incl. the 18 boundary) and, in

@@ -7,6 +7,42 @@ data files it describes are **not** (they live under the gitignored
 `eqasim-data/` tree). It mirrors the discipline of
 [`eqasim-data/DOWNLOAD_CHECKLIST_BS.md`](../../eqasim-data/DOWNLOAD_CHECKLIST_BS.md).
 
+## Optional annual estimates
+
+The default configurations read the original census grids. For an annual MiD run, use
+the **regional** export from [CleanCensus](https://github.com/TUBS-IVS/cleancensus/pull/27).
+Pass the directory containing its manifest, both grids, household controls, control keys
+and minor targets. The import needs the same eight county codes as the selected run.
+Use the project environment and run the preparation command on the machine that will run
+the scenario. The two paths in the generated configuration are absolute.
+
+```bash
+python -m braunschweig.data.census.estimation --year 2025 --source /data/estimates/2025/region --overlay configs/overlays/test_100pct.yml --output eqasim-data/annual/bs-2025
+python scripts/run_synpp.py eqasim-data/annual/bs-2025/run.yml
+```
+
+The first command verifies the source checksums and prepares a **new** directory.
+The second runs the selected scenario and requires the normal MiD and model inputs.
+Omit preparation and run the regular base and overlay to keep the census-date inputs.
+The prepared configuration disables shared stage reuse and export. Use a fresh directory
+for every new input or overlay. Keep the report and the original manifest together.
+
+- `private_100m.parquet` supplies private residents, age by sex, household counts,
+  tenure and building attributes to the existing cell reader and home assignment.
+  The annual source keeps residents outside households in a separate balance. The
+  household pipeline does not generate them. Dwelling composition is a census reference.
+- `families_1km.parquet` is a projection for the existing child controls. Each control
+  contributes its size-compatible households with minors once to its parent square.
+  The family table provides relative weights for the one-adult and multi-adult targets.
+  Where it has no counts, the importer uses the regional distribution. These weights
+  are estimates. In the 2025 run this affected about 1,735 of 109,151 weighted households
+  with minors. Inspect `report.json` for fallback counts and missing optional income inputs.
+  The annual cells do not supply a new rent survey. The optional rent signal is absent.
+- Ten groups covering 296 cells in the 2025 input were checked jointly for household
+  feasibility. The 100 m file retains individual cell weights for homes. The group checks
+  do not prove integer feasibility for each cell. The adapter leaves donor selection
+  and integerization unchanged. County-level inputs keep their configured vintages.
+
 ## Data-protection policy (unchanged, restated)
 
 `eqasim-data/*` is gitignored; only small **derived MiD aggregate tables**

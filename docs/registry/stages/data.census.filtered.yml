@@ -3,7 +3,10 @@ title: Population synthesis producer
 layer: population
 description: 'THE population-method seam: upstream''s filtered census becomes the synthetic household/person
   producer. popsim_mid/popsim_open resolve it to braunschweig.popsim.stage (PopulationSim at the
-  Zensus grid), simple_ipf_open to braunschweig.ipf.attributed (in-house IPF).'
+  Zensus grid), simple_ipf_open to braunschweig.ipf.attributed (in-house IPF).
+  For an optional annual MiD run the preparation command in docs/population/DATA_LAYOUT.md
+  supplies private ages and square-level family weights in a separate configuration.
+  The base configuration still uses the census date.'
 lineage:
   type: overridden
   upstream: data.census.filtered

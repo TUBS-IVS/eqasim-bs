@@ -76,6 +76,18 @@ interpreted as validation.
 The simulation run shown here used an earlier version of the harmonized cells. The values corrected since then, such as those of
 owners and buildings, are listed in the [description of cleancensus](https://github.com/TUBS-IVS/cleancensus#corrected-values).
 
+### Optional annual census inputs
+
+The [annual CleanCensus estimate](https://github.com/TUBS-IVS/cleancensus/pull/27) supplies a separate
+input for the MiD workflow. In Greater Braunschweig the 2025 grid contains 1,133,421 residents. Around
+1,114,380 live in private households. Only these residents enter the household targets. The importer
+keeps the remaining residents in the population balance, checks the regional geography and writes
+a run configuration with its own inputs, cache, working directory and output. The example above still
+uses the census-date grid.
+
+See [preparing an annual run](docs/population/DATA_LAYOUT.md#optional-annual-estimates) for the command,
+the treatment of households with children and the limits of the estimates.
+
 ## Model components
 
 The main components of the model are summarized below. Each card refers to the documentation of the respective method.
