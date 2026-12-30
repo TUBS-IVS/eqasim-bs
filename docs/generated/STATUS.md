@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 155 | stages: 151 | datasets: 185 | ADRs: 289 | run manifests: 249
+- Features: 157 | stages: 151 | datasets: 188 | ADRs: 290 | run manifests: 250
 
 ## Population synthesis
 
@@ -86,7 +86,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Vehicle fleet
 
-3 stage(s), 3 in the production DAG. Datasets: `adac_catalogue`, `fleet_emissions`, `fleet_model_age`, `fleet_type_codes`, `fleet_variant_power`, `hsn_tsn_lookup`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_vehicle_types`, `kba_wohnmobile_holder_age`, `mid2023_age_by_area_holder`, `mid2023_holder`, `mid2023_home_charging`, `mid2023_power`, `mid2023_regional_district_cars`, `mid2023_regional_parking_charging`, `mid2023_regional_power`, `mid2023_residential_parking`, `plug_in_power_examples`, `plug_in_power_supplement`, `srv2023_holder`, `srv2023_residential_parking`, `type_catalogue_supplement`
+3 stage(s), 3 in the production DAG. Datasets: `adac_catalogue`, `fleet_emissions`, `fleet_model_age`, `fleet_site_marques`, `fleet_type_codes`, `fleet_variant_power`, `hsn_tsn_lookup`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_vehicle_types`, `kba_wohnmobile_holder_age`, `mid2023_age_by_area_holder`, `mid2023_holder`, `mid2023_home_charging`, `mid2023_power`, `mid2023_regional_district_cars`, `mid2023_regional_parking_charging`, `mid2023_regional_power`, `mid2023_residential_parking`, `mid2023_segment_by_holder`, `plug_in_power_examples`, `plug_in_power_supplement`, `srv2023_company_car_rule`, `srv2023_holder`, `srv2023_residential_parking`, `type_catalogue_supplement`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -98,6 +98,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Fit dated household engine variants, age bands and Euro labels](../registry/features/fleet_euro_variant_exchange.yml) | active | ON | A/A/- | unvalidated (`fleet-euro-variant-exchange-residents-2026-12-14`, `fleet-joint-age-power-euro-residents-2026-12-14`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Per-Gemeinde BEV:PHEV composition tilt (structure from FZ 27.17)](../registry/features/fleet_gemeinde_bev_composition_tilt.yml) | active | ON | A/A/- | unvalidated | [#317](https://github.com/TUBS-IVS/eqasim-bs/issues/317) |
 | [Household car holder type and registration exposure](../registry/features/fleet_holder.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
+| [Holder of a household car drawn before the car (#910)](../registry/features/fleet_holder_first.yml) | active | ON | A/-/- | unvalidated (`fleet-holder-first-residents-2026-12-30`) | [#910](https://github.com/TUBS-IVS/eqasim-bs/issues/910) |
 | [Residential parking, household charging access and plug-in charging location](../registry/features/fleet_home_parking_charging.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Household fleet margins (drive type and Euro class of household cars)](../registry/features/fleet_household_margins.yml) | active | ON | A/A/- | unvalidated (`fleet-household-margins-residents-2026-12-23`) | [#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869) |
 | [HSN/TSN engine attrs (kW/ccm/fuel)](../registry/features/fleet_hsn_tsn_attributes.yml) | active | ON | A/A/- | unvalidated |  |
@@ -109,6 +110,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Fleet realism upgrade (all-Kreise fuel/euro, EV-income tilt, Euro-6 substage, RS7 cross-check)](../registry/features/fleet_realism_upgrade.yml) | active | ON | A/A/- | unvalidated | [#277](https://github.com/TUBS-IVS/eqasim-bs/issues/277) |
 | [Ages, model series and vehicle types near the registered cars](../registry/features/fleet_registered_proportions.yml) | active | ON | A/A/- | unvalidated (`fleet-registered-proportions-residents-2026-12-26`) | [#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869) |
 | [German fleet segment+brand mix](../registry/features/fleet_segment_brand_mix.yml) | active | ON | A/A/- | unvalidated |  |
+| [Marques of company cars by the work site of the owner (#910)](../registry/features/fleet_site_marques.yml) | active | ON | A/-/- | unvalidated (`fleet-holder-first-residents-2026-12-30`) | [#910](https://github.com/TUBS-IVS/eqasim-bs/issues/910) |
 | [Age and stock weighting for exact engine variants](../registry/features/fleet_variant_age_power.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Wohnmobile holder-age tilt (exact-marginal Bayes)](../registry/features/fleet_wohnmobile_age_tilt.yml) | active | ON | A/A/- | unvalidated | [#315](https://github.com/TUBS-IVS/eqasim-bs/issues/315) |
 | [Household fleet (vs default car)](../registry/features/household_fleet.yml) | active | ON | A/A/A | unvalidated |  |
