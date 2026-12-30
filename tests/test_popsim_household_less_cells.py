@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 
@@ -213,6 +214,30 @@ def test_report_separates_donor_kinds_and_counts_stuck_cells():
     assert report["stuck_cells"] == 2
     assert report["parents_without_households"] == 1
     assert report["persons_in_parents_without_households"] == pytest.approx(4.0)
+
+
+def _record_of_the_move(caplog, persons, households, squares):
+    """The log record that ``build_control_totals`` writes about the move for these cells."""
+    names = [f"c{i}" for i in range(len(persons))]
+    with caplog.at_level(logging.INFO):
+        mid.build_control_totals(
+            pd.DataFrame({"ZENSUS100m": names, "HH": households, "P1": persons}),
+            pd.DataFrame({"ZENSUS100m": names, "ZENSUS1km": squares}), ["HH", "P1"],
+            household_total_col="HH", person_cols=["P1"], move_persons_max=20.0)
+    (record,) = [r for r in caplog.records if "household-less cells" in r.getMessage()]
+    return record
+
+
+def test_a_home_that_stays_in_place_is_no_warning(caplog):
+    # The home is the only cell without a household and stays by design: all persons of such cells stay.
+    record = _record_of_the_move(caplog, [60.0, 940.0], [0.0, 400.0], ["k", "k"])
+    assert record.levelno == logging.INFO
+
+
+def test_many_persons_in_squares_without_households_are_a_warning(caplog):
+    record = _record_of_the_move(caplog, [15.0] * 10 + [850.0], [0.0] * 10 + [400.0], ["a"] * 10 + ["b"])
+    assert record.levelno == logging.WARNING
+    assert "150 of 1000 persons" in record.getMessage()
 
 
 def test_build_control_totals_keeps_the_rounded_parent_totals_despite_float_drift():

@@ -197,6 +197,7 @@ INTEGERIZER_DRAWS = ("off", "pareto", "gumbel")
 # Controlled rounding (fork release 0.10.0+bs.2, issue #646); meaning of each: the matching
 # KEY_INTEGERIZER_* comments in config_keys.
 INTEGERIZER_ROUNDING_SETTING = "INTEGERIZER_ROUNDING"
+HOUSEHOLD_MARGINS_SETTING = "INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS"
 INTEGERIZER_PENALTY_FLOOR_SETTING = "INTEGERIZER_PENALTY_FLOOR"
 INTEGERIZER_PENALTY_CAP_SETTING = "INTEGERIZER_PENALTY_CAP"
 INTEGERIZER_PARENT_TOTAL_FACTOR_SETTING = "INTEGERIZER_PARENT_TOTAL_FACTOR"
@@ -261,6 +262,7 @@ _OVERRIDE_RULES = {
     INTEGERIZER_TIMEOUT_SETTING: (_is_positive_int, "a positive integer (seconds)"),
     INTEGERIZER_PATH_RECORD_SETTING: (_is_bool, "a boolean"),
     INTEGERIZER_ROUNDING_SETTING: (_is_known_rounding, f"one of {list(INTEGERIZER_ROUNDINGS)}"),
+    HOUSEHOLD_MARGINS_SETTING: (_is_bool, "a boolean"),
     INTEGERIZER_PENALTY_FLOOR_SETTING: (_is_positive_number, "a finite number > 0"),
     INTEGERIZER_PENALTY_CAP_SETTING: (_is_finite_number, "a finite number"),
     INTEGERIZER_PARENT_TOTAL_FACTOR_SETTING: (
@@ -343,7 +345,7 @@ def populationsim_overrides_from_config(
     integerizer_parent_total_factor: object, integerizer_conserve_penalty: object,
     integerizer_controlled_method: object, integerizer_search_max_sweeps: object,
     integerizer_search_shortlist: object, store_positive_weight_rows_only: object,
-    fast_paths: object,
+    fast_paths: object, enforce_household_margins: object = False,
 ) -> dict[str, object]:
     """Build the PopulationSim settings that the tracked config decides, validated.
 
@@ -376,7 +378,12 @@ def populationsim_overrides_from_config(
         STORE_POSITIVE_WEIGHT_ROWS_ONLY_SETTING: store_positive_weight_rows_only,
         FAST_PATHS_SETTING: fast_paths,
     }
+    # Omit the trial option entirely when disabled to preserve settings bytes and batch keys.
+    if enforce_household_margins is not False:
+        overrides[HOUSEHOLD_MARGINS_SETTING] = enforce_household_margins
     _validate_overrides(overrides)
+    if enforce_household_margins and integerizer_rounding != "controlled":
+        raise ValueError(f"{HOUSEHOLD_MARGINS_SETTING} requires controlled rounding.")
     if integerizer_penalty_cap < integerizer_penalty_floor:
         raise ValueError(
             f"PopulationSim setting {INTEGERIZER_PENALTY_CAP_SETTING} must be >= "
@@ -494,6 +501,10 @@ def apply_populationsim_overrides(
     """
     _validate_overrides(overrides)
     original = _parse_settings_mapping(settings_yaml)
+    if (HOUSEHOLD_MARGINS_SETTING not in overrides
+            and original.get(HOUSEHOLD_MARGINS_SETTING, False) is not False):
+        raise ValueError(f"{HOUSEHOLD_MARGINS_SETTING} is disabled in the tracked config. "
+                         "Remove the conflicting entry from the settings file.")
     pending: list[str] = []
     for key, value in overrides.items():
         names = [key]

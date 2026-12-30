@@ -250,6 +250,42 @@ def installed_tool_report(uv_path: str, project_dir: str, *,
     return {key: report[key] for key in REPORT_KEYS}
 
 
+# A trial build may have the same version as an older fork. Exercise the reader
+# in a fresh process, with no change to the project's settings or environment.
+_MARGIN_PROBE = """\
+import sys
+import yaml
+from populationsim.core import inject
+from populationsim.integerizing import bs_options
+from populationsim.integerizing.household_margins import allocate_households
+
+settings = yaml.safe_load(sys.stdin)
+key = "INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS"
+if settings.get(key) is not True:
+    raise RuntimeError("Household margin trial is missing from the batch settings")
+for enabled in (False, True):
+    inject.add_injectable("settings", {**settings, key: enabled})
+    if bs_options.enforce_household_margins() is not enabled:
+        raise RuntimeError("Fork ignored household margin setting")
+"""
+
+
+def require_household_margins(uv_path: str, project_dir, commit: str, settings_yaml: str, *,
+                              subprocess_run=subprocess.run) -> None:
+    """Refuse the trial before seed preparation if the locked fork lacks the option."""
+    command = [str(uv_path), "run", "--no-sync", "python", "-c", _MARGIN_PROBE]
+    message = f"Cannot verify INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS in PopulationSim commit {commit}"
+    try:
+        completed = subprocess_run(
+            command, cwd=str(project_dir), input=settings_yaml, capture_output=True, text=True,
+            timeout=REPORT_TIMEOUT_S, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"{message}: {exc}") from exc
+    if completed.returncode:
+        raise RuntimeError(f"{message}: {(completed.stderr or '').strip()[-1000:]}")
+    logger.info("[popsim.tool] verified household margin option in commit %s", commit)
+
+
 def require_environment_in_sync(uv_path: str, project_dir, *,
                                 subprocess_run=subprocess.run) -> None:
     """Raise unless every package installed in the project environment (.venv) equals ``uv.lock``.

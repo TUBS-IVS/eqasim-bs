@@ -503,7 +503,7 @@ Without the restricted MiD B1 package, start with
 `configs/fixtures/config_smoke_simple_ipf.yml` or
 `configs/fixtures/config_smoke_popsim_open_mini.yml`: they read neither MiD B1 nor a
 file on request. The second one runs PopulationSim for the city of Braunschweig and
-additionally needs the prepared census grid of cleancensus (8.6 GB, see the next
+additionally needs the prepared census grid of cleancensus (9.6 GB, see the next
 section). The larger open-data configs need more: the building potentials or the
 parking zones (on request) and, with `fleet_model_enabled` or `cordon_enabled` on, MiD B1
 or tables built from it. The committed MiD/SrV aggregate tables keep all reference
@@ -521,7 +521,7 @@ comparisons working.
 | ATKIS landuse parquet | (same script) | `braunschweig/preprocessed/landuse.parquet` |
 | OSM POIs parquet | `python scripts/preprocess_osm_pois.py` | `braunschweig/preprocessed/osm_pois.parquet` |
 | Cordon ring network extract | `python scripts/clip_osm_to_cordon_ring.py` | `osm/germany-latest.zgb_ring.osm.pbf` + `osm/cordon/` |
-| **cleancensus grid cells** (PopulationSim control totals) | [cleancensus](https://github.com/TUBS-IVS/cleancensus) pipeline (separate repo), profile `config_denoise.toml`; commit, upstream names and checksums: [data record](docs/registry/data/zensus2022_grid_cells.yml) | `braunschweig/popsim/cells/zensus2022_grid_{100m,1km}_de_v6_denoised.parquet` |
+| **cleancensus grid cells** (PopulationSim control totals) | [cleancensus](https://github.com/TUBS-IVS/cleancensus) pipeline (separate repo), profile `config_denoise.toml`; commit, upstream names and checksums: [data record](docs/registry/data/zensus2022_grid_cells.yml) | `braunschweig/popsim/cells/zensus2022_grid_{100m,1km}_de_v8_denoised.parquet` |
 | cleancensus Kreis control tables | cleancensus pipeline | `braunschweig/popsim/kreis_controls/` |
 | Employed by age × sex per Kreis (employment-grid age shape, ADR-0137) | `python scripts/extract_zensus2022_employed_by_age.py --regionaltabelle <Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx> --out eqasim-data/data/braunschweig/popsim/zensus2022_employed_by_age_kreis.csv` | `braunschweig/popsim/zensus2022_employed_by_age_kreis.csv` |
 | Buildings-with-households (cell-linked) (optional, read by no stage) | popsimprep preprocessing step 5 | `braunschweig/popsim/buildings/buildings_with_households_zgb.parquet` |
