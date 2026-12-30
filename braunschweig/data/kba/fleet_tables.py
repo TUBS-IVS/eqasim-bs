@@ -53,6 +53,7 @@ HOUSEHOLD_MARGIN_TABLES: tuple[str, ...] = (HOUSEHOLD_FUEL_TABLE, HOUSEHOLD_EURO
 #: The private cars among the household cars, in the columns of the household tables, read with ``holder`` (#910).
 PRIVATE_FUEL_TABLE = "kba_kreis_fuel_private.csv"
 PRIVATE_EURO_TABLE = "kba_kreis_euro_private.csv"
+PRIVATE_MARGIN_TABLES: tuple[str, ...] = (PRIVATE_FUEL_TABLE, PRIVATE_EURO_TABLE)
 #: The size mix (segment) of private and company cars relative to all cars, MiD 2023.
 SEGMENT_BY_HOLDER_TABLE = "mid2023_segment_by_holder.csv"
 #: The holders of household cars with a margin of their own: ``company`` is the household table minus the private one.
@@ -234,14 +235,17 @@ def existing_paths(data_path: str, filenames: Iterable[str]) -> dict[str, str]:
     return {filename: _existing_path(data_path, filename) for filename in filenames}
 
 
-def draw_paths(data_path: str, *, household_margins: bool, powertrain_first: bool, registered_ages: bool) -> dict[str, str]:
+def draw_paths(data_path: str, *, household_margins: bool, powertrain_first: bool, registered_ages: bool,
+               holder_first: bool = False) -> dict[str, str]:
     """File name -> path of the tables that a draw of the fleet reads, for the cache tokens of the fleet stages.
 
-    The tables of the three switches must exist (:func:`existing_paths`). Without one of the others the draw falls back or
-    stops by itself, so a missing one is left out.
+    The tables of the switches must exist (:func:`existing_paths`). Without one of the others the draw falls back or
+    stops by itself, so a missing one is left out. ``holder_first`` stands for one draw per holder of
+    :data:`HOLDER_MARGINS`, which reads the household tables of ``household_margins``, too.
     """
     switched = [*(HOUSEHOLD_MARGIN_TABLES if household_margins else ()), *(MODEL_SERIES_TABLES if powertrain_first else ()),
-                *(REGISTERED_AGE_TABLES if registered_ages else ())]
+                *(REGISTERED_AGE_TABLES if registered_ages else ()),
+                *((*PRIVATE_MARGIN_TABLES, SEGMENT_BY_HOLDER_TABLE) if holder_first else ())]
     others = [*DRAW_TABLES, *(() if household_margins else REGISTERED_MARGIN_TABLES)]
     return existing_paths(data_path, switched) | {
         filename: _path(data_path, filename) for filename in others if os.path.exists(_path(data_path, filename))}
