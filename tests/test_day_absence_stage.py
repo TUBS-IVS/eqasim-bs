@@ -564,10 +564,34 @@ def test_employment_cells_off_is_byte_identical_to_f_with_unchanged_counters_and
     _, stages = _employment_population()
     with caplog.at_level("INFO"):
         out = S.execute(_context(stages, _employment_config(False, joint)))
+    # The far accounting per band and household size came after F: set it aside, everything else must be equal.
+    for report in ("by_band", "by_size_class"):
+        for entry in out["diagnostics"][report].values():
+            assert ("combined_rate" in entry) == joint and (entry.pop("additional_far", None) is not None) == joint
+            entry.pop("combined_rate", None)
     assert _digest(out) == _GOLDEN_F_CELLS_DIGESTS[joint]
     assert "employment_cells" not in out["diagnostics"]
     assert not [r for r in caplog.records if r.levelname == "WARNING" and "employment" in r.getMessage()]
     assert any("employment cells: DISABLED" in m for m in caplog.messages)
+
+
+def test_the_reports_per_band_and_household_size_count_the_far_commuters_on_the_cells_path(caplog):
+    """The production configuration: joint accounting with cells. Both lines stand beside SrV rates that cover far
+    absence."""
+    _, stages = _employment_population()
+    with caplog.at_level("INFO"):
+        out = S.execute(_context(stages, _employment_config(True)))
+    absence, far = out["absence"], stages[S.INITIAL_PRIMARY]["far_ids"]
+    away = absence["day_absence_state"].ne(D.STATE_PRESENT) | absence["person_id"].isin(far)
+    for report, column, label in (("by_band", "age_band", "30-44"), ("by_size_class", "household_size_class", 2)):
+        entry = out["diagnostics"][report][label]
+        assert entry["additional_far"] > 0
+        assert entry["combined_rate"] == pytest.approx(away[absence[column] == label].mean())
+        assert entry["combined_rate"] > entry["realised_rate"]
+        assert D.rate_text(entry) in caplog.text
+    size = out["diagnostics"]["by_size_class"][2]
+    assert f"size 2: realised {D.rate_text(size)} vs SrV" in caplog.text
+    assert f"'30-44': '{D.rate_text(out['diagnostics']['by_band']['30-44'])} vs" in caplog.text
 
 
 def test_employment_cells_move_only_non_student_adults_and_draw_them_at_the_srv_rate_of_their_status():
@@ -643,7 +667,7 @@ def test_joint_far_accounting_reads_the_far_set_of_initial_primary_and_forwards_
 
 # --- Issue #357: no far commuter is absent if that leaves a child under 14 alone ------------------
 
-def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch, tmp_path):
+def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch, tmp_path, caplog):
     """The general absences are certain here: every person of the band 75+ is away individually and every household
     of five is away as a whole. person_id = 10 * household + position."""
     monkeypatch.setattr(S, "load_absence_reference", lambda _srv_dir: D.AbsenceReference(
@@ -662,7 +686,10 @@ def test_far_adult_stays_home_when_a_child_would_be_alone(monkeypatch, tmp_path)
     persons["household_id"] = persons.person_id // 10
     far = [61, 51, 41, 31, 22, 21, 11, 81]
     stages = {"synthesis.population.enriched": persons, S.INITIAL_PRIMARY: {"far_ids": far}}
+    caplog.set_level("INFO")
     off = S.execute(_context(stages, _config(**{S.KEY_JOINT: True})))
+    # 2 of 10 are away in general, 9 of 10 with the far persons: the rate the guard compares stands beside the reference.
+    assert "band 30-44: realised 90.00% (general absence alone 20.00%) vs reference 0.00%" in caplog.text
     context = _context(stages, _config(**{S.KEY_JOINT: True, S.KEY_FAR_NO_TRAVEL: True}))
     context.path = lambda: str(tmp_path)
     on = S.execute(context)
