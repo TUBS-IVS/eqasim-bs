@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 157 | stages: 151 | datasets: 188 | ADRs: 290 | run manifests: 250
+- Features: 159 | stages: 151 | datasets: 188 | ADRs: 291 | run manifests: 251
 
 ## Population synthesis
 
@@ -93,10 +93,12 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Use ADAC model dates and system ratings in the household fleet](../registry/features/fleet_adac_catalogue.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Assign intact age and emission records within the sampled car stock](../registry/features/fleet_area_age.yml) | active | ON | A/A/- | unvalidated (`fleet-age-holdout-2026-12-14`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Fleet consistency v2 + income-age](../registry/features/fleet_consistency_v2.yml) | active | ON | A/A/- | unvalidated |  |
+| [District drive type shares kept after the factors of municipality and grid cell (#913)](../registry/features/fleet_district_shares_after_place_factors.yml) | active | ON | A/A/- | unvalidated (`fleet-district-shares-residents-2026-12-30`) | [#913](https://github.com/TUBS-IVS/eqasim-bs/issues/913) |
 | [BEV/electric calibration](../registry/features/fleet_electric_calibration.yml) | active | ON | A/A/- | unvalidated |  |
 | [Euro class of a car from the years in which the class could be registered](../registry/features/fleet_euro_by_registration_year.yml) | active | ON | A/A/- | unvalidated (`fleet-registered-proportions-residents-2026-12-26`) | [#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869) |
 | [Fit dated household engine variants, age bands and Euro labels](../registry/features/fleet_euro_variant_exchange.yml) | active | ON | A/A/- | unvalidated (`fleet-euro-variant-exchange-residents-2026-12-14`, `fleet-joint-age-power-euro-residents-2026-12-14`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Per-Gemeinde BEV:PHEV composition tilt (structure from FZ 27.17)](../registry/features/fleet_gemeinde_bev_composition_tilt.yml) | active | ON | A/A/- | unvalidated | [#317](https://github.com/TUBS-IVS/eqasim-bs/issues/317) |
+| [No 5 km grid factor in the two cities of company fleets (#913)](../registry/features/fleet_grid_tilt_skips_company_fleet_cities.yml) | active | ON | A/A/- | unvalidated (`fleet-district-shares-residents-2026-12-30`) | [#913](https://github.com/TUBS-IVS/eqasim-bs/issues/913) |
 | [Household car holder type and registration exposure](../registry/features/fleet_holder.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Holder of a household car drawn before the car (#910)](../registry/features/fleet_holder_first.yml) | active | ON | A/-/- | unvalidated (`fleet-holder-first-residents-2026-12-30`) | [#910](https://github.com/TUBS-IVS/eqasim-bs/issues/910) |
 | [Residential parking, household charging access and plug-in charging location](../registry/features/fleet_home_parking_charging.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
