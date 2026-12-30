@@ -93,7 +93,7 @@ The household tables are read with `fleet_household_margins_enabled` (default on
 
 | File | Source | Content | Builder |
 |------|--------|---------|---------|
-| `kba_vehicle_types.csv` | FZ 6.1, Stichtag 01.01.2026 | Registered vehicle types that the scraped type catalogue lacks, cannot date or cannot place, with their cars and their KBA model series (ADR-0295) | `scripts/build_kba_vehicle_types.py` (needs the KBA workbook and the type data, all local) |
+| `kba_vehicle_types.csv` | FZ 6.1, Stichtag 01.01.2026 | Registered vehicle types that the scraped type catalogue lacks, cannot date or cannot place, with their cars and their KBA model series (ADR-0295; cars without a segment: ADR-0300) | `scripts/build_kba_vehicle_types.py` (needs the KBA workbook and the type data, all local) |
 | `kba_model_gas_hydrogen.csv` | FZ 6.1, Stichtag 01.01.2026; FZ 27.10 and FZ 27.11, Stichtag 01.01.2025 | Estimated gas and hydrogen cars per model series, which the KBA counts as petrol cars of the series (ADR-0291) | `scripts/build_kba_model_gas_hydrogen.py` (same inputs; run it after the builder above) |
 | `type_catalogue_supplement.csv` | One public page per row | Vehicle types of registered model series that the type catalogue lacks, looked up by hand (ADR-0295) | None, written by hand |
 | `type_displacement_supplement.csv` | One public page per row | Displacement of types of `kba_vehicle_types.csv` that the KBA list SV 4.2 lacks, looked up by hand (ADR-0295) | None, written by hand |

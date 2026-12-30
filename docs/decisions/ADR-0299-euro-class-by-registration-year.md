@@ -45,6 +45,7 @@ None of these is validated. The run manifest holds the two checks.
 
 - **The two counts are not of the same cars.** The ages are those of all cars of Germany, the classes those of a district. A district with more old cars than Germany shows this as cars outside the years of their class.
 - **Cars without a class and cars from before Euro 1** are one group in the KBA tables (`other`). The model takes all of them for old cars.
+- **Some vintage cars have a Euro class that their type cannot have.** The KBA counts more petrol cars of 30 years and more than petrol cars without a class. So at least 29 % of them have one, and the KBA does not say which. The model gives Euro 1 and 2 to cars of this age at random, and the exchange does not repair all of them. The run manifest counts them.
 - **A type without a code** can have every class of its years. Its class is a draw, not a finding: `kba_emission_status` stays `no_code`.
 - **No emissions of real cars were compared.** The exchange makes engine, age and class possible together, not true.
 

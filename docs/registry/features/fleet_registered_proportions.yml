@@ -4,9 +4,11 @@ area: fleet
 description: |
   The cars of a segment and of a model series have the ages of the cars registered in Germany. The survey only says how
   the ages differ between the economic statuses. Neither the survey nor the exchange of Euro classes may lift an age
-  band, a power class or a vehicle type to more than a fixed multiple of its registered share.
-  Before, the ages of a segment followed the survey, and a step could give any number of cars to a type with only a few
-  registered ones.
+  band, a power class or a vehicle type to more than a fixed multiple of its registered share. The cars that the KBA
+  assigns to no segment, most of them vintage cars, stay a group of their own (segment sonstige); this part also needs
+  fleet_powertrain_first_enabled.
+  Before, the ages of a segment followed the survey, a step could give any number of cars to a type with only a few
+  registered ones, and the cars without a segment moved to the other segments.
   Settings: fleet_registered_proportions_enabled, fleet_registered_proportions_max_ratio. Rule, assumptions and limits:
   ADR-0300.
 stages:
@@ -34,10 +36,13 @@ code_paths:
 - braunschweig/synthesis/vehicles/emission_variants.py
 - braunschweig/synthesis/vehicles/fleet_joint.py
 - braunschweig/synthesis/vehicles/fleet_sampling_de.py
+- braunschweig/synthesis/vehicles/model_given_powertrain.py
+- braunschweig/data/kba/catalogue_additions.py
 - braunschweig/data/kba/fleet_tables.py
 - braunschweig/synthesis/vehicles/cars/household.py
 - braunschweig/synthesis/incommuters.py
 - scripts/build_kba_segment_age.py
+- scripts/build_kba_vehicle_types.py
 evidence:
   tests:
   - tests/test_fleet_registered_proportions.py
@@ -46,6 +51,8 @@ evidence:
   - tests/test_emission_assignment.py
   - tests/test_fleet_household_margins.py
   - tests/test_run_fleet_stage.py
+  - tests/test_catalogue_additions.py
+  - tests/test_build_kba_vehicle_types.py
   off_path_byte_identical:
     claimed: true
     test: tests/test_fleet_consistency_e2e.py

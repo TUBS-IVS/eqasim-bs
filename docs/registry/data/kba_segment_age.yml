@@ -38,7 +38,7 @@ licensing:
     vehicle type and holds no data of the scraped catalogue.
 limitations: |
   An estimate, no count: the KBA publishes no ages per segment. The method and its assumptions are in the docstring of the
-  builder and in ADR-0300. Types without a known year are missing, so use the proportions, not the level.
+  builder and in ADR-0300. Cars without a dated type are missing, so use the proportions, not the level.
 notes: |
   Read with fleet_registered_proportions_enabled and fleet_consistency_v2 on. A missing table raises. Build it again after a
   change of one of its sources.

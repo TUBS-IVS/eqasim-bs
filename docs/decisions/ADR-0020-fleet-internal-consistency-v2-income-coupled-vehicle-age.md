@@ -3,7 +3,8 @@
 - **Pointer 2026-12-23:** with `fleet_powertrain_first_enabled` on (production) the registrations per model series decide the drive types,
   not the HSN/TSN catalogue ([ADR-0291](ADR-0291-drive-type-before-model-series.md)).
 - **Pointer 2026-12-26:** with `fleet_registered_proportions_enabled` on (production) the registered cars give the ages of a
-  segment and the survey only the differences between the economic statuses ([ADR-0300](ADR-0300-cars-near-the-registered-proportions.md)).
+  segment and the survey only the differences between the economic statuses, and the cars without a segment stay a group of
+  their own instead of moving to the other segments ([ADR-0300](ADR-0300-cars-near-the-registered-proportions.md)).
   With `fleet_euro_by_registration_year_enabled` on (production) the Euro classes of an age follow their registration years
   ([ADR-0299](ADR-0299-euro-class-by-registration-year.md)).
 - **Context:** The first fleet draw produced physically inconsistent vehicles (e.g.

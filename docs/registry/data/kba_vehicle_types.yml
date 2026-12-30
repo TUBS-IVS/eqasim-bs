@@ -1,5 +1,5 @@
 dataset: kba_vehicle_types
-title: Registered vehicle types that the scraped type catalogue lacks, with their KBA model series
+title: Registered vehicle types that the scraped type catalogue lacks or cannot place, with their KBA model series
 provider: Kraftfahrt-Bundesamt, Flensburg (type codes, trade names and cars); own assignment to the model series
 vintage: '2026-01-01'
 geography: Germany
@@ -12,8 +12,9 @@ acquisition:
   method: derived
   source: |
     KBA list FZ 6.1 of all registered vehicle types (dataset kba_fz_registrations). The local datasets
-    hsn_tsn_lookup, fleet_model_age and fleet_emissions show which types the model lacks, cannot date or
-    cannot place. Run scripts/build_kba_model_gas_hydrogen.py afterwards, because it reads this table.
+    hsn_tsn_lookup, fleet_model_age, fleet_emissions and fleet_type_codes show which types the model lacks,
+    cannot date or cannot place. Run scripts/build_kba_model_gas_hydrogen.py and
+    scripts/build_kba_segment_age.py afterwards, because they read this table.
   script: scripts/build_kba_vehicle_types.py
 storage:
   expected_path: eqasim-data/data/braunschweig/kba/derived/kba_vehicle_types.csv
@@ -38,8 +39,11 @@ licensing:
     ratings, fuels, displacements or years. The model takes these from the local datasets at run time.
 limitations: |
   The assignment to a series rests on maker numbers, trade names and lists written by hand in the builder. Types
-  without a published rating and fuel are not in the table, nor are those for which no series was found (mostly
-  BMW Alpina); the builder logs both with their cars. ASSUMPTION for models of a collective entry: ADR-0295.
+  without a published rating and fuel are not in the table; the builder logs them with their cars. ASSUMPTION for
+  models of a collective entry: ADR-0295.
+  The segment sonstige holds the types of the cars that the KBA assigns to no segment (ASSUMPTIONS: ADR-0300). They
+  have 570,161 cars, half of the 1,139,259 that the KBA counts there. The collective entries of the other segments
+  have room for about 15,000 more cars, motorhomes left out.
 notes: |
   Read with fleet_powertrain_first_enabled, strict engine matching and fleet_consistency_v2 on. A missing or
   unusable table raises. An empty segment stands for the cars of a series in all its segments. How the engine step
