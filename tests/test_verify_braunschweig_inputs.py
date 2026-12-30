@@ -523,7 +523,8 @@ def test_the_fleet_tables_production_switches_on_block_and_the_gtfs_folder_is_th
     config = compose(os.path.join(_REPO_ROOT, "configs", "base_bs.yml"),
                      os.path.join(_REPO_ROOT, "configs", "overlays", "test_100pct.yml"))["config"]
     for name, key in (("B20", "fleet_power_conditioning_enabled"), ("B26", "fleet_model_age_matching_enabled"),
-                      ("B28", "fleet_adac_catalogue_enabled"), ("B29", "fleet_kba_emissions_enabled")):
+                      ("B28", "fleet_adac_catalogue_enabled"), ("B29", "fleet_kba_emissions_enabled"),
+                      ("B40", "fleet_powertrain_first_enabled")):
         assert config[key] is True and not _entry(verify, name).optional, name
     gtfs = _entry(verify, "D2")
     assert gtfs.rel_path == config["gtfs_path"]
@@ -873,7 +874,7 @@ def test_a_production_start_drops_exactly_these_entries_and_adds_exactly_these()
     dropped = {verify.entry_key(inp) for inp in verify.INPUTS if not inp.optional and not needed[inp.name]}
     added = {verify.entry_key(inp) for inp in verify.INPUTS if inp.optional and needed[inp.name]}
     assert dropped == {"A2", "A3", "B1b", "B4", "F9"}
-    assert added == {"B21", "B22", "B23", "B24", "B27"}
+    assert added == {"B21", "B22", "B23", "B24", "B27", "B33", "B34", "B35", "B36", "B37", "B41"}
 
 
 def test_a_missing_file_production_does_not_read_does_not_stop_the_run(tmp_path, monkeypatch, capsys):

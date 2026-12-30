@@ -42,9 +42,17 @@ notes: >-
   missing). Sheet comparison: run manifest regiostar-gebietsstand-comparison-2026-11-05.
 distribution:
   route: download
+  account: "None."
+  steps:
+  - action: "Download the RegioStaR reference workbook 2024 of the BMV (Mobilithek offer 689522949364838400). The address returns the file under the name '2024 RegioStaR-Referenzdateien_Mobilthek.xlsx' (12 358 872 bytes). Rename it as given in 'save as'. The pipeline reads the sheet ReferenzGebietsstand2023."
+    file: "https://mobilithek.info/mdp-api/files/aux/689522949364838400/2024%20RegioStaR-Referenzdateien_Mobilthek.xlsx"
+    save_as: "eqasim-data/data/regiostar/regiostar_referenzdateien_2024.xlsx"
+  - action: "Or let the committed script do both: it downloads the file to eqasim-data/data/regiostar and checks the pinned SHA-256."
+  prepare: "python scripts/download_regiostar.py"
   version_used:
     label: "RegioStaR reference workbook 2024, Gebietsstand 2023 (sheet ReferenzGebietsstand2023); file dated 2026-11-05."
     files:
     - path: "eqasim-data/data/regiostar/regiostar_referenzdateien_2024.xlsx"
       sha256: a55b217b3b5b8723bf970e4d89b7df6ea80b9c75846fc626de97320326b4990d
       bytes: 12358872
+  verified: 2026-12-25

@@ -38,6 +38,8 @@ storage:
     lies in the subfolder codebook/ of that folder. Local-only like the microdata; it is the authority
     for variable value labels and settled the W_ZWECK 13-16 labels for issue #241 (sheet "Wege"),
     which had previously been inferred from MiD's own derived variables.
+    The MiD table builders (scripts/build_mid_*.py) read the whole package; pass --mid-path with its CSV folder
+    (in a popsimprep checkout: inputs/MiD2023/MiD2023_B1_Datensatzpaket/CSV), because their defaults differ.
   committed: false
   local_only: true
 verification:

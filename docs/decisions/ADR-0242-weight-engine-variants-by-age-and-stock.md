@@ -4,6 +4,14 @@
 
 Enabled for strict household matches in [issue #316](https://github.com/TUBS-IVS/eqasim-bs/issues/316).
 
+Pointer 2026-12-24: with `fleet_powertrain_first_enabled` on (production) more types have
+registered cars and a period, some of them estimated, and for gas cars and motorhomes a type
+counts with only a part of its cars ([ADR-0295](ADR-0295-engine-types-for-every-model-series.md)).
+
+Pointer 2026-12-26: with `fleet_registered_proportions_enabled` on (production) the survey lifts a
+power class only up to a fixed multiple of its registered share, and a car without a type of its
+years gets the types sold closest to them ([ADR-0300](ADR-0300-cars-near-the-registered-proportions.md)).
+
 ## Context
 
 The previous exact draw was uniform over a model family and compatible fuel.

@@ -323,3 +323,210 @@ def test_extraction_is_idempotent_for_kreis_powertrain():
         committed_sorted["bev"].astype(float),
         check_names=False,
     )
+
+
+# --------------------------------------------------------------------------- #
+# kba_kreis_holder.csv, kba_state_holder_fuel.csv, kba_state_fuel_euro.csv
+# (FZ 27.17 / 27.16, FZ 27.5, FZ 27.4)
+# --------------------------------------------------------------------------- #
+def _read_with_codes(name: str) -> pd.DataFrame:
+    path = DERIVED / name
+    assert path.exists(), f"derived CSV missing (run scripts/extract_kba_fleet.py): {path}"
+    return pd.read_csv(path, dtype={"kreis_ags5": str, "state_ags2": str})
+
+
+def test_kreis_holder_table_totals_and_hidden_electric_counts():
+    frame = _read_with_codes("kba_kreis_holder.csv")
+    assert list(frame.columns) == [
+        "kreis_ags5", "kreis_name", "stichtag", "private_total", "commercial_total",
+        "private_bev", "private_bev_base", "private_phev", "private_phev_base",
+        "electric_source",
+    ]
+    assert frame["kreis_ags5"].is_unique and len(frame) == 399
+    # Hand totals of the workbook: the 399 districts hold 43,585,417.5 private cars, the half
+    # car being Neuenkirchen (13075); the district cell of the last district (16077) must not
+    # also take the trailing "Sonstige" and "Deutschland insgesamt" rows.
+    assert frame["private_total"].sum() == pytest.approx(43585417.5)
+    indexed = frame.set_index("kreis_ags5")
+    assert indexed.loc["16077", "private_total"] == 47596
+    # Wolfsburg hides its battery-electric count in FZ 27.17; the five postcodes of FZ 27.16
+    # give it.
+    wolfsburg = indexed.loc["03103"]
+    assert (wolfsburg["private_total"], wolfsburg["private_bev"], wolfsburg["private_phev"]) == (
+        57779, 1804, 528)
+    assert wolfsburg["private_bev_base"] == wolfsburg["private_phev_base"] == 57779
+    assert wolfsburg["electric_source"] == "postcode"
+    assert (indexed.drop(index="03103")["electric_source"] == "municipality").all()
+    # Three Helmstedt municipalities hide their plug-in count; Wolfenbuettel hides both counts.
+    assert indexed.loc["03154", "private_phev_base"] < indexed.loc["03154", "private_total"]
+    assert indexed.loc["03158", "private_bev_base"] < indexed.loc["03158", "private_total"]
+    assert indexed.loc["03158", "private_phev_base"] < indexed.loc["03158", "private_total"]
+    # A base never exceeds the private cars of its district.
+    assert (frame["private_bev_base"] <= frame["private_total"]).all()
+    assert (frame["private_phev_base"] <= frame["private_total"]).all()
+
+
+def test_kreis_holder_private_total_agrees_with_the_municipality_table_of_the_zgb_districts():
+    kreis = _read_with_codes("kba_kreis_holder.csv").set_index("kreis_ags5")
+    municipalities = _read_with_codes("kba_gemeinde_private_bev.csv")
+    by_district = municipalities.groupby("kreis_ags5")["private_total"].sum()
+    assert set(by_district.index) == set(ekf.ZGB_KREISE)
+    for ags5, total in by_district.items():
+        assert kreis.loc[ags5, "private_total"] == total, ags5
+
+
+def _fz27_17_row(district, municipality, commercial, private, state=None):
+    """One FZ 27.17 data row: cells 4-6 commercial, 7-9 private (total, BEV, PHEV)."""
+    return [None, state, district, municipality, *commercial, *private]
+
+
+def _kreis_holder_sheets(wolfsburg_private_total=60):
+    """Small FZ 27.17 and FZ 27.16 sheets with every trap the extractor handles."""
+    fz27_17 = [
+        [None, "Land", "Zulassungsbezirk", "Gemeinde", "gewerblich", None, None, "privat", None, None],
+        # Text numbers ("1.000", "-"), a hidden count, a half car and a hidden commercial row.
+        _fz27_17_row("01001 ALPHA", "M1", (100, 10, 5), ("1.000", "-", 20), state="Land A"),
+        _fz27_17_row(None, "M2", (".", ".", "."), (500, ".", 7)),
+        _fz27_17_row(None, "M3", (50, 1, 1), (250.5, 4, ".")),
+        _fz27_17_row("03103 WOLFSBURG,STADT", "WOLFSBURG", (900, ".", 30), (300, ".", 20)),
+        # Rows after the last municipality: the district cell is empty, not missing.
+        [None, "Sonstige", "", "", 218, 11, 5, 41854, 1685, 902],
+        [None, "Deutschland insgesamt", None, "", 5711111, 665184, 484482, 43628055, 986459, 482941],
+        [None, None, None, None, None, None, None, None, None, None],
+        [None, "Hinweis:", None, None, None, None, None, None, None, None],
+    ]
+    postcodes = ("38440", "38442", "38444", "38446", "38448")
+    fz27_16 = [[None, "Postleitzahl", "gewerblich", None, None, "privat", None, None]]
+    fz27_16.append([None, "01067", 3017, 285, 270, 3944, 89, 51])
+    totals = [wolfsburg_private_total, 60, 60, 60, 60]
+    for postcode, total in zip(postcodes, totals):
+        fz27_16.append([None, postcode, ".", ".", ".", total, 10, 4])
+    return {"FZ 27.17": fz27_17, "FZ 27.16": fz27_16}
+
+
+def test_kreis_holder_extraction_handles_hidden_cells_text_numbers_and_trailing_rows(monkeypatch):
+    sheets = _kreis_holder_sheets()
+    monkeypatch.setattr(ekf, "_read_sheet", lambda path, sheet_name: sheets[sheet_name])
+
+    frame = ekf.extract_kreis_holder().set_index("kreis_ags5")
+
+    assert list(frame.index) == ["01001", "03103"]
+    alpha = frame.loc["01001"]
+    assert alpha["private_total"] == 1750.5
+    assert alpha["commercial_total"] == 150          # only the published commercial totals
+    assert alpha["private_bev"] == 4                  # "-" is 0, "." is skipped
+    assert alpha["private_bev_base"] == 1250.5        # private cars of M1 and M3 only
+    assert alpha["private_phev"] == 27
+    assert alpha["private_phev_base"] == 1500         # M3 hides its plug-in count
+    assert alpha["electric_source"] == "municipality"
+    wolfsburg = frame.loc["03103"]
+    assert wolfsburg["private_total"] == 300          # "Sonstige" did not join the last district
+    assert (wolfsburg["private_bev"], wolfsburg["private_bev_base"]) == (50, 300)
+    assert (wolfsburg["private_phev"], wolfsburg["private_phev_base"]) == (20, 300)
+    assert wolfsburg["electric_source"] == "postcode"
+
+
+def test_kreis_holder_extraction_refuses_postcodes_that_do_not_add_up_to_wolfsburg(monkeypatch):
+    sheets = _kreis_holder_sheets(wolfsburg_private_total=61)
+    monkeypatch.setattr(ekf, "_read_sheet", lambda path, sheet_name: sheets[sheet_name])
+
+    with pytest.raises(ValueError, match="Wolfsburg"):
+        ekf.extract_kreis_holder()
+
+
+def test_state_holder_fuel_table_covers_16_states_and_agrees_with_the_euro_table():
+    holder = _read_with_codes("kba_state_holder_fuel.csv")
+    euro = _read_with_codes("kba_state_fuel_euro.csv")
+    assert list(holder.columns) == [
+        "state_ags2", "state_name", "stichtag", "holder", "petrol", "diesel", "gas", "bev",
+        "phev", "hybrid", "other", "total",
+    ]
+    assert len(holder) == 32 and set(holder["holder"]) == {"private", "commercial"}
+    assert holder.groupby("state_ags2").size().eq(2).all()
+    lower_saxony = holder[(holder["state_ags2"] == "03") & (holder["holder"] == "private")]
+    assert lower_saxony["total"].item() == 4475896
+    # Both holder groups together cover the state fleet up to the cars without a holder group.
+    state_total = euro[euro["fuel"] != "phev"].groupby("state_ags2")["total"].sum()
+    holder_total = holder.groupby("state_ags2")["total"].sum()
+    assert ((state_total - holder_total).abs() / state_total).max() < 0.001
+    assert (holder_total <= state_total).all()
+
+
+def test_state_fuel_euro_table_euro_6e_of_lower_saxony():
+    frame = _read_with_codes("kba_state_fuel_euro.csv")
+    assert list(frame.columns) == [
+        "state_ags2", "state_name", "stichtag", "fuel", "euro1", "euro2", "euro3", "euro4",
+        "euro5", "euro6", "euro6dtemp", "euro6d", "euro6e", "other", "total",
+    ]
+    assert len(frame) == 112
+    assert set(frame["fuel"]) == {
+        "petrol", "diesel", "gas", "bev", "hybrid_total", "phev", "other"}
+    lower_saxony = frame[(frame["state_ags2"] == "03")
+                         & frame["fuel"].isin(["petrol", "diesel", "gas", "hybrid_total", "other"])]
+    assert lower_saxony["euro6e"].sum() == 130957
+
+
+def _state_sheet(header, blocks):
+    return [[None] * len(header), header, *blocks, [None] * len(header),
+            ["Hinweise:"] + [None] * (len(header) - 1)]
+
+
+def test_state_holder_fuel_extraction_skips_non_state_groups_and_splits_the_plug_in_hybrids(
+        monkeypatch):
+    header = [None, "Land", "Haltergruppe", "Benzin", "Diesel", "Gas", "BEV", "Hybrid", "PHEV",
+              "Sonstige", "Insgesamt"]
+    rows = _state_sheet(header, [
+        [None, "Niedersachsen", "Gewerbliche Halterinnen und Halter", 10, 20, 1, 2, 9, 4, "-", 42],
+        [None, None, "Private Halterinnen und Halter", "1.000", 500, "-", 30, 100, 40, ".", 1630],
+        [None, "Niedersachsen zusammen", None, 1010, 520, 1, 32, 109, 44, 0, 1672],
+        [None, "Sonstige", "Gewerbliche Halterinnen und Halter", 1, 1, 1, 1, 1, 1, 1, 6],
+        [None, "Deutschland", "Private Halterinnen und Halter", 9, 9, 9, 9, 9, 9, 9, 54],
+        [None, "Deutschland insgesamt", None, 9, 9, 9, 9, 9, 9, 9, 54],
+    ])
+    monkeypatch.setattr(ekf, "_read_sheet", lambda path, sheet_name: rows)
+
+    frame = ekf.extract_state_holder_fuel().set_index("holder")
+
+    assert list(frame.index) == ["commercial", "private"]
+    assert set(frame["state_ags2"]) == {"03"}
+    commercial, private = frame.loc["commercial"], frame.loc["private"]
+    assert commercial["hybrid"] == 5 and commercial["phev"] == 4    # 9 hybrids, 4 of them plug-in
+    assert commercial["other"] == 0                                   # "-" is none
+    assert private["petrol"] == 1000 and private["hybrid"] == 60
+    assert np.isnan(private["other"])                                 # "." stays hidden
+
+
+def test_state_fuel_euro_extraction_skips_non_state_groups_and_checks_the_state_sum(monkeypatch):
+    header = [None, "Land", "Kraftstoffart"] + [None] * 11
+    fuels = ("Benzin", "Diesel", "Gas insgesamt", "Elektro (BEV)", "Hybrid insgesamt",
+             "  darunter Plug-in", "Sonstige")
+
+    def block(state, scale):
+        rows = []
+        for number, fuel in enumerate(fuels):
+            # Euro 1 to 5, Euro 6 total, of which 6d-temp, 6d, 6e, other, total.
+            cells = [scale * (number + 1), "-", "-", "-", "-", 7, 7, "-", 7, "-",
+                     scale * (number + 1) + 7]
+            rows.append([None, state if number == 0 else None, fuel, *cells])
+        return rows
+
+    def build(published_state_total):
+        zusammen = [None, "Niedersachsen zusammen", None] + [None] * 10 + [published_state_total]
+        return _state_sheet(header, [
+            *block("Niedersachsen", 1), zusammen,
+            *block("Sonstige", 5), [None, "Sonstige zusammen", None] + [None] * 11,
+            *block("Deutschland", 9), [None, "Deutschland insgesamt", None] + [None] * 11,
+        ])
+
+    # The six fuels without the plug-in line (a part of the hybrids) add up to 64.
+    monkeypatch.setattr(ekf, "_read_sheet", lambda path, sheet_name: build(64))
+    frame = ekf.extract_state_fuel_euro().set_index("fuel")
+
+    assert len(frame) == 7 and set(frame["state_ags2"]) == {"03"}
+    assert frame.loc["diesel", "euro1"] == 2 and frame.loc["diesel", "euro4"] == 0
+    assert frame.loc["phev", "euro6e"] == 7 and frame.loc["hybrid_total", "total"] == 12
+    assert frame.loc["gas", "other"] == 0 and frame.loc["gas", "euro6dtemp"] == 7
+
+    monkeypatch.setattr(ekf, "_read_sheet", lambda path, sheet_name: build(65))
+    with pytest.raises(ValueError, match="Niedersachsen"):
+        ekf.extract_state_fuel_euro()

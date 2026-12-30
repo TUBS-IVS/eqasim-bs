@@ -1,5 +1,5 @@
 """
-Preprocess ALKIS buildings (LGLN Hausumringe) and ATKIS landuse (LGLN FS_LN)
+Preprocess ALKIS buildings (LGLN Hausumringe) and ALKIS land use (LGLN FS_LN)
 for the Braunschweig region.
 
 Reduces the raw Niedersachsen-wide deliveries (1.7 GB Shapefile + 3.2 GB
@@ -16,7 +16,7 @@ Outputs (relative to ``--out-root``):
     alkis_buildings.meta.json — lookup of AGS prefixes used and GFK code
                                  → activity-type semantic map.
     landuse.parquet           — one row per landuse polygon with AGS, the
-                                 ATKIS layer name and the mapped activity
+                                 land-use layer name and the mapped activity
                                  category. Only polygons intersecting the
                                  ZGB Kreise are retained.
 
@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
 import time
 import zipfile
@@ -113,7 +114,7 @@ GFK_ACTIVITY = {
 
 
 # ---------------------------------------------------------------------------
-# ATKIS landuse layer → activity mapping (LGLN FS_LN_03)
+# Land-use layer → activity mapping (LGLN FS_LN_03)
 # ---------------------------------------------------------------------------
 # Source: https://www.lgln.niedersachsen.de (Flächenschema Landesnutzung).
 # We map each layer to 0-3 eqasim activity categories.  A 'None' value means
@@ -253,6 +254,31 @@ def build_scope_geometry(vg250_path: Path, prefixes: list[str]) -> gpd.GeoDataFr
     )
 
 
+def unpacked_geopackage(raw_zip: Path) -> Path:
+    """The GeoPackage of ``raw_zip``, unpacked once next to it.
+
+    ``/vsizip/`` on a GeoPackage of 3 GB triggers very slow SQLite page access, so every layer is read from the
+    unpacked file. An unpacked file is used again only when it is not older than the archive and has the size
+    that the archive states; otherwise it belongs to another edition or to an interrupted run.
+    """
+    unpacked = raw_zip.with_suffix(".gpkg")
+    with zipfile.ZipFile(raw_zip) as archive:
+        members = [info for info in archive.infolist() if info.filename.endswith(".gpkg")]
+        if not members:
+            raise RuntimeError(f"No .gpkg inside {raw_zip}")
+        if (unpacked.exists() and unpacked.stat().st_size == members[0].file_size
+                and unpacked.stat().st_mtime >= raw_zip.stat().st_mtime):
+            log(f"Landuse: using the unpacked {unpacked.name}")
+            return unpacked
+        log(f"Landuse: extracting GPKG from {raw_zip.name} -> {unpacked.name} (~3 GB) ...")
+        part = unpacked.with_name(unpacked.name + ".part")
+        with archive.open(members[0]) as source, open(part, "wb") as target:
+            shutil.copyfileobj(source, target, length=16 * 1024 * 1024)
+        os.replace(part, unpacked)
+    log(f"Landuse: extracted {unpacked.stat().st_size/1024/1024:.0f} MB")
+    return unpacked
+
+
 def preprocess_landuse(raw_root: Path, vg250_path: Path, out_root: Path,
                        prefixes: list[str], compression: str) -> None:
     raw_zip = raw_root / "landuse" / "FS_LN_03_NI_260101.zip"
@@ -266,21 +292,7 @@ def preprocess_landuse(raw_root: Path, vg250_path: Path, out_root: Path,
     scope_bbox = tuple(df_scope.total_bounds)  # xmin,ymin,xmax,ymax
     log(f"Landuse: scope bbox = {scope_bbox}")
 
-    # /vsizip/ on a 3 GB GPKG triggers very slow SQLite page-access. Extract
-    # the gpkg once to a sidecar next to the zip (only if missing) so every
-    # layer read becomes local random-access I/O.
-    gpkg_cache = raw_zip.with_suffix(".gpkg")
-    if not gpkg_cache.exists() or gpkg_cache.stat().st_size < 1_000_000_000:
-        import shutil
-        log(f"Landuse: extracting GPKG from {raw_zip.name} -> {gpkg_cache.name} (~3 GB) ...")
-        with zipfile.ZipFile(raw_zip) as zf:
-            members = [n for n in zf.namelist() if n.endswith(".gpkg")]
-            if not members:
-                raise RuntimeError(f"No .gpkg inside {raw_zip}")
-            with zf.open(members[0]) as src, open(gpkg_cache, "wb") as dst:
-                shutil.copyfileobj(src, dst, length=16 * 1024 * 1024)
-        log(f"Landuse: extracted {gpkg_cache.stat().st_size/1024/1024:.0f} MB")
-
+    gpkg_cache = unpacked_geopackage(raw_zip)
     path_vsi = str(gpkg_cache)
     layers = pyogrio.list_layers(path_vsi)
     log(f"Landuse: scanning {len(layers)} layers ...")

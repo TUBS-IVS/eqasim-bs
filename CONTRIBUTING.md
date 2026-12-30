@@ -38,7 +38,7 @@ onto the `superpowers` skill chain, named in brackets.)
    the worktree `[finishing-a-development-branch]`.
 9. **Record** — update the **model registries** for what changed (new/changed stage →
    `docs/registry/stages/`, feature → `docs/registry/features/`, dataset →
-   `docs/registry/data/` + `scripts/verify_braunschweig_inputs.py` + README data setup),
+   `docs/registry/data/` + `scripts/verify_braunschweig_inputs.py` + the record's `distribution` block),
    add an **ADR** (`docs/decisions/ADR-NNNN-*.md`) for any substantive decision, add a
    **run manifest** (`docs/runs/<run_id>.yml`) if a significant run happened, then
    `python -m braunschweig.documentation check` (0 FAIL; it also names the parts of the model handbook, `docs/handbook/`, to read again: correct them in the same branch or run `python -m braunschweig.documentation handbook checked <chapter>`). Never commit `docs/generated/*`:

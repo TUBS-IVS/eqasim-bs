@@ -24,6 +24,10 @@ import urllib.request
 from datetime import date
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fetch_input_data import use_readable_certificates  # noqa: E402  (needs the scripts folder on sys.path)
+
 logger = logging.getLogger(__name__)
 
 BASE_URL = ("https://svn.vsp.tu-berlin.de/repos/public-svn/matsim/scenarios/"
@@ -133,6 +137,7 @@ def main(argv=None):
         help="Re-download every file even if it already exists.",
     )
     args = parser.parse_args(argv)
+    use_readable_certificates()
 
     target_dir = Path(args.target_dir)
     target_dir.mkdir(parents=True, exist_ok=True)

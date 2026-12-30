@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 151 | stages: 151 | datasets: 179 | ADRs: 283 | run manifests: 244
+- Features: 151 | stages: 151 | datasets: 179 | ADRs: 284 | run manifests: 245
 
 ## Population synthesis
 
@@ -50,7 +50,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [District household income balance after placement](../registry/features/income_balance.yml) | active | ON | A/-/- | measured_vs_reference (`income-balance-soft-bands-100pct-2026-12-22`, `income-balance-variants-2026-12-22`) | [#108](https://github.com/TUBS-IVS/eqasim-bs/issues/108) |
 | [Kreis income control (popsim)](../registry/features/kreis_income_control.yml) | active | off | i/i/- | unvalidated |  |
 | [MiD passenger access independent of driver access](../registry/features/mid_passenger_availability.yml) | active | ON | A/-/- | unvalidated (`smoke-mid-passenger-availability-2026-09-15`) | [#398](https://github.com/TUBS-IVS/eqasim-bs/issues/398) |
-| [Participation controls conditional on their universe (#368)](../registry/features/participation_universe_controls.yml) | active | ON | A/i/- | measured_vs_reference (`own-work-weekday-100pct-2026-12-16`, `own-work-four-status-100pct-2026-12-16`, `own-work-by-status-100pct-2026-12-15`, `srv-reference-weight-2026-12-15`, `participation-universe-controls-arm4-100pct-2026-09-08`) | [#368](https://github.com/TUBS-IVS/eqasim-bs/issues/368) |
+| [Participation controls conditional on their universe (#368)](../registry/features/participation_universe_controls.yml) | active | ON | A/i/- | measured_vs_reference (`far-commuter-factors-100pct-2026-12-26`, `own-work-weekday-100pct-2026-12-16`, `own-work-four-status-100pct-2026-12-16`, `own-work-by-status-100pct-2026-12-15`, `srv-reference-weight-2026-12-15`, `participation-universe-controls-arm4-100pct-2026-09-08`) | [#368](https://github.com/TUBS-IVS/eqasim-bs/issues/368) |
 | [Placement income L2 (#108)](../registry/features/placement_income_l2.yml) | active | ON | A/A/- | measured_vs_reference (`placement-income-l2-gate-2026-07-18`) | [#108](https://github.com/TUBS-IVS/eqasim-bs/issues/108) |
 | [PT subscription (P24.1, 3-margin IPF)](../registry/features/pt_subscription_conditioned.yml) | active | off | -/-/A | unvalidated |  |
 | [PT-subscription per-Kreis control (four groups by default, three under the flag; MiD x SrV blend)](../registry/features/pt_ticket_group_kreis_control.yml) | active | ON | A/-/- | unvalidated (`smoke-control-fit-03101-2026-08-19`, `smoke-control-fit-03101-v2-2026-08-19`, `smoke-pt-never-group-03101-off-2026-08-21`, `smoke-pt-never-group-03101-on-2026-08-21`, `i308-ticket-groups-vs-srv-2026-12-22`) | [#321](https://github.com/TUBS-IVS/eqasim-bs/issues/321) |
@@ -67,7 +67,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
 | [Home-office replacement day preferences and joint far-commuter absence (#419 test state F)](../registry/features/commute_day_day_preferences.yml) | active | ON | A/-/- | unvalidated | [#419](https://github.com/TUBS-IVS/eqasim-bs/issues/419) |
-| [Nobody travels to a workplace beyond 200 km on the reporting day](../registry/features/commute_day_far_no_travel.yml) | EXPERIMENTAL | off | i/-/- | unvalidated (`far-commuter-day-rule-2026-12-23`) | [#357](https://github.com/TUBS-IVS/eqasim-bs/issues/357) |
+| [Nobody travels to a workplace beyond 200 km on the reporting day](../registry/features/commute_day_far_no_travel.yml) | active | ON | A/-/- | unvalidated (`far-commuter-day-rule-2026-12-23`, `far-commuter-factors-100pct-2026-12-26`) | [#357](https://github.com/TUBS-IVS/eqasim-bs/issues/357) |
 | [Commute-day-state model (far/weekly out-commuters)](../registry/features/commute_day_state.yml) | active | ON | A/-/- | measured_vs_reference (`commute-day-attribution-2026-12-15`, `commute-day-school-replay-2026-12-15`, `commute-day-habits-2026-12-15`, `commute-day-state-phase-b-proof-100pct-2026-09-06-rerun`, `commute-day-state-phase-b-proof-100pct-2026-09-05`, `commute-day-state-phase-b-sensitivity-far100-2026-09-06`) | [#244](https://github.com/TUBS-IVS/eqasim-bs/issues/244) |
 | [Day absence of adults by employment status (#419 test)](../registry/features/day_absence_employment_cells.yml) | active | ON | A/-/- | unvalidated (`own419-absence-by-employment-100pct-2026-12-18`) | [#419](https://github.com/TUBS-IVS/eqasim-bs/issues/419) |
 | [Day absence by cells - students by home area, other adults by age band (#140, Phase 4)](../registry/features/day_absence_student_cells.yml) | active | ON | A/-/- | unvalidated | [#140](https://github.com/TUBS-IVS/eqasim-bs/issues/140) |

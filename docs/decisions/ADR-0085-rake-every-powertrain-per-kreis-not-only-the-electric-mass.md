@@ -1,6 +1,8 @@
 # ADR-0085 · 2026-08-17 · Rake every powertrain per Kreis, not only the electric mass (issue #277)
 
 - **Status:** active
+- **Pointer 2026-12-23:** the per-district margin that the rake targets is the registered one described here. With `fleet_household_margins_enabled` on (production) it is the household cars of [ADR-0290](ADR-0290-household-fleet-margins.md); this record describes the switch off.
+- **Pointer 2026-12-23:** with `fleet_powertrain_first_enabled` on (production) the drive type is drawn before the model series, so the mask, the fuel weights and the amendment on BEV-only series below describe the switch off; the rake stays, on other rows ([ADR-0291](ADR-0291-drive-type-before-model-series.md)).
 - **Context:** The v2 powertrain chain works in two stages. `PowertrainModel`
   biproportionally rakes `P(powertrain | segment)` onto the per-Kreis KBA marginal
   (Destatis 46251-02 since ADR-0081), so the per-car pmf matches the reference

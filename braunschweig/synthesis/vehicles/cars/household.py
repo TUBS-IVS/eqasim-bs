@@ -87,11 +87,12 @@ import pandas as pd
 from braunschweig import synpp_tokens
 from braunschweig.data.bbsr import regiostar as _regiostar
 from braunschweig.data.bbsr.regiostar import ars_to_ags8
-from braunschweig.data.kba import fleet_tables, hsn_tsn, vehicle_emissions
+from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions, vehicle_type_codes
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
 from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
 from braunschweig.synthesis.vehicles import (
-    adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, hbefa_detail, model_age, variant_power,
+    adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, hbefa_detail, model_age,
+    registered_proportions, variant_power,
 )
 from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
@@ -101,17 +102,19 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # reached through them, so those are hashed by name. ``_regiostar`` is the declared stage
 # ``braunschweig.data.bbsr.regiostar`` imported as a library (``ars_to_ags8``): the DAG edge
 # covers its output, not this code (ADR-0194).
-_HELPER_MODULES = (hsn_tsn, fleet, _regiostar, age_assignment, holder, power, residential_parking,
-                   variant_power, model_age, adac, vehicle_emissions, emission_evidence, emission_assignment,
-                   emission_variants, fleet_joint, hbefa_detail)
+_HELPER_MODULES = (hsn_tsn, catalogue_additions, fleet, _regiostar, age_assignment, holder, power, residential_parking,
+                   variant_power, model_age, adac, vehicle_emissions, vehicle_type_codes, emission_evidence,
+                   emission_assignment, emission_variants, fleet_joint, hbefa_detail, registered_proportions)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
     "braunschweig.ipf.joint_age_size",
     "braunschweig.synthesis.locations.university_assignment",
     "braunschweig.synthesis.vehicles.age_income",
+    "braunschweig.synthesis.vehicles.euro_phase_in",
     "braunschweig.synthesis.vehicles.fleet_validation",
     "braunschweig.synthesis.vehicles.hbefa",
+    "braunschweig.synthesis.vehicles.model_given_powertrain",
     "braunschweig.synthesis.vehicles.segment",
     "braunschweig.synthesis.vehicles.wohnmobile_age",
 )
@@ -700,6 +703,28 @@ def configure(context):
     # is byte-identical to the pre-plan output for every existing column.
     context.config("fleet_consistency_v2", True)
     context.config("fleet_kba_bev_only_enabled", True)
+    # ADR-0290: draw drive type and Euro class from the mix of household cars per Kreis
+    # (private cars plus the company cars households use) and tilt the electric share by the
+    # private cars per Gemeinde. False -> the mix of all registered cars, company fleets
+    # included (byte-identical to the fleet before the switch).
+    context.config("fleet_household_margins_enabled", True)
+    # ADR-0291: draw the drive type from the shares of the place and the household first, then the
+    # model series from the national stock of its segment and drive type. False -> the series first,
+    # which then restricts the drive type (byte-identical to the fleet before the switch). Only
+    # active with fleet_consistency_v2 and fleet_model_brands.
+    context.config("fleet_powertrain_first_enabled", True)
+    # ADR-0299: the Euro class and the part of Euro 6 follow the registration years of a car, and petrol and diesel types
+    # without a KBA emission code have the classes of their years. False -> a class is only excluded if it came after the
+    # oldest year of the age band (byte-identical to the fleet before the switch).
+    context.config("fleet_euro_by_registration_year_enabled", True)
+    # ADR-0300: ages, model series, power classes and vehicle types stay near the cars registered in Germany; the ratio
+    # bounds how far the survey and the Euro classes lift a share. False -> no bound (byte-identical to the fleet before
+    # the switch). Only active with fleet_consistency_v2 and fleet_model_brands. The cars without a KBA segment stay a group
+    # of their own only with fleet_powertrain_first_enabled and fleet_strict_engine_matching_enabled, whose engine step knows
+    # their types. An unusable ratio stops the build of the stage graph.
+    registered_proportions.limit_or_none(
+        context.config("fleet_registered_proportions_enabled", True),
+        context.config("fleet_registered_proportions_max_ratio", registered_proportions.DEFAULT_MAX_RATIO))
     # Task 4 (Plan-2): income->age tilt flag. When True (default) the v2 path
     # applies the economic_status -> age gradient (Feature B); False -> no tilt,
     # byte-identical to pre-Feature-B. Only active when consistency_v2 is also
@@ -739,7 +764,8 @@ def configure(context):
     # supplies the STRUCTURE while the combined share keeps supplying the LEVEL
     # (ADR-0125). The composition is rescaled so a Gemeinde's electric TOTAL is
     # untouched, and Gemeinden without a usable ratio keep factor 1.0 (counted
-    # and logged). False restores the pre-#317 behaviour byte-identically.
+    # and logged). False restores the pre-#317 behaviour byte-identically. No effect
+    # with fleet_household_margins_enabled, where BEV and PHEV have their own factor.
     context.config("fleet_gemeinde_bev_composition_tilt", True)
     # T9b: default is the new grid-tilt mode; falls back gracefully to Gemeinde-
     # only when kba_ev_grid.csv is absent.  The legacy Gemeinde-only mode
@@ -757,7 +783,8 @@ def validate(context):
     """Hash the consumed empirical inputs, including local replacements in the same path."""
     tables = []
     local_inputs = []
-    if context.config("fleet_model_enabled"):
+    model_enabled = context.config("fleet_model_enabled")
+    if model_enabled:
         if context.config("fleet_holder_enabled"):
             tables.extend(holder.HOLDER_FILES)
         if context.config("fleet_area_age_enabled") and context.config("fleet_consistency_v2"):
@@ -765,6 +792,9 @@ def validate(context):
         if context.config("fleet_hsn_tsn_attributes") and context.config("fleet_model_brands"):
             if context.config("fleet_strict_engine_matching_enabled"):
                 tables.append(power.PLUG_IN_POWER_FILE)
+                if context.config("fleet_powertrain_first_enabled") and context.config("fleet_consistency_v2"):
+                    tables.extend([catalogue_additions.TABLE, catalogue_additions.DISPLACEMENT_TABLE,
+                                   fleet_tables.VEHICLE_TYPES_TABLE, fleet_tables.AGE_FUEL_TABLE])
             if context.config("fleet_power_conditioning_enabled"):
                 local_inputs.append(power.POWER_TARGETS_RELATIVE_PATH.name)
                 if (context.config("fleet_strict_engine_matching_enabled")
@@ -776,6 +806,8 @@ def validate(context):
                             local_inputs.append(adac.TABLE)
                         if context.config("fleet_consistency_v2") and context.config("fleet_kba_emissions_enabled"):
                             local_inputs.append(vehicle_emissions.TABLE)
+                            if context.config("fleet_powertrain_first_enabled"):
+                                local_inputs.append(vehicle_type_codes.TABLE)
                     else:
                         local_inputs.append(variant_power.TABLE)
                 if context.config("fleet_regional_power_enabled"):
@@ -789,18 +821,30 @@ def validate(context):
     token = synpp_tokens.source_token(
         _HELPER_MODULES, _DEFERRED_HELPER_MODULE_NAMES,
         stage_label=__name__ + ".validate()")
-    if tables or local_inputs:
+    if model_enabled:
         override = context.config("kba_fleet_paths")
         root = Path(override if override is not None else context.config("data_path"))
         derived = root / fleet_tables.KBA_SUBDIR
+        consistent = context.config("fleet_consistency_v2") and context.config("fleet_model_brands")
+        paths = fleet_tables.draw_paths(
+            root, household_margins=context.config("fleet_household_margins_enabled"),
+            powertrain_first=consistent and context.config("fleet_powertrain_first_enabled"),
+            registered_ages=consistent and context.config("fleet_registered_proportions_enabled"))
+        if fleet_tables.VEHICLE_TYPES_TABLE in tables:  # a missing one names the script that writes it
+            fleet_tables.existing_paths(root, [fleet_tables.VEHICLE_TYPES_TABLE])
+        if (context.config("fleet_electric_calibration") == "kreis_mix_gemeinde_grid_bev_tilt"
+                and (derived / fleet_tables.EV_GRID_TABLE).exists()):
+            tables.append(fleet_tables.EV_GRID_TABLE)
+        paths.update({name: derived / name for name in tables})
         # Git may convert line endings on checkout. Local builds retain byte identity.
         token["fleet_inputs"] = {
-            name: synpp_tokens.text_file_sha256(derived / name) for name in tables
+            name: synpp_tokens.text_file_sha256(path) for name, path in paths.items()
         } | {
             name: synpp_tokens.input_file_sha256(derived / name, name) for name in local_inputs
         }
-        if power.PLUG_IN_POWER_FILE in tables:
-            catalogue = root / hsn_tsn.HSN_TSN_RELATIVE_PATH
+        # Only strict matching requires the type catalogue; the other settings use it where it exists.
+        catalogue = root / hsn_tsn.HSN_TSN_RELATIVE_PATH
+        if power.PLUG_IN_POWER_FILE in tables or catalogue.exists():
             token["fleet_inputs"][catalogue.name] = synpp_tokens.input_file_sha256(catalogue, catalogue.name)
     return token
 
@@ -846,6 +890,13 @@ def execute(context):
             f"(supported: {FLEET_ELECTRIC_CALIBRATIONS})"
         )
 
+    euro_by_registration_year = bool(context.config("fleet_euro_by_registration_year_enabled"))
+    max_ratio = registered_proportions.limit_or_none(
+        context.config("fleet_registered_proportions_enabled"), context.config("fleet_registered_proportions_max_ratio"))
+    if max_ratio is not None and not (consistency_v2 and model_brands):
+        logger.info("[vehicles.household] fleet_registered_proportions_enabled has no effect: the draw keeps the limit only "
+                    "with fleet_consistency_v2 and fleet_model_brands, so the engine step has none either.")
+        max_ratio = None
     draw_holder = context.config("fleet_holder_enabled")
     draw_parking = context.config("fleet_home_parking_charging_enabled")
     df_cars = build_household_car_frame(df_persons, df_homes, df_regiostar,
@@ -941,10 +992,16 @@ def execute(context):
     # Attach the full KBA/HBEFA spec to every household car (F4 chain).
     # Task 3: consistency_v2=True returns a 3-tuple (df_spec, df_types, summary);
     # the legacy path (consistency_v2=False) returns the original 2-tuple.
+    report = {}
     _fleet_result = fleet.sample_fleet(
-        df_cars, fleet_data_path, random_seed=random_seed, size_map=size_map,
+        df_cars, fleet_data_path, random_seed=random_seed, size_map=size_map, report=report,
         model_brands=model_brands, consistency_v2=consistency_v2,
         kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
+        household_margins=bool(context.config("fleet_household_margins_enabled")),
+        powertrain_first=bool(context.config("fleet_powertrain_first_enabled")),
+        euro_by_registration_year=euro_by_registration_year,
+        max_ratio_to_registered=max_ratio,
+        keep_unassigned=bool(context.config("fleet_strict_engine_matching_enabled")),
         age_income_coupling=age_income_coupling,
         ev_income_tilt=ev_income_tilt,
         wohnmobile_age_tilt=wohnmobile_age_tilt,
@@ -967,7 +1024,7 @@ def execute(context):
 
     # Only the actual stock passes through the survey models. Routing placeholders
     # are appended below, after all household and vehicle decisions.
-    report = {"cars": len(df_spec)}
+    report["cars"] = len(df_spec)
     if draw_holder:
         df_spec = holder.apply_holder(df_spec, fleet_data_path, random_seed)
         report["holder"] = df_spec.attrs["holder_summary"]
@@ -1016,6 +1073,12 @@ def execute(context):
             catalogue = None
             evidence = None
             root = Path(fleet_data_path) / fleet_tables.KBA_SUBDIR
+            # ADR-0295: the drive type no longer depends on the type catalogue, so the engine step needs the types and
+            # names the catalogue lacks. The order before keeps the catalogue as scraped (byte-identical).
+            additions = None
+            if strict and consistency_v2 and context.config("fleet_powertrain_first_enabled"):
+                additions = catalogue_additions.read(fleet_data_path, unassigned=max_ratio is not None)
+                report["type_catalogue"] = additions.counts
             if context.config("fleet_power_conditioning_enabled"):
                 use_variants = strict and context.config("fleet_variant_age_power_enabled")
                 match_age = use_variants and context.config("fleet_model_age_matching_enabled")
@@ -1024,23 +1087,29 @@ def execute(context):
                     separate_plug_in_power=strict, separate_hybrid_power=match_age)
                 if use_variants:
                     table = variant_power.MODEL_TABLE if match_age else variant_power.TABLE
-                    variants = variant_power.VariantTargets.read(
+                    variants = replace(variant_power.VariantTargets.read(
                         root / table, model_age=match_age,
-                        age_margins=match_age and context.config("fleet_power_age_margins_enabled"))
+                        age_margins=match_age and context.config("fleet_power_age_margins_enabled")), max_ratio=max_ratio)
                 if match_age:
                     codes = (vehicle_emissions.read(root / vehicle_emissions.TABLE)
                              if consistency_v2 and context.config("fleet_kba_emissions_enabled") else None)
+                    if additions is not None and codes is not None:
+                        additions, variants = additions.with_registrations(
+                            codes, variants, vehicle_type_codes.read(root / vehicle_type_codes.TABLE))
                     lookup = hsn_tsn.HsnTsnLookup.from_data_path(
-                        fleet_data_path, fuel_codes=variants.fuel_codes, emissions=codes)
+                        fleet_data_path, fuel_codes=variants.fuel_codes, emissions=codes, additions=additions)
                     if context.config("fleet_adac_catalogue_enabled"):
                         catalogue = adac.read(root / adac.TABLE, lookup._variants, variants.periods)
                         variants = replace(variants, adac_years=catalogue.years)
                     if codes is not None:
                         evidence = emission_evidence.Evidence(
-                            codes, variants, substages=euro6_substage)
+                            codes, variants, substages=euro6_substage,
+                            catalogue_fuels=lookup.original_fuels if euro_by_registration_year else None)
                     report["model_age"] = {}
                     df_spec = model_age.match_models(
                         df_spec, variants, lookup, random_seed, report=report["model_age"])
+            if lookup is None and additions is not None:
+                lookup = hsn_tsn.HsnTsnLookup.from_data_path(fleet_data_path, additions=additions)
             report["engines"] = {}
             df_spec = hsn_tsn.attach_hsn_tsn(
                 df_spec, data_path=fleet_data_path, random_seed=random_seed, report=report["engines"],
@@ -1069,6 +1138,8 @@ def execute(context):
                 del matches, before
                 if context.config("fleet_hbefa_detail_enabled"):
                     hbefa_detail.attach(df_spec)
+            if additions is not None:
+                additions.label_displacements(df_spec)
             if strict:
                 df_spec = power.attach_plug_in_power(
                     df_spec, root / power.PLUG_IN_POWER_FILE, distinguish_hybrids=match_age,

@@ -1,9 +1,9 @@
 dataset: gtfs_feed
-title: GTFS Germany (DELFI) or regional ZGB feed
+title: GTFS feed of Germany (gtfs.de, built from the DELFI data)
 inventory_id: H1
-provider: DELFI / opendata-oepnv.de
+provider: gtfs.de, from data of DELFI e.V.
 vintage: null
-geography: null
+geography: Germany
 crs: null
 roles:
 - supply_input
@@ -13,7 +13,7 @@ used_by:
 - matsim.scenario.supply.gtfs
 acquisition:
   method: manual_download
-  source: https://www.opendata-oepnv.de (registration)
+  source: https://gtfs.de/de/feeds/de_full/ (no account)
   script: null
 storage:
   expected_path: eqasim-data/data/gtfs_cordon/de_full_2026-06-02.zip
@@ -30,12 +30,24 @@ licensing:
   restricted: false
   redistribution: allowed
 limitations: null
-notes: Clipped to the cordon extent; config key gtfs_path selects the directory.
+notes: The feed covers all of Germany and is not cut to the study area; config key gtfs_path selects the directory.
 distribution:
   route: download
+  steps:
+  - action: "Open the page of the feed Deutschland komplett (de_full) on gtfs.de. The feed is built from the DELFI national timetable data (NeTEx), licence Creative Commons 4.0, free of charge, no account. The page shows the date of the last update."
+    page: "https://gtfs.de/de/feeds/de_full/"
+  - action: "Download the feed (link Download, file latest.zip, about 0.3 GB). The address always gives the newest feed; gtfs.de offers no dated older files there. Save it in the folder gtfs_cordon and note the day of the download; you can put it into the file name (the recorded file is de_full_2026-06-02.zip; the feed of 2026-12-19 has 300 536 238 bytes). The pipeline reads every zip in that folder (config key gtfs_path), so keep exactly one zip there. Use the file as it is; the recorded one is the whole feed of Germany too (688 005 stops)."
+    file: "https://download.gtfs.de/germany/free/latest.zip"
+    save_as: "eqasim-data/data/gtfs_cordon/de_full.zip"
+    only_file_in_folder: true
+  - action: "Which day to take: the newest feed. A feed covers a limited period ahead (the DELFI portal states the end of the period on its page), so the date of the download decides which days of the timetable you get. The configuration does not set gtfs_date, so the model day is the day with the most services in the feed (pt2matsim dayWithMostServices). A newer feed therefore has another timetable and possibly another model day than the recorded run, and the public transport results differ. To fix the day, set gtfs_date to a day inside the feed in the form YYYYMMDD."
+  - action: "Alternative source of the same national data in the layout of DELFI: the DELFI data portal, dataset Deutschlandweite Sollfahrplandaten (GTFS), licence CC BY. Its download button needs a registration on the portal (the steps here create none). Dated weekly feeds, for example 20260601_fahrplaene_gesamtdeutschland_gtfs.zip (about 0.4 GB), are also listed without a log-in in the open archive of the portal. These files differ in name and size from the recorded one and were not run through the pipeline."
+    page: "https://www.opendata-oepnv.de/ht/de/organisation/delfi/startseite"
   version_used:
-    label: "DELFI GTFS feed for Germany of 2026-06-02 (from the file name), clipped to the cordon extent."
+    label: "Feed of Germany by gtfs.de (feed_info.txt names gtfs.de and DELFI e.V.), downloaded 2026-06-02 according to the file name."
+    newest_only: true
     files:
     - path: "eqasim-data/data/gtfs_cordon/de_full_2026-06-02.zip"
       sha256: dc6a1bcca1d1983584bc1d0b504064e89dcd19b78013f610e08cb109bb613a4d
       bytes: 254330144
+  verified: 2026-12-24

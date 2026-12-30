@@ -25,7 +25,7 @@ def _group_bits(cars, allowed):
         raise ValueError("Expected one allowed group tuple per car")
     masks = {}
     for groups in set(allowed):
-        if set(groups).difference(("euro3", "euro4", "euro5", "euro6", *SUBSTAGES)):
+        if set(groups).difference((*ft.EURO_CLASS_LABELS, *SUBSTAGES)):
             raise ValueError(f"Unknown technical emission group in {groups}")
         masks[groups] = sum(1 << GROUPS.index(group) for group in set(groups))
     return np.fromiter(map(masks.__getitem__, allowed), dtype=int, count=len(cars))
