@@ -1,0 +1,19 @@
+660 input files in 60 batches of each run
+  configs/controls.csv: identical in 60 of 60 batches
+  configs/logging.yaml: identical in 60 of 60 batches
+  configs/settings.yaml: identical in 60 of 60 batches
+  data/control_totals_KREIS.csv: identical in 60 of 60 batches
+  data/control_totals_STAAT.csv: identical in 60 of 60 batches
+  data/control_totals_WELT.csv: identical in 60 of 60 batches
+  data/control_totals_ZENSUS100m.csv: identical in 0 of 60 batches
+  data/control_totals_ZENSUS1km.csv: identical in 60 of 60 batches
+  data/geo_cross_walk.csv: identical in 60 of 60 batches
+  data/seed_households.csv: identical in 60 of 60 batches
+  data/seed_persons.csv: identical in 60 of 60 batches
+changed columns (rows changed, change of the sum):
+  data/control_totals_ZENSUS100m.csv 1_Person_Groesse_des_privaten_Haushalts_100m_Gitter_ZENSUS100m: 6316, +0.0
+  data/control_totals_ZENSUS100m.csv 2_Personen_Groesse_des_privaten_Haushalts_100m_Gitter_ZENSUS100m: 15391, +0.0
+  data/control_totals_ZENSUS100m.csv 3_Personen_Groesse_des_privaten_Haushalts_100m_Gitter_ZENSUS100m: 6595, +0.0
+  data/control_totals_ZENSUS100m.csv 4_Personen_Groesse_des_privaten_Haushalts_100m_Gitter_ZENSUS100m: 10502, +0.0
+  data/control_totals_ZENSUS100m.csv 5_Personen_Groesse_des_privaten_Haushalts_100m_Gitter_ZENSUS100m: 6553, +0.0
+  data/control_totals_ZENSUS100m.csv 6_Personen_und_mehr_Groesse_des_privaten_Haushalts_100m_Gitter_ZENSUS100m: 4730, +0.0

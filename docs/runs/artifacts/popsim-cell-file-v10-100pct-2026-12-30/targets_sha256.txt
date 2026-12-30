@@ -1,0 +1,5 @@
+Exact (unrounded) 100 m targets, 43,598 cells, exported by export_exact_targets.py before any batch (targets.sh)
+3402c173440f6d81611f471df59974f7e9ef8f2740b5fb245b8a8a4d33152d0e  v8, commit 77a95977b (this run)
+3402c173440f6d81611f471df59974f7e9ef8f2740b5fb245b8a8a4d33152d0e  v8, main 99a65c3d3
+ced75b2d93d2b832070cdc44e8fa34e09f31da5097e7c08a622ab83737d6c0f2  v10, commit 77a95977b (this run)
+ced75b2d93d2b832070cdc44e8fa34e09f31da5097e7c08a622ab83737d6c0f2  v10, main 99a65c3d3

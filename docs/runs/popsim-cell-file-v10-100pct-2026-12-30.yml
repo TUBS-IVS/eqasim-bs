@@ -1,0 +1,185 @@
+id: popsim-cell-file-v10-100pct-2026-12-30
+date: '2026-12-30'
+repository:
+  commit: 77a95977b048c8a9eeaddbc54f481c37c62af06e
+  branch: feature/i646-bs4-v8
+  notes: >-
+    The commit of the reference run popsim-bs4-v8-2026-12-28, part of main. Main 99a65c3d3 builds
+    byte-identical exact 100 m targets from both cell files (targets_sha256.txt). The v10 grids
+    (cells_sha256.txt) come from CleanCensus. Their build manifest names no commit, but the 61 code
+    and configuration files compared equal commit 2c412a7 apart from line endings.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - Server overlay written by setup_run.sh, derived from docs/runs/artifacts/popsim-bs4-v8-2026-12-28/v8-felix.yml
+  notes: >-
+    Arm v8 is the reference run itself (production cell file, ADR-0298). Arm v10 repeats it with the
+    v10 grids and the same commit, seed 1234, donor pool, PopulationSim 0.10.0+bs.4, 750 cells per batch,
+    household swap and preserved household counts. The 1 km grids of v8 and v10 are byte-identical.
+    In the inputs of all 60 batches only the six household sizes per 100 m cell differ, with unchanged
+    sums (batch_inputs.txt). In the region the 100 m grids differ in household sizes, living
+    arrangements, family types and seniors status, and by 0.1 dwellings in six cells of the heating
+    energy (region_v8_v10.txt). v8_off and v10_off are the solved batches before the swap.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw per arm
+pipeline:
+  targets:
+  - braunschweig.synthesis.locations.home_cell
+  notes: PopulationSim, household swap, income balance and home placement. No trips, no MATSim.
+classification:
+- ab_test
+- production_candidate
+status:
+  execution: completed
+  notes: >-
+    Queue exit code 0 on 2026-12-30 at 19:24 CET. The rule was fixed before the start, its checksum is in
+    queue.txt, and the execution field in that snapshot predates the results. judge.py, which only
+    applies the rule, was added when no batch was solved. Conditions 2, 3, 4, 5, 6, 8 and 10 hold.
+    Conditions 1, 7 and 9 are missed. By the rule production stays on v8 and the owner decides.
+    The ladder is batches 000, 013, 028 and 032 together. The 3 percent tolerance and the limits of
+    conditions 4 and 5 are assumptions.
+environment: run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10), eight workers
+validation:
+- metric: Mean age error per 100 m cell in years (condition 1)
+  reference: Zensus 2022 published mean age, population weighted with an offset, at most 3 percent above v8
+  result: >-
+    Region 2.5055 to 2.5859 (+3.21 percent, limit 2.5807). Missed. The 95 percent interval of the
+    change is +0.060 to +0.103 years (metrics.csv). Ladder 2.0128 to 2.0385 (+1.28 percent,
+    limit 2.0731). Holds.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/yardstick.csv
+- metric: Error in persons per household (condition 2)
+  reference: Zensus 2022 published mean household size, at most 3 percent above v8
+  result: >-
+    Region 4.159 to 3.413 percent (limit 4.283). Ladder 3.323 to 2.798 percent (limit 3.423).
+    Both hold.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/yardstick.csv
+- metric: Sums of the 100 m controls by 1 km square and Kreis after the swap (condition 3)
+  reference: v10_off, the same solved batches before the swap
+  result: >-
+    No sum changes at either level. Holds. The Kreis controls of the final population differ in 173
+    zones in both arms (absolute difference 227,102 with v8, 224,730 with v10), because the off arms
+    lie before the income balance. These are outside this condition.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/swap_sums.csv
+- metric: Tenure and building type, 100 m WAPE on the ladder (condition 4)
+  reference: Each arm's own unrounded targets, limits from the comparison of 2026-12-22
+  result: >-
+    Tenure 4.947 to 4.987 percent (limit 7.840). Building type 7.248 to 7.291 percent
+    (limit 7.974). Both hold.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/group_errors_100m.csv
+- metric: Employment by age band, sexes combined, 100 m WAPE on the ladder (condition 5)
+  reference: Each arm's own unrounded targets, limit 17.079 percent or v8 plus 3 percent if already above
+  result: >-
+    Pooled 11.595 to 11.694 percent. The 60+ band rises from 21.240 to 21.442 percent (limit 21.877).
+    The other bands stay below 11.7 percent. Holds.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/group_errors_100m.csv
+- metric: Estimated households in cells of the wrong size class in the region (condition 6)
+  reference: >-
+    Half the sum of absolute differences from the expected household totals across twelve cell classes,
+    at most 3 percent above v8
+  result: 1,545 in both arms (limit 1,591). Holds. v10 leaves the household total of every cell unchanged.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/small_cells_population.txt
+- metric: Households by six sizes against the published counts (condition 7)
+  reference: >-
+    Zensus 2022 published households by size in the 38,327 cells with published households, blank
+    classes counted as zero, summed absolute deviation at most 3 percent above v8
+  result: >-
+    171,495 to 180,257 households (+5.11 percent, limit 176,640). Missed. The 95 percent interval of
+    the change is +7,988 to +9,520. Half of the increase lies in the two-person households
+    (41,091 to 45,502).
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/metrics.csv
+- metric: Households of five and more persons over the 74 districts of Braunschweig (condition 8)
+  reference: >-
+    Household statistics of the City of Braunschweig (HHGEN, 31.12.2022, estimated from the population
+    register), both sides scaled to the city total, lower end of the 95 percent interval of the change
+    not above zero
+  result: >-
+    236.4 to 232.0 households in the wrong district (7.73 to 7.58 percent). Change -4.5, interval
+    -20.5 to +16.8. Holds. No difference is shown in either direction.
+  notes: >-
+    Only the distribution over the districts is compared. Both populations hold 4,140 such households in
+    the city, the statistics 3,059.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/districts.txt
+- metric: Mean age, persons per household and published sizes for the region after home placement (condition 9)
+  reference: The references of conditions 1, 2 and 7, each at most 3 percent above v8
+  result: >-
+    Mean age 2.5217 to 2.6086 years (+3.45 percent, limit 2.5973). Missed. Persons per household 4.376
+    to 3.637 percent (limit 4.508). Holds. Published sizes 176,554 to 185,275 households
+    (+4.94 percent, limit 181,851). Missed.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/metrics.csv
+- metric: Residents per 100 m cell (condition 10, the benefit)
+  reference: >-
+    Zensus 2022 published residents in 42,974 cells, 95 percent interval of the change of the summed
+    absolute deviation below zero (1 km squares resampled)
+  result: >-
+    86,477 to 68,906 persons (-20.3 percent), or 7.66 to 6.10 percent of the residents. Change -17,571,
+    interval -18,695 to -16,466. Shown. After home placement 79,970 to 62,704.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/metrics.csv
+- metric: Origin of the missed conditions (exploratory, written after the result)
+  reference: The unrounded size targets of both files and the published values of conditions 1, 7 and 10
+  result: >-
+    The increase follows the shifted size targets of the file. The v10 targets themselves lie 6.9
+    percent further from the published sizes (161,018 to 172,064), while the population meets its own
+    size targets more closely than with v8 (74,478 to 66,398). 27,678 households change their size
+    class in the targets. In the 9,235 cells whose size targets change by less than 0.05 households,
+    the deviations from published sizes (+0.1 percent), residents (+0.9 percent) and mean age (+0.5
+    percent) hardly change. In the 2,322 cells where at least two households change class, the
+    deviation from the residents halves (10,491 to 5,112), while those from the published sizes
+    (13,183 to 17,141) and the mean age (2.100 to 2.259 years) grow. Persons and households by size per 1 km
+    square are the same in both populations.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/size_shift.csv
+artifacts:
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/batch_inputs.txt
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/cells_sha256.txt
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/compare_batch_inputs.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/compare_cell_files.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/conditions.csv
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/control_errors.csv
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/districts.txt
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/districts_large_households.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/group_errors_100m.csv
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/judge.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/make_off_arm.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/metrics.csv
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/perfect_population.csv
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/preregistration.yml
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/queue.txt
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/receipts.json
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/region_v8_v10.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/region_v8_v10.txt
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/run_v10.sh
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/setup_run.sh
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/size_shift.csv
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/size_shift.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/small_cells_population.txt
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/solver_warnings.txt
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/stage_reports.json
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/swap_sums.csv
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/targets.sh
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/targets_sha256.txt
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/yardstick.csv
+notes: >-
+  Both populations have 1,129,431 persons in 558,148 households and 43,116 populated cells. The swap moved
+  263,394 households with v8 and 264,751 with v10. In both arms only 28 of 2,624 parent zones met the
+  tolerance of the weighting step, and the income balance kept the best allocation after 60 sweeps
+  (solver_warnings.txt). The home placement reported the same fallback counts as the reference run (1,635
+  households without a building in their cell, 514,901 with reapportioned building slots).
+  The published counts are perturbed for confidentiality, and both files are estimated from them. v8 stays
+  closer to the published sizes, v10 is built to fit the residents, so neither deviation shows which file
+  is closer to the truth. The city statistics are the only reference from outside the census grid. This
+  single comparison ends at the home placement and says nothing about trips or MATSim.
+source: >-
+  Aggregates from the folder popsim_cells_v10_20261230 on the run server. setup_run.sh and run_v10.sh ran the
+  new arm and its evaluation there. districts_large_households.py and judge.py ran on the results. The hashes of
+  evaluate_arms.py and export_exact_targets.py match the scripts in
+  docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22, that of small_cells_population.py the one in
+  docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26. The fixed table of published values has SHA-256
+  2479c0057c606c483c492f2dde7a9e6c9ce2ef48889c9a823ff07f2dca7d7520, as in popsim-bs4-v8-2026-12-28. The city
+  statistics (HHGEN-2022.pdf, SHA-256 a525a783f48af05d821c38f44386a2c3c8f1dbbceae01cf9566c2ef0bee2aae6) and the
+  links between cells and districts are not in the repository. Only aggregate outputs are included.
+issues:
+- '#864'
+decisions:
+- ADR-0293
+- ADR-0298
+- ADR-0301
