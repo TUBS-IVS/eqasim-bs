@@ -33,7 +33,8 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   ADR-0291 it also counts the cars per source of the household margins
   (margins), the cars without a model series (model_series) and what is added
   to or changed in the type catalogue (type_catalogue), and with ADR-0300 the
-  source of the ages (ages). Parking levels count cars and charging
+  source of the ages (ages) and what the limit does to the model series
+  (model_age). Parking levels count cars and charging
   access levels count households. The optional cross-age exchange retains its
   top-level counters. After the final audit, prepare
   optional HBEFA target attributes in the inventory. Archived types are unchanged.'

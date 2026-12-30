@@ -1,7 +1,7 @@
 id: fleet-registered-proportions-residents-2026-12-26
 date: '2026-12-30'
 repository:
-  commit: 2f056024d386aedff2ae96131852018da5f1d92f
+  commit: 5c7d2130ab7e6e642859a7344acc0d178fb2c5db
   branch: fix/i869-household-fleet-margins
   notes: |
     Every arm except arm first ran on this commit. Arm first is the arm of
@@ -71,9 +71,9 @@ validation:
     Types with more cars in the region than registered in Germany: 179 to 7 (7, 10, 38). Cars above that
     number: 4399 to 134 (123, 101, 680). The seven types belong to motorhomes, four to the Peugeot J5 and
     three to MAN.
-    Cars above 10 times the expected number: 12388 to 234 (100, 257, 4065), above 5 times: 21206 to 1049
-    (323, 2794, 8897).
-    Cars of a model series above 5 times the expected number of their age: 14393 to 0 (1, 215, 198).
+    Cars above 10 times the expected number: 12388 to 233 (100, 249, 4060), above 5 times: 21206 to 1025
+    (315, 2792, 8893).
+    Cars of a model series above 5 times the expected number of their age: 14393 to 0 (1, 220, 198).
   artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/rare_vehicle_types.csv
 - metric: 'Power classes against the survey (no pass mark)'
   reference: |
@@ -92,7 +92,7 @@ validation:
     conflicts, because its code leaves out the types without a code
   result: |
     Petrol and diesel cars with a class that their type cannot have, arm first to arm registered (limit_3,
-    limit_10, limit_1000): 20753 to 6072 (7453, 4692, 2727). Of the 6072 cars, 3862 are 30 years old or older
+    limit_10, limit_1000): 20753 to 6053 (7443, 4692, 2727). Of the 6053 cars, 3862 are 30 years old or older
     (1879 in arm first): ADR-0299 explains them.
   artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/rare_vehicle_types.csv
 - metric: 'Euro class against the years of the age band (no pass mark)'
@@ -142,7 +142,7 @@ validation:
     273, gas cars 204 to 4, collective entries 17 to 5, motorhomes 12 to 4.
     Cars beyond the registered cars of their type in Germany: all cars 4400 to 134, gas cars 5 to 0, collective
     entries 57 to 0, motorhomes 36 to 134.
-    Mean power in kW: all cars 98.0 to 97.6, gas cars 94.0 to 90.9, collective entries 148.6 to 161.3,
+    Mean power in kW: all cars 98.0 to 97.6, gas cars 94.0 to 90.9, collective entries 148.6 to 161.5,
     motorhomes 106.7 to 108.4.
     The new group without a segment has 13030 cars (2.2 % of the cars, 2.3 % in Germany) with 100.8 kW on
     average. Nine of them have a type of another entry, because their drive type is other.
@@ -189,12 +189,14 @@ validation:
   artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/emission_class_cars_region.csv
 features:
   note: |
-    household.execute with five arms at the same time and other programs running: first_again 654 s, registered
-    632 s, limit_3 615 s, limit_10 632 s, limit_1000 638 s. Peak working set 2.76 to 2.78 GB per arm.
+    household.execute with five arms at the same time and other programs running: first_again 446 s, registered
+    428 s, limit_3 421 s, limit_10 428 s, limit_1000 433 s. Peak working set 2.76 GB per arm.
     Log lines of arm registered: ages from the survey cell of the segment and status for 567590 cars, from the
     status alone for 11821 motorhomes, and 90 cars of a drive type without registered ages. The match of
     series and ages moved 119941 cars to another series of their segment and drive type (69900 in arm first),
     279 of them because of the bound; 342 cars keep a series without a type of their age (1479 in arm first).
+    The bound had to rise for 7 cars, to 73 at most (limit_3: 529 cars, limit_10: 11), because all series of a
+    segment and drive type together have too few registered cars of an age.
     208 cars got the types of the years closest to theirs.
     Vehicle types: 1754 added from the lists of the KBA with 480431 registered cars; 7225 types of the lists
     are assigned by their code. Years from SV 4.2 for 1738 types, 80 types are younger than that list.

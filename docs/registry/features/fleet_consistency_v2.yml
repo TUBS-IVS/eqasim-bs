@@ -4,7 +4,8 @@ area: fleet
 description: 'Internal fleet consistency v2: vehicle counts, types and income-coupled vehicle
   age are reconciled within each household (ADR-0020). Three parts describe a switch that is off: with
   fleet_registered_proportions_enabled on (production) the registered cars give the ages of a segment and,
-  if fleet_powertrain_first_enabled is on, too, the cars without a segment stay a group of their own (ADR-0300).
+  if fleet_powertrain_first_enabled and fleet_strict_engine_matching_enabled are on, too, the cars without a
+  segment stay a group of their own (ADR-0300).
   With fleet_euro_by_registration_year_enabled on (production) the registration years give the Euro classes of
   an age (ADR-0299).'
 stages:
