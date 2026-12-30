@@ -1,0 +1,40 @@
+{
+ "absent_share_0.397": {
+  "persons": 19528,
+  "absent": 7087,
+  "home": 12441,
+  "escort_protected": 1327,
+  "released_for_child": 99,
+  "no_donor": 0,
+  "at_protected_shift": 0,
+  "distance_unknown": 0,
+  "matching": {
+   "0": 9465,
+   "1": 0,
+   "2": 2412,
+   "3": 555,
+   "4": 0,
+   "5": 9,
+   "6": 0
+  }
+ },
+ "absent_share_0.30": {
+  "persons": 19528,
+  "absent": 5348,
+  "home": 14180,
+  "escort_protected": 1327,
+  "released_for_child": 73,
+  "no_donor": 0,
+  "at_protected_shift": 0,
+  "distance_unknown": 0,
+  "matching": {
+   "0": 10780,
+   "1": 0,
+   "2": 2783,
+   "3": 608,
+   "4": 0,
+   "5": 9,
+   "6": 0
+  }
+ }
+}

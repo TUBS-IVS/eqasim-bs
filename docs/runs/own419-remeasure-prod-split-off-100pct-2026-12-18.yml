@@ -52,7 +52,7 @@ validation:
     rose from 1.08 % to 1.33 %. The full-time drop matches the
     expectation from the shorter out-commutes of PR 841, but this is an expectation, not a finding:
     the two states also differ by the employment absence cells (ADR-0270) and other changes on main,
-    with one seed each and no ablation. Unrounded values: the two committed factor tables; F values:
+    with one seed each and no ablation. Unrounded values: the two factor tables as committed until run far-commuter-factors-100pct-2026-12-26 replaced them; F values:
     rules.json in the artifacts of run own419-rule-b-100pct-2026-12-18, measured on F.
 - metric: Finished-day full-time own-workplace share without the split, present, 44 SrV municipalities, Tue-Thu
   reference: SrV 2023 69.09 % +/- 1.07 (school-corrected), 68.61 % +/- 0.98 (plain).

@@ -1,0 +1,70 @@
+{
+ "rule_off_population_of_2026-12-17": {
+  "employed": 528600,
+  "workers_with_state": 382329,
+  "beyond_200_km": 13746,
+  "beyond_200_km_by_reason": {
+   "kept": 7901,
+   "absent_far": 2996,
+   "not_eligible": 1713,
+   "distance_band_home_office": 1067,
+   "home_quota_reassigned": 69
+  },
+  "band_100_200_km_by_state": {
+   "at_workplace": 4118,
+   "home": 2303
+  },
+  "absent_for_distance": 2996,
+  "absent_for_distance_share_of_employed": 0.005668,
+  "absent_general": 53089,
+  "absent_total": 55998,
+  "travelling": 348455,
+  "travelling_beyond_200_km": 9158,
+  "travelling_share_from_100_km": 0.03752,
+  "travelling_share_from_50_km": 0.10171
+ },
+ "absent_share_0.397": {
+  "employed": 528492,
+  "workers_with_state": 382321,
+  "beyond_200_km": 19528,
+  "beyond_200_km_by_reason": {
+   "far_home": 12342,
+   "far_absent": 7087,
+   "far_home_child": 99
+  },
+  "band_100_200_km_by_state": {
+   "at_workplace": 4599,
+   "home": 1795
+  },
+  "absent_for_distance": 7087,
+  "absent_for_distance_share_of_employed": 0.01341,
+  "absent_general": 48870,
+  "absent_total": 55744,
+  "travelling": 338274,
+  "travelling_beyond_200_km": 0,
+  "travelling_share_from_100_km": 0.01325,
+  "travelling_share_from_50_km": 0.07515
+ },
+ "absent_share_0.30": {
+  "employed": 528492,
+  "workers_with_state": 382321,
+  "beyond_200_km": 19528,
+  "beyond_200_km_by_reason": {
+   "far_home": 14107,
+   "far_absent": 5348,
+   "far_home_child": 73
+  },
+  "band_100_200_km_by_state": {
+   "at_workplace": 4588,
+   "home": 1806
+  },
+  "absent_for_distance": 5348,
+  "absent_for_distance_share_of_employed": 0.010119,
+  "absent_general": 50618,
+  "absent_total": 55801,
+  "travelling": 337069,
+  "travelling_beyond_200_km": 0,
+  "travelling_share_from_100_km": 0.01323,
+  "travelling_share_from_50_km": 0.07507
+ }
+}

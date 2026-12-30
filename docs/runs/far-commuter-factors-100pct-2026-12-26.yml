@@ -1,0 +1,113 @@
+id: far-commuter-factors-100pct-2026-12-26
+date: '2026-12-26'
+repository:
+  commit: 418e8ddbe892839f9b297905a2b4019c84ac5001
+  branch: main
+  notes: >-
+    Two isolated runs, far_measure and far_measure_30, eqasim-java-bs 344cbc8f08328f2585be4a45002bc5357b3bfc28. The measurement
+    script is that of the commit for the model output; the factors sub-command is that of this change, which takes the net drop
+    where transition cells are withheld. day_summary.json was written by scripts/day_summary.py of the artifacts on the caches
+    of the two runs and of the population of 2026-12-17.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/source_overlay.yml
+  notes: >-
+    Production configuration with both weekday splits off, because the factors are defined against the unsplit target
+    (ADR-0272), and with the far commuter rule of ADR-0292 on. Two arms that differ only in
+    commute_day_far_no_travel_absent_share: 0.397 (far_measure) and 0.30 (far_measure_30, the committed overlay). The limit
+    morning_return_max_unplaced_share was raised to 0.15 for these runs only.
+sampling:
+  rate: 1.0
+  scope: Entire resident population of the eight ZGB districts, excluding incoming workers.
+pipeline:
+  targets:
+  - braunschweig.synthesis.portal_trips.trips_final
+  notes: >-
+    The first arm solved PopulationSim and every resident stage down to the portal trips. The second arm started from a copy of
+    its cache and recomputed the nine stages behind the absent share. No MATSim.
+classification:
+- calibration
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    First arm started 2026-12-24, stopped by the check on night shifts, finished 2026-12-26 18:28; second arm finished 19:29,
+    both with exit 0. Limits: one seed. The runs do not contain the night shift fix of PR 893 (917 of about 382,000 workers with a
+    day state concerned; effect on the factors not measured). PR 894 came later and changed only reports in the commuter
+    flows and the absence stage. The factors were not yet used in a solve. The runs
+    used the cell files of ADR-0293; the later cell files (ADR-0298) and the fixed household counts (ADR-0301) are not in them,
+    and their effect on the factors was not measured.
+source: >-
+  MiD 2023 donor plans; SrV 2023 (Tue-Thu); BA commuter flows with the pooled flows shared out (ADR-0287). Only protected
+  aggregates left the server.
+environment: Linux project server, locked eqasim Python 3.10.
+validation:
+- metric: Employed absent because of the distance
+  reference: >-
+    Microcensus 2008, employed with a second home near work: 1.02 % (West Germany 0.6 %), source in ADR-0292. The absent share is
+    set to this value, so this is a calibration and no validation.
+  result: >-
+    Absent share 0.397: 7,087 of 528,492 employed, 1.34 %. Absent share 0.30: 5,348, 1.01 %. Of the 19,528 persons with a
+    workplace beyond 200 km 14,180 are at home in the second arm, 1,327 persons have escort duty
+    (far_no_travel_report.json in the artifacts: the far_no_travel block of state_stage_report.json of both arms), 73 stay at home for a child, none lacks a donor. All absences together, for the
+    distance or in general: 55,744 and 55,801 persons. The population of 2026-12-17 had 13,746 such persons.
+  artifact: docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/day_summary.json
+- metric: Share of the day's commuters by assigned routed distance
+  reference: >-
+    mid2023_W12_triplength_by_purpose.csv, work trips from 100 km: 1 % and from 50 km: 3 % (printed as whole numbers). Trips
+    there, persons here.
+  result: >-
+    From 100 km 1.32 % in the second arm (population of 2026-12-17 without the rule 3.75 %), from 50 km 7.51 % (10.17 %), still far above
+    the reference (issue #359). Nobody travels beyond 200 km, by construction.
+  artifact: docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/day_summary.json
+- metric: Weekday factors against the values of run own419-remeasure-prod-split-off-100pct-2026-12-18
+  reference: The factor tables this measurement replaces.
+  result: >-
+    Second arm, used in production. Full-time: Tue-Thu 1.0840 (before 1.0375), Mon/Fri 0.9572 (0.9632). Part-time: 1.0499
+    (1.0277), 0.9710 (0.9635). Apprentices: 1.0498 (1.0242), 1.1616 (1.1619). Loss of the Tue-Thu own visits of present
+    persons: full-time 8.05 % (3.93 %), part-time 4.89 % (2.86 %), apprentices 3.73 % (1.33 %). Of the persons with an own
+    visit in their diary, those beyond 200 km now lose it. The part-time transitions are withheld for disclosure; the loss is
+    the net drop. The full-time value nears the fixed upper limit of 1.10. With the absent share 0.397 the Tue-Thu factors
+    were 1.0774, 1.0471 and 1.0460 (factors_absent_share_0397.csv and factors_apprentices_absent_share_0397.csv).
+  artifact: docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/rules.json
+- metric: Finished-day full-time own-workplace share without the split, present, 44 SrV municipalities, Tue-Thu
+  reference: SrV 2023 69.09 % (school-corrected).
+  result: >-
+    65.36 % (run of 2026-12-18 68.20 %). The factors are meant to close this gap in the next solve; that is not yet shown.
+  artifact: docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/rules.json
+- metric: Day-rule checks
+  reference: The same checks of the run of 2026-12-18.
+  result: >-
+    10 of 10 home-office distance classes met, no unmatched home day, no protected shift home day, no shift introduced at a shift
+    site, no child with an absent escorter.
+  artifact: docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/model.json
+- metric: Home placement against the production run of 2026-12-19 (comparison ADR-0293 asks for)
+  reference: Run prod100-sumo-20261219, read from its log; no outside reference.
+  result: >-
+    In cell 99.7 % in both. Building type matches 96.1 % (83.6 %), households in cells without building counts 0.1 %
+    (11.4 %), re-apportioned slots 92.2 % (93.8 %). The buildings by type of the new cell file are partly estimated from the
+    dwellings, so the better match is no independent evidence.
+  artifact: docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/home_placement.csv
+features:
+  note: Evidence of features commute_day_far_no_travel and participation_universe_controls.
+artifacts:
+- scripts/measure_own_work_target_transitions.py
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/source_overlay.yml
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/model.json
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/rules.json
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/day_summary.json
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/far_no_travel_report.json
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/scripts/day_summary.py
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/factors_absent_share_0397.csv
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/factors_apprentices_absent_share_0397.csv
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/home_placement.csv
+- eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors.csv
+- eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors_apprentices.csv
+issues:
+- '#357'
+- '#419'
+decisions:
+- ADR-0272
+- ADR-0292
+- ADR-0293

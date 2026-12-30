@@ -209,6 +209,7 @@ evidence:
 validation:
   state: measured_vs_reference
   runs:
+  - far-commuter-factors-100pct-2026-12-26
   - own-work-weekday-100pct-2026-12-16
   - own-work-four-status-100pct-2026-12-16
   - own-work-by-status-100pct-2026-12-15
@@ -361,7 +362,9 @@ notes: >-
   classes follow the new work level (ADR-0219). Only executed replacements count as a loss, so a
   home day the diary already held is not corrected. The factors, their inputs and their provenance
   are the table eqasim-data/data/braunschweig/targets/own_work_weekday_loss_factors.csv, written by
-  scripts/measure_own_work_target_transitions.py (factors sub-command) from one archived 100 % run;
+  scripts/measure_own_work_target_transitions.py (factors sub-command) from one archived 100 % run. The loss
+  comes from the released transition cells or, where they are withheld for disclosure, from the net drop of the
+  own-visit share (column replacement_loss_source; for apprentices always the net drop);
   a missing value or a factor outside the fixed range raises (employment_level.OWN_WORK_WEEKDAY_FACTOR_RANGE;
   apprentices employment_level.OWN_WORK_APPRENTICE_WEEKDAY_FACTOR_RANGE). A finished-day share set this way is
   calibrated against the SrV value, not validated. Off, entry, seed labels, KREIS tables and the

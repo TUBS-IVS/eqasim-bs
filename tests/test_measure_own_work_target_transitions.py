@@ -4,7 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scripts.measure_own_work_target_transitions import GROUPS, _clustered_share, check_unsplit_run, rules
+from scripts.measure_own_work_target_transitions import (
+    GROUPS, _clustered_share, check_unsplit_run, rules, weekday_factors)
 
 
 def _row(universe, group, n, n_present, pre_own, day_own, transitions=None):
@@ -50,6 +51,27 @@ def test_rules_leave_groups_without_released_inputs_open():
     srv["rows"] = [r for r in srv["rows"] if r["group"] != "marginal"]
     frame = rules(srv, model).set_index("group")
     assert pd.isna(frame.loc["marginal"].get("k", np.nan))
+
+
+def test_a_group_with_withheld_transitions_takes_the_net_drop():
+    srv, model = _inputs()
+    model["rows"].append(_row("kreise8_mon_fri_without_tue_thu", "full_time", 400, 400, 260, 250))
+    model["rows"].append(_row("kreise8_mon_fri_without_tue_thu", "part_time", 400, 400, 260, 250))
+    released = weekday_factors(srv, model).set_index("employment_status")
+    assert set(released.replacement_loss_source) == {"transitions"}
+    for row in model["rows"]:
+        if row["group"] == "part_time":
+            row["transitions_from_own"] = None
+    withheld = weekday_factors(srv, model).set_index("employment_status")
+    assert withheld.replacement_loss_source.to_dict() == {"vollzeit": "transitions", "teilzeit": "net_drop"}
+    # 700 own visits of 1,000 present persons before, 660 after: the same loss as in the transitions.
+    assert withheld.loc["teilzeit", "replacement_loss_tue_thu"] == pytest.approx(40 / 700)
+    assert withheld.loc["teilzeit", "factor_tue_thu"] == pytest.approx(0.68 / (1 - 40 / 700) / 0.7)
+    for row in model["rows"]:
+        if row["group"] == "part_time" and row["universe"] == "area44_tue_thu":
+            row["shares_present"] = None
+    with pytest.raises(ValueError, match="part_time"):
+        weekday_factors(srv, model)
 
 
 def test_clustered_share_ignores_zero_weights_and_clusters_households():
