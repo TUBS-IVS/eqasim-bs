@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Household cars by holder (#869, #910, #913).** The model now draws first which household cars are company cars, by employment
+  and workplace ([ADR-0303](docs/decisions/ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md)). The drive types
+  follow the private cars of the district and the company cars that households use
+  ([ADR-0290](docs/decisions/ADR-0290-household-fleet-margins.md)), they are drawn before the model series
+  ([ADR-0291](docs/decisions/ADR-0291-drive-type-before-model-series.md)), and a district keeps its electric share after the
+  factors of its municipalities and grid cells
+  ([ADR-0304](docs/decisions/ADR-0304-a-district-keeps-its-drive-types-after-the-place-factors.md)). Ages, model series and vehicle
+  types stay near the registered cars ([ADR-0300](docs/decisions/ADR-0300-cars-near-the-registered-proportions.md)). Switches:
+  feature records of the area `fleet`. Unvalidated against observed data.
 - **Where to get every input (#874, ADR-0296).** The data records say how a person gets each input and which file version
   the reference run read; the page `docs/generated/DOWNLOADS.md` is rendered from them. The input check prints the steps for a
   missing file, compares versions with `--versions`, and no longer stops a run for files that the workflow does not read
