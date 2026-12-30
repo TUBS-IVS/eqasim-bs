@@ -1,8 +1,8 @@
 stage: braunschweig.data.landuse
-title: ATKIS landuse
+title: ALKIS land use
 layer: spatial
-description: Loads the preprocessed ATKIS Basis-DLM landuse parquet (activity substrate for secondary
-  locations and the SrV landuse point seeding).
+description: Loads the preprocessed ALKIS land-use parquet (LGLN 'ALKIS Landnutzung'; activity substrate for
+  secondary locations and the SrV landuse point seeding).
 lineage:
   type: braunschweig_new
   upstream: null

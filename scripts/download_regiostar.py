@@ -35,6 +35,11 @@ import hashlib
 import os
 import sys
 import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fetch_input_data import use_readable_certificates  # noqa: E402  (needs the scripts folder on sys.path)
 
 URL = (
     "https://mobilithek.info/mdp-api/files/aux/689522949364838400/"
@@ -77,6 +82,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--update-checksums", action="store_true")
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
+    use_readable_certificates()
 
     os.makedirs(args.dest, exist_ok=True)
     target = os.path.join(args.dest, TARGET_NAME)

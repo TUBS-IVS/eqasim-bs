@@ -26,8 +26,8 @@ storage:
 verification:
   verifier_entry: null
   notes: |
-    Not listed in scripts/verify_braunschweig_inputs.py and not in the README derived-inputs
-    table: the file ships committed and requirements.production is "optional" because no
+    Not listed in scripts/verify_braunschweig_inputs.py: the file ships committed and
+    requirements.production is "optional" because no
     pipeline stage consumes it - it is a validation/interpretation reference, not an input.
     Same treatment as the sibling committed srv2023_* tables that no stage reads.
 requirements:

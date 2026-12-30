@@ -255,7 +255,7 @@ def test_every_dataset_a_pipeline_reads_has_a_route_in_the_real_registries(conte
     ("config_smoke_popsim_open_mini.yml", "popsim_open"),
 ])
 def test_an_open_smoke_needs_no_applied_or_requested_dataset(context, config, pipeline):
-    """The README promises that these two smokes read neither the MiD package nor a request-only table."""
+    """The download guide promises that these two smokes read neither the MiD package nor a request-only table."""
     pytest.importorskip("synpp", reason="DAG extraction requires synpp (eqasim env)")
     from braunschweig.documentation import dag, distribution
     nodes = set(dag.extract(REPO_ROOT, os.path.join("configs", "fixtures", config), None)["nodes"])
@@ -305,10 +305,10 @@ def test_a_complete_record_passes_the_guide_check(record):
 
 
 @pytest.mark.parametrize("record, missing", _INCOMPLETE)
-def test_an_incomplete_record_gets_one_warning_that_lists_everything_missing(record, missing):
+def test_an_incomplete_record_gets_one_failure_that_lists_everything_missing(record, missing):
     findings = checks.check_distribution_complete(_route_context([record]))
     assert [(finding.record, finding.check, finding.severity) for finding in findings] == [
-        ("demo", "D10-download-guide", checks.WARN)]
+        ("demo", "D10-download-guide", checks.FAIL)]
     assert all(word in findings[0].message for word in missing)
 
 
@@ -317,7 +317,7 @@ def test_the_guide_check_ignores_a_dataset_no_pipeline_reads():
     assert [finding.severity for finding in findings] == [checks.OK]
 
 
-def test_the_guide_check_is_registered_before_the_freshness_check_and_never_fails(context):
+def test_the_guide_check_is_registered_before_the_freshness_check_and_passes_the_repository(context):
     names = [check.__name__ for check in checks.ALL_CHECKS]
     assert names.index("check_distribution_complete") < names.index("check_generated_freshness")
     assert checks.FAIL not in {finding.severity for finding in checks.check_distribution_complete(context)}

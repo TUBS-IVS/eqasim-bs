@@ -47,9 +47,19 @@ notes: 'Employment-grid age shape since ADR-0137 (braunschweig.population.popsim
   zensus2022_employment_age, which is exact for the kreisfreie Staedte only.'
 distribution:
   route: download
+  account: "None. The Destatis page is free and needs no account."
+  steps:
+  - action: "Download the Excel workbook 'Regionaltabelle Bildung und Erwerbstaetigkeit' of the Zensus 2022. The address returns the file. It holds the sheets CSV-ET_Alter and 'ET Alter' that the extraction reads. Destatis may replace the workbook under the same address. The recorded table was made from a copy with SHA-256 aad34940d33fa984e900ee18f732b53e60c6b6cb20da4d1305073d016c6a0a12; the extraction checks the age classes and stops when they changed."
+    page: "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bevoelkerung/Zensus2022/Publikationen/publikationen-akkordeon-regionaltabellen.html"
+    file: "https://www.destatis.de/static/DE/zensus/gitterdaten/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx"
+    save_as: "eqasim-data/data/braunschweig/popsim/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx"
+  - action: "Run the command in 'prepare'. It writes the 126-row table of the eight Kreise and Germany. With the workbook of 2026-12-24 the table is byte-identical to the recorded one."
+  prepare: "python scripts/extract_zensus2022_employed_by_age.py --regionaltabelle eqasim-data/data/braunschweig/popsim/Regionaltabelle_Bildung_Erwerbstaetigkeit.xlsx --out eqasim-data/data/braunschweig/popsim/zensus2022_employed_by_age_kreis.csv"
   version_used:
     label: "Zensus 2022 employed persons by age and sex per district (census day 2022-05-15), extracted table dated 2026-10-15."
+    newest_only: true
     files:
     - path: "eqasim-data/data/braunschweig/popsim/zensus2022_employed_by_age_kreis.csv"
       sha256: 43d64e5d0f8bfb417385290dcb96ed94b1b1992dcd550afd82235b2c70ebb586
       bytes: 4717
+  verified: 2026-12-24

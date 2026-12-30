@@ -41,3 +41,4 @@ notes: |
   change the seed script and run it again.
 distribution:
   route: provided
+  recompute: public_sources

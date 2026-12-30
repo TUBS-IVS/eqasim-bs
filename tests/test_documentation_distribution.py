@@ -136,6 +136,10 @@ def _with(**changes):
     (_with(version_used={"files": []}), "label"),
     (_with(recompute="own_mid"), "recompute"),
     (_with(verified="yesterday"), "verified"),
+    (_with(steps=[{"action": "x", "file": "https://example.org/a", "save_as": "eqasim-data/data/a",
+                   "only_file_in_folder": "yes"}]), "only_file_in_folder"),
+    (_with(steps=[{"action": "x", "only_file_in_folder": True}]), "only_file_in_folder"),
+    (_with(prepare="python scripts/x.py --in eqasim-data/data/<your file>"), "prepare"),
 ])
 def test_schema_errors_name_file_and_key(block, message):
     with pytest.raises(schema.SchemaError, match=message) as error:

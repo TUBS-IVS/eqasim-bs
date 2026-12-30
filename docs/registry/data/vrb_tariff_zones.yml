@@ -36,8 +36,18 @@ limitations: >-
 notes: Feeds the OeV fare module of the Java simulation (legacy ring remap in braunschweig.data.vrb.zones).
 distribution:
   route: generate
+  built_from: [gtfs_feed, vrb_tariff_zone_polygons]
+  steps:
+  - action: "Get the GTFS feed (record gtfs_feed) and the official zone polygons (record vrb_tariff_zone_polygons) first: the stops of the feed are matched to the zones."
+  - action: "Save the page with the tariff zones of the VRB as a raw HTML file, for example with curl -L -o eqasim-data/data/vrb/tarifzonen.html followed by the address (about 0.24 MB). Only the second way of the script reads it (see the last step), from the place list in the drop-down menu of this page. The page changes from time to time, so a later copy can give other zones for a place: with the page and the feed of 2026-12-24, 4 of the 19 646 stops that both lists hold have another zone (one place). Create the folder first if it is missing."
+    page: "https://www.vrb-online.de/de/tickets/tarifzonen-preisstufen"
+    file: "https://www.vrb-online.de/de/tickets/tarifzonen-preisstufen"
+    save_as: "eqasim-data/data/vrb/tarifzonen.html"
+  - action: "Run the prepare command; it writes eqasim-data/data/vrb/stations.json. It names the feed eqasim-data/data/gtfs_cordon/de_full.zip, the name under which the record gtfs_feed saves it; adapt the name if your feed has another one. The command assigns the zones by a spatial join with the official polygons, the way the limitations of this record ask for, and so avoids five wrong place entries of the web page. The recorded station list was built the other way, from the place names of the saved page, so the file you get differs from the recorded one. To build it that way, replace --waben and --waben-zone-column with their values by --vrb-html eqasim-data/data/vrb/tarifzonen.html."
+  prepare: "python scripts/build_vrb_stations_json.py --waben eqasim-data/data/vrb/vrb_tarifzonen_rgb_25832.geojson --waben-zone-column Tarifzone --gtfs eqasim-data/data/gtfs_cordon/de_full.zip --out eqasim-data/data/vrb/stations.json"
   version_used:
     label: "VRB tariff-zone page and the station list built from it, both dated 2026-06-06."
+    newest_only: true
     files:
     - path: "eqasim-data/data/vrb/tarifzonen.html"
       sha256: 700c8b7c4cb4e8d97328a4ec65b82417998e3ce7ab9060fc7bbaccc844242827
@@ -45,3 +55,4 @@ distribution:
     - path: "eqasim-data/data/vrb/stations.json"
       sha256: 6689afea1fa59a20be210af6b988f7388d7af1aa0e1b54dc8ddfa231ca93673d
       bytes: 6586915
+  verified: 2026-12-24

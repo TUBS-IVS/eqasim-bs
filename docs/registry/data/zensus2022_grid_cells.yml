@@ -78,6 +78,17 @@ notes: 'Source repository: https://github.com/TUBS-IVS/cleancensus. THE Populati
   A new build gets a new file name.'
 distribution:
   route: generate
+  account: "A user account of the census database of the statistical offices (ergebnisse.zensus2022.de). The cleancensus README says that the export of table 1000A-2027 needs a log-in; whether the account is free was not checked. Other municipality-level tables of the same database were exported without an account on 2026-12-25 (records zensus2022_age_sex_size and zensus2022_households_size), so try the export without an account first; whether table 1000A-2027 works that way was not tried. All other inputs of the build are anonymous. The steps here create no account."
+  steps:
+  - action: "The files are not offered for download: the releases of the repository are empty and the README offers only the build. A person builds them with the public repository cleancensus. The build needs a large machine (tens of GB of memory and of disk; see the section Run time and memory of the README). Clone the repository and check out the commit of the recorded build, git checkout 7541e8e8532b520697b7806deb039d410f641645. The main branch has moved on and writes later versions with other values and other file names."
+    page: "https://github.com/TUBS-IVS/cleancensus"
+  - action: "Install uv (https://docs.astral.sh/uv/getting-started/installation/) and run uv sync in the repository (Python 3.13 or newer)."
+  - action: "Run bash tools/download_raw_data.sh (anonymous, about 0.6 GB: census archives of Destatis, municipal boundaries, RegioStaR), then python tools/verify_raw_data.py. The first stage also downloads the 480 grid tables from the z22data repository by itself."
+  - action: "Export the table 1000A-2027 by hand: open it in the census database (log in only if the export is not offered without an account, see the field account), choose Anpassen, set the regional level to Gemeinden and download the CSV. The default export is by state and does not work. Save it in the cleancensus folder as data/raw/genesis/1000A-2027_bevoelkerung_alter_geschlecht_gemeinden.csv."
+    page: "https://ergebnisse.zensus2022.de/datenbank/online/table/1000A-2027"
+  - action: "Run uv run cleancensus --config config_denoise.toml --dry-run to see the plan, then uv run cleancensus --config config_denoise.toml. The config writes the version tag v8_midctrl_dn; the files appear in data/outputs/ of the cleancensus folder as zensus2022_grid_100m_de_v8_midctrl_dn.parquet and zensus2022_grid_1km_de_v8_midctrl_dn.parquet."
+  - action: "Copy the two files into the cells folder and rename them: the 100 m file to zensus2022_grid_100m_de_v8_denoised.parquet and the 1 km file to zensus2022_grid_1km_de_v8_denoised.parquet. The pipeline reads these names. Compare size and checksum with the recorded version."
+    save_as: "eqasim-data/data/braunschweig/popsim/cells"
   version_used:
     label: "CleanCensus cell grids version 8 (denoised), 100 m and 1 km, built on 2026-12-25 (census day 2022-05-15). Production reads them since ADR-0298; the reference run read the earlier build of 2026-06-16."
     files:
@@ -87,3 +98,4 @@ distribution:
     - path: "eqasim-data/data/braunschweig/popsim/cells/zensus2022_grid_1km_de_v8_denoised.parquet"
       sha256: 7797abef6a2e4f8e6c0d3c0264240b340ed413955ac88d0c9db2a1ddc10aff05
       bytes: 418407990
+  verified: "unverified: the build needs a large machine and the table 1000A-2027, which needs a log-in according to the cleancensus README"
