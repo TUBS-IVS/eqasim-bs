@@ -173,7 +173,7 @@ def check_marques(checks, arms: dict, sites: dict) -> None:
     series = arms["on"]["report"]["holder_first"]["draws"]["company"]["model_series"]
     without = series["cars_without_a_series_of_the_marques"]
     checks.add(4, "company cars at a listed site with another marque, beyond the counted cars without a series",
-               max(int((company["cars"] - company["of_listed_marques"]).sum()) - without, 0), 0)
+               abs(int((company["cars"] - company["of_listed_marques"]).sum()) - without), 0)
     for column in ("segment", "powertrain", "holder_type"):
         checks.add(4, f"cars whose {column} differs between the arms with and without the marque rule", int(
             (arms["on"]["cars"][column].to_numpy() != arms["on_no_marques"]["cars"][column].to_numpy()).sum()), 0)

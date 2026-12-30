@@ -205,6 +205,20 @@ def test_only_company_cars_of_a_listed_site_have_its_marques(drawn, drawn_again)
     assert len(company_at_site) > 100 and company_at_site.brand.isin(marques).mean() < 0.7
 
 
+def test_a_share_of_the_marques_below_one_reaches_the_draw_of_the_groups(agents, monkeypatch):
+    marque_groups, reports = holder_first.marque_groups, []
+
+    def spy(*args):
+        reports.append(marque_groups(*args)[2])
+        raise _Drawn  # the groups are all that the share decides, so no sampler is built
+
+    monkeypatch.setattr(holder_first, "marque_groups", spy)
+    with pytest.raises(_Drawn):
+        _draw(agents, share=0.5)
+    at_site, with_group = (reports[0][name] for name in ("company_cars_at_a_listed_site", "company_cars_with_a_group"))
+    assert at_site > 500 and abs(with_group - 0.5 * at_site) < 4 * math.sqrt(0.25 * at_site)
+
+
 def test_the_age_step_moves_ages_between_the_holders_of_a_stock_without_a_warning(drawn, drawn_again):
     after, types, report, before, levels = drawn
     assert before.vehicle_id.tolist() == after.vehicle_id.tolist()
@@ -267,6 +281,14 @@ def test_the_switch_changes_the_cars_only(build, distances):
     company = cars[cars.holder_type.eq("company")]
     assert marques["company_cars_with_a_group"] == workplace[company.index].eq("w_03101").sum() > 0
     assert distances == ("employment_days" in on)
+
+    # The report counts the agents whose length is the gate or station, also where no agent has a car. Here these are the
+    # 40 agents from the Kreis without a Gemeinde. Without the switch it has no such entry.
+    assert "holder_first" not in off.get("fleet", {})
+    assert on["fleet"]["holder_first"]["commute"] == {"agents": len(persons), "from_the_gate_or_station": 0}
+    no_car = home_choice.frames(modes={"pt": 1.0}, data_path=DATA_PATH, **SETTINGS, holder_first=True,
+                                gemeinden=home_choice.gemeinden().query("ars5 != '09162'"))
+    assert no_car["fleet"] == {"holder_first": {"commute": {"agents": 240, "from_the_gate_or_station": 40}}}
 
 
 def test_the_marques_need_the_places_of_the_workplaces():
@@ -343,12 +365,16 @@ def test_the_stage_passes_the_settings_and_the_sites_to_the_draw(tmp_path, monke
     monkeypatch.setattr(incommuters, "build_incommuter_fleet", draw)
     with_sites = expected[1] is not None  # without the marques the stage must not ask for the places
     with pytest.raises(_Drawn):
+        # No workplace of the fixture lies in the requested district (Wolfsburg), so they are drawn from the whole region.
         _execute(tmp_path, monkeypatch, enabled=False, vehicles_method="household", places=PLACES if with_sites else None,
-                 **change)
+                 flows=[("03241", "03103", 2000)], **change)
     assert tuple(received[name] for name in ("holder_first", "site_marque_share", "area_age")) == expected
-    # Every workplace of this run is in Braunschweig, at the listed site.
-    assert set(received["work_districts"]) == {"03101"}
-    assert set(received["work_sites"]) == {"vw_braunschweig"} if with_sites else received["work_sites"] is None
+    # The draw gets the district of the workplace, never the requested one; the listed site lies in Braunschweig.
+    assert set(received["work_districts"]) == {"03101", "03102"}
+    if with_sites:
+        assert list(received["work_sites"] == "vw_braunschweig") == list(received["work_districts"] == "03101")
+    else:
+        assert received["work_sites"] is None
 
 
 def test_the_token_names_the_tables_of_the_switch_only_while_it_is_active(tmp_path, monkeypatch):
@@ -381,6 +407,18 @@ def test_the_token_names_the_tables_of_the_switch_only_while_it_is_active(tmp_pa
             files()
         assert files(**{SWITCH: False}) == off
         (derived / name).write_text(content, encoding="utf-8")
+
+    # A missing table names the script that writes it.
+    for name, builder in (("mid2023_holder.csv", "build_mid_holder.py"), ("srv2023_holder.json", "build_mid_holder.py"),
+                          ("mid2023_age_by_area_holder.csv", "build_mid_age_by_area_holder.py")):
+        (derived / name).rename(derived / "absent")
+        with pytest.raises(FileNotFoundError, match=builder):
+            files()
+        (derived / "absent").rename(derived / name)
+    # The draw reads these, too; the stage does not require them before it runs.
+    for name in ("mid2023_age_by_segment_status.csv", "mid2023_antrieb_by_status.csv"):
+        with pytest.raises(FileNotFoundError, match="build_" + name.removesuffix(".csv").replace("mid2023", "mid")):
+            ft.existing_paths(str(tmp_path / "empty"), [name])
 
 
 # ------------------------------------------------------------------------------------------------ the terms of the length

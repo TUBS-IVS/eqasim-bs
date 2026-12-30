@@ -105,6 +105,11 @@ def other_marque(arms, again):
     cars.loc[cars["model"].eq("VW GOLF").idxmax(), "model"] = "OPEL CORSA"
 
 
+def more_counted_without_a_series_than_found(arms, again):
+    series = arms["on"]["report"]["holder_first"]["draws"]["company"]["model_series"]
+    series["cars_without_a_series_of_the_marques"] = 1
+
+
 def lost_age(arms, again):
     arms["on"]["cars"].loc[0, "age"] = 2
 
@@ -114,7 +119,8 @@ def not_repeatable(arms, again):
 
 
 @pytest.mark.parametrize("broken, check", [(other_off, 1), (other_generator, 1), (length_ignored, 2), (private_diesel, 3),
-                                           (other_marque, 4), (lost_age, 5), (not_repeatable, 6)])
+                                           (other_marque, 4), (more_counted_without_a_series_than_found, 4), (lost_age, 5),
+                                           (not_repeatable, 6)])
 def test_a_broken_rule_fails_its_check(broken, check, tmp_path):
     arms, again, reference = parts()
     broken(arms, again)

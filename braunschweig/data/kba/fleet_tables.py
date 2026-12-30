@@ -106,6 +106,11 @@ _BUILDERS = {HOUSEHOLD_FUEL_TABLE: "scripts/build_household_fleet_margins.py",
              VEHICLE_TYPES_TABLE: "scripts/build_kba_vehicle_types.py",
              SEGMENT_AGE_TABLE: "scripts/build_kba_segment_age.py",
              SEGMENT_BY_HOLDER_TABLE: "scripts/build_mid_segment_by_holder.py",
+             "mid2023_holder.csv": "scripts/build_mid_holder.py",
+             "srv2023_holder.json": "scripts/build_mid_holder.py",
+             "mid2023_age_by_area_holder.csv": "scripts/build_mid_age_by_area_holder.py",
+             "mid2023_age_by_segment_status.csv": "scripts/build_mid_age_by_segment_status.py",
+             "mid2023_antrieb_by_status.csv": "scripts/build_mid_antrieb_by_status.py",
              SITE_MARQUES_TABLE: "git restore on it, a committed table without a builder,"}
 
 # --------------------------------------------------------------------------- #

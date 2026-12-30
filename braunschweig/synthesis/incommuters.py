@@ -902,7 +902,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     ``holder_first`` (default ``False``; no effect without ``data_path``), ``site_marque_share`` and ``area_age``: see
     :func:`build_incommuter_fleet`, which gets the realised workplace district, the commute length of the donor match and the
     site of the workplace. The length is also measured where the donors need none. ``site_marque_share`` needs
-    ``workplace_places``, which switches nothing else on. Only the cars, their types and the report ``fleet`` change.
+    ``workplace_places``, which switches nothing else on. Only the cars, their types and the report ``fleet`` change; under
+    ``holder_first.commute`` it counts the agents and those whose length is the fallback on the gate or station.
     """
     if origin_weights is not None and (not real_origin or home_random_seed is None):
         raise ValueError("build_incommuter_frames: origin_weights needs real_origin and home_random_seed (the homes are "
@@ -1702,6 +1703,11 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             work_sites=(_workplace_rows(work_location_ids, workplace_places)["site_id"].to_numpy()
                         if holder_first and site_marque_share is not None else None),
             site_marque_share=site_marque_share, area_age=area_age)
+        if holder_first:
+            # The rule of the holder reads the length of the way to work, so the report counts the fallback lengths.
+            # Without a car the draw reports nothing, hence setdefault.
+            fleet_report.setdefault("holder_first", {})["commute"] = {
+                "agents": int(n), "from_the_gate_or_station": int(n_commute_fallback)}
     else:
         vehicle_types = pd.DataFrame(columns=["type_id", "length", "width", "mode",
                                               "hbefa_cat", "hbefa_tech", "hbefa_size",
