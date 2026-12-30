@@ -144,7 +144,7 @@ def collect_run_provenance(config_path: str, resource_report=None) -> dict:
     return record
 
 
-def log_and_write_run_provenance(config_path: str, resource_report=None) -> dict:
+def log_and_write_run_provenance(config_path: str, resource_report=None, *, regional_input=None) -> dict:
     """Log the provenance banner and persist it next to the run's cache.
 
     Writes ``run_provenance_<UTC-stamp>.json`` into the config's
@@ -154,6 +154,8 @@ def log_and_write_run_provenance(config_path: str, resource_report=None) -> dict
     :func:`collect_run_provenance` unchanged; see there for its meaning.
     """
     record = collect_run_provenance(config_path, resource_report=resource_report)
+    if regional_input is not None:
+        record['regional_input'] = regional_input
     logger.info(
         "[provenance] pipeline_commit=%s eqasim_java_commit=%s config=%s "
         "sampling_rate=%s hts=%s random_seed=%s population.method=%s python=%s",

@@ -22,6 +22,7 @@ from braunschweig.popsim.prepared_cells import clean_col_name, read_columns_by_c
 from braunschweig.popsim.ownership_grid import RS7_CLASSES
 from braunschweig.popsim.stage.config_keys import (
     KEY_FAMILY_CONTROLS, KEY_INCOME_BALANCE, KEY_KREISE, KEY_OWNERSHIP_GRID, KEY_WORK_DIR,
+    KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS,
     EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX, KEY_EMPLOYMENT_GRID, KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE,
     KEY_KREIS_CONTROLS, KEY_STUDENT_EMPLOYMENT_CONCEPT,
 )
@@ -37,41 +38,66 @@ TWO_PERSON = "2_Personen_Groesse_des_privaten_Haushalts_100m-Gitter"
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
 RELEASE = "braunschweig.population.popsim.regional_release"
 # Canonical JSON digest of the independently issued CleanCensus receipt.
-BS2025_RECEIPT = "fd23110f1d0621a498c8cc678e3caa2dd58cc461964d56beb3882b3e9d334254"
+BS2025_RECEIPT = "9141807aff569a58d5e759682709c398a54d2d057affb5de72c726a3a645ebcb"
+
+
+def read_release():
+    path = Path(__file__).resolve().parents[3] / "configs/releases/bs-2025.json"
+    return json.loads(path.read_bytes())
+
+
+def bundle_id(release):
+    """Bind the stage paths and batch work directory to all input digests."""
+    encoded = json.dumps(release, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()[:12]
 
 
 def check_production(options, release):
-    """Verify the exact, jointly reviewed private grid, families and county controls."""
+    """Verify the reviewed private grid, families and county controls before cache reuse."""
     receipt = {k: v for k, v in release.items() if k not in ("prepared_sha256", "student_table_sha256")}
     encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()
     if hashlib.sha256(encoded).hexdigest() != BS2025_RECEIPT:
         raise ValueError("Unexpected CleanCensus regional receipt")
+    tag = bundle_id(release)
+    name = "bs-2025-" + tag
+    required = {
+        RELEASE: name, KEY_METHOD: "popsim_mid", KEY_FAMILY_CONTROLS: "minor_child_1km",
+        KEY_EMPLOYMENT_GRID: "on", KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE: EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX,
+        KEY_STUDENT_EMPLOYMENT_CONCEPT: True, KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS: False,
+        "cache_share_enabled": False, "cache_share_export": False,
+    }
+    for key, expected in required.items():
+        value = options.get(key)
+        if type(value) is not type(expected) or value != expected:
+            raise ValueError(f"{key} must be {expected!r}, got {value!r}")
+    counties = ["03101", "03102", "03103", "03151", "03153", "03154", "03157", "03158"]
+    if sorted(options.get(KEY_KREISE, [])) != counties:
+        raise ValueError(f"{KEY_KREISE} must include exactly {counties}")
+    # Both the synthesis and home placement stages declare the grid path. A changed
+    # input therefore invalidates their stage hashes even in a reused run cache.
     home = Path(options[KEY_CELLS_100M]).parent
-    expected = {"private_100m.parquet", "families_1km.parquet",
-                "kreis_controls/kreis_erwerbsstatus.parquet",
-                "kreis_controls/kreis_schulabschluss.parquet",
-                "kreis_controls/kreis_berufl_abschluss.parquet"}
-    if (options[RELEASE] != "bs-2025" or release["scope"] != "eqasim-bs/2025"
-            or release["national_release"] is not False or release["geography"] != "modelled"
-            or options[KEY_METHOD] != "popsim_mid" or options[KEY_FAMILY_CONTROLS] != "minor_child_1km"
-            or options[KEY_EMPLOYMENT_GRID] != "on"
-            or options[KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE] != EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX
-            or options.get(KEY_STUDENT_EMPLOYMENT_CONCEPT) is not True
-            or sorted(options[KEY_KREISE]) != ["03101", "03102", "03103", "03151",
-                                             "03153", "03154", "03157", "03158"]
-            or options["cache_share_enabled"] is not False or options["cache_share_export"] is not False
-            or Path(options[KEY_CELLS_100M]).name != "private_100m.parquet"
-            or Path(options[KEY_CELLS_1KM]) != home / "families_1km.parquet"
-            or Path(options[KEY_KREIS_CONTROLS]) != home / "kreis_controls"
-            or set(release["prepared_sha256"]) != expected):
-        raise ValueError("Incompatible regional release or mixed annual inputs")
+    if home.name != name:
+        raise ValueError(f"{KEY_CELLS_100M} must be inside {name}")
+    if not Path(options[KEY_WORK_DIR]).name.endswith("_" + tag):
+        raise ValueError(f"{KEY_WORK_DIR} must end in _{tag}")
+    for key, filename in ((KEY_CELLS_100M, "private_100m.parquet"), (KEY_CELLS_1KM, "families_1km.parquet"),
+                          (KEY_KREIS_CONTROLS, "kreis_controls")):
+        if Path(options[key]) != home / filename:
+            raise ValueError(f"{key} must point to {home / filename}")
+    tables = {"private_100m.parquet", "families_1km.parquet", "kreis_controls/kreis_erwerbsstatus.parquet",
+              "kreis_controls/kreis_schulabschluss.parquet", "kreis_controls/kreis_berufl_abschluss.parquet"}
+    if set(release["prepared_sha256"]) != tables:
+        raise ValueError("Expected both grids and exactly three county tables")
     students = Path(options["data_path"]) / student_level.STUDENT_LEVEL_TABLE_RELPATH
     # Git checks the same tracked CSV out as CRLF on Windows and LF on Linux.
     if hashlib.sha256(students.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != release["student_table_sha256"]:
         raise ValueError("Student employment correction checksum mismatch")
-    for name in sorted(expected):
-        if digest(home / name) != release["prepared_sha256"][name]:
-            raise ValueError(f"Annual input checksum mismatch for {name}")
+    for filename in sorted(tables):
+        path = home / filename
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing {path}. See docs/population/DATA_LAYOUT.md#optional-annual-estimates")
+        if digest(path) != release["prepared_sha256"][filename]:
+            raise ValueError(f"Annual input checksum mismatch for {filename}")
 
 
 def digest(path: Path) -> str:

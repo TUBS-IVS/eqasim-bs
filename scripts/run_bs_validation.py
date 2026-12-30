@@ -10,7 +10,7 @@ when called as a fresh Python process (no prior import of the
 submodules).
 
 Usage:
-    python -m scripts.run_bs_validation --rate {1|10|25|100} [--layout {auto|canonical|legacy}] [--out PATH]
+    python -m scripts.run_bs_validation --rate {1|10|25|100} [--layout {auto|canonical|legacy|2025}] [--out PATH]
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ LEGACY_FIXTURES = {
     10: "config_local_braunschweig_10pct.yml",
     25: "config_local_braunschweig_25pct.yml",
 }
-LAYOUTS = ("auto", "canonical", "legacy")
+LAYOUTS = ("auto", "canonical", "legacy", "2025")
 
 
 def rate_layout(rate_pct: int, repo: Path, layout: str = "auto") -> tuple[Path, Path, str]:
@@ -46,7 +46,9 @@ def rate_layout(rate_pct: int, repo: Path, layout: str = "auto") -> tuple[Path, 
             f"rate {rate_pct}% has no canonical overlay in configs/overlays/; "
             f"canonical rates are {CANONICAL_RATES}, use --layout legacy"
         )
-    if layout != "legacy" and rate_pct in CANONICAL_RATES:
+    if layout == "2025":
+        path = repo / "configs" / "overlays" / "bs_2025.yml"
+    elif layout != "legacy" and rate_pct in CANONICAL_RATES:
         path = repo / "configs" / "overlays" / f"test_{rate_pct}pct.yml"
     else:
         fixture_name = LEGACY_FIXTURES.get(rate_pct)
@@ -57,6 +59,8 @@ def rate_layout(rate_pct: int, repo: Path, layout: str = "auto") -> tuple[Path, 
             )
         path = repo / "configs" / "fixtures" / fixture_name
     settings = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if layout == "2025" and settings["config"]["sampling_rate"] != rate_pct / 100:
+        raise ValueError("The 2025 overlay requires --rate 100")
     return (repo / settings["config"]["output_path"],
             repo / settings["working_directory"],
             settings["config"]["output_prefix"])
@@ -88,7 +92,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=None,
                         help="Output directory (default: <output>/validation)")
     parser.add_argument("--layout", choices=LAYOUTS, default="auto",
-                        help="Run layout to read: 'auto' (canonical overlay layout for "
+                        help="Use '2025' for the annual model, 'auto' (canonical overlay layout for "
                              "1/25/100 %%, legacy for 10 %%), 'canonical' or 'legacy' "
                              "(a run of configs/fixtures/config_local_braunschweig_*pct.yml)")
     args = parser.parse_args()

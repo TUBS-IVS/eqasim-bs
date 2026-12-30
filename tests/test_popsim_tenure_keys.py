@@ -281,8 +281,8 @@ def test_configure_declares_both_keys_and_rejects_a_non_positive_threshold():
             stage.configure(_Recorder(bad))
 
 
-@pytest.mark.parametrize("rate", [1, 25, 100])
-def test_production_config_couples_prepared_cell_files_owner_limit_and_swap(rate):
+@pytest.mark.parametrize("overlay", ["test_1pct", "test_25pct", "test_100pct", "bs_2025"])
+def test_production_config_couples_prepared_cell_files_owner_limit_and_swap(overlay):
     """Keep the upstream tenure correction for the census and annual grids (ADR-0293, ADR-0305)."""
     from braunschweig.config_compose import compose
     from braunschweig.population.config import KEY_CELLS_100M, KEY_CELLS_1KM
@@ -290,9 +290,9 @@ def test_production_config_couples_prepared_cell_files_owner_limit_and_swap(rate
 
     root = Path(__file__).resolve().parent.parent
     config = compose(str(root / "configs" / "base_bs.yml"),
-                     str(root / "configs" / "overlays" / f"test_{rate}pct.yml"))["config"]
-    if rate == 100:
-        folder = Path("eqasim-data/annual/bs-2025")
+                     str(root / "configs" / "overlays" / f"{overlay}.yml"))["config"]
+    if overlay == "bs_2025":
+        folder = Path("eqasim-data/annual") / config["braunschweig.population.popsim.regional_release"]
         assert Path(config[KEY_CELLS_100M]) == folder / "private_100m.parquet"
         assert Path(config[KEY_CELLS_1KM]) == folder / "families_1km.parquet"
     else:

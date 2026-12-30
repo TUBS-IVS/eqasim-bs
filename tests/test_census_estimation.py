@@ -1,5 +1,6 @@
 """Annual preparation is opt-in. Test the files the existing stage actually reads."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -19,20 +20,39 @@ from braunschweig.popsim.stage.config_keys import (
 from braunschweig.synthesis.locations import home_residuals
 
 
-def test_production_receipt_rejects_mixed_inputs(tmp_path, monkeypatch):
+@pytest.fixture
+def annual_bundle(tmp_path, monkeypatch):
     repo = Path(__file__).resolve().parents[1]
-    cfg = annual.config_compose.compose(
-        repo / "configs/base_bs.yml", repo / "configs/overlays/test_100pct.yml")["config"]
+    doc = annual.config_compose.compose(repo / "configs/base_bs.yml", repo / "configs/overlays/bs_2025.yml")
+    cfg = doc["config"]
     release = json.loads((repo / "configs/releases/bs-2025.json").read_text())
-    assert cfg[annual.RELEASE] == "bs-2025"
+    original = annual.bundle_id(release)
+    assert cfg[annual.RELEASE] == "bs-2025-" + original
+    assert original in doc["working_directory"] and original in cfg[annual.KEY_WORK_DIR]
     monkeypatch.chdir(tmp_path)
     cfg["data_path"] = str(repo / "eqasim-data/data")
+    for name in release["prepared_sha256"]:
+        release["prepared_sha256"][name] = hashlib.sha256(name.encode()).hexdigest()
+    tag = annual.bundle_id(release)
+    assert original != tag
+    for key in (annual.RELEASE, annual.KEY_CELLS_100M, annual.KEY_CELLS_1KM, KEY_KREIS_CONTROLS, KEY_WORK_DIR):
+        cfg[key] = cfg[key].replace(original, tag)
+    doc["working_directory"] = doc["working_directory"].replace(original, tag)
     home = Path(cfg[annual.KEY_CELLS_100M]).parent
     (home / "kreis_controls").mkdir(parents=True)
     for name in release["prepared_sha256"]:
         (home / name).write_bytes(name.encode())
-        release["prepared_sha256"][name] = annual.digest(home / name)
+    return doc, release, home
+
+
+def test_production_receipt_rejects_mixed_inputs(annual_bundle):
+    doc, release, home = annual_bundle
+    cfg = doc["config"]
     annual.check_production(cfg, release)
+    for key, value in [(annual.KEY_TENURE_OWNER_LIMITED_TO_DWELLINGS, True), (KEY_WORK_DIR, "old"),
+                       ("cache_share_export", True)]:
+        with pytest.raises(ValueError, match=key):
+            annual.check_production(cfg | {key: value}, release)
     for override in [{"cache_share_enabled": True}, {annual.KEY_CELLS_1KM: "old.parquet"},
                      {annual.KEY_KREISE: ["03101"]}, {annual.RELEASE: "unknown"},
                      {annual.KEY_STUDENT_EMPLOYMENT_CONCEPT: False}, {annual.KEY_EMPLOYMENT_GRID: "off"}]:
@@ -55,6 +75,39 @@ def test_production_receipt_rejects_mixed_inputs(tmp_path, monkeypatch):
     (home / "kreis_controls/kreis_schulabschluss.parquet").write_bytes(b"stale")
     with pytest.raises(ValueError, match="checksum"):
         annual.check_production(cfg, release)
+
+
+def test_launcher_stops_before_synpp_for_stale_or_missing_tables(annual_bundle, monkeypatch, caplog):
+    from braunschweig import logging_setup, resources
+    from scripts import run_synpp
+
+    doc, release, home = annual_bundle
+    path = Path("annual.yml")
+    path.write_text(yaml.safe_dump(doc))
+    monkeypatch.setattr(annual, "read_release", lambda: release)
+    monkeypatch.setattr(logging_setup, "setup_logging", lambda **kwargs: None)
+
+    class Verified(Exception):
+        pass
+
+    def stop_after_check(config):
+        raise Verified
+
+    monkeypatch.setattr(resources, "build_report", stop_after_check)
+    with caplog.at_level("INFO"), pytest.raises(Verified):
+        run_synpp.main([str(path)])
+    assert release["source_manifest_sha256"] in caplog.text
+    grid = home / "private_100m.parquet"
+    grid.write_bytes(b"replaced")
+    with pytest.raises(ValueError, match="checksum"):
+        run_synpp.main([str(path)])
+    release["prepared_sha256"][grid.name] = annual.digest(grid)
+    with pytest.raises(ValueError, match=annual.RELEASE):
+        run_synpp.main([str(path)])
+    release["prepared_sha256"][grid.name] = hashlib.sha256(grid.name.encode()).hexdigest()
+    grid.unlink()
+    with pytest.raises(FileNotFoundError, match="DATA_LAYOUT"):
+        run_synpp.main([str(path)])
 
 
 def county_inputs(tmp_path, parent):

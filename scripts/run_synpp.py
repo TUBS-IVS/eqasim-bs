@@ -269,13 +269,16 @@ def main(argv=None) -> int:
     from braunschweig import resources
     with open(config_path, encoding="utf-8") as handle:
         _resolved_config = (yaml.safe_load(handle) or {}).get("config", {}) or {}
+    regional = {}
     if "braunschweig.population.popsim.regional_release" in _resolved_config:
-        import json
-        from pathlib import Path
-        from braunschweig.data.census.estimation import check_production
+        from braunschweig.data.census import estimation
 
-        receipt = Path(__file__).resolve().parents[1] / "configs/releases/bs-2025.json"
-        check_production(_resolved_config, json.loads(receipt.read_bytes()))
+        release = estimation.read_release()
+        estimation.check_production(_resolved_config, release)
+        regional = {"regional_input": {"release": _resolved_config[estimation.RELEASE],
+                                       "manifest_sha256": release["source_manifest_sha256"]}}
+        logging.getLogger("braunschweig").info("Verified %s, source manifest %s",
+                                              _resolved_config[estimation.RELEASE], release["source_manifest_sha256"])
     resource_report = resources.build_report(_resolved_config)
     resources.enforce_report(resource_report)
 
@@ -286,7 +289,7 @@ def main(argv=None) -> int:
     # The resource report built above is embedded under "resources" so the
     # machine and effective resource values that produced this run are
     # reconstructible afterwards.
-    log_and_write_run_provenance(config_path, resource_report=resource_report)
+    log_and_write_run_provenance(config_path, resource_report=resource_report, **regional)
     # Create working_directory and output_path before any stage runs: upstream
     # meta_output.py writes into output_path without creating it, which aborted three
     # consecutive 100 % proof runs minutes after launch.

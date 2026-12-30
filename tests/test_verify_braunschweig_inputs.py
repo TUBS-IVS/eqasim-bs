@@ -795,8 +795,9 @@ def test_full_sample_preflight_checks_only_the_configured_census_tables(tmp_path
     monkeypatch.setattr(verify, "stages_of", lambda paths: set())
     monkeypatch.setattr(verify, "load_ways", lambda *args: ({}, ""))
     args = ("--config", os.path.join(_REPO_ROOT, "configs/base_bs.yml"),
-            os.path.join(_REPO_ROOT, "configs/overlays/test_100pct.yml"))
-    bundle = tmp_path / "eqasim-data/annual/bs-2025"
+            os.path.join(_REPO_ROOT, "configs/overlays/bs_2025.yml"))
+    cfg = verify.run_config(list(args[1:]))
+    bundle = tmp_path / "eqasim-data/annual" / cfg["braunschweig.population.popsim.regional_release"]
     names = ["private_100m.parquet", "families_1km.parquet",
              *("kreis_controls/" + os.path.basename(inp.rel_path) for inp in inputs[2:])]
     employment = ["annual_target_year", *(f"annual_share_{sex}_{band}" for sex in ("M", "F")

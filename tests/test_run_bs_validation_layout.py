@@ -39,6 +39,16 @@ def test_legacy_layout_refuses_a_rate_without_fixture():
         rate_layout(100, REPO, "legacy")
 
 
+def test_annual_validation_cannot_read_the_census_run():
+    overlay = yaml.safe_load((REPO / "configs/overlays/bs_2025.yml").read_text(encoding="utf-8"))
+    annual = rate_layout(100, REPO, "2025")
+    assert annual == (REPO / overlay["config"]["output_path"], REPO / overlay["working_directory"],
+                      overlay["config"]["output_prefix"])
+    assert all(a != b for a, b in zip(annual, rate_layout(100, REPO)))
+    with pytest.raises(ValueError, match="rate 100"):
+        rate_layout(25, REPO, "2025")
+
+
 def test_canonical_layout_refuses_a_rate_without_overlay():
     with pytest.raises(ValueError, match="no canonical overlay"):
         rate_layout(10, REPO, "canonical")
