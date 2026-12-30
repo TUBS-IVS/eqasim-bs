@@ -260,6 +260,11 @@ WORKPLACE_PLACES_STAGE = "braunschweig.synthesis.shift_days.workplace_places_sta
 #: The kept gate-workplace pairs for ``scripts/check_gate_times_against_final_network.py`` (ADR-0217); ``gate_x`` and
 #: ``gate_y`` let the check start a gate whose entry link the cut removed on the nearest remaining car link.
 GATE_TIMES_FILE = "incommuter_gate_times.csv"
+
+#: The holder of an in-commuter car is drawn before the car (:func:`build_incommuter_fleet`), and what it needs. Read only
+#: where the cars come from the fleet (cordon on, ``vehicles_method: household``).
+KEY_FLEET_HOLDER_FIRST = "fleet_holder_first_incommuters_enabled"
+FLEET_HOLDER_FIRST_NEEDS = ("fleet_household_margins_enabled", "fleet_powertrain_first_enabled")
 #: Which district the workplace-based reports name (the ``gate_time`` counts and the ``shift_classes`` report): the
 #: district of the drawn workplace, which differs from the requested destination district of the OD flow where the
 #: workplace draw fell back to the whole-region pool. Both reports keep the requested district beside it.
@@ -688,6 +693,7 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
                             night_max_unplaced_share=_night_return.DEFAULT_MAX_UNPLACED_SHARE,
                             kba_bev_only=True, household_margins=False, powertrain_first=False,
                             euro_by_registration_year=False, max_ratio_to_registered=None,
+                            holder_first=False, site_marque_share=None, area_age=False,
                             day_reference=None, day_seed=None,
                             origin_weights=None, gate_beta=DEFAULT_HOME_GATE_WORK_SLOPE_PER_KM,
                             gate_capacity_exponent=1.0, home_random_seed=None,
@@ -892,6 +898,11 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     their own generator; the Kreis gates and the workplaces are the same with and without. The frames carry the
     counts of ``incommuter_home_choice.draw_homes`` and ``detour_share_above_1_5`` (:func:`_detour_share`) under
     ``home_choice``; they cover all registered employees, also those the day rates later keep from travelling.
+
+    ``holder_first`` (default ``False``; no effect without ``data_path``), ``site_marque_share`` and ``area_age``: see
+    :func:`build_incommuter_fleet`, which gets the realised workplace district, the commute length of the donor match and the
+    site of the workplace. The length is also measured where the donors need none. ``site_marque_share`` needs
+    ``workplace_places``, which switches nothing else on. Only the cars, their types and the report ``fleet`` change.
     """
     if origin_weights is not None and (not real_origin or home_random_seed is None):
         raise ValueError("build_incommuter_frames: origin_weights needs real_origin and home_random_seed (the homes are "
@@ -899,6 +910,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     if shift_days_enabled and (resident_class_shares is None or workplace_places is None or class_random_seed is None):
         raise ValueError("build_incommuter_frames: shift_days_enabled needs resident_class_shares, workplace_places "
                          "and class_random_seed")
+    if holder_first and site_marque_share is not None and workplace_places is None:
+        raise ValueError("build_incommuter_frames: site_marque_share needs workplace_places (the site of the workplaces)")
     night = bool(night_days_enabled)
     if night:
         if not shift_days_enabled:
@@ -1304,13 +1317,14 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
     # by the MiD person weight and tilted to the Kreis's INKAR income level (ADR-0191, decisions 3 to 5). The sampler
     # logs its own primary/fallback rates; only the agent commute fallback is logged here.
     kreis = _incommuter_kreis_ags5(orig_ars)
-    if donor_min_effective_pool is None and day_reference is None:
-        commute_km = np.full(n, np.nan)    # no distance matching: the sampler does not read the commute
-    else:
-        commute_km, n_commute_fallback = _agent_commute_km(
+    distance_matching = donor_min_effective_pool is not None or day_reference is not None
+    fleet_commute_km = None
+    if distance_matching or (holder_first and data_path is not None):
+        fleet_commute_km, n_commute_fallback = _agent_commute_km(
             home_x, home_y, work_x, work_y, np.zeros(n, dtype=bool) if is_in_ring is None else is_in_ring,
             orig_ars, gemeinden, detour_factor)
-        commute_message = (f"[braunschweig.incommuters] agent commute for the donor match: primary "
+        commute_message = (f"[braunschweig.incommuters] agent commute for the "
+                           f"{'donor match' if distance_matching else 'holder of the car'}: primary "
                            f"{n - n_commute_fallback}/{n} ({100.0 * (n - n_commute_fallback) / n:.1f}%), fallback "
                            f"{n_commute_fallback} ({100.0 * n_commute_fallback / n:.1f}%) on the own gate or station "
                            f"(no real home, no Gemeinde of the origin Kreis; a lower bound of the commute)")
@@ -1320,6 +1334,8 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             logger.warning(commute_message)
         else:
             logger.info(commute_message)
+    # Without distance matching the sampler does not read the commute, and the reports keep it empty.
+    commute_km = fleet_commute_km if distance_matching else np.full(n, np.nan)
     pool = _eligible_donors(select_commuter_donors(hts_persons, hts_trips, person_col), needs_distance=needs_distance)
     scale_by_kreis = (None if inkar_income is None else
                       dict(zip(inkar_income["ars5"].astype(str), inkar_income["scale"].astype(float))))
@@ -1682,7 +1698,10 @@ def build_incommuter_frames(flows, zgb_kreise, sampling_rate, gates, assignment,
             persons["age"].to_numpy(dtype=float), data_path, rng, kba_bev_only=kba_bev_only,
             household_margins=household_margins, powertrain_first=powertrain_first,
             euro_by_registration_year=euro_by_registration_year, max_ratio_to_registered=max_ratio_to_registered,
-            report=fleet_report)
+            report=fleet_report, holder_first=holder_first, work_districts=realised_district, commute_km=fleet_commute_km,
+            work_sites=(_workplace_rows(work_location_ids, workplace_places)["site_id"].to_numpy()
+                        if holder_first and site_marque_share is not None else None),
+            site_marque_share=site_marque_share, area_age=area_age)
     else:
         vehicle_types = pd.DataFrame(columns=["type_id", "length", "width", "mode",
                                               "hbefa_cat", "hbefa_tech", "hbefa_size",
@@ -2196,19 +2215,24 @@ def _realised_districts(work_location_ids, zgb_work):
     return np.array([district_of[loc] for loc in work_location_ids], dtype=object)
 
 
-def _class_agents(person_ids, district, work_location_ids, workplace_places):
-    """The agents frame of ``incommuter_classes.allocate_incommuter_classes``: ``agent_id, district, town,
-    place_type`` (``None`` where the workplace has no place) and ``site_id`` (``places.NO_SITE`` at no site).
-    ``district`` is the REALISED workplace district
-    (:func:`_realised_districts`), so the allocation groups the agents where their town and prior come from. A
-    workplace without a row in the places stage raises (the stage covers every work candidate, so a missing row is a
-    broken join)."""
+def _workplace_rows(work_location_ids, workplace_places):
+    """The row of the places stage per agent. A workplace without one raises: the stage covers every work candidate, so a
+    missing row is a broken join."""
     place = workplace_places.drop_duplicates("location_id").set_index("location_id")
     unknown = sorted(set(work_location_ids) - set(place.index), key=str)
     if unknown:
         raise ValueError(f"[incommuters] workplace(s) {unknown[:5]} of in-commuters have no row in "
                          f"{WORKPLACE_PLACES_STAGE}")
-    rows = place.loc[list(work_location_ids)]
+    return place.loc[list(work_location_ids)]
+
+
+def _class_agents(person_ids, district, work_location_ids, workplace_places):
+    """The agents frame of ``incommuter_classes.allocate_incommuter_classes``: ``agent_id, district, town,
+    place_type`` (``None`` where the workplace has no place) and ``site_id`` (``places.NO_SITE`` at no site).
+    ``district`` is the REALISED workplace district
+    (:func:`_realised_districts`), so the allocation groups the agents where their town and prior come from. A
+    workplace without a row in the places stage raises (:func:`_workplace_rows`)."""
+    rows = _workplace_rows(work_location_ids, workplace_places)
     has_place = rows["has_place"].astype(bool).to_numpy()
     return pd.DataFrame({"agent_id": np.asarray(person_ids), "district": np.asarray(district).astype(str),
                          "town": rows["town"].astype(str).to_numpy(),
@@ -2751,7 +2775,9 @@ def _incommuter_kreis_ags5(orig_ars):
 
 def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, data_path, rng,
                            *, kba_bev_only=True, household_margins=False, powertrain_first=False,
-                           euro_by_registration_year=False, max_ratio_to_registered=None, report=None):
+                           euro_by_registration_year=False, max_ratio_to_registered=None, report=None,
+                           holder_first=False, work_districts=None, commute_km=None, work_sites=None,
+                           site_marque_share=None, area_age=False):
     """Draw cross-cordon in-commuter cars from the German NDS fleet (Task F6).
 
     Replaces the legacy single hardcoded ``Gazole/euro6`` row: each car-mode
@@ -2785,7 +2811,23 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
         passes ``fleet_euro_by_registration_year_enabled``.
     max_ratio_to_registered : draw the ages of the registered cars (``sample_fleet``, ADR-0300). The stage passes
         ``fleet_registered_proportions_max_ratio``, or ``None`` without ``fleet_registered_proportions_enabled``.
-    report : optional dict that receives the counts of the draw (``sample_fleet``).
+    report : optional dict that receives the counts of the draw (``sample_fleet``). With ``holder_first`` it gets
+        ``holder_first`` with ``draw``, ``marques``, ``draws`` (the counts of ``sample_fleet`` per holder) and ``tables``,
+        and with ``area_age`` also ``area_age``.
+    holder_first : draw whether a car is private, company or other before the car, by economic status, work town and length
+        of the commute (``holder_first.draw_commuter_holders``, #917, which names the assumptions), and then private and
+        company cars from tables of their own, as for residents (``holder_first.sample_per_holder``, ADR-0303). There is no
+        term for the home and no fit of the level at run time, because no survey covers these commuters. Needs
+        ``household_margins``. The stage passes ``fleet_holder_first_incommuters_enabled``. ``False``: one draw without a
+        holder.
+    work_districts : with ``holder_first``, the 5-digit district of the workplace per agent.
+    commute_km : with ``holder_first``, the routed way to work in km per agent, needed for the agents with a car.
+    work_sites : with ``site_marque_share``, the site of the workplace per agent (``site_id`` of the places stage).
+    site_marque_share : with ``holder_first``, the share of the company cars of persons at a site of
+        ``fleet_site_marques.csv`` that have one of its marques, in (0, 1] (``holder_first.marque_groups``; needs
+        ``powertrain_first``), ``None`` without the marques. The stage passes ``fleet_site_marque_share``.
+    area_age : with ``holder_first``, give company cars the lower ages of their holder within the cars of an origin Kreis,
+        size, drive type and status (``age_assignment.apply_area_age``). The stage passes ``fleet_area_age_enabled``.
 
     Returns
     -------
@@ -2795,7 +2837,8 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
         ``df_vehicles`` is one row per car-mode in-commuter with the legacy writer
         columns (``owner_id, mode, vehicle_id, type_id, critair, technology, age,
         euro``) plus the German per-vehicle spec columns the F6 writer emits
-        (``segment, powertrain, euro_class, brand, model``).
+        (``segment, powertrain, euro_class, brand, model``) and, with ``holder_first``, ``holder_type`` and
+        ``holder_source_level``.
     """
     from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 
@@ -2809,6 +2852,14 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
             f"build_incommuter_fleet: ages ({len(ages)}) and person_ids "
             f"({len(person_ids)}) must be agent-aligned."
         )
+    if holder_first:
+        needed = {"work_districts": work_districts, "commute_km": commute_km,
+                  **({} if site_marque_share is None else {"work_sites": work_sites})}
+        unusable = [name for name, values in needed.items() if values is None or len(values) != len(person_ids)]
+        if unusable:
+            raise ValueError(f"build_incommuter_fleet: holder_first needs {unusable} with one value per agent "
+                             f"({len(person_ids)})")
+    holder_columns = ["holder_type", "holder_source_level"] if holder_first else []
 
     car_mask = modes == "car"
     car_person_ids = person_ids[car_mask]
@@ -2818,7 +2869,7 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     if len(car_person_ids) == 0:
         empty_vehicles = pd.DataFrame(columns=[
             "owner_id", "mode", "vehicle_id", "type_id", "critair", "technology",
-            "age", "euro", "segment", "powertrain", "euro_class", "brand", "model"])
+            "age", "euro", "segment", "powertrain", "euro_class", "brand", "model", *holder_columns])
         return empty_types, empty_vehicles
 
     df_cars = pd.DataFrame({
@@ -2834,6 +2885,8 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     # Derive a deterministic integer seed from the in-commuter rng so the fleet
     # draw is reproducible and decoupled from the rng's mutable internal state.
     fleet_seed = int(rng.integers(0, 2**31 - 1))
+    settings = dict(kba_bev_only=kba_bev_only, household_margins=household_margins, powertrain_first=powertrain_first,
+                    euro_by_registration_year=euro_by_registration_year, max_ratio_to_registered=max_ratio_to_registered)
     # sample_fleet returns a 3-tuple (df_spec, df_types, validation_summary) under
     # consistency_v2 (default True) and the legacy 2-tuple otherwise; handle both
     # robustly (mirrors braunschweig.synthesis.vehicles.cars.household).
@@ -2842,11 +2895,19 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     # now finds its REAL home-Kreis fuel/euro mix, so this block is no longer
     # expected at ~100% national fallback -- the label keeps its fallback-rate log
     # distinguishable from the residents' one.
-    _fleet_result = fleet.sample_fleet(
-        df_cars, data_path, random_seed=fleet_seed, kba_bev_only=kba_bev_only,
-        household_margins=household_margins, powertrain_first=powertrain_first,
-        euro_by_registration_year=euro_by_registration_year, max_ratio_to_registered=max_ratio_to_registered, report=report,
-        population_label="in-commuters (origin outside ZGB)")
+    population_label = "in-commuters (origin outside ZGB)"
+    vehicle_ids = [f"{pid}:car" for pid in car_person_ids]
+    if holder_first:
+        df_cars = df_cars.assign(
+            household_id=car_person_ids, car_slot=0, vehicle_id=vehicle_ids,
+            work_district=np.asarray(work_districts)[car_mask], commute_km=np.asarray(commute_km)[car_mask])
+        _fleet_result = _sample_fleet_per_holder(
+            df_cars, data_path, fleet_seed, report={} if report is None else report,
+            work_sites=None if site_marque_share is None else np.asarray(work_sites, dtype=object)[car_mask],
+            site_marque_share=site_marque_share, area_age=area_age, population_label=population_label, **settings)
+    else:
+        _fleet_result = fleet.sample_fleet(
+            df_cars, data_path, random_seed=fleet_seed, report=report, population_label=population_label, **settings)
     if len(_fleet_result) == 3:
         df_spec, df_vehicle_types, _ = _fleet_result
     else:
@@ -2855,7 +2916,7 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
     df_vehicles = pd.DataFrame({
         "owner_id": car_person_ids,
         "mode": "car",
-        "vehicle_id": [f"{pid}:car" for pid in car_person_ids],
+        "vehicle_id": vehicle_ids,
         "type_id": df_spec["type_id"].to_numpy(),
         # critair is empty for the German fleet (HBEFA attributes live on the type);
         # technology/age/euro mirror the resident household frame writer columns.
@@ -2868,8 +2929,40 @@ def build_incommuter_fleet(person_ids, modes, orig_ars, economic_status, ages, d
         "euro_class": df_spec["euro_class"].to_numpy(),
         "brand": df_spec["brand"].to_numpy(),
         "model": df_spec["model"].to_numpy(),
+        **{column: df_spec[column].to_numpy() for column in holder_columns},
     })
     return df_vehicle_types, df_vehicles
+
+
+def _sample_fleet_per_holder(df_cars, data_path, fleet_seed, *, report, work_sites, site_marque_share, area_age,
+                             population_label, **settings):
+    """The cars of :func:`build_incommuter_fleet` with ``holder_first``: holder, marques of the work site, car, age.
+
+    ``df_cars`` is the frame of the draw with ``household_id`` (the person, who has one car), ``car_slot``, ``vehicle_id``,
+    ``work_district`` and ``commute_km``. Returns the cars in the same order and their types.
+    """
+    from braunschweig.data.kba import fleet_tables
+    from braunschweig.synthesis.vehicles import age_assignment, holder, holder_first
+
+    counts = report["holder_first"] = {}
+    _, mid_holders, _ = holder.read_tables(data_path)
+    df_cars, counts["draw"] = holder_first.draw_commuter_holders(
+        df_cars, holder_first.read_rule(data_path), holder_first.read_commute_terms(data_path),
+        holder.national_other_share(mid_holders), fleet_seed)
+    marques_of = None
+    if site_marque_share is not None:
+        register = pd.DataFrame({"person_id": df_cars["household_id"], "work_site_id": work_sites})
+        df_cars["marque_group"], marques_of, counts["marques"] = holder_first.marque_groups(
+            df_cars.assign(owner_id=df_cars["household_id"]), register, fleet_tables.load_site_marques(data_path),
+            site_marque_share, fleet_seed)
+    df_spec, df_vehicle_types = holder_first.sample_per_holder(
+        df_cars, data_path, fleet_seed, marques_of, counts, log_label="incommuters.fleet", population_label=population_label,
+        **settings)
+    counts["tables"].append(holder_first.COMMUTE_TERMS_FILE)
+    if area_age:
+        report["area_age"] = {}
+        df_spec = age_assignment.apply_area_age(df_spec, data_path, fleet_seed, report=report["area_age"], expect_area=False)
+    return df_spec, df_vehicle_types
 
 
 def _build_legacy_vehicles(person_ids, modes):
@@ -2971,6 +3064,12 @@ _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.cordon.network",
     "braunschweig.data.external_workplaces",
     "braunschweig.synthesis.vehicles.fleet_sampling_de",
+    # The holder of the in-commuters' cars, their draw per holder and their ages (#917), whose rounding is in
+    # university_assignment.
+    "braunschweig.synthesis.locations.university_assignment",
+    "braunschweig.synthesis.vehicles.age_assignment",
+    "braunschweig.synthesis.vehicles.holder",
+    "braunschweig.synthesis.vehicles.holder_first",
     # The rest of this stage's import closure: modules its helpers import, whose code this
     # stage runs without importing it itself (tests/test_audit_synpp_helper_hash.py, ADR-0136).
     "braunschweig.data.cordon.external_points",
@@ -3113,7 +3212,9 @@ def validate(context):
     With the cordon on and ``vehicles_method`` ``household``, the tables that the fleet draw reads enter ``files`` under
     their file names (``fleet_tables.draw_paths``); a missing table of a fleet switch stops the DAG build and names its
     builder. The local type catalogue enters where it exists and decides the drive types, that is without
-    ``fleet_powertrain_first_enabled``.
+    ``fleet_powertrain_first_enabled``. With ``fleet_holder_first_incommuters_enabled`` also the tables per holder, the two
+    rules of the company cars, the holder tables, and with their switches the ages per holder and the marques of the work
+    sites enter. Both rules are read here, so a missing or unusable one stops the DAG build, too.
     """
     reads_vg250 = bool(context.config("cordon_enabled")) and bool(
         context.config("cordon_incommuter_real_origin"))
@@ -3155,14 +3256,46 @@ def validate(context):
         from braunschweig.data.kba import fleet_tables, hsn_tsn
 
         powertrain_first = context.config("fleet_powertrain_first_enabled")
-        token["files"].update({name: synpp_tokens.text_file_sha256(path) for name, path in fleet_tables.draw_paths(
+        holder_first_on = context.config(KEY_FLEET_HOLDER_FIRST)
+        paths = fleet_tables.draw_paths(
             context.config("data_path"), household_margins=context.config("fleet_household_margins_enabled"),
-            powertrain_first=powertrain_first,
-            registered_ages=context.config("fleet_registered_proportions_enabled")).items()})
+            powertrain_first=powertrain_first, registered_ages=context.config("fleet_registered_proportions_enabled"),
+            holder_first=holder_first_on)
+        if holder_first_on:
+            from braunschweig.synthesis.vehicles import age_assignment, holder, holder_first
+
+            holder_first.read_rule(context.config("data_path"))
+            holder_first.read_commute_terms(context.config("data_path"))
+            paths.update(fleet_tables.existing_paths(context.config("data_path"), [
+                holder_first.RULE_FILE, holder_first.COMMUTE_TERMS_FILE, *holder.HOLDER_FILES,
+                *([age_assignment.TABLE] if context.config("fleet_area_age_enabled") else []),
+                *([fleet_tables.SITE_MARQUES_TABLE] if context.config("fleet_site_marques_enabled") else [])]))
+        token["files"].update({name: synpp_tokens.text_file_sha256(path) for name, path in paths.items()})
         catalogue = os.path.join(context.config("data_path"), hsn_tsn.HSN_TSN_RELATIVE_PATH)
         if not powertrain_first and os.path.exists(catalogue):
             token["files"]["hsn_tsn_lookup"] = synpp_tokens.input_file_sha256(catalogue, "type catalogue")
     return token
+
+
+def _configure_fleet_holder_first(context):
+    """Read the switch of the holder of the in-commuter cars, check what it needs and request the places of the workplaces.
+
+    Raises ``ValueError`` with both keys for a missing requirement, never falls back to the draw without a holder.
+    """
+    if not context.config(KEY_FLEET_HOLDER_FIRST, True):
+        return
+    for key in FLEET_HOLDER_FIRST_NEEDS:
+        if not context.config(key):
+            raise ValueError(f"{KEY_FLEET_HOLDER_FIRST} needs {key}: true. Change it, or set {KEY_FLEET_HOLDER_FIRST} to "
+                             "false.")
+    # The residents' switches (ADR-0303, ADR-0238).
+    context.config("fleet_area_age_enabled", True)
+    site_marques = context.config("fleet_site_marques_enabled", True)
+    share = context.config("fleet_site_marque_share", 1.0)
+    if site_marques:
+        if not 0 < share <= 1:
+            raise ValueError(f"fleet_site_marque_share is {share}, expected a value in (0, 1]")
+        context.stage(WORKPLACE_PLACES_STAGE)
 
 
 def configure(context):
@@ -3189,6 +3322,8 @@ def configure(context):
     _registered_proportions.limit_or_none(
         context.config("fleet_registered_proportions_enabled", True),
         context.config("fleet_registered_proportions_max_ratio", _registered_proportions.DEFAULT_MAX_RATIO))
+    if context.config("vehicles_method") == "household":
+        _configure_fleet_holder_first(context)
     context.config("cordon_gate_speed_kmh", 30.0)
     # PT in-commuter boarding: accessibility multiplier for one-transfer rail stations.
     # direct stations weight 1.0; transfer stations weight ``cordon_pt_transfer_penalty``.
@@ -3559,6 +3694,8 @@ def execute(context):
 
     gate_time_lookup, gate_time_source = _gate_time_lookup(context, gate_volume["gates"])
     shift_days_enabled = bool(context.config(_incommuter_classes.KEY_ENABLED))
+    fleet_holder_first = context.config("vehicles_method") == "household" and bool(context.config(KEY_FLEET_HOLDER_FIRST))
+    site_marques = fleet_holder_first and bool(context.config("fleet_site_marques_enabled"))
     reporting_days = bool(context.config(worker_days.KEY_ENABLED))
     site_floor_shares = (_read_site_floor_shares(_floor_table_paths(context))
                          if _site_floor_shares_on(context) else None)
@@ -3611,6 +3748,9 @@ def execute(context):
         euro_by_registration_year=bool(context.config("fleet_euro_by_registration_year_enabled")),
         max_ratio_to_registered=_registered_proportions.limit_or_none(
             context.config("fleet_registered_proportions_enabled"), context.config("fleet_registered_proportions_max_ratio")),
+        holder_first=fleet_holder_first,
+        site_marque_share=float(context.config("fleet_site_marque_share")) if site_marques else None,
+        area_age=fleet_holder_first and bool(context.config("fleet_area_age_enabled")),
         real_origin=real_origin,
         gemeinden=gemeinden_df,
         zgb_polygon=zgb_polygon,
@@ -3638,7 +3778,7 @@ def execute(context):
                                        and bool(context.config(KEY_DIRECT_HOME_WORK_TIME_ENABLED))),
         shift_days_enabled=shift_days_enabled,
         resident_class_shares=context.stage(RESIDENT_SHARES_STAGE) if shift_days_enabled else None,
-        workplace_places=context.stage(WORKPLACE_PLACES_STAGE) if shift_days_enabled else None,
+        workplace_places=context.stage(WORKPLACE_PLACES_STAGE) if shift_days_enabled or site_marques else None,
         day_reference=(pd.read_csv(os.path.join(context.config("data_path"), worker_days.REFERENCE),
                                    dtype={"land": str}) if reporting_days else None),
         day_seed=int(context.config("random_seed")) if reporting_days else None,

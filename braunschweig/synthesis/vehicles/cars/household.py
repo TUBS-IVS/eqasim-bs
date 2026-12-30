@@ -725,57 +725,6 @@ def _draw_holders(df_cars, df_persons, register, data_path, random_seed, marque_
     return df_cars, marques_of, report
 
 
-def _sample_per_holder(df_cars, data_path, random_seed, marques_of, report, **settings):
-    """One draw of the sampler per holder with a margin of its own; returns the cars in the order of ``df_cars`` and the types.
-
-    ASSUMPTION: ``other`` cars (neither private nor company) are drawn from the tables of private cars, because no table
-    has them apart. ``report`` receives the counts of both draws, the segments and districts without own figures of the
-    holder, and the tables that were read.
-
-    The private draw is seeded with ``random_seed``, the company draw with the first 8 bytes of
-    ``holder.holder_digest(random_seed, "company_draw")``, so that the two draws do not share their random numbers.
-    """
-    company = df_cars["holder_type"].eq("company")
-    draws = {"private": (df_cars[~company], random_seed, None),
-             "company": (df_cars[company],
-                         int.from_bytes(holder.holder_digest(random_seed, "company_draw")[:8], "big"), marques_of)}
-    segments = fleet_tables.load_segment_powertrain(data_path)["segment"]
-    sizes = fleet_tables.load_segment_by_holder(data_path)
-    private_fuel = fleet_tables.load_kreis_fuel(data_path, household=True, holder="private")
-    registered = private_fuel.loc[private_fuel["source"].eq(fleet_tables.SOURCE_REGISTERED), "kreis_ags5"]
-    specs, types, counts = [], [], {}
-    for name, (cars, seed, marques) in draws.items():
-        counts[name] = {"cars": len(cars)}
-        if cars.empty:
-            logger.warning("[vehicles.household] no car for the draw of the holder %s", name)
-            continue
-        spec, vehicle_types, _ = fleet.sample_fleet(
-            cars, data_path, random_seed=seed, holder=name, marques_of=marques, report=counts[name],
-            population_label=f"residents, {name}", **settings)
-        without_ratio = sorted(set(segments) - set(sizes.loc[sizes["holder"].eq(name) & sizes["supported"], "segment"]))
-        counts[name]["segments_without_a_size_ratio"] = {
-            "segments": without_ratio, "cars": int(spec["segment"].isin(without_ratio).sum())}
-        counts[name]["cars_in_districts_without_private_figures"] = int(cars["kreis_ags5"].isin(registered).sum())
-        for count, n_fallback, what in (
-                ("segments_without_a_size_ratio", counts[name]["segments_without_a_size_ratio"]["cars"],
-                 f"cars in segments without a size ratio of the holder ({', '.join(without_ratio)})"),
-                ("cars_in_districts_without_private_figures", counts[name]["cars_in_districts_without_private_figures"],
-                 "cars in districts without own private figures, which have the mix of all their cars")):
-            log_fallback_rate(logger, f"vehicles.household.{name}.{count}", n_fallback, len(cars), what=what,
-                              threshold=holder_first.FALLBACK_WARN_SHARE)
-        specs.append(spec)
-        types.append(vehicle_types)
-    report["draws"] = counts
-    report["tables"] = [holder_first.RULE_FILE, *holder.HOLDER_FILES, *fleet_tables.HOUSEHOLD_MARGIN_TABLES,
-                        *fleet_tables.PRIVATE_MARGIN_TABLES, fleet_tables.SEGMENT_BY_HOLDER_TABLE,
-                        *([fleet_tables.SITE_MARQUES_TABLE] if marques_of is not None else [])]
-    df_spec = pd.concat(specs).loc[df_cars.index]
-    # The holder stands behind the columns of the draw, as after holder.apply_holder.
-    last = ["holder_type", "holder_source_level"]
-    df_spec = df_spec[[*df_spec.columns.difference(last, sort=False), *last]]
-    return df_spec, pd.concat(types).drop_duplicates("type_id").reset_index(drop=True)
-
-
 def _owner_main_car(df_vehicles):
     """Whether a car is the one its owner drives, and the counts for the report.
 
@@ -1175,8 +1124,9 @@ def execute(context):
         gemeinde_bev_composition_tilt=gemeinde_bev_composition_tilt,
         euro6_substage=euro6_substage)
     if draw_holder_first:
-        df_spec, df_vehicle_types = _sample_per_holder(
-            df_cars, fleet_data_path, random_seed, marques_of, holder_first_report, **draw_settings)
+        df_spec, df_vehicle_types = holder_first.sample_per_holder(
+            df_cars, fleet_data_path, random_seed, marques_of, holder_first_report, log_label="vehicles.household",
+            population_label="residents", **draw_settings)
         report["holder_first"] = holder_first_report
     else:
         _fleet_result = fleet.sample_fleet(
