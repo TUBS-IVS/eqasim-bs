@@ -620,8 +620,10 @@ def gemeinde_grid_mean(df: pd.DataFrame) -> pd.Series:
 
     Because every household in the same commune gets the SAME mean, the ratio
     ``grid_ev_share / gemeinde_grid_mean`` averages to ~1 within a commune
-    (household-weighted), so the Gemeinde-level EV aggregate is preserved by
-    the T9a tilt.
+    (household-weighted). The mean electric share of the commune still falls
+    where its cells differ much
+    (:meth:`~braunschweig.synthesis.vehicles.fleet_sampling_de.PowertrainModel._apply_grid_tilt`);
+    ``fleet_district_shares_after_place_factors_enabled`` restores the one of the district.
 
     Parameters
     ----------
@@ -881,6 +883,11 @@ def configure(context):
     # the finished car (byte-identical to the fleet before the switch). fleet_site_marques_enabled gives company cars of
     # owners at a listed work site a marque of that site; fleet_site_marque_share, in (0, 1], is the share that gets one.
     _configure_holder_first(context)
+    # #913: the rake of the draw aims at the district's own drive type shares, so the factors of the municipality and of the
+    # 5 km grid cell only move electric cars between the places of a district. False -> it aims at the mean of the shares
+    # with both factors, which loses electric cars where the cells differ much (byte-identical to the fleet before the
+    # switch). Only active with fleet_powertrain_first_enabled, fleet_consistency_v2 and fleet_model_brands.
+    context.config("fleet_district_shares_after_place_factors_enabled", True)
     # Task 4 (Plan-2): income->age tilt flag. When True (default) the v2 path
     # applies the economic_status -> age gradient (Feature B); False -> no tilt,
     # byte-identical to pre-Feature-B. Only active when consistency_v2 is also
@@ -1169,6 +1176,7 @@ def execute(context):
         euro_by_registration_year=euro_by_registration_year,
         max_ratio_to_registered=max_ratio,
         keep_unassigned=bool(context.config("fleet_strict_engine_matching_enabled")),
+        district_shares_after_place_factors=bool(context.config("fleet_district_shares_after_place_factors_enabled")),
         age_income_coupling=age_income_coupling,
         ev_income_tilt=ev_income_tilt,
         wohnmobile_age_tilt=wohnmobile_age_tilt,

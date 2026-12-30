@@ -26,6 +26,7 @@ from braunschweig.synthesis.vehicles.variant_power import Period, VariantTargets
 DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
 SWITCH, MARQUES_SWITCH = "fleet_holder_first_enabled", "fleet_site_marques_enabled"
 OFF = {SWITCH: False, MARQUES_SWITCH: False}
+DISTRICT_SHARES_SWITCH = "fleet_district_shares_after_place_factors_enabled"
 #: The steps after the matching of series and ages need the local type catalogue. Everything else has its default.
 SETTINGS = {"data_path": DATA_PATH, "random_seed": 1234, "fleet_adac_catalogue_enabled": False, "fleet_kba_emissions_enabled": False}
 BRAUNSCHWEIG, WOLFSBURG, GIFHORN = "031010000000", "031030000000", "031510009009"
@@ -311,10 +312,32 @@ def test_the_former_order_does_not_use_the_new_module(frames, tmp_path, monkeypa
     for name in ("read_rule", "work_classes", "draw_holders", "assign_company_car_owners", "marque_groups"):
         monkeypatch.setattr(holder_first, name, fail)
     without_register = {name: frame for name, frame in frames.items() if name != hh.REGISTER_STAGE}
-    (cars, types, report), again = (_run(without_register, tmp_path, **OFF) for _ in range(2))
+    former = {**OFF, DISTRICT_SHARES_SWITCH: False}
+    (cars, types, report), again = (_run(without_register, tmp_path, **former) for _ in range(2))
     pd.testing.assert_frame_equal(cars, again[0])
     pd.testing.assert_frame_equal(types, again[1])
     assert "holder_first" not in report
+
+
+class _Drawn(Exception):
+    """Ends the stage at its last draw."""
+
+
+@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.parametrize("order, n_draws", [({}, 2), (OFF, 1)], ids=["holder first", "former order"])
+def test_every_draw_gets_the_switch_of_the_district_shares(frames, tmp_path, monkeypatch, order, n_draws, on):
+    received = []
+
+    def draw(cars, *_args, **settings):
+        received.append(settings["district_shares_after_place_factors"])
+        if len(received) == n_draws:
+            raise _Drawn
+        return cars.assign(segment="suv"), pd.DataFrame({"type_id": ["suv"]}), {}
+
+    monkeypatch.setattr(hh.fleet, "sample_fleet", draw)
+    with pytest.raises(_Drawn):
+        _run(frames, tmp_path, **order, **({} if on else {DISTRICT_SHARES_SWITCH: False}))  # on is the default
+    assert received == [on] * n_draws
 
 
 # ------------------------------------------------------------------------------------------------ token

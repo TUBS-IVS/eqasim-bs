@@ -1163,6 +1163,10 @@ config:
   # national stock of its segment and drive type (ADR-0291). false: series first, which then restricts the drive type.
   # With fleet_strict_engine_matching_enabled it also adds the vehicle types that the type catalogue lacks (ADR-0295).
   fleet_powertrain_first_enabled: true
+  # Every district keeps its own drive type shares; the electric factors of the municipality and of the 5 km grid cell only
+  # move electric cars between its places (issue #913). Needs fleet_powertrain_first_enabled, without effect otherwise.
+  # false: a district whose cells differ much gets fewer electric cars than its table has.
+  fleet_district_shares_after_place_factors_enabled: true
   # Euro class and part of Euro 6 from the years in which the class could be registered, so the KBA counts by age and by Euro
   # class both hold. Petrol and diesel types without a KBA emission code have the classes of their years (ADR-0299).
   # false: a class is only excluded if it came after the oldest year of the age band.
