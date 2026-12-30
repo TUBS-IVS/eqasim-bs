@@ -45,8 +45,9 @@ evidence:
     instrumented: true
     log_marker: 'company cars of owners at a site with listed marques'
     note: |
-      Cars without a series of the listed marques keep the unrestricted draw and are counted. The report of the
-      stage holds the counts per site.
+      Cars without a series of the listed marques keep the unrestricted draw and are counted. Cars at an age without a
+      registered car of these marques are matched to all marques and counted as to_all_marques under
+      model_age.marque_groups. The report of the stage holds the counts, those of the owners per site.
   reference:
     kind: assumption
     path: eqasim-data/data/braunschweig/kba/derived/fleet_site_marques.csv

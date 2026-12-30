@@ -211,14 +211,15 @@ def test_the_holder_comes_before_the_car(active, frames, tmp_path):
     electric = cars.powertrain.isin(["bev", "phev"]).groupby(cars.holder_type).mean()
     assert electric["company"] > 3 * electric["private"]
 
-    # The marque of the site is still there after the series were matched to the ages.
+    # The marque of the site is still there after the series were matched to the ages, but for the counted cars.
     marques = ft.load_site_marques(DATA_PATH)
     listed = company[company.owner_id.map(register.work_site_id).isin(marques)]
     assert len(listed) > 25
     without_series = report["holder_first"]["draws"]["company"]["model_series"]["cars_without_a_series_of_the_marques"]
     of_marque = [brand in marques[site] for brand, site in zip(listed.brand, listed.owner_id.map(register.work_site_id))]
-    assert sum(of_marque) == len(listed) - without_series
-    assert report["model_age"]["marque_groups"]["cars"] == len(listed) and report["model_age"]["marque_groups"]["moved"] > 0
+    matched = report["model_age"]["marque_groups"]
+    assert without_series <= len(listed) - sum(of_marque) <= without_series + matched["to_all_marques"] < 0.3 * len(listed)
+    assert matched["cars"] == len(listed) and matched["moved"] > 0
 
 
 def test_every_owner_has_one_main_car_the_first_company_car_or_else_the_first_car(active_with_routing_cars, frames):

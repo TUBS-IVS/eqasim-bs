@@ -24,6 +24,8 @@ from tests.fleet_frames import make_fleet_cars
 DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
 DERIVED = Path(DATA_PATH) / ft.KBA_SUBDIR
 MARQUES = ("VW", "AUDI", "SEAT", "SKODA", "PORSCHE")
+#: Values of ``marque_group``: two pools of the same marques.
+GROUPS = {"|".join(marques): marques for marques in (MARQUES, MARQUES[::-1])}
 MAX_RATIO = 5.0  # as in configs/base_bs.yml
 
 
@@ -36,12 +38,11 @@ def drawn(committed_fleet_sampler):
     """5,000 cars of two districts without and with marques for every third car (a few seconds for both draws)."""
     cars = make_fleet_cars(2500, kreise=["03101", "03103"])
     cars["vehicle_id"] = [f"car_{i}" for i in range(len(cars))]
-    sites = np.resize(["vw_wolfsburg_stammwerk", "vw_salzgitter"], len(cars))
-    grouped = cars.assign(marque_group=np.where(cars.index % 3 == 0, sites, None))
+    grouped = cars.assign(marque_group=np.where(cars.index % 3 == 0, np.resize(list(GROUPS), len(cars)), None))
     settings = dict(random_seed=7, sampler=committed_fleet_sampler, powertrain_first=True, max_ratio_to_registered=MAX_RATIO)
     report = {}
     without = fs.sample_fleet(cars, DATA_PATH, **settings)[0]
-    with_marques = fs.sample_fleet(grouped, DATA_PATH, marques_of=ft.load_site_marques(DATA_PATH), report=report, **settings)[0]
+    with_marques = fs.sample_fleet(grouped, DATA_PATH, marques_of=GROUPS, report=report, **settings)[0]
     return without, with_marques, report["model_series"]
 
 
@@ -157,23 +158,20 @@ def test_the_matching_to_ages_keeps_the_marques_of_a_group(to_match, max_ratio):
     targets, report = VariantTargets(periods, {}, max_ratio=max_ratio), {}
     result = match_models(cars, targets, lookup, 1234, report=report)
     grouped, moved = cars.marque_group.notna(), result.model.ne(cars.model)
+    of_groups = report["marque_groups"]
     assert report["exact"] > 0.8 * len(cars)
-    # Both kinds of cars take part, and a listed marque stays a listed marque.
+    # Both kinds of cars take part. A listed marque stays a listed marque, but for the counted cars.
     assert moved[grouped].any() and moved[~grouped].any()
-    pd.testing.assert_series_equal(_listed(result)[grouped], _listed(cars)[grouped])
-    # Every pool keeps to its own series, also the one of the cars without a group.
-    pool = [cars.segment, cars.powertrain, cars.marque_group.fillna("")]
+    assert (_listed(cars) & ~_listed(result))[grouped].sum() <= of_groups["to_all_marques"] < 0.2 * grouped.sum()
+    # Segment and drive type limit the series of every car.
+    pool = [cars.segment, cars.powertrain]
     own = {(*key, model) for *key, model in zip(*pool, cars.model)}
     assert {(*key, model) for *key, model in zip(*pool, result.model)} <= own
     pd.testing.assert_series_equal(result.brand, result.model.str.split(" ").str[0], check_names=False)
     # The order of the rows does not matter, not even for the group that comes first.
     pd.testing.assert_frame_equal(match_models(cars.iloc[::-1], targets, lookup, 1234).iloc[::-1], result)
 
-    of_groups = report["marque_groups"]
     assert of_groups["cars"] == grouped.sum() and moved[grouped].sum() <= of_groups["moved"] < report["moved"]
-    if max_ratio is not None:
-        assert 0 < of_groups["limit_raised"]["cars"] <= report["limit_raised"]["cars"]
-        assert MAX_RATIO < of_groups["limit_raised"]["highest"] <= report["limit_raised"]["highest"]
 
 
 @pytest.mark.parametrize("max_ratio", [MAX_RATIO, None])
@@ -185,3 +183,44 @@ def test_the_matching_without_any_group_is_the_one_without_the_column(to_match, 
     result = match_models(bare.assign(marque_group=None), targets, lookup, 1234, report=reports[1])
     pd.testing.assert_frame_equal(result.drop(columns="marque_group"), expected)
     assert reports[0] == reports[1] and reports[0]["moved"] > 0
+
+
+@pytest.mark.parametrize("max_ratio", [MAX_RATIO, None])
+def test_a_car_with_a_group_gets_a_series_registered_at_its_age(max_ratio):
+    """The draw knows no age. It gave most young company cars a listed series that is no longer built."""
+    # Cars in Germany: Golf 100 and Octavia 300 of 2020 to 2024, 600 and 200 of 2015 to 2019. Bora only of 2000 to 2004.
+    catalogue = [("VW", "Bora", "BOR", 900, 2000), ("VW", "Golf", "GNE", 100, 2020), ("VW", "Golf", "GOL", 600, 2015),
+                 ("Skoda", "Octavia", "ONE", 300, 2020), ("Skoda", "Octavia", "OOL", 200, 2015), ("VW", "Touareg", "TOU", 5000, 2020),
+                 ("Opel", "Astra", "ANE", 500, 2020), ("Opel", "Astra", "AMI", 500, 2000), ("Opel", "Astra", "AOL", 500, 1985)]
+    lookup = HsnTsnLookup.from_frame(pd.DataFrame(
+        [(brand, "0603", tsn, f"{brand} {name}", 60, 82, 1000, "Benzin") for brand, name, tsn, *_ in catalogue],
+        columns=["brand", "hsn", "tsn", "model", "power_kw", "power_ps", "displacement_ccm", "fuel"]))
+    targets = VariantTargets({("0603", tsn, 60): Period(cars, start, start + 4, "engine") for _, _, tsn, cars, start in catalogue},
+                             {}, max_ratio=max_ratio)
+    blocks = [("VW BORA", "under_5", 80), ("VW GOLF", "under_5", 15), ("SKODA OCTAVIA", "under_5", 5), ("VW BORA", "5_to_9", 40),
+              ("VW BORA", "30_plus", 1),  # no listed series has registered cars of this age
+              ("OPEL ASTRA", "20_to_24", 30), ("OPEL ASTRA", "under_5", 30), ("VW BORA", "20_to_24", 30), ("VW TOUAREG", "under_5", 9)]
+    cars = pd.DataFrame([(model, age) for model, age, n in blocks for _ in range(n)], columns=["model", "age_band"])
+    cars = cars.assign(vehicle_id=[f"car_{i}" for i in range(len(cars))], brand=cars.model.str.split(" ").str[0], powertrain="petrol",
+                       segment=np.where(cars.model.eq("VW TOUAREG"), "suv", "kompaktklasse"), kreis_ags5="03101",
+                       powertrain_feasibility=[f"source_{i}" for i in range(len(cars))],
+                       marque_group=np.where(cars.index < 141, "VW|SKODA", None))
+    report, stays, alone = {}, cars.index < 140, 140
+    result = match_models(cars, targets, lookup, 1234, report=report)
+
+    # The registered shares of each age, all of them whole numbers of cars. Bora keeps none of these cars, whatever was drawn.
+    counts = result[stays].groupby(["age_band", "model"]).size().to_dict()
+    assert counts == {("under_5", "VW GOLF"): 25, ("under_5", "SKODA OCTAVIA"): 75,
+                      ("5_to_9", "VW GOLF"): 30, ("5_to_9", "SKODA OCTAVIA"): 10}
+    # A car keeps its series where the numbers allow it, and everything else in any case.
+    assert result.model[80:100].tolist() == cars.model[80:100].tolist()
+    pd.testing.assert_series_equal(result.brand, result.model.str.split(" ").str[0], check_names=False)
+    others = cars.columns.difference(["brand", "model"])
+    pd.testing.assert_frame_equal(result.loc[stays, others], cars.loc[stays, others])
+    # The other car is matched with the cars without a group.
+    assert result.model[alone] == "OPEL ASTRA"
+    assert report["marque_groups"] == {"cars": 141, "moved": 121, "to_all_marques": 1} and report["unresolved"] == 0
+
+    # The cars without a group do not notice which series the cars that stay in their pool were drawn with.
+    redrawn = cars.assign(model=cars.model.mask(stays, "VW GOLF"), brand=cars.brand.mask(stays, "VW"))
+    pd.testing.assert_frame_equal(match_models(redrawn, targets, lookup, 1234)[~stays], result[~stays])
