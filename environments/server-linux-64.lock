@@ -1,4 +1,4 @@
-# Captured from the production server environment; do not hand-edit.
+# Captured from the production server environment, with patched Brotli packages (CVE-2026-111497); do not hand-edit.
 # Platform: linux-64
 # Python: 3.10.10
 # Source snapshot intentionally excluded: machine paths, file manifests, and package metadata.
@@ -53,14 +53,10 @@ https://conda.anaconda.org/conda-forge/linux-64/backports.zstd-1.5.0-py310h69bd2
 https://conda.anaconda.org/conda-forge/linux-64/blosc-1.21.6-he440d0b_1.conda#2c2fae981fd2afd00812c92ac47d023d
 # name=branca version=0.8.2 build=pyhd8ed1ab_0 sha256=1acf87c77d920edd098ddc91fa785efc10de871465dee0f463815b176e019e8b
 https://conda.anaconda.org/conda-forge/noarch/branca-0.8.2-pyhd8ed1ab_0.conda#1fcdf88e7a8c296d3df8409bf0690db4
-# name=brotli version=1.1.0 build=hb03c661_4 sha256=294526a54fa13635341729f250d0b1cf8f82cad1e6b83130304cbf3b6d8b74cc
-https://conda.anaconda.org/conda-forge/linux-64/brotli-1.1.0-hb03c661_4.conda#eaf3fbd2aa97c212336de38a51fe404e
-# name=brotli-bin version=1.1.0 build=hb03c661_4 sha256=444903c6e5c553175721a16b7c7de590ef754a15c28c99afbc8a963b35269517
-https://conda.anaconda.org/conda-forge/linux-64/brotli-bin-1.1.0-hb03c661_4.conda#ca4ed8015764937c81b830f7f5b68543
-# name=brotli-python version=1.1.0 build=py310hea6c23e_4 sha256=29f24d4a937c3a7f4894d6be9d9f9604adbb5506891f0f37bbb7e2dc8fa6bc0a
-https://conda.anaconda.org/conda-forge/linux-64/brotli-python-1.1.0-py310hea6c23e_4.conda#6ef43db290647218e1e04c2601675bff
-# name=brotlicffi version=1.2.0.1 build=py310hea6c23e_0 sha256=bc00391cb0d21498f28f88f0c06f4c7552e7e2de4003d628a6b4277a5039bbb6
-https://conda.anaconda.org/conda-forge/linux-64/brotlicffi-1.2.0.1-py310hea6c23e_0.conda#43ff867ff4bd120ee9b4d77962e5c0ee
+# name=brotli version=1.1.1 build=h505cf86_0 sha256=a5a86ed7c84beb415f65ebd21f0337e3a5a5a77a2d40cbfd5abeb483232228d3
+https://conda.anaconda.org/conda-forge/linux-64/brotli-1.1.1-h505cf86_0.conda#0343a1b6d29f74e05600370475abdb5b
+# name=brotli-bin version=1.1.1 build=h9908984_0 sha256=81c65ad2dc41f0196c56e3e60d9205a74eb6fb2f6f25a4cd1cb89cfbc0da75cc
+https://conda.anaconda.org/conda-forge/linux-64/brotli-bin-1.1.1-h9908984_0.conda#fc12df57e9151eee9de8663d6077da64
 # name=bzip2 version=1.0.8 build=hda65f42_9 sha256=0b75d45f0bba3e95dc693336fa51f40ea28c980131fec438afb7ce6118ed05f6
 https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_9.conda#d2ffd7602c02f2b316fd921d39876885
 # name=c-ares version=1.34.6 build=hb03c661_0 sha256=cc9accf72fa028d31c2a038460787751127317dcfa991f8d1f1babf216bb454e
@@ -215,12 +211,12 @@ https://conda.anaconda.org/conda-forge/linux-64/libarrow-substrait-16.1.0-h1bed2
 https://conda.anaconda.org/conda-forge/linux-64/libavif16-1.4.2-hcfa2d63_0.conda#12f487a194816b619d5da0c53680c92e
 # name=libblas version=3.9.0 build=20_linux64_openblas sha256=8a0ee1de693a9b3da4a11b95ec81b40dd434bd01fa1f5f38f8268cd2146bf8f0
 https://conda.anaconda.org/conda-forge/linux-64/libblas-3.9.0-20_linux64_openblas.conda#2b7bb4f7562c8cf334fc2e20c2d28abc
-# name=libbrotlicommon version=1.1.0 build=hb03c661_4 sha256=2338a92d1de71f10c8cf70f7bb9775b0144a306d75c4812276749f54925612b6
-https://conda.anaconda.org/conda-forge/linux-64/libbrotlicommon-1.1.0-hb03c661_4.conda#1d29d2e33fe59954af82ef54a8af3fe1
-# name=libbrotlidec version=1.1.0 build=hb03c661_4 sha256=fcec0d26f67741b122f0d5eff32f0393d7ebd3ee6bb866ae2f17f3425a850936
-https://conda.anaconda.org/conda-forge/linux-64/libbrotlidec-1.1.0-hb03c661_4.conda#5cb5a1c9a94a78f5b23684bcb845338d
-# name=libbrotlienc version=1.1.0 build=hb03c661_4 sha256=d42c7f0afce21d5279a0d54ee9e64a2279d35a07a90e0c9545caae57d6d7dc57
-https://conda.anaconda.org/conda-forge/linux-64/libbrotlienc-1.1.0-hb03c661_4.conda#2e55011fa483edb8bfe3fd92e860cd79
+# name=libbrotlicommon version=1.1.1 build=h39a168f_0 sha256=804e8011e515d3add2b8fd2b2e5d9142c820242c29298049a5445b2d93f839f3
+https://conda.anaconda.org/conda-forge/linux-64/libbrotlicommon-1.1.1-h39a168f_0.conda#e956fd8435e45c269c466c65992f15c1
+# name=libbrotlidec version=1.1.1 build=ha411449_0 sha256=3d815dc838b52a0a12355bddc849eba42ce3ed467dcb499db2bb6a59c5cc1a30
+https://conda.anaconda.org/conda-forge/linux-64/libbrotlidec-1.1.1-ha411449_0.conda#c79c71a4289c1915455445a5c7588e5d
+# name=libbrotlienc version=1.1.1 build=h018ffa1_0 sha256=b16d2f5276de7d32c2beabe4eb4ae6fb3998c1b5a57c30dbca09a4d5f697ede9
+https://conda.anaconda.org/conda-forge/linux-64/libbrotlienc-1.1.1-h018ffa1_0.conda#3030703b0d9230fa8264fb1b1e4568a0
 # name=libcap version=2.78 build=hd0affe5_0 sha256=cc8c9fc6ddf0fbd3d1275b558ae9abad6cda23bced268732e2da21a87bb358cd
 https://conda.anaconda.org/conda-forge/linux-64/libcap-2.78-hd0affe5_0.conda#f9f17eab7f3df1c6fd4b1a548a2f683a
 # name=libcblas version=3.9.0 build=20_linux64_openblas sha256=0e34fb0f82262f02fcb279ab4a1db8d50875dc98e3019452f8f387e6bf3c0247

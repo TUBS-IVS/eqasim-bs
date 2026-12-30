@@ -7,6 +7,95 @@ data files it describes are **not** (they live under the gitignored
 `eqasim-data/` tree). It mirrors the discipline of
 the [download guide](../generated/DOWNLOADS.md).
 
+## Optional annual estimates
+
+The default configurations read the original census grids. For an annual MiD run, use
+the **regional** export from [CleanCensus](https://github.com/TUBS-IVS/cleancensus/pull/27).
+Pass the directory containing its manifest, both grids, household controls, control keys
+and minor targets. The import needs the same eight county codes as the selected run.
+Use the project environment and run the preparation command on the machine that will run
+the scenario. The prepared input paths in the generated configuration are absolute.
+
+```bash
+python -m braunschweig.data.census.estimation --year 2025 --source /data/estimates/2025/region --reference /data/census/region_100m.parquet --overlay configs/overlays/test_100pct.yml --output eqasim-data/annual/bs-2025
+python scripts/run_synpp.py eqasim-data/annual/bs-2025/run.yml
+```
+
+The first command verifies the source checksums and prepares a **new** directory.
+The second runs the selected scenario and requires the normal MiD and model inputs.
+Omit preparation and run the regular base and overlay to keep the census-date inputs.
+The prepared configuration disables shared stage reuse and export. Use a fresh directory
+for every new input or overlay. Keep the report and the original manifest together.
+
+### Population and housing
+
+The annual household model uses only residents of private households. The default assigns
+all census residents to households. For example, the regional 2025 study places about
+1,114,380 of 1,133,421 residents in the private grid. The other 19,041 remain in the
+balance. A comparison with the default combines year, population definition and grid
+version. To isolate time effects, use the same grid version and household definition
+in both runs. The 2025 study is a draft with external preprocessing. Importing it
+does not clear its release blockers. Check the source status at the top of `report.json`.
+Missing status fields mean that release has not been demonstrated.
+
+- `private_100m.parquet` supplies annual private ages by sex and weighted households.
+  Pass the harmonized census baseline of the annual export as `--reference`. The loader
+  matches IDs against `has_reference_2022` and restores historical home signals, including
+  the raw dwelling count needed at 100% sampling with home residuals enabled. New sites
+  retain missing historical values. The ownership and income controls require a valid
+  `RegioStaR7` code even there.
+- The configured census grid can differ from this baseline. In the first 2025 pilot,
+  43,597 IDs matched among 43,598 production cells. The sum of absolute differences
+  in two-person households between the v8 production grid and the v9 baseline was
+  about 19,149 across shared cells. The importer recomputes these comparisons by ID
+  for each input pair under `population_basis`.
+- Dwellings by building type retain their census values. In the study these total
+  about 609,938, whereas the annual stock in `dwellings` is 617,926. Building counts,
+  floor areas, occupancy and rent signals restored from the reference are historical.
+
+### County controls
+
+Preparation reads both original grids, all three county tables and the age references
+from the selected base and overlay. It writes separate `kreis_controls/` tables. For
+each group it divides the 2022 count by all eligible residents of the complete configured
+100 m census grid, then multiplies by the corresponding annual private population.
+A census cell missing from the annual file still contributes to the denominator.
+Missing groups, invalid rates, jointly impossible classes and negative targets after the
+student adjustment stop preparation. The rates are modelling assumptions, not annual
+observations. Inspect `county_rates` for populations, rates and counts.
+
+- Employment uses cell county, sex and the five existing age bands. The county totals
+  by sex are split using `zensus2022_employed_by_age_kreis.csv`. Every county requires
+  a complete distribution for both sexes. The 15-19 source class enters 16-29 as in
+  ADR-0137. The existing student correction follows projection once, for 16-39 only.
+  The prepared age shares use the gross counts and the validation total uses the net grid.
+- Education uses the population-dominant county of each 1 km square, resolved separately
+  for each grid by the same crosswalk as the batch controls. Zensus 2000S-2038 pools both
+  sexes. The high and other completed school degrees share one population limit per
+  ten-year band from 20 to 69. The balance of the 15+ counts uses ages 15-19 and 70+
+  together. The original proportions within other completed degrees split that group
+  across the remaining school categories. The three vocational education classes
+  (none, vocational, tertiary) are checked together and projected over ages 15 and up.
+  School and vocational qualifications can refer to the same person.
+
+### Households with minors
+
+Each control contributes its size-compatible households with minors once to
+`families_1km.parquet`. The split uses the **configured 2022** family table, matched
+to annual square IDs. Among families with minors, lone parents provide the one-adult
+weight and couples the multi-adult weight. Families and households are different units.
+Only these relative weights carry over. Household sizes and private minors bound
+the split. Both classes sum to the annual household target, which the reader distributes
+over cells using annual household weights. Joint checks of pooled cells do not
+establish integer feasibility in each cell.
+
+Squares with no reference or zero families with minors use the regional composition
+over matched squares. The report distinguishes absent squares, regional splits,
+regional proportions within a class and bounded squares. The warning uses the existing
+5% threshold on the share of affected households with minors. Automatic validation
+reads the prepared grids and county tables. It measures agreement with model targets,
+not independent predictive accuracy.
+
 ## Data-protection policy (unchanged, restated)
 
 `eqasim-data/*` is gitignored; only small **derived MiD aggregate tables**

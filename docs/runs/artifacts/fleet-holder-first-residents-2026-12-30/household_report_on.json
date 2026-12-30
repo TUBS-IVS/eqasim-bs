@@ -19,13 +19,6 @@
   "changes": [
     {
       "age_band": "10_to_14",
-      "cars": 1,
-      "from_group": "euro3",
-      "powertrain": "diesel",
-      "to_group": "euro5"
-    },
-    {
-      "age_band": "10_to_14",
       "cars": 20,
       "from_group": "euro4",
       "powertrain": "diesel",
@@ -33,28 +26,28 @@
     },
     {
       "age_band": "10_to_14",
-      "cars": 47,
+      "cars": 48,
       "from_group": "euro4",
       "powertrain": "diesel",
       "to_group": "euro6ab"
     },
     {
       "age_band": "10_to_14",
-      "cars": 677,
+      "cars": 679,
       "from_group": "euro5",
       "powertrain": "diesel",
       "to_group": "euro4"
     },
     {
       "age_band": "10_to_14",
-      "cars": 212,
+      "cars": 210,
       "from_group": "euro5",
       "powertrain": "diesel",
       "to_group": "euro6ab"
     },
     {
       "age_band": "10_to_14",
-      "cars": 32,
+      "cars": 31,
       "from_group": "euro6ab",
       "powertrain": "diesel",
       "to_group": "euro4"
@@ -75,42 +68,42 @@
     },
     {
       "age_band": "10_to_14",
-      "cars": 43,
+      "cars": 44,
       "from_group": "euro4",
       "powertrain": "petrol",
       "to_group": "euro5"
     },
     {
       "age_band": "10_to_14",
-      "cars": 241,
+      "cars": 239,
       "from_group": "euro4",
       "powertrain": "petrol",
       "to_group": "euro6ab"
     },
     {
       "age_band": "10_to_14",
-      "cars": 728,
+      "cars": 726,
       "from_group": "euro5",
       "powertrain": "petrol",
       "to_group": "euro4"
     },
     {
       "age_band": "10_to_14",
-      "cars": 807,
+      "cars": 804,
       "from_group": "euro5",
       "powertrain": "petrol",
       "to_group": "euro6ab"
     },
     {
       "age_band": "10_to_14",
-      "cars": 167,
+      "cars": 170,
       "from_group": "euro6ab",
       "powertrain": "petrol",
       "to_group": "euro4"
     },
     {
       "age_band": "10_to_14",
-      "cars": 122,
+      "cars": 121,
       "from_group": "euro6ab",
       "powertrain": "petrol",
       "to_group": "euro5"
@@ -124,42 +117,42 @@
     },
     {
       "age_band": "15_to_19",
-      "cars": 266,
+      "cars": 263,
       "from_group": "euro3",
       "powertrain": "diesel",
       "to_group": "euro4"
     },
     {
       "age_band": "15_to_19",
-      "cars": 72,
+      "cars": 78,
       "from_group": "euro3",
       "powertrain": "diesel",
       "to_group": "euro5"
     },
     {
       "age_band": "15_to_19",
-      "cars": 2,
+      "cars": 1,
       "from_group": "euro3",
       "powertrain": "diesel",
       "to_group": "euro6ab"
     },
     {
       "age_band": "15_to_19",
-      "cars": 30,
+      "cars": 32,
       "from_group": "euro4",
       "powertrain": "diesel",
       "to_group": "euro3"
     },
     {
       "age_band": "15_to_19",
-      "cars": 597,
+      "cars": 594,
       "from_group": "euro4",
       "powertrain": "diesel",
       "to_group": "euro5"
     },
     {
       "age_band": "15_to_19",
-      "cars": 5,
+      "cars": 4,
       "from_group": "euro4",
       "powertrain": "diesel",
       "to_group": "euro6ab"
@@ -194,14 +187,14 @@
     },
     {
       "age_band": "15_to_19",
-      "cars": 16,
+      "cars": 17,
       "from_group": "euro3",
       "powertrain": "petrol",
       "to_group": "euro5"
     },
     {
       "age_band": "15_to_19",
-      "cars": 5,
+      "cars": 4,
       "from_group": "euro4",
       "powertrain": "petrol",
       "to_group": "euro3"
@@ -222,7 +215,7 @@
     },
     {
       "age_band": "15_to_19",
-      "cars": 110,
+      "cars": 109,
       "from_group": "euro5",
       "powertrain": "petrol",
       "to_group": "euro4"
@@ -250,7 +243,7 @@
     },
     {
       "age_band": "20_to_24",
-      "cars": 309,
+      "cars": 308,
       "from_group": "euro4",
       "powertrain": "diesel",
       "to_group": "euro3"
@@ -271,7 +264,7 @@
     },
     {
       "age_band": "20_to_24",
-      "cars": 2,
+      "cars": 1,
       "from_group": "euro3",
       "powertrain": "petrol",
       "to_group": "euro4"
@@ -285,7 +278,7 @@
     },
     {
       "age_band": "20_to_24",
-      "cars": 9,
+      "cars": 10,
       "from_group": "euro4",
       "powertrain": "petrol",
       "to_group": "euro3"
@@ -383,7 +376,7 @@
     },
     {
       "age_band": "5_to_9",
-      "cars": 197,
+      "cars": 199,
       "from_group": "euro5",
       "powertrain": "diesel",
       "to_group": "euro6ab"
@@ -432,7 +425,7 @@
     },
     {
       "age_band": "5_to_9",
-      "cars": 80,
+      "cars": 78,
       "from_group": "euro5",
       "powertrain": "petrol",
       "to_group": "euro6ab"
@@ -453,28 +446,28 @@
     },
     {
       "age_band": "5_to_9",
-      "cars": 763,
+      "cars": 756,
       "from_group": "euro6ab",
       "powertrain": "petrol",
       "to_group": "euro5"
     },
     {
       "age_band": "5_to_9",
-      "cars": 177,
+      "cars": 175,
       "from_group": "euro6ab",
       "powertrain": "petrol",
       "to_group": "euro6dtemp"
     },
     {
       "age_band": "5_to_9",
-      "cars": 52,
+      "cars": 53,
       "from_group": "euro6ab",
       "powertrain": "petrol",
       "to_group": "euro6d"
     },
     {
       "age_band": "5_to_9",
-      "cars": 78,
+      "cars": 76,
       "from_group": "euro6dtemp",
       "powertrain": "petrol",
       "to_group": "euro5"
@@ -502,14 +495,14 @@
     },
     {
       "age_band": "5_to_9",
-      "cars": 13,
+      "cars": 14,
       "from_group": "euro6d",
       "powertrain": "petrol",
       "to_group": "euro6ab"
     },
     {
       "age_band": "5_to_9",
-      "cars": 18,
+      "cars": 16,
       "from_group": "euro6d",
       "powertrain": "petrol",
       "to_group": "euro6dtemp"
@@ -551,80 +544,80 @@
     },
     {
       "age_band": "under_5",
-      "cars": 67,
+      "cars": 69,
       "from_group": "euro6d",
       "powertrain": "petrol",
       "to_group": "euro6dtemp"
     }
   ],
-  "conflicts_after": 15829,
-  "conflicts_before": 19595,
-  "covered": 604529,
-  "credited": 584934,
+  "conflicts_after": 15859,
+  "conflicts_before": 19614,
+  "covered": 604630,
+  "credited": 585016,
   "credited_only": 0,
   "engines": {
     "euro_choices": {
-      "compatible": 455322,
-      "no_alternative": 108397,
-      "replaced": 11293,
-      "too_rare": 29100,
-      "unresolved": 22426
+      "compatible": 455393,
+      "no_alternative": 108416,
+      "replaced": 11318,
+      "too_rare": 29079,
+      "unresolved": 22447
     },
     "mixed_fuels": {
       "gas": {
-        "multiple_dated": 1618,
-        "one_dated": 2416,
+        "multiple_dated": 1619,
+        "one_dated": 2419,
         "undated": 0
       },
       "hybrid": {
-        "multiple_dated": 8402,
-        "one_dated": 339,
+        "multiple_dated": 8408,
+        "one_dated": 337,
         "undated": 0
       },
       "phev": {
         "multiple_dated": 1742,
-        "one_dated": 189,
+        "one_dated": 186,
         "undated": 0
       }
     },
     "power_sources": {
       "catalogue_hybrid": 11,
       "catalogue_plug_in": 105,
-      "fixed_class_adac": 2385,
-      "fixed_class_assignment": 54504,
-      "fixed_class_generation": 60,
+      "fixed_class_adac": 2390,
+      "fixed_class_assignment": 54401,
+      "fixed_class_generation": 59,
       "hsn_tsn_exact_no_stock_period": 166,
       "hsn_tsn_model": 84,
       "legacy_no_compatible_pool": 26,
       "legacy_no_target": 2,
-      "mid_drive_age_adac": 30483,
-      "mid_drive_age_assignment": 445621,
-      "mid_drive_age_engine": 6011,
-      "mid_drive_age_generation": 58438,
+      "mid_drive_age_adac": 30500,
+      "mid_drive_age_assignment": 445790,
+      "mid_drive_age_engine": 6005,
+      "mid_drive_age_generation": 58472,
       "mid_segment": 3,
       "mid_segment_powertrain": 9,
-      "stock_nearest_assignment": 375,
+      "stock_nearest_assignment": 242,
       "stock_only_assignment": 28626,
       "stock_only_engine": 88,
       "stock_only_generation": 322,
-      "stock_other_drive_adac": 7736,
-      "stock_other_drive_assignment": 51870,
-      "stock_other_drive_engine": 224,
-      "stock_other_drive_generation": 399
+      "stock_other_drive_adac": 7743,
+      "stock_other_drive_assignment": 51882,
+      "stock_other_drive_engine": 225,
+      "stock_other_drive_generation": 397
     },
     "regional": {
       "diesel": {
         "accepted": true,
-        "changed": 3273,
-        "eligible": 139120,
-        "proposed_changes": 3273,
+        "changed": 3253,
+        "eligible": 139180,
+        "proposed_changes": 3253,
         "valid": 213508
       },
       "petrol": {
         "accepted": true,
-        "changed": 26528,
-        "eligible": 263285,
-        "proposed_changes": 26528,
+        "changed": 26527,
+        "eligible": 263303,
+        "proposed_changes": 26527,
         "valid": 413309
       }
     },
@@ -636,29 +629,29 @@
       "segment": 3
     },
     "variants": {
-      "adjustable": 540553,
-      "age_specific": 540553,
+      "adjustable": 540767,
+      "age_specific": 540767,
       "exact": 687308,
-      "fallback": 541,
+      "fallback": 408,
       "sources": {
-        "fixed_class": 56949,
-        "mid_drive_age": 540553,
+        "fixed_class": 56850,
+        "mid_drive_age": 540767,
         "no_stock_period": 166,
-        "stock_nearest": 375,
+        "stock_nearest": 242,
         "stock_only": 29036,
-        "stock_other_drive": 60229
+        "stock_other_drive": 60247
       },
-      "stock": 686767
+      "stock": 686900
     }
   },
   "euro_first_pass": {
     "cars": 687548,
-    "conflicts": 139656,
-    "frozen": 45701,
-    "moved": 155965,
+    "conflicts": 139659,
+    "frozen": 45593,
+    "moved": 155953,
     "rejected_stocks": 4,
-    "supported": 621191,
-    "unresolved": 20656
+    "supported": 621279,
+    "unresolved": 20676
   },
   "frozen_generic_euro6": 0,
   "holder": {
@@ -1122,42 +1115,40 @@
     }
   },
   "joint_age_power_euro": {
-    "age_changes": 9833,
-    "changed": 14439,
-    "conflicts_after": 6925,
-    "conflicts_before": 14760,
-    "label_changes": 10678,
-    "power_changes": 11238
+    "age_changes": 9897,
+    "changed": 14483,
+    "conflicts_after": 6926,
+    "conflicts_before": 14788,
+    "label_changes": 10702,
+    "power_changes": 11256
   },
   "model_age": {
     "cars": 687548,
     "conflicts": 60338,
     "exact": 687308,
     "limit_raised": {
-      "cars": 479,
-      "highest": 943.0357142857142
+      "cars": 14,
+      "highest": 173.83146807109938
     },
     "marque_groups": {
       "cars": 5929,
-      "limit_raised": {
-        "cars": 465,
-        "highest": 943.0357142857142
-      },
-      "moved": 974
+      "moved": 1188,
+      "to_all_marques": 247,
+      "to_all_marques_for_their_age": 131
     },
-    "moved": 141884,
-    "supported": 686767,
-    "to_other_series": 343,
-    "unresolved": 541,
+    "moved": 142143,
+    "supported": 686900,
+    "to_other_series": 251,
+    "unresolved": 408,
     "weak_or_other": 240
   },
-  "moved": 7523,
+  "moved": 7507,
   "type_catalogue": {
     "cars_by_displacement_source": {
-      "catalogue": 653390,
-      "looked_up": 520,
-      "not_applicable": 22309,
-      "sv42": 11329
+      "catalogue": 653381,
+      "looked_up": 519,
+      "not_applicable": 22310,
+      "sv42": 11338
     },
     "displacement_of_added_types": {
       "cars": {
@@ -1229,9 +1220,9 @@
     }
   },
   "variant_exchange": {
-    "conflicts_after": 14760,
-    "conflicts_before": 15829,
-    "keys_changed": 1091,
-    "labels_changed": 2384
+    "conflicts_after": 14788,
+    "conflicts_before": 15859,
+    "keys_changed": 1095,
+    "labels_changed": 2374
   }
 }

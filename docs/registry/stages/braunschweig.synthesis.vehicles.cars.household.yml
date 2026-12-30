@@ -34,9 +34,13 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   (margins), the cars without a model series (model_series) and what is added
   to or changed in the type catalogue (type_catalogue), and with ADR-0300 the
   source of the ages (ages) and what the limit does to the model series
-  (model_age). Parking levels count cars and charging
-  access levels count households. The optional cross-age exchange retains its
-  top-level counters. After the final audit, prepare
+  (model_age). With fleet_holder_first_enabled off, margins, model_series and ages are top-level keys. With it on
+  (production), they are under holder_first.draws.private and holder_first.draws.company, one set per draw;
+  type_catalogue and model_age stay top-level. The block holder_first also holds the holder draw and the owners
+  (work_groups, draw, owners, main_cars, tables, and marques with fleet_site_marques_enabled), and
+  model_age.marque_groups counts the cars with a marque group (present only when there is one). Parking levels count
+  cars and charging access levels count households. The optional cross-age exchange retains its top-level
+  counters. After the final audit, prepare
   optional HBEFA target attributes in the inventory. Archived types are unchanged.
   With fleet_holder_first_enabled on, the default, the holder of a car is drawn before the car from the register of
   regular work locations (stage braunschweig.synthesis.regular_locations.stage) and the survey tables, private and

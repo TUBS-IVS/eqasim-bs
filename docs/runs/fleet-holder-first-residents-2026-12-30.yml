@@ -1,11 +1,16 @@
 id: fleet-holder-first-residents-2026-12-30
 date: '2026-12-30'
 repository:
-  commit: ff43459aa9e8db02d987007f90ac04c512e785b8
+  commit: 42229c668a8b7b9fd06285cfcb28f6814a34b8b9
   branch: feature/i910-fleet-holder-first
   notes: |
     Arms off, on_no_marques, on and on_again ran on this commit. Arm main ran on the code of origin/main, commit
     3470da77194b3d37a5ae10438cb4dfed42bf5211, which does not know the two settings.
+    This is the second measurement of the day. The first one, at commit ff43459aa, passed the same checks, but for 465 of
+    the 5929 marque cars the bound of the step that matches series to ages had to rise, and 130 more cars than without the
+    marque rule had a type that was not on sale when they were new. That led to the rule of commit ae026a89f: a marque car
+    takes a listed series in proportion to the registered cars of its age. Arm main is that of the first measurement; the
+    other arms ran again.
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -79,11 +84,15 @@ validation:
     Passed for all 32 shares, one of them narrowly: battery-electric in 03103 is 11.12 % against 12.55 %, 1.43 points off.
     Largest other differences: plug-in 0.75 and diesel 1.29 (both 03103), petrol 0.92 (03154), battery-electric 0.67
     (03102).
-    The narrow one is systematic, not noise of the draw: 1.43 points are 3.1 binomial standard errors (5,242 cars,
-    standard error 0.46 points). Plug-in hybrids are low in the same district (-0.75 points), and private
-    battery-electric cars in 03103 are below the register in every arm, main included (check 4: main and off 2.78 %,
-    on_no_marques and on 2.95 %, register 3.12 %). The cause is not found. A run with another seed or population may
-    fail this check.
+    The narrow one is systematic, not noise of the draw: it is 3.1 binomial standard errors. Plug-in hybrids are low in
+    the same district, and so are private battery-electric cars in every arm, main included (check 4).
+    The cause is the 5 km grid factor of the drive type draw. It multiplies the electric shares of a home by the share of
+    its cell relative to the mean of the municipality and then renormalises. Where the cells of a municipality differ
+    much, the high cells gain less than the low ones lose, so the district loses electric cars. Wolfsburg has one cell
+    with 29.8 % electric cars, the others have 4.5 to 8.5 % (kba_ev_grid.csv). With the model's own functions the company
+    cars of 03103 are expected to be battery-electric at 11.0 % with the factor and at 12.4 % without it (diagnostic on
+    the cars of arm on, not among the artifacts). The factor is on main and not part of this change. A run with another
+    seed or population may fail this check.
   artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_5_company_drive_types_by_district.csv
 - metric: 'Check 6: sizes of all household cars of the region'
   reference: |
@@ -101,11 +110,13 @@ validation:
   artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_7_owners.csv
 - metric: 'Check 8: marques of company cars at listed work sites'
   reference: |
-    fleet_site_marques.csv (ASSUMPTION) and the counted cars without a series of these marques
+    fleet_site_marques.csv (ASSUMPTION). Excepted are the counted cars: those drawn without a series of these marques, and
+    those of an age at which these marques have no registered series
   result: |
-    Passed. 5929 company cars belong to persons who work at one of the three listed sites. 5813 of them (98.0 %) have a
-    listed marque, 38.8 % without the marque rule; the other 116 are the counted ones. In %: VW 43.8, Audi 23.9, Skoda 16.5,
-    Seat 12.2, Porsche 1.8. Segment and drive type of every car are the same with and without the marque rule.
+    Passed. 5929 company cars belong to persons who work at one of the three listed sites. 5682 of them (95.8 %) have a
+    listed marque, 38.8 % without the marque rule. The other 247 are the counted ones: 116 without a series for their
+    segment and drive type, 131 without one of their age. In %: VW 44.1, Audi 20.2, Skoda 16.7, Seat 12.9, Porsche 1.9.
+    Segment and drive type of every car are the same with and without the marque rule.
   artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_8_marques_at_listed_sites.csv
 - metric: 'Check 9: repeatable'
   reference: |
@@ -148,27 +159,28 @@ validation:
     Arm off. Definitions: fleet-registered-proportions-residents-2026-12-26
   result: |
     Cars under 5 years 21.3 to 21.4 %, among company cars 65.6 to 65.1 %. Euro 6 of the petrol cars 43.9 to 43.3 %, of the
-    diesel cars 44.9 to 45.1 %. Cars beyond the registered cars of their type in Germany 148 to 162, above 5 times the
-    expected number 1303 to 1236.
-    The marque rule has a cost: cars above 5 times the expected number of their series and age 0 to 94 (6 without the rule),
-    cars with a type that was not on sale 252 to 375 (245 without it). For 465 of the 5929 cars at the listed sites the
-    bound of ADR-0300 had to rise, to 943 at most, because they exchange series only among themselves.
+    diesel cars 44.9 to 45.1 %. Cars beyond the registered cars of their type in Germany 148 to 163, above 5 times the
+    expected number 1303 to 1249.
+    The marque rule adds no such cars: above 5 times the expected number of their series and age are 0 cars in off and 6
+    with and without the rule, with a type that was not on sale 252 in off, 245 without and 242 with the rule. The bound
+    of ADR-0300 had to rise for 14 cars of the region (15 without the rule).
   artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_rare_vehicle_types.csv
 - metric: 'Marques per district (no pass mark)'
   reference: |
     Arm off
   result: |
-    Share of the five listed marques in %, off to on: company cars of the region 40.4 to 45.7, company cars of Wolfsburg
-    residents 40.9 to 59.1, all cars of the region 37.8 to 38.3.
+    Share of the five listed marques in %, off to on: company cars of the region 40.4 to 45.5, company cars of Wolfsburg
+    residents 40.9 to 58.4, all cars of the region 37.8 to 38.3.
   artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_marques_by_district.csv
 features:
   note: |
-    household.execute with two arms at a time and other programs running: main 448 s, off 451 s, on_no_marques 471 s, on
-    472 s, on_again 463 s. Peak memory 5.2 GB without and 5.7 to 5.8 GB with the holder drawn first.
+    household.execute with two arms at a time and other programs running: main 448 s, off 418 s, on_no_marques 449 s, on
+    430 s, on_again 451 s. Peak memory 5.2 GB without and 5.8 to 5.9 GB with the holder drawn first.
     Counted fallbacks of arm on (household_report_on.json): no work trip without a known zone (of 362309), 71964 cars
     (10.5 %) at homes without a district term (all in Wolfsburg), 4941 company cars (9.6 %) without a free licensed worker,
     no car in a district without own private figures, segments without a size ratio of the holder 6327 company and 26839
-    private cars.
+    private cars. Of the 5814 marque cars with a dated type, 247 (4.2 %) were matched to all marques; the 115 without one
+    kept their series.
 artifacts:
 - docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/replay_household_stage.py
 - docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/compare_holder_first.py

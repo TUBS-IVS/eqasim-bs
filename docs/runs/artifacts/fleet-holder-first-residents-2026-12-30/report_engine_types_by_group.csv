@@ -1,11 +1,11 @@
 group,fleet,cars,type_of_another_entry,type_not_on_sale,type_of_unknown_year,beyond_german_stock,unknown_displacement,displacement_of_a_similar_type,mean_power_kw
 all cars,off,687548,110,316,170,148,0,0,97.8
-all cars,on,687548,240,457,190,162,0,0,97.6
+all cars,on,687548,240,332,193,163,0,0,97.6
 gas cars,off,5885,0,9,12,0,0,0,92.3
-gas cars,on,5848,0,5,15,0,0,0,90.5
+gas cars,on,5848,0,4,15,0,0,0,90.5
 collective entries,off,1373,1,6,0,0,0,0,154.9
-collective entries,on,1373,1,9,0,0,0,0,153.8
+collective entries,on,1371,1,9,0,0,0,0,154.1
 motorhomes,off,13900,7,5,29,148,0,0,109
-motorhomes,on,13828,9,4,32,162,0,0,108.5
+motorhomes,on,13828,9,4,35,163,0,0,108.4
 cars without a segment,off,14947,5,3,0,0,0,0,101.2
-cars without a segment,on,14857,6,3,2,0,0,0,100.8
+cars without a segment,on,14857,6,3,1,0,0,0,100.8

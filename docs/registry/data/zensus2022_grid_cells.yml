@@ -27,7 +27,14 @@ licensing:
   license: dl-de/by-2-0 (source data)
   restricted: false
   redistribution: restricted
-limitations: 'The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are a DERIVED
+limitations: 'This record describes the census-date input. An optional annual configuration
+  prepared by braunschweig.data.census.estimation uses the dated CleanCensus regional
+  export for private residents. The complete configured census grid supplies the
+  denominator for 2022 rates and its 1 km table supplies family proportions. The
+  matching annual baseline restores historical housing signals, including the raw
+  dwelling count for home residuals. The local report.json records source status,
+  hashes, population differences, county rates and family fallbacks. See docs/population/DATA_LAYOUT.md.
+  The per-cell single-year age columns (M_AGE_0..100 / F_AGE_*) are a DERIVED
   decomposition, not published counts, and carry fractional values. Method (cleancensus
   ages_stage.py, docs/AGES_GATE_REPORT.md): deterministic multiplicative trust-mixed fitting
   of overlapping published bin systems at once -- 10-year groups, 5 classes (incl. the 18 boundary) and, in

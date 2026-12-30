@@ -1,7 +1,7 @@
 # The PopulationSim environment the popsim stage launches (`uv run --no-sync populationsim`).
 # It pins the group's PopulationSim fork and, as constraints, the versions of the environment that
-# ran production run prod100_20261031, except packages raised to a security-patched version after
-# an identity run; a run with this environment differs from that run by the fork and those packages
+# ran production run prod100_20261031, except packages raised to a security-patched version, or
+# removed, after an identity run; a run with this environment differs from that run by the fork and those packages
 # only. Why, how to sync it and the rule for security updates: docs/codebase/notes/populationsim-fork.md (issue #645).
 [project]
 name = "eqasim-bs-populationsim"
@@ -42,7 +42,6 @@ constraint-dependencies = [
     "protobuf==6.31.1",
     "psutil==7.2.1",
     "py-cpuinfo==9.0.0",
-    "pyarrow==23.0.1",
     "pycparser==3.0",
     "pyinstrument==5.1.2",
     "python-dateutil==2.9.0.post0",
@@ -59,6 +58,11 @@ constraint-dependencies = [
     "tzdata==2025.3",
     "urllib3==2.8.0",
 ]
+
+# PopulationSim declares pyarrow but never imports it. Every pyarrow before 26.0.1 bundles a Brotli decoder with an
+# out-of-bounds write (CVE-2026-111497), and 26.0.1 needs NumPy 2, which the fork excludes; so it is excluded
+# from the lock and not installed. Why and evidence: docs/codebase/notes/populationsim-fork.md, "Security updates".
+exclude-dependencies = ["pyarrow"]
 
 [tool.uv.sources]
 populationsim = { git = "https://github.com/TUBS-IVS/populationsim", tag = "v0.10.0+bs.4" }
