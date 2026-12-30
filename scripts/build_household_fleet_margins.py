@@ -57,8 +57,9 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from braunschweig.data.kba.fleet_tables import (EURO6_SUBSTAGE_LABELS, PRIVATE_EURO_TABLE,  # noqa: E402
-                                                PRIVATE_FUEL_TABLE, SOURCE_REGISTERED, ZGB_KREISE_AGS5)
+from braunschweig.data.kba.fleet_tables import (COMPANY_FLEET_CITIES, EURO6_SUBSTAGE_LABELS,  # noqa: E402
+                                                PRIVATE_EURO_TABLE, PRIVATE_FUEL_TABLE, SOURCE_REGISTERED,
+                                                ZGB_KREISE_AGS5)
 
 DATA_DEFAULT = REPO / "eqasim-data" / "data" / "braunschweig"
 DERIVED_SUBDIR = Path("kba") / "derived"
@@ -83,8 +84,6 @@ CLASSES = EURO_1_TO_5 + EURO6_STAGES
 HEADLINE_CLASSES = [*EURO_1_TO_5, "euro6", "other"]
 
 WOLFSBURG = "03103"
-#: Braunschweig and Wolfsburg, whose registrations are dominated by company fleets.
-COMPANY_FLEET_CITIES = ("03101", WOLFSBURG)
 SIX_DISTRICTS = [code for code in ZGB_KREISE_AGS5 if code not in COMPANY_FLEET_CITIES]
 #: Districts with an SrV 2023 survey; every other district uses the national MiD 2023 shares.
 SRV_DISTRICTS = [code for code in ZGB_KREISE_AGS5 if code != WOLFSBURG]

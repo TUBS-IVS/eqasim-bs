@@ -1,0 +1,5 @@
+what,rows,columns,columns_differing,equal
+base against arm on of the earlier run: vehicles,1176023,57,[],true
+base against arm on of the earlier run: types,91,10,[],true
+ab_again against ab: vehicles,1176023,57,[],true
+ab_again against ab: types,91,10,[],true

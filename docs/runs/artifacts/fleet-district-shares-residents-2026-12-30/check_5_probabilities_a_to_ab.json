@@ -1,0 +1,150 @@
+{
+ "before": "a.pmf",
+ "after": "ab.pmf",
+ "cities": [
+  "03101",
+  "03103"
+ ],
+ "draws": [
+  {
+   "draw": "draw_0.npz",
+   "cars": 636001,
+   "cars_outside_the_cities": 438246,
+   "cars_in_the_cities": 197755,
+   "outside_cars_with_another_probability": 0,
+   "largest_difference_of_a_probability_outside": 0.0,
+   "city_cars_with_another_probability": 197755,
+   "largest_difference_of_a_probability_in_the_cities": 0.2177341914185279,
+   "cars_with_another_drive_type": 156071,
+   "outside_cars_with_another_drive_type": 85074,
+   "city_cars_with_another_drive_type": 70997,
+   "position_of_the_first_car_with_another_drive_type": 202943,
+   "its_home_is_in_the_cities": true,
+   "outside_cars_before_it": 202815,
+   "city_cars_before_it": 128,
+   "outside_cars_before_it_with_another_drive_type": 0,
+   "share_of_outside_cars_after_it_with_another_drive_type": 0.3614,
+   "city_cars_before_it_with_another_probability": 128,
+   "by_district": {
+    "03101": {
+     "cars": 131033,
+     "cars_with_another_probability": 131033,
+     "largest_difference": 0.08072831873594172,
+     "cars_with_another_drive_type": 44044
+    },
+    "03102": {
+     "cars": 59926,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 8
+    },
+    "03103": {
+     "cars": 66722,
+     "cars_with_another_probability": 66722,
+     "largest_difference": 0.2177341914185279,
+     "cars_with_another_drive_type": 26953
+    },
+    "03151": {
+     "cars": 103551,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 43108
+    },
+    "03153": {
+     "cars": 71392,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 0
+    },
+    "03154": {
+     "cars": 50602,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 11853
+    },
+    "03157": {
+     "cars": 86241,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 27290
+    },
+    "03158": {
+     "cars": 66534,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 2815
+    }
+   }
+  },
+  {
+   "draw": "draw_1.npz",
+   "cars": 51547,
+   "cars_outside_the_cities": 32248,
+   "cars_in_the_cities": 19299,
+   "outside_cars_with_another_probability": 0,
+   "largest_difference_of_a_probability_outside": 0.0,
+   "city_cars_with_another_probability": 19299,
+   "largest_difference_of_a_probability_in_the_cities": 0.2913474739181862,
+   "cars_with_another_drive_type": 19721,
+   "outside_cars_with_another_drive_type": 9564,
+   "city_cars_with_another_drive_type": 10157,
+   "position_of_the_first_car_with_another_drive_type": 11966,
+   "its_home_is_in_the_cities": true,
+   "outside_cars_before_it": 11948,
+   "city_cars_before_it": 18,
+   "outside_cars_before_it_with_another_drive_type": 0,
+   "share_of_outside_cars_after_it_with_another_drive_type": 0.4711,
+   "city_cars_before_it_with_another_probability": 18,
+   "by_district": {
+    "03101": {
+     "cars": 14057,
+     "cars_with_another_probability": 14057,
+     "largest_difference": 0.1321962097788863,
+     "cars_with_another_drive_type": 7399
+    },
+    "03102": {
+     "cars": 2249,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 0
+    },
+    "03103": {
+     "cars": 5242,
+     "cars_with_another_probability": 5242,
+     "largest_difference": 0.2913474739181862,
+     "cars_with_another_drive_type": 2758
+    },
+    "03151": {
+     "cars": 10552,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 5194
+    },
+    "03153": {
+     "cars": 4509,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 0
+    },
+    "03154": {
+     "cars": 4569,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 1617
+    },
+    "03157": {
+     "cars": 5657,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 2460
+    },
+    "03158": {
+     "cars": 4712,
+     "cars_with_another_probability": 0,
+     "largest_difference": 0.0,
+     "cars_with_another_drive_type": 293
+    }
+   }
+  }
+ ]
+}

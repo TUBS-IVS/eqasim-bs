@@ -2,6 +2,7 @@
 
 - **Status:** accepted (2026-12-30, design approved by the model owner). Not validated. Measurement on a full population: run manifest [fleet-holder-first-residents-2026-12-30](../runs/fleet-holder-first-residents-2026-12-30.yml).
 - **Amends:** [ADR-0250](ADR-0250-household-car-holder-and-registration-exposure.md) (holder after the car, from drive type, size, economic status and area), [ADR-0300](ADR-0300-cars-near-the-registered-proportions.md) (the matching of model series to ages gets a further key, `marque_group`), [ADR-0223](ADR-0223-regular-work-locations-are-a-sink-register-beside-the-day-assignment.md) (the register is no longer a pure sink) and [ADR-0290](ADR-0290-household-fleet-margins.md) (one draw from the household tables for all household cars). All keep their text and describe the switch off.
+- **Amendment 2026-12-30:** the assumption below that company cars follow the 5 km grid factor no longer applies in Braunschweig and Wolfsburg, where no household car gets it, see [ADR-0304](ADR-0304-a-district-keeps-its-drive-types-after-the-place-factors.md).
 - **Related:** Issue [#910](https://github.com/TUBS-IVS/eqasim-bs/issues/910). State: feature records `fleet_holder_first` and `fleet_site_marques`. Code: `braunschweig.synthesis.vehicles.holder_first`, `braunschweig.synthesis.vehicles.cars.household`, `scripts/build_srv_company_car_rule.py`, `scripts/build_mid_segment_by_holder.py`, `scripts/build_household_fleet_margins.py`.
 
 ## Context
