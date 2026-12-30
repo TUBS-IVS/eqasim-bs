@@ -322,7 +322,8 @@ def test_a_rebuild_reproduces_the_committed_tables(tmp_path, caplog):
     for districts, others in ((no_holder_row, unusable_total), (unusable_total, no_holder_row)):
         assert len([text for text in warnings if all(code in text for code in districts)
                     and not any(code in text for code in others)]) == 1
-    for name in ("kba_kreis_fuel_household.csv", "kba_kreis_euro_household.csv"):
+    for name in ("kba_kreis_fuel_household.csv", "kba_kreis_euro_household.csv",
+                 "kba_kreis_fuel_private.csv", "kba_kreis_euro_private.csv"):
         rebuilt, committed = _read(tmp_path, name), _read(DERIVED, name)
         assert list(rebuilt.columns) == list(committed.columns)
         text = [column for column in ("kreis_ags5", "kreis_name", "stichtag", "teil", "source")

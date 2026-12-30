@@ -14,7 +14,10 @@ read):
 - ``srv2023_holder.json``, ``mid2023_holder.csv``: company share of household cars per drive type.
 
 Outputs: ``kba_kreis_fuel_household.csv`` and ``kba_kreis_euro_household.csv``, with the columns and
-keys of their registered counterpart plus ``source``. In the Euro table ``diesel`` is the diesel
+keys of their registered counterpart plus ``source``, and ``kba_kreis_fuel_private.csv`` and
+``kba_kreis_euro_private.csv`` (#910): the private cars among them in the same columns, the Euro table with
+the same class mix per fuel group. A district without own private figures has its registered cars in the
+private drive type table too (``source = registered``). In the Euro table ``diesel`` is the diesel
 group and ``all`` is diesel plus petrol group (petrol, gas, other). Battery-electric cars and
 hybrids are in neither, so ``all - diesel`` is the petrol group without them.
 
@@ -53,7 +56,8 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from braunschweig.data.kba.fleet_tables import EURO6_SUBSTAGE_LABELS, ZGB_KREISE_AGS5  # noqa: E402
+from braunschweig.data.kba.fleet_tables import (EURO6_SUBSTAGE_LABELS, PRIVATE_EURO_TABLE,  # noqa: E402
+                                                PRIVATE_FUEL_TABLE, SOURCE_REGISTERED, ZGB_KREISE_AGS5)
 
 DATA_DEFAULT = REPO / "eqasim-data" / "data" / "braunschweig"
 DERIVED_SUBDIR = Path("kba") / "derived"
@@ -103,7 +107,6 @@ IPF_MAX_ITERATIONS = 10_000
 SOURCE_PUBLISHED = "published_electric"
 SOURCE_IPF = "ipf"
 SOURCE_WOLFSBURG = "postcode_and_pooled_split"
-SOURCE_REGISTERED = "registered"
 SOURCE_OWN = "own_district"
 SOURCE_POOLED = "pooled_six_districts"
 
@@ -389,29 +392,53 @@ def _private_cars(registered: pd.DataFrame, holder: pd.DataFrame,
     return result, pd.Series(source, name="source")
 
 
+def private_fuel(kreis_fuel: pd.DataFrame, kreis_holder: pd.DataFrame,
+                 state_holder_fuel: pd.DataFrame) -> pd.DataFrame:
+    """Private cars per district and drive type, in the schema of the household table.
+
+    A district without a usable private total keeps its registered row (``source = registered``);
+    these districts are logged by reason. Raises if one of them belongs to the region or if they are
+    more than ``MAX_REGISTERED_DISTRICT_SHARE``.
+    """
+    registered = kreis_fuel.set_index("kreis_ags5")[DRIVE_TYPES]
+    private, source = _private_cars(registered, kreis_holder.set_index("kreis_ags5"), state_holder_fuel)
+    cars = registered.copy()
+    cars.loc[private.index] = private
+    return _drive_type_table(kreis_fuel, cars, source)
+
+
 def household_fuel(kreis_fuel: pd.DataFrame, kreis_holder: pd.DataFrame,
                    state_holder_fuel: pd.DataFrame, shares: Mapping[str, pd.Series]) -> pd.DataFrame:
     """Household cars per district and drive type, in the schema of ``kba_kreis_fuel.csv``.
 
-    Household cars are the private cars divided by ``1 - company share`` of their drive type
-    (``shares`` from :func:`company_shares`). A district without a usable private total keeps its
-    registered row (``source = registered``); these districts are logged by reason. Raises if one of
-    them belongs to the region or if they are more than ``MAX_REGISTERED_DISTRICT_SHARE``.
+    Household cars are the private cars (:func:`private_fuel`) divided by ``1 - company share`` of
+    their drive type (``shares`` from :func:`company_shares`). A district without a usable private
+    total keeps its registered row (``source = registered``).
     """
-    registered = kreis_fuel.set_index("kreis_ags5")[DRIVE_TYPES]
-    private, source = _private_cars(registered, kreis_holder.set_index("kreis_ags5"), state_holder_fuel)
-    in_srv = private.index.isin(SRV_DISTRICTS)
+    return _household_from_private(kreis_fuel, private_fuel(kreis_fuel, kreis_holder, state_holder_fuel), shares)
+
+
+def _household_from_private(kreis_fuel: pd.DataFrame, private: pd.DataFrame,
+                            shares: Mapping[str, pd.Series]) -> pd.DataFrame:
+    """:func:`household_fuel` from the table of :func:`private_fuel`, which logs its fallbacks once."""
+    source = private.set_index("kreis_ags5")["source"]
+    household = private.set_index("kreis_ags5")[DRIVE_TYPES].copy()
+    own = source.index[source != SOURCE_REGISTERED]
+    in_srv = own.isin(SRV_DISTRICTS)
     private_share = np.where(in_srv[:, None], 1 - shares["srv"][DRIVE_TYPES], 1 - shares["mid"][DRIVE_TYPES])
-    household = registered.copy()
-    household.loc[private.index] = private / private_share
+    household.loc[own] = household.loc[own] / private_share
 
     counts = source.value_counts()
     LOG.info("[drive type] own private figures in %d of %d districts (%.1f%%): %s; company share "
-             "from SrV in %d, from MiD in %d", len(private), len(source),
-             100 * len(private) / len(source), counts.to_dict(), in_srv.sum(), (~in_srv).sum())
+             "from SrV in %d, from MiD in %d", len(own), len(source),
+             100 * len(own) / len(source), counts.to_dict(), in_srv.sum(), (~in_srv).sum())
+    return _drive_type_table(kreis_fuel, household, source)
 
+
+def _drive_type_table(kreis_fuel: pd.DataFrame, cars: pd.DataFrame, source: pd.Series) -> pd.DataFrame:
+    """``cars`` (per district and drive type) with the keys of ``kreis_fuel``, totals, shares and ``source``."""
     table = kreis_fuel[["kreis_ags5", "kreis_name", "stichtag"]].copy()
-    table[DRIVE_TYPES] = household.to_numpy()
+    table[DRIVE_TYPES] = cars.loc[table["kreis_ags5"]].to_numpy()
     table = _with_total_and_shares(table, DRIVE_TYPES)
     table["source"] = source.loc[table["kreis_ags5"]].to_numpy()
     return table
@@ -483,7 +510,8 @@ def household_euro(kreis_euro: pd.DataFrame, corrected: pd.DataFrame,
     """Household cars per district and Euro class, in the schema of ``kba_kreis_euro.csv``.
 
     Each fuel group of ``corrected`` (:func:`corrected_euro`) is scaled to its household cars in
-    ``household`` (:func:`household_fuel`). Braunschweig and Wolfsburg take the pooled classes of
+    ``household`` (:func:`household_fuel`; with :func:`private_fuel` instead the result counts the
+    private cars, in the same class mix per fuel group). Braunschweig and Wolfsburg take the pooled classes of
     the other six districts. ``diesel`` is the diesel group, ``all`` diesel plus petrol group.
     """
     cars = household.set_index("kreis_ags5")
@@ -518,7 +546,7 @@ def _with_total_and_shares(table: pd.DataFrame, columns: list[str]) -> pd.DataFr
     """Append ``total`` and one ``<column>_share`` per column, like the registered tables."""
     table["total"] = table[columns].sum(axis=1)
     if not (table["total"] > 0).all():
-        raise ValueError("A district has no household cars.")
+        raise ValueError("A district has no cars in the table.")
     for column in columns:
         table[f"{column}_share"] = table[column] / table["total"]
     return table
@@ -543,18 +571,20 @@ def main(argv=None) -> int:
     parser.add_argument("--data", type=Path, default=DATA_DEFAULT,
                         help="folder that holds kba/derived/ with the committed inputs")
     parser.add_argument("--out-dir", type=Path, default=None,
-                        help="folder for the two tables (default: <data>/kba/derived, overwriting them)")
+                        help="folder for the four tables (default: <data>/kba/derived, overwriting them)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     out_dir = args.data / DERIVED_SUBDIR if args.out_dir is None else args.out_dir
 
     inputs = read_inputs(args.data)
-    fuel = household_fuel(inputs.kreis_fuel, inputs.kreis_holder, inputs.state_holder_fuel,
-                          company_shares(inputs.srv_holder, inputs.mid_holder))
+    private = private_fuel(inputs.kreis_fuel, inputs.kreis_holder, inputs.state_holder_fuel)
+    fuel = _household_from_private(inputs.kreis_fuel, private, company_shares(inputs.srv_holder, inputs.mid_holder))
     corrected = corrected_euro(inputs.kreis_fuel, inputs.kreis_euro, inputs.state_fuel_euro)
     euro = household_euro(inputs.kreis_euro, corrected, fuel)
     write_table(fuel, inputs.kreis_fuel, out_dir / FUEL_OUTPUT)
     write_table(euro, inputs.kreis_euro, out_dir / EURO_OUTPUT)
+    write_table(private, inputs.kreis_fuel, out_dir / PRIVATE_FUEL_TABLE)
+    write_table(household_euro(inputs.kreis_euro, corrected, private), inputs.kreis_euro, out_dir / PRIVATE_EURO_TABLE)
     return 0
 
 
