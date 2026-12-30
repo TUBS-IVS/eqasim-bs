@@ -15,7 +15,7 @@ used_by:
 acquisition:
   method: committed
   source: |
-    python scripts/build_mid_segment_by_holder.py
+    python scripts/build_mid_segment_by_holder.py [--mid-path DIR] [--out-dir DIR]
     Supply the CSV directory registered under mid2023_b1. The first comment line holds the input hashes.
   script: scripts/build_mid_segment_by_holder.py
 storage:

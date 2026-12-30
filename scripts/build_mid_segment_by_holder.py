@@ -93,7 +93,8 @@ def build(mid_path: Path, out_dir: Path) -> Path:
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mid", type=Path, default=DEFAULT_MID, help="folder of MiD2023_Autos.csv and MiD2023_Haushalte.csv")
+    parser.add_argument("--mid-path", type=Path, default=DEFAULT_MID,
+                        help="folder of MiD2023_Autos.csv and MiD2023_Haushalte.csv")
     parser.add_argument("--out-dir", type=Path, default=DATA / KBA_SUBDIR)
     args = parser.parse_args()
-    LOG.info("wrote %s", build(args.mid, args.out_dir))
+    LOG.info("wrote %s", build(args.mid_path, args.out_dir))

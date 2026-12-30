@@ -278,6 +278,12 @@ def test_the_committed_terms_are_complete_and_agree_with_the_survey_of_the_regio
     assert max(map(abs, regional["group_change"].values())) < 0.1
 
 
+def test_every_builder_of_mid_tables_takes_the_option_of_the_data_record():
+    """Record ``mid2023_b1`` tells the maintainer to call all of them with ``--mid-path``."""
+    builders = sorted(DATA_PATH.parents[1].glob("scripts/build_mid_*.py"))
+    assert builders and [path.name for path in builders if '"--mid-path"' not in path.read_text(encoding="utf-8")] == []
+
+
 @pytest.mark.skipif(bool(MISSING_MID or region.MISSING_SRV),
                     reason=f"needs the raw surveys MiD 2023 and SrV 2023, missing: {MISSING_MID + region.MISSING_SRV}")
 def test_the_terms_on_the_surveys_meet_the_committed_file_and_the_limit_is_the_highest_with_support(tmp_path):

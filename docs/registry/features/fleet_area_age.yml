@@ -49,7 +49,8 @@ evidence:
       Rates per input car distinguish selected levels, unsupported cells, absent
       holder information, singleton groups, no variation and no contrast. Warn
       if missing area or unsupported area or holder exceeds half the fleet; for in-commuters
-      only the holder, because no area is expected.
+      only the holder, because no area is expected. Their counts are in incommuters_report.json
+      under fleet.area_age.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/mid2023_age_by_area_holder.csv
@@ -58,10 +59,12 @@ validation:
   state: unvalidated
   runs:
   - fleet-age-holdout-2026-12-14
+  - fleet-holder-first-incommuters-2026-12-30
   metric: null
   note: |
     The household holdout selects the resolution. Regional transfer has no
     independent validation. Tests exercise exact stock and archive consistency.
+    The run of the in-commuters measures one stage on one population and is no validation.
 assessment:
   status: pending
   by: null

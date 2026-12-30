@@ -16,7 +16,7 @@ used_by:
 acquisition:
   method: committed
   source: |
-    python scripts/build_mid_commute_company_car_terms.py [--mid DIR] [--srv-path DIR] [--out-dir DIR]
+    python scripts/build_mid_commute_company_car_terms.py [--mid-path DIR] [--srv-path DIR] [--out-dir DIR]
     Supply the CSV directories registered under mid2023_b1 and srv2023_raw. The audit block of the file holds the input
     hashes.
   script: scripts/build_mid_commute_company_car_terms.py
