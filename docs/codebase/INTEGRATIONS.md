@@ -101,7 +101,7 @@ restrictive: any output depending on MiD 2023 inherits non-commercial use
 
 ## Evidence
 
-- `docs/registry/data/*.yml` and `eqasim-data/DOWNLOAD_CHECKLIST_BS.md` (signpost, bounding box)
+- `docs/registry/data/*.yml` and `docs/generated/DOWNLOADS.md` (how to get each input)
 - `configs/fixtures/config_local_braunschweig.yml` (input paths, `vrb_stations_path`)
 - `environment.yml` (no DB/HTTP-service client libs)
 - `.github/workflows/tests.yml` (locked Linux/Windows Python regression gate)

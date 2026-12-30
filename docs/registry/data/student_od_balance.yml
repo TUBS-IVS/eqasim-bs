@@ -18,7 +18,8 @@ acquisition:
   source: |
     Regenerate with: python scripts/build_student_balance.py balance --final --out-dir
     eqasim-data --artifact-dir <run artifact dir> --weights 1,1,0.3 --mover-share 0.4
-    --mover-site-kreise 03158 --weights-source owner --sites <lsn_university_sites.csv, local-only> --vg250
+    --mover-site-kreise 03158 --weights-source owner --sites <lsn_university_sites.csv, local-only> --sites-census-year
+    <census-year semester copy of the site table, local-only; needed for the level table> --vg250
     <VG250 zip, local-only> --zensus-students <csv, local-only> --zensus-employed <csv,
     local-only> --source-commit <sha> (the values shown are those of the committed tables). The
     weight triple and the mover share are arguments with no default and --mover-site-kreise has a
