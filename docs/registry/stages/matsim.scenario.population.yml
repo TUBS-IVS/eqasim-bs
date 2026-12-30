@@ -121,3 +121,7 @@ notes: >-
   (java.lang.Boolean) and loopTripDiaryDistanceKm (java.lang.Double, where set) for the analyses; no Java code
   reads them, and the in-commuters get neither. With the switch off no column and no attribute exist and the plans
   are as before. Definition and path: docs/codebase/notes/leisure-loops.md.
+  MAIN CAR (issue #910): if the vehicles have the column owner_main_car (stage record synthesis.vehicles.vehicles),
+  the person attribute vehicles names for the mode car only the car where it is true; a missing value (in-commuters)
+  counts as true. The writer logs how many cars it leaves out and raises for an owner without a main car. Every
+  vehicle stays in the vehicles file. Without the column every owned car is listed, as before.

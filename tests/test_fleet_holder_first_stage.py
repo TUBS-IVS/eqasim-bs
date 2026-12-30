@@ -130,16 +130,26 @@ def type_catalogue():
         yield
 
 
+def _run_with_routing_cars(frames, path, **config):
+    types, vehicles = hh.execute(_Context({**SETTINGS, **config}, frames, path))
+    return vehicles, types, json.loads((path / "household_report.json").read_text(encoding="utf-8"))
+
+
 def _run(frames, path, **config):
     """The cars of the fleet without the routing cars, the types and the report of the stage."""
-    types, vehicles = hh.execute(_Context({**SETTINGS, **config}, frames, path))
-    report = json.loads((path / "household_report.json").read_text(encoding="utf-8"))
+    vehicles, types, report = _run_with_routing_cars(frames, path, **config)
     return vehicles[vehicles.type_id.ne("default_car")], types, report
 
 
 @pytest.fixture(scope="module")
-def active(frames, tmp_path_factory):
-    return _run(frames, tmp_path_factory.mktemp("active"))
+def active_with_routing_cars(frames, tmp_path_factory):
+    return _run_with_routing_cars(frames, tmp_path_factory.mktemp("active"))
+
+
+@pytest.fixture(scope="module")
+def active(active_with_routing_cars):
+    vehicles, types, report = active_with_routing_cars
+    return vehicles[vehicles.type_id.ne("default_car")], types, report
 
 
 # ------------------------------------------------------------------------------------------------ configure
@@ -179,10 +189,10 @@ def test_the_holder_comes_before_the_car(active, frames, tmp_path):
     register = frames[hh.REGISTER_STAGE]["register"].set_index("person_id")
     company = cars[cars.holder_type.eq("company")]
 
-    # No car and no id is lost or doubled, and the frame has the columns of the former order.
+    # No car and no id is lost or doubled, and the frame has the columns of the former order and the main car.
     former = _run(frames, tmp_path, **OFF)[0]
     assert cars.household_id.tolist() == former.household_id.tolist()
-    assert list(cars.columns) == list(former.columns)
+    assert list(cars.columns) == [*former.columns, hh.OWNER_MAIN_CAR]
     assert not {"car_slot", "owner_age", "ags8", "marque_group"} & set(cars.columns)
     assert cars.vehicle_id.is_unique
     assert (cars.vehicle_id.str.split(":").str[0] == cars.owner_id.astype(str)).all()
@@ -209,6 +219,28 @@ def test_the_holder_comes_before_the_car(active, frames, tmp_path):
     of_marque = [brand in marques[site] for brand, site in zip(listed.brand, listed.owner_id.map(register.work_site_id))]
     assert sum(of_marque) == len(listed) - without_series
     assert report["model_age"]["marque_groups"]["cars"] == len(listed) and report["model_age"]["marque_groups"]["moved"] > 0
+
+
+def test_every_owner_has_one_main_car_the_first_company_car_or_else_the_first_car(active_with_routing_cars, frames):
+    vehicles, _, report = active_with_routing_cars
+    assert vehicles.owner_main_car.dtype == bool
+    assert set(vehicles.owner_id) == set(frames["synthesis.population.enriched"].person_id)
+
+    several = company_not_first = 0
+    for _, cars in vehicles.groupby("owner_id"):
+        # The number at the end of the id is the car's place among the cars of the owner.
+        holders = cars.set_index("vehicle_id").holder_type.sort_index()
+        company = holders.index[holders.eq("company")]
+        assert cars.vehicle_id[cars.owner_main_car].tolist() == [(company if len(company) else holders.index)[0]]
+        several += len(cars) > 1
+        company_not_first += len(company) > 0 and company[0] != holders.index[0]
+    assert company_not_first > 5
+    assert vehicles.owner_main_car[vehicles.type_id.eq("default_car")].all()
+
+    not_driven = vehicles[~vehicles.owner_main_car]
+    assert report["holder_first"]["main_cars"] == {
+        "owners_of_several_cars": several, "cars_not_driven": len(not_driven),
+        "company_cars_not_driven": int(not_driven.holder_type.eq("company").sum())}
 
 
 def test_the_report_counts_every_car_once(active):

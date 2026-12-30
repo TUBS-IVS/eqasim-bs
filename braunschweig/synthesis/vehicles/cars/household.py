@@ -142,6 +142,9 @@ NUMBER_OF_CARS_CAP = 3
 #: The register of regular work locations (:mod:`braunschweig.synthesis.regular_locations.stage`), read with
 #: ``fleet_holder_first_enabled``.
 REGISTER_STAGE = "braunschweig.synthesis.regular_locations.stage"
+#: Boolean column of the vehicles with ``fleet_holder_first_enabled``: the one car per owner that the population writer
+#: names for the mode ``car`` (``matsim.scenario.population.OWNER_MAIN_CAR_COLUMN``).
+OWNER_MAIN_CAR = "owner_main_car"
 #: What ``fleet_holder_first_enabled`` needs: key -> (default of the key, value it must have).
 HOLDER_FIRST_NEEDS = {
     "fleet_holder_enabled": (True, True),
@@ -767,6 +770,22 @@ def _sample_per_holder(df_cars, data_path, random_seed, marques_of, report, **se
     return df_spec, pd.concat(types).drop_duplicates("type_id").reset_index(drop=True)
 
 
+def _owner_main_car(df_vehicles):
+    """Whether a car is the one its owner drives, and the counts for the report.
+
+    The plans have one car per person. An owner of several cars drives the first company car, else the first car, in the
+    order of the frame, which is the one of the car slots. A routing car is the only car of its person.
+    """
+    company = df_vehicles["holder_type"].eq("company").to_numpy(dtype=bool)
+    company_first = np.argsort(~company, kind="stable")
+    is_main = np.empty(len(df_vehicles), dtype=bool)
+    is_main[company_first] = ~df_vehicles["owner_id"].iloc[company_first].duplicated().to_numpy()
+    counts = {"owners_of_several_cars": int(df_vehicles.loc[~is_main, "owner_id"].nunique()),
+              "cars_not_driven": int((~is_main).sum()), "company_cars_not_driven": int((company & ~is_main).sum())}
+    logger.info("[vehicles.household] main cars of %d owners: %s", int(is_main.sum()), counts)
+    return is_main, counts
+
+
 def _compare_holders(df_spec, data_path):
     """The registration and the company cars per household of the drawn holders against both surveys, for the report."""
     metadata, _, regional = holder.read_tables(data_path)
@@ -1313,6 +1332,8 @@ def execute(context):
     # in-loop car-driver choice is routable (see _add_default_cars_for_non_owners).
     df_vehicle_types, df_vehicles = _add_default_cars_for_non_owners(
         df_vehicle_types, df_vehicles, df_persons, placeholder_specs=placeholder_specs)
+    if draw_holder_first:
+        df_vehicles[OWNER_MAIN_CAR], report["holder_first"]["main_cars"] = _owner_main_car(df_vehicles)
 
     with (Path(context.path()) / "household_report.json").open("w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True, allow_nan=False)
