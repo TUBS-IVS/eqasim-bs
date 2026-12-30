@@ -9,7 +9,7 @@ A run on annual CleanCensus estimates needs county targets for employed persons,
 
 The first version had two defects:
 
-1. **It divided by the wrong population.** In every county the totals of the three county tables (employment status at all ages, school and vocational degrees from age 15) come close to the residents of private households in the census grid and stay further below all residents (run record, metric "Population of the county tables"). The denominator was all residents. The rate was then applied to private residents, so every target came out too low. In a year without any change the import did not return the census counts. The gap is largest at old ages, where the share of residents outside private households is highest.
+1. **It divided by the wrong population.** The source workbook of the employment and degree tables leaves out persons in collective living quarters (data record `cleancensus_kreis_controls`, limitations). The measured totals agree with this: in every county the totals of the three county tables (employment status at all ages, school and vocational degrees from age 15) come close to the residents of private households in the census grid and stay further below all residents (run record, metric "Population of the county tables"). The denominator was all residents. The rate was then applied to private residents, so every target came out too low. In a year without any change the import did not return the census counts. The gap is largest at old ages, where the share of residents outside private households is highest.
 2. **It mixed age classes.** The employment table publishes 60-67 and 68 and over, and 15-19 and 20-29, separately. The import used one rate for each pair, although employment differs strongly within it. When the two ages of a pair change differently, one rate gives a wrong total.
 
 ## Decision
@@ -23,6 +23,7 @@ The first version had two defects:
 ## Assumptions
 
 - **ASSUMPTION (constant rates):** the rate of a county, sex and age class does not change between the census date and the target year. Changes in employment or education since then are not in the targets.
+- **ASSUMPTION (population of the tables):** the population of the county tables equals the residents of private households of the census grid. The source defines it by collective living quarters, the grid estimates the residents outside private households, and the two need not match exactly. The school table by age (2000S-2038) is a separate source, whose population note was not checked.
 - **ASSUMPTION (profile):** within a county, residents outside private households have the same profile by sex and single age at the census date as in the annual grid.
 - **ASSUMPTION (class 15-19):** the class is projected with the residents aged 15 to 19, the persons it was counted among. Its target joins the group 16-29 including employed persons aged 15, as in ADR-0137.
 - **ASSUMPTION (family split):** the shares of lone parents and couples among families with minors also hold for households with minors in the target year.
@@ -52,7 +53,7 @@ The import stops when
 - The measurement shows how far the targets move, not that they are right. There is no observed table of employment or degrees for the target year in the comparison.
 - The profile by age at the census date was not compared with a count, because none of the inputs holds one by county and age.
 - The estimated denominators are slightly larger than the totals of the county tables (run record), so the rates may still be slightly low.
-- A county whose counts are limited (decision 4) does not get its census count back in a year without change. In the measured export this is Gifhorn with vocational degrees. It lacks 96 persons, 0.07 % of the count (measures `limited_count_persons` and `limited_count_percent_of_table` in [import_checks.csv](../runs/artifacts/annual-county-rates-2026-12-30/import_checks.csv)).
+- A county whose counts are limited (decision 4) does not get its census count back in a year without change. In the measured export this concerns one county and the vocational degrees, for a very small part of the count (measures `limited_count_persons` and `limited_count_percent_of_table` in [import_checks.csv](../runs/artifacts/annual-county-rates-2026-12-30/import_checks.csv)).
 - The vocational table counts nearly every private resident from age 15 (run record). Another census grid with slightly fewer of them can therefore stop the import by decision 4.
 - The export also carries columns on family types. The import does not use them for the split of households with minors. Whether they describe the target year was not examined.
 - The remaining ages of the school degrees (15-19 with 70 and over) and the vocational degrees (all ages from 15) still use one rate each. The objection to pooled classes applies there too. The census table of the school degrees (2000S-2038) also has age groups below 20 and from 70. Whether they are published for the eight counties was not checked.

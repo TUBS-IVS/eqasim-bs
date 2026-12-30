@@ -514,3 +514,13 @@ def test_partial_family_fallback_is_distinct_from_an_empty_square():
     assert report["regional_split_squares"] == 0
     for kind in ("one_adult", "multi_adult"):
         assert report["regional_within_type"][kind] == dict(squares=1, households=1.)
+
+
+def test_private_ages_below_zero_are_kept_and_counted():
+    """The estimate is not cut off at zero, so the county total stays exact, and the report counts such ages."""
+    residents = pd.DataFrame({"M_AGE_98": [1.], "M_AGE_99": [5.]}, index=["03101"])
+    profile = pd.DataFrame({"M_AGE_98": [3.], "M_AGE_99": [0.]}, index=["03101"])
+    private, report = annual.private_census_ages(residents, pd.Series([2.], index=["03101"]), profile, "test")
+    assert private.loc["03101"].tolist() == [-1., 5.]
+    assert report["ages_below_zero"] == 1 and report["persons_below_zero"] == 1.
+    assert report["fallback_counties"] == [] and report["residents"] == 2.
