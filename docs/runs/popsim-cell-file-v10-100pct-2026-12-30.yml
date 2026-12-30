@@ -128,6 +128,39 @@ validation:
     (13,183 to 17,141) and the mean age (2.100 to 2.259 years) grow. Persons and households by size per 1 km
     square are the same in both populations.
   artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/size_shift.csv
+- metric: Deviation a perfect population would show against the published counts (exploratory, written after the result)
+  reference: >-
+    Noise model of the CleanCensus denoising (a true 1 or 2 is never published, larger counts are shifted by
+    at most 4 with variance 2.0), applied to the finished population of each arm as if it were the truth
+  result: >-
+    Against the published sizes a perfect population would deviate by 167,784 (v8) and 165,415 (v10)
+    households. The populations deviate by 171,495 and 180,257, that is 3,711 and 14,842 above this floor.
+    Against the published residents the floor is 45,248 and 45,274 persons, and the populations lie 41,229
+    and 23,632 above it. After home placement the excess is 9,705 and 20,833 for the sizes and 35,123 and
+    17,834 for the residents. The excess bounds the real error from below only if the noise model holds,
+    which is an ASSUMPTION. A population at the floor is not shown to be right.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/noise_floor.txt
+- metric: Published mean household size against the size targets of each file (exploratory, written after the result)
+  reference: >-
+    Zensus 2022 published mean household size in 31,790 cells, mean absolute difference in persons per
+    household weighted by the published households. The open class counts as six persons.
+  result: >-
+    The mean implied by the v8 size targets differs by 0.156, that of the v10 targets by 0.100 and the ratio
+    of published residents and households by 0.112. In the 2,049 cells where at least two households change
+    class the values are 0.243, 0.074 and 0.099. The published mean is no input of the denoising, but the
+    residents outside private households are estimated from it and v10 is fitted to the residents in private
+    households, so this is no independent check.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/noise_floor.txt
+- metric: Seed households drawn in both arms (exploratory, written after the result)
+  reference: Solved batches before the swap and the final populations, overlap of the seed household ids counted with multiplicity
+  result: >-
+    Before the swap 541,375 of 558,148 households (96.99 percent) are the same seed household in the same
+    1 km square in both arms and 162,454 (29.11 percent) in the same 100 m cell. After swap and income
+    balance 510,786 (91.51 percent) are the same in the same square and 106,906 (19.15 percent) in the same
+    cell. So the cell file changes the place inside a square and about 3 percent of the drawn households.
+    Region wide both populations hold 186,458 persons below 18, 190,996 with a public transport
+    subscription and 528,460 against 528,475 employed persons.
+  artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/donors.txt
 artifacts:
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/batch_inputs.txt
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/cells_sha256.txt
@@ -137,10 +170,14 @@ artifacts:
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/control_errors.csv
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/districts.txt
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/districts_large_households.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/donors.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/donors.txt
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/group_errors_100m.csv
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/judge.py
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/make_off_arm.py
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/metrics.csv
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/noise_floor.py
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/noise_floor.txt
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/perfect_population.csv
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/preregistration.yml
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/queue.txt
