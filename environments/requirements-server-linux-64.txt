@@ -1,4 +1,4 @@
-# Effective pip layer captured from the production server; install with --no-deps after server-linux-64.lock.
+# Effective pip layer captured from the production server, plus the Brotli security patch at the end; install with --no-deps after server-linux-64.lock.
 # PyPI URLs and hashes are verified against the project JSON for the recorded version.
 # chainsolvers is pinned to the server-recorded VCS commit; pip cannot attach a wheel hash to a VCS source.
 py-spy @ https://files.pythonhosted.org/packages/f9/34/dd7d3c763a00b7b965e25a5eab0acd1a345dbaf0f45fffe595278873a1c0/py_spy-0.4.2-py2.py3-none-manylinux_2_5_x86_64.manylinux1_x86_64.whl#sha256=aeb0323409199c785f730645e9f4bb7a7b9ca2c481f2c331a55642b5d13fa52f

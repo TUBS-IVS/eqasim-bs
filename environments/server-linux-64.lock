@@ -1,4 +1,4 @@
-# Captured from the production server environment; do not hand-edit.
+# Captured from the production server environment, with patched Brotli packages (CVE-2026-111497); do not hand-edit.
 # Platform: linux-64
 # Python: 3.10.10
 # Source snapshot intentionally excluded: machine paths, file manifests, and package metadata.
