@@ -50,7 +50,7 @@ validation:
   result: >-
     Absent share 0.397: 7,087 of 528,492 employed, 1.34 %. Absent share 0.30: 5,348, 1.01 %. Of the 19,528 persons with a
     workplace beyond 200 km 14,180 are at home in the second arm, 1,327 persons have escort duty
-    (state_stage_report.json of the run), 73 stay at home for a child, none lacks a donor. All absences together, for the
+    (far_no_travel_report.json in the artifacts: the far_no_travel block of state_stage_report.json of both arms), 73 stay at home for a child, none lacks a donor. All absences together, for the
     distance or in general: 55,744 and 55,801 persons. The population of 2026-12-17 had 13,746 such persons.
   artifact: docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/day_summary.json
 - metric: Share of the day's commuters by assigned routed distance
@@ -97,6 +97,7 @@ artifacts:
 - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/model.json
 - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/rules.json
 - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/day_summary.json
+- docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/far_no_travel_report.json
 - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/scripts/day_summary.py
 - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/factors_absent_share_0397.csv
 - docs/runs/artifacts/far-commuter-factors-100pct-2026-12-26/factors_apprentices_absent_share_0397.csv
