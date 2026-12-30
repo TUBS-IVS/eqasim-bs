@@ -49,10 +49,12 @@ may only name run manifests (no run, no claim).
 | [fleet_adac_catalogue](../registry/features/fleet_adac_catalogue.yml) | fleet | active | ON | A/A/- | 2 | proven | marker | none | unvalidated | pending |
 | [fleet_area_age](../registry/features/fleet_area_age.yml) | fleet | active | ON | A/A/- | 2 | not claimed | marker | committed | unvalidated (`fleet-age-holdout-2026-12-14`) | pending |
 | [fleet_consistency_v2](../registry/features/fleet_consistency_v2.yml) | fleet | active | ON | A/A/- | 4 | proven | marker | committed | unvalidated | pending |
+| [fleet_district_shares_after_place_factors](../registry/features/fleet_district_shares_after_place_factors.yml) | fleet | active | ON | A/A/- | 2 | not claimed | none | committed | unvalidated (`fleet-district-shares-residents-2026-12-30`) | pending |
 | [fleet_electric_calibration](../registry/features/fleet_electric_calibration.yml) | fleet | active | ON | A/A/- | 1 | -- | marker | committed | unvalidated | pending |
 | [fleet_euro_by_registration_year](../registry/features/fleet_euro_by_registration_year.yml) | fleet | active | ON | A/A/- | 4 | proven | marker | committed | unvalidated (`fleet-registered-proportions-residents-2026-12-26`) | pending |
 | [fleet_euro_variant_exchange](../registry/features/fleet_euro_variant_exchange.yml) | fleet | active | ON | A/A/- | 5 | proven | marker | none | unvalidated (`fleet-euro-variant-exchange-residents-2026-12-14`, `fleet-joint-age-power-euro-residents-2026-12-14`) | pending |
 | [fleet_gemeinde_bev_composition_tilt](../registry/features/fleet_gemeinde_bev_composition_tilt.yml) | fleet | active | ON | A/A/- | 2 | proven | marker | committed | unvalidated | pending |
+| [fleet_grid_tilt_skips_company_fleet_cities](../registry/features/fleet_grid_tilt_skips_company_fleet_cities.yml) | fleet | active | ON | A/A/- | 1 | not claimed | marker | assumption | unvalidated (`fleet-district-shares-residents-2026-12-30`) | pending |
 | [fleet_holder](../registry/features/fleet_holder.yml) | fleet | active | ON | A/A/- | 1 | not claimed | marker | committed | unvalidated | pending |
 | [fleet_holder_first](../registry/features/fleet_holder_first.yml) | fleet | active | ON | A/-/- | 6 | not claimed | marker | committed | unvalidated (`fleet-holder-first-residents-2026-12-30`) | pending |
 | [fleet_home_parking_charging](../registry/features/fleet_home_parking_charging.yml) | fleet | active | ON | A/A/- | 1 | not claimed | marker | committed | unvalidated | pending |
