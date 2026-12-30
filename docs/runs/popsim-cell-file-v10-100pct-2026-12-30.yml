@@ -157,9 +157,10 @@ validation:
     Before the swap 541,375 of 558,148 households (96.99 percent) are the same seed household in the same
     1 km square in both arms and 162,454 (29.11 percent) in the same 100 m cell. After swap and income
     balance 510,786 (91.51 percent) are the same in the same square and 106,906 (19.15 percent) in the same
-    cell. So the cell file changes the place inside a square and about 3 percent of the drawn households.
-    Region wide both populations hold 186,458 persons below 18, 190,996 with a public transport
-    subscription and 528,460 against 528,475 employed persons.
+    cell. So before the swap the cell file changes the place inside a square and about 3 percent of the drawn
+    households. In the final populations 8.49 percent of the households are not the same seed household in the
+    same square, while 541,827 (97.08 percent) are the same seed household region wide. Region wide both
+    populations hold 186,458 persons below 18, 190,996 with a public transport subscription and 528,460 against 528,475 employed persons.
   artifact: docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/donors.txt
 artifacts:
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/batch_inputs.txt
@@ -184,6 +185,7 @@ artifacts:
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/receipts.json
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/region_v8_v10.py
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/region_v8_v10.txt
+- docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/rehearse.sh
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/run_v10.sh
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/setup_run.sh
 - docs/runs/artifacts/popsim-cell-file-v10-100pct-2026-12-30/size_shift.csv
@@ -207,7 +209,11 @@ notes: >-
   single comparison ends at the home placement and says nothing about trips or MATSim.
 source: >-
   Aggregates from the folder popsim_cells_v10_20261230 on the run server. setup_run.sh and run_v10.sh ran the
-  new arm and its evaluation there. districts_large_households.py and judge.py ran on the results. The hashes of
+  new arm and its evaluation there. rehearse.sh, run before the queue, set up the reference arm: it links v8_on to
+  the cache and the batch folders of the reference run (folder v8_bs4_20261228), links the exact targets of the
+  v8 control run of 2026-12-26 for an arm that has none in the run folder, and rebuilds v8_off, the state before the swap, from these
+  batches with make_off_arm.py. The queue logged no checksum of rehearse.sh, and its comparison of the v8 run with
+  an early v9 file is not part of this record. districts_large_households.py and judge.py ran on the results. The hashes of
   evaluate_arms.py and export_exact_targets.py match the scripts in
   docs/runs/artifacts/popsim-swap-denoise-100pct-2026-12-22, that of small_cells_population.py the one in
   docs/runs/artifacts/popsim-cell-file-v8-100pct-2026-12-26. The fixed table of published values has SHA-256
