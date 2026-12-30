@@ -50,7 +50,6 @@ def test_the_readme_states_the_numbers_of_its_pictures():
     expected = [
         f"[`{run['id']}`]({run['manifest']})",
         f"[`{fleet['id']}`]({fleet['manifest']})",
-        f"[separate draw of the household cars]({fleet['manifest']})",
         f"{totals['residents'] / 1e6:.2f} million residents",
         f"{totals['residents']:,} residents, {totals['households']:,} households, {totals['household cars']:,} household cars"
         f" and {totals['trips on one weekday']:,} trips",
@@ -73,9 +72,8 @@ def test_the_readme_states_the_numbers_of_its_pictures():
         f"the {commuters['flows_drawn']} largest flows, which cover {100 * commuters['share_of_commuters_drawn']:.0f} % of these"
         " commuters",
         f"from {100 * share[first]:.1f} % in {first} to {100 * share[last]:.1f} % in {last}",
-        f"Of {cars['household_cars']:,} household cars, {cars['battery_electric_cars']:,} are battery-electric, i.e."
-        f" {100 * cars['battery_electric_share']:.1f} %. Their share is highest in {first} with {100 * share[first]:.1f} % and"
-        f" lowest in {last} with {100 * share[last]:.1f} %.",
+        f"Among the household cars, {100 * cars['battery_electric_share']:.1f} % are battery-electric. Their share is highest"
+        f" in {first} with {100 * share[first]:.1f} % and lowest in {last} with {100 * share[last]:.1f} %.",
         f"The simulation with {shown['terminal']['iterations']} iterations took {simulation_minutes // 60} h"
         f" {simulation_minutes % 60:02d} min.",
     ]
