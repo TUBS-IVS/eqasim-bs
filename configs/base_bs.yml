@@ -1067,8 +1067,9 @@ config:
   braunschweig.shift_days.site_floors_max_iterations: 1000
   # Register of regular work locations (issue #203; stage braunschweig.synthesis.regular_locations.stage, written by
   # synthesis.output as <prefix>regular_locations.parquet and .json): every employed resident with a fixed workplace
-  # and every modelled in-commuter gets one regular work location, kept apart from the model day. A sink: false = the
-  # stage is not requested and every other output is byte-identical. Needs work_building_potentials: true.
+  # and every modelled in-commuter gets one regular work location, kept apart from the model day. It changes no
+  # day. Needs work_building_potentials: true. false = the stage is not requested, and fleet_holder_first_enabled and
+  # fleet_site_marques_enabled, which read it, must be false as well.
   braunschweig.regular_locations.enabled: true
   # Include regular education memberships when the routed day and student flow inputs are active.
   braunschweig.regular_locations.education_enabled: true
@@ -1173,6 +1174,17 @@ config:
   # At least 1, no unit. ASSUMPTION, not calibrated: a lower value keeps rare types rarer, but fits the power classes of the
   # survey and the Euro classes less closely.
   fleet_registered_proportions_max_ratio: 5
+  # Draw the holder of a household car (private, company, other) before the car, from the workplaces, the economic status and
+  # the home of the household (rule of SrV 2023). Company cars go to the licensed workers of the household, and private and
+  # company cars are drawn from tables of their own (issue #910). Needs the register of regular work locations,
+  # taz_work_location_choice: false and fleet_holder_enabled, fleet_household_margins_enabled, fleet_powertrain_first_enabled,
+  # fleet_consistency_v2 and fleet_model_brands. false: the holder follows from the finished car.
+  fleet_holder_first_enabled: true
+  # Company cars of owners at a work site of fleet_site_marques.csv have a marque of that site. ASSUMPTION: no survey knows the
+  # employer and the marque of a car. Needs fleet_holder_first_enabled, so switch both off together.
+  fleet_site_marques_enabled: true
+  # Share of these company cars that has a marque of the site, in (0, 1], no unit. ASSUMPTION, not calibrated.
+  fleet_site_marque_share: 1.0
   fleet_hsn_tsn_attributes: true
   # Fleet realism upgrade (issue #277, ADR-0081..ADR-0086). Stated explicitly here
   # even though configure() registers the same defaults: the resolved canonical

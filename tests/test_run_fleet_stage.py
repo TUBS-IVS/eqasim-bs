@@ -197,6 +197,10 @@ def _stub(config_overrides=None, path=None):
         "fleet_euro_by_registration_year_enabled": True,
         "fleet_registered_proportions_enabled": True,
         "fleet_registered_proportions_max_ratio": 5,
+        # The holder before the car has a test file of its own (test_fleet_holder_first_stage.py).
+        "fleet_holder_first_enabled": False,
+        "fleet_site_marques_enabled": False,
+        "fleet_site_marque_share": 1.0,
         "fleet_district_parking_enabled": True,
         "fleet_socket_location_unknown_enabled": True,
         # Issue #317 (per-Gemeinde BEV:PHEV composition tilt) is likewise read

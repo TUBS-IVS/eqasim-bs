@@ -287,7 +287,8 @@ def _stage_context(stage, data_path, **config):
     from tests.test_incommuter_donor_consistency import ConfigContext
     if stage == "household":
         off = dict.fromkeys(["fleet_holder_enabled", "fleet_area_age_enabled", "fleet_hsn_tsn_attributes",
-                             "fleet_home_parking_charging_enabled"], False)
+                             "fleet_home_parking_charging_enabled", "fleet_holder_first_enabled",
+                             "fleet_site_marques_enabled"], False)
         context = ConfigContext({"data_path": str(data_path), "random_seed": 1, **off, **config})
         household.configure(context)
         return context

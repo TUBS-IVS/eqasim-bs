@@ -62,13 +62,41 @@ def fit_binary_share(q, weights, target):
     raise ValueError("Binary share intercept did not converge")
 
 
-def _national(cars, table):
-    """Look up the most specific published cell, starting at the mandatory base."""
+def read_tables(data_path):
+    """The metadata and the table of ``mid2023_holder.csv`` and the content of ``srv2023_holder.json``."""
+    path = Path(data_path) / KBA_SUBDIR
+    with (path / HOLDER_FILES[0]).open(encoding="utf-8") as stream:
+        metadata = json.loads(stream.readline().removeprefix("# "))
+        table = pd.read_csv(stream, dtype={"raumtyp": str})
+    return metadata, table, json.loads((path / HOLDER_FILES[1]).read_text(encoding="utf-8"))
+
+
+def coverage(regional):
+    """``stratum`` and ``area`` of every home municipality (8-digit code) that SrV 2023 covers."""
+    geography = pd.DataFrame.from_dict(regional["coverage"], orient="index")
+    if (geography.empty or not geography.index.str.fullmatch(r"[0-9]{8}").all()
+            or geography.stratum.isna().any() or not geography.area.between(71, 77).all()):
+        raise ValueError("Invalid SrV holder coverage")
+    return geography
+
+
+def national_other_share(table):
+    """The MiD share of cars held by neither a private person nor a company, among all cars."""
+    _require_valid(table)
+    return float(table.loc[table.level == "national", "other"].iloc[0])
+
+
+def _require_valid(table):
     if (not table.level.isin(LEVELS).all() or (table.level == "national").sum() != 1
             or not table.sum_w.ge(MIN_CELL_WEIGHT).all() or not np.isfinite(table.sum_w).all()
             or not (table[list(HOLDERS)] > 0).all().all()
             or not np.allclose(table[list(HOLDERS)].sum(axis=1), 1., atol=1e-10, rtol=0)):
         raise ValueError("Invalid or missing supported MiD holder distribution in mid2023_holder.csv")
+
+
+def _national(cars, table):
+    """Look up the most specific published cell, starting at the mandatory base."""
+    _require_valid(table)
     inputs = cars[LEVELS["area"]].copy()
     inputs["raumtyp"] = inputs.raumtyp.astype("Int64").astype("string")
     positions = np.empty(len(cars), dtype=int)
@@ -91,11 +119,7 @@ def _calibrate(cars, regional, mid):
     q = (mid.company / (mid.company + mid.private)).to_numpy()
     other = mid.other.to_numpy()
     source = mid.level.to_numpy(copy=True)
-    geography = pd.DataFrame.from_dict(regional["coverage"], orient="index")
-    if (geography.empty or not geography.index.str.fullmatch(r"[0-9]{8}").all()
-            or geography.stratum.isna().any() or not geography.area.between(71, 77).all()):
-        raise ValueError("Invalid SrV holder coverage")
-    geo = geography.reindex(cars.ags8).reset_index(drop=True)
+    geo = coverage(regional).reindex(cars.ags8).reset_index(drop=True)
     covered = geo.stratum.notna().to_numpy()
     remaining = covered.copy()
     fuel = cars.powertrain.to_numpy()
@@ -200,11 +224,7 @@ def apply_holder(df_cars: pd.DataFrame, data_path, random_seed: int) -> pd.DataF
         raise ValueError("Expected eight-digit home ags8")
     if not cars.powertrain.isin(POWERTRAIN_LABELS).all() or not cars.segment.isin(SEGMENT_LABELS).all():
         raise ValueError("Unknown fleet powertrain or segment")
-    path = Path(data_path) / KBA_SUBDIR
-    with (path / HOLDER_FILES[0]).open(encoding="utf-8") as stream:
-        metadata = json.loads(stream.readline().removeprefix("# "))
-        table = pd.read_csv(stream, dtype={"raumtyp": str})
-    regional = json.loads((path / HOLDER_FILES[1]).read_text(encoding="utf-8"))
+    metadata, table, regional = read_tables(data_path)
     mid = _national(cars, table)
     q, source, area, unsupported, cells = _calibrate(cars, regional, mid)
     other = mid.other.to_numpy()
