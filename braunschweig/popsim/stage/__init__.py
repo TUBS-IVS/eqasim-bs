@@ -2978,7 +2978,10 @@ def _inject_employment_grid_columns(context, cells: pd.DataFrame, employment_gri
                 f"{list(EMPLOYMENT_GRID_AGE_SHAPE_SOURCES)}, got {_eg_source!r}."
             )
         _eg_kreise = sorted(cells[_folders.GEO_KREIS].astype(str).unique())
-        if _eg_source == EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX:
+        if "annual_target_year" in _eg_levels:
+            _eg_ref = _eg_levels_path
+            _eg_age_shares = _eg.annual_shares(_eg_levels)
+        elif _eg_source == EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX:
             # Zensus 2022 Regionaltabelle, exact per Kreis AND sex for every ZGB Kreis. A Kreis
             # without its own rows takes Germany's shape; that is a data gap, not a design
             # choice, so it is a WARNING with the Kreise named (no silent fallback).
