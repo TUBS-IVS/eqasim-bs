@@ -263,7 +263,7 @@ def minor_child_square_columns() -> List[str]:
     return list(minor_child_targets.SQUARE_COLUMNS)
 
 
-def kreis_table_columns(table: str) -> List[str]:
+def kreis_table_columns(table: str, *, annual: bool = False) -> List[str]:
     """Columns production reads from one cleancensus Kreis table (H2a-c): the Kreis key and its topic's sources.
 
     The sources are the census columns of the tier-3 controls (``control_spec.tier3_controls``), plus, for the
@@ -271,7 +271,7 @@ def kreis_table_columns(table: str) -> List[str]:
     A source of a topic prefix that no table owns raises: the assignment would otherwise drop it silently.
     """
     add_repo_root_to_path()
-    from braunschweig.popsim import control_spec, employment_grid
+    from braunschweig.popsim import control_spec, employment_grid, school_age
     from braunschweig.popsim.mid import kreis_controls
     from braunschweig.popsim.stage import config_keys as ck
 
@@ -288,6 +288,12 @@ def kreis_table_columns(table: str) -> List[str]:
     columns = [KREIS_KEY_COLUMN, *(c for c in sources if c.startswith(_KREIS_TABLE_PREFIX[table]))]
     if table == "kreis_erwerbsstatus" and flags[ck.KEY_EMPLOYMENT_GRID] == "on":
         columns += [level_column for _sex, level_column in employment_grid._SEX]
+    if annual and table == "kreis_erwerbsstatus":
+        columns.append("annual_target_year")
+        columns.extend(f"annual_share_{sex}_{band}" for sex, _ in employment_grid._SEX
+                       for band, _, _ in employment_grid.AGE_GROUPS)
+    if annual and table == "kreis_schulabschluss":
+        columns.extend(control.name for control in school_age.controls())
     return list(dict.fromkeys(columns))
 
 
@@ -1730,14 +1736,19 @@ def configured_input(inp: Input, config: dict) -> Input:
         path = config.get(prefix + ("cells_100m_path" if key == "H1a" else "cells_1km_path"))
     elif key in ("H2a", "H2b", "H2c"):
         directory = config.get(prefix + "kreis_controls_dir")
-        path = directory and os.path.join(directory, os.path.basename(inp.rel_path))
+        filename = os.path.basename(inp.rel_path)
+        path = directory and os.path.join(directory, filename)
+        if config.get(prefix + "regional_release"):
+            table = filename.removesuffix(".parquet")
+            inp = replace(inp, column_source=lambda: kreis_table_columns(table, annual=True))
     else:
         return inp
     if not path or os.path.normpath(path) == os.path.normpath(os.path.join("eqasim-data/data", inp.rel_path)):
         return inp
     # These settings are relative to the run directory, not to --data-path.
     return replace(inp, rel_path=os.path.abspath(path), name=inp.name.replace("Zensus 2022 denoised", "Configured"),
-                   source="Install the prepared census bundle specified by this run configuration.")
+                   source="Install the prepared census bundle specified by this run configuration. "
+                          "See docs/population/DATA_LAYOUT.md#optional-annual-estimates.")
 
 
 def stages_of(config_paths: List[str]) -> set:
@@ -1778,6 +1789,9 @@ def route_lines(inp: Input, records: List[dict]) -> List[str]:
     A record without a block adds nothing. A record without steps adds its recorded source, but only for an entry
     that keeps no ``source`` text of its own.
     """
+    # Configured tables outside the catalog have their own installation instructions.
+    if os.path.isabs(inp.rel_path):
+        return []
     lines: List[str] = []
     for record in records_of(inp, records):
         block = record.get("distribution") or {}

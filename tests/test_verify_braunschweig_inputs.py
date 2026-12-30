@@ -787,6 +787,7 @@ def _run_main(verify, monkeypatch, capsys, inputs, *argv):
 
 def test_full_sample_preflight_checks_only_the_configured_census_tables(tmp_path, monkeypatch, capsys):
     from dataclasses import replace
+    from braunschweig.popsim import employment_grid, school_age
 
     verify = _load_script()
     inputs = [_entry(verify, key) for key in ("H1a", "H1b", "H2a", "H2b", "H2c")]
@@ -798,15 +799,25 @@ def test_full_sample_preflight_checks_only_the_configured_census_tables(tmp_path
     bundle = tmp_path / "eqasim-data/annual/bs-2025"
     names = ["private_100m.parquet", "families_1km.parquet",
              *("kreis_controls/" + os.path.basename(inp.rel_path) for inp in inputs[2:])]
-    for inp, name in zip(inputs, names):
-        _write_columns(bundle, replace(inp, rel_path=name), _file_columns(inp))
+    employment = ["annual_target_year", *(f"annual_share_{sex}_{band}" for sex in ("M", "F")
+                                          for band, _, _ in employment_grid.AGE_GROUPS)]
+    school = [control.name for control in school_age.controls()]
+    for inp, name, extra in zip(inputs, names, [[], [], employment, school, []]):
+        _write_columns(bundle, replace(inp, rel_path=name), _file_columns(inp) + extra)
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *args)
     assert code == 0, output
     # A complete legacy table must never rescue a missing annual one.
     _write_columns(tmp_path / "eqasim-data/data", inputs[0], _file_columns(inputs[0]))
     (bundle / names[0]).unlink()
+    # Keep the original county columns but omit the annual employment and education data.
+    for index in (2, 3):
+        _write_columns(bundle, replace(inputs[index], rel_path=names[index]), _file_columns(inputs[index]))
     code, output = _run_main(verify, monkeypatch, capsys, inputs, *args)
     assert code == 1 and "private_100m.parquet" in output
+    sections = _sections(output)
+    assert set(sections) == {"H1a", "H2a", "H2b"}
+    assert all(column in output for column in employment + school)
+    assert all("Route:" not in block for block in sections.values())
 
 
 def _sections(output):
