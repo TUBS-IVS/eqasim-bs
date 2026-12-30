@@ -6,6 +6,9 @@ description: |
   tables of household cars (private cars plus the company cars that households use)
   instead of the tables of all registered cars, and the municipal electric factors
   follow the private cars of FZ 27.17 for battery-electric and plug-in cars apart.
+  With fleet_holder_first_enabled on, private and company household cars are drawn from
+  the tables of their holder (the private tables, and the household tables minus these;
+  ADR-0303); the cars of in-commuters keep the two household tables.
   Setting: fleet_household_margins_enabled. Rule, assumptions and limits: ADR-0290.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
