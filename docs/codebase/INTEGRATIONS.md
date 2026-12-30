@@ -69,7 +69,7 @@ and licences is the Data Registry (`docs/registry/data/*.yml`, `docs/generated/D
 
 ### D. MATSim-only
 - **OSM Niedersachsen PBF** (same file as C3) — network build.
-- **GTFS Deutschland (Delfi) or ZGB feeds** — transit schedule (pre-clip to ZGB bbox).
+- **GTFS feed of Germany by gtfs.de** — transit schedule, used as delivered (record `gtfs_feed`).
 - **VRB tariff zones** (`vrb/stations.json`, built by
   `scripts/build_vrb_stations_json.py`) consumed by `braunschweig.data.vrb.zones`
   (analogue of the upstream MVG zone stage) and the Java fare module.

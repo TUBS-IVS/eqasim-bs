@@ -126,3 +126,31 @@ def test_a_sound_archive_with_other_contents_is_not_deleted(tmp_path):
     meta = _build(tmp_path, ["GOOD", "OTHER"], sound_zip, reader)
     assert meta["n_failed"] == 1
     assert sorted(path.name for path in (tmp_path / "cache").iterdir()) == ["GOOD.zip", "OTHER.zip"]
+
+
+def test_a_tile_with_a_damaged_directory_entry_does_not_stop_the_run(tmp_path):
+    def damaged_zip(url, dest):
+        with zipfile.ZipFile(dest, "w") as archive:
+            archive.writestr("tile.shp", "x")
+        if "BAD" in url:
+            content = bytearray(pathlib.Path(dest).read_bytes())
+            content[content.index(b"PK\x01\x02") + 10] = 99  # compression method in the central directory
+            pathlib.Path(dest).write_bytes(content)
+
+    def reader(path):
+        if "BAD" in path:
+            raise RuntimeError("cannot be read")
+        return _heights("DENIALa")
+    with pytest.raises(NotImplementedError):  # what zipfile says about such an archive
+        damaged_zip("BAD", tmp_path / "x.zip")
+        zipfile.ZipFile(tmp_path / "x.zip").testzip()
+    meta = _build(tmp_path, ["BAD", "GOOD"], damaged_zip, reader)
+    assert meta["n_failed"] == 1
+    assert [path.name for path in (tmp_path / "cache").iterdir()] == ["GOOD.zip"]
+
+
+def test_a_disk_error_does_not_delete_the_tile(tmp_path, monkeypatch):
+    def locked(path):
+        raise PermissionError("in use")
+    monkeypatch.setattr(pp.zipfile, "ZipFile", locked)
+    assert pp._archive_is_broken(str(tmp_path / "x.zip")) is False

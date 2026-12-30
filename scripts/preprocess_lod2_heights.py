@@ -34,8 +34,10 @@ def _archive_is_broken(zip_path) -> bool:
     try:
         with zipfile.ZipFile(zip_path) as archive:
             return archive.testzip() is not None
-    except (zipfile.BadZipFile, zlib.error, EOFError):
-        return True
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError):
+        return True  # the last two: a damaged entry that looks like another compression method or an encrypted file
+    except OSError:
+        return False  # a disk or lock error says nothing about the archive
 
 
 def build_heights_parquet(index, region_4326, cache_dir, out_path, *,
