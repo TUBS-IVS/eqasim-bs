@@ -45,12 +45,14 @@ evidence:
       population, not the whole stage.
   fallback_rate:
     instrumented: true
-    log_marker: '[fleet_holder_first]'
+    log_marker: '[braunschweig.incommuters] agent commute'
     note: |
       The commute of an agent without a real home and without a Gemeinde of its district falls back to its road gate or
-      station, counted and logged by the stage. Per holder the cars in districts without own private figures and in
-      segments without a size ratio are logged as rates. incommuters_report.json holds them under fleet.holder_first,
-      the age step under fleet.area_age. A missing table or an unusable commute raises.
+      station. The stage logs that rate under this marker and writes the counts to incommuters_report.json under
+      fleet.holder_first.commute, because the rule of the holder reads the length. Per holder the cars in districts without
+      own private figures and in segments without a size ratio are logged as rates under
+      [incommuters.fleet.<holder>.<count>] and reported under fleet.holder_first.draws; the age step logs under [area_age]
+      and reports under fleet.area_age. A missing table or an unusable commute raises.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/mid2023_company_car_commute_terms.json

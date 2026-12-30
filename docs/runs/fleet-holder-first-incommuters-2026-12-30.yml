@@ -28,7 +28,8 @@ pipeline:
     workplace and economic status of every agent are those of the stored results of that run. The length of the way to work
     was computed from the stored homes and workplaces with the function of the stage. Neither the rest of the stage nor the
     pipeline ran. That the switch changes nothing else in the frames of the stage rests on a test with synthetic agents
-    (tests/test_incommuter_holder_first.py).
+    (tests/test_incommuter_holder_first.py). Check 4 of the comparison script was made strict in both directions after the
+    run; the committed table meets it.
 classification:
 - ab_test
 status:
@@ -91,7 +92,8 @@ validation:
     The rule as built. The variants are those of mid2023_company_car_commute_terms.json (sensitivity)
   result: |
     As built 17.3 %, without the length 9.8 %. The variants give 14.1 % (term of all household cars) to 23.9 % (weight of
-    the trip instead of the car); a further limit at 40 km gives 20.1 %.
+    the trip instead of the car); a further limit at 40 km gives 20.1 %. The variant with the weight of the trip rests on
+    fewer than 30 effective households from 75 km (n_eff_hh in the term table).
   artifact: docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/report_company_share_by_length_term.csv
 - metric: 'Ages by holder (no pass mark)'
   reference: |
@@ -127,6 +129,7 @@ artifacts:
 - docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/compare_incommuter_fleet.py
 - docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/test_compare_incommuter_fleet.py
 - docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/summary.json
+- docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/agents_meta.json
 - docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/fleet_report_off.json
 - docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/fleet_report_on.json
 - docs/runs/artifacts/fleet-holder-first-incommuters-2026-12-30/check_1_off_equals_main.csv

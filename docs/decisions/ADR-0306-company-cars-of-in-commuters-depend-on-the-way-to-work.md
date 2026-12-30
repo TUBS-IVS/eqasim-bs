@@ -26,9 +26,9 @@ With the switch off the stage requests the same stages and returns the same fram
 
 ## Evidence
 
-- **The size of the term is uncertain.** Few households drive that far, and their weights differ much (`terms`, `standard_errors` and `sensitivity` in the file). The holdout by households supports the term without the survey weights, not with them (`holdout`).
+- **The size of the term is uncertain.** Its standard error is about a third of it. Few households drive that far, and their weights differ much (`terms`, `standard_errors` and `sensitivity` in the file). The holdout by households supports the term without the survey weights, not with them (`holdout`).
 - **Both surveys agree where they can be compared.** For all cars of a household SrV and MiD give nearly the same term from 75 km (`region.length` against `sensitivity.all_household_cars`). SrV does not say which car was driven to work.
-- **What it means for the in-commuters** of a stored full run: the expected company share with this term, without it and with the other variants is in the run manifest (`report_company_share_by_length_term.csv`). In the design evaluation of 30 December 2026 (local scripts, not recomputable from committed files) the 95 % interval of the expected share was 12.2 to 24.5 %, from 1,000 draws of the households of both surveys with both rules estimated again; almost all of it comes from the term of MiD.
+- **What it means for the in-commuters** of a stored full run: the expected company share with this term, without it and with the other variants is in the run manifest (`report_company_share_by_length_term.csv`).
 - The tests and the run show that the draw follows its tables, not that the tables are right.
 
 ## Assumptions
