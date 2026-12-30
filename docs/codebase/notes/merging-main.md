@@ -37,14 +37,13 @@ At the end it says whether the merge changed the regression inputs (CI then runs
   that changes them (`scripts/check_generated_views_untouched.py`), and check `D1-generated` only WARNs about a stale
   view on a branch; with `--strict-views` it FAILs.
 - **Main's `generated-views` workflow** rebuilds the views after every green regression run on `main`, opens or
-  updates the bot PR from `bot/generated-views`, starts its checks and lets GitHub merge it when they have passed
-  ([ADR-0302](../../decisions/ADR-0302-the-views-workflow-starts-its-own-checks-and-merges.md)). Nobody approves or merges it. GitHub may still show the banner
-  **Approve workflows to run** for the runs it holds back; they are not needed. Never edit the bot branch: a change
-  outside `docs/generated/` fails its documentation check.
-- **The bot PR stays open.** Look at the newest run of the generated-views workflow and at the runs of the three
-  required checks on `bot/generated-views`. Fix the cause, then dispatch the generated-views workflow on `main`; it
-  rebuilds the branch and starts the checks again. Leave the PR unmerged while a required check is missing.
-  Stale views show up as D1 warnings.
+  updates the bot PR from `bot/generated-views`, runs its checks and merges it when they have passed
+  ([ADR-0302](../../decisions/ADR-0302-the-views-workflow-starts-its-own-checks-and-merges.md)). Nobody has to approve or merge it. Never edit the bot branch.
+- **The bot PR stays open.** The newest run of the generated-views workflow names the reason.
+  - A check failed or the rebuild broke: fix the cause, then dispatch the generated-views workflow on `main`.
+  - The checks passed, but GitHub refused the merge: select **Approve workflows to run** in the PR's merge box and
+    merge it once the current Windows, Linux and documentation checks pass.
+  - Leave the PR unmerged while a required check is missing. Stale views show up as D1 warnings.
 - **Never hand-merge `docs/generated/*.md`.** A branch from before ADR-0168 may still conflict there:
   `git sync-main` takes main's side; never pick a side by hand.
 - **The views are LF everywhere** (`.gitattributes`). A clone that still has CRLF copies from before the rule

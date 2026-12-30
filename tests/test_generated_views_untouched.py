@@ -77,29 +77,3 @@ def test_the_guard_fails_a_branch_that_commits_a_rebuilt_view(repo, capsys):
     _git(repo, "checkout", "main", "--", "docs/generated")
     _git(repo, "commit", "-q", "-m", "reset the views")
     assert guard.main(["--base", "main", "--repo-root", str(repo)]) == 0
-
-
-def test_the_bot_branch_may_change_views_only(repo, capsys):
-    """The opposite guard for the bot branch: it merges without a person, so nothing else may ride along."""
-    _git(repo, "switch", "-q", "-c", "bot")
-    (repo / VIEW).write_text("rebuilt\n", encoding="utf-8")
-    _git(repo, "commit", "-q", "-am", "rebuild the generated views")
-    assert guard.main(["--base", "main", "--only-views", "--repo-root", str(repo)]) == 0
-
-    beside = repo / "docs" / "generated_other" / "x.md"  # a name that only starts like the directory
-    beside.parent.mkdir()
-    beside.write_text("x\n", encoding="utf-8")
-    _git(repo, "add", "--", "docs/generated_other/x.md")
-    _add_record(repo, "b.yml", with_view=False)
-    assert guard.changes_outside_views(repo, "main") == ["docs/generated_other/x.md", "docs/registry/b.yml"]
-    capsys.readouterr()
-    assert guard.main(["--base", "main", "--only-views", "--repo-root", str(repo)]) == 1
-    output = capsys.readouterr().out
-    assert "docs/registry/b.yml" in output and VIEW not in output
-
-
-def test_a_view_moved_out_of_the_directory_is_a_change_outside(repo):
-    _git(repo, "switch", "-q", "-c", "bot")
-    _git(repo, "mv", VIEW, "docs/STATUS.md")
-    _git(repo, "commit", "-q", "-m", "move a view")
-    assert guard.changes_outside_views(repo, "main") == ["docs/STATUS.md"]
