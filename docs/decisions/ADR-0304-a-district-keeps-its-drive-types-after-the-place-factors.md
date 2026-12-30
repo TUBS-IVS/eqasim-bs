@@ -1,6 +1,6 @@
 # ADR-0304 · 2026-12-30 · A district keeps its own drive type shares after the factors of its places
 
-- **Status:** accepted (2026-12-30). Not validated and not measured yet: a run on a full population follows as a run manifest.
+- **Status:** accepted (2026-12-30). Not validated. Measurement on a full population: run manifest [fleet-district-shares-residents-2026-12-30](../runs/fleet-district-shares-residents-2026-12-30.yml).
 - **Amends:** [ADR-0081](ADR-0081-fleet-data-regionalization-ceiling-and-multi-vintage-provenance.md) (point 5, the 5 km grid factor, which was said to keep the electric share of a municipality), [ADR-0290](ADR-0290-household-fleet-margins.md) (its limit on the 5 km grid, which says the same of a municipality and a district), [ADR-0291](ADR-0291-drive-type-before-model-series.md) (what the district rake aims at) and [ADR-0303](ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md) (its assumption that company cars follow the grid factor, which no longer applies in Braunschweig and Wolfsburg). In these points they describe the two switches below off.
 - **Related:** [ADR-0085](ADR-0085-rake-every-powertrain-per-kreis-not-only-the-electric-mass.md) (the district rake). Issue [#913](https://github.com/TUBS-IVS/eqasim-bs/issues/913). State: feature records `fleet_district_shares_after_place_factors` and `fleet_grid_tilt_skips_company_fleet_cities`. Code: `braunschweig.synthesis.vehicles.fleet_sampling_de`, `braunschweig.synthesis.vehicles.cars.household`, `braunschweig.data.kba.fleet_tables`.
 
@@ -40,11 +40,15 @@ The grid data, the formula of both factors and their clip stay. In-commuters hav
 - `tests/test_fleet_district_shares.py`: company cars in Wolfsburg with grid factors of 2.7 and 0.5 (mean 1). The rake aimed at 19.2 % electric cars where the district's own share is 22.0 %; with the switch it aims at the own share, and the homes with the high factor stay electric far more often.
 - `tests/test_fleet_holder_first_stage.py`: no grid value of the two cities reaches the draw, the other district keeps its values and its mean, and the fallback count of the factor holds only cars of the other district.
 
-These tests show that the draw follows its tables, not that the tables are right.
+- [Run manifest](../runs/fleet-district-shares-residents-2026-12-30.yml), a replay of the stage on a stored full population with no switch, the first one and both on: the electric shares per district against the own shares and the tables, and the electric cars by cell. One of its checks, fixed before the run, failed: it compared the cars of two arms one by one (see Limits). Its replacement, on the probabilities, passed.
+
+The tests and the run show that the draw follows its tables, not that the tables are right.
 
 ## Limits
 
-- **No measurement yet.** The figures above come from the replay before the change.
+- **The figures under Context** come from the replay before the change.
+- **The own shares of a district are not exactly its table.** They are fitted per segment for the national size mix of the holder, and the company cars of the model have another mix. The rake aims at the own shares, so the difference stays ([run manifest](../runs/fleet-district-shares-residents-2026-12-30.yml), metric "Own shares of the districts against the register").
+- **Two arms of this stage cannot be compared car by car**, only by shares and by probabilities. The cars of a draw share one sequence of random numbers, so a car with another result changes the numbers of the cars after it, also in other districts ([run manifest](../runs/fleet-district-shares-residents-2026-12-30.yml), check 5).
 - **Salzgitter** keeps one cell with a factor of about 4 (same replay), probably an industrial one. Only the total of the city is restored; its residents there stay electric too often if the pattern is that of company cars.
 - **A municipality is not brought to a table of its own.** Its electric share follows from its factor and the rake of the district.
 - **Braunschweig and Wolfsburg have no pattern inside the city** any more, except the one of the income factor. ADR-0081 counted much of the variation of the grid in the three large cities; how much of it is private is not known.

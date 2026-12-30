@@ -54,12 +54,13 @@ evidence:
       draw, so meeting them shows only that the draw follows its tables.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - fleet-district-shares-residents-2026-12-30
   metric: null
-  note: No measurement yet. A run manifest on a full population follows (issue 913).
+  note: The run manifest is a measurement with one stage on one population, no validation.
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: Waiting for the measurement on a full population.
+  pending_reason: Waiting for the owner's reading of the measurement.
   source: ADR-0304
