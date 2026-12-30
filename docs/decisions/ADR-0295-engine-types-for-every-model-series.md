@@ -55,7 +55,7 @@ None of these is validated.
 ## Limits
 
 - **More than half of the motorhomes rest on point 7.** No source at hand gives the power of motorhomes, and MiD has no class for them.
-- **Types without a published rating stay out:** vans approved as trucks, cars imported from the United States and old types. The other types of the series stand for them. The table [type_catalogue_coverage.csv](../runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_catalogue_coverage.csv) compares the registered cars of every series concerned with the cars behind the types found.
+- **Types that the catalogue lacks stay out if their rating is not published:** vans approved as trucks, cars imported from the United States and old types. The other types of the series stand for them. The table [type_catalogue_coverage.csv](../runs/artifacts/fleet-powertrain-first-residents-2026-12-23/type_catalogue_coverage.csv) compares the registered cars of every series concerned with the cars behind the types found.
 - **Names, makers and collective entries are assigned by hand.** The same table is the check. Where the types found have more cars than registered, several series share them (Renault Clio and Captur, Ford Galaxy and S-Max).
 - **The displacement of a few motorhomes is an estimate** until a newer edition of SV 4.2 has their types. No later step of the model needs the displacement.
 - **Types without a type code** have no registered cars and no year. They are equally likely, and their cars carry no code either. SV 4.2 has none for them.

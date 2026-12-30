@@ -38,9 +38,11 @@ licensing:
     Attribution Kraftfahrt-Bundesamt, Flensburg. The table holds no data of the scraped catalogue and no
     ratings, fuels, displacements or years. The model takes these from the local datasets at run time.
 limitations: |
-  The assignment to a series rests on maker numbers, trade names and lists written by hand in the builder. Types
-  without a published rating and fuel are not in the table; the builder logs them with their cars. ASSUMPTION for
-  models of a collective entry: ADR-0295.
+  The assignment to a series rests on maker numbers, trade names and lists written by hand in the builder.
+  ASSUMPTION for models of a collective entry: ADR-0295.
+  A type that the scraped catalogue lacks is in the table only if the KBA publishes its rating and fuel (SV 2.2.1).
+  A type of the catalogue is there without them as well, in the collective entries and in the segment sonstige: the
+  model takes its rating and fuel from the catalogue. So fleet_emissions.json has no rating for many of the types.
   The segment sonstige holds the types of the cars that the KBA assigns to no segment (ASSUMPTIONS: ADR-0300). They
   have 570,161 cars, half of the 1,139,259 that the KBA counts there. The collective entries of the other segments
   have room for about 15,000 more cars, motorhomes left out.
