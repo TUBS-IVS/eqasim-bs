@@ -9,6 +9,16 @@ validate it.
 
 All persons, households and cars are synthetic. Thus, no figure shows a real person.
 
+### Optional annual input
+
+The annual input diagram is the exception to the simulation sources above. Its ribbon widths show
+the estimated numbers of residents inside and outside private households. To regenerate both sizes,
+use the population balance of a separate CleanCensus import.
+
+```bash
+python -m braunschweig.analysis.readme_showcase.annual eqasim-data/annual/bs-2025/report.json
+```
+
 ### Film of the city center
 
 | Element | Based on data | Assumption for the drawing |

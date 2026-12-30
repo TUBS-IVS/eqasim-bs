@@ -55,6 +55,9 @@ KEY_TENURE_MIN_HOUSEHOLDS_OUTSIDE = (
 # The family rows are scored against the run's family controls (issue #659; mirrors the popsim
 # stage key, same default).
 KEY_FAMILY_CONTROLS = "braunschweig.population.popsim.family_controls"
+KEY_CELLS_100M = "braunschweig.population.popsim.cells_100m_path"
+KEY_CELLS_1KM = "braunschweig.population.popsim.cells_1km_path"
+KEY_KREIS_CONTROLS = "braunschweig.population.popsim.kreis_controls_dir"
 # Issue #96 minor-employment plausibility guard (population_validation). The
 # default bound is single-sourced from controls.DEFAULT_MINOR_EMPLOYMENT_MAX_RATE
 # (imported lazily where needed to keep stage import light).
@@ -239,6 +242,9 @@ def configure(context):
     context.config(KEY_TENURE_OWNER_LIMITED, False)
     context.config(KEY_TENURE_MIN_HOUSEHOLDS_OUTSIDE, DEFAULT_MIN_HOUSEHOLDS_OUTSIDE)
     context.config(KEY_FAMILY_CONTROLS, "zensus_family5")
+    context.config(KEY_CELLS_100M, None)
+    context.config(KEY_CELLS_1KM, None)
+    context.config(KEY_KREIS_CONTROLS, "")
     context.config("analysis_working_directory", None)
     from braunschweig.analysis.population_validation.controls import (
         DEFAULT_MINOR_EMPLOYMENT_MAX_RATE,
@@ -421,6 +427,11 @@ def execute(context):
                 str(context.config(KEY_TENURE_MIN_HOUSEHOLDS_OUTSIDE)),
                 "--family-controls", str(context.config(KEY_FAMILY_CONTROLS)),
                 "--sampling-rate", str(sampling_rate)]
+        for key, option in ((KEY_CELLS_100M, "--cells-100m"), (KEY_CELLS_1KM, "--cells-1km"),
+                            (KEY_KREIS_CONTROLS, "--kreis-controls-dir")):
+            path = context.config(key)
+            if path:
+                argv.extend([option, str(path)])
         argv.append("--tenure-owner-limited-to-dwellings"
                     if context.config(KEY_TENURE_OWNER_LIMITED)
                     else "--no-tenure-owner-limited-to-dwellings")
