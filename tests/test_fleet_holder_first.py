@@ -196,7 +196,9 @@ def test_one_shift_brings_the_covered_cars_to_the_survey_share_and_keeps_the_odd
 
 
 def test_the_sample_follows_the_committed_rule_and_the_report_counts_every_car():
+    # An intercept far from the target needs a large level shift: cars outside the coverage drawn without it would show.
     rule = holder_first.read_rule(DATA)
+    rule = replace(rule, intercept=rule.intercept - 1)
     cars, group, covered = _household_cars(30_000)
     # Many cars of other holders, so that company cars drawn from all cars and not from the rest would show.
     out, report = holder_first.draw_holders(cars, group, rule, covered, 0.3, SEED)
