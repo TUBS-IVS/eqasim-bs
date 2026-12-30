@@ -78,6 +78,13 @@ owners and buildings, are listed in the [description of cleancensus](https://git
 
 ### Optional annual census inputs
 
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme/annual-phone.svg">
+    <img src="docs/assets/readme/annual.svg" width="100%" alt="Of 1,133,421 residents in the 2025 estimate for Greater Braunschweig, 1,114,380 live in private households and 19,041 outside them. The household model receives about 557,134 weighted households.">
+  </picture>
+</p>
+
 The [annual CleanCensus estimate](https://github.com/TUBS-IVS/cleancensus/pull/27) supplies a separate
 input for the MiD workflow. In Greater Braunschweig the 2025 grid contains 1,133,421 residents. Around
 1,114,380 live in private households. Only these residents enter the household targets. The importer

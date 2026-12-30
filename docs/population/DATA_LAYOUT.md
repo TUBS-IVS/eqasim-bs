@@ -39,8 +39,12 @@ for every new input or overlay. Keep the report and the original manifest togeth
   contributes its size-compatible households with minors once to its parent square.
   The family table provides relative weights for the one-adult and multi-adult targets.
   Where it has no counts, the importer uses the regional distribution. These weights
-  are estimates. In the 2025 run this affected about 1,735 of 109,151 weighted households
-  with minors. Inspect `report.json` for fallback counts and missing optional income inputs.
+  are estimates. In the 2025 run 828 squares had no family counts at all (about 1,735
+  weighted households with minors). Another 558 needed regional proportions within
+  the one-adult class (2,264 households) and five within the multi-adult class (2.49).
+  Only the totals of these classes enter the child controls. Inspect `regional_within_type`
+  in `report.json` for the breakdown. The automatic control validation uses both configured
+  grids. It measures agreement with the model targets, not independent predictive accuracy.
   Household size and private minor counts bound the split before it reaches the 1 km reader.
   The two adult classes together retain the full size-compatible child-household total.
 - Ten groups covering 296 cells in the 2025 input were checked jointly for household

@@ -81,6 +81,8 @@ def test_absent_family_split_is_reported_without_repeating_a_pool():
     result, report = annual.family_grid(squares, units, soft)
     assert result[children.COUPLE_SOURCES[0]].tolist() == [1., 1.]
     assert report == dict(regional_split_squares=1, regional_split_households=1.,
+                          regional_within_type={kind: dict(squares=0, households=0.)
+                                                for kind in ("one_adult", "multi_adult")},
                           with_minors=2., bounded_squares=0)
     with pytest.raises(ValueError, match="Misaligned"):
         annual.family_grid(squares, units, soft.iloc[::-1])
@@ -92,3 +94,18 @@ def test_family_split_never_asks_a_two_person_household_for_two_adults_and_a_chi
     low, high = annual.multi_bounds(units, pd.Series([3., 1.]))
     np.testing.assert_array_equal(low, [1.,0.])
     np.testing.assert_array_equal(high, [1.,0.])
+
+
+def test_partial_family_fallback_is_distinct_from_an_empty_square():
+    squares = pd.DataFrame({name: [0., 0.] for name in children.SQUARE_COLUMNS})
+    squares[annual.PARENT] = ["A", "B"]
+    squares[children.COUPLE_SOURCES[0]] = [1., 0.]
+    squares[children.LONE_PARENT_SOURCES[0]] = [0., 1.]
+    units = pd.DataFrame(dict(parent=["A", "B"], households=1., hh_2=[1., 0.], hh_3=[0., 1.],
+                              hh_4=0., hh_5=0., hh_6plus=0., size_6plus_members=0.,
+                              private_estimate=[2., 3.], adults=[1., 2.]))
+    soft = pd.DataFrame(dict(with_minors_by_size=[1., 1.]))
+    _, report = annual.family_grid(squares, units, soft)
+    assert report["regional_split_squares"] == 0
+    for kind in ("one_adult", "multi_adult"):
+        assert report["regional_within_type"][kind] == dict(squares=1, households=1.)

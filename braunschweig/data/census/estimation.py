@@ -145,9 +145,14 @@ def family_grid(squares, controls, minors):
     multi = shares[list(children.COUPLE_SOURCES)].sum(axis=1) * total.target
     feasible = multi.clip(lower=total.lower, upper=total.upper)
     result = counts.copy()
-    for fields, target in [(children.LONE_PARENT_SOURCES, total.target - feasible),
-                           (children.COUPLE_SOURCES, feasible)]:
+    partial = {}
+    for label, fields, target in [("one_adult", children.LONE_PARENT_SOURCES, total.target - feasible),
+                                  ("multi_adult", children.COUPLE_SOURCES, feasible)]:
         part = counts[list(fields)]
+        # Report missing subcategories separately from completely empty family tables.
+        use_region = ~missing & part.sum(axis=1).eq(0) & target.gt(1e-7)
+        partial[label] = {"squares": int(use_region.sum()),
+                          "households": float(target[use_region].sum())}
         if part.sum().sum() <= 0 and target.max() > 1e-7:
             raise ValueError("No regional reference for a required family type")
         within = part.div(part.sum(axis=1).replace(0, np.nan), axis=0)
@@ -155,6 +160,7 @@ def family_grid(squares, controls, minors):
         result[list(fields)] = ratio.mul(target.clip(lower=0.), axis=0)
     result[children.FAMILY_TABLE_HOUSEHOLDS] = total.households
     report = {"regional_split_squares": int(missing.sum()),
+              "regional_within_type": partial,
               "regional_split_households": float(total.target[missing].sum()),
               "bounded_squares": int(((feasible - multi).abs() > 1e-7).sum()),
               "with_minors": float(total.target.sum())}

@@ -41,6 +41,7 @@ Column names use the cleaned notation (``-`` → ``_``; umlauts transliterated b
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -106,6 +107,18 @@ _BERUFABS_SOURCE = {
 }
 
 
+@dataclass(frozen=True)
+class ValidationInputs:
+    """Keep the original county tables and use the exact grids selected by this run."""
+
+    root: str
+    cells_100m: Path
+    cells_1km: Path
+
+    def __fspath__(self):
+        return str(self.root)
+
+
 def _load_kreis_control_table(data_path: str) -> pd.DataFrame:
     """Load the merged per-Kreis control table (erwerbsstatus + schulabschluss +
     berufl_abschluss) -- the SAME GENESIS marginals the Tier-3 KREIS controls were
@@ -143,7 +156,8 @@ def _load_cells(data_path: str) -> pd.DataFrame:
     notebook, a script) keeps the national frame in memory until it calls
     ``clear_cells_cache`` itself.
     """
-    parquet = Path(data_path) / _PARQUET_SUBPATH
+    parquet = (data_path.cells_100m if isinstance(data_path, ValidationInputs)
+               else Path(data_path) / _PARQUET_SUBPATH)
     stat = parquet.stat()
     key = (str(parquet.resolve()), stat.st_mtime_ns, stat.st_size)
     cached = _CELLS_CACHE.get(key)
@@ -377,7 +391,9 @@ def household_minor_target(data_path: str) -> pd.DataFrame:
         "ars5": cells["ars5"].to_numpy(),
         "households": households.to_numpy()})
     work = work[work["ars5"].notna()].reset_index(drop=True)
-    squares = read_columns_by_clean_name(Path(data_path) / PARQUET_1KM_SUBPATH, _mct.SQUARE_COLUMNS)
+    path = (data_path.cells_1km if isinstance(data_path, ValidationInputs)
+            else Path(data_path) / PARQUET_1KM_SUBPATH)
+    squares = read_columns_by_clean_name(path, _mct.SQUARE_COLUMNS)
     squares = squares[squares[_mct.SQUARE_ID_COLUMN].isin(set(work["parent"]))]
     targets, report = _mct.per_cell_targets(
         work, squares, parent_col="parent", kreis_col="ars5", household_total_col="households")

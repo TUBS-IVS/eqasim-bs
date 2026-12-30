@@ -69,6 +69,8 @@ def _parse_args(argv):
     ap.add_argument("--prefix", default=None)
     ap.add_argument("--analysis-out", default=None)
     ap.add_argument("--label", default=None)
+    ap.add_argument("--cells-100m", type=Path, default=Path(DATA_PATH) / C._PARQUET_SUBPATH)
+    ap.add_argument("--cells-1km", type=Path, default=Path(DATA_PATH) / C.PARQUET_1KM_SUBPATH)
     ap.add_argument(
         "--building-type-target-basis", choices=C.BUILDING_TYPE_TARGET_BASES,
         default="households",
@@ -170,13 +172,14 @@ def run(ns) -> dict:
     LOGGER.info("building_type target basis: %s", basis)
     tenure_limited = bool(ns.tenure_owner_limited_to_dwellings)
     LOGGER.info("tenure target: owner households limited to dwellings: %s", tenure_limited)
+    inputs = C.ValidationInputs(DATA_PATH, ns.cells_100m, ns.cells_1km)
     registry = C.build_registry(
-        DATA_PATH, building_type_target_basis=basis,
+        inputs, building_type_target_basis=basis,
         tenure_owner_limited_to_dwellings=tenure_limited,
         tenure_min_households_outside=ns.tenure_min_households_outside,
         family_controls=ns.family_controls)
     try:
-        long = _annotate_target_basis(CV.evaluate_all(registry, frames, geo, DATA_PATH), basis)
+        long = _annotate_target_basis(CV.evaluate_all(registry, frames, geo, inputs), basis)
     finally:
         # The target loaders share one in-process copy of the national cells parquet
         # (controls._load_cells); release it so the rest of the analysis suite does not
@@ -217,7 +220,7 @@ def run(ns) -> dict:
     )
 
     yardstick_section = CY.write_cell_yardstick(
-        frames.persons, frames.homes, Path(DATA_PATH) / C._PARQUET_SUBPATH, out,
+        frames.persons, frames.homes, inputs.cells_100m, out,
         sampling_rate=ns.sampling_rate)
 
     md = [
