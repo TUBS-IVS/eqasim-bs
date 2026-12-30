@@ -106,3 +106,10 @@ notes: >-
   Identity of two runs of the same model is not validation against observed behaviour. Advisory: GHSA-9v8h-qqgm-4m35
   (CVE-2026-111497), fixed in pyarrow 26.0.1, whose wheels refuse to import with NumPy below 2.0 without declaring
   it. The scripts are those of popsim-env-security-update-2026-11-27, adapted to these arms and batches.
+  Change after the runs (2026-12-30, review of pull request 911): the override with a never-true marker kept
+  pyarrow out of the installation but left pyarrow 23.0.1 in uv.lock, where Dependabot still reports it. It was
+  replaced by exclude-dependencies, which removes the entry from the lock; no other package of the lock changed. The
+  new lock was installed on the run server (uv 0.11.21) in an environment of its own: `uv pip freeze` is identical
+  to environment_packages_new.txt, `uv lock --check` and the start check of the stage (check 7, case new) exit 0,
+  and pyarrow is absent. The installed packages are those of arm new, so the six runs were not repeated; the
+  stale case of check 7 was not repeated either.
