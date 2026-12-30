@@ -1,7 +1,8 @@
 # tests/test_preprocess_lod2_heights.py
 import pandas as pd
+import pytest
 from shapely.geometry import box
-import importlib.util, pathlib
+import importlib.util, json, pathlib
 spec = importlib.util.spec_from_file_location(
     "pp_lod2", pathlib.Path("scripts/preprocess_lod2_heights.py"))
 pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)
@@ -45,6 +46,22 @@ def test_build_heights_parquet_survives_parse_failure(tmp_path):
                                     downloader=fake_dl, reader=fake_reader, max_workers=1)
     df = pd.read_parquet(out)
     # Run must not crash; good tile's building must appear; n_buildings reflects only parsed rows
-    assert meta["n_failed"] == 0        # download succeeded for both; failure is at parse
+    assert meta["n_failed"] == 1        # the tile that cannot be read counts like a failed download
     assert meta["n_buildings"] == 1
     assert set(df["OI"]) == {"DENIALgood"}
+    written = json.loads((tmp_path / "lod2_heights.meta.json").read_text(encoding="utf-8"))
+    assert written["n_failed"] == 1 and written["failed_tiles"] == ["BAD"]
+    # The broken archive is gone, so a repeated run fetches it again.
+    assert sorted(path.name for path in (tmp_path / "cache").iterdir()) == ["GOOD.zip"]
+
+
+def test_a_missing_reader_library_does_not_delete_the_tiles(tmp_path):
+    index = {"features": [
+        {"properties": {"tile_id": "T1", "shp": "http://x/T1"}, "geometry": box(0, 0, 1, 1).__geo_interface__}]}
+    def fake_dl(url, dest): open(dest, "w").write("z")
+    def fake_reader(zip_path):
+        raise ImportError("no pyogrio")
+    with pytest.raises(ImportError):
+        pp.build_heights_parquet(index, box(0.5, 0.5, 2, 2), str(tmp_path / "cache"),
+                                 str(tmp_path / "out.parquet"), downloader=fake_dl, reader=fake_reader, max_workers=1)
+    assert (tmp_path / "cache" / "T1.zip").exists()

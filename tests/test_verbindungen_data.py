@@ -76,6 +76,26 @@ def test_a_package_without_one_of_the_tables_fails_and_names_it(tmp_path, monkey
     assert name not in (tmp_path / "PROVENANCE.md").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("checked_version", [True, False])
+def test_a_missing_package_is_downloaded_and_another_version_only_warns(tmp_path, monkeypatch, capsys,
+                                                                        checked_version):
+    script = _package(tmp_path, monkeypatch)
+    if not checked_version:
+        monkeypatch.setattr(script, "PACKAGE_SHA256", "0" * 64)
+    asked = []
+
+    def fake_download(url, target):
+        asked.append(url)
+        target.write_bytes((tmp_path / script.PACKAGE_NAME).read_bytes())
+        return script._sha256_of(str(target)), target.stat().st_size
+    monkeypatch.setattr(script, "download", fake_download)
+    destination = tmp_path / "empty"
+    assert script.main(["--dest", str(destination)]) == 0  # the files are checked one by one
+    assert asked == [script.PACKAGE_URL]
+    assert all((destination / name).is_file() for name in script.FILES)
+    assert ("differs from the version" in capsys.readouterr().out) is not checked_version
+
+
 # --- zones loader -----------------------------------------------------------
 
 ZGB_SCOPE = ["03101", "03151"]

@@ -34,12 +34,19 @@ def build_heights_parquet(index, region_4326, cache_dir, out_path, *,
                           max_workers=8):
     tiles = L.tiles_for_region(index, region_4326)
     ok, failed = L.download_tiles(tiles, cache_dir, downloader=downloader, max_workers=max_workers)
-    parts = []
+    parts, unreadable = [], []
     for zip_path in ok:
         try:
             parts.append(L.extract_heights(reader(zip_path)))
+        except ImportError:  # the reader itself is missing: the tile is not the problem
+            raise
         except Exception as exc:  # a corrupt tile must not kill the run
-            print(f"  ! parse failed {zip_path}: {exc}", flush=True)
+            print(f"  ! parse failed {zip_path}: {exc}; deleted, a repeated run fetches it again", flush=True)
+            os.remove(zip_path)
+            unreadable.append(os.path.splitext(os.path.basename(zip_path))[0])
+    print(f"LoD2 tiles: read {len(parts)}/{len(tiles)}, download failed {len(failed)}, "
+          f"not readable {len(unreadable)}", flush=True)
+    failed = failed + unreadable
     heights = (pd.concat(parts, ignore_index=True).drop_duplicates("OI")
                if parts else pd.DataFrame(columns=["OI", "height_m", "roofType"]))
     heights.to_parquet(out_path, index=False)

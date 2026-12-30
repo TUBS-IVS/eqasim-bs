@@ -43,3 +43,22 @@ def test_download_tiles_skips_existing_and_retries(tmp_path):
     assert (tmp_path / "A.zip").read_text() == "already"     # not re-downloaded
     assert sorted(p.split("/")[-1] for p in ok) == ["A.zip", "B.zip", "C.zip"]
     assert failed == []                                       # C succeeded on retry
+
+
+def test_download_tiles_never_leaves_a_half_written_tile(tmp_path):
+    def broken_dl(url, dest):
+        with open(dest, "w") as handle:
+            handle.write("half")
+        raise IOError("connection lost")
+    tiles = [{"tile_id": "B", "shp": "http://x/B"}]
+    ok, failed = L.download_tiles(tiles, str(tmp_path), downloader=broken_dl, max_workers=1, retries=1)
+    assert ok == [] and failed == ["B"]
+    assert list(tmp_path.iterdir()) == []
+    # A part file of a killed run is not a tile: the tile is fetched again and replaces it.
+    (tmp_path / "B.zip.part").write_text("half")
+    def good_dl(url, dest):
+        with open(dest, "w") as handle:
+            handle.write("whole")
+    ok, failed = L.download_tiles(tiles, str(tmp_path), downloader=good_dl, max_workers=1)
+    assert failed == [] and (tmp_path / "B.zip").read_text() == "whole"
+    assert [path.name for path in tmp_path.iterdir()] == ["B.zip"]

@@ -167,3 +167,19 @@ def test_an_export_with_two_reference_dates_is_refused(tmp_path, date_in_every_r
     path = _destatis_export(tmp_path / "two.csv", date_in_every_row, dates=("31.12.2024", "31.12.2025"))
     with pytest.raises(RuntimeError, match="2 reference dates"):
         pop._load_destatis(path, {"03101"})
+
+
+@pytest.mark.parametrize("date_in_every_row", [False, True])
+def test_the_validation_reference_reads_both_layouts_of_the_export(tmp_path, monkeypatch, date_in_every_row):
+    from scripts.validate_bs_10pct import references
+
+    _destatis_export(tmp_path / "12411-0018_de.csv", date_in_every_row)
+    monkeypatch.setattr(references, "DATA_DIR", tmp_path)
+    references.load_zensus_population.cache_clear()
+    try:
+        table = references.load_zensus_population()
+    finally:
+        references.load_zensus_population.cache_clear()
+    # 34 cells per Kreis with the values base .. base + 33.
+    assert table.to_dict("list") == {"ars5": ["03101", "03102"], "kreis_name": ["SK Braunschweig", "SK Salzgitter"],
+                                     "zensus_2022": [3961, 17561]}

@@ -13,7 +13,7 @@ used_by:
 - braunschweig.synthesis.student_incommuters
 acquisition:
   method: manual_download
-  source: https://www-genesis.destatis.de/genesis/online (code 12411, flat CSV)
+  source: https://www-genesis.destatis.de/genesis/online (table 12411-0018, format CSV, not the flat CSV)
   script: null
 storage:
   expected_path: eqasim-data/data/braunschweig/12411-0018_de.csv
