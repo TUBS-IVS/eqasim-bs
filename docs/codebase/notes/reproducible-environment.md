@@ -1,7 +1,7 @@
 # Reproducible runtime environments
 
 The Linux runtime is a captured, audited production-server snapshot, not a new
-solver result. `environments/server-linux-64.lock` lists the 312 installed
+solver result. `environments/server-linux-64.lock` lists the 310 installed
 conda artifacts as exact URLs, MD5 checksums, SHA-256 checksums, versions, and
 builds. `environments/requirements-server-linux-64.txt` records the
 effective pip installations (the file owns the list) and their exact PyPI artifact URLs and SHA-256
@@ -12,6 +12,17 @@ The captured server ran Python 3.10.10 on `linux-64`. The committed export
 deliberately omits its machine paths, package file lists, and other local
 metadata. Its source was a read-only production environment snapshot collected
 on 2026-09-15.
+
+On 2026-12-30 only the Brotli packages were changed, for the security hole CVE-2026-111497 (an out-of-bounds write in the
+Brotli decoder). The libraries that pyarrow links are conda packages (`libbrotli*`, `brotli`, `brotli-bin`, now 1.1.1).
+The Python packages `brotli` and `brotlicffi`, used by urllib3 and py7zr, carry a decoder of their own; conda-forge has
+no patched Python 3.10 build of them, so they left the conda list and come from PyPI in the pip layer. The new lists
+were taken from an environment built next to the production one on the same server: every other package is
+unchanged, the environment check of `isolated_run.py gate` matches 310 of 310 conda and 16 of 16 pip entries, and Parquet
+files written with it (Brotli, Snappy, gzip, Zstandard) are byte-identical to those of the old environment. On
+Windows, conda still installs its two Python packages, because urllib3 and py7zr require them, and pip replaces them.
+An environment built before this change fails the gate for commits after it, and the other way round: build a fresh one
+under another name (`EQASIM_CONDA_ENV`), or change the Brotli packages of an existing one, once no run needs the old lists.
 
 ## Install the Linux server snapshot
 
@@ -100,6 +111,8 @@ uvx --from conda-lock==4.0.2 conda-lock render --platform win-64 --kind explicit
   conda solver still re-resolves transitive libraries (openssl, glib, the VC
   runtime, ...), up or down. Review the diff of `conda-win-64.lock` and prove the lock
   with a fresh `conda-lock install` before committing it.
+- conda-lock 4.0.2 fails with micromamba 2.10 (`TypeError: string indices must be integers`), which prints its package
+  list in a new format. Pass an older one with `--conda <path to micromamba>`; 2.3.3 works (2026-12-30).
 - Pin a new pip package's own wheel dependencies in `environment.yml` to the
   versions of `environments/requirements-server-linux-64.txt`; otherwise the
   Windows lock picks the newest releases and the platforms diverge.
