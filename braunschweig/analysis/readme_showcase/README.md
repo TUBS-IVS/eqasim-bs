@@ -1,9 +1,9 @@
 # Figures of the README
 
 This package draws all figures of the repository [README](../../../README.md). They are based on the output of one finished
-simulation run and on the stage registry, one figure also on the published census. The figures of the household cars have a run
-record of their own in `facts.json`, since the cars can be drawn without a simulation. The figures present the output of the model
-and do not validate it.
+simulation run and on the stage registry. Two figures are also based on the published census, and one of them on the registered
+cars. The figures of the household cars have a run record of their own in `facts.json`, since the cars can be drawn without a
+simulation. The figures present the output of the model and do not validate it.
 
 ## What is data and what is drawn
 
