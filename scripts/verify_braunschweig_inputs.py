@@ -50,7 +50,7 @@ import contextlib
 import io
 import os
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, List, Optional, Sequence
 
 
@@ -1702,20 +1702,42 @@ def load_ways(pipeline: Optional[str] = None, run_nodes: Optional[set] = None):
         return {}, f"{type(error).__name__}: {error}"
 
 
-def pipeline_of(config_paths: List[str]) -> str:
-    """The workflow of a run config: one complete file, or a base and an overlay (``braunschweig.population.method``)."""
+def run_config(config_paths: List[str]) -> dict:
+    """Read the run settings from one complete file or a base and an overlay."""
     import yaml
     add_repo_root_to_path()
     from braunschweig.config_compose import deep_merge
-    from braunschweig.population.methods import DEFAULT_POPULATION_METHOD, is_valid_method
     merged: dict = {}
     for path in config_paths:
         with open(path, encoding="utf-8") as handle:
             merged, _ = deep_merge(merged, yaml.safe_load(handle) or {})
-    method = (merged.get("config") or {}).get("braunschweig.population.method", DEFAULT_POPULATION_METHOD)
+    return merged.get("config") or {}
+
+
+def pipeline_of(config: dict) -> str:
+    from braunschweig.population.methods import DEFAULT_POPULATION_METHOD, is_valid_method
+    method = config.get("braunschweig.population.method", DEFAULT_POPULATION_METHOD)
     if not is_valid_method(method):
         raise ValueError(f"unknown braunschweig.population.method {method!r}")
     return method
+
+
+def configured_input(inp: Input, config: dict) -> Input:
+    """Use the same prepared tables as the run, retaining the catalog's column checks."""
+    key = entry_key(inp)
+    prefix = "braunschweig.population.popsim."
+    if key in ("H1a", "H1b"):
+        path = config.get(prefix + ("cells_100m_path" if key == "H1a" else "cells_1km_path"))
+    elif key in ("H2a", "H2b", "H2c"):
+        directory = config.get(prefix + "kreis_controls_dir")
+        path = directory and os.path.join(directory, os.path.basename(inp.rel_path))
+    else:
+        return inp
+    if not path or os.path.normpath(path) == os.path.normpath(os.path.join("eqasim-data/data", inp.rel_path)):
+        return inp
+    # These settings are relative to the run directory, not to --data-path.
+    return replace(inp, rel_path=os.path.abspath(path), name=inp.name.replace("Zensus 2022 denoised", "Configured"),
+                   source="Install the prepared census bundle specified by this run configuration.")
 
 
 def stages_of(config_paths: List[str]) -> set:
@@ -2051,11 +2073,13 @@ def main() -> int:
               "the checklist shows the source texts only.\n")
 
     pipeline, run_nodes = args.pipeline, None
+    config = {}
     what = f"the workflow {pipeline} reads" if pipeline else "some workflow needs"
     if args.config:
         config_name = " + ".join(args.config)
         try:
-            pipeline = pipeline_of(args.config)
+            config = run_config(args.config)
+            pipeline = pipeline_of(config)
             run_nodes = stages_of(args.config)
             what = f"the stages of {config_name} read ({pipeline})"
         except Exception as error:  # noqa: BLE001 - the strict list is the safe answer, and the line names it
@@ -2073,7 +2097,7 @@ def main() -> int:
 
     syn_results, matsim_results = [], []
     for inp in INPUTS:
-        r = check(inp, data_path)
+        r = check(configured_input(inp, config), data_path)
         (matsim_results if inp.matsim_only else syn_results).append(r)
 
     def render(title: str, rows):

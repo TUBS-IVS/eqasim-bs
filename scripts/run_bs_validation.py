@@ -22,11 +22,8 @@ from pathlib import Path
 import yaml
 
 
-# Rates with a canonical overlay in configs/overlays/ (test_1pct.yml, test_25pct.yml,
-# test_100pct.yml): those write output_bs_<rate>pct_allfeat_popsim,
-# cache_bs_<rate>pct_allfeat_popsim and the file prefix
-# braunschweig_<rate>pct_allfeat_popsim_. The 10 % rate has no overlay; it keeps the
-# legacy layout that scripts.validate_bs_10pct was written for.
+# The canonical overlays own their output paths and prefixes. The 10 % rate
+# has no overlay and keeps the original validation layout.
 CANONICAL_RATES = (1, 25, 100)
 # "auto" picks the canonical layout for CANONICAL_RATES and the legacy one otherwise;
 # "legacy" reads a run of the legacy fixtures (configs/fixtures/config_local_braunschweig_*pct.yml,
@@ -50,23 +47,19 @@ def rate_layout(rate_pct: int, repo: Path, layout: str = "auto") -> tuple[Path, 
             f"canonical rates are {CANONICAL_RATES}, use --layout legacy"
         )
     if layout != "legacy" and rate_pct in CANONICAL_RATES:
-        suffix = f"{rate_pct}pct_allfeat_popsim"
-        return (repo / "eqasim-data" / f"output_bs_{suffix}",
-                repo / "eqasim-data" / f"cache_bs_{suffix}",
-                f"braunschweig_{suffix}_")
-    fixture_name = LEGACY_FIXTURES.get(rate_pct)
-    if fixture_name is None:
-        raise ValueError(
-            f"rate {rate_pct}% has no legacy fixture in configs/fixtures/; "
-            f"legacy rates are {tuple(LEGACY_FIXTURES)}"
-        )
-    # The fixture owns its own layout (the 1 % fixture writes eqasim-data/output_bs, the others
-    # output_bs_<rate>pct), so read it instead of re-deriving the names here.
-    fixture_path = repo / "configs" / "fixtures" / fixture_name
-    fixture = yaml.safe_load(fixture_path.read_text(encoding="utf-8"))
-    return (repo / fixture["config"]["output_path"],
-            repo / fixture["working_directory"],
-            fixture["config"]["output_prefix"])
+        path = repo / "configs" / "overlays" / f"test_{rate_pct}pct.yml"
+    else:
+        fixture_name = LEGACY_FIXTURES.get(rate_pct)
+        if fixture_name is None:
+            raise ValueError(
+                f"rate {rate_pct}% has no legacy fixture in configs/fixtures/; "
+                f"legacy rates are {tuple(LEGACY_FIXTURES)}"
+            )
+        path = repo / "configs" / "fixtures" / fixture_name
+    settings = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return (repo / settings["config"]["output_path"],
+            repo / settings["working_directory"],
+            settings["config"]["output_prefix"])
 
 
 def _patch_config(rate_pct: int, layout: str = "auto") -> Path:
