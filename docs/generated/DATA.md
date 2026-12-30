@@ -40,6 +40,7 @@ Restricted datasets are never committed or redistributed.
 | [external_regional_rail_single_fares_2026](../registry/data/external_regional_rail_single_fares_2026.yml) | reference_table, assumption_basis | derived (`scripts/normalize_external_rail_single_fares.py`) | `docs/data/external-regional-rail-single-fares-2026.json` | -/o/r | no |
 | [fleet_emissions](../registry/data/fleet_emissions.yml) | derived_input | derived (`scripts/build_fleet_emissions.py`) | `data/braunschweig/kba/derived/fleet_emissions.json` | o/-/r | YES |
 | [fleet_model_age](../registry/data/fleet_model_age.yml) | derived_input, calibration_target | derived (`scripts/build_fleet_variant_power.py`) | `data/braunschweig/kba/derived/fleet_model_age.json` | o/-/r | YES |
+| [fleet_type_codes](../registry/data/fleet_type_codes.yml) | derived_input | derived (`scripts/build_fleet_type_codes.py`) | `data/braunschweig/kba/derived/fleet_type_codes.json` | o/-/r | YES |
 | [fleet_variant_power](../registry/data/fleet_variant_power.yml) | derived_input, calibration_target | derived (`scripts/build_fleet_variant_power.py`) | `data/braunschweig/kba/derived/fleet_variant_power.json` | o/-/o | YES |
 | [genesis_svb_residence](../registry/data/genesis_svb_residence.yml) | control | manual_download | `data/braunschweig/13111-06-02-4.xlsx` | r/-/r | no |
 | [genesis_svb_workplace](../registry/data/genesis_svb_workplace.yml) | control | manual_download | `data/braunschweig/13111-01-03-5.xlsx` | r/-/r | no |
@@ -64,7 +65,11 @@ never to project partners (licensing).
 | [kba_fe4_licences](../registry/data/kba_fe4_licences.yml) | reference_table | manual_download | `data/germany/fe4_2024.xlsx` | o/-/- | no |
 | [kba_fleet_derived](../registry/data/kba_fleet_derived.yml) | reference_table, calibration_target | committed (`scripts/extract_kba_fleet.py`) | `data/braunschweig/kba/derived/*.csv` | o/-/r | no |
 | [kba_fz_registrations](../registry/data/kba_fz_registrations.yml) | reference_table | manual_download (`scripts/extract_kba_fleet.py`) | `data/braunschweig/kba/{fz27_202501.xlsx,fz12_2025.xlsx,raw/}` | o/-/o | no |
+| [kba_household_fleet_margins](../registry/data/kba_household_fleet_margins.yml) | derived_input, calibration_target | derived (`scripts/build_household_fleet_margins.py`) | `data/braunschweig/kba/derived/{kba_kreis_fuel_household.csv,kba_kreis_euro_household.csv}` | r/-/r | no |
+| [kba_model_gas_hydrogen](../registry/data/kba_model_gas_hydrogen.yml) | derived_input | derived (`scripts/build_kba_model_gas_hydrogen.py`) | `data/braunschweig/kba/derived/kba_model_gas_hydrogen.csv` | r/-/r | no |
 | [kba_private_cars_per_household](../registry/data/kba_private_cars_per_household.yml) | derived_input | derived (`scripts/build_private_cars_per_household.py`) | `data/braunschweig/kba/derived/kba_private_cars_per_household.csv` | o/-/o | no |
+| [kba_segment_age](../registry/data/kba_segment_age.yml) | derived_input | derived (`scripts/build_kba_segment_age.py`) | `data/braunschweig/kba/derived/kba_segment_age.csv` | r/-/r | no |
+| [kba_vehicle_types](../registry/data/kba_vehicle_types.yml) | derived_input | derived (`scripts/build_kba_vehicle_types.py`) | `data/braunschweig/kba/derived/kba_vehicle_types.csv` | r/-/r | no |
 | [kba_wohnmobile_holder_age](../registry/data/kba_wohnmobile_holder_age.yml) | reference_table | committed (`scripts/extract_kba_fleet.py`) | `data/braunschweig/kba/derived/kba_wohnmobile_holder_age.csv` | o/-/r | no |
 | [kita_capacity_evidence](../registry/data/kita_capacity_evidence.yml) | supply_input | committed | `data/braunschweig/schools/kita_capacity_evidence.csv` | -/-/r | no |
 | [kita_group_sizes](../registry/data/kita_group_sizes.yml) | supply_input | committed | `data/braunschweig/schools/kita_group_sizes.csv` | -/-/r | no |
@@ -186,6 +191,7 @@ srv2023_raw/codebook/ (local-only, like the MiD B1 package; see mid2023_b1)
 | [target2026_pt_ticket_group4_by_kreis](../registry/data/target2026_pt_ticket_group4_by_kreis.yml) | control, calibration_target | committed (`scripts/build_blended_kreis_targets.py`) | `data/braunschweig/targets/target2026_pt_ticket_group4_by_kreis.csv` | o/-/o | no |
 | [target2026_work_by_employment_by_kreis](../registry/data/target2026_work_by_employment_by_kreis.yml) | control, calibration_target | committed (`scripts/build_participation_universe_targets.py`) | `data/braunschweig/targets/target2026_work_by_employment_by_kreis.csv` | o/-/o | no |
 | [target2026_work_time_class_by_kreis](../registry/data/target2026_work_time_class_by_kreis.yml) | control, calibration_target | committed (`scripts/build_work_time_class_target.py`) | `data/braunschweig/targets/target2026_work_time_class_by_kreis.csv` | o/-/o | no |
+| [type_catalogue_supplement](../registry/data/type_catalogue_supplement.yml) | derived_input | committed | `data/braunschweig/kba/derived/type_*_supplement.csv` | r/-/r | no |
 | [urbistat_gemeinde_age](../registry/data/urbistat_gemeinde_age.yml) | derived_input | scrape (`scripts/scrape_urbistat_bs.py`) | `data/braunschweig/urbistat_age_gemeinden.csv` | o/-/- | no |
 | [verbindungen](../registry/data/verbindungen.yml) | validation_reference, calibration_target, spatial_input | auto_script (`scripts/download_verbindungen.py`) | `data/verbindungen/` | r/-/r | no |
 | [vg250_ew](../registry/data/vg250_ew.yml) | spatial_input | manual_download | `data/germany/vg250-ew_12-31.utm32s.gpkg.ebenen.zip` | r/r/r | no |
