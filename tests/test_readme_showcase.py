@@ -16,7 +16,7 @@ from shapely.geometry import box
 
 from braunschweig.analysis.readme_showcase import build, day_figures, fleet_figure, registry_figures
 from braunschweig.analysis.readme_showcase.extract.durations import durations
-from braunschweig.analysis.readme_showcase.extract.fleet import per_municipality
+from braunschweig.analysis.readme_showcase.extract.fleet import household_cars, per_municipality
 from braunschweig.analysis.readme_showcase.extract.region import BINS, PURPOSES, STEP_S, trips_inside
 from braunschweig.analysis.readme_showcase.film import compose, traffic
 from braunschweig.documentation import dag, registries, schema
@@ -173,6 +173,19 @@ def test_the_first_two_shares_of_a_car_refer_to_its_district_and_the_others_to_t
     assert shares == pytest.approx(expected, abs=1e-4)
     with pytest.raises(ValueError, match="no car with"):  # an example that a later fleet no longer contains
         fleet_figure.household_cars(_car_table(examples[1:]))
+
+
+def test_routing_cars_of_persons_without_a_car_are_no_household_cars(tmp_path):
+    """The vehicle stage gives them the median of every number, ``household_id`` included, and empty names."""
+    path = tmp_path / "vehicles.csv"
+    head = "household_id;type_id;mode;segment;powertrain;model;age_band;engine_power_kw;kreis_ags5;gemeinde\n"
+    own = "7;pc_petrol;car;suv;petrol;VW TIGUAN;under_5;110;03101;BRAUNSCHWEIG, STADT\n"
+    path.write_text(head + own + "7;default_car;car;;;;;110;;\n" + "7;default_car_passenger;car_passenger;;;;;;;\n")
+    cars = household_cars(path)
+    assert cars[["type_id", "kreis_ags5", "power_class"]].values.tolist() == [["pc_petrol", "03101", 3]]
+    path.write_text(head + own.replace(";petrol;", ";;"))
+    with pytest.raises(ValueError, match="without a value: {'powertrain': 1}"):
+        household_cars(path)
 
 
 def test_cars_of_a_forest_do_not_count_for_the_town_of_the_same_name():

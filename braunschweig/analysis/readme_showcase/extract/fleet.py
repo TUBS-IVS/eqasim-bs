@@ -16,8 +16,9 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-COLUMNS = ["household_id", "mode", "segment", "powertrain", "model", "age_band", "engine_power_kw", "kreis_ags5", "gemeinde"]
+COLUMNS = ["type_id", "mode", "segment", "powertrain", "model", "age_band", "engine_power_kw", "kreis_ags5", "gemeinde"]
 PLACE, CAR = ["kreis_ags5", "segment", "powertrain"], ["segment", "powertrain", "model", "age_band", "power_class"]
+ROUTING_CAR = "default_car"  # vehicle type that every person without a car of their own gets for the routing
 POWER_LIMITS_KW = (50, 75, 100, 125, 150, 200)  # classes of the rated power for the figure
 UNINCORPORATED = ", GEMFR. GEBIET", "Gemeindefreies Gebiet"  # forests and lakes without a municipality, in either file
 GRID_M = 2000  # distance of the points that fill the map
@@ -28,9 +29,9 @@ def log(*values):
 
 
 def household_cars(path):
-    """Cars of households; vehicles without a household are placeholders of agents without a car of their own."""
+    """Cars of households. The stage fills the ``household_id`` of a routing car, too, so that only the type tells it apart."""
     table = pd.read_csv(path, sep=";", usecols=COLUMNS, dtype={"kreis_ags5": str}, low_memory=False)
-    cars = table[(table["mode"] == "car") & table.household_id.notna()]
+    cars = table[(table["mode"] == "car") & (table.type_id != ROUTING_CAR)]
     empty = cars.isna().sum()
     if empty.any():
         raise ValueError(f"Household cars without a value: {empty[empty > 0].to_dict()}")

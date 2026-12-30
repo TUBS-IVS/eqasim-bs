@@ -96,10 +96,16 @@ python -I - <car table> <VG250 zip> < braunschweig/analysis/readme_showcase/extr
 python -m braunschweig.analysis.readme_showcase fleet --manifest docs/runs/<run id>.yml --tables <directory>
 ```
 
-The replay writes `cars.pkl`, which is converted beforehand:
+A replay writes the cars of each arm as a pickle file. The figures show the arm with the production settings, which the run
+manifest names. Its file is converted beforehand. The size of `vehicles.csv` in `facts.json` refers to these columns:
 
 ```bash
-python -c "import pandas as pd; pd.read_pickle('cars.pkl').to_csv('household_cars.csv', sep=';', index=False)"
+python - <<'EOF'
+import pandas as pd
+columns = ["household_id", "type_id", "mode", "segment", "powertrain", "model", "age_band", "engine_power_kw",
+           "kreis_ags5", "gemeinde"]
+pd.read_pickle("vehicles.pkl")[columns].to_csv("vehicles.csv", sep=";", index=False)
+EOF
 ```
 
 Since every version of the film remains in the git history, it should only be rendered for a new reference run or a visible
