@@ -39,7 +39,7 @@ storage:
 verification:
   verifier_entry: null
   notes: |
-    Not listed in scripts/verify_braunschweig_inputs.py and not in the README input tables: it
+    Not listed in scripts/verify_braunschweig_inputs.py: it
     ships committed with the checkout and requirements.production is not_needed, so there is
     nothing for a contributor to download or verify presence of.
     NOT independently verifiable inside this repo either. Because the values are pinned

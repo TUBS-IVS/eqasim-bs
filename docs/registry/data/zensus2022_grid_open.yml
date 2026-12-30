@@ -37,6 +37,7 @@ distribution:
   - action: "Download the 100 m population grid from the public z22data mirror on GitHub. The address returns exactly the file (a parquet file, about 9 MB). The mirror serves the newest file of its main branch. The mirror packed the file again: it now has 9 112 876 bytes (SHA-256 3a1ca5cb...), the recorded one 9 883 794. The content is the same: 3 088 037 cells and 82 570 995 persons, compared cell by cell on 2026-12-24. The script of the 'prepare' command accepts both files and stops at any other."
     file: "https://raw.githubusercontent.com/JsLth/z22data/main/z22_data_100m/population_0.parquet"
     save_as: "eqasim-data/data/zensus_grid/population_100m.parquet"
+  - action: "Run the prepare command. The input check (entry B12) also wants eqasim-data/data/zensus_grid/grid_100m.parquet, which the download above does not save; the prepare command fetches it."
   prepare: "python scripts/download_zensus_grid.py"
   version_used:
     label: "Open Zensus 2022 100 m population grid (census day 2022-05-15); file dated 2026-06-06."

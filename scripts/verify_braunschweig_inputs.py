@@ -803,7 +803,7 @@ INPUTS: List[Input] = [
         name="C1  ALKIS buildings preprocessed parquet",
         generated=True,
         rel_path="braunschweig/preprocessed/alkis_buildings.parquet",
-        source="Run python scripts/preprocess_alkis_landuse.py (raw input: braunschweig/buildings/gebaeude-ni.zip from https://opengeodata.lgln.niedersachsen.de)",
+        source="Run python scripts/preprocess_alkis_landuse.py (raw input: ALKIS Hausumringe, braunschweig/buildings/gebaeude-ni.zip from https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-hausumringe)",
         notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/alkis.py. OI is the key of the LoD2 height join; "
               "builds before OI was kept lack it and must be rebuilt.",
         required_columns=["AGS", "GFK", "OI", "geometry", "area_m2", "activity"],
@@ -812,7 +812,7 @@ INPUTS: List[Input] = [
         name="C2  ATKIS landuse preprocessed parquet",
         generated=True,
         rel_path="braunschweig/preprocessed/landuse.parquet",
-        source="Run python scripts/preprocess_alkis_landuse.py (raw input: braunschweig/landuse/FS_LN_03_NI_*.zip from https://opengeodata.lgln.niedersachsen.de)",
+        source="Run python scripts/preprocess_alkis_landuse.py (raw input: ALKIS Landnutzung, braunschweig/landuse/FS_LN_03_NI_*.zip from https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-landnutzung)",
         notes="dl-de/zero-2-0 (LGLN). Read by braunschweig/data/landuse.py.",
     ),
     Input(

@@ -10,7 +10,9 @@
   `docs/generated/DOWNLOADS.md`. Each record holds the steps, and `scripts/fetch_input_data.py` carries
   out those a program may. The downloads without account, captcha or contract were carried out and compared with the files of
   the reference run. This led to fixes in five scripts and in the reader of the Destatis population table, which now also
-  reads the layout of the renewed portal; results from the recorded files do not change.
+  reads the layout of the renewed portal; results from the recorded files do not change. The helper no longer adds a file next
+  to a recorded result or a second timetable feed, and `--prepare` needs `--only`. A LoD2 tile that was cut off or cannot be
+  read is fetched again by a repeated run and counted.
 - **Configurations without paths of one machine (#874, ADR-0070).** The external programs are found on the PATH, and the
   PopulationSim settings, logging and controls files are committed in `environments/populationsim/configs/`. A clone runs the
   committed configurations without editing them; on Linux, the two small examples with open data were run this way. An overlay

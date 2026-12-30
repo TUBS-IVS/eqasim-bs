@@ -9,9 +9,9 @@ One place answers "how do I get this input": the optional `distribution` block i
 |---|---|
 | `route` (required) | `provided` (committed), `download`, `generate`, `apply`, `on_request`: `schema.DISTRIBUTION_ROUTES` |
 | `account` | the account a person needs, when one is needed |
-| `steps` | in order: `action` (required), `page`, `file` (an address that returns the file, needs `save_as`), `save_as` (under `eqasim-data/data/`) |
+| `steps` | in order: `action` (required), `page`, `file` (an address that returns the file, needs `save_as`), `save_as` (under `eqasim-data/data/`), `only_file_in_folder` (download step only: the pipeline reads every file of that suffix in the folder of `save_as`) |
 | `built_from` | route `generate` only: the recorded datasets a person needs to build this one; they then count as needed by the same pipelines |
-| `prepare` | committed command that turns the download into what the pipeline reads |
+| `prepare` | committed command that turns the download into what the pipeline reads; written as it is run, without a `<...>` placeholder |
 | `recompute` | route `provided` only: `own_mid`, `public_sources`, `not_possible` (`schema.RECOMPUTE`) |
 | `version_used` | `label`, `newest_only`, `files` of `path`, `sha256` (64 hex characters), `bytes` (at least 1) |
 | `verified` | the day somebody carried the steps out, or `unverified: <why>` |
@@ -70,6 +70,10 @@ in and sends only a generic user agent. Calls and options: the docstring of the 
 - **Statuses** (`Result.status`): `present` (recorded hash matches, or none is recorded), `other_version` (kept;
   `--force` replaces it), `downloaded`, `by_hand`, `failed`. With `--dry-run` a missing file shows as `downloaded` with
   the detail "dry run, nothing written"; the summary line counts it as "would be fetched".
+- **No download although the target is missing:** `present` when `save_as` is none of `version_used.files` and all
+  of those are there (a dated feed, a ring cut from a larger file; `--force` downloads anyway). `other_version`
+  when the step says `only_file_in_folder` and another file of that suffix lies in the folder; `--force` does not
+  override this, a person removes one first.
 - **Safe writing:** the file goes to `<target>.part` and is renamed after the status, the content type (a web page for
   a file is refused) and the promised length were checked. A failure removes the `.part` file and leaves no target.
 - **Limits:** only `http` and `https` addresses, also after a redirect; `save_as` must stay below the data folder
@@ -78,7 +82,10 @@ in and sends only a generic user agent. Calls and options: the docstring of the 
   OpenSSL 3.6), `tls_context` checks servers against the list of `certifi`. `download_regiostar.py`,
   `download_german_wide_freight.py` and `preprocess_lod2_heights.py` use it through `use_readable_certificates`,
   `download_verbindungen.py` and `download_zensus_grid.py` through `download`.
-- **`--prepare`:** runs the `prepare` command of a record only when every `save_as` of its steps exists. The command
+- **`--prepare`:** needs `--only` and the default data folder, which the commands name. It runs the `prepare`
+  command of a record only when every `save_as` of its steps exists, and not when the recorded result is there
+  (every file of `version_used` with its hash, at least one of them no download) unless `--force`; a record that
+  lists only its downloads says nothing about the output, so its command runs. The command
   is shown first and run without a shell (split by `shlex`, so write paths with `/`); a leading `python` is replaced by
   the interpreter that runs the helper. Without `--prepare` the command is only shown.
 - **Which datasets:** those some pipeline reads (`distribution.pipelines_needing`), narrowed by `--pipeline` and
@@ -94,10 +101,11 @@ run found in the code:
 
 - The export of table 12411-0018 has a new layout (reference date in the first column of every row);
   `braunschweig.data.census.population` reads both and refuses a file with more than one reference date.
-- The VerBindungen offer is one package since 2026-11-12, and the z22data mirror packed its grid again (same values).
+- The VerBindungen offer is now one package ([record](../../registry/data/verbindungen.yml)), and the z22data mirror
+  packed its grid again with the same values ([record](../../registry/data/zensus2022_grid_open.yml)).
 - `osmconvert --complete-ways` writes an empty file from the Geofabrik extract, so `preprocess_osm_pois.py` fell back to
-  reading the whole state (more than 36 GB of memory). It now cuts without that option; a cut with a margin of 0.1 instead of
-  0.01 degrees gives the same 22 921 places.
+  reading the whole state. It now cuts without that option; a cut with a margin of 0.1 instead of 0.01 degrees gives the
+  same places (memory use and number of places: [record](../../registry/data/osm_niedersachsen.yml)).
 - LSN names the sheet of the vocational schools differently in the 2025 edition; `extract_nds_schools.py` reads both.
 
 ## The guide page and its check
@@ -108,8 +116,8 @@ then the datasets by route, then a table of the committed ones. Only datasets so
 only links to the page; put a new fact about an input into its record, not into the README.
 
 - **Add a dataset:** add the `distribution` block to its record. Route `download` needs a step with `page` or `file`,
-  `version_used` with a file hash and `verified`; `generate` needs `prepare` or steps and `verified`; `apply` and
-  `on_request` need a step with `page`; `provided` needs `recompute`.
+  `version_used` (with the files and hashes where the file can be recorded) and `verified`; `generate` needs
+  `prepare` or steps and `verified`; `apply` and `on_request` need a step with `page`; `provided` needs `recompute`.
 - **Record a new version:** replace `version_used` (label, files with `sha256` and `bytes`, hash of a downloaded file
   from `braunschweig.synpp_tokens.file_sha256`), and set `verified` to the day somebody carried the steps out again.
 - Never edit the page: the generated-views workflow rebuilds it on main (ADR-0168).

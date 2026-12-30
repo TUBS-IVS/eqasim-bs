@@ -62,7 +62,8 @@ and licences is the Data Registry (`docs/registry/data/*.yml`, `docs/generated/D
 ### C. Preprocessed geospatial (LGLN + OSM)
 - **ALKIS Hausumringe Niedersachsen** (LGLN, dl-de/zero-2-0) -> `alkis_buildings.parquet`
   via `scripts/preprocess_alkis_landuse.py`.
-- **ATKIS Basis-DLM landuse** (LGLN) -> `landuse.parquet`.
+- **ALKIS Landnutzung** (LGLN, land use derived from ALKIS) -> `landuse.parquet` via
+  `scripts/preprocess_alkis_landuse.py`.
 - **OSM Niedersachsen PBF** (Geofabrik, ODbL 1.0) -> `osm_pois.parquet` via
   `scripts/preprocess_osm_pois.py`.
 
