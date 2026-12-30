@@ -71,6 +71,7 @@ def _parse_args(argv):
     ap.add_argument("--label", default=None)
     ap.add_argument("--cells-100m", type=Path, default=Path(DATA_PATH) / C._PARQUET_SUBPATH)
     ap.add_argument("--cells-1km", type=Path, default=Path(DATA_PATH) / C.PARQUET_1KM_SUBPATH)
+    ap.add_argument("--kreis-controls-dir", type=Path)
     ap.add_argument(
         "--building-type-target-basis", choices=C.BUILDING_TYPE_TARGET_BASES,
         default="households",
@@ -172,7 +173,7 @@ def run(ns) -> dict:
     LOGGER.info("building_type target basis: %s", basis)
     tenure_limited = bool(ns.tenure_owner_limited_to_dwellings)
     LOGGER.info("tenure target: owner households limited to dwellings: %s", tenure_limited)
-    inputs = C.ValidationInputs(DATA_PATH, ns.cells_100m, ns.cells_1km)
+    inputs = C.ValidationInputs(DATA_PATH, ns.cells_100m, ns.cells_1km, ns.kreis_controls_dir)
     registry = C.build_registry(
         inputs, building_type_target_basis=basis,
         tenure_owner_limited_to_dwellings=tenure_limited,

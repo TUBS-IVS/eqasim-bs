@@ -15,11 +15,15 @@ import yaml
 
 from braunschweig import config_compose
 from braunschweig.population.config import KEY_CELLS_100M, KEY_CELLS_1KM, KEY_METHOD
-from braunschweig.popsim import minor_child_targets as children
-from braunschweig.popsim.prepared_cells import clean_col_name
+from braunschweig.popsim import cells as grid_cells, control_spec, mid
+from braunschweig.popsim import employment_grid, minor_child_targets as children, school_age, student_level
+from braunschweig.popsim import zensus_employment_age as employment
+from braunschweig.popsim.prepared_cells import clean_col_name, read_columns_by_clean_name
 from braunschweig.popsim.ownership_grid import RS7_CLASSES
 from braunschweig.popsim.stage.config_keys import (
     KEY_FAMILY_CONTROLS, KEY_INCOME_BALANCE, KEY_KREISE, KEY_OWNERSHIP_GRID, KEY_WORK_DIR,
+    EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX, KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE,
+    KEY_KREIS_CONTROLS, KEY_STUDENT_EMPLOYMENT_CONCEPT,
 )
 from braunschweig.popsim.stage.tilt_columns import tilt_extra_load_columns
 from braunschweig.synthesis.locations.cell_building_signals import HOME_READ_COLUMNS, HOME_SIGNAL_COLUMNS
@@ -27,6 +31,9 @@ from braunschweig.synthesis.locations.cell_building_signals import HOME_READ_COL
 CELL = "GITTER_ID_100m"
 PARENT = "GITTER_ID_1km"
 ARS = "RegionalSchlüssel_ARS"
+RAW_DWELLINGS = "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter"
+BY_TYPE = "Insgesamt_Wohnungen_Wohnung_Gebaeudetyp_Groesse_100m-Gitter_adj"
+TWO_PERSON = "2_Personen_Groesse_des_privaten_Haushalts_100m-Gitter"
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
 
 
@@ -86,9 +93,11 @@ def add_reference(grid, cells, reference):
     missing = wanted.difference(grid.columns.map(clean_col_name))
     raw = {clean_col_name(c): c for c in pq.ParquetFile(reference).schema.names}
     required = missing.intersection(HOME_SIGNAL_COLUMNS).difference(raw)
+    if RAW_DWELLINGS not in raw.values():
+        required.add(RAW_DWELLINGS)
     if required:
         raise ValueError(f"Incomplete 100 m reference, missing {sorted(required)}")
-    columns = [raw[name] for name in sorted(missing.intersection(raw))]
+    columns = [raw[name] for name in sorted(missing.intersection(raw))] + [RAW_DWELLINGS]
     source = pd.read_parquet(reference, columns=[CELL, *columns], filters=[(CELL, "in", cells[CELL].tolist())])
     index = source.set_index(CELL, verify_integrity=True)
     observed = cells.has_reference_2022
@@ -96,7 +105,7 @@ def add_reference(grid, cells, reference):
         raise ValueError("Reference coverage differs from the annual 100 m grid")
     restored = index.reindex(cells[CELL]).set_axis(grid.index)
     # Cells added after the census keep unknown historical signals. No neighbour imputation.
-    return pd.concat([grid, restored], axis=1)
+    return pd.concat([grid.drop(columns=[RAW_DWELLINGS], errors="ignore"), restored], axis=1)
 
 
 def multi_bounds(controls, target):
@@ -131,12 +140,12 @@ def family_grid(squares, controls, minors):
     lower, upper = multi_bounds(controls, minors.with_minors_by_size)
     by_square = controls.assign(target=minors.with_minors_by_size, lower=lower, upper=upper).groupby("parent")
     total = by_square[["households", "target", "lower", "upper"]].sum()
-    if (set(total.index) != set(table.index) or not np.isfinite(minors.with_minors_by_size).all()
+    if (not np.isfinite(minors.with_minors_by_size).all()
             or (minors.with_minors_by_size < -1e-7).any()
             or (minors.with_minors_by_size > controls.households + 1e-7).any()):
         raise ValueError("Invalid annual child-household totals")
     columns = list(children.LONE_PARENT_SOURCES + children.COUPLE_SOURCES)
-    counts = table.loc[total.index, columns]
+    counts = table[columns].reindex(total.index, fill_value=0.)
     if not np.isfinite(counts).all().all() or counts.min().min() < -1e-7:
         raise ValueError("Invalid family counts")
     available = counts.sum(axis=1)
@@ -163,12 +172,170 @@ def family_grid(squares, controls, minors):
         ratio = within.fillna(part.sum() / max(part.sum().sum(), 1e-12))
         result[list(fields)] = ratio.mul(target.clip(lower=0.), axis=0)
     result[children.FAMILY_TABLE_HOUSEHOLDS] = total.households
-    report = {"regional_split_squares": int(missing.sum()),
+    regional_rate = float(total.target[missing].sum() / max(total.target.sum(), 1e-12))
+    report = {"reference_families_with_minors": float(available.sum()), "squares": len(total),
+              "regional_split_rate": regional_rate,
+              "regional_split_warning": regional_rate > children.DEFAULT_FALLBACK_WARN_HOUSEHOLD_RATE,
+              "missing_reference_squares": int((~total.index.isin(table.index)).sum()),
+              "regional_split_squares": int(missing.sum()),
               "regional_within_type": partial,
               "regional_split_households": float(total.target[missing].sum()),
               "bounded_squares": int(((feasible - multi).abs() > 1e-7).sum()),
               "with_minors": float(total.target.sum())}
     return result.rename_axis(PARENT).reset_index(), report
+
+
+def county_populations(grid, codes, age_cols):
+    """Use cell ARS for the employment grid, dominant square county for education."""
+    counties = grid[ARS].str[:5]
+    ages = grid[age_cols]
+    invalid = (~np.isfinite(ages) | (ages < -1e-8)).any(axis=1)
+    if invalid.any() or not grid[CELL].is_unique or set(counties) != set(codes):
+        raise ValueError(f"Invalid population by sex and age for {codes}: {counties[invalid].unique()}")
+    geo = grid[[CELL, ARS, "POP_TOTAL_100m_adj"]].rename(columns={CELL: "ZENSUS100m"})
+    geo["ZENSUS1km"] = geo.ZENSUS100m.map(grid_cells.derive_1km_parent_id)
+    resolved = mid.resolved_kreis_per_cell(geo, ars_col=ARS)
+    if set(resolved) != set(codes):
+        raise ValueError(f"Missing dominant county for education in {codes}")
+    moved = resolved.ne(counties)
+    changes = dict(cells=int(moved.sum()), persons=float(geo.loc[moved, "POP_TOTAL_100m_adj"].sum()))
+    return ages.groupby(counties).sum().loc[codes], ages.groupby(resolved).sum().loc[codes], changes
+
+
+def county_targets(options, households, year, baseline):
+    """Apply 2022 rates to annual private residents before the usual student adjustment."""
+    codes = options[KEY_KREISE]
+    age_cols = [f"{sex}_AGE_{age}" for sex in "MF" for age in range(101)]
+    # Read the complete configured population, including cells absent in the annual extract.
+    path = Path(options[KEY_CELLS_100M])
+    census = pd.read_parquet(path, columns=[CELL, ARS, TWO_PERSON, "POP_TOTAL_100m_adj", *age_cols],
+                             filters=[[(ARS, ">=", k), (ARS, "<=", k + "9999999")] for k in codes])
+
+    old, education_old, moved_old = county_populations(census, codes, age_cols)
+    new, education_new, moved_new = county_populations(households, codes, age_cols)
+    audit = []
+
+    def transfer(label, counts, low, high, sexes="MF", *, remainder=False):
+        columns = [f"{s}_AGE_{a}" for s in sexes for a in range(low, min(high, 100) + 1)
+                   if not remainder or a < 20 or a >= 70]
+        before, after = (old, new) if label == "employed" else (education_old, education_new)
+        base = before[columns].sum(axis=1)
+        current = after[columns].sum(axis=1)
+        total = counts.sum(axis=1, skipna=False)
+        bad = ((base <= 0) | (current < 0) | (counts < 0).any(axis=1)
+               | ~np.isfinite(total) | (total > base + 1e-6))
+        if bad.any():
+            raise ValueError(f"Impossible {label} targets ({sexes}, {low}-{high}) for {base.index[bad].tolist()}")
+        scaled = counts.mul(current / base, axis=0)
+        if (scaled.sum(axis=1) > current + 1e-6).any():
+            raise ValueError(f"Annual {label} targets exceed eligible residents ({sexes}, {low}-{high})")
+        for k in codes:
+            audit.append(dict(kreis=k, control=label, sex=sexes, age_min=low, age_max=min(high, 100),
+                              residents_2022=float(base[k]), private_residents=float(current[k]),
+                              rate_2022=float(total[k] / base[k]), target=float(scaled.loc[k].sum())))
+        return scaled
+
+    directory = Path(options[KEY_KREIS_CONTROLS])
+    data = Path(options["data_path"])
+    inputs = []
+
+    def load(name):
+        source = directory / name
+        inputs.append(source)
+        table = pd.read_parquet(source)
+        table["ARS_kreis"] = table.ARS_kreis.astype(str).str.zfill(5)
+        missing = set(codes).difference(table.ARS_kreis)
+        if missing:
+            raise ValueError(f"Missing counties in {name}: {sorted(missing)}")
+        return table.set_index("ARS_kreis", verify_integrity=True).loc[codes]
+
+    if options[KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE] != EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX:
+        raise ValueError("Annual employment requires the 2022 county and sex specific age source")
+    levels = load("kreis_erwerbsstatus.parquet")
+    source = data / "braunschweig/popsim" / employment.KREIS_EMPLOYED_BY_AGE_FILE
+    inputs.append(source)
+    shape = employment.read_kreis_employed_by_age(source)
+    index = pd.MultiIndex.from_product([codes, list("MF"), employment.KREIS_AGE_CLASSES])
+    values = shape.set_index(["region", "sex", "age_class"], verify_integrity=True)
+    values = values.employed_persons.reindex(index)
+    if not np.isfinite(values).all() or (values < 0).any():
+        raise ValueError(f"Incomplete employment age distribution for {codes}")
+    shares = {k: employment.load_kreis_sex_age_shares(source, k, shape)[0] for k in codes}
+    employed = pd.DataFrame(index=levels.index)
+    employed["annual_target_year"] = year
+    for sex, field in employment_grid._SEX:
+        targets = {}
+        for band, low, high in employment.AGE_GROUPS:
+            weights = pd.Series({k: shares[k][sex][band] for k in codes})
+            counts = (levels[field] * weights).to_frame(field)
+            targets[band] = transfer("employed", counts, low, high, sex)[field]
+        total = pd.DataFrame(targets).sum(axis=1)
+        employed[field] = total
+        for band, target in targets.items():
+            employed[f"annual_share_{sex}_{band}"] = target.div(total.where(total > 0)).fillna(0.)
+    employed["ERWERBSTAT_KURZ_STP"] = new.sum(axis=1)
+    employed["ERWERBSTAT_KURZ_STP__11"] = employed[[f for _, f in employment_grid._SEX]].sum(axis=1)
+    corrections = {}
+    if options.get(KEY_STUDENT_EMPLOYMENT_CONCEPT, True):
+        inputs.append(data / student_level.STUDENT_LEVEL_TABLE_RELPATH)
+        students = student_level.read_student_level_table(data, codes)
+        corrections = student_level.employed_students_by_grid_group(students)
+        gross = employed.reset_index()
+        lowered = employment_grid.students_lowered_kreis_levels(
+            gross, employment_grid.annual_shares(gross), corrections, codes)
+        # The grid applies A2 to the sex-specific gross counts at run time. The
+        # county total used for validation must already match the resulting net grid.
+        employed["ERWERBSTAT_KURZ_STP__11"] -= lowered.groupby("KREIS").students_counted_employed_persons.sum()
+    for row in audit:
+        band = f"{row['age_min']}_{row['age_max']}"
+        row["student_adjustment"] = float(corrections.get((row["kreis"], row["sex"], band), 0.))
+        row["net_target"] = row["target"] - row["student_adjustment"]
+
+    # 2000S-2038 reports both sexes together. Carry the two disjoint degree classes
+    # jointly, including the 15-19 and 70+ remainder of the all-age school controls.
+    inputs.append(school_age.path(data))
+    school = load("kreis_schulabschluss.parquet")
+    ages = school_age.add_targets(school.reset_index(), data).set_index("ARS_kreis")
+    parts = [f"SCHULABS_STP__{i}" for i in (21, 22, 23)]
+    high_col = "SCHULABS_STP__24"
+    other = school[parts].sum(axis=1, skipna=False)
+    if (school[parts] < 0).any().any() or not np.isfinite(other).all():
+        raise ValueError(f"Invalid school totals for {codes}")
+    remaining = pd.DataFrame({"high": school[high_col], "other_completed": other})
+    annual_school = pd.DataFrame(index=school.index)
+    for lo, hi in school_age.BANDS:
+        fields = {group: f"school_age_{group}_{lo}_{hi}" for group in school_age.CLASSES}
+        counts = ages[list(fields.values())].rename(columns={v: k for k, v in fields.items()})
+        remaining -= counts
+        annual_school[list(fields.values())] = transfer("completed", counts, lo, hi).to_numpy()
+    remainder = transfer("completed outside 20-69", remaining, 15, 100, remainder=True)
+    for group in school_age.CLASSES:
+        remainder[group] += annual_school.filter(like=f"school_age_{group}_").sum(axis=1)
+    annual_school[high_col] = remainder.high
+    annual_school[parts] = school[parts].mul(remainder.other_completed / other.replace(0., 1.), axis=0)
+    vocational = load("kreis_berufl_abschluss.parquet")
+    sources = [field for c in control_spec.tier3_controls() if c.name.startswith("beruflabschluss_")
+               for field in c.census_source]
+    training = transfer("vocational", vocational[sources], control_spec.TIER3_PERSON_MIN_AGE, 100)
+    tables = {"kreis_erwerbsstatus.parquet": employed.reset_index(),
+              "kreis_schulabschluss.parquet": annual_school.reset_index(),
+              "kreis_berufl_abschluss.parquet": training.reset_index()}
+    production = census.set_index(CELL)[TWO_PERSON]
+    reference = baseline.set_axis(households[CELL])
+    shared = production.index.intersection(reference.index)
+    basis = dict(census_grid=str(path), census_grid_sha256=digest(path),
+                 production_cells=len(census), production_only_cells=len(census) - len(shared),
+                 common_cells=len(shared), annual_only_cells=len(households) - len(shared),
+                 two_person_absolute_difference_common_cells=float(
+                     (production.loc[shared] - reference.loc[shared]).abs().sum()),
+                 denominator="Complete 2022 census grid, all residents, before student correction",
+                 geography="Employment by cell ARS. School and vocational by dominant 1 km county in each grid.",
+                 reassigned_2022=moved_old, reassigned_annual=moved_new,
+                 annual="Private households only. The default assigns all residents to households.",
+                 comparison="Changes can reflect grid version, population definition and year.",
+                 school="Both sexes pooled in 2000S-2038. High and other completed are disjoint.",
+                 inputs_sha256={str(file): digest(file) for file in inputs})
+    return tables, basis, audit
 
 
 def prepare(source: Path, output: Path, year: int, config: dict, reference: Path) -> dict:
@@ -196,7 +363,19 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
             or not keys.control_id.map(units.ars).equals(keys.ars)):
         raise ValueError("Region, year or control geography differs from the requested run")
     households = add_reference(private_grid(cells), cells, reference)
-    families, report = family_grid(data["cells_1km"], units, data["with_minors_soft"])
+    if (not data["cells_1km"][PARENT].is_unique
+            or set(data["cells_1km"][PARENT]) != set(units.parent)):
+        raise ValueError("Invalid annual 1 km coverage")
+    squares = read_columns_by_clean_name(options[KEY_CELLS_1KM], children.SQUARE_COLUMNS)
+    families, report = family_grid(squares, units, data["with_minors_soft"])
+    tables, population_basis, rates = county_targets(
+        options, households, year, cells["reference_2022_" + TWO_PERSON])
+    report.update(population_basis=population_basis, county_rates=rates,
+                  family_reference=str(options[KEY_CELLS_1KM]),
+                  family_reference_sha256=digest(Path(options[KEY_CELLS_1KM])),
+                  family_split="2022 lone-parent and couple shares applied to annual households with minors",
+                  home_reference=str(reference), annual_dwellings=float(cells.dwellings.sum()),
+                  census_dwellings_by_building_type=float(cells[BY_TYPE].sum()))
     population = manifest["population"]
     if not np.allclose([households.POP_TOTAL_100m_adj.sum(), cells.outside_estimate.sum(),
                         units.households.sum()], [population["private_estimate"],
@@ -204,6 +383,8 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
         raise ValueError("Inconsistent CleanCensus region totals")
     tilt = tilt_extra_load_columns(True, [])
     missing = sorted(set(tilt) - set(households.columns.map(clean_col_name)))
+    report = {**{k: manifest.get(k) for k in (
+        "release_status", "release_blockers", "territory_status", "coverage_status", "study")}, **report}
     report.update(year=year, source_manifest_sha256=digest(source / "manifest.json"),
                   reference_sha256=digest(reference),
                   cells_without_reference=int((~cells.has_reference_2022).sum()),
@@ -215,6 +396,7 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
     work = str(folder / "cache")
     settings = {KEY_CELLS_100M: str(folder / "private_100m.parquet"),
                 KEY_CELLS_1KM: str(folder / "families_1km.parquet"),
+                KEY_KREIS_CONTROLS: str(folder / "kreis_controls"),
                 KEY_WORK_DIR: str(folder / "popsim"),
                 "cache_share_enabled": False, "cache_share_export": False,
                 "analysis_working_directory": work, "output_path": str(folder / "output"),
@@ -226,6 +408,9 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
         dest.mkdir()
         households.to_parquet(dest / "private_100m.parquet", index=False, compression="zstd")
         families.to_parquet(dest / "families_1km.parquet", index=False)
+        (dest / "kreis_controls").mkdir()
+        for name, table in tables.items():
+            table.to_parquet(dest / "kreis_controls" / name, index=False)
         (dest / "run.yml").write_text(yaml.safe_dump(run, sort_keys=False), encoding="utf-8")
         (dest / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
         dest.rename(folder)

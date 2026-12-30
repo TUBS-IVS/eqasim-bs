@@ -5,7 +5,10 @@ description: 'THE population-method seam: upstream''s filtered census becomes th
   producer. popsim_mid/popsim_open resolve it to braunschweig.popsim.stage (PopulationSim at the
   Zensus grid), simple_ipf_open to braunschweig.ipf.attributed (in-house IPF).
   For an optional annual MiD run the preparation command in docs/population/DATA_LAYOUT.md
-  supplies private ages and square-level family weights in a separate configuration.
+  supplies private ages, household targets split with census family shares and county
+  targets projected from 2022 employment and education rates in a separate configuration.
+  Employment uses the cell county. Education uses the population-dominant county of
+  each 1 km square, as in the Tier-3 crosswalk.
   The base configuration still uses the census date.'
 lineage:
   type: overridden

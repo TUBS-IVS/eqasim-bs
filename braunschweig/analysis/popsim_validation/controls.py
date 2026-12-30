@@ -109,11 +109,12 @@ _BERUFABS_SOURCE = {
 
 @dataclass(frozen=True)
 class ValidationInputs:
-    """Keep the original county tables and use the exact grids selected by this run."""
+    """Use the grids and county targets selected by this run."""
 
     root: str
     cells_100m: Path
     cells_1km: Path
+    kreis_controls_dir: Path | None = None
 
     def __fspath__(self):
         return str(self.root)
@@ -124,7 +125,8 @@ def _load_kreis_control_table(data_path: str) -> pd.DataFrame:
     berufl_abschluss) -- the SAME GENESIS marginals the Tier-3 KREIS controls were
     fitted to. ARS_kreis is a 5-digit zero-padded string (400 Kreise)."""
     from braunschweig.popsim.mid.kreis_controls import load_kreis_control_table
-    kreis_dir = Path(data_path) / _KREIS_CONTROLS_SUBPATH
+    kreis_dir = (data_path.kreis_controls_dir if isinstance(data_path, ValidationInputs)
+                 and data_path.kreis_controls_dir else Path(data_path) / _KREIS_CONTROLS_SUBPATH)
     return load_kreis_control_table(str(kreis_dir))
 
 

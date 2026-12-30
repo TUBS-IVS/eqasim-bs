@@ -90,8 +90,10 @@ The [annual CleanCensus estimate](https://github.com/TUBS-IVS/cleancensus/pull/2
 input for the MiD workflow. In Greater Braunschweig the 2025 grid contains 1,133,421 residents. Around
 1,114,380 live in private households. Only these residents enter the household targets. The importer
 keeps the remaining residents in the population balance, checks the regional geography and writes
-a run configuration with its own inputs, cache, working directory and output. The example above still
-uses the census-date grid.
+a run configuration with its own inputs, cache, working directory and output. It applies the 2022
+employment and education rates to the private population and uses census family proportions.
+The default includes all residents. Grid versions and population definitions can both affect
+comparisons between runs.
 
 See [preparing an annual run](docs/population/DATA_LAYOUT.md#optional-annual-estimates) for the command,
 the treatment of households with children and the limits of the estimates.
