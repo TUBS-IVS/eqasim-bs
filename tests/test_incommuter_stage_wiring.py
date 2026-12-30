@@ -178,6 +178,7 @@ def _execute(tmp_path, monkeypatch, *, enabled, network=None, **config):
     """``execute`` of the stage on the home choice fixture, its other inputs stubbed; ``network``: the text of the car
     network (gate time model ``network_free_flow``), else the rule of thumb."""
     import geopandas as gpd
+    from braunschweig.data import external_workplaces
     from braunschweig.synthesis import incommuters
     from tests import incommuter_home_choice_fixture as home_choice
 
@@ -207,8 +208,9 @@ def _execute(tmp_path, monkeypatch, *, enabled, network=None, **config):
     ctx.config = lambda key: ctx.cfg[key]
     ctx.path = lambda *_stage: str(tmp_path)
     monkeypatch.setattr("braunschweig.data.cordon.network.verify_clip_signature", lambda *args: None)
-    monkeypatch.setattr("braunschweig.data.external_workplaces._load_gemeinden",
-                        lambda context: home_choice.gemeinden())
+    # On the module itself: synpp loads a stage module without binding it to its package, so the dotted name does not
+    # resolve once another test of this process has built the stage graph.
+    monkeypatch.setattr(external_workplaces, "_load_gemeinden", lambda context: home_choice.gemeinden())
     monkeypatch.setattr("braunschweig.data.mikrozensus.reference.load_commute_mode_by_distance",
                         lambda path: {band: {"car": 1.0} for band in ("5-10", "10-20", "20-50", "50-100")})
     return incommuters.execute(ctx)
