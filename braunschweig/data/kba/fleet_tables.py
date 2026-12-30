@@ -53,6 +53,8 @@ HOUSEHOLD_MARGIN_TABLES: tuple[str, ...] = (HOUSEHOLD_FUEL_TABLE, HOUSEHOLD_EURO
 #: The private cars among the household cars, in the columns of the household tables, read with ``holder`` (#910).
 PRIVATE_FUEL_TABLE = "kba_kreis_fuel_private.csv"
 PRIVATE_EURO_TABLE = "kba_kreis_euro_private.csv"
+#: The size mix (segment) of private and company cars relative to all cars, MiD 2023.
+SEGMENT_BY_HOLDER_TABLE = "mid2023_segment_by_holder.csv"
 #: The holders of household cars with a margin of their own: ``company`` is the household table minus the private one.
 HOLDER_MARGINS: tuple[str, ...] = ("private", "company")
 #: ``source`` of a district without own private figures: its row holds all registered cars.
@@ -99,7 +101,8 @@ _BUILDERS = {HOUSEHOLD_FUEL_TABLE: "scripts/build_household_fleet_margins.py",
              PRIVATE_EURO_TABLE: "scripts/build_household_fleet_margins.py",
              MODEL_GAS_HYDROGEN_TABLE: "scripts/build_kba_model_gas_hydrogen.py",
              VEHICLE_TYPES_TABLE: "scripts/build_kba_vehicle_types.py",
-             SEGMENT_AGE_TABLE: "scripts/build_kba_segment_age.py"}
+             SEGMENT_AGE_TABLE: "scripts/build_kba_segment_age.py",
+             SEGMENT_BY_HOLDER_TABLE: "scripts/build_mid_segment_by_holder.py"}
 
 # --------------------------------------------------------------------------- #
 # Canonical label sets (kept identical to scripts/extract_kba_fleet.py)
@@ -343,13 +346,19 @@ def _require_zgb_subset(values: Iterable[str], filename: str) -> None:
 # --------------------------------------------------------------------------- #
 # Loaders -- one per derived CSV
 # --------------------------------------------------------------------------- #
-def load_segment_powertrain(data_path: str) -> pd.DataFrame:
+def load_segment_powertrain(data_path: str, holder: str | None = None) -> pd.DataFrame:
     """FZ 27.10: per-segment totals + BEV/PHEV/hybrid/gas/hydrogen + shares.
 
     Carries the national KBA **segment marginal** (``segment_share``) used as the
     exact target of the segment IPF, plus the per-segment alternative-drive
     counts/shares used for ``P(powertrain | segment)``.
+
+    With ``holder`` ("private" or "company"), ``segment_share`` is multiplied by the holder's size ratio from MiD 2023
+    (:func:`load_segment_by_holder`) and renormalised; all other columns stay those of all registered cars. A segment
+    without a supported ratio keeps ratio 1.
     """
+    if holder is not None and holder not in HOLDER_MARGINS:
+        raise ValueError(f"Unknown holder {holder!r}; expected one of {list(HOLDER_MARGINS)} or None.")
     filename = "kba_segment_powertrain.csv"
     df = _read(data_path, filename)
     _require_columns(
@@ -359,7 +368,51 @@ def load_segment_powertrain(data_path: str) -> pd.DataFrame:
         filename,
     )
     _require_labels(df["segment"], SEGMENT_LABELS, "segment", filename)
+    if holder is None:
+        return df
+    return _with_holder_sizes(data_path, df, holder)
+
+
+def _with_holder_sizes(data_path: str, df: pd.DataFrame, holder: str) -> pd.DataFrame:
+    """``df`` with ``segment_share`` reweighted to the sizes of the cars of ``holder``."""
+    table = load_segment_by_holder(data_path)
+    ratios = table[(table["holder"] == holder) & table["supported"]].set_index("segment")["ratio_to_all"]
+    ratio = df["segment"].map(ratios)
+    missing = ratio.isna()
+    if missing.all():
+        raise ValueError(f"{SEGMENT_BY_HOLDER_TABLE}: no segment has a supported size ratio for holder {holder!r}.")
+    share_without = df.loc[missing, "segment_share"].sum() / df["segment_share"].sum()
+    logger.info(
+        "[segment by holder] %s: size ratio from MiD for %d/%d segments (share %.1f%%), fallback ratio 1 for %d "
+        "(share %.1f%%): %s",
+        holder, (~missing).sum(), len(df), 100 * (1 - share_without), missing.sum(), 100 * share_without,
+        ", ".join(df.loc[missing, "segment"]),
+    )
+    weighted = df["segment_share"] * ratio.fillna(1.0)
+    return df.assign(segment_share=weighted / weighted.sum())
+
+
+def load_segment_by_holder(data_path: str) -> pd.DataFrame:
+    """MiD 2023: segment shares of private and company cars and their ratio to the share among all cars.
+
+    One row per segment that MiD codes and holder. A row with ``supported`` False has too few households: its
+    ``ratio_to_all`` is 1, and with fewer than 30 households it holds no figure of the survey.
+    """
+    filename = SEGMENT_BY_HOLDER_TABLE
+    df = _read(data_path, filename)
+    _require_columns(
+        df,
+        ["segment", "holder", "n_cars", "n_households", "n_eff_households", "sum_w", "share", "ratio_to_all",
+         "supported"],
+        filename,
+    )
+    _require_labels(df["segment"], SEGMENT_LABELS, "segment", filename)
+    _require_labels(df["holder"], HOLDER_MARGINS, "holder", filename)
+    require_unique_keys(df, ["segment", "holder"], filename)
+    if not (df["ratio_to_all"] > 0).all():
+        raise RuntimeError(f"{filename}: every ratio_to_all must be positive; re-run {_builder_of(filename)}.")
     return df
+
 
 
 def load_kreis_powertrain(data_path: str) -> pd.DataFrame:

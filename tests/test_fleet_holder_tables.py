@@ -1,12 +1,16 @@
 """The drive type and Euro class margins per district by holder of the car (#910): the private cars in their own two
 tables, the company cars as household table minus private table (``load_kreis_fuel``/``load_kreis_euro`` with
-``holder``).
+``holder``), and the size mix per holder from MiD 2023 (``mid2023_segment_by_holder.csv``,
+``load_segment_powertrain`` with ``holder``).
 
 The pinned percentages and counts are own calculations from the committed tables. They guard the accounting; they
 validate nothing.
 """
 from __future__ import annotations
 
+import json
+import logging
+import os
 import shutil
 from pathlib import Path
 
@@ -16,6 +20,7 @@ import pytest
 
 from braunschweig.data.kba import fleet_tables as ft
 from scripts import build_household_fleet_margins as builder
+from scripts import build_mid_segment_by_holder as size_builder
 
 DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
 DERIVED = Path(DATA_PATH) / ft.KBA_SUBDIR
@@ -132,3 +137,102 @@ def test_more_private_than_household_cars_raise_and_name_district_and_column(tmp
     table.to_csv(derived / name, index=False)
     with pytest.raises(ValueError, match=f"03102.*{column}"):
         KINDS[kind][0](str(tmp_path), household=True, holder="company")
+
+
+SIZE_BUILDER = "scripts/build_mid_segment_by_holder.py"
+MID_SEGMENTS = [label for label in ft.SEGMENT_LABELS if label not in ("wohnmobile", "sonstige")]
+#: The restricted MiD 2023 raw files; ``EQASIM_MID_SMOKE_DIR`` points to them outside the registry folder.
+MID_DIR = Path(os.environ.get("EQASIM_MID_SMOKE_DIR") or Path(DATA_PATH) / "braunschweig" / "popsim" / "mid2023_raw")
+MISSING_MID = [name for name in ("MiD2023_Autos.csv", "MiD2023_Haushalte.csv") if not (MID_DIR / name).is_file()]
+
+
+def _cars(holder, segment, households, weight=1.0, cars_each=1):
+    ids = [f"{holder}-{segment}-{number}" for number in range(households)]
+    return pd.DataFrame({"hh": np.repeat(ids, cars_each), "weight": weight, "holder": holder, "segment": segment})
+
+
+def test_size_shares_and_ratios_per_holder_need_supported_households():
+    cars = pd.concat([
+        _cars("private", "minis", 30, cars_each=2), _cars("private", "suv", 30), _cars("private", "kompaktklasse", 30),
+        _cars("company", "suv", 40, weight=2.0),
+        # 31 households, but one weight dominates, so fewer than 30 effective ones.
+        _cars("company", "kompaktklasse", 30), _cars("company", "kompaktklasse", 1, weight=20.0).assign(hh="heavy"),
+        _cars("company", "minis", 5), _cars("other", "minis", 25),
+        _cars("private", None, 1, weight=1000.0),
+    ], ignore_index=True)
+
+    table = size_builder.segment_by_holder(cars).set_index(["holder", "segment"])
+
+    assert sorted(table.index) == sorted((holder, segment) for holder in ft.HOLDER_MARGINS for segment in MID_SEGMENTS)
+    private = table.loc["private"].loc[["minis", "suv", "kompaktklasse"]]
+    np.testing.assert_allclose(private["share"], [60 / 120, 30 / 120, 30 / 120])
+    np.testing.assert_allclose(private["ratio_to_all"], [0.5 * 280 / 90, 0.25 * 280 / 110, 0.25 * 280 / 80])
+    assert private["n_cars"].tolist() == [60, 30, 30] and private["n_households"].tolist() == [30, 30, 30]
+    assert private["supported"].all()
+    assert table.loc[("company", "suv"), "ratio_to_all"] == pytest.approx((80 / 135) / (110 / 280))
+    thin = table.loc[("company", "kompaktklasse")]
+    assert not thin["supported"] and thin["ratio_to_all"] == 1 and thin["share"] == pytest.approx(50 / 135)
+    # A cell of fewer than 30 households publishes no figure of the survey.
+    for segment in ("minis", "utilities"):
+        cell = table.loc[("company", segment)]
+        assert not cell["supported"] and cell["ratio_to_all"] == 1
+        assert cell[["n_cars", "n_households", "n_eff_households", "sum_w", "share"]].isna().all()
+
+
+def test_the_committed_sizes_of_private_and_company_cars():
+    table = ft.load_segment_by_holder(DATA_PATH)
+    unsupported = table[~table["supported"]]
+    # Fewer than 30 effective households (24.2 and 17.0): ratio 1, although each cell has more than 30 households.
+    assert len(table) == 24
+    assert sorted(zip(unsupported["holder"], unsupported["segment"])) == [("company", "gelaendewagen"),
+                                                                          ("company", "mini_vans")]
+    assert (unsupported["ratio_to_all"] == 1).all()
+    private, company = (table[table["holder"] == holder].set_index("segment") for holder in ("private", "company"))
+    among_all = private["share"] / private["ratio_to_all"]
+    np.testing.assert_allclose(0.914 * private["share"] + 0.086 * company["share"].reindex(private.index),
+                               among_all, atol=0.002)
+
+
+def test_a_holder_reweights_the_segment_shares_of_the_sampler(caplog):
+    registered = ft.load_segment_powertrain(DATA_PATH).set_index("segment")
+    with caplog.at_level(logging.INFO, logger=ft.__name__):
+        company = ft.load_segment_powertrain(DATA_PATH, holder="company").set_index("segment")
+
+    assert company["segment_share"].sum() == pytest.approx(1.0)
+    factor = company["segment_share"] / registered["segment_share"]
+    ratios = ft.load_segment_by_holder(DATA_PATH).set_index(["holder", "segment"])["ratio_to_all"]
+    # A segment without a size ratio only takes part in the renormalisation.
+    assert factor["suv"] / factor["wohnmobile"] == pytest.approx(ratios["company", "suv"])
+    for segment in ("sonstige", "gelaendewagen", "mini_vans"):
+        assert factor[segment] == pytest.approx(factor["wohnmobile"]), segment
+    pd.testing.assert_frame_equal(company.drop(columns="segment_share"), registered.drop(columns="segment_share"))
+    # Primary against fallback: 10 of the 14 segments of the sampler have a ratio from MiD, 4 keep ratio 1.
+    assert "10/14" in caplog.text and "fallback ratio 1 for 4 " in caplog.text
+    assert all(segment in caplog.text for segment in ("gelaendewagen", "mini_vans", "wohnmobile", "sonstige"))
+
+
+def test_a_missing_size_table_raises_and_names_the_builder(tmp_path):
+    derived = tmp_path / ft.KBA_SUBDIR
+    derived.mkdir(parents=True)
+    shutil.copy(DERIVED / "kba_segment_powertrain.csv", derived)
+    with pytest.raises(FileNotFoundError, match=SIZE_BUILDER):
+        ft.load_segment_powertrain(str(tmp_path), holder="private")
+    with pytest.raises(ValueError, match="commercial"):
+        ft.load_segment_powertrain(str(tmp_path), holder="commercial")
+
+
+@pytest.mark.skipif(bool(MISSING_MID), reason=f"needs the MiD 2023 raw survey, missing: {MISSING_MID}")
+def test_the_builder_on_mid_gives_the_committed_sizes(tmp_path):
+    path = size_builder.build(MID_DIR, tmp_path)
+
+    header = json.loads(path.read_text(encoding="utf-8").splitlines()[0].removeprefix("# "))
+    assert (header["cars_with_holder"], header["cars_without_segment"]) == (94217, 360)
+    table = pd.read_csv(path, comment="#")
+    ratios = table.pivot(index="segment", columns="holder", values="ratio_to_all")
+    pinned = pd.DataFrame({
+        "company": [1.0, 1.09, 0.29, 0.76, 1.0, 0.45, 1.67, 2.26, 1.92, 0.84, 1.95, 1.28],
+        "private": [0.97, 0.99, 1.07, 1.02, 1.07, 1.05, 0.94, 0.88, 0.91, 1.02, 0.91, 0.97],
+    }, index=["gelaendewagen", "grossraum_vans", "kleinwagen", "kompaktklasse", "mini_vans", "minis", "mittelklasse",
+              "obere_mittelklasse", "oberklasse", "sportwagen", "suv", "utilities"])
+    np.testing.assert_allclose(ratios.loc[pinned.index, ["company", "private"]], pinned, atol=0.01)
+    pd.testing.assert_frame_equal(table, ft.load_segment_by_holder(DATA_PATH), check_dtype=False)
