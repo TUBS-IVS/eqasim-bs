@@ -1,0 +1,20 @@
+# Run from a dedicated checkout of the bs.4 candidate using configs/base_bs.yml.
+# Share only eqasim-data/data with the existing installation.
+working_directory: eqasim-data/v8-bs4-on/cache
+run:
+  - braunschweig.synthesis.locations.home_cell
+config:
+  sampling_rate: 1.0
+  random_seed: 1234
+  output_path: eqasim-data/v8-bs4-on/output
+  analysis_working_directory: eqasim-data/v8-bs4-on/cache
+  output_prefix: braunschweig_100pct_allfeat_popsim_
+  matsim_last_iteration: 0
+  braunschweig.population.popsim.work_dir: eqasim-data/v8-bs4-on/batches
+  braunschweig.population.popsim.max_cells: 750
+  braunschweig.population.popsim.num_workers: "auto"
+  braunschweig.population.popsim.enforce_household_margins: true
+  cache_share_enabled: false
+  cache_share_export: false
+  cache_share_store: eqasim-data/v8-bs4-on/private_store
+  cache_share_recompute: []

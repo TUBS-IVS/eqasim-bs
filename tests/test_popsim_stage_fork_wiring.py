@@ -190,6 +190,21 @@ def test_execute_validates_the_integerizer_and_gate_settings_before_the_seed_bui
 
 # --- execute: batches, then the solver-path gate -----------------------------------------
 
+def test_trial_refuses_a_fork_without_margin_support_before_batches(monkeypatch, tmp_path):
+    calls = []
+    _stub_early_steps(monkeypatch, calls, tmp_path / "settings.yaml")
+
+    def incompatible(uv_path, project_dir, commit, settings):
+        assert (uv_path, project_dir, commit) == ("uv", "popsimprep", _COMMIT)
+        assert "INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS: true" in settings
+        raise RuntimeError("INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS")
+
+    monkeypatch.setattr(tool_version, "require_household_margins", incompatible)
+    with pytest.raises(RuntimeError, match="INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS"):
+        stage.execute(_context(_values(**{stage.KEY_ENFORCE_HOUSEHOLD_MARGINS: True})))
+    assert calls == ["environment check"]
+
+
 def _stub_execute_up_to_the_batches(monkeypatch, tmp_path, calls, tenure_limit=False, *,
                                     employment_grid_on=False, cells=None,
                                     tier3_kreis=(None, None, set()), real_load_columns=True):
@@ -695,7 +710,7 @@ def test_run_populationsim_batches_passes_the_move_to_run_popsim_mid(monkeypatch
 # --- execute: the household swap -------------------------------------------------------------
 
 def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="minor_child_1km",
-                                         calls=None):
+                                         calls=None, margins=False, corrupt=None):
     """Run ``execute`` until the cell attributes are joined; returns what the steps were given.
 
     ``swap`` is the value of the key, ``None`` leaves the key out. ``swap_households`` is a dummy.
@@ -705,7 +720,8 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
         "catalog", None, "mid", fixture.CONTROL_TIERS, False, [], fixture.IMPORTANCE_PROFILE,
         fine_teen_age_bands=True, ownership_grid_on=False, family_controls=family)
     calls = [] if calls is None else calls
-    seen = _stub_execute_steps(monkeypatch, tmp_path, calls)
+    cells = pd.DataFrame({"ZENSUS100m": ["a", "b", "c"]}) if margins else None
+    seen = _stub_execute_steps(monkeypatch, tmp_path, calls, cells=cells)
     seen["calls"] = calls
     seen["infos"] = {}
     seen["merge_report"] = merge.MergeReport(
@@ -713,14 +729,44 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
         n_missing=0, missing_folders=[], n_rows=2, n_cells=2)
     seen["swapped"] = seen["merge_report"].combined.assign(ZENSUS100m=["b", "a"])
     monkeypatch.setattr(stage, "_build_control_frame", lambda *a, **k: (controls_df, []))
+    if margins:
+        monkeypatch.setattr(tool_version, "require_household_margins", lambda *a: None)
+        field = control_spec.HH_TOTAL_CENSUS_COLUMN + "_ZENSUS100m"
+        target = controls_df.loc[controls_df.control_field == field, "target"].item()
+        monkeypatch.setattr(stage, "_read_total_hh_control", lambda path: target)
+        data = tmp_path / "work" / "batch_000" / "data"
+        data.mkdir(parents=True)
+        pd.DataFrame({"ZENSUS100m": ["b", "c", "a"], field: [1, 0, 1]}).to_csv(
+            data / "control_totals_ZENSUS100m.csv", index=False)
+        pd.DataFrame({"ZENSUS100m": ["a", "b", "c"], "ZENSUS1km": ["s1", "s2", "s1"]}).to_csv(
+            data / "geo_cross_walk.csv", index=False)
+        output = data.parent / "output"
+        output.mkdir(exist_ok=True)
+        (output / "integerizer_paths.csv").write_text(
+            "row_type,kind,geography,trace_label,outcome,zones,status,rounded_zones\n"
+            "outcome,,ZENSUS100m,ZENSUS1km_s1,simultaneous,1,,0\n"
+            "call,simul,,ZENSUS1km_s2,,1,FEASIBLE,\n"
+            "outcome,,ZENSUS100m,ZENSUS1km_s2,simultaneous,1,,0\n", encoding="utf-8")
+        (output / "household_margins.csv").write_text(
+            "geography,trace_label,zones,trigger,path,cell_floor_excess,donor_floor_excess,"
+            "cell_diff,donor_diff,withdrawn_units,reopened_units,elapsed_s\n"
+            "ZENSUS100m,ZENSUS1km_s1,1,floor_excess,ceil,1,1,0,0,1,0,0.007277\n"
+            "ZENSUS100m,ZENSUS1km_s2,1,valid,unchanged,0,0,0,0,0,0,0.003\n", encoding="utf-8")
+        if corrupt == "before_swap":
+            seen["merge_report"].combined["ZENSUS100m"] = "a"
+        if corrupt == "after_swap":
+            seen["swapped"]["ZENSUS100m"] = "b"
 
     def batches(*args, **kwargs):
         calls.append("batches")
+        seen["batch_settings"] = args[-2]
         return seen["merge_report"]
 
     def swap_households(*args, **kwargs):
         calls.append("swap")
         seen["swap_args"], seen["swap_kwargs"] = args, kwargs
+        if "check_candidate" in kwargs:
+            kwargs["check_candidate"](seen["swapped"])
         return seen["swapped"], {"moved": 2}
 
     def join(merge_report, cells):
@@ -734,6 +780,8 @@ def _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, *, swap, family="
     monkeypatch.setattr(stage, "_load_inkar_income_scale", lambda context: None)
     monkeypatch.setattr(stage, "_join_cell_attributes_onto_merged_output", join)
     values = _values(**({} if swap is None else {stage.KEY_HOUSEHOLD_SWAP: swap}))
+    if margins:
+        values[stage.KEY_ENFORCE_HOUSEHOLD_MARGINS] = True
     context = SimpleNamespace(config=_context(values).config, set_info=seen["infos"].__setitem__,
                               path=lambda: str(tmp_path))
     with pytest.raises(_Stop):
@@ -756,6 +804,189 @@ def test_execute_swaps_before_the_cell_attributes_are_joined(monkeypatch, tmp_pa
     assert seen["swap_args"][0] is seen["merge_report"].combined
     assert seen["swap_kwargs"] == {"random_seed": 1, "num_workers": 1}
     assert seen["report_file"]["household_swap"] == seen["infos"]["popsim_household_swap"] == {"moved": 2}
+    assert not list(tmp_path.glob("household_counts_*.csv"))
+
+
+def test_trial_reports_every_integer_control_before_and_after_swap(monkeypatch, tmp_path):
+    seen = _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    assert seen["infos"]["popsim_household_repairs"] == {
+        "parents": 2, "repaired": 1, "floor_excess": 1, "mismatch": 0,
+        "withdrawn_units": 1, "reopened_units": 0}
+    for settings in (seen["batch_settings"], seen["purge_args"][-3]):
+        assert settings["INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS"] is True
+    for phase in ("before_swap", "after_swap"):
+        counts = pd.read_csv(tmp_path / f"household_counts_{phase}.csv", index_col="ZENSUS100m")
+        assert counts.sort_index().to_dict("list") == {
+            "target_h": [1, 1, 0], "actual_h": [1, 1, 0], "difference": [0, 0, 0]}
+
+
+@pytest.mark.parametrize("replacement", [
+    "floor_excess,reopened,1,1,0,0,1,1",
+    "valid,unchanged,0,0,0,0,1,0",
+    "floor_excess,reopened,1,0,0,0,1,1",
+    "valid,unchanged,0,0,0,0,3,0",
+    "floor_excess,ceil,2,0,0,0,2,0",
+    "floor_excess,ceil,0,2,0,0,2,0",
+    "valid,unchanged,0,0,0,0,0,1",
+    "mismatch,reopened,0,0,0,0,0,2",
+    "valid,reopened,2,0,0,0,2,1",
+    "mismatch,unchanged,0,0,0,0,0,0",
+    "mismatch,reopened,2,0,0,0,2,1",
+    "floor_excess,ceil,2,0,0,0,2,1",
+    "floor_excess,reopened,2,0,0,0,1,1",
+])
+def test_inconsistent_repair_record_cannot_pass(monkeypatch, tmp_path, replacement):
+    _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    work = tmp_path / "work"
+    path = work / "batch_000" / "output" / "household_margins.csv"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original.replace("floor_excess,ceil,1,1,0,0,1,0", replacement), encoding="utf-8")
+    controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
+    field = pd.read_csv(controls, nrows=0).columns[1]
+    with pytest.raises(ValueError, match="Inconsistent household"):
+        stage.household_counts.summarize_repairs(work, field)
+
+
+def test_unchanged_two_cell_result_keeps_all_floors(tmp_path):
+    rows = pd.DataFrame([{
+        "trace_label": "s1", "zones": 2, "trigger": "valid", "path": "unchanged",
+        "cell_floor_excess": 0, "donor_floor_excess": 0, "withdrawn_units": 0, "reopened_units": 0,
+    }])
+    totals = pd.DataFrame({"sum": [2], "min": [1], "max": [1]}, index=["s1"])
+    args = (totals, pd.Series({"s1": "simultaneous"}), tmp_path)
+    stage.household_counts._check_repair_paths(rows, *args)
+    with pytest.raises(ValueError, match="Inconsistent household"):
+        stage.household_counts._check_repair_paths(rows.assign(withdrawn_units=1), *args)
+
+
+@pytest.mark.parametrize("changed", [
+    "sequential", "extra_call", "missing_call", "extra_retry", "missing_retry",
+])
+def test_inconsistent_solver_evidence(monkeypatch, tmp_path, changed):
+    _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    work = tmp_path / "work"
+    path = work / "batch_000" / "output" / "integerizer_paths.csv"
+    original = path.read_text(encoding="utf-8")
+    if changed == "sequential":
+        original = original.replace("simultaneous", "sequential_no_infeasible_subzones", 1)
+    elif changed == "extra_call":
+        original += "call,simul,,ZENSUS1km_s1,,1,FEASIBLE,\n"
+    elif changed == "missing_retry":
+        original = original.replace("ZENSUS1km_s2,simultaneous", "ZENSUS1km_s2,retry_simultaneous")
+    elif changed == "extra_retry":
+        original += "call,simul,,retry_ZENSUS1km_s1,,1,FEASIBLE,\n"
+    else:
+        original = original.replace("call,simul,,ZENSUS1km_s2,,1,FEASIBLE,\n", "")
+    path.write_text(original, encoding="utf-8")
+    controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
+    field = pd.read_csv(controls, nrows=0).columns[1]
+    with pytest.raises(ValueError, match="Inconsistent household"):
+        stage.household_counts.summarize_repairs(work, field)
+
+
+@pytest.mark.parametrize("outcome", ["retry_simultaneous", "sequential_retry_failed"])
+@pytest.mark.parametrize("backstop", [False, True])
+def test_retry_for_two_of_three_zones_keeps_its_parent(tmp_path, outcome, backstop):
+    label = "ZENSUS1km_s1"
+    success = outcome == "retry_simultaneous"
+    paths = pd.DataFrame({"row_type": "call", "kind": "simul",
+                          "status": ["INFEASIBLE", "FEASIBLE" if success else "NOT_SOLVED"],
+                          "trace_label": [label, "retry_" + label], "zones": [3, 2]})
+    rows = pd.DataFrame({"trace_label": [label], "zones": [3], "trigger": ["mismatch"]})
+    parents = rows.assign(outcome=outcome, rounded_zones=1)
+    occupied = pd.Series("s1", index=["a", "b", "c"])
+    singles = pd.DataFrame({"row_type": "call", "kind": "single",
+                            "trace_label": label + "_ZENSUS100m_" + occupied.index,
+                            "status": ["OPTIMAL", "FEASIBLE", "NOT_SOLVED"]})
+    if backstop:
+        # A failed backstopped attempt falls through to the ordinary call.
+        singles.loc[0, "trace_label"] = "backstopped_" + singles.loc[0, "trace_label"]
+        singles.loc[3] = ["call", "single", "backstopped_" + singles.loc[1, "trace_label"], "INFEASIBLE"]
+    paths = pd.concat([paths, singles], ignore_index=True)
+
+    def check(calls, outcomes=parents):
+        stage.household_counts._check_solver_calls(calls, rows, outcomes, tmp_path, occupied)
+
+    check(paths)
+    all_feasible = paths.copy()
+    all_feasible.loc[4, "status"] = "OPTIMAL"
+    for incomplete in (paths.iloc[:2], paths.drop(index=4), paths.drop(index=3), all_feasible,
+                       pd.concat([paths, paths.iloc[[2]]])):
+        with pytest.raises(ValueError, match="single"):
+            check(incomplete)
+    for bad in (None, 0, 2):
+        with pytest.raises(ValueError, match="solver retries"):
+            check(paths, parents.assign(rounded_zones=bad))
+    wrong = paths.copy()
+    wrong.loc[1, "status"] = "NOT_SOLVED" if success else "OPTIMAL"
+    with pytest.raises(ValueError, match="solver retries"):
+        check(wrong)
+    paths.loc[1, "zones"] = 3
+    with pytest.raises(ValueError, match="solver retries"):
+        check(paths)
+
+
+@pytest.mark.parametrize("route,units,capacity", [("expanded", 0, 1), ("expanded", 0, 2), ("reopened", 1, 1)])
+def test_repaired_mismatch_without_excess(monkeypatch, tmp_path, route, units, capacity):
+    _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    work = tmp_path / "work"
+    path = work / "batch_000" / "output" / "household_margins.csv"
+    original = path.read_text(encoding="utf-8")
+    path.write_text(original.replace("floor_excess,ceil,1,1,0,0,1,0",
+                                     f"mismatch,{route},0,0,0,0,0,{units}"), encoding="utf-8")
+    with path.with_name("integerizer_paths.csv").open("a", encoding="utf-8") as handle:
+        handle.write("call,simul,,ZENSUS1km_s1,,1,FEASIBLE,\n")
+    controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
+    field = pd.read_csv(controls, nrows=0).columns[1]
+    if route == "expanded" and capacity == 1:
+        with pytest.raises(ValueError, match="Inconsistent household"):
+            stage.household_counts.summarize_repairs(work, field)
+        return
+    targets = pd.read_csv(controls)
+    targets.loc[targets.ZENSUS100m.eq("a"), field] = capacity
+    targets.to_csv(controls, index=False)
+    result = stage.household_counts.summarize_repairs(work, field)
+    assert result["mismatch"] == 1 and result["reopened_units"] == units
+
+
+def test_truncated_repair_count_cannot_pass(monkeypatch, tmp_path):
+    _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    work = tmp_path / "work"
+    path = work / "batch_000" / "output" / "household_margins.csv"
+    header, repair, valid = path.read_text(encoding="utf-8").splitlines()
+    # Keep both parents, but cut the last row in the middle of reopened_units.
+    path.write_text("\n".join([header, valid, repair.rsplit(",", 2)[0] + ",1"]), encoding="utf-8")
+    controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
+    field = pd.read_csv(controls, nrows=0).columns[1]
+    with pytest.raises(ValueError, match="Incomplete household"):
+        stage.household_counts.summarize_repairs(work, field)
+
+
+@pytest.mark.parametrize("both", [False, True])
+def test_missing_parent_repair_record_cannot_pass(monkeypatch, tmp_path, both):
+    _run_execute_to_the_cell_attributes(monkeypatch, tmp_path, swap=True, margins=True)
+    work = tmp_path / "work"
+    path = work / "batch_000" / "output" / "household_margins.csv"
+    pd.read_csv(path).iloc[1:].to_csv(path, index=False)
+    if both:
+        paths = path.with_name("integerizer_paths.csv")
+        pd.read_csv(paths).iloc[1:].to_csv(paths, index=False)
+    controls = path.parent.parent / "data" / "control_totals_ZENSUS100m.csv"
+    field = pd.read_csv(controls, nrows=0).columns[1]
+    with pytest.raises(ValueError, match="parent outcomes"):
+        stage.household_counts.summarize_repairs(work, field)
+
+
+@pytest.mark.parametrize("phase", ["before_swap", "after_swap"])
+def test_trial_stops_on_offsetting_errors_and_keeps_evidence(monkeypatch, tmp_path, phase):
+    calls = []
+    with pytest.raises(RuntimeError, match=phase):
+        _run_execute_to_the_cell_attributes(
+            monkeypatch, tmp_path, swap=True, margins=True, corrupt=phase, calls=calls)
+    assert ("swap" in calls) == (phase == "after_swap")
+    counts = pd.read_csv(tmp_path / f"household_counts_{phase}.csv", index_col="ZENSUS100m")
+    assert counts.sort_index().difference.tolist() == (
+        [1, -1, 0] if phase == "before_swap" else [-1, 1, 0])
 
 
 def test_the_swap_key_does_not_change_the_batch_signature(monkeypatch, tmp_path):
