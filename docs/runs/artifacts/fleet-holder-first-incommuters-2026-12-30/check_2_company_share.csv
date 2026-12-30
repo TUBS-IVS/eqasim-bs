@@ -1,0 +1,13 @@
+by,category,cars,rule_pct,drawn_pct,binomial_se_points
+all,all,57991,17.346,17.434,0.15172
+town,bs,14303,17.684,17.905,0.31035
+town,other,22930,14.47,14.37,0.22486
+town,sz,4398,11.72,11.642,0.4725
+town,wob,16360,22.596,22.873,0.31644
+length,from_75_km,31277,23.931,24.05,0.23628
+length,under_75_km,26714,9.6366,9.6878,0.17872
+economic_status,high,28012,17.217,17.293,0.22109
+economic_status,low,3096,7.8834,8.624,0.47932
+economic_status,medium,13768,11.348,11.345,0.26652
+economic_status,very_high,11712,28.447,28.467,0.40492
+economic_status,very_low,1403,6.9954,7.3414,0.67504

@@ -8,7 +8,7 @@ description: |
   follow the private cars of FZ 27.17 for battery-electric and plug-in cars apart.
   With fleet_holder_first_enabled on, private and company household cars are drawn from
   the tables of their holder (the private tables, and the household tables minus these;
-  ADR-0303); the cars of in-commuters keep the two household tables.
+  ADR-0303); so are the cars of in-commuters with fleet_holder_first_incommuters_enabled on (ADR-0306).
   Setting: fleet_household_margins_enabled. Rule, assumptions and limits: ADR-0290.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
@@ -55,8 +55,9 @@ evidence:
       its districts and cars per source of the margin rows, and the municipalities without an own
       electric factor. These counts are also in the report file of the stage (key margins with
       fleet_holder_first_enabled off; holder_first.draws.private.margins and holder_first.draws.company.margins with
-      it on, the production setting; for in-commuters under fleet). A missing household table raises; the municipal
-      factors fall back to the 2026 series with a warning.
+      it on, the production setting; for in-commuters the same keys under fleet, by
+      fleet_holder_first_incommuters_enabled). A missing household table raises; the municipal factors fall back to the
+      2026 series with a warning.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/kba_kreis_fuel_household.csv

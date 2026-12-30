@@ -1,0 +1,46 @@
+dataset: mid2023_company_car_commute_terms
+title: Company cars by the length of the way to work from MiD 2023
+plain_title: How a far way to work changes the chance of a company car
+plain_text: >-
+  How much more often a car driven 75 km or more to work is a company car, from a national travel survey, with a
+  comparison to the survey of the region.
+provider: BMDV / infas and TU Dresden / Stadt Braunschweig / RGB, derived in-repo
+vintage: MiD 2023 B1 v1.1, SrV 2023 SciUse v4
+geography: Germany; comparison for seven surveyed districts of the region
+crs: null
+roles:
+- derived_input
+- calibration_target
+used_by:
+- braunschweig.synthesis.incommuters
+acquisition:
+  method: committed
+  source: |
+    python scripts/build_mid_commute_company_car_terms.py [--mid DIR] [--srv-path DIR] [--out-dir DIR]
+    Supply the CSV directories registered under mid2023_b1 and srv2023_raw. The audit block of the file holds the input
+    hashes.
+  script: scripts/build_mid_commute_company_car_terms.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_company_car_commute_terms.json
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B45
+  notes: tests/test_build_mid_commute_company_car_terms.py checks the committed file.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: aggregate values derived from restricted scientific-use data
+  restricted: false
+  redistribution: allowed
+limitations: |
+  Few households drive 75 km or more to work, so the term has a large standard error, and the holdout supports it only
+  without the survey weights. The car and its holder are known for a part of the drives (ADR-0306).
+notes: |
+  Read with fleet_holder_first_incommuters_enabled. The model reads length_from_km and terms.length only. A missing or
+  unusable file raises and names the builder.
+distribution:
+  route: provided
+  recompute: not_possible

@@ -1,0 +1,14 @@
+arm,site_id,holder,cars,of_listed_marques,of_listed_marques_pct
+on_no_marques,vw_wolfsburg_stammwerk,private,6260,2317,37.013
+on_no_marques,vw_wolfsburg_stammwerk,company,1749,626,35.792
+on_no_marques,vw_braunschweig,private,458,177,38.646
+on_no_marques,vw_braunschweig,company,108,36,33.333
+on_no_marques,vw_salzgitter,private,526,189,35.932
+on_no_marques,vw_salzgitter,company,79,33,41.772
+on,vw_wolfsburg_stammwerk,private,6260,2317,37.013
+on,vw_wolfsburg_stammwerk,company,1749,1697,97.027
+on,vw_braunschweig,private,458,177,38.646
+on,vw_braunschweig,company,108,106,98.148
+on,vw_salzgitter,private,526,189,35.932
+on,vw_salzgitter,company,79,79,100
+on,counted without a series,company,54,,

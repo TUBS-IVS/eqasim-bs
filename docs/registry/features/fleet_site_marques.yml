@@ -8,12 +8,14 @@ area: fleet
 description: |
   A company car whose owner's regular work site is listed in fleet_site_marques.csv takes its model series from the
   listed marques; segment and drive type stay. Settings: fleet_site_marques_enabled and fleet_site_marque_share
-  (share of these cars, in (0, 1]). Needs fleet_holder_first_enabled. Assumption and method: ADR-0303.
+  (share of these cars, in (0, 1]). Acts on household cars with fleet_holder_first_enabled and on the cars of
+  in-commuters with fleet_holder_first_incommuters_enabled (ADR-0306). Assumption and method: ADR-0303.
 stages:
 - braunschweig.synthesis.vehicles.cars.household
+- braunschweig.synthesis.incommuters
 pipelines:
   popsim_mid: active
-  popsim_open: not_used
+  popsim_open: active
   simple_ipf_open: not_used
 lifecycle: active
 production:
@@ -32,10 +34,12 @@ code_paths:
 - braunschweig/synthesis/vehicles/model_age.py
 - braunschweig/data/kba/fleet_tables.py
 - braunschweig/synthesis/vehicles/cars/household.py
+- braunschweig/synthesis/incommuters.py
 evidence:
   tests:
   - tests/test_fleet_site_marques.py
   - tests/test_fleet_holder_first_stage.py
+  - tests/test_incommuter_holder_first.py
   off_path_byte_identical:
     claimed: false
     note: |
@@ -48,7 +52,7 @@ evidence:
       Cars without a series of the listed marques keep the unrestricted draw and are counted. Under
       model_age.marque_groups, to_all_marques counts all cars matched to all marques, and to_all_marques_for_their_age
       those of them whose marques have series for the segment and drive type, but none registered at the age of the car.
-      The report of the stage holds the counts, those of the owners per site.
+      The report of the stage holds the counts, those of the owners per site. The matching acts on household cars only.
   reference:
     kind: assumption
     path: eqasim-data/data/braunschweig/kba/derived/fleet_site_marques.csv
@@ -57,8 +61,9 @@ validation:
   state: unvalidated
   runs:
   - fleet-holder-first-residents-2026-12-30
+  - fleet-holder-first-incommuters-2026-12-30
   metric: null
-  note: The run manifest is a measurement with one stage on one population, no validation.
+  note: The run manifests are measurements with one stage each on one population, no validation.
 assessment:
   status: pending
   by: null

@@ -1,0 +1,69 @@
+feature: fleet_holder_first_incommuters
+title: Holder of an in-commuter car drawn before the car (#917)
+plain_title: Commuters from far away have company cars more often
+plain_text: >-
+  Commuters from outside the region get a private or a company car depending on their income group, the town of their
+  work and whether they drive 75 km or more. Then a fitting car is drawn.
+area: fleet
+description: |
+  The holder of the car of every commuter from outside the region (private, company, other) is drawn before the car from
+  the economic status, the town of the workplace and a far way to work. Private and company cars are then drawn with the
+  tables of their holder for the origin district; the marques of the work sites and the ages per holder follow the
+  settings of the residents. Setting: fleet_holder_first_incommuters_enabled. Rule, assumptions and limits: ADR-0306.
+stages:
+- braunschweig.synthesis.incommuters
+pipelines:
+  popsim_mid: active
+  popsim_open: active
+  simple_ipf_open: not_used
+lifecycle: active
+production:
+  enabled: true
+  flags:
+  - fleet_holder_first_incommuters_enabled
+introduced:
+  issue: 917
+  pr: null
+  adr: ADR-0306
+detail_doc: null
+code_paths:
+- braunschweig/synthesis/incommuters.py
+- braunschweig/synthesis/vehicles/holder_first.py
+- braunschweig/synthesis/vehicles/age_assignment.py
+- scripts/build_mid_commute_company_car_terms.py
+evidence:
+  tests:
+  - tests/test_incommuter_holder_first.py
+  - tests/test_build_mid_commute_company_car_terms.py
+  - tests/test_incommuter_stage_wiring.py
+  off_path_byte_identical:
+    claimed: false
+    note: |
+      With the switch off the stage requests nothing new and reads no further table
+      (tests/test_incommuter_holder_first.py). The comparison with the code before the change is check 1 of the run
+      manifest fleet-holder-first-incommuters-2026-12-30: the draw of the cars with production settings on one stored
+      population, not the whole stage.
+  fallback_rate:
+    instrumented: true
+    log_marker: '[fleet_holder_first]'
+    note: |
+      The commute of an agent without a real home and without a Gemeinde of its district falls back to its road gate or
+      station, counted and logged by the stage. Per holder the cars in districts without own private figures and in
+      segments without a size ratio are logged as rates. incommuters_report.json holds them under fleet.holder_first,
+      the age step under fleet.area_age. A missing table or an unusable commute raises.
+  reference:
+    kind: committed
+    path: eqasim-data/data/braunschweig/kba/derived/mid2023_company_car_commute_terms.json
+    note: The surveys are inputs of the rule, so meeting it shows that the draw follows its tables only.
+validation:
+  state: unvalidated
+  runs:
+  - fleet-holder-first-incommuters-2026-12-30
+  metric: null
+  note: The run manifest is a measurement of one step of the stage on one population, no validation.
+assessment:
+  status: pending
+  by: null
+  date: null
+  pending_reason: Waiting for the owner's reading of the measurement; no survey covers these commuters.
+  source: ADR-0306

@@ -864,7 +864,8 @@ INPUTS: List[Input] = [
         rel_path="braunschweig/kba/derived/srv2023_company_car_rule.json",
         source="Committed with the repository (docs/registry/data/srv2023_company_car_rule.yml); regenerate with "
                "python scripts/build_srv_company_car_rule.py from the local SrV raw files.",
-        notes="Required when fleet_holder_first_enabled is on (ADR-0303): the fleet stage raises if it is missing.",
+        notes="Required when fleet_holder_first_enabled (ADR-0303) or fleet_holder_first_incommuters_enabled (ADR-0306) is "
+              "on: the stage of the switch raises if it is missing.",
         optional=True,
     ),
     Input(
@@ -872,7 +873,7 @@ INPUTS: List[Input] = [
         rel_path="braunschweig/kba/derived/mid2023_segment_by_holder.csv",
         source="Committed with the repository (docs/registry/data/mid2023_segment_by_holder.yml); regenerate with "
                "python scripts/build_mid_segment_by_holder.py from the local MiD B1 files.",
-        notes="Required under the same setting as B42: the fleet stage raises if it is missing.",
+        notes="Required under the same settings as B42.",
         optional=True,
     ),
     Input(
@@ -880,6 +881,15 @@ INPUTS: List[Input] = [
         rel_path="braunschweig/kba/derived/fleet_site_marques.csv",
         source="Committed with the repository (docs/registry/data/fleet_site_marques.yml), written by hand.",
         notes="Required when fleet_site_marques_enabled is on (ADR-0303): the fleet stage raises if it is missing.",
+        optional=True,
+    ),
+    Input(
+        name="B45 Company cars by the length of the way to work from MiD 2023",
+        rel_path="braunschweig/kba/derived/mid2023_company_car_commute_terms.json",
+        source="Committed with the repository (docs/registry/data/mid2023_company_car_commute_terms.yml); regenerate with "
+               "python scripts/build_mid_commute_company_car_terms.py from the local MiD B1 and SrV raw files.",
+        notes="Required when fleet_holder_first_incommuters_enabled is on (ADR-0306): the in-commuter stage raises if it "
+              "is missing.",
         optional=True,
     ),
 
