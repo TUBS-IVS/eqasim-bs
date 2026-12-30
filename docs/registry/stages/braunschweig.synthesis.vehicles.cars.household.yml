@@ -40,7 +40,11 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   optional HBEFA target attributes in the inventory. Archived types are unchanged.
   With fleet_holder_first_enabled on, the default, the holder of a car is drawn before the car from the register of
   regular work locations (stage braunschweig.synthesis.regular_locations.stage) and the survey tables, private and
-  company cars are two draws, and the vehicles carry owner_main_car (ADR-0303).'
+  company cars are two draws, and the vehicles carry owner_main_car (ADR-0303).
+  With fleet_district_shares_after_place_factors_enabled on, the default, every district keeps its own drive type
+  shares after the electric factors of municipality and grid cell, and with
+  fleet_grid_tilt_skips_company_fleet_cities_enabled on, the default, homes in Braunschweig and Wolfsburg get no grid
+  factor; household_report.json counts these cars (grid_factor_not_applied, ADR-0304).'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -118,6 +122,8 @@ features:
 - fleet_gemeinde_bev_composition_tilt
 - fleet_household_margins
 - fleet_powertrain_first
+- fleet_district_shares_after_place_factors
+- fleet_grid_tilt_skips_company_fleet_cities
 - fleet_euro_by_registration_year
 - fleet_registered_proportions
 - fleet_hsn_tsn_attributes
@@ -169,3 +175,4 @@ decisions:
 - ADR-0249
 - ADR-0251
 - ADR-0303
+- ADR-0304
