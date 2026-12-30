@@ -90,5 +90,8 @@ notes: |
 distribution:
   route: generate
   built_from: [mid2023_b1]
+  steps:
+  - action: "Nothing to download and nothing to run by hand. The pipeline builds this donor pool in memory during every run, from the MiD 2023 files of the record mid2023_b1 (apply for them there). The pool is not written to a file."
   version_used:
     label: "Donor pool built at every pipeline run from the MiD 2023 B1 files (record mid2023_b1). No file is stored, so no hash is given."
+  verified: "unverified: there is nothing to carry out, the pipeline builds the pool during every run"

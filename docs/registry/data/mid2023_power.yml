@@ -39,6 +39,11 @@ limitations: |
   remain at the source. Keep these artifacts local subject to the source terms.
 distribution:
   route: generate
+  steps:
+  - action: "Needs the MiD 2023 B1 file MiD2023_Autos.csv (record mid2023_b1, scientific-use agreement; see built_from). Nothing else is downloaded."
+  - action: "Run the command in 'prepare'. It writes mid2023_power.csv and mid2023_power.audit.json (release, source SHA-256, exclusions, coverage, household-clustered holdout) to eqasim-data/data/braunschweig/kba/derived."
+  prepare: "python scripts/build_mid_power.py --mid-path eqasim-data/data/braunschweig/popsim/mid2023_raw"
   built_from: [mid2023_b1]
   version_used:
     label: "Power table built from the MiD 2023 B1 car file (codebook v1.1). The file is not committed and was rebuilt on 2026-12-19, after the reference run started; the file of the reference run is no longer kept, so no hash is given."
+  verified: "unverified: needs the MiD 2023 files, which only a contract holder has"

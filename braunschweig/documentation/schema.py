@@ -461,6 +461,9 @@ def _check_distribution(block: Any, where: str) -> None:
     for key in ("account", "prepare"):
         if block.get(key) is not None:
             _check_text(block[key], f"{where}.{key}")
+    if block.get("prepare") is not None and re.search("[<>]", block["prepare"]):
+        raise SchemaError(f"{where}.prepare: the command runs as it is written, so it holds no placeholder "
+                          "in '<' and '>'")
     if block.get("built_from") is not None:
         if route != "generate":
             raise SchemaError(f"{where}.built_from: only the route 'generate' has it, not '{route}'")
@@ -477,7 +480,7 @@ def _check_distribution(block: Any, where: str) -> None:
         for number, step in enumerate(steps, start=1):
             at = f"{where}.steps[{number}]"
             step = _require_mapping(step, at)
-            _check_keys(step, ("action",), ("page", "file", "save_as"), at)
+            _check_keys(step, ("action",), ("page", "file", "save_as", "only_file_in_folder"), at)
             _check_text(step["action"], f"{at}.action")
             for key in ("page", "file"):
                 if step.get(key) is not None:
@@ -486,6 +489,12 @@ def _check_distribution(block: Any, where: str) -> None:
                 raise SchemaError(f"{at}: 'file' needs 'save_as', the place the file is saved to")
             if step.get("save_as") is not None:
                 _check_data_path(step["save_as"], f"{at}.save_as")
+            only = step.get("only_file_in_folder")
+            if only is not None:
+                if not isinstance(only, bool):
+                    raise SchemaError(f"{at}.only_file_in_folder: must be a boolean")
+                if step.get("file") is None:
+                    raise SchemaError(f"{at}.only_file_in_folder: only a download step ('file') has it")
 
     version = block.get("version_used")
     if version is not None:

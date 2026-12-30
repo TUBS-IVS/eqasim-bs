@@ -27,8 +27,8 @@ storage:
 verification:
   verifier_entry: null
   notes: |
-    Not listed in scripts/verify_braunschweig_inputs.py and not in the README derived-inputs
-    table: there is nothing for a contributor to download (the file ships committed) and
+    Not listed in scripts/verify_braunschweig_inputs.py: there is nothing for a contributor to
+    download (the file ships committed) and
     requirements.production is "optional" because no pipeline stage consumes it - it is a
     validation/interpretation reference, not an input. This mirrors how the other committed
     mid2023_* report tables that no stage reads are handled.

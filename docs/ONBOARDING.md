@@ -76,7 +76,8 @@ python scripts/run_synpp.py configs/base_bs.yml configs/overlays/test_100pct.yml
 `run_pipeline.sh` first runs `scripts/verify_braunschweig_inputs.py --matsim --config <your configs>` as a
 preflight gate (fail-fast checklist of the input data this workflow reads, with download sources
 for anything missing); set `EQASIM_SKIP_VERIFY=1` to skip it when missing inputs are
-known to be served from cached stages.
+known to be served from cached stages. How to get each input:
+[generated/DOWNLOADS.md](generated/DOWNLOADS.md).
 
 A **1% smoke** is the intended fast end-to-end test vehicle before claiming a stage works
 (mocked unit tests miss real wiring bugs). Run analysis with

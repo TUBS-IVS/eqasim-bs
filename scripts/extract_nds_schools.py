@@ -74,6 +74,25 @@ def read_abs_raw(path):
     return raw
 
 
+BBS_SHEET_2024 = "Verzeichnis BBS 2024"
+
+
+def _bbs_sheet(path):
+    """Name of the sheet with the school list.
+
+    LSN names it differently per edition: "Verzeichnis BBS 2024" in the 2024
+    file, "Tabelle1" (the only sheet) in the 2025 file. Any other layout stops
+    the run, so no wrong sheet is read.
+    """
+    with pd.ExcelFile(path) as workbook:
+        sheets = workbook.sheet_names
+    if BBS_SHEET_2024 in sheets:
+        return BBS_SHEET_2024
+    if len(sheets) == 1:
+        return sheets[0]
+    raise ValueError(f"{path}: cannot tell which sheet lists the schools: {sheets}")
+
+
 def read_bbs_raw(path):
     """Load the BBS school directory sheet and normalise column names.
 
@@ -90,7 +109,7 @@ def read_bbs_raw(path):
 
     Returns (raw_df, pupil_cols).
     """
-    raw = pd.read_excel(path, sheet_name="Verzeichnis BBS 2024", header=2)
+    raw = pd.read_excel(path, sheet_name=_bbs_sheet(path), header=2)
     pupil_cols = [c for c in raw.columns if str(c).startswith("Anzahl")]
     rename = {
         # Embedded newline in the xlsx header cell.

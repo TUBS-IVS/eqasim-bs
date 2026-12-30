@@ -83,7 +83,7 @@ Derived files must document inputs, filters, assumptions, CRS, and the generatin
 step; output filenames must be explicit and stable (`.claude/rules/coding-standards.md` "Data provenance",
 "Output tables"). Geometric/distance work uses a metric projected CRS
 (EPSG:25832 / UTM 32N), never WGS84 lon/lat for distances (`.claude/rules/coding-standards.md` "Geospatial
-processing"; bounding box in DOWNLOAD_CHECKLIST_BS.md).
+processing"; bounding box: `ZGB_BBOX_WGS84` in `scripts/build_vrb_stations_json.py`).
 
 ## Evidence
 

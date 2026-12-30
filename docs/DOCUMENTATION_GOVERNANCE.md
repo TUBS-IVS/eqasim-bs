@@ -62,11 +62,11 @@ The registry loaders and checker are also exercised by the test suite
 | add/rename/remove a synpp stage | update `docs/registry/stages/`, re-run `dag`, `build` |
 | add a feature / flip a default | add/update `docs/registry/features/` (lifecycle × production × pipelines explicitly), keep the OFF-path test pinned |
 | add a module, or a setting of `configs/base_bs.yml` | name it in the record of the feature or stage it belongs to, in a note, or in the README of the module's folder (checker R9 compares the branch with `origin/main` and FAILs otherwise) |
-| add/replace a dataset | add/update `docs/registry/data/`, `scripts/verify_braunschweig_inputs.py`, the README data setup (checker D7: a production-required, uncommitted record needs `verification.verifier_entry`) |
+| add/replace a dataset | add/update `docs/registry/data/`, `scripts/verify_braunschweig_inputs.py`, the `distribution` block of the record (checker D10; `docs/codebase/notes/download-guide.md`) (checker D7: a production-required, uncommitted record needs `verification.verifier_entry`) |
 | make a substantive decision (incl. rejecting an approach) | add `docs/decisions/ADR-NNNN-*.md` (next free number; see `docs/decisions/README.md`) |
 | complete a significant run | add `docs/runs/<run_id>.yml`; point feature `validation.runs` at it — **no validation claim without a manifest + committed reference** |
 | discover open work | quick fix: fix it now (no issue); larger work: open a GitHub issue on the fork after proposing it (fix-now-or-issue triage, CLAUDE.md; no parallel backlog files) |
-| change repo dependencies, env, inputs, paths, downloaders, canonical config, run commands, or outputs | assess README impact (checker D2–D4 cover scripts/configs/data paths) |
+| change repo dependencies, env, inputs, paths, downloaders, canonical config, run commands, or outputs | assess README impact (checker D2–D3 cover scripts and configs) |
 | change code, settings or tables that a handbook chapter describes (check H6 of `python -m braunschweig.documentation check` names the parts) | read the named parts of `docs/handbook/chapters/` and correct them, or record that they need no change with `python -m braunschweig.documentation handbook checked <chapter>`; a new feature, step, data set or setting also goes into a part (`docs/codebase/notes/model-handbook.md`, "Something new in the model") |
 | finish any of the above | `python -m braunschweig.documentation check` at 0 FAIL; leave `docs/generated/` untouched, main's `generated-views` workflow commits the rebuilt views (ADR-0168) |
 

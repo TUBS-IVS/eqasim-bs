@@ -53,3 +53,9 @@ distribution:
   route: generate
   version_used:
     label: "Catalogue built from public ADAC pages on 2026-12-13 (record vintage). The file was rebuilt on 2026-12-14, after the reference run started; the file of the reference run is no longer kept, so no hash is given."
+  steps:
+  - action: "Build hsn_tsn_lookup first. The script also reads the committed plug-in power tables in eqasim-data/data/braunschweig/kba/derived (they come with the checkout)."
+  - action: "Run the command in 'prepare'. It reads public ADAC Autokatalog pages: the 58 addresses of the committed list scripts/adac_sources.txt, the ADAC links of the two plug-in tables, and the variants it finds on generation pages. It asks the site at most once per 1.5 seconds (a delay under 1 second is refused), checks robots.txt, and skips pages that reserve text and data mining. The record and the script give no run time. The result is eqasim-data/data/braunschweig/kba/derived/adac_catalogue.json with the facts, the page addresses, dates and SHA-256 digests of the page texts; the cache adac_pages.jsonl lets a run resume. Use --sources FILE for your own list (one ADAC address per line) and --refresh for a new snapshot. Keep every snapshot you compare against, because a page change can change the sample."
+  - action: "Terms of the site, as the record says: 'ADAC website terms and database rights'. 'Keep the cache and snapshot local to authorised research use. No website content or vehicle data export is bundled. See https://www.adac.de/impressum/ and https://www.adac.de/robots.txt. Check the applicable permissions before expanding collection or sharing data.'"
+  prepare: "python scripts/build_adac_catalogue.py"
+  verified: "unverified: not run: the script asks the public pages of a third party one by one, and the run has no recorded result to compare with"
