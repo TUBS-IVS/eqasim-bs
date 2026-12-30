@@ -12,11 +12,11 @@ They do not. With the share `p` and the factor `f`, the scaled share is `f p / (
 
 Nothing brought the district back to its table. The rake of the draw (ADR-0085) corrects the drive types of a district, but with the drive type drawn first (ADR-0291) it aimed at the mean of these scaled shares.
 
-Issue #913 holds the measurement that showed it, a replay of the household vehicle stage on a stored full population:
+A replay of the household vehicle stage on a stored full population showed it. Its figures are in issue #913 and, as arm `base`, in the [run manifest](../runs/fleet-district-shares-residents-2026-12-30.yml):
 
-- Company cars of Wolfsburg: 12.4 % battery-electric from the district's own shares, 11.0 % with the grid factor, 11.1 % drawn. All household cars of the city without the holder drawn first: 3.62 % against 3.96 % in the table.
-- One cell of Wolfsburg has 29.8 % electric cars, the one with the commercial registrations of the car plant; eight have 4.5 to 8.5 %. The mean factor over the cars is 1.00 and no factor is clipped, so neither the weighting nor the clip is the cause.
-- Residents of that cell were 12 % electric in the model, their neighbours 3 to 5 %.
+- The company cars of Wolfsburg got fewer battery-electric cars than the district's own share, by more than the sampling error. Without the holder drawn first the household cars of the city fell short of their table in the same way.
+- One cell of Wolfsburg, the one with the commercial registrations of the car plant, has several times the electric share of the eight others. The mean factor over the cars is 1 and no factor is clipped, so neither the weighting nor the clip is the cause.
+- Residents of that cell were electric almost four times as often as their neighbours.
 
 ## Decision
 
@@ -39,17 +39,15 @@ The grid data, the formula of both factors and their clip stay. In-commuters hav
 
 - `tests/test_fleet_district_shares.py`: company cars in Wolfsburg with grid factors of 2.7 and 0.5 (mean 1). The rake aimed at 19.2 % electric cars where the district's own share is 22.0 %; with the switch it aims at the own share, and the homes with the high factor stay electric far more often.
 - `tests/test_fleet_holder_first_stage.py`: no grid value of the two cities reaches the draw, the other district keeps its values and its mean, and the fallback count of the factor holds only cars of the other district.
-
 - [Run manifest](../runs/fleet-district-shares-residents-2026-12-30.yml), a replay of the stage on a stored full population with no switch, the first one and both on: the electric shares per district against the own shares and the tables, and the electric cars by cell. One of its checks, fixed before the run, failed: it compared the cars of two arms one by one (see Limits). Its replacement, on the probabilities, passed.
 
 The tests and the run show that the draw follows its tables, not that the tables are right.
 
 ## Limits
 
-- **The figures under Context** come from the replay before the change.
 - **The own shares of a district are not exactly its table.** They are fitted per segment for the national size mix of the holder, and the company cars of the model have another mix. The rake aims at the own shares, so the difference stays ([run manifest](../runs/fleet-district-shares-residents-2026-12-30.yml), metric "Own shares of the districts against the register").
 - **Two arms of this stage cannot be compared car by car**, only by shares and by probabilities. The cars of a draw share one sequence of random numbers, so a car with another result changes the numbers of the cars after it, also in other districts ([run manifest](../runs/fleet-district-shares-residents-2026-12-30.yml), check 5).
-- **Salzgitter** keeps one cell with a factor of about 4 (same replay), probably an industrial one. Only the total of the city is restored; its residents there stay electric too often if the pattern is that of company cars.
+- **Salzgitter** keeps one cell with a factor of about 4 (replay of issue #913), probably an industrial one. Only the total of the city is restored; its residents there stay electric too often if the pattern is that of company cars.
 - **A municipality is not brought to a table of its own.** Its electric share follows from its factor and the rake of the district.
 - **Braunschweig and Wolfsburg have no pattern inside the city** any more, except the one of the income factor. ADR-0081 counted much of the variation of the grid in the three large cities; how much of it is private is not known.
 - **A population that covers a part of a district only** gets the shares of the whole district, whatever the factors of its municipalities.

@@ -39,7 +39,8 @@ evidence:
       The switch off is the default of sample_fleet, whose stored fleets the other fleet tests compare. The stage with
       this switch and fleet_grid_tilt_skips_company_fleet_cities_enabled off gave the same frames and the same report as
       the code before the change, compared once by hand on 2026-12-30 with the 900 households of
-      tests/test_fleet_holder_first_stage.py and a grid of two cells, in three orders of the draw. No test keeps this.
+      tests/test_fleet_holder_first_stage.py and a grid of two cells, in three orders of the draw. Check 1 of the run
+      manifest compares the same on a full population. No test keeps this for the stage as a whole.
   fallback_rate:
     instrumented: false
     log_marker: null

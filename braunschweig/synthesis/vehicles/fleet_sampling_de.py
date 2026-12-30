@@ -1350,9 +1350,8 @@ class PowertrainModel:
         the ratio averages to ~1 within the Gemeinde.  That does NOT preserve the
         electric share of the Gemeinde: the renormalisation saturates, so a cell
         with a high factor gains less than its factor and the mean electric share
-        falls, the more the cells differ (#913; Wolfsburg company cars 12.4 ->
-        11.0 % battery-electric with factors from 0.41 to 2.73).  The total of the
-        Kreis is restored by the rake of :func:`sample_fleet` with
+        falls, the more the cells differ (ADR-0304).  The total of the Kreis is
+        restored by the rake of :func:`sample_fleet` with
         ``district_shares_after_place_factors``, that of a Gemeinde by nothing.
 
         With ``None`` for BOTH values no tilt is asked for: a no-op that is counted

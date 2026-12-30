@@ -6,7 +6,8 @@ repository:
   notes: |
     Every arm ran on this commit, with no changed tracked file. The later commits of the branch up to e4ed9e653 change
     nothing under braunschweig/synthesis/vehicles, braunschweig/data/kba, braunschweig/synthesis/regular_locations,
-    braunschweig/matsim, configs, eqasim-data and matsim/scenario/population.py (git diff --stat is empty).
+    braunschweig/matsim, configs, eqasim-data and matsim/scenario/population.py (git diff --stat is empty). After that only
+    a docstring of fleet_sampling_de.py changed there.
     The comparison ran twice on the same arms. The second time the script also wrote report_own_shares_against_tables.csv,
     and the counts of check_4_grid_factor.csv as whole numbers. summary.json and all other tables were the same.
 configuration:
