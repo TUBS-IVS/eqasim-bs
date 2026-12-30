@@ -65,12 +65,13 @@ evidence:
     note: The survey is an input of the rule, so meeting it shows that the draw follows its tables only.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - fleet-holder-first-residents-2026-12-30
   metric: null
-  note: No run yet; a run manifest follows with the measurement on a full population.
+  note: The run manifest is a measurement with one stage on one population, no validation.
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: Waiting for the measurement on a full population and the owner's reading of it.
+  pending_reason: Waiting for the owner's reading of the measurement.
   source: ADR-0303

@@ -1,0 +1,41 @@
+arm,survey,cars_of_household,company_cars,households,model_pct,survey_pct
+main,mid,multi,0,178700,82.491,79.276
+main,mid,multi,1,178700,16.504,18.301
+main,mid,multi,2 or more,178700,1.005,2.4236
+main,mid,one,0,297593,93.072,94.526
+main,mid,one,1,297593,6.9279,5.4737
+main,srv,multi,0,121390,83.317,82.423
+main,srv,multi,1,121390,15.748,15.111
+main,srv,multi,2 or more,121390,0.93418,2.4662
+main,srv,one,0,212214,93.393,94.905
+main,srv,one,1,212214,6.6065,5.0946
+off,mid,multi,0,178700,82.491,79.276
+off,mid,multi,1,178700,16.504,18.301
+off,mid,multi,2 or more,178700,1.005,2.4236
+off,mid,one,0,297593,93.072,94.526
+off,mid,one,1,297593,6.9279,5.4737
+off,srv,multi,0,121390,83.317,82.423
+off,srv,multi,1,121390,15.748,15.111
+off,srv,multi,2 or more,121390,0.93418,2.4662
+off,srv,one,0,212214,93.393,94.905
+off,srv,one,1,212214,6.6065,5.0946
+on_no_marques,mid,multi,0,178700,81.457,79.276
+on_no_marques,mid,multi,1,178700,16.993,18.301
+on_no_marques,mid,multi,2 or more,178700,1.5495,2.4236
+on_no_marques,mid,one,0,297593,94.76,94.526
+on_no_marques,mid,one,1,297593,5.2397,5.4737
+on_no_marques,srv,multi,0,121390,81.52,82.423
+on_no_marques,srv,multi,1,121390,16.893,15.111
+on_no_marques,srv,multi,2 or more,121390,1.5874,2.4662
+on_no_marques,srv,one,0,212214,94.653,94.905
+on_no_marques,srv,one,1,212214,5.3474,5.0946
+on,mid,multi,0,178700,81.457,79.276
+on,mid,multi,1,178700,16.993,18.301
+on,mid,multi,2 or more,178700,1.5495,2.4236
+on,mid,one,0,297593,94.76,94.526
+on,mid,one,1,297593,5.2397,5.4737
+on,srv,multi,0,121390,81.52,82.423
+on,srv,multi,1,121390,16.893,15.111
+on,srv,multi,2 or more,121390,1.5874,2.4662
+on,srv,one,0,212214,94.653,94.905
+on,srv,one,1,212214,5.3474,5.0946

@@ -1,0 +1,701 @@
+{
+  "checks": [
+    {
+      "check": 1,
+      "item": "off equals main: vehicles, unequal frames",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 1,
+      "item": "off equals main: types, unequal frames",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 1,
+      "item": "off equals main: requested stages that differ",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 2,
+      "item": "expected company share minus survey level",
+      "value": 3.8997971518739405e-13,
+      "limit": 1e-09,
+      "passed": true
+    },
+    {
+      "check": 2,
+      "item": "sampled company share minus survey level, points",
+      "value": 0.007649106811197237,
+      "limit": 0.11515250876465895,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "group wob: model minus survey, points",
+      "value": 1.4951899526221215,
+      "limit": 2.8592,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "group bs: model minus survey, points",
+      "value": 0.26583555214081045,
+      "limit": 1.798,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "group sz: model minus survey, points",
+      "value": 0.7594654009199964,
+      "limit": 2.4846,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "group other: model minus survey, points",
+      "value": 0.31752629025643664,
+      "limit": 1.3259999999999998,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "group no_trip: model minus survey, points",
+      "value": 0.21335825759949856,
+      "limit": 2.1308000000000002,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "group none: model minus survey, points",
+      "value": 0.21846895211883277,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "home_district 03101: model minus survey, points",
+      "value": 0.21279079459043615,
+      "limit": 1.6209999999999998,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "home_district 03102: model minus survey, points",
+      "value": 0.30614696981956424,
+      "limit": 1.486,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "home_district 03151: model minus survey, points",
+      "value": 0.16138637940426115,
+      "limit": 1.4596,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "home_district 03153: model minus survey, points",
+      "value": 0.15899526465402403,
+      "limit": 1.4385999999999999,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "home_district 03154: model minus survey, points",
+      "value": 0.22251591352649847,
+      "limit": 2.0328,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "home_district 03157: model minus survey, points",
+      "value": 0.24461464737793825,
+      "limit": 1.2775999999999998,
+      "passed": true
+    },
+    {
+      "check": 3,
+      "item": "home_district 03158: model minus survey, points",
+      "value": 0.2957074044426662,
+      "limit": 1.9194,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "03101: private battery-electric share minus register, points",
+      "value": 0.011941998873170157,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "03102: private battery-electric share minus register, points",
+      "value": 0.08904862744701547,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "03103: private battery-electric share minus register, points",
+      "value": 0.17149114268250054,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "03151: private battery-electric share minus register, points",
+      "value": 0.031612276257957816,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "03153: private battery-electric share minus register, points",
+      "value": 0.013997806989415551,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "03154: private battery-electric share minus register, points",
+      "value": 0.1255574623941138,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "03157: private battery-electric share minus register, points",
+      "value": 0.004751935719951028,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 4,
+      "item": "03158: private battery-electric share minus register, points",
+      "value": 0.023109488348956653,
+      "limit": 0.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03101 petrol: share of company cars minus company table, points",
+      "value": 0.17304707193474655,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03101 diesel: share of company cars minus company table, points",
+      "value": 0.4844482137708752,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03101 bev: share of company cars minus company table, points",
+      "value": 0.16283046054656225,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03101 phev: share of company cars minus company table, points",
+      "value": 0.2149446663276855,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03102 petrol: share of company cars minus company table, points",
+      "value": 0.4418031364771906,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03102 diesel: share of company cars minus company table, points",
+      "value": 0.5638093166335807,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03102 bev: share of company cars minus company table, points",
+      "value": 0.666224037055966,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03102 phev: share of company cars minus company table, points",
+      "value": 0.2443370152992106,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03103 petrol: share of company cars minus company table, points",
+      "value": 0.6218840538243242,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03103 diesel: share of company cars minus company table, points",
+      "value": 1.2910794314199947,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03103 bev: share of company cars minus company table, points",
+      "value": 1.427746563576676,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03103 phev: share of company cars minus company table, points",
+      "value": 0.7521794168577411,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03151 petrol: share of company cars minus company table, points",
+      "value": 0.39758473558300267,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03151 diesel: share of company cars minus company table, points",
+      "value": 0.7090719174415838,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03151 bev: share of company cars minus company table, points",
+      "value": 0.2609725514401138,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03151 phev: share of company cars minus company table, points",
+      "value": 0.5365481668816692,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03153 petrol: share of company cars minus company table, points",
+      "value": 0.0599031890148467,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03153 diesel: share of company cars minus company table, points",
+      "value": 0.8587329554661451,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03153 bev: share of company cars minus company table, points",
+      "value": 0.0410758809813867,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03153 phev: share of company cars minus company table, points",
+      "value": 0.5571711726780446,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03154 petrol: share of company cars minus company table, points",
+      "value": 0.920678550777069,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03154 diesel: share of company cars minus company table, points",
+      "value": 0.9592575588961978,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03154 bev: share of company cars minus company table, points",
+      "value": 0.5801713975259215,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03154 phev: share of company cars minus company table, points",
+      "value": 0.5060362418413433,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03157 petrol: share of company cars minus company table, points",
+      "value": 0.011707977551271398,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03157 diesel: share of company cars minus company table, points",
+      "value": 0.7909505216333841,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03157 bev: share of company cars minus company table, points",
+      "value": 0.5482986362346889,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03157 phev: share of company cars minus company table, points",
+      "value": 0.26161988794899216,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03158 petrol: share of company cars minus company table, points",
+      "value": 0.2408068387625768,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03158 diesel: share of company cars minus company table, points",
+      "value": 0.6470811264024832,
+      "limit": 2.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03158 bev: share of company cars minus company table, points",
+      "value": 0.07188258255762037,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 5,
+      "item": "03158 phev: share of company cars minus company table, points",
+      "value": 0.5200392256618045,
+      "limit": 1.5,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "gelaendewagen: share of household cars, on minus off, points",
+      "value": 0.24754635312734496,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "grossraum_vans: share of household cars, on minus off, points",
+      "value": 0.046251316271736176,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "kleinwagen: share of household cars, on minus off, points",
+      "value": 0.4315335074787505,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "kompaktklasse: share of household cars, on minus off, points",
+      "value": 0.07490386125768822,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "mini_vans: share of household cars, on minus off, points",
+      "value": 0.22529336133622602,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "minis: share of household cars, on minus off, points",
+      "value": 0.04683309383490464,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "mittelklasse: share of household cars, on minus off, points",
+      "value": 0.14457172444687494,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "obere_mittelklasse: share of household cars, on minus off, points",
+      "value": 0.0818851920156849,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "oberklasse: share of household cars, on minus off, points",
+      "value": 0.016289771768661976,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "sonstige: share of household cars, on minus off, points",
+      "value": 0.013089995171246649,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "sportwagen: share of household cars, on minus off, points",
+      "value": 0.0026179990342491966,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "suv: share of household cars, on minus off, points",
+      "value": 0.2138032544636861,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "utilities: share of household cars, on minus off, points",
+      "value": 0.03985176307690441,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 6,
+      "item": "wohnmobile: share of household cars, on minus off, points",
+      "value": 0.01047199613699723,
+      "limit": 1.0,
+      "passed": true
+    },
+    {
+      "check": 7,
+      "item": "company cars not with a licensed worker although the household has enough",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 7,
+      "item": "holders of a company car with a further car while a licensed adult has none",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 7,
+      "item": "owners of a company car whose main car is not a company car",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 7,
+      "item": "owners without exactly one main car",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 8,
+      "item": "company cars at a listed site with another marque, beyond the counted cars without a series",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 8,
+      "item": "such cars in a segment and drive type for which the marques have a series",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 8,
+      "item": "cars whose segment differs between the arms with and without the marque rule",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 8,
+      "item": "cars whose powertrain differs between the arms with and without the marque rule",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 9,
+      "item": "same seed: vehicles, unequal frames",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 9,
+      "item": "same seed: types, unequal frames",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "check": 9,
+      "item": "rows in another order: slots with another holder",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    }
+  ],
+  "failed": [],
+  "arms": {
+    "main": {
+      "code_commit": "3470da77194b3d37a5ae10438cb4dfed42bf5211",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "household_cars": 687548,
+      "execute_seconds": 448.2,
+      "process_seconds": 468.0,
+      "peak_memory_gb": 5.19,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    },
+    "off": {
+      "code_commit": "ff43459aa9e8db02d987007f90ac04c512e785b8",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "household_cars": 687548,
+      "execute_seconds": 451.0,
+      "process_seconds": 471.0,
+      "peak_memory_gb": 5.18,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    },
+    "on_no_marques": {
+      "code_commit": "ff43459aa9e8db02d987007f90ac04c512e785b8",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "household_cars": 687548,
+      "execute_seconds": 471.1,
+      "process_seconds": 491.5,
+      "peak_memory_gb": 5.83,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    },
+    "on": {
+      "code_commit": "ff43459aa9e8db02d987007f90ac04c512e785b8",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "household_cars": 687548,
+      "execute_seconds": 472.5,
+      "process_seconds": 493.0,
+      "peak_memory_gb": 5.68,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    },
+    "on_again": {
+      "code_commit": "ff43459aa9e8db02d987007f90ac04c512e785b8",
+      "changed_tracked_files": [],
+      "seed": 1234,
+      "household_cars": 687548,
+      "execute_seconds": 462.7,
+      "process_seconds": 483.3,
+      "peak_memory_gb": 5.84,
+      "python": "3.10.10",
+      "pandas": "1.5.3",
+      "numpy": "1.23.5"
+    }
+  },
+  "input_sha256": {
+    "kba_kreis_fuel_household.csv": "f1833d1da365910ad93bea7eabdaa9ba0c5c21a3c65438e6b0503614e0bb3ed1",
+    "kba_kreis_euro_household.csv": "dc5012f24542fbd771ce39e62a404ccc9a8520c351c9dfe47ba96fc285a419c3",
+    "kba_segment_model.csv": "54d0931e6b921a4d8366c6298523c01a54a86c8362ec8d445b401fd4f6244036",
+    "kba_model_fuel.csv": "b9b0ce47ee6fe2ae80065a4914df1e585580e0ac57b6953c6e13b04539b8a5af",
+    "kba_model_gas_hydrogen.csv": "2a4fd6eeddc78efbe3200b0588dc0ac3d633b225ace20b60edca309b0ea90c04",
+    "kba_segment_age.csv": "70953b7ca33753d6f4d1b6940606481e2fd605c70beadec76d7571306c0fea0a",
+    "kba_kreis_fuel_private.csv": "6fa2e62787bc1e0c0f3b7c7880828d6afa251bbaf973dac4ac278b503f58be52",
+    "kba_kreis_euro_private.csv": "247ace9cdce3c2fe2249f10f4a338b105808171d9cf0dcc91b4658df6ea737ea",
+    "mid2023_segment_by_holder.csv": "5fa77f29e8dd4712144e9a24b528d6b1377b42c4f4da1419496278b35ad6a7c6",
+    "kba_age_fuel.csv": "8f73fa1cbf0db950b8f099f861a9f5596c01cfc12077720764b605c90950fb7a",
+    "kba_segment_powertrain.csv": "2aeec03a196f6375aaea7268cb18b96ad7443f59bab6736d66ab335723b003c6",
+    "kba_kreis_powertrain.csv": "63dc4d407f93e2a10470e0defa63daf9522add92313b5b3ec2764a83bc3c66a2",
+    "kba_gemeinde_private_bev.csv": "0e06286d378dd15fc2908c13142a086fd1fb350645d635dcd253470bc25e6dc8",
+    "kba_fuel_euro_nds.csv": "463ea6ee8f660c99739ea7f8c963682c71527ffc7e44fbac822e09c5ea419cc2",
+    "kba_fuel_euro6_substage_nds.csv": "02d13c52923f23879223bdff49f6c953112c3d29996cc2e894e6624a41f44d5e",
+    "kba_wohnmobile_holder_age.csv": "ccc9e2cc5bd697f4079fa5950dcb8be1651b488b4553e796d474922aac6ca863",
+    "mid2023_segment_by_status_bundesland.csv": "ebf629c658dd06b2a23f21366fffe16f50311007e38b8438de56004f82a6b86c",
+    "mid2023_segment_by_status_raumtyp.csv": "a4a5518d49b6118ce4e4794bf6225933356b7672f5433c271246e7df0ab2f9d2",
+    "mid2023_age_by_segment_status.csv": "1b1d2e28289bdfbbfc312aaad479a12c2e0c82ab024312e021bc6f287eb46a58",
+    "mid2023_antrieb_by_status.csv": "2e01f53819d51e2522b5098fe6c20e9679b9d925a063c2d2b96edc062473f4db",
+    "fleet_site_marques.csv": "e720eff797f5710984cfdf63788cc8133a4d5e195907da4929c93bc06e8d4429",
+    "mid2023_holder.csv": "20ea5b7005670bf2145c7dda26ad7a840cbcd0e3c183672f80f0d85618b968f7",
+    "srv2023_holder.json": "1625a49ef56eba6587165749d473bbc80899091044c13064316f8d444a6a87c1",
+    "srv2023_company_car_rule.json": "c00a1af406d2b4d11fa4c063d31dc84110fe1fa6f2e97cf7183def6a9e3e6913",
+    "mid2023_age_by_area_holder.csv": "d5ffa4584c64b82465313ac3e2d41ea04025e969daa460f94340e1d8ab7e15f8",
+    "plug_in_power_examples.csv": "ba4b615abf5aef7f5f6811b9221b2f9f29316f2e2dcdc95bbcbb87bd0b4df98a",
+    "type_catalogue_supplement.csv": "838817213ecbc12c91afecbfe65b4fb7bacf43f2e1fa7e88342d79836b210e4c",
+    "type_displacement_supplement.csv": "38d378d98303770ab71da9dac894e3d04a1968b53249fed8772613ea79fc1d20",
+    "kba_vehicle_types.csv": "669104eaf17890cb254d1a80cf7cf30707d4b7280f4e5929c664ccf42ca5fc85",
+    "plug_in_power_supplement.csv": "ae858fb3ecfdb51f7a82761c525d966eb254a0d7276cfe15e7c2a2edf7ddb675",
+    "mid2023_regional_power.csv": "da648361c5ea240176c9ec798b658ea6d0ec3f0e02b8697384e85a26c3cec622",
+    "mid2023_residential_parking.csv": "e1a3d1189d8517800be015d91c2fafb751549102df92e5f4c8a9c8fbed4b3ef5",
+    "mid2023_home_charging.csv": "db93543a07dae5f9d9dc3d23896ffd9f2b4bf0ecd4c38ac1667f134cd9f719be",
+    "srv2023_residential_parking.json": "fe2f172f606ece57b26991c1159ae294836a76102fe3a3f9e739cd3a68bd860d",
+    "mid2023_regional_parking_charging.csv": "9ab4778ede9a34276db8eed0e21a515195d50cdc4c9fec10753923269bc76fe6",
+    "mid2023_regional_district_cars.csv": "5998b5b73f4eacb202b3b8a51723d663a1d9e409a94dc585fadbb17ed71be1a1",
+    "kba_ev_grid.csv": "14a36532b4e4832daa9cbe2fad57dd4a44c4412a53b0bce12c4831839264c961",
+    "mid2023_power.csv": "d2de7b6cbed411af894c2700bb64fa78b6f54e01d11ba08ab0be9bc479ed6aba",
+    "fleet_model_age.json": "a991d10bdaad745fc63429336cc864d1149294544bcfccc8fbd2a00af404dbdb",
+    "adac_catalogue.json": "8944fa222e2c3e4c04bd0a9b466ecf34a6dc705cd0b537bf187d973821db7241",
+    "fleet_emissions.json": "81f437a85d0c22e167957858faf0e4740618ffb856672fffb9352e331ff2c966",
+    "fleet_type_codes.json": "49ebd2e2445cd25afe15628e0ae084fd906ff793735b2026f944f0eda58f4506",
+    "hsn_tsn_lookup.csv": "dcf59da5a7e5965ae8e7f94a2500048388f20356ae62b5e8b10739f3def6f5a1"
+  },
+  "stored_results": {
+    "synthesis.population.enriched": "braunschweig.popsim.enriched_adapter__8a10701bf27336d17877aaa7cbc06396.p",
+    "synthesis.population.spatial.home.zones": "braunschweig.synthesis.spatial.home_zones__8a10701bf27336d17877aaa7cbc06396.p",
+    "braunschweig.data.bbsr.regiostar": "braunschweig.data.bbsr.regiostar__6fdfd12307fe21a713de1a709c54e930.p",
+    "braunschweig.synthesis.regular_locations.stage": "braunschweig.synthesis.regular_locations.stage__8a2594516b94bb8b6b62ee7cb33eb3c4.p",
+    "synthesis.population.spatial.home.locations": "braunschweig.synthesis.locations.home_cell__819fbe4333e6038c548cdfdc3169a4b7.p",
+    "synthesis.population.sampled": "synthesis.population.sampled__8a10701bf27336d17877aaa7cbc06396.p"
+  }
+}

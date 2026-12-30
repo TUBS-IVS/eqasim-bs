@@ -53,12 +53,13 @@ evidence:
     note: ASSUMPTION, every row and the share.
 validation:
   state: unvalidated
-  runs: []
+  runs:
+  - fleet-holder-first-residents-2026-12-30
   metric: null
-  note: No run yet; a run manifest follows with the measurement on a full population.
+  note: The run manifest is a measurement with one stage on one population, no validation.
 assessment:
   status: pending
   by: null
   date: null
-  pending_reason: Waiting for the measurement on a full population; no source knows employer and marque.
+  pending_reason: Waiting for the owner's reading of the measurement; no source knows employer and marque.
   source: ADR-0303
