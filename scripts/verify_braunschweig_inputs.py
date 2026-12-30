@@ -8,7 +8,7 @@ Two modes over the same ``INPUTS`` catalog:
     Prints a checklist of expected files with status (OK/MISSING) and download
     source URLs for each missing dataset. The grouping mirrors
     the data records in ``docs/registry/data/``: federal datasets (A),
-    Lower-Saxony statistical inputs (B), preprocessed ALKIS/ATKIS/OSM (C), and
+    Lower-Saxony statistical inputs (B), preprocessed ALKIS/OSM (C), and
     MATSim-only inputs (D, optional).
 
 *Source reachability* (``--check-urls``) --
@@ -798,7 +798,7 @@ INPUTS: List[Input] = [
         optional=True,
     ),
 
-    # --- C: Preprocessed ALKIS / ATKIS / OSM parquets ---------------------
+    # --- C: Preprocessed ALKIS / OSM parquets ---------------------
     Input(
         name="C1  ALKIS buildings preprocessed parquet",
         generated=True,
@@ -809,7 +809,7 @@ INPUTS: List[Input] = [
         required_columns=["AGS", "GFK", "OI", "geometry", "area_m2", "activity"],
     ),
     Input(
-        name="C2  ATKIS landuse preprocessed parquet",
+        name="C2  ALKIS land use preprocessed parquet",
         generated=True,
         rel_path="braunschweig/preprocessed/landuse.parquet",
         source="Run python scripts/preprocess_alkis_landuse.py (raw input: ALKIS Landnutzung, braunschweig/landuse/FS_LN_03_NI_*.zip from https://ni-lgln-opengeodata.hub.arcgis.com/pages/alkis-landnutzung)",
@@ -895,9 +895,9 @@ INPUTS: List[Input] = [
         matsim_only=True,
     ),
     Input(
-        name="D2  GTFS feed (Delfi or ZGB)",
+        name="D2  GTFS feed of Germany (gtfs.de)",
         rel_path="gtfs_cordon",
-        source="https://www.opendata-oepnv.de/ht/de/organisation/delfi/startseite or https://www.zgb.de",
+        source="https://gtfs.de/de/feeds/de_full/",
         notes="Config key gtfs_path (gtfs_cordon in configs/base_bs.yml). data.gtfs.cleaned.get_input_files reads every "
               ".zip of the folder.",
         matsim_only=True,

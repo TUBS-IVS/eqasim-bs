@@ -277,7 +277,7 @@ flowchart LR
     I1["Zensus 2022 / cleancensus grid"] --> SYN
     I2["MiD 2023 B1 donor (restricted)"] --> SYN
     I3["BA Pendleratlas"] --> LOC
-    I4["OSM / ALKIS / LoD2 / ATKIS"] --> LOC
+    I4["OSM / ALKIS (buildings, land use) / LoD2"] --> LOC
     I5["LSN schools / Kita / university"] --> LOC
     I6["KBA vehicle registry"] --> FLEET
     SYN["Population synthesis<br/>(popsim_mid | popsim_open | simple_ipf_open)"] --> ATTR["Attributes<br/>(donor-carried or enrichment)"]

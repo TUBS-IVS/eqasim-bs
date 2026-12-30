@@ -34,8 +34,9 @@ limitations: |-
   sums them). The capacities therefore count adult pupils too, and the weight of a vocational school as a
   destination of an adult apprentice or pupil (ADR-0213, routing by status) is the number of all its
   pupils. Whether the pupil-count columns overlap (the same pupil counted under two Schulformen) is
-  unknown: the directory does not say, and no check against a second source exists in the repository. In the
-  2025 edition the header of every such column is "Anzahl der Schüler/-innen".
+  unknown: the directory does not say, and no check against a second source exists in the repository.
+  For the recorded 2024 edition it is an ASSUMPTION that these columns are pupil counts (the workbook is not
+  available any more). In the 2025 edition the header of every such column is "Anzahl der Schüler/-innen".
 notes: Regenerated locally (geocoded facility CSV is not committed for data-protection reasons).
 distribution:
   route: download

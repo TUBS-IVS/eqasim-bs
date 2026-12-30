@@ -5,7 +5,7 @@ One-off preprocessing (like preprocess_alkis_landuse.py). Robust bulk download
 carries measHeight + externRef(OI); we never read its (3D, WKB-type-16) geometry.
 """
 from __future__ import annotations
-import argparse, json, os, sys, urllib.request
+import argparse, json, os, sys, urllib.request, zipfile, zlib
 import pandas as pd, geopandas as gpd
 from shapely.geometry import box
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -18,7 +18,7 @@ INDEX_URL = ("https://arcgis-geojson.s3.eu-de.cloud-object-storage.appdomain.clo
 
 
 def _pyogrio_reader(zip_path: str) -> pd.DataFrame:
-    import pyogrio, zipfile
+    import pyogrio
     with zipfile.ZipFile(zip_path) as zf:
         names = zf.namelist()
     shps = [n for n in names if n.endswith(".shp")]
@@ -29,9 +29,23 @@ def _pyogrio_reader(zip_path: str) -> pd.DataFrame:
                                   read_geometry=False)
 
 
+def _archive_is_broken(zip_path) -> bool:
+    """True when the zip itself is damaged, so that only another download can help."""
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            return archive.testzip() is not None
+    except (zipfile.BadZipFile, zlib.error, EOFError):
+        return True
+
+
 def build_heights_parquet(index, region_4326, cache_dir, out_path, *,
                           downloader=urllib.request.urlretrieve, reader=_pyogrio_reader,
                           max_workers=8):
+    """Write OI -> height of all tiles of the region to ``out_path`` and a meta file next to it.
+
+    When a tile failed (download or read), an existing ``out_path`` stays as it is, because it may be complete;
+    without one, the tiles that were read are written. Raises RuntimeError when no tile could be read.
+    """
     tiles = L.tiles_for_region(index, region_4326)
     ok, failed = L.download_tiles(tiles, cache_dir, downloader=downloader, max_workers=max_workers)
     parts, unreadable = [], []
@@ -41,16 +55,25 @@ def build_heights_parquet(index, region_4326, cache_dir, out_path, *,
         except ImportError:  # the reader itself is missing: the tile is not the problem
             raise
         except Exception as exc:  # a corrupt tile must not kill the run
-            print(f"  ! parse failed {zip_path}: {exc}; deleted, a repeated run fetches it again", flush=True)
-            os.remove(zip_path)
+            broken = _archive_is_broken(zip_path)
+            if broken:
+                os.remove(zip_path)
+            print(f"  ! parse failed {zip_path}: {exc}; " + ("the archive is damaged and was deleted, a repeated run "
+                  "fetches it again" if broken else "the archive itself is fine and stays"), flush=True)
             unreadable.append(os.path.splitext(os.path.basename(zip_path))[0])
     print(f"LoD2 tiles: read {len(parts)}/{len(tiles)}, download failed {len(failed)}, "
           f"not readable {len(unreadable)}", flush=True)
     failed = failed + unreadable
-    heights = (pd.concat(parts, ignore_index=True).drop_duplicates("OI")
-               if parts else pd.DataFrame(columns=["OI", "height_m", "roofType"]))
-    heights.to_parquet(out_path, index=False)
+    if not parts:
+        raise RuntimeError(f"no LoD2 tile could be read ({len(tiles)} in the region, {len(failed)} failed); "
+                           f"{out_path} was not written")
+    heights = pd.concat(parts, ignore_index=True).drop_duplicates("OI")
     meta = {"n_tiles": len(tiles), "n_failed": len(failed), "n_buildings": int(len(heights))}
+    if failed and os.path.exists(out_path):
+        print(f"  ! {out_path} was kept, because {len(failed)} tiles failed ({failed[:10]}): repeat the run, or move "
+              "the old file away to accept the gaps", flush=True)
+        return meta
+    heights.to_parquet(out_path, index=False)
     with open(os.path.splitext(out_path)[0] + ".meta.json", "w", encoding="utf-8") as fh:
         json.dump({**meta, "failed_tiles": failed[:50]}, fh, indent=2)
     return meta
@@ -83,7 +106,7 @@ def main(argv=None):
     region = _region_from_alkis(a.alkis)
     meta = build_heights_parquet(index, region, a.cache_dir, a.out, max_workers=a.workers)
     print(f"LoD2 heights: {meta}")
-    return 0
+    return 1 if meta["n_failed"] else 0
 
 
 if __name__ == "__main__":

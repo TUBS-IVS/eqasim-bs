@@ -2,7 +2,7 @@
 import pandas as pd
 import pytest
 from shapely.geometry import box
-import importlib.util, json, pathlib
+import importlib.util, json, pathlib, zipfile
 spec = importlib.util.spec_from_file_location(
     "pp_lod2", pathlib.Path("scripts/preprocess_lod2_heights.py"))
 pp = importlib.util.module_from_spec(spec); spec.loader.exec_module(pp)
@@ -65,3 +65,64 @@ def test_a_missing_reader_library_does_not_delete_the_tiles(tmp_path):
         pp.build_heights_parquet(index, box(0.5, 0.5, 2, 2), str(tmp_path / "cache"),
                                  str(tmp_path / "out.parquet"), downloader=fake_dl, reader=fake_reader, max_workers=1)
     assert (tmp_path / "cache" / "T1.zip").exists()
+
+
+def _region_with(*tile_ids):
+    return {"features": [{"properties": {"tile_id": t, "shp": f"http://x/{t}"},
+                          "geometry": box(0, 0, 1, 1).__geo_interface__} for t in tile_ids]}
+
+
+def _heights(oi):
+    return pd.DataFrame({"gml_id": ["DEx"], "externRef": [f"q$$${oi}"], "measHeight": [5.0], "roofType": ["1000"]})
+
+
+def _build(tmp_path, tile_ids, downloader, reader):
+    return pp.build_heights_parquet(_region_with(*tile_ids), box(0.5, 0.5, 2, 2), str(tmp_path / "cache"),
+                                    str(tmp_path / "lod2_heights.parquet"), downloader=downloader, reader=reader,
+                                    max_workers=1)
+
+
+def test_a_run_with_failed_tiles_keeps_the_heights_that_are_there(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(pp.L.time, "sleep", lambda seconds: None)
+    out = tmp_path / "lod2_heights.parquet"
+    pd.DataFrame({"OI": ["DENIold"], "height_m": [7.0], "roofType": ["1000"]}).to_parquet(out, index=False)
+
+    def one_fails(url, dest):
+        if "BAD" in url:
+            raise OSError("server is down")
+        open(dest, "w").write("z")
+    meta = _build(tmp_path, ["GOOD", "BAD"], one_fails, lambda path: _heights("DENIALnew"))
+    assert meta["n_failed"] == 1 and "was kept" in capsys.readouterr().out
+    assert list(pd.read_parquet(out)["OI"]) == ["DENIold"] and not (tmp_path / "lod2_heights.meta.json").exists()
+
+    def all_fail(url, dest):
+        raise OSError("server is down")
+    for tile in (tmp_path / "cache").iterdir():
+        tile.unlink()
+    with pytest.raises(RuntimeError, match="no LoD2 tile"):
+        _build(tmp_path, ["GOOD", "BAD"], all_fail, lambda path: _heights("DENIALnew"))
+    assert list(pd.read_parquet(out)["OI"]) == ["DENIold"]
+
+
+@pytest.mark.parametrize("n_failed,code", [(0, 0), (2, 1)])
+def test_main_ends_with_an_error_while_tiles_fail(tmp_path, monkeypatch, n_failed, code):
+    index = tmp_path / "index.geojson"
+    index.write_text('{"features": []}', encoding="utf-8")
+    monkeypatch.setattr(pp, "use_readable_certificates", lambda: None)
+    monkeypatch.setattr(pp, "_region_from_alkis", lambda path: None)
+    monkeypatch.setattr(pp, "build_heights_parquet", lambda *args, **kwargs: {"n_failed": n_failed})
+    assert pp.main(["--index-url", str(index)]) == code
+
+
+def test_a_sound_archive_with_other_contents_is_not_deleted(tmp_path):
+    def sound_zip(url, dest):
+        with zipfile.ZipFile(dest, "w") as archive:
+            archive.writestr("tile.shp", "x")
+
+    def reader(path):
+        if "OTHER" in path:
+            raise KeyError("measHeight")
+        return _heights("DENIALa")
+    meta = _build(tmp_path, ["GOOD", "OTHER"], sound_zip, reader)
+    assert meta["n_failed"] == 1
+    assert sorted(path.name for path in (tmp_path / "cache").iterdir()) == ["GOOD.zip", "OTHER.zip"]

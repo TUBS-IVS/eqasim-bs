@@ -13,7 +13,8 @@ Typical calls::
     python scripts/fetch_input_data.py --only regiostar --prepare
 
 ``--prepare`` runs the committed ``prepare`` command of a record once all files of the record are there. It
-needs ``--only`` and the default data folder, which the commands name. It shows the command first and runs it
+needs ``--only`` and the default data folder, which the commands name. The commands run after all downloads,
+in the order in which ``--only`` names the datasets: name a dataset before the one that reads its result. It shows the command first and runs it
 without a shell. Without ``--prepare`` the command is only shown.
 The exit code is 1 when something failed, otherwise 0. Standard library, PyYAML and the documentation
 package only; certifi is used where Python cannot read the certificates of the system.
@@ -379,6 +380,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     results: List[Result] = []
     without_block: List[str] = []
+    fetched: List[str] = []
     for dataset in sorted(records):
         record = records[dataset]
         if args.only and dataset not in args.only:
@@ -392,8 +394,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             without_block.append(dataset)
             continue
         results.extend(fetch_record(record, data_path, force=args.force, dry_run=args.dry_run))
-        failed_here = any(result.status == FAILED and result.dataset == dataset for result in results)
-        prepared = None if failed_here else _run_prepare(record, data_path, args.prepare, args.force, args.dry_run)
+        fetched.append(dataset)
+
+    # The commands run after all downloads and in the order of --only, because one can read the result of another.
+    failed = {result.dataset for result in results if result.status == FAILED}
+    named = {dataset: place for place, dataset in reversed(list(enumerate(args.only or [])))}
+    for dataset in sorted(fetched, key=lambda name: (named.get(name, 0), name)):
+        if dataset in failed:
+            continue
+        prepared = _run_prepare(records[dataset], data_path, args.prepare, args.force, args.dry_run)
         if prepared is not None:
             results.append(prepared)
 

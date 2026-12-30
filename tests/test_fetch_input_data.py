@@ -217,6 +217,21 @@ def test_prepare_runs_only_when_every_file_is_there_and_without_a_shell(server, 
     assert marker.read_text() == "['a', '&&', 'b']"
 
 
+def test_commands_run_after_all_downloads_in_the_order_of_only(server, tmp_path, monkeypatch):
+    log = tmp_path / "log.txt"
+    code = ("import pathlib, sys; there = sorted(p.name for p in pathlib.Path(sys.argv[2]).iterdir()); "
+            "open(sys.argv[1], 'a').write(sys.argv[3] + ' ' + ','.join(there) + ';')")
+    data = tmp_path / "data"
+    records = [_record(dataset=name, url=f"{server.base}/ok.zip", save_as=f"eqasim-data/data/demo/{name}.zip",
+                       prepare=" ".join(["python -c", shlex.quote(code), shlex.quote(log.as_posix()),
+                                         shlex.quote((data / "demo").as_posix()), name]))
+               for name in ("a", "b")]
+    _patch_context(monkeypatch, records)
+    _default_data_path(monkeypatch, data)
+    assert fetch.main(["--data-path", str(data), "--only", "b", "a", "--prepare"]) == 0
+    assert log.read_text() == "b a.zip,b.zip;a a.zip,b.zip;"
+
+
 def test_a_failing_prepare_command_fails_the_run(tmp_path, monkeypatch):
     target = tmp_path / "demo" / "ok.zip"
     target.parent.mkdir(parents=True)

@@ -82,7 +82,9 @@ in and sends only a generic user agent. Calls and options: the docstring of the 
   OpenSSL 3.6), `tls_context` checks servers against the list of `certifi`. `download_regiostar.py`,
   `download_german_wide_freight.py` and `preprocess_lod2_heights.py` use it through `use_readable_certificates`,
   `download_verbindungen.py` and `download_zensus_grid.py` through `download`.
-- **`--prepare`:** needs `--only` and the default data folder, which the commands name. It runs the `prepare`
+- **`--prepare`:** needs `--only` and the default data folder, which the commands name. The commands run after all
+  downloads, in the order of `--only`; the helper knows no dependencies between them, so a dataset is named before the
+  one that reads its result (`osm_niedersachsen` before `lsn_schools`). It runs the `prepare`
   command of a record only when every `save_as` of its steps exists, and not when the recorded result is there
   (every file of `version_used` with its hash, at least one of them no download) unless `--force`; a record that
   lists only its downloads says nothing about the output, so its command runs. The command
