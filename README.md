@@ -164,13 +164,17 @@ commuters.
   <br><b>Figure 6.</b> Synthesis of eight household cars, one per district. Each bar only refers to the cars that agree with the values above it.
 </p>
 
-The household cars are synthesized in successive steps. First, the segment of a car is drawn depending on the economic status of
-the household and the type of area. Subsequently, the drive type is drawn depending on the segment, the municipality and the
-economic status, and the model series is drawn from the registered cars of this segment and drive type
-([ADR-0291](docs/decisions/ADR-0291-drive-type-before-model-series.md)). The age follows the registered cars of the segment and
-of the model series, whereas the household survey only provides the differences between the economic statuses
-([ADR-0300](docs/decisions/ADR-0300-cars-near-the-registered-proportions.md)). Finally, a registered vehicle type of this model
-series and age determines the rated power.
+The household cars are synthesized in successive steps. First, it is determined which cars are company cars, depending on the
+employment and the workplaces of the household members, the economic status of the household and its district
+([ADR-0303](docs/decisions/ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md)). Since company cars are larger
+and more often battery-electric, segment, drive type and model series are drawn separately for private cars and company cars.
+The segment is drawn depending on the economic status and the type of area. Subsequently, the drive type is drawn depending on
+the segment, the municipality and the economic status, and the model series is drawn from the registered cars of this segment
+and drive type ([ADR-0291](docs/decisions/ADR-0291-drive-type-before-model-series.md)). For company cars of employees at the
+Volkswagen sites of the region, we assumed that the model series belongs to a marque of the group. The age follows the
+registered cars of the segment and of the model series, whereas the household survey only provides the differences between the
+economic statuses ([ADR-0300](docs/decisions/ADR-0300-cars-near-the-registered-proportions.md)). Finally, a registered vehicle
+type of this model series and age determines the rated power.
 
 Figure 6 presents the result of these steps for eight synthetic cars. The shares of segment and drive type refer to the
 district, whereas the shares of model series, age and rated power refer to the whole region. The 100 lights on the horizon
