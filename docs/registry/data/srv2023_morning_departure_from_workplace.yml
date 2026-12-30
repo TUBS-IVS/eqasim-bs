@@ -54,3 +54,6 @@ limitations: |
 notes: |
   Part of the shift-days feature (issue #709). The in-commuter stage draws the morning departure of the night days of the commuters from outside from it, as the residents' night shift day does (ADR-0232). The counts, shares and the censored rate live in the
   committed table and its header, not here.
+distribution:
+  route: provided
+  recompute: not_possible

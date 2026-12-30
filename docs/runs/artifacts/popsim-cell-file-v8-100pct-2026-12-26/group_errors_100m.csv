@@ -1,0 +1,881 @@
+arm,targets_of,targets,group,area,abs_error,target,wape_percent
+prev_off,prev_off,exact,tenure,ladder,3457.2216546709724,54105.599134173026,6.3897668817928235
+prev_off,prev_off,exact,tenure,all,44167.74700865717,558166.774652868,7.913001814937072
+prev_off,prev_off,exact,tenure,city,8038.89169430678,136626.53140583765,5.883843797825714
+prev_off,prev_off,exact,tenure,outside,36128.855314350396,421540.2432470305,8.570677626424914
+prev_off,prev_off,exact,tenure,batch_000,863.307676307277,6631.037794298844,13.019194024946163
+prev_off,prev_off,exact,tenure,batch_013,844.90277003495,7103.682586019198,11.893869972425405
+prev_off,prev_off,exact,tenure,batch_028,1079.7335303022446,26906.18665602006,4.0129563661547785
+prev_off,prev_off,exact,tenure,batch_032,669.2776780265006,13464.692097834926,4.970612570740611
+prev_off,prev_off,exact,building_type,ladder,3581.934293109783,54105.5992013216,6.620265454933341
+prev_off,prev_off,exact,building_type,all,43104.46531797655,558166.774586916,7.722506476648846
+prev_off,prev_off,exact,building_type,city,8272.970820622053,136626.53155612946,6.055171514928869
+prev_off,prev_off,exact,building_type,outside,34831.4944973545,421540.2430307865,8.26291085447105
+prev_off,prev_off,exact,building_type,batch_000,1146.588713419686,6631.037774920464,17.29124086362845
+prev_off,prev_off,exact,building_type,batch_013,775.1288250618085,7103.682711124421,10.911647614102343
+prev_off,prev_off,exact,building_type,batch_028,854.0156847674286,26906.186636686325,3.174049508758653
+prev_off,prev_off,exact,building_type,batch_032,806.2010698608594,13464.692078590393,5.987519544860323
+prev_off,prev_off,exact,household_size,ladder,7275.168333852216,54105.598558426216,13.446239442293736
+prev_off,prev_off,exact,household_size,all,95610.53541102183,558166.7740954172,17.129384952368635
+prev_off,prev_off,exact,household_size,city,13484.565180976158,136626.53085094833,9.869653497743451
+prev_off,prev_off,exact,household_size,outside,82125.97023004571,421540.2432444691,19.482355847675823
+prev_off,prev_off,exact,household_size,batch_000,1462.6220937340172,6631.037850770665,22.0572122592247
+prev_off,prev_off,exact,household_size,batch_013,2123.8087926204,7103.682654763392,29.89729265560976
+prev_off,prev_off,exact,household_size,batch_028,2108.037920646031,26906.185888393735,7.8347705222513735
+prev_off,prev_off,exact,household_size,batch_032,1580.699526851768,13464.692164498421,11.73958904919867
+prev_off,prev_off,exact,age,ladder,26071.000817868327,100694.95827756119,25.89106869283839
+prev_off,prev_off,exact,age,all,350177.3082541926,1130938.8429030317,30.963416850668494
+prev_off,prev_off,exact,age,city,49718.4209302155,252873.17147128395,19.661406008767315
+prev_off,prev_off,exact,age,outside,300458.8873239772,878065.6714317474,34.21827058038358
+prev_off,prev_off,exact,age,batch_000,5300.145020058391,11040.74667268119,48.00531320198544
+prev_off,prev_off,exact,age,batch_013,6887.460696139017,16491.086199456695,41.764748621385095
+prev_off,prev_off,exact,age,batch_028,7677.237483906845,47034.993278189206,16.322395197336807
+prev_off,prev_off,exact,age,batch_032,6206.15761776407,26128.1321272341,23.752779523398132
+prev_off,prev_off,exact,employed,ladder,8077.43746225325,47801.006106017754,16.89804905850374
+prev_off,prev_off,exact,employed,all,115649.22809104614,527568.71900113,21.92116854653743
+prev_off,prev_off,exact,employed,city,14519.219691465207,121527.76355661008,11.947245029899577
+prev_off,prev_off,exact,employed,outside,101130.00839958093,406040.9554445199,24.906356623278857
+prev_off,prev_off,exact,employed,batch_000,1961.0449791409803,5066.4845040274095,38.706226725496194
+prev_off,prev_off,exact,employed,batch_013,2265.6577695076867,6985.334157473901,32.43449373260927
+prev_off,prev_off,exact,employed,batch_028,2060.294531224924,23606.90042258044,8.727509729545917
+prev_off,prev_off,exact,employed,batch_032,1790.4401823796588,12142.287021936008,14.745493819616403
+prev_off,prev_off,exact,employed: EMPLOYED_16_29_agg,ladder,1543.0832371309264,9383.639109833031,16.444400930913286
+prev_off,prev_off,exact,employed: EMPLOYED_16_29_agg,all,22839.807121980302,89747.0808353768,25.44908080506306
+prev_off,prev_off,exact,employed: EMPLOYED_16_29_agg,city,3087.3502639283224,23366.089989727916,13.212952039838791
+prev_off,prev_off,exact,employed: EMPLOYED_16_29_agg,outside,19752.456858051984,66380.99084564888,29.75619466720677
+prev_off,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_000,324.48981630312574,1087.2706726829824,29.844437494336596
+prev_off,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_013,498.4559099396934,1239.9744491827537,40.198885571248454
+prev_off,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_028,377.0476922073361,5067.139614339651,7.441036184207704
+prev_off,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_032,343.08981868077103,1989.2543736276434,17.247156684899263
+prev_off,prev_off,exact,employed: EMPLOYED_30_39_agg,ladder,1484.388351757189,10965.73984179807,13.536600112462558
+prev_off,prev_off,exact,employed: EMPLOYED_30_39_agg,all,22446.71534213709,112489.70659683553,19.95446163139743
+prev_off,prev_off,exact,employed: EMPLOYED_30_39_agg,city,3022.7442423699704,28953.071641046357,10.44015046087431
+prev_off,prev_off,exact,employed: EMPLOYED_30_39_agg,outside,19423.971099767114,83536.63495578917,23.25203919220236
+prev_off,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_000,311.7921982495624,920.1946082236502,33.88328897638817
+prev_off,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_013,452.54100214971743,1422.0332518200403,31.82351759851724
+prev_off,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_028,365.3871246197965,6089.921428487345,5.999865990234192
+prev_off,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_032,354.66802673811253,2533.5905532670326,13.998632347313288
+prev_off,prev_off,exact,employed: EMPLOYED_40_49_agg,ladder,1713.282677181097,9700.017789163732,17.662675619987745
+prev_off,prev_off,exact,employed: EMPLOYED_40_49_agg,all,22866.4122182274,110604.27884643033,20.674075593383247
+prev_off,prev_off,exact,employed: EMPLOYED_40_49_agg,city,2850.017162663295,25318.837531162433,11.25650875225015
+prev_off,prev_off,exact,employed: EMPLOYED_40_49_agg,outside,20016.395055564106,85285.4413152679,23.46988506698475
+prev_off,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_000,380.84548700941457,817.1447713200207,46.6068560157577
+prev_off,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_013,492.3709109855888,1522.1001235432668,32.348128967981964
+prev_off,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_028,505.21004597335326,4800.707022347247,10.523659194814536
+prev_off,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_032,334.8562332127401,2560.0658719531957,13.079985045746593
+prev_off,prev_off,exact,employed: EMPLOYED_50_59_agg,ladder,1718.2868500944073,11976.016585324305,14.347732719408862
+prev_off,prev_off,exact,employed: EMPLOYED_50_59_agg,all,24986.479721420605,145991.73966395317,17.11499553257945
+prev_off,prev_off,exact,employed: EMPLOYED_50_59_agg,city,2841.244758040502,29557.52935510382,9.612592188967554
+prev_off,prev_off,exact,employed: EMPLOYED_50_59_agg,outside,22145.234963380102,116434.21030884935,19.019526052213024
+prev_off,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_000,520.5051084213046,1419.925756225288,36.65720592356945
+prev_off,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_013,446.51911302014696,1919.200595995515,23.265890702192678
+prev_off,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_028,396.88383648353704,5292.515432283749,7.498964179916987
+prev_off,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_032,354.37879216941883,3344.374800819754,10.59626427284871
+prev_off,prev_off,exact,employed: EMPLOYED_60plus_agg,ladder,1618.3963460896302,5775.592779898622,28.021302882057377
+prev_off,prev_off,exact,employed: EMPLOYED_60plus_agg,all,22509.813687280737,68735.91305853418,32.74825733108661
+prev_off,prev_off,exact,employed: EMPLOYED_60plus_agg,city,2717.8632644631166,14332.235039569561,18.963289793667393
+prev_off,prev_off,exact,employed: EMPLOYED_60plus_agg,outside,19791.95042281762,54403.6780189646,36.379802144844575
+prev_off,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_000,423.41236915757304,821.948695575468,51.51323573317807
+prev_off,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_013,375.77083341253996,882.0257369323258,42.603159712716106
+prev_off,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_028,415.7658319409009,2356.6169251224464,17.64248688485076
+prev_off,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_032,403.4473115786165,1715.0014222683822,23.524605072629534
+prev_off,prev_off,rounded,tenure,ladder,2868.0,54104.0,5.300901966582877
+prev_off,prev_off,rounded,tenure,all,35003.0,558160.0,6.271140891500645
+prev_off,prev_off,rounded,tenure,city,7032.0,136627.0,5.146859698302678
+prev_off,prev_off,rounded,tenure,outside,27971.0,421533.0,6.635542175820161
+prev_off,prev_off,rounded,tenure,batch_000,759.0,6629.0,11.449690752753055
+prev_off,prev_off,rounded,tenure,batch_013,701.0,7105.0,9.866291344123857
+prev_off,prev_off,rounded,tenure,batch_028,913.0,26907.0,3.393169063812391
+prev_off,prev_off,rounded,tenure,batch_032,495.0,13463.0,3.67674366783035
+prev_off,prev_off,rounded,building_type,ladder,3069.0,54103.0,5.672513538990444
+prev_off,prev_off,rounded,building_type,all,35650.0,558163.0,6.387023145568588
+prev_off,prev_off,rounded,building_type,city,7403.0,136642.0,5.417807116406376
+prev_off,prev_off,rounded,building_type,outside,28247.0,421521.0,6.701208243480159
+prev_off,prev_off,rounded,building_type,batch_000,1042.0,6634.0,15.706964124208623
+prev_off,prev_off,rounded,building_type,batch_013,646.0,7102.0,9.09602928752464
+prev_off,prev_off,rounded,building_type,batch_028,704.0,26904.0,2.616711269699673
+prev_off,prev_off,rounded,building_type,batch_032,677.0,13463.0,5.028596895194236
+prev_off,prev_off,rounded,household_size,ladder,5749.0,54075.0,10.631530282015719
+prev_off,prev_off,rounded,household_size,all,73183.0,557952.0,13.116361264051388
+prev_off,prev_off,rounded,household_size,city,10140.0,136621.0,7.421992226670863
+prev_off,prev_off,rounded,household_size,outside,63043.0,421331.0,14.962820205491644
+prev_off,prev_off,rounded,household_size,batch_000,1257.0,6629.0,18.962136068788656
+prev_off,prev_off,rounded,household_size,batch_013,1826.0,7084.0,25.77639751552795
+prev_off,prev_off,rounded,household_size,batch_028,1583.0,26903.0,5.884102144742222
+prev_off,prev_off,rounded,household_size,batch_032,1083.0,13459.0,8.046660227357158
+prev_off,prev_off,rounded,age,ladder,21683.0,100582.0,21.55753514545346
+prev_off,prev_off,rounded,age,all,281447.0,1129479.0,24.918303040605448
+prev_off,prev_off,rounded,age,city,41513.0,252851.0,16.417969476094616
+prev_off,prev_off,rounded,age,outside,239934.0,876628.0,27.370104536930146
+prev_off,prev_off,rounded,age,batch_000,4350.0,10988.0,39.58864215507827
+prev_off,prev_off,rounded,age,batch_013,5835.0,16459.0,35.45172853757823
+prev_off,prev_off,rounded,age,batch_028,6383.0,47026.0,13.573342406328415
+prev_off,prev_off,rounded,age,batch_032,5115.0,26109.0,19.59094565092497
+prev_off,prev_off,rounded,employed,ladder,3794.0,47771.0,7.942056896443449
+prev_off,prev_off,rounded,employed,all,46855.0,526954.0,8.891667963427548
+prev_off,prev_off,rounded,employed,city,6535.0,121499.0,5.37864509172915
+prev_off,prev_off,rounded,employed,outside,40320.0,405455.0,9.94438347042212
+prev_off,prev_off,rounded,employed,batch_000,1061.0,5053.0,20.99742727092816
+prev_off,prev_off,rounded,employed,batch_013,1179.0,6973.0,16.908073999713178
+prev_off,prev_off,rounded,employed,batch_028,962.0,23603.0,4.075753082235309
+prev_off,prev_off,rounded,employed,batch_032,592.0,12142.0,4.875638280349201
+prev_off,prev_off,rounded,employed: EMPLOYED_16_29_agg,ladder,802.0,9372.0,8.557405036278276
+prev_off,prev_off,rounded,employed: EMPLOYED_16_29_agg,all,11524.0,89610.0,12.860171855819663
+prev_off,prev_off,rounded,employed: EMPLOYED_16_29_agg,city,1587.0,23364.0,6.792501284026708
+prev_off,prev_off,rounded,employed: EMPLOYED_16_29_agg,outside,9937.0,66246.0,15.00015095251034
+prev_off,prev_off,rounded,employed: EMPLOYED_16_29_agg,batch_000,194.0,1079.0,17.979610750695088
+prev_off,prev_off,rounded,employed: EMPLOYED_16_29_agg,batch_013,316.0,1237.0,25.545675020210187
+prev_off,prev_off,rounded,employed: EMPLOYED_16_29_agg,batch_028,174.0,5067.0,3.433984606275903
+prev_off,prev_off,rounded,employed: EMPLOYED_16_29_agg,batch_032,118.0,1989.0,5.932629462041227
+prev_off,prev_off,rounded,employed: EMPLOYED_30_39_agg,ladder,688.0,10960.0,6.2773722627737225
+prev_off,prev_off,rounded,employed: EMPLOYED_30_39_agg,all,9239.0,112354.0,8.223116221941364
+prev_off,prev_off,rounded,employed: EMPLOYED_30_39_agg,city,1505.0,28949.0,5.1987978859373385
+prev_off,prev_off,rounded,employed: EMPLOYED_30_39_agg,outside,7734.0,83405.0,9.272825370181645
+prev_off,prev_off,rounded,employed: EMPLOYED_30_39_agg,batch_000,167.0,921.0,18.13246471226927
+prev_off,prev_off,rounded,employed: EMPLOYED_30_39_agg,batch_013,255.0,1416.0,18.008474576271187
+prev_off,prev_off,rounded,employed: EMPLOYED_30_39_agg,batch_028,138.0,6090.0,2.2660098522167487
+prev_off,prev_off,rounded,employed: EMPLOYED_30_39_agg,batch_032,128.0,2533.0,5.053296486379787
+prev_off,prev_off,rounded,employed: EMPLOYED_40_49_agg,ladder,851.0,9698.0,8.775005155702207
+prev_off,prev_off,rounded,employed: EMPLOYED_40_49_agg,all,9216.0,110471.0,8.342460917344823
+prev_off,prev_off,rounded,employed: EMPLOYED_40_49_agg,city,1377.0,25302.0,5.442257529049087
+prev_off,prev_off,rounded,employed: EMPLOYED_40_49_agg,outside,7839.0,85169.0,9.204053117918491
+prev_off,prev_off,rounded,employed: EMPLOYED_40_49_agg,batch_000,186.0,819.0,22.71062271062271
+prev_off,prev_off,rounded,employed: EMPLOYED_40_49_agg,batch_013,284.0,1522.0,18.659658344283837
+prev_off,prev_off,rounded,employed: EMPLOYED_40_49_agg,batch_028,283.0,4798.0,5.898290954564402
+prev_off,prev_off,rounded,employed: EMPLOYED_40_49_agg,batch_032,98.0,2559.0,3.829620945681907
+prev_off,prev_off,rounded,employed: EMPLOYED_50_59_agg,ladder,797.0,11974.0,6.656088191080674
+prev_off,prev_off,rounded,employed: EMPLOYED_50_59_agg,all,9036.0,145946.0,6.191331040247763
+prev_off,prev_off,rounded,employed: EMPLOYED_50_59_agg,city,1132.0,29554.0,3.8302767814847396
+prev_off,prev_off,rounded,employed: EMPLOYED_50_59_agg,outside,7904.0,116392.0,6.790844731596673
+prev_off,prev_off,rounded,employed: EMPLOYED_50_59_agg,batch_000,306.0,1416.0,21.610169491525422
+prev_off,prev_off,rounded,employed: EMPLOYED_50_59_agg,batch_013,195.0,1918.0,10.166840458811262
+prev_off,prev_off,rounded,employed: EMPLOYED_50_59_agg,batch_028,192.0,5295.0,3.6260623229461757
+prev_off,prev_off,rounded,employed: EMPLOYED_50_59_agg,batch_032,104.0,3345.0,3.109118086696562
+prev_off,prev_off,rounded,employed: EMPLOYED_60plus_agg,ladder,656.0,5767.0,11.375065025143055
+prev_off,prev_off,rounded,employed: EMPLOYED_60plus_agg,all,7840.0,68573.0,11.433071325448791
+prev_off,prev_off,rounded,employed: EMPLOYED_60plus_agg,city,934.0,14330.0,6.517794836008374
+prev_off,prev_off,rounded,employed: EMPLOYED_60plus_agg,outside,6906.0,54243.0,12.73159670372214
+prev_off,prev_off,rounded,employed: EMPLOYED_60plus_agg,batch_000,208.0,818.0,25.4278728606357
+prev_off,prev_off,rounded,employed: EMPLOYED_60plus_agg,batch_013,129.0,880.0,14.659090909090908
+prev_off,prev_off,rounded,employed: EMPLOYED_60plus_agg,batch_028,175.0,2353.0,7.437314067148321
+prev_off,prev_off,rounded,employed: EMPLOYED_60plus_agg,batch_032,144.0,1716.0,8.391608391608392
+prev_on,prev_on,exact,tenure,ladder,2596.4118296036186,54105.599134173026,4.798785839456176
+prev_on,prev_on,exact,tenure,all,32661.335516365467,558166.774652868,5.851537031504253
+prev_on,prev_on,exact,tenure,city,5144.930161346134,136626.53140583765,3.7656889246961485
+prev_on,prev_on,exact,tenure,outside,27516.40535501934,421540.2432470305,6.527586819010827
+prev_on,prev_on,exact,tenure,batch_000,600.4033201973673,6631.037794298844,9.054439724556765
+prev_on,prev_on,exact,tenure,batch_013,792.3499427514978,7103.682586019198,11.154073019970326
+prev_on,prev_on,exact,tenure,batch_028,721.3662857240452,26906.18665602006,2.6810424492563487
+prev_on,prev_on,exact,tenure,batch_032,482.29228093070844,13464.692097834926,3.5819035253562115
+prev_on,prev_on,exact,building_type,ladder,3898.564901461133,54105.5992013216,7.205474034128995
+prev_on,prev_on,exact,building_type,all,39115.87633936158,558166.774586916,7.007919159701
+prev_on,prev_on,exact,building_type,city,8345.633054428828,136626.53155612946,6.108354621444988
+prev_on,prev_on,exact,building_type,outside,30770.24328493276,421540.2430307865,7.299479419497679
+prev_on,prev_on,exact,building_type,batch_000,1147.8636641667545,6631.037774920464,17.31046788042951
+prev_on,prev_on,exact,building_type,batch_013,1036.9655117607008,7103.682711124421,14.597576411131158
+prev_on,prev_on,exact,building_type,batch_028,1021.1330785015539,26906.186636686325,3.795160913324108
+prev_on,prev_on,exact,building_type,batch_032,692.6026470321242,13464.692078590393,5.143843193662043
+prev_on,prev_on,exact,household_size,ladder,4779.122316862429,54105.598558426216,8.832953417383727
+prev_on,prev_on,exact,household_size,all,66765.78221193788,558166.7740954172,11.961618876390597
+prev_on,prev_on,exact,household_size,city,9329.332907698898,136626.53085094833,6.82834647823757
+prev_on,prev_on,exact,household_size,outside,57436.44930423899,421540.2432444691,13.625377463885256
+prev_on,prev_on,exact,household_size,batch_000,918.874986575162,6631.037850770665,13.857182046824988
+prev_on,prev_on,exact,household_size,batch_013,1104.4050650973977,7103.682654763392,15.546936972991555
+prev_on,prev_on,exact,household_size,batch_028,1569.4991464812192,26906.185888393735,5.833227916403563
+prev_on,prev_on,exact,household_size,batch_032,1186.3431187086505,13464.692164498421,8.810770452195062
+prev_on,prev_on,exact,age,ladder,16384.478331198115,100694.95827756119,16.27139889768366
+prev_on,prev_on,exact,age,all,234210.0241834912,1130938.8429030317,20.709344776088184
+prev_on,prev_on,exact,age,city,30838.94557856218,252873.17147128395,12.19542009898991
+prev_on,prev_on,exact,age,outside,203371.07860492906,878065.6714317474,23.161260623401702
+prev_on,prev_on,exact,age,batch_000,3899.329558215062,11040.74667268119,35.31762546335219
+prev_on,prev_on,exact,age,batch_013,3864.979320329593,16491.086199456695,23.436778351549254
+prev_on,prev_on,exact,age,batch_028,4599.774300475921,47034.993278189206,9.779472643422068
+prev_on,prev_on,exact,age,batch_032,4020.395152177537,26128.1321272341,15.387227577538786
+prev_on,prev_on,exact,employed,ladder,5780.45280752737,47801.006106017754,12.092742974294131
+prev_on,prev_on,exact,employed,all,87170.00992734279,527568.71900113,16.522967868979375
+prev_on,prev_on,exact,employed,city,10446.851587929035,121527.76355661008,8.5962674554302
+prev_on,prev_on,exact,employed,outside,76723.15833941374,406040.9554445199,18.895423555345502
+prev_on,prev_on,exact,employed,batch_000,1461.4422159697742,5066.4845040274095,28.845291341719413
+prev_on,prev_on,exact,employed,batch_013,1474.3625707220829,6985.334157473901,21.106543187266148
+prev_on,prev_on,exact,employed,batch_028,1418.371844428428,23606.90042258044,6.008293418613012
+prev_on,prev_on,exact,employed,batch_032,1426.2761764070854,12142.287021936008,11.746355310415607
+prev_on,prev_on,exact,employed: EMPLOYED_16_29_agg,ladder,1103.7494155938628,9383.639109833031,11.762487907673833
+prev_on,prev_on,exact,employed: EMPLOYED_16_29_agg,all,17468.54779263105,89747.0808353768,19.464196083072196
+prev_on,prev_on,exact,employed: EMPLOYED_16_29_agg,city,2261.8665066953286,23366.089989727916,9.68012409303259
+prev_on,prev_on,exact,employed: EMPLOYED_16_29_agg,outside,15206.68128593572,66380.99084564888,22.90818665436128
+prev_on,prev_on,exact,employed: EMPLOYED_16_29_agg,batch_000,217.39426202284818,1087.2706726829824,19.994493320269502
+prev_on,prev_on,exact,employed: EMPLOYED_16_29_agg,batch_013,297.452847870792,1239.9744491827537,23.98862719041011
+prev_on,prev_on,exact,employed: EMPLOYED_16_29_agg,batch_028,299.0371327438518,5067.139614339651,5.901497797644999
+prev_on,prev_on,exact,employed: EMPLOYED_16_29_agg,batch_032,289.86517295637066,1989.2543736276434,14.571548857664032
+prev_on,prev_on,exact,employed: EMPLOYED_30_39_agg,ladder,1066.447657220357,10965.73984179807,9.725268633087413
+prev_on,prev_on,exact,employed: EMPLOYED_30_39_agg,all,17060.8337312009,112489.70659683553,15.166573233537834
+prev_on,prev_on,exact,employed: EMPLOYED_30_39_agg,city,2146.6691737374795,28953.071641046357,7.414305467659525
+prev_on,prev_on,exact,employed: EMPLOYED_30_39_agg,outside,14914.16455746342,83536.63495578917,17.85344186458621
+prev_on,prev_on,exact,employed: EMPLOYED_30_39_agg,batch_000,251.36282079568696,920.1946082236502,27.31626751007805
+prev_on,prev_on,exact,employed: EMPLOYED_30_39_agg,batch_013,288.59741456927105,1422.0332518200403,20.29470226521773
+prev_on,prev_on,exact,employed: EMPLOYED_30_39_agg,batch_028,257.0152059600089,6089.921428487345,4.22033697771119
+prev_on,prev_on,exact,employed: EMPLOYED_30_39_agg,batch_032,269.47221589539015,2533.5905532670326,10.635981238085577
+prev_on,prev_on,exact,employed: EMPLOYED_40_49_agg,ladder,1108.28370805521,9700.017789163732,11.425584283910457
+prev_on,prev_on,exact,employed: EMPLOYED_40_49_agg,all,16749.7617935357,110604.27884643033,15.143864205101941
+prev_on,prev_on,exact,employed: EMPLOYED_40_49_agg,city,1988.240336004355,25318.837531162433,7.852810515321757
+prev_on,prev_on,exact,employed: EMPLOYED_40_49_agg,outside,14761.521457531348,85285.4413152679,17.308372015058943
+prev_on,prev_on,exact,employed: EMPLOYED_40_49_agg,batch_000,259.68003199985685,817.1447713200207,31.77895045211733
+prev_on,prev_on,exact,employed: EMPLOYED_40_49_agg,batch_013,302.8583116747413,1522.1001235432668,19.89739748326959
+prev_on,prev_on,exact,employed: EMPLOYED_40_49_agg,batch_028,264.1076650075171,4800.707022347247,5.501432680188529
+prev_on,prev_on,exact,employed: EMPLOYED_40_49_agg,batch_032,281.63769937309473,2560.0658719531957,11.001189557603842
+prev_on,prev_on,exact,employed: EMPLOYED_50_59_agg,ladder,1266.3827852751738,11976.016585324305,10.574323910230964
+prev_on,prev_on,exact,employed: EMPLOYED_50_59_agg,all,18549.63719032355,145991.73966395317,12.70594982498427
+prev_on,prev_on,exact,employed: EMPLOYED_50_59_agg,city,1996.5524687797804,29557.52935510382,6.754801610084598
+prev_on,prev_on,exact,employed: EMPLOYED_50_59_agg,outside,16553.084721543768,116434.21030884935,14.216684836557597
+prev_on,prev_on,exact,employed: EMPLOYED_50_59_agg,batch_000,413.5500718030737,1419.925756225288,29.124767262652508
+prev_on,prev_on,exact,employed: EMPLOYED_50_59_agg,batch_013,320.9845752098969,1919.200595995515,16.724910146424683
+prev_on,prev_on,exact,employed: EMPLOYED_50_59_agg,batch_028,256.9426862572993,5292.515432283749,4.854831120377614
+prev_on,prev_on,exact,employed: EMPLOYED_50_59_agg,batch_032,274.90545200490396,3344.374800819754,8.219935514928551
+prev_on,prev_on,exact,employed: EMPLOYED_60plus_agg,ladder,1235.589241382767,5775.592779898622,21.393288766533416
+prev_on,prev_on,exact,employed: EMPLOYED_60plus_agg,all,17341.22941965158,68735.91305853418,25.22877582914207
+prev_on,prev_on,exact,employed: EMPLOYED_60plus_agg,city,2053.5231027120917,14332.235039569561,14.328003253104374
+prev_on,prev_on,exact,employed: EMPLOYED_60plus_agg,outside,15287.70631693949,54403.6780189646,28.10050142494105
+prev_on,prev_on,exact,employed: EMPLOYED_60plus_agg,batch_000,319.4550293483086,821.948695575468,38.86556801755731
+prev_on,prev_on,exact,employed: EMPLOYED_60plus_agg,batch_013,264.46942139738155,882.0257369323258,29.98432022144873
+prev_on,prev_on,exact,employed: EMPLOYED_60plus_agg,batch_028,341.26915445975095,2356.6169251224464,14.481316450785444
+prev_on,prev_on,exact,employed: EMPLOYED_60plus_agg,batch_032,310.39563617732585,1715.0014222683822,18.098855904549318
+prev_on,prev_off,exact,tenure,ladder,2596.4118296036186,54105.599134173026,4.798785839456176
+prev_on,prev_off,exact,tenure,all,32661.335516365467,558166.774652868,5.851537031504253
+prev_on,prev_off,exact,tenure,city,5144.930161346134,136626.53140583765,3.7656889246961485
+prev_on,prev_off,exact,tenure,outside,27516.40535501934,421540.2432470305,6.527586819010827
+prev_on,prev_off,exact,tenure,batch_000,600.4033201973673,6631.037794298844,9.054439724556765
+prev_on,prev_off,exact,tenure,batch_013,792.3499427514978,7103.682586019198,11.154073019970326
+prev_on,prev_off,exact,tenure,batch_028,721.3662857240452,26906.18665602006,2.6810424492563487
+prev_on,prev_off,exact,tenure,batch_032,482.29228093070844,13464.692097834926,3.5819035253562115
+prev_on,prev_off,exact,building_type,ladder,3898.564901461133,54105.5992013216,7.205474034128995
+prev_on,prev_off,exact,building_type,all,39115.87633936158,558166.774586916,7.007919159701
+prev_on,prev_off,exact,building_type,city,8345.633054428828,136626.53155612946,6.108354621444988
+prev_on,prev_off,exact,building_type,outside,30770.24328493276,421540.2430307865,7.299479419497679
+prev_on,prev_off,exact,building_type,batch_000,1147.8636641667545,6631.037774920464,17.31046788042951
+prev_on,prev_off,exact,building_type,batch_013,1036.9655117607008,7103.682711124421,14.597576411131158
+prev_on,prev_off,exact,building_type,batch_028,1021.1330785015539,26906.186636686325,3.795160913324108
+prev_on,prev_off,exact,building_type,batch_032,692.6026470321242,13464.692078590393,5.143843193662043
+prev_on,prev_off,exact,household_size,ladder,4779.122316862429,54105.598558426216,8.832953417383727
+prev_on,prev_off,exact,household_size,all,66765.78221193788,558166.7740954172,11.961618876390597
+prev_on,prev_off,exact,household_size,city,9329.332907698898,136626.53085094833,6.82834647823757
+prev_on,prev_off,exact,household_size,outside,57436.44930423899,421540.2432444691,13.625377463885256
+prev_on,prev_off,exact,household_size,batch_000,918.874986575162,6631.037850770665,13.857182046824988
+prev_on,prev_off,exact,household_size,batch_013,1104.4050650973977,7103.682654763392,15.546936972991555
+prev_on,prev_off,exact,household_size,batch_028,1569.4991464812192,26906.185888393735,5.833227916403563
+prev_on,prev_off,exact,household_size,batch_032,1186.3431187086505,13464.692164498421,8.810770452195062
+prev_on,prev_off,exact,age,ladder,16384.478331198115,100694.95827756119,16.27139889768366
+prev_on,prev_off,exact,age,all,234210.0241834912,1130938.8429030317,20.709344776088184
+prev_on,prev_off,exact,age,city,30838.94557856218,252873.17147128395,12.19542009898991
+prev_on,prev_off,exact,age,outside,203371.07860492906,878065.6714317474,23.161260623401702
+prev_on,prev_off,exact,age,batch_000,3899.329558215062,11040.74667268119,35.31762546335219
+prev_on,prev_off,exact,age,batch_013,3864.979320329593,16491.086199456695,23.436778351549254
+prev_on,prev_off,exact,age,batch_028,4599.774300475921,47034.993278189206,9.779472643422068
+prev_on,prev_off,exact,age,batch_032,4020.395152177537,26128.1321272341,15.387227577538786
+prev_on,prev_off,exact,employed,ladder,5780.45280752737,47801.006106017754,12.092742974294131
+prev_on,prev_off,exact,employed,all,87170.00992734279,527568.71900113,16.522967868979375
+prev_on,prev_off,exact,employed,city,10446.851587929035,121527.76355661008,8.5962674554302
+prev_on,prev_off,exact,employed,outside,76723.15833941374,406040.9554445199,18.895423555345502
+prev_on,prev_off,exact,employed,batch_000,1461.4422159697742,5066.4845040274095,28.845291341719413
+prev_on,prev_off,exact,employed,batch_013,1474.3625707220829,6985.334157473901,21.106543187266148
+prev_on,prev_off,exact,employed,batch_028,1418.371844428428,23606.90042258044,6.008293418613012
+prev_on,prev_off,exact,employed,batch_032,1426.2761764070854,12142.287021936008,11.746355310415607
+prev_on,prev_off,exact,employed: EMPLOYED_16_29_agg,ladder,1103.7494155938628,9383.639109833031,11.762487907673833
+prev_on,prev_off,exact,employed: EMPLOYED_16_29_agg,all,17468.54779263105,89747.0808353768,19.464196083072196
+prev_on,prev_off,exact,employed: EMPLOYED_16_29_agg,city,2261.8665066953286,23366.089989727916,9.68012409303259
+prev_on,prev_off,exact,employed: EMPLOYED_16_29_agg,outside,15206.68128593572,66380.99084564888,22.90818665436128
+prev_on,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_000,217.39426202284818,1087.2706726829824,19.994493320269502
+prev_on,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_013,297.452847870792,1239.9744491827537,23.98862719041011
+prev_on,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_028,299.0371327438518,5067.139614339651,5.901497797644999
+prev_on,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_032,289.86517295637066,1989.2543736276434,14.571548857664032
+prev_on,prev_off,exact,employed: EMPLOYED_30_39_agg,ladder,1066.447657220357,10965.73984179807,9.725268633087413
+prev_on,prev_off,exact,employed: EMPLOYED_30_39_agg,all,17060.8337312009,112489.70659683553,15.166573233537834
+prev_on,prev_off,exact,employed: EMPLOYED_30_39_agg,city,2146.6691737374795,28953.071641046357,7.414305467659525
+prev_on,prev_off,exact,employed: EMPLOYED_30_39_agg,outside,14914.16455746342,83536.63495578917,17.85344186458621
+prev_on,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_000,251.36282079568696,920.1946082236502,27.31626751007805
+prev_on,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_013,288.59741456927105,1422.0332518200403,20.29470226521773
+prev_on,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_028,257.0152059600089,6089.921428487345,4.22033697771119
+prev_on,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_032,269.47221589539015,2533.5905532670326,10.635981238085577
+prev_on,prev_off,exact,employed: EMPLOYED_40_49_agg,ladder,1108.28370805521,9700.017789163732,11.425584283910457
+prev_on,prev_off,exact,employed: EMPLOYED_40_49_agg,all,16749.7617935357,110604.27884643033,15.143864205101941
+prev_on,prev_off,exact,employed: EMPLOYED_40_49_agg,city,1988.240336004355,25318.837531162433,7.852810515321757
+prev_on,prev_off,exact,employed: EMPLOYED_40_49_agg,outside,14761.521457531348,85285.4413152679,17.308372015058943
+prev_on,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_000,259.68003199985685,817.1447713200207,31.77895045211733
+prev_on,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_013,302.8583116747413,1522.1001235432668,19.89739748326959
+prev_on,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_028,264.1076650075171,4800.707022347247,5.501432680188529
+prev_on,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_032,281.63769937309473,2560.0658719531957,11.001189557603842
+prev_on,prev_off,exact,employed: EMPLOYED_50_59_agg,ladder,1266.3827852751738,11976.016585324305,10.574323910230964
+prev_on,prev_off,exact,employed: EMPLOYED_50_59_agg,all,18549.63719032355,145991.73966395317,12.70594982498427
+prev_on,prev_off,exact,employed: EMPLOYED_50_59_agg,city,1996.5524687797804,29557.52935510382,6.754801610084598
+prev_on,prev_off,exact,employed: EMPLOYED_50_59_agg,outside,16553.084721543768,116434.21030884935,14.216684836557597
+prev_on,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_000,413.5500718030737,1419.925756225288,29.124767262652508
+prev_on,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_013,320.9845752098969,1919.200595995515,16.724910146424683
+prev_on,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_028,256.9426862572993,5292.515432283749,4.854831120377614
+prev_on,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_032,274.90545200490396,3344.374800819754,8.219935514928551
+prev_on,prev_off,exact,employed: EMPLOYED_60plus_agg,ladder,1235.589241382767,5775.592779898622,21.393288766533416
+prev_on,prev_off,exact,employed: EMPLOYED_60plus_agg,all,17341.22941965158,68735.91305853418,25.22877582914207
+prev_on,prev_off,exact,employed: EMPLOYED_60plus_agg,city,2053.5231027120917,14332.235039569561,14.328003253104374
+prev_on,prev_off,exact,employed: EMPLOYED_60plus_agg,outside,15287.70631693949,54403.6780189646,28.10050142494105
+prev_on,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_000,319.4550293483086,821.948695575468,38.86556801755731
+prev_on,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_013,264.46942139738155,882.0257369323258,29.98432022144873
+prev_on,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_028,341.26915445975095,2356.6169251224464,14.481316450785444
+prev_on,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_032,310.39563617732585,1715.0014222683822,18.098855904549318
+prev_on,prev_on,rounded,tenure,ladder,2194.0,54104.0,4.055153038592341
+prev_on,prev_on,rounded,tenure,all,26105.0,558160.0,4.6769743442740435
+prev_on,prev_on,rounded,tenure,city,4474.0,136627.0,3.274608971872324
+prev_on,prev_on,rounded,tenure,outside,21631.0,421533.0,5.1315080907070145
+prev_on,prev_on,rounded,tenure,batch_000,533.0,6629.0,8.040428420576255
+prev_on,prev_on,rounded,tenure,batch_013,705.0,7105.0,9.922589725545391
+prev_on,prev_on,rounded,tenure,batch_028,603.0,26907.0,2.2410525142156317
+prev_on,prev_on,rounded,tenure,batch_032,353.0,13463.0,2.622001039887098
+prev_on,prev_on,rounded,building_type,ladder,3493.0,54103.0,6.456203907361884
+prev_on,prev_on,rounded,building_type,all,32790.0,558163.0,5.874628020846957
+prev_on,prev_on,rounded,building_type,city,7719.0,136642.0,5.64906836843723
+prev_on,prev_on,rounded,building_type,outside,25071.0,421521.0,5.947746375625414
+prev_on,prev_on,rounded,building_type,batch_000,1070.0,6634.0,16.129032258064516
+prev_on,prev_on,rounded,building_type,batch_013,940.0,7102.0,13.235708251196845
+prev_on,prev_on,rounded,building_type,batch_028,906.0,26904.0,3.367528991971454
+prev_on,prev_on,rounded,building_type,batch_032,577.0,13463.0,4.2858203966426505
+prev_on,prev_on,rounded,household_size,ladder,3557.0,54075.0,6.577901063337957
+prev_on,prev_on,rounded,household_size,all,48819.0,557952.0,8.749677391603578
+prev_on,prev_on,rounded,household_size,city,6752.0,136621.0,4.942139202611604
+prev_on,prev_on,rounded,household_size,outside,42067.0,421331.0,9.98431162197892
+prev_on,prev_on,rounded,household_size,batch_000,723.0,6629.0,10.906622416654095
+prev_on,prev_on,rounded,household_size,batch_013,832.0,7084.0,11.744776962168267
+prev_on,prev_on,rounded,household_size,batch_028,1193.0,26903.0,4.434449689625692
+prev_on,prev_on,rounded,household_size,batch_032,809.0,13459.0,6.010847759863289
+prev_on,prev_on,rounded,age,ladder,16391.0,100582.0,16.296156369927026
+prev_on,prev_on,rounded,age,all,233393.0,1129479.0,20.66377506797382
+prev_on,prev_on,rounded,age,city,31675.0,252851.0,12.527140489853709
+prev_on,prev_on,rounded,age,outside,201718.0,876628.0,23.010672714081686
+prev_on,prev_on,rounded,age,batch_000,3686.0,10988.0,33.545686203130685
+prev_on,prev_on,rounded,age,batch_013,3779.0,16459.0,22.960082629564372
+prev_on,prev_on,rounded,age,batch_028,4737.0,47026.0,10.07315102283843
+prev_on,prev_on,rounded,age,batch_032,4189.0,26109.0,16.04427592018078
+prev_on,prev_on,rounded,employed,ladder,5560.0,47771.0,11.638860396474849
+prev_on,prev_on,rounded,employed,all,84363.0,526954.0,16.009556811410484
+prev_on,prev_on,rounded,employed,city,10137.0,121499.0,8.343278545502432
+prev_on,prev_on,rounded,employed,outside,74226.0,405455.0,18.306840463183338
+prev_on,prev_on,rounded,employed,batch_000,1387.0,5053.0,27.449040174153968
+prev_on,prev_on,rounded,employed,batch_013,1353.0,6973.0,19.403413165065253
+prev_on,prev_on,rounded,employed,batch_028,1408.0,23603.0,5.965343388552303
+prev_on,prev_on,rounded,employed,batch_032,1412.0,12142.0,11.62905616867073
+prev_on,prev_on,rounded,employed: EMPLOYED_16_29_agg,ladder,1024.0,9372.0,10.926163038839094
+prev_on,prev_on,rounded,employed: EMPLOYED_16_29_agg,all,17128.0,89610.0,19.113938176542796
+prev_on,prev_on,rounded,employed: EMPLOYED_16_29_agg,city,2235.0,23364.0,9.565998972778633
+prev_on,prev_on,rounded,employed: EMPLOYED_16_29_agg,outside,14893.0,66246.0,22.48135736497298
+prev_on,prev_on,rounded,employed: EMPLOYED_16_29_agg,batch_000,188.0,1079.0,17.42354031510658
+prev_on,prev_on,rounded,employed: EMPLOYED_16_29_agg,batch_013,278.0,1237.0,22.473726758286176
+prev_on,prev_on,rounded,employed: EMPLOYED_16_29_agg,batch_028,302.0,5067.0,5.960134201697257
+prev_on,prev_on,rounded,employed: EMPLOYED_16_29_agg,batch_032,256.0,1989.0,12.870789341377577
+prev_on,prev_on,rounded,employed: EMPLOYED_30_39_agg,ladder,986.0,10960.0,8.996350364963504
+prev_on,prev_on,rounded,employed: EMPLOYED_30_39_agg,all,15893.0,112354.0,14.145468786158036
+prev_on,prev_on,rounded,employed: EMPLOYED_30_39_agg,city,1973.0,28949.0,6.815434039172337
+prev_on,prev_on,rounded,employed: EMPLOYED_30_39_agg,outside,13920.0,83405.0,16.68964690366285
+prev_on,prev_on,rounded,employed: EMPLOYED_30_39_agg,batch_000,231.0,921.0,25.0814332247557
+prev_on,prev_on,rounded,employed: EMPLOYED_30_39_agg,batch_013,257.0,1416.0,18.149717514124294
+prev_on,prev_on,rounded,employed: EMPLOYED_30_39_agg,batch_028,254.0,6090.0,4.170771756978653
+prev_on,prev_on,rounded,employed: EMPLOYED_30_39_agg,batch_032,244.0,2533.0,9.632846427161468
+prev_on,prev_on,rounded,employed: EMPLOYED_40_49_agg,ladder,1105.0,9698.0,11.394101876675602
+prev_on,prev_on,rounded,employed: EMPLOYED_40_49_agg,all,16472.0,110471.0,14.91070054584461
+prev_on,prev_on,rounded,employed: EMPLOYED_40_49_agg,city,1867.0,25302.0,7.3788633309619795
+prev_on,prev_on,rounded,employed: EMPLOYED_40_49_agg,outside,14605.0,85169.0,17.14825816905212
+prev_on,prev_on,rounded,employed: EMPLOYED_40_49_agg,batch_000,270.0,819.0,32.967032967032964
+prev_on,prev_on,rounded,employed: EMPLOYED_40_49_agg,batch_013,282.0,1522.0,18.528252299605782
+prev_on,prev_on,rounded,employed: EMPLOYED_40_49_agg,batch_028,261.0,4798.0,5.439766569403918
+prev_on,prev_on,rounded,employed: EMPLOYED_40_49_agg,batch_032,292.0,2559.0,11.410707307542008
+prev_on,prev_on,rounded,employed: EMPLOYED_50_59_agg,ladder,1067.0,11974.0,8.910973776515783
+prev_on,prev_on,rounded,employed: EMPLOYED_50_59_agg,all,16286.0,145946.0,11.15892179299193
+prev_on,prev_on,rounded,employed: EMPLOYED_50_59_agg,city,1746.0,29554.0,5.907829735399607
+prev_on,prev_on,rounded,employed: EMPLOYED_50_59_agg,outside,14540.0,116392.0,12.492267509794488
+prev_on,prev_on,rounded,employed: EMPLOYED_50_59_agg,batch_000,350.0,1416.0,24.717514124293785
+prev_on,prev_on,rounded,employed: EMPLOYED_50_59_agg,batch_013,239.0,1918.0,12.46089676746611
+prev_on,prev_on,rounded,employed: EMPLOYED_50_59_agg,batch_028,232.0,5295.0,4.381491973559962
+prev_on,prev_on,rounded,employed: EMPLOYED_50_59_agg,batch_032,246.0,3345.0,7.354260089686099
+prev_on,prev_on,rounded,employed: EMPLOYED_60plus_agg,ladder,1378.0,5767.0,23.89457256805965
+prev_on,prev_on,rounded,employed: EMPLOYED_60plus_agg,all,18584.0,68573.0,27.101045601038308
+prev_on,prev_on,rounded,employed: EMPLOYED_60plus_agg,city,2316.0,14330.0,16.161898115840895
+prev_on,prev_on,rounded,employed: EMPLOYED_60plus_agg,outside,16268.0,54243.0,29.99096657633243
+prev_on,prev_on,rounded,employed: EMPLOYED_60plus_agg,batch_000,348.0,818.0,42.54278728606357
+prev_on,prev_on,rounded,employed: EMPLOYED_60plus_agg,batch_013,297.0,880.0,33.75
+prev_on,prev_on,rounded,employed: EMPLOYED_60plus_agg,batch_028,359.0,2353.0,15.257118572035699
+prev_on,prev_on,rounded,employed: EMPLOYED_60plus_agg,batch_032,374.0,1716.0,21.794871794871796
+new_off,new_off,exact,tenure,ladder,3613.289180422049,54104.97519190962,6.678293756915627
+new_off,new_off,exact,tenure,all,45395.1518477034,558157.0741958548,8.133042461766676
+new_off,new_off,exact,tenure,city,8350.8554809169,136622.88850122565,6.112340013102552
+new_off,new_off,exact,tenure,outside,37044.296366786504,421534.1856946292,8.787969665080118
+new_off,new_off,exact,tenure,batch_000,869.0332812030101,6630.356172085856,13.106886849633892
+new_off,new_off,exact,tenure,batch_013,949.4355284710837,7104.999498964105,13.362921821592098
+new_off,new_off,exact,tenure,batch_028,1091.5199188897677,26905.92567948028,4.056801211348815
+new_off,new_off,exact,tenure,batch_032,703.3004518581874,13463.693841379383,5.223681258234351
+new_off,new_off,exact,building_type,ladder,3697.0325786127833,54104.97531670332,6.833073219185876
+new_off,new_off,exact,building_type,all,45184.70409576686,558157.0741686821,8.095338424773145
+new_off,new_off,exact,building_type,city,8642.328745439798,136622.88820147514,6.325681486615275
+new_off,new_off,exact,building_type,outside,36542.375350327064,421534.18596720695,8.668899597426686
+new_off,new_off,exact,building_type,batch_000,1161.9902460574126,6630.356131196022,17.52530668134422
+new_off,new_off,exact,building_type,batch_013,856.306139170301,7104.999545395374,12.052163180295459
+new_off,new_off,exact,building_type,batch_028,835.7099623930897,26905.925780773163,3.106044256578912
+new_off,new_off,exact,building_type,batch_032,843.0262309919796,13463.69385933876,6.2614780148706
+new_off,new_off,exact,household_size,ladder,7529.698275390143,54104.97526143489,13.916831564947012
+new_off,new_off,exact,household_size,all,101513.62827304695,558157.0735339646,18.18728689225681
+new_off,new_off,exact,household_size,city,14161.680931391646,136622.88825524398,10.365525946819588
+new_off,new_off,exact,household_size,outside,87351.9473416553,421534.1852787207,20.72238750551102
+new_off,new_off,exact,household_size,batch_000,1549.7296735233786,6630.356216149389,23.373249083491796
+new_off,new_off,exact,household_size,batch_013,2179.814682765242,7104.999531372127,30.680011633220662
+new_off,new_off,exact,household_size,batch_028,2162.1449001576993,26905.925670129214,8.035943184657269
+new_off,new_off,exact,household_size,batch_032,1638.0090189438233,13463.693843784156,12.166119030551561
+new_off,new_off,exact,age,ladder,25848.206894889416,100694.95827756119,25.669812408720585
+new_off,new_off,exact,age,all,347112.8230622169,1130938.8429030317,30.692448600598546
+new_off,new_off,exact,age,city,49546.738227830494,252873.17147128395,19.59351319855494
+new_off,new_off,exact,age,outside,297566.0848343866,878065.6714317474,33.888818856701725
+new_off,new_off,exact,age,batch_000,5272.475449922421,11040.74667268119,47.75469998753288
+new_off,new_off,exact,age,batch_013,6825.924254800626,16491.086199456695,41.391598905265006
+new_off,new_off,exact,age,batch_028,7600.289457760484,47034.993278189206,16.15879779722398
+new_off,new_off,exact,age,batch_032,6149.517732405886,26128.1321272341,23.53600212391787
+new_off,new_off,exact,employed,ladder,7853.773953945193,47801.006106017754,16.430143617743784
+new_off,new_off,exact,employed,all,112307.75596434936,527568.71900113,21.287796626188676
+new_off,new_off,exact,employed,city,14246.78201524616,121527.76355661008,11.723067715806128
+new_off,new_off,exact,employed,outside,98060.97394910318,406040.9554445199,24.15051305397244
+new_off,new_off,exact,employed,batch_000,1957.139815545091,5066.4845040274095,38.62914835699857
+new_off,new_off,exact,employed,batch_013,2180.136035734926,6985.334157473901,31.210189614226362
+new_off,new_off,exact,employed,batch_028,2023.8220979522812,23606.90042258044,8.573010694857922
+new_off,new_off,exact,employed,batch_032,1692.6760047128946,12142.287021936008,13.940339259440503
+new_off,new_off,exact,employed: EMPLOYED_16_29_agg,ladder,1514.6092174663038,9383.639109833031,16.140957678979344
+new_off,new_off,exact,employed: EMPLOYED_16_29_agg,all,22422.786680968733,89747.0808353768,24.984418960766966
+new_off,new_off,exact,employed: EMPLOYED_16_29_agg,city,3079.030082818529,23366.089989727916,13.177344109228875
+new_off,new_off,exact,employed: EMPLOYED_16_29_agg,outside,19343.756598150205,66380.99084564888,29.140505966729094
+new_off,new_off,exact,employed: EMPLOYED_16_29_agg,batch_000,315.64061115279117,1087.2706726829824,29.030545850547657
+new_off,new_off,exact,employed: EMPLOYED_16_29_agg,batch_013,487.23234007155844,1239.9744491827537,39.293740318011
+new_off,new_off,exact,employed: EMPLOYED_16_29_agg,batch_028,373.7370058432765,5067.139614339651,7.375699789001804
+new_off,new_off,exact,employed: EMPLOYED_16_29_agg,batch_032,337.9992603986779,1989.2543736276434,16.991253852683293
+new_off,new_off,exact,employed: EMPLOYED_30_39_agg,ladder,1399.2604113755383,10965.73984179807,12.760291886936646
+new_off,new_off,exact,employed: EMPLOYED_30_39_agg,all,21807.290665389097,112489.70659683553,19.386032131407976
+new_off,new_off,exact,employed: EMPLOYED_30_39_agg,city,3000.0355248760734,28953.071641046357,10.361717616941775
+new_off,new_off,exact,employed: EMPLOYED_30_39_agg,outside,18807.25514051302,83536.63495578917,22.513781109888555
+new_off,new_off,exact,employed: EMPLOYED_30_39_agg,batch_000,330.5457032701996,920.1946082236502,35.92128233703599
+new_off,new_off,exact,employed: EMPLOYED_30_39_agg,batch_013,396.8343517588389,1422.0332518200403,27.9061232394486
+new_off,new_off,exact,employed: EMPLOYED_30_39_agg,batch_028,362.30242258959026,6089.921428487345,5.949213415050272
+new_off,new_off,exact,employed: EMPLOYED_30_39_agg,batch_032,309.5779337569096,2533.5905532670326,12.21894095546389
+new_off,new_off,exact,employed: EMPLOYED_40_49_agg,ladder,1676.5796370142334,9700.017789163732,17.284294456523636
+new_off,new_off,exact,employed: EMPLOYED_40_49_agg,all,22064.506106235352,110604.27884643033,19.94905290858688
+new_off,new_off,exact,employed: EMPLOYED_40_49_agg,city,2780.4857896367475,25318.837531162433,10.981885666016558
+new_off,new_off,exact,employed: EMPLOYED_40_49_agg,outside,19284.02031659861,85285.4413152679,22.611151468763474
+new_off,new_off,exact,employed: EMPLOYED_40_49_agg,batch_000,380.2517801582476,817.1447713200207,46.534199753121655
+new_off,new_off,exact,employed: EMPLOYED_40_49_agg,batch_013,488.7306092985537,1522.1001235432668,32.108965878069
+new_off,new_off,exact,employed: EMPLOYED_40_49_agg,batch_028,476.37231787581345,4800.707022347247,9.922961673318214
+new_off,new_off,exact,employed: EMPLOYED_40_49_agg,batch_032,331.22492968161873,2560.0658719531957,12.93814090138671
+new_off,new_off,exact,employed: EMPLOYED_50_59_agg,ladder,1630.7887657855445,11976.016585324305,13.617121804790683
+new_off,new_off,exact,employed: EMPLOYED_50_59_agg,all,23377.829928835523,145991.73966395317,16.013118264531336
+new_off,new_off,exact,employed: EMPLOYED_50_59_agg,city,2673.8347993198277,29557.52935510382,9.04620534144247
+new_off,new_off,exact,employed: EMPLOYED_50_59_agg,outside,20703.995129515697,116434.21030884935,17.781711298249025
+new_off,new_off,exact,employed: EMPLOYED_50_59_agg,batch_000,504.84267426577605,1419.925756225288,35.5541599307166
+new_off,new_off,exact,employed: EMPLOYED_50_59_agg,batch_013,419.9873312612683,1919.200595995515,21.883451481704824
+new_off,new_off,exact,employed: EMPLOYED_50_59_agg,batch_028,390.46406204249627,5292.515432283749,7.377665063774957
+new_off,new_off,exact,employed: EMPLOYED_50_59_agg,batch_032,315.4946982160042,3344.374800819754,9.433592734243541
+new_off,new_off,exact,employed: EMPLOYED_60plus_agg,ladder,1632.5359223035725,5775.592779898622,28.266118899266097
+new_off,new_off,exact,employed: EMPLOYED_60plus_agg,all,22635.34258292066,68735.91305853418,32.93088223567327
+new_off,new_off,exact,employed: EMPLOYED_60plus_agg,city,2713.3958185949814,14332.235039569561,18.93211917822744
+new_off,new_off,exact,employed: EMPLOYED_60plus_agg,outside,19921.94676432568,54403.6780189646,36.618749852502766
+new_off,new_off,exact,employed: EMPLOYED_60plus_agg,batch_000,425.8590466980769,821.948695575468,51.81090364769321
+new_off,new_off,exact,employed: EMPLOYED_60plus_agg,batch_013,387.3514033447068,882.0257369323258,43.91611118876304
+new_off,new_off,exact,employed: EMPLOYED_60plus_agg,batch_028,420.94628960110464,2356.6169251224464,17.86231292466988
+new_off,new_off,exact,employed: EMPLOYED_60plus_agg,batch_032,398.37918265968426,1715.0014222683822,23.22908759648489
+new_off,prev_off,exact,tenure,ladder,4997.68319300441,54105.599134173026,9.236905741697775
+new_off,prev_off,exact,tenure,all,66532.31494615556,558166.774652868,11.919791354032666
+new_off,prev_off,exact,tenure,city,10191.428415974879,136626.53140583765,7.459333345514054
+new_off,prev_off,exact,tenure,outside,56340.88653018067,421540.2432470305,13.365482283778979
+new_off,prev_off,exact,tenure,batch_000,1210.371847899913,6631.037794298844,18.25312847621759
+new_off,prev_off,exact,tenure,batch_013,1356.507317544111,7103.682586019198,19.09583235340303
+new_off,prev_off,exact,tenure,batch_028,1358.3753080462957,26906.18665602006,5.048561230219404
+new_off,prev_off,exact,tenure,batch_032,1072.42871951409,13464.692097834926,7.964747442583798
+new_off,prev_off,exact,building_type,ladder,4341.893293184277,54105.5992013216,8.024850213798613
+new_off,prev_off,exact,building_type,all,55343.55648445021,558166.774586916,9.915236628946333
+new_off,prev_off,exact,building_type,city,9568.08557046553,136626.53155612946,7.003094831939528
+new_off,prev_off,exact,building_type,outside,45775.47091398469,421540.2430307865,10.859098667512406
+new_off,prev_off,exact,building_type,batch_000,1332.67781819229,6631.037774920464,20.097575423754467
+new_off,prev_off,exact,building_type,batch_013,1036.3538360858136,7103.682711124421,14.588965727071052
+new_off,prev_off,exact,building_type,batch_028,957.7206097810429,26906.186636686325,3.5594810320508223
+new_off,prev_off,exact,building_type,batch_032,1015.1410291251312,13464.692078590393,7.539281427306174
+new_off,prev_off,exact,household_size,ladder,7731.650890497371,54105.598558426216,14.289927653509473
+new_off,prev_off,exact,household_size,all,104330.517406697,558166.7740954172,18.691638816333768
+new_off,prev_off,exact,household_size,city,14391.255408603769,136626.53085094833,10.533280263336115
+new_off,prev_off,exact,household_size,outside,89939.26199809322,421540.2432444691,21.335866133647794
+new_off,prev_off,exact,household_size,batch_000,1634.6085579301498,6631.037850770665,24.650870568325505
+new_off,prev_off,exact,household_size,batch_013,2225.9497196736847,7103.682654763392,31.335151467965265
+new_off,prev_off,exact,household_size,batch_028,2188.6527170534137,26906.185888393735,8.13438488134995
+new_off,prev_off,exact,household_size,batch_032,1682.4398958401223,13464.692164498421,12.495197627140074
+new_off,prev_off,exact,age,ladder,25848.206894889416,100694.95827756119,25.669812408720585
+new_off,prev_off,exact,age,all,347112.8230622169,1130938.8429030317,30.692448600598546
+new_off,prev_off,exact,age,city,49546.738227830494,252873.17147128395,19.59351319855494
+new_off,prev_off,exact,age,outside,297566.0848343866,878065.6714317474,33.888818856701725
+new_off,prev_off,exact,age,batch_000,5272.475449922421,11040.74667268119,47.75469998753288
+new_off,prev_off,exact,age,batch_013,6825.924254800626,16491.086199456695,41.391598905265006
+new_off,prev_off,exact,age,batch_028,7600.289457760484,47034.993278189206,16.15879779722398
+new_off,prev_off,exact,age,batch_032,6149.517732405886,26128.1321272341,23.53600212391787
+new_off,prev_off,exact,employed,ladder,7853.773953945193,47801.006106017754,16.430143617743784
+new_off,prev_off,exact,employed,all,112307.75596434936,527568.71900113,21.287796626188676
+new_off,prev_off,exact,employed,city,14246.78201524616,121527.76355661008,11.723067715806128
+new_off,prev_off,exact,employed,outside,98060.97394910318,406040.9554445199,24.15051305397244
+new_off,prev_off,exact,employed,batch_000,1957.139815545091,5066.4845040274095,38.62914835699857
+new_off,prev_off,exact,employed,batch_013,2180.136035734926,6985.334157473901,31.210189614226362
+new_off,prev_off,exact,employed,batch_028,2023.8220979522812,23606.90042258044,8.573010694857922
+new_off,prev_off,exact,employed,batch_032,1692.6760047128946,12142.287021936008,13.940339259440503
+new_off,prev_off,exact,employed: EMPLOYED_16_29_agg,ladder,1514.6092174663038,9383.639109833031,16.140957678979344
+new_off,prev_off,exact,employed: EMPLOYED_16_29_agg,all,22422.786680968733,89747.0808353768,24.984418960766966
+new_off,prev_off,exact,employed: EMPLOYED_16_29_agg,city,3079.030082818529,23366.089989727916,13.177344109228875
+new_off,prev_off,exact,employed: EMPLOYED_16_29_agg,outside,19343.756598150205,66380.99084564888,29.140505966729094
+new_off,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_000,315.64061115279117,1087.2706726829824,29.030545850547657
+new_off,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_013,487.23234007155844,1239.9744491827537,39.293740318011
+new_off,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_028,373.7370058432765,5067.139614339651,7.375699789001804
+new_off,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_032,337.9992603986779,1989.2543736276434,16.991253852683293
+new_off,prev_off,exact,employed: EMPLOYED_30_39_agg,ladder,1399.2604113755383,10965.73984179807,12.760291886936646
+new_off,prev_off,exact,employed: EMPLOYED_30_39_agg,all,21807.290665389097,112489.70659683553,19.386032131407976
+new_off,prev_off,exact,employed: EMPLOYED_30_39_agg,city,3000.0355248760734,28953.071641046357,10.361717616941775
+new_off,prev_off,exact,employed: EMPLOYED_30_39_agg,outside,18807.25514051302,83536.63495578917,22.513781109888555
+new_off,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_000,330.5457032701996,920.1946082236502,35.92128233703599
+new_off,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_013,396.8343517588389,1422.0332518200403,27.9061232394486
+new_off,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_028,362.30242258959026,6089.921428487345,5.949213415050272
+new_off,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_032,309.5779337569096,2533.5905532670326,12.21894095546389
+new_off,prev_off,exact,employed: EMPLOYED_40_49_agg,ladder,1676.5796370142334,9700.017789163732,17.284294456523636
+new_off,prev_off,exact,employed: EMPLOYED_40_49_agg,all,22064.506106235352,110604.27884643033,19.94905290858688
+new_off,prev_off,exact,employed: EMPLOYED_40_49_agg,city,2780.4857896367475,25318.837531162433,10.981885666016558
+new_off,prev_off,exact,employed: EMPLOYED_40_49_agg,outside,19284.02031659861,85285.4413152679,22.611151468763474
+new_off,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_000,380.2517801582476,817.1447713200207,46.534199753121655
+new_off,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_013,488.7306092985537,1522.1001235432668,32.108965878069
+new_off,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_028,476.37231787581345,4800.707022347247,9.922961673318214
+new_off,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_032,331.22492968161873,2560.0658719531957,12.93814090138671
+new_off,prev_off,exact,employed: EMPLOYED_50_59_agg,ladder,1630.7887657855445,11976.016585324305,13.617121804790683
+new_off,prev_off,exact,employed: EMPLOYED_50_59_agg,all,23377.829928835523,145991.73966395317,16.013118264531336
+new_off,prev_off,exact,employed: EMPLOYED_50_59_agg,city,2673.8347993198277,29557.52935510382,9.04620534144247
+new_off,prev_off,exact,employed: EMPLOYED_50_59_agg,outside,20703.995129515697,116434.21030884935,17.781711298249025
+new_off,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_000,504.84267426577605,1419.925756225288,35.5541599307166
+new_off,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_013,419.9873312612683,1919.200595995515,21.883451481704824
+new_off,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_028,390.46406204249627,5292.515432283749,7.377665063774957
+new_off,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_032,315.4946982160042,3344.374800819754,9.433592734243541
+new_off,prev_off,exact,employed: EMPLOYED_60plus_agg,ladder,1632.5359223035725,5775.592779898622,28.266118899266097
+new_off,prev_off,exact,employed: EMPLOYED_60plus_agg,all,22635.34258292066,68735.91305853418,32.93088223567327
+new_off,prev_off,exact,employed: EMPLOYED_60plus_agg,city,2713.3958185949814,14332.235039569561,18.93211917822744
+new_off,prev_off,exact,employed: EMPLOYED_60plus_agg,outside,19921.94676432568,54403.6780189646,36.618749852502766
+new_off,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_000,425.8590466980769,821.948695575468,51.81090364769321
+new_off,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_013,387.3514033447068,882.0257369323258,43.91611118876304
+new_off,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_028,420.94628960110464,2356.6169251224464,17.86231292466988
+new_off,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_032,398.37918265968426,1715.0014222683822,23.22908759648489
+new_off,new_off,rounded,tenure,ladder,2992.0,54107.0,5.5297835769863415
+new_off,new_off,rounded,tenure,all,34925.0,558110.0,6.257726971385569
+new_off,new_off,rounded,tenure,city,7303.0,136619.0,5.345522950687679
+new_off,new_off,rounded,tenure,outside,27622.0,421491.0,6.55340208924983
+new_off,new_off,rounded,tenure,batch_000,746.0,6629.0,11.253582742495098
+new_off,new_off,rounded,tenure,batch_013,790.0,7107.0,11.115801322639651
+new_off,new_off,rounded,tenure,batch_028,929.0,26908.0,3.4525048312769435
+new_off,new_off,rounded,tenure,batch_032,527.0,13463.0,3.9144321473668575
+new_off,new_off,rounded,building_type,ladder,3176.0,54103.0,5.870284457423803
+new_off,new_off,rounded,building_type,all,37184.0,558129.0,6.662259083473534
+new_off,new_off,rounded,building_type,city,7749.0,136623.0,5.67181221317055
+new_off,new_off,rounded,building_type,outside,29435.0,421506.0,6.983293239004902
+new_off,new_off,rounded,building_type,batch_000,1044.0,6627.0,15.753734721593482
+new_off,new_off,rounded,building_type,batch_013,743.0,7104.0,10.458896396396396
+new_off,new_off,rounded,building_type,batch_028,685.0,26908.0,2.545711312620782
+new_off,new_off,rounded,building_type,batch_032,704.0,13464.0,5.228758169934641
+new_off,new_off,rounded,household_size,ladder,5885.0,54074.0,10.883234086622036
+new_off,new_off,rounded,household_size,all,76739.0,557840.0,13.75645346335867
+new_off,new_off,rounded,household_size,city,10681.0,136619.0,7.818092651827345
+new_off,new_off,rounded,household_size,outside,66058.0,421221.0,15.682503958729503
+new_off,new_off,rounded,household_size,batch_000,1306.0,6623.0,19.719160501283405
+new_off,new_off,rounded,household_size,batch_013,1805.0,7092.0,25.45121263395375
+new_off,new_off,rounded,household_size,batch_028,1643.0,26902.0,6.107352613188611
+new_off,new_off,rounded,household_size,batch_032,1131.0,13457.0,8.40454781897897
+new_off,new_off,rounded,age,ladder,22637.0,100582.0,22.50601499274224
+new_off,new_off,rounded,age,all,300348.0,1129479.0,26.59172946110552
+new_off,new_off,rounded,age,city,43054.0,252851.0,17.02741931018663
+new_off,new_off,rounded,age,outside,257294.0,876628.0,29.350420018525533
+new_off,new_off,rounded,age,batch_000,4673.0,10988.0,42.52821259555879
+new_off,new_off,rounded,age,batch_013,6169.0,16459.0,37.48101342730421
+new_off,new_off,rounded,age,batch_028,6556.0,47026.0,13.94122400374261
+new_off,new_off,rounded,age,batch_032,5239.0,26109.0,20.065877666704967
+new_off,new_off,rounded,employed,ladder,4029.0,47771.0,8.433987147013879
+new_off,new_off,rounded,employed,all,52079.0,526954.0,9.883025842862944
+new_off,new_off,rounded,employed,city,6851.0,121499.0,5.638729536868616
+new_off,new_off,rounded,employed,outside,45228.0,405455.0,11.154875386911002
+new_off,new_off,rounded,employed,batch_000,1173.0,5053.0,23.213932317435187
+new_off,new_off,rounded,employed,batch_013,1262.0,6973.0,18.09837946364549
+new_off,new_off,rounded,employed,batch_028,1010.0,23603.0,4.279117061390501
+new_off,new_off,rounded,employed,batch_032,584.0,12142.0,4.809751276560698
+new_off,new_off,rounded,employed: EMPLOYED_16_29_agg,ladder,837.0,9372.0,8.930857874519846
+new_off,new_off,rounded,employed: EMPLOYED_16_29_agg,all,12226.0,89610.0,13.643566566231447
+new_off,new_off,rounded,employed: EMPLOYED_16_29_agg,city,1648.0,23364.0,7.0535867146036635
+new_off,new_off,rounded,employed: EMPLOYED_16_29_agg,outside,10578.0,66246.0,15.967756543791323
+new_off,new_off,rounded,employed: EMPLOYED_16_29_agg,batch_000,182.0,1079.0,16.867469879518072
+new_off,new_off,rounded,employed: EMPLOYED_16_29_agg,batch_013,343.0,1237.0,27.72837510105093
+new_off,new_off,rounded,employed: EMPLOYED_16_29_agg,batch_028,183.0,5067.0,3.611604499703967
+new_off,new_off,rounded,employed: EMPLOYED_16_29_agg,batch_032,129.0,1989.0,6.4856711915535445
+new_off,new_off,rounded,employed: EMPLOYED_30_39_agg,ladder,688.0,10960.0,6.2773722627737225
+new_off,new_off,rounded,employed: EMPLOYED_30_39_agg,all,10130.0,112354.0,9.01614539758264
+new_off,new_off,rounded,employed: EMPLOYED_30_39_agg,city,1591.0,28949.0,5.495872050848043
+new_off,new_off,rounded,employed: EMPLOYED_30_39_agg,outside,8539.0,83405.0,10.237995324021341
+new_off,new_off,rounded,employed: EMPLOYED_30_39_agg,batch_000,202.0,921.0,21.932681867535287
+new_off,new_off,rounded,employed: EMPLOYED_30_39_agg,batch_013,228.0,1416.0,16.10169491525424
+new_off,new_off,rounded,employed: EMPLOYED_30_39_agg,batch_028,160.0,6090.0,2.6272577996715927
+new_off,new_off,rounded,employed: EMPLOYED_30_39_agg,batch_032,98.0,2533.0,3.8689301223845245
+new_off,new_off,rounded,employed: EMPLOYED_40_49_agg,ladder,909.0,9698.0,9.37306661167251
+new_off,new_off,rounded,employed: EMPLOYED_40_49_agg,all,10135.0,110471.0,9.174353450226757
+new_off,new_off,rounded,employed: EMPLOYED_40_49_agg,city,1393.0,25302.0,5.5054936368666505
+new_off,new_off,rounded,employed: EMPLOYED_40_49_agg,outside,8742.0,85169.0,10.264298042715073
+new_off,new_off,rounded,employed: EMPLOYED_40_49_agg,batch_000,212.0,819.0,25.885225885225886
+new_off,new_off,rounded,employed: EMPLOYED_40_49_agg,batch_013,318.0,1522.0,20.893561103810775
+new_off,new_off,rounded,employed: EMPLOYED_40_49_agg,batch_028,276.0,4798.0,5.752396832013339
+new_off,new_off,rounded,employed: EMPLOYED_40_49_agg,batch_032,103.0,2559.0,4.025009769441188
+new_off,new_off,rounded,employed: EMPLOYED_50_59_agg,ladder,868.0,11974.0,7.249039585769166
+new_off,new_off,rounded,employed: EMPLOYED_50_59_agg,all,10758.0,145946.0,7.371219492140929
+new_off,new_off,rounded,employed: EMPLOYED_50_59_agg,city,1247.0,29554.0,4.219395005752182
+new_off,new_off,rounded,employed: EMPLOYED_50_59_agg,outside,9511.0,116392.0,8.171523816069833
+new_off,new_off,rounded,employed: EMPLOYED_50_59_agg,batch_000,356.0,1416.0,25.141242937853107
+new_off,new_off,rounded,employed: EMPLOYED_50_59_agg,batch_013,210.0,1918.0,10.94890510948905
+new_off,new_off,rounded,employed: EMPLOYED_50_59_agg,batch_028,196.0,5295.0,3.7016052880075545
+new_off,new_off,rounded,employed: EMPLOYED_50_59_agg,batch_032,106.0,3345.0,3.1689088191330343
+new_off,new_off,rounded,employed: EMPLOYED_60plus_agg,ladder,727.0,5767.0,12.606207733657014
+new_off,new_off,rounded,employed: EMPLOYED_60plus_agg,all,8830.0,68573.0,12.876788240269494
+new_off,new_off,rounded,employed: EMPLOYED_60plus_agg,city,972.0,14330.0,6.782972784368458
+new_off,new_off,rounded,employed: EMPLOYED_60plus_agg,outside,7858.0,54243.0,14.486661873421456
+new_off,new_off,rounded,employed: EMPLOYED_60plus_agg,batch_000,221.0,818.0,27.017114914425427
+new_off,new_off,rounded,employed: EMPLOYED_60plus_agg,batch_013,163.0,880.0,18.522727272727273
+new_off,new_off,rounded,employed: EMPLOYED_60plus_agg,batch_028,195.0,2353.0,8.287292817679559
+new_off,new_off,rounded,employed: EMPLOYED_60plus_agg,batch_032,148.0,1716.0,8.624708624708624
+new_on,new_on,exact,tenure,ladder,2614.893528378052,54104.97519190962,4.833000142968479
+new_on,new_on,exact,tenure,all,33356.78564953041,558157.0741958548,5.976236294700381
+new_on,new_on,exact,tenure,city,5192.081172711041,136622.88850122565,3.8003011279215215
+new_on,new_on,exact,tenure,outside,28164.704476819366,421534.1856946292,6.681475769375118
+new_on,new_on,exact,tenure,batch_000,624.7187664780067,6630.356172085856,9.422099661977514
+new_on,new_on,exact,tenure,batch_013,765.2965520741927,7104.999498964105,10.771240056889116
+new_on,new_on,exact,tenure,batch_028,723.8104511015408,26905.92567948028,2.690152569824247
+new_on,new_on,exact,tenure,batch_032,501.0677587243117,13463.693841379383,3.721621752749068
+new_on,new_on,exact,building_type,ladder,3973.051870007826,54104.97531670332,7.343228320041877
+new_on,new_on,exact,building_type,all,41315.340643726224,558157.0741686821,7.402099257679605
+new_on,new_on,exact,building_type,city,8554.992892876422,136622.88820147514,6.26175672721875
+new_on,new_on,exact,building_type,outside,32760.3477508498,421534.18596720695,7.7716941689275885
+new_on,new_on,exact,building_type,batch_000,1179.5523668870856,6630.356131196022,17.790181153878848
+new_on,new_on,exact,building_type,batch_013,1093.5304426727087,7104.999545395374,15.390999474185843
+new_on,new_on,exact,building_type,batch_028,1019.8081775144504,26905.925780773163,3.7902735100949405
+new_on,new_on,exact,building_type,batch_032,680.1608829335815,13463.69385933876,5.0518148291213905
+new_on,new_on,exact,household_size,ladder,5189.288865763461,54104.97526143489,9.59114913312288
+new_on,new_on,exact,household_size,all,74470.86735949505,558157.0735339646,13.342277808643304
+new_on,new_on,exact,household_size,city,10046.921292386072,136622.88825524398,7.353761452924373
+new_on,new_on,exact,household_size,outside,64423.94606710898,421534.1852787207,15.283207938286552
+new_on,new_on,exact,household_size,batch_000,1054.055088922937,6630.356216149389,15.897412666239592
+new_on,new_on,exact,household_size,batch_013,1200.3843453258382,7104.999531372127,16.89492504574477
+new_on,new_on,exact,household_size,batch_028,1643.34281970959,26905.925670129214,6.107735670785781
+new_on,new_on,exact,household_size,batch_032,1291.5066118050963,13463.693843784156,9.592513219552686
+new_on,new_on,exact,age,ladder,15926.060304926585,100694.95827756119,15.816144698155696
+new_on,new_on,exact,age,all,224340.04637604597,1130938.8429030317,19.836620501970078
+new_on,new_on,exact,age,city,30269.610323067194,252873.17147128395,11.970273535523948
+new_on,new_on,exact,age,outside,194070.43605297885,878065.6714317474,22.10204115331527
+new_on,new_on,exact,age,batch_000,3722.573317219125,11040.74667268119,33.7166808331009
+new_on,new_on,exact,age,batch_013,3692.3964904071954,16491.086199456695,22.39025644368315
+new_on,new_on,exact,age,batch_028,4579.450850263847,47034.993278189206,9.736263430885625
+new_on,new_on,exact,age,batch_032,3931.639647036416,26128.1321272341,15.04753431240634
+new_on,new_on,exact,employed,ladder,5527.421808928135,47801.006106017754,11.563400562466985
+new_on,new_on,exact,employed,all,82275.63462713131,527568.71900113,15.595245067392838
+new_on,new_on,exact,employed,city,10030.535150650285,121527.76355661008,8.253698461239155
+new_on,new_on,exact,employed,outside,72245.09947648102,406040.9554445199,17.792564643482706
+new_on,new_on,exact,employed,batch_000,1391.3498568131663,5066.4845040274095,27.461839776814983
+new_on,new_on,exact,employed,batch_013,1379.4342583802625,6985.334157473901,19.74757724230484
+new_on,new_on,exact,employed,batch_028,1398.0418494671,23606.90042258044,5.922174552529764
+new_on,new_on,exact,employed,batch_032,1358.595844267606,12142.287021936008,11.188961699004434
+new_on,new_on,exact,employed: EMPLOYED_16_29_agg,ladder,1083.9075382189221,9383.639109833031,11.55103606961083
+new_on,new_on,exact,employed: EMPLOYED_16_29_agg,all,17064.950786653677,89747.0808353768,19.01449119883458
+new_on,new_on,exact,employed: EMPLOYED_16_29_agg,city,2223.454093773972,23366.089989727916,9.51573025162291
+new_on,new_on,exact,employed: EMPLOYED_16_29_agg,outside,14841.496692879704,66380.99084564888,22.358052363800365
+new_on,new_on,exact,employed: EMPLOYED_16_29_agg,batch_000,214.86404309820387,1087.2706726829824,19.761780437616217
+new_on,new_on,exact,employed: EMPLOYED_16_29_agg,batch_013,292.40520248752097,1239.9744491827537,23.581550626324624
+new_on,new_on,exact,employed: EMPLOYED_16_29_agg,batch_028,278.24320974492565,5067.139614339651,5.4911297284471265
+new_on,new_on,exact,employed: EMPLOYED_16_29_agg,batch_032,298.39508288827176,1989.2543736276434,15.000348213090144
+new_on,new_on,exact,employed: EMPLOYED_30_39_agg,ladder,1020.3977511746111,10965.73984179807,9.305325184582301
+new_on,new_on,exact,employed: EMPLOYED_30_39_agg,all,16215.465699131892,112489.70659683553,14.415066222235174
+new_on,new_on,exact,employed: EMPLOYED_30_39_agg,city,2074.713034132242,28953.071641046357,7.165778677489095
+new_on,new_on,exact,employed: EMPLOYED_30_39_agg,outside,14140.752664999649,83536.63495578917,16.92760628014701
+new_on,new_on,exact,employed: EMPLOYED_30_39_agg,batch_000,243.90325842952052,920.1946082236502,26.50561699120939
+new_on,new_on,exact,employed: EMPLOYED_30_39_agg,batch_013,274.5581634452531,1422.0332518200403,19.307436242707407
+new_on,new_on,exact,employed: EMPLOYED_30_39_agg,batch_028,249.41890311203025,6089.921428487345,4.095601331493411
+new_on,new_on,exact,employed: EMPLOYED_30_39_agg,batch_032,252.51742618780725,2533.5905532670326,9.96678116999565
+new_on,new_on,exact,employed: EMPLOYED_40_49_agg,ladder,1041.5158631426857,9700.017789163732,10.73725724818983
+new_on,new_on,exact,employed: EMPLOYED_40_49_agg,all,15727.855789122337,110604.27884643033,14.219934303771234
+new_on,new_on,exact,employed: EMPLOYED_40_49_agg,city,1907.091417071511,25318.837531162433,7.532302439731927
+new_on,new_on,exact,employed: EMPLOYED_40_49_agg,outside,13820.764372050826,85285.4413152679,16.20530322515505
+new_on,new_on,exact,employed: EMPLOYED_40_49_agg,batch_000,246.9497413555044,817.1447713200207,30.221051400302084
+new_on,new_on,exact,employed: EMPLOYED_40_49_agg,batch_013,287.3326861629248,1522.1001235432668,18.877384064199976
+new_on,new_on,exact,employed: EMPLOYED_40_49_agg,batch_028,256.474926071975,4800.707022347247,5.3424407046313505
+new_on,new_on,exact,employed: EMPLOYED_40_49_agg,batch_032,250.75850955228162,2560.0658719531957,9.795002241913645
+new_on,new_on,exact,employed: EMPLOYED_50_59_agg,ladder,1147.4576160267732,11976.016585324305,9.58129615011468
+new_on,new_on,exact,employed: EMPLOYED_50_59_agg,all,16068.788951423954,145991.73966395317,11.006642559648531
+new_on,new_on,exact,employed: EMPLOYED_50_59_agg,city,1832.598443787805,29557.52935510382,6.200106990577556
+new_on,new_on,exact,employed: EMPLOYED_50_59_agg,outside,14236.190507636153,116434.21030884935,12.226810719868093
+new_on,new_on,exact,employed: EMPLOYED_50_59_agg,batch_000,375.7444641561494,1419.925756225288,26.462261319565293
+new_on,new_on,exact,employed: EMPLOYED_50_59_agg,batch_013,260.82874899725863,1919.200595995515,13.590489162075487
+new_on,new_on,exact,employed: EMPLOYED_50_59_agg,batch_028,261.0719571345295,5292.515432283749,4.932852071474746
+new_on,new_on,exact,employed: EMPLOYED_50_59_agg,batch_032,249.81244573883572,3344.374800819754,7.469630666921755
+new_on,new_on,exact,employed: EMPLOYED_60plus_agg,ladder,1234.1430403651425,5775.592779898622,21.368248894909193
+new_on,new_on,exact,employed: EMPLOYED_60plus_agg,all,17198.573400799436,68735.91305853418,25.021233639761885
+new_on,new_on,exact,employed: EMPLOYED_60plus_agg,city,1992.6781618847554,14332.235039569561,13.903471136101333
+new_on,new_on,exact,employed: EMPLOYED_60plus_agg,outside,15205.895238914678,54403.6780189646,27.95012358100871
+new_on,new_on,exact,employed: EMPLOYED_60plus_agg,batch_000,309.88834977378804,821.948695575468,37.70166574165885
+new_on,new_on,exact,employed: EMPLOYED_60plus_agg,batch_013,264.309457287305,882.0257369323258,29.966184230243655
+new_on,new_on,exact,employed: EMPLOYED_60plus_agg,batch_028,352.8328534036398,2356.6169251224464,14.972007102312865
+new_on,new_on,exact,employed: EMPLOYED_60plus_agg,batch_032,307.1123799004097,1715.0014222683822,17.90741254862641
+new_on,prev_off,exact,tenure,ladder,4192.826108202833,54105.599134173026,7.749338654961219
+new_on,prev_off,exact,tenure,all,56740.25381372091,558166.774652868,10.165466020260432
+new_on,prev_off,exact,tenure,city,7443.769599205391,136626.53140583765,5.448260687446056
+new_on,prev_off,exact,tenure,outside,49296.48421451552,421540.2432470305,11.694372009371085
+new_on,prev_off,exact,tenure,batch_000,1010.6483449286811,6631.037794298844,15.241179077543556
+new_on,prev_off,exact,tenure,batch_013,1207.1791352522491,7103.682586019198,16.993708835303337
+new_on,prev_off,exact,tenure,batch_028,1048.1286574375736,26906.18665602006,3.895493147495364
+new_on,prev_off,exact,tenure,batch_032,926.8699705843287,13464.692097834926,6.883707134553534
+new_on,prev_off,exact,building_type,ladder,4678.411990515162,54105.5992013216,8.64681670580387
+new_on,prev_off,exact,building_type,all,52691.99902758892,558166.774586916,9.440189102367269
+new_on,prev_off,exact,building_type,city,9586.417068758212,136626.53155612946,7.016512063632298
+new_on,prev_off,exact,building_type,outside,43105.581958830706,421540.2430307865,10.22573352639135
+new_on,prev_off,exact,building_type,batch_000,1388.9306627515712,6631.037774920464,20.945901831606303
+new_on,prev_off,exact,building_type,batch_013,1296.0834301580169,7103.682711124421,18.24523254858132
+new_on,prev_off,exact,building_type,batch_028,1140.9811634538464,26906.186636686325,4.240590384882448
+new_on,prev_off,exact,building_type,batch_032,852.4167341517282,13464.692078590393,6.330755498724832
+new_on,prev_off,exact,household_size,ladder,5521.23991043245,54105.598558426216,10.204563035136394
+new_on,prev_off,exact,household_size,all,79541.77777487325,558166.7740954172,14.25053970720152
+new_on,prev_off,exact,household_size,city,10492.306912803815,136626.53085094833,7.679553046875147
+new_on,prev_off,exact,household_size,outside,69049.47086206944,421540.2432444691,16.380279693017286
+new_on,prev_off,exact,household_size,batch_000,1168.9127649962852,6631.037850770665,17.6279006590263
+new_on,prev_off,exact,household_size,batch_013,1285.592016839419,7103.682654763392,18.097542912863123
+new_on,prev_off,exact,household_size,batch_028,1702.7755079080998,26906.185888393735,6.328565167025809
+new_on,prev_off,exact,household_size,batch_032,1363.959620688646,13464.692164498421,10.129898285271755
+new_on,prev_off,exact,age,ladder,15926.060304926585,100694.95827756119,15.816144698155696
+new_on,prev_off,exact,age,all,224340.04637604597,1130938.8429030317,19.836620501970078
+new_on,prev_off,exact,age,city,30269.610323067194,252873.17147128395,11.970273535523948
+new_on,prev_off,exact,age,outside,194070.43605297885,878065.6714317474,22.10204115331527
+new_on,prev_off,exact,age,batch_000,3722.573317219125,11040.74667268119,33.7166808331009
+new_on,prev_off,exact,age,batch_013,3692.3964904071954,16491.086199456695,22.39025644368315
+new_on,prev_off,exact,age,batch_028,4579.450850263847,47034.993278189206,9.736263430885625
+new_on,prev_off,exact,age,batch_032,3931.639647036416,26128.1321272341,15.04753431240634
+new_on,prev_off,exact,employed,ladder,5527.421808928135,47801.006106017754,11.563400562466985
+new_on,prev_off,exact,employed,all,82275.63462713131,527568.71900113,15.595245067392838
+new_on,prev_off,exact,employed,city,10030.535150650285,121527.76355661008,8.253698461239155
+new_on,prev_off,exact,employed,outside,72245.09947648102,406040.9554445199,17.792564643482706
+new_on,prev_off,exact,employed,batch_000,1391.3498568131663,5066.4845040274095,27.461839776814983
+new_on,prev_off,exact,employed,batch_013,1379.4342583802625,6985.334157473901,19.74757724230484
+new_on,prev_off,exact,employed,batch_028,1398.0418494671,23606.90042258044,5.922174552529764
+new_on,prev_off,exact,employed,batch_032,1358.595844267606,12142.287021936008,11.188961699004434
+new_on,prev_off,exact,employed: EMPLOYED_16_29_agg,ladder,1083.9075382189221,9383.639109833031,11.55103606961083
+new_on,prev_off,exact,employed: EMPLOYED_16_29_agg,all,17064.950786653677,89747.0808353768,19.01449119883458
+new_on,prev_off,exact,employed: EMPLOYED_16_29_agg,city,2223.454093773972,23366.089989727916,9.51573025162291
+new_on,prev_off,exact,employed: EMPLOYED_16_29_agg,outside,14841.496692879704,66380.99084564888,22.358052363800365
+new_on,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_000,214.86404309820387,1087.2706726829824,19.761780437616217
+new_on,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_013,292.40520248752097,1239.9744491827537,23.581550626324624
+new_on,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_028,278.24320974492565,5067.139614339651,5.4911297284471265
+new_on,prev_off,exact,employed: EMPLOYED_16_29_agg,batch_032,298.39508288827176,1989.2543736276434,15.000348213090144
+new_on,prev_off,exact,employed: EMPLOYED_30_39_agg,ladder,1020.3977511746111,10965.73984179807,9.305325184582301
+new_on,prev_off,exact,employed: EMPLOYED_30_39_agg,all,16215.465699131892,112489.70659683553,14.415066222235174
+new_on,prev_off,exact,employed: EMPLOYED_30_39_agg,city,2074.713034132242,28953.071641046357,7.165778677489095
+new_on,prev_off,exact,employed: EMPLOYED_30_39_agg,outside,14140.752664999649,83536.63495578917,16.92760628014701
+new_on,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_000,243.90325842952052,920.1946082236502,26.50561699120939
+new_on,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_013,274.5581634452531,1422.0332518200403,19.307436242707407
+new_on,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_028,249.41890311203025,6089.921428487345,4.095601331493411
+new_on,prev_off,exact,employed: EMPLOYED_30_39_agg,batch_032,252.51742618780725,2533.5905532670326,9.96678116999565
+new_on,prev_off,exact,employed: EMPLOYED_40_49_agg,ladder,1041.5158631426857,9700.017789163732,10.73725724818983
+new_on,prev_off,exact,employed: EMPLOYED_40_49_agg,all,15727.855789122337,110604.27884643033,14.219934303771234
+new_on,prev_off,exact,employed: EMPLOYED_40_49_agg,city,1907.091417071511,25318.837531162433,7.532302439731927
+new_on,prev_off,exact,employed: EMPLOYED_40_49_agg,outside,13820.764372050826,85285.4413152679,16.20530322515505
+new_on,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_000,246.9497413555044,817.1447713200207,30.221051400302084
+new_on,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_013,287.3326861629248,1522.1001235432668,18.877384064199976
+new_on,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_028,256.474926071975,4800.707022347247,5.3424407046313505
+new_on,prev_off,exact,employed: EMPLOYED_40_49_agg,batch_032,250.75850955228162,2560.0658719531957,9.795002241913645
+new_on,prev_off,exact,employed: EMPLOYED_50_59_agg,ladder,1147.4576160267732,11976.016585324305,9.58129615011468
+new_on,prev_off,exact,employed: EMPLOYED_50_59_agg,all,16068.788951423954,145991.73966395317,11.006642559648531
+new_on,prev_off,exact,employed: EMPLOYED_50_59_agg,city,1832.598443787805,29557.52935510382,6.200106990577556
+new_on,prev_off,exact,employed: EMPLOYED_50_59_agg,outside,14236.190507636153,116434.21030884935,12.226810719868093
+new_on,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_000,375.7444641561494,1419.925756225288,26.462261319565293
+new_on,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_013,260.82874899725863,1919.200595995515,13.590489162075487
+new_on,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_028,261.0719571345295,5292.515432283749,4.932852071474746
+new_on,prev_off,exact,employed: EMPLOYED_50_59_agg,batch_032,249.81244573883572,3344.374800819754,7.469630666921755
+new_on,prev_off,exact,employed: EMPLOYED_60plus_agg,ladder,1234.1430403651425,5775.592779898622,21.368248894909193
+new_on,prev_off,exact,employed: EMPLOYED_60plus_agg,all,17198.573400799436,68735.91305853418,25.021233639761885
+new_on,prev_off,exact,employed: EMPLOYED_60plus_agg,city,1992.6781618847554,14332.235039569561,13.903471136101333
+new_on,prev_off,exact,employed: EMPLOYED_60plus_agg,outside,15205.895238914678,54403.6780189646,27.95012358100871
+new_on,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_000,309.88834977378804,821.948695575468,37.70166574165885
+new_on,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_013,264.309457287305,882.0257369323258,29.966184230243655
+new_on,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_028,352.8328534036398,2356.6169251224464,14.972007102312865
+new_on,prev_off,exact,employed: EMPLOYED_60plus_agg,batch_032,307.1123799004097,1715.0014222683822,17.90741254862641
+new_on,new_on,rounded,tenure,ladder,2082.0,54107.0,3.8479309516328755
+new_on,new_on,rounded,tenure,all,24345.0,558110.0,4.362043324792603
+new_on,new_on,rounded,tenure,city,4315.0,136619.0,3.15841866797444
+new_on,new_on,rounded,tenure,outside,20030.0,421491.0,4.752177389315549
+new_on,new_on,rounded,tenure,batch_000,510.0,6629.0,7.6934680947352545
+new_on,new_on,rounded,tenure,batch_013,622.0,7107.0,8.751934712255522
+new_on,new_on,rounded,tenure,batch_028,605.0,26908.0,2.2484019622417124
+new_on,new_on,rounded,tenure,batch_032,345.0,13463.0,2.562578920002971
+new_on,new_on,rounded,building_type,ladder,3540.0,54103.0,6.543075245365322
+new_on,new_on,rounded,building_type,all,34454.0,558129.0,6.173124851064897
+new_on,new_on,rounded,building_type,city,7901.0,136623.0,5.783067272713965
+new_on,new_on,rounded,building_type,outside,26553.0,421506.0,6.299554454740858
+new_on,new_on,rounded,building_type,batch_000,1094.0,6627.0,16.508223932397765
+new_on,new_on,rounded,building_type,batch_013,993.0,7104.0,13.97804054054054
+new_on,new_on,rounded,building_type,batch_028,899.0,26908.0,3.3410138248847927
+new_on,new_on,rounded,building_type,batch_032,554.0,13464.0,4.114676173499703
+new_on,new_on,rounded,household_size,ladder,3885.0,54074.0,7.1845988830121685
+new_on,new_on,rounded,household_size,all,54799.0,557840.0,9.82342607199197
+new_on,new_on,rounded,household_size,city,7283.0,136619.0,5.330883698460682
+new_on,new_on,rounded,household_size,outside,47516.0,421221.0,11.280539194389643
+new_on,new_on,rounded,household_size,batch_000,824.0,6623.0,12.44149177110071
+new_on,new_on,rounded,household_size,batch_013,901.0,7092.0,12.704455724760294
+new_on,new_on,rounded,household_size,batch_028,1253.0,26902.0,4.657646271652665
+new_on,new_on,rounded,household_size,batch_032,907.0,13457.0,6.739986624061826
+new_on,new_on,rounded,age,ladder,17129.0,100582.0,17.029886063112684
+new_on,new_on,rounded,age,all,245028.0,1129479.0,21.69389603525165
+new_on,new_on,rounded,age,city,32440.0,252851.0,12.82969021281308
+new_on,new_on,rounded,age,outside,212588.0,876628.0,24.250651359527645
+new_on,new_on,rounded,age,batch_000,3875.0,10988.0,35.26574444848926
+new_on,new_on,rounded,age,batch_013,4087.0,16459.0,24.83139923446139
+new_on,new_on,rounded,age,batch_028,4854.0,47026.0,10.321949559817973
+new_on,new_on,rounded,age,batch_032,4313.0,26109.0,16.51920793596078
+new_on,new_on,rounded,employed,ladder,5865.0,47771.0,12.277323062108811
+new_on,new_on,rounded,employed,all,89003.0,526954.0,16.890089077984037
+new_on,new_on,rounded,employed,city,10557.0,121499.0,8.688960402966279
+new_on,new_on,rounded,employed,outside,78446.0,405455.0,19.34764647124835
+new_on,new_on,rounded,employed,batch_000,1499.0,5053.0,29.665545220660995
+new_on,new_on,rounded,employed,batch_013,1498.0,6973.0,21.482862469525312
+new_on,new_on,rounded,employed,batch_028,1446.0,23603.0,6.126339872050163
+new_on,new_on,rounded,employed,batch_032,1422.0,12142.0,11.711414923406359
+new_on,new_on,rounded,employed: EMPLOYED_16_29_agg,ladder,1097.0,9372.0,11.705078958600085
+new_on,new_on,rounded,employed: EMPLOYED_16_29_agg,all,17858.0,89610.0,19.928579399620578
+new_on,new_on,rounded,employed: EMPLOYED_16_29_agg,city,2342.0,23364.0,10.02396849854477
+new_on,new_on,rounded,employed: EMPLOYED_16_29_agg,outside,15516.0,66246.0,23.42179150439272
+new_on,new_on,rounded,employed: EMPLOYED_16_29_agg,batch_000,206.0,1079.0,19.091751621872103
+new_on,new_on,rounded,employed: EMPLOYED_16_29_agg,batch_013,309.0,1237.0,24.97978981406629
+new_on,new_on,rounded,employed: EMPLOYED_16_29_agg,batch_028,287.0,5067.0,5.664101045983817
+new_on,new_on,rounded,employed: EMPLOYED_16_29_agg,batch_032,295.0,1989.0,14.831573655103067
+new_on,new_on,rounded,employed: EMPLOYED_30_39_agg,ladder,1020.0,10960.0,9.306569343065693
+new_on,new_on,rounded,employed: EMPLOYED_30_39_agg,all,16630.0,112354.0,14.801431190700821
+new_on,new_on,rounded,employed: EMPLOYED_30_39_agg,city,2077.0,28949.0,7.174686517669004
+new_on,new_on,rounded,employed: EMPLOYED_30_39_agg,outside,14553.0,83405.0,17.44859420898028
+new_on,new_on,rounded,employed: EMPLOYED_30_39_agg,batch_000,234.0,921.0,25.407166123778502
+new_on,new_on,rounded,employed: EMPLOYED_30_39_agg,batch_013,284.0,1416.0,20.056497175141242
+new_on,new_on,rounded,employed: EMPLOYED_30_39_agg,batch_028,252.0,6090.0,4.137931034482759
+new_on,new_on,rounded,employed: EMPLOYED_30_39_agg,batch_032,250.0,2533.0,9.869719699960521
+new_on,new_on,rounded,employed: EMPLOYED_40_49_agg,ladder,1121.0,9698.0,11.5590843472881
+new_on,new_on,rounded,employed: EMPLOYED_40_49_agg,all,17191.0,110471.0,15.561550090068886
+new_on,new_on,rounded,employed: EMPLOYED_40_49_agg,city,1897.0,25302.0,7.497431033119912
+new_on,new_on,rounded,employed: EMPLOYED_40_49_agg,outside,15294.0,85169.0,17.957237962169334
+new_on,new_on,rounded,employed: EMPLOYED_40_49_agg,batch_000,298.0,819.0,36.385836385836384
+new_on,new_on,rounded,employed: EMPLOYED_40_49_agg,batch_013,292.0,1522.0,19.185282522996058
+new_on,new_on,rounded,employed: EMPLOYED_40_49_agg,batch_028,276.0,4798.0,5.752396832013339
+new_on,new_on,rounded,employed: EMPLOYED_40_49_agg,batch_032,255.0,2559.0,9.964830011723329
+new_on,new_on,rounded,employed: EMPLOYED_50_59_agg,ladder,1186.0,11974.0,9.904793719726074
+new_on,new_on,rounded,employed: EMPLOYED_50_59_agg,all,17664.0,145946.0,12.103106628479026
+new_on,new_on,rounded,employed: EMPLOYED_50_59_agg,city,1871.0,29554.0,6.330784326994654
+new_on,new_on,rounded,employed: EMPLOYED_50_59_agg,outside,15793.0,116392.0,13.568801979517493
+new_on,new_on,rounded,employed: EMPLOYED_50_59_agg,batch_000,390.0,1416.0,27.54237288135593
+new_on,new_on,rounded,employed: EMPLOYED_50_59_agg,batch_013,286.0,1918.0,14.911366006256518
+new_on,new_on,rounded,employed: EMPLOYED_50_59_agg,batch_028,242.0,5295.0,4.570349386213409
+new_on,new_on,rounded,employed: EMPLOYED_50_59_agg,batch_032,268.0,3345.0,8.011958146487295
+new_on,new_on,rounded,employed: EMPLOYED_60plus_agg,ladder,1441.0,5767.0,24.98699497138894
+new_on,new_on,rounded,employed: EMPLOYED_60plus_agg,all,19660.0,68573.0,28.6701763084596
+new_on,new_on,rounded,employed: EMPLOYED_60plus_agg,city,2370.0,14330.0,16.538729937194695
+new_on,new_on,rounded,employed: EMPLOYED_60plus_agg,outside,17290.0,54243.0,31.87508065556846
+new_on,new_on,rounded,employed: EMPLOYED_60plus_agg,batch_000,371.0,818.0,45.354523227383865
+new_on,new_on,rounded,employed: EMPLOYED_60plus_agg,batch_013,327.0,880.0,37.15909090909091
+new_on,new_on,rounded,employed: EMPLOYED_60plus_agg,batch_028,389.0,2353.0,16.532086697832554
+new_on,new_on,rounded,employed: EMPLOYED_60plus_agg,batch_032,354.0,1716.0,20.62937062937063

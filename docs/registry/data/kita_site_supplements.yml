@@ -62,3 +62,6 @@ limitations: |
 notes: |
   Task 6b of issue #748. Rules and cause: docs/decisions/ADR-0229-education-sites-with-own-buildings-are-counted-once.md,
   section "Kindergarten units without any site".
+distribution:
+  route: provided
+  recompute: public_sources

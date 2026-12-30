@@ -24,6 +24,7 @@ from braunschweig.popsim.stage import config_keys
 REPO = Path(__file__).resolve().parents[1]
 RETURN, COPIES = {"return_legs_to_previous_origin": True}, {"drop_inserted_home_copies": True}
 AWAY = {"infer_day_start_away": True, "day_start_away_before_hour": 4}
+NIGHT = {"infer_day_start_from_night_shift": True}
 STAGES = {"merge_home_stages": True, "home_stage_max_gap_minutes": 10}
 
 
@@ -178,7 +179,8 @@ class _Context:
 
 def test_the_counts_of_every_repair_reach_the_stage_report(tmp_path):
     """One leg of each kind: the console log of a run is gone, its report file is not."""
-    context = _Context(tmp_path, infer_day_start_away=True, return_legs_to_previous_origin=True,
+    context = _Context(tmp_path, infer_day_start_away=True, infer_day_start_from_night_shift=True,
+                       return_legs_to_previous_origin=True,
                        drop_inserted_home_copies=True, merge_home_stages=True, insert_missing_outbound_legs=True)
     config_keys.configure_mid_leg_repairs(context)
     diaries = [
@@ -188,6 +190,7 @@ def test_the_counts_of_every_repair_reach_the_stage_report(tmp_path):
         [(1, 5.0, 4, 480, 500), (8, 8.0, 5, 960, 990), (8, 1.0, 1, 992, 1004)],             # change of vehicle
         [(8, 1.5, 1, 1100, 1120)],                                                          # way out missing
         [(8, 1.5, 1, 250, 270), (4, 1.0, 1, 200, 210)],                                     # out of order: no room
+        [(8, 9.0, 4, 345, 375), (1, 9.0, 4, 1260, 1305)],                                   # home from a night shift
     ]
     tables = []
     for household, legs in enumerate(diaries):
@@ -196,15 +199,16 @@ def test_the_counts_of_every_repair_reach_the_stage_report(tmp_path):
     pd.concat(tables).to_csv(tmp_path / "MiD2023_Wege.csv", index=False)
     repaired = load_mid_wege(tmp_path, **config_keys.mid_leg_repair_options(context))
     report = json.loads((tmp_path / "mid_leg_repairs_report.json").read_text(encoding="utf-8"))
-    assert report["legs_read"] == 14 and report["legs_returned"] == len(repaired) == 13
+    assert report["legs_read"] == 16 and report["legs_returned"] == len(repaired) == 15
     assert report["options"]["home_stage_max_gap_minutes"] == 10
     counts = report["repairs"]
-    assert counts["infer_day_start_away"] == {"diaries": 6, "began_abroad": 0, "night_arrival_home": 1}
+    assert counts["infer_day_start_from_night_shift"] == {"evening_work_last": 1, "morning_return_home": 1}
+    assert counts["infer_day_start_away"] == {"diaries": 7, "began_abroad": 0, "night_arrival_home": 1}
     assert counts["return_legs_to_previous_origin"] == {
         "return_legs": 1, "led_to_a_recorded_place": 1, "led_home": 0, "unrecorded_origin": 0,
         "led_to_the_unrecorded_start": 0, "arrivals_dropped": 0}
     assert counts["drop_inserted_home_copies"] == {
-        "paper_legs": 14, "already_home": 2, "untimed_dropped": 0, "copies_dropped": 1}
+        "paper_legs": 16, "already_home": 2, "untimed_dropped": 0, "copies_dropped": 1}
     assert counts["merge_home_stages"] == {"legs_merged": 2, "ways": 1}
     assert counts["insert_missing_outbound_legs"] == {"missing": 2, "inserted": 1, "left_as_reported": 1}
 
@@ -277,6 +281,27 @@ def test_a_day_that_starts_with_a_night_or_foreign_arrival_did_not_start_at_home
                   so1=so1, so2=so2, **AWAY)
     kept = trips.legs_kept_by_the_trip_build(wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
     assert kept["W_ZWECK"].tolist() == ([4, 8] if away else [8, 4, 8])
+
+
+@pytest.mark.parametrize("first, last, away", [
+    ((8, 9.0, 4, 345, 375), (1, 9.0, 4, 1260, 1305), True),      # home at 06:15, back on duty at 21:45
+    ((9, 9.0, 4, 345, 375), (1, 9.0, 4, 1260, 1305), True),      # the same, written as "way back"
+    ((8, 9.0, 4, 345, 375), (1, 9.0, 4, 1160, 1199), False),     # on duty before 20:00: no night shift
+    ((8, 9.0, 4, 345, 375), (4, 9.0, 4, 1260, 1305), False),     # the day does not end at work
+    ((8, 9.0, 4, 345, 375), (1, 9.0, 4, None, None), False),     # arrival at work unknown
+    ((4, 9.0, 4, 345, 375), (1, 9.0, 4, 1260, 1305), False),     # the day does not begin with a way home
+])
+def test_a_night_worker_who_comes_home_in_the_morning_did_not_start_at_home(tmp_path, first, last, away):
+    """Without the rule, rule 5 inserted a way out before the way home from the night shift: the person was at home
+    during the shift, and the morning return of ADR-0219 found no time before that way out."""
+    legs = [first, (6, 2.0, 4, 480, 490), (8, 2.0, 4, 500, 510), last]
+    wege = _timed(tmp_path, legs, **AWAY, **NIGHT, **RETURN, insert_missing_outbound_legs=True)
+    kept = trips.legs_kept_by_the_trip_build(wege, exclude_rbw_legs=True, drop_leading_arrive_home_leg=True)
+    leads_home = first[0] in (8, 9)
+    assert kept["W_ZWECK"].tolist() == [*([] if away else [99, first[0]] if leads_home else [4]), 6, 8, last[0]]
+    # The switch alone decides: off, the invented way out is back.
+    off = _timed(tmp_path, legs, **AWAY, **RETURN, insert_missing_outbound_legs=True)
+    assert (off["W_ZWECK"].tolist()[0] == 99) == leads_home
 
 
 def test_a_night_departure_to_an_activity_still_starts_at_home(tmp_path):

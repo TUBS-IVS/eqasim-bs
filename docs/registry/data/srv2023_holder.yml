@@ -45,3 +45,6 @@ notes: |
   one to three fully observed active cars for the latter. The JSON stores
   coverage, disjoint residual targets, registration rates, household counts
   and the support and holdout diagnostics described in ADR-0250.
+distribution:
+  route: provided
+  recompute: not_possible

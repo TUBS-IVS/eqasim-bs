@@ -116,3 +116,6 @@ notes: |
   delta as a separate, UNDECOMPOSED open question (#244) rather than as a target of the
   commute-day-state model; the table's three-way split is instead the pre-registered Phase B
   check, at a +/- 3 pp tolerance on the regional aggregate only.
+distribution:
+  route: provided
+  recompute: not_possible

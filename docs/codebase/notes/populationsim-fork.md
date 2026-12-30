@@ -8,7 +8,7 @@ The fork is the public repository `TUBS-IVS/populationsim`. `master` is an untou
 
 ## Cutting a release `v0.10.0+bs.N`
 
-1. Only after the evidence run (the arm-1 manifest `popsim-ladder-arm1-2026-11-17` for `bs.1`, the arm-3 manifest `popsim-ladder-arm3-2026-11-18` for `bs.2`, the release manifest `popsim-bs3-release-2026-11-25` for `bs.3`).
+1. Only after the evidence run (the arm-1 manifest `popsim-ladder-arm1-2026-11-17` for `bs.1`, the arm-3 manifest `popsim-ladder-arm3-2026-11-18` for `bs.2`, the release manifest `popsim-bs3-release-2026-11-25` for `bs.3`, the experiment `popsim-household-margins-v8` for `bs.4`).
 2. In the fork: set the version in `pyproject.toml` and in the fork's `uv.lock` entry, commit, tag `v0.10.0+bs.N`.
 3. Here: switch the fork source in `environments/populationsim/pyproject.toml` from `rev` to `tag`, relock on the run server (`uv lock`), commit `uv.lock`.
 4. Set `braunschweig.population.popsim.populationsim_version` in `configs/base_bs.yml` to the same string.
@@ -21,9 +21,12 @@ The fork is the public repository `TUBS-IVS/populationsim`. `master` is an untou
 
 A package of the freeze may be raised to the version that fixes a security advisory, if the result stays the same. Rule: raise only the affected constraints in `pyproject.toml` to the patched version, relock (`uv lock`) and check that no other package moves; then run the batch folders of the last release evidence with the old and the new environment and require byte-identical output, equal to the release hashes; pass the fork's balancer test file in the new environment (rule of the section on run-time options); record it as a pre-registered run manifest, and merge only then. A package whose patched version is excluded by a pin of the fork (for example by ortools) needs a new fork release with its own evidence instead. First application, and why protobuf stayed: [`popsim-env-security-update-2026-11-27`](../../runs/popsim-env-security-update-2026-11-27.yml). Merging such a change changes the content hash of `uv.lock`, which is part of the popsim stage's validation token and of the batch signature (`braunschweig/popsim/stage/batch_cache.py`, `compute_batch_config_signature`): the next run in every checkout that has the change recomputes PopulationSim and every stage after it once, and the stage refuses to start until `uv sync --frozen` has been run there; choose the merge time with the server runs in mind. Run the fork's balancer tests of each environment in its own clone or with its own `NUMBA_CACHE_DIR`, so a numba or LLVM update is not tested with machine code cached by the other environment.
 
-## Fork CI: red on Python 3.9 and 3.10
+## Historical CI exception for bs.1 and bs.2
 
 The fork's CI runs its suite on Python 3.9 to 3.12. At both releases (`bs.1`, `bs.2`) the jobs for 3.11 and 3.12 pass and the jobs for 3.9 and 3.10 fail in the same six tests: upstream's `tests/test_steps.py::test_full_run1` (the expanded households differ from upstream's stored expectation), four tests that only fail because that test then leaves the pipeline open, and the fork's `tests/test_bs_neutral_equivalence.py::test_differential_detects_a_change`. What is known (2026-11-19, read from the CI logs and two local reproductions, not a committed measurement): the fork did not change the upstream test or its expectation; the fork's equivalence test against upstream `v0.10.0` passes in the failing jobs; with the Python and package versions of the failing jobs all six tests pass on the run server and on a second machine. What makes those CI jobs compute differently is not identified (owner decision 2026-11-19: release without it). The production environment is Python 3.12, so a red 3.9 or 3.10 job with exactly these six tests does not block a release; any other failure does.
+
+The `bs.4` CI jobs disable NumPy AVX-512 dispatch to keep the rounding tests reproducible.
+The production environment on Felix uses its normal CPU settings.
 
 ## Neutral-mode guarantee
 
@@ -31,7 +34,7 @@ With `keep_fractional_sample_weights` false and `integerizer_draw` "off" the for
 
 ## Run-time options and the environment rule (issue #656)
 
-`store_positive_weight_rows_only` and `fast_paths` switch on two settings of fork release `0.10.0+bs.2` (the pinned release is `0.10.0+bs.3`, evidence: manifest `popsim-bs3-release-2026-11-25`); decision and acceptance rule: [ADR-0200](../../decisions/ADR-0200-populationsim-keeps-only-positive-weight-rows-and-takes-bit-identical-fast-paths.md).
+`store_positive_weight_rows_only` and `fast_paths` switch on two settings of fork release `0.10.0+bs.2` (the pinned release is `0.10.0+bs.4`, checked in [the v8 release run](../../runs/popsim-bs4-v8-2026-12-28.yml)); decision and acceptance rule: [ADR-0200](../../decisions/ADR-0200-populationsim-keeps-only-positive-weight-rows-and-takes-bit-identical-fast-paths.md).
 
 Rule: before a run with `fast_paths` on in a changed environment (another numba or LLVM version in `environments/populationsim`, or another run machine), run the fork's balancer test file in that environment. The reason is decision 5 of ADR-0200. How: in a clone of the fork at the pinned tag, with the clone first on `PYTHONPATH`, `uv run --project <path to environments/populationsim> --no-sync --with pytest python -m pytest tests/test_bs_balancer_fast_path.py`. A failure means the option must stay off in that environment.
 
@@ -48,4 +51,5 @@ Rule: before a run with `fast_paths` on in a changed environment (another numba 
 | Production value of the rounding | decision 5 of ADR-0201, on the outcome of the arm-3 manifest |
 | Production value of the run-time options, worker memory | outcome of the manifest `popsim-run-performance-2026-11-18` (memory of release `bs.3` checked in `popsim-bs3-release-2026-11-25`); values in `configs/base_bs.yml` and `configs/overlays/test_100pct.yml` |
 | Versions of the environment; evidence of a security update | `environments/populationsim/pyproject.toml` and `uv.lock`; manifest `popsim-env-security-update-2026-11-27` |
-| Why | ADR-0197, ADR-0199, ADR-0200, ADR-0201 |
+| Household count check and rollback | [Household swap](household-swap.md) and [ADR-0301](../../decisions/ADR-0301-preserve-household-counts-in-the-100-m-grid.md) |
+| Why | ADR-0197, ADR-0199, ADR-0200, ADR-0201, ADR-0301 |

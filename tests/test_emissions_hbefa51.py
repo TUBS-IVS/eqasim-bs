@@ -224,12 +224,14 @@ COLD_PATTERNS = [f"T\u00d8,{parking},{distance}" for distance in ("0-1km", "1-2k
 
 
 def _write_cold_export(path: Path, patterns=COLD_PATTERNS, pollutants=("NOx", "EC"), category="start",
-                       unit="g/start") -> Path:
+                       unit="g/start", without=()) -> Path:
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(COLD_HEADER)
         for index, (pollutant, pattern, row) in enumerate(itertools.product(pollutants, patterns, PC_ROWS + HGV_ROWS)):
             vehicle_category, technology, subsegment, energy, weight, _, efa = row
+            if (subsegment, pollutant) in without:
+                continue
             factor = efa * (10 if pollutant == "EC" else 1) * (3 if pattern.endswith("1-2km") else 1)
             writer.writerow([
                 index, "2024", "D", category, pollutant, "REF D HB51_v3", pattern, vehicle_category, technology,
@@ -270,6 +272,8 @@ def test_a_cold_export_becomes_the_two_cold_tables_the_contrib_looks_up(tmp_path
     ({"patterns": COLD_PATTERNS + ["T\u00d8,>12h,2-3km"]}, "no parking/distance class"),
     ({"unit": "g/vehkm"}, "g/vehkm"),
     ({"category": "hot"}, "emission category"),
+    ({"without": [(PC_ROWS[0][2], "NOx")]}, "have no row"),
+    ({"without": [(row[2], "NOx") for row in HGV_ROWS]}, "have no row"),
 ])
 def test_a_cold_export_that_leaves_lookups_open_or_mixes_temperatures_is_refused(tmp_path, monkeypatch, kwargs,
                                                                                 message):

@@ -118,3 +118,6 @@ limitations: |
 notes: |
   Reference for the SrV distance-distribution calibration of the primary activities (issue #357,
   Phase 0 #358). Compared against runs by braunschweig.analysis.synthesis.commute_distance_by_kreis.
+distribution:
+  route: provided
+  recompute: not_possible

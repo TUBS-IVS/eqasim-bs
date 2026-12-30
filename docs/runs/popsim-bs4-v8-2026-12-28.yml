@@ -1,0 +1,123 @@
+id: popsim-bs4-v8-2026-12-28
+date: '2026-12-28'
+repository:
+  commit: 77a95977b048c8a9eeaddbc54f481c37c62af06e
+  branch: feature/i646-bs4-v8
+  notes: >-
+    The pin commit contains the merged integration from #903. Git archive
+    recorded the commit in its tar header. The extracted tree lacked .git,
+    so the automatic pipeline_commit was unknown. The eqasim archive had
+    SHA-256 721861199360240c1d2bbae84591024eab0c153ccae4a4401c6e77e590484881.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - docs/runs/artifacts/popsim-bs4-v8-2026-12-28/v8-felix.yml
+  notes: >-
+    Seed 1234, incumbent household swap, controlled rounding, v8 grid files
+    verified against zensus2022_grid_cells. The overlay enabled
+    braunschweig.population.popsim.enforce_household_margins before promotion.
+    The overlay was supplied separately and committed with this record.
+    Before checking out the pin commit, copy v8-felix.yml from the artifact
+    directory above to the parent of the dedicated checkout. From the pin
+    checkout run python scripts/run_synpp.py configs/base_bs.yml ../v8-felix.yml.
+    Use a private cache and batches. The overlay SHA-256 with LF endings is
+    61f523913e10160a3d3a791e6b3698c1331804ed66a1c971795eee3471905943.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, one draw for each version
+pipeline:
+  targets:
+  - braunschweig.synthesis.locations.home_cell
+  notes: >-
+    Reused upstream input caches only. The driver rebuilt the completed donors
+    and all 60 batches, ran the locked solver directly, then ran the swap,
+    income assignment, sampling and home placement. No cached solver results.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    The archived reference is the v8 arm of popsim-cell-file-v8-100pct-2026-12-26
+    and its home assignment in popsim-household-margins-v8. All 600 input
+    file hashes matched. The settings of every batch differed only by
+    INTEGERIZER_ENFORCE_HOUSEHOLD_MARGINS. All 180 output CSV files matched
+    the earlier corrected arm and 168 of 180 matched bs.3.
+environment: >-
+  Felix, Linux, Python 3.10.10 (eqasim), Python 3.12.4 (PopulationSim),
+  uv 0.11.21, PopulationSim 0.10.0+bs.4 at 9d42c993a46bde594eafc17be91c709b3cfb9aae.
+  Eight workers, EQASIM_CPU_BUDGET=8, EQASIM_MEM_BUDGET=52G,
+  NUMBA_NUM_THREADS=2. The driver limits BLAS and OpenMP to one thread per batch.
+  The fork balancer suite passed all 205 tests on this host.
+validation:
+- metric: Exact counts in the synthesis grid
+  reference: Integer v8 targets and multiplicities of selected rows within each parent
+  result: >-
+    The six overfilled cells in bs.3 accounted for 57 extra households. With
+    bs.4 all 43,598 cells met their targets before and after the swap. Of 2,391
+    occupied squares, 2,387 retained the allocation. Four had excess floor
+    units. Two repairs stayed within ceilings and two reopened admissible links.
+    The solver withdrew 84 units and reopened 76. No selected row residuals.
+  artifact: docs/runs/artifacts/popsim-bs4-v8-2026-12-28/batches.csv
+- metric: Solver paths and upstream weighting
+  reference: Per-area convergence flags and iteration counts in the archived bs.3 logs
+  result: >-
+    All 2,391 final allocations used the simultaneous solver. No fallback.
+    All 2,684 balancer calls used fast paths (fallbacks.csv). In the preceding weighting step
+    only 28 of 2,624 areas met tolerance. The 2,596 misses (98.9 percent)
+    and iteration counts were unchanged. This limits conclusions about fit.
+  artifact: docs/runs/artifacts/popsim-bs4-v8-2026-12-28/batches.csv
+- metric: Rollback on batch 000
+  reference: The eleven original inputs including settings and the three bs.3 output files
+  result: >-
+    With the option absent, bs.4 reproduced all three files byte for byte
+    under the single-thread batch settings, including the 40 excess households.
+    A separate manual invocation with two BLAS and OpenMP threads reproduced
+    the counts but changed the allocation of persons. Use the stage launcher.
+  artifact: docs/runs/artifacts/popsim-bs4-v8-2026-12-28/off.csv
+- metric: Fit after income assignment and before home placement
+  reference: The same harmonized v8 controls and common masks as the experiment
+  result: >-
+    The population changed from 558,205 households and 1,129,495 persons to
+    558,148 and 1,129,431. Size WAPE rose from 13.342278 to 13.343504 percent.
+    Mean size error rose from 4.152179 to 4.158691 percent on 10,770 cells.
+    Resident L1 fell from 87599.03 to 87572.85. Counts by size class, persons
+    and age sums matched the corrected experiment in every cell.
+  artifact: docs/runs/artifacts/popsim-bs4-v8-2026-12-28/income.csv
+- metric: Fit at assigned home addresses
+  reference: The fixed target grid, reporting residents outside separately
+  result: >-
+    Household counts differed from target in 3,511 cells after placement
+    (previously 3,517). Size WAPE fell from 15.664930 to 15.653728 percent.
+    Resident L1 on the grid fell from 81234.98 to 81221.39 with 1,338 residents
+    outside instead of 1,344. Resident L1 against published counts rose from
+    79,969 to 79,970. Cell aggregates matched the corrected experiment.
+  notes: >-
+    The placement stage (fallbacks.csv) reported 1,635 households without buildings in their
+    original cell. It used a neighbouring building for 1,453 and a random point
+    for 182. The high share with reapportioned building slots persisted
+    (514,901 households or 92.3 percent, previously 92.2 percent).
+  artifact: docs/runs/artifacts/popsim-bs4-v8-2026-12-28/homes.csv
+artifacts:
+- docs/runs/artifacts/popsim-bs4-v8-2026-12-28/fallbacks.csv
+- docs/runs/artifacts/popsim-bs4-v8-2026-12-28/v8-felix.yml
+- docs/runs/artifacts/popsim-bs4-v8-2026-12-28/batches.csv
+- docs/runs/artifacts/popsim-bs4-v8-2026-12-28/off.csv
+- docs/runs/artifacts/popsim-bs4-v8-2026-12-28/income.csv
+- docs/runs/artifacts/popsim-bs4-v8-2026-12-28/homes.csv
+notes: >-
+  L1 sums absolute differences on the target grid. Outside counts are separate.
+  Size WAPE divides the absolute error across six size classes by their target
+  sum. The published-size comparison counts blank categories as zero in the
+  38,327 cells with positive published household totals. Age and mean size use
+  common occupied cells within each phase. See popsim-household-margins-v8 for
+  the reference definitions. No claim about mobility or other seeds.
+source: >-
+  Aggregate measurements from the direct release run and archived v8 comparison.
+  Fixed target table SHA-256 2479c0057c606c483c492f2dde7a9e6c9ce2ef48889c9a823ff07f2dca7d7520.
+issues:
+- '#646'
+- '#864'
+decisions:
+- ADR-0293
+- ADR-0298
+- ADR-0301

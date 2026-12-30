@@ -32,3 +32,11 @@ limitations: |
   Plug-in catalogue kW may refer to a BEV continuous rating or the combustion
   engine of a PHEV. See plug_in_power_examples for documented maximum outputs.
 notes: null
+distribution:
+  route: generate
+  version_used:
+    label: "HSN/TSN lookup scraped from the public lookup site; file dated 2026-06-23."
+    files:
+    - path: "eqasim-data/data/braunschweig/kba/hsn_tsn_lookup.csv"
+      sha256: dcf59da5a7e5965ae8e7f94a2500048388f20356ae62b5e8b10739f3def6f5a1
+      bytes: 2014508

@@ -48,3 +48,6 @@ notes: |
   (flag fleet_wohnmobile_age_tilt, default true; ADR-0093). Raw transcription committed at
   eqasim-data/data/braunschweig/kba/raw/kba_wohnmobile_holder_age_20250401.csv with both
   source URLs, Stichtag, press-release date and retrieval date in its comment header.
+distribution:
+  route: provided
+  recompute: public_sources

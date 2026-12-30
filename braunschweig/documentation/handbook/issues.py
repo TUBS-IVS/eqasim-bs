@@ -1,6 +1,6 @@
 """The open GitHub issues that the handbook shows as known problems.
 
-Only issues with an ``area:*`` label count, because only a maintainer can set one (no issue template sets it).
+Only issues with an ``area:*`` label count, because only a maintainer can set one (no issue template sets one).
 The list is complete or the read fails: a rate limit, an error answer, a page that is not a list, a broken body,
 a cut connection and more than ``MAX_PAGES`` pages all raise :class:`IssuesUnavailable`. An empty list must never
 look like "no known problems". The words of an issue are text of others and are kept unchanged here; making them

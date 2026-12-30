@@ -114,5 +114,7 @@ validation:
     part is an upper bound for trips below 20 km. The shares are at average parking time. Input (5), the same
     ratio at +10 °C: after 0-1 h of parking cars keep NOx 93 %, CO2 55 %, heavy goods vehicles NOx 55 %; after
     more than 12 h (the class of a first departure) cars keep NOx 79 %, NO2 70 %, CO 98 %, CO2 47 %, heavy goods
-    vehicles NOx 30 %, HC 22 %, CO 53 %, CO2 32 %: slightly less than at average parking time. Decision taken
-    from it: ADR-0209 B5.'
+    vehicles NOx 29 %, HC 21 %, CO 53 %, CO2 32 %: slightly less than at average parking time. Decision taken
+    from it: ADR-0209 B5. Corrected 2026-12-24: the committed script kept only one parking class of
+    input (5) and could not produce both sets of shares; it now does. Run again on the same file it gives for heavy
+    goods vehicles after more than 12 h NOx 29.49 % and HC 21.46 % (stated before as 30 and 22 %); the other shares stand.'

@@ -18,7 +18,7 @@ storage:
   committed: false
   local_only: true
 verification:
-  verifier_entry: null
+  verifier_entry: B39
 requirements:
   synthesis: optional
   matsim: not_needed
@@ -35,3 +35,11 @@ notes: |
   Only for the IPF workflow, incl. the small example of the README: braunschweig.ipf.prepare sums it over the household types and uses it
   as margin of the household size. The population validation reads it for the comparison of the household sizes
   (household_size_target in braunschweig/analysis/population_validation/controls.py). The production population does not use it.
+distribution:
+  route: download
+  version_used:
+    label: "Zensus 2022 table 1000A-2081 (census day 2022-05-15); file dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/braunschweig/1000A-2081_de_flat.zip"
+      sha256: de8aa0a92eaaa972ffe58f6161b248e8c159f500b69958dfe00a811e00aafe9b
+      bytes: 9614019

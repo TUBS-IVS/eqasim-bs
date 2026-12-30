@@ -46,3 +46,6 @@ limitations: |
 notes: |
   Only aggregate frequencies, support and diagnostics are committed.
   Keep survey files and all individual identifiers outside version control.
+distribution:
+  route: provided
+  recompute: not_possible

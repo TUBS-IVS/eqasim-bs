@@ -8,6 +8,7 @@ crs: null
 roles:
 - control
 used_by:
+- data.census.filtered
 - braunschweig.data.census.household_size
 acquisition:
   method: manual_download
@@ -22,10 +23,18 @@ verification:
 requirements:
   synthesis: required
   matsim: not_needed
-  production: optional
+  production: required
 licensing:
   license: dl-de/by-2-0
   restricted: false
   redistribution: allowed
 limitations: null
 notes: IPF household-size margin (legacy path).
+distribution:
+  route: download
+  version_used:
+    label: "Zensus 2022 table 5000H-2001 (census day 2022-05-15); file dated 2026-06-06."
+    files:
+    - path: "eqasim-data/data/braunschweig/5000H-2001_de_flat.csv"
+      sha256: 385e06e1f583acec82f81b968b05debf7779c1726316eafa66e6f8504de0dc3f
+      bytes: 139406794
