@@ -190,7 +190,8 @@ def test_a_car_with_a_group_gets_a_series_registered_at_its_age(max_ratio):
     """The draw knows no age. It gave most young company cars a listed series that is no longer built."""
     # Cars in Germany: Golf 100 and Octavia 300 of 2020 to 2024, 600 and 200 of 2015 to 2019. Bora only of 2000 to 2004.
     catalogue = [("VW", "Bora", "BOR", 900, 2000), ("VW", "Golf", "GNE", 100, 2020), ("VW", "Golf", "GOL", 600, 2015),
-                 ("Skoda", "Octavia", "ONE", 300, 2020), ("Skoda", "Octavia", "OOL", 200, 2015), ("VW", "Touareg", "TOU", 5000, 2020),
+                 ("Skoda", "Octavia", "ONE", 300, 2020), ("Skoda", "Octavia", "OOL", 200, 2015),
+                 ("VW", "Touareg", "TOU", 5000, 2020),
                  ("Opel", "Astra", "ANE", 500, 2020), ("Opel", "Astra", "AMI", 500, 2000), ("Opel", "Astra", "AOL", 500, 1985)]
     lookup = HsnTsnLookup.from_frame(pd.DataFrame(
         [(brand, "0603", tsn, f"{brand} {name}", 60, 82, 1000, "Benzin") for brand, name, tsn, *_ in catalogue],
@@ -199,12 +200,16 @@ def test_a_car_with_a_group_gets_a_series_registered_at_its_age(max_ratio):
                              {}, max_ratio=max_ratio)
     blocks = [("VW BORA", "under_5", 80), ("VW GOLF", "under_5", 15), ("SKODA OCTAVIA", "under_5", 5), ("VW BORA", "5_to_9", 40),
               ("VW BORA", "30_plus", 1),  # no listed series has registered cars of this age
-              ("OPEL ASTRA", "20_to_24", 30), ("OPEL ASTRA", "under_5", 30), ("VW BORA", "20_to_24", 30), ("VW TOUAREG", "under_5", 9)]
+              ("OPEL ASTRA", "under_5", 1),  # a sports car, for which the listed marques have no series at all
+              ("OPEL ASTRA", "20_to_24", 30), ("OPEL ASTRA", "under_5", 30), ("VW BORA", "20_to_24", 30),
+              ("VW TOUAREG", "under_5", 9)]
     cars = pd.DataFrame([(model, age) for model, age, n in blocks for _ in range(n)], columns=["model", "age_band"])
-    cars = cars.assign(vehicle_id=[f"car_{i}" for i in range(len(cars))], brand=cars.model.str.split(" ").str[0], powertrain="petrol",
+    cars = cars.assign(vehicle_id=[f"car_{i}" for i in range(len(cars))], brand=cars.model.str.split(" ").str[0],
+                       powertrain="petrol",
                        segment=np.where(cars.model.eq("VW TOUAREG"), "suv", "kompaktklasse"), kreis_ags5="03101",
                        powertrain_feasibility=[f"source_{i}" for i in range(len(cars))],
-                       marque_group=np.where(cars.index < 141, "VW|SKODA", None))
+                       marque_group=np.where(cars.index < 142, "VW|SKODA", None))
+    cars.loc[141, "segment"] = "sportwagen"
     report, stays, alone = {}, cars.index < 140, 140
     result = match_models(cars, targets, lookup, 1234, report=report)
 
@@ -217,9 +222,9 @@ def test_a_car_with_a_group_gets_a_series_registered_at_its_age(max_ratio):
     pd.testing.assert_series_equal(result.brand, result.model.str.split(" ").str[0], check_names=False)
     others = cars.columns.difference(["brand", "model"])
     pd.testing.assert_frame_equal(result.loc[stays, others], cars.loc[stays, others])
-    # The other car is matched with the cars without a group.
-    assert result.model[alone] == "OPEL ASTRA"
-    assert report["marque_groups"] == {"cars": 141, "moved": 121, "to_all_marques": 1} and report["unresolved"] == 0
+    # The other two are matched with the cars without a group, only the first of them because of its age.
+    assert result.model[[alone, 141]].tolist() == ["OPEL ASTRA"] * 2 and report["unresolved"] == 0
+    assert report["marque_groups"] == {"cars": 142, "moved": 121, "to_all_marques": 2, "to_all_marques_for_their_age": 1}
 
     # The cars without a group do not notice which series the cars that stay in their pool were drawn with.
     redrawn = cars.assign(model=cars.model.mask(stays, "VW GOLF"), brand=cars.brand.mask(stays, "VW"))

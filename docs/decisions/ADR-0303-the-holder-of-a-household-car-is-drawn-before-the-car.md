@@ -51,6 +51,7 @@ All are assumptions; none is validated.
 
 - **Wolfsburg residents are an open conflict.** SrV does not cover them, and the model does not try to meet MiD 2023 there. The [run manifest](../runs/fleet-holder-first-residents-2026-12-30.yml) compares the company share of homes in Wolfsburg with MiD (metric "Company cars by district, Wolfsburg residents").
 - **The numbers per series of the marque draw do not survive the matching to ages**: the ages decide the mix. The cost in the [run manifest](../runs/fleet-holder-first-residents-2026-12-30.yml) is that of an earlier rule, which kept these numbers and exchanged series only among the cars of a marque group. The present rule is not measured yet.
+- **The matching knows only series present in the fleet of the run.** A small sample has fewer series of the listed marques, so it sends more cars to all marques.
 - **Mode choice does not learn the holder**, works, pool and rental cars without a household are not modelled, and private cars of Volkswagen employees get no marque.
 - **Volkswagen Financial Services** in Braunschweig is no pinned site, so its staff is not recognised.
 - **In-commuters** keep their former draw; they are a separate, later step.

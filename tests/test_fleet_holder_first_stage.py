@@ -218,7 +218,7 @@ def test_the_holder_comes_before_the_car(active, frames, tmp_path):
     without_series = report["holder_first"]["draws"]["company"]["model_series"]["cars_without_a_series_of_the_marques"]
     of_marque = [brand in marques[site] for brand, site in zip(listed.brand, listed.owner_id.map(register.work_site_id))]
     matched = report["model_age"]["marque_groups"]
-    assert without_series <= len(listed) - sum(of_marque) <= without_series + matched["to_all_marques"] < 0.3 * len(listed)
+    assert without_series <= len(listed) - sum(of_marque) <= without_series + matched["to_all_marques_for_their_age"] < 0.3 * len(listed)
     assert matched["cars"] == len(listed) and matched["moved"] > 0
 
 

@@ -5,8 +5,9 @@
 ``report_*.csv`` have no pass mark. ``--checks-only`` leaves them out.
 
 The checks recompute the workplace group, the coverage, the candidates and the shares from the vehicles and the stored persons
-and register, not from the report of the stage. From the report come only the expected share of check 2 and the counted cars
-without a series of check 8, at all or at their age, which the vehicles do not show. Company shares are among private and company cars, as in the
+and register, not from the report of the stage. From the report come only the expected share of check 2 and the two counts of
+check 8, which the vehicles do not show: cars drawn without a series of the listed marques, and cars drawn with one that the
+matching to ages gave to all marques, because these series have no registered cars of their age. No car is in both. Company shares are among private and company cars, as in the
 survey. Household cars are the vehicles that are no routing ``default_car``.
 """
 
@@ -280,13 +281,12 @@ def check_marques(checks: Checks, arms: dict, site_of: pd.Series, sites: dict) -
             # The draw has series of the listed marques for all cars of a segment and drive type or for none.
             cells_with_series = sum(int((~within[index]).sum()) for index in cells.values() if within[index].any())
     counted = arms["on"]["report"]["holder_first"]["draws"]["company"]["model_series"]["cars_without_a_series_of_the_marques"]
-    # Later the matching to ages gives all marques to cars of an age without one of the listed series. Reports before this rule
-    # do not have the count.
-    without_age = arms["on"]["report"].get("model_age", {}).get("marque_groups", {}).get("to_all_marques", 0)
+    # Reports before this rule of the matching do not have the count.
+    for_age = arms["on"]["report"].get("model_age", {}).get("marque_groups", {}).get("to_all_marques_for_their_age", 0)
     checks.add(8, "company cars at a listed site with another marque, beyond the counted cars without a series",
-               max(misses - counted - without_age, 0), 0)
+               max(misses - counted - for_age, 0), 0)
     checks.add(8, "such cars in a segment and drive type for which the marques have a series",
-               max(cells_with_series - without_age, 0), 0)
+               max(cells_with_series - for_age, 0), 0)
     for column in ("segment", "powertrain"):
         checks.add(8, f"cars whose {column} differs between the arms with and without the marque rule",
                    int((on[column].to_numpy() != without[column].to_numpy()).sum()), 0)

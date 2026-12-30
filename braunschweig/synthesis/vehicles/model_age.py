@@ -130,7 +130,9 @@ def match_models(cars, targets, lookup, seed, *, report=None):
     registered cars of the same age. They are company cars, so they are young, and the numbers per series of a draw that knows
     no age cannot hold among them. At an age without registered cars of these marques a car is matched like the ones without a
     value. The report then has ``marque_groups``: the cars with a value, how many of them moved and how many had to be matched
-    ``to_all_marques``. ``to_other_series`` and ``limit_raised`` leave out the cars that get a series of their marques.
+    ``to_all_marques``. ``to_all_marques_for_their_age`` are those of them whose marques have series in ``cars`` for the segment
+    and drive type; the marques of the others have none at any age. ``to_other_series`` and ``limit_raised`` leave out the cars
+    that get a series of their marques.
     """
     if cars.empty:
         if report is not None:
@@ -165,7 +167,7 @@ def match_models(cars, targets, lookup, seed, *, report=None):
     limited, to_other_series, raised, highest = targets.max_ratio is not None, 0, 0, targets.max_ratio
     pools = ["segment", "powertrain"] if limited else ["kreis_ags5", "segment", "powertrain"]
     grouped = cars.marque_group.notna().to_numpy() if "marque_group" in cars else np.zeros(len(cars), dtype=bool)
-    of_marques = np.zeros(len(cars), dtype=bool)
+    of_marques, with_candidates = np.zeros((2, len(cars)), dtype=bool)
     if grouped.any():
         # A generator of its own, so that these cars take no random numbers from the pools below. Sorted, so that the order of
         # the rows does not decide which pool takes the first ones.
@@ -178,6 +180,7 @@ def match_models(cars, targets, lookup, seed, *, report=None):
             # Brand and marques are both first words of KBA series. The names of the type catalogue differ (Skoda for SKODA).
             candidates = np.array([i for i, kind in enumerate(kinds)
                                    if kind[:2] == (segment, drive) and kind[2] in marques.split("|")], dtype=int)
+            with_candidates[rows] = len(candidates) > 0
             rows = rows[registered[candidates][:, age[rows]].any(axis=0)]
             if not len(rows):
                 continue
@@ -217,13 +220,16 @@ def match_models(cars, targets, lookup, seed, *, report=None):
             report.update(to_other_series=to_other_series, limit_raised=dict(cars=raised, highest=highest))
     if grouped.any():
         matched = grouped & (masks != 0)
+        to_all = matched & ~of_marques
         of_groups = dict(cars=int(grouped.sum()), moved=int((donor != np.arange(len(cars)))[grouped].sum()),
-                         to_all_marques=int((matched & ~of_marques).sum()))
+                         to_all_marques=int(to_all.sum()), to_all_marques_for_their_age=int((to_all & with_candidates).sum()))
         if report is not None:
             report["marque_groups"] = of_groups
         log_fallback_rate(logger, "fleet_model_age.marque_groups", of_groups["to_all_marques"], matched.sum(),
-                          what=f"cars with a marque group at an age without registered cars of its marques, matched to series of "
-                               f"all marques. Without a type of their series and left as they are: {(grouped & ~matched).sum()}")
+                          what=f"cars with a marque group matched to series of all marques, "
+                               f"{of_groups['to_all_marques_for_their_age']} because the series of its marques have no registered "
+                               f"cars of their age, the others because it has no series for segment and drive type. "
+                               f"Without a type of their series and left as they are: {(grouped & ~matched).sum()}")
     emit = logger.warning if unsupported.sum() > len(cars) / 2 else logger.info
     emit("[fleet_model_age] total=%d exact=%d weak_or_other=%d conflicts=%d moved=%d (%.1f%%) "
          "unresolved=%d (%.1f%% of exact) supported=%d (%.1f%%)", len(cars), exact,

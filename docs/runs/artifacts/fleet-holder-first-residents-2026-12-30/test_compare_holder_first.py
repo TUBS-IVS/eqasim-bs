@@ -101,11 +101,13 @@ def _another_order(parts):
     parts[2].loc[first, "holder_type"] = "private" if parts[2].loc[first, "holder_type"] == "company" else "company"
 
 
-def test_a_counted_car_without_a_listed_series_of_its_age_may_have_another_marque(tmp_path):
+@pytest.mark.parametrize("for_their_age", [1, 0])
+def test_only_a_car_counted_for_its_age_may_have_another_marque(for_their_age, tmp_path):
     parts = arms_and_references()
     _change("on", "model", [0], "BMW 3ER")(parts)
-    parts[0]["on"]["report"]["model_age"] = {"marque_groups": {"to_all_marques": 1}}
-    assert 8 not in failed_checks(parts, tmp_path)
+    parts[0]["on"]["report"]["model_age"] = {
+        "marque_groups": {"to_all_marques": 1, "to_all_marques_for_their_age": for_their_age}}
+    assert (8 in failed_checks(parts, tmp_path)) == (for_their_age == 0)
 
 
 @pytest.mark.parametrize("change, check", [
