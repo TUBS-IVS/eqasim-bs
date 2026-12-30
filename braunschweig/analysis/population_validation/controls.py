@@ -802,19 +802,25 @@ def sex_target(data_path: str) -> pd.DataFrame:
 
 
 def bev_share_target(data_path: str) -> pd.DataFrame:
-    """Per-Kreis BEV vs non-BEV target from KBA FZ 27.15.
+    """Per-Kreis BEV vs non-BEV target: the household cars of the eight ZGB Kreise.
 
-    Uses :func:`braunschweig.data.kba.fleet_tables.load_kreis_powertrain`
-    (the same FZ 27.15 source the fleet powertrain raking calibrates against).
+    Uses the household table of :func:`braunschweig.data.kba.fleet_tables.load_kreis_fuel`
+    (``household=True``, ADR-0290): private cars plus the company cars households use, derived
+    from KBA and survey data. It is the margin the fleet draw is raked to with
+    ``fleet_household_margins_enabled``. A fleet drawn from ALL registrations (the switch off, or
+    a run from before the switch) deviates from this target BY CONSTRUCTION, most in Kreise with
+    large company fleets; that deviation is not an error of the draw.
+
     ``geo_id`` is the 5-digit Kreis; categories are ``bev`` / ``not_bev`` with
-    ``not_bev = 1 - bev_share``."""
+    ``not_bev = 1 - bev``. The table covers every German Kreis; the validated residents live in
+    the eight ZGB Kreise only."""
     from braunschweig.data.kba import fleet_tables as FT
 
-    df = FT.load_kreis_powertrain(data_path)
+    df = FT.load_kreis_fuel(data_path, household=True)
     rows = []
-    for _, r in df.iterrows():
+    for _, r in df[df["kreis_ags5"].isin(FT.ZGB_KREISE_AGS5)].iterrows():
         kreis = str(r["kreis_ags5"])
-        bev = float(r["bev_share"])
+        bev = float(r["bev"]) / float(r["total"])
         rows.append({"geo_id": kreis, "category": "bev", "target_share": bev})
         rows.append({"geo_id": kreis, "category": "not_bev", "target_share": 1.0 - bev})
     return pd.DataFrame(rows)
@@ -851,9 +857,9 @@ def build_registry(data_path: str) -> list[Control]:
     * employment -> MiD 2023 P9 (Kreis), age 14+ (no upper bound) base.
     * employment_status -> MiD 2023 P9 seven-class detail (Kreis), same 14+
       base; registered independent (Phase 0 cross-check, not a popsim control).
-    * bev_share -> KBA FZ 27.15 (Kreis) -- lazy target loader; a missing
-      non-redistributable fleet file does not break registry construction (it
-      only fails if a comparison is run).
+    * bev_share -> household cars per Kreis (kba_kreis_fuel_household.csv,
+      ADR-0290) -- lazy target loader; a missing fleet file does not break
+      registry construction (it only fails if a comparison is run).
 
     The attributes ``economic_status``, ``housing_tenure`` and ``income_class``
     are intentionally NOT registered here: no hard Kreis/Gemeinde target exists
@@ -955,13 +961,14 @@ def build_registry(data_path: str) -> list[Control]:
         _EMPLOYMENT_STATUS_CATEGORIES, employment_status_target,
         age_min=14, age_max=None, independence="partially_independent"))
 
-    # --- Fleet BEV share (REAL target, KBA FZ 27.15) -------------------------
-    # The target loader is lazy: a missing non-redistributable fleet file does
+    # --- Fleet BEV share (household cars per Kreis, ADR-0290) ----------------
+    # The target loader is lazy: a missing fleet file does
     # not break registry construction (it only fails if a comparison is run).
     reg.append(categorical_vehicle_control(
         "bev_share", "distribution", "kreis", "technology",
         ("bev", "not_bev"), bev_share_target, derive=_bev_not_bev,
-        # The fleet powertrain raking calibrates to this very KBA table.
+        # With fleet_household_margins_enabled the fleet draw is raked to this very table; a
+        # fleet drawn from all registrations deviates by construction (bev_share_target).
         independence="fit_check"))
 
     return reg

@@ -46,6 +46,8 @@ licensing:
   restricted: true
   redistribution: restricted
 limitations: |
+  With fleet_powertrain_first_enabled on, types without a period get an
+  estimated one at run time (ADR-0295).
   FZ 6 counts surviving stock nationally. Most period estimates use the
   administrative type-code assignment year and an assumed window. No complete
   series of observed build periods or stock by age and variant is implied.
@@ -59,10 +61,10 @@ distribution:
   - action: "Needs the table hsn_tsn_lookup (built first) and the MiD 2023 B1 file MiD2023_Autos.csv (record mid2023_b1, scientific-use agreement; see built_from)."
   - action: "Download the KBA table FZ 6 of 1 January 2026 (Bestand an Kraftfahrzeugen nach Hersteller und Typen, workbook fz6_2026.xlsx, worksheet FZ 6.1). The GovData entry points to the KBA file. The KBA site answered a script with a bot check (captcha) on 2026-12-24; if your browser shows one, solve it yourself."
     page: "https://www.govdata.de/suche/daten/fz-6-2026-bestand-an-kraftfahrzeugen-und-kraftfahrzeuganhangern-nach-hersteller-und-typen-am-1-"
-    save_as: "eqasim-data/data/braunschweig/kba/fz6_2026.xlsx"
+    save_as: "eqasim-data/data/braunschweig/kba/raw/kba_fz6_typen_bestand_20260101.xlsx"
   - action: "Download the archived copy of the KBA list SV 4.2 of 15 August 2025 (PDF, 4 223 607 bytes). The address returns the file."
     file: "https://www.trabantteam-freital.de/extra/schluesselnummern/pdfs/kba_sv42_20250815.pdf"
-    save_as: "eqasim-data/data/braunschweig/kba/kba_sv42_20250815.pdf"
+    save_as: "eqasim-data/data/braunschweig/kba/raw/kba_sv42_20250815.pdf"
   - action: "Run the command in 'prepare'. The Volkswagen and Opel engine periods are written into the script and are not downloaded. The JSON records the SHA-256 digests of the four inputs."
-  prepare: "python scripts/build_fleet_variant_power.py --mid-path eqasim-data/data/braunschweig/popsim/mid2023_raw --fz6 eqasim-data/data/braunschweig/kba/fz6_2026.xlsx --sv42 eqasim-data/data/braunschweig/kba/kba_sv42_20250815.pdf"
+  prepare: "python scripts/build_fleet_variant_power.py --mid-path eqasim-data/data/braunschweig/popsim/mid2023_raw --fz6 eqasim-data/data/braunschweig/kba/raw/kba_fz6_typen_bestand_20260101.xlsx --sv42 eqasim-data/data/braunschweig/kba/raw/kba_sv42_20250815.pdf"
   verified: "unverified: only the archived SV 4.2 list was downloaded (2026-12-24, SHA-256 cebc6729...); FZ 6 sits behind a captcha and MiD 2023 needs its contract"

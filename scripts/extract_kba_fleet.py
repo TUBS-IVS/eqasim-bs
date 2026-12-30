@@ -10,6 +10,10 @@ Legacy xlsx inputs (``kba/`` root, Stichtag 01.01.2025 unless stated):
     * FZ 27.15 -> Kreis x powertrain (ZGB Kreise only)   -> kba_kreis_powertrain.csv
     * FZ 27.17 -> Gemeinde x private BEV/PHEV (ZGB only)  -> kba_gemeinde_private_bev.csv
     * FZ 27.4  -> Niedersachsen fuel x Euro class         -> kba_fuel_euro_nds.csv
+    * FZ 27.17 + FZ 27.16 -> district private/commercial cars, private BEV/PHEV
+                              (all districts; Wolfsburg BEV from its postcodes) -> kba_kreis_holder.csv
+    * FZ 27.5  -> state x holder (private/commercial) x drive type -> kba_state_holder_fuel.csv
+    * FZ 27.4  -> state x fuel x Euro class (all states)           -> kba_state_fuel_euro.csv
     * FZ 27.7  -> vehicle age band x fuel (Pkw column)    -> kba_age_fuel.csv
     * FZ 27.11 -> brand x powertrain (national)           -> kba_brand_powertrain.csv
 - ``fz12_2025.xlsx`` (KBA FZ 12.1; superseded for kba_segment_model.csv)
@@ -305,6 +309,38 @@ ZGB_KREISE = {
     "03158": "Wolfenbuettel",
 }
 
+# Reference date of the FZ 27 workbook (1 January 2025).
+FZ27_STICHTAG = "2025-01-01"
+
+# Wolfsburg hides its private battery-electric count in FZ 27.17; FZ 27.16 lists it per
+# postcode. These five postcodes make up the city (their private total and plug-in count
+# equal the city row, which extract_kreis_holder checks).
+WOLFSBURG_AGS5 = "03103"
+WOLFSBURG_POSTCODES = ("38440", "38442", "38444", "38446", "38448")
+
+# Two-digit state code by KBA state label (umlauts as in _normalise_label).
+STATE_AGS2 = {
+    "Schleswig-Holstein": "01", "Hamburg": "02", "Niedersachsen": "03", "Bremen": "04",
+    "Nordrhein-Westfalen": "05", "Hessen": "06", "Rheinland-Pfalz": "07",
+    "Baden-Wuerttemberg": "08", "Bayern": "09", "Saarland": "10", "Berlin": "11",
+    "Brandenburg": "12", "Mecklenburg-Vorpommern": "13", "Sachsen": "14",
+    "Sachsen-Anhalt": "15", "Thueringen": "16",
+}
+# Row groups of FZ 27.4 / FZ 27.5 that are not states: cars without a state, and the total.
+FZ27_NON_STATE_GROUPS = ("Sonstige", "Deutschland")
+
+# FZ 27.4 fuel label -> table label. Hybrids are kept as the published total with the plug-in
+# hybrids as a part of it, so no label here is the canonical "hybrid" of POWERTRAIN_LABELS.
+FZ27_4_FUEL_MAP = {
+    "benzin": "petrol",
+    "diesel": "diesel",
+    "gas insgesamt": "gas",
+    "elektro (bev)": "bev",
+    "hybrid insgesamt": "hybrid_total",
+    "darunter plug-in": "phev",
+    "sonstige": "other",
+}
+
 # German Statista age-band labels -> canonical snake_case band labels (ID 3438).
 # These 6 bands cover the full Pkw fleet; they are a VALIDATION control, never
 # an IPF dimension.
@@ -580,23 +616,13 @@ def extract_gemeinde_private_bev() -> pd.DataFrame:
     rows = _read_sheet(FZ27_PATH, "FZ 27.17")
     counter = CoercionCounter("FZ 27.17 gemeinde_private_bev")
     records = []
-    current_kreis: Optional[str] = None
-    for row in rows:
-        bezirk = _cell(row, 2)
-        if bezirk is not None and str(bezirk).strip():
-            # e.g. "08111 STUTTGART,STADT" -> the leading 5-digit AGS is the Kreis.
-            token = str(bezirk).strip().split()[0]
-            if token.isdigit() and len(token) == 5:
-                current_kreis = token
-        gemeinde = _cell(row, 3)
-        if gemeinde is None or not str(gemeinde).strip():
-            continue
+    for current_kreis, _kreis_label, row in _iter_fz27_17_municipalities(rows):
         if current_kreis not in ZGB_KREISE:
             continue
         records.append({
             "kreis_ags5": current_kreis,
             "kreis_name": ZGB_KREISE[current_kreis],
-            "gemeinde": str(gemeinde).strip(),
+            "gemeinde": str(_cell(row, 3)).strip(),
             "private_total": _coerce_count(_cell(row, 7), counter),
             "private_bev": _coerce_count(_cell(row, 8), counter),
             "private_phev": _coerce_count(_cell(row, 9), counter),
@@ -1737,6 +1763,294 @@ def extract_wohnmobile_holder_age(path: Path = WOHNMOBILE_HOLDER_AGE_PATH) -> pd
 
 
 # --------------------------------------------------------------------------- #
+# FZ 27.17 / 27.16 -> kba_kreis_holder.csv (all districts)
+# --------------------------------------------------------------------------- #
+def extract_kreis_holder() -> pd.DataFrame:
+    """FZ 27.17 (with FZ 27.16 for Wolfsburg): per district, private and commercial cars.
+
+    Every district of the sheet is read (399; Trier-Saarburg is inside Trier). The sums run
+    over the municipalities that publish a value; a hidden cell (``.``) is never read as 0:
+
+    - ``private_total``: all municipalities (a hidden private total raises).
+    - ``commercial_total``: only the municipalities that publish it, so it **understates** the
+      district where ``.`` hides a municipality (the hidden count is logged as a warning).
+    - ``private_bev``, ``private_phev``: the municipalities with a published value, and
+      ``private_bev_base`` / ``private_phev_base`` the private cars of exactly those
+      municipalities, so ``private_bev / private_bev_base`` is a share without bias from the
+      hidden ones.
+    - ``electric_source``: ``municipality``, for Wolfsburg ``postcode``: its private
+      battery-electric count is hidden in FZ 27.17 and is the sum of its five postcodes
+      (``WOLFSBURG_POSTCODES``) in FZ 27.16, accepted only if their private total and plug-in
+      count equal the city's row.
+    """
+    counter = CoercionCounter("FZ 27.17 kreis_holder")
+    accumulators: dict = {}
+    hidden = {"commercial_total": 0, "private_bev": 0, "private_phev": 0}
+    municipality_count = 0
+    for ags5, name, row in _iter_fz27_17_municipalities(_read_sheet(FZ27_PATH, "FZ 27.17")):
+        municipality_count += 1
+        acc = accumulators.setdefault(ags5, {
+            "kreis_ags5": ags5, "kreis_name": _normalise_label(name),
+            "private_total": 0.0, "commercial_total": 0.0,
+            "private_bev": 0.0, "private_bev_base": 0.0,
+            "private_phev": 0.0, "private_phev_base": 0.0,
+            "electric_source": "municipality",
+        })
+        private_total = _coerce_count(_cell(row, 7), counter)
+        if np.isnan(private_total):
+            raise ValueError(
+                f"FZ 27.17: the private car total of {_cell(row, 3)!r} in district {ags5} is "
+                f"hidden; the district sum would be understated silently.")
+        acc["private_total"] += private_total
+        commercial_total = _coerce_count(_cell(row, 4), counter)
+        if np.isnan(commercial_total):
+            hidden["commercial_total"] += 1
+        else:
+            acc["commercial_total"] += commercial_total
+        for column, cell_index in (("private_bev", 8), ("private_phev", 9)):
+            count = _coerce_count(_cell(row, cell_index), counter)
+            if np.isnan(count):
+                hidden[column] += 1
+            else:
+                acc[column] += count
+                acc[f"{column}_base"] += private_total
+    counter.log()
+
+    _replace_wolfsburg_bev_by_postcodes(accumulators)
+    frame = pd.DataFrame(accumulators.values()).sort_values("kreis_ags5").reset_index(drop=True)
+    frame["stichtag"] = FZ27_STICHTAG
+    frame = frame[["kreis_ags5", "kreis_name", "stichtag", "private_total", "commercial_total",
+                   "private_bev", "private_bev_base", "private_phev", "private_phev_base",
+                   "electric_source"]]
+    logger.info("[FZ 27.17 kreis_holder] %d districts from %d municipalities; hidden "
+                "municipality cells per column: %s", len(frame), municipality_count, hidden)
+    logger.info(
+        "[FZ 27.17 kreis_holder] districts with a base below their private total: "
+        "private_bev %d, private_phev %d of %d", int((frame["private_bev_base"]
+                                                       < frame["private_total"]).sum()),
+        int((frame["private_phev_base"] < frame["private_total"]).sum()), len(frame))
+    logger.warning(
+        "[FZ 27.17 kreis_holder] commercial_total sums only %d of %d municipalities (the others "
+        "are hidden), so it understates the commercial cars of their districts.",
+        municipality_count - hidden["commercial_total"], municipality_count)
+    return frame
+
+
+def _iter_fz27_17_municipalities(rows):
+    """Yield ``(kreis_ags5, kreis_name, row)`` for every municipality row of FZ 27.17.
+
+    The district cell (``08111 STUTTGART,STADT``) is filled in the first row of a district only,
+    so it is carried forward. The rows ``Sonstige`` and ``Deutschland insgesamt`` after the last
+    municipality carry an empty district cell: a plain forward fill would add them to the last
+    district (16077), so the walk stops at them. Rows before the first district (the header)
+    are skipped.
+    """
+    current_kreis: Optional[str] = None
+    current_name = ""
+    for row in rows:
+        if _normalise_label(_cell(row, 1)).lower() in ("sonstige", "deutschland insgesamt"):
+            return
+        district = _cell(row, 2)
+        if district is not None and str(district).strip():
+            parts = str(district).strip().split(maxsplit=1)
+            if parts[0].isdigit() and len(parts[0]) == 5:
+                current_kreis = parts[0]
+                current_name = parts[1] if len(parts) > 1 else ""
+        municipality = _cell(row, 3)
+        if current_kreis is None or municipality is None or not str(municipality).strip():
+            continue
+        yield current_kreis, current_name, row
+
+
+def _replace_wolfsburg_bev_by_postcodes(accumulators: dict) -> None:
+    """Fill Wolfsburg's hidden private battery-electric count from its five postcodes (FZ 27.16).
+
+    Raises unless the postcodes' private total and plug-in count equal the city's row, so that
+    a wrong postcode list can not enter the table, and unless the count is hidden in FZ 27.17.
+    """
+    if WOLFSBURG_AGS5 not in accumulators:
+        raise ValueError(f"FZ 27.17: district {WOLFSBURG_AGS5} (Wolfsburg) not found.")
+    city = accumulators[WOLFSBURG_AGS5]
+    counter = CoercionCounter("FZ 27.16 wolfsburg_postcodes")
+    postcode_rows: dict = {}
+    for row in _read_sheet(FZ27_PATH, "FZ 27.16"):
+        postcode = _cell(row, 1)
+        code = str(postcode).strip() if postcode is not None else ""
+        if code not in WOLFSBURG_POSTCODES:
+            continue
+        if code in postcode_rows:
+            raise ValueError(f"FZ 27.16: postcode {code} appears twice.")
+        postcode_rows[code] = [_coerce_count(_cell(row, index), counter) for index in (5, 6, 7)]
+    counter.log()
+    if set(postcode_rows) != set(WOLFSBURG_POSTCODES):
+        raise ValueError(f"FZ 27.16: postcodes of Wolfsburg found {sorted(postcode_rows)}, "
+                         f"expected {list(WOLFSBURG_POSTCODES)}.")
+    total, bev, phev = np.sum(list(postcode_rows.values()), axis=0)
+    if np.isnan([total, bev, phev]).any():
+        raise ValueError("FZ 27.16: a private count of a Wolfsburg postcode is hidden.")
+    if total != city["private_total"] or phev != city["private_phev"]:
+        raise ValueError(
+            f"Wolfsburg postcodes (FZ 27.16) hold private {total:.0f} cars and {phev:.0f} "
+            f"plug-in hybrids, the city row (FZ 27.17) {city['private_total']:.0f} and "
+            f"{city['private_phev']:.0f}: the postcode list does not describe the city.")
+    if city["private_bev_base"] != 0:
+        raise ValueError("FZ 27.17: the private battery-electric count of Wolfsburg is "
+                         "published; the postcode substitute is not needed.")
+    city["private_bev"] = float(bev)
+    city["private_bev_base"] = float(total)
+    city["electric_source"] = "postcode"
+    logger.info("[FZ 27.16 wolfsburg_postcodes] private battery-electric %d of %d private cars "
+                "from %d postcodes (primary: municipality row, hidden)", bev, total,
+                len(postcode_rows))
+
+
+# --------------------------------------------------------------------------- #
+# FZ 27.5 -> kba_state_holder_fuel.csv, FZ 27.4 -> kba_state_fuel_euro.csv
+# --------------------------------------------------------------------------- #
+def _read_fz27_state_rows(rows, sheet_label: str):
+    """Return the state data rows and the ``<state> zusammen`` rows of FZ 27.4 or FZ 27.5.
+
+    The state name stands in the first row of its block only, so it is carried forward. The
+    blocks ``Sonstige`` (cars without a state) and ``Deutschland`` are not states and are
+    skipped; the walk ends at ``Deutschland insgesamt``. An unknown label raises, so a state
+    spelled differently can not drop out of the table unnoticed.
+
+    Returns:
+        ``(data_rows, zusammen_rows)``: ``data_rows`` is a list of ``(state_ags2, state_name,
+        row)``, ``zusammen_rows`` maps ``state_ags2`` to the state's ``zusammen`` row.
+    """
+    data_rows, zusammen_rows = [], {}
+    started = False
+    current = None
+    for row in rows:
+        label = _normalise_label(_cell(row, 1))
+        if not started:
+            started = label == "Land"
+            continue
+        if label:
+            if label.lower() == "deutschland insgesamt":
+                break
+            if label.endswith(" zusammen"):
+                state = label[:-len(" zusammen")]
+                if state in STATE_AGS2:
+                    zusammen_rows[STATE_AGS2[state]] = row
+                current = None
+                continue
+            if label in STATE_AGS2:
+                current = (STATE_AGS2[label], label)
+            elif label in FZ27_NON_STATE_GROUPS:
+                current = None
+            else:
+                raise ValueError(f"{sheet_label}: unknown state label {label!r}; add it to "
+                                 f"STATE_AGS2 or FZ27_NON_STATE_GROUPS.")
+        if current is not None and _cell(row, 2) is not None:
+            data_rows.append((*current, row))
+    if not started:
+        raise ValueError(f"{sheet_label}: header row 'Land' not found; the layout changed.")
+    return data_rows, zusammen_rows
+
+
+def _log_hidden_counts(label: str, frame: pd.DataFrame, columns) -> None:
+    hidden = {column: int(frame[column].isna().sum()) for column in columns}
+    logger.info("[%s] %d rows; hidden cells per column: %s", label, len(frame), hidden)
+
+
+def extract_state_holder_fuel() -> pd.DataFrame:
+    """FZ 27.5: per state and holder group (private, commercial), cars by drive type.
+
+    ``hybrid`` is the published hybrids minus the plug-in hybrids (``phev``), so the drive types
+    ``petrol, diesel, gas, bev, phev, hybrid, other`` add up to ``total``; a row that does not
+    raises. ``total`` is the published total. The two holder groups miss the cars without a
+    holder group (below 0.1 % per state in the 2025 sheet; the gap is logged).
+    """
+    rows = _read_sheet(FZ27_PATH, "FZ 27.5")
+    data_rows, zusammen_rows = _read_fz27_state_rows(rows, "FZ 27.5")
+    counter = CoercionCounter("FZ 27.5 state_holder_fuel")
+    records = []
+    for ags2, name, row in data_rows:
+        holder_label = _normalise_label(_cell(row, 2)).lower()
+        if holder_label.startswith("gewerbliche"):
+            holder = "commercial"
+        elif holder_label.startswith("private"):
+            holder = "private"
+        else:
+            raise ValueError(f"FZ 27.5: unknown holder group {holder_label!r} in {name}.")
+        petrol, diesel, gas, bev, hybrid_total, phev, other, total = (
+            _coerce_count(_cell(row, index), counter) for index in range(3, 11))
+        if hybrid_total < phev:
+            raise ValueError(f"FZ 27.5: {name} {holder}: plug-in hybrids {phev} exceed the "
+                             f"hybrids {hybrid_total}.")
+        parts = [petrol, diesel, gas, bev, hybrid_total, other]
+        if not np.isnan(parts).any() and sum(parts) != total:
+            raise ValueError(f"FZ 27.5: {name} {holder}: drive types add up to {sum(parts)}, "
+                             f"the published total is {total}.")
+        records.append({
+            "state_ags2": ags2, "state_name": name, "stichtag": FZ27_STICHTAG, "holder": holder,
+            "petrol": petrol, "diesel": diesel, "gas": gas, "bev": bev, "phev": phev,
+            "hybrid": hybrid_total - phev, "other": other, "total": total,
+        })
+    state_totals = {ags2: _coerce_count(_cell(row, 10), counter)
+                    for ags2, row in zusammen_rows.items()}
+    counter.log()
+    frame = pd.DataFrame(records).sort_values(["state_ags2", "holder"]).reset_index(drop=True)
+    _log_hidden_counts("FZ 27.5 state_holder_fuel", frame,
+                       ["petrol", "diesel", "gas", "bev", "phev", "hybrid", "other", "total"])
+    covered = frame.groupby("state_ags2")["total"].sum()
+    gaps = {ags2: 1 - covered[ags2] / total for ags2, total in state_totals.items()
+            if ags2 in covered.index}
+    logger.info("[FZ 27.5 state_holder_fuel] %d states; cars without a holder group, share of "
+                "the state fleet: largest %.4f%%", frame["state_ags2"].nunique(),
+                100 * max(gaps.values(), default=np.nan))
+    return frame
+
+
+def extract_state_fuel_euro() -> pd.DataFrame:
+    """FZ 27.4: per state and fuel, cars by Euro emission class.
+
+    Fuels are ``petrol, diesel, gas, bev, hybrid_total, phev, other``; ``phev`` is a part of
+    ``hybrid_total``. ``euro6`` is the Euro 6 total, of which ``euro6dtemp``, ``euro6d`` and
+    ``euro6e`` are published (the remainder is Euro 6a to 6c, not published); ``other`` is the
+    Euro class ``Sonstige``. Each row must add up (``euro1`` to ``euro5``, ``euro6``, ``other``
+    equal ``total``) and each state's fuels without ``phev`` must equal the published
+    ``<state> zusammen`` total; otherwise it raises.
+    """
+    rows = _read_sheet(FZ27_PATH, "FZ 27.4")
+    data_rows, zusammen_rows = _read_fz27_state_rows(rows, "FZ 27.4")
+    counter = CoercionCounter("FZ 27.4 state_fuel_euro")
+    euro_columns = ("euro1", "euro2", "euro3", "euro4", "euro5", "euro6", "euro6dtemp",
+                    "euro6d", "euro6e", "other", "total")
+    records = []
+    for ags2, name, row in data_rows:
+        fuel = FZ27_4_FUEL_MAP.get(_normalise_label(_cell(row, 2)).lower())
+        if fuel is None:
+            raise ValueError(f"FZ 27.4: unknown fuel label {_cell(row, 2)!r} in {name}.")
+        counts = {column: _coerce_count(_cell(row, 3 + offset), counter)
+                  for offset, column in enumerate(euro_columns)}
+        parts = [counts[column] for column in
+                 ("euro1", "euro2", "euro3", "euro4", "euro5", "euro6", "other")]
+        if not np.isnan(parts).any() and sum(parts) != counts["total"]:
+            raise ValueError(f"FZ 27.4: {name} {fuel}: Euro classes add up to {sum(parts)}, "
+                             f"the published total is {counts['total']}.")
+        records.append({"state_ags2": ags2, "state_name": name, "stichtag": FZ27_STICHTAG,
+                        "fuel": fuel, **counts})
+    counter.log()
+    frame = pd.DataFrame(records)
+    frame["_fuel_order"] = frame["fuel"].map(
+        {fuel: order for order, fuel in enumerate(FZ27_4_FUEL_MAP.values())})
+    frame = frame.sort_values(["state_ags2", "_fuel_order"]).drop(columns="_fuel_order")
+    frame = frame.reset_index(drop=True)
+    for ags2, zusammen in zusammen_rows.items():
+        published = _coerce_count(_cell(zusammen, 13), counter)
+        state = frame[(frame["state_ags2"] == ags2) & (frame["fuel"] != "phev")]
+        if state.empty or state["total"].sum() != published:
+            name = state["state_name"].iloc[0] if len(state) else ags2
+            raise ValueError(f"FZ 27.4: {name}: fuels without plug-in add up to "
+                             f"{state['total'].sum()}, the published state total is {published}.")
+    _log_hidden_counts("FZ 27.4 state_fuel_euro", frame, list(euro_columns))
+    return frame
+
+
+# --------------------------------------------------------------------------- #
 # Driver
 # --------------------------------------------------------------------------- #
 def _write(frame: pd.DataFrame, name: str) -> None:
@@ -1782,6 +2096,9 @@ def main() -> None:
     _write(df_segment_powertrain, "kba_segment_powertrain.csv")
     _write(extract_kreis_powertrain(), "kba_kreis_powertrain.csv")
     _write(extract_gemeinde_private_bev(), "kba_gemeinde_private_bev.csv")
+    _write(extract_kreis_holder(), "kba_kreis_holder.csv")
+    _write(extract_state_holder_fuel(), "kba_state_holder_fuel.csv")
+    _write(extract_state_fuel_euro(), "kba_state_fuel_euro.csv")
     _write(extract_fuel_euro_nds(), "kba_fuel_euro_nds.csv")
     _write(extract_fuel_euro6_substage_nds(), "kba_fuel_euro6_substage_nds.csv")
     _write(extract_age_fuel(), "kba_age_fuel.csv")
