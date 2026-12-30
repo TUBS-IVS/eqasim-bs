@@ -28,6 +28,12 @@ dependencies:
   - sqlite=3.49.1
   - mock=5.1.0
   - pyarrow=16.1.0
+  # Patched Brotli decoder (CVE-2026-111497) for the Parquet reader of pyarrow, which links these libraries. 1.1.1 fits
+  # the pin of libarrow 16.1.0 (>=1.1.0,<1.2). The Python packages brotli and brotlicffi carry a decoder of their own;
+  # their patched versions are in the pip section below.
+  - libbrotlicommon=1.1.1
+  - libbrotlidec=1.1.1
+  - libbrotlienc=1.1.1
   - pyrosm=0.6.2
   - statsmodels=0.14.3
   - requests=2.32.3
@@ -44,6 +50,10 @@ dependencies:
     # Repeat the production-effective pytest version so the pip layer installed
     # with chainsolvers cannot select a different release.
     - pytest==9.1.1
+    # Patched Brotli decoders (CVE-2026-111497) of urllib3 and py7zr. conda-forge has no patched Python 3.10 build, so
+    # pip replaces the two conda packages that urllib3 and py7zr pull in.
+    - brotli==1.2.1
+    - brotlicffi==1.2.1.0  # a package version, not an address; secret-scan: allow
     - synpp==1.6.2
     - bhepop2==2.0.0
     # Not imported by this repository: wheel dependencies of the packages above (plotly via bhepop2, narwhals via
