@@ -181,21 +181,21 @@ district, whereas the shares of model series, age and rated power refer to the w
 represent the drive types of all household cars.
 
 The reference run was computed before the latest revision of the fleet model. Therefore, Figures 6 and 7 are based on a
-[separate draw of the household cars](docs/runs/fleet-registered-proportions-residents-2026-12-26.yml) for an earlier synthetic
-population, whose number of household cars differs from the one stated above.
+[separate draw of the household cars](docs/runs/fleet-district-shares-residents-2026-12-30.yml) for the synthetic
+population of another run, whose number of household cars differs slightly from the one stated above.
 
 ### Battery-electric cars
 
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/electric-cars-phone.svg">
-    <img src="docs/assets/readme/electric-cars.svg" width="100%" alt="Map with the share of battery-electric cars among the household cars per municipality and bar chart of this share per district, from 4.1 % in Gifhorn to 1.9 % in Salzgitter.">
+    <img src="docs/assets/readme/electric-cars.svg" width="100%" alt="Map with the share of battery-electric cars among the household cars per municipality and bar chart of this share per district, from 4.0 % in Gifhorn to 1.8 % in Salzgitter.">
   </picture>
   <br><b>Figure 7.</b> Share of battery-electric cars among the household cars per municipality. The larger the dots, the higher the share.
 </p>
 
-Of 579,501 household cars, 18,998 are battery-electric, i.e. 3.3 %. Their share is highest in Gifhorn with 4.1 % and lowest in
-Salzgitter with 1.9 %. The drive types are fitted to the private cars of each district and the company cars that households use
+Of 687,548 household cars, 22,420 are battery-electric, i.e. 3.3 %. Their share is highest in Gifhorn with 4.0 % and lowest in
+Salzgitter with 1.8 %. The drive types are fitted to the private cars of each district and the company cars that households use
 ([ADR-0290](docs/decisions/ADR-0290-household-fleet-margins.md)). The registered cars of all holders, in contrast, include the
 large company fleets in Wolfsburg and Braunschweig and would overestimate the shares in both cities. Since the registrations are
 an input of the model, Figure 7 must not be interpreted as validation.
@@ -285,7 +285,7 @@ All figures on this page were drawn with [code from this repository](braunschwei
 based on one simulation run, [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml), and on the
 [stage registry](docs/generated/STAGES.md). In addition, Figure 2 is based on the published census, and Figures 6 and 7 are
 based on the draw of the household cars
-[`fleet-registered-proportions-residents-2026-12-26`](docs/runs/fleet-registered-proportions-residents-2026-12-26.yml).
+[`fleet-district-shares-residents-2026-12-30`](docs/runs/fleet-district-shares-residents-2026-12-30.yml).
 Except for the running counters, the numbers shown are listed in [`facts.json`](docs/assets/readme/facts.json).
 
 Buildings: LGLN (ALKIS, LoD2), [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0). Roads:

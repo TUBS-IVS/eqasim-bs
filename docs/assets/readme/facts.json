@@ -30,14 +30,14 @@
   }
  },
  "fleet": {
-  "id": "fleet-registered-proportions-residents-2026-12-26",
-  "manifest": "docs/runs/fleet-registered-proportions-residents-2026-12-26.yml",
-  "commit": "5c7d2130ab7e6e642859a7344acc0d178fb2c5db",
+  "id": "fleet-district-shares-residents-2026-12-30",
+  "manifest": "docs/runs/fleet-district-shares-residents-2026-12-30.yml",
+  "commit": "dba02a2304ce5720cae57efc3846f8b9d3becce1",
   "sampling_rate": 1.0,
   "sources": [
    {
-    "file": "household_cars.csv",
-    "bytes": 44150353
+    "file": "vehicles.csv",
+    "bytes": 97382532
    },
    {
     "file": "vg250-ew_12-31.utm32s.gpkg.ebenen.zip",
@@ -46,7 +46,7 @@
   ],
   "figures": {
    "household-cars": {
-    "household_cars": 579501,
+    "household_cars": 687548,
     "lights_on_the_horizon": {
      "petrol": 60,
      "diesel": 31,
@@ -60,88 +60,88 @@
       "district": "Braunschweig",
       "segment": [
        "Compact",
-       0.2271
+       0.2248
       ],
       "drive_type": [
        "Petrol",
-       0.6907
+       0.6893
       ],
       "model_series": [
        "VW Golf",
-       0.3035
+       0.3083
       ],
       "age": [
        "5 to 9 years",
-       0.2831
+       0.2872
       ],
       "rated_power": [
        "75 to 99 kW",
-       0.5307
+       0.5265
       ]
      },
      {
       "district": "Wolfsburg",
       "segment": [
        "SUV",
-       0.1295
+       0.1283
       ],
       "drive_type": [
        "Battery-electric",
-       0.1227
+       0.1243
       ],
       "model_series": [
        "VW ID.4, ID.5",
-       0.1149
+       0.1292
       ],
       "age": [
        "Under 5 years",
-       0.9572
+       0.9634
       ],
       "rated_power": [
        "75 to 99 kW",
-       0.532
+       0.5225
       ]
      },
      {
       "district": "Goslar",
       "segment": [
        "Motorhome",
-       0.0202
+       0.0204
       ],
       "drive_type": [
        "Diesel",
-       0.9778
+       0.98
       ],
       "model_series": [
        "Fiat Ducato",
-       0.4338
+       0.4233
       ],
       "age": [
        "5 to 9 years",
-       0.3079
+       0.3061
       ],
       "rated_power": [
        "100 to 124 kW",
-       0.5123
+       0.522
       ]
      },
      {
       "district": "Salzgitter",
       "segment": [
        "Supermini",
-       0.1858
+       0.1972
       ],
       "drive_type": [
        "Hybrid",
-       0.021
+       0.0258
       ],
       "model_series": [
        "Toyota Yaris",
-       0.3735
+       0.3606
       ],
       "age": [
        "Under 5 years",
-       0.6938
+       0.7011
       ],
       "rated_power": [
        "50 to 74 kW",
@@ -152,42 +152,42 @@
       "district": "Peine",
       "segment": [
        "Utility",
-       0.0452
+       0.043
       ],
       "drive_type": [
        "Gas",
-       0.0157
+       0.016
       ],
       "model_series": [
        "VW Caddy",
-       0.6266
+       0.6212
       ],
       "age": [
        "15 to 19 years",
-       0.55
+       0.5795
       ],
       "rated_power": [
        "75 to 99 kW",
-       0.9924
+       0.9542
       ]
      },
      {
       "district": "Helmstedt",
       "segment": [
        "Sports car",
-       0.0186
+       0.0179
       ],
       "drive_type": [
        "Petrol",
-       0.9282
+       0.9129
       ],
       "model_series": [
        "Porsche 911",
-       0.1717
+       0.176
       ],
       "age": [
        "15 to 19 years",
-       0.2018
+       0.1852
       ],
       "rated_power": [
        "From 200 kW",
@@ -198,19 +198,19 @@
       "district": "Gifhorn",
       "segment": [
        "Mini",
-       0.0682
+       0.0685
       ],
       "drive_type": [
        "Battery-electric",
-       0.0874
+       0.0755
       ],
       "model_series": [
        "VW Up",
-       0.2152
+       0.234
       ],
       "age": [
        "Under 5 years",
-       0.9009
+       0.8956
       ],
       "rated_power": [
        "50 to 74 kW",
@@ -221,40 +221,40 @@
       "district": "Wolfenbüttel",
       "segment": [
        "Mid-size",
-       0.107
+       0.1083
       ],
       "drive_type": [
        "Diesel",
-       0.4828
+       0.4702
       ],
       "model_series": [
        "VW Passat",
-       0.2638
+       0.2724
       ],
       "age": [
        "10 to 14 years",
-       0.2833
+       0.2682
       ],
       "rated_power": [
        "100 to 124 kW",
-       0.6058
+       0.6078
       ]
      }
     ]
    },
    "electric-cars": {
-    "household_cars": 579501,
-    "battery_electric_cars": 18998,
-    "battery_electric_share": 0.0328,
+    "household_cars": 687548,
+    "battery_electric_cars": 22420,
+    "battery_electric_share": 0.0326,
     "battery_electric_share_by_district": {
-     "Gifhorn": 0.0411,
-     "Wolfsburg": 0.0399,
+     "Gifhorn": 0.0404,
+     "Wolfsburg": 0.0378,
      "Peine": 0.0376,
-     "Wolfenbüttel": 0.0369,
-     "Helmstedt": 0.0302,
-     "Braunschweig": 0.0279,
-     "Goslar": 0.0243,
-     "Salzgitter": 0.0193
+     "Wolfenbüttel": 0.0355,
+     "Helmstedt": 0.0327,
+     "Braunschweig": 0.0302,
+     "Goslar": 0.024,
+     "Salzgitter": 0.0175
     }
    }
   }
