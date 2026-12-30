@@ -15,6 +15,7 @@ import pytest
 from shapely.geometry import Polygon, box
 
 from braunschweig.analysis.readme_showcase import build, day_figures, fleet_figure, registry_figures, relief, share_figure
+from braunschweig.analysis.readme_showcase import svgkit as kit
 from braunschweig.analysis.readme_showcase.extract import places as places_table
 from braunschweig.analysis.readme_showcase.extract.durations import durations
 from braunschweig.analysis.readme_showcase.extract.fleet import household_cars, per_municipality
@@ -35,7 +36,10 @@ def _clock(minute_of_day: int) -> str:
 def test_the_readme_states_the_numbers_of_its_pictures():
     """A new reference run redraws the pictures; this lists every sentence that still tells the numbers of the old one."""
     facts = json.loads((ASSETS / build.FACTS_FILE).read_text(encoding="utf-8"))
+    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
     run, fleet = facts["run"], facts["fleet"]
+    images = re.findall(r'src="docs/assets/readme/([\w-]+)\.\w+"(?:(?!</p>).)*<b>Figure (\d+)\.</b>', readme)
+    of_the_cars = sorted(int(number) for name, number in images if name in fleet["figures"])
     shown, cars = run["figures"], fleet["figures"]["electric-cars"]
     totals, day, commuters = (shown[name] for name in ("numbers", "activities", "commuters"))
     published, harmonized = (
@@ -55,7 +59,7 @@ def test_the_readme_states_the_numbers_of_its_pictures():
     simulation_minutes = round(shown["terminal"]["seconds_per_stage"]["matsim.simulation.run"] / 60)
     expected = [
         f"[`{run['id']}`]({run['manifest']})",
-        f"[`{fleet['id']}`]({fleet['manifest']})",
+        f"and, for Figures {of_the_cars[0]} to {of_the_cars[-1]}, [`{fleet['id']}`]({fleet['manifest']})",
         f"{totals['residents'] / 1e6:.2f} million residents",
         f"{totals['residents']:,} residents, {totals['households']:,} households, {totals['household cars']:,} household cars"
         f" and {totals['trips on one weekday']:,} trips",
@@ -92,8 +96,8 @@ def test_the_readme_states_the_numbers_of_its_pictures():
         f"The simulation with {shown['terminal']['iterations']} iterations took {simulation_minutes // 60} h"
         f" {simulation_minutes % 60:02d} min.",
     ]
-    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
     assert [sentence for sentence in expected if sentence not in readme] == []
+    assert len(fleet["figures"]) == len(of_the_cars) == of_the_cars[-1] - of_the_cars[0] + 1
 
 
 def test_every_resident_away_from_home_is_in_an_area_of_the_activities_figure():
@@ -260,6 +264,16 @@ def test_blocks_are_drawn_from_the_back_to_the_front_and_cover_their_areas():
     for x in np.linspace(-39.7, 39.3, 80):
         depths = [p.middle(x) for p in pieces if p.back[0, 0] < x < p.back[-1, 0]]
         assert depths and depths == sorted(depths), x
+
+
+def test_walls_are_long_enough_for_every_map_that_shares_their_shapes():
+    """The household cars use the shapes of the registered cars, and their tallest block was once higher than its walls."""
+    view, areas = share_figure.LAYOUTS[kit.WIDE], {"a": box(0, 0, share_figure.SIDE, share_figure.SIDE)}
+    maps = [share_figure._Map(areas, {"a": (s, s)}, 1000, share_figure.MODEL, (0, 0.1), ()) for s in (0.02, 0.06)]
+    drawn = [share_figure._content(view, maps, n) for n in (0, 1)]
+    bottom = float(re.search(r'class="w" d="[^"]*V([\d.]+)H', drawn[0][0])[1])
+    assert bottom - share_figure.SIDE * view.km[1] >= 0.06 * 1000  # below the front corner of the map
+    assert drawn[1][0] == "" and 'href="#k0"' in drawn[1][2]
 
 
 def test_simplified_municipalities_neither_overlap_nor_leave_gaps():

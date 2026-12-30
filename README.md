@@ -186,21 +186,22 @@ represent the drive types of all household cars.
     <source media="(max-width: 600px)" srcset="docs/assets/readme/electric-share-phone.svg">
     <img src="docs/assets/readme/electric-share.svg" width="100%" alt="Animated stack of four maps of the surroundings of Braunschweig. In each map, blocks rise according to the share of electric cars: first the registered private cars per district, then the registered private cars per municipality, then all registered cars per cell of 5 km and finally the household cars of the model per municipality. For Cremlingen, the maps show 3.0 % in its district, 4.0 % in the municipality, factors from 0.8 to 1.2 in its cells and 4.5 % of the household cars.">
   </picture>
-  <br><b>Figure 7.</b> From the registered cars to the share of battery-electric cars per municipality. The higher a block, the higher the share.
+  <br><b>Figure 7.</b> From the registered cars to the share of battery-electric cars per municipality. The higher a block, the higher the share, whereby the cells are drawn at half the scale.
 </p>
 
 The share of battery-electric cars in a municipality is derived from the registered cars. Figure 7 presents the four steps for the
 surroundings of Braunschweig. As an example, the municipality of Cremlingen and its district are outlined in white:
 
-1. **District:** The drive types of each district are the starting point, separately for private cars and company cars
-   ([ADR-0290](docs/decisions/ADR-0290-household-fleet-margins.md)). In the district of Wolfenbüttel, 3.0 % of the registered
-   private cars are battery-electric.
+1. **District:** The drive types of the household cars in each district are the starting point
+   ([ADR-0290](docs/decisions/ADR-0290-household-fleet-margins.md)), separately for private cars and company cars
+   ([ADR-0303](docs/decisions/ADR-0303-the-holder-of-a-household-car-is-drawn-before-the-car.md)). In the district of
+   Wolfenbüttel, 3.0 % of the registered private cars are battery-electric.
 2. **Municipality:** In Cremlingen, 4.0 % of the registered private cars are battery-electric. The ratio of both shares, 1.3, is
    the factor of the municipality.
-3. **Cell of 5 km:** The share of electric cars is also available in a grid of 5 km. Dividing the share in the cell of the home by
-   the mean of all homes in the municipality yields a second factor, which ranges from 0.8 to 1.2 in Cremlingen. It is not used
-   in Braunschweig and Wolfsburg, since we assumed that the registrations there describe company fleets
-   ([ADR-0304](docs/decisions/ADR-0304-a-district-keeps-its-drive-types-after-the-place-factors.md)).
+3. **Cell of 5 km:** A grid of 5 km provides the share of electric cars, including plug-in hybrids, among all registered cars.
+   Dividing the share in the cell of the home by the mean of all homes in the municipality yields a second factor, which ranges
+   from 0.8 to 1.2 in Cremlingen. It is not used in Braunschweig and Wolfsburg, since we assumed that the registrations there
+   describe company fleets ([ADR-0304](docs/decisions/ADR-0304-a-district-keeps-its-drive-types-after-the-place-factors.md)).
 4. **Household cars:** Both factors only shift electric cars between the places of a district, whereas the district keeps its own
    share. Subsequently, the drive type of each car is drawn. In the model, 4.5 % of the household cars in Cremlingen are
    battery-electric. This is more than among the registered private cars, since the household cars include company cars, which
@@ -302,7 +303,7 @@ validation results of the individual runs are documented in their run manifests
 ## Data sources of the figures
 
 All figures on this page were drawn with [code from this repository](braunschweig/analysis/readme_showcase/README.md). Their
-sources are the run records [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml) and
+sources are the run records [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml) and, for Figures 6 to 8,
 [`fleet-district-shares-residents-2026-12-30`](docs/runs/fleet-district-shares-residents-2026-12-30.yml), the
 [stage registry](docs/generated/STAGES.md), the published census and the registered cars. Except for the running counters, the
 numbers shown are listed in [`facts.json`](docs/assets/readme/facts.json).

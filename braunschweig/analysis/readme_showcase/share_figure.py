@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 from shapely.geometry import Polygon, box
@@ -23,13 +23,14 @@ from braunschweig.synthesis.vehicles.fleet_sampling_de import normalize_gemeinde
 WEST, SOUTH, SIDE, CELL = 4335, 3215, 50, 5  # lower left corner of the section, its side and the grid cells [km], EPSG:3035
 EXAMPLE = "03158006"  # Cremlingen: in the center of the section, with a share clearly above the one of its district
 EMPTY = "-"  # name of the areas without a value
+LETTERS = "klmn"  # names of the maps in the file, from the lowest to the highest
 SMALLEST_KM2 = 0.2  # a smaller part of a municipality at the border of the section is not drawn
 NAMES = {  # places of the names of the districts [km from the north-western corner of the section]
     "03101": (20.6, 20.2), "03103": (38.7, 8.2), "03151": (26.2, 4.6), "03154": (45.2, 21.7),
     "03157": (8.1, 24.9), "03158": (29.2, 38.6),
 }
 BESIDE = ("03102", (34.5, 67.2), (6.9, 39.6))  # Salzgitter is too narrow for its name: place of the name, end of its line
-PIXELS, PIXELS_IN_GRID = 1150, 575  # height of a block with a share of 1; the shares in the grid are about twice as high
+PIXELS = 1150  # height of a block with a share of 1; the cells have half of it, since their shares are about twice as high
 LOOP_S = 14.0
 BEGIN, OWN = (1, 15, 35, 55), (1, 23, 43, 55)  # % of the loop: the blocks of a map rise, and they move to their own shares
 STREAMS = 4  # groups of rays that move together
@@ -169,7 +170,7 @@ def _maps(table, fleet, root: str) -> Tuple[List[_Map], Dict[str, object]]:
     maps = [
         _Map(whole, {k: (district[k], district[k]) for k in whole if k != EMPTY}, PIXELS, REGISTER, limits, (EXAMPLE[:5],)),
         _Map(areas, {k: (district[k[:5]], municipality[k]) for k in names}, PIXELS, REGISTER, limits, (EXAMPLE,)),
-        _Map(grid, {k: (level, cell[k.rstrip("!")]) for k in grid if k != EMPTY}, PIXELS_IN_GRID, REGISTER, (0.03, 0.10),
+        _Map(grid, {k: (level, cell[k.rstrip("!")]) for k in grid if k != EMPTY}, PIXELS / 2, REGISTER, (0.03, 0.10),
              tuple(k for k in grid if k.endswith("!"))),
         _Map(areas, {k: (model[k], model[k]) for k in names}, PIXELS, MODEL, (0.015, 0.06), (EXAMPLE,)),
     ]
@@ -185,10 +186,15 @@ def _maps(table, fleet, root: str) -> Tuple[List[_Map], Dict[str, object]]:
     return maps, facts
 
 
-def _content(view: _Layout, content: _Map, name: str, shared: Optional[str]) -> Tuple[str, str, str, Tuple[float, float]]:
-    """Definitions, style and blocks of a map, and the right end of the marked blocks relative to the middle of the map."""
+def _content(view: _Layout, maps: List[_Map], n: int) -> Tuple[str, str, str, Tuple[float, float]]:
+    """Definitions, style and blocks of a map, and the right end of the marked blocks relative to the middle of the map.
+
+    Maps of the same areas share their shapes. Thus, the walls have to be long enough for the tallest block of all these maps.
+    """
+    content, name = maps[n], LETTERS[n]
+    alike = [i for i, other in enumerate(maps) if other.areas is content.areas]
     pieces = [p for p in relief.pieces(content.areas, *view.km, SIDE) if p.back[-1, 0] - p.back[0, 0] >= SMALLEST_PX]
-    tallest = max(max(pair) for pair in content.values.values()) * content.pixels
+    tallest = max(maps[i].pixels * max(pair) for i in alike for pair in maps[i].values.values())
     css, number = "", {area: i for i, area in enumerate(content.values)}
     lowest, highest = content.limits
     for area, shares in content.values.items():
@@ -207,9 +213,9 @@ def _content(view: _Layout, content: _Map, name: str, shared: Optional[str]) -> 
             floor = kit.polyline(np.concatenate([piece.back, piece.front[::-1]]), True)
             body += f'<path fill="{kit.PANEL}" d="{floor}"/>'
             continue
-        if not shared:
+        if n == alike[0]:
             defs += f'<g id="{name}{i}">{relief.faces(piece, tallest)}</g>'
-        block, style = f'<use href="#{shared or name}{i}"', f'class="{name} {name}{number[piece.area]}"'
+        block, style = f'<use href="#{LETTERS[alike[0]]}{i}"', f'class="{name} {name}{number[piece.area]}"'
         if piece.area in content.marked:
             body += f'<g {style}>{block}/><path class="x"{thin} d="{relief.outline(piece)}"/></g>'
             x, y = piece.back[-1]
@@ -260,7 +266,7 @@ def _step(x: float, tail: float, head: float, colour: str, words: str, baseline:
 def _motion() -> str:
     """Every map lies flat until it is its turn. Its blocks rise together and then move to their own shares."""
     css = ""
-    for name, begin, own in zip("klmn", BEGIN, OWN):
+    for name, begin, own in zip(LETTERS, BEGIN, OWN):
         flat = f"0%,{kit.num(begin)}%{{transform:none}}"
         if own > begin:  # first the shares of the map below
             flat += f"{kit.num(begin + 6)}%,{kit.num(own)}%{{transform:translateY(var(--a))}}"
@@ -273,7 +279,7 @@ def _motion() -> str:
             f"@keyframes {name}v{{0%,{kit.num(own + 4)}%{{opacity:0}}{kit.num(own + 9)}%,95%{{opacity:1}}98%,to{{opacity:0}}}}"
             f".{name}v{{animation:{name}v {kit.num(LOOP_S)}s linear infinite both}}"
         )
-    for name, begin, own in zip("klm", BEGIN[1:], OWN):
+    for name, begin, own in zip(LETTERS, BEGIN[1:], OWN):
         css += (
             f"@keyframes {name}y{{0%,{kit.num(own + 5)}%{{opacity:0}}{kit.num(begin - 1)}%,{kit.num(begin + 5)}%{{opacity:1}}"
             f"{kit.num(begin + 16)}%,94%{{opacity:.45}}98%,to{{opacity:0}}}}"
@@ -366,8 +372,8 @@ def electric_share(table, fleet, root: str, width: int = kit.WIDE) -> Tuple[str,
     )
     texts = [kit.text("Share of electric cars", view.margin, 66, 27, kit.MUTED)]
     for n, (content, middle, (title, note, step)) in enumerate(zip(maps, view.maps, words)):
-        name = "klmn"[n]
-        layer_defs, layer_css, blocks, spot = _content(view, content, name, "l" if n == 3 else None)
+        name = LETTERS[n]
+        layer_defs, layer_css, blocks, spot = _content(view, maps, n)
         defs, css = defs + layer_defs, css + layer_css
         place = f'<g transform="translate({kit.num(view.centre)} {kit.num(middle)})"'
         if n == 0:
