@@ -72,15 +72,18 @@ def _by_registered_cars(age, series, registered, max_ratio, rng):
     registered ages give it: others with cars of this age take the rest, so the number of cars of a series can change. If all
     of them together may not have enough, they all get the same multiple. The counts are rounded at random without bias.
     A car keeps its series where they allow it.
+
+    Also returns the number of cars at the ages where the multiple rises above ``max_ratio``, and the highest multiple.
     """
     names, series, sizes = np.unique(series, return_inverse=True, return_counts=True)
     bands, band, slots = np.unique(age, return_inverse=True, return_counts=True)
-    if len(names) < 2:
-        return names[series]
     own = registered[names][:, bands] * (sizes / registered[names].sum(axis=1))[:, None]
-    table = scale_joint(np.maximum(own, NOT_REGISTERED * sizes[:, None]), sizes, slots, 5000, 1e-6)
     known = own.any(axis=0)
     ratio = np.maximum(max_ratio, slots[known] / own[:, known].sum(axis=0))
+    raised = int(slots[known][ratio > max_ratio * (1 + 1e-9)].sum()), float(ratio.max(initial=max_ratio))
+    if len(names) < 2:
+        return names[series], *raised
+    table = scale_joint(np.maximum(own, NOT_REGISTERED * sizes[:, None]), sizes, slots, 5000, 1e-6)
     table[:, known] = limit_shares(table[:, known].T, own[:, known].T, ratio[:, None]).T
     table = controlled_round(pd.DataFrame(table), rng).to_numpy()
     present = np.zeros_like(table)
@@ -89,7 +92,7 @@ def _by_registered_cars(age, series, registered, max_ratio, rng):
     free = np.flatnonzero(pd.Series(band).groupby([series, band]).cumcount().to_numpy() >= keep[series, band])
     result = names[series]
     result[free[np.argsort(band[free], kind="stable")]] = np.repeat(np.tile(names, len(bands)), (table - keep).T.ravel())
-    return result
+    return result, *raised
 
 
 def match_models(cars, targets, lookup, seed, *, report=None):
@@ -128,13 +131,16 @@ def match_models(cars, targets, lookup, seed, *, report=None):
     order = np.empty(len(cars), dtype=int)
     order[np.argsort(cars.vehicle_id.to_numpy())] = rng.permutation(len(cars))
     donor = np.arange(len(cars))
-    limited, to_other_series = targets.max_ratio is not None, 0
+    limited, to_other_series, raised, highest = targets.max_ratio is not None, 0, 0, targets.max_ratio
     for rows in cars.groupby(["segment", "powertrain"] if limited else ["kreis_ags5", "segment", "powertrain"],
                              observed=True).indices.values():
         rows = rows[masks[rows] != 0]
+        if not len(rows):
+            continue
         rows = rows[np.argsort(order[rows])]
         if limited:
-            new = _by_registered_cars(age[rows], series[rows], registered, targets.max_ratio, rng)
+            new, cars_above, multiple = _by_registered_cars(age[rows], series[rows], registered, targets.max_ratio, rng)
+            raised, highest = raised + cars_above, max(highest, multiple)
             moving = new != series[rows]
             donor[rows[moving]] = a_car_of[new[moving]]
             more = np.bincount(new, minlength=len(registered)) - np.bincount(series[rows], minlength=len(registered))
@@ -155,15 +161,17 @@ def match_models(cars, targets, lookup, seed, *, report=None):
         report.update(cars=len(cars), exact=exact, weak_or_other=len(cars) - exact,
                       conflicts=initial, moved=moved, unresolved=unresolved, supported=exact - unresolved)
         if limited:
-            report["to_other_series"] = to_other_series
+            report.update(to_other_series=to_other_series, limit_raised=dict(cars=raised, highest=highest))
     emit = logger.warning if unsupported.sum() > len(cars) / 2 else logger.info
     emit("[fleet_model_age] total=%d exact=%d weak_or_other=%d conflicts=%d moved=%d (%.1f%%) "
          "unresolved=%d (%.1f%% of exact) supported=%d (%.1f%%)", len(cars), exact,
          len(cars) - exact, initial, moved, 100 * moved / len(cars), unresolved,
          100 * unresolved / max(1, exact), exact - unresolved, 100 * (exact - unresolved) / len(cars))
     if limited:
-        logger.info("[fleet_model_age] the limit gives %d cars (%.2f%%) to other series than the draw", to_other_series,
-                    100 * to_other_series / len(cars))
+        emit = logger.warning if raised > 0.05 * len(cars) else logger.info
+        emit("[fleet_model_age] the limit gives %d cars (%.2f%%) to other series than the draw. It had to rise for %d cars "
+             "(%.2f%%), to %.1f at most: all series together have too few registered cars of their age", to_other_series,
+             100 * to_other_series / len(cars), raised, 100 * raised / len(cars), highest)
     result = cars.copy()
     # The last two columns tell how a car got its segment and drive type. They stay with the car if only its series changes.
     for col in ("brand", "model") if limited else ("brand", "model", "brand_source", "powertrain_feasibility"):

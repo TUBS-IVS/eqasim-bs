@@ -519,6 +519,20 @@ def test_the_engine_step_gets_the_limit_and_the_fuels_of_types_without_a_code(tm
     assert [additions.vehicle_types.segment.eq(ft.UNASSIGNED_SEGMENT).any() for additions in added] == [True, False]
 
 
+@pytest.mark.parametrize("bypass, draw, engines", [
+    ("fleet_consistency_v2", (None, True), [None]),  # the older draw knows no limit, so the engine step has none either
+    ("fleet_strict_engine_matching_enabled", (3, False), []),  # the older engine step knows no types without a segment
+])
+def test_the_draw_and_the_engine_step_agree_on_the_limit(tmp_path, monkeypatch, _synthetic_b29_fleet, bypass, draw, engines):
+    drawn, matched, sample = [], [], hh.fleet.sample_fleet
+    monkeypatch.setattr(hh.fleet, "sample_fleet", lambda *a, **k: (
+        drawn.append((k["max_ratio_to_registered"], k["keep_unassigned"])) or sample(*a, **k)))
+    monkeypatch.setattr(hh.model_age, "match_models", lambda cars, targets, *a, **k: matched.append(targets.max_ratio) or cars)
+    hh.execute(_stub({**_synthetic_b29_fleet, "fleet_registered_proportions_enabled": True,
+                      "fleet_registered_proportions_max_ratio": 3, bypass: False}, path=tmp_path))
+    assert (drawn, matched) == ([draw], engines)
+
+
 @pytest.mark.parametrize("bypass", ["fleet_kba_emissions_enabled", "fleet_consistency_v2",
                                    "fleet_strict_engine_matching_enabled"])
 def test_stage_cross_age_switch_requires_active_b29(tmp_path, _synthetic_b29_fleet, bypass):

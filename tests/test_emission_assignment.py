@@ -90,6 +90,23 @@ def test_with_a_limit_a_series_does_not_gather_at_an_age_that_few_of_its_registe
     assert (cars.model.eq("A") & cars.age_band.eq("5_to_9")).sum() == 4 - conflicts
 
 
+def test_with_a_limit_no_district_has_the_first_choice():
+    # The last case above in two districts: two cars may move, and each district has two that want to.
+    from braunschweig.synthesis.vehicles import fleet_joint
+
+    pair, lookup, view = _two_families(5.0, 9)
+    cars = pd.concat([pair] * 4, ignore_index=True).assign(
+        vehicle_id=[f"car_{i}" for i in range(8)], household_id=range(8), kreis_ags5=["03101"] * 4 + ["03102"] * 4)
+    moved = set()
+    for seed in range(12):
+        result, reversed_result = cars.copy(), cars.iloc[::-1].copy()
+        for part in (result, reversed_result):
+            fleet_joint.assign(part, view.for_cars(part), view, lookup, seed)
+        pd.testing.assert_frame_equal(result, reversed_result.iloc[::-1])
+        moved.add(tuple((result.model.eq("A") & result.age_band.eq("5_to_9")).groupby(cars.kreis_ags5).sum()))
+    assert moved == {(2, 0), (0, 2)}
+
+
 def test_joint_age_fit_needs_two_families_and_conserves_survey_cells():
     from braunschweig.synthesis.vehicles import emission_evidence, fleet_joint
 

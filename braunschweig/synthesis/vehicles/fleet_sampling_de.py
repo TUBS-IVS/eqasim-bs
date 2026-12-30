@@ -3462,6 +3462,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  powertrain_first: bool = False,
                  euro_by_registration_year: bool = False,
                  max_ratio_to_registered: Optional[float] = None,
+                 keep_unassigned: bool = True,
                  report: Optional[dict] = None,
                  ) -> "tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict]":
     """Draw a full vehicle specification for every household car.
@@ -3522,14 +3523,17 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         Both stages pass the config key
         ``fleet_registered_proportions_max_ratio`` if ``fleet_registered_proportions_enabled``
         (default on; ADR-0300).
+    keep_unassigned : ``False`` moves the cars that the KBA assigns to no segment to the other
+        segments in any case, for a caller whose engine step does not know their types. The
+        household stage passes the config key ``fleet_strict_engine_matching_enabled``.
     report : optional dict that receives counts of this draw for the report file of the stage:
         ``margins`` with ``household_margins`` (districts and cars per source of their row,
         Gemeinden without an own electric factor), ``model_series`` with ``powertrain_first``
         (cars with and without a model series) and ``ages`` with ``max_ratio_to_registered``
         (cars per source of their ages, gap of Germany to the KBA ages).
     consistency_v2 : when ``True`` (default), vehicles whose segment draw lands on
-        ``"sonstige"`` are redistributed, unless ``max_ratio_to_registered`` and
-        ``powertrain_first`` keep them: a replacement segment is redrawn from
+        ``"sonstige"`` are redistributed, unless ``max_ratio_to_registered``,
+        ``powertrain_first`` and ``keep_unassigned`` keep them: a replacement segment is redrawn from
         the KBA segment marginal restricted to the modelled (model-bearing)
         segments, proportional to ``segment_share``. This ensures no emitted
         vehicle carries the ``"sonstige"`` segment (F11: an empty brand is NOT
@@ -3686,7 +3690,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         consistency_v2 = False
     # ADR-0300: with the ages of the registered cars, the cars the KBA assigns to no segment stay a group of their own. Only
     # the series drawn after the drive type, and the engine step that goes with it, know their types.
-    keep_unassigned = powertrain_first and max_ratio_to_registered is not None
+    keep_unassigned = keep_unassigned and powertrain_first and max_ratio_to_registered is not None
     if consistency_v2 and not keep_unassigned:
         df_seg_share = ft.load_segment_powertrain(data_path)
         seg_share_map = (

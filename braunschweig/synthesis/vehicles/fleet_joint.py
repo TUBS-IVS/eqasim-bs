@@ -174,7 +174,10 @@ def assign(cars, matches, evidence, lookup, seed):
     selected = labels.copy()
     donor = np.arange(len(cars))
     changed, updates = [], []
-    for rows in cars.groupby(age_assignment.STOCK, observed=True, sort=False).indices.values():
+    stocks = list(cars.groupby(age_assignment.STOCK, observed=True).indices.values())
+    # All stocks of the region share the places under a limit. In a fixed order the same district would always choose first.
+    for stock in rng.permutation(len(stocks)):
+        rows = stocks[stock]
         if not conflicts[rows].any():
             continue
         rows = rows[eligible[rows]]

@@ -719,7 +719,9 @@ def configure(context):
     context.config("fleet_euro_by_registration_year_enabled", True)
     # ADR-0300: ages, model series, power classes and vehicle types stay near the cars registered in Germany; the ratio
     # bounds how far the survey and the Euro classes lift a share. False -> no bound (byte-identical to the fleet before
-    # the switch). An unusable ratio stops the build of the stage graph.
+    # the switch). Only active with fleet_consistency_v2 and fleet_model_brands. The cars without a KBA segment stay a group
+    # of their own only with fleet_powertrain_first_enabled and fleet_strict_engine_matching_enabled, whose engine step knows
+    # their types. An unusable ratio stops the build of the stage graph.
     registered_proportions.limit_or_none(
         context.config("fleet_registered_proportions_enabled", True),
         context.config("fleet_registered_proportions_max_ratio", registered_proportions.DEFAULT_MAX_RATIO))
@@ -891,6 +893,10 @@ def execute(context):
     euro_by_registration_year = bool(context.config("fleet_euro_by_registration_year_enabled"))
     max_ratio = registered_proportions.limit_or_none(
         context.config("fleet_registered_proportions_enabled"), context.config("fleet_registered_proportions_max_ratio"))
+    if max_ratio is not None and not (consistency_v2 and model_brands):
+        logger.info("[vehicles.household] fleet_registered_proportions_enabled has no effect: the draw keeps the limit only "
+                    "with fleet_consistency_v2 and fleet_model_brands, so the engine step has none either.")
+        max_ratio = None
     draw_holder = context.config("fleet_holder_enabled")
     draw_parking = context.config("fleet_home_parking_charging_enabled")
     df_cars = build_household_car_frame(df_persons, df_homes, df_regiostar,
@@ -995,6 +1001,7 @@ def execute(context):
         powertrain_first=bool(context.config("fleet_powertrain_first_enabled")),
         euro_by_registration_year=euro_by_registration_year,
         max_ratio_to_registered=max_ratio,
+        keep_unassigned=bool(context.config("fleet_strict_engine_matching_enabled")),
         age_income_coupling=age_income_coupling,
         ev_income_tilt=ev_income_tilt,
         wohnmobile_age_tilt=wohnmobile_age_tilt,

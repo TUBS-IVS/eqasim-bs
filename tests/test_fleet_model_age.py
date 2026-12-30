@@ -82,12 +82,12 @@ def test_series_take_the_ages_of_their_registered_cars():
     pd.testing.assert_frame_equal(backwards.iloc[::-1], result)
 
 
-@pytest.mark.parametrize("max_ratio, old, expected", [
-    (5.0, 35, [(25, 10)]),
-    (2.0, 35, [(18, 17)]),  # the Golf may have 18 old cars, the Polo takes the others
-    (2.0, 40, [(19, 21), (18, 22)]),  # both may have only 38 together, so both get 40 / 19 times their old cars
+@pytest.mark.parametrize("max_ratio, old, expected, raised", [
+    (5.0, 35, [(25, 10)], 0),
+    (2.0, 35, [(18, 17)], 0),  # the Golf may have 18 old cars, the Polo takes the others
+    (2.0, 40, [(19, 21), (18, 22)], 40),  # both may have only 38 together, so both get 40 / 19 times their old cars
 ])
-def test_a_series_leaves_ages_that_it_hardly_has_to_the_others(max_ratio, old, expected):
+def test_a_series_leaves_ages_that_it_hardly_has_to_the_others(max_ratio, old, expected, raised):
     from braunschweig.synthesis.vehicles.model_age import match_models
 
     # One of ten registered Golf is old, every Polo is. By that, 9 of the 90 Golf and all 10 Polo of the fleet would be old.
@@ -99,6 +99,17 @@ def test_a_series_leaves_ages_that_it_hardly_has_to_the_others(max_ratio, old, e
     golf, polo = cars["5_to_9", "VW GOLF"], cars["5_to_9", "VW POLO"]
     assert (golf, polo) in expected and cars["under_5", "VW GOLF"] == 100 - old
     assert report["to_other_series"] == polo - 10 and report["unresolved"] == 0
+    assert report["limit_raised"] == {"cars": raised, "highest": pytest.approx(40 / 19 if raised else max_ratio)}
+
+
+def test_a_single_series_keeps_all_cars_and_the_report_shows_the_multiple():
+    from braunschweig.synthesis.vehicles.model_age import match_models
+
+    lookup, periods = _registered([("Golf", "GNE", 900, 2020), ("Golf", "GOL", 100, 2015)])
+    fleet, report = _petrol_cars(["VW GOLF"] * 10, ["5_to_9"] * 10), {}
+    pd.testing.assert_frame_equal(
+        match_models(fleet, VariantTargets(periods, {}, max_ratio=5.0), lookup, 1234, report=report), fleet)
+    assert report["limit_raised"] == {"cars": 10, "highest": pytest.approx(10)}  # one in ten registered ones is old
 
 
 def test_transport_does_not_transfer_an_age_conflict_to_a_different_car():

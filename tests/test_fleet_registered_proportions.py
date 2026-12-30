@@ -96,18 +96,19 @@ def test_the_cars_without_a_segment_stay_a_group_of_vintage_cars(committed_fleet
     """The KBA assigns 2.3 % of all cars to no segment, among them most cars of 30 years and more. Spread over the
     segments, they made every second Porsche 911 a vintage car."""
     old = {}
-    for limit in (LIMIT, None):
+    for limit, keep in ((LIMIT, True), (LIMIT, False), (None, True)):  # without a limit there is no such group
         cars, _, summary = fs.sample_fleet(make_fleet_cars(2000), DATA_PATH, random_seed=5, sampler=committed_fleet_sampler,
-                                           powertrain_first=True, max_ratio_to_registered=limit)
+                                           powertrain_first=True, max_ratio_to_registered=limit, keep_unassigned=keep)
         assert not summary["any_flagged"]  # neither the segments nor the drive types nor the ages of the KBA
         group = cars[cars.segment.eq(ft.UNASSIGNED_SEGMENT)]
-        old[limit] = cars.age_band.eq("30_plus").groupby(cars.segment.eq(ft.UNASSIGNED_SEGMENT)).mean()
-        if limit is None:
+        old[limit, keep] = cars.age_band.eq("30_plus").groupby(cars.segment.eq(ft.UNASSIGNED_SEGMENT)).mean()
+        if limit is None or not keep:
             assert group.empty
             continue
         assert len(group) > 200 and set(group.model) == {ft.COLLECTIVE_ENTRY}
         assert set(group.powertrain) <= {"petrol", "diesel", "gas", "other"}  # hardly any type of an electrified car is known
-    assert old[LIMIT][True] > 0.6 and old[LIMIT][False] < 0.7 * old[None][False]
+    assert old[LIMIT, True][True] > 0.6
+    assert old[LIMIT, True][False] < 0.7 * min(old[LIMIT, False][False], old[None, True][False])
 
 
 def test_the_old_cars_of_the_kba_go_to_the_segments_only_without_the_group(committed_fleet_sampler):
