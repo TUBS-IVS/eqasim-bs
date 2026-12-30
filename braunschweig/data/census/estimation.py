@@ -22,7 +22,7 @@ from braunschweig.popsim.prepared_cells import clean_col_name, read_columns_by_c
 from braunschweig.popsim.ownership_grid import RS7_CLASSES
 from braunschweig.popsim.stage.config_keys import (
     KEY_FAMILY_CONTROLS, KEY_INCOME_BALANCE, KEY_KREISE, KEY_OWNERSHIP_GRID, KEY_WORK_DIR,
-    EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX, KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE,
+    EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX, KEY_EMPLOYMENT_GRID, KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE,
     KEY_KREIS_CONTROLS, KEY_STUDENT_EMPLOYMENT_CONCEPT,
 )
 from braunschweig.popsim.stage.tilt_columns import tilt_extra_load_columns
@@ -276,7 +276,8 @@ def county_targets(options, households, year, baseline):
     employed["ERWERBSTAT_KURZ_STP"] = new.sum(axis=1)
     employed["ERWERBSTAT_KURZ_STP__11"] = employed[[f for _, f in employment_grid._SEX]].sum(axis=1)
     corrections = {}
-    if options.get(KEY_STUDENT_EMPLOYMENT_CONCEPT, True):
+    grid_on = str(options.get(KEY_EMPLOYMENT_GRID, "off")).strip().lower() == "on"
+    if grid_on and options.get(KEY_STUDENT_EMPLOYMENT_CONCEPT, True):
         inputs.append(data / student_level.STUDENT_LEVEL_TABLE_RELPATH)
         students = student_level.read_student_level_table(data, codes)
         corrections = student_level.employed_students_by_grid_group(students)
@@ -385,6 +386,8 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
     missing = sorted(set(tilt) - set(households.columns.map(clean_col_name)))
     report = {**{k: manifest.get(k) for k in (
         "release_status", "release_blockers", "territory_status", "coverage_status", "study")}, **report}
+    if "conflict_status" in manifest:
+        report["conflict_status"] = manifest["conflict_status"]
     report.update(year=year, source_manifest_sha256=digest(source / "manifest.json"),
                   reference_sha256=digest(reference),
                   cells_without_reference=int((~cells.has_reference_2022).sum()),

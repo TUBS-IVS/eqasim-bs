@@ -89,6 +89,7 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     manifest = dict(method="district_calibration", year=2025, reference_date="2025-12-31",
                     conflicts=dict(unresolved_cells=0, unassigned_ars=[]), outputs_sha256=checks,
                     release_status="draft", release_blockers=["external_preprocessing"],
+                    conflict_status="clear",
                     family_warnings=0, population=dict(private_estimate=3, outside_estimate=1, households=2))
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     base = {"config": {**county_inputs(tmp_path, parent),
@@ -105,6 +106,7 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     report = annual.prepare(tmp_path, output, 2025, base, reference)
     assert report["cells_without_reference"] == 1
     assert report["release_status"] == "draft"
+    assert report["conflict_status"] == "clear"
     assert report["release_blockers"] == ["external_preprocessing"]
     assert set(report["missing_optional_income_columns"]) == (
         set(annual.tilt_extra_load_columns(True, [])) - set(map(annual.clean_col_name, fields)))
@@ -199,6 +201,17 @@ def test_impossible_or_incomplete_census_rates_stop_preparation(tmp_path, defect
     with pytest.raises(ValueError, match="03101"):
         grid = pd.read_parquet(data / "population.parquet").iloc[:1]
         annual.county_targets(options, grid, 2025, grid[annual.TWO_PERSON])
+
+
+def test_no_student_deduction_without_an_employment_grid(tmp_path):
+    options = county_inputs(tmp_path, "A")
+    options[annual.KEY_KREISE] = ["03101"]
+    options[annual.KEY_EMPLOYMENT_GRID] = "off"
+    options[KEY_STUDENT_EMPLOYMENT_CONCEPT] = True
+    grid = pd.read_parquet(tmp_path / "braunschweig/popsim/population.parquet").iloc[:1]
+    _, _, audit = annual.county_targets(options, grid, 2025, grid[annual.TWO_PERSON])
+    employed = [row for row in audit if row["control"] == "employed"]
+    assert employed and all(row["net_target"] == row["target"] for row in employed)
 
 
 def test_missing_required_home_signal_still_stops_the_import(tmp_path):
