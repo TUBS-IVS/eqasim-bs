@@ -37,8 +37,8 @@ POLL_SECONDS = 15
 APPEAR_SECONDS = 300
 #: Covers a full regression run, for the case that main's green result cannot be reused (ADR-0165).
 FINISH_SECONDS = 75 * 60
-#: So many failed reads in a row end the wait; a single one is a passing fault of the network.
-READ_ERRORS = 5
+#: The wait ends when GitHub could not be read for this long; a shorter fault is survived.
+UNREADABLE_SECONDS = 300
 #: GitHub may need a moment to see the new statuses before it allows the merge.
 MERGE_ATTEMPTS = 6
 
@@ -64,7 +64,8 @@ def wait_for_runs(run: Run, repo: str, branch: str, sha: str,
 
     All workflows share one time limit, so the wait ends before the job that contains it is stopped.
     """
-    start, finished, errors = clock(), {}, 0
+    start, finished = clock(), {}
+    last_read = start
     while True:
         for workflow in CHECK_WORKFLOWS:
             if workflow in finished:
@@ -74,12 +75,11 @@ def wait_for_runs(run: Run, repo: str, branch: str, sha: str,
             try:
                 listed = json.loads(run("api", path))["workflow_runs"]
             except NotLanded as error:
-                errors += 1
-                if errors >= READ_ERRORS:
+                if clock() - last_read > UNREADABLE_SECONDS:
                     raise
-                print(f"[generated-views] read error {errors}, trying again: {error}")
+                print(f"[generated-views] read error, trying again: {error}")
                 continue
-            errors = 0
+            last_read = clock()
             newest = max((found for found in listed if found["head_sha"] == sha), key=lambda found: found["id"],
                          default=None)
             if newest is not None and newest["status"] == "completed":
@@ -115,6 +115,14 @@ def passed_checks(run: Run, repo: str, finished: List[dict], required: List[str]
     return {name: results[name][0]["html_url"] for name in required}
 
 
+def _is_merged(run: Run, path: str) -> bool:
+    try:
+        return json.loads(run("api", path))["merged"]
+    except NotLanded as error:
+        print(f"[generated-views] state of the pull request unknown, trying again: {error}")
+        return False
+
+
 def merge(run: Run, repo: str, pull_request: str, sha: str, sleep=time.sleep) -> None:
     """Merge the pull request if its head is still ``sha``.
 
@@ -127,7 +135,7 @@ def merge(run: Run, repo: str, pull_request: str, sha: str, sleep=time.sleep) ->
             print(f"[generated-views] merged {pull_request} at {sha}")
             return
         except NotLanded as error:
-            if json.loads(run("api", path))["merged"]:
+            if _is_merged(run, path):
                 print(f"[generated-views] {pull_request} is already merged")
                 return
             if attempt == MERGE_ATTEMPTS:

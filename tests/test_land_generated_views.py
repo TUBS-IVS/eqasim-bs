@@ -19,7 +19,7 @@ class GitHub:
     """Answers the calls of the script; ``conclusions`` maps a job name to its result."""
 
     def __init__(self, conclusions=None, run_sha=SHA, done_after=None, read_errors=0, refused_merges=0,
-                 merged_by_a_person=False):
+                 merged_by_a_person=False, state_unreadable=False):
         self.conclusions = {
             "tests.yml": {"plan": "success", "regression (ubuntu-24.04)": "success",
                           "regression (windows-latest)": "success", "Linux shard": "skipped"},
@@ -28,7 +28,7 @@ class GitHub:
             workflow.update({name: result for name, result in (conclusions or {}).items() if name in workflow})
         self.run_sha, self.read_errors, self.refused_merges = run_sha, read_errors, refused_merges
         self.done_after = {"tests.yml": 60, "docs.yml": 60, **(done_after or {})}  # seconds
-        self.merged_by_a_person = merged_by_a_person
+        self.merged_by_a_person, self.state_unreadable = merged_by_a_person, state_unreadable
         self.started, self.statuses, self.merges, self.now = [], {}, [], 0.0
 
     def clock(self):
@@ -48,6 +48,8 @@ class GitHub:
             self.merges.append(args[3:])
             return ""
         if args[1] == "repos/o/r/pulls/1":
+            if self.state_unreadable:
+                raise lander.NotLanded("HTTP 502")
             return json.dumps({"merged": self.merged_by_a_person})
         if args[:3] == ("api", "--method", "POST"):
             fields = dict(value.split("=", 1) for flag, value in zip(args[4:], args[5:]) if flag == "-f")
@@ -114,10 +116,11 @@ def test_late_tests_and_a_hanging_documentation_check_share_one_time_limit():
 
 
 def test_a_passing_read_error_is_survived_and_a_lasting_one_ends_the_wait():
-    github = GitHub(read_errors=lander.READ_ERRORS - 1)
+    polls = lander.UNREADABLE_SECONDS // lander.POLL_SECONDS
+    github = GitHub(read_errors=len(lander.CHECK_WORKFLOWS) * (polls - 1))
     github.land()
     assert len(github.merges) == 1
-    github = GitHub(read_errors=lander.READ_ERRORS)
+    github = GitHub(read_errors=10**6)
     with pytest.raises(lander.NotLanded, match="502"):
         github.land()
     assert not github.statuses and not github.merges
@@ -131,6 +134,15 @@ def test_the_merge_is_tried_again_and_a_lasting_refusal_is_an_error():
     with pytest.raises(lander.NotLanded, match="GitHub refused the merge: Repository rule violations found"):
         github.land()
     assert not github.merges
+
+
+def test_an_unreadable_pull_request_neither_stops_the_retries_nor_hides_the_refusal():
+    github = GitHub(refused_merges=2, state_unreadable=True)
+    github.land()
+    assert len(github.merges) == 1
+    github = GitHub(refused_merges=lander.MERGE_ATTEMPTS, state_unreadable=True)
+    with pytest.raises(lander.NotLanded, match="GitHub refused the merge: Repository rule violations found"):
+        github.land()
 
 
 def test_a_pull_request_that_a_person_merged_meanwhile_is_no_error():

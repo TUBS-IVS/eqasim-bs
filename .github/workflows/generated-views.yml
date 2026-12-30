@@ -35,7 +35,7 @@ permissions:
 concurrency:
   group: >-
     generated-views-${{ (github.event_name == 'workflow_dispatch' ||
-    (github.event.workflow_run.event == 'push' &&
+    (github.event.workflow_run.event != 'pull_request' &&
     github.event.workflow_run.conclusion == 'success')) && 'main' || github.run_id }}
   cancel-in-progress: false
 
@@ -43,7 +43,7 @@ jobs:
   rebuild:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.event == 'push' &&
+      (github.event.workflow_run.event != 'pull_request' &&
       github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     # Longer than the script waits for the checks (FINISH_SECONDS).

@@ -44,11 +44,12 @@ def test_a_rebuild_follows_the_regression_run_on_main():
         "workflows": [workflow("tests.yml")["name"]], "types": ["completed"], "branches": ["main"]}
 
 
-def test_only_a_green_push_run_of_main_or_a_person_starts_the_job():
+def test_only_a_green_run_of_main_or_a_person_starts_the_job():
     # `branches: [main]` compares the branch name only, so a fork's pull request from its own `main` passes it.
+    # A run of the suite that a person started on main counts like the one of a push.
     condition = flat(workflow("generated-views.yml")["jobs"]["rebuild"]["if"])
     assert condition == ("github.event_name == 'workflow_dispatch' || "
-                         "(github.event.workflow_run.event == 'push' && "
+                         "(github.event.workflow_run.event != 'pull_request' && "
                          "github.event.workflow_run.conclusion == 'success')")
 
 

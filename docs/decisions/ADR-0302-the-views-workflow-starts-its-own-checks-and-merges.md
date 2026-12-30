@@ -48,6 +48,8 @@
 
 - The workflow vouches for its own checks. What limits this: the script and the required names come from `main`, the
   branch holds main plus the rebuilt views, and a missing, failed or late check reports nothing and fails the run.
+- A started documentation check skips the steps that compare with a pull request's base, the search for credentials
+  among them. The views are built from files on `main`, which passed that search in their own pull requests.
 - The token gets two more permissions in this workflow: starting workflows and setting commit statuses.
 - The views on `main` are behind for the length of the regression run plus the workflow's own checks. The state shows
   as a D1 warning, as before.
