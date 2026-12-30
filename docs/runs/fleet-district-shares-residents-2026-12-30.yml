@@ -7,7 +7,7 @@ repository:
     Every arm ran on this commit, with no changed tracked file. The later commits of the branch up to e4ed9e653 change
     nothing under braunschweig/synthesis/vehicles, braunschweig/data/kba, braunschweig/synthesis/regular_locations,
     braunschweig/matsim, configs, eqasim-data and matsim/scenario/population.py (git diff --stat is empty). After that only
-    a docstring of fleet_sampling_de.py changed there.
+    a docstring and a comment of fleet_sampling_de.py changed there.
     The comparison ran twice on the same arms. The second time the script also wrote report_own_shares_against_tables.csv,
     and the counts of check_4_grid_factor.csv as whole numbers. summary.json and all other tables were the same.
 configuration:
@@ -74,6 +74,10 @@ validation:
     8.98 | 9.14 / 9.58 / 9.06, private 03103 3.12 | 2.95 / 3.07 / 3.12, private 03101 2.39 | 2.41 / 2.41 / 2.37.
     Plug-in: company 03103 9.51 | 8.76 / 9.42 / 10.32, company 03101 12.73 | 12.94 / 13.29 / 13.59, private 03103
     0.91 | 0.88 / 0.89 / 0.89, private 03101 0.90 | 0.95 / 0.95 / 0.95.
+    Company plug-in cars move away from the register: drawn minus register, mean over the eight districts weighted with
+    their cars, +0.16 / +0.37 / +0.57 points; 03101 +0.21 / +0.56 / +0.86, in ab 3.1 binomial standard errors. The loss in
+    base had partly hidden the gap of the own shares (metric below). Battery-electric cars come closer: mean absolute
+    difference from base to ab, company 0.39 to 0.28 points, private 0.049 to 0.035.
   artifact: docs/runs/artifacts/fleet-district-shares-residents-2026-12-30/check_3_tables_by_district.csv
 - metric: 'Check 4: cars without the grid factor'
   reference: |

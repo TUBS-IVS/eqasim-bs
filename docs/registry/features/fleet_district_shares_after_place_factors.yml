@@ -3,7 +3,7 @@ title: District drive type shares kept after the factors of municipality and gri
 plain_title: Every district keeps its own share of electric cars
 plain_text: >-
   Some towns and grid cells have more electric cars than others. This moves electric cars between the places of a
-  district, but the district as a whole keeps the shares of its table.
+  district, but the district as a whole keeps the share that the model has for it.
 area: fleet
 description: |
   The rake of the household fleet draw aims at the district's own drive type shares, without the electric factors of

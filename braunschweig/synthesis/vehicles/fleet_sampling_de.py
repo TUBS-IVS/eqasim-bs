@@ -4166,11 +4166,13 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
 
         # Task 7: per-Kreis electric-mass rake on the feasible support. For each
         # Kreis, scale every car's masked bev/phev mass so the EXPECTED per-Kreis
-        # electric share equals the per-Kreis mean of the UNMASKED (Gemeinde-
-        # tilted) pmf -- i.e. undo ONLY the feasibility-masking deficit and
-        # preserve the FZ 27.17 tilt. For the no-tilt case the unmasked per-Kreis
-        # mean electric mass equals the FZ 27.15 share exactly (the PowertrainModel
-        # rake guarantees it), so the per-Kreis bev/phev share returns to FZ 27.15.
+        # electric share equals its target: with district_shares_after_place_factors
+        # the share of the Kreis (ADR-0304), without it the per-Kreis mean of the
+        # UNMASKED (Gemeinde-tilted) pmf -- i.e. undo ONLY the feasibility-masking
+        # deficit and preserve the FZ 27.17 tilt. For the no-tilt case the unmasked
+        # per-Kreis mean electric mass equals the FZ 27.15 share exactly (the
+        # PowertrainModel rake guarantees it), so the per-Kreis bev/phev share returns
+        # to FZ 27.15.
         # Feasibility is preserved (a combustion-only car has 0 electric mass and
         # stays 0 under any finite scale).
         # ADR-0085: rake EVERY powertrain, not only the electric ones. Masking plus
