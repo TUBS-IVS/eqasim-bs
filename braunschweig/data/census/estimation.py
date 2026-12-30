@@ -17,9 +17,12 @@ from braunschweig import config_compose
 from braunschweig.population.config import KEY_CELLS_100M, KEY_CELLS_1KM, KEY_METHOD
 from braunschweig.popsim import minor_child_targets as children
 from braunschweig.popsim.prepared_cells import clean_col_name
-from braunschweig.popsim.stage.config_keys import KEY_KREISE, KEY_WORK_DIR, KEY_FAMILY_CONTROLS
+from braunschweig.popsim.ownership_grid import RS7_CLASSES
+from braunschweig.popsim.stage.config_keys import (
+    KEY_FAMILY_CONTROLS, KEY_INCOME_BALANCE, KEY_KREISE, KEY_OWNERSHIP_GRID, KEY_WORK_DIR,
+)
 from braunschweig.popsim.stage.tilt_columns import tilt_extra_load_columns
-from braunschweig.synthesis.locations.cell_building_signals import HOME_READ_COLUMNS
+from braunschweig.synthesis.locations.cell_building_signals import HOME_READ_COLUMNS, HOME_SIGNAL_COLUMNS
 
 CELL = "GITTER_ID_100m"
 PARENT = "GITTER_ID_1km"
@@ -82,9 +85,10 @@ def add_reference(grid, cells, reference):
     wanted = set(HOME_READ_COLUMNS).union(tilt_extra_load_columns(True, []))
     missing = wanted.difference(grid.columns.map(clean_col_name))
     raw = {clean_col_name(c): c for c in pq.ParquetFile(reference).schema.names}
-    if not missing.issubset(raw):
-        raise ValueError(f"Incomplete 100 m reference, missing {sorted(missing.difference(raw))}")
-    columns = [raw[name] for name in sorted(missing)]
+    required = missing.intersection(HOME_SIGNAL_COLUMNS).difference(raw)
+    if required:
+        raise ValueError(f"Incomplete 100 m reference, missing {sorted(required)}")
+    columns = [raw[name] for name in sorted(missing.intersection(raw))]
     source = pd.read_parquet(reference, columns=[CELL, *columns], filters=[(CELL, "in", cells[CELL].tolist())])
     index = source.set_index(CELL, verify_integrity=True)
     observed = cells.has_reference_2022
@@ -177,6 +181,11 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
     manifest = verify(source, year)
     data = {name: pd.read_parquet(source / f"{name}.parquet") for name in FILES}
     cells = data["cells_100m"]
+    if (str(options.get(KEY_OWNERSHIP_GRID, "on")).strip().lower() == "on"
+            or options.get(KEY_INCOME_BALANCE, True)):
+        if ("RegioStaR7" not in cells or not pd.to_numeric(
+                cells["RegioStaR7"], errors="coerce").isin(RS7_CLASSES).all()):
+            raise ValueError("The selected run requires a valid RegioStaR7 for every 100 m cell")
     keys = data["control_keys"].set_index("cell_id", verify_integrity=True)
     units = data["household_controls"]
     if (set(cells[ARS].str[:5]) != set(options[KEY_KREISE]) or not cells.year.eq(year).all()

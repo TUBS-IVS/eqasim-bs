@@ -17,7 +17,7 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     parent = "CRS3035RES1000mN3238000E4355000"
     town = "031010000000"
     fields = {annual.CELL: ids, annual.ARS: town, annual.PARENT: parent, "year": 2025,
-              "has_reference_2022": [True, False],
+              "has_reference_2022": [True, False], "RegioStaR7": [72, 72],
               "POP_TOTAL_100m_adj": [3., 1.], "private_estimate": [2., 1.],
               "outside_estimate": [1., 0.], "M_AGE_15_17_agg": [2., 0.]}
     fields.update({f"private_{sex}_AGE_{age}": 0. for sex in "MF" for age in range(101)})
@@ -47,14 +47,15 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
                        annual.KEY_FAMILY_CONTROLS: "minor_child_1km", KEY_WORK_DIR: "original"}}
     output = tmp_path / "annual"
     reference = tmp_path / "census.parquet"
-    columns = set(annual.HOME_READ_COLUMNS).union(annual.tilt_extra_load_columns(True, []))
+    columns = set(annual.HOME_SIGNAL_COLUMNS)
     historical = pd.DataFrame({key: [1.] for key in columns})
     historical[annual.CELL] = ids[:1]
     historical.to_parquet(reference, index=False)
     report = annual.prepare(tmp_path, output, 2025, base, reference)
     assert report["cells_without_reference"] == 1
+    assert set(report["missing_optional_income_columns"]) == set(annual.tilt_extra_load_columns(True, []))
     restored = pd.read_parquet(output / "private_100m.parquet")
-    assert restored[annual.HOME_READ_COLUMNS[-3]].notna().tolist() == [True, False]
+    assert restored[annual.HOME_SIGNAL_COLUMNS[-1]].notna().tolist() == [True, False]
     assert report["pooled_cells"] == 2 and report["with_minors"] == 1
     assert base["config"][KEY_WORK_DIR] == "original" and annual.KEY_CELLS_100M not in base["config"]
     config = yaml.safe_load((output / "run.yml").read_text())["config"]
@@ -65,9 +66,24 @@ def test_private_grid_keeps_private_teen_bands_and_does_not_change_default_run(t
     assert pd.read_parquet(config[annual.KEY_CELLS_1KM])[children.FAMILY_TABLE_HOUSEHOLDS].sum() == 2
     with pytest.raises(ValueError, match="December"):
         annual.verify(tmp_path, 2024)
+    tables["cells_100m"].loc[1, "RegioStaR7"] = np.nan
+    path = tmp_path / "cells_100m.parquet"
+    tables["cells_100m"].to_parquet(path)
+    checks[path.name] = annual.digest(path)
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="RegioStaR7"):
+        annual.prepare(tmp_path, tmp_path / "bad", 2025, base, reference)
+    assert not (tmp_path / "bad").exists()
     (tmp_path / "control_keys.parquet").write_bytes(b"corrupt")
     with pytest.raises(ValueError, match="checksum"):
         annual.verify(tmp_path, 2025)
+
+
+def test_missing_required_home_signal_still_stops_the_import(tmp_path):
+    reference = tmp_path / "census.parquet"
+    pd.DataFrame({annual.CELL: ["A"]}).to_parquet(reference)
+    with pytest.raises(ValueError, match="Incomplete 100 m reference"):
+        annual.add_reference(pd.DataFrame(), pd.DataFrame(), reference)
 
 
 def test_absent_family_split_is_reported_without_repeating_a_pool():

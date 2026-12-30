@@ -34,7 +34,10 @@ for every new input or overlay. Keep the report and the original manifest togeth
   for the same geography in `--reference`. The importer checks cell coverage and restores
   missing building counts, floor area, occupancy and rent signals by ID. These retain
   their census date. All 43,597 original cells match. The 1,762 new cells have no
-  historical observations and keep missing reference signals.
+  historical observations and keep missing reference signals. The ownership and income
+  models need a valid municipal `RegioStaR7` code even for a newly built site. Check
+  municipalities after boundary changes. Building totals for diagnostics and optional
+  income signals such as rent can be absent. The 38 home assignment signals are required.
 - `families_1km.parquet` is a projection for the existing child controls. Each control
   contributes its size-compatible households with minors once to its parent square.
   The family table provides relative weights for the one-adult and multi-adult targets.

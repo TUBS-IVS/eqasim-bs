@@ -1,15 +1,22 @@
 # Figures of the README
 
-This package draws the figures of the repository [README](../../../README.md). The optional annual input diagram uses
-the population balance of a separate CleanCensus import. Regenerate it with
-`python -m braunschweig.analysis.readme_showcase.annual eqasim-data/annual/bs-2025/report.json`.
-The other figures are based on the output of one finished
+This package draws all figures of the repository [README](../../../README.md). They are based on the output of one finished
 simulation run and on the stage registry, one figure also on the published census. The figures present the output of the model
 and do not validate it.
 
 ## What is data and what is drawn
 
 All persons, households and cars are synthetic. Thus, no figure shows a real person.
+
+### Optional annual input
+
+The annual input diagram is the exception to the simulation sources above. Its ribbon widths show
+the estimated numbers of residents inside and outside private households. To regenerate both sizes,
+use the population balance of a separate CleanCensus import.
+
+```bash
+python -m braunschweig.analysis.readme_showcase.annual eqasim-data/annual/bs-2025/report.json
+```
 
 ### Film of the city center
 
