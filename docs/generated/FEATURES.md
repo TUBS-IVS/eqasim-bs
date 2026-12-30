@@ -50,16 +50,20 @@ may only name run manifests (no run, no claim).
 | [fleet_area_age](../registry/features/fleet_area_age.yml) | fleet | active | ON | A/A/- | 2 | not claimed | marker | committed | unvalidated (`fleet-age-holdout-2026-12-14`) | pending |
 | [fleet_consistency_v2](../registry/features/fleet_consistency_v2.yml) | fleet | active | ON | A/A/- | 4 | proven | marker | committed | unvalidated | pending |
 | [fleet_electric_calibration](../registry/features/fleet_electric_calibration.yml) | fleet | active | ON | A/A/- | 1 | -- | marker | committed | unvalidated | pending |
+| [fleet_euro_by_registration_year](../registry/features/fleet_euro_by_registration_year.yml) | fleet | active | ON | A/A/- | 4 | proven | marker | committed | unvalidated (`fleet-registered-proportions-residents-2026-12-26`) | pending |
 | [fleet_euro_variant_exchange](../registry/features/fleet_euro_variant_exchange.yml) | fleet | active | ON | A/A/- | 5 | proven | marker | none | unvalidated (`fleet-euro-variant-exchange-residents-2026-12-14`, `fleet-joint-age-power-euro-residents-2026-12-14`) | pending |
 | [fleet_gemeinde_bev_composition_tilt](../registry/features/fleet_gemeinde_bev_composition_tilt.yml) | fleet | active | ON | A/A/- | 2 | proven | marker | committed | unvalidated | pending |
 | [fleet_holder](../registry/features/fleet_holder.yml) | fleet | active | ON | A/A/- | 1 | not claimed | marker | committed | unvalidated | pending |
 | [fleet_home_parking_charging](../registry/features/fleet_home_parking_charging.yml) | fleet | active | ON | A/A/- | 1 | not claimed | marker | committed | unvalidated | pending |
+| [fleet_household_margins](../registry/features/fleet_household_margins.yml) | fleet | active | ON | A/A/- | 4 | proven | marker | committed | unvalidated (`fleet-household-margins-residents-2026-12-23`) | pending |
 | [fleet_hsn_tsn_attributes](../registry/features/fleet_hsn_tsn_attributes.yml) | fleet | active | ON | A/A/- | 4 | -- | marker | none | unvalidated | pending |
 | [fleet_kba_emissions](../registry/features/fleet_kba_emissions.yml) | fleet | active | ON | A/A/- | 8 | proven | marker | none | unvalidated (`fleet-kba-emissions-residents-2026-12-13`, `fleet-euro-cross-age-residents-2026-12-14`, `fleet-hbefa-candidates-residents-2026-12-14`) | pending |
 | [fleet_model_age_matching](../registry/features/fleet_model_age_matching.yml) | fleet | active | ON | A/A/- | 3 | proven | marker | none | unvalidated | pending |
 | [fleet_power_age_margins](../registry/features/fleet_power_age_margins.yml) | fleet | active | ON | A/A/- | 2 | proven | marker | none | unvalidated | pending |
 | [fleet_power_conditioning](../registry/features/fleet_power_conditioning.yml) | fleet | active | ON | A/A/- | 1 | proven | marker | none | unvalidated (`fleet-weak-power-2026-12-14`) | pending |
+| [fleet_powertrain_first](../registry/features/fleet_powertrain_first.yml) | fleet | active | ON | A/A/- | 8 | proven | marker | committed | unvalidated (`fleet-powertrain-first-residents-2026-12-23`) | pending |
 | [fleet_realism_upgrade](../registry/features/fleet_realism_upgrade.yml) | fleet | active | ON | A/A/- | 13 | not claimed | marker | committed | unvalidated | merge of issue #277, 2026-08-17 |
+| [fleet_registered_proportions](../registry/features/fleet_registered_proportions.yml) | fleet | active | ON | A/A/- | 8 | proven | marker | committed | unvalidated (`fleet-registered-proportions-residents-2026-12-26`) | pending |
 | [fleet_segment_brand_mix](../registry/features/fleet_segment_brand_mix.yml) | fleet | active | ON | A/A/- | 1 | -- | marker | committed | unvalidated | pending |
 | [fleet_variant_age_power](../registry/features/fleet_variant_age_power.yml) | fleet | active | ON | A/A/- | 3 | proven | marker | none | unvalidated | pending |
 | [fleet_wohnmobile_age_tilt](../registry/features/fleet_wohnmobile_age_tilt.yml) | fleet | active | ON | A/A/- | 1 | proven | marker | committed | unvalidated | pending |

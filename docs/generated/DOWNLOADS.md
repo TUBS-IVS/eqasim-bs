@@ -8,9 +8,9 @@ Pick the way you want to run the model and see which inputs it reads.
 
 | Way | Download | Apply | Request | Generate | Already in the repository |
 |---|---|---|---|---|---|
-| Production (MiD) (id `popsim_mid`) | 20 | 1 | 5 | 8 | 69 |
-| PopulationSim with open data (id `popsim_open`) | 20 | 1 | 3 | 8 | 54 |
-| Simple IPF with open data (id `simple_ipf_open`) | 20 | 1 | 0 | 6 | 20 |
+| Production (MiD) (id `popsim_mid`) | 20 | 1 | 5 | 9 | 74 |
+| PopulationSim with open data (id `popsim_open`) | 20 | 1 | 3 | 9 | 59 |
+| Simple IPF with open data (id `simple_ipf_open`) | 20 | 1 | 0 | 7 | 25 |
 
 The counts are for the full configuration of each way. The two open ways also need the tables that are built from the MiD package, so "open data" does not mean that no application is needed. With open data alone you can run the two small examples; they need no application and no request. The one of the simple IPF way is described in the [quick start](../../README.md#quick-start). The one of the PopulationSim way also needs the prepared census cells (section Generate) and the open 100 m population grid (section Download); its configuration is `configs/fixtures/config_smoke_popsim_open_mini.yml`.
 
@@ -700,11 +700,11 @@ Then run: `python scripts/build_adac_catalogue.py`
 Steps:
 
 1. Needs the table hsn_tsn_lookup (built first) and the MiD 2023 B1 file MiD2023_Autos.csv (record mid2023_b1, scientific-use agreement; see built_from).
-2. Download the KBA table FZ 6 of 1 January 2026 (Bestand an Kraftfahrzeugen nach Hersteller und Typen, workbook fz6_2026.xlsx, worksheet FZ 6.1). The GovData entry points to the KBA file. The KBA site answered a script with a bot check (captcha) on 2026-12-24; if your browser shows one, solve it yourself. Page: <https://www.govdata.de/suche/daten/fz-6-2026-bestand-an-kraftfahrzeugen-und-kraftfahrzeuganhangern-nach-hersteller-und-typen-am-1->. Place: `eqasim-data/data/braunschweig/kba/fz6_2026.xlsx`.
-3. Download the archived copy of the KBA list SV 4.2 of 15 August 2025 (PDF, 4 223 607 bytes). The address returns the file. File: <https://www.trabantteam-freital.de/extra/schluesselnummern/pdfs/kba_sv42_20250815.pdf>. Place: `eqasim-data/data/braunschweig/kba/kba_sv42_20250815.pdf`.
+2. Download the KBA table FZ 6 of 1 January 2026 (Bestand an Kraftfahrzeugen nach Hersteller und Typen, workbook fz6_2026.xlsx, worksheet FZ 6.1). The GovData entry points to the KBA file. The KBA site answered a script with a bot check (captcha) on 2026-12-24; if your browser shows one, solve it yourself. Page: <https://www.govdata.de/suche/daten/fz-6-2026-bestand-an-kraftfahrzeugen-und-kraftfahrzeuganhangern-nach-hersteller-und-typen-am-1->. Place: `eqasim-data/data/braunschweig/kba/raw/kba_fz6_typen_bestand_20260101.xlsx`.
+3. Download the archived copy of the KBA list SV 4.2 of 15 August 2025 (PDF, 4 223 607 bytes). The address returns the file. File: <https://www.trabantteam-freital.de/extra/schluesselnummern/pdfs/kba_sv42_20250815.pdf>. Place: `eqasim-data/data/braunschweig/kba/raw/kba_sv42_20250815.pdf`.
 4. Run the command in 'prepare'. The Volkswagen and Opel engine periods are written into the script and are not downloaded. The JSON records the SHA-256 digests of the four inputs.
 
-Then run: `python scripts/build_fleet_variant_power.py --mid-path eqasim-data/data/braunschweig/popsim/mid2023_raw --fz6 eqasim-data/data/braunschweig/kba/fz6_2026.xlsx --sv42 eqasim-data/data/braunschweig/kba/kba_sv42_20250815.pdf`
+Then run: `python scripts/build_fleet_variant_power.py --mid-path eqasim-data/data/braunschweig/popsim/mid2023_raw --fz6 eqasim-data/data/braunschweig/kba/raw/kba_fz6_typen_bestand_20260101.xlsx --sv42 eqasim-data/data/braunschweig/kba/raw/kba_sv42_20250815.pdf`
 
 - **Version used:** Model-age table from KBA FZ 6.1 (2026-01-01), SV 4.2 (2025-08-15) and MiD 2023 B1. The file was rebuilt on 2026-12-14, after the reference run started; the file of the reference run is no longer kept, so no hash is given.
 
@@ -712,7 +712,7 @@ Then run: `python scripts/build_fleet_variant_power.py --mid-path eqasim-data/da
 
 #### KBA fuel and emission codes for household engine variants
 
-**These steps are not tested yet.** KBA asks a program for a captcha, so the two PDFs were not downloaded; the pinned editions may no longer be served Source as recorded: Download the reviewed editions from the Kraftfahrt-Bundesamt. https://www.kba.de/SharedDocs/Downloads/DE/SV/sv221_m1_schad_pdf.pdf?__blob=publicationFile https://www.kba.de/SharedDocs/Downloads/DE/Statistik/SV/sv1_2025_03_pdf.pdf?__blob=publicationFile Run python scripts/build_fleet_emissions.py --sv221 SV221.pdf --sv1 SV1.pdf --output eqasim-data/data/braunschweig/kba/derived/fleet_emissions.json with pypdfium2. Keep the two original PDFs for reproduction. Both SHA-256 digests, the source editions and reviewed registration limits are pinned in braunschweig/data/kba/vehicle_emissions.py. The URLs may change content. Review new editions before rebuilding. No network or PDF reader is needed at synthesis time.
+**These steps are not tested yet.** KBA asks a program for a captcha, so the two PDFs were not downloaded; the pinned editions may no longer be served Source as recorded: Download the reviewed editions from the Kraftfahrt-Bundesamt. https://www.kba.de/SharedDocs/Downloads/DE/SV/sv221_m1_schad_pdf.pdf?__blob=publicationFile https://www.kba.de/SharedDocs/Downloads/DE/Statistik/SV/sv1_2025_03_pdf.pdf?__blob=publicationFile Run python scripts/build_fleet_emissions.py --sv221 SV221.pdf --sv1 SV1.pdf --output eqasim-data/data/braunschweig/kba/derived/fleet_emissions.json with pypdfium2. Keep the two original PDFs for reproduction, as kba_sv221_20260915.pdf and kba_sv1_202503.pdf in eqasim-data/data/braunschweig/kba/raw. Both SHA-256 digests, the source editions and reviewed registration limits are pinned in braunschweig/data/kba/vehicle_emissions.py. The URLs may change content. Review new editions before rebuilding. No network or PDF reader is needed at synthesis time.
 
 - **Needed for:** all three ways
 - **Licence:** KBA source terms for the two published registers
@@ -720,14 +720,31 @@ Then run: `python scripts/build_fleet_variant_power.py --mid-path eqasim-data/da
 Steps:
 
 1. Download the two KBA lists as PDF: SV 2.2.1 (Schadstoff-Typpruefwerte, class M1, edition of 15 September 2026) and SV 1 (edition of March 2025). The addresses are in the source of this record and in braunschweig/data/kba/vehicle_emissions.py. KBA sends a script to a bot check (captcha) on its site; if your browser shows one, solve it yourself. KBA replaces the file under the same address: search results show SV 2.2.1 editions of September 2025, June 2026, September 2026 and December 2026. The build script checks both PDFs against SHA-256 values pinned in that module and refuses another edition, so you need exactly the pinned ones (78de1cdd... for SV 2.2.1, 38927f1c... for SV 1). Keep the original PDFs.
-2. Save the two files, for example as eqasim-data/data/braunschweig/kba/sv221_m1_schad.pdf and eqasim-data/data/braunschweig/kba/sv1_2025_03.pdf, and run the command in 'prepare'. It needs the Python package pypdfium2. No network is needed for the run.
+2. Save the two files as eqasim-data/data/braunschweig/kba/raw/kba_sv221_20260915.pdf and eqasim-data/data/braunschweig/kba/raw/kba_sv1_202503.pdf, and run the command in 'prepare'. It needs the Python package pypdfium2. No network is needed for the run.
 
-Then run: `python scripts/build_fleet_emissions.py --sv221 eqasim-data/data/braunschweig/kba/sv221_m1_schad.pdf --sv1 eqasim-data/data/braunschweig/kba/sv1_2025_03.pdf --output eqasim-data/data/braunschweig/kba/derived/fleet_emissions.json`
+Then run: `python scripts/build_fleet_emissions.py --sv221 eqasim-data/data/braunschweig/kba/raw/kba_sv221_20260915.pdf --sv1 eqasim-data/data/braunschweig/kba/raw/kba_sv1_202503.pdf --output eqasim-data/data/braunschweig/kba/derived/fleet_emissions.json`
 
 - **Version used:** Emission tables from the KBA documents SV 2.2.1 (2026-09-15) and SV 1 (2025-03). The file was rebuilt on 2026-12-14, after the reference run started; the file of the reference run is no longer kept, so no hash is given.
   The provider replaces this file, so this version can no longer be downloaded.
 
 [Record](../registry/data/fleet_emissions.yml)
+
+#### Year and displacement per type code of the KBA
+
+- **Needed for:** all three ways
+- **Licence:** KBA source terms of the published list
+
+Steps:
+
+1. Save the KBA list SV 4.2, edition of 15 August 2025. File: <https://www.trabantteam-freital.de/extra/schluesselnummern/pdfs/kba_sv42_20250815.pdf>. Place: `eqasim-data/data/braunschweig/kba/raw/kba_sv42_20250815.pdf`.
+
+Then run: `python scripts/build_fleet_type_codes.py`
+
+- **Version used:** Built from the KBA list SV 4.2, edition of 15 August 2025.
+  - `eqasim-data/data/braunschweig/kba/derived/fleet_type_codes.json`, 912.6 KiB, SHA-256 `49ebd2e2445cd25afe15628e0ae084fd906ff793735b2026f944f0eda58f4506`
+- **Steps checked on:** 2026-12-24
+
+[Record](../registry/data/fleet_type_codes.yml)
 
 #### cleancensus Kreis control tables (employment, degrees)
 
@@ -864,11 +881,13 @@ These files are committed. Nothing has to be downloaded.
 | [Childcare establishment identities, limits and group equivalents](../registry/data/kita_capacity_evidence.yml) | Production (MiD), PopulationSim with open data | City of Braunschweig, local municipalities and providers, OpenStreetMap contributors | compiled from public sources |
 | [External employee reporting-day reference by residence Land and commute length](../registry/data/mid2023_external_worker_days.yml) | Production (MiD), PopulationSim with open data | Derived from MiD 2023 SUF B1 | can be recomputed from your own MiD data |
 | [KBA wohnmobile stock by holder age (hand-transcribed, Stichtag 2025-04-01)](../registry/data/kba_wohnmobile_holder_age.yml) | all three ways | Kraftfahrt-Bundesamt (infographic "Eine Million Wohnmobile" + PM 23/2025) | compiled from public sources |
+| [Registered vehicle types that the scraped type catalogue lacks or cannot place, with their KBA model series](../registry/data/kba_vehicle_types.yml) | all three ways | Kraftfahrt-Bundesamt, Flensburg (type codes, trade names and cars); own assignment to the model series | compiled from public sources |
 | [Own shares of shift work and night work of three Salzgitter steel sites, from documented counts of persons in shift systems](../registry/data/shift_site_shift_shares.yml) | Production (MiD), PopulationSim with open data | NLWKN (Niedersaechsischer Landesbetrieb fuer Wasserwirtschaft, Kuesten- und Naturschutz), application document of Salzgitter Flachstahl ... | compiled from public sources |
 | [Niedersachsentarif and Deutschlandtarif second-class single fares by tariff distance (valid from 2025-12-14)](../registry/data/external_regional_rail_single_fares_2026.yml) | all three ways | Niedersachsentarif GmbH; Deutschlandtarifverbund GmbH | compiled from public sources |
 | [Coverage register of the ZGB parking cost zones (status of every municipality, excluded areas)](../registry/data/parking_coverage_register_2026.yml) | Production (MiD), PopulationSim with open data | Own compilation (issue #249); municipality universe from the pipeline's data.spatial.municipalities (VG250, BKG), names from the BA ... | compiled from public sources |
 | [Off-street parking lots of the model region with estimated spaces, one point per lot (OSM, September 2026)](../registry/data/parking_lots_osm_2026.yml) | all three ways | Own derivation (issue #465, ADR-0169) from OpenStreetMap data: the pinned Geofabrik extract niedersachsen-260929.osm.pbf (SHA-256 ... | compiled from public sources |
 | [Parking tariffs of the ZGB parking cost zones, one sourced row per zone (September 2026)](../registry/data/parking_tariffs_2026.yml) | Production (MiD), PopulationSim with open data | Own transcription (issue #249) of public tariff publications: Stadt Braunschweig (ParkGO 2022 as amended 2025-11-04, BgA Entgeltordnung ... | compiled from public sources |
+| [Vehicle types and displacements looked up by hand](../registry/data/type_catalogue_supplement.yml) | all three ways | Public vehicle pages (mostly ADAC and the type classes of the insurers), checked against KBA SV 2.2.1 | compiled from public sources |
 | [Zensus 2022 2000S-2001 employed persons by age group](../registry/data/zensus2022_employment_age.yml) | Production (MiD), PopulationSim with open data | Statistische Aemter | compiled from public sources |
 | [Zensus 2022 persons with a university entrance qualification and with a completed school degree, per Kreis and ten-year age band 20 to 69 (table 2000S-2038)](../registry/data/zensus2022_school_degree_by_kreis_age.yml) | Production (MiD), PopulationSim with open data | Statistische Aemter des Bundes und der Laender | compiled from public sources |
 | [Shift work and night work among dependent employees by WZ 2008 division, Germany, Mikrozensus 2023 (first results, selected divisions)](../registry/data/mikrozensus_shift_work_by_division.yml) | Production (MiD), PopulationSim with open data | Statistisches Bundesamt (Mikrozensus 2023), as printed in the annex of Deutscher Bundestag Drucksache 20/14004 (2 December 2024), Antwort ... | compiled from public sources |
@@ -881,6 +900,9 @@ These files are committed. Nothing has to be downloaded.
 | [Bosserhof building-class mappings (purpose / location category)](../registry/data/bosserhof_mappings.yml) | Production (MiD) | derived in-repo | compiled from public sources |
 | [Commuter mode and distance reference tables (MiD 2023 and Mikrozensus 2024)](../registry/data/mikrozensus_pendler_modes.yml) | Production (MiD), PopulationSim with open data | derived in-repo from DESTATIS (Mikrozensus) and MiD 2023 | compiled from public sources |
 | [Committed KBA/MiD fleet reference tables (kba/derived)](../registry/data/kba_fleet_derived.yml) | all three ways | derived in-repo from KBA / Destatis / MiD sources | can be recomputed from your own MiD data |
+| [Household cars per district by drive type and Euro class (kba/derived)](../registry/data/kba_household_fleet_margins.yml) | all three ways | derived in-repo from KBA FZ 27 and Regionalstatistik 46251, SrV 2023 and MiD 2023 company shares | compiled from public sources |
+| [Gas and hydrogen cars per KBA model series](../registry/data/kba_model_gas_hydrogen.yml) | all three ways | derived in-repo from KBA FZ 6.1, FZ 27.10, FZ 27.11 and the KBA table of model series | compiled from public sources |
+| [Ages of the registered cars per segment and drive type](../registry/data/kba_segment_age.yml) | all three ways | derived in-repo from KBA FZ 6.1, SV 4.2 and the KBA table of model series | compiled from public sources |
 | [MiD 2023 B1 bicycle-ownership conditional by RegioStaR7 x haustyp (committed aggregate)](../registry/data/mid2023_bikes_by_rs7_haustyp.yml) | Production (MiD), PopulationSim with open data | derived in-repo from MiD 2023 B1 household microdata (BMDV / infas) | can be recomputed from your own MiD data |
 | [MiD 2023 B1 car-ownership conditional by RegioStaR7 x haustyp (committed aggregate)](../registry/data/mid2023_cars_by_rs7_haustyp.yml) | Production (MiD), PopulationSim with open data | derived in-repo from MiD 2023 B1 household microdata (BMDV / infas) | can be recomputed from your own MiD data |
 | [MiD 2023 reporting-day work-location and home-office donor-pool references (committed aggregates)](../registry/data/mid2023_workday_location.yml) | Production (MiD) | derived in-repo from MiD 2023 scientific-use microdata (SUF B1, infas/DLR/IVT/infas 360) | can be recomputed from your own MiD data |

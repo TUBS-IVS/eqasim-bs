@@ -11,7 +11,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 - Production population method (resolved config): `popsim_mid`
 - `mode_choice` in the resolved production config: `False` -- no calibrated modal split exists; run mode shares are not behaviourally validated, and mode-share convergence is stability, not validation.
-- Features: 151 | stages: 151 | datasets: 179 | ADRs: 284 | run manifests: 245
+- Features: 155 | stages: 151 | datasets: 185 | ADRs: 289 | run manifests: 248
 
 ## Population synthesis
 
@@ -86,7 +86,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Vehicle fleet
 
-3 stage(s), 3 in the production DAG. Datasets: `adac_catalogue`, `fleet_emissions`, `fleet_model_age`, `fleet_variant_power`, `hsn_tsn_lookup`, `kba_fleet_derived`, `kba_wohnmobile_holder_age`, `mid2023_age_by_area_holder`, `mid2023_holder`, `mid2023_home_charging`, `mid2023_power`, `mid2023_regional_district_cars`, `mid2023_regional_parking_charging`, `mid2023_regional_power`, `mid2023_residential_parking`, `plug_in_power_examples`, `plug_in_power_supplement`, `srv2023_holder`, `srv2023_residential_parking`
+3 stage(s), 3 in the production DAG. Datasets: `adac_catalogue`, `fleet_emissions`, `fleet_model_age`, `fleet_type_codes`, `fleet_variant_power`, `hsn_tsn_lookup`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_vehicle_types`, `kba_wohnmobile_holder_age`, `mid2023_age_by_area_holder`, `mid2023_holder`, `mid2023_home_charging`, `mid2023_power`, `mid2023_regional_district_cars`, `mid2023_regional_parking_charging`, `mid2023_regional_power`, `mid2023_residential_parking`, `plug_in_power_examples`, `plug_in_power_supplement`, `srv2023_holder`, `srv2023_residential_parking`, `type_catalogue_supplement`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
@@ -94,16 +94,20 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 | [Assign intact age and emission records within the sampled car stock](../registry/features/fleet_area_age.yml) | active | ON | A/A/- | unvalidated (`fleet-age-holdout-2026-12-14`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Fleet consistency v2 + income-age](../registry/features/fleet_consistency_v2.yml) | active | ON | A/A/- | unvalidated |  |
 | [BEV/electric calibration](../registry/features/fleet_electric_calibration.yml) | active | ON | A/A/- | unvalidated |  |
+| [Euro class of a car from the years in which the class could be registered](../registry/features/fleet_euro_by_registration_year.yml) | active | ON | A/A/- | unvalidated (`fleet-registered-proportions-residents-2026-12-26`) | [#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869) |
 | [Fit dated household engine variants, age bands and Euro labels](../registry/features/fleet_euro_variant_exchange.yml) | active | ON | A/A/- | unvalidated (`fleet-euro-variant-exchange-residents-2026-12-14`, `fleet-joint-age-power-euro-residents-2026-12-14`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Per-Gemeinde BEV:PHEV composition tilt (structure from FZ 27.17)](../registry/features/fleet_gemeinde_bev_composition_tilt.yml) | active | ON | A/A/- | unvalidated | [#317](https://github.com/TUBS-IVS/eqasim-bs/issues/317) |
 | [Household car holder type and registration exposure](../registry/features/fleet_holder.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Residential parking, household charging access and plug-in charging location](../registry/features/fleet_home_parking_charging.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
+| [Household fleet margins (drive type and Euro class of household cars)](../registry/features/fleet_household_margins.yml) | active | ON | A/A/- | unvalidated (`fleet-household-margins-residents-2026-12-23`) | [#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869) |
 | [HSN/TSN engine attrs (kW/ccm/fuel)](../registry/features/fleet_hsn_tsn_attributes.yml) | active | ON | A/A/- | unvalidated |  |
 | [Reconcile household Euro groups with dated KBA engine evidence](../registry/features/fleet_kba_emissions.yml) | active | ON | A/A/- | unvalidated (`fleet-kba-emissions-residents-2026-12-13`, `fleet-euro-cross-age-residents-2026-12-14`, `fleet-hbefa-candidates-residents-2026-12-14`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Match household models to final ages and distinguish electrified engines](../registry/features/fleet_model_age_matching.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Balance household engine classes by drive and age](../registry/features/fleet_power_age_margins.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Survey power conditioning for weak HSN/TSN matches](../registry/features/fleet_power_conditioning.yml) | active | ON | A/A/- | unvalidated (`fleet-weak-power-2026-12-14`) | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
+| [Drive type of a car drawn before its model series](../registry/features/fleet_powertrain_first.yml) | active | ON | A/A/- | unvalidated (`fleet-powertrain-first-residents-2026-12-23`) | [#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869) |
 | [Fleet realism upgrade (all-Kreise fuel/euro, EV-income tilt, Euro-6 substage, RS7 cross-check)](../registry/features/fleet_realism_upgrade.yml) | active | ON | A/A/- | unvalidated | [#277](https://github.com/TUBS-IVS/eqasim-bs/issues/277) |
+| [Ages, model series and vehicle types near the registered cars](../registry/features/fleet_registered_proportions.yml) | active | ON | A/A/- | unvalidated (`fleet-registered-proportions-residents-2026-12-26`) | [#869](https://github.com/TUBS-IVS/eqasim-bs/issues/869) |
 | [German fleet segment+brand mix](../registry/features/fleet_segment_brand_mix.yml) | active | ON | A/A/- | unvalidated |  |
 | [Age and stock weighting for exact engine variants](../registry/features/fleet_variant_age_power.yml) | active | ON | A/A/- | unvalidated | [#316](https://github.com/TUBS-IVS/eqasim-bs/issues/316) |
 | [Wohnmobile holder-age tilt (exact-marginal Bayes)](../registry/features/fleet_wohnmobile_age_tilt.yml) | active | ON | A/A/- | unvalidated | [#315](https://github.com/TUBS-IVS/eqasim-bs/issues/315) |
@@ -170,7 +174,7 @@ A=active, s=supported, i=inactive (wired, off), -=not used.
 
 ## Cordon / external demand
 
-12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `gtfs_feed`, `incommuter_origin_weights`, `kba_fleet_derived`, `lsn_universities`, `mid2023_external_worker_days`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `srv2023_work_participation`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
+12 stage(s), 12 in the production DAG. Datasets: `ba_pendleratlas`, `destatis_population_kreis`, `gtfs_feed`, `incommuter_origin_weights`, `kba_fleet_derived`, `kba_household_fleet_margins`, `kba_model_gas_hydrogen`, `kba_segment_age`, `kba_wohnmobile_holder_age`, `lsn_universities`, `mid2023_external_worker_days`, `mid2023_student_reference`, `mikrozensus_pendler_modes`, `mikrozensus_shift_work_by_division`, `osm_cordon_ring`, `shift_site_sectors`, `shift_site_shift_shares`, `srv2023_mode_by_distance_band`, `srv2023_morning_departure_from_workplace`, `srv2023_student_reference`, `srv2023_work_participation`, `student_destination_points`, `student_level_table`, `student_od_balance`, `vg250_ew`
 
 | Feature | Lifecycle | Prod | Pipelines | Validation | Issue |
 |---|---|---|---|---|---|
