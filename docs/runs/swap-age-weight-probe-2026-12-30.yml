@@ -1,0 +1,105 @@
+id: swap-age-weight-probe-2026-12-30
+date: '2026-12-30'
+repository:
+  commit: 77a95977b048c8a9eeaddbc54f481c37c62af06e
+  branch: feature/i646-bs4-v8
+  notes: >-
+    The commit of the control run popsim-cell-file-v10-100pct-2026-12-30. No file of the repository was
+    changed. A wrapper (swap_probe_stage.py) set household_swap.WEIGHTS["age"] in memory while the stage ran.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - The run overlay of the v10 arm of the control run, with own working, output and batch folders (run_probe.sh)
+  notes: >-
+    Two runs of braunschweig.popsim.stage on copies of the 60 solved batches of the v10 arm, with age weight
+    2.8 and 4.2 instead of 1.4 in the household swap. The other swap weights stayed (size 3.0, persons 1.0,
+    employed 1.4, tenure 2.0, building 2.0). Before each variant the wrapper ran the swap with the production
+    weights. Both times it reproduced the recorded run (264,751 households moved, objective 828,212.4915).
+    All 60 batches were reused in both runs, none was solved again.
+sampling:
+  rate: 1.0
+  scope: Entire ZGB-8 population, the PopulationSim draw of the v10 arm of the control run
+pipeline:
+  targets:
+  - braunschweig.popsim.stage
+  notes: Household swap and income balance on solved batches. No home placement, no trips, no MATSim.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: >-
+    Queue exit code 0 on 2026-12-30 at 22:37 CET. The plan with its reading rule was written before the runs,
+    and its checksum is in queue.txt. By that rule the higher age weight alone does not remove the loss of
+    cell file v10. Both variants bring the mean-age error below that of v8 and keep the gain in residents,
+    but they lie further above v8 in the published household sizes than the 3 percent the plan allows, and
+    they fit building type, tenure and employed persons less closely. Exploratory. No production setting
+    follows from this probe.
+environment: run server (Linux, 64 cores, 94 GB), conda eqasim (Python 3.10), next to other jobs
+validation:
+- metric: Mean age error per 100 m cell in years
+  reference: Zensus 2022 published mean age, population weighted with an offset. Comparison with the v8 arm of the control run.
+  result: >-
+    Region: v8 2.5055, v10 2.5859, v10 with age weight 2.8 2.3457, with 4.2 2.2400. Ladder: 2.0128, 2.0385,
+    1.8767 and 1.8009. Against v8 the regional change is -0.160 years with 2.8 (95 percent interval -0.182
+    to -0.138) and -0.265 with 4.2 (-0.289 to -0.242).
+  artifact: docs/runs/artifacts/swap-age-weight-probe-2026-12-30/yardstick.csv
+  notes: The intervals are in metrics.csv, which uses the masks of the fixed table of published values (37,877 cells).
+- metric: Residents per 100 m cell
+  reference: Zensus 2022 published residents in 42,974 cells, summed absolute deviation, paired 95 percent interval of the change against v8
+  result: >-
+    v8 86,477, v10 68,906, age weight 2.8 69,702 (change -16,775, interval -17,916 to -15,725), age weight
+    4.2 69,892 (change -16,585, interval -17,826 to -15,449). The gain of v10 stays.
+  artifact: docs/runs/artifacts/swap-age-weight-probe-2026-12-30/metrics.csv
+- metric: Households by six sizes against the published counts
+  reference: >-
+    Zensus 2022 published households by size in 38,327 cells, summed absolute deviation. The plan allows at
+    most 3 percent above v8 (176,640).
+  result: >-
+    v8 171,495, v10 180,257 (+5.11 percent), age weight 2.8 183,291 (+6.88 percent), age weight 4.2 186,707
+    (+8.87 percent). Both variants lie above the limit and above v10 with the production weights.
+  artifact: docs/runs/artifacts/swap-age-weight-probe-2026-12-30/metrics.csv
+- metric: 100 m WAPE from the arm's own targets in percent
+  reference: Unrounded 100 m targets of each arm. Limits of the control run on the ladder for comparison.
+  result: >-
+    Region, v10 with age weight 1.4, 2.8 and 4.2: age 19.850, 17.734 and 16.670. Household size 11.896, 13.222
+    and 14.578. Building type 7.521, 8.703 and 9.667. Tenure 6.012, 6.472 and 6.881. Employed persons 15.668,
+    16.619 and 17.102. On the ladder, building type reaches 8.077 with age weight 2.8 (limit of the control run
+    7.974) and employed persons from age 60 reach 22.921 (limit 21.877). Tenure stays below its limit of 7.840
+    (5.300 and 5.520).
+  artifact: docs/runs/artifacts/swap-age-weight-probe-2026-12-30/group_errors_100m.csv
+- metric: Error in persons per household in percent
+  reference: Zensus 2022 published mean household size
+  result: Region 4.159 (v8), 3.413 (v10), 3.472 (age weight 2.8) and 3.448 (age weight 4.2).
+  artifact: docs/runs/artifacts/swap-age-weight-probe-2026-12-30/yardstick.csv
+artifacts:
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/a28_control.json
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/a28_variant.json
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/a42_control.json
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/a42_variant.json
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/compare_population.py
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/group_errors_100m.csv
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/metrics.csv
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/plan.yml
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/probe_summary.py
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/queue.txt
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/receipts.json
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/run_probe.sh
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/stage_reports.json
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/summary.txt
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/swap_probe_stage.py
+- docs/runs/artifacts/swap-age-weight-probe-2026-12-30/yardstick.csv
+notes: >-
+  One swap seed on one PopulationSim draw, and no home placement. The weights 2.8 and 4.2 are arbitrary probes
+  (ASSUMPTION), not a search, and no v8 arm ran with the same weights. The probe shows that the mean age per
+  cell responds to the swap weights and what the response costs in the other controls. It does not show which
+  weights are best. The published counts are perturbed, and both cell files are estimated from them.
+source: >-
+  Probe folder below the folder of the control run on the run server. run_probe.sh ran both variants and the
+  evaluation. evaluate_arms.py is the script of the control run. compare_population.py repeats its
+  compare_cell_files.py for several arms without the home placement. probe_summary.py was written before the
+  results and prints summary.txt.
+issues:
+- '#864'
+decisions:
+- ADR-0282
+- ADR-0293

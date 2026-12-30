@@ -1,0 +1,30 @@
+{
+ "v8": {
+  "households": 558148,
+  "persons": 1129431,
+  "households_outside": 0,
+  "persons_outside": 0,
+  "cells_with_wrong_household_count": 0
+ },
+ "v10": {
+  "households": 558148,
+  "persons": 1129431,
+  "households_outside": 0,
+  "persons_outside": 0,
+  "cells_with_wrong_household_count": 0
+ },
+ "a28": {
+  "households": 558148,
+  "persons": 1129431,
+  "households_outside": 0,
+  "persons_outside": 0,
+  "cells_with_wrong_household_count": 0
+ },
+ "a42": {
+  "households": 558148,
+  "persons": 1129431,
+  "households_outside": 0,
+  "persons_outside": 0,
+  "cells_with_wrong_household_count": 0
+ }
+}

@@ -1,0 +1,33 @@
+id: swap-age-weight-probe-2026-12-30
+kind: exploratory probe (throwaway), written before any probe run; the queue logs the checksum of this file at its start
+question: >-
+  Does a higher age weight in the household swap remove the loss in the mean age per cell that cell file v10 showed in
+  run popsim-cell-file-v10-100pct-2026-12-30, without giving up its gain in the residents per cell?
+design: >-
+  The stage braunschweig.popsim.stage runs again on copies of the 60 solved batches of the v10 arm, with the same commit
+  (77a95977b), configuration and seed. Only household_swap.WEIGHTS["age"] differs: 2.8 and 4.2 instead of 1.4. All other
+  swap weights (size 3.0, persons 1.0, employed 1.4, tenure 2.0, building 2.0), the income balance after the swap and
+  every input are unchanged. Before each variant the wrapper runs the swap with the production weights and stops unless
+  the number of moved households (264,751) and the objective (828,212.4915) equal the recorded run. A run that would
+  solve a batch again is stopped.
+state_judged: output of braunschweig.popsim.stage (after swap and income balance); no home placement
+reference: the v8 arm of the recorded run (production weights)
+measures:
+- mean-age error per cell in years, region and ladder (yardstick of evaluate_arms.py)
+- residents per cell against the published residents, summed absolute deviation with a paired 95 % interval (1 km squares resampled)
+- households by six sizes against the published counts, summed absolute deviation with the same interval
+- error in persons per household
+- 100 m WAPE from the arm's own targets for tenure, building type, employed persons by age band, age and household size
+reading:
+  synthesis_effect_shown: >-
+    A v10 variant has a regional mean-age error of at most that of v8 (2.5055 years), keeps the interval of the change of
+    the residents against v8 below zero, and lies at most 3 % above v8 in the published sizes (176,640).
+  trade_off: >-
+    A variant that meets this, but raises the regional WAPE of tenure, building type or employed persons from its own
+    targets by more than 3 % relative to the v10 arm with production weights, only moves the error to another control.
+  otherwise: the higher age weight alone does not remove the loss.
+limits: >-
+  One swap seed and one PopulationSim draw; no home placement; no v8 arm with the same weights (its batches come from a
+  separate driver and may not be reusable). The weights 2.8 and 4.2 are arbitrary probes (ASSUMPTION), not a search, and
+  the 3 % are the tolerance of the control run. Whatever the result, no production setting changes without its own
+  control run under the rule of popsim-cell-file-v10-100pct-2026-12-30.
