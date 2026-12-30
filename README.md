@@ -801,7 +801,7 @@ never edit `docs/generated/*` by hand.
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) — the canonical workflow (brainstorm →
 plan → worktree → TDD → verify → review → PR → record) and the registry upkeep
 duties (new stage → Stage Registry, new feature → Feature Registry, new dataset
-→ Data Registry + verifier + this README, decision → ADR, significant run →
+→ Data Registry + verifier, decision → ADR, significant run →
 run manifest, then `python -m braunschweig.documentation check`).
 
 ## Issues / support
