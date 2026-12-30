@@ -262,7 +262,7 @@
  "registry": {
   "pipeline": {
    "stages": 115,
-   "links": 396,
+   "links": 397,
    "longest_chain": 24
   },
   "origins": {
@@ -278,7 +278,7 @@
     "overridden": 21
    }
   },
-  "graph": "0b1a1150fd42"
+  "graph": "9df6d4940241"
  },
  "run": {
   "id": "prod100_cold_20261205",
