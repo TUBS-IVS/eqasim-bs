@@ -5,7 +5,9 @@ repository:
   branch: fix/i869-household-fleet-margins
   notes: |
     Every arm except arm first ran on this commit. Arm first is the arm of
-    fleet-powertrain-first-residents-2026-12-23, which names its commit.
+    fleet-powertrain-first-residents-2026-12-23, which names its commit. The arms off and on ran on
+    66ff4a44db9fcc00ce0e1d0af29f221762cb6235, which has the same fleet code (their files name the next commit,
+    which changes one test).
 configuration:
   base: configs/base_bs.yml
   overlays:
@@ -17,7 +19,8 @@ configuration:
     fleet_registered_proportions_enabled and fleet_registered_proportions_max_ratio: first_again has both
     switches off, registered has both on with the default bound of 5, and limit_3, limit_10 and limit_1000
     have both on with a bound of 3, 10 and 1000. A bound of 1000 is as good as none. The code of arm first
-    does not know these settings.
+    does not know these settings. The arms off and on repeat the two arms of
+    fleet-household-margins-residents-2026-12-23: all four fleet switches off, and only the household margins on.
     Local-only inputs are those of the first manifest, except for two that are new since then, by SHA-256:
     fleet_type_codes.json 49ebd2e2445cd25afe15628e0ae084fd906ff793735b2026f944f0eda58f4506,
     fleet_variant_power.json eaef00d316ce3a30af79ce3b1deff4354335375a74349fd796c657d47c0393bc.
@@ -44,11 +47,11 @@ classification:
 - ab_test
 status:
   execution: completed
-  notes: Five full-size household replays on Windows. This is a measurement, no validation claim.
+  notes: Seven full-size household replays on Windows. This is a measurement, no validation claim.
 source: |
   Run script of docs/runs/artifacts/fleet-household-margins-residents-2026-12-23/replay_household_fleet_margins.py:
-  arm (first_again, registered, limit_3, limit_10, limit_1000), tables with proportions, euro-years. Car-level
-  tables stay local.
+  arm (first_again, registered, limit_3, limit_10, limit_1000, off, on), tables with proportions, euro-years.
+  Car-level tables stay local.
 environment: Windows, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
 validation:
 - metric: 'Both switches off equal the fleet before'
@@ -61,6 +64,13 @@ validation:
     types are found by name and 111 instead of 59 are kept out of every series. No car changes by that. The
     artifact counts the report, too, and therefore says that the comparison did not pass.
   artifact: docs/runs/artifacts/fleet-registered-proportions-residents-2026-12-26/summary.json
+- metric: 'The older switches off equal the fleets before them'
+  reference: |
+    Arms main and on of fleet-household-margins-residents-2026-12-23, drawn before this decision
+  result: |
+    With all four switches off the final code gives the car table of arm main (579501 rows, 52 columns, values
+    and dtypes), its vehicle type table and its household_report.json. With only the household margins on it
+    gives those of arm on; household_report.json has one more section, margins.
 - metric: 'Vehicle types with too many cars (no pass mark)'
   reference: |
     Registered cars per vehicle type in Germany (KBA FZ 6.1; fleet_model_age, local, and
