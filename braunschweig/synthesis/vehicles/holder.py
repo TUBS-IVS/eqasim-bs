@@ -137,7 +137,7 @@ def _regional_counts(cells, sampled, company, other):
     return results
 
 
-def _exposure(holders, area, regional):
+def registration_exposure(holders, area, regional):
     """Expected count given sampled holders, with household-clustered survey uncertainty."""
     counts = pd.DataFrame({"holder": holders, "area": area}).groupby(["holder", "area"]).size()
     rates = {(r["holder"], r["area"]): r for r in regional["registration"]}
@@ -167,7 +167,8 @@ def _exposure(holders, area, regional):
                 unknown_registration=regional["audit"]["unknown_registration"])
 
 
-def _counts(cars, sampled, covered, mid, regional):
+def company_counts(cars, sampled, covered, mid, regional):
+    """Company cars per one-car and multi-car household, sampled against MiD (all) and SrV (covered homes)."""
     counts = pd.DataFrame({"hh": cars.household_id, "company": sampled == "company",
                            "covered": covered}).groupby("hh").agg(
                                size=("company", "size"), company=("company", "sum"),
@@ -231,8 +232,8 @@ def apply_holder(df_cars: pd.DataFrame, data_path, random_seed: int) -> pd.DataF
                    expected_rates={k: v / n for k, v in expected.items()} if n else {},
                    sampled_rates={k: v / n for k, v in realized.items()} if n else {},
                    regional_cells=_regional_counts(cells, sampled, company, other),
-                   registration=_exposure(sampled, area, regional),
-                   company_counts=_counts(cars, sampled, covered, metadata, regional))
+                   registration=registration_exposure(sampled, area, regional),
+                   company_counts=company_counts(cars, sampled, covered, metadata, regional))
     out.attrs["holder_summary"] = summary
     LOG.info("[fleet_holder] %s", summary)
     if ((mid.level == "national").mean() > FALLBACK_WARN_SHARE
