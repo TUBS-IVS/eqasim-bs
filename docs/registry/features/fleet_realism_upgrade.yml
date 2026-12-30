@@ -12,6 +12,9 @@ description: Regionalises the household fleet's powertrain and Euro-class refere
   follow the private cars (ADR-0290). With the second on (production) the drive type is drawn before the model
   series, so the per-model fuel weights and the constraint on BEV-only series have no effect (ADR-0291).
   With fleet_euro_by_registration_year_enabled on (production) the Euro-6 substage follows the age, too (ADR-0299).
+  With fleet_district_shares_after_place_factors_enabled on (production) the municipal and the grid factor no longer
+  move the shares of a household car's district, and with fleet_grid_tilt_skips_company_fleet_cities_enabled on
+  (production) homes in Braunschweig and Wolfsburg get no grid factor (ADR-0304).
 stages:
 - braunschweig.synthesis.vehicles.cars.household
 - braunschweig.synthesis.incommuters

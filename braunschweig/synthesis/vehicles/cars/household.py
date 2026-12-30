@@ -620,8 +620,10 @@ def gemeinde_grid_mean(df: pd.DataFrame) -> pd.Series:
 
     Because every household in the same commune gets the SAME mean, the ratio
     ``grid_ev_share / gemeinde_grid_mean`` averages to ~1 within a commune
-    (household-weighted), so the Gemeinde-level EV aggregate is preserved by
-    the T9a tilt.
+    (household-weighted). The mean electric share of the commune still falls
+    where its cells differ much
+    (:meth:`~braunschweig.synthesis.vehicles.fleet_sampling_de.PowertrainModel._apply_grid_tilt`);
+    ``fleet_district_shares_after_place_factors_enabled`` restores the one of the district.
 
     Parameters
     ----------
@@ -648,6 +650,25 @@ def gemeinde_grid_mean(df: pd.DataFrame) -> pd.Series:
         dtype=float,
     )
     return result
+
+
+def _without_grid_factor_in_company_fleet_cities(df_cars: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Take the grid factor from the cars at home in Braunschweig and Wolfsburg; returns the cars and their count per district.
+
+    ASSUMPTION (#913): the pattern of the cells of these two cities is that of their company sites and not of the homes. Their
+    registrations are dominated by company fleets (ADR-0290), and the grid counts all registrations, without a split by holder.
+
+    Both grid values become ``None``, which asks the sampler for no grid factor. ``NaN`` would count these cars as a fallback
+    of the factor (:meth:`~braunschweig.synthesis.vehicles.fleet_sampling_de.PowertrainModel._apply_grid_tilt`). The means of
+    the municipalities are formed before, so no other district changes.
+    """
+    skipped = df_cars["kreis_ags5"].isin(fleet_tables.COMPANY_FLEET_CITIES)
+    grid = {column: df_cars[column].astype(object).where(~skipped, None) for column in ("grid_ev_share", "gemeinde_grid_mean")}
+    counts = df_cars.loc[skipped, "kreis_ags5"].value_counts()
+    logger.info(
+        "[vehicles.household] 5 km grid factor not applied to %d of %d cars, whose home is in a city of company fleets (%s); "
+        "they count neither as primary nor as fallback of the factor.", int(skipped.sum()), len(df_cars), counts.to_dict())
+    return df_cars.assign(**grid), {district: int(cars) for district, cars in counts.items()}
 
 
 # --------------------------------------------------------------------------- #
@@ -881,6 +902,11 @@ def configure(context):
     # the finished car (byte-identical to the fleet before the switch). fleet_site_marques_enabled gives company cars of
     # owners at a listed work site a marque of that site; fleet_site_marque_share, in (0, 1], is the share that gets one.
     _configure_holder_first(context)
+    # #913: the rake of the draw aims at the district's own drive type shares, so the factors of the municipality and of the
+    # 5 km grid cell only move electric cars between the places of a district. False -> it aims at the mean of the shares
+    # with both factors, which loses electric cars where the cells differ much (byte-identical to the fleet before the
+    # switch). Only active with fleet_powertrain_first_enabled, fleet_consistency_v2 and fleet_model_brands.
+    context.config("fleet_district_shares_after_place_factors_enabled", True)
     # Task 4 (Plan-2): income->age tilt flag. When True (default) the v2 path
     # applies the economic_status -> age gradient (Feature B); False -> no tilt,
     # byte-identical to pre-Feature-B. Only active when consistency_v2 is also
@@ -928,6 +954,10 @@ def configure(context):
     # ("kreis_mix_gemeinde_bev_tilt") remains supported for explicit rollback.
     context.config("fleet_electric_calibration",
                    "kreis_mix_gemeinde_grid_bev_tilt")
+    # #913: no factor of the 5 km grid for homes in Braunschweig and Wolfsburg. ASSUMPTION: their registrations describe
+    # company fleets (ADR-0290), and the grid counts all registrations without a split by holder. False -> the factor applies
+    # there, too (byte-identical to the fleet before the switch). Only active with the grid factor itself.
+    context.config("fleet_grid_tilt_skips_company_fleet_cities_enabled", True)
     # Optional override for the KBA derived-CSV directory. Default None -> the
     # readers (braunschweig.data.kba.fleet_tables) resolve the tables under
     # ``data_path``; the key is registered so an explicit override invalidates the
@@ -1073,6 +1103,7 @@ def execute(context):
             context.config("fleet_site_marque_share") if context.config("fleet_site_marques_enabled") else None)
     df_cars = assign_vehicle_ids(df_cars)
 
+    report = {}
     # T9b: grid EV tilt -- attach per-household grid_ev_share + gemeinde_grid_mean
     # columns when the grid-tilt mode is requested and the grid CSV is available.
     # On ANY of {grid CSV absent, home.locations unavailable, empty join}: do NOT
@@ -1149,6 +1180,9 @@ def execute(context):
                 "[vehicles.household] grid tilt not active for this run; "
                 "Gemeinde-only tilt will be used."
             )
+        # Behind the handler above, which would turn a defect here into a fallback.
+        if _grid_cols_added and context.config("fleet_grid_tilt_skips_company_fleet_cities_enabled"):
+            df_cars, report["grid_factor_not_applied"] = _without_grid_factor_in_company_fleet_cities(df_cars)
 
     logger.info(
         "[vehicles.household] %d vehicles for %d households (mean %.2f cars/HH "
@@ -1160,7 +1194,6 @@ def execute(context):
     # Attach the full KBA/HBEFA spec to every household car (F4 chain).
     # Task 3: consistency_v2=True returns a 3-tuple (df_spec, df_types, summary);
     # the legacy path (consistency_v2=False) returns the original 2-tuple.
-    report = {}
     draw_settings = dict(
         size_map=size_map, model_brands=model_brands, consistency_v2=consistency_v2,
         kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
@@ -1169,6 +1202,7 @@ def execute(context):
         euro_by_registration_year=euro_by_registration_year,
         max_ratio_to_registered=max_ratio,
         keep_unassigned=bool(context.config("fleet_strict_engine_matching_enabled")),
+        district_shares_after_place_factors=bool(context.config("fleet_district_shares_after_place_factors_enabled")),
         age_income_coupling=age_income_coupling,
         ev_income_tilt=ev_income_tilt,
         wohnmobile_age_tilt=wohnmobile_age_tilt,
