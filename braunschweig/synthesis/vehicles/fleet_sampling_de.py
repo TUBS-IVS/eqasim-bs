@@ -1355,9 +1355,11 @@ class PowertrainModel:
         Kreis is restored by the rake of :func:`sample_fleet` with
         ``district_shares_after_place_factors``, that of a Gemeinde by nothing.
 
-        The tilt is a no-op (fallback counted) when:
-          * ``grid_ev_share`` is ``None``,
-          * ``gemeinde_grid_mean`` is ``None``,
+        With ``None`` for BOTH values no tilt is asked for: a no-op that is counted
+        neither as primary nor as fallback (the household stage passes it for the
+        cities of company fleets, #913).  The tilt is a no-op with a counted
+        fallback when:
+          * only one of the two values is ``None``,
           * ``gemeinde_grid_mean`` <= 0 (avoids division by zero), or
           * ``grid_ev_share`` is NaN (suppressed / missing cell data).
 
@@ -3512,8 +3514,11 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         name; may be missing/``NaN``) and ``raumtyp`` (RegioStaR-7 code 71..77;
         may be missing/``NaN``); optionally ``owner_age`` (assigned owner's age
         in years; consumed by the wohnmobile holder-age tilt; an absent column
-        is a loud 100%-fallback batch) and ``marque_group`` (a key of ``marques_of``,
-        missing for a car without one).
+        is a loud 100%-fallback batch), ``marque_group`` (a key of ``marques_of``,
+        missing for a car without one), and ``grid_ev_share`` with
+        ``gemeinde_grid_mean`` (electric share of the home's 5 km grid cell and its mean
+        over the Gemeinde; ``None`` in both asks for no grid factor, ``NaN`` counts as a
+        fallback of it).
     data_path : the synpp ``data_path`` (the parent of ``braunschweig/kba/...``).
     random_seed : seed for the single :class:`numpy.random.Generator` used for
         every draw (reproducible).

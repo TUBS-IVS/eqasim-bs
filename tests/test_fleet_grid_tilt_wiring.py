@@ -489,6 +489,7 @@ def test_missing_ev_grid_csv_logs_exactly_one_warning(monkeypatch, caplog):
               "fleet_household_margins_enabled": False,
               "fleet_powertrain_first_enabled": False,
               "fleet_district_shares_after_place_factors_enabled": False,
+              "fleet_grid_tilt_skips_company_fleet_cities_enabled": False,
               "fleet_euro_by_registration_year_enabled": False,
               "fleet_registered_proportions_enabled": False,
               "fleet_registered_proportions_max_ratio": 5,

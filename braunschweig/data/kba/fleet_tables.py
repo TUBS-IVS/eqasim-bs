@@ -185,6 +185,9 @@ WOHNMOBILE_AGE_NOT_ATTRIBUTED: str = "not_attributed"
 ZGB_KREISE_AGS5: tuple[str, ...] = (
     "03101", "03102", "03103", "03151", "03153", "03154", "03157", "03158",
 )
+#: Braunschweig and Wolfsburg, whose registrations are dominated by company fleets (ADR-0290). Both are the only
+#: municipality of their district.
+COMPANY_FLEET_CITIES: tuple[str, ...] = ("03101", "03103")
 
 #: Niedersachsen is the base region for the income<->segment coupling.
 BUNDESLAND_NIEDERSACHSEN = "Niedersachsen"

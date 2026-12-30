@@ -1246,6 +1246,10 @@ config:
   # input kba_ev_grid.csv (714 cells) is committed since #277. Falls back to
   # Gemeinde-only (logged) if the CSV or the home-location geometry is missing.
   fleet_electric_calibration: kreis_mix_gemeinde_grid_bev_tilt
+  # No factor of the 5 km grid for homes in Braunschweig and Wolfsburg (issue #913). ASSUMPTION: the registrations of these two
+  # cities describe company fleets, and the grid counts all registrations without a split by holder, so its pattern there is
+  # that of the company sites and not of the homes. false: the factor applies there as everywhere else.
+  fleet_grid_tilt_skips_company_fleet_cities_enabled: true
 
   # --- Parking costs (ADR-0139, issue #436) ---
   # Zone-based parking costs replace the legacy 8 km ring (ADR-0039). The two flags are mutually

@@ -27,6 +27,7 @@ DATA_PATH = str(Path(__file__).resolve().parents[1] / "eqasim-data" / "data")
 SWITCH, MARQUES_SWITCH = "fleet_holder_first_enabled", "fleet_site_marques_enabled"
 OFF = {SWITCH: False, MARQUES_SWITCH: False}
 DISTRICT_SHARES_SWITCH = "fleet_district_shares_after_place_factors_enabled"
+CITIES_SWITCH = "fleet_grid_tilt_skips_company_fleet_cities_enabled"
 #: The steps after the matching of series and ages need the local type catalogue. Everything else has its default.
 SETTINGS = {"data_path": DATA_PATH, "random_seed": 1234, "fleet_adac_catalogue_enabled": False, "fleet_kba_emissions_enabled": False}
 BRAUNSCHWEIG, WOLFSBURG, GIFHORN = "031010000000", "031030000000", "031510009009"
@@ -312,7 +313,7 @@ def test_the_former_order_does_not_use_the_new_module(frames, tmp_path, monkeypa
     for name in ("read_rule", "work_classes", "draw_holders", "assign_company_car_owners", "marque_groups"):
         monkeypatch.setattr(holder_first, name, fail)
     without_register = {name: frame for name, frame in frames.items() if name != hh.REGISTER_STAGE}
-    former = {**OFF, DISTRICT_SHARES_SWITCH: False}
+    former = {**OFF, DISTRICT_SHARES_SWITCH: False, CITIES_SWITCH: False}
     (cars, types, report), again = (_run(without_register, tmp_path, **former) for _ in range(2))
     pd.testing.assert_frame_equal(cars, again[0])
     pd.testing.assert_frame_equal(types, again[1])
@@ -338,6 +339,56 @@ def test_every_draw_gets_the_switch_of_the_district_shares(frames, tmp_path, mon
     with pytest.raises(_Drawn):
         _run(frames, tmp_path, **order, **({} if on else {DISTRICT_SHARES_SWITCH: False}))  # on is the default
     assert received == [on] * n_draws
+
+
+def _two_cells(homes):
+    """An electric grid with 5 % electric cars in the west and 30 % in the east; the homes at both ends lie in no cell."""
+    points = homes.to_crs("EPSG:3857").geometry
+    west, middle, east = points.x.quantile([0.05, 0.5, 0.95])
+    return pd.DataFrame({"cell_id": ["west", "east"], "ev_share": [0.05, 0.3], "minx": [west, middle], "maxx": [middle, east],
+                         "miny": points.y.min() - 1, "maxy": points.y.max() + 1, "suppressed": False})
+
+
+def _draws_with_a_grid(frames, path, **config):
+    """The cars that reach the draws, the cars whose grid factor was counted as (primary, fallback), and the report."""
+    received, counted, sample = [], [], hh.fleet.sample_fleet
+    count = hh.fleet.PowertrainModel.log_fallback_rate
+
+    def draw(cars, *args, **settings):
+        received.append(cars.copy())
+        return sample(cars, *args, **settings)
+
+    def counts(model, *args):
+        counted.append((model._grid_primary, model._grid_fallback))
+        return count(model, *args)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ft, "load_ev_grid", lambda *_: _two_cells(frames["synthesis.population.spatial.home.locations"]))
+        patch.setattr(hh.fleet, "sample_fleet", draw)
+        patch.setattr(hh.fleet.PowertrainModel, "log_fallback_rate", counts)
+        report = _run(frames, path, **config)[2]
+    return pd.concat(received).sort_index(), tuple(np.sum(counted, axis=0)), report
+
+
+def test_the_cities_of_company_fleets_get_no_grid_factor(frames, tmp_path):
+    # Two runs of the stage (about 7 s each), because the counters of the factor exist only in a real draw.
+    grid = ["grid_ev_share", "gemeinde_grid_mean"]
+    off, counted_off, report_off = _draws_with_a_grid(frames, tmp_path, **{CITIES_SWITCH: False})
+    on, counted_on, report_on = _draws_with_a_grid(frames, tmp_path)  # on is the default
+    in_a_city = on.kreis_ags5.isin(["03101", "03103"])
+    in_a_cell = off.grid_ev_share.notna()
+
+    # The former state: cells with very different shares in every district, and homes outside the grid are a fallback.
+    assert (off.groupby("kreis_ags5").grid_ev_share.nunique() == 2).all() and off.gemeinde_grid_mean.notna().all()
+    assert counted_off == (in_a_cell.sum(), (~in_a_cell).sum()) and (~in_a_cell).sum() > 50
+    assert "grid_factor_not_applied" not in report_off
+
+    # No value reaches the draw for the two cities; the other district keeps its shares and its mean.
+    assert on.loc[in_a_city, grid].notna().sum().tolist() == [0, 0]
+    pd.testing.assert_frame_equal(on.loc[~in_a_city, grid].astype(float), off.loc[~in_a_city, grid])
+    # They are counted apart, and neither as a car with the factor nor as a fallback of it.
+    assert report_on["grid_factor_not_applied"] == on.kreis_ags5[in_a_city].value_counts().to_dict()
+    assert counted_on == ((in_a_cell & ~in_a_city).sum(), (~in_a_cell & ~in_a_city).sum())
 
 
 # ------------------------------------------------------------------------------------------------ token

@@ -195,6 +195,7 @@ def _stub(config_overrides=None, path=None):
         "fleet_household_margins_enabled": True,
         "fleet_powertrain_first_enabled": True,
         "fleet_district_shares_after_place_factors_enabled": True,
+        "fleet_grid_tilt_skips_company_fleet_cities_enabled": True,
         "fleet_euro_by_registration_year_enabled": True,
         "fleet_registered_proportions_enabled": True,
         "fleet_registered_proportions_max_ratio": 5,
