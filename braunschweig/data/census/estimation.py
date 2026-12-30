@@ -35,6 +35,43 @@ RAW_DWELLINGS = "Insgesamt_Wohnungen_Wohnungen_nach_Zahl_der_Raeume_100m-Gitter"
 BY_TYPE = "Insgesamt_Wohnungen_Wohnung_Gebaeudetyp_Groesse_100m-Gitter_adj"
 TWO_PERSON = "2_Personen_Groesse_des_privaten_Haushalts_100m-Gitter"
 FILES = ("cells_100m", "cells_1km", "control_keys", "household_controls", "with_minors_soft")
+RELEASE = "braunschweig.population.popsim.regional_release"
+# Canonical JSON digest of the independently issued CleanCensus receipt.
+BS2025_RECEIPT = "fd23110f1d0621a498c8cc678e3caa2dd58cc461964d56beb3882b3e9d334254"
+
+
+def check_production(options, release):
+    """Verify the exact, jointly reviewed private grid, families and county controls."""
+    receipt = {k: v for k, v in release.items() if k not in ("prepared_sha256", "student_table_sha256")}
+    encoded = json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode()
+    if hashlib.sha256(encoded).hexdigest() != BS2025_RECEIPT:
+        raise ValueError("Unexpected CleanCensus regional receipt")
+    home = Path(options[KEY_CELLS_100M]).parent
+    expected = {"private_100m.parquet", "families_1km.parquet",
+                "kreis_controls/kreis_erwerbsstatus.parquet",
+                "kreis_controls/kreis_schulabschluss.parquet",
+                "kreis_controls/kreis_berufl_abschluss.parquet"}
+    if (options[RELEASE] != "bs-2025" or release["scope"] != "eqasim-bs/2025"
+            or release["national_release"] is not False or release["geography"] != "modelled"
+            or options[KEY_METHOD] != "popsim_mid" or options[KEY_FAMILY_CONTROLS] != "minor_child_1km"
+            or options[KEY_EMPLOYMENT_GRID] != "on"
+            or options[KEY_EMPLOYMENT_GRID_AGE_SHAPE_SOURCE] != EMPLOYMENT_GRID_AGE_SHAPE_KREIS_BY_SEX
+            or options.get(KEY_STUDENT_EMPLOYMENT_CONCEPT) is not True
+            or sorted(options[KEY_KREISE]) != ["03101", "03102", "03103", "03151",
+                                             "03153", "03154", "03157", "03158"]
+            or options["cache_share_enabled"] is not False or options["cache_share_export"] is not False
+            or Path(options[KEY_CELLS_100M]).name != "private_100m.parquet"
+            or Path(options[KEY_CELLS_1KM]) != home / "families_1km.parquet"
+            or Path(options[KEY_KREIS_CONTROLS]) != home / "kreis_controls"
+            or set(release["prepared_sha256"]) != expected):
+        raise ValueError("Incompatible regional release or mixed annual inputs")
+    students = Path(options["data_path"]) / student_level.STUDENT_LEVEL_TABLE_RELPATH
+    # Git checks the same tracked CSV out as CRLF on Windows and LF on Linux.
+    if hashlib.sha256(students.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != release["student_table_sha256"]:
+        raise ValueError("Student employment correction checksum mismatch")
+    for name in sorted(expected):
+        if digest(home / name) != release["prepared_sha256"][name]:
+            raise ValueError(f"Annual input checksum mismatch for {name}")
 
 
 def digest(path: Path) -> str:
@@ -344,6 +381,8 @@ def prepare(source: Path, output: Path, year: int, config: dict, reference: Path
     if output.exists():
         raise FileExistsError(output)
     options = config["config"]
+    if RELEASE in options:
+        raise ValueError("Prepare from the census-date overlay, not an already annual run")
     if options[KEY_METHOD] != "popsim_mid" or options[KEY_FAMILY_CONTROLS] != "minor_child_1km":
         raise ValueError("Annual estimates require the MiD pipeline with 1 km child targets")
     manifest = verify(source, year)

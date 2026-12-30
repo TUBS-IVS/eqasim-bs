@@ -1,0 +1,22 @@
+{
+  "scope": "eqasim-bs/2025",
+  "source_manifest_sha256": "1e0d9d2ddd07e49ea8f106f5e3a3367ff37a296764383a2e3bdc561cbb8f2e95",
+  "decisions_sha256": "d995288e391eac548a083192d69cd4fa1770f3a4f6229ad28debf71fc9f67fe9",
+  "geography": "modelled",
+  "national_release": false,
+  "controls": 45073,
+  "family_warnings": 3010,
+  "evidence_sha256": {
+    "audit/summary.json": "80b7640ff51ec63d5202e34b049730f93c0f52bae043bbeefe57414840d4b768",
+    "enumeration.csv": "8a16c6e1c2c38a890652cb99dbd79bc924da3285f3edc1fd7abb2ac70f7a98b7",
+    "scores.csv": "a0df01f3d4fc2317a4ffdff4cef8d4fa5f3523f71d4b730656fe664ea1005120"
+  },
+  "student_table_sha256": "8ba668f327684334f729b4a0be715b3f8af7ca46b4ba1e50341fe96330a595a6",
+  "prepared_sha256": {
+    "families_1km.parquet": "a4c46e3c47f32c21c2d93cb130dec0ae32f6fd2bf921adf86e8171c41130cbc2",
+    "kreis_controls/kreis_berufl_abschluss.parquet": "653633181b330ba5081b0ba498fa9f3e78baf612910caa9e6db68a3a03933baf",
+    "kreis_controls/kreis_erwerbsstatus.parquet": "4b72632a7dbaf6e07a6a0338ac0ba045ddab1a5ed7540b447edd265f247962d6",
+    "kreis_controls/kreis_schulabschluss.parquet": "e83a175897715e437352b5748ea2691aa6b29909ec79b281f477ec6cbbd98727",
+    "private_100m.parquet": "b9e9997c50c879d04d9bbd4331ba5afd453b1161600ea117a5fc93ab98379b92"
+  }
+}

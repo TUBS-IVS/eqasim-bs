@@ -269,6 +269,13 @@ def main(argv=None) -> int:
     from braunschweig import resources
     with open(config_path, encoding="utf-8") as handle:
         _resolved_config = (yaml.safe_load(handle) or {}).get("config", {}) or {}
+    if "braunschweig.population.popsim.regional_release" in _resolved_config:
+        import json
+        from pathlib import Path
+        from braunschweig.data.census.estimation import check_production
+
+        receipt = Path(__file__).resolve().parents[1] / "configs/releases/bs-2025.json"
+        check_production(_resolved_config, json.loads(receipt.read_bytes()))
     resource_report = resources.build_report(_resolved_config)
     resources.enforce_report(resource_report)
 

@@ -18,16 +18,19 @@ production:
   enabled: true
   flags:
   - braunschweig.population.method
+  - braunschweig.population.popsim.regional_release
 introduced:
   issue: null
   pr: null
   adr: ADR-0002
 detail_doc: docs/features/household-synthesis.md
 code_paths:
+- braunschweig/data/census/estimation.py
 - braunschweig/popsim/stage/
 - braunschweig/population/selector.py
 evidence:
   tests:
+  - tests/test_census_estimation.py
   - tests/test_population_selector.py
   - tests/test_popsim_open_config.py
   - tests/test_popsim_open_entd.py
@@ -54,6 +57,7 @@ validation:
   - popsim-ladder-arm2-2026-11-17
   - popsim-ladder-arm3-2026-11-18
   - popsim-full-rerun-20261120
+  - bs-2025-regional-input
   - popsim-bs3-release-2026-11-25
   - popsim-household-margins-v8
   - popsim-bs4-v8-2026-12-28

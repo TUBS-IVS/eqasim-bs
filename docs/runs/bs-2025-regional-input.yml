@@ -1,0 +1,42 @@
+id: bs-2025-regional-input
+date: '2026-12-30'
+repository:
+  commit: e8055c6ed935ff90e2f52843fdc8317155cf4744
+  branch: main
+  notes: Input handover with the existing estimation adapter before changing the production overlay.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: Local national reference extract and dated regional export. The source manifest SHA-256 is recorded in configs/releases/bs-2025.json.
+sampling:
+  rate: 1.0
+  scope: Eight counties, 113 municipalities and 45,359 regional 100 m squares.
+  notes: Private-household weights before integerisation.
+pipeline:
+  targets:
+  - braunschweig.data.census.estimation
+  notes: Prepared both grids and three county control tables. Checked jobs, education and the housing input separately.
+classification:
+- production_candidate
+status:
+  execution: completed
+  notes: Input preparation and validation only. No transport simulation or synthetic population inferred from this result.
+source: Local CleanCensus run bs-2025-regional, independent control enumeration and municipal register comparison.
+environment: Windows, eqasim Python 3.10.10 for the handover and Python 3.13 for the estimation.
+validation:
+- metric: Mean absolute population error per district
+  reference: Register totals at year end 2025 scaled to the LSN municipal totals, 189 districts in seven municipalities used in earlier experiments.
+  result: 32.97 residents, previously 33.02. Carrying forward the 2024 district shares alone gives 29.64.
+- metric: Mean absolute household share error
+  reference: Available district registers in 146 districts for singles and 112 districts for two-person households.
+  result: 6.365 percentage points for singles and 3.568 for two-person households. Household definitions differ between sources.
+- metric: Household feasibility
+  reference: Independent enumeration of admissible age and household size compositions.
+  result: All 45073 controls passed at absolute tolerance 0.000001. There were 3010 soft family warnings.
+features:
+  note: Verification of the prepared inputs for popsim_method, before the synthesis stage.
+artifacts:
+- configs/releases/bs-2025.json
+decisions:
+- ADR-0305

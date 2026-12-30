@@ -1,6 +1,7 @@
 """Annual preparation is opt-in. Test the files the existing stage actually reads."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -16,6 +17,44 @@ from braunschweig.popsim.stage.config_keys import (
     KEY_WORK_DIR,
 )
 from braunschweig.synthesis.locations import home_residuals
+
+
+def test_production_receipt_rejects_mixed_inputs(tmp_path, monkeypatch):
+    repo = Path(__file__).resolve().parents[1]
+    cfg = annual.config_compose.compose(
+        repo / "configs/base_bs.yml", repo / "configs/overlays/test_100pct.yml")["config"]
+    release = json.loads((repo / "configs/releases/bs-2025.json").read_text())
+    assert cfg[annual.RELEASE] == "bs-2025"
+    monkeypatch.chdir(tmp_path)
+    cfg["data_path"] = str(repo / "eqasim-data/data")
+    home = Path(cfg[annual.KEY_CELLS_100M]).parent
+    (home / "kreis_controls").mkdir(parents=True)
+    for name in release["prepared_sha256"]:
+        (home / name).write_bytes(name.encode())
+        release["prepared_sha256"][name] = annual.digest(home / name)
+    annual.check_production(cfg, release)
+    for override in [{"cache_share_enabled": True}, {annual.KEY_CELLS_1KM: "old.parquet"},
+                     {annual.KEY_KREISE: ["03101"]}, {annual.RELEASE: "unknown"},
+                     {annual.KEY_STUDENT_EMPLOYMENT_CONCEPT: False}, {annual.KEY_EMPLOYMENT_GRID: "off"}]:
+        with pytest.raises(ValueError):
+            annual.check_production(cfg | override, release)
+    for override in [{"controls": 0}, {"evidence_sha256": {}}, {"national_release": True},
+                     {"source_manifest_sha256": None}, {"decisions_sha256": "0"*64},
+                     {"student_table_sha256": "0"*64}]:
+        with pytest.raises(ValueError):
+            annual.check_production(cfg, release | override)
+    students = Path(annual.student_level.STUDENT_LEVEL_TABLE_RELPATH)
+    students.parent.mkdir(parents=True)
+    rows = (Path(cfg["data_path"]) / students).read_bytes().replace(b"\r\n", b"\n")
+    for ending in (b"\n", b"\r\n"):
+        students.write_bytes(rows.replace(b"\n", ending))
+        annual.check_production(cfg | {"data_path": "."}, release)
+    students.write_bytes(b"stale")
+    with pytest.raises(ValueError, match="Student employment"):
+        annual.check_production(cfg | {"data_path": "."}, release)
+    (home / "kreis_controls/kreis_schulabschluss.parquet").write_bytes(b"stale")
+    with pytest.raises(ValueError, match="checksum"):
+        annual.check_production(cfg, release)
 
 
 def county_inputs(tmp_path, parent):

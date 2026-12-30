@@ -11,7 +11,8 @@ pipelines:
   simple_ipf_open: supported
 lifecycle: active
 production:
-  enabled: true
+  # Keep the annual inputs separate from runs on the census grid (ADR-0305).
+  enabled: false
   flags:
   - cache_share_enabled
   - cache_share_metadata

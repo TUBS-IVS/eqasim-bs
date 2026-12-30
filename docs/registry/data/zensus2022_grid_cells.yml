@@ -27,7 +27,9 @@ licensing:
   license: dl-de/by-2-0 (source data)
   restricted: false
   redistribution: restricted
-limitations: 'This record describes the census-date input. An optional annual configuration
+limitations: 'This record describes the census-date input. The full-region 100 percent
+  overlay selects the checked private grids and county controls in eqasim-data/annual/bs-2025/
+  as one unit (ADR-0305). Other scales retain the census paths. An annual configuration
   prepared by braunschweig.data.census.estimation uses the dated CleanCensus regional
   export for private residents. The complete configured census grid supplies the
   denominator for 2022 rates and its 1 km table supplies family proportions. The

@@ -177,7 +177,10 @@ def test_scale_knobs_per_overlay():
     assert c100["braunschweig.population.popsim.max_cells"] == 750
     # Ceiling of the batch workers since issue #656 (reasoning: the overlay's header comment).
     assert c100["braunschweig.population.popsim.num_workers"] == "auto"
-    assert c100["braunschweig.population.popsim.work_dir"] == "eqasim-data/popsim_work_allfeat_opt"
+    assert c100["braunschweig.population.popsim.work_dir"] == "eqasim-data/popsim_work_bs_2025"
+    assert c100["cache_share_enabled"] is c100["cache_share_export"] is False
+    for smaller in (c1, c25):
+        assert "braunschweig.population.popsim.regional_release" not in smaller
 
 
 @pytest.mark.parametrize("overlay", ["test.yml", "test_matsim.yml"])

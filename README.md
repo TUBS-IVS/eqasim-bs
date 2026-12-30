@@ -52,6 +52,11 @@ detail which parts are data.
 
 ## Census and population synthesis
 
+The full-region 100% configuration uses the private-household estimate for
+31 December 2025. Install the [five checked input tables](docs/population/DATA_LAYOUT.md#optional-annual-estimates)
+before running it. The smaller configurations keep the census-date input.
+Figure 2 describes the underlying census preparation.
+
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/census-phone.svg">
