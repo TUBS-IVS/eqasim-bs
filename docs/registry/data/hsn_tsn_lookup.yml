@@ -40,3 +40,8 @@ distribution:
     - path: "eqasim-data/data/braunschweig/kba/hsn_tsn_lookup.csv"
       sha256: dcf59da5a7e5965ae8e7f94a2500048388f20356ae62b5e8b10739f3def6f5a1
       bytes: 2014508
+  steps:
+  - action: "Run the command in 'prepare'. It reads the public HSN/TSN directory hsn-tsn.de (plain HTTP, the site has no valid HTTPS certificate): one page per make, about 37 requests with a pause of 1.5 seconds, so the run takes about a minute of waiting plus transfer. The script caches every page; a repeat run does not ask the site again unless you add --refresh. The result is eqasim-data/data/braunschweig/kba/hsn_tsn_lookup.csv (brand, hsn, tsn, model, power_ps, power_kw, displacement_ccm, fuel)."
+  - action: "Terms of the site: the record says 'website terms (unclear)' and 'Redistribution is forbidden'. Keep the file and the cache local. Do not run the script more often than needed."
+  prepare: "python scripts/scrape_hsn_tsn.py --delay 1.5"
+  verified: "unverified: not run: the script asks the public pages of a third party, whose terms are unclear"

@@ -26,7 +26,7 @@ storage:
 verification:
   verifier_entry: null
   notes: |
-    Not listed in scripts/verify_braunschweig_inputs.py and not in the README data-setup tables:
+    Not listed in scripts/verify_braunschweig_inputs.py:
     the file ships committed, so a production run needs no acquisition step, and no pipeline stage
     reads it - it is a BUILD-TIME input to scripts/build_blended_kreis_targets.py, which is why
     requirements.production is "optional". Same treatment as the sibling committed srv2023_*

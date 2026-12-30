@@ -5,7 +5,7 @@ workflows selected via `population.method`
 (`simple_ipf_open` / `popsim_open` / `popsim_mid`). This file is **tracked**; the
 data files it describes are **not** (they live under the gitignored
 `eqasim-data/` tree). It mirrors the discipline of
-[`eqasim-data/DOWNLOAD_CHECKLIST_BS.md`](../../eqasim-data/DOWNLOAD_CHECKLIST_BS.md).
+the [download guide](../generated/DOWNLOADS.md).
 
 ## Data-protection policy (unchanged, restated)
 

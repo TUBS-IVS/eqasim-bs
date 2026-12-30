@@ -33,5 +33,13 @@ notes: >-
   Requires the OI column in alkis_buildings.parquet to join building heights.
 distribution:
   route: download
+  steps:
+  - action: "Build the ALKIS parquet first (record alkis_buildings): the script takes the area to fetch from its extent, and the heights are joined to the buildings by its column OI."
+  - action: "Open the product page 3D-Gebaeudemodell (LoD2) of the Niedersachsen geodata portal (LGLN OpenGeoData.NI), free of charge, licence dl-de/zero-2-0. The data come as one zip archive (3D-Shape) per 1 km square. Nothing is downloaded by hand: the script reads the tile index of the provider (the link GeoJSON in the section Massendownload, about 23 MB) and fetches the tiles that touch the area itself."
+    page: "https://ni-lgln-opengeodata.hub.arcgis.com/pages/3d-geb-udemodell-lod2"
+  - action: "Run the prepare command. It needs an internet connection and downloads one archive for every 1 km square of the study area (many thousand; the script logs the number) into eqasim-data/data/braunschweig/lod2/tiles. The provider does not state the size of a tile. Existing tiles are skipped, so an interrupted run can be repeated. The script writes lod2_heights.meta.json next to the parquet with the number of tiles that could not be downloaded or read (n_failed; a damaged archive is deleted, so the next run fetches it again) and ends with an error as long as there are any; repeat the run until it is 0. While tiles fail, a parquet that is already there is kept. The pipeline reads only eqasim-data/data/braunschweig/preprocessed/lod2_heights.parquet, so the tile folder can be deleted afterwards. The provider corrects the building data from time to time, so a later run can give other heights than the recorded one."
+  prepare: "python scripts/preprocess_lod2_heights.py"
   version_used:
     label: "LoD2 building heights from the LGLN tiles, as a compact parquet. The parquet was rebuilt on 2026-12-21, after the reference run started; the file of the reference run is no longer kept, so no hash is given."
+    newest_only: true
+  verified: "unverified: the address of the tile index works (2026-12-25, about 5 200 tiles in the study area), but the tiles were not downloaded"
