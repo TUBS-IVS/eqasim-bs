@@ -9,6 +9,7 @@ from scipy.optimize import linprog
 from braunschweig.data.kba.feasible_fuels import FUEL_STRING_TO_POWERTRAIN
 from braunschweig.data.kba.fleet_tables import AGE_BAND_LABELS
 from braunschweig.data.kba.hsn_tsn import canonical_brand
+from braunschweig.popsim.fallback_rates import log_fallback_rate
 from braunschweig.synthesis.locations.university_assignment import controlled_round
 from braunschweig.synthesis.vehicles.fleet_sampling_de import scale_joint
 from braunschweig.synthesis.vehicles.registered_proportions import limit_shares
@@ -64,6 +65,34 @@ def _assign(current, masks, n_categories=len(AGE_BAND_LABELS), *, preferred=None
     return destination
 
 
+def _fill(names, series, band, table):
+    """New series per car from the cars per series (rows, ``names``) and age (columns). A car keeps its own where they allow it.
+
+    ``series`` and ``band`` are the row and the column of every car, ``series`` is -1 for a car of a series without a row.
+    """
+    own, present = series >= 0, np.zeros_like(table)
+    np.add.at(present, (series[own], band[own]), 1)
+    keep = np.minimum(table, present)
+    number = pd.Series(band).groupby([series, band]).cumcount().to_numpy()
+    free = np.flatnonzero(~own | (number >= keep[series, band]))
+    result = names[series]
+    result[free[np.argsort(band[free], kind="stable")]] = np.repeat(np.tile(names, table.shape[1]), (table - keep).T.ravel())
+    return result
+
+
+def _of_marques(age, series, candidates, registered, rng):
+    """New series per car among ``candidates``, by their registered cars of the same age (#910).
+
+    Every age needs a candidate with registered cars. The counts are rounded at random without bias.
+    """
+    bands, band, slots = np.unique(age, return_inverse=True, return_counts=True)
+    cars = registered[candidates][:, bands]
+    table = controlled_round(pd.DataFrame(cars / cars.sum(axis=0) * slots), rng).to_numpy()
+    row = np.full(len(registered), -1)
+    row[candidates] = np.arange(len(candidates))
+    return _fill(candidates, row[series], band, table)
+
+
 def _by_registered_cars(age, series, registered, max_ratio, rng):
     """New series per car, so that every series has the ages of its registered cars (ADR-0300).
 
@@ -86,13 +115,7 @@ def _by_registered_cars(age, series, registered, max_ratio, rng):
     table = scale_joint(np.maximum(own, NOT_REGISTERED * sizes[:, None]), sizes, slots, 5000, 1e-6)
     table[:, known] = limit_shares(table[:, known].T, own[:, known].T, ratio[:, None]).T
     table = controlled_round(pd.DataFrame(table), rng).to_numpy()
-    present = np.zeros_like(table)
-    np.add.at(present, (series, band), 1)
-    keep = np.minimum(table, present)
-    free = np.flatnonzero(pd.Series(band).groupby([series, band]).cumcount().to_numpy() >= keep[series, band])
-    result = names[series]
-    result[free[np.argsort(band[free], kind="stable")]] = np.repeat(np.tile(names, len(bands)), (table - keep).T.ravel())
-    return result, *raised
+    return _fill(names, series, band, table), *raised
 
 
 def match_models(cars, targets, lookup, seed, *, report=None):
@@ -101,6 +124,15 @@ def match_models(cars, targets, lookup, seed, *, report=None):
     Without a limit in ``targets`` as few model records as possible change places, only to avoid ages without a type of the
     series, and each district keeps its number of cars per series. With one the series take the ages of their registered cars
     in the region. The series are drawn from national counts, so they say nothing about a district.
+
+    The optional column ``marque_group`` holds the marques a car may have, joined with ``|`` and written like ``brand`` (#910).
+    With or without a limit, such cars of a segment and drive type get the series of these marques in proportion to their
+    registered cars of the same age. They are company cars, so they are young, and the numbers per series of a draw that knows
+    no age cannot hold among them. At an age without registered cars of these marques a car is matched like the ones without a
+    value. The report then has ``marque_groups``: the cars with a value, how many of them moved and how many had to be matched
+    ``to_all_marques``. ``to_all_marques_for_their_age`` are those of them whose marques have series in ``cars`` for the segment
+    and drive type; the marques of the others have none at any age. ``to_other_series`` and ``limit_raised`` leave out the cars
+    that get a series of their marques.
     """
     if cars.empty:
         if report is not None:
@@ -111,7 +143,7 @@ def match_models(cars, targets, lookup, seed, *, report=None):
         raise ValueError("Model/age matching requires known ages, districts and unique vehicle IDs")
     families = ["brand", "model", "segment", "powertrain"]
     masks, series = np.zeros((2, len(cars)), dtype=int)
-    registered, a_car_of = [], []
+    registered, a_car_of, kinds = [], [], []
     exact = 0
     for (brand, model, segment, drive), rows in sorted(cars.groupby(families, observed=True).indices.items()):
         fuels = [fuel for fuel, name in FUEL_STRING_TO_POWERTRAIN.items() if name == drive]
@@ -123,6 +155,7 @@ def match_models(cars, targets, lookup, seed, *, report=None):
             series[rows] = len(registered)
             registered.append(targets.registered_ages(pool))
             a_car_of.append(rows[0])
+            kinds.append((segment, drive, brand))
             masks[rows] = sum(1 << i for i in np.flatnonzero(registered[-1]))
     registered, a_car_of = np.array(registered), np.array(a_car_of)
 
@@ -132,9 +165,32 @@ def match_models(cars, targets, lookup, seed, *, report=None):
     order[np.argsort(cars.vehicle_id.to_numpy())] = rng.permutation(len(cars))
     donor = np.arange(len(cars))
     limited, to_other_series, raised, highest = targets.max_ratio is not None, 0, 0, targets.max_ratio
-    for rows in cars.groupby(["segment", "powertrain"] if limited else ["kreis_ags5", "segment", "powertrain"],
-                             observed=True).indices.values():
-        rows = rows[masks[rows] != 0]
+    pools = ["segment", "powertrain"] if limited else ["kreis_ags5", "segment", "powertrain"]
+    grouped = cars.marque_group.notna().to_numpy() if "marque_group" in cars else np.zeros(len(cars), dtype=bool)
+    of_marques, with_candidates = np.zeros((2, len(cars)), dtype=bool)
+    if grouped.any():
+        # A generator of its own, so that these cars take no random numbers from the pools below. Sorted, so that the order of
+        # the rows does not decide which pool takes the first ones.
+        rng_of_marques = np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(316, 1)))
+        families = ["segment", "powertrain", "marque_group"]
+        for (segment, drive, marques), rows in sorted(cars.groupby(families, observed=True).indices.items()):
+            rows = rows[masks[rows] != 0]
+            if not len(rows):
+                continue
+            # Brand and marques are both first words of KBA series. The names of the type catalogue differ (Skoda for SKODA).
+            candidates = np.array([i for i, kind in enumerate(kinds)
+                                   if kind[:2] == (segment, drive) and kind[2] in marques.split("|")], dtype=int)
+            with_candidates[rows] = len(candidates) > 0
+            rows = rows[registered[candidates][:, age[rows]].any(axis=0)]
+            if not len(rows):
+                continue
+            rows = rows[np.argsort(order[rows])]
+            new = _of_marques(age[rows], series[rows], candidates, registered, rng_of_marques)
+            moving = new != series[rows]
+            donor[rows[moving]] = a_car_of[new[moving]]
+            of_marques[rows] = True
+    for rows in cars.groupby(pools, observed=True).indices.values():
+        rows = rows[(masks[rows] != 0) & ~of_marques[rows]]
         if not len(rows):
             continue
         rows = rows[np.argsort(order[rows])]
@@ -162,6 +218,18 @@ def match_models(cars, targets, lookup, seed, *, report=None):
                       conflicts=initial, moved=moved, unresolved=unresolved, supported=exact - unresolved)
         if limited:
             report.update(to_other_series=to_other_series, limit_raised=dict(cars=raised, highest=highest))
+    if grouped.any():
+        matched = grouped & (masks != 0)
+        to_all = matched & ~of_marques
+        of_groups = dict(cars=int(grouped.sum()), moved=int((donor != np.arange(len(cars)))[grouped].sum()),
+                         to_all_marques=int(to_all.sum()), to_all_marques_for_their_age=int((to_all & with_candidates).sum()))
+        if report is not None:
+            report["marque_groups"] = of_groups
+        log_fallback_rate(logger, "fleet_model_age.marque_groups", of_groups["to_all_marques"], matched.sum(),
+                          what=f"cars with a marque group matched to series of all marques, "
+                               f"{of_groups['to_all_marques_for_their_age']} because the series of its marques have no registered "
+                               f"cars of their age, the others because it has no series for segment and drive type. "
+                               f"Without a type of their series and left as they are: {(grouped & ~matched).sum()}")
     emit = logger.warning if unsupported.sum() > len(cars) / 2 else logger.info
     emit("[fleet_model_age] total=%d exact=%d weak_or_other=%d conflicts=%d moved=%d (%.1f%%) "
          "unresolved=%d (%.1f%% of exact) supported=%d (%.1f%%)", len(cars), exact,
@@ -173,8 +241,13 @@ def match_models(cars, targets, lookup, seed, *, report=None):
              "(%.2f%%), to %.1f at most: all series together have too few registered cars of their age", to_other_series,
              100 * to_other_series / len(cars), raised, 100 * raised / len(cars), highest)
     result = cars.copy()
-    # The last two columns tell how a car got its segment and drive type. They stay with the car if only its series changes.
-    for col in ("brand", "model") if limited else ("brand", "model", "brand_source", "powertrain_feasibility"):
+    for col in ("brand", "model"):
         if col in cars:
             result[col] = cars[col].array.take(donor)
+    if not limited:
+        # They tell how a car got its segment and drive type, so they stay with the car if only its series changes.
+        exchanged = np.where(of_marques, np.arange(len(cars)), donor)
+        for col in ("brand_source", "powertrain_feasibility"):
+            if col in cars:
+                result[col] = cars[col].array.take(exchanged)
     return result

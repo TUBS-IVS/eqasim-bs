@@ -3,7 +3,7 @@
 The derived CSVs live under ``<data_path>/braunschweig/kba/derived/`` and are
 produced by ``scripts/extract_kba_fleet.py`` (the only supported way to update
 them; hand-editing is part of the provenance trail but re-running the extractor
-is preferred); the two household tables come from
+is preferred); the two household tables and the two tables of private cars come from
 ``scripts/build_household_fleet_margins.py``, the gas and hydrogen cars per model series from
 ``scripts/build_kba_model_gas_hydrogen.py`` and the vehicle types from
 ``scripts/build_kba_vehicle_types.py``. This module is the single read path for the downstream fleet
@@ -50,6 +50,19 @@ HOUSEHOLD_FUEL_TABLE = "kba_kreis_fuel_household.csv"
 HOUSEHOLD_EURO_TABLE = "kba_kreis_euro_household.csv"
 HOUSEHOLD_MARGIN_TABLES: tuple[str, ...] = (HOUSEHOLD_FUEL_TABLE, HOUSEHOLD_EURO_TABLE)
 
+#: The private cars among the household cars, in the columns of the household tables, read with ``holder`` (#910).
+PRIVATE_FUEL_TABLE = "kba_kreis_fuel_private.csv"
+PRIVATE_EURO_TABLE = "kba_kreis_euro_private.csv"
+PRIVATE_MARGIN_TABLES: tuple[str, ...] = (PRIVATE_FUEL_TABLE, PRIVATE_EURO_TABLE)
+#: The size mix (segment) of private and company cars relative to all cars, MiD 2023.
+SEGMENT_BY_HOLDER_TABLE = "mid2023_segment_by_holder.csv"
+#: The holders of household cars with a margin of their own: ``company`` is the household table minus the private one.
+HOLDER_MARGINS: tuple[str, ...] = ("private", "company")
+#: ``source`` of a district without own private figures: its row holds all registered cars.
+SOURCE_REGISTERED = "registered"
+#: The drive types of the per-Kreis fuel tables, which add up to their ``total``.
+KREIS_DRIVE_TYPES: tuple[str, ...] = ("petrol", "diesel", "gas", "bev", "phev", "hybrid", "other")
+
 #: The national stock of model series: the cars of every series by segment, their drive types, and the gas and hydrogen
 #: cars that the KBA counts as petrol cars there.
 SEGMENT_MODEL_TABLE = "kba_segment_model.csv"
@@ -71,6 +84,8 @@ SEGMENT_AGE_TABLE = "kba_segment_age.csv"
 REGISTERED_AGE_TABLES: tuple[str, ...] = (SEGMENT_AGE_TABLE, *MODEL_SERIES_TABLES)
 #: Electric share per cell of the 5 km grid.
 EV_GRID_TABLE = "kba_ev_grid.csv"
+#: Marques of the company cars of a pinned work site (#910), an assumption written by hand.
+SITE_MARQUES_TABLE = "fleet_site_marques.csv"
 
 #: The tables that every draw of the fleet reads, and those of all registered cars that it reads without
 #: ``HOUSEHOLD_MARGIN_TABLES``.
@@ -85,9 +100,13 @@ REGISTERED_MARGIN_TABLES: tuple[str, ...] = (REGISTERED_FUEL_TABLE, REGISTERED_E
 _EXTRACTOR = "scripts/extract_kba_fleet.py"
 _BUILDERS = {HOUSEHOLD_FUEL_TABLE: "scripts/build_household_fleet_margins.py",
              HOUSEHOLD_EURO_TABLE: "scripts/build_household_fleet_margins.py",
+             PRIVATE_FUEL_TABLE: "scripts/build_household_fleet_margins.py",
+             PRIVATE_EURO_TABLE: "scripts/build_household_fleet_margins.py",
              MODEL_GAS_HYDROGEN_TABLE: "scripts/build_kba_model_gas_hydrogen.py",
              VEHICLE_TYPES_TABLE: "scripts/build_kba_vehicle_types.py",
-             SEGMENT_AGE_TABLE: "scripts/build_kba_segment_age.py"}
+             SEGMENT_AGE_TABLE: "scripts/build_kba_segment_age.py",
+             SEGMENT_BY_HOLDER_TABLE: "scripts/build_mid_segment_by_holder.py",
+             SITE_MARQUES_TABLE: "git restore on it, a committed table without a builder,"}
 
 # --------------------------------------------------------------------------- #
 # Canonical label sets (kept identical to scripts/extract_kba_fleet.py)
@@ -216,14 +235,17 @@ def existing_paths(data_path: str, filenames: Iterable[str]) -> dict[str, str]:
     return {filename: _existing_path(data_path, filename) for filename in filenames}
 
 
-def draw_paths(data_path: str, *, household_margins: bool, powertrain_first: bool, registered_ages: bool) -> dict[str, str]:
+def draw_paths(data_path: str, *, household_margins: bool, powertrain_first: bool, registered_ages: bool,
+               holder_first: bool = False) -> dict[str, str]:
     """File name -> path of the tables that a draw of the fleet reads, for the cache tokens of the fleet stages.
 
-    The tables of the three switches must exist (:func:`existing_paths`). Without one of the others the draw falls back or
-    stops by itself, so a missing one is left out.
+    The tables of the switches must exist (:func:`existing_paths`). Without one of the others the draw falls back or
+    stops by itself, so a missing one is left out. ``holder_first`` stands for one draw per holder of
+    :data:`HOLDER_MARGINS`, which reads the household tables of ``household_margins``, too.
     """
     switched = [*(HOUSEHOLD_MARGIN_TABLES if household_margins else ()), *(MODEL_SERIES_TABLES if powertrain_first else ()),
-                *(REGISTERED_AGE_TABLES if registered_ages else ())]
+                *(REGISTERED_AGE_TABLES if registered_ages else ()),
+                *((*PRIVATE_MARGIN_TABLES, SEGMENT_BY_HOLDER_TABLE) if holder_first else ())]
     others = [*DRAW_TABLES, *(() if household_margins else REGISTERED_MARGIN_TABLES)]
     return existing_paths(data_path, switched) | {
         filename: _path(data_path, filename) for filename in others if os.path.exists(_path(data_path, filename))}
@@ -331,13 +353,19 @@ def _require_zgb_subset(values: Iterable[str], filename: str) -> None:
 # --------------------------------------------------------------------------- #
 # Loaders -- one per derived CSV
 # --------------------------------------------------------------------------- #
-def load_segment_powertrain(data_path: str) -> pd.DataFrame:
+def load_segment_powertrain(data_path: str, holder: str | None = None) -> pd.DataFrame:
     """FZ 27.10: per-segment totals + BEV/PHEV/hybrid/gas/hydrogen + shares.
 
     Carries the national KBA **segment marginal** (``segment_share``) used as the
     exact target of the segment IPF, plus the per-segment alternative-drive
     counts/shares used for ``P(powertrain | segment)``.
+
+    With ``holder`` ("private" or "company"), ``segment_share`` is multiplied by the holder's size ratio from MiD 2023
+    (:func:`load_segment_by_holder`) and renormalised; all other columns stay those of all registered cars. A segment
+    without a supported ratio keeps ratio 1.
     """
+    if holder is not None and holder not in HOLDER_MARGINS:
+        raise ValueError(f"Unknown holder {holder!r}; expected one of {list(HOLDER_MARGINS)} or None.")
     filename = "kba_segment_powertrain.csv"
     df = _read(data_path, filename)
     _require_columns(
@@ -347,7 +375,51 @@ def load_segment_powertrain(data_path: str) -> pd.DataFrame:
         filename,
     )
     _require_labels(df["segment"], SEGMENT_LABELS, "segment", filename)
+    if holder is None:
+        return df
+    return _with_holder_sizes(data_path, df, holder)
+
+
+def _with_holder_sizes(data_path: str, df: pd.DataFrame, holder: str) -> pd.DataFrame:
+    """``df`` with ``segment_share`` reweighted to the sizes of the cars of ``holder``."""
+    table = load_segment_by_holder(data_path)
+    ratios = table[(table["holder"] == holder) & table["supported"]].set_index("segment")["ratio_to_all"]
+    ratio = df["segment"].map(ratios)
+    missing = ratio.isna()
+    if missing.all():
+        raise ValueError(f"{SEGMENT_BY_HOLDER_TABLE}: no segment has a supported size ratio for holder {holder!r}.")
+    share_without = df.loc[missing, "segment_share"].sum() / df["segment_share"].sum()
+    logger.info(
+        "[segment by holder] %s: size ratio from MiD for %d/%d segments (share %.1f%%), fallback ratio 1 for %d "
+        "(share %.1f%%): %s",
+        holder, (~missing).sum(), len(df), 100 * (1 - share_without), missing.sum(), 100 * share_without,
+        ", ".join(df.loc[missing, "segment"]),
+    )
+    weighted = df["segment_share"] * ratio.fillna(1.0)
+    return df.assign(segment_share=weighted / weighted.sum())
+
+
+def load_segment_by_holder(data_path: str) -> pd.DataFrame:
+    """MiD 2023: segment shares of private and company cars and their ratio to the share among all cars.
+
+    One row per segment that MiD codes and holder. A row with ``supported`` False has too few households: its
+    ``ratio_to_all`` is 1, and with fewer than 30 households it holds no figure of the survey.
+    """
+    filename = SEGMENT_BY_HOLDER_TABLE
+    df = _read(data_path, filename)
+    _require_columns(
+        df,
+        ["segment", "holder", "n_cars", "n_households", "n_eff_households", "sum_w", "share", "ratio_to_all",
+         "supported"],
+        filename,
+    )
+    _require_labels(df["segment"], SEGMENT_LABELS, "segment", filename)
+    _require_labels(df["holder"], HOLDER_MARGINS, "holder", filename)
+    require_unique_keys(df, ["segment", "holder"], filename)
+    if not (df["ratio_to_all"] > 0).all():
+        raise RuntimeError(f"{filename}: every ratio_to_all must be positive; re-run {_builder_of(filename)}.")
     return df
+
 
 
 def load_kreis_powertrain(data_path: str) -> pd.DataFrame:
@@ -521,6 +593,29 @@ def load_model_gas_hydrogen(data_path: str) -> pd.DataFrame:
     _require_columns(df, ["segment", "model", "gas", "hydrogen"], MODEL_GAS_HYDROGEN_TABLE)
     _require_labels(df["segment"], SEGMENT_LABELS, "segment", MODEL_GAS_HYDROGEN_TABLE)
     return df
+
+
+def load_site_marques(data_path: str) -> dict[str, tuple[str, ...]]:
+    """Work site -> marques that the company cars of its employees have (#910).
+
+    ``marques`` holds the first words of model series in :func:`load_segment_model`, separated by ``|``. ASSUMPTION: every row.
+    Raises ``RuntimeError`` for a site without an id or with two rows, without marques, or with a marque that no series has.
+    """
+    filename = SITE_MARQUES_TABLE
+    df = _read(data_path, filename)
+    _require_columns(df, ["site_id", "marques", "basis", "note"], filename)
+    if df.site_id.isna().any():
+        raise RuntimeError(f"{filename}: {int(df.site_id.isna().sum())} row(s) without a site_id")
+    require_unique_keys(df, ["site_id"], filename)
+    known = set(load_segment_model(data_path)["model"].str.split(" ").str[0])
+    sites = {}
+    for site, marques in zip(df.site_id, df.marques.fillna("")):
+        sites[site] = tuple(marques.split("|"))
+        unknown = [marque for marque in sites[site] if marque not in known]
+        if unknown:
+            raise RuntimeError(f"{filename}: site {site!r} lists {unknown}. It needs at least one marque, and each has to be the "
+                               f"first word of a model series in {SEGMENT_MODEL_TABLE}.")
+    return sites
 
 
 def load_vehicle_types(data_path: str) -> pd.DataFrame:
@@ -702,7 +797,62 @@ def load_wohnmobile_holder_age(data_path: str) -> pd.DataFrame:
     return df
 
 
-def load_kreis_fuel(data_path: str, household: bool = False) -> pd.DataFrame:
+def _require_holder(household: bool, holder: str | None) -> None:
+    if holder is None:
+        return
+    if holder not in HOLDER_MARGINS:
+        raise ValueError(f"Unknown holder {holder!r}; expected one of {list(HOLDER_MARGINS)} or None.")
+    if not household:
+        raise ValueError(f"holder={holder!r} splits the household cars, so it needs household=True.")
+
+
+def _company_margins(household: pd.DataFrame, private: pd.DataFrame, key: list[str], counts: Sequence[str],
+                     summed: Sequence[str], registered_districts: set[str], filename: str) -> pd.DataFrame:
+    """Company cars per district: the household table minus the private table.
+
+    ``counts`` are subtracted; ``total`` (the sum of ``summed``) and the ``<column>_share`` of each of ``summed``
+    are recomputed. The ``source`` stays that of the household row. A district in ``registered_districts`` has no
+    own private figures and keeps its household row; how many rows do so is logged.
+
+    Raises ``ValueError`` if the two tables have other keys, if a private count exceeds the household count
+    (by more than 1e-6) or if a district has no company cars at all.
+    """
+    base = household.set_index(key)
+    other = private.set_index(key)
+    if not (base.index.is_unique and other.index.is_unique) or set(base.index) != set(other.index):
+        raise ValueError(f"{filename}: its keys {key} differ from those of the household table. Rebuild both with "
+                         f"{_builder_of(filename)}.")
+    difference = base[list(counts)] - other.loc[base.index, list(counts)]
+    negative = difference[difference < -1e-6].stack()
+    if len(negative):
+        district, column = negative.index[0][:-1], negative.index[0][-1]
+        raise ValueError(f"{filename}: {len(negative)} private counts above the household count, the first is "
+                         f"district {', '.join(map(str, district))}, column {column}. Rebuild both tables with "
+                         f"{_builder_of(filename)}.")
+
+    registered = base.index.get_level_values("kreis_ags5").isin(registered_districts)
+    company = base.copy()
+    # The clip removes the floating point noise of the subtraction only.
+    cars = difference[~registered].clip(lower=0)
+    company.loc[~registered, list(counts)] = cars
+    total = cars[list(summed)].sum(axis=1)
+    if not (total > 0).all():
+        raise ValueError(f"{filename}: no company cars in {total.index[~(total > 0)].tolist()}.")
+    company.loc[~registered, "total"] = total
+    for column in summed:
+        company.loc[~registered, f"{column}_share"] = cars[column] / total
+    logger.info("[company margins] %s: household minus private cars in %d of %d rows (%.1f%%), household row in "
+                "%d rows of districts without own private figures (%.1f%%)", filename, (~registered).sum(),
+                len(company), 100 * (~registered).mean(), registered.sum(), 100 * registered.mean())
+    return company.reset_index()[list(household.columns)]
+
+
+def _registered_districts(private_fuel: pd.DataFrame) -> set[str]:
+    """The districts without own private figures, from the ``source`` of the private fuel table."""
+    return set(private_fuel.loc[private_fuel["source"] == SOURCE_REGISTERED, "kreis_ags5"])
+
+
+def load_kreis_fuel(data_path: str, household: bool = False, holder: str | None = None) -> pd.DataFrame:
     """Regionalstatistik 46251-02: per-Kreis fuel counts + within-Kreis shares.
 
     Real per-Kreis powertrain marginal (petrol/diesel/gas/bev/phev/hybrid/other),
@@ -716,18 +866,28 @@ def load_kreis_fuel(data_path: str, household: bool = False) -> pd.DataFrame:
     Kreis, derived from the registered table by ``scripts/build_household_fleet_margins.py``
     (ADR-0290), with the same checks and the additional column ``source``. If it is missing,
     ``FileNotFoundError`` names that script.
+
+    ``holder`` (with ``household=True`` only) splits the household cars: ``"private"`` reads
+    ``kba_kreis_fuel_private.csv`` of the same script, ``"company"`` returns the household table minus
+    the private one (see :func:`_company_margins`).
     """
-    filename = HOUSEHOLD_FUEL_TABLE if household else REGISTERED_FUEL_TABLE
+    _require_holder(household, holder)
+    if holder == "company":
+        private = load_kreis_fuel(data_path, household=True, holder="private")
+        return _company_margins(load_kreis_fuel(data_path, household=True), private, ["kreis_ags5"],
+                                KREIS_DRIVE_TYPES, KREIS_DRIVE_TYPES, _registered_districts(private),
+                                PRIVATE_FUEL_TABLE)
+    filename = (PRIVATE_FUEL_TABLE if holder == "private"
+                else HOUSEHOLD_FUEL_TABLE if household else REGISTERED_FUEL_TABLE)
     df = _read(data_path, filename)
     _require_columns(
-        df, ["kreis_ags5", "kreis_name", "stichtag", "petrol", "diesel", "gas",
-             "bev", "phev", "hybrid", "other", "total", *(["source"] if household else [])],
+        df, ["kreis_ags5", "kreis_name", "stichtag", *KREIS_DRIVE_TYPES, "total", *(["source"] if household else [])],
         filename)
     _require_zgb_subset(df["kreis_ags5"], filename)
     return df
 
 
-def load_kreis_euro(data_path: str, household: bool = False) -> pd.DataFrame:
+def load_kreis_euro(data_path: str, household: bool = False, holder: str | None = None) -> pd.DataFrame:
     """Regionalstatistik 46251-03: per-Kreis Euro-group counts + shares.
 
     ``teil`` is ``all`` (all fuels) or ``diesel``; euro columns are euro1..euro6 +
@@ -755,8 +915,19 @@ def load_kreis_euro(data_path: str, household: bool = False) -> pd.DataFrame:
     contains NO electric cars and NO hybrids. The three substage columns are required there:
     the builder always writes them, so a household table without them is broken and raises
     ``RuntimeError`` with the name of the builder instead of taking the fallback above.
+
+    ``holder`` splits the household cars as in :func:`load_kreis_fuel`. ``"company"`` reads the private
+    fuel table too, whose ``source`` names the districts without own private figures.
     """
-    filename = HOUSEHOLD_EURO_TABLE if household else REGISTERED_EURO_TABLE
+    _require_holder(household, holder)
+    if holder == "company":
+        return _company_margins(load_kreis_euro(data_path, household=True),
+                                load_kreis_euro(data_path, household=True, holder="private"), ["kreis_ags5", "teil"],
+                                (*EURO_CLASS_LABELS, *EURO6_SUBSTAGE_COLUMNS), EURO_CLASS_LABELS,
+                                _registered_districts(load_kreis_fuel(data_path, household=True, holder="private")),
+                                PRIVATE_EURO_TABLE)
+    filename = (PRIVATE_EURO_TABLE if holder == "private"
+                else HOUSEHOLD_EURO_TABLE if household else REGISTERED_EURO_TABLE)
     df = _read(data_path, filename)
     _require_columns(
         df, ["kreis_ags5", "kreis_name", "stichtag", "teil",

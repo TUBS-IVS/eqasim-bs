@@ -1,0 +1,42 @@
+dataset: mid2023_segment_by_holder
+title: Sizes of private and company cars from MiD 2023
+plain_title: Which car sizes private and company cars have
+plain_text: >-
+  How often each car size occurs among private cars and among company cars, from a national travel survey.
+provider: BMDV / infas, derived in-repo
+vintage: MiD 2023 B1 v1.1
+geography: Germany
+crs: null
+roles:
+- reference_table
+used_by:
+- braunschweig.synthesis.vehicles.cars.household
+acquisition:
+  method: committed
+  source: |
+    python scripts/build_mid_segment_by_holder.py
+    Supply the CSV directory registered under mid2023_b1. The first comment line holds the input hashes.
+  script: scripts/build_mid_segment_by_holder.py
+storage:
+  expected_path: eqasim-data/data/braunschweig/kba/derived/mid2023_segment_by_holder.csv
+  committed: true
+  local_only: false
+verification:
+  verifier_entry: B43
+  notes: tests/test_fleet_holder_tables.py.
+requirements:
+  synthesis: optional
+  matsim: not_needed
+  production: required
+licensing:
+  license: aggregate values derived from restricted scientific-use data
+  restricted: false
+  redistribution: allowed
+limitations: |
+  A cell below the effective-household bound of the builder keeps ratio 1 (column supported). Segments that MiD does
+  not code keep ratio 1. The values are national.
+notes: |
+  Read with fleet_holder_first_enabled. A missing table raises and names the builder.
+distribution:
+  route: provided
+  recompute: own_mid

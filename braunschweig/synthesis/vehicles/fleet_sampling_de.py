@@ -449,7 +449,8 @@ class PowertrainModel:
     def from_data_path(cls, data_path: str, segments: Sequence[str],
                        max_iterations: int = 200,
                        tolerance: float = 1e-9, *,
-                       household_margins: bool = False) -> "PowertrainModel":
+                       household_margins: bool = False,
+                       holder: Optional[str] = None) -> "PowertrainModel":
         """Build the per-Kreis powertrain model from the committed KBA CSVs.
 
         Per-Kreis powertrain marginal source selection (no-silent-fallback rule):
@@ -467,6 +468,12 @@ class PowertrainModel:
         ``kba_kreis_fuel_household.csv`` and has NO fallback: a missing table raises and
         names its builder script.
 
+        ``holder`` (with ``household_margins=True`` only) takes the cars per Kreis AND the segment
+        shares of that holder. Both are needed: raked onto the segment shares of all cars, the
+        joint gives a holder with larger cars too many of the drive types of large cars. The
+        Gemeinde factors do not depend on it (ASSUMPTION: company cars follow the municipal
+        pattern of private cars).
+
         Source of the Gemeinde electric tilt:
 
         * ``household_margins=False`` — **primary** is the 2026 series
@@ -477,7 +484,7 @@ class PowertrainModel:
           (:meth:`_kreis_private_car_electric_share` is the denominator), BEV and PHEV
           apart, without a composition; **fallback**, with a warning, is the 2026 series.
         """
-        df_seg = ft.load_segment_powertrain(data_path)
+        df_seg = ft.load_segment_powertrain(data_path, holder=holder)
         df_kreis = ft.load_kreis_powertrain(data_path)
         df_fuel_nds = ft.load_fuel_euro_nds(data_path)
 
@@ -507,13 +514,13 @@ class PowertrainModel:
         # Per-Kreis powertrain marginal target: prefer real 46251-02 fuel counts;
         # fall back to FZ 27.15 + NDS split when the file is absent.
         try:
-            df_kreis_fuel = ft.load_kreis_fuel(data_path, household=household_margins)
+            df_kreis_fuel = ft.load_kreis_fuel(data_path, household=household_margins, holder=holder)
             kreis_marginal = cls._kreis_powertrain_marginal_from_fuel(
                 df_kreis_fuel, powertrains)
             if household_margins:
                 logger.info(
-                    "[fleet_de] per-Kreis powertrain marginal: household cars (%s).",
-                    ft.HOUSEHOLD_FUEL_TABLE,
+                    "[fleet_de] per-Kreis powertrain marginal: %s cars (%s).",
+                    holder or "household", _household_margin_tables(holder)[0],
                 )
             else:
                 logger.info(
@@ -2078,14 +2085,15 @@ def _euro_all_other(euros: Sequence[str]) -> np.ndarray:
 
 
 def _euro_given_kreis_powertrain(
-    data_path: str, *, household_margins: bool = False,
+    data_path: str, *, household_margins: bool = False, holder: Optional[str] = None,
 ) -> "Optional[dict[tuple[str, str], np.ndarray]]":
     """``P(euro | kreis, powertrain)`` from Regionalstatistik 46251-03.
 
     Returns a dict keyed by ``(kreis_ags5, powertrain)`` -> normalised euro pmf,
     or ``None`` if ``kba_kreis_euro.csv`` is absent (caller falls back to the
     national FZ 27.4 pmf). ``household_margins=True`` reads the household cars from
-    ``kba_kreis_euro_household.csv`` (ADR-0290) and raises if that table is absent.
+    ``kba_kreis_euro_household.csv`` (ADR-0290) and raises if that table is absent; ``holder``
+    then takes the private or the company cars among them.
 
     **Assumptions (46251-03 coverage):**
 
@@ -2111,7 +2119,7 @@ def _euro_given_kreis_powertrain(
     """
     euros = list(ft.EURO_CLASS_LABELS)
     try:
-        df = ft.load_kreis_euro(data_path, household=household_margins)
+        df = ft.load_kreis_euro(data_path, household=household_margins, holder=holder)
     except FileNotFoundError:
         if household_margins:
             raise
@@ -2532,7 +2540,7 @@ def _draw_age_euro_joint(rng: np.random.Generator, joint_matrix: np.ndarray,
 # Task B5: Euro-6 substage (6ab / 6d-temp / 6d) conditional draw
 # --------------------------------------------------------------------------- #
 def _euro6_substage_given_kreis(
-    data_path: str, *, household_margins: bool = False,
+    data_path: str, *, household_margins: bool = False, holder: Optional[str] = None,
 ) -> "dict[tuple[str, str], np.ndarray]":
     """``P(substage | euro6, kreis, powertrain)`` from the Euro-6 substage
     columns on ``kba_kreis_euro.csv`` (Task B4: ``euro6d``, ``euro6dtemp``,
@@ -2555,11 +2563,11 @@ def _euro6_substage_given_kreis(
     a missing key is the caller's signal to fall back to the national pmf.
 
     ``household_margins=True`` reads ``kba_kreis_euro_household.csv`` (ADR-0290) and raises
-    if that table is absent.
+    if that table is absent; ``holder`` then takes the private or the company cars among them.
     """
     substages = list(ft.EURO6_SUBSTAGE_LABELS)
     try:
-        df = ft.load_kreis_euro(data_path, household=household_margins)
+        df = ft.load_kreis_euro(data_path, household=household_margins, holder=holder)
     except FileNotFoundError:
         if household_margins:
             raise
@@ -2615,7 +2623,7 @@ def _euro6_substage_given_kreis(
         "%d Kreise): diesel cells %d/%d usable (%d all-zero/NaN -> national "
         "fallback); non-diesel-combustion cells %d/%d usable (%d all-zero/NaN "
         "-> national fallback).",
-        ft.HOUSEHOLD_EURO_TABLE if household_margins else ft.REGISTERED_EURO_TABLE,
+        _household_margin_tables(holder)[1] if household_margins else ft.REGISTERED_EURO_TABLE,
         n_kreis, n_diesel_ok, n_kreis, n_diesel_zero,
         n_nondiesel_ok, n_kreis, n_nondiesel_zero,
     )
@@ -2659,11 +2667,12 @@ class Euro6SubstageModel:
 
     @classmethod
     def from_data_path(cls, data_path: str, *,
-                       household_margins: bool = False) -> "Euro6SubstageModel":
+                       household_margins: bool = False,
+                       holder: Optional[str] = None) -> "Euro6SubstageModel":
         return cls(
             substages=list(ft.EURO6_SUBSTAGE_LABELS),
             kreis_pmf=_euro6_substage_given_kreis(
-                data_path, household_margins=household_margins),
+                data_path, household_margins=household_margins, holder=holder),
             national_pmf=cls._national_pmf(data_path),
         )
 
@@ -3054,6 +3063,9 @@ class FleetSampler:
     household_margins: bool = False
     #: With ``household_margins``: table -> Kreis -> ``source`` of its row (logged per draw).
     margin_sources: dict[str, dict[str, str]] = field(default_factory=dict)
+    #: The holder of :data:`braunschweig.data.kba.fleet_tables.HOLDER_MARGINS` whose drive types, Euro classes and segment
+    #: shares the models have; ``None`` = all household or registered cars. :func:`sample_fleet` refuses another one.
+    holder: Optional[str] = None
     #: ADR-0299: the joints by registration year behind ``age_euro_joint`` and ``age_euro_joint_kreis``, which also know the
     #: parts of Euro 6 per age; ``None`` = joints of allowed pairs. :func:`sample_fleet` refuses the other setting.
     euro_by_registration_year: Optional[EuroByRegistrationYear] = None
@@ -3062,10 +3074,11 @@ class FleetSampler:
     def from_data_path(cls, data_path: str,
                        size_map: Optional[Mapping[str, str]] = None, *,
                        household_margins: bool = False,
-                       euro_by_registration_year: bool = False) -> "FleetSampler":
-        segment_model = SegmentModel.from_data_path(data_path)
+                       euro_by_registration_year: bool = False,
+                       holder: Optional[str] = None) -> "FleetSampler":
+        segment_model = SegmentModel.from_data_path(data_path, holder=holder)
         powertrain_model = PowertrainModel.from_data_path(
-            data_path, segment_model.segments, household_margins=household_margins)
+            data_path, segment_model.segments, household_margins=household_margins, holder=holder)
         # Task 6: build the feasible-fuels model from the HSN/TSN lookup when the
         # (local-only) CSV is present; absence only disables the feasibility mask.
         feasible_fuels: Optional[FeasibleFuels] = None
@@ -3084,7 +3097,7 @@ class FleetSampler:
         # Returns None when kba_kreis_euro.csv is absent -- fallback to national.
         # (With household_margins an absent household table raises instead.)
         euro_given_kreis = _euro_given_kreis_powertrain(
-            data_path, household_margins=household_margins)
+            data_path, household_margins=household_margins, holder=holder)
         if euro_given_kreis is not None:
             logger.info(
                 "[fleet_de] per-Kreis euro joint (46251-03): building per-"
@@ -3159,7 +3172,7 @@ class FleetSampler:
         # only actually DRAWING from it (gated by the ``euro6_substage`` flag
         # in :func:`sample_fleet`) can.
         euro6_substage = Euro6SubstageModel.from_data_path(
-            data_path, household_margins=household_margins)
+            data_path, household_margins=household_margins, holder=holder)
         logger.info(
             "[fleet_de] Euro-6 substage model built: %d per-Kreis cell(s), "
             "%d national fuel(s).",
@@ -3202,15 +3215,26 @@ class FleetSampler:
             euro6_substage=euro6_substage,
             wohnmobile_age_tilt=wohnmobile_age_tilt_model,
             household_margins=household_margins,
-            margin_sources=_household_margin_sources(data_path) if household_margins else {},
+            margin_sources=_household_margin_sources(data_path, holder) if household_margins else {},
+            holder=holder,
             euro_by_registration_year=by_year,
         )
 
 
-def _household_margin_sources(data_path: str) -> dict[str, dict[str, str]]:
-    """``{"drive type" | "Euro class": {kreis_ags5: source}}`` of the two household tables."""
-    df_fuel = ft.load_kreis_fuel(data_path, household=True)
-    df_euro = ft.load_kreis_euro(data_path, household=True)
+def _household_margin_tables(holder: Optional[str]) -> tuple[str, ...]:
+    """What the margins of drive type and Euro class of a holder are read from, for the log lines."""
+    if holder == "private":
+        return ft.PRIVATE_MARGIN_TABLES
+    if holder == "company":
+        return tuple(f"{household} minus {private}" for household, private in zip(
+            ft.HOUSEHOLD_MARGIN_TABLES, ft.PRIVATE_MARGIN_TABLES))
+    return ft.HOUSEHOLD_MARGIN_TABLES
+
+
+def _household_margin_sources(data_path: str, holder: Optional[str] = None) -> dict[str, dict[str, str]]:
+    """``{"drive type" | "Euro class": {kreis_ags5: source}}`` of the two household tables, or those of ``holder``."""
+    df_fuel = ft.load_kreis_fuel(data_path, household=True, holder=holder)
+    df_euro = ft.load_kreis_euro(data_path, household=True, holder=holder)
     df_euro = df_euro[df_euro["teil"] == "all"]
     return {name: dict(zip(df["kreis_ags5"].astype(str), df["source"].astype(str)))
             for name, df in (("drive type", df_fuel), ("Euro class", df_euro))}
@@ -3228,7 +3252,7 @@ def _log_margins_of_draw(sampler: FleetSampler, kreise: pd.Series, tag: str) -> 
     coverage = sampler.powertrain_model.municipal_factor_coverage
     counts = {}
     if sampler.household_margins:
-        tables = "household cars (%s, %s)" % ft.HOUSEHOLD_MARGIN_TABLES
+        tables = "%s cars (%s, %s)" % (sampler.holder or "household", *_household_margin_tables(sampler.holder))
         parts = []
         for name, source_of in sampler.margin_sources.items():
             source = cars.index.map(lambda kreis: source_of.get(kreis, "no row"))
@@ -3459,10 +3483,12 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  population_label: str = "",
                  kba_bev_only: bool = True, *,
                  household_margins: bool = False,
+                 holder: Optional[str] = None,
                  powertrain_first: bool = False,
                  euro_by_registration_year: bool = False,
                  max_ratio_to_registered: Optional[float] = None,
                  keep_unassigned: bool = True,
+                 marques_of: Optional[Mapping[str, Sequence[str]]] = None,
                  report: Optional[dict] = None,
                  ) -> "tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict]":
     """Draw a full vehicle specification for every household car.
@@ -3476,7 +3502,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         name; may be missing/``NaN``) and ``raumtyp`` (RegioStaR-7 code 71..77;
         may be missing/``NaN``); optionally ``owner_age`` (assigned owner's age
         in years; consumed by the wohnmobile holder-age tilt; an absent column
-        is a loud 100%-fallback batch).
+        is a loud 100%-fallback batch) and ``marque_group`` (a key of ``marques_of``,
+        missing for a car without one).
     data_path : the synpp ``data_path`` (the parent of ``braunschweig/kba/...``).
     random_seed : seed for the single :class:`numpy.random.Generator` used for
         every draw (reproducible).
@@ -3496,6 +3523,12 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         ``False`` (default) all registered cars. A ``sampler`` built with the other setting
         raises ``ValueError``. Both stages pass the config key
         ``fleet_household_margins_enabled`` (default on; ADR-0290).
+    holder : a name of :data:`braunschweig.data.kba.fleet_tables.HOLDER_MARGINS`: every car of ``df_cars`` is
+        drawn as a car of this holder, with the drive types and Euro classes per Kreis and the segment shares
+        of the holder. The segment shares reach the segment model, the per-Kreis rake of the drive types and the
+        redistribution of cars without a segment; the Gemeinde electric factors stay those of private cars. Needs
+        ``household_margins=True``, otherwise, for an unknown name and for a ``sampler`` built with another
+        holder ``ValueError``. ``None`` (default) draws all cars from the tables of the other settings.
     powertrain_first : when ``True`` AND ``consistency_v2=True``, the drive type is drawn from
         the shares of the place and the household, and the model series afterwards from the
         national stock of its segment and drive type
@@ -3526,10 +3559,18 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     keep_unassigned : ``False`` moves the cars that the KBA assigns to no segment to the other
         segments in any case, for a caller whose engine step does not know their types. The
         household stage passes the config key ``fleet_strict_engine_matching_enabled``.
+    marques_of : marques per value of the column ``marque_group``
+        (:func:`braunschweig.data.kba.fleet_tables.load_site_marques`). Such a car draws its model series
+        among those of the marques, or among all if they have none for its segment and drive type
+        (:meth:`~braunschweig.synthesis.vehicles.model_given_powertrain.ModelGivenPowertrain.draw`).
+        Nothing else changes for any car. The column stays on the returned frame for
+        :func:`braunschweig.synthesis.vehicles.model_age.match_models`. A group without marques
+        here, or without ``powertrain_first`` in effect, raises ``ValueError``.
     report : optional dict that receives counts of this draw for the report file of the stage:
         ``margins`` with ``household_margins`` (districts and cars per source of their row,
         Gemeinden without an own electric factor), ``model_series`` with ``powertrain_first``
-        (cars with and without a model series) and ``ages`` with ``max_ratio_to_registered``
+        (cars with and without a model series, with ``marques_of`` also the cars of listed marques and
+        those that these have no series for) and ``ages`` with ``max_ratio_to_registered``
         (cars per source of their ages, gap of Germany to the KBA ages).
     consistency_v2 : when ``True`` (default), vehicles whose segment draw lands on
         ``"sonstige"`` are redistributed, unless ``max_ratio_to_registered``,
@@ -3632,18 +3673,30 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         raise ValueError(
             f"sample_fleet: df_cars is missing required columns {sorted(missing)}"
         )
+    marques_of_car: list[Optional[tuple[str, ...]]] = [None] * len(df_cars)
+    if "marque_group" in df_cars and df_cars["marque_group"].notna().any():
+        groups = df_cars["marque_group"]
+        if not (powertrain_first and consistency_v2 and model_brands):
+            raise ValueError(
+                "sample_fleet: the column marque_group needs powertrain_first with consistency_v2 and model_brands, because "
+                "only then the model series is drawn after the segment and the drive type")
+        unknown = sorted(set(groups.dropna()) - set(marques_of or ()))
+        if unknown:
+            raise ValueError(f"sample_fleet: marques_of has no marques for the marque_group {unknown[:5]}")
+        marques_of_car = [None if pd.isna(group) else tuple(marques_of[group]) for group in groups]
 
     settings = {"household_margins": bool(household_margins),
-                "euro_by_registration_year": bool(euro_by_registration_year)}
+                "euro_by_registration_year": bool(euro_by_registration_year),
+                "holder": holder}
     if sampler is None:
         sampler = FleetSampler.from_data_path(data_path, size_map=size_map, **settings)
     else:
         for name, asked in settings.items():
-            built = bool(getattr(sampler, name))
+            built = sampler.holder if name == "holder" else bool(getattr(sampler, name))
             if built != asked:
                 raise ValueError(
-                    f"sample_fleet: {name}={asked}, but the given sampler was built with {name}={built}. "
-                    f"Build it with FleetSampler.from_data_path(..., {name}={asked}).")
+                    f"sample_fleet: {name}={asked!r}, but the given sampler was built with {name}={built!r}. "
+                    f"Build it with FleetSampler.from_data_path(..., {name}={asked!r}).")
         if size_map is not None:
             sampler.size_map = dict(size_map)
 
@@ -3692,7 +3745,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # the series drawn after the drive type, and the engine step that goes with it, know their types.
     keep_unassigned = keep_unassigned and powertrain_first and max_ratio_to_registered is not None
     if consistency_v2 and not keep_unassigned:
-        df_seg_share = ft.load_segment_powertrain(data_path)
+        df_seg_share = ft.load_segment_powertrain(data_path, holder=holder)
         seg_share_map = (
             df_seg_share.set_index("segment")["segment_share"]
             .to_dict()
@@ -4165,7 +4218,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             pmf = car_pmf[i] * kreis_factors[car_kreis[i]]
             powertrain = _draw_categorical(rng, list(POWERTRAINS), pmf)
             if series_model is not None:
-                car_brand[i], car_model[i] = series_model.draw(rng, car_segment[i], powertrain)
+                car_brand[i], car_model[i] = series_model.draw(
+                    rng, car_segment[i], powertrain, marques_of_car[i])
                 if car_model[i]:
                     powertrain_feasibility_list[i] = "model_constrained"
                 else:
@@ -4328,7 +4382,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     # resolution for more of the fleet) is observable, not hidden inside a
     # single combined count.
     if series_model is not None:
-        report["model_series"] = series_model.log_draw(_log_tag)
+        report["model_series"] = series_model.log_draw(_log_tag, with_marques=marques_of is not None)
     elif consistency_v2 and (_feasible_fuels is not None or bev_only_count):
         n_constrained = sum(
             1 for s in powertrain_feasibility_list if s == "model_constrained")

@@ -1,0 +1,219 @@
+id: fleet-holder-first-residents-2026-12-30
+date: '2026-12-30'
+repository:
+  commit: 42229c668a8b7b9fd06285cfcb28f6814a34b8b9
+  branch: feature/i910-fleet-holder-first
+  notes: |
+    Arms off, on_no_marques, on and on_again ran on this commit. Arm main ran on the code of origin/main, commit
+    3470da77194b3d37a5ae10438cb4dfed42bf5211, which does not know the two settings.
+    This is the second measurement of the day. The first one, at commit ff43459aa, passed the same checks, but for 465 of
+    the 5929 marque cars the bound of the step that matches series to ages had to rise, and 130 more cars than without the
+    marque rule had a type that was not on sale when they were new. That led to the rule of commit ae026a89f: a marque car
+    takes a listed series in proportion to the registered cars of its age. Arm main is that of the first measurement; the
+    other arms ran again.
+configuration:
+  base: configs/base_bs.yml
+  overlays:
+  - configs/overlays/test_100pct.yml
+  notes: |
+    Seed 1234 in every arm. The arms differ in fleet_holder_first_enabled and fleet_site_marques_enabled: both false in
+    off, true and false in on_no_marques, both true in on. fleet_site_marque_share is 1.0. on_again repeats on for check 9.
+    No other setting differs from production and no feature was switched off: the 5 km electric grid, the age of
+    motorhome holders and home parking and charging had their inputs. SHA-256 of every input table: input_sha256 in
+    summary.json.
+sampling:
+  rate: 1.0
+  scope: 687548 household cars of 476293 households, 1129499 residents in all eight districts of Grossraum Braunschweig
+  notes: |
+    The population of the run prod100_i748_joint_20261211b, made by the code of 11 December 2026.
+pipeline:
+  targets:
+  - braunschweig.synthesis.vehicles.cars.household
+  notes: |
+    configure, validate and execute of the stage, called directly, one process per arm. The stored results of its
+    parents in that run went in unchanged (names in summary.json, stored_results). The pipeline did not run, and neither
+    did the stages behind the household cars, such as the population writer that reads owner_main_car.
+classification:
+- ab_test
+status:
+  execution: completed
+  notes: Five full-size replays of one stage. This is a measurement, no validation claim.
+source: |
+  replay_household_stage.py (parts arm and order), then compare_holder_first.py, both in the artifact folder. The vehicles
+  stay on the server; the tables hold aggregates only. test_compare_holder_first.py runs the checks on synthetic arms.
+environment: Linux, eqasim Python 3.10.10, pandas 1.5.3, NumPy 1.23.5
+validation:
+- metric: 'Check 1: both switches off equal the fleet before'
+  reference: |
+    Arm main
+  result: |
+    Passed. Vehicles (1176023 rows with the routing cars, 56 columns), vehicle types (91 rows), household_report.json and
+    the requested stages are equal.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_1_off_equals_main.csv
+- metric: 'Check 2: share of company cars'
+  reference: |
+    SrV 2023, level_target of srv2023_company_car_rule.json: 7.551 %. Limits: 1e-9 for the expected share, three binomial
+    standard errors (0.115 points) for the drawn one
+  result: |
+    Passed. The expected share differs by 4e-13. Drawn: 7.543 % of 473808 private and company cars at homes that SrV
+    covers. The rule is fitted to this level at run time.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_2_level.csv
+- metric: 'Check 3: share of company cars by workplace group and home district'
+  reference: |
+    SrV 2023, margins of srv2023_company_car_rule.json. Limit: the larger of two standard errors and 1 point. The survey is
+    an input of the rule, so this shows that the draw follows it
+  result: |
+    Passed for all 13 shares, on the homes that SrV covers. Model (survey) in %: work in Wolfsburg 12.7 (14.2), Braunschweig
+    9.4 (9.6), Salzgitter 5.2 (5.9), elsewhere 9.0 (8.7), employed without a work trip 11.1 (11.3), nobody employed 1.7
+    (2.0). Home 03101 9.7 (10.0), 03102 3.6 (3.9), 03151 9.2 (9.1), 03153 5.9 (6.0), 03154 8.3 (8.0), 03157 6.2 (6.0),
+    03158 6.7 (6.4).
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_3_company_share_by_group_and_home.csv
+- metric: 'Check 4: private battery-electric share per district'
+  reference: |
+    kba_kreis_fuel_private.csv, an input of the draw. Limit: 0.5 points
+  result: |
+    Passed in all eight districts. Arm on (register) in %: 03101 2.41 (2.39), 03102 1.56 (1.65), 03103 2.95 (3.12), 03151
+    3.48 (3.45), 03153 2.05 (2.07), 03154 2.57 (2.69), 03157 3.20 (3.21), 03158 3.01 (3.03). Largest difference 0.17
+    points (off: 0.34), both in 03103.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_4_private_bev_by_district.csv
+- metric: 'Check 5: drive types of the company cars per district'
+  reference: |
+    kba_kreis_fuel_household.csv minus kba_kreis_fuel_private.csv, inputs of the draw. Limits (ASSUMPTION): 1.5 points for
+    battery-electric and plug-in, 2.5 for petrol and diesel
+  result: |
+    Passed for all 32 shares, one of them narrowly: battery-electric in 03103 is 11.12 % against 12.55 %, 1.43 points off.
+    Largest other differences: plug-in 0.75 and diesel 1.29 (both 03103), petrol 0.92 (03154), battery-electric 0.67
+    (03102).
+    The narrow one is systematic, not noise of the draw: it is 3.1 binomial standard errors. Plug-in hybrids are low in
+    the same district, and so are private battery-electric cars in every arm, main included (check 4).
+    The cause is the 5 km grid factor of the drive type draw. It multiplies the electric shares of a home by the share of
+    its cell relative to the mean of the municipality and then renormalises. Where the cells of a municipality differ
+    much, the high cells gain less than the low ones lose, so the district loses electric cars. Wolfsburg has one cell
+    with 29.8 % electric cars, the others have 4.5 to 8.5 % (kba_ev_grid.csv). With the model's own functions the company
+    cars of 03103 are expected to be battery-electric at 11.0 % with the factor and at 12.4 % without it (diagnostic on
+    the cars of arm on, not among the artifacts). The factor is on main and not part of this change. A run with another
+    seed or population may fail this check.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_5_company_drive_types_by_district.csv
+- metric: 'Check 6: sizes of all household cars of the region'
+  reference: |
+    Arm off. Limit: 1 point per segment
+  result: |
+    Passed for all 14 segments. Largest change: kleinwagen +0.43 points.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_6_segments_of_the_region.csv
+- metric: 'Check 7: owners of the company cars'
+  reference: |
+    Persons of the stored population (licence, age, employment). No case may break the rule
+  result: |
+    Passed. Of 51547 company cars, 46957 belong to a licensed employed adult, 4061 are in households without one, and 880
+    are more than the household has such adults. 5471 company cars (10.6 %) have an owner with a further car, 5081 owners.
+    The main car of each of them is a company car; 390 company cars are not driven, because their owner has two.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_7_owners.csv
+- metric: 'Check 8: marques of company cars at listed work sites'
+  reference: |
+    fleet_site_marques.csv (ASSUMPTION). Excepted are the counted cars: those drawn without a series of these marques, and
+    those of an age at which these marques have no registered series
+  result: |
+    Passed. 5929 company cars belong to persons who work at one of the three listed sites. 5682 of them (95.8 %) have a
+    listed marque, 38.8 % without the marque rule. The other 247 are the counted ones: 116 without a series for their
+    segment and drive type, 131 without one of their age. In %: VW 44.1, Audi 20.2, Skoda 16.7, Seat 12.9, Porsche 1.9.
+    Segment and drive type of every car are the same with and without the marque rule.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_8_marques_at_listed_sites.csv
+- metric: 'Check 9: repeatable'
+  reference: |
+    Arm on, repeated with the same seed, and the holder draw from persons, homes, register and cars in a random row order
+  result: |
+    Passed. Vehicles and vehicle types are equal. In the other order all 687548 slots have the same holder and owner.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_9_repeatable.csv
+- metric: 'Company cars by district, Wolfsburg residents (no pass mark)'
+  reference: |
+    MiD 2023, mid2023_regional_district_cars.csv: rounded, 226 to 410 cars per district
+  result: |
+    Region 7.86 % (off) to 7.54 % (on). Residents of Wolfsburg 8.6 to 7.3 %, MiD 5 %; SrV has no value for them. Salzgitter
+    7.1 to 3.6 %, MiD 11 %, SrV 3.9 %: the two surveys disagree there, and the rule follows SrV.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_company_share_by_district_and_mid.csv
+- metric: 'Company cars per household (no pass mark)'
+  reference: |
+    SrV 2023, srv2023_holder.json, homes that SrV covers. MiD is in the table
+  result: |
+    Households with a company car in %, off to on (survey): one car 6.6 to 5.3 (5.1), several cars 16.7 to 18.5 (17.6), of
+    these with two or more company cars 0.9 to 1.6 (2.5).
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_company_cars_per_household.csv
+- metric: 'Company cars by economic status and drive type (no pass mark)'
+  reference: |
+    SrV 2023: margins of srv2023_company_car_rule.json and targets of srv2023_holder.json. The status is a term of the rule
+  result: |
+    Off to on (survey) in %: very low 5.7 to 2.0 (2.0), low 5.3 to 2.5 (2.6), medium 6.1 to 4.3 (4.6), high 7.6 to 8.4 (8.3),
+    very high 11.5 to 16.5 (16.8). By drive type every share of arm on is within one standard error of the survey.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_company_share_by_status.csv
+- metric: 'Company cars among the cars driven to work (no pass mark)'
+  reference: |
+    Bounds from the design, own evaluation of SrV 2023, which does not name the car: work in Wolfsburg 13 to 17 %,
+    Braunschweig 9 to 12 %, Salzgitter 4 to 6 %
+  result: |
+    Residents with a car trip to work on the diary day, by the car they drive (owner_main_car, off: the first car), off to
+    on: Wolfsburg 8.4 to 13.5 %, Braunschweig 7.9 to 10.2 %, Salzgitter 7.8 to 6.2 %. Drivers who own no car of the
+    household (14 % of them) are left out. The trips are those of the donor day, unweighted.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_company_share_of_cars_driven_to_work.csv
+- metric: 'Ages, Euro classes and rare vehicle types (no pass mark)'
+  reference: |
+    Arm off. Definitions: fleet-registered-proportions-residents-2026-12-26
+  result: |
+    Cars under 5 years 21.3 to 21.4 %, among company cars 65.6 to 65.1 %. Euro 6 of the petrol cars 43.9 to 43.3 %, of the
+    diesel cars 44.9 to 45.1 %. Cars beyond the registered cars of their type in Germany 148 to 163, above 5 times the
+    expected number 1303 to 1249.
+    The marque rule adds no such cars: above 5 times the expected number of their series and age are 0 cars in off and 6
+    with and without the rule, with a type that was not on sale 252 in off, 245 without and 242 with the rule. The bound
+    of ADR-0300 had to rise for 14 cars of the region (15 without the rule).
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_rare_vehicle_types.csv
+- metric: 'Marques per district (no pass mark)'
+  reference: |
+    Arm off
+  result: |
+    Share of the five listed marques in %, off to on: company cars of the region 40.4 to 45.5, company cars of Wolfsburg
+    residents 40.9 to 58.4, all cars of the region 37.8 to 38.3.
+  artifact: docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_marques_by_district.csv
+features:
+  note: |
+    household.execute with two arms at a time and other programs running: main 448 s, off 418 s, on_no_marques 449 s, on
+    430 s, on_again 451 s. Peak memory 5.2 GB without and 5.8 to 5.9 GB with the holder drawn first.
+    Counted fallbacks of arm on (household_report_on.json): no work trip without a known zone (of 362309), 71964 cars
+    (10.5 %) at homes without a district term (all in Wolfsburg), 4941 company cars (9.6 %) without a free licensed worker,
+    no car in a district without own private figures, segments without a size ratio of the holder 6327 company and 26839
+    private cars. Of the 5814 marque cars with a dated type, 247 (4.2 %) were matched to all marques; the 115 without one
+    kept their series.
+artifacts:
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/replay_household_stage.py
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/compare_holder_first.py
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/test_compare_holder_first.py
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/summary.json
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/household_report_off.json
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/household_report_on.json
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_1_off_equals_main.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_2_level.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_3_company_share_by_group_and_home.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_4_private_bev_by_district.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_5_company_drive_types_by_district.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_6_segments_of_the_region.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_7_owners.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_8_marques_at_listed_sites.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_8_marque_mix_at_listed_sites.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/check_9_repeatable.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_ages_by_holder.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_company_cars_per_household.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_company_share_by_district_and_mid.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_company_share_by_drive_type.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_company_share_by_status.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_company_share_of_cars_driven_to_work.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_emission_classes_of_the_region.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_engine_types_by_group.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_euro_classes_by_holder.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_marques_by_district.csv
+- docs/runs/artifacts/fleet-holder-first-residents-2026-12-30/report_rare_vehicle_types.csv
+issues:
+- '#910'
+decisions:
+- ADR-0303
+notes: |
+  Limits: a replay of one stage on the population of the run of 11 December 2026, whose earlier stages ran with the code of
+  that day; one seed; the pipeline as a whole not exercised; the survey is an input of the rule; in-commuters not covered.
+  The limits of the nine checks were fixed in the design before any run.

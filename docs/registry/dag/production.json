@@ -570,6 +570,10 @@
   ],
   [
    "braunschweig.synthesis.regular_locations.stage",
+   "braunschweig.synthesis.vehicles.cars.household"
+  ],
+  [
+   "braunschweig.synthesis.regular_locations.stage",
    "synthesis.output"
   ],
   [

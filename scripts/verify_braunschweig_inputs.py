@@ -804,9 +804,10 @@ INPUTS: List[Input] = [
         source="Committed with the repository (docs/registry/data/kba_household_fleet_margins.yml); regenerate with "
                "python scripts/build_household_fleet_margins.py (committed inputs only).",
         notes="Required when fleet_household_margins_enabled is on (ADR-0290): the fleet stage and the in-commuter "
-              "stage raise if one of the two tables is missing.",
+              "stage raise if one of the two household tables is missing. The two private tables are required with "
+              "fleet_holder_first_enabled (ADR-0303).",
         optional=True,
-        companion_files=["kba_kreis_euro_household.csv"],
+        companion_files=["kba_kreis_euro_household.csv", "kba_kreis_fuel_private.csv", "kba_kreis_euro_private.csv"],
     ),
     Input(
         name="B34 National cars per model series by segment and by drive type",
@@ -855,6 +856,30 @@ INPUTS: List[Input] = [
                "python scripts/build_kba_segment_age.py after a change of B34 to B37, B40 or the local type data.",
         notes="Required when fleet_registered_proportions_enabled is on (ADR-0300): the fleet stage and the in-commuter "
               "stage raise if it is missing.",
+        optional=True,
+    ),
+
+    Input(
+        name="B42 Rule for company cars from SrV 2023",
+        rel_path="braunschweig/kba/derived/srv2023_company_car_rule.json",
+        source="Committed with the repository (docs/registry/data/srv2023_company_car_rule.yml); regenerate with "
+               "python scripts/build_srv_company_car_rule.py from the local SrV raw files.",
+        notes="Required when fleet_holder_first_enabled is on (ADR-0303): the fleet stage raises if it is missing.",
+        optional=True,
+    ),
+    Input(
+        name="B43 Sizes of private and company cars from MiD 2023",
+        rel_path="braunschweig/kba/derived/mid2023_segment_by_holder.csv",
+        source="Committed with the repository (docs/registry/data/mid2023_segment_by_holder.yml); regenerate with "
+               "python scripts/build_mid_segment_by_holder.py from the local MiD B1 files.",
+        notes="Required under the same setting as B42: the fleet stage raises if it is missing.",
+        optional=True,
+    ),
+    Input(
+        name="B44 Marques of company cars per pinned work site",
+        rel_path="braunschweig/kba/derived/fleet_site_marques.csv",
+        source="Committed with the repository (docs/registry/data/fleet_site_marques.yml), written by hand.",
+        notes="Required when fleet_site_marques_enabled is on (ADR-0303): the fleet stage raises if it is missing.",
         optional=True,
     ),
 

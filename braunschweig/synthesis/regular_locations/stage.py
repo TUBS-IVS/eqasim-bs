@@ -1,8 +1,9 @@
 """synpp stage: the register of regular work locations of residents and in-commuters (issue #203).
 
-A sink: it reads the final work assignment and the model-day evidence, changes no upstream frame and draws from no
-existing random stream. Only ``synthesis.output`` (``braunschweig.synthesis.commute_day.output_day``) requests it,
-and only while ``braunschweig.regular_locations.enabled`` is true.
+It reads the final work assignment and the model-day evidence, changes no upstream frame and draws from no existing
+random stream. ``synthesis.output`` (``braunschweig.synthesis.commute_day.output_day``) requests it, and the household
+vehicle stage with ``fleet_holder_first_enabled`` (the holder of a car, ADR-0303), so it is no pure sink: it reaches
+the simulation through the fleet only. Requested only while ``braunschweig.regular_locations.enabled`` is true.
 
 Assembly, per residence group:
 

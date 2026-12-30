@@ -154,10 +154,12 @@ def replay(args):
     config["fleet_euro_variant_exchange_enabled"] = joint or (args.compare_euro_variants and not args.no_euro_variant_exchange)
     config["fleet_joint_age_power_euro_enabled"] = args.compare_joint_fleet == "on"
     # Historical B29 baselines predate the optional HBEFA handoff columns and the fleet switches of ADR-0290 (margins of
-    # household cars), ADR-0291 (drive type first), ADR-0299 (Euro classes by registration year) and ADR-0300 (ages, power
-    # classes and types near the registered cars).
+    # household cars), ADR-0291 (drive type first), ADR-0299 (Euro classes by registration year), ADR-0300 (ages, power
+    # classes and types near the registered cars) and ADR-0303 (holder of a car drawn before the car, marques at listed
+    # sites).
     for switch in ("fleet_hbefa_detail_enabled", "fleet_household_margins_enabled", "fleet_powertrain_first_enabled",
-                   "fleet_euro_by_registration_year_enabled", "fleet_registered_proportions_enabled"):
+                   "fleet_euro_by_registration_year_enabled", "fleet_registered_proportions_enabled",
+                   "fleet_holder_first_enabled", "fleet_site_marques_enabled"):
         config[switch] = False
     if args.no_power_age_margins:
         config["fleet_power_age_margins_enabled"] = False

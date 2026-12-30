@@ -66,8 +66,10 @@ evidence:
     note: |
       Each draw logs the cars per source of their ages and warns when many have none from the register. The household
       stage logs the cars that change their series or keep it at an age without a type, those at an age where the limit had
-      to rise, and the engines of a type that was not on sale. household_report.json holds these counts (ages, model_age,
-      engines), incommuters_report.json the one of its draw (fleet). A missing table raises.
+      to rise, and the engines of a type that was not on sale. household_report.json holds these counts (model_age,
+      engines and, with fleet_holder_first_enabled off, ages; with it on, the production setting, the ages are under
+      holder_first.draws.private.ages and holder_first.draws.company.ages), incommuters_report.json the one of its
+      draw (fleet). A missing table raises.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/kba_segment_age.csv

@@ -34,10 +34,17 @@ description: 'Instantiates per-household vehicle fleets: KBA segment/brand mix, 
   (margins), the cars without a model series (model_series) and what is added
   to or changed in the type catalogue (type_catalogue), and with ADR-0300 the
   source of the ages (ages) and what the limit does to the model series
-  (model_age). Parking levels count cars and charging
-  access levels count households. The optional cross-age exchange retains its
-  top-level counters. After the final audit, prepare
-  optional HBEFA target attributes in the inventory. Archived types are unchanged.'
+  (model_age). With fleet_holder_first_enabled off, margins, model_series and ages are top-level keys. With it on
+  (production), they are under holder_first.draws.private and holder_first.draws.company, one set per draw;
+  type_catalogue and model_age stay top-level. The block holder_first also holds the holder draw and the owners
+  (work_groups, draw, owners, main_cars, tables, and marques with fleet_site_marques_enabled), and
+  model_age.marque_groups counts the cars with a marque group (present only when there is one). Parking levels count
+  cars and charging access levels count households. The optional cross-age exchange retains its top-level
+  counters. After the final audit, prepare
+  optional HBEFA target attributes in the inventory. Archived types are unchanged.
+  With fleet_holder_first_enabled on, the default, the holder of a car is drawn before the car from the register of
+  regular work locations (stage braunschweig.synthesis.regular_locations.stage) and the survey tables, private and
+  company cars are two draws, and the vehicles carry owner_main_car (ADR-0303).'
 lineage:
   type: braunschweig_new
   upstream: null
@@ -50,6 +57,7 @@ code:
 - braunschweig/synthesis/vehicles/euro_phase_in.py
 - braunschweig/synthesis/vehicles/fleet_validation.py
 - braunschweig/synthesis/vehicles/holder.py
+- braunschweig/synthesis/vehicles/holder_first.py
 - braunschweig/synthesis/vehicles/age_assignment.py
 - braunschweig/synthesis/vehicles/power.py
 - braunschweig/synthesis/vehicles/variant_power.py
@@ -81,6 +89,9 @@ inputs:
 - kba_wohnmobile_holder_age
 - mid2023_holder
 - srv2023_holder
+- srv2023_company_car_rule
+- mid2023_segment_by_holder
+- fleet_site_marques
 - mid2023_age_by_area_holder
 - mid2023_power
 - mid2023_regional_power
@@ -99,6 +110,11 @@ inputs:
 input_pipelines:
   # Only without fleet_model_age_matching_enabled.
   fleet_variant_power: []
+  # Only with fleet_holder_first_enabled.
+  srv2023_company_car_rule: [popsim_mid]
+  mid2023_segment_by_holder: [popsim_mid]
+  # Only with fleet_site_marques_enabled.
+  fleet_site_marques: [popsim_mid]
 features:
 - performance_equivalence
 - fleet_consistency_v2
@@ -114,6 +130,8 @@ features:
 - fleet_wohnmobile_age_tilt
 - household_fleet
 - fleet_holder
+- fleet_holder_first
+- fleet_site_marques
 - fleet_area_age
 - fleet_power_conditioning
 - fleet_variant_age_power
@@ -154,3 +172,4 @@ decisions:
 - ADR-0248
 - ADR-0249
 - ADR-0251
+- ADR-0303

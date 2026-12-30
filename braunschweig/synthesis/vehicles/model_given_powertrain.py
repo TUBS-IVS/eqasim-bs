@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from typing import Iterator
+from typing import Iterator, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -52,9 +52,11 @@ class ModelGivenPowertrain:
         self._models = series["model"].to_numpy()
         self._segments = series["segment"].to_numpy()
         self._cars = cars
+        self._marques = series["model"].str.split(" ").str[0].to_numpy()
         self._electric_only = cars[:, _BEV] == cars.sum(axis=1)
         self._factors: dict[str, np.ndarray] = {}
         self._choices: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
+        self._choices_of_marques: dict[tuple[str, str, tuple[str, ...]], Optional[tuple[np.ndarray, np.ndarray]]] = {}
         self._cars_drawn: Counter = Counter()
         national = cars.sum(axis=0)
         for segment, rows in series.groupby("segment").indices.items():
@@ -65,8 +67,21 @@ class ModelGivenPowertrain:
             for index, powertrain in enumerate(ft.POWERTRAIN_LABELS):
                 chosen = rows[cars[rows, index] > 0]
                 if len(chosen):
-                    cumulative = np.cumsum(cars[chosen, index])
-                    self._choices[segment, powertrain] = chosen, cumulative / cumulative[-1]
+                    self._choices[segment, powertrain] = self._weighted(chosen, index)
+
+    def _weighted(self, rows: np.ndarray, powertrain: int) -> tuple[np.ndarray, np.ndarray]:
+        """Series ``rows`` with the cumulative shares of their cars of a drive type."""
+        cumulative = np.cumsum(self._cars[rows, powertrain])
+        return rows, cumulative / cumulative[-1]
+
+    def _of_marques(self, segment: str, powertrain: str, marques: tuple[str, ...]) -> Optional[tuple[np.ndarray, np.ndarray]]:
+        """The series of the marques among those of the segment and drive type, ``None`` without one."""
+        key = segment, powertrain, marques
+        if key not in self._choices_of_marques:
+            rows = self._choices[segment, powertrain][0]
+            rows = rows[np.isin(self._marques[rows], marques)]
+            self._choices_of_marques[key] = self._weighted(rows, ft.POWERTRAIN_LABELS.index(powertrain)) if len(rows) else None
+        return self._choices_of_marques[key]
 
     @classmethod
     def from_data_path(cls, data_path: str) -> "ModelGivenPowertrain":
@@ -123,12 +138,24 @@ class ModelGivenPowertrain:
         given[..., both] *= np.divide(pmf[..., both].sum(axis=-1, keepdims=True), left, out=np.ones_like(left), where=left > 0)
         return np.where(given.sum(axis=-1, keepdims=True) > 0, given, pmf)
 
-    def draw(self, rng: np.random.Generator, segment: str, powertrain: str) -> tuple[str, str]:
-        """``(brand, model)`` of one car; both are empty if no series of the segment has the drive type."""
+    def draw(self, rng: np.random.Generator, segment: str, powertrain: str,
+             marques: Optional[Sequence[str]] = None) -> tuple[str, str]:
+        """``(brand, model)`` of one car; both are empty if no series of the segment has the drive type.
+
+        With ``marques`` only their series count, with the same national weights. If they have none for the segment and drive
+        type, the car gets the series it would have got without them. ``marques`` never changes how many random numbers a car
+        takes: one, or none without any series. Otherwise the age and Euro class of all later cars would change.
+        """
         if (segment, powertrain) not in self._choices:
             self._cars_drawn["cars_without_a_series"] += 1
+            if marques is not None:
+                self._cars_drawn["cars_without_a_series_of_the_marques"] += 1
             return "", ""
         rows, cumulative = self._choices[segment, powertrain]
+        if marques is not None:
+            listed = self._of_marques(segment, powertrain, tuple(marques))
+            self._cars_drawn["cars_without_a_series_of_the_marques" if listed is None else "cars_of_listed_marques"] += 1
+            rows, cumulative = listed or (rows, cumulative)
         row = rows[np.searchsorted(cumulative, rng.random(), side="right")]
         self._cars_drawn["cars_with_a_series"] += 1
         if powertrain == "bev":
@@ -136,11 +163,23 @@ class ModelGivenPowertrain:
         model = str(self._models[row])
         return model.split(" ", 1)[0], model
 
-    def log_draw(self, tag: str) -> dict[str, int]:
-        """One line per draw: cars without a series, and what the battery-electric cars are. Returns the counts."""
+    def log_draw(self, tag: str, with_marques: bool = False) -> dict[str, int]:
+        """One line per draw: cars without a series, and what the battery-electric cars are. Returns the counts.
+
+        ``with_marques`` adds the cars drawn with ``marques``: those of a listed marque and those that had to do without.
+        """
         count = {name: self._cars_drawn[name] for name in (
             "cars_with_a_series", "cars_without_a_series", "bev_of_electric_only_series", "bev_of_other_series")}
         logger.info(
             "%s drive type before model series: cars with a series %d, without %d; battery-electric cars: %d of "
             "electric-only series, %d of others.", tag, *count.values())
+        if with_marques:
+            listed, without = (self._cars_drawn[name] for name in (
+                "cars_of_listed_marques", "cars_without_a_series_of_the_marques"))
+            count.update(cars_of_listed_marques=listed, cars_without_a_series_of_the_marques=without)
+            asked = max(listed + without, 1)
+            emit = logger.warning if without > asked / 2 else logger.info
+            emit("%s cars with listed marques: primary %d (%.1f%%) of these marques, fallback %d (%.1f%%) of all marques, because "
+                 "the listed ones have no series for segment and drive type.", tag, listed, 100 * listed / asked, without,
+                 100 * without / asked)
         return count

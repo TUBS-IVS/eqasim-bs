@@ -65,6 +65,13 @@ requires:
 plus ``household_id`` and ``owner_id`` (the assigned licensed adult's
 ``person_id``) carried through to the writer.
 
+Holder before the car
+---------------------
+With ``fleet_holder_first_enabled`` (#910) the holder of a car (private, company, other) is drawn before the car itself
+(:mod:`braunschweig.synthesis.vehicles.holder_first`), the company cars go to the workers of the household, and private and
+company cars are two draws of the sampler with the tables of their holder. Otherwise :func:`holder.apply_holder` gives the
+finished cars a holder, and the owner stays the one of the rules above.
+
 Off-equivalence
 ---------------
 The vehicles stage selects this module only for ``vehicles_method:"household"``.
@@ -89,7 +96,7 @@ from braunschweig.data.bbsr import regiostar as _regiostar
 from braunschweig.data.bbsr.regiostar import ars_to_ags8
 from braunschweig.data.kba import catalogue_additions, fleet_tables, hsn_tsn, vehicle_emissions, vehicle_type_codes
 from braunschweig.popsim.fallback_rates import FALLBACK_WARN_THRESHOLD, log_fallback_rate
-from braunschweig.synthesis.vehicles import age_assignment, holder, power, residential_parking
+from braunschweig.synthesis.vehicles import age_assignment, holder, holder_first, power, residential_parking
 from braunschweig.synthesis.vehicles import (
     adac, emission_assignment, emission_evidence, emission_variants, fleet_joint, hbefa_detail, model_age,
     registered_proportions, variant_power,
@@ -104,7 +111,7 @@ from braunschweig.synthesis.vehicles import fleet_sampling_de as fleet
 # covers its output, not this code (ADR-0194).
 _HELPER_MODULES = (hsn_tsn, catalogue_additions, fleet, _regiostar, age_assignment, holder, power, residential_parking,
                    variant_power, model_age, adac, vehicle_emissions, vehicle_type_codes, emission_evidence,
-                   emission_assignment, emission_variants, fleet_joint, hbefa_detail, registered_proportions)
+                   emission_assignment, emission_variants, fleet_joint, hbefa_detail, registered_proportions, holder_first)
 _DEFERRED_HELPER_MODULE_NAMES = (
     "braunschweig.data.kba.feasible_fuels",
     "braunschweig.data.kba.fleet_tables",
@@ -131,6 +138,24 @@ ADULT_AGE = 18
 #: Without the KBA FZ 3 per-Gemeinde mean (not a committed derived CSV) the 3+
 #: tail is kept at exactly 3 vehicles (documented in the module docstring).
 NUMBER_OF_CARS_CAP = 3
+
+#: The register of regular work locations (:mod:`braunschweig.synthesis.regular_locations.stage`), read with
+#: ``fleet_holder_first_enabled``.
+REGISTER_STAGE = "braunschweig.synthesis.regular_locations.stage"
+#: Boolean column of the vehicles with ``fleet_holder_first_enabled``: the one car per owner that the population writer
+#: names for the mode ``car`` (``matsim.scenario.population.OWNER_MAIN_CAR_COLUMN``).
+OWNER_MAIN_CAR = "owner_main_car"
+#: What ``fleet_holder_first_enabled`` needs: key -> (default of the key, value it must have).
+HOLDER_FIRST_NEEDS = {
+    "fleet_holder_enabled": (True, True),
+    "fleet_household_margins_enabled": (True, True),
+    "fleet_powertrain_first_enabled": (True, True),
+    "fleet_consistency_v2": (True, True),
+    "fleet_model_brands": (True, True),
+    "braunschweig.regular_locations.enabled": (True, True),
+    # With traffic zones the register names a zone and not the municipality, so the work town is unknown.
+    "taz_work_location_choice": (False, False),
+}
 
 
 def _kreis_ags5_from_ars(commune_id: str) -> str:
@@ -653,6 +678,132 @@ def _residential_context(cars, sampled):
     return cars["household_id"].map(homes.set_index("household_id")[column])
 
 
+def _configure_holder_first(context):
+    """Read the switches of the draw of the holder before the car, check what they need and request the register.
+
+    Raises ``ValueError`` with both keys for a missing requirement, never falls back to the holder after the car.
+    """
+    active = context.config("fleet_holder_first_enabled", True)
+    site_marques = context.config("fleet_site_marques_enabled", True)
+    share = context.config("fleet_site_marque_share", 1.0)
+    if not context.config("fleet_model_enabled", True):
+        return
+    if not active:
+        if site_marques:
+            raise ValueError("fleet_site_marques_enabled needs fleet_holder_first_enabled: true. "
+                             "Set fleet_site_marques_enabled: false as well.")
+        return
+    for key, (default, needed) in HOLDER_FIRST_NEEDS.items():
+        if bool(context.config(key, default)) != needed:
+            raise ValueError(f"fleet_holder_first_enabled needs {key}: {str(needed).lower()}. Change it, or set "
+                             "fleet_holder_first_enabled and fleet_site_marques_enabled to false.")
+    if site_marques and not 0 < share <= 1:
+        raise ValueError(f"fleet_site_marque_share is {share}, expected a value in (0, 1]")
+    context.stage(REGISTER_STAGE)
+
+
+def _draw_holders(df_cars, df_persons, register, data_path, random_seed, marque_share):
+    """Holder and owner of every car slot before the car is drawn (#910).
+
+    ``df_cars`` has ``car_slot``, ``ags8`` and today's owners. ``marque_share`` is ``None`` without the marques of the work
+    sites. Returns the cars with ``holder_type``, ``holder_source_level`` and, with a share, ``marque_group``, the marques
+    per group for ``sample_fleet`` (else ``None``), and the counts for the report of the stage.
+    """
+    rule = holder_first.read_rule(data_path)
+    _, mid_holders, regional = holder.read_tables(data_path)
+    covered = df_cars["ags8"].astype(str).isin(holder.coverage(regional).index)
+    report = {}
+    person_class, group, report["work_groups"] = holder_first.work_classes(df_persons, register, rule)
+    df_cars, report["draw"] = holder_first.draw_holders(
+        df_cars, group, rule, covered, holder.national_other_share(mid_holders), random_seed)
+    df_cars, report["owners"] = holder_first.assign_company_car_owners(
+        df_cars, df_persons, person_class, rule, random_seed)
+    marques_of = None
+    if marque_share is not None:
+        df_cars["marque_group"], marques_of, report["marques"] = holder_first.marque_groups(
+            df_cars, register, fleet_tables.load_site_marques(data_path), marque_share, random_seed)
+    return df_cars, marques_of, report
+
+
+def _sample_per_holder(df_cars, data_path, random_seed, marques_of, report, **settings):
+    """One draw of the sampler per holder with a margin of its own; returns the cars in the order of ``df_cars`` and the types.
+
+    ASSUMPTION: ``other`` cars (neither private nor company) are drawn from the tables of private cars, because no table
+    has them apart. ``report`` receives the counts of both draws, the segments and districts without own figures of the
+    holder, and the tables that were read.
+
+    The private draw is seeded with ``random_seed``, the company draw with the first 8 bytes of
+    ``holder.holder_digest(random_seed, "company_draw")``, so that the two draws do not share their random numbers.
+    """
+    company = df_cars["holder_type"].eq("company")
+    draws = {"private": (df_cars[~company], random_seed, None),
+             "company": (df_cars[company],
+                         int.from_bytes(holder.holder_digest(random_seed, "company_draw")[:8], "big"), marques_of)}
+    segments = fleet_tables.load_segment_powertrain(data_path)["segment"]
+    sizes = fleet_tables.load_segment_by_holder(data_path)
+    private_fuel = fleet_tables.load_kreis_fuel(data_path, household=True, holder="private")
+    registered = private_fuel.loc[private_fuel["source"].eq(fleet_tables.SOURCE_REGISTERED), "kreis_ags5"]
+    specs, types, counts = [], [], {}
+    for name, (cars, seed, marques) in draws.items():
+        counts[name] = {"cars": len(cars)}
+        if cars.empty:
+            logger.warning("[vehicles.household] no car for the draw of the holder %s", name)
+            continue
+        spec, vehicle_types, _ = fleet.sample_fleet(
+            cars, data_path, random_seed=seed, holder=name, marques_of=marques, report=counts[name],
+            population_label=f"residents, {name}", **settings)
+        without_ratio = sorted(set(segments) - set(sizes.loc[sizes["holder"].eq(name) & sizes["supported"], "segment"]))
+        counts[name]["segments_without_a_size_ratio"] = {
+            "segments": without_ratio, "cars": int(spec["segment"].isin(without_ratio).sum())}
+        counts[name]["cars_in_districts_without_private_figures"] = int(cars["kreis_ags5"].isin(registered).sum())
+        for count, n_fallback, what in (
+                ("segments_without_a_size_ratio", counts[name]["segments_without_a_size_ratio"]["cars"],
+                 f"cars in segments without a size ratio of the holder ({', '.join(without_ratio)})"),
+                ("cars_in_districts_without_private_figures", counts[name]["cars_in_districts_without_private_figures"],
+                 "cars in districts without own private figures, which have the mix of all their cars")):
+            log_fallback_rate(logger, f"vehicles.household.{name}.{count}", n_fallback, len(cars), what=what,
+                              threshold=holder_first.FALLBACK_WARN_SHARE)
+        specs.append(spec)
+        types.append(vehicle_types)
+    report["draws"] = counts
+    report["tables"] = [holder_first.RULE_FILE, *holder.HOLDER_FILES, *fleet_tables.HOUSEHOLD_MARGIN_TABLES,
+                        *fleet_tables.PRIVATE_MARGIN_TABLES, fleet_tables.SEGMENT_BY_HOLDER_TABLE,
+                        *([fleet_tables.SITE_MARQUES_TABLE] if marques_of is not None else [])]
+    df_spec = pd.concat(specs).loc[df_cars.index]
+    # The holder stands behind the columns of the draw, as after holder.apply_holder.
+    last = ["holder_type", "holder_source_level"]
+    df_spec = df_spec[[*df_spec.columns.difference(last, sort=False), *last]]
+    return df_spec, pd.concat(types).drop_duplicates("type_id").reset_index(drop=True)
+
+
+def _owner_main_car(df_vehicles):
+    """Whether a car is the one its owner drives, and the counts for the report.
+
+    The plans have one car per person. An owner of several cars drives the first company car, else the first car, in the
+    order of the frame, which is the one of the car slots. A routing car is the only car of its person.
+    """
+    company = df_vehicles["holder_type"].eq("company").to_numpy(dtype=bool)
+    company_first = np.argsort(~company, kind="stable")
+    is_main = np.empty(len(df_vehicles), dtype=bool)
+    is_main[company_first] = ~df_vehicles["owner_id"].iloc[company_first].duplicated().to_numpy()
+    counts = {"owners_of_several_cars": int(df_vehicles.loc[~is_main, "owner_id"].nunique()),
+              "cars_not_driven": int((~is_main).sum()), "company_cars_not_driven": int((company & ~is_main).sum())}
+    logger.info("[vehicles.household] main cars of %d owners: %s", int(is_main.sum()), counts)
+    return is_main, counts
+
+
+def _compare_holders(df_spec, data_path):
+    """The registration and the company cars per household of the drawn holders against both surveys, for the report."""
+    metadata, _, regional = holder.read_tables(data_path)
+    cars = df_spec.reset_index(drop=True)
+    area = holder.coverage(regional)["area"].reindex(cars["ags8"].astype(str)).reset_index(drop=True)
+    holders = cars["holder_type"].to_numpy()
+    summary = {"registration": holder.registration_exposure(holders, area, regional),
+               "company_counts": holder.company_counts(cars, holders, area.notna(), metadata, regional)}
+    logger.info("[vehicles.household] holders against the surveys: %s", summary)
+    return summary
+
+
 def configure(context):
     context.stage("synthesis.population.enriched")
     context.stage("synthesis.population.spatial.home.zones")
@@ -725,6 +876,11 @@ def configure(context):
     registered_proportions.limit_or_none(
         context.config("fleet_registered_proportions_enabled", True),
         context.config("fleet_registered_proportions_max_ratio", registered_proportions.DEFAULT_MAX_RATIO))
+    # #910: draw the holder of a car from employment, workplace, status and home before the car, give company cars to the
+    # workers of the household and draw private and company cars from tables of their own. False -> the holder follows from
+    # the finished car (byte-identical to the fleet before the switch). fleet_site_marques_enabled gives company cars of
+    # owners at a listed work site a marque of that site; fleet_site_marque_share, in (0, 1], is the share that gets one.
+    _configure_holder_first(context)
     # Task 4 (Plan-2): income->age tilt flag. When True (default) the v2 path
     # applies the economic_status -> age gradient (Feature B); False -> no tilt,
     # byte-identical to pre-Feature-B. Only active when consistency_v2 is also
@@ -787,6 +943,8 @@ def validate(context):
     if model_enabled:
         if context.config("fleet_holder_enabled"):
             tables.extend(holder.HOLDER_FILES)
+        if context.config("fleet_holder_first_enabled"):
+            tables.append(holder_first.RULE_FILE)
         if context.config("fleet_area_age_enabled") and context.config("fleet_consistency_v2"):
             tables.append(age_assignment.TABLE)
         if context.config("fleet_hsn_tsn_attributes") and context.config("fleet_model_brands"):
@@ -829,7 +987,12 @@ def validate(context):
         paths = fleet_tables.draw_paths(
             root, household_margins=context.config("fleet_household_margins_enabled"),
             powertrain_first=consistent and context.config("fleet_powertrain_first_enabled"),
-            registered_ages=consistent and context.config("fleet_registered_proportions_enabled"))
+            registered_ages=consistent and context.config("fleet_registered_proportions_enabled"),
+            holder_first=context.config("fleet_holder_first_enabled"))
+        if context.config("fleet_holder_first_enabled"):
+            holder_first.read_rule(root)  # a missing one names the script that writes it
+            if context.config("fleet_site_marques_enabled"):
+                paths.update(fleet_tables.existing_paths(root, [fleet_tables.SITE_MARQUES_TABLE]))
         if fleet_tables.VEHICLE_TYPES_TABLE in tables:  # a missing one names the script that writes it
             fleet_tables.existing_paths(root, [fleet_tables.VEHICLE_TYPES_TABLE])
         if (context.config("fleet_electric_calibration") == "kreis_mix_gemeinde_grid_bev_tilt"
@@ -899,10 +1062,15 @@ def execute(context):
         max_ratio = None
     draw_holder = context.config("fleet_holder_enabled")
     draw_parking = context.config("fleet_home_parking_charging_enabled")
+    draw_holder_first = context.config("fleet_holder_first_enabled")
     df_cars = build_household_car_frame(df_persons, df_homes, df_regiostar,
                                         include_ags=draw_holder)
     if draw_holder or draw_parking:
         df_cars["car_slot"] = df_cars.groupby("household_id", sort=False).cumcount()
+    if draw_holder_first:
+        df_cars, marques_of, holder_first_report = _draw_holders(
+            df_cars, df_persons, context.stage(REGISTER_STAGE)["register"], fleet_data_path, random_seed,
+            context.config("fleet_site_marque_share") if context.config("fleet_site_marques_enabled") else None)
     df_cars = assign_vehicle_ids(df_cars)
 
     # T9b: grid EV tilt -- attach per-household grid_ev_share + gemeinde_grid_mean
@@ -993,9 +1161,8 @@ def execute(context):
     # Task 3: consistency_v2=True returns a 3-tuple (df_spec, df_types, summary);
     # the legacy path (consistency_v2=False) returns the original 2-tuple.
     report = {}
-    _fleet_result = fleet.sample_fleet(
-        df_cars, fleet_data_path, random_seed=random_seed, size_map=size_map, report=report,
-        model_brands=model_brands, consistency_v2=consistency_v2,
+    draw_settings = dict(
+        size_map=size_map, model_brands=model_brands, consistency_v2=consistency_v2,
         kba_bev_only=context.config("fleet_kba_bev_only_enabled"),
         household_margins=bool(context.config("fleet_household_margins_enabled")),
         powertrain_first=bool(context.config("fleet_powertrain_first_enabled")),
@@ -1006,12 +1173,18 @@ def execute(context):
         ev_income_tilt=ev_income_tilt,
         wohnmobile_age_tilt=wohnmobile_age_tilt,
         gemeinde_bev_composition_tilt=gemeinde_bev_composition_tilt,
-        euro6_substage=euro6_substage,
-        population_label="residents")
-    if len(_fleet_result) == 3:
-        df_spec, df_vehicle_types, _ = _fleet_result
+        euro6_substage=euro6_substage)
+    if draw_holder_first:
+        df_spec, df_vehicle_types = _sample_per_holder(
+            df_cars, fleet_data_path, random_seed, marques_of, holder_first_report, **draw_settings)
+        report["holder_first"] = holder_first_report
     else:
-        df_spec, df_vehicle_types = _fleet_result
+        _fleet_result = fleet.sample_fleet(
+            df_cars, fleet_data_path, random_seed=random_seed, report=report, population_label="residents", **draw_settings)
+        if len(_fleet_result) == 3:
+            df_spec, df_vehicle_types, _ = _fleet_result
+        else:
+            df_spec, df_vehicle_types = _fleet_result
     # The grid-tilt and wohnmobile-tilt inputs (grid_ev_share,
     # gemeinde_grid_mean, owner_age) were consumed during the powertrain draw
     # inside sample_fleet; they are NOT vehicle attributes. Drop them here so
@@ -1025,7 +1198,9 @@ def execute(context):
     # Only the actual stock passes through the survey models. Routing placeholders
     # are appended below, after all household and vehicle decisions.
     report["cars"] = len(df_spec)
-    if draw_holder:
+    if draw_holder_first:
+        report["holder"] = _compare_holders(df_spec, fleet_data_path)
+    elif draw_holder:
         df_spec = holder.apply_holder(df_spec, fleet_data_path, random_seed)
         report["holder"] = df_spec.attrs["holder_summary"]
     if context.config("fleet_area_age_enabled") and consistency_v2:
@@ -1108,6 +1283,8 @@ def execute(context):
                     report["model_age"] = {}
                     df_spec = model_age.match_models(
                         df_spec, variants, lookup, random_seed, report=report["model_age"])
+                    # The last step that exchanges series between cars.
+                    df_spec = df_spec.drop(columns="marque_group", errors="ignore")
             if lookup is None and additions is not None:
                 lookup = hsn_tsn.HsnTsnLookup.from_data_path(fleet_data_path, additions=additions)
             report["engines"] = {}
@@ -1147,6 +1324,7 @@ def execute(context):
                     adac=catalogue)
                 if not keep_tier:
                     df_spec = df_spec.drop(columns="hsn_tsn_match_tier")
+    df_spec = df_spec.drop(columns="marque_group", errors="ignore")  # still there without the matching of series and ages
 
     # The current vehicles writer consumes critair/technology/age/euro per
     # vehicle (synthesis.vehicles.vehicles + matsim.scenario.vehicles). The
@@ -1160,6 +1338,8 @@ def execute(context):
     # in-loop car-driver choice is routable (see _add_default_cars_for_non_owners).
     df_vehicle_types, df_vehicles = _add_default_cars_for_non_owners(
         df_vehicle_types, df_vehicles, df_persons, placeholder_specs=placeholder_specs)
+    if draw_holder_first:
+        df_vehicles[OWNER_MAIN_CAR], report["holder_first"]["main_cars"] = _owner_main_car(df_vehicles)
 
     with (Path(context.path()) / "household_report.json").open("w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, sort_keys=True, allow_nan=False)
