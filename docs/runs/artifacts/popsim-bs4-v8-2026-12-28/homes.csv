@@ -1,0 +1,3 @@
+phase,version,households,persons,households_outside,persons_outside,wrong_cells,household_l1,resident_l1,published_resident_l1,size_wape_percent,published_size_wape_percent,mean_age_error_years,age_cells,mean_size_error_percent,size_cells
+homes,bs.3,558205,1129495,841,1344,3517,15402,81234.98237270,79969,15.66493017,33.49409609,2.52219278,37664,4.37272417,10725
+homes,bs.4,558148,1129431,838,1338,3511,15300,81221.39050738,79970,15.65372849,33.48404447,2.52169813,37664,4.37646576,10725

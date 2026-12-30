@@ -51,10 +51,10 @@ _OUTPUT_DIR = "output"
 # The output file PopulationSim writes; its presence marks a finished batch.
 COMPLETION_MARKER = f"{_OUTPUT_DIR}/final_expanded_household_ids.csv"
 
-# Per-batch solver-path record of the group's PopulationSim fork (read by
-# braunschweig.popsim.stage.solver_path_gate). The fork APPENDS to it, so a batch that is
-# launched again must start without the file (see make_populationsim_run_one).
+# The PopulationSim fork appends to both records. A retry must start with neither
+# file to avoid duplicate keys from an earlier attempt.
 INTEGERIZER_PATH_RECORD = f"{_OUTPUT_DIR}/integerizer_paths.csv"
+HOUSEHOLD_MARGINS_RECORD = f"{_OUTPUT_DIR}/household_margins.csv"
 
 # PopulationSim's per-batch checkpoint store. Once the completion marker exists it is
 # dead weight: the merge stage reads only the marker CSV, no repo code reads the h5,
@@ -554,8 +554,8 @@ def make_populationsim_run_one(
     to skipped already-completed batches (leftovers from runs without cleanup). A
     failed or incomplete batch always keeps the store so PopulationSim can resume it.
 
-    A batch that is NOT completed and is launched loses a left-over
-    :data:`INTEGERIZER_PATH_RECORD` first (logged at WARNING with the batch name).
+    Before launching an incomplete batch, remove stale solver paths and household
+    margins and log a warning for each removed file.
     """
     effective_timeout = timeout_s if (timeout_s is None or timeout_s > 0) else None
 
@@ -572,15 +572,19 @@ def make_populationsim_run_one(
             return BatchResult(str(folder), "succeeded", "dry run",
                                time.monotonic() - start)
 
-        stale_record = folder_path / INTEGERIZER_PATH_RECORD
-        if stale_record.is_file():
-            # The fork appends to the record: a partial one from an earlier attempt would
-            # make every key of the new run a duplicate and fail the solver-path gate.
-            stale_record.unlink()
+        for record in (HOUSEHOLD_MARGINS_RECORD, INTEGERIZER_PATH_RECORD):
+            stale_record = folder_path / record
+            try:
+                if not stale_record.is_file():
+                    continue
+                stale_record.unlink()
+            except OSError as error:
+                return BatchResult(str(folder), "failed", f"Cannot remove {record}: {error}",
+                                   time.monotonic() - start)
             logger.warning(
                 "[popsim.batch] %s was not completed but holds %s from an earlier attempt "
                 "(partial record); deleted it before the re-run.",
-                folder_path.name, INTEGERIZER_PATH_RECORD)
+                folder_path.name, record)
 
         command = [*command_prefix, "-w", str(folder)]
         run_cwd = str(cwd) if cwd is not None else str(folder_path.parent)

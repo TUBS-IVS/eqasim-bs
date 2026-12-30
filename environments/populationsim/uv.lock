@@ -203,7 +203,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "populationsim", git = "https://github.com/TUBS-IVS/populationsim?tag=v0.10.0%2Bbs.3" }]
+requires-dist = [{ name = "populationsim", git = "https://github.com/TUBS-IVS/populationsim?tag=v0.10.0%2Bbs.4" }]
 
 [[package]]
 name = "idna"
@@ -458,8 +458,8 @@ wheels = [
 
 [[package]]
 name = "populationsim"
-version = "0.10.0+bs.3"
-source = { git = "https://github.com/TUBS-IVS/populationsim?tag=v0.10.0%2Bbs.3#a5de8c0a75465ca66df8cabe73f5d8f99a7d5ace" }
+version = "0.10.0+bs.4"
+source = { git = "https://github.com/TUBS-IVS/populationsim?tag=v0.10.0%2Bbs.4#9d42c993a46bde594eafc17be91c709b3cfb9aae" }
 dependencies = [
     { name = "blosc2" },
     { name = "cvxpy", extra = ["glpk"] },

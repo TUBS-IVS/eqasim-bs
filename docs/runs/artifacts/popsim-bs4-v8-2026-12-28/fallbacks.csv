@@ -1,0 +1,3 @@
+version,fast_calls,balancer_calls,slow_calls,households,no_buildings,neighbouring_building,random_point,slot_share_reapportioned,no_building_counts,no_dwelling_counts
+bs.3,2684,2684,0,558205,1646,1464,182,514934,504,257
+bs.4,2684,2684,0,558148,1635,1453,182,514901,504,257
