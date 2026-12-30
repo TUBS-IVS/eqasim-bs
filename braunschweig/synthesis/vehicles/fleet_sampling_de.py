@@ -3988,7 +3988,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             and sampler.powertrain_model.gemeinde_electric_composition)
         _log_tag = ("[fleet_de][%s]" % population_label
                     if population_label else "[fleet_de]")
-        # Unmasked (but Gemeinde-tilted) pmf -- the rake target so the rake undoes
+        # Unmasked (but Gemeinde-tilted) pmf -- without
+        # district_shares_after_place_factors the rake target, so the rake undoes
         # ONLY the feasibility-masking electric deficit and PRESERVES the FZ 27.17
         # Gemeinde tilt (the tilt is already in this pmf). Its per-Kreis mean
         # electric mass equals the FZ 27.15 share for the no-tilt case.
