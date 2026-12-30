@@ -54,6 +54,8 @@ FEATURE_FLAGS_ON = [
     "fleet_kba_bev_only_enabled",
     "fleet_household_margins_enabled",
     "fleet_powertrain_first_enabled",
+    "fleet_district_shares_after_place_factors_enabled",
+    "fleet_grid_tilt_skips_company_fleet_cities_enabled",
     "fleet_euro_by_registration_year_enabled",
     "fleet_registered_proportions_enabled",
     "fleet_holder_first_enabled",

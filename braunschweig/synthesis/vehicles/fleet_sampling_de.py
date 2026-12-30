@@ -1345,14 +1345,20 @@ class PowertrainModel:
         caller.
 
         The ratio ``grid_ev_share / gemeinde_grid_mean`` re-weights EV mass
-        toward high-EV cells WITHIN the Gemeinde.  Because ``gemeinde_grid_mean``
-        is the household-weighted mean of the Gemeinde's cell shares (wired by
-        T9b), the ratio averages to ~1 within the Gemeinde so the Gemeinde-level
-        EV aggregate is preserved; only intra-Gemeinde variation is added.
+        toward high-EV cells WITHIN the Gemeinde.  ``gemeinde_grid_mean`` is the
+        household-weighted mean of the Gemeinde's cell shares (wired by T9b), so
+        the ratio averages to ~1 within the Gemeinde.  That does NOT preserve the
+        electric share of the Gemeinde: the renormalisation saturates, so a cell
+        with a high factor gains less than its factor and the mean electric share
+        falls, the more the cells differ (ADR-0304).  The total of the Kreis is
+        restored by the rake of :func:`sample_fleet` with
+        ``district_shares_after_place_factors``, that of a Gemeinde by nothing.
 
-        The tilt is a no-op (fallback counted) when:
-          * ``grid_ev_share`` is ``None``,
-          * ``gemeinde_grid_mean`` is ``None``,
+        With ``None`` for BOTH values no tilt is asked for: a no-op that is counted
+        neither as primary nor as fallback (the household stage passes it for the
+        cities of company fleets, #913).  The tilt is a no-op with a counted
+        fallback when:
+          * only one of the two values is ``None``,
           * ``gemeinde_grid_mean`` <= 0 (avoids division by zero), or
           * ``grid_ev_share`` is NaN (suppressed / missing cell data).
 
@@ -3444,7 +3450,7 @@ def _powertrain_rake_factors(
 
 def _shares_by_home_and_segment(
     homes: Sequence[tuple], segments: Sequence[str], powertrain_model: PowertrainModel,
-    ev_income_tilt: Optional[EvIncomeTiltModel], series_model: ModelGivenPowertrain,
+    ev_income_tilt: Optional[EvIncomeTiltModel], series_model: ModelGivenPowertrain, *, asked_of_district: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Drive type shares of every home in EVERY segment, the rows of the rake with ``powertrain_first`` (ADR-0291).
 
@@ -3452,7 +3458,9 @@ def _shares_by_home_and_segment(
     shape ``(homes, segments, powertrains)``. The first holds the shares a car is drawn from before the rake: those of
     the place for this segment, with the income tilt and the petrol:diesel split of the segment. The second holds the
     shares the rake has to reach on average: those of the place alone, and without the BEV:PHEV composition of the
-    Gemeinde, which must not move the aggregate of the Kreis (:func:`_neutralise_composition_aggregate`).
+    Gemeinde, which must not move the aggregate of the Kreis (:func:`_neutralise_composition_aggregate`). With
+    ``asked_of_district`` they are those of the Kreis, without the factors of the Gemeinde and of the grid cell, whose
+    mean over the homes is not the share of the Kreis (#913).
     """
     # Copies: the fallback rates the models log count the cars of the draw, not these look-ups.
     of_place, asked_of_place = copy.copy(powertrain_model), copy.copy(powertrain_model)
@@ -3463,7 +3471,9 @@ def _shares_by_home_and_segment(
         grid = dict(grid_ev_share=grid_ev_share, gemeinde_grid_mean=gemeinde_grid_mean)
         tilt = income.tilt(status) if income is not None else 1.0
         for column, segment in enumerate(segments):
-            asked[row, column] = asked_of_place.powertrain_probabilities(segment, kreis, gemeinde, **grid)
+            asked[row, column] = (
+                asked_of_place.powertrain_probabilities(segment, kreis, None) if asked_of_district
+                else asked_of_place.powertrain_probabilities(segment, kreis, gemeinde, **grid))
             drawn[row, column] = series_model.condition(
                 segment, of_place.powertrain_probabilities(segment, kreis, gemeinde, **grid) * tilt)
     return drawn / drawn.sum(axis=2, keepdims=True), asked
@@ -3489,6 +3499,7 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                  max_ratio_to_registered: Optional[float] = None,
                  keep_unassigned: bool = True,
                  marques_of: Optional[Mapping[str, Sequence[str]]] = None,
+                 district_shares_after_place_factors: bool = False,
                  report: Optional[dict] = None,
                  ) -> "tuple[pd.DataFrame, pd.DataFrame] | tuple[pd.DataFrame, pd.DataFrame, dict]":
     """Draw a full vehicle specification for every household car.
@@ -3502,8 +3513,11 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         name; may be missing/``NaN``) and ``raumtyp`` (RegioStaR-7 code 71..77;
         may be missing/``NaN``); optionally ``owner_age`` (assigned owner's age
         in years; consumed by the wohnmobile holder-age tilt; an absent column
-        is a loud 100%-fallback batch) and ``marque_group`` (a key of ``marques_of``,
-        missing for a car without one).
+        is a loud 100%-fallback batch), ``marque_group`` (a key of ``marques_of``,
+        missing for a car without one), and ``grid_ev_share`` with
+        ``gemeinde_grid_mean`` (electric share of the home's 5 km grid cell and its mean
+        over the Gemeinde; ``None`` in both asks for no grid factor, ``NaN`` counts as a
+        fallback of it).
     data_path : the synpp ``data_path`` (the parent of ``braunschweig/kba/...``).
     random_seed : seed for the single :class:`numpy.random.Generator` used for
         every draw (reproducible).
@@ -3566,6 +3580,13 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
         Nothing else changes for any car. The column stays on the returned frame for
         :func:`braunschweig.synthesis.vehicles.model_age.match_models`. A group without marques
         here, or without ``powertrain_first`` in effect, raises ``ValueError``.
+    district_shares_after_place_factors : when ``True`` AND ``powertrain_first`` is in effect, the rake of a district
+        aims at the district's own drive type shares of the segments. The factors of the Gemeinde and of the 5 km grid
+        cell then only move electric cars between the places of a district. When ``False`` (default) the rake aims at the
+        mean of the shares WITH both factors, which is not the district's own share where the factors differ much
+        (:meth:`PowertrainModel._apply_grid_tilt`). Without ``powertrain_first`` the argument has no effect, which is
+        logged. The household stage passes the config key ``fleet_district_shares_after_place_factors_enabled``
+        (default on; #913).
     report : optional dict that receives counts of this draw for the report file of the stage:
         ``margins`` with ``household_margins`` (districts and cars per source of their row,
         Gemeinden without an own electric factor), ``model_series`` with ``powertrain_first``
@@ -3779,6 +3800,11 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
     series_model: Optional[ModelGivenPowertrain] = None
     if consistency_v2 and powertrain_first:
         series_model = ModelGivenPowertrain.from_data_path(data_path)
+    if district_shares_after_place_factors and series_model is None:
+        logger.info(
+            "[fleet_de]%s district_shares_after_place_factors has no effect: it needs powertrain_first with consistency_v2 "
+            "and model_brands.",
+            f"[{population_label}]" if population_label else "")
 
     # Feature B (Task 3): income-age tilt model — built once per call, used only
     # in the v2 age draw when age_income_coupling=True.
@@ -3962,7 +3988,8 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
             and sampler.powertrain_model.gemeinde_electric_composition)
         _log_tag = ("[fleet_de][%s]" % population_label
                     if population_label else "[fleet_de]")
-        # Unmasked (but Gemeinde-tilted) pmf -- the rake target so the rake undoes
+        # Unmasked (but Gemeinde-tilted) pmf -- without
+        # district_shares_after_place_factors the rake target, so the rake undoes
         # ONLY the feasibility-masking electric deficit and PRESERVES the FZ 27.17
         # Gemeinde tilt (the tilt is already in this pmf). Its per-Kreis mean
         # electric mass equals the FZ 27.15 share for the no-tilt case.
@@ -4140,11 +4167,13 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
 
         # Task 7: per-Kreis electric-mass rake on the feasible support. For each
         # Kreis, scale every car's masked bev/phev mass so the EXPECTED per-Kreis
-        # electric share equals the per-Kreis mean of the UNMASKED (Gemeinde-
-        # tilted) pmf -- i.e. undo ONLY the feasibility-masking deficit and
-        # preserve the FZ 27.17 tilt. For the no-tilt case the unmasked per-Kreis
-        # mean electric mass equals the FZ 27.15 share exactly (the PowertrainModel
-        # rake guarantees it), so the per-Kreis bev/phev share returns to FZ 27.15.
+        # electric share equals its target: with district_shares_after_place_factors
+        # the share of the Kreis (ADR-0304), without it the per-Kreis mean of the
+        # UNMASKED (Gemeinde-tilted) pmf -- i.e. undo ONLY the feasibility-masking
+        # deficit and preserve the FZ 27.17 tilt. For the no-tilt case the unmasked
+        # per-Kreis mean electric mass equals the FZ 27.15 share exactly (the
+        # PowertrainModel rake guarantees it), so the per-Kreis bev/phev share returns
+        # to FZ 27.15.
         # Feasibility is preserved (a combustion-only car has 0 electric mass and
         # stays 0 under any finite scale).
         # ADR-0085: rake EVERY powertrain, not only the electric ones. Masking plus
@@ -4169,16 +4198,19 @@ def sample_fleet(df_cars: pd.DataFrame, data_path: str, random_seed: int,
                 homes = {home: row for row, home in enumerate(dict.fromkeys(car_home[i] for i in rows))}
                 pmfs, unmasked = _shares_by_home_and_segment(
                     list(homes), segments, sampler.powertrain_model,
-                    sampler.ev_income_tilt if ev_income_tilt else None, series_model)
+                    sampler.ev_income_tilt if ev_income_tilt else None, series_model,
+                    asked_of_district=district_shares_after_place_factors)
                 for i in rows:
                     car_pmf[i] = pmfs[homes[car_home[i]], segments.index(car_segment[i])]
                 pmfs, unmasked = pmfs.reshape(-1, len(POWERTRAINS)), unmasked.reshape(-1, len(POWERTRAINS))
                 weights = np.concatenate([expected_cars[home] for home in homes])
-            # Target = mean UNMASKED (Gemeinde/grid/income-tilted) pmf. That vector
-            # is what PowertrainModel already raked onto the per-Kreis KBA marginal,
-            # so raking back onto it restores the reference distribution while
-            # keeping the tilts and using the model-fuel weights only as a
-            # WITHIN-support preference.
+            # Target = mean UNMASKED pmf. With district_shares_after_place_factors it
+            # holds the shares of the Kreis, which PowertrainModel raked onto the
+            # per-Kreis KBA marginal, so the Kreis keeps them and the tilts only move
+            # mass between its cars. Without it the pmf includes the Gemeinde and grid
+            # tilts (never the income tilt), and its mean is NOT the share of the Kreis
+            # where the factors differ much (_apply_grid_tilt, #913). The model-fuel
+            # weights stay a WITHIN-support preference either way.
             target = {
                 e: float(np.average(unmasked[:, idx], weights=weights))
                 for e, idx in target_idx.items()
