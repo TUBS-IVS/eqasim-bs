@@ -67,9 +67,10 @@ evidence:
       hydrogen cars taken out of the petrol cars. The lines [catalogue_additions] count the added types, their
       ratings and years, the source of their displacement, the converted gas cars and the source of the
       types of motorhomes, and warn about a listed name without a type. The line [hsn_tsn] match tier rates counts
-      the cars with an engine of another series. household_report.json holds the counts of the draw (model_series)
-      and of the additions (type_catalogue), incommuters_report.json those of its draw (fleet). A missing table
-      raises.
+      the cars with an engine of another series. household_report.json holds the counts of the draw (model_series
+      with fleet_holder_first_enabled off; holder_first.draws.private.model_series and
+      holder_first.draws.company.model_series with it on, the production setting) and of the additions
+      (type_catalogue), incommuters_report.json those of its draw (fleet). A missing table raises.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/kba_model_fuel.csv

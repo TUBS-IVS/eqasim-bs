@@ -50,9 +50,10 @@ evidence:
       The builder logs the districts that keep their registered row by reason, and warns for a
       drive type of Wolfsburg above its registered cars (marker [drive type]). Each draw logs
       its districts and cars per source of the margin rows, and the municipalities without an own
-      electric factor. These counts are also in the report file of the stage (key margins; for in-commuters
-      under fleet). A missing household table raises; the municipal factors fall back to the
-      2026 series with a warning.
+      electric factor. These counts are also in the report file of the stage (key margins with
+      fleet_holder_first_enabled off; holder_first.draws.private.margins and holder_first.draws.company.margins with
+      it on, the production setting; for in-commuters under fleet). A missing household table raises; the municipal
+      factors fall back to the 2026 series with a warning.
   reference:
     kind: committed
     path: eqasim-data/data/braunschweig/kba/derived/kba_kreis_fuel_household.csv

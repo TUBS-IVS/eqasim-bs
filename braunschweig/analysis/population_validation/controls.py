@@ -807,9 +807,18 @@ def bev_share_target(data_path: str) -> pd.DataFrame:
     Uses the household table of :func:`braunschweig.data.kba.fleet_tables.load_kreis_fuel`
     (``household=True``, ADR-0290): private cars plus the company cars households use, derived
     from KBA and survey data. It is the margin the fleet draw is raked to with
-    ``fleet_household_margins_enabled``. A fleet drawn from ALL registrations (the switch off, or
-    a run from before the switch) deviates from this target BY CONSTRUCTION, most in Kreise with
-    large company fleets; that deviation is not an error of the draw.
+    ``fleet_household_margins_enabled`` and without ``fleet_holder_first_enabled``. A fleet drawn from
+    ALL registrations (``fleet_household_margins_enabled`` off, or a run from before that switch)
+    deviates from this target BY CONSTRUCTION, most in Kreise with large company fleets; that
+    deviation is not an error of the draw.
+
+    With ``fleet_holder_first_enabled`` (ADR-0303, production) private and ``other`` cars are one
+    draw and company cars a second one, each raked to its own tables (the private registrations; the
+    household cars minus these), and a district's total is mixed with the DRAWN company share. Where
+    that share differs from the one the household table implies, the total differs from this target by
+    construction; that is not an error of the draw either. The fit per holder is tested by checks 4
+    (private cars) and 5 (company cars) of the run manifest
+    ``docs/runs/fleet-holder-first-residents-2026-12-30.yml``.
 
     ``geo_id`` is the 5-digit Kreis; categories are ``bev`` / ``not_bev`` with
     ``not_bev = 1 - bev``. The table covers every German Kreis; the validated residents live in
@@ -967,8 +976,12 @@ def build_registry(data_path: str) -> list[Control]:
     reg.append(categorical_vehicle_control(
         "bev_share", "distribution", "kreis", "technology",
         ("bev", "not_bev"), bev_share_target, derive=_bev_not_bev,
-        # With fleet_household_margins_enabled the fleet draw is raked to this very table; a
-        # fleet drawn from all registrations deviates by construction (bev_share_target).
+        # With fleet_household_margins_enabled and fleet_holder_first_enabled off the fleet draw is raked
+        # to this very table. With fleet_holder_first_enabled on, private and company cars are raked to their
+        # own tables and mixed with the drawn company share, so a district differs by construction where that
+        # share differs from the one this table implies; the fit per holder is checks 4 and 5 of
+        # docs/runs/fleet-holder-first-residents-2026-12-30.yml. A fleet drawn from all registrations
+        # deviates by construction as well (bev_share_target).
         independence="fit_check"))
 
     return reg
