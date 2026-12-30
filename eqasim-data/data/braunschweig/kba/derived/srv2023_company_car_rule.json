@@ -113,7 +113,8 @@
         "se": 0.008105,
         "n_cars": 2382,
         "n_hh": 1714,
-        "n_eff_hh": 909.3
+        "n_eff_hh": 909.3,
+        "car_weight_share": 0.294456
       },
       {
         "home_district": "03102",
@@ -121,7 +122,8 @@
         "se": 0.00743,
         "n_cars": 1127,
         "n_hh": 716,
-        "n_eff_hh": 509.7
+        "n_eff_hh": 509.7,
+        "car_weight_share": 0.129323
       },
       {
         "home_district": "03151",
@@ -129,7 +131,8 @@
         "se": 0.007298,
         "n_cars": 2515,
         "n_hh": 1486,
-        "n_eff_hh": 672.6
+        "n_eff_hh": 672.6,
+        "car_weight_share": 0.149941
       },
       {
         "home_district": "03153",
@@ -137,7 +140,8 @@
         "se": 0.007193,
         "n_cars": 1519,
         "n_hh": 983,
-        "n_eff_hh": 651.0
+        "n_eff_hh": 651.0,
+        "car_weight_share": 0.122316
       },
       {
         "home_district": "03154",
@@ -145,7 +149,8 @@
         "se": 0.010164,
         "n_cars": 1230,
         "n_hh": 764,
-        "n_eff_hh": 359.7
+        "n_eff_hh": 359.7,
+        "car_weight_share": 0.076535
       },
       {
         "home_district": "03157",
@@ -153,7 +158,8 @@
         "se": 0.006388,
         "n_cars": 1648,
         "n_hh": 961,
-        "n_eff_hh": 645.3
+        "n_eff_hh": 645.3,
+        "car_weight_share": 0.141537
       },
       {
         "home_district": "03158",
@@ -161,7 +167,8 @@
         "se": 0.009597,
         "n_cars": 1241,
         "n_hh": 799,
-        "n_eff_hh": 481.4
+        "n_eff_hh": 481.4,
+        "car_weight_share": 0.085892
       }
     ],
     "status": [
@@ -265,15 +272,12 @@
     "seed": 1234,
     "srv_cars": {
       "households": 8106,
-      "reported": 11857,
-      "detailed": 11682,
       "beyond_limit": 175,
       "truncated_households": 130,
       "deregistered": null,
       "unknown_holder": 0,
       "unknown_registration": 0,
       "retained": 11662,
-      "excluded_rate": null,
       "unknown_powertrain": 0,
       "bev_mismatch": 305,
       "bev_phev_mismatch": 122

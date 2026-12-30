@@ -56,7 +56,7 @@ def _write_known_odds(folder):
             hhnr = 10 * number + holder
             holders, registrations = [holder] * HOME_CARS[home], [1] * HOME_CARS[home]
             if holder == 1 and (group, status) == ("wob", 1):
-                # A deregistered company car is no car of the rule. Seven households: a count to withhold.
+                # A deregistered company car is no car of the rule. One in each of seven households: withheld.
                 holders, registrations = [*holders, 2], [*registrations, 3]
             households.append(_household(hhnr, home, status, HOME_WEIGHT[home] * share, holders, registrations))
             persons.append({"HHNR": hhnr, "PNR": 1, "V_ERW": 3 if group == "none" else 9})
@@ -79,6 +79,16 @@ def _counts(node, path=""):
             yield from _counts(value, path)
     elif isinstance(node, int) and not isinstance(node, bool):
         yield path, node
+
+
+def _assert_no_count_below_30(rule):
+    """The survey is restricted: no count of 1 to 29 (cars, households or trips) is published or can be derived."""
+    published = {key: value for key, value in rule.items() if key != "definition"}
+    assert not {name: count for name, count in _counts(published) if 0 < count < 30}
+    counts = rule["audit"]["srv_cars"]
+    # The deregistered cars are withheld, and with them the totals that give their number by subtraction or as a rate.
+    assert counts["deregistered"] is None and not {"reported", "detailed", "excluded_rate"} & set(counts)
+    assert counts["retained"] == rule["level_target"]["n_cars"]
 
 
 def test_the_written_rule_returns_known_odds_and_centres_the_home_district(tmp_path):
@@ -105,6 +115,8 @@ def test_the_written_rule_returns_known_odds_and_centres_the_home_district(tmp_p
     centred = pd.Series(terms["home_district"])
     assert np.average(centred[car_weight.index], weights=car_weight) == pytest.approx(0, abs=1e-6)
     np.testing.assert_allclose(terms["intercept"] + centred[list(HOME)], INTERCEPT + pd.Series(HOME), atol=2e-6)
+    weight_share = {row["home_district"]: row["car_weight_share"] for row in rule["margins"]["home_district"]}
+    assert weight_share == pytest.approx((car_weight / car_weight.sum()).to_dict(), abs=1e-6)
 
     probability = pd.Series({(home, group, status): expit(INTERCEPT + HOME[home] + GROUP[group] + STATUS[status])
                              for home, group, status in itertools.product(HOME, GROUP, STATUS)})
@@ -114,12 +126,7 @@ def test_the_written_rule_returns_known_odds_and_centres_the_home_district(tmp_p
     assert (level["n_hh"], level["n_cars"]) == (504, 576)
     assert [row["group"] for row in rule["margins"]["group"]] == rule["definition"]["group_order"]
     assert list(rule["holdout"]) == ["status", "employed", "group", "home_district"]
-
-    # The survey is restricted: no count below 30 leaves it. The seven deregistered cars are withheld, not dropped.
-    small = {name: count for name, count in _counts({key: rule[key] for key in ("level_target", "margins", "audit")})
-             if 0 < count < 30}
-    assert not small
-    assert rule["audit"]["srv_cars"]["deregistered"] is None and rule["audit"]["srv_cars"]["excluded_rate"] is None
+    _assert_no_count_below_30(rule)
 
 
 def test_workplace_groups_take_the_first_town_and_only_trips_to_the_own_workplace(caplog):
@@ -165,13 +172,59 @@ def test_a_margin_without_support_raises_and_names_the_cell(change, name):
         builder.margins(change(cars))
 
 
+def test_households_are_the_clusters_of_standard_errors_folds_and_draws():
+    # Ten times these four households: weight, and 1 for a company car or 0 for a private one per car.
+    pattern = [(1.0, [1, 1]), (1.0, [0, 0]), (2.0, [0]), (1.0, [1, 0, 0])]
+    cars = pd.DataFrame([(4 * block + number, weight, company) for block in range(10)
+                         for number, (weight, holders) in enumerate(pattern) for company in holders],
+                        columns=["hh", "weight", "company"])
+    # Four households weigh 2 + 2 + 2 + 3 = 9 car weights, 3 of them company cars: share 1/3. Their residuals are 4/3,
+    # -2/3, -2/3 and 0, squared and summed 8/3; their squared weights sum to 4 + 4 + 4 + 9 = 21.
+    cell = builder.company_share(cars, "all cars")
+    assert cell["share"] == pytest.approx(1 / 3, abs=1e-6) and (cell["n_cars"], cell["n_hh"]) == (80, 40)
+    assert cell["se"] == pytest.approx(np.sqrt(10 * 8 / 3) / 90, abs=1e-6)
+    assert cell["n_eff_hh"] == pytest.approx(90 ** 2 / (10 * 21), abs=0.05)
+
+    # Two cars of half the weight say the same as one car, unless folds or bootstrap samples are drawn by car.
+    whole = _supported_cars().assign(employed=lambda cars: cars["group"] != "none")
+    halves = pd.concat([whole.assign(weight=0.5)] * 2, ignore_index=True)
+    changes = [np.array([[row["brier_change"], *row["ci95"]] for row in builder.holdout(cars).values()])
+               for cars in (whole, halves)]
+    assert np.abs(changes[0]).min() > 1e-5
+    np.testing.assert_allclose(changes[1], changes[0], atol=1e-7)
+
+
+def test_the_committed_rule_is_complete_centred_and_holds_no_small_count():
+    rule = json.loads((DATA_PATH / KBA_SUBDIR / builder.RULE_FILE).read_text(encoding="utf-8"))
+
+    assert rule["definition"] == {
+        "employed_codes": list(builder.EMPLOYED_CODES), "own_workplace_purpose": builder.OWN_WORKPLACE_PURPOSE,
+        "towns": builder.TOWNS, "group_order": list(builder.GROUP_ORDER)}
+    terms, level = rule["terms"], rule["level_target"]
+    assert {key: set(terms[key]) for key in builder.MARGINS} == {
+        "group": set(builder.GROUP_ORDER), "home_district": set(builder.HOME_DISTRICTS),
+        "status": set(STATUS_LABELS.values())}
+    assert terms["status"]["medium"] == terms["group"]["none"] == 0
+    for key, categories in builder.MARGINS.items():
+        rows = rule["margins"][key]
+        assert [row[key] for row in rows] == list(categories)
+        for count in ("n_cars", "n_hh"):
+            assert sum(row[count] for row in rows) == level[count], (key, count)
+    _assert_no_count_below_30(rule)
+
+    home = pd.DataFrame(rule["margins"]["home_district"]).set_index("home_district")
+    assert home["car_weight_share"].sum() == pytest.approx(1, abs=5e-6)
+    assert (home["car_weight_share"] * home["share"]).sum() == pytest.approx(level["share"], abs=5e-6)
+    assert (home["car_weight_share"] * pd.Series(terms["home_district"])).sum() == pytest.approx(0, abs=5e-6)
+
+
 @pytest.mark.skipif(bool(MISSING_SRV), reason=f"needs the SrV 2023 raw survey, missing: {MISSING_SRV}")
 def test_the_rule_on_srv_meets_the_evaluation_and_the_committed_file(tmp_path):
     rule = json.loads(builder.build(SRV_DIR, tmp_path).read_text(encoding="utf-8"))
 
-    # The evaluation of 30 December 2026 kept the deregistered cars (11,682 cars in 7,430 households).
-    level = rule["level_target"]
-    assert 0.99 * 11682 < level["n_cars"] < 11682 and 0.99 * 7430 < level["n_hh"] < 7430
+    # The registered cars only. The evaluation of 30 December 2026, the source of the shares below, had kept the
+    # deregistered ones; how many cars and households that adds is a count below 30 and therefore not stated here.
+    assert (rule["level_target"]["n_cars"], rule["level_target"]["n_hh"]) == (11662, 7423)
     pinned = {"group": {"none": 2.0, "no_trip": 11.2, "other": 8.7, "sz": 5.9, "bs": 9.7, "wob": 14.2},
               "home_district": {"03101": 10.0, "03102": 3.9, "03151": 9.1, "03153": 6.0, "03154": 8.0, "03157": 6.0,
                                 "03158": 6.4}}

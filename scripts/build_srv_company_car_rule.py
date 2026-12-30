@@ -3,11 +3,16 @@
 A weighted logit on the cars: ``logit q = intercept + status + group + home district``. The cars are those of
 ``srv_cars`` (the first three of a household, holder known, registered), the weight is ``GEWICHT_HH_ZENSUS`` and the
 household is the cluster of every standard error, fold and bootstrap draw. The workplace group of a household follows
-``GROUP_ORDER``: a trip of the survey day to the own workplace, by town, then employment. The holdout compares nested
-rules as in ADR-0250: a term is ``supported`` if the 95 % interval of the change of the Brier score lies below 0.
+``GROUP_ORDER``: a trip of the survey day to the own workplace, by town, then employment.
 
-SrV 2023 is restricted: the file holds aggregates only, a margin below ``MIN_EFFECTIVE_HH`` effective households or
-``MIN_OUTCOME_HH`` households with a company (or a private) car raises, and a smaller count of the audit is withheld.
+The holdout compares nested rules. It shares the criterion of ADR-0250: a term is ``supported`` if the upper bound of the
+95 % interval of the change of the Brier score, from paired bootstrap draws of households, lies below 0. It differs in
+the split and the draws: 10 repetitions of 5 folds by household and 1,000 draws here, one holdout of a fifth of the
+households and 500 draws there.
+
+SrV 2023 is restricted: the file holds aggregates only. A margin with fewer than ``MIN_EFFECTIVE_HH`` (30) effective
+households, or fewer than ``MIN_OUTCOME_HH`` (5) households with a company car or with a private car, raises. A count of
+1 to 29 in the audit is withheld (``null``), and the totals that would give it are left out (``REVEALING_COUNTS``).
 """
 
 from __future__ import annotations
@@ -56,6 +61,8 @@ REFERENCE = {"status": "medium", "group": "none", "employed": False, "home_distr
 RULES = {"status": ("status",), "employed": ("status", "employed"), "group": ("status", "group"),
          "home_district": ("status", "group", "home_district")}
 REPETITIONS, FOLDS, DRAWS = 10, 5, 1000
+#: Counts of ``srv_cars`` that give the withheld number of deregistered cars, by subtraction or as a rate.
+REVEALING_COUNTS = ("reported", "detailed", "excluded_rate")
 LOG = logging.getLogger("build_srv_company_car_rule")
 
 
@@ -103,12 +110,9 @@ def workplace_groups(household_ids: pd.Series, persons: pd.DataFrame, trips: pd.
 
 
 def _publishable(counts: dict) -> dict:
-    """Withhold (``None``) every count of 1 to 29, and the share of excluded cars if its count is withheld."""
-    result = {name: None if 0 < value < MIN_EFFECTIVE_HH and name != "excluded_rate" else value
-              for name, value in counts.items()}
-    if 0 < counts.get("detailed", 0) - counts.get("retained", 0) < MIN_EFFECTIVE_HH:
-        result["excluded_rate"] = None
-    return result
+    """Withhold (``None``) every count of 1 to 29 and leave out the counts that would give it."""
+    return {name: None if 0 < value < MIN_EFFECTIVE_HH else value
+            for name, value in counts.items() if name not in REVEALING_COUNTS}
 
 
 def rule_cars(households: pd.DataFrame, persons: pd.DataFrame, trips: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
@@ -203,9 +207,16 @@ def company_share(cars: pd.DataFrame, cell: str) -> dict:
 
 
 def margins(cars: pd.DataFrame) -> dict:
-    """The observed share of company cars per workplace group, home district and status."""
-    return {key: [{key: category, **company_share(cars[cars[key] == category], f"{key} {category}")}
-                  for category in categories] for key, categories in MARGINS.items()}
+    """The observed share of company cars per workplace group, home district and status.
+
+    A home district also has its share of the weighted cars, the weight its term is centred with.
+    """
+    result = {key: [{key: category, **company_share(cars[cars[key] == category], f"{key} {category}")}
+                    for category in categories] for key, categories in MARGINS.items()}
+    car_weight = cars.groupby("home_district")["weight"].sum() / cars["weight"].sum()
+    for row in result["home_district"]:
+        row["car_weight_share"] = round(float(car_weight[row["home_district"]]), 6)
+    return result
 
 
 def holdout(cars: pd.DataFrame) -> dict:
