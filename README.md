@@ -146,15 +146,17 @@ commuters.
 The household cars are synthesized in successive steps. First, the segment of a car is drawn depending on the economic status of
 the household and the type of area. Subsequently, the drive type is drawn depending on the segment, the municipality and the
 economic status, and the model series is drawn from the registered cars of this segment and drive type
-([ADR-0291](docs/decisions/ADR-0291-drive-type-before-model-series.md)). Finally, the car is assigned an age and a registered
-vehicle type of its model series, which determines the rated power.
+([ADR-0291](docs/decisions/ADR-0291-drive-type-before-model-series.md)). The age follows the registered cars of the segment and
+of the model series, whereas the household survey only provides the differences between the economic statuses
+([ADR-0300](docs/decisions/ADR-0300-cars-near-the-registered-proportions.md)). Finally, a registered vehicle type of this model
+series and age determines the rated power.
 
 Figure 6 presents the result of these steps for eight synthetic cars. The shares of segment and drive type refer to the
 district, whereas the shares of model series, age and rated power refer to the whole region. The 100 lights on the horizon
 represent the drive types of all household cars.
 
 The reference run was computed before the latest revision of the fleet model. Therefore, Figures 6 and 7 are based on a
-[separate draw of the household cars](docs/runs/fleet-powertrain-first-residents-2026-12-23.yml) for an earlier synthetic
+[separate draw of the household cars](docs/runs/fleet-registered-proportions-residents-2026-12-26.yml) for an earlier synthetic
 population, whose number of household cars differs from the one stated above.
 
 ### Battery-electric cars
@@ -162,13 +164,13 @@ population, whose number of household cars differs from the one stated above.
 <p align="center">
   <picture>
     <source media="(max-width: 600px)" srcset="docs/assets/readme/electric-cars-phone.svg">
-    <img src="docs/assets/readme/electric-cars.svg" width="100%" alt="Map with the share of battery-electric cars among the household cars per municipality and bar chart of this share per district, from 4.2 % in Gifhorn to 2.0 % in Salzgitter.">
+    <img src="docs/assets/readme/electric-cars.svg" width="100%" alt="Map with the share of battery-electric cars among the household cars per municipality and bar chart of this share per district, from 4.1 % in Gifhorn to 1.9 % in Salzgitter.">
   </picture>
   <br><b>Figure 7.</b> Share of battery-electric cars among the household cars per municipality. The larger the dots, the higher the share.
 </p>
 
-Of 579,501 household cars, 19,448 are battery-electric, i.e. 3.4 %. Their share is highest in Gifhorn with 4.2 % and lowest in
-Salzgitter with 2.0 %. The drive types are fitted to the private cars of each district and the company cars that households use
+Of 579,501 household cars, 18,998 are battery-electric, i.e. 3.3 %. Their share is highest in Gifhorn with 4.1 % and lowest in
+Salzgitter with 1.9 %. The drive types are fitted to the private cars of each district and the company cars that households use
 ([ADR-0290](docs/decisions/ADR-0290-household-fleet-margins.md)). The registered cars of all holders, in contrast, include the
 large company fleets in Wolfsburg and Braunschweig and would overestimate the shares in both cities. Since the registrations are
 an input of the model, Figure 7 must not be interpreted as validation.
@@ -258,8 +260,8 @@ All figures on this page were drawn with [code from this repository](braunschwei
 based on one simulation run, [`prod100_cold_20261205`](docs/runs/prod100_cold_20261205.yml), and on the
 [stage registry](docs/generated/STAGES.md). In addition, Figure 2 is based on the published census, and Figures 6 and 7 are
 based on the draw of the household cars
-[`fleet-powertrain-first-residents-2026-12-23`](docs/runs/fleet-powertrain-first-residents-2026-12-23.yml). Except for the
-running counters, the numbers shown are listed in [`facts.json`](docs/assets/readme/facts.json).
+[`fleet-registered-proportions-residents-2026-12-26`](docs/runs/fleet-registered-proportions-residents-2026-12-26.yml).
+Except for the running counters, the numbers shown are listed in [`facts.json`](docs/assets/readme/facts.json).
 
 Buildings: LGLN (ALKIS, LoD2), [dl-de/zero-2-0](https://www.govdata.de/dl-de/zero-2-0). Roads:
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. District borders:
