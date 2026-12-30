@@ -731,6 +731,9 @@ def _sample_per_holder(df_cars, data_path, random_seed, marques_of, report, **se
     ASSUMPTION: ``other`` cars (neither private nor company) are drawn from the tables of private cars, because no table
     has them apart. ``report`` receives the counts of both draws, the segments and districts without own figures of the
     holder, and the tables that were read.
+
+    The private draw is seeded with ``random_seed``, the company draw with the first 8 bytes of
+    ``holder.holder_digest(random_seed, "company_draw")``, so that the two draws do not share their random numbers.
     """
     company = df_cars["holder_type"].eq("company")
     draws = {"private": (df_cars[~company], random_seed, None),
@@ -753,10 +756,13 @@ def _sample_per_holder(df_cars, data_path, random_seed, marques_of, report, **se
         counts[name]["segments_without_a_size_ratio"] = {
             "segments": without_ratio, "cars": int(spec["segment"].isin(without_ratio).sum())}
         counts[name]["cars_in_districts_without_private_figures"] = int(cars["kreis_ags5"].isin(registered).sum())
-        logger.info("[vehicles.household] %s: %d cars, of them %d in segments without a size ratio of the holder (%s) and %d "
-                    "in districts without own private figures, which have the mix of all their cars", name, len(cars),
-                    counts[name]["segments_without_a_size_ratio"]["cars"], ", ".join(without_ratio),
-                    counts[name]["cars_in_districts_without_private_figures"])
+        for count, n_fallback, what in (
+                ("segments_without_a_size_ratio", counts[name]["segments_without_a_size_ratio"]["cars"],
+                 f"cars in segments without a size ratio of the holder ({', '.join(without_ratio)})"),
+                ("cars_in_districts_without_private_figures", counts[name]["cars_in_districts_without_private_figures"],
+                 "cars in districts without own private figures, which have the mix of all their cars")):
+            log_fallback_rate(logger, f"vehicles.household.{name}.{count}", n_fallback, len(cars), what=what,
+                              threshold=holder_first.FALLBACK_WARN_SHARE)
         specs.append(spec)
         types.append(vehicle_types)
     report["draws"] = counts

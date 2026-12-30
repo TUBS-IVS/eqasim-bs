@@ -36,7 +36,8 @@ All are assumptions; none is validated.
 - Homes in Wolfsburg, which SrV does not cover, use the mean district effect (0); a municipality without survey coverage has its district's effect.
 - The survey does not say which member of a household holds the company car.
 - The `other` share is one national value, and `other` cars are drawn from the private tables.
-- Company cars follow the same municipal electric pattern as private cars.
+- Company cars follow the same municipal electric pattern and the same 5 km grid factor as private cars.
+- Private and company cars of a district have the same Euro mix per fuel group.
 - Company cars of persons who work at a listed site are of that maker's marques, with share `fleet_site_marque_share`. No survey knows employer or marque.
 
 ## Rejected
@@ -48,7 +49,8 @@ All are assumptions; none is validated.
 
 ## Limits
 
-- **Wolfsburg residents are an open conflict.** SrV does not cover them, and MiD 2023 reports a lower company share there than the rule is expected to give. The model does not try to meet MiD; the measurement reports it.
+- **Wolfsburg residents are an open conflict.** SrV does not cover them, and the model does not try to meet MiD 2023 there. The [run manifest](../runs/fleet-holder-first-residents-2026-12-30.yml) compares the company share of homes in Wolfsburg with MiD (metric "Company cars by district, Wolfsburg residents").
+- **The marque pools have a cost** in the matching of model series to ages (ADR-0300): see the [run manifest](../runs/fleet-holder-first-residents-2026-12-30.yml).
 - **Mode choice does not learn the holder**, works, pool and rental cars without a household are not modelled, and private cars of Volkswagen employees get no marque.
 - **Volkswagen Financial Services** in Braunschweig is no pinned site, so its staff is not recognised.
 - **In-commuters** keep their former draw; they are a separate, later step.

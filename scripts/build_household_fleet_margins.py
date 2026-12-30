@@ -24,6 +24,7 @@ hybrids are in neither, so ``all - diesel`` is the petrol group without them.
 Assumptions (none of them validated):
 
 - ASSUMPTION: the pooled company shares of the surveys hold in every district.
+- ASSUMPTION: private and company cars of a district have the same Euro mix per fuel group.
 - ASSUMPTION: the cars of Braunschweig and Wolfsburg have the pooled Euro mix of the other six
   districts of the region, because their own registrations describe company fleets.
 - ASSUMPTION: the private cars of Wolfsburg, without the published battery-electric and plug-in
@@ -513,6 +514,7 @@ def household_euro(kreis_euro: pd.DataFrame, corrected: pd.DataFrame,
     ``household`` (:func:`household_fuel`; with :func:`private_fuel` instead the result counts the
     private cars, in the same class mix per fuel group). Braunschweig and Wolfsburg take the pooled classes of
     the other six districts. ``diesel`` is the diesel group, ``all`` diesel plus petrol group.
+    ASSUMPTION: the same Euro mix per fuel group for both holders.
     """
     cars = household.set_index("kreis_ags5")
     scaled = {}

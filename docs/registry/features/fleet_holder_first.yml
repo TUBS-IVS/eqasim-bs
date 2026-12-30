@@ -50,8 +50,11 @@ evidence:
     claimed: false
     note: |
       tests/test_fleet_holder_first_stage.py::test_the_former_order_does_not_use_the_new_module shows that the switch
-      off calls nothing of the new module, needs no register and gives the same frames twice. It does not compare with
-      the code before the change; that comparison belongs to the measurement that follows.
+      off calls nothing of the new module, needs no register and gives the same frames twice. The comparison with the
+      code before the change is check 1 of the run manifest fleet-holder-first-residents-2026-12-30. It covers the
+      household vehicle stage with production settings on one stored population, not the population writer, the
+      in-commuter stage, other settings, sampled populations or other seeds: these rest on tests and on reading the
+      code.
   fallback_rate:
     instrumented: true
     log_marker: '[fleet_holder_first]'

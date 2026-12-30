@@ -268,6 +268,25 @@ def test_the_report_counts_every_car_once(active):
     assert holder_first.RULE_FILE in first["tables"] and ft.SITE_MARQUES_TABLE in first["tables"]
 
 
+def test_a_high_share_of_missing_figures_is_a_warning(frames, tmp_path, monkeypatch, caplog):
+    load_fuel, load_sizes = ft.load_kreis_fuel, ft.load_segment_by_holder
+
+    def braunschweig_without_private_figures(*args, **kwargs):
+        table = load_fuel(*args, **kwargs)
+        if kwargs.get("holder") == "private":
+            table.loc[table.kreis_ags5.eq(BRAUNSCHWEIG[:5]), "source"] = ft.SOURCE_REGISTERED
+        return table
+
+    monkeypatch.setattr(ft, "load_kreis_fuel", braunschweig_without_private_figures)
+    monkeypatch.setattr(ft, "load_segment_by_holder", lambda *a: load_sizes(*a).assign(supported=lambda t: t.segment.eq("sportwagen")))
+    _, _, report = _run(frames, tmp_path)
+    for name, draw in report["holder_first"]["draws"].items():
+        assert draw["cars_in_districts_without_private_figures"] > 0
+        for count in ("segments_without_a_size_ratio", "cars_in_districts_without_private_figures"):
+            tag = f"[vehicles.household.{name}.{count}]"
+            assert [record.levelname for record in caplog.records if tag in record.getMessage()] == ["WARNING"], tag
+
+
 def test_the_order_of_the_rows_changes_no_car(active, frames, tmp_path):
     register = frames[hh.REGISTER_STAGE]["register"]
     shuffled = {**frames, "synthesis.population.enriched": frames["synthesis.population.enriched"].sample(frac=1, random_state=3),
